@@ -40,11 +40,13 @@ import {
 } from './program-support';
 import {
 	captureScreen,
+	fillSchedule,
 	gotoHydrated,
 	profileAction,
 	query,
 	resetTrainingProfile,
 	SAME_ORIGIN,
+	scheduleDays,
 	toastWith,
 	trackConsoleErrors
 } from './support';
@@ -183,31 +185,25 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	}
 
 	// Monday to Saturday, mornings or evenings, 5 days, Muay Thai on Tuesday and Thursday evenings.
-	const available = page.getByRole('group', { name: 'Days you can train' });
-	for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) {
-		await available.getByRole('checkbox', { name: day, exact: true }).check();
-	}
-	const times = page.getByRole('group', { name: 'Best times to train' });
-	for (const time of ['Morning', 'Evening'])
-		await times.getByRole('checkbox', { name: time, exact: true }).check();
-	const days = page.getByRole('spinbutton', { name: 'Training days a week' });
-	await expect(days).toHaveAttribute('aria-valuenow', '4');
-	await page.getByRole('button', { name: 'Increase Training days a week' }).click();
-	await expect(days).toHaveAttribute('aria-valuenow', '5');
-	await page.getByTestId('add-commitment').click();
-	const card = page.getByTestId('commitment').first();
-	await card.getByRole('textbox', { name: 'What is it?' }).fill('Muay Thai class');
-	await card
-		.getByRole('group', { name: 'Discipline' })
-		.getByRole('radio', { name: 'Muay Thai' })
-		.check();
-	const picker = card.getByRole('group', { name: 'Days', exact: true });
-	for (const day of ['Tuesday', 'Thursday'])
-		await picker.getByRole('checkbox', { name: day, exact: true }).check();
-	await card
-		.getByRole('group', { name: 'Time' })
-		.getByRole('radio', { name: 'Evening', exact: true })
-		.check();
+	await fillSchedule(page, {
+		available: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+		times: ['Morning', 'Evening'],
+		classes: [
+			{
+				label: 'Muay Thai class',
+				kind: 'Muay Thai',
+				days: ['Tuesday', 'Thursday'],
+				time: 'Evening'
+			}
+		]
+	});
+	const days = scheduleDays(page);
+	await expect(days).toHaveValue('4');
+	await days.fill('5');
+	await expect(days).toHaveValue('5');
+	await expect(page.getByTestId('commitments')).toHaveAccessibleName(
+		/^Classes already in your week\s*1$/
+	);
 	await captureScreen(page, testInfo, 'journey-onboarding-schedule');
 	await moveOn(page, 'continue', 'body');
 	await moveOn(page, 'skip', 'review');

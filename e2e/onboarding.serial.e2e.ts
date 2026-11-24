@@ -19,6 +19,7 @@ import {
 	query,
 	resetTrainingProfile,
 	SAME_ORIGIN,
+	scheduleDays,
 	toastWith,
 	trackConsoleErrors
 } from './support';
@@ -182,8 +183,7 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 	}
 
 	await expect(skip(page)).toHaveCount(0);
-	const days = page.getByRole('spinbutton', { name: 'Training days a week' });
-	await expect(days).toHaveAttribute('aria-valuenow', '4');
+	await expect(scheduleDays(page)).toHaveValue('4');
 	await captureScreen(page, testInfo, 'onboarding-schedule');
 	await moveOn(page, 'continue', 'body');
 	await captureScreen(page, testInfo, 'onboarding-body');
@@ -484,10 +484,8 @@ test('review: lifts by name with how each was found, and Edit comes back to the 
 	await expect(page).toHaveURL('/onboarding/schedule?then=review');
 	await stepReady(page, 'schedule');
 	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
-	const days = page.getByRole('spinbutton', { name: 'Training days a week' });
-	await days.focus();
-	await days.press('ArrowUp');
-	await expect(days).toHaveAttribute('aria-valuenow', '4');
+	await scheduleDays(page).fill('4');
+	await expect(scheduleDays(page)).toHaveValue('4');
 	await moveOn(page, 'continue', 'review');
 	await expect(block(page, 'schedule')).toContainText('4 days a week');
 	expect(await query('select days_per_week from schedules')).toEqual([{ days_per_week: 4 }]);

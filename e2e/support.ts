@@ -327,6 +327,83 @@ export async function openSheet(
 	return sheet;
 }
 
+/** Schedule's two number fields, in Profile or onboarding. */
+export const scheduleDays = (page: Page) =>
+	page.getByRole('textbox', { name: /^How many days a week/ });
+export const sessionMinutes = (page: Page) =>
+	page.getByRole('textbox', { name: /^How long is a usual session/ });
+
+/** One class or commitment, as its screen asks for it (Profile → Schedule → Classes → a class). */
+export interface ClassAnswers {
+	label: string;
+	/** "Kind of training": a discipline's short name ("Muay Thai"). */
+	kind?: string;
+	days: string[];
+	time?: string;
+	/** "How long", in minutes, as typed. */
+	length?: string;
+	/** "How hard": Light, Moderate, Hard or Not sure. */
+	hard?: string;
+}
+
+/** Answer an open class's screen: its name, then each row that has an answer. */
+export async function describeClass(page: Page, c: ClassAnswers): Promise<void> {
+	await page.getByRole('textbox', { name: 'What is it?' }).fill(c.label);
+	if (c.kind) await pick(page, page, 'Kind of training', c.kind);
+	if (c.days.length) await tick(page, page, 'Days', c.days);
+	if (c.time) await pick(page, page, 'Time', c.time);
+	if (c.length) {
+		const sheet = await openSheet(page, page, 'How long');
+		await sheet.getByRole('textbox', { name: /^Length/ }).fill(c.length);
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+	}
+	if (c.hard) await pick(page, page, 'How hard', c.hard);
+}
+
+/**
+ * Fill in Schedule (Profile, or onboarding's step) the way a thumb would: the days and times on
+ * Days and times, each class on its own screen under Classes, then the two fields (the days a
+ * week last, since its suggestion follows the days free). Back on Schedule's own screen after.
+ */
+export async function fillSchedule(
+	page: Page,
+	s: {
+		available?: string[];
+		times?: string[];
+		classes?: ClassAnswers[];
+		daysPerWeek?: string;
+		minutes?: string;
+	}
+): Promise<void> {
+	const back = page.getByTestId('sub-back');
+	if (s.available?.length || s.times?.length) {
+		await page.getByTestId('when-row').click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Days and times' })).toBeVisible();
+		const free = page.getByRole('group', { name: 'Days you can train' });
+		for (const day of s.available ?? []) {
+			await free.getByRole('checkbox', { name: day, exact: true }).check();
+		}
+		if (s.times?.length) await tick(page, page, 'Times that usually work', s.times);
+		await back.click();
+	}
+	if (s.classes?.length) {
+		await page.getByTestId('commitments').click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Classes' })).toBeVisible();
+		for (const c of s.classes) {
+			await page.getByTestId('add-commitment').click();
+			await expect(page.getByRole('heading', { level: 1, name: 'New class' })).toBeVisible();
+			await describeClass(page, c);
+			await back.click();
+			await expect(page.getByRole('heading', { level: 1, name: 'Classes' })).toBeVisible();
+		}
+		await back.click();
+	}
+	await expect(page.getByTestId('sub-back')).toHaveCount(0);
+	if (s.daysPerWeek) await scheduleDays(page).fill(s.daysPerWeek);
+	if (s.minutes) await sessionMinutes(page).fill(s.minutes);
+}
+
 /** A toast notification with this text (not the same words elsewhere on the screen). */
 export function toastWith(page: Page, text: string | RegExp) {
 	return page.locator('.toaster .toast').filter({ hasText: text });

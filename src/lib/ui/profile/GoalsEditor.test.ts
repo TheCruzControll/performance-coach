@@ -6,6 +6,7 @@
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import type { Goal } from '#lib/domain/profile/types.ts';
 import type { SectionContext } from './editors';
 import GoalsEditor from './GoalsEditor.svelte';
 
@@ -62,5 +63,36 @@ describe('the re-plan notice', () => {
 		const profile = render(GoalsEditor, { props: { value: [], context, manage: true } }).body;
 		expect(profile).toContain('data-testid="replan-notice"');
 		expect(empty()).not.toContain('data-testid="replan-notice"');
+	});
+});
+
+describe('a ranked goal on Profile', () => {
+	const goal: Goal = {
+		id: '3f6c1b52-8d0e-4a7b-9c21-5e4d7a9b0c13',
+		kind: 'event',
+		title: 'First Muay Thai fight',
+		disciplines: ['muay_thai'],
+		customDiscipline: null,
+		status: 'active',
+		priority: 1,
+		eventType: 'Muay Thai fight',
+		eventDate: '2027-03-14',
+		weightClass: null,
+		targetPerformance: null,
+		requirements: null,
+		focus: null,
+		measure: null,
+		targetDate: null,
+		notes: null,
+		createdAt: new Date('2026-11-01T08:00:00Z'),
+		updatedAt: new Date('2026-11-01T08:00:00Z')
+	};
+
+	it('is a row, with no status or Delete on the screen: they are on its action sheet', () => {
+		const html = render(GoalsEditor, { props: { value: [goal], context, manage: true } }).body;
+		expect(html).toContain('data-testid="goal-row"');
+		expect(html).toContain('First Muay Thai fight');
+		expect(html).not.toContain('goal-status');
+		expect(html).not.toContain('data-testid="goal-delete"');
 	});
 });

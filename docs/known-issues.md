@@ -100,15 +100,17 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   shallow routing in `v2/25`.
 - **A new injury's screen closes when it is first saved; the list shows it again.** A sub-screen
   stays open after Save, but a new injury's draft key (`new:1`) becomes its stored id once saved, so the remounted editor cannot find the screen it had open and goes back to the list
-  (`src/lib/ui/profile/InjuriesEditor.svelte`). Found building `v2/22b`. Closes if a save hands
-  back each new row's id against its draft key, so the screen can follow it.
-- **Goals keeps the reorder arrows and the drag handle at each row's end, and the goal sheet is the
-  pre-v2 form.** Paper draws neither at rest and reorders by long press; the owner kept the arrows
-  (the keyboard's and VoiceOver's way) and the full form. With two or more goals each row is as
-  tall as its two stacked 44 px arrows (92 px), not Paper's 60 px; a lone goal's row is 60 px.
-  Paper's goal action sheet and delete
-  confirm wait for `v2/22` (`src/lib/ui/profile/GoalsEditor.svelte`,
-  `src/lib/ui/profile/GoalSheet.svelte`).
+  (`src/lib/ui/profile/InjuriesEditor.svelte`). Found building `v2/22b`. A new class does the
+  same, back to Schedule's own screen (`src/lib/ui/profile/ScheduleEditor.svelte`, `v2/22e`).
+  Closes if a save hands back each new row's id against its draft key, so the screen can follow
+  it.
+- **Goals still reorder with the arrows and the handle; Paper's long press and two-field form are
+  not built (owner decision, 2026-11-23).** With two or more goals each row is as tall as its two
+  stacked 44 px arrows (92 px), not Paper's 60 px; a lone goal's row is 60 px
+  (`src/lib/ui/profile/GoalsEditor.svelte`, `src/lib/ui/profile/GoalSheet.svelte`).
+- **Paper says 'Done in September' and 'Dropped in August'; the read model keeps no closing date,
+  so Past goals says 'Done' and 'Dropped'.** The action sheet's line under a past goal's title is
+  'Done.' or 'Dropped.' too (`src/lib/ui/profile/goals.ts`, `pastWhen`, `goalLine`).
 - **A taper splice's deload is judged by the tail's first range.** A taper spliced into a block
   (`splice` in `src/lib/domain/programming/periodisation/replan.ts`) gives the tail a new lineage,
   so the Strength view, the weekly review and the cycle review read the tail's own bands: its
