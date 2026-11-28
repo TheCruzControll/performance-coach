@@ -33,6 +33,7 @@ import { DESKTOP, expectMainCentred, expectNoSideScroll } from './desktop';
 import {
 	dayLines,
 	lineDay,
+	lineName,
 	openMore,
 	PROGRAM_TZ,
 	sessionLine,
@@ -364,7 +365,7 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 				await expect(lines).toHaveAttribute('data-testid', 'rest-day');
 				await expect(lines).toHaveAttribute(
 					'aria-label',
-					`${lineDay(date, localDay(new Date(), PROGRAM_TZ))}, rest`
+					lineName(date, [lineDay(date, localDay(new Date(), PROGRAM_TZ)), 'rest'])
 				);
 			} else {
 				await expect(lines.locator('.title')).toHaveText(planned.map((s) => s.title));

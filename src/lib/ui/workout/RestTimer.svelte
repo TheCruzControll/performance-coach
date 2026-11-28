@@ -132,14 +132,13 @@
 		background: color-mix(in srgb, var(--color-accent-subtle) 60%, var(--color-surface-2));
 	}
 
-	/* The eyebrow over the time: over, its one line keeps that height, so the pill never moves. */
+	/* The eyebrow over the time (--type-secondary, 15/22): over, its one line keeps that height, so
+	   the pill never moves. */
 	.reading {
 		display: grid;
 		align-content: center;
 		min-width: 0;
-		min-height: calc(
-			var(--text-2xs) * var(--leading-normal) + var(--text-3xl) * var(--leading-tight)
-		);
+		min-height: calc(var(--text-sm) * 1.4667 + var(--text-3xl) * var(--leading-tight));
 	}
 
 	/* Over, its words take the room beside +30 s and Dismiss, on two lines if they must, rather

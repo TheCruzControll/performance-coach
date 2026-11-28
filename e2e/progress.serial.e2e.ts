@@ -40,6 +40,14 @@ const KPIS = ['tonnage', 'mileage', 'sessions', 'adherence', 'srpe_load'] as con
 const tile = (page: Page, id: (typeof KPIS)[number]) => page.getByTestId(`kpi-${id}`);
 const periodLink = (page: Page, name: string) =>
 	page.getByRole('navigation', { name: 'Period', exact: true }).getByRole('link', { name });
+/**
+ * Taps a period link without JavaScript, scrolling first: This week sits above the links, so on a
+ * phone they start under the bottom tab bar until the page moves.
+ */
+const tapPeriod = async (page: Page, name: string) => {
+	await page.mouse.wheel(0, 300);
+	await periodLink(page, name).click();
+};
 const content = (page: Page) => page.getByTestId('period-content');
 const valueOf = async (locator: Locator) => Number(await locator.getAttribute('data-value'));
 
@@ -274,6 +282,11 @@ test.describe('twelve weeks', () => {
 				await held;
 				await route.continue();
 			});
+			// This week sits above the period links, so on a phone they start under the tab bar: bring
+			// the link clear first, so the tap inside the action does not scroll the page.
+			await periodLink(page, 'Last 26 weeks').evaluate((link) =>
+				link.scrollIntoView({ block: 'center' })
+			);
 			await expectNoShift(page, {
 				boxes: [
 					page.getByRole('navigation', { name: 'Period', exact: true }),
@@ -300,7 +313,8 @@ test.describe('twelve weeks', () => {
 		await expect(week.getByTestId('week-context')).toBeVisible();
 		await expect(week.getByTestId('week-stat').first()).not.toContainText('—');
 		// Every change to the page until the switch lands: what the tiles say, whether they are busy,
-		// and where the views row starts.
+		// and where the views row starts on the page. The page's position, not the viewport's: This
+		// week sits above the views, so on a phone the tab bar covers them until the page scrolls.
 		const before = await page.evaluate(() => {
 			type Sample = { tiles: string; busy: boolean; top: number };
 			const sample = (): Sample => ({
@@ -308,7 +322,9 @@ test.describe('twelve weeks', () => {
 					.map((tile) => tile.textContent ?? '')
 					.join(' | '),
 				busy: document.querySelector('[data-testid="week-so-far"] [aria-busy="true"]') !== null,
-				top: document.querySelector('nav[aria-label="Progress views"]')!.getBoundingClientRect().top
+				top:
+					document.querySelector('nav[aria-label="Progress views"]')!.getBoundingClientRect().top +
+					window.scrollY
 			});
 			const samples: Sample[] = [];
 			new MutationObserver(() => samples.push(sample())).observe(document.body, {
@@ -566,7 +582,7 @@ test.describe('twelve weeks', () => {
 			const cell = await squat.getByTestId('chart-table').locator('tbody tr').nth(3).locator('td');
 			expect(parseFloat((await cell.textContent())!.replace(/,/g, ''))).toBeCloseTo(best!.last, 0);
 
-			await periodLink(page, 'Last 12 weeks').click();
+			await tapPeriod(page, 'Last 12 weeks');
 			await expect(page).toHaveURL(/\/progress\?period=12w$/);
 			await expectKpis(page, seeded, 12);
 		});

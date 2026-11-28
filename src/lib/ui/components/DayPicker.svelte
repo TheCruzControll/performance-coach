@@ -4,7 +4,7 @@
   filled and ticked (never colour alone). Native checkboxes in a fieldset, each named with the
   full day ("Tuesday"); the value is always in week order, whatever order the days were tapped
   in. Each hit area is the whole cell plus half of each gap, so a day stays ≥ 44 × 44 px inside
-  a padded card on a 393 px phone and neighbours meet without overlapping.
+  a default (md) padded card on a 393 px phone and neighbours meet without overlapping.
 -->
 <script lang="ts">
 	import { WEEKDAYS, WEEKDAY_INFO, type Weekday } from '#lib/domain/profile/catalog.ts';

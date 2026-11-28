@@ -14,8 +14,8 @@
  *   inbox, the review offers the rest, and applying it makes one version. From Friday every
  *   one has passed: the card says it is too late, and both skip the rest (the
  *   integration test pins Friday).
- * - next-week-deload (no ops), no program (to the build), block-end (a new block: to the cycle
- *   review) and week-late (late), each created from the list.
+ * - next-week-deload (already a planned deload: no deload proposed), no program (to the build),
+ *   block-end (a new block: to the cycle review) and week-late (late), each created from the list.
  * - axe in both themes on the card and the Keep sheet; the screen at 393 × 659 and 1440 × 900.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -128,11 +128,11 @@ test.describe('review-ahead: every change still ahead', () => {
 		await expect(page.getByTestId('exercises')).toContainText('87.5 kg');
 
 		const why = versions[1]!.decisions.find((d) => d.why.includes('Bench press'))!.why;
-		// The change's page (version 2) says why.
+		// The change's page (version 2) says why: both bench sessions carry this why.
 		await gotoHydrated(page, '/train/history/2');
 		await expect(
 			page.getByTestId('version-changes').getByTestId('decision').filter({ hasText: why })
-		).toBeVisible();
+		).toHaveCount(2);
 
 		await gotoHydrated(page, pageOf(seeded));
 		await expect(card(page)).toHaveAttribute('data-state', 'applied');
@@ -396,18 +396,28 @@ test.describe('nothing to decide', () => {
 		await expect(card(page)).toBeVisible();
 	}
 
-	test('next week already light: it stays as planned, with no actions', async ({
-		page,
-		request
-	}) => {
+	test('next week already light: no sets are cut, whatever the day', async ({ page, request }) => {
 		const seeded = await seedReview(request, 'next-week-deload');
 		await create(page, seeded.review.kind === 'weekly' ? seeded.review.weekStartsOn : undefined);
-		await expect(card(page)).toHaveAttribute('data-state', 'no_ops');
-		await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(
-			'Next week stays as planned'
-		);
-		await expect(generate(page)).toHaveCount(0);
-		await auditBothThemes(page, 'No changes');
+		// The week is already a planned deload, so no sets are cut (weekly.test.ts pins it). A session
+		// still ahead of today can be moved by M7's load rules, so the card is open while one is
+		// ahead and reads as planned once none is (a Sunday).
+		await expect(card(page)).toHaveAttribute('data-state', /^(open|no_ops)$/);
+		if ((await card(page).getAttribute('data-state')) === 'no_ops') {
+			await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(
+				'Next week stays as planned'
+			);
+			await expect(generate(page)).toHaveCount(0);
+			await auditBothThemes(page, 'No changes');
+			return;
+		}
+		// Open: every change offered is a move, never a cut.
+		const values = await card(page)
+			.locator('input[name="item"]')
+			.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+		expect(values.length).toBeGreaterThan(0);
+		for (const value of values) expect(value).toMatch(/^move:/);
+		await auditBothThemes(page, 'Light week');
 	});
 
 	test('no program: build one, from Today', async ({ page, request }) => {

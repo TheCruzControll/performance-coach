@@ -70,10 +70,10 @@
 	}
 
 	/*
-	 * WIDE_CALLOUT: a card whose content is at least 35rem wide (a readable column from 640 px)
-	 * puts the numbered steps in a column beside the eyebrow, the title and the why. Above the
-	 * phone column (34rem), so an iPhone never sees it; in the session's side column on a desktop,
-	 * narrower, it stays as on a phone.
+	 * WIDE_CALLOUT: a card whose content is at least 35rem wide puts the numbered steps in a
+	 * column beside the eyebrow, the title and the why. Above the phone column (34rem), so an
+	 * iPhone never sees it; in the session's side column on a desktop, narrower, it stays as on a
+	 * phone.
 	 */
 	@container (min-width: 35rem) {
 		.callout {

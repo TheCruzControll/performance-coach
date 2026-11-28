@@ -56,7 +56,8 @@ export interface WeekLine {
 	session?: { lineage: string; status: SessionStatus };
 	/** What ends the line: a tick once done, 'Skipped', the length; nothing on a rest day. */
 	end: { done: true } | { text: string } | null;
-	/** Its accessible name: 'Monday 9 November, Lower body, done'; today's starts 'Today, '. */
+	/** Its accessible name: the words it shows, in order, then the long date ('Mon, Lower body, done,
+	 * Monday 9 November'), so the name holds the visible text (WCAG 2.5.3). */
 	name: string;
 }
 
@@ -69,11 +70,11 @@ export const lineWhen = (date: IsoDate, today: IsoDate): WeekLine['when'] =>
 export function weekLines(days: readonly LineDay[], today: IsoDate): WeekLine[] {
 	return days.flatMap((d): WeekLine[] => {
 		const label = d.date === today ? 'Today' : WEEKDAY_INFO[d.weekday].short;
-		// Today's name holds the 'Today' its line shows (WCAG 2.5.3, label in name).
-		const named = d.date === today ? `Today, ${longDate(d.date)}` : longDate(d.date);
+		// A name starts with the words its line shows, in order (WCAG 2.5.3), and ends with the date.
+		const date = longDate(d.date);
 		const base = { date: d.date, when: lineWhen(d.date, today) };
 		if (d.sessions.length === 0)
-			return [{ ...base, day: label, title: 'Rest', end: null, name: `${named}, rest` }];
+			return [{ ...base, day: label, title: 'Rest', end: null, name: `${label}, rest, ${date}` }];
 		return d.sessions.map((s, i) => {
 			const end =
 				s.status === 'completed'
@@ -85,13 +86,14 @@ export function weekLines(days: readonly LineDay[], today: IsoDate): WeekLine[] 
 					: s.status === 'skipped'
 						? 'skipped'
 						: `${s.estMinutes} min`;
+			const day = i === 0 ? label : '';
 			return {
 				...base,
-				day: i === 0 ? label : '',
+				day,
 				title: s.title,
 				session: { lineage: s.lineage, status: s.status },
 				end,
-				name: `${named}, ${s.title}, ${state}`
+				name: [day, s.title, state, date].filter(Boolean).join(', ')
 			};
 		});
 	});

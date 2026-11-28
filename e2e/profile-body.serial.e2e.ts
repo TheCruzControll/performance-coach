@@ -121,6 +121,8 @@ test('a cut to 78 kg by a date, with a birth year, is stored on the profile', as
 	await expect(page.getByTestId('target-weight-row')).toHaveAccessibleName(
 		new RegExp(`^Target weight\\s*78 kg by 30 June${thisYear === 2027 ? '' : ' 2027'}$`)
 	);
+	// A dated target starts from a weigh-in: the goal needs where the cut starts.
+	await weight(page).fill('82.4');
 	await save(page);
 	expect(await profile()).toEqual([
 		{
@@ -131,8 +133,7 @@ test('a cut to 78 kg by a date, with a birth year, is stored on the profile', as
 			target_date: '2027-06-30'
 		}
 	]);
-	// No weight typed: no weigh-in.
-	expect(await weighIns()).toEqual([]);
+	expect(await weighIns()).toEqual([{ value: 82.4, unit: 'kg', source: 'profile', today: true }]);
 	await page.evaluate(() => scrollTo(0, 0));
 	await captureScreen(page, testInfo, 'profile-body');
 

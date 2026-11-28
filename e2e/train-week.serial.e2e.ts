@@ -23,6 +23,7 @@ import {
 	dayLines,
 	expectRightPanel,
 	lineDay,
+	lineName,
 	moreSheet,
 	openMore,
 	PROGRAM_TZ,
@@ -74,7 +75,7 @@ const title = (page: Page) => page.getByTestId('week-title');
 const lines = (page: Page) => page.getByTestId('week-lines');
 const weekRegion = (page: Page) => page.getByTestId('train-week');
 
-/** Each line's accessible name, in order: 'Monday 9 November, Full body, 60 min'. */
+/** Each line's accessible name, in order: 'Mon, Full body, 60 min, Monday 9 November'. */
 const lineNames = (page: Page) =>
 	lines(page)
 		.locator('[data-date]')
@@ -114,14 +115,14 @@ test.describe('a program this week', () => {
 		// Today's line's name holds the 'Today' it shows.
 		const day = (i: number) => lineDay(week[i]!, seeded.today);
 		expect(await lineNames(page)).toEqual([
-			`${day(0)}, Full body, 60 min`,
-			`${day(1)}, Muay Thai class, 90 min`,
-			`${day(2)}, Intervals, 45 min`,
-			`${day(3)}, Easy run, 30 min`,
-			`${day(3)}, Muay Thai class, 90 min`,
-			`${day(4)}, rest`,
-			`${day(5)}, rest`,
-			`${day(6)}, rest`
+			lineName(week[0]!, [day(0), 'Full body', '60 min']),
+			lineName(week[1]!, [day(1), 'Muay Thai class', '90 min']),
+			lineName(week[2]!, [day(2), 'Intervals', '45 min']),
+			lineName(week[3]!, [day(3), 'Easy run', '30 min']),
+			lineName(week[3]!, ['Muay Thai class', '90 min']),
+			lineName(week[4]!, [day(4), 'rest']),
+			lineName(week[5]!, [day(5), 'rest']),
+			lineName(week[6]!, [day(6), 'rest'])
 		]);
 		await expect(dayLines(page, week[3]!)).toHaveCount(2);
 		await expect(dayLines(page, week[3]!).nth(1).locator('.day')).toHaveText('');

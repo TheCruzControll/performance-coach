@@ -8,7 +8,9 @@
  *   server's today is the one the screens show, on any weekday and in any machine zone.
  */
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { weekdayOf } from '../src/lib/domain/calendar';
 import { checkWeek, type Violation } from '../src/lib/domain/programming/interference';
+import { WEEKDAY_INFO } from '../src/lib/domain/weekdays';
 import { createDatabase, createPool } from '../src/lib/server/db/client';
 import { LOCAL_DATABASE_URLS } from '../src/lib/server/db/migrate';
 import { createProgramsRepository } from '../src/lib/server/db/repositories/programs';
@@ -21,9 +23,14 @@ import { query, SAME_ORIGIN } from './support';
 export const dayLines = (page: Page, date: string) =>
 	page.locator(`[data-testid="week-lines"] [data-date="${date}"]`);
 
-/** How a week line's name starts: 'Monday 9 November', or 'Today, Monday 9 November' on today's. */
+/** A week line's day as the line shows it: 'Mon', or 'Today' on today's line. */
 export const lineDay = (date: string, today: string) =>
-	date === today ? `Today, ${longDate(date)}` : longDate(date);
+	date === today ? 'Today' : WEEKDAY_INFO[weekdayOf(date)].short;
+
+/** A week line's accessible name: the words it shows, in order, then the long date (WCAG 2.5.3):
+ * 'Mon, Full body, 60 min, Monday 9 November'. */
+export const lineName = (date: string, shown: readonly string[]) =>
+	[...shown, longDate(date)].join(', ');
 
 /** A session's line on Train by its title, optionally on a day. */
 export const sessionLine = (page: Page, title: string, date?: string) =>
@@ -95,14 +102,16 @@ export interface SeededProgram {
 /**
  * The tables of M1 (auth, observability) and M2 (the training profile). Every other table is
  * M3's or later, and resetPrograms must empty it (program-support.serial.e2e.ts checks); the
- * exercise library keeps its catalogue rows. Listed by name, not read from a schema file, so a
- * new table is never mistaken for an old one.
+ * exercise library keeps its catalogue rows. backup_runs is the backup run log, an operations
+ * table like app_errors: no foreign key, so a reset keeps it. Listed by name, not read from a
+ * schema file, so a new table is never mistaken for an old one.
  */
 export const M1_M2_TABLES = [
 	'app_errors',
 	'auth_events',
 	'auth_rate_limits',
 	'auth_sessions',
+	'backup_runs',
 	'email_sign_in_links',
 	'owners',
 	'passkey_credentials',

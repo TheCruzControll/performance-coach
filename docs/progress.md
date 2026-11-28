@@ -234,6 +234,10 @@ milestones.md.
   plates as rows (`PickRow`s, and a sheet with Bar weight and a row per plate); the rest timer is
   "Rest for" and four rows, then the rest by its class with Done resting, one line on Train while
   it runs. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 logging off the plan (`v2/09b`).** With no workout, `/workout` asks "What did
+  you do", then "What kind", and an own session starts titled by its type; the session page is the
+  duration stepper and rows for What kind, Effort (1 to 10), Notes, More to keep and Session
+  options, each opening its sheet. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
@@ -245,6 +249,7 @@ milestones.md.
   where, which side and how much it limits you as sheets, what to leave out as one line of words,
   and any notes, then It's better now and Remove this injury, in Profile and in onboarding. Saved
   with the section, as before. The e2e run is CI's to prove.
+- **Instrument v2 Running and Muay Thai, and Exercises (`v2/22d`):** rows opening short sheets, Recent races a sub-screen; two lists added through a library search; e2e is CI's.
 - **Instrument v2 Today, the day (`v2/06b1`):** one day at the foot, one Start, the week as dots.
 - **Instrument v2 About this app (`v2/22f`).** About this app is its own screen (Backups, Your
   data, Speed on your devices, Version, Design system; Environment is cut), Speed answers three
@@ -257,6 +262,7 @@ milestones.md.
   know, and Add a lift is a sheet to pick from; 'I don't know my numbers' makes Strength one
   statement; a discipline is a row with its level, its sheet holding the level, years and
   sessions. In Profile and in onboarding. The e2e run is CI's to prove.
+- **Instrument v2 Today, in progress and reviews (`v2/06b2`):** the workout in progress and a block's review are the day; a week's review is its line.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
   no brand mark. A readable screen is 616 px (560 of text) centred right of the rail but at most

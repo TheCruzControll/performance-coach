@@ -14,9 +14,10 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { longDate } from '../src/lib/ui/program/words';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import {
+	lineDay,
+	lineName,
 	PROGRAM_TZ,
 	seedProgram,
 	sessionLine,
@@ -199,7 +200,7 @@ test.describe('a program that starts next week', () => {
 
 		await expect(await trainCard(page, thai)).toHaveAttribute(
 			'aria-label',
-			`${longDate(thai.date)}, Muay Thai class, 60 min`
+			lineName(thai.date, [lineDay(thai.date, seeded.today), 'Muay Thai class', '60 min'])
 		);
 		await gotoHydrated(page, open(thai));
 		await expect(facts(page).first()).toHaveText(/^Duration\s*60\s*min\s*$/);

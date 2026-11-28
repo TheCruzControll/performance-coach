@@ -382,6 +382,9 @@ test.describe("Train's rest timer", () => {
 			expect(await audit(page), 'running').toEqual([]);
 			if (theme === 'dark') await captureScreen(page, testInfo, 'train-rest-timer');
 			await page.keyboard.press('Escape');
+			// The sheet stays a modal dialog until its close transition ends: the second Escape
+			// must not reach it.
+			await expect(sheet(page)).toBeHidden();
 			await expect(inline(page)).toBeVisible();
 			expect(await audit(page), 'under its row, More open').toEqual([]);
 			await page.keyboard.press('Escape');

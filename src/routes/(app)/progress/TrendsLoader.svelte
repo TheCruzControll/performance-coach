@@ -136,8 +136,9 @@
 		background: var(--color-surface-2);
 	}
 
+	/* A tile on a phone measures 159 to 198 px; a row is as tall as its tallest tile. */
 	.tiles .bone {
-		--bone: 17.625rem;
+		--bone: 12.375rem;
 	}
 
 	.charts .bone {

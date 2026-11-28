@@ -13,7 +13,7 @@ import { SYNC_URL } from '../src/lib/client/workout/sync';
 import type { MutationPayloads, StrengthKit, SyncRequest } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
 import { syncWords } from '../src/lib/ui/workout/sync-words';
-import { boxOf, DESKTOP } from './desktop';
+import { boxOf, DESKTOP, tokenPx } from './desktop';
 import { captureScreen, query, SAME_ORIGIN, signedOut } from './support';
 import {
 	gotoWorkout,
@@ -407,6 +407,8 @@ test.describe('the workout sync status', () => {
 		});
 		await injectMutation(page, stuck);
 		await expect.poll(() => tries).toBeGreaterThan(0);
+		// The same as below: the clock moves on only once the first failure is counted.
+		await expect.poll(() => tries).toBeGreaterThan(1);
 
 		await page.clock.fastForward('24:00:01');
 		await expect(pill(page)).toHaveText('1 needs attention');
@@ -418,6 +420,10 @@ test.describe('the workout sync status', () => {
 		const before = tries;
 		await issue(page).getByTestId('try-again').click();
 		await expect.poll(() => tries).toBeGreaterThan(before);
+		// The next attempt is only scheduled once this one's answer is applied, so the clock moves
+		// on after its failure is counted (else its 24 hours start from the jump, not the failure).
+		const answered = tries;
+		await expect.poll(() => tries).toBeGreaterThan(answered);
 		await expect(sheet(page).getByTestId('sync-pending')).toHaveText([
 			'Set 1 of Back squat · 100 kg × 5'
 		]);
@@ -653,18 +659,19 @@ test.describe('losing the session', () => {
 test.describe('on a desktop window', () => {
 	test.use({ ...DESKTOP, serviceWorkers: 'block' });
 
-	test('Saved is quiet 12 px text with its check beside the title, not an empty field', async ({
+	test('Saved is quiet caption text with its check beside the title, not an empty field', async ({
 		page
 	}) => {
 		await syncedWorkout(page);
 		await expect(pill(page)).toHaveText('Saved');
 		const face = page.getByTestId('sync-status').locator('.pill');
+		const caption = await tokenPx(page, '--text-xs');
 		expect(
 			await face.evaluate((el) => {
 				const style = getComputedStyle(el);
 				return [style.backgroundColor, style.borderTopColor, style.fontSize];
 			})
-		).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', '12px']);
+		).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', `${caption}px`]);
 		await expect(face.locator('svg')).toBeVisible();
 		// The words sit at the end of the reserved box, so beside the title, not across a gap.
 		const words = await boxOf(face.locator('.words'));
