@@ -38,6 +38,10 @@ milestones.md.
 
 ## Recently merged
 
+- The plan generator takes half the time on the M7 scenarios (multiGoal 1.2 s to 0.6 s) and gives
+  the same plans, byte for byte: the schedule stage no longer recomputes each system's typical hard
+  session for every day, and a week it leaves alone is evaluated once. Numbers in
+  docs/performance.md, "Plan generator".
 - Running the schedule stage on its own plan changes nothing, for every scenario: a deload, taper or
   other week that keeps its own days is repaired against the week before it as planned, not against
   the week whose days the block shares. journeyHybrid is back in the run-twice check.

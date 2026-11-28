@@ -1,7 +1,8 @@
 /**
  * repairWeek (m7/21 week-scheduler): turns a week's findings into a better week with the fewest
  * changes, by rules/schedule.ts. Candidate weeks are costed on evaluateWeek's own rules (checkWeek
- * and checkConcurrent, merged as it merges them); evaluateWeek reports the given and repaired weeks.
+ * and checkConcurrent, merged as it merges them); evaluateWeek reports the given and repaired
+ * weeks, once when repair changes nothing.
  *
  * - Avoid findings go first, then prefer findings and load peaks, then closeness to the given days.
  * - Only sessions a finding names change, in ACTIONS' order. It walks the findings in their order,
@@ -188,16 +189,19 @@ const RULE_ORDER = [
 ];
 
 function canonicalOrder<S extends EvaluatedSession>(sessions: readonly S[]): S[] {
-	return sessions
-		.map((s) => ({ s, key: canonicalJson(s) }))
-		.sort(
-			(a, b) =>
-				compareText(a.s.date, b.s.date) ||
-				a.s.orderInDay - b.s.orderInDay ||
-				timeRank(a.s.timeOfDay) - timeRank(b.s.timeOfDay) ||
-				compareText(a.key, b.key)
-		)
-		.map(({ s }) => s);
+	// A session's canonical JSON breaks a tie of date, order and time only: written when one needs it.
+	const keys = new Map<S, string>();
+	const keyOf = (s: S) => {
+		if (!keys.has(s)) keys.set(s, canonicalJson(s));
+		return keys.get(s)!;
+	};
+	return [...sessions].sort(
+		(a, b) =>
+			compareText(a.date, b.date) ||
+			a.orderInDay - b.orderInDay ||
+			timeRank(a.timeOfDay) - timeRank(b.timeOfDay) ||
+			compareText(keyOf(a), keyOf(b))
+	);
 }
 
 /** The highest RPE a session asks for: its own target, a set's, or its type's default. */
@@ -574,7 +578,12 @@ export function repairWeek<S extends EvaluatedSession>(
 	// ---- The result -------------------------------------------------------------------------
 
 	const final = current.state;
-	const after: Judged = { cost: current.cost, evaluation: evaluationOf(final) };
+	// A week the search left alone is reported once: evaluateWeek is pure, so judging the same
+	// state again would give the same evaluation.
+	const after: Judged = {
+		cost: current.cost,
+		evaluation: final === start ? before.evaluation : evaluationOf(final)
+	};
 	const kept = after.evaluation.findings.map((finding): KeptFinding => {
 		const tradeoff =
 			finding.resolution?.text ??

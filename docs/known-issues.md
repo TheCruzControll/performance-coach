@@ -327,6 +327,12 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   `OWNER_EMAIL` and `RESEND_API_KEY`, which the app no longer reads. Closes when the owner approves
   a migration that drops the table and trims both lists, and removes the three variables from Vercel
   if they were ever set.
+- **The unit project's 15 s test timeout is still a stopgap.** Three plan generator tests passed 5 s
+  in one CI run, so `vite.config.ts` gives unit tests 15 s. The generator's schedule stage now takes
+  half the time (docs/performance.md, "Plan generator"): the slowest generator test fell from 2.7 s
+  to 1.4 s on a 4-CPU machine, but CI ran at least twice as slow when the tests overran, which
+  leaves too little room under 5 s. Closes when the slowest generator test stays under 2.5 s in
+  CI's unit job across several runs and the timeout goes back to the default.
 
 ## Coach trace and evals plan
 
