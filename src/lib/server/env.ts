@@ -90,19 +90,9 @@ export const envSchema = z
 		LLM_PROVIDER: z.enum(['mock', 'anthropic', 'off']).optional(),
 		ANTHROPIC_API_KEY: z.string().optional(),
 
-		/**
-		 * The email sign-in link (ADR 0011): the only recipient, the Resend key and the sender.
-		 * Parsed leniently on purpose: a missing or malformed value never stops the server, it
-		 * switches the feature off (`auth/email-link-config.ts` decides, and the startup log names
-		 * the variable, never its value).
-		 */
-		OWNER_EMAIL: lenientText,
-		RESEND_API_KEY: lenientText,
-		EMAIL_FROM: lenientText,
-
 		// Backups (M9)
 		/**
-		 * Backups and their cron, read leniently like the email link's variables: a missing or
+		 * Backups and their cron, read leniently (trimmed, blank means unset): a missing or
 		 * malformed value switches backups off (`backup/config.ts` decides, and the startup log
 		 * names the variable, never its value), and never stops the server. BACKUP_DIR is for
 		 * development and tests only.

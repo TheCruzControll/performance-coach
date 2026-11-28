@@ -237,6 +237,8 @@ export const EMAIL_LINK_MAX_LIFETIME_MINUTES = 15;
  * One-time email sign-in links (ADR 0011). Only the SHA-256 of the token is stored. A link is
  * live while it is unused, unrevoked and unexpired; it is used at most once (one conditional
  * UPDATE), and a newer link revokes the older live ones. Not bound to a browser (ADR 0011).
+ * The feature was dropped (docs/decisions.md, 2026-11-28) and its code removed; nothing writes this
+ * table. It stays, empty, until the owner approves a migration that drops it (docs/known-issues.md).
  */
 export const emailSignInLinks = pgTable(
 	'email_sign_in_links',

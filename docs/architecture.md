@@ -79,7 +79,6 @@ Folders are layers. Allowed dependencies point inwards. Every "Must not import" 
 | `src/lib/server/auth/`          | Passkey auth (SimpleWebAuthn), sessions, recovery, the request guard     | `services`, `db`, `env`, `observability`       | ui, client                                              |
 | `src/lib/server/forms/`         | Form actions for routes: owner check, JSON payload → service, failures   | `services`, `domain`, SvelteKit                | `db`, `pg`, `drizzle-orm`, agent, ui, client            |
 | `src/lib/server/observability/` | Logger, request context, Server-Timing helpers (a leaf)                  | Node built-ins only                            | db, services, agent, auth, ui, client, SvelteKit        |
-| `src/lib/server/mail/`          | Mail to the owner only: one interface, Resend over fetch, a test outbox  | `observability` (the logger) only              | db, services, agent, auth, forms, ui, client, SvelteKit |
 | `src/lib/client/`               | Browser-only code: RUM, preferences, offline store/sync (M4)             | `domain`                                       | server, ui                                              |
 | `src/lib/ui/`                   | Design-system primitives, tokens, fonts, icons                           | `domain` (types)                               | server                                                  |
 | `src/routes/`, `src/hooks*`     | Pages, layouts, `/api` endpoints, request hooks                          | everything above                               | `server/db`, `pg`, `drizzle-orm` (call a service)       |
@@ -133,7 +132,7 @@ first, then `pnpm lifecycles`.
   (direct) for migrations and backups.
 - M1 tables: `app_errors` (server incidents) and `web_vitals` (RUM, attributed per screen via
   `path` + `route_id`). M2 auth tables: `owners` (exactly one row), `passkey_credentials`,
-  `auth_sessions` (token hashes), `email_sign_in_links` (hashes), `recovery_codes` (hashes), `webauthn_challenges` (single-use),
+  `auth_sessions` (token hashes), `email_sign_in_links` (unused since the email link's code was removed; kept until the owner approves dropping it), `recovery_codes` (hashes), `webauthn_challenges` (single-use),
   `used_setup_tokens` (hashes of spent setup tokens), `auth_events` (audit log) and `auth_rate_limits` (DB-backed counters); see docs/security.md. CI's `pnpm db:drift` fails when the schema changes without a committed
   migration. M2 training-profile tables: see "Training profile (M2)" below. M3's programs,
   prescriptions, exercise library, training log and coaching memory: see "Training model (M3)"

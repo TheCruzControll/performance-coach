@@ -158,8 +158,8 @@ Progress (merged to `main` as slice PRs #2–#12 plus follow-up fixes, each gree
   `OWNER_SETUP_TOKEN_HASH` is emptied in Vercel, and the real-device checklist in
   docs/testing.md passed in Chrome.
 - Dropped by the owner on 2026-11-07: the email sign-in link (criterion 7). Its configuration,
-  mailer, link storage and service stay merged and switched off (#108, #124, #161, #180); the
-  sign-in screen's option and its routes will not be built, and ADR 0011 keeps the design.
+  mailer, link storage and service (#108, #124, #161, #180) were removed on 2026-11-28; the
+  empty `email_sign_in_links` table stays (docs/known-issues.md) and ADR 0011 keeps the design.
 
 ## M3 — Training data model & program management [§2, §5, §9, §11]
 

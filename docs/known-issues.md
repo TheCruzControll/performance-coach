@@ -181,6 +181,9 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   `#0a0a0b` matches Instrument v2's canvas again, as the theme colour and manifest do. The rail no
   longer draws the brand mark (`v2/03c`); its strokes stay in `static/brand/`. Closes when an
   icons row regenerates them with `pnpm icons`.
+- **The PRD still asks for an emailed sign-in link (section 13).** `docs/product-requirements.md` is
+  the owner's brief, kept verbatim. The owner dropped the link on 2026-11-07 and changing the
+  owner's email on 2026-11-28; [decisions.md](decisions.md) is what holds.
 
 ## Verification gaps
 
@@ -316,6 +319,14 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   `pnpm` command fails with an engine error.
 - **Every merge to `main` deploys production**, migrating the database first. Branch protection
   requires five checks and no review. Do not merge as a side effect of other work.
+- **The empty `email_sign_in_links` table remains.** The email sign-in link's code was removed on
+  2026-11-28 (docs/decisions.md), but no migration drops or rewrites data without the owner's
+  approval. The table and its Drizzle schema stay (`src/lib/server/db/schema/auth.ts`), nothing
+  writes it, backups exclude it and `pnpm auth:reset-owner` still empties it. `auth_sessions` still
+  accepts the `email_link` method and `auth_events` the `email_link.*` types, and logs still redact
+  `OWNER_EMAIL` and `RESEND_API_KEY`, which the app no longer reads. Closes when the owner approves
+  a migration that drops the table and trims both lists, and removes the three variables from Vercel
+  if they were ever set.
 
 ## Coach trace and evals plan
 

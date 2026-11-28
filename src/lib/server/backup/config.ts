@@ -1,8 +1,7 @@
 /**
- * Whether backups and the backup cron are on, from four variables read the way the email link
- * reads its own (auth/email-link-config.ts): env.ts parses them leniently (trimmed, blank means
- * unset), so none of them can stop the server. This module decides, and a missing or invalid one
- * switches backups off and is named in the startup log, never its value.
+ * Whether backups and the backup cron are on, from four variables: env.ts parses them leniently
+ * (trimmed, blank means unset), so none of them can stop the server. This module decides, and a
+ * missing or invalid one switches backups off and is named in the startup log, never its value.
  *
  * - `BACKUP_ENCRYPTION_KEY`: 32 bytes of base64 or base64url (key.ts), held as an opaque BackupKey.
  * - `BLOB_READ_WRITE_TOKEN`: the private Vercel Blob store's read-write token. It wins over

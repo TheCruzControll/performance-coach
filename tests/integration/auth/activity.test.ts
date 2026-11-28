@@ -27,7 +27,7 @@ async function failSignIns(tx: Executor, times: number) {
 
 const labels = (feed: { label: string }[]) => feed.map((e) => e.label);
 
-/** Audit events as the email-link use-case writes them. */
+/** Audit events as the removed email-link use-case wrote them: the types stay in the schema. */
 async function record(tx: Executor, ownerId: string | null, ...types: AuthEventType[]) {
 	for (const type of types) await recordAuthEvent(tx, request(), { type, ownerId });
 }

@@ -12,7 +12,6 @@ import {
 import { hashRecoveryCode } from '../../../src/lib/server/auth/recovery-codes';
 import { generateToken, hashToken } from '../../../src/lib/server/auth/tokens';
 import { resetOwnerAuth } from '../../../scripts/auth-reset-owner';
-import { createEmailLinksRepository } from '../../../src/lib/server/db/repositories/email-links';
 import { validateSessionToken } from '../../../src/lib/server/auth/sessions';
 import type { Executor } from '../../../src/lib/server/db';
 import { withRollback } from '../helpers';
@@ -233,9 +232,15 @@ describe('first-run setup', () => {
 	it('reopens after `pnpm auth:reset-owner`, keeping the owner (and their data)', async () => {
 		await withRollback(async (tx) => {
 			const first = await setUpOwner(tx);
-			const links = createEmailLinksRepository(tx);
-			await links.issueLink(first.ownerId, hashToken(generateToken()), new Date(), 60_000);
-			await links.issueLink(first.ownerId, hashToken(generateToken()), new Date(), 60_000);
+			const issuedAt = new Date();
+			await tx.insert(emailSignInLinks).values(
+				[generateToken(), generateToken()].map((token) => ({
+					ownerId: first.ownerId,
+					tokenHash: hashToken(token),
+					createdAt: issuedAt,
+					expiresAt: new Date(issuedAt.getTime() + 60_000)
+				}))
+			);
 			// The transaction's own connection: the script's statements join this rolled-back test.
 			const client = (tx as Executor & { session: { client: PoolClient } }).session.client;
 			const summary = await resetOwnerAuth(client, { transaction: false });
