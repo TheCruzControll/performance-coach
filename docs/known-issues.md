@@ -106,6 +106,13 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
 - **Four Progress specs scroll with a mouse wheel, which mobile WebKit does not support.** A local
   `E2E_WEBKIT=1` run of `e2e/progress.serial.e2e.ts` and its siblings fails there; CI runs them on
   Chromium only. Closes when `v2/14` moves the period off the first screen.
+- **A view transition that times out surfaces as a page error.** `src/routes/(app)/+layout.svelte`
+  rethrows anything but an `AbortError` from the transition's `ready`, so a slow DOM update on a
+  loaded device throws 'Transition was aborted because of timeout'. Closes when it is treated like
+  an abort.
+- **The trends' desktop placeholder is about 8 px taller than its tile.** The phone's was
+  re-measured (`src/routes/(app)/progress/TrendsLoader.svelte`); the desktop's is inside the 5 %
+  the test allows. Closes when `v2/14` redraws Progress.
 - **A section's sub-screens (an injury, a class, a tick list) have no URL of their own.** Browser
   Back leaves the section, asking first if there are changes, and the sub-screen's back link is
   the way back within it (v2/22a, `src/lib/ui/profile/subscreens.svelte.ts`). Revisit with

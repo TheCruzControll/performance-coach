@@ -173,7 +173,8 @@
 								lines={week.lines}
 								label={week.label}
 								href={sessionHref}
-								pending={navigating.to?.url.pathname ?? null}
+								pending={navigating.to &&
+									`${navigating.to.url.pathname}${navigating.to.url.search}`}
 							/>
 						{/if}
 					</div>
