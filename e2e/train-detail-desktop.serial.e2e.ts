@@ -238,7 +238,7 @@ test.describe('a program that starts next week', () => {
 		await expectRightOf(note, sets);
 
 		// WIDE_CALLOUT is the card's width, not the window's: in the side column its steps stay
-		// under the why; in a tablet's readable column they sit beside it.
+		// under the why; only a card 35 rem or more wide sets them beside it.
 		const callout = page.getByTestId('baseline-callout');
 		await expectBelow(callout.locator('ol'), callout.locator('p').first());
 
@@ -272,7 +272,8 @@ test.describe('a program that starts next week', () => {
 		await expectBelow(sets, note);
 		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
 		await expectNoSideScroll(page);
-		await expectRightOf(callout.locator('ol'), callout.locator('p').first());
+		// Under 35 rem the card is too narrow for WIDE_CALLOUT: the steps stay under the why.
+		await expectBelow(callout.locator('ol'), callout.locator('p').first());
 		expect(errors).toEqual([]);
 	});
 

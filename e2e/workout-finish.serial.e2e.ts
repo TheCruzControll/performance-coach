@@ -306,7 +306,7 @@ test.describe('finishing a workout', () => {
 		await page.goto('/train');
 		await expect(card(page)).toHaveAttribute('data-status', 'completed');
 		// Train's line says it is done (a tick, and its name).
-		await expect(card(page)).toHaveAttribute('aria-label', /, done$/);
+		await expect(card(page)).toHaveAttribute('aria-label', /, done, /);
 		// Today shows the day once onboarding is done (the seeded program skips it): the session
 		// done is its line, to the workout's History detail.
 		await query('update athlete_profiles set onboarding_completed_at = now()');

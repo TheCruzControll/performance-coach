@@ -97,9 +97,9 @@ describe('Train’s load', () => {
 				['Sat', 'Rest', 'ahead', null],
 				['Sun', 'Rest', 'ahead', null]
 			]);
-			expect(data.lines[0]!.name).toBe('Monday 16 November, Full body, 60 min');
-			expect(data.lines[2]!.name).toBe('Today, Wednesday 18 November, Intervals, 45 min');
-			expect(data.lines[5]!.name).toBe('Friday 20 November, rest');
+			expect(data.lines[0]!.name).toBe('Mon, Full body, 60 min, Monday 16 November');
+			expect(data.lines[2]!.name).toBe('Today, Intervals, 45 min, Wednesday 18 November');
+			expect(data.lines[5]!.name).toBe('Fri, rest, Friday 20 November');
 		});
 	});
 

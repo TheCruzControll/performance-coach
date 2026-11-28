@@ -42,6 +42,7 @@
 <style>
 	.changes {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		margin: 0;
 		padding: 0;
 		list-style: none;

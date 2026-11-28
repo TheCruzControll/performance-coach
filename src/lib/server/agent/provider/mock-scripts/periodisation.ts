@@ -16,6 +16,7 @@
  *   and the answer gives its sentence.
  */
 import type { MockContext, MockScript } from '../mock.ts';
+import { owner } from './owner-text.ts';
 
 const CLASH = /\b(clash|clashes|conflicts?)\b/i;
 const REPAIR = /\b(fix|repair)\b.*\b(week|schedule)\b/i;
@@ -158,7 +159,7 @@ function goalNamed(context: MockContext) {
 export const periodisationScripts: readonly MockScript[] = [
 	{
 		name: 'week-repair',
-		matches: (text) => REPAIR.test(text),
+		matches: owner(REPAIR),
 		steps: [
 			{ tools: [{ name: 'evaluate_week_interference', input: weekInput }] },
 			{
@@ -181,7 +182,7 @@ export const periodisationScripts: readonly MockScript[] = [
 	},
 	{
 		name: 'week-clash',
-		matches: (text) => CLASH.test(text),
+		matches: owner(CLASH),
 		steps: [
 			{ tools: [{ name: 'evaluate_week_interference', input: weekInput }] },
 			{ text: clashAnswer }
@@ -189,7 +190,7 @@ export const periodisationScripts: readonly MockScript[] = [
 	},
 	{
 		name: 'week-shape',
-		matches: (text) => SHAPE.test(text),
+		matches: owner(SHAPE),
 		steps: [
 			{ tools: [{ name: 'explain_schedule_tradeoffs', input: weekInput }] },
 			{ text: shapeAnswer }
@@ -197,7 +198,7 @@ export const periodisationScripts: readonly MockScript[] = [
 	},
 	{
 		name: 'block-refused',
-		matches: (text) => BLOCK_FOCUS.test(text),
+		matches: owner(BLOCK_FOCUS),
 		steps: [
 			{
 				tools: [
@@ -212,7 +213,7 @@ export const periodisationScripts: readonly MockScript[] = [
 	},
 	{
 		name: 'block-plan',
-		matches: (text) => BLOCK.test(text),
+		matches: owner(BLOCK),
 		steps: [
 			{
 				tools: [
@@ -230,7 +231,7 @@ export const periodisationScripts: readonly MockScript[] = [
 	},
 	{
 		name: 'deload-week',
-		matches: (text) => DELOAD.test(text),
+		matches: owner(DELOAD),
 		steps: [
 			{
 				tools: [
@@ -247,7 +248,7 @@ export const periodisationScripts: readonly MockScript[] = [
 	},
 	{
 		name: 'taper-plan',
-		matches: (text) => TAPER.test(text),
+		matches: owner(TAPER),
 		steps: [
 			{ tools: [{ name: 'explain_schedule_tradeoffs', input: { week: 'current' } }] },
 			{

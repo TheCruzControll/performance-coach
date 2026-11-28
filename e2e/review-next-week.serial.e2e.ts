@@ -128,11 +128,11 @@ test.describe('review-ahead: every change still ahead', () => {
 		await expect(page.getByTestId('exercises')).toContainText('87.5 kg');
 
 		const why = versions[1]!.decisions.find((d) => d.why.includes('Bench press'))!.why;
-		// The change's page (version 2) says why.
+		// The change's page (version 2) says why: both bench sessions carry this why.
 		await gotoHydrated(page, '/train/history/2');
 		await expect(
 			page.getByTestId('version-changes').getByTestId('decision').filter({ hasText: why })
-		).toBeVisible();
+		).toHaveCount(2);
 
 		await gotoHydrated(page, pageOf(seeded));
 		await expect(card(page)).toHaveAttribute('data-state', 'applied');

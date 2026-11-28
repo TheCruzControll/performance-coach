@@ -18,6 +18,8 @@ import { addDays } from '../src/lib/domain/calendar';
 import { longDate, shortDate } from '../src/lib/ui/program/words';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import {
+	lineDay,
+	lineName,
 	PROGRAM_TZ,
 	seedProgram,
 	sessionLine,
@@ -138,12 +140,12 @@ test.describe('a program that starts next week', () => {
 		seeded = await seedProgram(request, { fixture: 'hybrid', start: 'next_week' });
 	});
 
-	test("Monday's session moves to Wednesday as version 2, with its reason, and Train shows it there", async ({
+	test("Monday's session moves to Saturday as version 2, with its reason, and Train shows it there", async ({
 		page
 	}, testInfo) => {
 		const errors = trackConsoleErrors(page);
 		const full = titled('Full body');
-		const wednesday = addDays(seeded.weekStart, 2);
+		const saturday = addDays(seeded.weekStart, 5);
 		await gotoHydrated(page, open(full));
 		await openMove(page);
 
@@ -159,9 +161,9 @@ test.describe('a program that starts next week', () => {
 		await expect(days.nth(4)).toHaveAccessibleName(/Rest day$/);
 		await expect(save(page)).toHaveText('Move');
 
-		await day(page, wednesday).check();
+		await day(page, saturday).check();
 		await expect(sheet(page).getByTestId('move-check')).toHaveText(
-			'Wednesday fits the rest of your week.'
+			'Saturday fits the rest of your week.'
 		);
 		await sheet(page)
 			.getByLabel(/^Reason/)
@@ -169,33 +171,36 @@ test.describe('a program that starts next week', () => {
 		await captureScreen(page, testInfo, 'session-move');
 
 		await save(page).click();
-		await expect(toastWith(page, 'Moved to Wednesday · version 2')).toBeVisible();
+		await expect(toastWith(page, 'Moved to Saturday · version 2')).toBeVisible();
 		await expect(sheet(page)).toBeHidden();
 		await expect(moveButton(page)).toBeFocused();
 		await expect(page.locator('header.page-header .eyebrow')).toHaveText(
-			`${longDate(wednesday)} · Morning`
+			`${longDate(saturday)} · Morning`
 		);
 		await expect(page.getByTestId('session-status')).toHaveText('Moved from Mon');
 
 		// Every version as it was: version 1 still plans it on Monday.
 		expect(await versionsOf(full.lineage)).toEqual([
 			{ number: 1, scheduled_on: full.date, status: 'planned', moved_from: null },
-			{ number: 2, scheduled_on: wednesday, status: 'moved', moved_from: full.date }
+			{ number: 2, scheduled_on: saturday, status: 'moved', moved_from: full.date }
 		]);
 		expect(await ownerDecisions()).toEqual([
 			{
 				number: 2,
 				kind: 'session_moved',
-				why: 'You moved Full body from Mon to Wed. Work trip on Monday.',
+				why: 'You moved Full body from Mon to Sat. Work trip on Monday.',
 				decided_by: 'owner'
 			}
 		]);
 
-		// Train shows it on Wednesday, moved, and a reload keeps it there.
+		// Train shows it on Saturday, moved, and a reload keeps it there.
 		await page.getByTestId('back-to-train').click();
-		const line = sessionLine(page, 'Full body', wednesday);
+		const line = sessionLine(page, 'Full body', saturday);
 		await expect(line).toHaveAttribute('data-status', 'moved');
-		await expect(line).toHaveAttribute('aria-label', `${longDate(wednesday)}, Full body, 60 min`);
+		await expect(line).toHaveAttribute(
+			'aria-label',
+			lineName(saturday, [lineDay(saturday, seeded.today), 'Full body', '60 min'])
+		);
 		await gotoHydrated(page, open(full));
 		await expect(page.getByTestId('session-status')).toHaveText('Moved from Mon');
 		expect(errors).toEqual([]);
@@ -215,7 +220,8 @@ test.describe('a program that starts next week', () => {
 
 		const warnings = sheet(page).getByTestId('move-warnings');
 		await expect(warnings).toContainText('Before you move it');
-		await expect(warnings.getByRole('listitem').first()).toHaveText(warning);
+		// A hard run it joins is listed too, so find this warning by its words, not its place.
+		await expect(warnings.getByRole('listitem').filter({ hasText: warning })).toHaveText(warning);
 		await expect(warnings).toContainText('You can still move it');
 		await expect(save(page)).toBeEnabled();
 		expect(await ownerDecisions()).toEqual([]);

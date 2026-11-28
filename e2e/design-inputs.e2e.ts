@@ -409,13 +409,14 @@ test.describe('/design → Inputs: choices and days', () => {
 		const picker = page.getByRole('group', { name: 'Days you can train' });
 		await picker.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 
-		// The premise: the row sits inside a card's padding, which costs it 48 px of width.
+		// The premise: the row sits inside a default card's padding (16 px, as ScheduleEditor's does),
+		// which with the hairline and the 28 px gutter leaves it 303 px wide.
 		const inset = await picker.evaluate((el) => {
 			const card = el.closest('.surface')!.getBoundingClientRect();
 			const own = el.getBoundingClientRect();
 			return Math.min(own.left - card.left, card.right - own.right);
 		});
-		expect(inset).toBeGreaterThanOrEqual(24);
+		expect(inset).toBeGreaterThanOrEqual(16);
 
 		const boxes = await Promise.all(
 			(await picker.getByRole('checkbox').all()).map(async (day) => (await day.boundingBox())!)

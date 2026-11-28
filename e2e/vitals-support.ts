@@ -30,10 +30,10 @@ export async function postStartVitals(page: Page) {
 export async function expectStartVitals(page: Page) {
 	await expect(page.getByRole('heading', { level: 1, name: 'Speed' })).toBeVisible();
 	await expect(page.getByTestId('speed-open')).toHaveText(
-		/^Opening the app\s*\d+(\.\d)? (s|ms), (good|needs work|poor)$/
+		/^Opening the app\s*\d+(\.\d)? (s|ms), (good|needs work|poor)\s*$/
 	);
 	await expect(page.getByTestId('speed-tap')).toHaveText(
-		/^Answering a tap\s*\d+(\.\d)? (s|ms), (good|needs work|poor)$/
+		/^Answering a tap\s*\d+(\.\d)? (s|ms), (good|needs work|poor)\s*$/
 	);
 	await expect(page.getByTestId('speed-stable')).toHaveText(
 		/Things staying put\s*(Good|Needs work|Poor)/

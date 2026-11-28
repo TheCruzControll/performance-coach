@@ -95,8 +95,17 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   opens from Coach (`v2/20`). Found building `v2/21a`.
 - **Progress's This week is Today's old section, moved as it was (`v2/06a`).** Its heading,
   stat tiles and disclosure are the legacy `Section` and `Stat`, above the view nav in every view,
-  not anything Paper draws on Progress. Closes when `v2/14` redraws Progress's home
+  not anything Paper draws on Progress. On a 393 × 659 phone the Period links start under the tab
+  bar at first paint until `v2/14` redraws Progress. Closes when `v2/14` redraws Progress's home
   (`src/routes/(app)/progress/WeekSoFar.svelte`).
+- **An off-plan line on Train names itself date first; plan lines lead with what they show.** The
+  off-plan line (`src/routes/(app)/train/cards.server.ts`) is a group, not a link, so the label
+  rule does not apply. Closes when both use one name shape.
+- **`BaselineCallout`'s two-column form may be unreachable at the 28 px gutter.** No screen is
+  known to give it 35rem, and no e2e asserts it. Closes when it is retuned or removed.
+- **Four Progress specs scroll with a mouse wheel, which mobile WebKit does not support.** A local
+  `E2E_WEBKIT=1` run of `e2e/progress.serial.e2e.ts` and its siblings fails there; CI runs them on
+  Chromium only. Closes when `v2/14` moves the period off the first screen.
 - **A section's sub-screens (an injury, a class, a tick list) have no URL of their own.** Browser
   Back leaves the section, asking first if there are changes, and the sub-screen's back link is
   the way back within it (v2/22a, `src/lib/ui/profile/subscreens.svelte.ts`). Revisit with

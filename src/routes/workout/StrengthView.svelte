@@ -732,7 +732,7 @@
 		.rest,
 		.rest-slot {
 			min-height: calc(
-				2 * var(--space-3) + 2px + var(--text-2xs) * var(--leading-normal) + var(--text-3xl) *
+				2 * var(--space-3) + 2px + var(--text-sm) * 1.4667 + var(--text-3xl) *
 					var(--leading-tight) + var(--space-2) + 4px
 			);
 		}

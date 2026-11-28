@@ -356,13 +356,21 @@ interface Stop {
  * visible outline or a visible outer box-shadow spread, whichever is wider.
  */
 const focusedStop = (page: Page): Promise<Stop> =>
-	page.evaluate(() => {
+	page.evaluate(async () => {
 		const el = document.activeElement as HTMLElement;
 		const seen = window as unknown as { __stops?: Map<Element, number> };
 		const ids = (seen.__stops ??= new Map());
 		if (!ids.has(el)) ids.set(el, ids.size);
 		const next = el.nextElementSibling;
 		const drawn = getComputedStyle(el).opacity === '0' && next instanceof HTMLElement ? next : el;
+		// A ring that fades in (a field's focus ring is a box-shadow transition) reads part-way
+		// until the transition has finished.
+		await Promise.allSettled(
+			[...new Set([el, drawn])]
+				.flatMap((node) => node.getAnimations())
+				.filter((animation) => animation instanceof CSSTransition)
+				.map((animation) => animation.finished)
+		);
 		const style = getComputedStyle(drawn);
 		// Invisible: transparent, or an rgba() whose alpha is 0. An opaque rgb() ending in a zero
 		// blue channel, as the light ring rgb(98, 128, 0) does, is shown.

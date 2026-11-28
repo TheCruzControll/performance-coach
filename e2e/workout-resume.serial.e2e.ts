@@ -563,6 +563,9 @@ test.describe('in a desktop window', () => {
 		for (const tab of SCREENS) {
 			await openTab(page, tab.path);
 			await expect(bar(page), tab.label).toBeVisible();
+			// It rises into place over 240 ms from 4 px lower, and is visible from its first frame:
+			// measure it once settled.
+			await bar(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
 			await expectCentredOver(page, bar(page), page.locator('main#main'));
 			const [railBox, barBox] = [await boxOf(rail), await boxOf(bar(page))];
 			expect(barBox.x, `${tab.label}: the bar is inset by the rail`).toBeGreaterThan(
