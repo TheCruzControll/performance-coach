@@ -1,9 +1,11 @@
 # 0011 — Email sign-in link: one-time links to the owner's address, off until configured
 
 - **Status:** Superseded (2026-11-07) by the owner's decision to drop the emailed sign-in link
-  (docs/decisions.md, "Drop the emailed sign-in link"); no ADR replaces it. It was built across
-  M2X's email slices, and that code stays merged and switched off (docs/milestones.md, M2X), so
-  this record keeps the design should the link come back.
+  (docs/decisions.md, "Drop the emailed sign-in link"); no ADR replaces it. Its code was removed
+  on 2026-11-28 (docs/decisions.md), so the files this record names no longer exist. What
+  remains is the empty `email_sign_in_links` table, the `email_link` session method and the
+  `email_link.*` audit types, until the owner approves a migration (docs/known-issues.md). This
+  record keeps the design should the link come back.
 - **Context:** The owner asked for a second way in, next to passkeys (PRD §13, 2026-11-06):
   "Email me a sign-in link". The gap is a desktop browser that holds no passkey, such as a laptop
   outside the owner's iCloud Keychain, where today the only way in is a recovery code, which is

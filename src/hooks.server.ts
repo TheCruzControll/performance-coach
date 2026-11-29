@@ -4,7 +4,6 @@
  */
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { building, version } from '$app/env';
-import { emailLinkConfigured, emailLinkLogFields } from '#lib/server/auth/email-link-config.ts';
 import { backupLogFields } from '#lib/server/backup/config.ts';
 import { guardRequest } from '#lib/server/auth/guard.ts';
 import { routeAccess } from '#lib/server/auth/routes.ts';
@@ -28,13 +27,11 @@ export const init: ServerInit = () => {
 	if (building) return;
 	// Fail fast on a misconfigured deployment: throws with every invalid variable listed.
 	const env = getEnv();
-	// The email sign-in link and backups never stop the server: off, with the variables named
-	// (never a value), or on.
+	// Backups never stop the server: off, with the variables named (never a value), or on.
 	logger.info('server ready', {
 		appEnv: env.appEnv,
 		version,
 		node: process.version,
-		...emailLinkLogFields(emailLinkConfigured()),
 		...backupLogFields(env)
 	});
 };

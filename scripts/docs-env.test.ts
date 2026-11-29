@@ -88,7 +88,7 @@ describe('docs-env guard', () => {
 	it('reads every key of the real schema, including optional and defaulted ones', () => {
 		const keys = envSchemaKeys(fsTree().read(SCHEMA)!);
 		expect(keys).toEqual(
-			expect.arrayContaining(['DATABASE_URL', 'DB_POOL_MAX', 'OWNER_EMAIL', 'ANTHROPIC_API_KEY'])
+			expect.arrayContaining(['DATABASE_URL', 'DB_POOL_MAX', 'CRON_SECRET', 'ANTHROPIC_API_KEY'])
 		);
 		expect(keys).not.toContain('appEnv');
 	});

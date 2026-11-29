@@ -938,6 +938,56 @@ analytics queries, in "M6 (analytics and reviews)" above and in the same artifac
 - `pnpm test:integration tests/integration/periodisation/train-page-data.test.ts`, for Train's
   page data, which it prints.
 
+## Plan generator — measured 2026-11-28
+
+What was measured and where: `generateProgram` on the ten M7 scenarios
+(`src/lib/domain/programming/periodisation/scenarios.ts`), best of three runs each, on a 4-CPU
+Intel Xeon 2.30 GHz Linux machine with Node 22.23.5. The timing used a throwaway node script and
+`--cpu-prof`, neither kept in the repo. It is not a CI number and nothing gates on it.
+
+Per scenario, in milliseconds:
+
+| Scenario         | Before | After |
+| ---------------- | -----: | ----: |
+| multiGoal        |   1169 |   585 |
+| longSeason       |    928 |   443 |
+| journeyHybrid    |    323 |   163 |
+| allPaused        |    136 |    72 |
+| hypertrophyBlock |     76 |    46 |
+| hybridSwap       |     51 |    30 |
+| runnerLifter     |     42 |    29 |
+| offSeason        |     32 |    18 |
+| meetPrep         |     27 |    19 |
+| marathonTaper    |     14 |     8 |
+
+The ten scenarios sum to 2798 ms before and 1413 ms after, a 50 % cut.
+
+Where the time went: the schedule stage (`src/lib/domain/programming/stages/schedule.ts`) took
+1127 of multiGoal's 1169 ms and 896 of longSeason's 928; every other stage took 22 ms or less.
+multiGoal ran the week scheduler 151 times and judged 1362 candidate weeks for its 10 planned weeks;
+130 of the 151 repairs changed nothing. Of the generator's CPU time, the load model was 47 % (28 %
+of the total was recomputing each system's typical hard session for every day), reporting the given
+and the repaired week 30 %, and canonical JSON 20 %.
+
+The three cuts, one line each:
+
+- The plan's typical hard session is worked out once per system in `loadModel`
+  (`src/lib/domain/programming/load/fatigue.ts`): 35 % alone.
+- A week the scheduler leaves alone is evaluated once, not twice
+  (`src/lib/domain/programming/schedule/repair.ts`).
+- The scheduler's session order writes a tie-break key only for a tie.
+
+No plan changed: the 34 plans of the M7 and M3 scenarios on a Monday and a Thursday start hash the
+same before and after, and the golden hashes in `src/lib/domain/programming/generate.test.ts` pass
+unchanged.
+
+Test files in `src/lib/domain/programming/` (sums of test times, same machine):
+`generate-phasing.test.ts` went from 10.3 s to 6.3 s, its slowest test from 2.7 s to 1.4 s;
+`generate-season.test.ts` went from 13.2 s to 7.2 s, its slowest from 2.5 s to 1.4 s.
+
+What is left: about half the remaining time is the search itself, one load model and one rule check
+per candidate week.
+
 ## Budgets (enforced)
 
 `pnpm budgets` (`scripts/check-budgets.ts`) reads the SvelteKit build output and fails CI when a

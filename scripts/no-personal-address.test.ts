@@ -1,6 +1,6 @@
 /**
- * The owner's mail address lives only in Vercel (OWNER_EMAIL, ADR 0011): never in the repository,
- * where every clone, fork and log would keep it. This guard fails if any tracked text file holds
+ * The owner's mail address never goes in the repository, where every clone, fork and log would
+ * keep it. This guard fails if any tracked text file holds
  * an address at a personal mail provider. Fixtures and examples use `example.test`.
  */
 import { execFileSync } from 'node:child_process';

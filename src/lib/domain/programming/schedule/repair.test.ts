@@ -17,12 +17,13 @@ import { PRD_WEEKS, weekDay } from '../periodisation/weeks';
 import type { PrdWeek } from '../periodisation/weeks';
 import { effectivePriorities } from '../priority/weights';
 import type { GoalPriority } from '../priority/weights';
-import { seededRandom } from '../random';
+import { canonicalJson, compareText, seededRandom } from '../random';
 import { DOUBLES } from '../rules/days';
 import { RANK_WEIGHTS } from '../rules/priority';
 import { RULE_BY_ID } from '../rules/registry/index';
 import { BOUNDS, EASE } from '../rules/schedule';
 import { SCENARIO_START } from '../scenarios';
+import { evaluateWeek } from '../evaluate/week';
 import type { EvaluatedSession } from '../evaluate/week';
 import { repairWeek } from './repair';
 import type { RepairContext } from './repair';
@@ -471,6 +472,34 @@ describe('repairWeek: invariants', () => {
 		expect(r.after).toEqual(r.before);
 		expect(new Set(r.sessions)).toEqual(new Set(week));
 		expect(r.evaluations).toBe(1);
+	});
+
+	it('reports a week it leaves alone with one evaluation, and a week it changes with two', () => {
+		const clean = repairWeek(PRD_WEEKS.clean_hybrid_week(), CTX);
+		expect(clean.after.evaluation).toBe(clean.before.evaluation);
+		// Left alone with a finding kept: the owner's own move stands.
+		const kept = repairWeek(PRD_WEEKS.owner_moved_conflict(), CTX);
+		expect(kept.actions).toEqual([]);
+		expect(kept.kept.length).toBeGreaterThan(0);
+		expect(kept.after.evaluation).toBe(kept.before.evaluation);
+		const given = PRD_WEEKS.legs_before_long_run();
+		const changed = repairWeek(given, CTX);
+		expect(changed.actions.length).toBeGreaterThan(0);
+		expect(changed.before.evaluation).toEqual(evaluateWeek(given, { openDates: WEEK }));
+		expect(changed.after.evaluation).toEqual(evaluateWeek(changed.sessions, { openDates: WEEK }));
+		expect(changed.after.evaluation).not.toEqual(changed.before.evaluation);
+	});
+
+	it('orders sessions that tie on day, order and time by their canonical JSON, however they come', () => {
+		const pair = [thaiClass(1), sparring(1)];
+		expect(pair[0]).toMatchObject({
+			orderInDay: pair[1]!.orderInDay,
+			timeOfDay: pair[1]!.timeOfDay
+		});
+		const sorted = [...pair].sort((a, b) => compareText(canonicalJson(a), canonicalJson(b)));
+		const week = [easyRun(3), ...pair];
+		expect(repairWeek(week, CTX).sessions).toEqual([...sorted, easyRun(3)]);
+		expect(repairWeek([...week].reverse(), CTX).sessions).toEqual([...sorted, easyRun(3)]);
 	});
 });
 

@@ -61,8 +61,7 @@ export const SERVER_ONLY_VARIABLES = [
 	'CRON_SECRET',
 	'BLOB_READ_WRITE_TOKEN',
 	'DATABASE_URL_UNPOOLED',
-	'OWNER_SETUP_TOKEN_HASH',
-	'RESEND_API_KEY'
+	'OWNER_SETUP_TOKEN_HASH'
 ] as const;
 
 /** Literals of server-only code: the Blob SDK, a server module's path, a server variable. */

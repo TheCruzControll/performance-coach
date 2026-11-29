@@ -9,7 +9,6 @@
  * - Signing devices out needs a recent passkey assertion on this session (reauth.ts).
  */
 import { createAuthRepository, type SessionKind, type SessionMethod, type SessionRow } from '../db';
-import { createEmailLinksRepository } from '../db/repositories/email-links';
 import { isUuid } from '../services/ids';
 import { recordAuthEvent } from './audit';
 import { resolveDeps, type AuthDeps, type AuthRequest } from './context';
@@ -223,9 +222,7 @@ export async function revokeSession(
 }
 
 /**
- * "Sign out everywhere else": every session but this one, and every pending email sign-in link
- * (a link already in someone's inbox would otherwise sign another device straight back in).
- * Returns how many sessions ended.
+ * "Sign out everywhere else": every session but this one. Returns how many sessions ended.
  */
 export async function revokeOtherSessions(
 	session: AuthSession,
@@ -247,7 +244,6 @@ export async function revokeOtherSessions(
 			'signed_out_elsewhere',
 			now()
 		);
-		await createEmailLinksRepository(tx).revokeLiveLinks(session.ownerId, now());
 		return ended;
 	});
 	await recordAuthEvent(db, request, {
