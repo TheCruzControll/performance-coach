@@ -17,7 +17,8 @@ permissions: {}
 concurrency:
   # A newer production deployment supersedes the check of an older one. Other statuses
   # (pending, in progress, preview deployments) get their own groups and never cancel it.
-  group: post-deploy-smoke-${{ github.event.deployment.environment || 'manual' }}-${{ github.event.deployment_status.state || 'manual' }}
+  # The creator is in the name so a backup's deployment record never cancels a real check.
+  group: post-deploy-smoke-${{ github.event.deployment.creator.login || 'manual' }}-${{ github.event.deployment.environment || 'manual' }}-${{ github.event.deployment_status.state || 'manual' }}
   cancel-in-progress: true
 
 jobs:
