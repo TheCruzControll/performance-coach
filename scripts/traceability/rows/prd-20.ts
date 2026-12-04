@@ -105,7 +105,7 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'record',
 				file: 'docs/deployment.md',
-				text: "When a **Production** deployment reports **success**, it waits (up to 5 minutes) until `https://coach.nikocruz.com/api/health` reports that deployment's commit"
+				text: "it waits (up to 5 minutes) until `https://coach.nikocruz.com/api/health` reports that deployment's commit"
 			}
 		],
 		gap: {
