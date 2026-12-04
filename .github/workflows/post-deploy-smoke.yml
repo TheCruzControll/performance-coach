@@ -17,18 +17,23 @@ permissions: {}
 concurrency:
   # A newer production deployment supersedes the check of an older one. Other statuses
   # (pending, in progress, preview deployments) get their own groups and never cancel it.
-  group: post-deploy-smoke-${{ github.event.deployment.environment || 'manual' }}-${{ github.event.deployment_status.state || 'manual' }}
+  # The creator is in the name so a backup's deployment record never cancels a real check.
+  group: post-deploy-smoke-${{ github.event.deployment.creator.login || 'manual' }}-${{ github.event.deployment.environment || 'manual' }}-${{ github.event.deployment_status.state || 'manual' }}
   cancel-in-progress: true
 
 jobs:
   smoke:
     name: Smoke check coach.nikocruz.com
     # Vercel names its GitHub deployment environments "Production" and "Preview". Expression
-    # string comparisons ignore case, so this also matches a "production" environment.
+    # string comparisons ignore case, so this also matches a "production" environment. That is
+    # why the deployment must also be Vercel's: backup.yml's `environment: production` makes
+    # GitHub create a successful deployment record for main's head on every run, which is not a
+    # Vercel deploy (scripts/vercel-build.test.ts checks this condition).
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.deployment_status.state == 'success' &&
-       startsWith(github.event.deployment.environment, 'Production'))
+       startsWith(github.event.deployment.environment, 'Production') &&
+       github.event.deployment.creator.login == 'vercel[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
