@@ -190,6 +190,19 @@ export async function seedProgram(
 }
 
 /**
+ * Review the block with lineage `blockLineage`: a live cycle review of it, stored as one written
+ * before M6 is (its summary alone), so no review is due for it. For specs about what the screens
+ * show once a block is reviewed; review-entry.serial.e2e.ts proves Review the block writes one.
+ */
+export async function storeBlockReview(programId: string, blockLineage: string): Promise<void> {
+	await query(
+		`insert into cycle_reviews (owner_id, program_id, block_lineage_id, snapshot, summary)
+		select id, $1::uuid, $2::uuid, '{}'::jsonb, 'A finished block.' from owners`,
+		[programId, blockLineage]
+	);
+}
+
+/**
  * The interference rules the active program's current version breaks in the week that starts on
  * `weekStart`: domain checkWeek over that week as the store reads it back (the repository and
  * the services' row mapping), skipped sessions left out, as the move edit judges a week.
