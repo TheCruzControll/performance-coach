@@ -355,7 +355,13 @@ export const ROWS: readonly Requirement[] = [
 				file: 'e2e/workout-substitute.serial.e2e.ts',
 				title: 'shows the substitute’s own last session inline, attached so a reload keeps it'
 			}
-		]
+		],
+		gap: {
+			why: "Only strength exercises show their previous sets (ExerciseCard, previous.ts). The run workout (src/routes/workout/run) and the class session (src/routes/workout/session, Muay Thai) have no previous display, and both specs build strength workouts, so a run's or a class's last time is neither shown nor tested. The PRD's workout-specific list does not say which disciplines it covers.",
+			closes:
+				'The owner decides whether run and Muay Thai workouts show their previous performance; if so, a run-workout spec asserts it',
+			who: 'decision'
+		}
 	},
 	{
 		id: '16.20',
@@ -375,7 +381,13 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'journey 5: the leg press is taken: a substitution in the workout, no preference, the same version'
 			}
-		]
+		],
+		gap: {
+			why: "'Fast' is not measured. Both specs show that a substitution works: the substitute logs as itself for this session only, and the coach's swap lands in the workout without a preference. Neither times the swap or counts the taps from 'machine unavailable' to the substitute on screen, and the perf project's e2e/perf-workout.e2e.ts times opening the options sheet, not choosing an alternative (the perf project runs locally only).",
+			closes:
+				"A perf case in e2e/perf-workout.e2e.ts (or a tap-count assertion in workout-substitute.serial.e2e.ts) that takes a set from the options sheet to the substitute's logger within a stated budget, run on the current head with the result recorded in docs/performance.md",
+			who: 'agent'
+		}
 	},
 	{
 		id: '16.21',

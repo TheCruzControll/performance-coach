@@ -93,10 +93,17 @@ export const ROWS: readonly Requirement[] = [
 		quote: 'an agent that creates programs',
 		surface: 'coach',
 		meets: [
+			'tool:create_training_program',
 			'src/lib/server/services/programming/build.ts',
 			'src/lib/domain/programming/generate.ts'
 		],
-		proof: [{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY }]
+		proof: [
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-programming-proposals.test.ts',
+				title: 'proposes M3’s preview for an onboarded owner, building nothing until accepted'
+			}
+		]
 	},
 	{
 		id: '1.6',
@@ -133,13 +140,34 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '1.8',
-		quote: "continuously adapts programming from the owner's training history and goals",
+		quote: "continuously adapts programming from the owner's training history",
 		surface: 'coach',
 		meets: ['src/lib/domain/programming/results.ts', 'src/lib/server/agent/reviews'],
 		proof: [{ kind: 'e2e', file: 'e2e/journey-weekly-review.serial.e2e.ts', title: WEEKLY_JOURNEY }]
 	},
 	{
 		id: '1.9',
+		quote: "the owner's training history and goals",
+		surface: 'coach',
+		meets: [
+			'src/lib/server/services/periodisation/priority.ts',
+			'src/lib/domain/programming/priority'
+		],
+		proof: [
+			{
+				kind: 'integration',
+				file: 'tests/integration/periodisation/priority-replan.test.ts',
+				title: 'a reorder proposes a goal_priority re-plan, starting today'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/periodisation/priority-replan.test.ts',
+				title: 'moving the marathon proposes'
+			}
+		]
+	},
+	{
+		id: '1.10',
 		quote: 'a mobile-first web app (iPhone first)',
 		surface: 'screen',
 		meets: ['src/routes/(app)/AppShell.svelte'],
@@ -153,7 +181,7 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '1.10',
+		id: '1.11',
 		quote: 'to view workouts',
 		surface: 'screen',
 		meets: ['src/routes/(app)/today', 'src/routes/(app)/train'],
@@ -168,14 +196,21 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '1.11',
+		id: '1.12',
 		quote: 'log sessions',
 		surface: 'screen',
 		meets: ['src/routes/workout/Logger.svelte', 'src/lib/server/services/workouts/sync.ts'],
-		proof: [{ kind: 'e2e', file: 'e2e/journey-strength.serial.e2e.ts', title: STRENGTH_JOURNEY }]
+		proof: [
+			{ kind: 'e2e', file: 'e2e/journey-strength.serial.e2e.ts', title: STRENGTH_JOURNEY },
+			{
+				kind: 'e2e',
+				file: 'e2e/journey-run-muay-thai.serial.e2e.ts',
+				title: 'a structured run and a Muay Thai class: logged from Today, synced, and in History'
+			}
+		]
 	},
 	{
-		id: '1.12',
+		id: '1.13',
 		quote: 'track performance',
 		surface: 'screen',
 		meets: ['src/routes/(app)/progress'],
@@ -188,7 +223,7 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '1.13',
+		id: '1.14',
 		quote: 'talk to the coach',
 		surface: 'screen',
 		meets: ['src/routes/(app)/coach', 'src/lib/server/agent/turn.ts'],
@@ -202,30 +237,31 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '1.14',
+		id: '1.15',
 		quote: 'every screen is laid out for a desktop window, not a stretched phone screen',
 		surface: 'screen',
 		meets: ['src/routes/(app)/AppShell.svelte', 'src/lib/ui/styles/layout.css'],
 		proof: [
 			{
 				kind: 'e2e',
-				file: 'e2e/shell.desktop.e2e.ts',
-				title: 'is a full-height rail on the canvas at the left'
+				file: 'e2e/screens.desktop.e2e.ts',
+				title: 'Every main screen in a desktop window'
 			},
 			{
 				kind: 'e2e',
-				file: 'e2e/shell.desktop.e2e.ts',
-				title: 'at 1440 px a readable screen is 560 px of text starting 200 px right of the rail'
+				file: 'e2e/workout-shell.desktop.e2e.ts',
+				title: 'the side and main columns sit side by side, centred, with no sideways scroll'
 			},
 			{
 				kind: 'e2e',
-				file: 'e2e/main-screens.desktop.e2e.ts',
-				title: 'scrolls nothing sideways from 1024 to 1920 px'
+				file: 'e2e/onboarding-desktop.serial.e2e.ts',
+				title:
+					'welcome to review with the keyboard alone, each step a card with its actions in view'
 			}
 		]
 	},
 	{
-		id: '1.15',
+		id: '1.16',
 		quote:
 			'It must feel like a premium dedicated fitness product — **not** a generic chatbot with a tracker bolted on.',
 		surface: 'screen',
@@ -239,7 +275,7 @@ export const ROWS: readonly Requirement[] = [
 		}
 	},
 	{
-		id: '1.16',
+		id: '1.17',
 		quote: 'Intelligent, adaptive coaching.',
 		surface: 'coach',
 		meets: ['src/lib/server/agent/coach.ts', 'src/lib/domain/programming/generate.ts'],
@@ -265,7 +301,7 @@ export const ROWS: readonly Requirement[] = [
 		}
 	},
 	{
-		id: '1.17',
+		id: '1.18',
 		quote: 'Exceptional application performance.',
 		surface: 'system',
 		meets: ['scripts/check-budgets.ts', 'src/service-worker'],
@@ -278,7 +314,7 @@ export const ROWS: readonly Requirement[] = [
 		}
 	},
 	{
-		id: '1.18',
+		id: '1.19',
 		quote: 'Exceptional product design and UX.',
 		surface: 'screen',
 		meets: ['src/lib/ui/styles/tokens.css', 'src/routes/design'],

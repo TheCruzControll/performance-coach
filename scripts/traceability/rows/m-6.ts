@@ -25,6 +25,11 @@ export const ROWS: readonly Requirement[] = [
 			},
 			{
 				kind: 'unit',
+				file: 'src/lib/domain/analytics/strength.test.ts',
+				title: 'gives each session M3’s bestE1rm, with its method and confidence'
+			},
+			{
+				kind: 'unit',
 				file: 'src/lib/domain/analytics/running.test.ts',
 				title: 'zero-fills the weeks with no run and counts runs, time and the longest run'
 			},

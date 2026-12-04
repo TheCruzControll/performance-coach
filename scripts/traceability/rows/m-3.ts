@@ -95,17 +95,13 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'system',
 		meets: ['scripts/explain/history.explain.ts', 'scripts/explain/plan-check.ts'],
 		proof: [
-			{ kind: 'measured', file: 'docs/performance.md', text: 'All 38 plans pass the gate' },
 			{
-				kind: 'unit',
-				file: 'scripts/explain/plan-check.test.ts',
-				title: 'fails a Seq Scan on a large relation nested under joins'
+				kind: 'integration',
+				file: 'scripts/explain/history.explain.ts',
+				title:
+					'Runs EXPLAIN (ANALYZE, BUFFERS) on every builder of db/queries/{history,programs}.ts'
 			},
-			{
-				kind: 'unit',
-				file: 'scripts/explain/plan-check.test.ts',
-				title: 'fails when the declared index of a large relation is not used'
-			}
+			{ kind: 'measured', file: 'docs/performance.md', text: 'All 38 plans pass the gate' }
 		]
 	}
 ];

@@ -14,6 +14,19 @@ const SCREENS_CASES = 'scripts/explain/screens.cases.ts';
 const ANALYTICS_CASES = 'scripts/explain/analytics.cases.ts';
 const TURN = 'tests/integration/coach/turn.test.ts';
 
+/**
+ * A plan gate in the `explain` Vitest project (`pnpm db:explain`, CI's integration job): EXPLAIN
+ * ANALYZE on a two-year dataset, failing a sequential scan of a large relation or a declared
+ * index the plan does not use.
+ */
+const PLAN_GATE = { kind: 'integration', file: ANALYTICS_CASES, title: 'setFacts' } as const;
+/** The same project's timed loads: median and p95 of timed runs, a page load over 300 ms fails. */
+const TIMED_LOADS = {
+	kind: 'integration',
+	file: ANALYTICS_CASES,
+	title: 'warm-ups, then the median and p95 of'
+} as const;
+
 /** `pnpm budgets` in CI's build job: the record, and the guard that CI runs it. */
 const BUDGETS_RUN = {
 	kind: 'unit',
@@ -201,7 +214,13 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'a reload restores the same exercise, and nothing is read from /api/workouts but the reconcile'
 			}
-		]
+		],
+		gap: {
+			why: 'Two properties are pinned: first paint waits for no stylesheet request on five pages, and a workout reload reads nothing from /api/workouts but its reconcile. No test lists the requests a screen makes, so a duplicate or unused fetch on Today, Train, Progress, Coach or Profile would pass.',
+			closes:
+				'An e2e that loads each tab and fails on a repeated request or a request whose data the screen does not use, with an allow-list for the beacons and the sprite',
+			who: 'agent'
+		}
 	},
 	{
 		id: '15.10',
@@ -282,6 +301,12 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'e2e',
 				file: WORKOUT_LOG,
+				title:
+					'logging never waits for the network: with every /api request aborted, rows complete in the same frame'
+			},
+			{
+				kind: 'e2e',
+				file: WORKOUT_LOG,
 				title: 'a failed write reads "Not saved on this device", and Retry writes it once'
 			},
 			{
@@ -332,11 +357,8 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'system',
 		meets: ['scripts/explain/plan-check.ts', 'drizzle'],
 		proof: [
-			{
-				kind: 'integration',
-				file: ANALYTICS_CASES,
-				title: 'leaves no gate waiting for an index: every declared index is a hard gate'
-			},
+			PLAN_GATE,
+			{ kind: 'integration', file: SCREENS_CASES, title: '/train' },
 			EXPLAIN_RECORD
 		]
 	},
@@ -344,8 +366,9 @@ export const ROWS: readonly Requirement[] = [
 		id: '15.18',
 		quote: 'indexes, pooling',
 		surface: 'system',
-		meets: ['src/lib/server/db/client.ts'],
+		meets: ['src/lib/server/db/client.ts', 'scripts/explain/plan-check.ts'],
 		proof: [
+			PLAN_GATE,
 			{
 				kind: 'integration',
 				file: 'tests/integration/one-query-per-client.test.ts',
@@ -362,12 +385,7 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'integration',
 				file: 'tests/integration/coach/memory-records.test.ts',
-				title: 'sends at most'
-			},
-			{
-				kind: 'measured',
-				file: PERF,
-				text: "The plan's same-run timing pairs for the coach's periodisation tools"
+				title: 'queries in all'
 			}
 		],
 		gap: {
@@ -413,7 +431,13 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'Cache Storage holds the prerendered /workout, and no dynamic page, data or API answer'
 			}
-		]
+		],
+		gap: {
+			why: "The turn test reads a cache hit from the MockProvider (`cacheReadTokens > 0` is the mock's own accounting). Whether the real API's prompt cache hits on turn 2 is asserted only by the live suite's conversation 1 (tests/live/coach.live.test.ts), which is opt-in, never in CI, and has never been run against the real model (docs/testing.md).",
+			closes:
+				'`LIVE_LLM=1 pnpm test:live` run against the real model, with conversation 1 passing and its cache read and cost recorded in docs/testing.md',
+			who: 'owner'
+		}
 	},
 	{
 		id: '15.22',
@@ -425,13 +449,14 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/cron.e2e.ts',
 				title: 'the bearer runs one verified backup whose file matches Postgres'
-			},
-			{
-				kind: 'integration',
-				file: 'tests/integration/coach/summaries.test.ts',
-				title: 'keeps the segment when the client leaves mid-summary'
 			}
-		]
+		],
+		gap: {
+			why: "The expensive work that runs in the background is the backup cron, which production has switched off (it answers 503 until BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY are set). The coach's summary after an answer is handed to waitUntil (TurnOptions.after) and no test passes `after`: tests/integration/coach/summaries.test.ts makes its summaries inside the turn, so the post-answer path is unproven.",
+			closes:
+				"An integration test that runs a turn with `after` set and asserts the summary is made in that work, not in the turn; and the backup cron's gap closed (14.27)",
+			who: 'agent'
+		}
 	},
 	{
 		id: '15.23',
@@ -557,6 +582,7 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'system',
 		meets: ['scripts/explain/history.explain.ts', 'scripts/explain/plan-check.ts'],
 		proof: [
+			PLAN_GATE,
 			{
 				kind: 'unit',
 				file: 'scripts/ci-workflow.test.ts',
@@ -655,14 +681,7 @@ export const ROWS: readonly Requirement[] = [
 		quote: 'DB query performance',
 		surface: 'system',
 		meets: ['scripts/explain/history.explain.ts'],
-		proof: [
-			{
-				kind: 'integration',
-				file: ANALYTICS_CASES,
-				title: 'leaves no gate waiting for an index: every declared index is a hard gate'
-			},
-			EXPLAIN_RECORD
-		]
+		proof: [TIMED_LOADS, EXPLAIN_RECORD]
 	},
 	{
 		id: '15.39',

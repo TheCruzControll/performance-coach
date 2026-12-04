@@ -70,7 +70,7 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: PLATFORM, title: '/api/health reports the database up via a real query' }
 		],
 		gap: {
-			why: "Each item the criterion lists has a passing test (also 'no console errors on any screen, including interactive ones', 'serves a valid web app manifest with installable icons' and 'registers and activates the service worker'). But `pnpm test:e2e` as a whole does not pass on main's head: every scheduled CI run since 2026-11-29 has failed, the last (47404061725, 2026-12-04, e66acfbd) on five tests in profile-goals, profile-specifics, today-desktop, today-plan and workout-prepaint.desktop. Pull requests run only the journeys.",
+			why: "Each item the criterion lists has a passing test (also 'no console errors on any screen, including interactive ones', 'serves a valid web app manifest with installable icons' and 'registers and activates the service worker'). But `pnpm test:e2e` as a whole does not pass on main's head: every scheduled CI run since 2026-11-23 has failed, the last (47404061725, 2026-12-04, e66acfbd) on five tests in profile-goals, profile-specifics, today-desktop, today-plan and workout-prepaint.desktop. Pull requests run only the journeys.",
 			closes: 'A scheduled or manual CI run on main in which every e2e leg passes',
 			who: 'agent'
 		}
@@ -138,6 +138,12 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: PLATFORM,
 				title: 'server errors are logged with a request id and recorded'
+			},
+			// The e2e reads the request id and the recorded row; this one reads what the logger writes.
+			{
+				kind: 'integration',
+				file: 'tests/integration/errors.test.ts',
+				title: 'records and logs the failure without the value'
 			}
 		]
 	},
@@ -151,7 +157,7 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'unit',
 				file: CI_WORKFLOW,
-				title: 'runs main nightly, each run in a group of its own'
+				title: 'runs the heavy jobs only on a full run, after the scope job, and no other job'
 			},
 			{
 				kind: 'unit',
@@ -160,7 +166,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "The backup workflow does skip without secrets: run 47267898178 (2026-12-04) passed its 'Check backup secrets' step and skipped the dump and the upload. No test or record in the repository asserts it, so the evidence is GitHub's run log only.",
+			why: "The backup workflow does skip without secrets: run 47267898178 (2026-12-04) passed its 'Check backup secrets' step and skipped the dump and the upload. No test or record in the repository asserts it, so the evidence is GitHub's run log only. The migrate-first order is proven with a stub pnpm; on 2026-11-29 the real production build of main's head failed in `pnpm db:migrate` and production serves the previous build.",
 			closes:
 				'A guard test that reads .github/workflows/backup.yml and asserts every step after the secrets check is conditioned on it',
 			who: 'agent'

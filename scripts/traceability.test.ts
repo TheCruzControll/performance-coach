@@ -116,6 +116,16 @@ describe('traceability check', () => {
 		expect(errors([proven, timer])).toEqual([`${MILESTONES}: no row for criterion M4.1`]);
 	});
 
+	it('fails a row with no gap that rests on a row with one', () => {
+		const gap = { why: 'no test yet', closes: 'a journey', who: 'agent' } as const;
+		const open = { ...timer, proof: [], gap };
+		expect(errors([{ ...proven, rests: ['7.2', '7.9'] }, open, criterion])).toEqual([
+			'7.1: has no gap, but rests on 7.2, which has one',
+			'7.1: rests on 7.9, which is not a row'
+		]);
+		expect(errors([{ ...proven, rests: ['7.2'], gap }, open, criterion])).toEqual([]);
+	});
+
 	it('reads a PRD section as paragraphs and list items, joined across line breaks', () => {
 		expect(prdBlocks(prd).get('7')).toEqual([
 			'Log a set fast, with one hand.',

@@ -57,6 +57,11 @@ export interface Requirement {
 	 */
 	meets: readonly string[];
 	proof: readonly Proof[];
+	/**
+	 * Rows this one cannot be proven without: a milestone's row rests on its criteria's rows. A row
+	 * with no gap fails while a row it rests on has one.
+	 */
+	rests?: readonly string[];
 	/** Present when the row is not proven. Strict mode allows none. */
 	gap?: RowGap;
 }

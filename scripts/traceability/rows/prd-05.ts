@@ -65,9 +65,9 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{ kind: 'e2e', file: WEEKLY_E2E, title: WEEKLY_JOURNEY },
 			{
-				kind: 'unit',
-				file: RESULTS_TEST,
-				title: 'is deterministic and independent of the exposures’ order'
+				kind: 'integration',
+				file: 'tests/integration/reviews/weekly.test.ts',
+				title: 'proposes bench +2.5 kg on a load-based line that felt easier'
 			}
 		]
 	},
@@ -357,7 +357,8 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'unit',
 				file: `${P}/running.test.ts`,
-				title: 'holds the long run to 30 % of the week and 10 % over the longest run before it'
+				title:
+					'plans a time-based week 1 with no running specifics: easy runs of 30 min and a 45-minute long run'
 			}
 		]
 	},
@@ -533,12 +534,17 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: RUN_MT, title: RUN_MT_JOURNEY },
 			{ kind: 'e2e', file: SECTIONS_E2E, title: SECTIONS_FIGURES },
 			{
-				kind: 'unit',
-				file: `${P}/load/systems.test.ts`,
-				title:
-					'intervals add CNS, an interval segment in any run included; sparring loads combat and CNS'
+				kind: 'e2e',
+				file: 'e2e/workout-other.serial.e2e.ts',
+				title: 'an ad-hoc conditioning session with a metric of the owner’s own: Bike calories 120'
 			}
-		]
+		],
+		gap: {
+			why: 'Muay Thai is proven: the journey logs a class with its minutes and RPE, and the review reads sessions, minutes and rounds. No test logs an athletic session with its minutes and RPE and reads them back: the one athletic e2e saves a conditioning session with a custom metric and no RPE, and the review sections read Muay Thai alone.',
+			closes:
+				'An e2e in workout-other.serial.e2e.ts that logs an athletic session with minutes and RPE and finds both in Postgres and in Progress → General.',
+			who: 'agent'
+		}
 	},
 	{
 		id: '5.23',
@@ -558,7 +564,13 @@ export const ROWS: readonly Requirement[] = [
 				file: `${P}/periodisation/fight-camp.test.ts`,
 				title: 'builds hard sparring from 1 to 2 a week, never more, with rounds from 4 to 8'
 			}
-		]
+		],
+		gap: {
+			why: 'Sparring is logged in a browser test (a class with sparred true, rounds 6). Pad work and technical sessions are planned in the domain and stored in two edit tests, but no test logs one or reads it back on a screen.',
+			closes:
+				'An e2e in workout-other.serial.e2e.ts that logs a pad-work session and a technical session and finds each, by its kind, in Postgres and in History.',
+			who: 'agent'
+		}
 	},
 	{
 		id: '5.24',
@@ -576,8 +588,19 @@ export const ROWS: readonly Requirement[] = [
 				file: `${P}/generate-combat.test.ts`,
 				title:
 					'gives the camp room from strength held at maintenance down to its dose and weekly sets, never from a run'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/workout-other.serial.e2e.ts',
+				title: 'an ad-hoc conditioning session with a metric of the owner’s own: Bike calories 120'
 			}
-		]
+		],
+		gap: {
+			why: 'Conditioning is logged in a browser test, but the conditioning a camp plans (rounds rising from 6 to 10) and its room beside strength are proven in the domain only: no test stores a fight-camp plan and finds its conditioning sessions in it.',
+			closes:
+				'An integration test that stores a fight-camp plan and asserts its conditioning sessions (rounds, RPE) in weeks 2 to n − 1, beside the held strength dose.',
+			who: 'agent'
+		}
 	},
 	{
 		id: '5.25',
@@ -593,7 +616,13 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'hardCampWeek: residual fatigue before Tuesday’s heavy squats, naming Monday’s sparring'
 			}
-		]
+		],
+		gap: {
+			why: 'Muay Thai is proven: the journey plans a week around two classes with no avoid finding, and Train warns of heavy squats before hard sparring. Athletic sessions are accounted for in the domain only (interference.test.ts, demand.test.ts): no test plans a week around an athletic commitment on real Postgres or in a browser.',
+			closes:
+				'A profile with an athletic commitment, built through the build service (integration) with the week judged by evaluateWeek, asserting the strength sessions keep clear of it.',
+			who: 'agent'
+		}
 	},
 
 	// Hypertrophy.

@@ -27,7 +27,13 @@ export const ROWS: readonly Requirement[] = [
 				file: 'scripts/server-only-imports.test.ts',
 				title: 'the layer boundaries on the same files still fire'
 			}
-		]
+		],
+		gap: {
+			why: "'Best-in-class' and 'maintainable' are judgements. The evidence is ADR 0001's table of alternatives and the lint rules that keep the layers apart (a domain file cannot import node:fs, a UI component cannot import server code); nothing measures maintainability, and nobody has signed off that the stack is best in class.",
+			closes:
+				"The owner signs off the stack and layering as meeting 'best-in-class, standard, maintainable', recorded in docs/decisions.md",
+			who: 'owner'
+		}
 	},
 	{
 		id: '14.2',
@@ -123,6 +129,11 @@ export const ROWS: readonly Requirement[] = [
 				file: OFFLINE_JOURNEY,
 				title:
 					'an answer lost after the server committed: answered duplicate on the resend, one row'
+			},
+			{
+				kind: 'integration',
+				file: TURN,
+				title: 'answers a retried send from the stored answer, with no new run or model call'
 			}
 		]
 	},
@@ -141,6 +152,11 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/access.e2e.ts',
 				title: 'a scheduled job answers only its bearer: 401 signed out, and GET alone'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/workouts/sync.test.ts',
+				title: 'one for another owner’s workout is rejected'
 			}
 		]
 	},
@@ -174,13 +190,14 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/cron.e2e.ts',
 				title: 'the bearer runs one verified backup whose file matches Postgres'
-			},
-			{
-				kind: 'integration',
-				file: 'tests/integration/coach/summaries.test.ts',
-				title: 'keeps the segment when the client leaves mid-summary'
 			}
-		]
+		],
+		gap: {
+			why: 'The only background job that runs is the backup cron, and production has it switched off: it answers 503 until BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY are set, and the nightly Backup workflow (run 47267898178, 2026-12-04) passes but skips its dump, encrypt and upload steps for the same reason. The other background work, a coach summary made after the answer in work the turn endpoint hands to waitUntil (TurnOptions.after in src/lib/server/agent/turn.ts), has no test: tests/integration/coach/summaries.test.ts runs its summaries inside the turn, and no test passes `after`.',
+			closes:
+				"An integration test that runs a turn with `after` set and asserts the summary is made in that work, not in the turn; and the backup cron's gap closed (14.27)",
+			who: 'agent'
+		}
 	},
 	{
 		id: '14.11',
@@ -199,18 +216,13 @@ export const ROWS: readonly Requirement[] = [
 		id: '14.12',
 		quote: 'relational, indexed',
 		surface: 'system',
-		meets: ['drizzle', 'scripts/explain/history.explain.ts'],
+		meets: ['drizzle', 'scripts/explain/history.explain.ts', 'scripts/explain/plan-check.ts'],
 		proof: [
-			{
-				kind: 'integration',
-				file: MIGRATIONS,
-				title: 'create the M3 program tables with their indexes and history guards'
-			},
-			{
-				kind: 'integration',
-				file: 'scripts/explain/analytics.cases.ts',
-				title: 'leaves no gate waiting for an index: every declared index is a hard gate'
-			}
+			// The `explain` Vitest project (`pnpm db:explain`, CI's integration job): each case runs
+			// EXPLAIN ANALYZE on a two-year dataset and fails a sequential scan of a large relation or a
+			// declared index the plan does not use.
+			{ kind: 'integration', file: 'scripts/explain/analytics.cases.ts', title: 'setFacts' },
+			{ kind: 'integration', file: 'scripts/explain/history.explain.ts', title: 'coach transcript' }
 		]
 	},
 	{
@@ -228,16 +240,11 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '14.14',
-		quote: 'Database: relational, indexed, historical records, migrations',
+		quote: 'migrations',
 		surface: 'system',
 		meets: ['drizzle', 'scripts/db-migrate.ts'],
 		proof: [
-			{ kind: 'integration', file: MIGRATIONS, title: 'are all applied to the test database' },
-			{
-				kind: 'unit',
-				file: 'scripts/drizzle-journal.test.ts',
-				title: 'names every migration after its index'
-			}
+			{ kind: 'integration', file: MIGRATIONS, title: 'are all applied to the test database' }
 		]
 	},
 	{
@@ -253,7 +260,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The same gap as 13.11: production takes no backup until the owner sets BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY (the pg_dump workflow skipped on 2026-12-04, run 47267898178), and the restore drill has never been run.',
+			why: 'The same gap as 13.11: production takes no backup until the owner sets BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY (the nightly Backup workflow, run 47267898178 on 2026-12-04, passed but skipped its dump, encrypt and upload steps), and the restore drill has never been run.',
 			closes:
 				"A logged production backup and the restore drill's table filled in docs/deployment.md",
 			who: 'owner'
@@ -406,7 +413,7 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: PLATFORM, title: 'a Content-Security-Policy is sent and enforced' }
 		],
 		gap: {
-			why: "Production's app traffic still runs as the database owner role neondb_owner, not the least-privilege coach_app_prod, and the owner's direct URL stays in Vercel's runtime environment (docs/known-issues.md).",
+			why: "Production's app traffic still runs as the database owner role neondb_owner, not the least-privilege coach_app_prod, and the owner's direct URL stays in Vercel's runtime environment (docs/known-issues.md). The headers and CSP these tests pin are checked on the Node build in CI; production's build of main's head failed on 2026-11-29 (see the CI/CD row), so production serves an older build than the one tested.",
 			closes:
 				"The owner switches production's DATABASE_URL to coach_app_prod (docs/deployment.md, 'Least-privilege runtime role')",
 			who: 'owner'
@@ -432,21 +439,44 @@ export const ROWS: readonly Requirement[] = [
 				file: 'src/lib/server/auth/relying-party.test.ts',
 				title: 'refuses every other host, scheme or port, pointing at the real sign-in URL'
 			}
-		]
+		],
+		gap: {
+			why: "The tests show the code tells the environments apart: a preview uses its own host as relying party while production accepts only coach.nikocruz.com, and a build migrates a deployed environment only with a direct database URL. They do not show that Preview and Production hold different databases and secrets. That is Vercel configuration (docs/deployment.md, 'Env vars': each points at its own Neon branch, `production` and `preview`), which no test or checked record covers.",
+			closes:
+				"The owner records in docs/deployment.md, from Vercel's Environment Variables page, that DATABASE_URL and DATABASE_URL_UNPOOLED differ between Production and Preview (names and targets only, no values)",
+			who: 'owner'
+		}
 	},
 	{
 		id: '14.24',
-		quote: 'environment separation, CI/CD',
+		// The environment half of the PRD's words is 14.23; this row is CI/CD.
+		quote: 'separation, CI/CD',
 		surface: 'process',
-		meets: ['.github/workflows/ci.yml', 'vercel.json'],
+		meets: [
+			'.github/workflows/ci.yml',
+			'vercel.json',
+			'scripts/vercel-build.sh',
+			'.github/workflows/post-deploy-smoke.yml'
+		],
 		proof: [
 			{
 				kind: 'unit',
 				file: 'scripts/ci-workflow.test.ts',
-				title: 'runs main nightly, each run in a group of its own'
+				title: 'run test:unit, test:integration and db:explain once each, unit tests apart'
+			},
+			{
+				kind: 'unit',
+				file: 'scripts/ci-workflow.test.ts',
+				title: 'runs the heavy jobs only on a full run, after the scope job, and no other job'
 			},
 			{ kind: 'unit', file: VERCEL_BUILD, title: 'deploys main from Git, and no other branch' }
-		]
+		],
+		gap: {
+			why: "The tests read .github/workflows/ci.yml and vercel.json: CI runs its jobs and Vercel is set to deploy main. They do not show a deploy. Vercel's production build of main's head (e66acfbd) failed on 2026-11-29 in `pnpm db:migrate` and production still serves the previous build, so CD is not proven at the current head. CI is also red there: every scheduled run since 2026-11-23 has failed, the last (47404061725, 2026-12-04) on five e2e tests, while its build, unit, lint, integration and query-plan jobs passed.",
+			closes:
+				"The `pnpm db:migrate` failure is diagnosed (its cause is not established here) and fixed through feature-slice's gate, Vercel's production build of main's head succeeds, the Post-deploy smoke workflow passes on that deployment, and a scheduled CI run on main is green",
+			who: 'agent'
+		}
 	},
 	{
 		id: '14.25',
@@ -472,7 +502,8 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '14.26',
-		quote: 'monitoring/error reporting, migrations, automated backups',
+		// Migrations on deploy; the monitoring and backup words are 14.25 and 14.27.
+		quote: 'migrations',
 		surface: 'system',
 		meets: ['scripts/vercel-build.sh', 'scripts/db-migrate.ts'],
 		proof: [
@@ -486,7 +517,13 @@ export const ROWS: readonly Requirement[] = [
 				file: VERCEL_BUILD,
 				title: 'refuses to build a deployed environment without a direct database URL'
 			}
-		]
+		],
+		gap: {
+			why: "The tests run scripts/vercel-build.sh with a stub pnpm, so they prove the order (migrate, then build) and the refusal without a direct URL. They do not show a migration reaching the deployed database. Vercel's production build of main's head (e66acfbd) failed on 2026-11-29 in `pnpm db:migrate` and production still serves the previous build, so migrations on deploy are not proven to work at the current head.",
+			closes:
+				"The `pnpm db:migrate` failure is diagnosed (its cause is not established here) and fixed through feature-slice's gate, and a production build's log of main's head shows `db:migrate: N new migration(s) applied`, with the Post-deploy smoke workflow passing on that deployment",
+			who: 'agent'
+		}
 	},
 	{
 		id: '14.27',
@@ -506,7 +543,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "Both automated backups are off in production: the daily cron answers 503 until BLOB_READ_WRITE_TOKEN, CRON_SECRET and a valid BACKUP_ENCRYPTION_KEY are set, and the nightly pg_dump workflow skipped its dump on 2026-12-04 (run 47267898178) for missing secrets. Only Neon's 6-hour point-in-time window protects the data.",
+			why: "Both automated backups are off in production: the daily cron answers 503 until BLOB_READ_WRITE_TOKEN, CRON_SECRET and a valid BACKUP_ENCRYPTION_KEY are set, and the nightly Backup workflow (run 47267898178, 2026-12-04) passes but skips its dump, encrypt and upload steps for missing secrets, so no automated backup is taken. Only Neon's 6-hour point-in-time window protects the data.",
 			closes:
 				"The owner sets the three secrets and Profile's Backups row (or `backup_runs`) shows a succeeded production run",
 			who: 'owner'

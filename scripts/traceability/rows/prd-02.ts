@@ -47,14 +47,14 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '2.2',
 		quote: 'powerlifting',
-		surface: 'coach',
+		surface: 'system',
 		meets: [SPLITS, 'src/lib/domain/programming/loads.ts'],
 		proof: [{ kind: 'e2e', file: PROGRAM_JOURNEY, title: MEASURED_1RM_JOURNEY }]
 	},
 	{
 		id: '2.3',
 		quote: 'Olympic weightlifting',
-		surface: 'coach',
+		surface: 'system',
 		meets: [SPLITS],
 		proof: [
 			{
@@ -73,7 +73,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '2.4',
 		quote: 'general strength',
-		surface: 'coach',
+		surface: 'system',
 		meets: [SPLITS, 'src/lib/domain/programming/progression.ts'],
 		proof: [
 			{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY },
@@ -88,21 +88,31 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '2.5',
 		quote: 'hypertrophy/bodybuilding',
-		surface: 'coach',
+		surface: 'system',
 		meets: ['src/lib/domain/programming/volume.ts', 'src/lib/domain/programming/periodisation'],
-		proof: [{ kind: 'integration', file: TARGETS, title: HYPERTROPHY_BLOCK }]
+		proof: [
+			{
+				kind: 'unit',
+				file: 'src/lib/domain/programming/volume.test.ts',
+				title:
+					'gives a hypertrophy goal 10–20 hard sets for every major group in every full-volume week'
+			},
+			{ kind: 'integration', file: TARGETS, title: HYPERTROPHY_BLOCK }
+		],
+		gap: {
+			why: 'The hypertrophy plan is proven in the domain, and an integration test reads the muscle-group targets of a block taken from a scenario fixture. No test builds and stores a plan for a hypertrophy goal through the build service, nor shows it in Train.',
+			closes:
+				'An integration test (or an e2e Build from Today) for a hypertrophy goal that stores week 1 and asserts its volume per muscle group and its rising ramp.',
+			who: 'agent'
+		}
 	},
 	{
 		id: '2.6',
 		quote: 'running, half-marathon/marathon prep',
-		surface: 'coach',
+		surface: 'system',
 		meets: ['src/lib/domain/programming/running.ts'],
 		proof: [
-			{
-				kind: 'integration',
-				file: 'tests/integration/periodisation/preview.test.ts',
-				title: 'a taper for a race inside the outline splices a taper block ending on its day'
-			},
+			{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY },
 			{
 				kind: 'unit',
 				file: 'src/lib/domain/programming/running.test.ts',
@@ -114,21 +124,33 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '2.7',
 		quote: 'half-marathon/marathon prep',
-		surface: 'coach',
+		surface: 'system',
 		meets: ['src/lib/domain/programming/running.ts', 'src/lib/domain/programming/blocks.ts'],
-		proof: [{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY }]
+		proof: [
+			{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY },
+			{
+				kind: 'integration',
+				file: 'tests/integration/periodisation/preview.test.ts',
+				title: 'a taper for a race inside the outline splices a taper block ending on its day'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/periodisation/road-view.test.ts',
+				title: 'a pre-M7 half reads Half marathon, never Marathon'
+			}
+		]
 	},
 	{
 		id: '2.8',
-		quote: 'Muay Thai, general athletic',
-		surface: 'coach',
+		quote: 'marathon prep, Muay Thai',
+		surface: 'system',
 		meets: ['src/lib/domain/programming/other.ts', 'src/lib/domain/programming/commitments.ts'],
 		proof: [{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY }]
 	},
 	{
 		id: '2.9',
 		quote: 'general athletic performance',
-		surface: 'coach',
+		surface: 'system',
 		meets: [SPLITS, 'src/lib/domain/programming/added.ts'],
 		proof: [
 			{
@@ -147,7 +169,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '2.10',
 		quote: 'custom goals',
-		surface: 'coach',
+		surface: 'system',
 		meets: [CATALOG, 'src/lib/domain/programming/other.ts'],
 		proof: [
 			{
@@ -212,7 +234,13 @@ export const ROWS: readonly Requirement[] = [
 				file: 'src/lib/domain/programming/interference.test.ts',
 				title: "is 'avoid' the day before a long run"
 			}
-		]
+		],
+		gap: {
+			why: 'Proven in the domain, and by a generated week that holds running and lower-body lifting with no avoid finding. No test puts high running volume (a long run) beside lower-body lifting on real Postgres, shows it as a heads-up on Train, or has the coach explain it: every test beyond the domain uses the squats-before-Muay Thai example.',
+			closes:
+				'A seeded week with legs the day before the long run through tests/integration/periodisation/evaluate.test.ts, Train’s heads-up in e2e/train-findings.serial.e2e.ts, and a scripted coach turn (row 5.36).',
+			who: 'agent'
+		}
 	},
 	{
 		id: '2.14',
@@ -220,7 +248,18 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'coach',
 		meets: [INTERFERENCE, 'src/lib/domain/programming/demand.ts'],
 		proof: [
-			{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY },
+			{
+				kind: 'integration',
+				file: 'tests/integration/periodisation/context.test.ts',
+				title:
+					'hard sparring logged on Monday makes Tuesday’s heavy squats a residual-fatigue finding, with the fix'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'judges the owner’s move as one avoid finding, scored with its method, citing the sessions'
+			},
 			{
 				kind: 'unit',
 				file: 'src/lib/domain/programming/interference.test.ts',
@@ -231,7 +270,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '2.15',
 		quote: 'strength volume changes during marathon prep',
-		surface: 'coach',
+		surface: 'system',
 		meets: ['src/lib/domain/programming/volume.ts', 'src/lib/domain/programming/periodisation'],
 		proof: [
 			{ kind: 'integration', file: TARGETS, title: PRIORITY_SPLIT },
@@ -270,14 +309,14 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '2.17',
 		quote: 'Understands differences between training for strength, endurance',
-		surface: 'coach',
+		surface: 'system',
 		meets: [CATALOG, 'src/lib/domain/programming/generate.ts'],
 		proof: [{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY }]
 	},
 	{
 		id: '2.18',
 		quote: 'skill, conditioning, hypertrophy',
-		surface: 'coach',
+		surface: 'system',
 		meets: [CATALOG, 'src/lib/domain/programming/added.ts', 'src/lib/domain/programming/other.ts'],
 		proof: [
 			{ kind: 'integration', file: TARGETS, title: HYPERTROPHY_BLOCK },
@@ -430,13 +469,14 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'integration', file: TARGETS, title: PRIORITY_SPLIT },
 			{
 				kind: 'integration',
-				file: 'tests/integration/periodisation/priority-replan.test.ts',
-				title: 'a reorder proposes a goal_priority re-plan, starting today'
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'gives the goal’s priority as a metric, the decisions with their ids, the owner’s first, the kept clash and the road'
 			},
 			{
 				kind: 'integration',
-				file: 'tests/integration/periodisation/explain.test.ts',
-				title: 'becomes the resolution of the finding it explains, and is listed in the why'
+				file: 'tests/integration/periodisation/priority-replan.test.ts',
+				title: 'a reorder proposes a goal_priority re-plan, starting today'
 			}
 		]
 	}

@@ -20,7 +20,13 @@ export const ROWS: readonly Requirement[] = [
 				file: 'CLAUDE.md',
 				text: 'A slice is not done until the verification that covers it passes'
 			}
-		]
+		],
+		gap: {
+			why: 'CLAUDE.md and the feature-slice skill describe the sequence; nothing enforces it. Branch protection (read from GitHub on 2026-12-04) requires four status checks but no pull request and does not apply to administrators, and 9 of the 561 first-parent commits on main are direct pushes (plan, agent and docs files, the last on 2026-11-22). Real-browser verification is a skill step, not a check',
+			closes:
+				'The owner requires pull requests on main in branch protection (recorded in docs/deployment.md), or accepts direct pushes of plan and docs files as the exception',
+			who: 'decision'
+		}
 	},
 	{
 		id: '20.2',
@@ -53,7 +59,13 @@ export const ROWS: readonly Requirement[] = [
 				text: '## Decisions & tradeoffs'
 			},
 			{ kind: 'record', file: '.github/pull_request_template.md', text: '## Acceptance criteria' }
-		]
+		],
+		gap: {
+			why: 'The template has the four sections; the pull requests do not follow it: of the 30 most recent merged (#633 to #662), 4 have an Evidence section, 3 a Decisions section and none an Acceptance criteria section. No workflow reads a pull request body',
+			closes:
+				'The owner picks the PR shape that is required, and a CI check fails a pull request whose body lacks its sections',
+			who: 'decision'
+		}
 	},
 	{
 		id: '20.4',
@@ -70,8 +82,19 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'unit',
 				file: 'scripts/ci-workflow.test.ts',
 				title: 'report through one check, under its old name, that passes only when both jobs did'
+			},
+			{
+				kind: 'record',
+				file: '.claude/skills/feature-slice/SKILL.md',
+				text: "Merge only when every line below is true on the PR's latest head."
 			}
-		]
+		],
+		gap: {
+			why: 'The aggregate checks and the skill’s gate describe green; what makes the merge wait is branch protection, which is a GitHub setting no file records. Read on 2026-12-04 it requires four checks, not the five docs/known-issues.md says, and does not apply to administrators. And a pull request runs only the journey specs, so a merge that waited for green was green on the journeys: main’s head passed that gate and its nightly fails five tests',
+			closes:
+				'The required checks and administrator enforcement recorded in docs/deployment.md and compared with ci.yml by a script, and a green nightly on the head that merged',
+			who: 'agent'
+		}
 	},
 	{
 		id: '20.5',
@@ -86,9 +109,9 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Pull requests run only the journey specs, so `main` is not proven to work by its own suite: the nightly CI run on the current head (47404061725, e66acfbd) fails 5 tests and has failed every night since at least 2026-11-29. The post-deploy smoke has failed on every production deploy since 2026-11-29: production still serves ef9022e (`/api/health` version 0.1.0+ef9022e), not main’s head, which differs from it only in plan/queue.md',
+			why: 'Pull requests run only the journey specs, so `main` is not proven to work by its own suite: the nightly CI run on the current head (47404061725, e66acfbd) fails 5 tests and has failed every night since at least 2026-11-29. Vercel’s production build of main’s head failed on 2026-11-29 and the post-deploy smoke has failed on every production deploy since: production still serves ef9022e (`/api/health` version 0.1.0+ef9022e), not main’s head, which differs from it only in plan/queue.md. Neither failure is in docs/known-issues.md or docs/progress.md',
 			closes:
-				'A green nightly run on the current head, and a post-deploy smoke run that passes on main’s latest merge',
+				'A green nightly run on the current head, a Vercel production build of main’s head that succeeds, and a post-deploy smoke run that passes on main’s latest merge',
 			who: 'agent'
 		}
 	},
@@ -251,18 +274,20 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{
 				kind: 'unit',
-				file: 'scripts/workout-boundaries.test.ts',
-				title: 'core workout logging cannot reach the agent or an LLM'
-			},
-			{
-				kind: 'unit',
-				file: 'scripts/workout-boundaries.test.ts',
-				title: 'services/workouts still cannot import UI, browser code or the framework'
+				file: 'scripts/server-only-imports.test.ts',
+				title:
+					'a UI component importing #lib/server/… is still an error, beside the server-only one'
 			},
 			{
 				kind: 'unit',
 				file: 'scripts/server-only-imports.test.ts',
-				title: 'server-only packages: browser-reachable code'
+				title:
+					'client code importing UI and a universal load importing the database are still errors'
+			},
+			{
+				kind: 'unit',
+				file: 'scripts/workout-boundaries.test.ts',
+				title: 'core workout logging cannot reach the agent or an LLM'
 			}
 		]
 	}

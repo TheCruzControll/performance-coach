@@ -28,7 +28,19 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'integration',
 				file: 'tests/integration/coach/tools-analytics.test.ts',
 				title:
-					'read nothing of the seeded owner’s for another owner: insufficient_data, never their figures'
+					'answer ‘Am I doing enough weekly volume?’ with this week’s figures, each labelled with its method'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-preferences.test.ts',
+				title:
+					'records “I hate Bulgarian split squats” with a decision note, shown in Profile and a new thread’s memory'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-programming-reads.test.ts',
+				title:
+					'answers ‘Why am I doing this exercise?’ with the newest decision’s why, word for word'
 			}
 		]
 	},
@@ -126,6 +138,11 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'unit',
 				file: 'scripts/client-secret-scan.test.ts',
 				title: 'flags a planted SDK chunk, a key and the canary, without repeating the key'
+			},
+			{
+				kind: 'unit',
+				file: 'scripts/ci-workflow.test.ts',
+				title: 'builds both targets and runs the budgets with a canary ANTHROPIC_API_KEY'
 			},
 			{
 				kind: 'record',

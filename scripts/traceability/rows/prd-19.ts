@@ -30,6 +30,11 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'record',
 				file: 'docs/testing.md',
 				text: 'Priorities follow PRD §19: end-to-end browser tests first, then integration tests against a real database, then unit tests for calculations.'
+			},
+			{
+				kind: 'unit',
+				file: 'scripts/ci-workflow.test.ts',
+				title: 'run test:unit, test:integration and db:explain once each, unit tests apart'
 			}
 		]
 	},
@@ -82,7 +87,13 @@ export const ROWS: readonly Requirement[] = [
 				file: 'docs/testing.md',
 				text: 'Deterministic, no I/O. Current coverage: units (exact kg/lb, km/mi, rounding, pace, durations)'
 			}
-		]
+		],
+		gap: {
+			why: 'The doc lists what the unit tests cover; nothing checks the PRD’s “only”. The unit project also runs the repo guards in scripts/*.test.ts (CI workflow YAML, docs, file layout), which are neither calculations nor business logic',
+			closes:
+				'The owner accepts repo guards as unit tests in docs/decisions.md, or they move to a project of their own and the unit project holds domain and calculation tests only',
+			who: 'decision'
+		}
 	},
 	{
 		id: '19.5',
@@ -161,6 +172,11 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{
 				kind: 'integration',
+				file: 'tests/integration/workouts/sync.test.ts',
+				title: 'a finish replayed completes the workout once, with no extra audit row'
+			},
+			{
+				kind: 'integration',
 				file: 'tests/integration/workouts/history.test.ts',
 				title: 'lists completed workouts newest first, paged without gaps or duplicates'
 			},
@@ -168,7 +184,8 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'integration',
 				file: 'tests/integration/training/history.test.ts',
 				title: 'lists an exercise newest first, every set once across pages, deleted sets left out'
-			}
+			},
+			{ kind: 'e2e', file: STRENGTH, title: J1 }
 		]
 	},
 	{
@@ -307,7 +324,13 @@ export const ROWS: readonly Requirement[] = [
 				file: 'tests/integration/migrations.test.ts',
 				title: 'are all applied to the test database'
 			}
-		]
+		],
+		gap: {
+			why: 'The one proof asserts that the migrations were applied to whichever database the tests connect to, not that it is a database of its own. The isolation is code: tests/integration/global-setup.ts resets TEST_DATABASE_URL (default coach_test) and resetDatabase refuses a name not ending in _test, _e2e or _explain. No test asserts that refusal or that the integration project never reaches the dev database',
+			closes:
+				'An integration or unit test that resetDatabase refuses a database such as coach_dev, and that the integration project’s connection names a _test database',
+			who: 'agent'
+		}
 	},
 	{
 		id: '19.17',
@@ -601,7 +624,13 @@ export const ROWS: readonly Requirement[] = [
 				file: 'docs/milestones.md',
 				text: '"Done" means the acceptance criteria were verified by running them — compiling is not done.'
 			}
-		]
+		],
+		gap: {
+			why: 'The doc states the rule and nothing enforces it: a milestone’s Done cell is a self-report. docs/milestones.md reads M2 Done while criteria M2.7 and M2.8 are unmet (rows M2.7, M2.8), and M1 Done while six of its ten criteria rows carry gaps. scripts/milestones.test.ts checks that each milestone has criteria, not that a Done one has them met',
+			closes:
+				'A check that fails when docs/milestones.md marks a milestone Done while a row of the matrix for one of its criteria has a gap (the traceability check, with §21’s rests)',
+			who: 'agent'
+		}
 	},
 	{
 		id: '19.39',
@@ -614,7 +643,13 @@ export const ROWS: readonly Requirement[] = [
 				file: '.github/pull_request_template.md',
 				text: '## Evidence <!-- Paste real output. Never claim a check passed without running it. -->'
 			}
-		]
+		],
+		gap: {
+			why: 'The template has an Evidence section; nothing checks that a pull request uses it, and the pull requests do not: of the 30 most recent merged (#633 to #662), 4 have an Evidence section, 3 a Decisions section and none an Acceptance criteria section (most use Why, What and Checks). No workflow reads a PR body',
+			closes:
+				'The owner picks the PR shape that is required (the template’s, or the Why, What and Checks one in use), and a CI check fails a pull request whose body lacks it',
+			who: 'decision'
+		}
 	},
 	{
 		id: '19.40',
@@ -627,6 +662,12 @@ export const ROWS: readonly Requirement[] = [
 				file: 'docs/testing.md',
 				text: 'Never claim a suite passed without running it.'
 			}
-		]
+		],
+		gap: {
+			why: 'A doc sentence and a template comment state a conduct rule; no check can tell a claimed pass from a run one. The nearest mechanism is the matrix itself, whose proofs must exist and contain the words they cite, and which is not yet strict',
+			closes:
+				'The owner accepts the rule, the template and feature-slice’s step 8 (read the PR’s own check results) as the practice, or a CI check ties the Evidence section’s claims to the run',
+			who: 'decision'
+		}
 	}
 ];

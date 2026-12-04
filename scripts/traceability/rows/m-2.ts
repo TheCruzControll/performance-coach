@@ -124,8 +124,20 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/profile-equipment.serial.e2e.ts',
 				title: 'an editor that does not load shows a designed error, and Retry loads it'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/today.serial.e2e.ts',
+				title:
+					'a setup read that fails is one statement with Try again inside the shell, which recovers'
 			}
-		]
+		],
+		gap: {
+			why: 'The criterion asks for empty, loading and error states on the M2 screens; the cited specs are a sample of three: the empty state of Injuries, the loading and error states of the shared Profile editor (Equipment), and the error state of Today’s setup read. No list of the M2 screens (sign-in, setup, each onboarding step, Today, each Profile section) says which of the three states each one has, or why one does not apply, so what the sample leaves out is not known.',
+			closes:
+				'A table of the M2 screens against empty, loading and error, each cell a spec that renders the state on the iPhone viewport or a reason it does not apply',
+			who: 'agent'
+		}
 	},
 	{
 		id: 'M2.6',

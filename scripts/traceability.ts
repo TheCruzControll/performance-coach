@@ -139,6 +139,17 @@ export function check(
 		}
 	}
 
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	for (const row of rows) {
+		for (const id of row.rests ?? []) {
+			const other = byId.get(id);
+			if (!other) errors.push(`${row.id}: rests on ${id}, which is not a row`);
+			else if (other.gap && !row.gap) {
+				errors.push(`${row.id}: has no gap, but rests on ${id}, which has one`);
+			}
+		}
+	}
+
 	const used = new Set<Context>();
 	for (const [section, list] of blocks) {
 		for (const block of list) {

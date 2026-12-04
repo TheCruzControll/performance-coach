@@ -104,11 +104,6 @@ export const ROWS: readonly Requirement[] = [
 				file: SIGNIN,
 				title:
 					'refuses unknown passkeys, other origins, the production RP and missing user verification'
-			},
-			{
-				kind: 'integration',
-				file: SESSIONS,
-				title: 'cannot be revoked across owners or by a stranger’s id'
 			}
 		]
 	},
@@ -150,6 +145,11 @@ export const ROWS: readonly Requirement[] = [
 				file: ACCESS,
 				title: 'every /api endpoint outside the allow-list answers 401 JSON, for every method'
 			},
+			{
+				kind: 'e2e',
+				file: ACCESS,
+				title: 'a scheduled job answers only its bearer: 401 signed out, and GET alone'
+			},
 			{ kind: 'e2e', file: ACCESS, title: 'JSON endpoints need the app’s own Origin' }
 		]
 	},
@@ -163,6 +163,11 @@ export const ROWS: readonly Requirement[] = [
 			'src/lib/server/auth/recovery-codes.ts'
 		],
 		proof: [
+			{
+				kind: 'unit',
+				file: 'scripts/secrets-scan.test.ts',
+				title: 'finds each format in a file and in a deleted file'
+			},
 			{
 				kind: 'unit',
 				file: 'scripts/secrets-scan.test.ts',
@@ -244,7 +249,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Backup and restore work against a test database, but production takes no backup: the daily cron is off until BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY are set, which the owner has not confirmed, and the pg_dump workflow ran its secrets check and skipped the dump and the upload on 2026-12-04 (run 47267898178). The restore drill table in docs/deployment.md is empty: no backup has been restored into a Neon branch.',
+			why: 'Backup and restore work against a test database, but production takes no backup: the daily cron is off until BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY are set, which the owner has not confirmed, and the nightly Backup workflow passed on 2026-12-04 (run 47267898178) but skipped its dump, encrypt and upload steps because its secrets are not set, so no automated backup is taken. The restore drill table in docs/deployment.md is empty: no backup has been restored into a Neon branch.',
 			closes:
 				"The owner sets the three secrets, a production backup run is logged as succeeded, and the restore drill's table in docs/deployment.md is filled with its UTC times (M9 criterion 2)",
 			who: 'owner'
@@ -265,8 +270,19 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'integration',
 				file: SIGNIN,
 				title: 'refuses a signature counter that goes backwards (cloned authenticator)'
+			},
+			{
+				kind: 'record',
+				file: 'docs/adr/0006-in-app-passkey-auth.md',
+				text: 'doing all WebAuthn work'
 			}
-		]
+		],
+		gap: {
+			why: "The tests show sign-in verifies a real assertion and refuses a cloned authenticator, and ADR 0006 records that SimpleWebAuthn does all WebAuthn work. A record proves the decision, not the practice: no check fails if hand-rolled WebAuthn or signature code is added to src/lib/server/auth. Today the app's own code uses only node:crypto's random values, SHA-256 and timingSafeEqual (tokens.ts, recovery-codes.ts, cron.ts).",
+			closes:
+				'A guard test in scripts/ that reads src/lib/server/auth and fails on a node:crypto import beyond randomBytes, createHash and timingSafeEqual, or on WebAuthn verification outside @simplewebauthn/server',
+			who: 'agent'
+		}
 	},
 	{
 		id: '13.13',
