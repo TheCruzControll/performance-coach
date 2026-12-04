@@ -1,0 +1,78 @@
+/**
+ * The traceability matrix's rows: one per requirement in docs/product-requirements.md and one per
+ * numbered acceptance criterion in docs/milestones.md. Data only. scripts/traceability.ts checks
+ * the rows against the PRD and the repository and renders docs/traceability.md.
+ */
+
+/** How the owner meets the requirement, which sets the proof a row needs (PROOF_FOR). */
+export type Surface =
+	/** Something the owner sees or does on a screen: needs a Playwright test. */
+	| 'screen'
+	/** Something the coach does in a turn: needs a turn run through the agent loop. */
+	| 'coach'
+	/** A property of the data, the server or the build, with no screen of its own. */
+	| 'system'
+	/** How the project is run or documented: needs a record in the repository. */
+	| 'process';
+
+/** A test by its file and words of its title that appear in that file. */
+export interface TestProof {
+	kind: 'e2e' | 'integration' | 'unit' | 'live';
+	file: string;
+	title: string;
+}
+
+/** A model check: the spec or the script that runs it. */
+export interface ModelProof {
+	kind: 'model';
+	file: string;
+}
+
+/** A measured number or a written record: the doc, and words in it that state the result. */
+export interface RecordProof {
+	kind: 'measured' | 'record';
+	file: string;
+	text: string;
+}
+
+export type Proof = TestProof | ModelProof | RecordProof;
+
+/** Why a row is not proven, what would prove it, and who can do that. */
+export interface RowGap {
+	why: string;
+	closes: string;
+	/** `owner`: a device, a secret or a sign-off. `decision`: a product call no test can settle. */
+	who: 'agent' | 'owner' | 'decision';
+}
+
+export interface Requirement {
+	/** `<section>.<n>` for a PRD row (`7.3`), `M<n>.<criterion>` for a milestone criterion. */
+	id: string;
+	/** The source's own words, copied exactly; line breaks and runs of spaces do not matter. */
+	quote: string;
+	surface: Surface;
+	/**
+	 * What meets it: a path that exists, or `tool:<name>` for a coach tool. Empty when nothing
+	 * does, which makes the row `missing` and needs a gap.
+	 */
+	meets: readonly string[];
+	proof: readonly Proof[];
+	/** Present when the row is not proven. Strict mode allows none. */
+	gap?: RowGap;
+}
+
+export type Status = 'proven' | 'unproven' | 'missing';
+
+/** The kinds of proof that can prove a row of each surface. A row needs at least one of them. */
+export const PROOF_FOR: Record<Surface, readonly Proof['kind'][]> = {
+	screen: ['e2e'],
+	coach: ['e2e', 'integration', 'live'],
+	system: ['e2e', 'integration', 'unit', 'model', 'measured'],
+	process: ['record', 'measured', 'unit']
+};
+
+/** PRD text that asks for nothing: a heading's blurb, an example list. Keyed by its first words. */
+export interface Context {
+	starts: string;
+	why: string;
+}
