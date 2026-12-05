@@ -97,14 +97,13 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'record',
 				file: 'docs/deployment.md',
 				text: 'checks the domain from outside, signed out, with no secrets'
+			},
+			{
+				kind: 'record',
+				file: 'docs/deployment.md',
+				text: 'one dropped connection to Neon failed a production deploy on 2026-11-29, and the lock and idempotence make a rerun safe'
 			}
-		],
-		gap: {
-			why: 'The post-deploy smoke and the production probe verify a deployment from outside, but a verification that fails is not acted on: Vercel’s production build of main’s head failed on 2026-11-29 and the smoke check has been red since, and production still serves ef9022e. docs/known-issues.md, which exists for claims nobody has verified, records neither; docs/deployment.md still describes every merge as deploying production',
-			closes:
-				'The production build fixed and the smoke check green on main’s head, or the failure recorded in docs/known-issues.md until it is',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '22.5',

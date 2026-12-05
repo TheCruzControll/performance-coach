@@ -19,7 +19,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'No run has been green. The nightly on the current head (CI run 47404061725, e66acfbd) fails 5 Chromium tests (profile-goals, profile-specifics, today-plan, today-desktop, workout-prepaint.desktop). WebKit runs only the journey specs in CI, never the iPhone or serial suites; there is no desktop WebKit project; and no full-suite run against a deployment (`E2E_TEST_AUTH=1` with `E2E_BASE_URL`) is recorded, only the signed-out smoke specs against production. Vercel’s production build of main’s head failed on 2026-11-29 and the post-deploy smoke check has been red since, so there is no production-like deployment of the current head to run against',
+			why: 'No run has been green. The nightly on the current head (CI run 47404061725, e66acfbd) fails 5 Chromium tests (profile-goals, profile-specifics, today-plan, today-desktop, workout-prepaint.desktop). WebKit runs only the journey specs in CI, never the iPhone or serial suites; there is no desktop WebKit project; and no full-suite run against a deployment (`E2E_TEST_AUTH=1` with `E2E_BASE_URL`) is recorded, only the signed-out smoke specs against production, which serves main’s head again since #663 (the post-deploy smoke passed on 1726fff2 on 2026-12-04)',
 			closes:
 				'One recorded run of every project on both engines against the production build (or a preview with test routes), all green, its run URL and head SHA in docs/milestones.md',
 			who: 'agent'

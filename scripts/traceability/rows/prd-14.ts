@@ -423,7 +423,7 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: PLATFORM, title: 'a Content-Security-Policy is sent and enforced' }
 		],
 		gap: {
-			why: "Production's app traffic still runs as the database owner role neondb_owner, not the least-privilege coach_app_prod, and the owner's direct URL stays in Vercel's runtime environment (docs/known-issues.md). The headers and CSP these tests pin are checked on the Node build in CI; production's build of main's head failed on 2026-11-29 (see the CI/CD row), so production serves an older build than the one tested.",
+			why: "Production's app traffic still runs as the database owner role neondb_owner, not the least-privilege coach_app_prod, and the owner's direct URL stays in Vercel's runtime environment (docs/known-issues.md). The headers and CSP these tests pin are checked on the Node build in CI.",
 			closes:
 				"The owner switches production's DATABASE_URL to coach_app_prod (docs/deployment.md, 'Least-privilege runtime role')",
 			who: 'owner'
@@ -479,12 +479,21 @@ export const ROWS: readonly Requirement[] = [
 				file: 'scripts/ci-workflow.test.ts',
 				title: 'runs the heavy jobs only on a full run, after the scope job, and no other job'
 			},
-			{ kind: 'unit', file: VERCEL_BUILD, title: 'deploys main from Git, and no other branch' }
+			{
+				kind: 'unit',
+				file: VERCEL_BUILD,
+				title: 'deploys main from Git, and no other branch'
+			},
+			{
+				kind: 'record',
+				file: 'docs/deployment.md',
+				text: 'A deployment only starts serving after its build succeeds'
+			}
 		],
 		gap: {
-			why: "The tests read .github/workflows/ci.yml and vercel.json: CI runs its jobs and Vercel is set to deploy main. They do not show a deploy. Vercel's production build of main's head (e66acfbd) failed on 2026-11-29 in `pnpm db:migrate` and production still serves the previous build, so CD is not proven at the current head. CI is also red there: every scheduled run since 2026-11-23 has failed, the last (47404061725, 2026-12-04) on five e2e tests, while its build, unit, lint, integration and query-plan jobs passed.",
+			why: 'The tests read .github/workflows/ci.yml and vercel.json, and docs/deployment.md records the deploy path. CD works at main’s head: the 2026-11-29 production build failed on a dropped connection in `pnpm db:migrate`, which had no retry; #663 added one, and the post-deploy smoke passed on its merge, 1726fff2 (run 47449767718, 2026-12-04). CI does not: the last full CI run (47404061725 on e66acfbd, 2026-12-04) failed five e2e tests, while its build, unit, lint, integration and query-plan jobs passed.',
 			closes:
-				"The `pnpm db:migrate` failure is diagnosed (its cause is not established here) and fixed through feature-slice's gate, Vercel's production build of main's head succeeds, the Post-deploy smoke workflow passes on that deployment, and a scheduled CI run on main is green",
+				'A full CI run on main passes. Record the run with `node scripts/traceability/record-run.ts <runId>`.',
 			who: 'agent'
 		}
 	},
@@ -525,13 +534,18 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'unit',
 				file: VERCEL_BUILD,
+				title: 'retries a failed migration and builds once one attempt succeeds'
+			},
+			{
+				kind: 'unit',
+				file: VERCEL_BUILD,
 				title: 'refuses to build a deployed environment without a direct database URL'
 			}
 		],
 		gap: {
-			why: "The tests run scripts/vercel-build.sh with a stub pnpm, so they prove the order (migrate, then build) and the refusal without a direct URL. They do not show a migration reaching the deployed database. Vercel's production build of main's head (e66acfbd) failed on 2026-11-29 in `pnpm db:migrate` and production still serves the previous build, so migrations on deploy are not proven to work at the current head.",
+			why: 'The tests run scripts/vercel-build.sh with a stub pnpm, so they prove the order (migrate, then build), the retry and the refusal without a direct URL, not a migration reaching a deployed database. The 2026-11-29 production build failed on a dropped connection in `pnpm db:migrate`, which had no retry; #663 added one, and the post-deploy smoke passed on its merge, 1726fff2 (run 47449767718, 2026-12-04), but no record in the repository shows a deployed build’s `pnpm db:migrate` applying a migration.',
 			closes:
-				"The `pnpm db:migrate` failure is diagnosed (its cause is not established here) and fixed through feature-slice's gate, and a production build's log of main's head shows `db:migrate: N new migration(s) applied`, with the Post-deploy smoke workflow passing on that deployment",
+				'A deployed build’s log line `db:migrate: N new migration(s) applied`, for a release that carries a migration, recorded in docs/deployment.md with its deployment',
 			who: 'agent'
 		}
 	},

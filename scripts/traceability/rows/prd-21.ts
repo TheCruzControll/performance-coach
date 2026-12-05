@@ -172,9 +172,9 @@ export const ROWS: readonly Requirement[] = [
 		],
 		rests: criteria(9, 3),
 		gap: {
-			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full suite is not green on the current head: the nightly (CI run 47404061725) has failed every night since 2026-11-29. Vercel’s production build of main’s head failed on 2026-11-29 and the post-deploy smoke check has been red since, so no release of the current head exists to sign off. The restore drill has not been run and the owner has not signed off',
+			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full suite is not green on the current head: the nightly (CI run 47404061725) has failed every night since 2026-11-29. Production serves main’s head again (the post-deploy smoke passed on 1726fff2 on 2026-12-04, after #663), but the restore drill has not been run and the owner has not signed off',
 			closes:
-				'A green nightly and a passing production build and smoke check on main’s head, the restore drill’s times, and the owner’s sign-off, all recorded in docs/milestones.md',
+				'A green nightly on main’s head, the restore drill’s times, and the owner’s sign-off, all recorded in docs/milestones.md',
 			who: 'owner'
 		}
 	},
@@ -185,7 +185,7 @@ export const ROWS: readonly Requirement[] = [
 		meets: ['docs/progress.md'],
 		proof: [],
 		gap: {
-			why: 'Completeness is what this matrix measures: it holds rows that are unproven or missing, M4 to M9 are not done, the M8 councils were dropped, the nightly e2e run on main’s head fails five tests, and Vercel’s production build of main’s head has failed since 2026-11-29',
+			why: 'Completeness is what this matrix measures: it holds rows that are unproven or missing, M4 to M9 are not done, the M8 councils were dropped, and the nightly e2e run on main’s head fails five tests',
 			closes: 'The matrix passes in strict mode (`STRICT=1`, no gap) and the owner signs off on it',
 			who: 'owner'
 		}

@@ -110,9 +110,9 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Pull requests run only the journey specs, so `main` is not proven to work by its own suite: the nightly CI run on the current head (47404061725, e66acfbd) fails 5 tests and has failed every night since at least 2026-11-29. Vercel’s production build of main’s head failed on 2026-11-29 and the post-deploy smoke has failed on every production deploy since: production still serves ef9022e (`/api/health` version 0.1.0+ef9022e), not main’s head, which differs from it only in plan/queue.md. Neither failure is in docs/known-issues.md or docs/progress.md',
+			why: 'Pull requests run only the journey specs, so `main` is not proven to work by its own suite: the last full CI run (47404061725 on e66acfbd, 2026-12-04) failed five e2e tests, and the nightly has failed every night since at least 2026-11-29 (docs/known-issues.md). Production is current: the 2026-11-29 production build failed on a dropped connection in `pnpm db:migrate`, which had no retry; #663 added one, and the post-deploy smoke passed on its merge, 1726fff2 (run 47449767718, 2026-12-04).',
 			closes:
-				'A green nightly run on the current head, a Vercel production build of main’s head that succeeds, and a post-deploy smoke run that passes on main’s latest merge',
+				'A full CI run on main’s head passes. Record the run with `node scripts/traceability/record-run.ts <runId>`.',
 			who: 'agent'
 		}
 	},

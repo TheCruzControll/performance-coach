@@ -166,7 +166,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "The backup workflow does skip without secrets: run 47267898178 (2026-12-04) passed its 'Check backup secrets' step and skipped the dump and the upload. No test or record in the repository asserts it, so the evidence is GitHub's run log only. The migrate-first order is proven with a stub pnpm; on 2026-11-29 the real production build of main's head failed in `pnpm db:migrate` and production serves the previous build.",
+			why: "The backup workflow does skip without secrets: run 47267898178 (2026-12-04) passed its 'Check backup secrets' step and skipped the dump and the upload. No test or record in the repository asserts it, so the evidence is GitHub's run log only. The migrate-first order is proven with a stub pnpm; the real production build of main's head runs it, and since #663 retries it (the post-deploy smoke passed on 1726fff2 on 2026-12-04).",
 			closes:
 				'A guard test that reads .github/workflows/backup.yml and asserts every step after the secrets check is conditioned on it',
 			who: 'agent'

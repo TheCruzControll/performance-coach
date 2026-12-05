@@ -4,7 +4,7 @@ Open problems, stale docs and claims nobody has verified. Add an entry when you 
 delete it in the change that fixes it. Each entry says what is wrong, how it was found, and what
 would close it.
 
-Last reviewed: 2026-11-23, against `main` at the merge of #634.
+Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
