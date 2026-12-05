@@ -1,14 +1,17 @@
 /**
  * The weekly review as the server renders it (what a browser without JavaScript shows): an
  * out-of-date review's notice with a Refresh form that posts the live revision's id, none once it
- * is decided, the body (ReviewBody) as the markup the load sent, and each section a disclosure
- * whose summary holds its title and verdict line, its figures and chart (title, summary and,
- * without JavaScript, its numbers) after it. The e2e spec covers the browser.
+ * is decided, the body (ReviewBody: the trends, the sections and next week's card) as the markup
+ * the load sent, each section a disclosure whose summary holds its title and verdict line, its
+ * figures and chart (title, summary and, without JavaScript, its numbers) after it, and the
+ * card's forms, which post as sent until its code takes them over, Propose again disabled until
+ * then. The e2e spec covers the browser.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { staleNotice, type NextWeekView, type WeeklyReviewData } from './load.ts';
 import type { SectionView } from './sections.ts';
+import { servedBody } from './review-body.ts';
 import ReviewBody from './ReviewBody.svelte';
 import WeeklyReview from './WeeklyReview.svelte';
 
@@ -68,6 +71,9 @@ const WRITTEN: NonNullable<WeeklyReviewData['narration']> = {
 
 const html = (data: WeeklyReviewData) => render(WeeklyReview, { props: { review: data } }).body;
 const bodyHtml = (data: WeeklyReviewData) => render(ReviewBody, { props: { review: data } }).body;
+/** The page as the server sends it: the view, with the body the load rendered (+page.ts). */
+const page = (data: WeeklyReviewData) =>
+	render(WeeklyReview, { props: { review: data, served: bodyHtml(data) } }).body;
 const text = (fragment: string) =>
 	fragment
 		.replace(/<!--[\s\S]*?-->/g, '')
@@ -173,7 +179,7 @@ describe('the weekly review on the server', () => {
 				item('load:a', { passed: 'Monday has passed', half: '86.25 kg' }),
 				item('load:b', { half: '86.25 kg' })
 			];
-			const body = html(review({ nextWeek: card({ items }) }));
+			const body = page(review({ nextWeek: card({ items }) }));
 			const decide = formOf(body, 'decide');
 			expect(decide).toMatch(/method="POST"/);
 			expect(decide).toMatch(/<input type="hidden" name="reviewId" value="review-2"/);
@@ -206,7 +212,7 @@ describe('the weekly review on the server', () => {
 
 		it('all past: struck through with no actions', () => {
 			const items = [item('load:a', { passed: 'Monday has passed' })];
-			const body = html(
+			const body = page(
 				review({
 					nextWeek: card({ state: 'all_past', title: 'Too late to change next week', items })
 				})
@@ -224,10 +230,67 @@ describe('the weekly review on the server', () => {
 				words: null,
 				link: { href: '/train/history/4', label: 'See version 4 in History' }
 			});
-			const body = html(review({ nextWeek }));
+			const body = page(review({ nextWeek }));
 			expect(body).not.toContain('<form method="POST" action="?/decide"');
 			expect(text(body)).toContain('Next week updated · version 4');
 			expect(body).toMatch(/<a[^>]*href="\/train\/history\/4"[^>]*data-testid="review-next-link"/);
+		});
+
+		/** A button's opening tag, by its test id, wherever its attributes fall. */
+		const button = (body: string, testId: string) =>
+			new RegExp(`<button(?=[^>]*data-testid="${testId}")[^>]*>`).exec(body)?.[0] ?? '';
+
+		it('is part of the body the load sends, its forms ready to post: the view alone holds none', async () => {
+			const nextWeek = card({
+				state: 'open',
+				title: 'Next week’s changes',
+				words: null,
+				items: [item('load:b', { half: '86.25 kg' })]
+			});
+			const data = review({ nextWeek });
+			const sent = await servedBody({ review: data });
+			const decide = formOf(sent, 'decide');
+			expect(decide).toMatch(/method="POST"/);
+			expect(decide).toMatch(/<input type="hidden" name="reviewId" value="review-2"/);
+			expect(decide).toMatch(/name="item" value="load:b" checked/);
+			expect(decide).toMatch(/name="choice:load:b" value="half_step"/);
+			// Generate and Keep post as sent until the card's code takes them over.
+			expect(button(decide, 'review-next-generate')).toMatch(/type="submit"/);
+			expect(button(decide, 'review-next-generate')).not.toMatch(/\bdisabled\b/);
+			expect(button(decide, 'review-next-keep')).toMatch(/formaction="\?\/keep"/);
+			expect(button(decide, 'review-next-keep')).not.toMatch(/\bdisabled\b/);
+			expect(sent).toContain('data-testid="review-next-status"');
+			// The view's own markup has no card: its code is the body's, loaded after hydration.
+			expect(html(data)).not.toContain('review-next-week');
+			expect(page(data)).toContain('data-testid="review-next-week"');
+		});
+
+		it('a deload: Accept and Keep the plan post as sent', async () => {
+			const deload = { evidence: ['RPE crept up'], rows: [], more: null, lines: ['Sets ease'] };
+			const nextWeek = card({ state: 'deload', title: 'A deload next week', items: [], deload });
+			const sent = await servedBody({ review: review({ nextWeek }) });
+			const accept = formOf(sent, 'decide');
+			expect(accept).toMatch(/<input type="hidden" name="accept" value="deload"/);
+			expect(button(accept, 'review-next-accept')).toMatch(/type="submit"/);
+			expect(button(accept, 'review-next-accept')).not.toMatch(/\bdisabled\b/);
+			expect(button(accept, 'review-next-keep')).toMatch(/formaction="\?\/keep"/);
+			expect(button(accept, 'review-next-keep')).not.toMatch(/\bdisabled\b/);
+		});
+
+		it('a stale deload: Propose again is sent disabled, its answer having nowhere to show yet', async () => {
+			const deload = { evidence: [], rows: [], more: null, lines: ['Sets ease'] };
+			const nextWeek = card({
+				state: 'late_deload',
+				title: 'Deload for the week of 2 Nov',
+				words: 'No session is left in that week.',
+				items: [],
+				deload
+			});
+			const sent = await servedBody({ review: review({ nextWeek }) });
+			const again = formOf(sent, 'proposeAgain');
+			expect(again).toMatch(/method="POST"/);
+			expect(text(again)).toBe('Propose again');
+			expect(button(again, 'review-next-propose-again')).toMatch(/\bdisabled\b/);
 		});
 	});
 });

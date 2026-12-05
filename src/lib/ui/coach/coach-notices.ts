@@ -190,3 +190,6 @@ export const MOCK_BADGE = {
 	label: 'Practice coach',
 	description: 'Scripted answers for testing, not from the real coach'
 };
+
+/** The line under each answer the practice (mock) provider wrote (v2/19b, section 3.7). */
+export const MOCK_ANSWER = 'A scripted answer for testing, not from the real coach';

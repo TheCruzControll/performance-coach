@@ -5,11 +5,20 @@
   and markdown the server left literal stay literal. A link renders only for an app path (the
   server sends no other, see sourceAction); anything else shows its words as text. A ref shows its
   label; its action lives in the block's sources.
+  `lead` is the block's kind word ('Fact'): it starts the first paragraph, or stands on a line of
+  its own above a block that opens with a list (v2/19b, section 4.3). `rows` draws the lists as
+  hairline rows, as an answer does; without it the lists are the ones every other screen shows.
 -->
 <script lang="ts">
 	import type { RichNode } from '#lib/domain/coach/index.ts';
 
-	let { nodes }: { nodes: readonly RichNode[] } = $props();
+	interface Props {
+		nodes: readonly RichNode[];
+		lead?: string;
+		rows?: boolean;
+	}
+
+	let { nodes, lead, rows = false }: Props = $props();
 
 	/** An app path: one leading slash, never `//` or a backslash that a browser reads as one. */
 	const appPath = (href: string) => /^\/(?![/\\])/.test(href) && !href.includes('\\');
@@ -28,6 +37,12 @@
 		<ul>
 			{#each n.children as child, i (i)}{@render node(child)}{/each}
 		</ul>
+	{:else if n.type === 'item' && rows}
+		<li>
+			<span
+				>{#each n.children as child, i (i)}{@render node(child)}{/each}</span
+			>
+		</li>
 	{:else if n.type === 'item'}
 		<li>
 			{#each n.children as child, i (i)}{@render node(child)}{/each}
@@ -55,8 +70,20 @@
 	{/if}
 {/snippet}
 
-<div class="rich">
-	{#each nodes as n, i (i)}{@render node(n)}{/each}
+<div class={['rich', rows && 'rows']}>
+	{#if lead && nodes[0]?.type !== 'paragraph'}
+		<p><span class="kind">{lead}</span></p>
+	{/if}
+	{#each nodes as n, i (i)}
+		{#if i === 0 && lead && n.type === 'paragraph'}
+			<p>
+				<span class="kind">{lead}</span>
+				{#each n.children as child, j (j)}{@render node(child)}{/each}
+			</p>
+		{:else}
+			{@render node(n)}
+		{/if}
+	{/each}
 </div>
 
 <style>
@@ -109,6 +136,58 @@
 
 	.ref {
 		font-weight: var(--weight-medium);
+	}
+
+	/* The kind word: the block's own size, in tertiary, so it marks the words without shouting. */
+	.kind {
+		color: var(--color-text-tertiary);
+	}
+
+	/* An answer's lists: rows on the canvas, a hairline under each but the last. */
+	.rows ul,
+	.rows ol {
+		gap: 0;
+		padding-left: 0;
+	}
+
+	.rows ul {
+		list-style: none;
+	}
+
+	.rows ol {
+		list-style: decimal inside;
+	}
+
+	.rows li {
+		min-height: 3.125rem;
+		padding-block: var(--space-3-5);
+		border-bottom: 1px solid var(--color-hairline);
+		font: var(--type-secondary);
+		line-height: 1.2;
+		color: var(--color-text);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.rows li:last-child {
+		border-bottom: 0;
+	}
+
+	.rows ul > li {
+		display: flex;
+		align-items: center;
+	}
+
+	.rows ol > li {
+		display: list-item;
+	}
+
+	.rows ol > li::marker {
+		color: var(--color-text-tertiary);
+	}
+
+	.rows ul + p,
+	.rows ol + p {
+		padding-top: var(--space-5);
 	}
 
 	a {
