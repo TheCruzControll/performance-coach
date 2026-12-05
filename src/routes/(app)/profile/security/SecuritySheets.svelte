@@ -1,10 +1,11 @@
 <!--
   @component
-  The Security screens' sheets — rename or remove a passkey, create new recovery codes and show
-  them once, sign another device out (Devices), and confirm it's the owner with a passkey when
-  the server asks for it (step-up) before retrying the action. Interaction-only UI: each screen
-  imports this on first intent (pointerdown) or tap, so it never weighs on its initial
-  JavaScript. Every form posts to Security's own actions, whichever screen it is open on.
+  The Security screens' sheets — rename or remove a passkey, make new recovery codes (the codes
+  are handed to the screen that shows them once, never kept here), sign another device out
+  (Devices), and confirm it's the owner with a passkey when the server asks for it (step-up)
+  before retrying the action. Interaction-only UI: each screen imports this on first intent
+  (pointerdown) or tap, so it never weighs on its initial JavaScript. Every form posts to
+  Security's own actions, whichever screen it is open on.
 -->
 <script lang="ts" module>
 	export interface PasskeyTarget {
@@ -23,7 +24,8 @@
 	export type SheetRequest =
 		| { kind: 'rename'; passkey: PasskeyTarget }
 		| { kind: 'remove'; passkey: PasskeyTarget }
-		| { kind: 'regenerate' }
+		/** New codes replace the old set; `onCodes` takes the new codes, once, and keeps none. */
+		| { kind: 'regenerate'; onCodes: (codes: string[]) => void }
 		| { kind: 'device'; session: DeviceTarget }
 		/** The server answered `reauth_required`: confirm with a passkey, then `retry`. */
 		| { kind: 'reauth'; retry: () => void };
@@ -31,12 +33,12 @@
 
 <script lang="ts">
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
-	import RecoveryCodes from '#lib/ui/components/RecoveryCodes.svelte';
 	import TextField from '#lib/ui/components/TextField.svelte';
 	import { returnFocus } from '#lib/ui/focus-return.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
@@ -54,9 +56,9 @@
 	let renameOpen = $state(false);
 	let removeOpen = $state(false);
 	let regenerateOpen = $state(false);
-	let codesOpen = $state(false);
-	let codes = $state<string[]>([]);
-	let acknowledged = $state(false);
+	let regenerateForm = $state<HTMLFormElement>();
+	/** Where the new codes go when the server makes them: the screen that shows them, once. */
+	let regenerateTo: ((codes: string[]) => void) | null = null;
 	let pending = $state(false);
 	let device = $state<DeviceTarget | null>(null);
 	let deviceOpen = $state(false);
@@ -74,8 +76,10 @@
 			nickname = next.passkey.nickname;
 			renameOpen = true;
 		} else if (next.kind === 'remove') removeOpen = true;
-		else if (next.kind === 'regenerate') regenerateOpen = true;
-		else if (next.kind === 'device') {
+		else if (next.kind === 'regenerate') {
+			regenerateTo = next.onCodes;
+			regenerateOpen = true;
+		} else if (next.kind === 'device') {
 			device = next.session;
 			deviceOpen = true;
 		} else confirm(next.retry);
@@ -145,23 +149,34 @@
 		};
 	}
 
+	/**
+	 * Make new codes. The new set goes to the screen that shows it, once, and nowhere else: not
+	 * through `update()`, which would leave it in SvelteKit's page form data, so the screen's count
+	 * is refreshed by `invalidateAll()` alone. A refusal asks for a passkey first, as everywhere.
+	 */
 	const regenerate: SubmitFunction = ({ formElement }) => {
 		pending = true;
 		return async ({ result, update }) => {
 			pending = false;
 			if (result.type === 'success' && Array.isArray(result.data?.codes)) {
-				codes = result.data.codes as string[];
-				acknowledged = false;
+				const onCodes = regenerateTo;
+				regenerateTo = null;
 				regenerateOpen = false;
-				codesOpen = true;
-			} else if (needsPasskey(result)) {
-				confirm(() => formElement.requestSubmit());
-			} else {
-				toast.show('Couldn’t create new codes. Try again.', { tone: 'danger' });
+				closed();
+				onCodes?.(result.data.codes as string[]);
+				await invalidateAll();
+				return;
 			}
+			if (needsPasskey(result)) confirm(() => formElement.requestSubmit());
+			else toast.show('Couldn’t make new codes. Try again.', { tone: 'danger' });
 			await update({ reset: false });
 		};
 	};
+
+	/** The row is a button (ListRow), so it submits the form itself, once. */
+	function makeNewCodes() {
+		if (!pending) regenerateForm?.requestSubmit();
+	}
 
 	// ---- another device (Devices): its sheet's one red row signs it out ---------------------
 	/** The row is a button (ListRow), so it submits the form itself, once. */
@@ -205,19 +220,15 @@
 				});
 			}
 			// The action is Security's: stay on Devices and refresh it, never go to Security.
-			await update({ reset: false, navigate: false });
+			// An ended session's row goes too: a failure does not refresh by default, so ask for it.
+			await update({ reset: false, navigate: false, refreshAll: gone });
 			if (gone) landOnDevices();
 		};
 	};
 
-	function codesClosed() {
-		if (!acknowledged) {
-			toast.show('Your new codes are active. If you didn’t save them, create another set.', {
-				tone: 'danger',
-				duration: 6000
-			});
-		}
-		codes = [];
+	/** "Keep the ones I have": nothing changes, the sheet just goes. */
+	function keepCodes() {
+		regenerateOpen = false;
 		closed();
 	}
 </script>
@@ -291,53 +302,41 @@
 	</form>
 </BottomSheet>
 
+<!-- A row with no chevron that is not red: an empty trailing snippet (DiscardSheet's trick). -->
+{#snippet plain()}{/snippet}
+
 <BottomSheet
 	bind:open={regenerateOpen}
-	title="Create new recovery codes?"
-	description="Your current codes stop working immediately. You’ll see the new ones once."
+	title="Make new codes?"
+	description="Your current codes stop working straight away. You’ll see the new ones once."
 	onclose={() => {
-		if (!codesOpen) closed();
+		regenerateTo = null;
+		closed();
 	}}
 	data-testid="regenerate-sheet"
 >
-	<form method="POST" action="?/regenerate" class="sheet-form" use:enhance={regenerate}>
-		<Button type="submit" block icon="refresh" loading={pending} data-testid="confirm-regenerate">
-			Create new codes
-		</Button>
-		<Button
-			variant="ghost"
-			block
-			onclick={() => {
-				regenerateOpen = false;
-				closed();
-			}}
-		>
-			Cancel
-		</Button>
+	<form
+		method="POST"
+		action="{resolve('/(app)/profile/security')}?/regenerate"
+		class="sheet-form"
+		bind:this={regenerateForm}
+		use:enhance={regenerate}
+	>
+		<ListRow
+			title="Make new codes"
+			trailing={plain}
+			aria-busy={pending}
+			onclick={makeNewCodes}
+			data-testid="confirm-regenerate"
+		/>
+		<ListRow
+			title="Keep the ones I have"
+			muted
+			trailing={plain}
+			onclick={keepCodes}
+			data-testid="keep-codes"
+		/>
 	</form>
-</BottomSheet>
-
-<BottomSheet
-	bind:open={codesOpen}
-	title="Your new recovery codes"
-	description="Save them now: this is the only time they’re shown."
-	onclose={codesClosed}
-	data-testid="codes-sheet"
->
-	<div class="sheet-form">
-		<RecoveryCodes {codes} bind:acknowledged data-testid="new-codes" />
-		<Button
-			block
-			disabled={!acknowledged}
-			onclick={() => {
-				codesOpen = false;
-				codesClosed();
-			}}
-			data-testid="codes-done"
-		>
-			Done
-		</Button>
-	</div>
 </BottomSheet>
 
 <BottomSheet
