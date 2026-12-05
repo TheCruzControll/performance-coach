@@ -131,6 +131,22 @@ export function goalWhen(goal: Goal, today: Date): string {
 export const pastWhen = (goal: Pick<Goal, 'status'>): string =>
 	goal.status === 'achieved' ? 'Done' : 'Dropped';
 
+const PLACES = ['First', 'Second', 'Third'];
+
+/**
+ * The line under a goal's title on its action sheet: when it is for, as a sentence, then its
+ * place in the ranking: `By June. Second in line.`, `14 Mar. First in line.`, `Number 4 in line.`
+ * with no date. A paused goal says `Paused.` in place of both; a past goal how it ended, `Done.`
+ * or `Dropped.`. Callers pass the device's date after hydration.
+ */
+export function goalLine(goal: Goal, today: Date): string {
+	if (goal.priority === null) return `${pastWhen(goal)}.`;
+	if (goal.status === 'paused') return 'Paused.';
+	const when = goalWhen(goal, today);
+	const place = PLACES[goal.priority - 1] ?? `Number ${goal.priority}`;
+	return [when === 'Ongoing' ? '' : `${when}.`, `${place} in line.`].filter(Boolean).join(' ');
+}
+
 /**
  * Whole weeks from `today` (the device's date) to a stored calendar date, rounded down: 0 in the
  * last week and on the day itself, null once it has passed or when there is no date. Both are

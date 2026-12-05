@@ -7,8 +7,9 @@
   under "Add another goal" says). A goal saves the moment it changes, through the route's
   `?/saveGoal` action, so the screen has no Save bar. The sheet that adds or edits a goal is
   code-split: it starts loading on first intent (pointerdown), and a tap that lands before it
-  arrives still opens it. On Profile (`manage`) the sheet also pauses, achieves or drops a goal,
-  and Past goals is one row away (/profile/goals/past).
+  arrives still opens it. On Profile (`manage`) a goal's row opens its action sheet first
+  (GoalActions, loaded with the form): change the details (the form), done, pause, drop or
+  delete, which asks once; and Past goals is one row away (/profile/goals/past).
   Each ranked goal moves up or down with its arrows: the list moves at once, the new rank is
   announced politely, `?/reorderGoals` stores it and its answer replaces the list; a failed save
   puts the order back and says so. A pointer can also drag a goal by the handle after its
@@ -32,7 +33,8 @@
 	import Notice from '../components/Notice.svelte';
 	import { toast } from '../toast.svelte';
 	import type { EditorProps } from './editors';
-	import { goalDraft, goalWhen, newGoal, type GoalDraft } from './goals';
+	import type GoalActions from './GoalActions.svelte';
+	import { goalDraft, goalLine, goalWhen, newGoal, type GoalDraft } from './goals';
 	import type GoalSheet from './GoalSheet.svelte';
 	import ReplanNotice from './ReplanNotice.svelte';
 	import type { ReplanResult } from './replan-notice.ts';
@@ -52,6 +54,7 @@
 	onMount(() => (today = new Date()));
 
 	let Sheet = $state<typeof GoalSheet | null>(null);
+	let Actions = $state<typeof GoalActions | null>(null);
 	let loading: Promise<unknown> | null = null;
 	let unavailable = $state(false);
 	let open = $state(false);
@@ -63,12 +66,35 @@
 	const EMPTY_TITLE = 'What are you training for?';
 	const emptyTitle = $derived(heading === EMPTY_TITLE ? undefined : EMPTY_TITLE);
 
-	/** Fetch the sheet on first intent, so it is usually here by the time the tap lands. */
+	/**
+	 * The goal whose action sheet is open (Profile): a new holder for each opening, so the sheet
+	 * starts afresh every time, not asking to delete because it last did.
+	 */
+	let acting = $state.raw<{ goal: Goal } | null>(null);
+	let actionsOpen = $state(false);
+
+	/**
+	 * Fetch the sheet on first intent, so it is usually here by the time the tap lands; on Profile
+	 * the action sheet with it.
+	 */
 	function preload() {
-		loading ??= import('./GoalSheet.svelte').then(
-			(module) => (Sheet = module.default),
+		loading ??= Promise.all([
+			import('./GoalSheet.svelte'),
+			manage ? import('./GoalActions.svelte') : null
+		]).then(
+			([sheet, actions]) => {
+				Sheet = sheet.default;
+				Actions = actions?.default ?? null;
+			},
 			() => (unavailable = true)
 		);
+	}
+
+	/** A goal's action sheet (Profile). */
+	function act(goal: Goal) {
+		preload();
+		acting = { goal };
+		actionsOpen = true;
 	}
 
 	function edit(next: GoalDraft) {
@@ -91,6 +117,7 @@
 		value = goals;
 		if (next) replan = next;
 		open = false;
+		actionsOpen = false;
 		toast.show(message, { tone: 'positive' });
 		// The Goals row's count on Profile is in the layout's answers: refresh them (Profile only).
 		if (manage) void invalidate('app:profile-answers');
@@ -284,7 +311,7 @@
 						type="button"
 						class="goal"
 						onpointerdown={preload}
-						onclick={() => edit(goalDraft(goal))}
+						onclick={() => (manage ? act(goal) : edit(goalDraft(goal)))}
 						data-testid="goal-row"
 					>
 						<span class="title"
@@ -372,6 +399,21 @@
 		</div>
 	{/if}
 </div>
+
+{#if Actions && acting}
+	<!-- One action sheet per opening, as the form is one per draft. -->
+	{#each [acting] as current (current)}
+		<Actions
+			bind:open={actionsOpen}
+			goal={current.goal}
+			mode="open"
+			line={goalLine(current.goal, today ?? new Date())}
+			onedit={() => edit(goalDraft(current.goal))}
+			onsaved={(goals, next, message) => changed(goals, message ?? 'Goal saved', next)}
+			ondeleted={(goals, next) => changed(goals, 'Goal deleted', next)}
+		/>
+	{/each}
+{/if}
 
 {#if Sheet && draft}
 	<!-- One sheet per draft: a keyed block of one mounts it afresh for each goal opened. -->

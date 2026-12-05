@@ -308,24 +308,46 @@ export function a11ySuite(theme: 'dark' | 'light'): void {
 			expect(await audit(page), 'injury').toEqual([]);
 		});
 
-		test('Schedule’s stepper and commitment errors have no violations', async ({ page }) => {
-			await page.goto('/profile/schedule');
+		test('Schedule’s fields and class errors have no violations', async ({ page }) => {
+			await gotoHydrated(page, '/profile/schedule');
 			await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
-			// Never saved: the browser refuses both errors before posting.
-			const free = page.getByRole('group', { name: 'Days you can train' });
-			for (const day of ['Monday', 'Wednesday', 'Friday']) {
-				await free.getByRole('checkbox', { name: day }).check();
-			}
-			await page.getByRole('button', { name: 'Increase Training days a week' }).click();
+			// Never saved: the browser refuses both errors before posting. A class with no name and
+			// no days, and 0 days a week.
+			await page.getByTestId('commitments').click();
 			await page.getByTestId('add-commitment').click();
-			await page.getByTestId('save-section').click();
-			await expect(page.getByRole('spinbutton', { name: 'Training days a week' })).toHaveAttribute(
-				'aria-invalid',
-				'true'
-			);
-			await expect(page.getByTestId('commitment').getByRole('alert').first()).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1, name: 'New class' })).toBeVisible();
 			await page.waitForTimeout(300);
-			expect(await audit(page)).toEqual([]);
+			expect(await audit(page), 'a class').toEqual([]);
+			await page.getByTestId('sub-back').click();
+			await page.getByTestId('sub-back').click();
+			const days = page.getByRole('textbox', { name: /^How many days a week/ });
+			await days.fill('0');
+			await page.getByTestId('save-section').click();
+			await expect(days).toHaveAttribute('aria-invalid', 'true');
+			const classes = page.getByTestId('commitments');
+			await expect(classes).toHaveAttribute('aria-invalid', 'true');
+			await expect(classes).toHaveAccessibleName(
+				/^Classes already in your week\s*Needs an answer$/
+			);
+			await page.waitForTimeout(300);
+			expect(await audit(page), 'schedule').toEqual([]);
+			// On Classes, the class says it needs an answer; on its screen, each row says why.
+			await classes.click();
+			const row = page.getByTestId('commitment');
+			await expect(row).toHaveAttribute('aria-invalid', 'true');
+			await page.waitForTimeout(300);
+			expect(await audit(page), 'classes').toEqual([]);
+			await row.click();
+			await expect(page.getByTestId('commitment-days')).toHaveAttribute('aria-invalid', 'true');
+			await page.waitForTimeout(300);
+			expect(await audit(page), 'class errors').toEqual([]);
+			// Days and times, as a tick list and a pick-several row.
+			await page.getByTestId('sub-back').click();
+			await page.getByTestId('sub-back').click();
+			await page.getByTestId('when-row').click();
+			await expect(page.getByRole('heading', { level: 1, name: 'Days and times' })).toBeVisible();
+			await page.waitForTimeout(300);
+			expect(await audit(page), 'days and times').toEqual([]);
 		});
 
 		test('every /design component group has no violations', async ({ page }) => {

@@ -3,6 +3,7 @@ import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
 import type { Goal } from '#lib/domain/profile/types.ts';
 import {
 	goalDraft,
+	goalLine,
 	goalSummary,
 	goalWhen,
 	newGoal,
@@ -234,6 +235,47 @@ describe('goalWhen', () => {
 
 	it('says Paused for a paused goal, whatever its date', () => {
 		expect(goalWhen(stored({ eventDate: '2027-03-14', status: 'paused' }), today)).toBe('Paused');
+	});
+});
+
+describe('goalLine', () => {
+	/** The device's date: 10 January 2027. */
+	const today = new Date(2027, 0, 10);
+	const general = (targetDate: string | null, fields: Partial<Goal> = {}) =>
+		stored({
+			kind: 'general',
+			eventType: null,
+			eventDate: null,
+			weightClass: null,
+			focus: 'Deadlift strength',
+			measure: 'e1RM trend',
+			targetDate,
+			...fields
+		});
+
+	it('says when a goal is for as a sentence, then its place in line', () => {
+		expect(goalLine(general('2027-06-30', { priority: 2 }), today)).toBe(
+			'By June. Second in line.'
+		);
+		expect(goalLine(stored({ eventDate: '2027-03-14', priority: 1 }), today)).toBe(
+			'14 Mar. First in line.'
+		);
+		expect(goalLine(general(null, { priority: 3 }), today)).toBe('Third in line.');
+	});
+
+	it('leaves out an ongoing goal’s when, and numbers a place past third', () => {
+		expect(goalLine(general(null, { priority: 4 }), today)).toBe('Number 4 in line.');
+	});
+
+	it('says a paused goal is paused, in place of its place', () => {
+		expect(goalLine(general('2027-06-30', { priority: 2, status: 'paused' }), today)).toBe(
+			'Paused.'
+		);
+	});
+
+	it('says how a past goal ended', () => {
+		expect(goalLine(stored({ status: 'achieved', priority: null }), today)).toBe('Done.');
+		expect(goalLine(stored({ status: 'dropped', priority: null }), today)).toBe('Dropped.');
 	});
 });
 

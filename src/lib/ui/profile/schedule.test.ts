@@ -3,14 +3,17 @@ import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
 import type { Commitment, Schedule } from '#lib/domain/profile/types.ts';
 import {
 	blankCommitment,
+	classValue,
 	commitmentDisciplines,
 	commitmentErrors,
 	commitmentSummary,
+	daysAndTimesValue,
 	daysText,
 	scheduleDraft,
 	schedulePayload,
 	scheduleSummary,
 	suggestedDays,
+	timesValue,
 	type ScheduleDraft
 } from './schedule';
 
@@ -281,5 +284,41 @@ describe('summaries', () => {
 		expect(
 			scheduleSummary({ daysPerWeek: 3, sessionMinutes: 45, preferredTimes: ['varies'] })
 		).toBe('3 days a week · 45 min sessions');
+	});
+});
+
+describe('the answers on Schedule’s rows', () => {
+	const ALL = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+
+	it('says any day for none or all seven, and names the one day left out of six', () => {
+		expect(daysAndTimesValue([], [])).toBe('Any day');
+		expect(daysAndTimesValue([...ALL], [])).toBe('Any day');
+		expect(
+			daysAndTimesValue(
+				ALL.filter((d) => d !== 'fri'),
+				['morning']
+			)
+		).toBe('Morning, any day but Friday');
+	});
+
+	it('gives fewer days their short names, Monday first, after the times', () => {
+		expect(daysAndTimesValue(['mon', 'wed', 'fri'], [])).toBe('Mon, Wed, Fri');
+		// Day names keep their capital; only "Any day…" is lower-cased after a time.
+		expect(daysAndTimesValue(['thu', 'mon'], ['evening', 'morning'])).toBe(
+			'Morning, evening, Mon, Thu'
+		);
+	});
+
+	it('gives the times in the day’s order, the first capitalised, or nothing for none', () => {
+		expect(timesValue(['early_morning'])).toBe('Early morning');
+		expect(timesValue(['evening', 'morning'])).toBe('Morning, evening');
+		expect(timesValue([])).toBeUndefined();
+	});
+
+	it('gives a class its day in full, or its days short, then a fixed time', () => {
+		expect(classValue({ days: ['thu'], timeOfDay: 'evening' })).toBe('Thursday, evening');
+		expect(classValue({ days: ['thu', 'tue'], timeOfDay: 'varies' })).toBe('Tue, Thu');
+		expect(classValue({ days: ['sat'], timeOfDay: null })).toBe('Saturday');
+		expect(classValue({ days: [], timeOfDay: null })).toBeUndefined();
 	});
 });
