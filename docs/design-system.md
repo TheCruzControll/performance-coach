@@ -962,19 +962,26 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   far), the XL and M numerals (each opens Changing a number on its field), the hint (last time
   opens the exercise's history), Done and one link, 'Something went differently' (What
   happened?). The room above grows, so the numerals and Done keep their place from set to set
-  and from one exercise to the next. A set this device could not save keeps the screen with its
-  own values, one red line and Try again.
+  and from one exercise to the next. Each control's tap area is its own box, at least 44 px, and
+  none overlaps another: the label line's box reaches 9 px over and under its line and the dashes'
+  begins where it ends, and a numeral's glyphs (taller than their line) take no tap. A set this
+  device could not save keeps the screen with its own values, one red line and Try again, which
+  alone writes it.
 - **One Done.** Done is the screen's one filled button: 72 px, radius 18, the full column. It logs
-  the set as shown; every other change goes through a sheet first (N1, N2, M1, M2). Tapped before
-  its handlers load, it is kept and busy, and the set logs once as they arrive.
+  the set as shown; every other change goes through a sheet first (N1, N2, M1, M2). A weight or
+  reps not given yet (drawn as a dash) are asked for in N1, never logged as 0. Tapped before its
+  handlers load, it is kept and busy, and the set logs once as they arrive; the iPhone's haptic is
+  in the tap either way.
 - **Resting** (`RestScreen`, v2/10b) is the whole screen: the time, the effort after the set, the
   Next row and Start next set, in Done's band at the foot. The effort is asked after the set,
   never before it.
 - **Between exercises.** Done on an exercise's last set moves the workout on by itself after its
-  rest, and a polite status says where it went ('Next: Romanian deadlift, 3 × 8 at RPE 7'); inside
-  a superset a set of A1 announces A2. An exercise reached again once its sets are done says so
-  ('All sets logged', 'Skipped', 'Stopped') and offers the next one, Finish workout or Add a set,
-  until `v2/10g` draws L1.
+  rest, and a polite status says where it went, the new screen's set ('Next: Romanian deadlift, 8
+  reps at RPE 7'); inside a superset a set of A1 announces A2. After an extra set, which never
+  moves on by itself, Start next set goes to the exercise its rest names. An exercise reached
+  again once its sets are done says so ('All sets logged', 'Skipped', 'Stopped') and offers the
+  next one, Finish workout or Add a set, and its options while it has not ended, until `v2/10g`
+  draws L1.
 - **The menus.** The × menu: Come back to it later (Today, where the resume bar waits), All
   exercises (`ExercisesSheet`), Add an exercise, the rest's Pause, Resume and Start again, Finish
   workout, Settings and Discard. The label line's menu is the exercise's options
@@ -984,7 +991,8 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   numeral, and a changed slot says so in a quiet line ('Swapped for this session, instead of Leg
   press').
 - **Targets.** At least 44 × 44 px at every width (the numbers sheet's ± are 60 px, Done 72 px
-  tall); sheets are dialogs that take focus, close on Escape and return it; the effort is one
+  tall); sheets are dialogs that take focus, close on Escape and return it (the numbers sheet from
+  the value it opens in too, unless something is being typed there); the effort is one
   radio group. Screen changes are instant, with no slide; on the set screen the only motion is
   Done's press, none with reduced motion.
 

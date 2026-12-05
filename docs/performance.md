@@ -449,15 +449,16 @@ Of `/(app)/progress`'s initial JS, 3.8 KB is a chunk its `load` awaits; of
   chunks fetched while the Shell restores (#249). The store's write path and the sync engine load
   on idle (`online.ts`); the outbox order (`order.ts`, about 0.25 KB) stays out of
   `mutations.ts`; the set screen, its words and the prefill rules come with the strength view's
-  chunk, and Done's handlers (`src/routes/workout/set-actions.ts`, v2/10d) right after first
-  render; the set editor, every sheet, `CustomExerciseSheet` and each Fix module load on intent. New workout UI that
+  chunk (with Done's haptic, `src/lib/client/workout/haptic.ts`, so a tap before the handlers
+  still has it), and Done's handlers (`src/routes/workout/set-actions.ts`, v2/10d) right after
+  first render; the set editor, every sheet, `CustomExerciseSheet` and each Fix module load on intent. New workout UI that
   is not on the restoring skeleton belongs in a lazy chunk too. The resume bar is one idle import
   from AppShell (at most 0.15 KB on every app route).
 - **Prepaint.** /workout paints the set at hand before the app starts, from the set screen it
   keeps in localStorage (`src/lib/client/workout/prepaint.ts`, `pc:workout-prepaint:v1`, #410;
   its `v` is 2 since v2/10d, so a kept v1 card is ignored). With a rest shown it paints nothing
   and the restoring skeleton waits for the app. The inline script is allowed by its CSP hash and
-  is 1,062 B gzipped since v2/10d (1.34 KB as the card; a unit test caps it at 1.5 KB). The store
+  is 1,064 B gzipped since v2/10d (1.34 KB as the card; a unit test caps it at 1.5 KB). The store
   drops the copy on every change; a 401 blocks it; sign-out deletes it.
 - **Svelte runtime rules.** A runtime feature the app does not already use joins the runtime
   chunk every route loads, so none goes onto a workout page without a measured reason (one

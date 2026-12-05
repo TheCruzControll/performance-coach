@@ -219,9 +219,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   'Effort 8' and the resting screen asks for effort, as Paper draws; PRD §7 asks for the target
   RPE on the display. Closes on the owner's answer to Q4.
 - **An exercise reached again once its sets are done shows an interim screen (v2/10d).** Its
-  name, Sets so far, 'All sets logged' (or 'Skipped', 'Stopped'), then Start the next exercise,
-  Finish workout or Add a set, in `src/routes/workout/StrengthView.svelte`. Closes when v2/10g
-  draws L1 and the finish screens.
+  name, Sets so far, Exercise options (while it has not ended), 'All sets logged' (or 'Skipped',
+  'Stopped'), then Start the next exercise, Finish workout or Add a set, in
+  `src/routes/workout/StrengthView.svelte`. Closes when v2/10g draws L1 and the finish screens.
 - **`ExerciseList` is drawn nowhere since v2/10d.** It was the side column from 1024 px; focus
   mode has none, and All exercises is `ExercisesSheet`'s rows (v2/10c), not this list, so
   `src/routes/workout/ExerciseList.svelte` is kept but unused. Closes when it is drawn again or
