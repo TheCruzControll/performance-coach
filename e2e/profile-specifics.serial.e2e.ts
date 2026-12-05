@@ -210,10 +210,14 @@ test('times typed on the decimal keypad save in seconds, and read back written o
 	await field(tenK, 'Your time').fill('47.05');
 	await closeSheet(page, tenK);
 
-	// Back on the section, the focus is on the row that opened the races.
+	// Back on the section, the focus is on the row that opened the races. A save's errors stand
+	// until the next Save checks again (src/lib/client/section-form.svelte.ts), as every row's
+	// do, so the row still says so; the Save below clears it.
 	await page.getByTestId('sub-back').click();
 	await expect(page.getByTestId('races-row')).toBeFocused();
-	await expect(page.getByTestId('races-row')).toHaveAccessibleName(/^Recent races\s*3 races$/);
+	await expect(page.getByTestId('races-row')).toHaveAccessibleName(
+		/^Recent races\s*Needs an answer$/
+	);
 
 	const muayThai = part(page, 'Muay Thai');
 	await fillSheet(page, muayThai, 'A usual week', { Sessions: '3', Sparring: '1' });
@@ -226,6 +230,7 @@ test('times typed on the decimal keypad save in seconds, and read back written o
 	await closeSheet(page, fights);
 	await save(page).click();
 	await expect(toastWith(page, 'Saved')).toBeVisible();
+	await expect(page.getByTestId('races-row')).toHaveAccessibleName(/^Recent races\s*3 races$/);
 	expect(await stored()).toEqual({
 		running: [{ unit: 'km', weekly: 24, runs: 3, longest: null, pace: 345 }],
 		races: [

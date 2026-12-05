@@ -201,6 +201,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
 
+- **A streamed data load the service worker serves is never reported finished on the page.** In
+  scheduled run 47404061725's traces, every `text/sveltekit-data` response the worker handed the
+  page (Profile's layout streams its answers) stayed unfinished in Chromium's network log, while
+  the worker's own fetch of each finished in 6 to 23 ms; JSON ones finished. So
+  `Response.finished()` never settles on one, and `e2e/profile-goals.serial.e2e.ts` waits for the
+  request that reaches the server instead. Unconfirmed: whether the page's reader reaches the
+  stream's end (`src/lib/client/sw-network.ts` passes the response through). No screen was seen
+  to hang. Closes when a desktop spec shows Profile's list answers updating after a save with the
+  worker in control, or a trace shows the page's copy finishing.
+
 - **Progress's budgets after `v2/06a` are unmeasured.** This week moved its tiles, line and
   disclosure (and their CSS) from Today to Progress, whose route CSS was 13.5 KB of 14.5 KB; the
   `/(app)/today` and `/(app)/progress` rows in docs/performance.md wait for CI's `pnpm budgets`.
