@@ -25,6 +25,7 @@
 import { addDays, mondayOf, type IsoDate } from '../../../domain/calendar';
 import type { MemoryDay, MemorySnapshot, MemoryTrend } from '../../../domain/coach/memory';
 import type { SourceRef } from '../../../domain/coach/sources';
+import { roundEstimate } from '../../../domain/units';
 import {
 	BODY_AREA_LABEL,
 	EQUIPMENT,
@@ -160,7 +161,8 @@ export async function getCoachingMemory(
 			recentDays: recentDays(sessions, recentFrom),
 			baselines: (profile?.baselines ?? []).map((b) => ({
 				exercise: b.customLabel || LIFT_LABEL[b.lift],
-				value: b.value,
+				// An estimate reaches the coach as Profile shows it, so a quoted figure is grounded.
+				value: b.kind === 'estimated' ? roundEstimate(b.value, b.unit) : b.value,
 				unit: b.unit,
 				kind: b.kind,
 				date: b.achievedOn,
