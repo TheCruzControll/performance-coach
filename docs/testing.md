@@ -570,6 +570,9 @@ The desktop specs (most also run axe and take screenshots in both themes):
   page still at 0, the actions' bottom in the window), and the keyboard reaches the body's last
   control, the focus scrolling it into view. The segments 2 px tall; no sideways scroll; the offline
   and no-goal notices in the column above Continue, taking focus; the review's Edit returning to it.
+  The welcome's "Which units?" is the 480 px dialog: an arrow moves the pair with it open, Enter
+  closes it and the focus returns to Change; axe in both themes. A sub-screen (an injury) opened
+  from a body scrolled down to its row opens at its top.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as

@@ -1,9 +1,9 @@
 <!--
   @component
-  Profile → Name and units, also onboarding's welcome step (Paper, 9 · "Name and units"): what the
-  coach calls the athlete, then the units it plans and talks in. Units are two choice lists.
-  Saving also switches this device to those units (./basics.ts); per-device units stay on
-  Appearance.
+  Profile → Name and units (Paper, 9 · "Name and units"): what the coach calls the athlete, then
+  the units it plans and talks in. Units are two choice lists. Saving also switches this device to
+  those units (./basics.ts); per-device units stay on Appearance. Onboarding's welcome asks the same
+  section in its own Name step, on the same draft and schema.
 -->
 <script lang="ts">
 	import type { BasicsInput } from '#lib/domain/profile/schemas.ts';

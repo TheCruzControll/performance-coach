@@ -1,0 +1,30 @@
+/**
+ * Each onboarding step's body, loaded on demand (the v2/05 spec §2.1): the step's own presentation
+ * where its sub-row has built one, else the Profile editor for its section (editors.ts). Either way
+ * the draft, schema, payload and afterSave are Profile's own, from the same `src/lib/ui/profile`
+ * helpers, so a step saves exactly what Profile saves. Only Step.svelte imports this, and only
+ * behind `import.meta.env.SSR`: the server build drops it, so the server never reaches a body (it
+ * would link the body's CSS into the page).
+ */
+import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
+import { EDITORS, type SectionEditor } from '#lib/ui/profile/editors.ts';
+import type { SectionKey } from '#lib/ui/profile/sections.ts';
+
+/** The steps with a presentation of their own (v2/05a: the Name step). */
+const OWN: Partial<Record<OnboardingStep, () => Promise<SectionEditor>>> = {
+	// Profile's basics, asked as a name and a line of units: the same draft and schema, and the
+	// device follows the units saved.
+	welcome: () =>
+		Promise.all([import('./steps/NameStep.svelte'), import('#lib/ui/profile/basics.ts')]).then(
+			([step, { basicsDraft, deviceFollows }]) => ({
+				Editor: step.default as unknown as SectionEditor['Editor'],
+				draft: basicsDraft,
+				schema: 'basics',
+				afterSave: deviceFollows as (saved: unknown) => void
+			})
+		)
+};
+
+/** The body of `step`, which edits Profile's section `key`. */
+export const bodyFor = (step: OnboardingStep, key: SectionKey): Promise<SectionEditor> =>
+	(OWN[step] ?? EDITORS[key])();

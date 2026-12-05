@@ -734,10 +734,16 @@ later-pass screen).
   draw. Thin segments run above the question, one per step that applies and none for the review:
   28 by 3 px at most on a phone, done in `--color-text-tertiary`, the current one in `--color-text`,
   the rest `--color-surface-3`. The title is `--type-title` (Hubot), its lede `--type-body` in
-  secondary, and the body is the question's editor (Profile's, until its sub-row replaces it). The
-  actions are an error line in danger, the one primary Continue at `lg` with no arrow, and the skip
-  link (`ghost sm`, Skip on the optional steps). On a phone the actions stay sticky at the foot over
-  the canvas fade. A body loading is empty and busy; an editor that cannot load says "This step
+  secondary, and the body is the question's own presentation or, until its sub-row, its Profile
+  editor (`src/routes/onboarding/[[step]]/bodies.ts`: Profile's draft and schema either way). The
+  first question, Name, sits at the foot of a phone, its room above it: a `TextField`, its label
+  hidden, 28 px under the title, then the units in one tertiary `--type-secondary` line ("I’ll use
+  kilograms and kilometres") with a `ghost sm` Change at its end, which opens the `BottomSheet`
+  "Which units?": one card `ChoiceGroup` of four pairs, where a tap picks both units and closes it
+  (saved with the step). The actions are an error line in danger, the one primary Continue at `lg`
+  with no arrow, and the skip link (`ghost sm`, Skip on the optional steps). On a phone the actions
+  stay sticky at the foot over the canvas fade. A body loading is empty and busy; an editor that
+  cannot load says "This step
   didn’t load" with Try again. A return visit to `/onboarding` shows the resume line and Pick up
   there under the welcome's question. From 64 rem the step is a 480 px column (30 rem) centred across
   the window and anchored at its top under the header (a default, see `docs/decisions.md`), with
@@ -745,7 +751,8 @@ later-pass screen).
   px down), the segments 2 px tall, Continue 260 px wide under the form. The column is the window's
   height (the bounded desk frame of the v2/05a amendment, an interim until 05g): the body takes the
   room that is left and scrolls inside the column, a control's focus ring stays inside it, and the
-  actions sit under it, in the window. The page does not scroll at a desk. A body still loading is
+  actions sit under it, in the window. The page does not scroll at a desk, unless the window is too
+  short for the body's 7.5 rem floor and the rest (`docs/known-issues.md`). A body still loading is
   empty and keeps its height, so the actions do not move when the editor arrives.
   Tablets (40 to 64 rem) take the phone's layout in a `--content-readable` column. The review's
   two-column blocks are v2/05g's to change; in v2/05a it is one column.
