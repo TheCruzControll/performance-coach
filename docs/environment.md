@@ -59,6 +59,11 @@ Test tooling (not read by the app):
 | `LIVE_COST_CAP_USD`  | `1`                                                | `pnpm test:live`: the most one pass may spend, in dollars                 |
 | `LIFECYCLE_STRICT`   | unset (production)                                 | `1` in tests and e2e: see below                                           |
 
+`TEST_DATABASE_URL`, `E2E_DATABASE_URL` and `EXPLAIN_DATABASE_URL` must name a local database:
+everything that drops, truncates or rewrites them refuses, before connecting, a host other than
+`localhost`, `127.0.0.1`, `::1` or a Unix socket, whatever the database is called, and nothing
+overrides that (`disposableTarget` in `src/lib/server/db/migrate.ts`).
+
 `LIFECYCLE_STRICT` is the one row above the app reads. `vite.config.ts` (the unit and integration
 projects) and `e2e/global-setup.ts` (the e2e server) set it to `1`, so the lifecycle guard
 (`src/lib/server/services/lifecycle-guard.ts`) throws on an illegal move of an observed lifecycle

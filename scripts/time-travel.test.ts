@@ -1,13 +1,16 @@
 /**
  * e2e/time-travel.ts: the JSON half of travel(), which moves a journey's stored world back in
- * time, the one statement that moves a row's JSON columns, and the columns it refuses to leave
- * behind. tests/integration/e2e-time-travel.test.ts runs the shift on real Postgres.
+ * time, the one statement that moves a row's JSON columns, the columns it refuses to leave
+ * behind, and the databases it refuses before connecting. tests/integration/e2e-time-travel.test.ts
+ * runs the shift on real Postgres.
  */
-import { describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	jsonRowUpdate,
 	shiftJson,
 	shiftString,
+	travel,
 	unmovedColumns,
 	type Column
 } from '../e2e/time-travel.ts';
@@ -123,5 +126,34 @@ describe('jsonRowUpdate', () => {
 	it('has nothing to do for a row whose JSON holds no date, or none at all', () => {
 		const row = { ctid: '(0,1)', snapshot: { label: 'Back squat' }, payload: null };
 		expect(jsonRowUpdate('"public"."reviews"', columns, row, 7)).toBeNull();
+	});
+});
+
+describe('travel', () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		[
+			'a remote database named like the e2e one',
+			['postgres://', 'u', ':p@', 'ep-cool-name-123.us-west-2.aws.neon.tech/coach_e2e'].join(''),
+			/on host "ep-cool-name-123\.us-west-2\.aws\.neon\.tech", not this machine/
+		],
+		[
+			'a local URL whose host parameter is remote',
+			'postgres://localhost/coach_e2e?host=ep-x.neon.tech',
+			/on host "ep-x\.neon\.tech"/
+		],
+		['a local database that is not disposable', 'postgres://localhost/coach_dev', /not disposable/]
+	])('refuses %s before opening any connection', async (_, url, reason) => {
+		vi.stubEnv('E2E_DATABASE_URL', url);
+		vi.stubEnv('PGHOST', '');
+		const connect = vi
+			.spyOn(pg.Client.prototype, 'connect')
+			.mockRejectedValue(new Error('a connection was attempted'));
+		await expect(travel(7)).rejects.toThrow(reason);
+		expect(connect).not.toHaveBeenCalled();
 	});
 });

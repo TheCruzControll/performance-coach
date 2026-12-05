@@ -54,8 +54,11 @@ the CSRF Origin check, User-Agent and passkey labels, the rate-limit client netw
 
 - **Database:** `TEST_DATABASE_URL` (default local `coach_test`). The Vitest global setup
   (`tests/integration/global-setup.ts`) **drops and recreates** the schema and applies every
-  committed migration with the same code `pnpm db:migrate` uses. The reset refuses any database
-  whose name does not end in `_test`/`_e2e`.
+  committed migration with the same code `pnpm db:migrate` uses. The reset refuses, before it
+  connects, any database whose name does not end in `_test`, `_e2e` or `_explain`, or that is not
+  on this machine (`localhost`, `127.0.0.1`, `::1` or a Unix socket, read as `pg` reads the URL:
+  `disposableTarget` in `src/lib/server/db/migrate.ts`). The e2e helpers that truncate or rewrite
+  (`e2e/support.ts` `query`, `e2e/time-travel.ts`, `e2e/world-copy.ts`) apply the same rule.
 - **Isolation:** `withRollback()` runs each test in a transaction that is always rolled back;
   services accept the transaction as their `db` dependency. Files run serially. The few tests
   that race real connections commit for real and clean up afterwards: a goal status change
