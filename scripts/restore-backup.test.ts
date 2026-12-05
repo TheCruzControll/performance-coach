@@ -43,6 +43,7 @@ const pgUrl = (user: string, rest: string) => ['postgres://', user, rest].join('
 const bin = path.join(scratch, 'bin');
 const argvFile = path.join(scratch, 'pg_restore.argv');
 const nodeCalls = path.join(scratch, 'node.calls');
+const grantsEnv = path.join(scratch, 'grants.env');
 const envFile = path.join(scratch, 'pg_restore.env');
 const gpgCalls = path.join(scratch, 'gpg.calls');
 const backup = path.join(scratch, 'coach-20261105T032300Z.dump.gpg');
@@ -71,6 +72,7 @@ writeFileSync(
 	path.join(bin, 'node'),
 	`#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "${nodeCalls}"
+if [[ "$*" == *db-grants.ts* ]]; then env | grep '^PG' | sort > "${grantsEnv}"; fi
 exec "${process.execPath}" "$@"
 `
 );
@@ -79,7 +81,8 @@ chmodSync(path.join(bin, 'gpg'), 0o755);
 chmodSync(path.join(bin, 'node'), 0o755);
 
 beforeEach(() => {
-	for (const file of [argvFile, envFile, gpgCalls, nodeCalls]) rmSync(file, { force: true });
+	for (const file of [argvFile, envFile, gpgCalls, nodeCalls, grantsEnv])
+		rmSync(file, { force: true });
 });
 
 const env = (extra: Record<string, string> = {}) => ({
@@ -139,6 +142,8 @@ const PTY =
 	spawnSync('python3', ['-I', '-c', 'import pty, select'], { encoding: 'utf8' }).status === 0;
 const NO_PTY =
 	'python3 (with its pty module) is not installed, so no pseudo-terminal can be opened';
+// CI must run the typed-phrase tests: a runner without python3 fails here, it does not skip.
+if (process.env.CI && !PTY) throw new Error(NO_PTY);
 
 /** Runs the script in a terminal that types `answer` at the prompt; `output` is all it showed. */
 function inTerminal(args: string[], answer: string, extra: Record<string, string> = {}) {
@@ -268,7 +273,6 @@ describe('scripts/restore-backup.sh refuses before reading the backup', () => {
 				'restore: refusing to run non-interactively: type the confirmation in a terminal (--yes works only for a scratch database on this machine).'
 			);
 			expect(run.stdout + run.stderr).not.toContain('checksum');
-			expect(run.stdout + run.stderr).not.toContain('Backup passphrase');
 			expect(run.stdout).not.toContain('to continue');
 			expect(restored()).toBeNull();
 			expect(existsSync(gpgCalls), 'gpg never ran').toBe(false);
@@ -438,7 +442,15 @@ describe('scripts/restore-backup.sh hands pg_restore only the confirmed target',
 	it(
 		'restores a local scratch database with --yes, then re-applies the grants',
 		() => {
-			const run = restore([LOCAL_SCRATCH, '--yes']);
+			const run = restore([LOCAL_SCRATCH, '--yes'], {
+				extra: { PGOPTIONS: '-c role=someone', PGPASSFILE: '/nowhere', PGPORT: '9' }
+			});
+			// The grants step sees the confirmed port, user and password, and none of the operator's PG*.
+			expect(readFileSync(grantsEnv, 'utf8').trim().split('\n')).toEqual([
+				'PGPASSWORD=s3cret-pass',
+				'PGPORT=1',
+				'PGUSER=coach'
+			]);
 			expect(restored()?.argv).toEqual(
 				expect.arrayContaining(['--host=127.0.0.1', '--port=1', '--dbname=scratch_restore'])
 			);

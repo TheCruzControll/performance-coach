@@ -148,8 +148,16 @@ if [[ -n "$db_user" ]]; then connection+=(--username="$db_user"); fi
 )
 
 echo "restore: re-applying the runtime role's grants (--no-privileges dropped them)"
-# Through the environment, so the password is not on node's command line (visible in ps).
-if ! (cd "$repo_root" && DATABASE_URL_UNPOOLED="$grants_url" node scripts/db-grants.ts); then
+# Through the environment, so the password is not on node's command line (visible in ps). The
+# operator's own PG* variables are cleared here too (PGOPTIONS could change the role, PGPASSFILE the
+# password): node-postgres gets only the port, user and password confirmed above.
+if ! (
+  for name in "${!PG@}"; do unset "$name"; done
+  export PGPORT="$db_port"
+  if [[ -n "$db_user" ]]; then export PGUSER="$db_user"; fi
+  if [[ -n "$db_password" ]]; then export PGPASSWORD="$db_password"; fi
+  cd "$repo_root" && DATABASE_URL_UNPOOLED="$grants_url" node scripts/db-grants.ts
+); then
   echo 'restore finished but grants failed; run: pnpm db:grants "<url>"' >&2
   exit 1
 fi

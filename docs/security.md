@@ -414,6 +414,11 @@ forwarded the same way. Nothing here can tell those apart from a local Postgres,
 to a hosted database while running the tests, `pnpm db:reset:test`, `pnpm db:reset:e2e`,
 `pnpm db:explain`, `pnpm backup:restore --yes` or `scripts/restore-backup.sh --yes`.
 
+What the terminal rule cannot see: a pseudo-terminal opened by a program (`script`, `expect`)
+passes for a terminal, so the typed confirmations of `scripts/restore-backup.sh`,
+`pnpm backup:restore` and `pnpm auth:reset-owner` stop an accident, not automation written to get
+past them.
+
 ## Secrets
 
 - Server-only configuration is validated by `src/lib/server/env.ts` and never bundled for the

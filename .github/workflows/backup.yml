@@ -4,7 +4,7 @@
 #   in a terminal (a piped answer is refused), it asks for <database>@<host> (overwrite
 #   <database>@<host> for a name not scratch_*, restore_*, drill_* or *_test), and takes --yes
 #   only for a scratch database on this machine. A target not on this machine is restored with
-#   sslmode=verify-full against the system's CA roots; sslmode=disable, allow and prefer are refused.
+#   sslmode=verify-full against the system's CA roots; sslmode=disable, allow and prefer are refused for it.
 # Complements Neon's own point-in-time restore; skips gracefully without secrets.
 name: Backup
 
