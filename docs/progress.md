@@ -358,6 +358,18 @@ and updates milestones.md.
   answer 'I don't know my numbers': stored, the step completed, shown only until a lift is in.
   Profile's Experience and Strength are unchanged, and edit what onboarding entered. Next:
   `v2/05d` to `v2/05g`. The e2e run is CI's to prove.
+- **Instrument v2 first run, running, Muay Thai and equipment (`v2/05d`).** Running and Muay Thai
+  are a question each, asked only for a part in play or saved: a line per number (a week's
+  distance and runs, the longest run, the easy pace, the three heart rates; Muay Thai's sessions,
+  sparring and fights), each opening the gym's stepper at a suggestion that is stored only by
+  'Use', with 'I don't know' to clear it; then 'Add a recent race', Profile's Recent races. Each
+  question's skip skips it alone, and with nothing told the step is skipped as before. Equipment
+  asks where you train, then what's there, the gym's usual kit ticked while nothing is, with the
+  home kit and a note as rows. Every answer is saved as Profile saves it, and Profile edits it.
+  From the review of `v2/05c`: a saved lift whose number is cleared stays in the step and is
+  refused on its row instead of being set aside, and a strength skip that cannot save leaves the
+  step as it was. `StepperRow` is on `/design`. Next: `v2/05e` to `v2/05g`. The e2e run is CI's to
+  prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with

@@ -9,16 +9,22 @@
   loads the body is empty and marked busy, and when it cannot load the step says so, with a way on.
 
   Continue on a question that is not the step's last saves it with `then=stay` and shows the next
-  one; on the last it saves as before, marks the step done and goes on (or back to the review).
-  On goals it is disabled until a goal is open: each goal saves on its own, from its sheet. The skip
-  link skips the whole step, or, on strength, gives the step's own answer "I don't know my numbers"
-  and saves it, offered only with no lift (questions.ts, `does: 'answer'`); the body is told it is
-  asked as a step (`setup`), and lays itself out as Paper's first run draws it.
+  one (Running then Muay Thai, Where then Kit); on the last it saves as before, marks the step done
+  and goes on (or back to the review). Back on a question that is not the first shows the one
+  before, with no request. A refused save opens the question that holds the field. On goals
+  Continue is disabled until a goal is open: each goal saves on its own, from its sheet. The skip
+  link (questions.ts) skips the whole step; or skips the question, its own fields put back as they
+  loaded, and on the last one skips the step when nothing in it was changed or stored, else saves
+  it; or, on strength, gives the step's own answer "I don't know my numbers" and saves it, offered
+  only with no lift, the draft as it was again if that save fails. The body is told it is asked as
+  a step (`setup`) and which question is shown (`question`), and lays itself out as Paper's first
+  run draws it.
   Back and Finish later save a changed step first, without marking it done, and leave even when it
   cannot save yet. Opened from the review's Edit, Back, Continue and Skip return to the review. A
   return visit's resume line and its "Pick up there" link sit under the welcome's question. An
   editor may open sub-screens of its own (subscreens.svelte.ts): while one is open, Back reads the
-  sub-screen's back words and closes it, and its title and lede take the question's place.
+  sub-screen's back words and closes it, and its title and lede take the question's place; another
+  question closes them.
 
   From 64 rem the step is a 480 px column centred across the window and anchored at its top, below
   the header band, with Back and Finish later at the window's corners, the segments 2 px tall and
@@ -32,7 +38,6 @@
 	import { onMount, tick, type Component, type ComponentProps } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { SectionForm } from '#lib/client/section-form.svelte.ts';
-	import { RUNNING_DISCIPLINES } from '#lib/domain/profile/catalog.ts';
 	import { previousStep, STEP_INFO, type OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 	import type { Goal, TrainingProfile } from '#lib/domain/profile/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
@@ -42,7 +47,14 @@
 	import type { SectionKey } from '#lib/ui/profile/sections.ts';
 	import { provideSubScreens } from '#lib/ui/profile/subscreens.svelte.ts';
 	import { fromReviewHref, stepHref, todayHref } from '../paths';
-	import { questionsFor, resumeLine, type InPlay } from '../questions';
+	import {
+		inPlayFor,
+		questionOf,
+		questionsFor,
+		restoreFields,
+		resumeLine,
+		type InPlay
+	} from '../questions';
 	import { bodyFor } from './bodies';
 	import { StepQuestions } from './questions.svelte.ts';
 
@@ -90,11 +102,10 @@
 	/** The sub-screens the step's editor opens: the innermost one's header takes the question's. */
 	const subs = provideSubScreens();
 
-	/** Which disciplines are in play: the specifics step asks running and Muay Thai only then. */
-	const inPlay: InPlay = $derived({
-		running: (context?.disciplines ?? []).some((d) => RUNNING_DISCIPLINES.includes(d)),
-		muayThai: (context?.disciplines ?? []).includes('muay_thai')
-	});
+	/** The specifics step asks running and Muay Thai each while in play or saved. */
+	const inPlay: InPlay = $derived(
+		inPlayFor(context?.disciplines ?? [], key === 'specifics' ? saved : null)
+	);
 	const questions = new StepQuestions(() => questionsFor(step, inPlay));
 	// `?q=` opens its question, when the step asks it (again when the URL's question changes).
 	$effect.pre(() => questions.show(question));
@@ -110,6 +121,10 @@
 	let heading = $state<HTMLElement>();
 	let body = $state<HTMLElement>();
 	let afterSave: SectionEditor['afterSave'];
+	/** The body's draft as it loaded (JSON): what a skipped question's fields go back to. */
+	let loaded = '';
+	/** A question of the step has been saved on this visit (`then=stay`). */
+	let stored = false;
 
 	/** The step's section as it stands: the body's draft once loaded, what was saved until then. */
 	const section = $derived(form ? form.value : saved);
@@ -167,6 +182,7 @@
 			form = editor
 				? new SectionForm(editor.draft(saved, context!), editor.schema, editor.payload)
 				: new SectionForm<unknown>({});
+			loaded = JSON.stringify(form.value);
 			Editor = editor?.Editor ?? null;
 			Summary = summary?.default ?? null;
 			afterSave = editor?.afterSave;
@@ -191,8 +207,21 @@
 	const target = (action: '?/save' | '?/skip' | '?/complete') =>
 		fromReview ? `${action}&then=review` : action;
 
-	async function go(action: '?/save' | '?/skip' | '?/complete') {
-		if (!form) return;
+	/**
+	 * Another question of the step (§3.7): the sub-screens of the one before closed, the page at its
+	 * top and the new question's title focused.
+	 */
+	async function showQuestion(move: () => void) {
+		subs.reset();
+		move();
+		window.scrollTo({ top: 0 });
+		await tick();
+		heading?.focus();
+	}
+
+	/** Post the step (or its question); whether it went through. */
+	async function go(action: '?/save' | '?/skip' | '?/complete'): Promise<boolean> {
+		if (!form) return false;
 		const sent = JSON.parse(JSON.stringify(form.value)) as unknown;
 		// A question that is not the step's last is saved as it stands; the step is not done yet.
 		const stay = action === '?/save' && !questions.last;
@@ -202,26 +231,47 @@
 		// The redirect to the next step has been followed: the device's units follow a welcome.
 		if (outcome.ok && action === '?/save') afterSave?.(sent);
 		if (outcome.ok && stay) {
-			questions.next();
-			window.scrollTo({ top: 0 });
-			await tick();
-			heading?.focus();
-			return;
+			stored = true;
+			await showQuestion(() => questions.next());
+			return true;
+		}
+		// A field another question of the step asks (Running's, from Muay Thai's Continue): that
+		// question opens with its error (§3.8), before the form's focus reaches the field.
+		const holder = outcome.ok ? null : questionOf(questions.list, Object.keys(outcome.errors));
+		if (holder && holder.id !== shown.id) {
+			subs.reset();
+			questions.show(holder.id);
 		}
 		// A message about the step as a whole (no goal yet, no connection) takes focus, as a field
 		// error does: the button pressed was disabled while it posted, which dropped focus.
 		await tick();
 		if (!outcome.ok && !document.querySelector('[aria-invalid="true"]')) alert?.focus();
+		return outcome.ok;
 	}
 
 	/**
-	 * The skip link: the whole step (`?/skip`), or the step's own answer set in the draft and saved
-	 * as the step (`does: 'answer'`), so it is stored and the step completed as by Continue.
+	 * The skip link (questions.ts): the whole step (`?/skip`); this question (`does: 'question'`),
+	 * its own fields as they loaded, then the next question, or on the step's last a skip of the
+	 * step when nothing in it was changed or stored, else its save; or the step's own answer set in
+	 * the draft and saved as the step (`does: 'answer'`), so it is stored and the step completed as
+	 * by Continue. A skip whose save does not go through leaves the draft as it was: nothing unsaved
+	 * reads as an answer, or is saved by a later Back.
 	 */
 	async function skipStep() {
-		if (!form || form.busy) return;
-		answer?.give(form.value);
-		await go(answer ? '?/save' : '?/skip');
+		if (!form || form.busy || !shown.skip) return;
+		if (shown.skip.does === 'question') {
+			const fields = shown.fields;
+			const before = JSON.stringify(form.value);
+			restoreFields(form.value, JSON.parse(loaded), fields);
+			if (!questions.last) return showQuestion(() => questions.next());
+			const changed = JSON.stringify(form.value) !== loaded;
+			if (!(await go(changed || stored ? '?/save' : '?/skip'))) {
+				restoreFields(form.value, JSON.parse(before), fields);
+			}
+			return;
+		}
+		const undo = answer?.give(form.value);
+		if (!(await go(answer ? '?/save' : '?/skip'))) undo?.();
 	}
 
 	/**
@@ -265,7 +315,7 @@
 			<button
 				type="button"
 				class="back-link"
-				onclick={() => questions.previous()}
+				onclick={() => showQuestion(() => questions.previous())}
 				data-testid="step-back"
 			>
 				<Icon name="chevron-left" size={16} />Back
@@ -360,6 +410,7 @@
 					errors={form.errors}
 					context={context!}
 					heading={shown.title}
+					question={shown.id}
 					setup
 				/>
 			{:else if Summary && form && profile}
@@ -387,8 +438,8 @@
 				data-testid="step-continue">{label}</Button
 			>
 			{#if shown.skip && skipShown}
-				<!-- The whole step's skip, or strength's answer (`does: 'answer'`); a question's own skip
-				     comes with the sub-row that asks several questions in a step (v2/05d). -->
+				<!-- The whole step's skip, the question's (`does: 'question'`), or strength's answer
+				     (`does: 'answer'`). -->
 				<Button
 					variant="ghost"
 					size="sm"

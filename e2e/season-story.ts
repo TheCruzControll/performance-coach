@@ -342,6 +342,12 @@ async function moveOn(page: Page, button: 'continue' | 'skip', to: string) {
 	await stepReady(page, to);
 }
 
+/** Skip the question shown, and land on the step's next question (no request: nothing is kept). */
+async function skipQuestion(page: Page, next: string) {
+	await page.getByTestId('step-skip').click();
+	await expect(page.locator(`.step[data-question="${next}"]`)).toBeVisible();
+}
+
 type NewGoal = { title: string; discipline: string } & (
 	{ event: string; date: string } | { focus: string; measure: string }
 );
@@ -487,6 +493,9 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	// Every 1RM blank: week 1 finds them. The skip link is that answer ("I don't know my numbers"),
 	// stored as baselines_unknown with the step completed.
 	await moveOn(page, 'skip', 'specifics');
+	// Running and Muay Thai are a question each: Running's skip goes on to Muay Thai's, whose skip,
+	// with nothing told, skips the step (below), as its one Skip did.
+	await skipQuestion(page, 'muay-thai');
 	for (const [step, to] of [
 		['specifics', 'equipment'],
 		['equipment', 'injuries'],

@@ -1,6 +1,7 @@
 <!-- /design: input primitives (loaded when its tab opens, keeping /design's initial JS small). -->
 <script lang="ts">
 	import { WEEKDAYS, WEEKDAY_INFO, type Weekday } from '#lib/domain/profile/catalog.ts';
+	import { formatDuration, parseDuration } from '#lib/domain/units.ts';
 	import ChoiceGroup from '#lib/ui/components/ChoiceGroup.svelte';
 	import DayPicker from '#lib/ui/components/DayPicker.svelte';
 	import NumberField from '#lib/ui/components/NumberField.svelte';
@@ -9,6 +10,7 @@
 	import Section from '#lib/ui/components/Section.svelte';
 	import SegmentedControl from '#lib/ui/components/SegmentedControl.svelte';
 	import SheetRow from '#lib/ui/components/SheetRow.svelte';
+	import StepperRow from '#lib/ui/components/StepperRow.svelte';
 	import Surface from '#lib/ui/components/Surface.svelte';
 	import TagInput from '#lib/ui/components/TagInput.svelte';
 	import TextArea from '#lib/ui/components/TextArea.svelte';
@@ -74,6 +76,12 @@
 	let restDays = $state<Weekday[]>(['sun']);
 	let raceDistance = $state<number | null>(21.1);
 	const raceAnswer = $derived(raceDistance == null ? undefined : `${raceDistance} km`);
+
+	// Numbers as rows (onboarding's Running): one answered, one empty, whose stepper starts at a
+	// suggestion that is stored only by Use; its seconds shown and typed as m:ss.
+	let weekDistance = $state<number | null>(24);
+	let easyPace = $state<number | null>(null);
+	const pace = (text: string) => parseDuration(text.replace(/[.,\s]/g, ':'));
 </script>
 
 {#snippet readout(testId: string, value: unknown)}
@@ -422,6 +430,36 @@
 					<NumberField label="Distance" unit="km" bind:value={raceDistance} optional />
 				</SheetRow>
 			</div>
+		</Surface>
+	</Section>
+
+	<Section title="Rows that open a number">
+		<Surface padding="lg" radius="xl">
+			<div class="rows">
+				<StepperRow
+					label="In a week"
+					question="How far in a week?"
+					bind:value={weekDistance}
+					start={20}
+					max={500}
+					unit="km"
+					data-testid="stepper-row-distance"
+				/>
+				<StepperRow
+					label="Easy pace"
+					question="Your easy pace?"
+					bind:value={easyPace}
+					start={360}
+					min={120}
+					max={1500}
+					step={5}
+					unit="a km"
+					format={formatDuration}
+					parse={pace}
+					data-testid="stepper-row-pace"
+				/>
+			</div>
+			{@render readout('stepper-row-value', { weekDistance, easyPace })}
 		</Surface>
 	</Section>
 </div>

@@ -34,6 +34,11 @@ export interface EditorProps<T> {
 	 * Profile; an editor without a setup layout ignores it.
 	 */
 	setup?: boolean;
+	/**
+	 * Onboarding: the question of the step shown (`src/routes/onboarding/questions.ts`), for a step
+	 * that asks several, whose body shows that question's part (Running or Muay Thai, Where or Kit).
+	 */
+	question?: string;
 }
 
 /** One section, ready to edit. */

@@ -6,8 +6,8 @@
  * the window's height: its body takes the room that is left and scrolls inside the column when the
  * editor (or the review) is taller, while the page never scrolls and the actions stay in the window.
  * The welcome's units sheet is the 480 px dialog, worked from the keyboard (expectUnitsSheet), as
- * is the goal form, its lines' sheets over it, and a sub-screen opened from a scrolled body opens at
- * its top. The designed states keep that layout: no connection says so in the column above the
+ * is the goal form, its lines' sheets over it, and Running's number sheet, its stepper stepped by
+ * the arrow keys; a sub-screen opened from a scrolled body opens at its top. The designed states keep that layout: no connection says so in the column above the
  * button, and with no goal yet Continue is disabled under the two ways in. Serial, like
  * onboarding.serial.e2e.ts: every test starts from a blank training profile, and the last one
  * leaves it blank again.
@@ -26,7 +26,6 @@ import {
 import {
 	captureScreen,
 	gotoHydrated,
-	pick,
 	profileAction,
 	resetTrainingProfile,
 	scheduleDays,
@@ -301,20 +300,29 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await pressOn(page, 'Enter', 'specifics');
 
 	await checkStep(page, testInfo, 'specifics');
-	// Easy pace is a row: Enter opens its sheet, Escape closes it on what was typed.
-	const pace = page
-		.getByRole('region', { name: 'Running', exact: true })
-		.getByRole('button', { name: /^Easy pace/ });
+	// A running goal alone: one question, Running. Easy pace is a row: Enter opens its stepper as the
+	// 480 px dialog, at a suggestion (6:00); the arrow keys step it to 5:45 and Use stores it,
+	// handing the focus back to the row.
+	await expect(page.locator('.step[data-question="running"]')).toBeVisible();
+	const pace = page.getByTestId('run-pace');
 	await tabTo(page, pace);
 	await page.keyboard.press('Enter');
-	const paceSheet = page.getByRole('dialog', { name: 'Easy pace' });
-	await tabTo(page, paceSheet.getByRole('textbox', { name: 'Easy pace', exact: true }));
-	await page.keyboard.type('5.45');
-	await page.keyboard.press('Escape');
+	const paceSheet = page.getByRole('dialog', { name: 'Your easy pace?' });
+	await expectDialog(page, paceSheet, 'the number sheet');
+	const stepper = paceSheet.getByRole('spinbutton');
+	await tabTo(page, stepper);
+	await expect(stepper).toHaveValue('6:00');
+	for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+	await expect(stepper).toHaveValue('5:45');
+	await captureScreen(page, testInfo, 'onboarding-desktop-number-sheet');
+	await auditBothThemes(page, 'the number sheet');
+	await tabTo(page, paceSheet.getByRole('button', { name: 'Use 5:45 a km', exact: true }));
+	await page.keyboard.press('Enter');
 	await expect(paceSheet).toBeHidden();
 	await expect(pace).toBeFocused();
 	await expect(pace).toHaveAccessibleName(/^Easy pace\s*5:45 a km$/);
-	// The editor is taller than the room left: its body scrolls, and the keyboard reaches its end.
+	// Running's eight lines are taller than the room left: the body scrolls, and the keyboard
+	// reaches its end.
 	await expectBodyScrolls(page);
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'equipment');
@@ -472,8 +480,9 @@ test.describe('with the service worker blocked (page.route must see every reques
 	}, testInfo) => {
 		await gotoHydrated(page, '/onboarding/equipment');
 		await stepReady(page, 'equipment');
-		const gym = page.getByTestId('gym-type');
-		await pick(page, page, 'Where you train most', /^Commercial gym/);
+		// Where: a gym type picked from its list, then Continue, which saves it as it stands.
+		const gym = page.getByTestId('gym-type').getByRole('radio', { name: /^Commercial gym/ });
+		await gym.check();
 		await page.route('**/onboarding/equipment?/save', (route) =>
 			route.abort('internetdisconnected')
 		);
@@ -482,7 +491,8 @@ test.describe('with the service worker blocked (page.route must see every reques
 			await expect(stepError(page)).toHaveText('Can’t reach the server. Check your connection.');
 		});
 		await expect(page).toHaveURL('/onboarding/equipment');
-		await expect(gym).toContainText('Commercial gym');
+		await expect(page.locator('.step[data-question="where"]')).toBeVisible();
+		await expect(gym).toBeChecked();
 		await expect(stepError(page)).toBeFocused();
 		await expectErrorAboveActions(page);
 		await captureScreen(page, testInfo, 'onboarding-desktop-offline');

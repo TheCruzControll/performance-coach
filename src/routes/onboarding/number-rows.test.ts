@@ -1,0 +1,162 @@
+/**
+ * The numbers onboarding's Running and Muay Thai questions ask: each row's range is the specifics
+ * schema's (its ends pass, a step past either is refused on the row's own field), its suggestion is
+ * inside it, it reads and sets the field it names in Profile's draft (the payload then carries
+ * it), and its answer reads as Profile's row does.
+ */
+import { describe, expect, it } from 'vitest';
+import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
+import {
+	muayThaiDraft,
+	runningDraft,
+	specificsPayload,
+	type SpecificsDraft
+} from '#lib/ui/profile/specifics.ts';
+import { MUAY_THAI_ROWS, runningRows, type NumberRow } from './number-rows';
+
+const blank = (unit: 'km' | 'mi' = 'km'): SpecificsDraft => ({
+	running: runningDraft(null, unit),
+	muayThai: muayThaiDraft(null)
+});
+
+/** Every row, with the part of the draft it reads and sets. */
+const rows = (unit: 'km' | 'mi') => [
+	...runningRows(unit).map((row) => ({
+		row: row as NumberRow<unknown>,
+		part: (d: SpecificsDraft) => d.running as unknown
+	})),
+	...MUAY_THAI_ROWS.map((row) => ({
+		row: row as NumberRow<unknown>,
+		part: (d: SpecificsDraft) => d.muayThai as unknown
+	}))
+];
+
+/** The draft with one row set to `n`, as the schema checks it: its errors by field. */
+function check(row: NumberRow<unknown>, part: (d: SpecificsDraft) => unknown, n: number) {
+	const draft = blank();
+	row.set(part(draft), n);
+	const result = validate(SCHEMAS.specifics, specificsPayload(draft));
+	return result.ok ? {} : result.errors;
+}
+
+describe('the Running and Muay Thai rows', () => {
+	it('ask Paper’s numbers in its order, with the three heart rates after the pace', () => {
+		expect(runningRows('km').map((r) => r.label)).toEqual([
+			'In a week',
+			'Runs a week',
+			'Longest run',
+			'Easy pace',
+			'Max heart rate',
+			'Resting heart rate',
+			'Threshold heart rate'
+		]);
+		expect(MUAY_THAI_ROWS.map((r) => r.label)).toEqual([
+			'Sessions a week',
+			'Sparring a week',
+			'Fights so far'
+		]);
+	});
+
+	it('give each row a test id of its own and a question of its own', () => {
+		for (const unit of ['km', 'mi'] as const) {
+			const all = rows(unit).map(({ row }) => row);
+			expect(new Set(all.map((r) => r.id)).size).toBe(all.length);
+			expect(new Set(all.map((r) => r.question)).size).toBe(all.length);
+		}
+		expect(runningRows('km').map((r) => r.question)).toEqual([
+			'How far in a week?',
+			'How many runs a week?',
+			'Your longest run?',
+			'Your easy pace?',
+			'Your max heart rate?',
+			'Your resting heart rate?',
+			'Your threshold heart rate?'
+		]);
+		expect(MUAY_THAI_ROWS.map((r) => r.question)).toEqual([
+			'How many sessions a week?',
+			'How many sparring sessions a week?',
+			'How many fights so far?'
+		]);
+	});
+
+	it('range over what the schema takes: both ends pass, a step past either is refused on its field', () => {
+		for (const { row, part } of rows('km')) {
+			expect(check(row, part, row.min), `${row.id} at ${row.min}`).toEqual({});
+			expect(check(row, part, row.max), `${row.id} at ${row.max}`).toEqual({});
+			expect(Object.keys(check(row, part, row.min - row.step)), `${row.id} under`).toEqual([
+				row.field
+			]);
+			expect(Object.keys(check(row, part, row.max + row.step)), `${row.id} over`).toEqual([
+				row.field
+			]);
+		}
+	});
+
+	it('start an empty row’s stepper inside its range, on its step', () => {
+		for (const unit of ['km', 'mi'] as const) {
+			for (const { row } of rows(unit)) {
+				expect(row.start, row.id).toBeGreaterThanOrEqual(row.min);
+				expect(row.start, row.id).toBeLessThanOrEqual(row.max);
+				expect((row.start - row.min) % row.step, row.id).toBe(0);
+			}
+		}
+	});
+
+	it('read and set the field each names, and the payload carries it', () => {
+		for (const { row, part } of rows('km')) {
+			const draft = blank();
+			expect(row.get(part(draft)), row.id).toBeNull();
+			row.set(part(draft), row.start);
+			expect(row.get(part(draft)), row.id).toBe(row.start);
+			const payload = specificsPayload(draft) as Record<string, unknown>;
+			const [section, ...path] = row.field.split('.');
+			const posted = path.reduce<unknown>(
+				(at, key) => (at as Record<string, unknown>)[key],
+				payload[section!]
+			);
+			expect(posted, row.id).toBe(row.start);
+			row.set(part(draft), null);
+			expect(row.get(part(draft)), row.id).toBeNull();
+		}
+	});
+
+	it('keep the easy pace as Profile’s draft does, as a time a unit', () => {
+		const pace = runningRows('km').find((r) => r.id === 'run-pace')!;
+		const draft = blank();
+		pace.set(draft.running!, 345);
+		expect(draft.running!.easyPace).toBe('5:45');
+		expect(pace.parse!('5.45')).toBe(345);
+		expect(pace.parse!('5:45')).toBe(345);
+		expect(pace.parse!('soon')).toBeNull();
+		expect(pace.format!(345)).toBe('5:45');
+	});
+
+	it('answer as Profile’s rows do, in the running unit', () => {
+		const answers = (unit: 'km' | 'mi') =>
+			Object.fromEntries(
+				rows(unit).map(({ row }) => [
+					row.id,
+					row.id === 'run-pace' ? row.answer(345) : row.answer(24)
+				])
+			);
+		expect(answers('km')).toEqual({
+			'run-week-distance': '24 km',
+			'run-week-runs': '24',
+			'run-longest': '24 km',
+			'run-pace': '5:45 a km',
+			'hr-max': '24 bpm',
+			'hr-resting': '24 bpm',
+			'hr-threshold': '24 bpm',
+			'mt-sessions': '24',
+			'mt-sparring': '24',
+			'mt-fights': '24'
+		});
+		expect(answers('mi')['run-week-distance']).toBe('24 mi');
+		expect(answers('mi')['run-pace']).toBe('5:45 a mile');
+		expect(runningRows('km').find((r) => r.id === 'run-pace')!.unit).toBe('a km');
+		// No fights is "None", as Profile's Fights so far says it.
+		expect(MUAY_THAI_ROWS.find((r) => r.id === 'mt-fights')!.answer(0)).toBe('None');
+		// A number Profile saved with decimals keeps them.
+		expect(runningRows('km')[0]!.answer(24.5)).toBe('24.5 km');
+	});
+});

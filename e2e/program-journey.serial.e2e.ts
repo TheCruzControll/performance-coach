@@ -214,6 +214,10 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
 	await captureScreen(page, testInfo, 'journey-onboarding-strength');
 	await moveOn(page, 'skip', 'specifics');
+	// Running and Muay Thai are a question each: Running's skip goes on to Muay Thai's, whose skip,
+	// with nothing told, skips the step (below), as its one Skip did.
+	await page.getByTestId('step-skip').click();
+	await expect(page.locator('.step[data-question="muay-thai"]')).toBeVisible();
 	for (const [step, to] of [
 		['specifics', 'equipment'],
 		['equipment', 'injuries'],
