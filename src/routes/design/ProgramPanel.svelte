@@ -2,8 +2,9 @@
   /design: the program display components (loaded when its tab opens), on one fixture week of a
   hybrid plan, Wednesday 4 November 2026 being today: Train's week as lines (Paper's week, v2/07),
   every session state, a card whose link is navigating (pending), prescriptions in describe.ts's
-  words, the Move sheet's body with the days left this week and with none left, and the plan
-  sheet's season (m7/39) loaded and streaming.
+  words, the Move sheet's body with the days left this week and with none left, a `beside` choice
+  list of every weekday, Adjust's body on a long run, and the plan sheet's season (m7/39) loaded
+  and streaming.
 -->
 <script lang="ts">
 	import { addDays, type IsoDate } from '#lib/domain/calendar.ts';
@@ -16,14 +17,17 @@
 	} from '#lib/domain/training/index.ts';
 	import type { Phase } from '#lib/domain/training/vocabulary.ts';
 	import Button from '#lib/ui/components/Button.svelte';
+	import ChoiceGroup from '#lib/ui/components/ChoiceGroup.svelte';
 	import Section from '#lib/ui/components/Section.svelte';
 	import Surface from '#lib/ui/components/Surface.svelte';
+	import AdjustSheet from '#lib/ui/program/AdjustSheet.svelte';
+	import { adjustTitle } from '#lib/ui/program/adjust-fields.ts';
 	import BlockTimeline from '#lib/ui/program/BlockTimeline.svelte';
 	import ChangeSheet, {
 		type ChangeTarget,
 		type MenuStep
 	} from '#lib/ui/program/ChangeSheet.svelte';
-	import { NO_DAY_LEFT } from '#lib/ui/program/EditSheetHost.svelte';
+	import { NO_DAY_LEFT, type EditSheetExports } from '#lib/ui/program/EditSheetHost.svelte';
 	import MoveSheet from '#lib/ui/program/MoveSheet.svelte';
 	import PrescriptionLines from '#lib/ui/program/PrescriptionLines.svelte';
 	import SessionCard from '#lib/ui/program/SessionCard.svelte';
@@ -133,6 +137,20 @@
 	});
 	const MOVING = '00000000-0000-4000-8000-000000000041';
 
+	/**
+	 * A `beside` list of every weekday, as Move words each day: Wednesday, the widest label once
+	 * picked (600), is picked, so its hint shows where the others' are.
+	 */
+	const EVERY_DAY = WEEKDAYS.map((_, i) => {
+		const date = addDays(MONDAY, i);
+		const titles = Object.values(SESSIONS)
+			.filter((s) => s.date === date)
+			.map((s) => s.title);
+		const day = moveOption({ date, planned: titles.join(' · ') || 'Rest day' });
+		return { value: day.date, label: day.day, hint: day.hint };
+	});
+	let everyDay = $state<IsoDate | null>(addDays(MONDAY, 2));
+
 	const set = (over: Partial<SetPrescription>): SetPrescription => ({
 		role: 'working',
 		sets: 3,
@@ -186,6 +204,26 @@
 		targetRpe: null,
 		...over
 	});
+	/**
+	 * Adjust's body (v2/08b2; Paper, 4 · Train "Shorter or easier"): Saturday's long run, one part,
+	 * so the sheet opens on Distance, its stepper, with its paces and effort as three rows.
+	 */
+	const LONG_RUN = adjustValues(
+		{
+			kind: 'run',
+			segments: [
+				segment({
+					distanceMetres: 8000,
+					paceMinSecondsPerKm: 350,
+					paceMaxSecondsPerKm: 370,
+					targetRpe: 3
+				})
+			]
+		},
+		{ distanceUnit: 'km' }
+	);
+	let adjustBody = $state<EditSheetExports>();
+
 	const INTERVALS = describeSegments(
 		[
 			segment({ kind: 'warm_up', durationSeconds: 600, hrZone: 2 }),
@@ -409,6 +447,32 @@
 				version={1}
 				targets={[]}
 				noDayLeft={CHANGE.change?.noDayLeft ?? ''}
+			/>
+		</Surface>
+		<Surface padding="md" data-testid="beside-fixture">
+			<ChoiceGroup
+				legend="Every weekday"
+				hideLegend
+				variant="card"
+				hintPlacement="beside"
+				options={EVERY_DAY}
+				bind:value={everyDay}
+			/>
+		</Surface>
+	</Section>
+
+	<!-- Adjust's body under its title, as EditSheetHost shows it (v2/08b2): one stepper, the other
+	     fields a row away; tapping a row makes it the stepper, and the title its question. Its
+	     button is the host's, so nothing here posts. -->
+	<Section title="Adjust sheet">
+		<Surface padding="md" data-testid="adjust-fixture">
+			<h3 class="sheet-title">{adjustBody?.title?.() ?? adjustTitle(LONG_RUN, 'Long run')}</h3>
+			<AdjustSheet
+				bind:this={adjustBody}
+				sessionLineage={MOVING}
+				version={1}
+				values={LONG_RUN}
+				name="Long run"
 			/>
 		</Surface>
 	</Section>

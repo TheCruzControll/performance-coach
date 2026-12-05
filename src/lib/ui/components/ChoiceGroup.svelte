@@ -4,9 +4,9 @@
   pills, a checked one the inverse fill. `card` is the Instrument v2 choice list: full-width
   60 px rows with a hairline between them, the selected row in 600 with a check; a hint sits under
   its label, at the row's end with `hintPlacement="end"` for a short one, or `beside` a short label
-  (Move's days: the label in a 6 rem column, the hint after it, under it in a list narrower than
-  18.5 rem). Native inputs inside a fieldset: Tab, arrow keys, Space and screen readers work without
-  any ARIA of our own. Every option is at least 44 px tall, and a selected option shows a tick
+  (Move's days: the label in a fixed column as wide as 'Wednesday' picked, the hint after it, under
+  it in a list narrower than 18.5 rem). Native inputs inside a fieldset: Tab, arrow keys, Space
+  and screen readers work without any ARIA of our own. Every option is at least 44 px tall, and a selected option shows a tick
   (pills) or a check (cards), never colour alone. Selected is never amber.
 
   It records a choice and is never an "add" action. An optional single choice offers an
@@ -35,7 +35,7 @@
 		variant?: 'pill' | 'card';
 		/**
 		 * Card variant: a hint under its label (default), at the row's end for a short one, or
-		 * beside a short label, which sits in a 6 rem column (Move's days).
+		 * beside a short label, which sits in a fixed column a weekday fits, picked (Move's days).
 		 */
 		hintPlacement?: 'below' | 'end' | 'beside';
 		multiple?: boolean;
@@ -307,9 +307,10 @@
 		text-align: end;
 	}
 
-	/* Beside (Paper, 4 · Train "Move it"): the label in a 96 px column, the hint after it in 15/18
-	   secondary, wrapping in its own column. A list under 18.5 rem (in a sheet, a window under
-	   22 rem less its 28 px gutters) puts it under the label, as `below` lays it out. */
+	/* Beside (Paper, 4 · Train "Move it"): the label in a fixed column, the hint after it in 15/18
+	   secondary, wrapping in its own column, so every row's hint starts at the same place. A list
+	   under 18.5 rem (in a sheet, a window under 22 rem less its 28 px gutters) puts it under the
+	   label, as `below` lays it out. */
 	.options.beside {
 		container-type: inline-size;
 	}
@@ -320,9 +321,12 @@
 		column-gap: var(--space-2);
 	}
 
+	/* Paper's column is 96 px, but 'Wednesday' in 17 px Mona Sans is 94 px, and 97 in 600 once
+	   picked: a fixed 100 px (in the label's own ems, so it grows with the text) keeps the widest
+	   weekday, picked, from pushing its own row's hint. */
 	.text.beside > .label {
 		flex: none;
-		min-width: calc(6rem - var(--space-2)); /* 96 with the gap, Paper */
+		width: 5.875em;
 	}
 
 	[data-variant='card'] .text.beside > .sub {

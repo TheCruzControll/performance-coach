@@ -143,11 +143,20 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
-- **Adjust and Swap repeat the session's line until they are rebuilt.** Their sheets' description
-  repeats the whole line under the title ('Saturday 21 November · Morning · moved from Mon · week 1
-  · about 60 min') after the exercise or session name. The page itself (`v2/08a3`) says it once,
-  and Move and Skip have no description (`v2/08b1`). Adjust and Swap also keep their own Reason
-  field and their own 'Your plan changed' notice with Reload. Closes when `v2/08b2` rebuilds them.
+- **Adjust's v2 defaults the owner has not confirmed (`v2/08b2`; spec Q1, Q3, D8).** Adjust steps
+  a target effort as RPE in halves, as a plan stores it, where Paper's weight sheet draws reps in
+  reserve ('2 reps left'); a run's Fastest pace, Slowest pace and Effort stay three rows, where
+  Paper's 'Pace and effort' is one choice of named paces (Easy, Steady, Tempo) the app does not
+  store. Paper's 'Last week 70 for 5, 5, 5, 4' and 'This is about 35 min' under the stepper are not
+  built: the sheet has no last week's sets and no length for a changed run, so it says 'Planned
+  8 km'. Adjust's two old hints ('How hard it should feel, 10 the hardest', 'Every segment of the
+  repeat group runs this many times') go with the steppers' panel. Closes on the owner's answers.
+- **Move reads a day's sessions from one joined line (`v2/08b1`).** `getMoveTargets`
+  (`src/lib/server/services/programs/edits.ts`) words a day's sessions as one string joined with
+  ' · ', and `moveOption` (`src/lib/ui/program/session-words.ts`) splits it again to say 'with Easy
+  run and Muay Thai class', so a session whose own title holds ' · ' reads as two. Found by the
+  review of `v2/08b1`; `v2/08b2` leaves it, since the spec allows no service change. Closes when
+  the service also returns the titles as a list and `moveOption` reads that.
 - **Move lists only the days it can reach (`v2/08b1`; spec D7).** Paper's Move draws a passed day
   as a quiet 'Friday · already gone' row. The services offer only the days a session can move to,
   and `ChoiceGroup` has no disabled option, so passed days are left out, as before. Closes on the
@@ -601,6 +610,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **Swap's streaming and failed lines are checked by a server render only (`v2/08b2`).** While
+  the alternatives stream, Swap says 'Finding lifts that do the same job…'; if they could not be
+  read, 'Couldn’t find the alternatives.' and Try again. No e2e holds or fails the session load's
+  streamed alternatives, so `src/lib/ui/program/SwapSheet.test.ts` checks both lines' words and
+  roles as the server renders them, and no browser drives Try again or audits either line with
+  axe. Closes when an e2e can hold or fail the stream.
 
 - **Move's 'No day left this week' is checked on `/design` only (`v2/08b1`).** The seeded programs
   start next week, so every session has a day left to move to; `e2e/design-program.e2e.ts` checks

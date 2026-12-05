@@ -4,8 +4,10 @@
  * hidden behind each day's name, selection by tap and by arrow keys. SessionCard: every state in
  * words (baseline, pending, done, skipped, moved, read-only), and a week finding's note under a
  * card whose why opens from its line (m7/04), then 'Why Saturday?' (m7/14). PrescriptionLines:
- * describe.ts's words, with no load it cannot compute. Every target is ≥ 44 px and nothing scrolls sideways at
- * 393 px; at 1440 × 900 the panel keeps a readable width, with hover and focus states.
+ * describe.ts's words, with no load it cannot compute. The Move sheet's body, a `beside` choice
+ * list of every weekday, and Adjust's body: one stepper and rows (v2/08b2). Every target is
+ * ≥ 44 px and nothing scrolls sideways at 393 px; at 1440 × 900 the panel keeps a readable width,
+ * with hover and focus states.
  * Runs on Chromium and WebKit; axe for the same panel lives in a11y-suite.ts.
  */
 import AxeBuilder from '@axe-core/playwright';
@@ -20,6 +22,24 @@ async function openProgram(page: Page) {
 	await page.getByRole('tab', { name: 'Plan' }).click();
 	await expect(page.getByRole('heading', { name: 'Session card' })).toBeVisible();
 	return page.getByRole('radiogroup', { name: 'Week 1' });
+}
+
+/**
+ * Every animation has finished (a tab's entrance, a colour's transition), so contrast and boxes are
+ * read as they end. Endless ones (a spinner) never finish, and are left out.
+ */
+async function settled(page: Page) {
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				document
+					.getAnimations()
+					.every(
+						(a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity
+					)
+			)
+		)
+		.toBe(true);
 }
 
 /** The week finding's note right after a session card (Train's markup, m7/04). */
@@ -295,8 +315,9 @@ test.describe('/design → Plan', () => {
 		await expect(options.nth(3)).toHaveAccessibleName(/^Sunday\s+a rest day$/);
 		await expect(days.getByRole('radio', { checked: true })).toHaveCount(0);
 
-		// Beside: the hint starts 96 px (6 rem) after the label's start, on the label's line; under
-		// it in a list narrower than 18.5 rem, as this one is in a 320 px window.
+		// Beside: the hint starts 108 px after the label's start (a 100 px column that 'Wednesday'
+		// fits in 600, and its 8 px gap), on the label's line; under it in a list narrower than
+		// 18.5 rem, as this one is in a 320 px window.
 		const row = days.locator('.text').first();
 		const beside = async () => {
 			const label = await boxOf(row.locator('.label'));
@@ -304,8 +325,41 @@ test.describe('/design → Plan', () => {
 			return { x: hint.x - label.x, y: hint.y - label.y };
 		};
 		const wide = await beside();
-		expect(wide.x, 'the hint after a 96 px label column').toBeCloseTo(96, 0);
+		expect(wide.x, 'the hint after a 100 px label column').toBeCloseTo(108, 0);
 		expect(Math.abs(wide.y), 'on the label’s line').toBeLessThan(8);
+		// Every weekday's hint starts at the same place, Wednesday's too, picked: the widest label in
+		// 600 fits its column, so it pushes nothing.
+		const week = page.getByTestId('beside-fixture');
+		await expect(week.getByRole('radio', { name: /^Wednesday\b/ })).toBeChecked();
+		await settled(page);
+		const lines = await week.locator('.text').evaluateAll((texts) =>
+			texts.map((text) => {
+				const label = text.querySelector('.label')!;
+				const words = document.createRange();
+				words.selectNodeContents(label);
+				const box = label.getBoundingClientRect();
+				return {
+					day: label.textContent,
+					hint: text.querySelector('.sub')!.getBoundingClientRect().x - box.x,
+					spare: box.width - words.getBoundingClientRect().width,
+					weight: getComputedStyle(label).fontWeight
+				};
+			})
+		);
+		expect(lines.map((line) => line.day)).toEqual([
+			'Monday',
+			'Tuesday',
+			'Wednesday',
+			'Thursday',
+			'Friday',
+			'Saturday',
+			'Sunday'
+		]);
+		expect(lines[2]!.weight, 'Wednesday, picked, in 600').toBe('600');
+		for (const line of lines) {
+			expect(line.hint, `${line.day}'s hint`).toBeCloseTo(wide.x, 0);
+			expect(line.spare, `${line.day} fits its column`).toBeGreaterThanOrEqual(0);
+		}
 		const window = page.viewportSize()!;
 		await page.setViewportSize({ width: 320, height: window.height });
 		const narrow = await beside();
@@ -327,6 +381,7 @@ test.describe('/design → Plan', () => {
 		await expect(skip).not.toHaveAttribute('aria-disabled');
 		await empty.scrollIntoViewIfNeeded();
 		await captureScreen(page, testInfo, 'design-program-move');
+		await expect(page.getByTestId('beside-fixture').getByRole('radio')).toHaveCount(7);
 
 		for (const theme of ['dark', 'light'] as const) {
 			await page.evaluate(
@@ -338,6 +393,55 @@ test.describe('/design → Plan', () => {
 			const { violations } = await new AxeBuilder({ page })
 				.include('[data-testid="move-days-fixture"]')
 				.include('[data-testid="move-empty-fixture"]')
+				.include('[data-testid="beside-fixture"]')
+				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+				.analyze();
+			expect(
+				violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+				`axe, ${theme}`
+			).toEqual([]);
+		}
+	});
+
+	test('Adjust’s body is one stepper and rows, a tapped row becomes the stepper, with no violations', async ({
+		page
+	}, testInfo) => {
+		await openProgram(page);
+		const adjust = page.getByTestId('adjust-fixture');
+		const stepper = (name: string) => adjust.getByRole('spinbutton', { name, exact: true });
+		const rows = adjust.getByRole('list').getByRole('button');
+		// A long run opens on its distance, asked as a question, 'Planned 8 km' under it; its paces
+		// and effort are rows with their values (Paper, 4 · Train "Shorter or easier").
+		await expect(adjust.getByRole('heading', { name: 'How far instead' })).toBeVisible();
+		await expect(adjust.getByRole('spinbutton')).toHaveCount(1);
+		await expect(stepper('Distance')).toHaveAttribute('aria-valuenow', '8000');
+		await expect(adjust.getByText('Planned 8 km', { exact: true })).toBeVisible();
+		await expect(rows).toHaveCount(3);
+		await expect(rows.nth(0)).toHaveAccessibleName(/^Fastest pace\s+5:50 per km$/);
+		await expect(rows.nth(1)).toHaveAccessibleName(/^Slowest pace\s+6:10 per km$/);
+		await expect(rows.nth(2)).toHaveAccessibleName(/^Effort\s+RPE 3$/);
+		for (const row of await rows.all()) {
+			expect((await boxOf(row)).height, 'a 60 px row').toBeGreaterThanOrEqual(60);
+		}
+		await adjust.scrollIntoViewIfNeeded();
+		await captureScreen(page, testInfo, 'design-program-adjust');
+
+		for (const theme of ['dark', 'light'] as const) {
+			await page.evaluate(
+				(t) => localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: t })),
+				theme
+			);
+			await openProgram(page);
+			// Tapped, Effort is the stepper, its input focused, and the title its question; the
+			// distance is a row with its value, in the rows' order.
+			await rows.nth(2).click();
+			await expect(stepper('Target RPE')).toBeFocused();
+			await expect(adjust.getByRole('heading', { name: 'How hard instead' })).toBeVisible();
+			await expect(adjust.getByText('Planned RPE 3', { exact: true })).toBeVisible();
+			await expect(rows.nth(0)).toHaveAccessibleName(/^Distance\s+8 km$/);
+			await settled(page);
+			const { violations } = await new AxeBuilder({ page })
+				.include('[data-testid="adjust-fixture"]')
 				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
 				.analyze();
 			expect(
@@ -413,8 +517,9 @@ test.describe('/design → Plan', () => {
 		// The ones on screen: a closed sheet (the Change menu's, and the edit host's in it) is hidden.
 		const targets = page.getByRole('tabpanel').locator('a, button').filter({ visible: true });
 		// Seven days, six card links, six week lines, the timeline's four planned weeks, the Move
-		// sheet's Skip it this week (v2/08b1) and the Change menu's opener.
-		await expect(targets).toHaveCount(25);
+		// sheet's Skip it this week (v2/08b1), Adjust's stepper (two) and its three rows (v2/08b2),
+		// and the Change menu's opener.
+		await expect(targets).toHaveCount(30);
 		const summaries = page.getByRole('tabpanel').locator('summary');
 		await expect(summaries).toHaveCount(3);
 		for (const summary of await summaries.all()) {

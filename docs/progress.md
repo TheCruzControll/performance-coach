@@ -476,6 +476,23 @@ and updates milestones.md.
   review: Try again on a failed load is never left busy and hands the focus to the session's title,
   the tab is titled with the error, a done session never offers Resume, and `?edit=exercise` opens
   only a row the page draws. No service, route or toast changes. The e2e run is CI's to prove.
+- **Instrument v2 Adjust and Swap (`v2/08b2`), the sixth of `v2/08`'s seven.** Adjust is one
+  stepper and rows: the field it opens on (a set's weight, else its sets; a run's distance, else
+  its time, else its repeats; a class's length) is a `NumberStepper` with 'Planned 8 km' under it,
+  and every other field is a row with its value, a tap away from being the stepper. A strength
+  sheet is titled by its exercise and a run's or a class's by the stepper's question ('How far
+  instead'); its button says what it saves ('Save 75 kg', 'Run 6 km instead', 'Save changes'). The
+  fields and their words live in `src/lib/ui/program/adjust-fields.ts`. Swap is titled 'Swap bench
+  press for', with 'Each does the same job. Best fit first.', its alternatives as a choice list,
+  'Never give me bench press again' (explained once on) and 'Swap for dumbbell bench press'; while
+  the alternatives stream it says so in one line, a failed read is one red line with Try again,
+  and with none it is 'Nothing fits' with why and Update your equipment. Both lose their own reason
+  field and conflict notice to the host's 'Why' step and 'Your plan changed', which finishes
+  `EditSheetHost`; a Load the latest that cannot load now says so and stays. From 08b1's review:
+  Today's Resume never replaces a done session's link, `beside`'s label column is a fixed 100 px
+  that a picked Wednesday fits (on `/design` with every weekday), and the desktop audits wait on
+  the document's animations. Every field Adjust and Swap post keeps its name and action; no
+  service, route or toast changes. The e2e run is CI's to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its
