@@ -137,9 +137,19 @@ export function finishStart(
 	return hint === undefined ? { values } : { values, hint };
 }
 
-/** The hint beside the field's `values`: the start's, until an edit changes the duration. */
+/** The whole minutes the duration field shows for `seconds`, at least its least; null for none. */
+export const fieldMinutes = (seconds: number | null): number | null =>
+	seconds === null ? null : Math.max(DURATION_MINUTES[0], Math.round(seconds / 60));
+
+/**
+ * The hint beside the field's `values`: the start's, until an edit changes the minutes the field
+ * shows. The field steps whole minutes, so a stopwatch's 3127 s stepped up and back down reads
+ * 52 min again, and its hint with it.
+ */
 export const hintFor = (start: FinishStart, values: WorkoutFields): string | undefined =>
-	values.durationSeconds === start.values.durationSeconds ? start.hint : undefined;
+	fieldMinutes(values.durationSeconds) === fieldMinutes(start.values.durationSeconds)
+		? start.hint
+		: undefined;
 
 /** Notes as stored: trimmed, and null when empty. */
 export const noteOf = (text: string | null) => text?.trim() || null;

@@ -28,6 +28,20 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   typed, and History reads the row too, so only the load would change. Closes when the owner has
   listed the completed workouts whose `duration_s` is under their class's minutes or their run's
   segments added, and set each one they confirm to that time in one reviewed update.
+- **A stored workout's load still has more than one reading.** History's list, the coach's
+  `get_recent_workouts` list and Progress read a row through one rule (`countedLoad` in
+  `src/lib/domain/analytics/workload.ts`): its own duration, else its run's time or its class's
+  minutes, and its own session RPE, else its run's or its class's. Three readers differ, found
+  fixing S12. History's detail and the finish summary (`summarizeWorkout` in
+  `src/lib/domain/workout/summary.ts`) take the session RPE alone, so a workout finished with no
+  session RPE shows no load there beside the list's; that module loads in the browser, where
+  `workload.ts` may not (`scripts/analytics-client-imports.test.ts`). Their duration is the time
+  logged as `loggedSeconds` adds it, which reads a run's segments when they add to more than its
+  own time. And the coaching memory's trends (`trendsOf` in
+  `src/lib/server/services/analytics/index.ts`, over `getSessionsInRange`) count the workout's own
+  duration and RPE only. Closes when the rule sits in a module the browser may load and all three
+  call it.
+
 - **Stored weekly reviews keep a weight goal's old rate words.** A weight goal now has no weekly
   rate in its final week, nor once the trend has reached its target (`goalStatus` in
   `src/lib/domain/analytics/weight-goal.ts`), where the review used to say "needs −14 kg/week" or,

@@ -21,6 +21,7 @@ import { TURN_LIMITS } from '../../../src/lib/domain/coach/budgets';
 import type { CoachEvent } from '../../../src/lib/domain/coach/events';
 import { checkGrounding, collectEvidence } from '../../../src/lib/domain/coach/grounding';
 import type { RichNode } from '../../../src/lib/domain/coach/rich';
+import { sessionLoad } from '../../../src/lib/domain/load';
 import { NBSP, roundEstimate } from '../../../src/lib/domain/units';
 import { historyScripts } from '../../../src/lib/server/agent/provider/mock-scripts/history';
 import { toolContext } from '../../../src/lib/server/agent/tools/context';
@@ -140,11 +141,14 @@ interface RecordsOut {
 interface WorkoutOut {
 	source: Ref;
 	title: Wrapped;
+	durationSeconds: number | null;
+	sessionLoad: number | null;
 	run: { distanceMetres: number | null } | null;
 }
 interface RecentOut {
 	workout: {
 		source: Ref;
+		durationSeconds: number | null;
 		sessionLoad: number | null;
 		exercises: unknown[];
 		prs: unknown[];
@@ -497,6 +501,32 @@ describe('the history tools', () => {
 				}))
 			);
 			expect(workout.prs.length).toBeGreaterThan(0);
+		});
+	});
+
+	it('get_recent_workouts gives a class stored without a duration the same duration and load in its list and its detail', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			// Finished on a device with no stopwatch for it: 90 minutes logged at RPE 7, none recorded.
+			await logOther(db, owner, {
+				startedAt: utc(TODAY, '19:00'),
+				title: 'Muay Thai class',
+				durationSeconds: null,
+				sessionRpe: 7,
+				minutes: 90
+			});
+			const [item] = (await output<RecentOut>(db, owner, 'get_recent_workouts')).items;
+			const { workout } = await output<RecentOut>(db, owner, 'get_recent_workouts', {
+				id: item!.source.id
+			});
+			const ninety = { durationSeconds: 5400, sessionLoad: sessionLoad(90, 7) };
+			expect({ durationSeconds: item!.durationSeconds, sessionLoad: item!.sessionLoad }).toEqual(
+				ninety
+			);
+			expect({
+				durationSeconds: workout!.durationSeconds,
+				sessionLoad: workout!.sessionLoad
+			}).toEqual(ninety);
 		});
 	});
 
