@@ -778,9 +778,7 @@ test.describe('on a desktop window', () => {
 				{ times: 1 }
 			);
 			await page.getByTestId('thread-row').first().click();
-			await expect(page.getByTestId('load-failed')).toContainText(
-				'Couldn’t load your conversations'
-			);
+			await expect(page.getByTestId('load-failed')).toContainText('This conversation didn’t load');
 			await shoot(page, testInfo, 'load-failed', { light: false });
 		});
 

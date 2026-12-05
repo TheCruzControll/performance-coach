@@ -86,7 +86,9 @@
 	}
 
 	const NEW: ThreadView = { id: '', title: 'New conversation', archived: false, messages: [] };
-	let { thread = NEW, live = null, onask, title = $bindable(NEW.title) }: Props = $props();
+	// No fallback: the page binds it, and a bound prop with a fallback that starts undefined throws
+	// props_invalid_value. Thread only writes it ($effect.pre below), so the page's fallback shows.
+	let { thread = NEW, live = null, onask, title = $bindable() }: Props = $props();
 
 	const turns = $derived(live?.visible ?? []);
 	const ownerOf = (turn: CoachTurn) =>

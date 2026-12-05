@@ -41,6 +41,16 @@
 		color: var(--color-text);
 	}
 
+	/* From 1024 px the greeting is the desktop title, at most 30rem wide (v2/19a, section 9.1). */
+	@media (width >= 64rem) {
+		.greeting {
+			font: var(--type-title);
+			letter-spacing: var(--tracking-display);
+			max-width: 30rem;
+			padding-bottom: var(--space-8);
+		}
+	}
+
 	.prompts {
 		display: grid;
 		margin: 0;

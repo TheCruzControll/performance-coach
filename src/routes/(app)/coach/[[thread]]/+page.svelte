@@ -281,6 +281,14 @@
 		padding-bottom: calc(var(--space-14) + var(--space-3-5) + var(--space-7));
 	}
 
+	/* A split screen (its open proposal beside the conversation, v2/19g) keeps the shell's grid:
+	   this scoped rule would otherwise beat the shell's [data-layout='split'] and stack the columns. */
+	@media (width >= 64rem) {
+		.coach:global([data-layout='split']) {
+			display: grid;
+		}
+	}
+
 	/* The served conversation lays out as the live one does, in its place in the column. */
 	.served {
 		display: contents;
