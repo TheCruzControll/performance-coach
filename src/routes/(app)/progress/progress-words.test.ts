@@ -34,6 +34,7 @@ const normal = (): TrendResult => ({ verdict: 'normal_variation', ...FIGURES });
 /** A trend with `have` of the `total` weeks it needs; needs.points is the shortfall, as trend.ts gives it. */
 const insufficient = (have: number, total: number): TrendResult => ({
 	verdict: 'insufficient_data',
+	required: { points: total, days: 21 },
 	needs: { points: total - have, days: 21 },
 	...FIGURES,
 	n: have
@@ -360,6 +361,7 @@ describe('the lead clause', () => {
 		// needs.points is the weeks still to come (trend.ts), so 2 of 6 needs four more, not two.
 		const short = (have: number, more: number): TrendResult => ({
 			verdict: 'insufficient_data',
+			required: { points: have + more, days: 21 },
 			needs: { points: more, days: 0 },
 			...FIGURES,
 			n: have
@@ -381,6 +383,7 @@ describe('the lead clause', () => {
 	it('says a tile’s count of weeks as the weeks it has, of the weeks it needs in all', () => {
 		const short = (have: number, more: number): TrendResult => ({
 			verdict: 'insufficient_data',
+			required: { points: have + more, days: 21 },
 			needs: { points: more, days: 0 },
 			...FIGURES,
 			n: have

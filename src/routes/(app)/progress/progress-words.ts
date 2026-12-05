@@ -137,11 +137,11 @@ export function tileVerdictOf(result: TrendResult, unit = 'weeks'): TileVerdict 
 		case 'normal_variation':
 			return { verdict: 'normal_variation' };
 		case 'insufficient_data':
-			// needs.points is the shortfall, so the total the tile shows is the weeks in hand plus it.
+			// required is the total a verdict needs; needs is only what is still missing (trend.ts).
 			return {
 				verdict: 'insufficient_data',
 				have: result.n,
-				need: result.n + result.needs.points,
+				need: result.required.points,
 				unit
 			};
 	}
