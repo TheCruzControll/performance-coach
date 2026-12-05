@@ -101,7 +101,7 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
 - **A new injury's screen closes when it is first saved; the list shows it again.** A sub-screen
   stays open after Save, but a new injury's draft key (`new:1`) becomes its stored id once saved, so the remounted editor cannot find the screen it had open and goes back to the list
   (`src/lib/ui/profile/InjuriesEditor.svelte`). Found building `v2/22b`. A new class does the
-  same, back to Schedule's own screen (`src/lib/ui/profile/ScheduleEditor.svelte`, `v2/22e`).
+  same, back to Classes, where its row is (`src/lib/ui/profile/ScheduleEditor.svelte`, `v2/22e`).
   Closes if a save hands back each new row's id against its draft key, so the screen can follow
   it.
 - **Goals still reorder with the arrows and the handle; Paper's long press and two-field form are

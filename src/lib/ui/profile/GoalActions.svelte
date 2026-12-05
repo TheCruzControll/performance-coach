@@ -65,7 +65,7 @@
 			if (outcome.data) onsaved(outcome.data.goals, outcome.data.replan, message);
 			return;
 		}
-		failed = 'That didn’t save. Try again.';
+		failed = outcome.failed ?? 'That didn’t save. Try again.';
 	}
 
 	async function remove() {
@@ -80,7 +80,7 @@
 			if (outcome.data) ondeleted(outcome.data.goals, outcome.data.replan);
 			return;
 		}
-		failed = 'That didn’t delete. Try again.';
+		failed = outcome.failed ?? 'That didn’t delete. Try again.';
 	}
 
 	/** Delete it: the same sheet asks, so nothing opens over it; the focus waits on Keep it. */

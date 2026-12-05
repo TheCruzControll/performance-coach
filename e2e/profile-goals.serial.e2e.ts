@@ -809,7 +809,9 @@ test('deleting a goal asks once, inside its action sheet; Keep it goes back; the
 	await context.setOffline(true);
 	await confirm.focus();
 	await page.keyboard.press('Enter');
-	await expect(actions.getByRole('alert')).toHaveText('That didn’t delete. Try again.');
+	await expect(actions.getByRole('alert')).toHaveText(
+		'Can’t reach the server. Check your connection.'
+	);
 	await expect(confirm).toBeFocused();
 	await expect(rows).toHaveCount(2);
 	await context.setOffline(false);

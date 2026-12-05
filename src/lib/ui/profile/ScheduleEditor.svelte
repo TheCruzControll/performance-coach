@@ -164,9 +164,9 @@
 	});
 
 	// A save gives a new class its stored id, so after one its screen has nothing to show: the
-	// remounted editor goes back to the section.
+	// remounted editor goes back to Classes, where its row is.
 	$effect(() => {
-		if (subs?.top?.id.startsWith(CLASS) && !open) subs.reset();
+		if (subs?.top?.id.startsWith(CLASS) && !open) subs.close();
 	});
 </script>
 

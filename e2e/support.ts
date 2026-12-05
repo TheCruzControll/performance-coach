@@ -363,8 +363,8 @@ export async function describeClass(page: Page, c: ClassAnswers): Promise<void> 
 
 /**
  * Fill in Schedule (Profile, or onboarding's step) the way a thumb would: the days and times on
- * Days and times, each class on its own screen under Classes, then the two fields (the days a
- * week last, since its suggestion follows the days free). Back on Schedule's own screen after.
+ * Days and times, then each class on its own screen under Classes. Back on Schedule's own screen
+ * after, where the caller fills the two fields (the days a week follows the days free).
  */
 export async function fillSchedule(
 	page: Page,
@@ -372,8 +372,6 @@ export async function fillSchedule(
 		available?: string[];
 		times?: string[];
 		classes?: ClassAnswers[];
-		daysPerWeek?: string;
-		minutes?: string;
 	}
 ): Promise<void> {
 	const back = page.getByTestId('sub-back');
@@ -400,8 +398,6 @@ export async function fillSchedule(
 		await back.click();
 	}
 	await expect(page.getByTestId('sub-back')).toHaveCount(0);
-	if (s.daysPerWeek) await scheduleDays(page).fill(s.daysPerWeek);
-	if (s.minutes) await sessionMinutes(page).fill(s.minutes);
 }
 
 /** A toast notification with this text (not the same words elsewhere on the screen). */

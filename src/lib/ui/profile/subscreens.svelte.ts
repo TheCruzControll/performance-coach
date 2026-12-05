@@ -32,7 +32,12 @@ export class SubScreens {
 	}
 
 	open(screen: SubScreen) {
-		this.#openers.push(document.activeElement);
+		// A tap in Safari doesn't focus the button it taps, so the focus is on the page itself; that
+		// is no opener to go back to (as BottomSheet), and close() falls back to what opens the screen.
+		const focused = document.activeElement;
+		this.#openers.push(
+			focused instanceof HTMLElement && focused !== document.body ? focused : null
+		);
 		this.stack.push(screen);
 		void tick().then(() => {
 			window.scrollTo({ top: 0 });
@@ -51,7 +56,7 @@ export class SubScreens {
 		const opener = this.#openers.pop();
 		void tick().then(() => {
 			const target =
-				opener instanceof HTMLElement && opener.isConnected
+				opener instanceof HTMLElement && opener !== document.body && opener.isConnected
 					? opener
 					: ((screen &&
 							document.querySelector<HTMLElement>(`[data-opens="${CSS.escape(screen.id)}"]`)) ??

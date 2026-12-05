@@ -207,6 +207,22 @@ test.describe('in a desktop window', () => {
 				return Math.round(under.y - (moved.y + moved.height));
 			})
 			.toBe(40);
+
+		// "When do you usually train?" opens Days and times in the same column, under its back
+		// link, and the back link returns the focus to the when box.
+		const when = page.getByTestId('when-row');
+		await when.click();
+		const daysAndTimes = page.getByRole('heading', { level: 1, name: 'Days and times' });
+		await expect(daysAndTimes).toBeVisible();
+		const back = column(page).getByTestId('sub-back');
+		await expect(back).toBeVisible();
+		await expect(back).toHaveText('Schedule');
+		await expectWithin(page, daysAndTimes);
+		await expectWithin(page, back);
+		await back.click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Schedule' })).toBeVisible();
+		await expect(back).toHaveCount(0);
+		await expect(when).toBeFocused();
 	});
 
 	test('choosing another section asks first with unsaved changes, and simply goes without', async ({

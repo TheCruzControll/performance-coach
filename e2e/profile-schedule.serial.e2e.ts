@@ -321,7 +321,10 @@ test('saved twice without a reload, a new class stays the same row and the sugge
 	await describeClass(page, { label: 'Muay Thai class', days: ['Tuesday'] });
 	await saved(page);
 	const [first] = await query<{ id: string }>('select id from schedule_commitments');
-	// Stored, the new class has its id now, so its screen gives way to Schedule's own.
+	// Stored, the new class has its id now, so its screen gives way to Classes, where its row is.
+	await expect(title(page)).toHaveText('Classes');
+	await expect(classes(page)).toHaveCount(1);
+	await back(page).click();
 	await expect(title(page)).toHaveText('Schedule');
 	// Stored, the suggestion is the owner's answer now.
 	await expect(days(page)).toHaveAccessibleDescription('Lifting, runs and classes all count.');
