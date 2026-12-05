@@ -552,6 +552,39 @@ describe('traceability check', () => {
 		}
 	});
 
+	// A relative import that climbs past the repository's root read a file outside it (moduleText).
+	it('reads no title from a module outside the repository, however the import climbs', () => {
+		const title = 'a season: onboarding, the build, weeks of logging';
+		const named = `export const STORY = '${title}';`;
+		const cite = (specifier: string, story: Record<string, string>) =>
+			errors(
+				[
+					{ ...proven, proof: [{ kind: 'e2e', file: 'e2e/season.e2e.ts', title }] },
+					timer,
+					criterion
+				],
+				false,
+				[],
+				{
+					tree: memoryTree({
+						...files,
+						...story,
+						'e2e/season.e2e.ts': `import { STORY } from '${specifier}';\ntest(STORY, () => {});`
+					})
+				}
+			);
+		const none = [`7.1: e2e proof e2e/season.e2e.ts names no test: "${title}"`];
+		expect(cite('../../story', { '../story.ts': named }), 'one level above the root').toEqual(none);
+		expect(
+			cite('./../../../elsewhere/story', { '../../elsewhere/story.ts': named }),
+			'further up'
+		).toEqual(none);
+		expect(
+			cite('../e2e/story', { 'e2e/story.ts': named }),
+			'out of its folder and back in: still inside the repository'
+		).toEqual([]);
+	});
+
 	// R5: a proof was a test that exists, not one that passes.
 	it('refuses a test the last full run failed as proof of a row with no gap', () => {
 		const failed: FullRun = {

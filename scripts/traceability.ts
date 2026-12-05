@@ -221,10 +221,12 @@ function proofError(
 
 /**
  * The text of the module a relative import in `file` names: `./season-story` in
- * e2e/season.serial.e2e.ts is e2e/season-story.ts.
+ * e2e/season.serial.e2e.ts is e2e/season-story.ts. Only a module inside the repository: an import
+ * that climbs past its root names nothing.
  */
 function moduleText(tree: DocsTree, file: string, specifier: string): string | undefined {
 	const base = path.posix.join(path.posix.dirname(file), specifier);
+	if (base === '..' || base.startsWith('../') || path.posix.isAbsolute(base)) return undefined;
 	const candidates = /\.[cm]?[jt]s$/.test(base) ? [base] : [`${base}.ts`, `${base}/index.ts`];
 	for (const candidate of candidates) {
 		const text = tree.read(candidate);
