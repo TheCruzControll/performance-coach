@@ -143,10 +143,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
-- **An edit sheet repeats the session's line until the sheets are rebuilt.** The edit sheets'
-  description repeats the whole line under the title ('Saturday 21 November · Morning · moved
-  from Mon · week 1 · about 60 min') after the exercise or session name. The page itself
-  (`v2/08a3`) says it once. Closes when the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
+- **Adjust and Swap repeat the session's line until they are rebuilt.** Their sheets' description
+  repeats the whole line under the title ('Saturday 21 November · Morning · moved from Mon · week 1
+  · about 60 min') after the exercise or session name. The page itself (`v2/08a3`) says it once,
+  and Move and Skip have no description (`v2/08b1`). Adjust and Swap also keep their own Reason
+  field and their own 'Your plan changed' notice with Reload. Closes when `v2/08b2` rebuilds them.
+- **Move lists only the days it can reach (`v2/08b1`; spec D7).** Paper's Move draws a passed day
+  as a quiet 'Friday · already gone' row. The services offer only the days a session can move to,
+  and `ChoiceGroup` has no disabled option, so passed days are left out, as before. Closes on the
+  owner's answer.
 - **A session's own target effort is not on its page (`v2/08a3`).** A strength session's "Target
   RPE 7 · Moderate" and a one-part run's session RPE were on the old page and are on neither the
   new page nor a step; each lift's own target RPE is in its step's summary ('3 sets of 5 at 70 kg,
@@ -156,7 +161,8 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `v2/08a4` adds none. Closes on the owner's answer.
 - **A skipped session does not say why, and a done one has no verdict (`v2/08a4`; spec D6, D8).**
   Paper's skipped session draws a 'Why' row ('Sore calf'), but a skip's reason is stored only in
-  its decision's why sentence, so the page's 'See it in Changes' row leads to it. Paper's done
+  its decision's why sentence (still so after `v2/08b1`'s Skip sheet, which posts the same
+  reason), so the page's 'See it in Changes' row leads to it. Paper's done
   session draws the coach's verdict ('Squat moved well, so I'll plan 105'), for which the app has
   no data. Closes when a skip keeps its reason on its own and a done session has a verdict to
   show.
@@ -615,6 +621,12 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **Move's 'No day left this week' is checked on `/design` only (`v2/08b1`).** The seeded programs
+  start next week, so every session has a day left to move to; `e2e/design-program.e2e.ts` checks
+  the sheet's body with none left (its title, sentence and Skip it this week, axe in both themes),
+  and `session-words.test.ts` its words. The host's title for it and Skip it this week opening Skip
+  in the app are not driven end to end. Closes when an e2e seeds a session with no day left.
 
 - **No signed-in route has run on Vercel's runtime before the owner uses it.** CI builds the Vercel
   output but never runs it, and the post-deploy smoke is signed out. The golden path

@@ -200,12 +200,11 @@ export function exerciseViews(
 }
 
 /**
- * A baseline week's strength session (week 1): how to find each lift's starting point. It ends
- * with what every baseline set asks the owner to record (BASELINE_INSTRUCTION).
+ * A baseline week's strength session (week 1): how to find each lift's starting point, as the
+ * session's 'What a baseline week is for' opens it. It ends with what every baseline set asks the
+ * owner to record (BASELINE_INSTRUCTION).
  */
 export const BASELINE_CALLOUT = {
-	eyebrow: 'Baseline session',
-	title: 'Find your starting weights',
 	lead: 'This session sets the loads for the weeks ahead: each main lift works up to a target effort, not a set weight.',
 	points: [
 		'Warm up, then add weight set by set until the reps land on the target RPE.',
@@ -216,27 +215,49 @@ export const BASELINE_CALLOUT = {
 
 export type BaselineCallout = typeof BASELINE_CALLOUT;
 
-/** A day the Move sheet offers, as a card: 'Wed 11 Nov', with what is planned there under it. */
+/**
+ * A day the Move sheet offers, as a row: its weekday ('Wednesday'), with what is planned there
+ * beside it ('with Upper body', 'a rest day').
+ */
 export interface MoveOption {
 	date: IsoDate;
 	/** 'Wed 11 Nov'. */
 	label: string;
-	/** 'Wednesday': where the toast says it moved. */
+	/** 'Wednesday': the row's label, and where the toast says it moved. */
 	day: string;
-	/** 'Easy run · Muay Thai class', or 'Rest day'. */
+	/** 'Easy run · Muay Thai class', or 'Rest day', as the service words it. */
 	planned: string;
 	/** The rule a move there would break, in a few words, with the rule's reason. */
 	warning?: { headline: string; why: string };
 	/** 'Clears this week’s clash', on the day the scheduler would pick. */
 	clears?: string;
+	/**
+	 * What the row says beside the day (v2/08b1): 'with Upper body', 'a rest day', then the
+	 * warning's headline and `clears` ('with Upper body · Two hard days in a row').
+	 */
+	hint: string;
 }
 
-/** A day a session can move to (the program services' getMoveTargets), in the sheet's words. */
+/** What getMoveTargets calls a day with nothing planned (services/programs/edits.ts). */
+const REST_DAY = 'Rest day';
+
+/** 'a', 'a and b', 'a, b and c'. */
+const listing = (items: readonly string[]) =>
+	items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+/**
+ * A day a session can move to (the program services' getMoveTargets), in the sheet's words. The
+ * service joins a day's titles with ' · ', reworded here as a list ('with Easy run and Muay Thai
+ * class').
+ */
 export function moveOption({
 	date,
 	...said
 }: Pick<MoveOption, 'date' | 'planned' | 'warning' | 'clears'>): MoveOption {
-	return { date, label: shortDate(date), day: WEEKDAY_INFO[weekdayOf(date)].label, ...said };
+	const planned =
+		said.planned === REST_DAY ? 'a rest day' : `with ${listing(said.planned.split(' · '))}`;
+	const hint = [planned, said.warning?.headline, said.clears].filter(Boolean).join(' · ');
+	return { date, label: shortDate(date), day: WEEKDAY_INFO[weekdayOf(date)].label, ...said, hint };
 }
 
 /** A planned exercise on the session screen: its words, and what Swap names. */
@@ -295,6 +316,8 @@ export interface EditTarget {
 	edits: SessionEdits | null;
 	/** What Adjust steps; null once the session can no longer change. */
 	adjust: AdjustValues | null;
+	/** Change's words, which title Move and Skip; null once the session can no longer change. */
+	change: ChangeWords | null;
 }
 
 /** Why a session's edits are off, as the line under its disabled edit row says. */
@@ -713,6 +736,11 @@ export interface ChangeWords {
 	moveTitle: string;
 	/** 'Skip Saturday’s run'. */
 	skipTitle: string;
+	/**
+	 * What Move says when no day of the week is left (v2/08b1): 'The other days have passed or are
+	 * full. If you can’t run on Saturday, skip it instead.'
+	 */
+	noDayLeft: string;
 	/** The coach with the question asked for the owner: 'Can we change Saturday’s Long run?'. */
 	askHref: string;
 }
@@ -724,6 +752,7 @@ export type ChangeSession = Pick<SessionView, 'date' | 'title'> &
 /**
  * Change's words for a session that can still change: the noun is 'run' for a run, 'class' for
  * a class, 'session' for anything else; the day is 'today’s' or the weekday's ('Saturday’s').
+ * With no day left to move to, a run is one you can't run, anything else one you can't train.
  */
 export function changeWords(session: ChangeSession, today: IsoDate): ChangeWords {
 	const noun =
@@ -732,14 +761,17 @@ export function changeWords(session: ChangeSession, today: IsoDate): ChangeWords
 			: session.kind === 'other' && session.details.kind === 'class'
 				? 'class'
 				: 'session';
-	const day = session.date === today ? 'today' : WEEKDAY_INFO[weekdayOf(session.date)].label;
+	const isToday = session.date === today;
+	const day = isToday ? 'today' : WEEKDAY_INFO[weekdayOf(session.date)].label;
 	const possessive = `${day}’s`;
 	const ask = `Can we change ${possessive} ${session.title}?`;
+	const cant = `If you can’t ${noun === 'run' ? 'run' : 'train'} ${isToday ? 'today' : `on ${day}`}`;
 	return {
 		title: `Change ${possessive} ${noun}`,
 		noun,
 		moveTitle: `Move the ${noun} to`,
 		skipTitle: `Skip ${possessive} ${noun}`,
+		noDayLeft: `The other days have passed or are full. ${cant}, skip it instead.`,
 		askHref: `/coach?ask=${encodeURIComponent(ask)}`
 	};
 }

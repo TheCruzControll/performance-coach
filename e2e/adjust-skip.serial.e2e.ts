@@ -16,6 +16,8 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { weekdayOf } from '../src/lib/domain/calendar';
+import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import {
 	lineDay,
@@ -43,7 +45,10 @@ test.beforeEach(async () => {
 });
 
 const adjustSheet = (page: Page) => page.getByRole('dialog', { name: 'Adjust' });
-const skipSheet = (page: Page) => page.getByRole('dialog', { name: 'Skip session' });
+/** Skip's sheet, titled by its session ('Skip Saturday’s run'): the one edit sheet open. */
+const skipSheet = (page: Page) => page.getByTestId('edit-sheet');
+/** Skip's own reason field (Paper, "Skip it"). */
+const skipReason = (page: Page) => skipSheet(page).getByLabel(/^Why, if you want to say/);
 const saveIn = (sheet: ReturnType<Page['getByRole']>) => sheet.getByTestId('edit-save');
 const stepper = (page: Page, name: string) =>
 	adjustSheet(page).getByRole('spinbutton', { name, exact: true });
@@ -56,6 +61,18 @@ const menuRow = (page: Page, testId: string) => menu(page).getByTestId(testId);
 /** A run's part or a class's metric, and the line under the title, which says its length. */
 const facts = (page: Page) => page.getByTestId('session-row');
 const when = (page: Page) => page.getByTestId('session-when');
+/** A date's weekday, as Skip's title names a day other than today. */
+const weekday = (date: string) => WEEKDAY_INFO[weekdayOf(date)].label;
+/** A colour token's computed value, as a property set to it reads. */
+const tokenColour = (page: Page, token: string) =>
+	page.evaluate((name) => {
+		const probe = document.createElement('span');
+		probe.style.color = `var(${name})`;
+		document.body.append(probe);
+		const value = getComputedStyle(probe).color;
+		probe.remove();
+		return value;
+	}, token);
 
 /** Open Change, the session's menu, and wait for its rows. */
 async function openMenu(page: Page) {
@@ -81,7 +98,7 @@ async function openAdjust(page: Page, exerciseName?: string) {
 async function openSkip(page: Page) {
 	await openMenu(page);
 	await menuRow(page, 'skip-session').click();
-	await expect(skipSheet(page).getByLabel(/^Reason/)).toBeVisible();
+	await expect(skipReason(page)).toBeVisible();
 }
 
 function versionCount() {
@@ -249,10 +266,20 @@ test.describe('a program that starts next week', () => {
 		const easy = titled('Easy run');
 		await gotoHydrated(page, open(easy));
 		await openSkip(page);
-		await expect(saveIn(skipSheet(page))).toHaveText('Skip');
-		await skipSheet(page)
-			.getByLabel(/^Reason/)
-			.fill('Travelling');
+		// Titled by its day and kind; one sentence, the reason's field, and a quiet Skip it with no
+		// Add a reason (Paper, "Skip it").
+		await expect(skipSheet(page)).toHaveAccessibleName(`Skip ${weekday(easy.date)}’s run`);
+		await expect(skipSheet(page).getByTestId('skip-form')).toContainText(
+			'The rest of the week stays as it is. A skipped session can’t be moved or changed afterwards.'
+		);
+		await expect(skipReason(page)).toHaveAttribute('placeholder', 'Sick, travelling, too sore');
+		await expect(saveIn(skipSheet(page))).toHaveText('Skip it');
+		expect(
+			await saveIn(skipSheet(page)).evaluate((el) => getComputedStyle(el).backgroundColor),
+			'a quiet button, never amber'
+		).toBe(await tokenColour(page, '--color-surface-2'));
+		await expect(skipSheet(page).getByRole('button', { name: 'Add a reason' })).toHaveCount(0);
+		await skipReason(page).fill('Travelling');
 		await saveIn(skipSheet(page)).click();
 		await expect(toastWith(page, 'Skipped Easy run · version 2')).toBeVisible();
 		await expect(skipSheet(page)).toBeHidden();

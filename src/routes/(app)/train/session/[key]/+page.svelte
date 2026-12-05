@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { afterNavigate, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -11,6 +11,7 @@
 	import type { EditKind } from '#lib/ui/program/EditSheetHost.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import type { PageProps } from './$types';
+	import { footAction } from './foot.ts';
 
 	let { data }: PageProps = $props();
 
@@ -20,26 +21,17 @@
 	const canChange = $derived(!!edits && !edits.locked);
 	const skipped = $derived(session?.status === 'skipped');
 	const done = $derived(session?.status === 'completed');
+	/** The exercises drawn as rows: none once skipped, whose rows are what it was ('It was'). */
+	const exercises = $derived(skipped ? [] : (session?.exercises ?? []));
+	/** The tab's title, which SvelteKit's route announcer reads: the session's, or the error's. */
+	const heading = $derived(data.state === 'session' ? data.title : data.error.title);
 
 	/**
-	 * The one action at the foot (Instrument v2, Paper 4 · Train "A session"): Resume when it is
-	 * the workout in progress on this device, as the resume bar's idle probe read it
-	 * (device-workout.svelte.ts; resumeLink's rule, written out because importing it would cost
-	 * this route a chunk); otherwise the server's way in (start-link.ts), worded here: Start, in
-	 * amber, on the session's own day, and a quiet Start it today on any other. A done session
-	 * has none: its link row opens the workout. The screen never opens the database itself.
+	 * The one action at the foot (foot.ts): Resume for the workout in progress on this device,
+	 * Start (amber on its day) or Start it today; none once done, skipped or on an older version.
+	 * The screen never opens the database itself.
 	 */
-	const action = $derived.by(() => {
-		if (!session?.start) return null;
-		if (deviceWorkout.active?.plannedLineage === session.lineage) {
-			const href = deviceWorkout.active.href;
-			return { id: 'resume-workout', label: 'Resume', href, primary: true };
-		}
-		const { id, href } = session.start;
-		if (id !== 'start-workout') return null;
-		const today = session.date === session.today;
-		return { id, label: today ? 'Start' : 'Start it today', href, primary: today };
-	});
+	const action = $derived(session && footAction(session, deviceWorkout.active));
 
 	/** What a baseline week's strength session says while its loads are still to find (Paper). */
 	const BASELINE_LEAD = 'No weights yet. Work up to each lift’s target effort, and log it.';
@@ -94,10 +86,24 @@
 	}
 
 	let reloading = $state(false);
+	let title = $state<HTMLElement>();
+	let retryButton = $state<HTMLButtonElement>();
+
+	/**
+	 * Try again on a failed load: busy while it reloads, and never left so if the reload rejects.
+	 * Loaded, Try again leaves the page and focus would drop to the body: the session's title takes
+	 * it. Failed again, Try again has it back (disabled while busy, it lost it).
+	 */
 	async function reload() {
 		reloading = true;
-		await invalidateAll();
-		reloading = false;
+		try {
+			await invalidateAll();
+		} finally {
+			reloading = false;
+		}
+		await tick();
+		if (session) title?.focus();
+		else if (document.activeElement === document.body) retryButton?.focus();
 	}
 
 	// ---- Change -----------------------------------------------------------------------------
@@ -240,9 +246,9 @@
 	onMount(() => {
 		const asked = page.url.searchParams.get('edit');
 		if (!asked || !session) return;
-		// Only a lineage the screen has: an exercise's row is there.
+		// Only a lineage the screen draws as a row (none once skipped): its row is there.
 		const lineage = page.url.searchParams.get('exercise');
-		const exercise = session.exercises.some((e) => e.lineage === lineage) ? lineage : null;
+		const exercise = exercises.some((e) => e.lineage === lineage) ? lineage : null;
 		// The opener a tap would have been, so focus goes back to it: the exercise's row, or Change.
 		const row = (exercise && rows[exercise]) || changeButton;
 		// An exercise's step opens on any session, read-only once it can no longer change; the
@@ -263,7 +269,7 @@
 </script>
 
 <svelte:head>
-	<title>{session?.title ?? 'Session'} · Train · Performance Coach</title>
+	<title>{heading} · Train · Performance Coach</title>
 </svelte:head>
 
 <!-- Instrument v2 (Paper, 4 · Train "A session"): what this session is, in its title and one
@@ -297,10 +303,10 @@
 	</div>
 
 	{#if session}
-		<!-- A skipped session's rows are what it was ('It was', the server's), not its exercises. -->
-		{@const exercises = skipped ? [] : session.exercises}
+		<!-- A skipped session's rows are what it was ('It was', the server's), not its exercises.
+		     The title takes the focus after Try again loads the session. -->
 		<header class="head">
-			<h1 class:skipped>{session.title}</h1>
+			<h1 class:skipped tabindex="-1" bind:this={title}>{session.title}</h1>
 			<p class="when" data-testid="session-when">
 				{#each session.whenParts as part, i (i)}{i ? ' · ' : ''}{#if part.status}<span
 							data-testid="session-status">{part.text}</span
@@ -447,6 +453,7 @@
 				aria-busy={reloading}
 				disabled={reloading}
 				onclick={reload}
+				bind:this={retryButton}
 				data-testid="session-retry">Try again</button
 			>
 		</section>
