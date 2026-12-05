@@ -120,6 +120,19 @@ export class DecisionLog {
 	}
 
 	/**
+	 * Say `decision` again with `facts`, its words rendered from its kind's template as `add` does,
+	 * for a later stage that changes what an earlier one decided (stages/results.ts moving a lift's
+	 * start). Its kind, rule, refs and place in the log stay.
+	 */
+	restate<K extends DecisionKind>(decision: DecisionPlan & { kind: K }, facts: FactsFor<K>): void {
+		if (!this.#decisions.includes(decision)) throw new Error('Not a decision in this log');
+		const template: Template = TEMPLATES[decision.kind];
+		decision.summary = render(template.summary, facts, decision.kind);
+		decision.why = render(template.why, facts, decision.kind);
+		decision.evidence = { ...facts };
+	}
+
+	/**
 	 * Point every decision's refs at where their nodes went, once a stage has re-sorted or dropped
 	 * planned sessions: `to` maps a path to its new one, or to null for a node no longer planned.
 	 */
