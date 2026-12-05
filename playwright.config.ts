@@ -55,6 +55,10 @@ import { ensureCertificate } from './scripts/e2e-tls/cert';
  * E2E_GALLERY=1 (.github/workflows/screen-gallery.yml) runs nothing but the owner setups and the
  * screen gallery (e2e/gallery.gallery.ts) on one worker (e2e/projects.ts galleryProjects).
  *
+ * E2E_EVIDENCE=1 keeps a trace, a video and a screenshot of every test, passed or failed (CI's
+ * evidence run, scripts/ci-legs.ts EVIDENCE_LEGS; docs/testing.md, "Evidence runs"). Without it a
+ * run keeps a trace and a screenshot of a failed test only.
+ *
  * A serial CI leg (E2E_GROUP=serial) runs its specs on its engine's SERIAL_WORKERS workers
  * (e2e/serial-workers.ts: 2 on Chromium, 1 on WebKit, and why), each with an owner world of its
  * own: a database and a production server (e2e/worlds.ts). With more than one, global setup starts
@@ -107,6 +111,15 @@ const desktopWindow = (device: string) => ({ ...devices[device], ...DESKTOP });
 const SERIAL = '**/*.serial.e2e.ts';
 // E2E_SERIAL_ALONE=1: run serial specs right after the owner setup, without the functional suite.
 const serialAlone = process.env.E2E_SERIAL_ALONE === '1';
+/**
+ * What each test keeps. E2E_EVIDENCE=1: everything, every test. The season story's SEASON_EVIDENCE=1
+ * (e2e/season-story.ts SEASON_USE) turns video and trace on in its own files' test.use, the same
+ * values as here, so with both set they agree; with E2E_EVIDENCE alone its files take these.
+ */
+const ARTIFACTS =
+	process.env.E2E_EVIDENCE === '1'
+		? ({ screenshot: 'on', trace: 'on', video: 'on' } as const)
+		: ({ screenshot: 'only-on-failure', trace: 'retain-on-failure' } as const);
 
 const setup: Project = {
 	name: 'setup',
@@ -260,8 +273,7 @@ export default defineConfig({
 	],
 	use: {
 		baseURL,
-		screenshot: 'only-on-failure',
-		trace: 'retain-on-failure',
+		...ARTIFACTS,
 		colorScheme: 'dark',
 		extraHTTPHeaders: bypassHeaders(process.env)
 	},

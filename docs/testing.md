@@ -332,7 +332,45 @@ Specs:
   `E2E_PERF_ALONE=1 pnpm test:e2e --project=perf` (owner setup, then the budget).
 
 Artifacts: failure screenshots + traces in `test-results/`, key-screen screenshots in
-`test-results/screens/<project>/`, HTML report in `playwright-report/` (all uploaded by CI).
+`test-results/screens/<project>/`, HTML report in `playwright-report/` (all uploaded by CI). With
+`E2E_EVIDENCE=1`, every test keeps a trace, a video and a screenshot (Evidence runs, below).
+
+### Evidence runs
+
+`E2E_EVIDENCE=1` makes every test keep a trace, a video and a screenshot, passed or failed
+(`playwright.config.ts`). Off, the default, a run keeps a trace and a screenshot of a failed test
+only. The season story's `SEASON_EVIDENCE=1` (`e2e/season-story.ts`) sets the same video and trace
+in its own files, so the two never disagree.
+
+CI's evidence run turns it on for the failure paths the owner asked to see driven. `FAILURE_PATHS`
+in `scripts/ci-legs.ts` names each failure (a whole workout logged offline, the app killed mid-set,
+a second device taking over, a failed passkey and recovery, a stale proposal, coach messages it
+should refuse or cannot ground) and the spec files that drive it. Start it on a branch whose
+`ci.yml` has the `evidence` input:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f evidence=true
+```
+
+Its e2e legs are then `EVIDENCE_LEGS` alone, on the production build with a fresh database each:
+the failure-path files on Chromium, in a main leg (the iPhone and 1440 × 900 projects) and a serial
+leg (iPhone, and 1440 × 900 for each file's `test.use(DESKTOP)` blocks), plus
+`e2e/journey-offline.serial.e2e.ts` on WebKit, the one failure-path file CI already runs there.
+Whole files run, about 150 tests. The other jobs run as on any manual run.
+
+Each leg uploads `playwright-<run id>-<group>-<engine>-1` (`test-results/`, `playwright-report/`
+and the server logs), kept 90 days instead of 14. Every trace, video and screenshot is in both
+folders (the HTML report copies them): run 47495372972, the first, came to 796 MB over its three
+legs. Never pass an evidence run's id to `pnpm e2e:timings`: its legs hold a subset of the files
+and the recording slows them, so the shard plans would drift. To check one:
+
+```sh
+gh run download <run id> -n playwright-<run id>-serial-chromium-1 -D evidence
+pnpm exec playwright show-report evidence/playwright-report          # every test, its video and trace
+pnpm exec playwright show-trace evidence/test-results/<test folder>/trace.zip
+```
+
+Locally, `E2E_EVIDENCE=1 pnpm test:e2e <spec>` keeps the same in `test-results/`.
 
 ### Deployed runs
 
@@ -1816,6 +1854,8 @@ migration drift check, unit tests, the integration tests (postgres:18 service), 
 budgets, and one e2e job that runs the PRD journeys on Chromium. A scheduled or manual run
 (`workflow_dispatch`) also runs every Chromium e2e leg (main, serial and exclusive, as shards) and the
 journeys on WebKit, the only WebKit run in CI. Each event's legs are listed in `scripts/ci-legs.ts`.
+A manual run with `evidence` runs only the failure paths instead, keeping every test's trace, video
+and screenshot for 90 days ("Evidence runs", above).
 Performance is not tested in CI, by the owner's decision, to keep CI simple and cheap: Lighthouse and
 the `perf` project run locally only (`pnpm lighthouse`, `E2E_GROUP=alone pnpm test:e2e`).
 

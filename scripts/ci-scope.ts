@@ -2,7 +2,8 @@
  * `node scripts/ci-scope.ts`: whether this CI run needs its heavy jobs, `light` or `full`, and
  * which e2e legs it runs (.github/workflows/ci.yml, job `changes`). Written to stdout as two lines
  * for $GITHUB_OUTPUT: `scope=<scope>`, and `legs=<JSON>`, the matrix of the e2e legs `legsFor`
- * picks for the event (scripts/ci-legs.ts). The scope is explained on stderr.
+ * picks for the event and, on a manual run, its `evidence` input (EVIDENCE, scripts/ci-legs.ts).
+ * The scope is explained on stderr.
  *
  * A run is `light` when nothing it changes can be tested by the heavy jobs (integration tests,
  * the e2e legs) to find anything new: every changed path is documentation, the plan or agent
@@ -128,7 +129,8 @@ function gitInThisRepo(): Git {
 function main(): void {
 	const decision = decide(process.env, gitInThisRepo());
 	process.stdout.write(`scope=${decision.scope}\n`);
-	const legs = legsFor(process.env.EVENT_NAME ?? '');
+	// EVIDENCE: ci.yml's workflow_dispatch input, 'true' or 'false'; empty on every other event.
+	const legs = legsFor(process.env.EVENT_NAME ?? '', process.env.EVIDENCE === 'true');
 	process.stdout.write(`legs=${JSON.stringify({ include: legs })}\n`);
 	process.stderr.write(`ci scope: ${decision.scope} (${decision.reason})\n`);
 }
