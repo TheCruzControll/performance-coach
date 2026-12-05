@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ONBOARDING_STEPS, STEP_INFO } from '#lib/domain/profile/onboarding.ts';
-import { questionsFor, RESUME_WHERE, resumeLine, type InPlay } from './questions';
+import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
+import { baselinesDraft, baselinesPayload, newLift } from '#lib/ui/profile/strength.ts';
+import { DONT_KNOW, questionsFor, RESUME_WHERE, resumeLine, type InPlay } from './questions';
 
 const ALL: InPlay = { running: true, muayThai: true };
 const NONE: InPlay = { running: false, muayThai: false };
@@ -34,14 +36,30 @@ describe('questionsFor', () => {
 		expect(questionsFor('specifics', NONE)[0]!.id).toBe('running');
 	});
 
-	it('gives the optional steps a skip that is a plain Skip of the whole step', () => {
+	it('gives the optional steps but strength a skip that is a plain Skip of the whole step', () => {
 		for (const step of ONBOARDING_STEPS) {
 			const [question] = questionsFor(step, ALL);
+			if (step === 'strength') continue;
 			if (STEP_INFO[step].optional) {
 				expect(question!.skip, step).toEqual({ label: 'Skip', does: 'step' });
 			} else {
 				expect(question!.skip, step).toBeUndefined();
 			}
+		}
+	});
+
+	it('words strength’s skip as week one finding the lifts: the answer “I don’t know my numbers”', () => {
+		const [lifts] = questionsFor('strength', ALL);
+		expect(lifts!.skip).toEqual({
+			label: 'Skip, week one will find them',
+			does: 'answer',
+			answer: DONT_KNOW
+		});
+		expect(lifts!.lede).toBe('A recent heavy set is enough.');
+		expect(lifts!.ledeAnswered).toBe('Week one finds your numbers.');
+		for (const step of ONBOARDING_STEPS.filter((s) => s !== 'strength')) {
+			expect(questionsFor(step, ALL)[0]!.ledeAnswered, step).toBeUndefined();
+			expect(questionsFor(step, ALL)[0]!.skip?.does, step).not.toBe('answer');
 		}
 	});
 
@@ -65,6 +83,38 @@ describe('questionsFor', () => {
 		for (const step of ONBOARDING_STEPS) {
 			expect(questionsFor(step, ALL)[0]!.fields.length, step).toBeGreaterThan(0);
 		}
+	});
+});
+
+describe('DONT_KNOW, strength’s skip', () => {
+	/** A lift as the services return it: what was saved, before the body loads. */
+	const saved = { id: '3f0c2b1e', lift: 'back_squat', source: 'tested', value: 140, unit: 'kg' };
+
+	it('is offered only with no lift, whether saved or drafted', () => {
+		expect(DONT_KNOW.offered({ unknown: false, lifts: [] })).toBe(true);
+		expect(DONT_KNOW.offered({ unknown: true, lifts: [] })).toBe(true);
+		expect(DONT_KNOW.offered({ unknown: false, lifts: [saved] })).toBe(false);
+		// A lift in the draft, even one still without its numbers, holds it back.
+		expect(DONT_KNOW.offered(baselinesDraft({ unknown: false, lifts: [] }))).toBe(true);
+		const draft = baselinesDraft({ unknown: false, lifts: [] });
+		draft.lifts.push(newLift('deadlift', 'kg'));
+		expect(DONT_KNOW.offered(draft)).toBe(false);
+	});
+
+	it('is given once “I don’t know” is the answer', () => {
+		expect(DONT_KNOW.given({ unknown: true, lifts: [] })).toBe(true);
+		expect(DONT_KNOW.given({ unknown: false, lifts: [] })).toBe(false);
+	});
+
+	it('sets “I don’t know” in the draft, which then posts no lifts and passes the schema', () => {
+		const draft = baselinesDraft({ unknown: false, lifts: [] });
+		DONT_KNOW.give(draft);
+		expect(draft).toEqual({ unknown: true, lifts: [] });
+		expect(DONT_KNOW.given(draft)).toBe(true);
+		expect(validate(SCHEMAS.baselines, baselinesPayload(draft))).toEqual({
+			ok: true,
+			data: { unknown: true, lifts: [] }
+		});
 	});
 });
 

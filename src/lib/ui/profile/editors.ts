@@ -28,6 +28,12 @@ export interface EditorProps<T> {
 	manage?: boolean;
 	/** The heading the editor is shown under (an onboarding step's title): not repeated inside. */
 	heading?: string;
+	/**
+	 * Onboarding: the section asked as a step's question (the v2/05 spec §4.12), laid out as Paper's
+	 * first run draws it: Experience's and Strength's add rows, Strength's four main lifts. Off on
+	 * Profile; an editor without a setup layout ignores it.
+	 */
+	setup?: boolean;
 }
 
 /** One section, ready to edit. */

@@ -209,11 +209,11 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	}
 	await moveOn(page, 'continue', 'strength');
 
-	// Leaving 1RMs blank: week 1 finds them.
-	await page.getByTestId('baselines-unknown').click();
-	await expect(page.getByTestId('baselines-explainer')).toBeVisible();
+	// Leaving 1RMs blank: week 1 finds them. The skip link is that answer ("I don't know my
+	// numbers"), stored as baselines_unknown with the step completed.
+	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
 	await captureScreen(page, testInfo, 'journey-onboarding-strength');
-	await moveOn(page, 'continue', 'specifics');
+	await moveOn(page, 'skip', 'specifics');
 	for (const [step, to] of [
 		['specifics', 'equipment'],
 		['equipment', 'injuries'],

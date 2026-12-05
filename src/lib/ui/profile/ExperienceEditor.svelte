@@ -7,6 +7,10 @@
   already. "Add something else you train" asks what it is first, from a sheet, then opens the new
   one's own; a custom one needs a name. Rows are keyed, so removing one never hands its state or
   its errors to the next.
+
+  In onboarding (`setup`; Paper, 2 · First run, "Experience", "Level sheet", "Add discipline
+  sheet"; the v2/05 spec §4.3) the rows and sheets are the same, and the way to add one is the
+  list's last line, "Add something else" in secondary, with no chevron.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -35,7 +39,7 @@
 		type ExperienceState
 	} from './experience';
 
-	let { value = $bindable(), errors = {} }: EditorProps<ExperienceState> = $props();
+	let { value = $bindable(), errors = {}, setup = false }: EditorProps<ExperienceState> = $props();
 
 	const levels = EXPERIENCE_LEVELS.map((l) => ({ value: l, ...EXPERIENCE_LEVEL_INFO[l] }));
 	const addable = $derived(
@@ -160,76 +164,101 @@
 	}
 </script>
 
+<!-- A discipline's row, opening its sheet: the level, then years and sessions, and Remove. -->
+{#snippet entryRow(entry: ExperienceDraft)}
+	{@const name = nameOf(entry)}
+	{@const own = rowErrors[entry.key] ?? {}}
+	<SheetRow
+		label={name}
+		value={levelValue(entry)}
+		placeholder="Choose"
+		error={firstError(own)}
+		bind:open={() => opened === entry.key, (open) => (opened = open ? entry.key : null)}
+		data-testid="experience-entry"
+	>
+		{#if entry.discipline === 'custom'}
+			<TextField
+				label="What is it?"
+				bind:value={() => entry.customLabel ?? '', (v) => (entry.customLabel = v || null)}
+				error={own.customLabel}
+				placeholder="Climbing, BJJ, rowing…"
+				maxlength={40}
+				autocapitalize="sentences"
+				enterkeyhint="next"
+			/>
+		{/if}
+		<ChoiceGroup
+			legend="Level"
+			hideLegend
+			variant="card"
+			hintPlacement="end"
+			options={levels}
+			bind:value={entry.level}
+			error={own.level}
+		/>
+		<!-- Years and sessions are fields here, not rows opening a sheet over the sheet. -->
+		<div class="pair">
+			<NumberField
+				label="Years"
+				hint="Roughly is fine"
+				bind:value={entry.years}
+				error={own.years}
+				optional
+				enterkeyhint="next"
+			/>
+			<NumberField
+				label="Sessions"
+				unit="a week"
+				integer
+				bind:value={entry.sessionsPerWeek}
+				error={own.sessionsPerWeek}
+				optional
+			/>
+		</div>
+		<ListRow
+			title="Remove {name}"
+			danger
+			onclick={() => remove(entry.key)}
+			data-testid="experience-remove"
+		/>
+	</SheetRow>
+{/snippet}
+
+<!-- A line that is a way in, not an answer: no chevron. -->
+{#snippet plain()}{/snippet}
+
 <div class="experience" bind:this={root}>
-	{#if value.entries.length}
+	{#if setup}
+		<!-- Onboarding: one list, its last line the way to add another (Paper, "Experience"). -->
 		<div class="rows">
 			{#each value.entries as entry (entry.key)}
-				{@const name = nameOf(entry)}
-				{@const own = rowErrors[entry.key] ?? {}}
-				<SheetRow
-					label={name}
-					value={levelValue(entry)}
-					placeholder="Choose"
-					error={firstError(own)}
-					bind:open={() => opened === entry.key, (open) => (opened = open ? entry.key : null)}
-					data-testid="experience-entry"
-				>
-					{#if entry.discipline === 'custom'}
-						<TextField
-							label="What is it?"
-							bind:value={() => entry.customLabel ?? '', (v) => (entry.customLabel = v || null)}
-							error={own.customLabel}
-							placeholder="Climbing, BJJ, rowing…"
-							maxlength={40}
-							autocapitalize="sentences"
-							enterkeyhint="next"
-						/>
-					{/if}
-					<ChoiceGroup
-						legend="Level"
-						hideLegend
-						variant="card"
-						hintPlacement="end"
-						options={levels}
-						bind:value={entry.level}
-						error={own.level}
-					/>
-					<!-- Years and sessions are fields here, not rows opening a sheet over the sheet. -->
-					<div class="pair">
-						<NumberField
-							label="Years"
-							hint="Roughly is fine"
-							bind:value={entry.years}
-							error={own.years}
-							optional
-							enterkeyhint="next"
-						/>
-						<NumberField
-							label="Sessions"
-							unit="a week"
-							integer
-							bind:value={entry.sessionsPerWeek}
-							error={own.sessionsPerWeek}
-							optional
-						/>
-					</div>
-					<ListRow
-						title="Remove {name}"
-						danger
-						onclick={() => remove(entry.key)}
-						data-testid="experience-remove"
-					/>
-				</SheetRow>
+				{@render entryRow(entry)}
 			{/each}
+			<ListRow
+				title="Add something else"
+				muted
+				trailing={plain}
+				onclick={startAdding}
+				data-testid="add-discipline"
+			/>
+		</div>
+		{#if errors.entries}<p class="error" role="alert">{errors.entries}</p>{/if}
+	{:else}
+		{#if value.entries.length}
+			<div class="rows">
+				{#each value.entries as entry (entry.key)}
+					{@render entryRow(entry)}
+				{/each}
+			</div>
+		{/if}
+		{#if errors.entries}<p class="error" role="alert">{errors.entries}</p>{/if}
+		<!-- A text link as wide as its words (Paper), 8 px under the last row. -->
+		<div class="more">
+			<Button variant="link" onclick={startAdding} data-testid="add-discipline">
+				Add something else you train
+			</Button>
 		</div>
 	{/if}
-	{#if errors.entries}<p class="error" role="alert">{errors.entries}</p>{/if}
-	<!-- A text link as wide as its words (Paper), 8 px under the last row. -->
-	<div class="more">
-		<Button variant="link" onclick={startAdding} data-testid="add-discipline">
-			Add something else you train
-		</Button>
-	</div>
 
 	<BottomSheet
 		bind:open={adding}

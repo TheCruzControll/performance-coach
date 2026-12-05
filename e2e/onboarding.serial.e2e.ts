@@ -3,7 +3,10 @@
  * goes, from a welcome that asks the name alone (its units one line that opens four pairs, stored
  * as Profile stores them), then the goals in order as lines, each added through onboarding's own
  * form and opening its actions (Make it the first goal, Change the details, Delete this goal),
- * Continue disabled until one is open. A progress bar marks only completed or skipped steps done,
+ * Continue disabled until one is open. Experience adds a discipline from its list's last line;
+ * strength lists the four main lifts, entered or not, and its skip link is the answer "I don't know
+ * my numbers", offered until a lift is in; a lift entered there is Profile's to edit, and one looked
+ * at and left changes nothing. A progress bar marks only completed or skipped steps done,
  * Skip is on optional steps only, Back and Finish later keep a changed step without marking it
  * done, and a review of every answer has Edit links that return to it (Back from there saves too,
  * then returns to the review). Start coaching needs a goal and a schedule, and says so on the block
@@ -226,10 +229,11 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 	await captureScreen(page, testInfo, 'onboarding-experience');
 	await moveOn(page, 'continue', 'strength');
 
-	await page.getByTestId('baselines-unknown').click();
-	await expect(page.getByTestId('baselines-explainer')).toBeVisible();
+	// Every 1RM blank: the four main lifts wait for an answer, and the skip link is the answer "I
+	// don't know my numbers" (stored below, the step completed, not skipped).
+	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
 	await captureScreen(page, testInfo, 'onboarding-strength');
-	await moveOn(page, 'continue', 'specifics');
+	await moveOn(page, 'skip', 'specifics');
 
 	// Running and Muay Thai goals bring the specifics step: each figure a row opening its sheet.
 	const running = page.getByRole('region', { name: 'Running', exact: true });
@@ -806,6 +810,185 @@ test('strength goals only: no specifics step, and its URL goes on to the next st
 	await page.goto('/onboarding/specifics');
 	await expect(page).toHaveURL('/onboarding/equipment');
 	expect((await page.goto('/onboarding/nowhere'))?.status()).toBe(404);
+});
+
+test('experience: the list ends in Add something else; a discipline added there is rated in its own sheet and stored', async ({
+	page
+}) => {
+	const errors = trackConsoleErrors(page);
+	await gotoHydrated(page, '/onboarding/experience');
+	await stepReady(page, 'experience');
+	// No goal yet, so nothing to rate: the list is its last line, the way to add one.
+	const entries = page.getByTestId('experience-entry');
+	await expect(entries).toHaveCount(0);
+	const add = page.getByTestId('add-discipline');
+	await expect(add).toHaveAccessibleName('Add something else');
+	await add.click();
+	const adding = page.getByRole('dialog', { name: 'What else do you train?' });
+	await adding.getByRole('radio', { name: 'Muay Thai', exact: true }).click();
+	await expect(adding).toBeHidden();
+	// The new discipline's own sheet asks its level; closed, it hands the focus to its new row.
+	const sheet = page.getByRole('dialog', { name: 'Muay Thai', exact: true });
+	await sheet.getByRole('radio', { name: /^Novice\b/ }).check();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
+	await expect(entries).toHaveCount(1);
+	await expect(entries).toHaveAccessibleName(/^Muay Thai\s*Novice/);
+	await expect(entries).toBeFocused();
+	await auditBothThemes(page, 'experience, a discipline added');
+	await moveOn(page, 'continue', 'strength');
+	expect(await query('select discipline, level from discipline_experience')).toEqual([
+		{ discipline: 'muay_thai', level: 'novice' }
+	]);
+	expect(errors).toEqual([]);
+});
+
+test('strength: the four main lifts wait for an answer, the skip goes once a lift is in, and Profile edits what was entered', async ({
+	page
+}, testInfo) => {
+	test.setTimeout(90_000);
+	const errors = trackConsoleErrors(page);
+	await gotoHydrated(page, '/onboarding/strength');
+	await stepReady(page, 'strength');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Do you know your best lifts?');
+	await expect(page.getByText('A recent heavy set is enough.')).toBeVisible();
+	const lifts = page.getByTestId('baseline-lift');
+	await expect(lifts).toHaveCount(4);
+	for (const [i, name] of ['Back squat', 'Bench press', 'Deadlift', 'Overhead press'].entries()) {
+		await expect(lifts.nth(i)).toHaveAccessibleName(`${name} Add`);
+	}
+	await expect(page.getByTestId('add-lift')).toHaveAccessibleName('Add another lift');
+	// "I don't know my numbers" is the skip link here, not a row.
+	await expect(page.getByTestId('baselines-unknown')).toHaveCount(0);
+	await expect(skip(page)).toHaveText('Skip, week one will find them');
+	await captureScreen(page, testInfo, 'onboarding-strength-lifts');
+	await auditBothThemes(page, 'the four main lifts');
+
+	// From the keyboard, so every engine has the row focused: a main lift opens its sheet, and left
+	// as it was, Escape hands the focus back to its row, still Add, and the lift leaves the step,
+	// so the skip link is back.
+	const squat = lifts.nth(0);
+	await squat.focus();
+	await page.keyboard.press('Enter');
+	const squatSheet = page.getByRole('dialog', { name: 'Back squat', exact: true });
+	await expect(squatSheet.getByRole('radio', { name: 'Tested max' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(squatSheet).toBeHidden();
+	await expect(squat).toBeFocused();
+	await expect(squat).toHaveAccessibleName('Back squat Add');
+	await expect(skip(page)).toBeVisible();
+
+	// The bench from a recent set: its row says the set, and the skip link goes.
+	await lifts.nth(1).click();
+	const bench = page.getByRole('dialog', { name: 'Bench press', exact: true });
+	await bench.getByRole('radio', { name: 'From a recent set' }).check();
+	await bench.getByRole('textbox', { name: 'Weight' }).fill('100');
+	await bench.getByRole('textbox', { name: 'Reps' }).fill('5');
+	await page.keyboard.press('Escape');
+	await expect(bench).toBeHidden();
+	await expect(lifts.nth(1)).toHaveAccessibleName('Bench press 100 kg × 5');
+	await expect(skip(page)).toHaveCount(0);
+
+	// Add another lift offers every lift but the four; the one picked is listed after them, its
+	// sheet open, then the focus on its new row.
+	await page.getByTestId('add-lift').click();
+	const adding = page.getByRole('dialog', { name: 'Add a lift' });
+	for (const main of ['Back squat', 'Bench press', 'Deadlift', 'Overhead press']) {
+		await expect(adding.getByRole('radio', { name: main, exact: true })).toHaveCount(0);
+	}
+	await adding.getByRole('radio', { name: 'Front squat', exact: true }).click();
+	await expect(adding).toBeHidden();
+	const front = page.getByRole('dialog', { name: 'Front squat', exact: true });
+	await front.getByRole('radio', { name: 'Tested max' }).check();
+	await front.getByRole('textbox', { name: '1RM' }).fill('110');
+	await page.keyboard.press('Escape');
+	await expect(front).toBeHidden();
+	await expect(lifts).toHaveCount(5);
+	await expect(lifts.nth(4)).toHaveAccessibleName('Front squat 110 kg');
+	await expect(lifts.nth(4)).toBeFocused();
+	await moveOn(page, 'continue', 'equipment');
+
+	const stored = () =>
+		query(
+			`select lift, kind, source, set_weight::float8 as set_weight, set_reps,
+			        case when source = 'set' then null else value::float8 end as max
+			   from strength_baselines where superseded_at is null order by lift`
+		);
+	expect(await stored()).toEqual([
+		{
+			lift: 'bench_press',
+			kind: 'estimated',
+			source: 'set',
+			set_weight: 100,
+			set_reps: 5,
+			max: null
+		},
+		{
+			lift: 'front_squat',
+			kind: 'measured',
+			source: 'tested',
+			set_weight: null,
+			set_reps: null,
+			max: 110
+		}
+	]);
+	expect(
+		await query('select baselines_unknown, onboarding_completed from athlete_profiles')
+	).toEqual([{ baselines_unknown: false, onboarding_completed: ['strength'] }]);
+
+	// Profile → Strength reads the same lifts, and edits them as its own.
+	await gotoHydrated(page, '/profile/strength');
+	await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
+	await expect(lifts).toHaveCount(2);
+	const benchRow = lifts.filter({ hasText: 'Bench press' });
+	await expect(benchRow).toHaveAccessibleName('Bench press 100 kg × 5');
+	await expect(lifts.filter({ hasText: 'Front squat' })).toHaveAccessibleName('Front squat 110 kg');
+	await benchRow.click();
+	const benchAgain = page.getByRole('dialog', { name: 'Bench press', exact: true });
+	await expect(benchAgain.getByRole('radio', { name: 'From a recent set' })).toBeChecked();
+	await expect(benchAgain.getByRole('textbox', { name: 'Weight' })).toHaveValue('100');
+	await expect(benchAgain.getByRole('textbox', { name: 'Reps' })).toHaveValue('5');
+	await benchAgain.getByRole('textbox', { name: 'Reps' }).fill('6');
+	await page.keyboard.press('Escape');
+	await expect(benchAgain).toBeHidden();
+	await page.getByTestId('save-section').click();
+	await expect(toastWith(page, 'Saved')).toBeVisible();
+	expect((await stored()).map(({ lift, set_reps }) => ({ lift, set_reps }))).toEqual([
+		{ lift: 'bench_press', set_reps: 6 },
+		{ lift: 'front_squat', set_reps: null }
+	]);
+	expect(errors).toEqual([]);
+});
+
+test('strength: with “I don’t know” saved the lede says so, and a lift looked at and left keeps that answer', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/profile/strength?/save', { unknown: true, lifts: [] });
+	await gotoHydrated(page, '/onboarding/strength');
+	await stepReady(page, 'strength');
+	const answered = page.getByText('Week one finds your numbers.');
+	await expect(answered).toBeVisible();
+	// The four lifts, not Profile's statement: the lede is the answer here.
+	await expect(page.getByTestId('baselines-explainer')).toHaveCount(0);
+	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
+	await expect(skip(page)).toBeVisible();
+
+	await page.getByTestId('baseline-lift').first().click();
+	const sheet = page.getByRole('dialog', { name: 'Back squat', exact: true });
+	await expect(sheet).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
+	await expect(skip(page)).toBeVisible();
+	await expect(answered).toBeVisible();
+
+	// Nothing changed, so Back saves nothing on its way: the answer is still "I don't know".
+	await page.getByTestId('step-back').click();
+	await expect(page).toHaveURL('/onboarding/experience');
+	await stepReady(page, 'experience');
+	expect(
+		await query('select baselines_unknown, onboarding_completed from athlete_profiles')
+	).toEqual([{ baselines_unknown: true, onboarding_completed: [] }]);
 });
 
 test('review: lifts by name with how each was found, and Edit comes back to the review', async ({
