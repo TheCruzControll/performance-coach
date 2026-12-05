@@ -129,3 +129,42 @@ describe('Thread with a proposal', () => {
 		expect(text(html).match(/Noted that you dislike/g)).toHaveLength(1);
 	});
 });
+
+describe('a practice build’s answers (v2/19b, section 3.7)', () => {
+	const answered = (practice: boolean) =>
+		render(Thread, {
+			props: {
+				thread: {
+					id: 't2',
+					title: 'Bench',
+					archived: false,
+					messages: [
+						{ id: 'o2', from: 'owner', text: 'Bench?', clientId: 'c2' },
+						{
+							id: 'a2',
+							from: 'coach',
+							blocks: [
+								{
+									block: 0,
+									kind: 'fact',
+									method: null,
+									ast: [{ type: 'paragraph', children: [{ type: 'text', text: 'Up 2 kg.' }] }],
+									sources: [],
+									grounded: true
+								}
+							],
+							ended: null,
+							retryable: false
+						}
+					]
+				},
+				practice
+			}
+		}).body;
+
+	it('says under each answer that it is scripted, and only on a practice build', () => {
+		const line = 'A scripted answer for testing, not from the real coach';
+		expect(text(element(answered(true), /<p class="practice[^"]*"/))).toBe(line);
+		expect(answered(false)).not.toContain('data-testid="mock-answer"');
+	});
+});

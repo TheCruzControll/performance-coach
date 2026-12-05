@@ -122,8 +122,13 @@ test('a dislike said to the coach is in Profile, and a new conversation knows it
 	expect(second).not.toBe(first);
 	const answer = page.getByTestId('live-answer');
 	await expect(answer).toContainText(SPLIT_SQUAT);
+	// The answer's sources are in its sheet, which 'Where this comes from' opens (v2/19b).
+	await answer.getByTestId('answer-sources').click();
 	await expect(
-		answer.getByRole('list', { name: 'Sources' }).getByRole('link', { name: SPLIT_SQUAT })
+		page
+			.getByTestId('sources-sheet')
+			.getByRole('list', { name: 'Sources' })
+			.getByRole('link', { name: SPLIT_SQUAT })
 	).toHaveAttribute('href', '/profile/exercises');
 
 	// The new conversation holds only its own question: nothing of the old one was replayed.
