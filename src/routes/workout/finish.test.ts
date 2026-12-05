@@ -24,8 +24,10 @@ import {
 	durationHint,
 	FINISH_SYNC_WAIT_MS,
 	finishMutation,
+	finishStart,
 	finishValues,
 	finishWorkout,
+	hintFor,
 	openSets,
 	summaryOf,
 	summaryWords,
@@ -278,6 +280,109 @@ describe('the duration of a session logged after it was done', () => {
 	});
 });
 
+/** A run's or a class's view on a device whose stopwatch never started: the second device. */
+function elsewhereView(kit: OtherKit | RunKit, pending: Mutation[]) {
+	const table: AnyTable = kit.kind === 'run' ? runTable : otherTable;
+	return project(table, {
+		workoutId: W,
+		kit,
+		canonical: null,
+		pending: [sessionStart(kit), ...pending]
+	})!;
+}
+
+/** The owner's workout.update or a refused workout.finish, carrying `payload`. */
+const workoutChange = (
+	type: 'workout.update' | 'workout.finish',
+	payload: Partial<WorkoutFields>
+) => createMutation(type, { workoutId: W, at: at(2), payload }, fresh);
+
+const STOPWATCH = 'From the stopwatch, pauses left out';
+const LOGGED = 'From the time you logged';
+
+describe('the duration on a device with no stopwatch: a session finished where it was not started', () => {
+	const now = T0 + 60_000;
+
+	it('starts a class logged as 90 minutes on the phone from its 90 minutes on the desktop, and says so', () => {
+		const view = elsewhereView(KITS.other, [classLog(90)]);
+		const values = finishValues(view, now);
+		expect(values).toEqual({ durationSeconds: 5400, sessionRpe: 7, notes: null });
+		expect(durationHint(view, now)).toBe(LOGGED);
+		const words = summaryWords({
+			...summaryOf(view, now),
+			durationSeconds: values.durationSeconds
+		});
+		expect(words.stats).toEqual([
+			{ label: 'Duration', value: '1 h 30 min' },
+			{ label: 'Class', value: '90 min' }
+		]);
+	});
+
+	it('starts a run from its segments’ 36 minutes, added', () => {
+		const view = elsewhereView(KITS.run, [
+			segmentLog(1, 1800, 600),
+			segmentLog(2, 2000, 600),
+			segmentLog(3, 2400, 960)
+		]);
+		expect(finishValues(view, now).durationSeconds).toBe(36 * 60);
+		expect(durationHint(view, now)).toBe(LOGGED);
+	});
+
+	it('has no figure and names no source when nothing was logged either', () => {
+		for (const view of [elsewhereView(KITS.other, []), elsewhereView(KITS.run, [])]) {
+			expect(finishValues(view, now).durationSeconds).toBeNull();
+			expect(durationHint(view, now)).toBeUndefined();
+			expect(finishStart(undefined, view, now)).toEqual({
+				values: { durationSeconds: null, sessionRpe: null, notes: null }
+			});
+		}
+	});
+});
+
+describe('the duration’s hint names the source of the figure the field holds', () => {
+	const now = T0 + 60_000;
+
+	it('names the stopwatch or the time logged, and nothing for a duration already recorded', () => {
+		// 45 minutes set before Finish: the field shows them as recorded, from neither.
+		const recorded = sessionView(KITS.other, [
+			classLog(90),
+			workoutChange('workout.update', { durationSeconds: 2700 })
+		]);
+		expect(finishValues(recorded, now).durationSeconds).toBe(2700);
+		expect(durationHint(recorded, now)).toBeUndefined();
+		expect(finishStart(undefined, recorded, now).hint).toBeUndefined();
+
+		expect(finishStart(undefined, viewOf([]), T0 + 52 * 60_000).hint).toBe(STOPWATCH);
+		expect(finishStart(undefined, sessionView(KITS.other, [classLog(90)]), now).hint).toBe(LOGGED);
+		expect(finishStart(undefined, elsewhereView(KITS.other, [classLog(90)]), now).hint).toBe(
+			LOGGED
+		);
+	});
+
+	it('goes once an edit changes the duration, and stays for an edit to another field', () => {
+		const start = finishStart(undefined, sessionView(KITS.other, [classLog(90)]), now);
+		expect(hintFor(start, start.values)).toBe(LOGGED);
+		expect(hintFor(start, { ...start.values, sessionRpe: 8, notes: 'Sparred' })).toBe(LOGGED);
+		expect(hintFor(start, { ...start.values, durationSeconds: 91 * 60 })).toBeUndefined();
+		expect(hintFor(start, { ...start.values, durationSeconds: 45 * 60 })).toBeUndefined();
+	});
+
+	it('is gone on Fix when the refused change carries the duration the field shows', () => {
+		// Another tab's finish with a negative duration: the field shows the refused value.
+		const refused = workoutChange('workout.finish', { durationSeconds: -60, sessionRpe: 7 });
+		const view = sessionView(KITS.other, [classLog(90), refused]);
+		const start = finishStart(refused, view, now);
+		expect(start.values.durationSeconds).toBe(-60);
+		expect(start.hint).toBeUndefined();
+		expect(hintFor(start, start.values)).toBeUndefined();
+		// A refused change without a duration leaves finishValues' figure in the field, and its words.
+		const notes = workoutChange('workout.update', { notes: 'x'.repeat(501) });
+		const kept = finishStart(notes, sessionView(KITS.other, [classLog(90)]), now);
+		expect(kept.values.durationSeconds).toBe(5400);
+		expect(kept.hint).toBe(LOGGED);
+	});
+});
+
 describe('the summary in words', () => {
 	it('marks the best set’s e1RM estimated, as M1 estimates it, and sets no PR at or under the kit’s bests', () => {
 		const view = viewOf([
@@ -513,5 +618,45 @@ describe('Done on a class logged after it was done', () => {
 		expect(view.workout.durationSeconds).toBe(2700);
 		expect(await sent()).toMatchObject({ durationSeconds: 2700 });
 		expect(summaryOf(view, now).durationSeconds).toBe(2700);
+	});
+});
+
+describe('Done on a second device, a class started and logged on another', () => {
+	let store: WorkoutStore;
+	const now = T0 + 60_000;
+
+	beforeEach(async () => {
+		vi.stubGlobal('indexedDB', new IDBFactory());
+		store = await createStore({ table: otherTable, channel: null });
+		// No stopwatch.start: this device's stopwatch never ran.
+		const begun = store.dispatch(sessionStart(KITS.other), {
+			type: 'kit.attach',
+			workoutId: W,
+			kit: KITS.other
+		});
+		expect(await begun.saved).toBe('saved');
+		expect(await store.dispatch(classLog(90)).saved).toBe('saved');
+	});
+
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('stores the class’s 90 minutes when Done is tapped unedited', async () => {
+		const opened = store.snapshot(W)!.view!;
+		expect(opened.device.stopwatch.startedAt).toBeNull();
+		const values = valuesOf(undefined, opened, now);
+		const finish = finishMutation(W, values, now);
+		expect(await finishWorkout(store, finish, { online: () => false, now: () => now })).toBe(
+			'stay'
+		);
+		const view = store.snapshot(W)!.view!;
+		expect(view.workout).toMatchObject({ status: 'completed', durationSeconds: 5400 });
+		const sent = (await store.outbox()).find((e) => e.envelope.type === 'workout.finish')!;
+		expect(sent.envelope.payload).toMatchObject({ durationSeconds: 5400, sessionRpe: 7 });
+		expect(summaryOf(view, now)).toMatchObject({
+			durationSeconds: 5400,
+			sessionLoad: sessionLoad(90, 7)
+		});
+		// The sheet opened on the class's minutes, saying where they came from.
+		expect(durationHint(opened, now)).toBe(LOGGED);
 	});
 });

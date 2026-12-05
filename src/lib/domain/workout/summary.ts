@@ -15,7 +15,8 @@
  *   'First time' and sets no PR; one whose bests are not known sets none either.
  * - The duration is the one recorded, else the stopwatch's, never under the time logged inside
  *   the workout (a class's minutes, a run's segments): a session logged after it was done is as
- *   long as what was logged, not the seconds the stopwatch ran.
+ *   long as what was logged, not the seconds the stopwatch ran. With no stopwatch to read (one
+ *   finished on another device than it was started on, the server's views) it is the time logged.
  */
 import type { E1rmEstimate } from '../e1rm.ts';
 import { sessionLoad } from '../load.ts';
@@ -220,7 +221,8 @@ export interface WorkoutSummary {
 	units: KitUnits;
 	/**
 	 * Time spent training, pauses left out: the duration recorded, else the stopwatch's, never
-	 * under the time logged inside the workout (workoutDuration).
+	 * under the time logged inside the workout, which stands in for a stopwatch this device does
+	 * not have (workoutDuration).
 	 */
 	durationSeconds: number | null;
 	sessionRpe: number | null;
@@ -281,8 +283,11 @@ export interface WorkoutDuration {
  * - else the stopwatch's, to the nearest second, unless the time logged inside the workout
  *   (loggedSeconds) is more: a session cannot be shorter than that, so a class logged as 90
  *   minutes and finished a minute after Start lasted 90 minutes
- * Null with no recorded duration and no stopwatch to read: one that never started (the server's
- * views), or one still running when `now` is left out.
+ * - else, with no stopwatch on this device (each device keeps its own: a class started and logged
+ *   on the phone and finished on the desktop; the server's views), the time logged, when there is
+ *   any: the same figure the load falls back to for a row stored without a duration
+ * Null with nothing of those to read: no recorded duration, no stopwatch and nothing logged, or a
+ * stopwatch still running when `now` is left out.
  */
 export function workoutDuration(view: WorkoutView, now?: number): WorkoutDuration | null {
 	const { workout, device } = view;
@@ -290,11 +295,10 @@ export function workoutDuration(view: WorkoutView, now?: number): WorkoutDuratio
 		return { seconds: workout.durationSeconds, from: 'recorded' };
 	}
 	const { stopwatch } = device;
-	if (stopwatch.startedAt === null || (stopwatch.runningSince !== null && now === undefined)) {
-		return null;
-	}
-	const timed = Math.round(stopwatchElapsed(stopwatch, now ?? 0) / 1000);
 	const logged = loggedSeconds(view);
+	if (stopwatch.startedAt === null) return logged > 0 ? { seconds: logged, from: 'logged' } : null;
+	if (stopwatch.runningSince !== null && now === undefined) return null;
+	const timed = Math.round(stopwatchElapsed(stopwatch, now ?? 0) / 1000);
 	return timed >= logged
 		? { seconds: timed, from: 'stopwatch' }
 		: { seconds: logged, from: 'logged' };
@@ -315,7 +319,8 @@ function byExercise(view: WorkoutView): Map<string, CanonicalSet[]> {
  * The summary of a workout as `view` holds it, against the bests from before it.
  * - `units`: the owner's training-profile units, which every load and pace is reported in.
  * - `now`: this device's clock in epoch ms, to read a stopwatch still running (before Finish);
- *   left out, a running stopwatch gives no duration. The server's views have an idle one.
+ *   left out, a running stopwatch gives no duration. The server's views have none started, so
+ *   their duration is the row's, else the time logged in the workout.
  */
 export function summarizeWorkout(
 	view: WorkoutView,
