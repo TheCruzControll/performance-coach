@@ -4,8 +4,8 @@
   four lines"; the v2/05 spec §4.2), which GoalsEditor loads on first intent in onboarding. Its
   title asks for the goal ("What’s the event?", "What do you want to improve?"), the name is the
   one field, and the rest are lines with a word in the lead column and the answer after it
-  (goals.ts `setupGoalWords`), each opening a sheet over the form with its fields, as the plate
-  calculator's lines do: what is typed is kept when that sheet closes. An event asks When,
+  (goal-setup.ts `setupGoalWords`), each opening a sheet over the form with its fields, as the
+  plate calculator's lines do: what is typed is kept when that sheet closes. An event asks When,
   Training, Type, Target and Rules; a general goal Training, Improve, Measured by and By when. The
   kind is the way in's and does not change here (Profile's GoalSheet can change it).
 
@@ -32,11 +32,13 @@
 	import TextArea from '../components/TextArea.svelte';
 	import TextField from '../components/TextField.svelte';
 	import {
+		lineErrors,
 		setupGoalWords,
-		type GoalDraft,
+		unplacedErrors,
 		type SetupGoalLine,
 		type SetupGoalLineId
-	} from './goals';
+	} from './goal-setup.ts';
+	import type { GoalDraft } from './goals';
 	import type { ReplanResult } from './replan-notice.ts';
 
 	interface Props {
@@ -79,32 +81,14 @@
 	);
 
 	/** An error on one of the line's fields: the first, in the line's order. */
-	const errorOf = (line: SetupGoalLine) =>
-		line.fields
-			.flatMap((field) =>
-				Object.entries(errors)
-					.filter(([path]) => path === field || path.startsWith(`${field}.`))
-					.map(([, message]) => message)
-			)
-			.at(0) ?? null;
+	const errorOf = (line: SetupGoalLine) => lineErrors(line, errors).at(0) ?? null;
 
 	/**
 	 * What no line and no field shows: a rule about the goal as a whole, or a field this form does
 	 * not hold (posted back as stored). Said in the red line above Save, so nothing is refused
 	 * silently.
 	 */
-	const unplaced = $derived(
-		Object.entries(errors)
-			.filter(
-				([path]) =>
-					path !== '' &&
-					path !== 'title' &&
-					!lines.some((line) =>
-						line.fields.some((field) => path === field || path.startsWith(`${field}.`))
-					)
-			)
-			.map(([, message]) => message)
-	);
+	const unplaced = $derived(unplacedErrors(lines, errors));
 	const message = $derived(failed ?? (unplaced.length ? unplaced.join(' ') : null));
 
 	function openLine(line: SetupGoalLine) {
