@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import Button from '#lib/ui/components/Button.svelte';
 	import TextField from '#lib/ui/components/TextField.svelte';
-	import AuthScreen from '../AuthScreen.svelte';
+	import AuthScreenLegacy from '../AuthScreenLegacy.svelte';
 	import type { PageProps } from './$types';
 
 	let { form }: PageProps = $props();
@@ -16,7 +16,7 @@
 	<title>Recovery · Performance Coach</title>
 </svelte:head>
 
-<AuthScreen
+<AuthScreenLegacy
 	eyebrow="Account recovery"
 	title="Lost your passkey?"
 	lede="Use one of your recovery codes. Each works once; next you’ll create a new passkey for this device."
@@ -68,7 +68,7 @@
 	{#snippet footer()}
 		<p>No codes left? Ask the tech lead to reset the account (docs/deployment.md).</p>
 	{/snippet}
-</AuthScreen>
+</AuthScreenLegacy>
 
 <style>
 	.recover {

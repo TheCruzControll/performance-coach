@@ -189,10 +189,10 @@ the machine. `exclusive` is a leg of its own in CI, Chromium only, and runs with
   refuses on any hosted deployment). Passkey specs skip on WebKit with that reason; passkeys on iOS
   (Chrome for iOS, WebKit engine) are part of the real-device checklist below.
 - Signed-out specs use `test.use({ storageState: signedOut })`.
-- Conditional UI: Chromium's virtual authenticator answers a conditional (autofill) request at
-  once, so `/` signs in without a tap when the authenticator holds the owner's passkey. One test
-  proves that path; the others hide conditional mediation (`isConditionalMediationAvailable →
-false`, as in browsers without it) to drive the button.
+- No conditional UI: the sign-in screen is a button only (v2/04a) and starts no conditional
+  (autofill) request, which Chromium's virtual authenticator would answer at once, signing in
+  without a tap. One test proves no request is made until the button is pressed; the other specs
+  still hide conditional mediation (`isConditionalMediationAvailable → false`) as a guard.
 - State-changing requests from the `request` fixture send the app's `Origin` (`SAME_ORIGIN` in
   `e2e/support.ts`), as browsers do; without it the server refuses them (CSRF).
 
@@ -205,9 +205,12 @@ Specs:
   discoverable credential; only hashes in Postgres; `/setup` is a 404 afterwards, even with the
   token; then the per-worker owner passkeys are added.
 - `auth.e2e.ts` (Chromium) — passkey sign-in from a denied page back to it (`?next=`); the session
-  cookie is opaque, HttpOnly, SameSite=Lax and stored only as a hash; conditional UI signs in
-  without a tap; a refused passkey (user verification fails) shows a designed, accessible error
-  and then works; add, rename and remove a passkey (a removed one no longer signs in); a recovery
+  cookie is opaque, HttpOnly, SameSite=Lax and stored only as a hash; the sign-in screen has no
+  field and makes no passkey request (conditional or not) until its button is pressed; while the
+  passkey is asked for, the screen waits and Cancel stops it with no error; a refused passkey
+  (user verification fails) shows one red line (`role="alert"`), Try again with the focus on it,
+  and then works; a rate limit and no signal each say why in that line, and the button signs in
+  once the server answers; add, rename and remove a passkey (a removed one no longer signs in); a recovery
   code (wrong code refused; forgiving input) gives a session that reaches only the new-passkey
   screen (pages redirect, `/api` 403), registering a passkey unlocks the app, the code is burned;
   sessions list marks this device and signs out another; sign-out clears the cookie, every cache
@@ -236,8 +239,10 @@ Specs:
   preference.
 - `signout-pending.e2e.ts` (WebKit) — sign-out with unsynced workout changes, from Security and
   from the recovery screen's Cancel: it flushes first, then asks with the count; "Stay signed in"
-  keeps every change. A signed-out URL without the one-shot marker keeps only unsynced changes
-  and offers to delete them.
+  keeps every change. A signed-out URL without the one-shot marker keeps only unsynced changes,
+  says how many in words ("One workout change is still on this phone"), offers to delete them
+  (axe in both themes), and deletes them. It gives a WebKit build without WebAuthn a
+  `PublicKeyCredential`, as iOS Safari has, so the sign-in screen shows its signed-out lines.
 
 - `shell.e2e.ts` — the sign-in screen is the landing page (signed in, `/` goes to Today); bottom nav pinned to the bottom with ≥ 44 px targets, each tab
   64 px wide; a canvas bar with no blur; four tabs, current in text colour and 600; no console
@@ -315,8 +320,10 @@ Specs:
   included; the signed-out sign-in and recovery screens too), the plate-calculator sheet and its
   Bar and plates, and each `/design` component group, in the **dark and light** themes
   (Lighthouse only audits dark). The
-  setup, recovery-codes, new-passkey and sign-in-error states are audited in both themes where
-  they occur (`auth.setup.ts`, `auth.e2e.ts`). Zero violations required.
+  setup, recovery-codes, new-passkey and sign-in states (waiting, refused, rate limited, signed
+  out, changes kept, no passkeys, wrong address) are audited in both themes where they occur
+  (`auth.setup.ts`, `auth.e2e.ts`, `auth-screens.desktop.e2e.ts`, `signout-pending.e2e.ts`).
+  Zero violations required.
 - `perf.e2e.ts` (Chromium, `perf` project) — the page-load budget on the app's screens. The
   budget lives in `e2e/load-budget.ts`: real long tasks at 4× CPU while each screen loads, median
   of 5 cold loads; target ≤ 200 ms, fails above 250 ms (docs/performance.md).
@@ -512,12 +519,16 @@ The desktop specs (most also run axe and take screenshots in both themes):
 - `screens.desktop.e2e.ts`: the sweep that misses no main screen. Each loads without moving,
   scrolls nothing sideways, sits beside the rail (or centred outside the shell) and logs no
   console error.
-- `auth-screens.desktop.e2e.ts`: every state of `AuthScreen` in the right-hand card: signed out;
-  a refused passkey and a wrong recovery code (the spec then deletes the `recovery:ip:` counter);
-  no passkey support; an address passkeys cannot use (the refusal `relyingPartyFor` gives
-  127.0.0.1, passed as route data because the e2e server pins ORIGIN, with the service worker
-  blocked); and a recovery session minted through the test route and switched to `recovery` in
-  SQL, so no code is burned. `auth.setup.ts` checks setup and its recovery codes at that size by
+- `auth-screens.desktop.e2e.ts`: sign-in (`AuthScreen`, v2/04a) as one 480 px column centred in
+  the window, its question 72 px, every control above the fold, Tab skip → Sign in → Lost your
+  passkey?, one column at `--content-readable` at 1023 px; each of its states in that column:
+  signed out (a desk's words, "this computer"); a refused passkey; no passkey support (no Sign
+  in, Use a recovery code, Copy the link for Safari, which copies the page's address); an address
+  passkeys cannot use, with only the reason (the refusal `relyingPartyFor` gives 127.0.0.1,
+  passed as route data because the e2e server pins ORIGIN, with the service worker blocked) and
+  with an address to open. Recovery keeps `AuthScreenLegacy`'s right-hand card until v2/04b: a
+  wrong recovery code (the spec then deletes the `recovery:ip:` counter) and a recovery session
+  minted through the test route and switched to `recovery` in SQL, so no code is burned. `auth.setup.ts` checks setup and its recovery codes at that size by
   resizing the same page, then asserts the iPhone viewport is back.
 - `primitives.desktop.e2e.ts`: `BottomSheet` as a centred dialog from 1024 px (Escape, backdrop,
   focus return, no mouse drag, 1024 × 700); a `desktop="panel"` sheet as a 496 px full-height

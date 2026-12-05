@@ -73,9 +73,10 @@ export async function ownerPasskey(page: Page, testInfo: TestInfo): Promise<Virt
 }
 
 /**
- * Browsers without conditional UI (passkeys offered in autofill): the button is the way in.
- * Where conditional UI exists, Chromium's virtual authenticator answers it at once, which
- * signs in without a tap; that path has its own test.
+ * Browsers without conditional UI (passkeys offered in autofill). The sign-in screen starts no
+ * conditional request since v2/04a (a button only; auth.e2e.ts proves it); this keeps one that
+ * came back from signing in without a tap, as Chromium's virtual authenticator would answer it
+ * at once, so the specs still drive the button.
  */
 export async function withoutPasskeyAutofill(page: Page) {
 	await page.addInitScript(() => {
@@ -111,7 +112,7 @@ export async function signInAsOwner(context: BrowserContext, testInfo: TestInfo)
 	await ownerPasskey(page, testInfo);
 	await withoutPasskeyAutofill(page);
 	// Hydrated first: `load` comes before SvelteKit has fetched its root error page and started,
-	// and a tap before then submits the sign-in form as a plain GET (`/?username=`).
+	// and a tap on the server-rendered button before then does nothing.
 	await gotoHydrated(page, '/');
 	await page.getByTestId('passkey-signin').click();
 	await expect(page).toHaveURL(/\/today$/);

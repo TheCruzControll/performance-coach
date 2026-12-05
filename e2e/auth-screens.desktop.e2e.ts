@@ -1,10 +1,11 @@
 /**
  * The screens outside the app shell in a desktop window (docs/design-system.md, Responsive
- * layout → Screens). Sign-in, recovery and the recovery session's new passkey share AuthScreen,
- * which from 1024 px puts the brand and the headline on the left and the action panel, as a
- * card, on the right, vertically centred. Every state the frame shows is opened here and checked
- * in that card. First-run setup and its recovery codes exist only once, so auth.setup.ts checks
- * them at this size on the same page.
+ * layout → Screens). Sign-in is Instrument v2's AuthScreen (v2/04a): from 1024 px one 480 px
+ * column, centred in the window, its question 72/76, with no card; every state it shows is opened
+ * here and checked in that column. Recovery and the recovery session's new passkey keep
+ * AuthScreenLegacy until v2/04b: the brand and the headline on the left and the action panel, as
+ * a card, on the right, vertically centred. First-run setup and its recovery codes exist only
+ * once, so auth.setup.ts checks them at this size on the same page.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -23,6 +24,7 @@ import {
 	query,
 	SAME_ORIGIN,
 	signedOut,
+	toastWith,
 	trackConsoleErrors
 } from './support';
 import { ownerPasskey, withoutPasskeyAutofill } from './webauthn';
@@ -88,6 +90,51 @@ async function expectDesktopFrame(page: Page, contains: Locator[] = []) {
 	await expectNoSideScroll(page);
 }
 
+/**
+ * Sign-in's column (AuthScreen): <main> is one 480 px column centred in the window, its middle
+ * within 10% of the window's height of the window's middle, its question 72 px, every control in
+ * it inside the unscrolled window, each of `contains` (a line, a control) inside it, and nothing
+ * scrolls sideways.
+ */
+async function expectSignInColumn(page: Page, contains: Locator[] = []) {
+	await page.evaluate(() => document.fonts.ready);
+	const main = page.locator('main#main');
+	const column = await boxOf(main);
+	const problems: string[] = [];
+	if (Math.abs(column.width - 480) > 1) problems.push(`the column is ${column.width}px wide`);
+	const width = await layoutWidth(page);
+	const off = column.x - (width - column.x - column.width);
+	if (Math.abs(off) > 1) problems.push(`the column is ${off.toFixed(1)}px off the window's centre`);
+	const { scrollY, height } = await page.evaluate(() => ({
+		scrollY: window.scrollY,
+		height: window.innerHeight
+	}));
+	const middle = column.y + scrollY + column.height / 2;
+	if (Math.abs(middle - height / 2) > height * 0.1) {
+		problems.push(`the column's middle is at ${middle.toFixed(1)}px in a ${height}px window`);
+	}
+	for (const control of await main.locator('a[href], button').all()) {
+		if (!(await control.isVisible())) continue;
+		const box = await boxOf(control);
+		if (box.y + scrollY < 0 || box.y + box.height + scrollY > height + 1) {
+			problems.push(`${control} is outside the unscrolled window`);
+		}
+	}
+	for (const inner of contains) {
+		const box = await boxOf(inner);
+		const within =
+			box.x >= column.x - 1 &&
+			box.x + box.width <= column.x + column.width + 1 &&
+			box.y >= column.y - 1 &&
+			box.y + box.height <= column.y + column.height + 1;
+		if (!within) problems.push(`${inner} is outside the column`);
+	}
+	expect(problems).toEqual([]);
+	const titleSize = await headlineOf(page).evaluate((el) => getComputedStyle(el).fontSize);
+	expect(titleSize, 'the question is 72/76 at a desk').toBe('72px');
+	await expectNoSideScroll(page);
+}
+
 /** No WCAG A/AA violations in the dark theme, then in the light one. */
 async function auditBothThemes(page: Page, label: string) {
 	for (const theme of ['dark', 'light'] as const) {
@@ -117,10 +164,10 @@ const focused = (page: Page) =>
 	});
 
 /**
- * The skip link moves focus to <main>, and the next Tab stops go through the panel's controls in
- * the order they read.
+ * The skip link moves focus to <main>, and the next Tab stops go through the panel's controls (on
+ * sign-in, the column's) in the order they read.
  */
-async function expectSkipIntoPanel(page: Page, controls: string[]) {
+async function expectSkipIntoPanel(page: Page, controls: string[], panel = panelOf(page)) {
 	await page.getByRole('link', { name: 'Skip to content' }).focus();
 	await page.keyboard.press('Enter');
 	await expect(page.locator('main#main')).toBeFocused();
@@ -135,32 +182,35 @@ async function expectSkipIntoPanel(page: Page, controls: string[]) {
 	expect(tops, 'the controls read top to bottom in focus order').toEqual(
 		[...tops].sort((a, b) => a - b)
 	);
-	const panel = panelOf(page);
 	for (const id of controls) await expect(panel.getByTestId(id)).toBeVisible();
 }
 
 test.describe('sign-in and recovery at 1440 × 900', () => {
-	test('sign-in: headline left, card right, centred, every way in above the fold', async ({
+	test('sign-in: one 480 px column in the middle of the window, every way in above the fold', async ({
 		page
 	}, testInfo) => {
 		const errors = trackConsoleErrors(page);
 		await gotoHydrated(page, '/');
-		await expect(headlineOf(page)).toHaveText('Train with intent.');
-		await expectDesktopFrame(page);
+		await expect(headlineOf(page)).toHaveText('Is this you?');
+		await expectSignInColumn(page);
 		await expect(page.getByTestId('passkey-signin')).toBeInViewport();
 		await expect(page.getByTestId('use-recovery-code')).toBeInViewport();
 		await captureScreen(page, testInfo, 'landing-desktop');
 		await auditBothThemes(page, 'sign-in');
 
-		// Tab from the top of the page: the skip link, then the card's controls as they read.
+		// Tab from the top of the page: the skip link, then the column's controls as they read.
 		await page.keyboard.press('Tab');
 		const stops = [await focused(page)];
-		for (let i = 0; i < 3; i++) {
+		for (let i = 0; i < 2; i++) {
 			await page.keyboard.press('Tab');
 			stops.push(await focused(page));
 		}
-		expect(stops).toEqual(['skip', 'passkey-field', 'passkey-signin', 'use-recovery-code']);
-		await expectSkipIntoPanel(page, ['passkey-field', 'passkey-signin', 'use-recovery-code']);
+		expect(stops).toEqual(['skip', 'passkey-signin', 'use-recovery-code']);
+		await expectSkipIntoPanel(
+			page,
+			['passkey-signin', 'use-recovery-code'],
+			page.locator('main#main')
+		);
 		expect(errors).toEqual([]);
 	});
 
@@ -176,54 +226,85 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 	test('no sideways scroll from 1024 to 1920 px, and one column again at 1023 px', async ({
 		page
 	}) => {
-		for (const path of ['/', '/recover']) {
-			await page.setViewportSize(DESKTOP.viewport);
-			await page.goto(path);
-			await page.evaluate(() => document.fonts.ready);
-			for (const width of DESKTOP_WIDTHS) {
-				await page.setViewportSize({ width, height: 900 });
-				await expectNoSideScroll(page);
-				const title = await boxOf(headlineOf(page));
-				const panel = await boxOf(panelOf(page));
-				expect(panel.x, `${path} at ${width}px: the card is beside the headline`).toBeGreaterThan(
-					title.x + title.width
-				);
-			}
-
-			await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
-			await expectNoSideScroll(page);
+		// Sign-in: its 480 px column, centred, at every desktop width.
+		await page.setViewportSize(DESKTOP.viewport);
+		await gotoHydrated(page, '/');
+		for (const width of DESKTOP_WIDTHS) {
+			await page.setViewportSize({ width, height: 900 });
+			await expectSignInColumn(page);
+		}
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
+		await expectNoSideScroll(page);
+		{
 			const title = await boxOf(headlineOf(page));
-			const panel = await boxOf(panelOf(page));
-			expect(panel.y, `${path} at 1023px: the panel is under the headline`).toBeGreaterThanOrEqual(
+			const button = await boxOf(page.getByTestId('passkey-signin'));
+			expect(button.y, '/ at 1023px: the button is under the question').toBeGreaterThanOrEqual(
 				title.y + title.height
 			);
-			expect(Math.abs(panel.x - title.x), `${path} at 1023px: one column`).toBeLessThanOrEqual(1);
-			// The single column takes the readable width on a tablet, centred.
+			expect(Math.abs(button.x - title.x), '/ at 1023px: one column').toBeLessThanOrEqual(1);
+			// The phone's column at the readable width, centred.
 			const frame = await boxOf(page.locator('main#main').locator('..'));
 			const readable = await tokenPx(page, '--content-readable');
-			expect(
-				Math.abs(frame.width - readable),
-				`${path} at 1023px: ${frame.width}px`
-			).toBeLessThanOrEqual(1);
+			expect(Math.abs(frame.width - readable), `/ at 1023px: ${frame.width}px`).toBeLessThanOrEqual(
+				1
+			);
 			const width = await layoutWidth(page);
 			expect(Math.abs(frame.x - (width - frame.x - frame.width))).toBeLessThanOrEqual(1);
 		}
+
+		// Recovery: still the legacy card beside the headline (until v2/04b).
+		const path = '/recover';
+		await page.setViewportSize(DESKTOP.viewport);
+		await page.goto(path);
+		await page.evaluate(() => document.fonts.ready);
+		for (const width of DESKTOP_WIDTHS) {
+			await page.setViewportSize({ width, height: 900 });
+			await expectNoSideScroll(page);
+			const title = await boxOf(headlineOf(page));
+			const panel = await boxOf(panelOf(page));
+			expect(panel.x, `${path} at ${width}px: the card is beside the headline`).toBeGreaterThan(
+				title.x + title.width
+			);
+		}
+
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
+		await expectNoSideScroll(page);
+		const title = await boxOf(headlineOf(page));
+		const panel = await boxOf(panelOf(page));
+		expect(panel.y, `${path} at 1023px: the panel is under the headline`).toBeGreaterThanOrEqual(
+			title.y + title.height
+		);
+		expect(Math.abs(panel.x - title.x), `${path} at 1023px: one column`).toBeLessThanOrEqual(1);
+		// The single column takes the readable width on a tablet, centred.
+		const frame = await boxOf(page.locator('main#main').locator('..'));
+		const readable = await tokenPx(page, '--content-readable');
+		expect(
+			Math.abs(frame.width - readable),
+			`${path} at 1023px: ${frame.width}px`
+		).toBeLessThanOrEqual(1);
+		const width = await layoutWidth(page);
+		expect(Math.abs(frame.x - (width - frame.x - frame.width))).toBeLessThanOrEqual(1);
 	});
 });
 
-test.describe('every state of the frame, in the card', () => {
-	test('signed out: the notice sits in the card above the way back in', async ({
+test.describe('every state of sign-in in its column, and of recovery in the card', () => {
+	test('signed out: the line sits in the column above the way back in', async ({
 		page
 	}, testInfo) => {
 		await gotoHydrated(page, '/?signedOut=1');
 		const notice = page.getByTestId('signed-out-notice');
 		await expect(notice).toBeVisible();
-		await expectDesktopFrame(page, [notice]);
+		// A desk's words: this computer, not this phone.
+		await expect(notice).toHaveText(
+			'Signed out · Nothing of yours is left on this computer. Your passkey opens it again.',
+			{ useInnerText: true }
+		);
+		await expectSignInColumn(page, [notice, page.getByTestId('passkey-signin')]);
 		await captureScreen(page, testInfo, 'signed-out-desktop');
 		await auditBothThemes(page, 'signed out');
 	});
 
-	test('a refused passkey: the error in the card, and Sign in works again', async ({
+	test('a refused passkey: the error in the column, and Sign in works again', async ({
 		page
 	}, testInfo) => {
 		// Every spec signs in from the same address: start from a fresh sign-in budget.
@@ -235,7 +316,9 @@ test.describe('every state of the frame, in the card', () => {
 		await page.getByTestId('passkey-signin').click();
 		const error = page.getByTestId('signin-error');
 		await expect(error).toBeVisible();
-		await expectDesktopFrame(page, [error]);
+		await expect(error).toHaveAttribute('role', 'alert');
+		await expect(page.getByTestId('passkey-signin')).toHaveText('Try again');
+		await expectSignInColumn(page, [error]);
 		await captureScreen(page, testInfo, 'sign-in-error-desktop');
 		await auditBothThemes(page, 'sign-in error');
 
@@ -244,21 +327,34 @@ test.describe('every state of the frame, in the card', () => {
 		await expect(page).toHaveURL(/\/today$/);
 	});
 
-	test('a browser without passkeys: Sign in is off and recovery is offered, in the card', async ({
-		page
+	test('a browser without passkeys: no Sign in, recovery and the Safari link offered, in the column', async ({
+		page,
+		context
 	}, testInfo) => {
 		await page.addInitScript(() => {
 			delete (window as { PublicKeyCredential?: unknown }).PublicKeyCredential;
 		});
 		await gotoHydrated(page, '/');
-		const notice = page.getByRole('status').filter({ hasText: 'This browser can’t use passkeys' });
-		await expect(notice).toBeVisible();
-		await expect(page.getByTestId('passkey-signin')).toBeDisabled();
+		await expect(headlineOf(page)).toHaveText('Not in this browser');
+		await expect(page.getByTestId('signin-screen').locator('p')).toHaveText(
+			'It can’t use passkeys. Open the coach in Safari on your iPhone.'
+		);
+		await expect(page.getByTestId('passkey-signin')).toHaveCount(0);
 		const recovery = page.getByTestId('use-recovery-code');
 		await expect(recovery).toBeEnabled();
-		await expectDesktopFrame(page, [notice, recovery]);
+		await expect(recovery).toHaveText('Use a recovery code');
+		await expect(recovery).toHaveAttribute('href', '/recover');
+		const copy = page.getByTestId('copy-safari-link');
+		await expect(copy).toBeVisible();
+		await expectSignInColumn(page, [recovery, copy]);
 		await captureScreen(page, testInfo, 'no-passkeys-desktop');
 		await auditBothThemes(page, 'no passkeys');
+
+		// The link to open in Safari: this page's address, copied, and said so.
+		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+		await copy.click();
+		await expect(toastWith(page, 'Link copied')).toBeVisible();
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
 	});
 
 	test.describe('with the sign-in page’s data in the test’s hands', () => {
@@ -267,19 +363,11 @@ test.describe('every state of the frame, in the card', () => {
 		// would reach the server instead. Chromium routes that request either way.
 		test.use({ serviceWorkers: 'block' });
 
-		test('an address passkeys cannot use: the notice names localhost, in the card', async ({
-			page
-		}, testInfo) => {
-			// What the test relying party says of the app opened on 127.0.0.1. The e2e server pins its
-			// origin (ORIGIN, adapter-node), so it calls every address localhost: the refusal reaches
-			// the sign-in page as that route's own data, on a client-side navigation to it.
-			const verdict = relyingPartyFor(
-				{ appEnv: 'test' },
-				new URL(ORIGIN.replace('//localhost', '//127.0.0.1'))
-			);
-			expect(verdict.ok).toBe(false);
-			const { reason, signInUrl } = verdict as { reason: string; signInUrl?: string };
-			expect(reason).toContain('http://localhost');
+		/**
+		 * Open sign-in by a client-side navigation from /recover, its data rewritten to say the
+		 * address is refused for `reason`, with `signInUrl` as the address passkeys work at.
+		 */
+		async function openRefused(page: Page, reason: string, signInUrl: string | null) {
 			await page.route(
 				(url) => url.pathname === '/__data.json',
 				async (route) => {
@@ -292,7 +380,7 @@ test.describe('every state of the frame, in the card', () => {
 						if (!values || typeof data !== 'object' || !data || !('unavailable' in data)) continue;
 						const refusal = {
 							reason: values.push(reason) - 1,
-							signInUrl: values.push(signInUrl ?? null) - 1
+							signInUrl: values.push(signInUrl) - 1
 						};
 						Object.assign(data, { unavailable: values.push(refusal) - 1 });
 					}
@@ -302,14 +390,50 @@ test.describe('every state of the frame, in the card', () => {
 			await gotoHydrated(page, '/recover');
 			await page.getByRole('link', { name: 'Back to sign in' }).click();
 			await expect(page).toHaveURL(/\/$/);
-			const notice = page
-				.getByRole('status')
-				.filter({ hasText: 'Passkeys aren’t available on this address' });
-			await expect(notice).toContainText(reason);
-			await expect(page.getByTestId('passkey-signin')).toBeDisabled();
-			await expectDesktopFrame(page, [notice]);
+			await expect(headlineOf(page)).toHaveText('Wrong address');
+		}
+
+		test('an address passkeys cannot use: the reason names localhost, in the column', async ({
+			page
+		}, testInfo) => {
+			// What the test relying party says of the app opened on 127.0.0.1. The e2e server pins its
+			// origin (ORIGIN, adapter-node), so it calls every address localhost: the refusal reaches
+			// the sign-in page as that route's own data, on a client-side navigation to it.
+			const verdict = relyingPartyFor(
+				{ appEnv: 'test' },
+				new URL(ORIGIN.replace('//localhost', '//127.0.0.1'))
+			);
+			expect(verdict.ok).toBe(false);
+			const { reason, signInUrl } = verdict as { reason: string; signInUrl?: string };
+			expect(reason).toContain('http://localhost');
+			expect(signInUrl, 'locally, no address to send the owner to').toBeUndefined();
+			await openRefused(page, reason, null);
+			const lede = page.getByTestId('signin-screen').locator('p');
+			await expect(lede).toHaveText(reason);
+			await expect(page.getByTestId('passkey-signin')).toHaveCount(0);
+			await expect(page.getByTestId('use-recovery-code')).toHaveCount(0);
+			await expect(page.getByTestId('open-signin-url')).toHaveCount(0);
+			await expectSignInColumn(page, [lede]);
 			await captureScreen(page, testInfo, 'unavailable-desktop');
 			await auditBothThemes(page, 'unavailable address');
+		});
+
+		test('an address passkeys cannot use, with the one they can: one button opens it', async ({
+			page
+		}, testInfo) => {
+			const signInUrl = 'https://coach.example.test';
+			await openRefused(page, `Passkeys work only on ${signInUrl}.`, signInUrl);
+			await expect(page.getByTestId('signin-screen').locator('p')).toHaveText(
+				'Your passkey only works at coach.example.test.'
+			);
+			const open = page.getByRole('link', { name: 'Open coach.example.test' });
+			await expect(open).toHaveAttribute('href', signInUrl);
+			await expect(open).toHaveAttribute('data-testid', 'open-signin-url');
+			await expect(page.getByTestId('passkey-signin')).toHaveCount(0);
+			await expect(page.getByTestId('use-recovery-code')).toHaveCount(0);
+			await expectSignInColumn(page, [open]);
+			await captureScreen(page, testInfo, 'unavailable-sign-in-url-desktop');
+			await auditBothThemes(page, 'unavailable address with its sign-in address');
 		});
 	});
 
