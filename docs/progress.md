@@ -3,7 +3,7 @@
 What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
 [milestones.md](milestones.md). Update this file in the change that moves a line.
 
-Last updated: 2026-11-23, from `main` at the merge of #634.
+Last updated: 2026-12-04, from `main` at the merge of #663.
 
 ## Milestones
 
@@ -320,7 +320,8 @@ milestones.md.
 
 ## Next
 
-- Land or close the 32 open pull requests.
+- Close the gaps in [traceability.md](traceability.md): it lists every requirement of the PRD and
+  every milestone criterion with its proof, and who can close each one that is not proven.
 - Finish M4: the owner's screenshot review and the real-device workout check.
 - Finish M5: the owner's screenshot review (#405), the first live-suite run, an inbox Lighthouse
   number, and the owner's run of the coach items on the real-device checklist (docs/testing.md,
