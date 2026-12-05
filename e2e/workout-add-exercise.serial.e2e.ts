@@ -23,7 +23,7 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, query, resetTrainingProfile, SAME_ORIGIN } from './support';
-import { readOutbox } from './workout-support';
+import { afterDone, readOutbox } from './workout-support';
 import { startFromKit } from './workout-start-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
@@ -233,8 +233,10 @@ test.describe('ad hoc', () => {
 		await enter(page, 'logger-load', '24');
 		await enter(page, 'logger-amount', '10');
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(card(page).getByTestId('set')).toHaveCount(1);
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(card(page).getByTestId('set')).toHaveCount(2);
 		await expect
 			.poll(async () => (await readOutbox(page)).map((e) => e.envelope.type))
@@ -288,6 +290,7 @@ test.describe('a planned workout', () => {
 		await enter(page, 'logger-load', '20');
 		await enter(page, 'logger-amount', '12');
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await synced(page);
 		const goblet = await exerciseId('goblet_squat');
 		expect((await setsOf(workoutId)).filter((s) => s.exercise_id === goblet)).toEqual([

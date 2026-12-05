@@ -23,7 +23,7 @@
  * snapshots, never $state.snapshot, and no binding named after a rune.
  */
 import type { SessionKind } from '#lib/domain/training/types.ts';
-import type { WorkoutView } from '#lib/domain/workout/index.ts';
+import type { RestState, WorkoutView } from '#lib/domain/workout/index.ts';
 import type { AnyTable } from '#lib/domain/workout/project.ts';
 import type { CloseReason } from './db.ts';
 import { readActive } from './restore.ts';
@@ -53,6 +53,11 @@ export class ActiveWorkout {
 	signedOut = $state.raw(false);
 	/** Finish was asked for (the menu, or the strength view's after the last exercise): it opens. */
 	finishing = $state.raw(false);
+	/**
+	 * The rest the strength view's resting screen shows (StrengthView.svelte), null for none: the
+	 * menu's rest rows follow it, never a stale rest the device still holds.
+	 */
+	resting = $state.raw<RestState | null>(null);
 	readonly #loadTable: () => Promise<AnyTable>;
 	/** The route's reducer table, once restore() has loaded it. */
 	#table: AnyTable | null = null;

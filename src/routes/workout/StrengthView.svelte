@@ -9,7 +9,7 @@
     tap: the row is done in the same frame, before anything is written, and in a superset the move
     to the partner is written with it. It never waits for the network. Below 1024 px its space is
     reserved from the first render at the height it last had on this device (logger-space.ts), so
-    neither it nor the rest pill above it moves when it arrives.
+    it does not move when it arrives.
   - A set this device could not save reads 'Not saved on this device'; the logger offers Retry.
   - A logged or skipped set is a button: it opens its editor (SetEditor.svelte), loaded on intent
     (the row's hover, focus or touch), whose Save sends a set.edit and whose Delete, confirmed, a
@@ -19,17 +19,22 @@
     once the store can write, as the logger is, its space reserved meanwhile): Previous and Next,
     Up next (and Finish workout once every exercise is done), the swipe across the card and, from
     1024 px, the side list. Each is a goTo, stored with the workout, so a reload returns to it.
-  - The rest timer (RestTimer.svelte), while the workout holds a rest: a completed set starts it
-    (log.ts, through workout-flow). Below 1024 px it is a pill in the thumb zone just above the
-    logger, stuck there on every exercise, so it stays in view while browsing; from 1024 px it
-    docks at the top of the main column, under the header, over nothing, in a place of its own
-    height that Start rest, or 'After your first set', holds when there is no rest. It is first
-    in the DOM, so the keyboard reaches it first on a desktop. Its controls are device actions; Skip and
-    Dismiss clear it. With no rest, once the exercise has a set done, Start rest in its place
-    starts the exercise's (flow.ts restAt): for a device that leaves the rest to the owner, or
-    another after Skip. A tap on its controls before the store is open waits for it, with the time
-    of the tap. At zero (feedback.ts, loaded after the first paint): a vibration and a tone
-    as the device's settings allow; the screen is kept awake during rest when they ask for it.
+  - The resting screen (RestScreen.svelte, v2/10b), while the device holds a rest that the newest
+    set done started (resting.ts, 6.1): it replaces the card, the navigation and the logger, so
+    the rest is the whole screen. A completed set starts it (log.ts, through workout-flow). It
+    shows how hard that set was (EffortRow, asked once: a pick is a set.edit of that set through
+    the store), the set at hand after the rest (its Next row) and one button, Start next set (Start
+    set n once the rest is over), which clears the rest; by keyboard, the focus goes on to
+    Complete set (Add a set once the planned sets are done). Its time adds 30 seconds when tapped;
+    Pause, Resume and Reset are the × menu's rows while it shows (ActiveWorkout.resting). Its
+    controls are device actions, and a tap before the store is open waits for it, with the time of
+    the tap. A rest whose set is not the newest one done (another device logged a newer set), or
+    with no set at hand after it, shows no screen, and none shows while a change waits unsaved, so
+    the logger's 'Not saved on this device' is in view. At zero (feedback.ts, loaded after the
+    first paint): a vibration and a tone as the device's settings allow; the screen is kept awake
+    during rest when they ask for it. Only for the rest the screen shows: a stale one gets none.
+  - Once a set is logged, a polite status says where the workout went (the partner, or Up next
+    once the exercise is done), as the next set shows: after a rest, when Start next set ends it.
   - The card's Options button opens the exercise's quick actions (ExerciseActionsSheet.svelte,
     loaded on intent): Machine unavailable, Suggest an alternative, I don't like this exercise,
     This hurts and Skip exercise. The card then says what became of the slot, and a substitute never shows
@@ -45,7 +50,7 @@
     with no exercise yet (an ad-hoc strength one) says so, with Add exercise in the card's place.
   - The card's exercise name opens its history (ExerciseHistorySheet.svelte, loaded on intent);
     offline, it shows the previous session this device holds and says so.
-  - Nothing jumps: when the exercise, its logger, the rest or Start rest changes, the blocks that
+  - Nothing jumps: when the exercise, its logger or the resting screen changes, the blocks that
     move slide from where they were (flip.ts), unless motion is reduced.
   - Each render keeps the card's words on the device (prepaint.ts), so the next load paints the
     current exercise before the app starts (Prepaint.svelte).
@@ -62,13 +67,12 @@
 	import { SLOT_STATE_COPY } from '#lib/domain/workout/copy.ts';
 	import { groups } from '#lib/domain/workout/groups.ts';
 	import type { SlotView } from '#lib/domain/workout/index.ts';
-	import { REST_STEP_MS, restDone, restRemaining } from '#lib/domain/workout/timers.ts';
+	import { REST_STEP_MS } from '#lib/domain/workout/timers.ts';
 	import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
 	import { currentExercise, plannedVsLogged, previousFor } from '#lib/domain/workout/selectors.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import EmptyState from '#lib/ui/components/EmptyState.svelte';
 	import ExerciseCard from '#lib/ui/workout/ExerciseCard.svelte';
-	import RestTimer from '#lib/ui/workout/RestTimer.svelte';
 	import SetRow from '#lib/ui/workout/SetRow.svelte';
 	import {
 		doneText,
@@ -78,6 +82,7 @@
 		SET_STATE_WORDS,
 		setRows
 	} from '#lib/ui/workout/set-words.ts';
+	import { announcement } from '#lib/ui/workout/up-next-words.ts';
 	import { flushSync, onMount, tick, untrack, type ComponentProps } from 'svelte';
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
 	import type ExerciseHistorySheet from '#lib/ui/workout/ExerciseHistorySheet.svelte';
@@ -86,7 +91,10 @@
 	import ExerciseList from './ExerciseList.svelte';
 	import { glide, places } from './flip.ts';
 	import { afterPaint } from './lazy.ts';
+	import { effortEdit } from './log.ts';
 	import { keepLoggerSpace, readLoggerSpace } from './logger-space.ts';
+	import RestScreen from './RestScreen.svelte';
+	import { restFeedback, restingOf } from './resting.ts';
 	import type LoggerView from './Logger.svelte';
 	import type NavigationView from './Navigation.svelte';
 	import type PlateSheet from './PlateSheet.svelte';
@@ -212,7 +220,8 @@
 	// a reload.
 	$effect(() => {
 		if (current && snapshot.pending === 0 && view.workout.status === 'in_progress') {
-			const rest = view.device.rest !== null;
+			// The resting screen, not the card, is what the next load restores while it shows.
+			const rest = resting !== null;
 			writePrepaint({ workoutId: view.workout.id, rest, card: prepaintCard(current) });
 		} else {
 			clearPrepaint();
@@ -311,33 +320,30 @@
 	const rest = $derived(view.device.rest);
 
 	/**
-	 * Start rest: the exercise's rest, with the device's defaults read now. The flow comes with
-	 * the logger's chunk, already loaded by then, so the first render does not carry it; one that
-	 * is gone after a deploy turns the page to 'App updated' (load).
+	 * The resting screen, when the rest is the one a set's Done started and a set comes after it
+	 * (resting.ts): then it is the whole screen, and the card and the logger wait behind it. Never
+	 * while a change waits unsaved: the logger's 'Not saved on this device' and Try again first.
 	 */
-	async function startRest(position: number) {
-		const at = Date.now();
-		const flow = await load(() => import('#lib/domain/workout/flow.ts'));
-		if (!flow) return;
-		const durationMs = flow.restAt(view, position, readWorkoutSettings().rest);
-		active.store?.dispatch({ type: 'rest.start', workoutId: view.workout.id, at, durationMs });
-	}
+	const resting = $derived(restingOf(view, rest, snapshot.notSaved.length));
+	/** The rest the resting screen shows: a stale one the device still holds is not it. */
+	const shownRest = $derived(resting?.rest ?? null);
 
-	/** A rest action at the time of the tap: now, or as the store opens (right after the first paint). */
-	function restAction(
-		type: 'rest.pause' | 'rest.resume' | 'rest.reset' | 'rest.add' | 'rest.clear'
-	) {
+	// The × menu's rest rows (WorkoutMenu.svelte, in the Shell) follow the rest this screen shows.
+	$effect(() => {
+		active.resting = shownRest;
+	});
+	onMount(() => () => (active.resting = null));
+
+	/** Add 30 seconds, or Start next set (clears the rest), at the time of the tap. */
+	function restAction(type: 'rest.add' | 'rest.clear') {
 		const workoutId = view.workout.id;
 		const at = Date.now();
-		if (type !== 'rest.clear') {
-			active.write((store) =>
-				store.dispatch(
-					type === 'rest.add' ? { type, workoutId, at, ms: REST_STEP_MS } : { type, workoutId, at }
-				)
-			);
+		if (type === 'rest.add') {
+			active.write((store) => store.dispatch({ type, workoutId, at, ms: REST_STEP_MS }));
 			return;
 		}
-		// The timer goes with the button a keyboard focused: the focus moves on to logging, or the page.
+		// The timer goes with the button a keyboard focused: the focus moves on to logging (Add a
+		// set once the exercise's planned sets are done), or the page.
 		const focused = document.activeElement;
 		const keyboard =
 			focused?.closest('[data-testid="rest-timer"]') && focused.matches(':focus-visible');
@@ -345,10 +351,43 @@
 			store.dispatch({ type, workoutId });
 			if (!keyboard) return;
 			void tick().then(() => {
-				const next = document.querySelector<HTMLElement>('[data-testid="complete-set"]');
+				const next = document.querySelector<HTMLElement>(
+					'[data-testid="complete-set"], [data-testid="add-set"]'
+				);
 				(next ?? document.getElementById('main'))?.focus();
 			});
 		});
+	}
+
+	// Where the workout went once a set is logged, said politely (up-next-words.ts's announcement:
+	// the partner a superset moved to, or Up next once the exercise is done). Said as the set's next
+	// screen shows: at once, or after a rest when Start next set ends it, since the resting screen
+	// replaces Up next meanwhile (its Next row shows what follows). Nothing on restore. The region
+	// stays while the screens change, so what it says is heard.
+	let said = $state('');
+	let seen: { sets: number; position: number } | null = null;
+	let owed: { moved: boolean } | null = null;
+	$effect(() => {
+		const sets = view.slots.reduce((n, slot) => n + slot.sets.length, 0);
+		const position = currentExercise(view)?.position ?? 0;
+		if (seen && sets > seen.sets) owed = { moved: position !== seen.position || !!owed?.moved };
+		seen = { sets, position };
+		if (owed === null || resting !== null) return;
+		const line = announcement(view, owed.moved);
+		owed = null;
+		if (line) said = line;
+	});
+
+	/**
+	 * An effort picked for the set the rest follows (6.4): one set.edit of that set with its rpe, at
+	 * once through the store (the tap waits for it, as the logger's does). Picked again, it is edited
+	 * again; the store orders the edits after the set's log.
+	 */
+	function pickEffort(effort: number) {
+		const set = resting?.set;
+		if (!set) return;
+		const at = new Date().toISOString();
+		active.write((store) => store.dispatch(effortEdit(view, set, effort, at)));
 	}
 
 	let feedback = $state.raw<{
@@ -382,38 +421,30 @@
 
 	// Awake during rest when the settings ask; at zero, the vibration and the tone they allow. Only
 	// a rest that ends while the page is open: one that ended while it was closed says so on screen.
+	// Only the rest the resting screen shows (restFeedback): a stale one, which another device's
+	// newer set left behind, buzzes for nothing on screen.
 	$effect(() => {
-		const current = rest;
+		const plan = restFeedback(shownRest, Date.now());
 		const fx = feedback;
 		if (!fx) return;
-		const now = Date.now();
-		const resting = current !== null && !restDone(current, now);
-		if (resting && readWorkoutSettings().keepAwake) void fx.wakeLock.acquire();
+		if (plan.awake && readWorkoutSettings().keepAwake) void fx.wakeLock.acquire();
 		else void fx.wakeLock.release();
-		if (!resting || current.pausedAt !== null) return;
-		const timer = setTimeout(
-			() => {
-				const settings = readWorkoutSettings();
-				if (settings.vibration) fx.vibrate();
-				if (settings.sound) fx.tone.play();
-				void fx.wakeLock.release();
-			},
-			restRemaining(current, now)
-		);
+		if (plan.endsIn === null) return;
+		const timer = setTimeout(() => {
+			const settings = readWorkoutSettings();
+			if (settings.vibration) fx.vibrate();
+			if (settings.sound) fx.tone.play();
+			void fx.wakeLock.release();
+		}, plan.endsIn);
 		return () => clearTimeout(timer);
 	});
 
-	/** The main column, and the sticky logger's height there, which the pill sits above. */
+	/** The main column, and the sticky logger's height there, for the next load's reserved space. */
 	let main = $state<HTMLElement>();
 	let loggerHeight = $state(0);
-	let pillHeight = $state(0);
-	/** Start rest shows with no rest once the exercise has a set done to rest from. */
-	const startable = $derived(
-		active.store !== null && !!current?.slot.sets.some((set) => !set.isSkipped)
-	);
 
 	// The logger (or its reserved space) comes and goes (all sets logged, Add a set) and grows
-	// (Missed reps): followed, for the pill and for the next load's reserved space.
+	// (Missed reps): followed, for the next load's reserved space.
 	$effect(() => {
 		if (!main) return;
 		const column = main;
@@ -433,8 +464,8 @@
 			// Its border box, as offsetHeight: the home indicator's inset is padding, and a change in
 			// it alone leaves the content box (the observer's default) as it was.
 			sizes.observe(found, { box: 'border-box' });
-			// Measured now, not at the observer's first report a frame later: the pill that appears
-			// with the first rest, or a new logger, never shows at the foot before it moves above it.
+			// Measured now, not at the observer's first report a frame later: the logger that appears
+			// for a new logger, whose height is known as it appears.
 			loggerHeight = found.offsetHeight;
 		};
 		const children = new MutationObserver(find);
@@ -446,18 +477,18 @@
 		};
 	});
 
-	// Nothing jumps (flip.ts): when the exercise, its logger, the rest or Start rest changes, the
-	// card, its navigation, the rest pill and the logger are read where they are before the screen
+	// Nothing jumps (flip.ts): when the exercise, its logger or the resting screen changes, the card,
+	// its navigation, the logger and the resting screen are read where they are before the screen
 	// changes, and those that moved slide from there once it is written, in the same task, before
 	// it paints: a scroll or a tap waiting for the next frame would be read as a move, and a slide
 	// starting after it would carry the blocks from where they were on the screen before. The
-	// logger's height is read again then, so the pill above it slides to its final place at once.
+	// logger's height is read again then.
 	// Only a change after the first render: as the screen first takes its places (the column bound,
-	// the logger's space kept, the pill fixed above it), nothing slides into them.
+	// the logger's space kept), nothing slides into them.
 	let before: Map<HTMLElement, number> | null = null;
 	let watched: string | null = null;
 	$effect.pre(() => {
-		const changes = [current?.position, current?.open, rest === null, rest === null && startable];
+		const changes = [current?.position, current?.open, resting !== null];
 		const key = `${changes.join()}:${Logger !== null}`;
 		const column = main;
 		if (!column || before) return;
@@ -466,7 +497,7 @@
 		if (last === null || last === key) return;
 		const blocks = () =>
 			column.querySelectorAll<HTMLElement>(
-				':scope > .rest > .pill, :scope > .swipe, :scope > .navigation, :scope > [data-testid="set-logger"]'
+				':scope > [data-testid="rest-timer"], :scope > .swipe, :scope > .navigation, :scope > [data-testid="set-logger"]'
 			);
 		before = untrack(() => places(blocks()));
 		void tick().then(() => {
@@ -527,122 +558,97 @@
 <ExerciseList {items} current={current?.position} onadd={openPicker} onintent={prefetchPicker} />
 
 <div class="main" data-testid="workout-main" bind:this={main}>
-	{#if rest}
-		<div class="rest" style:--logger-height="{loggerHeight}px" style:--pill-height="{pillHeight}px">
-			<div class="pill" bind:offsetHeight={pillHeight}>
-				<RestTimer
-					{rest}
-					onpause={() => restAction('rest.pause')}
-					onresume={() => restAction('rest.resume')}
-					onreset={() => restAction('rest.reset')}
-					onadd={() => restAction('rest.add')}
-					onclear={() => restAction('rest.clear')}
-				/>
-			</div>
-		</div>
-	{:else if current && startable}
-		{@const position = current.position}
-		<div
-			class="rest start"
-			style:--logger-height="{loggerHeight}px"
-			style:--pill-height="{pillHeight}px"
-		>
-			<div class="pill" bind:offsetHeight={pillHeight}>
-				<Button
-					variant="secondary"
-					icon="play"
-					data-testid="start-rest"
-					onclick={() => void startRest(position)}>Start rest</Button
-				>
-			</div>
-		</div>
-	{:else if current}
-		<!-- From 1024 px the timer's place, kept before there is a set to rest from. -->
-		<p class="rest-slot" data-testid="rest-slot">
-			<span class="eyebrow">Rest</span>
-			<span>After your first set</span>
-		</p>
-	{/if}
-	{#if view.slots.length === 0}
-		<EmptyState
-			icon="plate"
-			tone="strength"
-			title="No exercises yet"
-			description="Add one from your exercise list. It's saved on this device as you log, even offline."
-			data-testid="workout-no-exercises"
-		>
-			{#snippet actions()}
-				<Button
-					icon="plus"
-					onpointerdown={prefetchPicker}
-					onclick={openPicker}
-					data-testid="add-first-exercise">Add exercise</Button
-				>
-			{/snippet}
-		</EmptyState>
-	{/if}
-	{#if current}
-		<div class="swipe" bind:this={area}>
-			<ExerciseCard
-				exercise={current}
-				status={current.status}
-				noPrevious={current.noPrevious}
-				onhistory={(event) => openHistory(current.slot, event)}
-				onhistoryintent={prefetchHistory}
+	{#if resting}
+		<RestScreen
+			rest={resting.rest}
+			effort={resting.set.rpe}
+			next={resting.next}
+			onadd={() => restAction('rest.add')}
+			onpick={pickEffort}
+			onnext={() => restAction('rest.clear')}
+		/>
+	{:else}
+		{#if view.slots.length === 0}
+			<EmptyState
+				icon="plate"
+				tone="strength"
+				title="No exercises yet"
+				description="Add one from your exercise list. It's saved on this device as you log, even offline."
+				data-testid="workout-no-exercises"
 			>
 				{#snippet actions()}
-					{#if !current.ended}
-						<Button
-							variant="secondary"
-							icon="refresh"
-							onpointerdown={prefetchActions}
-							onclick={(event) => openActions(current.position, event)}
-							aria-label="Exercise options"
-							data-testid="exercise-actions">Options</Button
-						>
-					{/if}
+					<Button
+						icon="plus"
+						onpointerdown={prefetchPicker}
+						onclick={openPicker}
+						data-testid="add-first-exercise">Add exercise</Button
+					>
 				{/snippet}
-				{#each current.rows as row, i (i)}
-					{@const set = 'set' in row && row.set}
-					{@const plates = row.plates}
-					<SetRow
-						{row}
-						onedit={set ? (event) => edit(set, event) : undefined}
-						onintent={prefetch}
-						onplates={plates ? (event) => weigh(plates, event) : undefined}
-						onplatesintent={prefetchPlates}
+			</EmptyState>
+		{/if}
+		{#if current}
+			<div class="swipe" bind:this={area}>
+				<ExerciseCard
+					exercise={current}
+					status={current.status}
+					noPrevious={current.noPrevious}
+					onhistory={(event) => openHistory(current.slot, event)}
+					onhistoryintent={prefetchHistory}
+				>
+					{#snippet actions()}
+						{#if !current.ended}
+							<Button
+								variant="secondary"
+								icon="refresh"
+								onpointerdown={prefetchActions}
+								onclick={(event) => openActions(current.position, event)}
+								aria-label="Exercise options"
+								data-testid="exercise-actions">Options</Button
+							>
+						{/if}
+					{/snippet}
+					{#each current.rows as row, i (i)}
+						{@const set = 'set' in row && row.set}
+						{@const plates = row.plates}
+						<SetRow
+							{row}
+							onedit={set ? (event) => edit(set, event) : undefined}
+							onintent={prefetch}
+							onplates={plates ? (event) => weigh(plates, event) : undefined}
+							onplatesintent={prefetchPlates}
+						/>
+					{/each}
+				</ExerciseCard>
+			</div>
+			<div class="navigation">
+				{#if Navigation && area && active.store}
+					<Navigation
+						{view}
+						{area}
+						store={active.store}
+						onfinish={() => (active.finishing = true)}
+						onadd={openPicker}
+						onintent={prefetchPicker}
 					/>
-				{/each}
-			</ExerciseCard>
-		</div>
-		<div class="navigation">
-			{#if Navigation && area && active.store}
-				<Navigation
-					{view}
-					{area}
-					store={active.store}
-					onfinish={() => (active.finishing = true)}
-					onadd={openPicker}
-					onintent={prefetchPicker}
-				/>
-			{/if}
-		</div>
-	{/if}
-	{#if current && Logger}
-		<Logger
-			{view}
-			slot={current.slot}
-			open={current.open}
-			notSaved={snapshot.notSaved}
-			write={active.write}
-		/>
-	{:else if current && reserved !== null}
-		<div
-			class="logger-space"
-			style:height="{reserved}px"
-			aria-hidden="true"
-			data-testid="logger-space"
-		></div>
+				{/if}
+			</div>
+		{/if}
+		{#if current && Logger}
+			<Logger
+				{view}
+				slot={current.slot}
+				open={current.open}
+				notSaved={snapshot.notSaved}
+				write={active.write}
+			/>
+		{:else if current && reserved !== null}
+			<div
+				class="logger-space"
+				style:height="{reserved}px"
+				aria-hidden="true"
+				data-testid="logger-space"
+			></div>
+		{/if}
 	{/if}
 	{#if Editor && editing && active.store}
 		<Editor {view} {editing} store={active.store} />
@@ -663,6 +669,7 @@
 		<Picker {view} request={picking} store={active.store} {load} />
 	{/if}
 	{#if History && viewing}<History request={viewing} />{/if}
+	<p class="visually-hidden" role="status" data-testid="up-next-said">{said}</p>
 </div>
 
 <style>
@@ -672,17 +679,6 @@
 		flex-direction: column;
 		gap: var(--space-4);
 		min-width: 0;
-	}
-
-	/* Start rest, with no rest: a quiet control at the timer's place, at the end of the row. */
-	.start .pill {
-		display: flex;
-		justify-content: flex-end;
-	}
-
-	/* The rest timer's place is kept from 1024 px, where it docks above the card. */
-	.rest-slot {
-		display: none;
 	}
 
 	/* The logger's place while it loads, below 1024 px: SetLogger's box, stuck to the foot, empty. */
@@ -724,53 +720,10 @@
 	}
 
 	/*
-	 * From 1024 px the timer docks above the card, in a place of its own height (--rest-place,
-	 * Shell.svelte, which a painted card leaves too), held by Start rest and, before a set is
-	 * done, by a quiet line: the timer coming, going or ending never moves the card.
-	 */
-	@media (width >= 64rem) {
-		.rest,
-		.rest-slot {
-			min-height: var(--rest-place);
-		}
-
-		.start {
-			display: grid;
-			align-content: center;
-		}
-
-		.rest-slot {
-			display: flex;
-			align-items: center;
-			gap: var(--space-2);
-			padding: var(--space-3);
-			border-radius: var(--radius-lg);
-			border: 1px solid var(--color-hairline);
-			color: var(--color-text-secondary);
-			font-size: var(--text-sm);
-		}
-	}
-
-	/*
-	 * Below 1024 px the rest pill follows the card and its navigation (it is first in the DOM for
-	 * the desktop's order), at the foot, and stays in view while the page scrolls: stuck above the
-	 * home indicator, or, with a logger, fixed just above it. Not sticky there: a sticky pill
-	 * cannot rise above the column's top, so a tall logger on a short screen pushed it under
-	 * itself. Its place in the flow keeps its height, so it never covers the end of the page.
+	 * Below 1024 px the logger is stuck to the foot, above the home indicator, and the page scrolls
+	 * under it: its place in the flow keeps its height, so it never covers the end of the page.
 	 */
 	@media (width < 64rem) {
-		.swipe,
-		.navigation {
-			order: -1;
-		}
-
-		.rest {
-			position: sticky;
-			bottom: calc(var(--safe-bottom) + var(--space-4));
-			z-index: var(--z-sticky);
-			margin-top: auto;
-		}
-
 		.logger-space {
 			display: block;
 			position: sticky;
@@ -782,35 +735,6 @@
 			border-top: 1px solid var(--color-border);
 			background: var(--color-surface-1);
 			box-shadow: var(--elevation-2);
-		}
-
-		.main:has(> :global([data-testid='set-logger']), > .logger-space) > .rest {
-			position: static;
-			height: var(--pill-height);
-		}
-
-		.main:has(> :global([data-testid='set-logger']), > .logger-space) > .rest > .pill {
-			position: fixed;
-			inset-inline: max(var(--gutter), var(--safe-left)) max(var(--gutter), var(--safe-right));
-			bottom: calc(max(var(--logger-height), var(--safe-bottom)) + var(--space-4));
-			z-index: var(--z-sticky);
-			max-width: calc(var(--content-column) - 2 * var(--gutter));
-			margin-inline: auto;
-		}
-
-		/* Start rest's row lets taps beside the button through. */
-		.start {
-			pointer-events: none;
-		}
-
-		.start .pill > :global(*) {
-			pointer-events: auto;
-		}
-
-		/* The pill takes the logger's place at the foot, so the logger follows it directly. */
-		.main:has(> .rest) > :global([data-testid='set-logger']),
-		.main:has(> .rest) > .logger-space {
-			margin-top: 0;
 		}
 	}
 </style>

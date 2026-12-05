@@ -40,7 +40,7 @@ import { DESKTOP, isDesktopPage } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, gotoHydrated, trackConsoleErrors } from './support';
 import { startFromKit } from './workout-start-support';
-import { gotoWorkout } from './workout-support';
+import { afterDone, gotoWorkout } from './workout-support';
 
 test.use({ timezoneId: COACH_TZ });
 
@@ -506,6 +506,7 @@ function journeys() {
 			await load.fill('100');
 			await load.press('Enter');
 			await page.getByTestId('set-logger').getByTestId('complete-set').click();
+			await afterDone(page);
 			await expect(page.getByTestId('workout-main').getByTestId('set').first()).toHaveAttribute(
 				'data-state',
 				'done'

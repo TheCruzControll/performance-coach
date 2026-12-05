@@ -199,6 +199,7 @@ async function firstSet(page: Page): Promise<number> {
 	if (['', '0'].includes(await load.getByRole('spinbutton').inputValue()))
 		await load.getByRole('button', { name: /^Increase / }).click();
 	await logger(page).getByTestId('complete-set').click();
+	await afterDone(page);
 	await page.waitForFunction(() => performance.getEntriesByName('pc:set-confirmed').length > 0);
 	return page.evaluate(() => performance.getEntriesByName('pc:set-confirmed')[0]!.duration);
 }

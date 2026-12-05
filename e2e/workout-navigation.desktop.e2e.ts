@@ -9,12 +9,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import {
+	afterDone,
 	gotoWorkout,
 	readOutbox,
 	seedWorkout,
+	type WatchedMove,
 	watchMove,
-	workoutDay,
-	type WatchedMove
+	workoutDay
 } from './workout-support';
 
 async function open(page: Page) {
@@ -222,6 +223,7 @@ test.describe('moving between exercises on a desktop', () => {
 		for (let set = 1; set <= 3; set += 1) {
 			await expect(logger).toContainText(`Set ${set} of 3`);
 			await logger.getByTestId('complete-set').click();
+			await afterDone(page);
 		}
 		await expect(page.getByTestId('up-next')).toHaveAttribute('data-between', '');
 		await expect(rows(page).nth(1)).toContainText('3/3 sets');

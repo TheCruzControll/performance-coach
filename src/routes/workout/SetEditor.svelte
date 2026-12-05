@@ -14,6 +14,7 @@
 	import { slotAt } from '#lib/domain/workout/selectors.ts';
 	import { createMutation } from '#lib/domain/workout/mutations.ts';
 	import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
+	import { valuesOf } from '#lib/domain/workout/set-values.ts';
 	import SetEditSheet from './SetEditSheet.svelte';
 
 	interface Props {
@@ -43,11 +44,7 @@
 	const increment = $derived(
 		slotAt(view, set.position)?.kit?.exercise.increment ?? DEFAULT_LOAD_INCREMENT[set.unit]
 	);
-	const values = $derived.by(() => {
-		const { reps, seconds, metres, weight, assistance, unit, rpe, missedReps, isWarmup, isExtra } =
-			set;
-		return { reps, seconds, metres, weight, assistance, unit, rpe, missedReps, isWarmup, isExtra };
-	});
+	const values = $derived(valuesOf(set));
 
 	/** set.edit or set.delete of this set, under a fresh id, addressing its client id. */
 	function send(

@@ -177,7 +177,7 @@ export function trackConsoleErrors(
  * tab bar is out of the page but its transition snapshot is already gone (a shot with no nav).
  * Infinite animations (spinner, skeleton) never settle; the screenshot option stops those.
  * One with more than AMBIENT_MS left to run is what the screen shows, not a transition (the rest
- * timer's bar fills over the whole rest, RestTimer.svelte): it is not waited for, and for the shot
+ * bar fills over the whole rest, RestScreen.svelte): it is not waited for, and for the shot
  * it is held where it is, at playback rate 0, which the screenshot option leaves alone, rather
  * than finished (a full bar, for the rest of the test).
  */

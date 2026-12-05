@@ -21,7 +21,7 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, profileAction, query, resetTrainingProfile, SAME_ORIGIN } from './support';
-import { readOutbox } from './workout-support';
+import { afterDone, readOutbox } from './workout-support';
 import { startFromKit } from './workout-start-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
@@ -104,6 +104,7 @@ async function enter(page: Page, id: string, value: string) {
 async function logSets(page: Page, count: number) {
 	for (let i = 1; i <= count; i++) {
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(card(page).getByTestId('set')).toHaveCount(i);
 	}
 }

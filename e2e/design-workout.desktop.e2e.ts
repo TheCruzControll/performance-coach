@@ -87,7 +87,7 @@ test.describe('/design → Workout on a desktop', () => {
 			['set-row', panel.getByTestId('set-rows').getByRole('button', { name: /^Edit set\s1\b/ })],
 			['plates', panel.getByRole('button', { name: 'Plates for set 4' })],
 			['choice', panel.getByTestId('logger-kind').locator('label').nth(1)],
-			['rpe', panel.getByTestId('rpe-chips').locator('label').first()],
+			['effort', panel.getByTestId('effort').locator('label').first()],
 			['complete', panel.getByTestId('complete-set')],
 			['rest', panel.getByTestId('rest-running').getByRole('button').first()],
 			['sync', panel.getByTestId('sync-pills').getByRole('button').first()],
