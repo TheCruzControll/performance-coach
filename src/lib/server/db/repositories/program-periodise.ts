@@ -8,7 +8,8 @@
  *   updated, so its weeks are copied under it by M3's copyWeekSubtree, keeping their lineages.
  *   A block starting on or after `from` is simply not shared (dropped), never cut to zero weeks.
  * - touchedFrom: the base's sessions from a day on that are skipped or have a workout logged
- * - cutShortLineages: the blocks of a version a re-plan cut short, which get no cycle review
+ * - cutShortLineages: the blocks of a version a re-plan cut short, which get no cycle review (a
+ *   block it carried on is not cut short)
  * Plain data access: what is planned, and whether the version holds, is the service's.
  */
 import { getTableColumns, sql, type SQL } from 'drizzle-orm';
@@ -81,8 +82,10 @@ export function createPeriodiseRepository(db: Executor) {
 
 		/**
 		 * The lineages of the version's blocks that a re-plan cut short: an earlier planned row of
-		 * the same lineage ran later. A planned block keeps its outline's lineage (M6), so outline
-		 * rows are left out.
+		 * the same lineage ran later, and this row holds no week in the version that row did not
+		 * (a cut keeps only weeks it had). A block a re-plan carried on (season defect S6) holds
+		 * new weeks, so it is not cut short even when it now ends earlier. A planned block keeps
+		 * its outline's lineage (M6), so outline rows are left out.
 		 */
 		async cutShortLineages(versionId: string): Promise<Set<string>> {
 			const { rows } = await db.execute<{ lineage: string }>(
@@ -90,7 +93,12 @@ export function createPeriodiseRepository(db: Executor) {
 					join ${programBlocks} b on b.id = m.block_id
 					where m.version_id = ${versionId} and exists (select 1 from ${programBlocks} o
 						where o.program_id = b.program_id and o.lineage_id = b.lineage_id
-							and not o.outline and o.ends_on > b.ends_on)`
+							and not o.outline and o.ends_on > b.ends_on
+							and not exists (select 1 from ${programVersionWeeks} vw
+								join ${programWeeks} w on w.id = vw.week_id
+								where vw.version_id = ${versionId} and w.block_id = b.id
+									and not exists (select 1 from ${programWeeks} ow
+										where ow.block_id = o.id and ow.lineage_id = w.lineage_id)))`
 			);
 			return new Set(rows.map((r) => r.lineage));
 		}

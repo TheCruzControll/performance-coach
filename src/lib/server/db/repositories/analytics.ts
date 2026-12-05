@@ -57,8 +57,16 @@ export interface BlockInput {
 	startsOn: IsoDate;
 }
 
-/** A program's generated versions' inputs, by the block lineages they first planned. */
-export type BlockInputs = Map<string, BlockInput>;
+/** A program's generated versions' inputs, by what each first planned. */
+export interface BlockInputs {
+	/** By the block lineages they first planned. */
+	blocks: Map<string, BlockInput>;
+	/**
+	 * By the lineages of the weeks a version planned into a block an earlier version first planned:
+	 * a block a re-plan carried on (season defect S6) holds weeks planned by both.
+	 */
+	weeks: Map<string, BlockInput>;
+}
 
 export function createAnalyticsRepository(db: Executor) {
 	/** Each exercise's muscles once read, shared by its sets (a few dozen exercises, 15k sets). */
@@ -173,13 +181,26 @@ export function createAnalyticsRepository(db: Executor) {
 			return programsInRange(db, ownerId, from, to);
 		},
 
-		/** The input that built each planned block lineage: the lowest generated version's. */
+		/**
+		 * The input that built each planned block lineage: the lowest generated version's; and each
+		 * week a later generated version planned into a block (a carried-on block's weeks ahead).
+		 */
 		async blockInputs(programId: string): Promise<BlockInputs> {
-			const inputs: BlockInputs = new Map();
+			const inputs: BlockInputs = { blocks: new Map(), weeks: new Map() };
+			const first = new Map<string, number>();
+			const seen = new Set<string>();
 			for (const row of await blockInputs(db, programId)) {
-				if (inputs.has(row.blockLineage)) continue;
-				const { input, generator, startsOn } = row;
-				inputs.set(row.blockLineage, { input: input!, generator: generator!, startsOn });
+				const { number, blockLineage, input, generator, startsOn } = row;
+				const origin = { input: input!, generator: generator!, startsOn };
+				if (!first.has(blockLineage)) {
+					first.set(blockLineage, number);
+					inputs.blocks.set(blockLineage, origin);
+				}
+				for (const week of row.weekLineages) {
+					if (seen.has(week)) continue;
+					seen.add(week);
+					if (first.get(blockLineage)! < number) inputs.weeks.set(week, origin);
+				}
 			}
 			return inputs;
 		},

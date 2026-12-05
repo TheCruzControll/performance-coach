@@ -91,12 +91,14 @@
  *
  * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
  * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
- * story once it is fixed. Open: S1, S2 and S6, and S9, which is an open product question for the
+ * story once it is fixed. Open: S1 and S2, and S9, which is an open product question for the
  * owner rather than a settled defect. Fixed and asserted plainly: S4 (#670),
  * each run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7; S8,
  * in act 6, each main lift's stored share the one the next block's preview states; S3, in act 3,
  * week 1's review shortening week 2's runs planned by time, in whole minutes; S10, in acts 1 and
- * 4, fight week's strength kept to the fight camp's rule in the first build and the re-plan.
+ * 4, fight week's strength kept to the fight camp's rule in the first build and the re-plan; S6,
+ * in act 6, the camp one block after act 4's re-plan: Today counts its six weeks, and its review
+ * starts on week 1's Monday and counts every session the camp completed.
  *
  * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
  * the video and trace of the whole story; without it CI keeps the config's retain-on-failure.
@@ -2315,7 +2317,10 @@ async function keepGoing(page: Page, testInfo: TestInfo, story: Story, week: num
 	await weighIn(page, testInfo, story, kg, `6-w${week}-weigh-in`);
 }
 
-/** The block's review against the oracle and the log: its span is S6's. */
+/**
+ * The block's review against the oracle and the log: its span is the whole camp, from week 1's
+ * Monday, since act 4's re-plan kept the camp one block (S6).
+ */
 async function checkCycleReview(page: Page, story: Story) {
 	const [live] = await query<{ lineage: string }>(
 		`select block_lineage_id::text as lineage from cycle_reviews where superseded_at is null`
@@ -2355,14 +2360,9 @@ async function checkCycleReview(page: Page, story: Story) {
 	expect(whole, 'the camp’s completed sessions: every one this story logged').toBe(
 		story.workouts.filter((w) => w.week <= 6).length
 	);
-	await knownDefect(
-		'S6',
-		`the cycle review covers the whole camp from week 1, its ${whole} completed sessions included`,
-		() => {
-			expect(from, 'the review starts on week 1’s Monday').toBe(story.week1);
-			expect(counts.completed, 'completed, week 1 included').toBe(whole);
-		}
-	);
+	// The camp is one block, re-plan and all (S6): its review covers it from week 1, every session.
+	expect(from, 'the review starts on week 1’s Monday').toBe(story.week1);
+	expect(counts.completed, 'completed, week 1 included').toBe(whole);
 }
 
 /** The next block's preview on the cycle review's card, as the owner reads it. */
@@ -2588,6 +2588,8 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		const day = page.getByTestId('today-day');
 		await expect(day).toHaveAttribute('data-state', 'block-end');
 		await expect(day.getByTestId('today-title')).toHaveText('Done');
+		// The camp is one block, re-plan and all (S6): Today counts its six weeks.
+		await expect(day.getByTestId('today-when')).toHaveText(/^Six weeks of Fight camp\b/);
 		await shoot(page, testInfo, '6-today-block-end');
 		await day.getByTestId('review-block').click();
 		await expect(page).toHaveURL(new RegExp(`${REVIEWS}/c-[0-9a-f-]{36}$`));

@@ -6,8 +6,8 @@
 import type { FullRun } from './types.ts';
 
 export const FULL_RUN: FullRun = {
-	run: 47510191871,
-	head: '7d7184ac',
+	run: 47514807490,
+	head: 'e3f7b74d',
 	date: '2026-12-05',
 	failed: [],
 	e2e: {

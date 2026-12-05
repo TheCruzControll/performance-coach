@@ -25,6 +25,8 @@ import {
 	programs,
 	programVersionBlocks,
 	programVersions,
+	programVersionWeeks,
+	programWeeks,
 	recoveryNotes,
 	runRecords,
 	runRecordSegments,
@@ -691,14 +693,18 @@ export function recoveryFacts(db: Executor, ownerId: string, from: IsoDate, to: 
 
 /**
  * The input each of a program's generated versions was built from, with the lineages of the
- * blocks it plans (outlines left out), lowest version first: a block is judged by the first
- * version that planned it.
+ * blocks it plans (outlines left out) and of their weeks in it, lowest version first: a block is
+ * judged by the first version that planned it, and a week a later version planned into it (a
+ * re-plan that carried the block on) by that version.
  */
 export function blockInputs(db: Executor, programId: string) {
 	return db
 		.select({
 			number: programVersions.number,
 			blockLineage: programBlocks.lineageId,
+			weekLineages: sql<string[]>`array(select w.lineage_id::text from ${programWeeks} w
+				join ${programVersionWeeks} vw on vw.week_id = w.id and vw.version_id = ${programVersions.id}
+				where w.block_id = ${programBlocks.id})`,
 			input: programVersions.inputSnapshot,
 			generator: programVersions.generator,
 			startsOn: programVersions.startsOn

@@ -281,12 +281,18 @@ describe('a priority swap on the hybrid (S8)', () => {
 			expect(leaderOf(current.decisions)).toBe(h.marathon);
 			expect(leaderOf(shown.replan.decisions)).toBe(h.strong);
 			const { blocks } = shown.replan.plan;
-			expect(blocks[1]!.startsOn).toBe(WEEK_3);
-			// Nothing before the Monday changes: the block across it is cut there.
-			expect(blocks[0]).toMatchObject({
-				startsOn: current.blocks[0]!.startsOn,
-				endsOn: addDays(WEEK_3, -1)
-			});
+			// Nothing before the Monday changes. The season still starts with the block across it, so
+			// that block is carried on, one block (season defect S6): its weeks from the Monday change.
+			expect(shown.replan.keeps).toBe(true);
+			const [was, now] = [current.blocks[0]!, blocks[0]!];
+			expect(now).toMatchObject({ phase: was.phase, name: was.name, startsOn: was.startsOn });
+			expect(now.endsOn > WEEK_3).toBe(true);
+			const weeksOf = (block: typeof now, before: boolean) =>
+				block.weeks
+					.filter((w) => w.startsOn < WEEK_3 === before)
+					.map((w) => [w.startsOn, w.kind, w.sessions.length]);
+			expect(weeksOf(now, true)).toEqual(weeksOf(was, true));
+			expect(weeksOf(now, false)[0]![0]).toBe(WEEK_3);
 			// The doses swap with the leader: the marathon now trains alongside as secondary.
 			const modes = (decisions: readonly { kind: string; evidence: Record<string, unknown> }[]) =>
 				String(

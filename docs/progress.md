@@ -38,6 +38,13 @@ and updates milestones.md.
 
 ## Recently merged
 
+- A re-plan for new priorities keeps the block the owner is in whole (S6): when the season goes on
+  in that block's phase, the block keeps its lineage, name and first Monday, its weeks before the
+  re-plan stay as they were and the new weeks follow them. The plan lists it once, Today counts all
+  its weeks at its end, the coach's road and the weekly review read its weeks in one block, and its
+  cycle review covers it from its first Monday. A chosen block, a taper, or a season that starts
+  another phase still starts a new block. Each part of a carried block is judged by the input that
+  planned it. A program re-planned before this keeps its split (docs/known-issues.md).
 - The plan generator takes half the time on the M7 scenarios (multiGoal 1.2 s to 0.6 s) and gives
   the same plans, byte for byte: the schedule stage no longer recomputes each system's typical hard
   session for every day, and a week it leaves alone is evaluated once. Numbers in

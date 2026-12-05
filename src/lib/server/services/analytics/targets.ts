@@ -4,7 +4,9 @@
  * range is worked out again from the input that generated its block:
  * - the input_snapshot of the lowest-numbered version of the program that has a generator and
  *   plans that block lineage (version 1 for M3's first blocks, the planning version for later
- *   ones), so changing today's goals or nutrition phase never rewrites a past week;
+ *   ones), so changing today's goals or nutrition phase never rewrites a past week; a week a later
+ *   version planned into the block (a re-plan that carried it on, season defect S6) by that
+ *   version's, as the part of the block it planned;
  * - the range is volume.ts's hardSetBand for the split that input chooses, for MAJOR_GROUPS only
  *   (a cut keeps `keep` of it), scaled by the week's volume factor: a 0.6 deload shows 6–12;
  * - the planned line is plannedHardSets of the week as the program's current version plans it.
@@ -146,16 +148,25 @@ export async function getMuscleTargets(
 			const version = await getProgramVersion(ownerId, program.id, program.versionNumber, { db });
 			const inputs = await repo.blockInputs(program.id);
 			for (const block of version.blocks.filter((b) => !b.outline)) {
-				const weeks = block.weeks.filter((w) => w.endsOn >= from && w.startsOn <= to);
-				const origin = inputs.get(block.lineage);
-				const input = origin?.input ?? null;
-				const bands =
-					origin && weeks.length
-						? blockBands({ ...origin, input: origin.input as unknown as ProgrammingInput }, block)
-						: undefined;
-				for (const week of weeks) {
-					const at = { programId: program.id, lineage: block.lineage, week, input, bands };
-					placed.set(week.startsOn, at);
+				// A block a re-plan carried on holds weeks a later version planned: each part is judged
+				// by the input that planned it, as the part of the block it planned.
+				const own = inputs.blocks.get(block.lineage);
+				const parts = Map.groupBy(block.weeks, (w) => inputs.weeks.get(w.lineage) ?? own);
+				for (const [origin, all] of parts) {
+					const weeks = all.filter((w) => w.endsOn >= from && w.startsOn <= to);
+					const part =
+						all.length === block.weeks.length
+							? block
+							: { ...block, startsOn: all[0]!.startsOn, weeks: all };
+					const input = origin?.input ?? null;
+					const bands =
+						origin && weeks.length
+							? blockBands({ ...origin, input: origin.input as unknown as ProgrammingInput }, part)
+							: undefined;
+					for (const week of weeks) {
+						const at = { programId: program.id, lineage: block.lineage, week, input, bands };
+						placed.set(week.startsOn, at);
+					}
 				}
 			}
 		}
