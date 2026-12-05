@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { addDays } from '../../../src/lib/domain/calendar';
 import type { MemorySnapshot } from '../../../src/lib/domain/coach/memory';
 import { BODY_AREA_LABEL, EQUIPMENT_LABEL } from '../../../src/lib/domain/profile/catalog';
+import { roundEstimate } from '../../../src/lib/domain/units';
 import { MEMORY_HEADER } from '../../../src/lib/server/agent/prompt/context';
 import { coachThreads, workoutSubstitutions, type Executor } from '../../../src/lib/server/db';
 import {
@@ -247,7 +248,7 @@ describe('getCoachingMemory: the profile half', () => {
 				},
 				{
 					exercise: 'Bench press',
-					value: bench.value,
+					value: roundEstimate(bench.value, 'kg'),
 					unit: 'kg',
 					kind: 'estimated',
 					date: '2026-10-30',

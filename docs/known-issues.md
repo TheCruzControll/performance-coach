@@ -4,11 +4,19 @@ Open problems, stale docs and claims nobody has verified. Add an entry when you 
 delete it in the change that fixes it. Each entry says what is wrong, how it was found, and what
 would close it.
 
-Last reviewed: 2026-11-23, against `main` at the merge of #634.
+Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
 - **A body save from a second source fails briefly during the weight-tracking deploy.** For the few minutes before the new code is live, or after a rollback past it, the old body save meets the one-per-day index (`body_weight_entries_owner_day_uq`): a Profile save on a day that already has an onboarding weigh-in answers 500 and saves nothing. It closes once the new code serves, which replaces the day's entry.
+- **A workout's History page and its finish summary show an estimated 1RM to 0.01 kg; the rest
+  of Progress and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads
+  'Estimated 1RM · 123.3 kg' on the workout's History page (`detailView` in
+  `src/routes/(app)/progress/workouts/[[id]]/history.server.ts`) and after Finish
+  (`src/routes/workout/finish.ts`), which format it as a logged weight, while the exercise detail,
+  the strength dashboard, the exercise-history sheet and the coach's history tools say 123.5 kg
+  (`roundEstimate` in `src/lib/domain/units.ts`). Found fixing S5, the coach quoting an unrounded
+  e1RM. Closes when both screens round an estimate with `roundEstimate`.
 - **The coach cannot ground a negative figure, so a signed change may be flagged.** The grounding check (`src/lib/domain/coach/grounding.ts`, the number pattern) reads a figure as written and has no minus sign, so `get_performance_trends`' signed delta and percentage can be flagged as ungrounded when the model quotes them with the sign. `get_body_weight` avoids this: it returns each change as an unsigned size with a direction (up, down or flat), and the answer says "down 0.4 kg a week".
 - During a run, This hurts on segment 51 or later is refused, because a pain report's position is
   capped at 50 (`src/lib/domain/workout/schemas.ts`); the owner can only discard it. Runs plan up
