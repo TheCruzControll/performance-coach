@@ -242,7 +242,9 @@
 	 * through `update()`, which would leave it in SvelteKit's page form data, so the screen's count
 	 * is refreshed by `invalidateAll()` alone. A refusal asks for a passkey first, as everywhere,
 	 * unless the owner has backed out of the sheet (or left the screen) while the request was on its
-	 * way: then no sheet is left to ask over, and nothing was made.
+	 * way: then the form that sent it is gone, so nothing is asked over it and the owner is told
+	 * nothing was made. If the sheet has been opened again meanwhile, it stays open and usable, and
+	 * keeps where its codes go; the screen forgets that only once no sheet is open to use it.
 	 */
 	const regenerate: SubmitFunction = ({ formElement }) => {
 		pending = true;
@@ -262,8 +264,10 @@
 				return;
 			}
 			sending?.(false);
+			// The form that sent this is still open: a sheet opened again since holds a new form.
 			const asking = regenerateOpen && formElement.isConnected;
-			if (!asking) regenerateTo = null;
+			// A sheet opened again since this was sent has set where its own codes go: keep that.
+			if (!regenerateOpen) regenerateTo = null;
 			if (needsPasskey(result)) {
 				if (asking) confirm(() => formElement.requestSubmit());
 				else toast.show('Nothing was changed.', { tone: 'neutral' });

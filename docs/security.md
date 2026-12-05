@@ -129,7 +129,8 @@ app path (`return-path.ts`).
   The screen then asks for a passkey over the sheet that asked ("Confirm it’s you") and retries
   once; a cancelled or failed check says "Nothing was changed". When the owner has backed out of
   that sheet, or left the screen, while the request was on its way, no check opens and a toast
-  says "Nothing was changed".
+  says "Nothing was changed". A sheet opened again meanwhile stays open, and a set made from it
+  is shown.
 - **Replacement.** The server replaces every code, used or not, in one transaction, and audits one
   `recovery.regenerated` row for the session. The old codes stop working at that moment. A refused
   request leaves them as they were.

@@ -234,12 +234,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   set a `beforeunload` prompt; Security's do not, because the spec leaves a leave unblocked. The
   owner who loses them makes another set (docs/security.md, Making new codes). Closes if the owner
   asks for the prompt.
-- **Security's new codes never reach two columns.** The list takes two columns from a 40 rem
-  container (spec 10.6a, `v2/23c`), but in the shell it never gets one: 36.5 rem at most below
-  1024 px (the 40 rem column less its gutters) and 32.5 rem at a desk, so the codes are one column
-  at every width. Closes when the owner picks a narrower threshold (each column must still hold
-  three groups of the widest letters, which `expectRecoveryCodesFit` checks) or settles on one
-  column.
+- **Security's new codes are one column at every width.** Spec 10.6a asks for two columns from
+  a 40 rem container (`v2/23c`), but in the shell the column never gets that wide: 36.5 rem at
+  most below 1024 px (the 40 rem column less its gutters) and 32.5 rem at a desk. The rule that
+  could never apply has gone, so the codes are one column everywhere. Closes when the owner picks
+  a threshold the column reaches (each column must still hold three groups of the widest letters,
+  which `expectRecoveryCodesFit` checks) or settles on one column.
 - **Devices' red rows do nothing before the page has started.** A row (`ListRow`) is a button
   that submits its form from script, so Sign out the other devices, unlike the old submit
   button, needs the page's JavaScript; a device's own Sign it out sits in a sheet, which always

@@ -249,7 +249,6 @@
 	.new {
 		display: grid;
 		align-content: start;
-		container-type: inline-size;
 	}
 
 	.new-title {
@@ -265,7 +264,8 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* One code per row, two lines each: no box, no hairlines, no index. */
+	/* One code per row, two lines each, one column at every width (docs/known-issues.md): no box,
+	   no hairlines, no index. */
 	.codes {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -273,13 +273,6 @@
 		margin: 0;
 		padding: var(--space-7) 0 0;
 		list-style: none;
-	}
-
-	/* Two columns from 40 rem, where a column holds three groups of even the widest letters. */
-	@container (min-width: 40rem) {
-		.codes {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
 	}
 
 	.value {

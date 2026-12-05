@@ -686,10 +686,9 @@ later-pass screen).
 - **Recovery codes** (`/profile/security/codes`): the count as the answer, a 112 px numeral with
   'codes left' beside it, and a sentence under it (a red line at three or fewer, saying what to
   do); 'Make new codes' is a row that asks for a passkey first. The new set replaces the count in
-  place, once: a title, one line of copy, the codes two lines each (three groups a line, two
-  columns from a 40 rem container), 'Copy them' and 'Download them as a file' rows, and one
-  button, 'I’ve saved them'. From 1024 px
-  Profile's columns, with Security open.
+  place, once: a title, one line of copy, the codes two lines each (three groups a line, one
+  column at every width), 'Copy them' and 'Download them as a file' rows, and one button, 'I’ve
+  saved them'. From 1024 px Profile's columns, with Security open.
 - **Devices** (`/profile/security/devices`): a 40/44 title and one lede, this device first ('This
   device' in 600, 'Active now', not a link), then each other device as a row with when it was last
   active or 'Recovery sign-in', opening a sheet that says how and when it signed in, with one red

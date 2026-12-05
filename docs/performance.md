@@ -1148,6 +1148,24 @@ Limits as above (one preloaded font each). The same run's `@simplewebauthn/brows
 loadable from Security, Recovery codes and Devices, never from Recent activity, and in no route's
 initial JS.
 
+## Security as one list (v2/23c) — measured 2026-12-05
+
+The budgets from the "Build (Vercel + Node) & budgets" job of run
+[47557438962](https://github.com/TheCruzControll/performance-coach/actions/runs/47557438962), job
+145790805516, on `v2/23c-security` at `daf92f8b`, at 19:05 UTC on 2026-12-05: Security as one list,
+each passkey a row opening its own sheet (v2/23c). The table above is v2/23b's, before this change.
+
+| Route                              | Initial JS (gzip) | Route CSS (gzip) | Status |
+| ---------------------------------- | ----------------: | ---------------: | :----: |
+| `/(app)/profile/security`          |           55.7 KB |          10.5 KB |  pass  |
+| `/(app)/profile/security/codes`    |           55.6 KB |          10.6 KB |  pass  |
+| `/(app)/profile/security/devices`  |           54.9 KB |          10.3 KB |  pass  |
+| `/(app)/profile/security/activity` |           52.7 KB |           6.5 KB |  pass  |
+
+Limits as above (one preloaded font each). The same run's `@simplewebauthn/browser` check passes:
+loadable from Security, Recovery codes and Devices, never from Recent activity, and in no route's
+initial JS. The fix round after this run only removes CSS (the codes' two-column rule).
+
 ## Reviews' initial JS: next week's card and the cycle sections after hydration — measured 2026-12-05
 
 `/(app)/progress/reviews/[[key]]` was at 62.0 KB of initial JS against the 62 KB limit, so any
