@@ -2,9 +2,9 @@
  * The sign-in screen's words (Instrument v2, v2/04a; Paper, 1 · Get in and its frames on board
  * 12), so the screen holds no sentence logic: the line for each way a passkey sign-in fails, the
  * signed-out lines by what this device kept, and the wrong address. The recovery screens' words
- * (v2/04b) are at the end of this module. A line that names the device is a pair, the phone's
- * words and a desk's ("this phone", Face ID; "this computer", Touch ID), which DeviceWords swaps
- * in CSS at 1024 px.
+ * (v2/04b) and the setup screens' (v2/04c) are at the end of this module. A line that names the
+ * device is a pair, the phone's words and a desk's ("this phone", Face ID; "this computer",
+ * Touch ID), which DeviceWords swaps in CSS at 1024 px.
  *
  * Pure, and it must not load the passkey code at runtime: the recovery screens share these words,
  * and `/recover` may not load WebAuthn (`WEBAUTHN_ROUTES`, scripts/check-budgets.ts). The error
@@ -178,4 +178,48 @@ export const NEW_PASSKEY = {
 	title: 'Make a new passkey',
 	create: 'Create passkey',
 	cancel: 'Cancel and sign out'
+} as const;
+
+/**
+ * First-time setup (U1, U2, v2/04c): the owner's one passkey. Its lede names the device's unlock,
+ * Face ID on a phone and Touch ID at a desk. The button's waiting and retry labels are SIGN_IN's,
+ * and a failed ceremony's line is SOMETHING_WRONG or the error's own words.
+ */
+export const SETUP = {
+	title: 'Make it yours',
+	lede: {
+		phone:
+			'A passkey opens this coach with Face ID. There is no password, and nobody else can sign up.',
+		desk: 'A passkey opens this coach with Touch ID. There is no password, and nobody else can sign up.'
+	} satisfies DeviceLine,
+	name: 'Your name',
+	nameMissing: 'Enter your name first.',
+	create: 'Create passkey',
+	/** A browser without WebAuthn (U2): the title is UNSUPPORTED's, and the lede is this one. */
+	unsupportedLede: 'It can’t use passkeys. Open this link in Safari on your iPhone.'
+} as const;
+
+/** The link was used, or it is not one this coach takes (U3): the same words for every 404. */
+export const SETUP_CLOSED = {
+	title: 'This coach has an owner',
+	lede: 'The setup link works once, and it has been used. If that was you, sign in.',
+	signIn: 'Go to sign in'
+} as const;
+
+/** The recovery codes, shown once (U4). */
+export const SETUP_CODES = {
+	title: 'Keep these safe',
+	lede: 'If you lose every passkey, one of these gets you in once. They are only shown now.',
+	done: 'I’ve saved them',
+	copy: 'Copy all ten',
+	download: 'Download them'
+} as const;
+
+/** Leaving before the codes are saved (U5): the sheet's words, and the line if it will not open. */
+export const LEAVE_CODES = {
+	title: 'Leave without saving them?',
+	description: 'These codes are never shown again. Without one, a lost passkey locks you out.',
+	stay: 'Go back and save them',
+	leave: 'Leave anyway',
+	openFailed: 'Couldn’t open this. Try again.'
 } as const;
