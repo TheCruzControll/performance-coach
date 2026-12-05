@@ -219,15 +219,15 @@ const running: RuleDefinition[] = [
 	behaviour(
 		'results.run.planned',
 		ADAPT,
-		"Next week's distance stays as planned when it is within the weekly cap and adherence was high enough.",
+		"Next week's running, its distance or its time, stays as planned when it is within the weekly cap and adherence was high enough.",
 		'When last week went as planned, the plan’s own ramp decides.'
 	),
 	constant(
 		'results.run.weekly_cap',
 		'rules/results.ts#RUN_RESULT_RULES.maxWeeklyRise',
 		RUN.maxWeeklyRise,
-		`Next week's distance rises at most ${pct(RUN.maxWeeklyRise)} over what was actually run last week, rounded down to ${RUN.roundMetres} m.`,
-		'Mileage built on what you ran, not what was planned, keeps the rise sustainable.'
+		`Next week's running rises at most ${pct(RUN.maxWeeklyRise)} over what was actually run last week, in the unit each run is planned in: its distance, rounded down to ${RUN.roundMetres} m, or its time, rounded down to ${RUN.roundSeconds / 60} min.`,
+		'Running built on what you ran, not what was planned, keeps the rise sustainable, whether a run is planned by distance or by time.'
 	),
 	constant(
 		'results.run.adherence_hold',
@@ -239,20 +239,20 @@ const running: RuleDefinition[] = [
 	behaviour(
 		'results.long_run.repeat',
 		ADAPT,
-		'A missed long run is repeated at its distance before the long run steps up.',
+		'A missed long run is repeated at its distance, or its time when planned by time, before the long run steps up.',
 		'The long run grows only on one completed; skipping a step would build on a run never done.'
 	),
 	behaviour(
 		'results.long_run.hold',
 		ADAPT,
-		'A long run not done at or under its target RPE stays at its distance before it steps up.',
-		'A long run that felt too hard is not yet easy at that distance, so it is not lengthened.'
+		'A long run not done at or under its target RPE stays at its distance, or its time, before it steps up.',
+		'A long run that felt too hard is not yet easy at that length, so it is not lengthened.'
 	),
 	behaviour(
 		'results.long_run.no_rpe',
 		ADAPT,
-		'A long run with no RPE to check against its target stays at its distance before it steps up.',
-		'Without a rating, nothing shows the distance was comfortable enough to lengthen.'
+		'A long run with no RPE to check against its target stays at its distance, or its time, before it steps up.',
+		'Without a rating, nothing shows the length was comfortable enough to step up.'
 	),
 	behaviour(
 		'results.long_run.planned',

@@ -210,8 +210,14 @@ function changed<S extends Session>(week: readonly S[], { proposed: op, line }: 
 			return { ...s, exercises };
 		}
 		if (op.op === 'adjust_run_segment' && s.kind === 'run') {
+			// The distance or the time the change gives (next-week.ts proposes one or the other).
+			const { distanceMetres, durationSeconds } = op;
+			const given = {
+				...(distanceMetres !== undefined && { distanceMetres }),
+				...(durationSeconds !== undefined && { durationSeconds })
+			};
 			const segments = s.segments.map((seg, i) =>
-				i === op.position - 1 ? { ...seg, distanceMetres: op.distanceMetres } : seg
+				i === op.position - 1 ? { ...seg, ...given } : seg
 			);
 			return { ...s, segments };
 		}

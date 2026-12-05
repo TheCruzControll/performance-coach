@@ -217,9 +217,11 @@ Found by the season journey (`e2e/season-story.ts`, run by `e2e/season.serial.e2
 `knownDefect` (`e2e/known-defect.ts`): the marker asserts the right behaviour, passes while that
 fails, and fails the story with "defect S… looks fixed: remove this marker" once it holds. Delete
 the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by #668, S7 by #669,
-and S8 by the change that has the results stage restate the starting load of each lift it moves
+S8 by the change that has the results stage restate the starting load of each lift it moves
 (`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
-the block starts at.
+the block starts at, and S3 by the change that has the weekly review's running rule judge each run
+in the unit it is planned in (`src/lib/domain/programming/review/next-week.ts`), so a week run
+short of its runs planned by time shortens next week's runs, in whole minutes.
 
 - **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
   nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
@@ -239,15 +241,6 @@ the block starts at.
   fatigue). Reproduce: finish any workout, then look on its finish sheet, Today, Progress and
   Profile for somewhere to say "slept 5 hours, sore 4 of 5". Marked in act 5 (a recovery control
   on Today or a finish sheet). Closes when the owner can record one and the review reads it.
-- **S3. Runs planned by time never get the weekly review's running changes.** With no weekly
-  distance in the running profile, the generator plans every run by time (`mode` in
-  `src/lib/domain/programming/running.ts`), and the review's running rule sums planned metres only
-  (`metresOf` in `src/lib/domain/programming/review/next-week.ts`), so a time-planned week plans
-  0 m and the 10 % rule never applies. PRD §5 (progression from actual results) and §11 (running
-  mileage → next week's adjustments). Reproduce: onboard without running specifics, build, log
-  week 1's runs at 60 % of plan, review the week: "Next week stays as planned". Marked in act 3
-  (week 1's review offers a change to one of week 2's runs). Closes when a week run well short
-  holds next week's running back whether its runs are planned by distance or by time.
 - **S6. A re-plan mid-block splits the block, and its cycle review leaves out the weeks before.**
   A fight camp re-planned in week 1 for new goal priorities becomes "Fight camp · Week 1" and
   "Fight camp, now · Weeks 2 to 6" on the plan, Today counts five weeks of camp, and the block's

@@ -16,15 +16,25 @@ import { loadModel } from '../load/fatigue';
 import type { ModelLogged } from '../load/fatigue';
 import { fromPlanned } from '../load/systems';
 import type { ReviewEvaluation } from './evaluation';
+import type { RunFact } from '../../analytics/running';
 import {
 	DELOAD_INSTEAD,
 	LIGHT_RUNNING_KINDS,
 	LIGHT_WEEK_KINDS,
 	MAX_NEXT_WEEK_OPS,
 	proposeNextWeek,
-	stillAhead
+	stillAhead,
+	timedSeconds,
+	timedTally
 } from './next-week';
-import type { NextSession, NextWeek, NextWeekContext, NextWeekExercise } from './next-week';
+import type {
+	Adjustment,
+	NextSession,
+	NextWeek,
+	NextWeekContext,
+	NextWeekExercise,
+	RunTally
+} from './next-week';
 import type { WeeklyReviewSnapshot } from './snapshot';
 
 /** The reviewed week is Monday 2 Nov 2026; next week runs Monday 9 to Sunday 15 Nov. */
@@ -120,6 +130,40 @@ const run = (date: IsoDate, type: 'easy_run' | 'long_run', segments: RunSegment[
 		title: type === 'long_run' ? 'Long run' : 'Easy run',
 		segments
 	}) as NextSession;
+
+/** A segment planned by time alone, as the generator plans a week with no weekly distance. */
+const timed = (kind: RunSegment['kind'], seconds: number): RunSegment => ({
+	...segment(kind, 1),
+	distanceMetres: null,
+	durationSeconds: seconds
+});
+
+/** M3's tempo session: 10 minutes easy, 20 at tempo, 10 easy, every segment by time. */
+const tempo = (date: IsoDate) =>
+	({
+		...run(date, 'easy_run', [
+			timed('warm_up', 600),
+			timed('tempo', 1200),
+			timed('cool_down', 600)
+		]),
+		type: 'tempo_run',
+		title: 'Tempo run'
+	}) as NextSession;
+
+/** A run logged in the reviewed week as workout `workout`: its record's totals, no segments. */
+const runFact = (
+	workout: string,
+	{ metres, seconds }: { metres: number | null; seconds: number | null }
+): RunFact => ({
+	workout,
+	startedAt: new Date(`${REVIEWED}T12:00:00Z`),
+	sessionType: 'easy_run',
+	metres,
+	seconds,
+	avgHr: null,
+	rpe: null,
+	segments: []
+});
 
 const muayThai = (date: IsoDate) =>
 	({
@@ -486,6 +530,278 @@ describe('proposeNextWeek: running', () => {
 		expect(out.notProposed).toMatchObject([
 			{ kind: 'distance', reason: 'not_expressible', words: expect.stringContaining('13 km') }
 		]);
+	});
+});
+
+describe('proposeNextWeek: runs planned by time (S3)', () => {
+	/**
+	 * The reviewed week's running as the review reads it when every run is planned by time: no
+	 * metres planned (a timed long run's 0 m), the metres logged, and `seconds`, its time tally.
+	 */
+	const byTime = (seconds: RunTally) => ({
+		previousPlanned: 0,
+		actual: 10_500,
+		lastLongRun: { prescribed: 0, completed: true, rpe: 5, targetRpe: 5 },
+		seconds
+	});
+	/** Last week's 45-minute long run, done at its target RPE. */
+	const longDone = { prescribed: 2700, completed: true, rpe: 5, targetRpe: 5 };
+	const seconds = (a: { after: Record<string, unknown> }) => a.after.durationSeconds as number;
+	/** Next week's planned seconds with `adjustments` made, each to a one-segment run. */
+	const total = (sessions: NextSession[], adjustments: Adjustment[]) =>
+		sessions.reduce((sum, s) => {
+			if (s.kind !== 'run') return sum;
+			const changed = adjustments.find((a) => a.lineage === s.lineage);
+			return sum + (changed ? seconds(changed) : timedSeconds(s.segments)!);
+		}, 0);
+
+	it('holds a week run at 60 % of its minutes to 10 % over the minutes run, on its easy and long runs', () => {
+		// Week 2 of a plan with no weekly distance: 26 min easy, M3's tempo, a 39-minute long run.
+		const easy = run(day(1), 'easy_run', [timed('easy', 1560)]);
+		const long = run(day(5), 'long_run', [timed('long', 2340)]);
+		const sessions = [easy, tempo(day(3)), long];
+		// Week 1 planned 105 minutes, run at 60 %: 63.
+		const tally = { previousPlanned: 6300, actual: 3780, lastLongRun: longDone };
+		const out = proposeNextWeek(week(sessions), snapshot(), [], ctx({ running: byTime(tally) }));
+
+		expect(out.notProposed).toEqual([]);
+		expect(out.adjustments.map((a) => [a.id, a.kind, a.before, a.after])).toEqual([
+			[
+				`duration:${easy.lineage}:1`,
+				'duration',
+				{ durationSeconds: 1560 },
+				{ durationSeconds: 660 }
+			],
+			[
+				`duration:${long.lineage}:1`,
+				'duration',
+				{ durationSeconds: 2340 },
+				{ durationSeconds: 1020 }
+			]
+		]);
+		const why =
+			'You ran 63 min last week, so next week rises at most 10 %: 69 min instead of 105 min.';
+		for (const a of out.adjustments) {
+			expect(a.why).toBe(why);
+			expect(a.op).toEqual({
+				op: 'adjust_run_segment',
+				sessionLineage: a.lineage,
+				position: 1,
+				durationSeconds: seconds(a),
+				reason: why
+			});
+			expect(a.evidence).toMatchObject({ planned: 6300, actual: 3780, unit: 'seconds' });
+		}
+		expect(out.adjustments.map((a) => a.options.half_step)).toMatchObject([
+			{ durationSeconds: 1140 },
+			{ durationSeconds: 1680 }
+		]);
+		// In whole minutes, within 69 minutes, and the tempo session as planned.
+		expect(out.adjustments.every((a) => seconds(a) % 60 === 0)).toBe(true);
+		expect(total(sessions, out.adjustments)).toBe(4080);
+	});
+
+	it.each([
+		['metres', (amount: number) => segment('easy', amount)],
+		['seconds', (amount: number) => timed('easy', amount)]
+	] as const)(
+		'run in full, follows the plan within 10 % and caps a bigger rise, in %s as in the other unit',
+		(unit, easySegment) => {
+			const longSegment = (amount: number) => ({ ...easySegment(amount), kind: 'long' as const });
+			const last = { prescribed: 3600, completed: true, rpe: 5, targetRpe: 5 };
+			const tally = { previousPlanned: 6000, actual: 6000, lastLongRun: last };
+			const running = unit === 'metres' ? tally : byTime(tally);
+			const decide = (easyAmount: number) => {
+				const easy = run(day(1), 'easy_run', [easySegment(easyAmount)]);
+				const long = run(day(5), 'long_run', [longSegment(3600)]);
+				return proposeNextWeek(week([easy, long]), snapshot(), [], ctx({ running }));
+			};
+			const field = unit === 'metres' ? 'distanceMetres' : 'durationSeconds';
+
+			// 6000 run, 6600 next week: the 10 % the rule allows.
+			expect(decide(3000)).toEqual({ adjustments: [], notProposed: [] });
+			// 7200 next week: held to 6600, 300 off each run.
+			const out = decide(3600);
+			expect(out.notProposed).toEqual([]);
+			expect(out.adjustments.map((a) => [a.kind, a.before, a.after])).toEqual([
+				[unit === 'metres' ? 'distance' : 'duration', { [field]: 3600 }, { [field]: 3300 }],
+				[unit === 'metres' ? 'distance' : 'duration', { [field]: 3600 }, { [field]: 3300 }]
+			]);
+			expect(out.adjustments[0]!.why).toBe(
+				unit === 'metres'
+					? 'You ran 6 km last week, so next week rises at most 10 %: 6.6 km instead of 7.2 km.'
+					: 'You ran 100 min last week, so next week rises at most 10 %: 110 min instead of 120 min.'
+			);
+		}
+	);
+
+	it('judges a week planned by distance as before: its timed quality session is never cut', () => {
+		const sessions = [
+			run(day(1), 'easy_run', [segment('easy', 8_000)]),
+			tempo(day(3)),
+			run(day(5), 'long_run', [segment('long', 10_000)])
+		];
+		const last = { prescribed: 10_000, completed: true, rpe: 5, targetRpe: 5 };
+		const metres = { previousPlanned: 18_000, actual: 12_000, lastLongRun: last };
+		// Last week's tempo was cut to 20 of its 40 minutes: a time tally the cap cannot act on.
+		const short = { previousPlanned: 2400, actual: 1200, lastLongRun: null };
+		const args = [week(sessions), snapshot(), []] as const;
+
+		const out = proposeNextWeek(...args, ctx({ running: { ...metres, seconds: short } }));
+		expect(out).toEqual(proposeNextWeek(...args, ctx({ running: metres })));
+		expect(out.notProposed).toEqual([]);
+		expect(out.adjustments.map((a) => [a.kind, a.after])).toEqual([
+			['distance', { distanceMetres: 5_800 }],
+			['distance', { distanceMetres: 7_300 }]
+		]);
+	});
+
+	it('judges a mixed week run by run in its own unit: the distance in km, the time in minutes', () => {
+		const byDistance = run(day(1), 'easy_run', [segment('easy', 8_000)]);
+		const easy = run(day(3), 'easy_run', [timed('easy', 1800)]);
+		const long = run(day(5), 'long_run', [timed('long', 3600)]);
+		// Each part run at 60 %: 4.8 of 8 km, and 54 of 90 minutes.
+		const running = {
+			previousPlanned: 8_000,
+			actual: 4_800,
+			lastLongRun: { prescribed: 0, completed: true, rpe: 5, targetRpe: 5 },
+			seconds: {
+				previousPlanned: 5400,
+				actual: 3240,
+				lastLongRun: { prescribed: 3600, completed: true, rpe: 5, targetRpe: 5 }
+			}
+		};
+		const out = proposeNextWeek(week([byDistance, easy, long]), snapshot(), [], ctx({ running }));
+
+		expect(out.notProposed).toEqual([]);
+		expect(out.adjustments.map((a) => [a.kind, a.lineage, a.before, a.after])).toEqual([
+			['distance', byDistance.lineage, { distanceMetres: 8_000 }, { distanceMetres: 5_200 }],
+			['duration', easy.lineage, { durationSeconds: 1800 }, { durationSeconds: 1140 }],
+			['duration', long.lineage, { durationSeconds: 3600 }, { durationSeconds: 2340 }]
+		]);
+		expect(out.adjustments.map((a) => a.why)).toEqual([
+			'You ran 4.8 km last week, so next week rises at most 10 %: 5.2 km instead of 8 km.',
+			'You ran 54 min last week, so next week rises at most 10 %: 59 min instead of 90 min.',
+			'You ran 54 min last week, so next week rises at most 10 %: 59 min instead of 90 min.'
+		]);
+	});
+
+	it('repeats a missed long run at its minutes, and holds the week to what was run', () => {
+		// Week 1: two 30-minute easy runs done in full, the 45-minute long run missed.
+		const planned = [
+			{
+				lineage: uuid(),
+				type: 'easy_run' as const,
+				segments: [timed('easy', 1800)],
+				targetRpe: 4.5
+			},
+			{
+				lineage: uuid(),
+				type: 'easy_run' as const,
+				segments: [timed('easy', 1800)],
+				targetRpe: 4.5
+			},
+			{ lineage: uuid(), type: 'long_run' as const, segments: [timed('long', 2700)], targetRpe: 5 }
+		];
+		const workouts = planned
+			.slice(0, 2)
+			.map((p, i) => ({ id: `w${i}`, plannedLineage: p.lineage }));
+		const ran = workouts.map((w) => runFact(w.id, { metres: 5_000, seconds: 1800 }));
+		const completed = new Set(workouts.map((w) => w.plannedLineage));
+		const tally = timedTally({ runs: planned, workouts, ran, completed });
+		expect(tally).toEqual({
+			previousPlanned: 6300,
+			actual: 3600,
+			lastLongRun: { prescribed: 2700, completed: false, rpe: null, targetRpe: 5 }
+		});
+
+		// Week 2 steps the long run up to 50 minutes.
+		const easy = run(day(1), 'easy_run', [timed('easy', 1800)]);
+		const long = run(day(5), 'long_run', [timed('long', 3000)]);
+		const out = proposeNextWeek(
+			week([easy, long]),
+			snapshot({ adherence: { planned: 5, completed: 4, skipped: 0, missed: 1, pct: 80 } }),
+			[],
+			ctx({ running: byTime(tally!) })
+		);
+
+		expect(out.notProposed).toEqual([]);
+		// 80 minutes planned: the long run back to its 45, then the week to 66, 10 % over the 60 run.
+		expect(out.adjustments.map((a) => [a.kind, a.lineage, a.after, a.options.half_step])).toEqual([
+			[
+				'duration',
+				easy.lineage,
+				{ durationSeconds: 1260 },
+				expect.objectContaining({ durationSeconds: 1560 })
+			],
+			[
+				'long_run',
+				long.lineage,
+				{ durationSeconds: 2700 },
+				expect.objectContaining({ durationSeconds: 2880 })
+			]
+		]);
+		expect(out.adjustments.map((a) => a.why)).toEqual([
+			'You ran 60 min last week, so next week rises at most 10 %: 66 min instead of 80 min.',
+			'The last long run of 45 min was missed, so it is repeated before it steps up.'
+		]);
+	});
+});
+
+describe('timedTally: the reviewed week’s runs planned by time', () => {
+	const easy = (seconds: number) => ({
+		lineage: uuid(),
+		type: 'easy_run' as const,
+		segments: [timed('easy', seconds)],
+		targetRpe: 4.5
+	});
+
+	it('compares each run with the time logged on it, leaving out a run logged with no time', () => {
+		const [done, short, noTime, missed] = [easy(1800), easy(1800), easy(1800), easy(1200)];
+		const byDistance = { ...easy(0), segments: [segment('easy', 8_000)] };
+		const runs = [done, short, noTime, missed, byDistance];
+		const workouts = [done, short, noTime, byDistance].map((r, i) => ({
+			id: `w${i}`,
+			plannedLineage: r.lineage
+		}));
+		const ran = [
+			runFact('w0', { metres: 5_000, seconds: 1800 }),
+			runFact('w1', { metres: 3_000, seconds: 1080 }),
+			// Its distance alone: nothing to compare its time with.
+			runFact('w2', { metres: 5_000, seconds: null }),
+			// Planned by distance: the metres' tally, not this one.
+			runFact('w3', { metres: 8_000, seconds: 2880 }),
+			// An extra run no session planned counts as time run.
+			runFact('extra', { metres: 2_000, seconds: 720 })
+		];
+		const tally = timedTally({ runs, workouts, ran, completed: new Set() });
+
+		// done 1800 of 1800, short 1080 of 1800, missed 0 of 1200, and the extra run's 720.
+		expect(tally).toEqual({
+			previousPlanned: 1800 + 1800 + 1200,
+			actual: 1800 + 1080 + 720,
+			lastLongRun: null
+		});
+	});
+
+	it('is null for a week that planned no run by time, and reads repeats and segments by time', () => {
+		expect(
+			timedTally({
+				runs: [{ ...easy(0), segments: [segment('easy', 8_000)] }],
+				workouts: [],
+				ran: [],
+				completed: new Set()
+			})
+		).toBeNull();
+		const intervals = [
+			timed('warm_up', 600),
+			{ ...timed('interval', 180), repeats: 6, repeatGroup: 1 }
+		];
+		expect(timedSeconds(intervals)).toBe(600 + 6 * 180);
+		// A segment by distance among timed ones: no total in either unit without a guess.
+		expect(timedSeconds([timed('warm_up', 600), segment('tempo', 3_000)])).toBeNull();
+		// Every segment with a distance: planned by distance, even with a time beside it.
+		expect(timedSeconds([{ ...segment('easy', 5_000), durationSeconds: 1800 }])).toBeNull();
 	});
 });
 
