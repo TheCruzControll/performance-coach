@@ -219,6 +219,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **A thread summary's note that fails to save fails the send.** The summary run is marked failed
   and the turn ends with an error, though a summary is meant never to fail a turn. The next send
   summarises again.
+- **A block re-planned for new priorities before S6's fix stays cut in two.** A version whose
+  generator starts `perfo-replan/1+` may hold the block it re-planned as two rows of the same
+  phase: the weeks before the re-plan under the block's lineage, the rest under a new one. No
+  data is repaired, so such a program reads as it did: the plan lists both ('Fight camp · Week 1'
+  done, 'Fight camp, now · Weeks 2 to 6'), Today's block end counts the second's weeks, and its
+  cycle review covers the second only. Not checked against production (no agent reads it). A
+  later re-plan in the same phase carries the second on, not the first. Closes when a check of
+  production finds no such version, or the program holding one ends.
 
 ## Season journey defects
 
@@ -236,7 +244,11 @@ that carries the fight week's strength limit on its targets (`strengthLimit`, fr
 in `src/lib/domain/programming/periodisation/fight-camp.ts`) to placement
 (`src/lib/domain/programming/placement.ts`), so the fight week plans strength only on the days
 before the fight's last 4 and leaves the rest out with a decision, and has event protection judge
-strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
+strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`), and S6 by the change
+that has a re-plan for new priorities whose season goes on in the phase under way carry the block
+across its start on as one block (`kept` in `src/lib/domain/programming/periodisation/replan.ts`),
+stored under the block's lineage from its first Monday (`src/lib/server/services/programs/replan.ts`),
+so the plan lists the block once, Today counts all its weeks and its cycle review reads it whole.
 
 - **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
   nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
@@ -256,15 +268,6 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   fatigue). Reproduce: finish any workout, then look on its finish sheet, Today, Progress and
   Profile for somewhere to say "slept 5 hours, sore 4 of 5". Marked in act 5 (a recovery control
   on Today or a finish sheet). Closes when the owner can record one and the review reads it.
-- **S6. A re-plan mid-block splits the block, and its cycle review leaves out the weeks before.**
-  A fight camp re-planned in week 1 for new goal priorities becomes "Fight camp · Week 1" and
-  "Fight camp, now · Weeks 2 to 6" on the plan, Today counts five weeks of camp, and the block's
-  review covers weeks 2 to 6 alone, without week 1's sessions. PRD §11 (the cycle review at block
-  end: progress to the goals, adherence); a re-plan changes the weeks ahead, not the block the
-  owner is in. Reproduce: build a fight camp, log week 1, move a goal up on Profile → Goals,
-  accept the re-plan, train to fight night and open the block's review. Marked in act 6 (the
-  review starts on week 1's Monday and counts every session the camp completed). Closes when a
-  re-plan keeps the block whole, or its review reads the whole camp.
 - **S9. Open product question: does a class of unknown intensity count as hard Muay Thai?**
   PRD §5: "Don't blindly schedule heavy squats right before hard Muay Thai". The season's owner
   enters a Muay Thai class on Tuesday and Thursday evenings and leaves its intensity at "Not
