@@ -1,7 +1,8 @@
 /**
- * The season story's pure parts (e2e/season-story.ts): the known-defect marker, both ways, and
- * the week arithmetic on all seven weekdays, as the table at the top of the story states it.
+ * The season story's pure parts (e2e/season-story.ts): the known-defect marker, both ways and
+ * past a broken check or a selector's timeout, and the week arithmetic on all seven weekdays, as the table at the top of the story states it.
  */
+import { errors } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
 import { addDays, daysBetween, mondayOf } from '../src/lib/domain/calendar.ts';
 import { knownDefect } from '../e2e/known-defect.ts';
@@ -30,6 +31,15 @@ describe('knownDefect', () => {
 		await expect(
 			knownDefect('S9', 'a typo', () => (undefined as unknown as { x: () => void }).x())
 		).rejects.toThrow(TypeError);
+	});
+
+	it('throws a Playwright timeout rather than count a control that never showed as the defect', async () => {
+		await expect(
+			knownDefect('S9', 'a control that never shows', async () => {
+				await Promise.resolve();
+				throw new errors.TimeoutError('locator.click: Timeout 20000ms exceeded.');
+			})
+		).rejects.toThrow(errors.TimeoutError);
 	});
 });
 
