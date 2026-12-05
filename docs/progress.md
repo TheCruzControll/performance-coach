@@ -415,6 +415,15 @@ and updates milestones.md.
   deleted. Not in this row: the period sheet (`v2/14d`), Strength and Running in the new shape
   (`v2/14e`), Muay Thai, Training load, Consistency and Recovery (`v2/14f`), the desktop list (`v2/14g`),
   and Body weight, whose read is not wired (`docs/known-issues.md`).
+- **Instrument v2 Progress period, one line and a sheet (`v2/14d`).** On the home and every view
+  the period is one quiet line at the top (`PeriodLine`: "Last 12 weeks", on a view after the way
+  back), which opens `PeriodSheet` ("Look back over", five links, the one shown checked),
+  code-split and fetched on intent through Train's `LazySheet`; a failed fetch says "Couldn’t open
+  the periods" with Try again. While another period loads the screen holds its frame, dimmed, inert and busy.
+  Offline the line says what is still shown; without JavaScript the five links sit under it. The
+  chip row (`PeriodPicker`) left Progress and stays on the exercise page. `ChartTable` keys its
+  rows by position, so a repeated month label no longer stops a page mounting. Body weight is
+  still owed (`docs/known-issues.md`). The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

@@ -427,9 +427,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   rule does not apply. Closes when both use one name shape.
 - **`BaselineCallout`'s two-column form may be unreachable at the 28 px gutter.** No screen is
   known to give it 35rem, and no e2e asserts it. Closes when it is retuned or removed.
-- **Four Progress specs scroll with a mouse wheel, which mobile WebKit does not support.** A local
-  `E2E_WEBKIT=1` run of `e2e/progress.serial.e2e.ts` and its siblings fails there; CI runs them on
-  Chromium only. Closes when `v2/14` moves the period off the first screen.
 - **A view transition that times out surfaces as a page error.** `src/routes/(app)/+layout.svelte`
   rethrows anything but an `AbortError` from the transition's `ready`, so a slow DOM update on a
   loaded device throws 'Transition was aborted because of timeout'. Closes when it is treated like
@@ -524,18 +521,22 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   out, to add no read to the home in this row, so the row is still owed. The read is windowed to
   the period (`weightStats` takes the period's weigh-ins only), so when it is wired a weigh-in older
   than the period hides the row, and a weigh-in in the period more than 7 days old shows its day.
-  The owner sees no weight on Progress, as before v2/14c. Closes when the home reads it, by
-  `v2/18` at the latest.
+  The owner sees no weight on Progress, as before v2/14c; v2/14d (the period sheet) does not add
+  the read either. Closes when the home reads it, by `v2/18` at the latest.
 - **`getWeekSoFar` has no screen (`v2/14c`).** Progress's This week left the page; the service stays
   for Today to use later. Closes when a screen reads it, or the service is removed.
 - **Progress's v2/14 questions and contradictions (`v2/14c`).** Q1 to Q14 and C1 to C4 of the v2/14
   spec are open owner questions, each with the default built (docs/decisions.md, 2026-12-05). Q14's
   two cited titles keep their names until the first full run after v2/14g; their bodies say what
   they check now.
-- **Progress is built in steps (`v2/14c`).** The home is one sentence, one chart and the list of
-  views; the period is still the chip row (v2/14d makes it a line and a sheet); Strength, Running
-  and General keep their markup under a back link (v2/14e and v2/14f); the home is one column on
+- **Progress is built in steps (`v2/14c`, `v2/14d`).** The home is one sentence, one chart and the
+  list of views, and the period is one line and a sheet on every screen; Strength, Running and
+  General keep their markup under the top line (v2/14e and v2/14f); the home is one column on
   desktop (v2/14g). Closes with those rows.
+- **Progress shows its period line to a new owner (`v2/14d`).** Spec 7 (S1, "Nothing yet") draws
+  no period line. The line stays in every state, as the chip row did, because `e2e/offline.e2e.ts`
+  asserts it on an owner whose history that spec does not set. Closes when S1 drops it with that
+  assertion moved to a seeded owner, or the owner keeps it.
 
 ## Season journey defects
 

@@ -37,7 +37,9 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each rows as row (row.label)}
+				<!-- Keyed by position: a label can repeat (months over two years), which a keyed each
+				     refuses at hydration (each_key_duplicate), and the rows come in their order. -->
+				{#each rows as row, r (r)}
 					<tr data-in-progress={row.inProgress || undefined}>
 						<th scope="row">
 							{row.label}{#if row.inProgress}<span class="so-far">&nbsp;so far</span>{/if}

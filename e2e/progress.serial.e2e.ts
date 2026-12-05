@@ -4,9 +4,11 @@
  * numbers equal the SQL oracles (e2e/oracles/overview.ts) through data-value, which the How
  * section holds (it opens before its figures are read, as the home's own figures sit under it);
  * each verdict says its words and its window; each row opens its view (the four views not yet
- * drawn open General); period links switch and Back restores; a refetch holds the frame; offline
- * switches and failed loads have designed states; a new owner and a first week are told what
- * appears and when; the profile's units win over the device's; axe is clean in both themes.
+ * drawn open General); the period is one line that opens the period sheet, whose links switch the
+ * period and Back restores it; a refetch holds the frame, dimmed; the sheet's code failing to load
+ * has Try again; offline the line says so, and a switch is cancelled; failed loads have a designed
+ * state; a new owner and a first week are told what appears and when; the profile's units win
+ * over the device's; axe is clean in both themes, the sheet open too.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -23,6 +25,7 @@ import {
 import { DESKTOP, boxOf, expectNoShift, expectNoSideScroll } from './desktop';
 import { figuresBetween, type OverviewFigures } from './oracles/overview';
 import { e1rmChange } from './oracles/strength';
+import { settled } from './design-workout';
 import { captureScreen, gotoHydrated, ORIGIN } from './support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
@@ -32,16 +35,24 @@ const KPIS = ['tonnage', 'mileage', 'sessions', 'adherence', 'srpe_load'] as con
 
 /** A How figure row: the kept test id of the KPI's row (kpi-{id}). */
 const tile = (page: Page, id: (typeof KPIS)[number]) => page.getByTestId(`kpi-${id}`);
-const periodLink = (page: Page, name: string) =>
-	page.getByRole('navigation', { name: 'Period', exact: true }).getByRole('link', { name });
+/** The period line at the top: a button that opens the period sheet. */
+const periodLine = (page: Page) => page.getByTestId('progress-period');
+const periodSheet = (page: Page) => page.getByTestId('period-sheet');
 /**
- * Taps a period link without JavaScript, scrolling first: the period line sits under the bottom
- * tab bar on a phone until the page moves.
+ * A period's link in the period sheet, which it opens from the line first (its code is fetched on
+ * the tap) unless it is open already.
  */
-const tapPeriod = async (page: Page, name: string) => {
-	await page.mouse.wheel(0, 300);
-	await periodLink(page, name).click();
-};
+async function periodLink(page: Page, name: string) {
+	if (!(await periodSheet(page).isVisible())) await periodLine(page).click();
+	await expect(periodSheet(page)).toBeVisible();
+	return periodSheet(page).getByRole('link', { name, exact: true });
+}
+/** Taps a period link without JavaScript: the five links under the period line. */
+const tapPeriod = (page: Page, name: string) =>
+	page
+		.getByRole('navigation', { name: 'Period', exact: true })
+		.getByRole('link', { name, exact: true })
+		.click();
 const content = (page: Page) => page.getByTestId('period-content');
 const valueOf = async (locator: Locator) => Number(await locator.getAttribute('data-value'));
 
@@ -225,22 +236,93 @@ test.describe('twelve weeks', () => {
 		page
 	}) => {
 		await gotoHydrated(page, '/progress');
-		await periodLink(page, 'Last 4 weeks').click();
+		// The line names the period shown, and says it changes it.
+		await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
+		await (await periodLink(page, 'Last 4 weeks')).click();
 		await expect(page).toHaveURL(/\/progress\?period=4w$/);
-		await expect(periodLink(page, 'Last 4 weeks')).toHaveAttribute('aria-current', 'page');
+		// The sheet goes as the navigation starts, and the focus goes back to the line.
+		await expect(periodSheet(page)).toBeHidden();
+		await expect(periodLine(page)).toBeFocused();
 		await expect(content(page)).toHaveAttribute('aria-busy', 'false');
+		await expect(periodLine(page)).toHaveAccessibleName('Last 4 weeks, change');
 		await expectKpis(page, seeded, 4);
+
+		// Reopened, the sheet marks the period shown, which closes it and goes nowhere.
+		const shown = await periodLink(page, 'Last 4 weeks');
+		await expect(shown).toHaveAttribute('aria-current', 'page');
+		await shown.click();
+		await expect(periodSheet(page)).toBeHidden();
+		await expect(page).toHaveURL(/\/progress\?period=4w$/);
 
 		await page.goBack();
 		await expect(page).toHaveURL(/\/progress$/);
-		await expect(periodLink(page, 'Last 12 weeks')).toHaveAttribute('aria-current', 'page');
+		await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
 		await expect(content(page)).toHaveAttribute('aria-busy', 'false');
 		await expectKpis(page, seeded, 12);
+	});
+
+	test('the period sheet: five periods in 60 px rows, the one shown checked, axe clean in both themes', async ({
+		page
+	}, testInfo) => {
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoHydrated(page, '/progress');
+		// The line is a full target, though it is drawn as words.
+		const line = await boxOf(periodLine(page));
+		expect(line.height, 'the period line is 44 px tall').toBeGreaterThanOrEqual(44);
+		expect(line.width, 'the period line is 44 px wide').toBeGreaterThanOrEqual(44);
+		await periodLink(page, 'Last 12 weeks');
+		const sheet = periodSheet(page);
+		await expect(sheet.getByRole('heading', { name: 'Look back over' })).toBeVisible();
+		const links = sheet.getByRole('navigation', { name: 'Period', exact: true }).getByRole('link');
+		const names = [
+			'Last 4 weeks',
+			'Last 12 weeks',
+			'Last 6 months',
+			'A year, the last 12 months',
+			'Everything'
+		];
+		await expect(links).toHaveCount(names.length);
+		for (const [i, name] of names.entries()) {
+			await expect(links.nth(i)).toHaveAccessibleName(name);
+			expect(Math.round((await boxOf(links.nth(i))).height), `${name} is 60 px tall`).toBe(60);
+		}
+		await expect(links.nth(1)).toHaveAttribute('aria-current', 'page');
+		await expect(links.nth(1).locator('svg')).toHaveCount(1);
+		await expect(links.nth(0).locator('svg')).toHaveCount(0);
+
+		// The sheet has risen and its colours settled before the audit reads them: BottomSheet starts
+		// its rise a frame after it opens, with the class `visible`.
+		await expect(sheet).toHaveClass(/(^|\s)visible(\s|$)/);
+		await settled(sheet);
+		await expect
+			.poll(() =>
+				page.evaluate(() =>
+					document
+						.getAnimations()
+						.every(
+							(a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity
+						)
+				)
+			)
+			.toBe(true);
+		await auditBothThemes(page, 'Progress, the period sheet');
+		await captureScreen(page, testInfo, 'progress-period-sheet-phone');
+
+		// Escape closes it, and the focus is back on the line.
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		await expect(periodLine(page)).toBeFocused();
 	});
 
 	test.describe('with requests held', () => {
 		// page.route sees requests from a page the service worker controls only when it is blocked.
 		test.use({ serviceWorkers: 'block' });
+
+		// A chunk can still be on its way when a test ends: unroute first, so a handler whose
+		// response is disposed with the page cannot fail a passed test.
+		test.afterEach(async ({ page }) => {
+			await page.unrouteAll({ behavior: 'ignoreErrors' });
+		});
 
 		test('a refetch holds the frame, dimmed and busy, and nothing shifts', async ({ page }) => {
 			await gotoHydrated(page, '/progress');
@@ -250,30 +332,147 @@ test.describe('twelve weeks', () => {
 				await held;
 				await route.continue();
 			});
-			// The period line sits under the tab bar on a phone: bring the link clear first, so the tap
-			// inside the action does not scroll the page.
-			await periodLink(page, 'Last 26 weeks').evaluate((link) =>
-				link.scrollIntoView({ block: 'center' })
-			);
+			// The sheet opens first: the action is the tap on a period in it.
+			const link = await periodLink(page, 'Last 6 months');
 			await expectNoShift(page, {
 				boxes: [
-					page.getByRole('navigation', { name: 'Period', exact: true }),
+					periodLine(page),
 					page.getByTestId('progress-statement'),
 					page.getByTestId('progress-rows')
 				],
 				action: async () => {
-					await periodLink(page, 'Last 26 weeks').click();
+					await link.click();
 					await expect(content(page)).toHaveAttribute('aria-busy', 'true');
 				}
 			});
+			// Dimmed after a beat and inert, and a screen reader is told.
+			await expect(content(page)).toHaveAttribute('inert');
+			await expect
+				.poll(() =>
+					content(page)
+						.locator(':scope > *')
+						.first()
+						.evaluate((el) => getComputedStyle(el).opacity)
+				)
+				.toBe('0.55');
+			await expect(
+				page.locator('[role="status"]').filter({ hasText: 'Loading the period…' })
+			).toHaveCount(1);
 			release();
 			await expect(page).toHaveURL(/period=26w$/);
 			await expect(content(page)).toHaveAttribute('aria-busy', 'false');
 			await expectKpis(page, seeded, 26);
 		});
+
+		test('the sheet’s code failing to load says so under the line, and Try again opens it', async ({
+			page
+		}) => {
+			// Only the period sheet's chunk carries its test id.
+			let failing = true;
+			await page.route('**/_app/immutable/**/*.js', async (route) => {
+				const response = await route.fetch().catch(() => null);
+				if (!response) return route.abort('internetdisconnected');
+				const body = await response.text();
+				if (failing && body.includes('period-sheet')) return route.abort('internetdisconnected');
+				return route.fulfill({ response, body });
+			});
+			await gotoHydrated(page, '/progress');
+			await periodLine(page).click();
+			const failed = page.getByRole('alert').filter({ hasText: 'Couldn’t open the periods' });
+			await expect(failed).toBeVisible();
+			await expect(periodSheet(page)).toHaveCount(0);
+			const retry = failed.getByRole('button', { name: 'Try again' });
+			expect(
+				(await boxOf(retry)).height,
+				'Try again is at least 44 px tall'
+			).toBeGreaterThanOrEqual(44);
+
+			failing = false;
+			await retry.click();
+			// In place where the browser fetches a failed module again; Chromium keeps the failure, so
+			// Progress reloads asking for the sheet (?tool=period), which opens once its code arrives.
+			await expect(periodSheet(page)).toBeVisible({ timeout: 15_000 });
+			await expect(failed).toHaveCount(0);
+			await expect(
+				periodSheet(page).getByRole('link', { name: 'Last 12 weeks', exact: true })
+			).toHaveAttribute('aria-current', 'page');
+			await periodSheet(page).getByRole('button', { name: 'Close' }).click();
+			await expect(periodSheet(page)).toBeHidden();
+			await expect(page).toHaveURL(/\/progress$/);
+			// The line held the focus as the sheet was asked for, so the sheet gives it back there.
+			await expect(periodLine(page)).toBeFocused();
+		});
+
+		test('the period shown, picked while another loads, goes back to it: the late one never lands', async ({
+			page
+		}) => {
+			await gotoHydrated(page, '/progress');
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			await page.route('**/__data.json*', async (route) => {
+				if (route.request().url().includes('period=4w')) await held;
+				await route.continue();
+			});
+			await (await periodLink(page, 'Last 4 weeks')).click();
+			await expect(content(page)).toHaveAttribute('aria-busy', 'true');
+			await expect(periodSheet(page)).toBeHidden();
+
+			// Reopened while 4 weeks loads, the sheet still marks 12 weeks; tapped, it is the way back.
+			const shown = await periodLink(page, 'Last 12 weeks');
+			await expect(shown).toHaveAttribute('aria-current', 'page');
+			await shown.click();
+			await expect(periodSheet(page)).toBeHidden();
+			await expect(page).toHaveURL(/\/progress\?period=12w$/);
+			await expect(content(page)).toHaveAttribute('aria-busy', 'false');
+
+			const late = page.waitForEvent('requestfinished', (request) =>
+				request.url().includes('period=4w')
+			);
+			release();
+			await late;
+			// The late response has had its chance to land: for half a second after it, the address and
+			// the line stay on 12 weeks. A state seen once that is not theirs is kept, so the poll fails
+			// on a landing even if something put the 12 weeks back.
+			const kept = '/progress?period=12w · Last 12 weeks, change';
+			const until = Date.now() + 500;
+			let landed: string | undefined;
+			await expect
+				.poll(
+					async () => {
+						const now = await page.evaluate(
+							() =>
+								`${location.pathname}${location.search} · ${document
+									.querySelector('[data-testid="progress-period"]')
+									?.getAttribute('aria-label')}`
+						);
+						if (now !== kept) landed ??= now;
+						return landed ?? (Date.now() >= until ? now : 'holding');
+					},
+					{ message: 'the late 4 weeks never land', intervals: [50], timeout: 5_000 }
+				)
+				.toBe(kept);
+			await expectKpis(page, seeded, 12);
+		});
 	});
 
-	test('offline, a period tap is cancelled: the notice shows, the URL and numbers stay', async ({
+	test('arriving with ?tool=period opens the sheet, and a pick leaves no ?tool=period for Back', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/progress?tool=period');
+		await expect(periodSheet(page)).toBeVisible();
+		await (await periodLink(page, 'Last 4 weeks')).click();
+		await expect(page).toHaveURL(/\/progress\?period=4w$/);
+		await expect(periodSheet(page)).toBeHidden();
+		await expect(periodLine(page)).toBeFocused();
+		await expect(content(page)).toHaveAttribute('aria-busy', 'false');
+
+		await page.goBack();
+		await expect(page).toHaveURL(/\/progress$/);
+		await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
+		await expect(periodSheet(page)).toBeHidden();
+	});
+
+	test('offline, the period line says so, and a pick in the open sheet and a view tap are cancelled: the URL and numbers stay', async ({
 		page,
 		context,
 		browserName
@@ -282,16 +481,25 @@ test.describe('twelve weeks', () => {
 		await gotoHydrated(page, '/progress');
 		await openHow(page);
 		const before = await valueOf(tile(page, 'tonnage'));
+		// The sheet open as the connection goes.
+		const link = await periodLink(page, 'Last 4 weeks');
 		await context.setOffline(true);
-		await periodLink(page, 'Last 4 weeks').click();
+		// The line is words, not a control: nothing to open.
 		await expect(page.getByTestId('progress-offline')).toHaveText(
-			'You’re offline — showing 12 weeks'
+			'Offline. Showing the last 12 weeks as loaded'
 		);
+		await expect(periodLine(page)).toHaveCount(0);
+		// A pick is cancelled; the sheet closes, and its button gone, the words take the focus.
+		await link.click();
+		await expect(periodSheet(page)).toBeHidden();
+		await expect(page.getByTestId('progress-offline')).toBeFocused();
+		await expect(page).toHaveURL(/\/progress$/);
+		await page.getByTestId('row-strength').click();
 		await expect(page).toHaveURL(/\/progress$/);
 		expect(await valueOf(tile(page, 'tonnage'))).toBe(before);
-		await expect(periodLink(page, 'Last 12 weeks')).toHaveAttribute('aria-current', 'page');
 		await context.setOffline(false);
 		await expect(page.getByTestId('progress-offline')).toHaveCount(0);
+		await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
 	});
 
 	test('a failed load shows Retry inside the screen, and Retry recovers', async ({
