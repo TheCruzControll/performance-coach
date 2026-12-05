@@ -12,10 +12,10 @@
   - Accept goes by id; the card then shows the proposal as the server answered (applied as version
     N, waiting for the cycle review, or superseded), and the list is read again so it moves under
     Decided.
-  - Not now opens RejectSheet, loaded on the first tap; the rejection goes by id with its optional
-    reason.
-  - 'Ask for changes' opens the conversation it came from with that sheet (`?revise=<id>`), where
-    the coach drafts the revision; only while the coach can answer, and never for a review's.
+  - Not now opens RejectSheet, loaded on the first tap (v2/19f): Keep my plan rejects it by id with
+    the owner's words as its reason; Ask for a new version opens the conversation it came from
+    with that sheet and the words (`?revise=<id>`), where the coach drafts the revision; only while
+    the coach can answer, and never for a review's, which has no conversation.
   - A decision that failed on the way says so on the card, whose Try again sends the same
     decision again; while offline nothing can be decided.
   - A stale re-plan offers Propose again: the page's `?/proposeAgain` action asks for it again
@@ -32,6 +32,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
+		carryReviseWords,
 		decideProposal,
 		proposeAgainRequest,
 		type Decision
@@ -49,7 +50,7 @@
 
 	interface Props {
 		detail: InboxDetail;
-		/** The coach can answer now: 'Ask for changes' is offered. */
+		/** The coach can answer now: Not now offers Ask for a new version. */
 		canAsk: boolean;
 		/** Opened from its conversation (`?from=chat`): the page's back link leads there. */
 		fromChat: boolean;
@@ -61,10 +62,9 @@
 	const ACTION_FAILED = 'That didn’t go through';
 	type RejectSheet = Component<{
 		open: boolean;
-		mode: 'reject';
-		title: string;
 		pending?: boolean;
-		onsubmit: (words: string | null) => void;
+		onreject: (words: string | null) => void;
+		onrevise?: (words: string) => void;
 	}>;
 
 	/**
@@ -182,6 +182,20 @@
 	const conversation = $derived(
 		detail.threadId ? resolve('/(app)/coach/[[thread]]', { thread: detail.threadId }) : null
 	);
+	/**
+	 * Ask for a new version, in the conversation the proposal came from: it opens there with Not now
+	 * and the words typed here, as only the conversation can ask the coach. Not for a review's
+	 * proposal, which has no conversation, nor while the coach cannot answer.
+	 */
+	const revise = $derived(
+		conversation && canAsk
+			? (words: string) => {
+					carryReviseWords(card.id, words);
+					location.assign(`${conversation}?revise=${encodeURIComponent(card.id)}`);
+				}
+			: undefined
+	);
+
 	/** Every decided proposal leads back to its conversation; an open one unless it came from it. */
 	const showConversation = $derived(
 		conversation !== null && (!fromChat || (shown.kind !== 'proposed' && shown.kind !== 'choose'))
@@ -237,9 +251,6 @@
 		offline={!online}
 		onaccept={() => decide({ action: 'accept' })}
 		onreject={reject}
-		onrevise={conversation && canAsk
-			? () => location.assign(`${conversation}?revise=${encodeURIComponent(card.id)}`)
-			: undefined}
 		onretry={() => failure && decide(failure)}
 		onproposeagain={proposeAgain}
 		{proposing}
@@ -256,13 +267,12 @@
 {#if Sheet}
 	<Sheet
 		bind:open={sheetOpen}
-		mode="reject"
-		title={card.title}
 		pending={pending === 'reject'}
-		onsubmit={async (words) => {
+		onreject={async (words) => {
 			await decide({ action: 'reject', reason: words });
 			sheetOpen = false;
 		}}
+		onrevise={revise}
 	/>
 {/if}
 

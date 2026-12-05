@@ -156,6 +156,8 @@ test('rate limited: the question once, with a countdown to when it can be asked 
 	await ask(page, BENCH);
 	await shows(page, 'rate-limited', 'Give me a moment', testInfo);
 	await expect(notice(page)).toHaveAttribute('role', 'status');
+	// The shut composer drops its focus: it moves to the reply, which has no link while it waits.
+	await expect(notice(page)).toBeFocused();
 	// The composer counts the wait down, shut; the time it ends is read once, in the reply.
 	await expect(message(page)).toHaveAttribute(
 		'placeholder',
@@ -180,6 +182,8 @@ test('budget: today’s budget is used up, and its links open Today and Train, w
 	await ended(page);
 	await shows(page, 'budget', 'I’ve reached today’s limit', testInfo);
 	await expect(retry(page)).toHaveCount(0);
+	// The shut composer drops its focus: it moves to the reply's first row.
+	await expect(notice(page).getByRole('link', { name: 'Today’s workout' })).toBeFocused();
 	// Nothing more can be asked today: the composer is shut and says when (D13).
 	await expect(message(page)).toHaveAttribute('placeholder', 'Back tomorrow');
 	await expect(message(page)).toBeDisabled();

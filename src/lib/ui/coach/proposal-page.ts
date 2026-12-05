@@ -1,8 +1,9 @@
 /**
  * The words of a proposal's own page (/coach/proposals/<id>, Instrument v2, v2/19e): the line
  * under its title, the rows a decided proposal leads to, the foot an open one decides in, and each
- * row's weekday when its changes fall on more than one day. Pure, so the page's code
- * (ProposalCard's `page` layout and the route's Detail.svelte) and its unit test share them.
+ * row's weekday when its changes fall on more than one day. And the card in the conversation's
+ * (v2/19f): its row to the page, and the one sentence a decided card says. Pure, so the card's
+ * code (ProposalCard, both layouts), the route's Detail.svelte and their unit tests share them.
  */
 import { parseIsoDate, weekdayOf } from '#lib/domain/calendar.ts';
 import {
@@ -28,6 +29,15 @@ export const CHOOSE_A_START = 'Choose a start';
 export const CHOOSE_HINT = 'You pick its start in the review. Nothing changes before that.';
 export const SEE_IN_PLAN = 'See it in your plan';
 export const OPEN_THE_REVIEW = 'Open the review';
+/** The card's row in the conversation to its page, where Why and the impact are (spec 7.1). */
+export const WHY_ROW = 'Why, and what stays the same';
+/** A decided card's row to its page, where its Why is kept (spec 7.3). */
+export const SEE_WHY = 'See why';
+/** A rejection, in the conversation (Q10). */
+export const NOT_NOW_KEPT = 'Not now. Your plan stays as it is.';
+
+/** The card's page, opened from the conversation: its back link leads there (D21). */
+export const proposalPage = (id: string) => `/coach/proposals/${encodeURIComponent(id)}?from=chat`;
 
 /** The <details> a decided proposal keeps its changes in, by where it stands. */
 export function changesWords(state: CardState['kind']): string {
@@ -91,16 +101,51 @@ export function pageLine(
 				words: `Not now${decidedOn ? `, on ${decidedOn}` : ''}. Your plan stayed as it was.`
 			};
 		case 'superseded':
+			return superseded(state);
+	}
+}
+
+/** That a superseded proposal no longer applies and why, ending with the review that took it over. */
+function superseded(state: Extract<CardState, { kind: 'superseded' }>): PageLine {
+	return {
+		// A reason that ends on 'since' (the card's own line goes on) is finished here.
+		words: `This no longer applies. ${state.words.replace(/ since$/, ' since it was proposed')}.`,
+		// After a full stop, 'open' starts a sentence: it says where it leads.
+		...(state.link && {
+			link: {
+				words: state.link.words === OPEN_REVIEW ? OPEN_THE_REVIEW : state.link.words,
+				href: state.link.href
+			}
+		})
+	};
+}
+
+/** The one sentence a decided card in the conversation says, and whether it is said quietly. */
+export interface ThreadLine extends PageLine {
+	/** In secondary: what did not happen (a rejection, a proposal that no longer applies). */
+	quiet: boolean;
+}
+
+/**
+ * What a decided card in the conversation says (spec 7.3), in place of its rows and Accept:
+ * 'Done. Applied as version 4.', 'Accepted. Waits for your cycle review.', 'Not now. Your plan
+ * stays as it is.' or the page's 'This no longer applies. …'. An open card says nothing here.
+ */
+export function threadLine(state: CardState): ThreadLine {
+	switch (state.kind) {
+		case 'proposed':
+		case 'choose':
+			return { words: '', quiet: false };
+		case 'applied':
+			return { words: `Done. ${state.words}.`, quiet: false };
+		case 'waiting':
 			return {
-				// A reason that ends on 'since' (the card's own line goes on) is finished here.
-				words: `This no longer applies. ${state.words.replace(/ since$/, ' since it was proposed')}.`,
-				// After a full stop, 'open' starts a sentence: it says where it leads.
-				...(state.link && {
-					link: {
-						words: state.link.words === OPEN_REVIEW ? OPEN_THE_REVIEW : state.link.words,
-						href: state.link.href
-					}
-				})
+				words: state.words === NEXT_CYCLE_WAITS ? `Accepted. ${NEXT_CYCLE_WAITS}.` : 'Accepted.',
+				quiet: false
 			};
+		case 'rejected':
+			return { words: NOT_NOW_KEPT, quiet: true };
+		case 'superseded':
+			return { ...superseded(state), quiet: true };
 	}
 }

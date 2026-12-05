@@ -311,6 +311,19 @@ and updates milestones.md.
   at the foot. A decided proposal shows its rows (Ask for a new one, See it in your plan, Open the
   review, what it changed in a native `<details>`, Open the conversation). The conversation's card
   keeps its look until `v2/19f`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 a proposal in the conversation (`v2/19f`).** A proposal is the coach's sentence,
+  its rows as one Now/After table, the heads-ups, 'Why, and what stays the same' (its page, with
+  the why and the impact) and one Accept, amber only for the newest open proposal, with Not now
+  under it. Not now is one sheet: Keep my plan rejects it with the owner's words as the reason, and
+  Ask for a new version sends them to the coach (from a proposal's page, in its conversation, with
+  the words carried). Decided, the card is one sentence ('Done. Applied as version 4.', 'Not now.
+  Your plan stays as it is.', 'This no longer applies. …'), which takes focus, and a row to its
+  version or its page; so does a card a revision replaces while focus is on it. An Accept that did
+  not save is one red line, and its button reads Try again, keeping focus. Ask for a new version
+  waits while an answer runs and while a limit shuts the composer. A proposal whose answer was cut
+  short is still shown and decided. The daily limit or a rate limit moves focus to the coach's
+  reply as it shuts the composer, once that reply is drawn, and the reply's Try again shows on the
+  tick the composer opens. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and

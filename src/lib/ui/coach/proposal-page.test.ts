@@ -1,11 +1,20 @@
 /**
  * The words of a proposal's own page (proposal-page.ts, v2/19e): the line under its title in every
  * state of spec 8.2, the summary of a decided proposal's changes, and each row's weekday when the
- * rows fall on more than one day.
+ * rows fall on more than one day. And the conversation's card (v2/19f): the one sentence a decided
+ * card says (spec 7.3), and its link to the page.
  */
 import { describe, expect, it } from 'vitest';
 import { cardState, NEXT_CYCLE_WAITS, type ProposalCardView } from '#lib/domain/coach/cards.ts';
-import { changesWords, OPEN_THE_REVIEW, pageLine, rowDays } from './proposal-page.ts';
+import {
+	changesWords,
+	NOT_NOW_KEPT,
+	OPEN_THE_REVIEW,
+	pageLine,
+	proposalPage,
+	rowDays,
+	threadLine
+} from './proposal-page.ts';
 
 const card = (over: Partial<ProposalCardView> = {}): ProposalCardView => ({
 	id: 'p1',
@@ -114,5 +123,60 @@ describe('each row’s weekday', () => {
 
 	it('none for a date that is not a calendar day, which never throws', () => {
 		expect(rowDays([row('2026-02-30'), row('soon'), row('2026-11-11')])).toBeUndefined();
+	});
+});
+
+describe('the one sentence a decided card in the conversation says', () => {
+	const said = (over: Partial<ProposalCardView>) => threadLine(cardState(card(over)));
+
+	it('applied: Done, and the version, or Done alone for a change with no version', () => {
+		expect(said({ status: 'applied', appliedVersion: 4 })).toEqual({
+			words: 'Done. Applied as version 4.',
+			quiet: false
+		});
+		expect(said({ status: 'applied' }).words).toBe('Done. Applied.');
+	});
+
+	it('accepted: a next cycle waits for its review', () => {
+		expect(said({ kind: 'next_cycle', status: 'accepted' }).words).toBe(
+			'Accepted. Waits for your cycle review.'
+		);
+		expect(said({ status: 'accepted' }).words).toBe('Accepted.');
+	});
+
+	it('declined, quietly, in the words of Not now', () => {
+		expect(said({ status: 'rejected' })).toEqual({ words: NOT_NOW_KEPT, quiet: true });
+		expect(NOT_NOW_KEPT).toBe('Not now. Your plan stays as it is.');
+	});
+
+	it('superseded, quietly, as the page says it, with the review that took it over', () => {
+		expect(said({ status: 'superseded', supersededReason: 'program_changed' })).toEqual({
+			words: 'This no longer applies. The program changed since it was proposed.',
+			quiet: true
+		});
+		expect(said({ status: 'superseded', supersededReason: 'revised' }).words).toBe(
+			'This no longer applies. Replaced by a revised proposal.'
+		);
+		const passed = said({
+			status: 'superseded',
+			supersededReason: 'sessions_passed',
+			reviewHref: '/progress/reviews/w-2026-11-02'
+		});
+		expect(passed.link).toEqual({
+			words: 'Finish in your weekly review',
+			href: '/progress/reviews/w-2026-11-02'
+		});
+	});
+
+	it('says nothing for a card still open', () => {
+		expect(said({}).words).toBe('');
+	});
+});
+
+describe('the card’s page, from the conversation', () => {
+	it('names the conversation as where it was opened from, so its back link leads there', () => {
+		expect(proposalPage('5d1c3a8e-2b4f-4c6d-8e9f-0a1b2c3d4e5f')).toBe(
+			'/coach/proposals/5d1c3a8e-2b4f-4c6d-8e9f-0a1b2c3d4e5f?from=chat'
+		);
 	});
 });
