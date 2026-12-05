@@ -7,10 +7,9 @@
   Switching kind keeps what was typed for the other, but only the chosen kind's fields are
   saved. Checked with the shared schema, then saved through the route's `?/saveGoal` action,
   which answers with the ranking and the priority trigger's re-plan (GoalsEditor shows it).
-  On Profile (`manage`) this is the goal's whole form and nothing more: its status and Delete are
-  on the goal's action sheet (GoalActions), whose Change the details opens this. In onboarding a
-  stored goal is deleted here, through `?/deleteGoal`, after a second tap that says it is for
-  good.
+  It is Profile's form: the goal's whole form and nothing more. Its status and Delete are on the
+  goal's action sheet (GoalActions), whose Change the details opens this; onboarding has its own
+  form (GoalSetupSheet).
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -36,16 +35,11 @@
 		open: boolean;
 		/** What it edits: a stored goal's draft or a new one. */
 		draft: GoalDraft;
-		/** Profile: the form alone; status and Delete are on the action sheet (GoalActions). */
-		manage?: boolean;
 		/** Saved: the goals as the services rank them, and the trigger's re-plan. */
 		onsaved: (goals: Goal[], replan?: ReplanResult) => void;
-		/** Deleted: the goals left, as the services rank them, and the trigger's re-plan. */
-		ondeleted: (goals: Goal[], replan?: ReplanResult) => void;
 	}
 
-	let { open = $bindable(), draft, manage = false, onsaved, ondeleted }: Props = $props();
-	const id = $props.id();
+	let { open = $bindable(), draft, onsaved }: Props = $props();
 
 	// The draft is read once: another goal is another sheet (GoalsEditor mounts one per draft),
 	// so an edit is kept only once it is saved.
@@ -54,11 +48,7 @@
 	let errors = $state<FieldErrors>({});
 	let failed = $state<string | null>(null);
 	let busy = $state(false);
-	let deleting = $state(false);
-	/** Delete was tapped once: the next tap deletes the goal for good. */
-	let confirming = $state(false);
 	let fields = $state<HTMLElement>();
-	let warning = $state<HTMLElement>();
 
 	const disciplines = DISCIPLINES.map((d) => ({
 		value: d,
@@ -99,29 +89,6 @@
 		const invalid = Object.keys(errors).length > 0;
 		failed = outcome.failed ?? errors[''] ?? (invalid ? 'Check the highlighted fields.' : null);
 		if (invalid) return focusFirstError(fields);
-		await refocus(button);
-	}
-
-	async function remove(event: MouseEvent) {
-		if (!confirming) {
-			confirming = true;
-			// What a second tap does is said under the button: bring it into view too.
-			await tick();
-			warning?.scrollIntoView({ block: 'nearest' });
-			return;
-		}
-		const button = event.currentTarget as HTMLElement;
-		deleting = true;
-		failed = null;
-		const outcome = await save<{ goals: Goal[]; replan?: ReplanResult }>('?/deleteGoal', {
-			id: goal.id
-		});
-		deleting = false;
-		if (outcome.ok) {
-			if (outcome.data) ondeleted(outcome.data.goals, outcome.data.replan);
-			return;
-		}
-		failed = outcome.failed ?? 'That didn’t delete. Try again.';
 		await refocus(button);
 	}
 
@@ -245,35 +212,13 @@
 				optional
 			/>
 		{/if}
-		{#if goal.id && !manage}
-			<div class="delete">
-				<Button
-					variant={confirming ? 'danger' : 'secondary'}
-					icon="trash"
-					loading={deleting}
-					disabled={busy}
-					onclick={remove}
-					aria-describedby={confirming ? `${id}-delete` : undefined}
-					data-testid="goal-delete"
-				>
-					{confirming ? 'Delete for good' : 'Delete goal'}
-				</Button>
-				<div aria-live="polite">
-					{#if confirming}
-						<p class="warning" id="{id}-delete" bind:this={warning}>Deleting can’t be undone.</p>
-					{/if}
-				</div>
-			</div>
-		{/if}
 	</div>
 </BottomSheet>
 
 {#snippet footer()}
 	<div class="actions">
 		{#if failed}<Notice tone="danger" data-testid="goal-sheet-error">{failed}</Notice>{/if}
-		<Button block loading={busy} disabled={deleting} onclick={submit} data-testid="goal-save">
-			Save goal
-		</Button>
+		<Button block loading={busy} onclick={submit} data-testid="goal-save">Save goal</Button>
 	</div>
 {/snippet}
 
@@ -294,19 +239,5 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
-	}
-
-	/* Apart from the fields: deleting is not an edit. */
-	.delete {
-		display: grid;
-		justify-items: start;
-		padding-top: var(--space-5);
-		border-top: 1px solid var(--color-border);
-	}
-
-	.warning {
-		margin-top: var(--space-2);
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
 	}
 </style>
