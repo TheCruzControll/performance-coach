@@ -282,8 +282,8 @@ const GOLDEN: Record<ScenarioKey, readonly [monday: string, thursday: string]> =
  * ('perfo-programming/9') changed hybrid's Thursday start: its deload keeps no clash of the shared
  * week's loads. The fight week's strength limit ('perfo-programming/10') changed journey's fight
  * week alone: Strength B leaves Friday, the day before the fight, with a fight_camp.strength
- * decision, and with Friday free its technique joins Tuesday's class and its second easy run keeps
- * Saturday. A later GENERATOR_ID bump changes them, and its PR lists each.
+ * decision, and with Friday free its technique joins Tuesday's class and its second easy run moves
+ * from Tuesday to Saturday, the fight's own day (docs/known-issues.md). A later GENERATOR_ID bump changes them, and its PR lists each.
  */
 const GOLDEN_SEASON: Record<ScenarioKey, readonly [monday: string, thursday: string]> = {
 	beginner: ['40ac8a97f8ac8304', 'afbafd92042977bf'],

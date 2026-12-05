@@ -181,8 +181,8 @@ describe.each(CAMPS)('%s’s fight camp', (_, profile) => {
 				context: { events, week: { kind: week.kind, phase: block.phase, targets: week.targets } }
 			});
 			const rules = findings.map((f) => f.rule);
-			expect(rules, week.startsOn).not.toContain('sparring_cap');
-			expect(rules, week.startsOn).not.toContain('event_protection');
+			expect(rules, week.startsOn).not.toContain('concurrent.sparring_cap');
+			expect(rules, week.startsOn).not.toContain('concurrent.event_protection');
 		}
 	});
 

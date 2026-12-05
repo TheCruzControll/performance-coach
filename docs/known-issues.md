@@ -350,6 +350,25 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   is lost; start a session by hand.
 - **A bike taken over on a second device has no planned minutes.** It is pinned to the run's
   planned session, so the other device loads the run's kit.
+- **A run can be planned on fight day.** Placement keeps only generated Muay Thai off the fight's
+  day, so an easy run can land on it: on a Saturday fight in most weeks since the fight week's
+  strength limit freed its Friday, and on Tuesday and Wednesday fights before that. Closes when
+  `candidates` in `src/lib/domain/programming/placement.ts` offers no generated session the fight's
+  day.
+- **A fight less than 3 weeks out gets no camp, so no strength limit.** Strength can still be
+  planned in its last 4 days, the fight's day included. The evaluator flags it as a finding to
+  avoid; the generator does not prevent it.
+- **The fight camp is sized before the strength limit applies.** The camp's sessions are fitted
+  while both lifts still count in the fight week, and placement drops the lifts afterwards. A
+  technique session can be left out as having no room in a week that then has free days.
+- **Repair outside the generator does not see the fight week's strength limit.** The weekly
+  review's evaluation, Train's findings and the coach's periodisation tool pass the week's kind
+  without its targets, so a suggested move can put a fight-week lift after the fight (never in its
+  last 4 days, which the evaluator refuses). The next-week review's fallback, used when the
+  context cannot be read, knows nothing of events.
+- **A dropped fight-week lift's reason can read wrongly.** With no day allowed at all it still
+  says 'the days before them have room for no more', and the week's sets-per-group band is not
+  lowered for a fight week that holds one lift or none.
 - **A meet's taper outline marks the wrong week.** Inside a meet's taper outline block, the
   season marks the week before the meet as `taper`. The generator places the actual one-week taper
   in the meet week. Outline blocks hold no stored weeks yet, so nothing is shown wrong today. It may
