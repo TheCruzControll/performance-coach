@@ -6,11 +6,11 @@
  *
  * - Building weeks share their days (M3's rule: a session keeps its day all block). repairWeek runs
  *   on the block's hardest building week (HARDEST_BY), and its day and time changes are made in
- *   every building week whose same sessions and days allow them, each with one schedule_repaired
- *   decision for the block. When those days leave a building week a clash it could avoid, or a
- *   building week they miss moves a session on its own, the next hardest week's are tried, and the
- *   days fewest weeks lapse from are kept. Never pinned into a finding repair without pins would
- *   fix.
+ *   every building week whose same sessions and days allow them, none onto a fight's day of that
+ *   week (FIGHT_DAY), each with one schedule_repaired decision for the block. When those days
+ *   leave a building week a clash it could avoid, or a building week they miss moves a session on
+ *   its own, the next hardest week's are tried, and the days fewest weeks lapse from are kept.
+ *   Never pinned into a finding repair without pins would fix.
  * - The week before is planned across the boundary. A block's first week has the week before as
  *   this generation plans it: the previous block's last week, or nothing for the plan's first week,
  *   since ProgrammingInput carries no logged history. A next block is planned without its previous
@@ -71,7 +71,7 @@ import { loadLater } from '../progression.ts';
 import { compareText } from '../random.ts';
 import { LOAD_RULES } from '../rules/loads.ts';
 import { openDates } from '../running.ts';
-import { repairWeek } from '../schedule/repair.ts';
+import { fightDaysOf, repairWeek } from '../schedule/repair.ts';
 import type { KeptFinding, RepairDecision } from '../schedule/repair.ts';
 import { demandIn } from '../stage.ts';
 import type { Draft, Stage, StageContext } from '../stage.ts';
@@ -359,6 +359,7 @@ export const schedule: Stage = (draft, { input, options, log }) => {
 	const trims = new Map<string, { facts: Trim['facts']; refs: PlanPath[] }>();
 	const moves = new Map<PlanPath, PlanPath | null>();
 	const events = eventsOf(input);
+	const fightDays = fightDaysOf(events);
 	const level = input.experience[input.disciplines[0]!];
 	const openOf = (week: WeekPlan) => openDates(week, budget.days, options.firstPlannedDay);
 	/**
@@ -454,11 +455,14 @@ export const schedule: Stage = (draft, { input, options, log }) => {
 					if (k < 0) return s;
 					return { ...s, date: addDays(at.startsOn, to[k]!.offset), timeOfDay: to[k]!.timeOfDay };
 				});
-				// Each day a change reaches must be open this week and hold what week t's does.
+				// Each day a change reaches must be open this week, hold what week t's does, and be no
+				// fight's day of this week (FIGHT_DAY): week t's repair kept its own fights' days free,
+				// not this week's.
 				const fits = to.every(
 					({ offset }) =>
 						!next.some((s, i) => s !== sessions[i] && offsetOf(s, at) === offset) ||
 						(open.has(addDays(at.startsOn, offset)) &&
+							!fightDays.has(addDays(at.startsOn, offset)) &&
 							holding(next, at, offset) === holding(repair.sessions, week, offset))
 				);
 				if (!fits || next.every((s, i) => s === sessions[i])) continue;

@@ -1,8 +1,9 @@
 /**
- * A stale re-plan's card as the server renders it: Propose again beside its reason, and each
- * state in place (busy, the engine's note, Couldn’t prepare it with Try again, offline). The words
- * come from domain/coach/propose-again.ts; a card without the action, or a proposal that is not a
- * stale re-plan, offers none.
+ * A stale re-plan's page (ProposalCard's `page` layout, v2/19e) as the server renders it: Propose
+ * again as the row 'Ask for a new one', and each state in place (busy, the engine's note,
+ * Couldn’t prepare it with Try again, offline). The words come from domain/coach/propose-again.ts
+ * and ui/coach/proposal-page.ts; a card without the action, or a proposal that is not a stale
+ * re-plan, offers none.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -11,10 +12,10 @@ import {
 	COULDNT_PREPARE,
 	NOT_REPROPOSABLE_NOTE,
 	PROPOSE_AGAIN_FAILED,
-	PROPOSE_AGAIN_OFFLINE,
 	type ProposeAgainOutcome
 } from '#lib/domain/coach/propose-again.ts';
 import ProposalCard from './ProposalCard.svelte';
+import { ASK_AGAIN, PREPARING_AGAIN } from './proposal-page.ts';
 
 const stale = (over: Partial<ProposalCardView> = {}): ProposalCardView => ({
 	id: '9b2f4d4e-5f0a-4d47-9a43-0c1d2b3a4e5f',
@@ -40,7 +41,7 @@ type Props = {
 };
 
 const html = (props: Props = {}) =>
-	render(ProposalCard, { props: { card: stale(), ...props } }).body;
+	render(ProposalCard, { props: { card: stale(), layout: 'page', ...props } }).body;
 
 /** The opening tag of the element with this test id. */
 const tagOf = (markup: string, testId: string) =>
@@ -55,7 +56,7 @@ describe('Propose again on a stale re-plan', () => {
 		const markup = html({ onproposeagain: () => {} });
 		expect(markup).toContain('data-testid="proposal-again"');
 		expect(tagOf(markup, 'proposal-propose-again')).not.toContain('disabled');
-		expect(markup).toContain('Propose again');
+		expect(markup).toContain(ASK_AGAIN);
 		expect(markup).toContain('Your profile changed since');
 		expect(markup).not.toContain('aria-busy="true"');
 	});
@@ -70,6 +71,7 @@ describe('Propose again on a stale re-plan', () => {
 		const markup = html({ onproposeagain: () => {}, proposing: true });
 		expect(markup).toContain('aria-busy="true" data-testid="proposal-again"');
 		expect(tagOf(markup, 'proposal-propose-again')).toContain('disabled');
+		expect(markup).toContain(PREPARING_AGAIN);
 	});
 
 	it('answers a refusal with the engine’s sentence on a neutral line, and no failure', () => {
@@ -143,8 +145,7 @@ describe('Propose again on a stale re-plan', () => {
 
 	it('is disabled offline, with the reason', () => {
 		const markup = html({ onproposeagain: () => {}, offline: true });
-		expect(markup).toContain('data-testid="proposal-propose-offline"');
-		expect(markup).toContain(PROPOSE_AGAIN_OFFLINE);
+		expect(markup).toMatch(/data-testid="proposal-propose-offline"[^>]*>Offline</);
 		expect(tagOf(markup, 'proposal-propose-again')).toContain('disabled');
 	});
 });

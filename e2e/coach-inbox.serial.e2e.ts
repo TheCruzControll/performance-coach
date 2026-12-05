@@ -4,6 +4,10 @@
  * - The proposals waiting for the owner come first, from every conversation, then every decision.
  *   Accept and Reject work from the inbox as on the card in the conversation; a decided proposal
  *   moves under Decided, and a reload keeps it, with the owner's reason.
+ * - A proposal opened is its own page (v2/19e): its title as the heading, a line that says where
+ *   it stands, what changes as a table, Accept and Not now; decided, its rows and what it would
+ *   have changed in a <details>. Its back link is History, or the conversation that opened it
+ *   (`?from=chat`).
  * - The filter lives in the URL, so a reload keeps it; an empty filter and no proposal at all have
  *   their designed empty states.
  * - 'Ask for changes' opens the conversation the proposal came from, with its sheet.
@@ -86,6 +90,8 @@ const stored = (id: string) =>
 const waiting = (page: Page) => page.getByTestId('inbox-waiting').getByTestId('inbox-row');
 const decided = (page: Page) => page.getByTestId('inbox-decided').getByTestId('inbox-row');
 const detail = (page: Page) => page.getByTestId('inbox-detail');
+/** The proposal's page (v2/19e): its title is the one heading, the line under it its state. */
+const title = (page: Page) => detail(page).getByRole('heading', { level: 1 });
 const cardState = (page: Page) => detail(page).getByTestId('proposal-state');
 const cardButton = (page: Page, name: string) =>
 	detail(page).getByTestId('proposal-card').getByRole('button', { name });
@@ -131,7 +137,14 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 	// The swap: its conversation, then Accept, by id.
 	await waiting(page).nth(1).click();
 	await expect(detail(page)).toBeVisible();
+	// Its own page: one back link to History, the title as the heading (focused on opening), the
+	// kind and day it was proposed under it, then Accept.
 	await expect(page.getByTestId('all-proposals')).toBeVisible();
+	await expect(page.getByTestId('all-proposals')).toHaveText('History');
+	await expect(title(page)).toHaveText(swap.title);
+	await expect(title(page)).toBeFocused();
+	await expect(cardState(page)).toHaveText(/ · proposed \w{3} \d{1,2} \w{3}$/);
+	await expect(detail(page).getByTestId('diff-rows').getByRole('rowheader').first()).toBeVisible();
 	await expect(detail(page).getByTestId('open-conversation')).toHaveAttribute(
 		'href',
 		`/coach/${swap.threadId}`
@@ -140,7 +153,12 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 	await captureScreen(page, testInfo, 'coach-inbox-detail');
 	await auditThemes(page, 'detail');
 	await cardButton(page, 'Accept').click();
-	await expect(cardState(page)).toContainText('Applied as version 2');
+	await expect(cardState(page)).toContainText('Your plan is now version 2.');
+	await expect(cardState(page)).toBeFocused();
+	await expect(detail(page).getByTestId('proposal-version')).toHaveAttribute(
+		'href',
+		'/train/history/2'
+	);
 	await expect.poll(async () => (await stored(swap.id))?.status).toBe('applied');
 
 	await page.getByTestId('all-proposals').click();
@@ -155,20 +173,30 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 		'href',
 		`/coach/${cycle.threadId}`
 	);
-	await cardButton(page, 'Reject').click();
+	await cardButton(page, 'Not now').click();
 	const sheet = page.getByRole('dialog', { name: 'Reject this change' });
 	await sheet.getByRole('textbox', { name: /Why not\?/ }).fill(REASON);
 	await sheet.getByTestId('decision-submit').click();
 	await expect(sheet).toBeHidden();
-	await expect(cardState(page)).toContainText('Declined');
+	await expect(cardState(page)).toContainText('Your plan stayed as it was.');
 	await expect(detail(page).getByTestId('decision-note')).toContainText(REASON);
 	expect(await stored(cycle.id)).toEqual({ status: 'rejected', decisionNote: REASON });
 
 	await page.reload();
-	await expect(cardState(page)).toContainText('Declined');
+	await expect(cardState(page)).toHaveText(
+		/^Not now, on \w{3} \d{1,2} \w{3}\. Your plan stayed as it was\.$/
+	);
+	await expect(detail(page).getByTestId('decision-note')).toContainText('Your reason');
 	await expect(detail(page).getByTestId('decision-note')).toContainText(REASON);
+	// What it would have changed is a row that opens in place (a native <details>).
+	const changes = detail(page).getByTestId('proposal-changes');
+	await expect(changes.locator('summary')).toHaveText('What it would have changed');
+	await expect(changes.getByTestId('proposal-impact')).toBeHidden();
+	await expect(detail(page).getByTestId('open-conversation')).toBeVisible();
 	await captureScreen(page, testInfo, 'coach-inbox-detail-rejected');
 	await auditThemes(page, 'rejected detail');
+	await changes.locator('summary').click();
+	await expect(changes.getByTestId('proposal-impact')).toBeVisible();
 
 	await page.getByTestId('all-proposals').click();
 	await expect(waiting(page)).toHaveCount(0);
@@ -231,7 +259,19 @@ test('Ask for changes opens the conversation the proposal came from, with its sh
 	request
 }) => {
 	const { swap } = await twoProposals(request);
-	await gotoHydrated(page, `/coach/proposals/${swap.id}`);
+	// Opened from that conversation (its link adds ?from=chat), the page's one back link leads
+	// there, the same in the server's HTML as once it has started, and the page does not offer
+	// the conversation again.
+	const fromChat = `/coach/proposals/${swap.id}?from=chat`;
+	expect(await (await page.request.get(fromChat)).text()).toMatch(
+		new RegExp(`<a[^>]*href="/coach/${swap.threadId}"[^>]*data-testid="back-to-coach"`)
+	);
+	await gotoHydrated(page, fromChat);
+	const back = page.getByTestId('back-to-coach');
+	await expect(back).toHaveText('Coach');
+	await expect(back).toHaveAttribute('href', `/coach/${swap.threadId}`);
+	await expect(page.getByTestId('all-proposals')).toHaveCount(0);
+	await expect(detail(page).getByTestId('open-conversation')).toHaveCount(0);
 	await cardButton(page, 'Ask for changes').click();
 	await expect(page).toHaveURL(new RegExp(`/coach/${swap.threadId}`));
 	await expect(page.getByRole('dialog', { name: 'Ask for changes' })).toBeVisible();
@@ -267,7 +307,7 @@ test('the proposal’s code failing to load says so, and its Try again opens the
 	// proposal's page.
 	await page.unroute(chunk);
 	await failed.getByRole('button', { name: 'Try again' }).click();
-	await expect(detail(page).getByTestId('proposal-card')).toContainText(cycle.title);
+	await expect(title(page)).toHaveText(cycle.title);
 	await expect(page.getByTestId('detail-failed')).toHaveCount(0);
 	await expect(page).toHaveURL(new RegExp(`/coach/proposals/${cycle.id}$`));
 });
@@ -333,7 +373,7 @@ test.describe('on a desktop window', () => {
 			animations: 'disabled'
 		});
 		release();
-		await expect(detail(page).getByTestId('proposal-card')).toContainText(cycle.title);
+		await expect(title(page)).toHaveText(cycle.title);
 		await expect(page.getByTestId('inbox-pane')).not.toHaveAttribute('aria-busy');
 		await expect(row).toHaveAttribute('aria-current', 'page');
 		await expect(row).toBeFocused();
@@ -368,7 +408,7 @@ test.describe('on a desktop window', () => {
 		await auditThemes(page, 'failed');
 
 		await failed.getByRole('button', { name: 'Try again' }).click();
-		await expect(detail(page).getByTestId('proposal-card')).toContainText(cycle.title);
+		await expect(title(page)).toHaveText(cycle.title);
 		await expect(failed).toHaveCount(0);
 	});
 });

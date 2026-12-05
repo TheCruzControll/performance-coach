@@ -72,6 +72,7 @@ export const ROUTE_ACCESS = {
 	'/(app)/coach/history': 'owner',
 	'/(app)/profile': 'owner',
 	'/(app)/profile/security': 'owner',
+	'/(app)/profile/security/codes': 'owner',
 	'/(app)/profile/security/devices': 'owner',
 	'/(app)/profile/security/activity': 'owner',
 	'/(app)/profile/appearance': 'owner',

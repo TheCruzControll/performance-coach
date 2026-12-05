@@ -8,7 +8,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { boxOf, DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
-import { captureScreen, gotoHydrated, query, signedOut, toastWith } from './support';
+import {
+	captureScreen,
+	gotoHydrated,
+	query,
+	signedOut,
+	toastWith,
+	trackConsoleErrors
+} from './support';
 import { chromiumOnly, signInAsOwner } from './webauthn';
 
 test.skip(...chromiumOnly);
@@ -94,4 +101,57 @@ test('a device’s sheet opens as the centred dialog, and Sign it out ends that 
 	await page.goto('/profile/security/activity');
 	await expect(page.getByRole('heading', { level: 1, name: 'Recent activity' })).toBeVisible();
 	await other.close();
+});
+
+test('a device that ended elsewhere while its sheet was open: the sheet closes with the server’s words, and the focus lands on Devices', async ({
+	page,
+	context,
+	browser
+}, testInfo) => {
+	const errors = trackConsoleErrors(page);
+	const other = await browser.newContext({ storageState: signedOut });
+	try {
+		const otherId = await signInAsOwner(other, testInfo);
+		const thisId = await signInAsOwner(context, testInfo);
+
+		await gotoHydrated(page, '/profile/security/devices');
+		const row = page.locator(`[data-session-id="${otherId}"]`);
+		await row.getByTestId('open-session').click();
+		const dialog = page.getByTestId('device-sheet');
+		await expect(dialog).toBeVisible();
+
+		// It ends while the sheet is open (signed out from elsewhere), then Sign it out is tapped.
+		await query(
+			`update auth_sessions set revoked_at = now(), revoked_reason = 'signed_out_elsewhere' where id = $1`,
+			[otherId]
+		);
+		await dialog.getByTestId('revoke-session').click();
+
+		// The server's words, one red toast; never "Signed out".
+		await expect(toastWith(page, 'That session has already ended.')).toBeVisible();
+		await expect(toastWith(page, /Signed out /)).toHaveCount(0);
+		await expect(dialog).toBeHidden();
+		await expect(row).toHaveCount(0);
+		await expect(page).toHaveURL(/\/profile\/security\/devices$/);
+		// Its row has gone, so the focus lands on the screen's title.
+		await expect(page.getByRole('heading', { level: 1, name: 'Devices' })).toBeFocused();
+
+		// Nothing was ended by this request: no revocation was audited, and this device stays in.
+		expect(
+			await query('select revoked_reason from auth_sessions where id = $1', [otherId])
+		).toEqual([{ revoked_reason: 'signed_out_elsewhere' }]);
+		expect(
+			await query(
+				`select 1 from auth_events where type = 'session.revoked' and detail->>'revoked' = $1`,
+				[otherId]
+			)
+		).toEqual([]);
+		expect(await query('select revoked_at from auth_sessions where id = $1', [thisId])).toEqual([
+			{ revoked_at: null }
+		]);
+		// The refused request's 404 is an expected response, not an error.
+		expect(errors.filter((e) => !/\b404\b/.test(e))).toEqual([]);
+	} finally {
+		await other.close();
+	}
 });

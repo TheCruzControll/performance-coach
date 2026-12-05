@@ -238,6 +238,7 @@ const GROUPS: Group[] = [
 			for (const [state, to] of [
 				['main', '/profile'],
 				['security', '/profile/security'],
+				['security-codes', '/profile/security/codes'],
 				['security-devices', '/profile/security/devices'],
 				['security-activity', '/profile/security/activity'],
 				['equipment', '/profile/equipment'],
