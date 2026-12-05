@@ -710,13 +710,16 @@ later-pass screen).
   secondary, and the body is the question's editor (Profile's, until its sub-row replaces it). The
   actions are an error line in danger, the one primary Continue at `lg` with no arrow, and the skip
   link (`ghost sm`, Skip on the optional steps). On a phone the actions stay sticky at the foot over
-  the canvas fade. The step's editor loads before the step renders (the route's `+page.ts`), so a
-  body is in place when the step shows; the server renders no editor, so its body is empty and busy.
-  An editor that cannot load says "This step didn’t load" with Try again. A return visit to `/onboarding` shows the resume line and Pick up
+  the canvas fade. A body loading is empty and busy; an editor that cannot load says "This step
+  didn’t load" with Try again. A return visit to `/onboarding` shows the resume line and Pick up
   there under the welcome's question. From 64 rem the step is a 480 px column (30 rem) centred across
   the window and anchored at its top under the header (a default, see `docs/decisions.md`), with
   no card and no glow: Back and Finish later at the window's corners (48 px in, 40
-  px down), the segments 2 px tall, Continue 260 px wide under the form, the actions in the flow.
+  px down), the segments 2 px tall, Continue 260 px wide under the form. The column is the window's
+  height (the bounded desk frame of the v2/05a amendment, an interim until 05g): the body takes the
+  room that is left and scrolls inside the column, a control's focus ring stays inside it, and the
+  actions sit under it, in the window. The page does not scroll at a desk. A body still loading is
+  empty and keeps its height, so the actions do not move when the editor arrives.
   Tablets (40 to 64 rem) take the phone's layout in a `--content-readable` column. The review's
   two-column blocks are v2/05g's to change; in v2/05a it is one column.
 - **Train** (`/train`): readable (Instrument v2, v2/07a1). On a phone and from 1024 px alike,

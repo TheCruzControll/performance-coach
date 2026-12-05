@@ -3,12 +3,10 @@
   One onboarding step in the Instrument v2 frame (docs/design-system.md, Onboarding; the v2/05
   spec §3): a header with Back and Finish later, thin segments (one per step that applies, the
   review not among them), the question's title and lede, the question's body (the step's Profile
-  editor for now), and the actions: an error line, the one Continue, the skip link. The step's
-  editor, its form state and validation load on demand, from the same registry as Profile (no
-  editor is in the route's initial JavaScript). They load in the route's universal load (+page.ts),
-  which SvelteKit awaits before it renders the step, so a step is never shown with an empty body:
-  its first paint already has its editor. The server renders no editor (its body is empty and
-  busy), and when the step's code cannot load the step says so, with a way on.
+  editor for now), and the actions: an error line, the one Continue, the skip link. The editor, its
+  form state and validation load on demand, from the same registry as Profile (no editor is in the
+  route's initial JavaScript); until it loads the body is empty and marked busy, and when it cannot
+  load the step says so, with a way on.
 
   Continue on a question that is not the step's last saves it with `then=stay` and shows the next
   one; on the last it saves as before, marks the step done and goes on (or back to the review).
@@ -20,10 +18,13 @@
 
   From 64 rem the step is a 480 px column centred across the window and anchored at its top, below
   the header band, with Back and Finish later at the window's corners, the segments 2 px tall and
-  the button 260 px wide, and no sticky actions. A review taller than the window scrolls the page.
+  the button 260 px wide, and no sticky actions. The column is the window's height (the bounded
+  desk frame of the v2/05a amendment, an interim until 05g): the body takes the room that is left
+  and scrolls inside the column, and the actions sit under it, in the window. The page does not
+  scroll at a desk.
 -->
 <script lang="ts">
-	import { tick, untrack, type Component, type ComponentProps } from 'svelte';
+	import { onMount, tick, type Component, type ComponentProps } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { SectionForm } from '#lib/client/section-form.svelte.ts';
 	import { RUNNING_DISCIPLINES } from '#lib/domain/profile/catalog.ts';
@@ -31,7 +32,12 @@
 	import type { Goal, TrainingProfile } from '#lib/domain/profile/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import type { SectionContext, SectionEditor } from '#lib/ui/profile/editors.ts';
+	import {
+		EDITORS,
+		loadSummary,
+		type SectionContext,
+		type SectionEditor
+	} from '#lib/ui/profile/editors.ts';
 	import type ProfileSummary from '#lib/ui/profile/ProfileSummary.svelte';
 	import type { SectionKey } from '#lib/ui/profile/sections.ts';
 	import { provideSubScreens } from '#lib/ui/profile/subscreens.svelte.ts';
@@ -57,18 +63,6 @@
 		resume: OnboardingStep | null;
 		/** `?q=`: the question to open, when the step asks it. */
 		question: string | null;
-		/**
-		 * The step's code, loaded before the step is shown (+page.ts): on the browser, the editor
-		 * (null on the review) and the review's summary (null otherwise), and the form state's class.
-		 * Null on the server, which renders no editor.
-		 */
-		code: {
-			editor: SectionEditor | null;
-			Summary: Component<ComponentProps<typeof ProfileSummary>> | null;
-			SectionForm: typeof SectionForm;
-		} | null;
-		/** The step's code did not load: the step says so, with a way on. */
-		failed: boolean;
 	}
 
 	let {
@@ -82,9 +76,7 @@
 		profile,
 		fromReview,
 		resume,
-		question,
-		code,
-		failed
+		question
 	}: Props = $props();
 
 	const index = $derived(steps.indexOf(step));
@@ -121,23 +113,34 @@
 	);
 	const label = $derived(shown.button ?? 'Continue');
 
-	const Editor = $derived(code?.editor?.Editor ?? null);
-	const Summary = $derived(code?.Summary ?? null);
-	const afterSave = $derived(code?.editor?.afterSave);
+	let Editor = $state<SectionEditor['Editor'] | null>(null);
+	let Summary = $state<Component<ComponentProps<typeof ProfileSummary>> | null>(null);
+	let form = $state<SectionForm<unknown> | null>(null);
+	let failed = $state(false);
 	let alert = $state<HTMLElement>();
 	let heading = $state<HTMLElement>();
+	let afterSave: SectionEditor['afterSave'];
 
-	/**
-	 * The step's form, built once from what the step was loaded with, so the first paint has the
-	 * editor's state (a save that reruns the load does not reset what the owner is typing). Null
-	 * where there is no code: the server, and a step whose code did not load.
-	 */
-	const form = untrack(() => {
-		if (!code) return null;
-		const editor = code.editor;
-		return editor
-			? new code.SectionForm(editor.draft(saved, context!), editor.schema, editor.payload)
-			: new code.SectionForm<unknown>({});
+	onMount(async () => {
+		try {
+			const [editor, summary, { SectionForm }, { warmValidation }] = await Promise.all([
+				// Left out of the server build, which renders an empty body (as on Profile): while the
+				// server can reach an editor, SvelteKit links its CSS into the page.
+				key === null || import.meta.env.SSR ? null : EDITORS[key](),
+				key !== null || import.meta.env.SSR ? null : loadSummary(),
+				import('#lib/client/section-form.svelte.ts'),
+				import('#lib/client/profile-form.ts')
+			]);
+			form = editor
+				? new SectionForm(editor.draft(saved, context!), editor.schema, editor.payload)
+				: new SectionForm<unknown>({});
+			Editor = editor?.Editor ?? null;
+			Summary = summary?.default ?? null;
+			afterSave = editor?.afterSave;
+			warmValidation();
+		} catch {
+			failed = true;
+		}
 	});
 
 	/**
@@ -514,18 +517,21 @@
 	/*
 	 * From 64 rem the step is a 480 px column centred across the window, the window its canvas:
 	 * Back and Finish later at its corners, the segments short and thin, the actions in the flow
-	 * (no sticky foot), and the button 260 px wide under the form. The column is anchored at its
-	 * top, below the header band (the header's top, 40 px, its 44 px height, then 32 px), so the
-	 * segments and the title stay put while a body loads in, and a review taller than the window
-	 * scrolls the page.
+	 * (no sticky foot), and the button 260 px wide under the form. The bounded desk frame (the v2/05a
+	 * amendment, an interim until 05g): the column is the window's height and anchored at its top,
+	 * below the header band (the header's top, 40 px, its 44 px height, then 32 px), so the segments
+	 * and the title stay put while a body loads in. The body takes the room that is left and
+	 * scrolls inside the column; the actions sit under it, in the window. Every rule here is at a
+	 * desk only: the phone's layout is above.
 	 */
 	@media (width >= 64rem) {
 		.step {
-			display: grid;
-			align-content: start;
+			display: flex;
+			flex-direction: column;
 			width: 30rem;
 			max-width: 100%;
-			min-height: 100dvh;
+			block-size: 100dvh;
+			min-height: 0;
 			margin: 0 auto;
 			padding-top: calc(var(--space-10) + var(--safe-top) + var(--touch-target) + var(--space-8));
 			padding-bottom: 3.875rem;
@@ -538,12 +544,34 @@
 			padding-top: 0;
 		}
 
+		/* The body is the only part that flexes: the spacers are gone, so they cannot halve it. */
 		.room {
 			display: none;
 		}
 
 		.question {
+			flex: none;
 			padding-top: 0;
+		}
+
+		/*
+		 * The room a body has, whatever its content: empty while its code loads, so the actions do
+		 * not move when the editor arrives. Its scroll is the column's own; the margin and padding
+		 * keep a control's focus ring (2 px, 3 px outside it) inside the body, and the column's
+		 * edges where the title's are. The scroll padding makes focus bring a control in with its
+		 * ring showing, not on the scrollport's edge. The gutter is reserved, so a scrollbar that
+		 * appears does not narrow the editor.
+		 */
+		.body {
+			flex: 1;
+			min-height: 0;
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			scrollbar-gutter: stable;
+			scroll-padding: var(--space-2);
+			margin-inline: calc(-1 * var(--space-2));
+			padding-inline: var(--space-2);
+			padding-bottom: var(--space-2);
 		}
 
 		.progress {
@@ -557,7 +585,9 @@
 			border-radius: 1px;
 		}
 
+		/* Under the body, never shrunk: the body gives up the room, not the actions. */
 		.actions {
+			flex: none;
 			position: static;
 			justify-items: start;
 			margin: 0;
@@ -583,6 +613,7 @@
 		}
 
 		.statement {
+			flex: none;
 			justify-items: start;
 			margin: 0;
 			padding: var(--space-9) 0 0;

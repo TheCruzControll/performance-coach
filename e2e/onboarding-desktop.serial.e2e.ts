@@ -1,13 +1,13 @@
 /**
  * Onboarding in a desktop window (1440 × 900; docs/design-system.md, Responsive layout → Screens;
- * the v2/05 spec §3.6): each step is one question in a 480 px column centred across the window and
- * anchored at its top under the header, Back and Finish later at the window's corners, the
- * segments 2 px tall and the button 260 px wide under the form, all in view without scrolling. The
- * review is taller than the window, so it scrolls: its segments and title are in view at the top,
- * and Start coaching scrolls into view, clear of the header. The designed states (no connection,
- * no goal yet) keep that layout, their notice in the column above the button. Serial, like
- * onboarding.serial.e2e.ts: every test starts from a blank training profile, and the last one
- * leaves it blank again.
+ * the v2/05 spec §3.6, and its v2/05a amendment): each step is one question in a 480 px column
+ * centred across the window and anchored at its top under the header, Back and Finish later at the
+ * window's corners, the segments 2 px tall and the button 260 px wide under the form. The column is
+ * the window's height: its body takes the room that is left and scrolls inside the column when the
+ * editor (or the review) is taller, while the page never scrolls and the actions stay in the window.
+ * The designed states (no connection, no goal yet) keep that layout, their notice in the column above
+ * the button. Serial, like onboarding.serial.e2e.ts: every test starts from a blank training profile,
+ * and the last one leaves it blank again.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
@@ -84,13 +84,11 @@ const remPx = (page: Page) =>
 /**
  * The step's column (§3.6): 30 rem wide and centred in the window across, Back and Finish later
  * 48 px in from the window's sides and 40 px down, the segments 2 px tall, Continue 260 px wide on
- * the column's left edge, and the page neither scrolled nor sideways. On every step but the review
- * the page is unscrolled and Continue is in view. The review is taller than the window and scrolls
- * (§3.6): at the top its segments and title are in view, and Start coaching scrolls into view,
- * clear of the header.
+ * the column's left edge, and the page neither scrolled nor sideways. On every step, the review
+ * included, the page is unscrolled, the actions are in the window and Continue is in view. A body
+ * taller than its room scrolls inside the column instead (expectBodyScrolls).
  */
 async function expectColumn(page: Page) {
-	const review = (await column(page).getAttribute('data-step')) === 'review';
 	expect(await page.evaluate(() => window.scrollY), 'the page is not scrolled').toBe(0);
 	const box = await boxOf(column(page));
 	const width = 30 * (await remPx(page));
@@ -114,12 +112,8 @@ async function expectColumn(page: Page) {
 	}
 	const segment = await boxOf(page.getByTestId('step-progress').locator('.segment').first());
 	expect(Math.abs(segment.height - 2), 'the segments are 2 px tall').toBeLessThanOrEqual(0.5);
-	if (review) {
-		await expectReviewScrolls(page, box);
-	} else {
-		await expectInColumn(page, actionRow(page), column(page), [form(page)]);
-		await expect(next(page)).toBeInViewport({ ratio: 1 });
-	}
+	await expectInColumn(page, actionRow(page), column(page), [form(page)]);
+	await expect(next(page)).toBeInViewport({ ratio: 1 });
 	const button = await boxOf(next(page));
 	expect(Math.abs(button.width - 260), `Continue is ${button.width}px wide`).toBeLessThanOrEqual(1);
 	expect(Math.abs(button.x - box.x), 'Continue is on the column’s left edge').toBeLessThanOrEqual(
@@ -128,37 +122,44 @@ async function expectColumn(page: Page) {
 	await expectNoSideScroll(page);
 }
 
+/** The controls a keyboard reaches, inside a body (the editors and the review's links). */
+const CONTROLS =
+	'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
- * The review scrolls (§3.6), so its checks are at the top and then by scrolling: its segments and
- * title lie inside the window, its actions lie inside the column (their foot may be below the
- * window), and Start coaching scrolls into view, not under the header band. The page is then
- * scrolled back to the top.
+ * The body is the scrolling region of a desk step (the bounded frame, the v2/05a amendment): when
+ * its content is taller than the room left it scrolls inside the column, while the page stays
+ * unscrolled and the actions stay in the window (the same measure as primitives.desktop.e2e.ts's
+ * dialog body: scrollHeight against clientHeight, then the boxes). Its last control is reached from
+ * its first by the keyboard, and the focus scrolls the body until that control is in its visible
+ * part. The keyboard then carries on from there, to Continue.
  */
-async function expectReviewScrolls(page: Page, own: { x: number; width: number }) {
-	const height = page.viewportSize()!.height;
-	const bar = await boxOf(page.getByTestId('step-progress'));
-	const title = await boxOf(page.locator('h1[data-question-title]'));
-	for (const [name, part] of [
-		['segments', bar],
-		['title', title]
-	] as const) {
-		expect(part.y, `the review's ${name} start below the window's top`).toBeGreaterThanOrEqual(0);
-		expect(part.y + part.height, `the review's ${name} end below the window`).toBeLessThanOrEqual(
-			height
-		);
-	}
+async function expectBodyScrolls(page: Page) {
+	const body = form(page);
+	const { scrollHeight, clientHeight } = await body.evaluate((el) => ({
+		scrollHeight: el.scrollHeight,
+		clientHeight: el.clientHeight
+	}));
+	expect(scrollHeight, 'the body is taller than the room left, so it scrolls').toBeGreaterThan(
+		clientHeight
+	);
+	const pageScroll = () => page.evaluate(() => document.scrollingElement!.scrollTop);
+	expect(await pageScroll(), 'the page does not scroll').toBe(0);
 	const actions = await boxOf(actionRow(page));
-	const inside = actions.x >= own.x - 1 && actions.x + actions.width <= own.x + own.width + 1;
-	expect(inside, 'the review’s actions are in the column').toBe(true);
-	await next(page).scrollIntoViewIfNeeded();
-	await expect(next(page)).toBeInViewport({ ratio: 1 });
-	const header = await boxOf(page.locator('main#main > .step > .top'));
-	const cta = await boxOf(next(page));
-	const overlap =
-		Math.min(header.y + header.height, cta.y + cta.height) - Math.max(header.y, cta.y);
-	expect(overlap, 'Start coaching is under the header band').toBeLessThanOrEqual(1);
-	await page.evaluate(() => window.scrollTo({ top: 0 }));
-	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+	const height = page.viewportSize()!.height;
+	expect(actions.y + actions.height, 'the actions end inside the window').toBeLessThanOrEqual(
+		height
+	);
+	const controls = body.locator(CONTROLS);
+	await controls.first().focus();
+	await tabTo(page, controls.last(), 200);
+	const [item, region] = [await boxOf(controls.last()), await boxOf(body)];
+	expect(item.y, 'the last control starts inside the body').toBeGreaterThanOrEqual(region.y - 1);
+	expect(item.y + item.height, 'and ends inside it').toBeLessThanOrEqual(
+		region.y + region.height + 1
+	);
+	expect(await body.evaluate((el) => el.scrollTop), 'the body has scrolled').toBeGreaterThan(0);
+	expect(await pageScroll(), 'the page still does not scroll').toBe(0);
 }
 
 /** Press Tab until `target` has focus (the keyboard alone, in reading order). */
@@ -287,6 +288,8 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await expect(paceSheet).toBeHidden();
 	await expect(pace).toBeFocused();
 	await expect(pace).toHaveAccessibleName(/^Easy pace\s*5:45 a km$/);
+	// The editor is taller than the room left: its body scrolls, and the keyboard reaches its end.
+	await expectBodyScrolls(page);
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'equipment');
 
@@ -330,6 +333,8 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'review');
 	await expect(block(page, 'schedule')).toContainText('5 days a week');
+	// The review's blocks are taller than the room left: they scroll inside the column.
+	await expectBodyScrolls(page);
 
 	await tabTo(page, next(page));
 	await page.keyboard.press('Enter');

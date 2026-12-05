@@ -24,11 +24,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **At a desk, onboarding's column is anchored at its top, not centred both ways (v2/05a, spec
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
   window; the build anchors it under the header, so the segments and title stay put while a body
-  loads, and a review taller than the window scrolls. Found in the first fix round of v2/05a: the
-  centred column moved the segments and title when an editor arrived, and the review's Start
-  coaching sat below the window. The decision is a row in `docs/decisions.md`. Closed by: the
-  owner keeping the anchor (the row stands), or a centred column whose body holds its height while
-  it loads.
+  loads. Found in the first fix round of v2/05a: the centred column moved the segments and title
+  when an editor arrived, and the review's Start coaching sat below the window. Until 05g the desk
+  column is also the window's height (v2/05a's amendment, spec §3.6): a body taller than the room
+  left scrolls inside the column, and the page does not scroll at a desk. That is an interim, not
+  Paper's frame. The decision is a row in `docs/decisions.md`. Closed by: 05g, whose short bodies
+  let the frame be §3.6 as drawn, and the owner's answer to Q-A (centred both ways, or anchored at
+  the top).
 
 - **A browser without passkeys sends the owner to a recovery code it cannot finish.** The
   sign-in screen's "Not in this browser" state (v2/04a, Paper's "A browser without passkeys")

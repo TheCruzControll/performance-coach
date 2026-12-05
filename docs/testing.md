@@ -550,10 +550,13 @@ The desktop specs (most also run axe and take screenshots in both themes):
 - `onboarding-desktop.serial.e2e.ts`: every step one question in a 480 px column centred across the
   window and anchored at its top under the header, walked welcome → review with the keyboard alone;
   Back at the window's top left and Finish later at its top right (48 px in, 40 px down), Continue
-  260 px wide under the form and in view on every step but the review. The review is taller than
-  the window and scrolls: its segments and title are in view at scrollY 0, and Start coaching
-  scrolls into view clear of the header. The segments 2 px tall; no sideways scroll; the offline and
-  no-goal notices in the column above Continue, taking focus; the review's Edit returning to it.
+  260 px wide under the form and in view on every step, the review included, with the page at
+  scrollY 0. The column is the window's height (the bounded desk frame, the v2/05a amendment, an
+  interim until 05g): on the specifics step and on the review, whose bodies are taller than the room
+  left, the body scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the
+  page still at 0, the actions' bottom in the window), and the keyboard reaches the body's last
+  control, the focus scrolling it into view. The segments 2 px tall; no sideways scroll; the offline
+  and no-goal notices in the column above Continue, taking focus; the review's Edit returning to it.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
