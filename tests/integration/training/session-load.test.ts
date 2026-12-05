@@ -3,7 +3,9 @@
  * Postgres: one planned session by lineage, in words, in the owner's units. A week-1 strength
  * session works up to its top sets and says what to record; a run is its steps; Muay Thai is its
  * class, effort and metrics. ?v=n reads an older version, read-only. A malformed or unknown key
- * or version is the 404 page; a read that fails is the designed error, recorded.
+ * or version is the 404 page; a read that fails is the designed error, recorded. Instrument v2's
+ * words (v2/08a1) are read on the owner's today: the line under the title, each exercise's row,
+ * a run's or a class's rows, a done or skipped session's line, and Change's titles.
  */
 import { isHttpError } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
@@ -88,7 +90,14 @@ describe('the session screen’s load', () => {
 			const data = shown(await load(db, owner, lineageOf(stored, 0, 'Full body')));
 			expect(data).toMatchObject({
 				title: 'Full body',
-				when: 'Monday 9 November · Morning',
+				today: MONDAY,
+				when: 'Today · Morning · week 1 · about 60 min',
+				whenParts: [
+					{ text: 'Today', status: false },
+					{ text: 'Morning', status: false },
+					{ text: 'week 1', status: false },
+					{ text: 'about 60 min', status: false }
+				],
 				kind: 'strength',
 				discipline: 'Strength',
 				tone: 'strength',
@@ -96,7 +105,15 @@ describe('the session screen’s load', () => {
 				statusWords: null,
 				baseline: BASELINE_CALLOUT,
 				older: null,
-				steps: []
+				steps: [],
+				rows: [],
+				change: {
+					title: 'Change today’s session',
+					noun: 'session',
+					moveTitle: 'Move the session to',
+					skipTitle: 'Skip today’s session',
+					askHref: `/coach?ask=${encodeURIComponent('Can we change today’s Full body?')}`
+				}
 			});
 			expect(data.details.facts).toEqual([
 				{ label: 'Duration', value: '60', unit: 'min', caption: null },
@@ -140,6 +157,27 @@ describe('the session screen’s load', () => {
 				rest: 'Rest 1:30',
 				tempo: 'Tempo 2010'
 			});
+			// Each exercise's row: a load not yet known is found in the baseline week, quietly.
+			expect(data.exercises.map((e) => e.line)).toEqual([
+				{ sets: '4 × 3', load: 'find it', loadQuiet: true },
+				{ sets: '1 × 5', load: 'find it', loadQuiet: true },
+				{ sets: '3 × 5', load: '70 kg', loadQuiet: false },
+				{ sets: '3 × 8–10', load: 'find it', loadQuiet: true }
+			]);
+			expect(data.exercises.map((e) => e.summary)).toEqual([
+				'4 sets of 3',
+				'1 set of 5',
+				'3 sets of 5 at 70 kg',
+				'3 sets of 8–10'
+			]);
+			expect(squat!.detail).toEqual([
+				'Back-off · 2 × 5 @ RPE 7 · 72 % of your week-1 estimate · Rest 2:00',
+				'Rest 3:00',
+				BASELINE_INSTRUCTION,
+				'Record weight, reps and RPE for every set.'
+			]);
+			expect(bench!.detail).toEqual(['70 % of your measured 1RM', 'Rest 2:00']);
+			expect(row!.detail).toEqual(['Rest 1:30', 'Tempo 2010']);
 		});
 	});
 
@@ -149,7 +187,11 @@ describe('the session screen’s load', () => {
 			const { name, timeZone } = await getAthleteProfile(owner, { db });
 			await saveBasics(owner, { name, weightUnit: 'lb', distanceUnit: 'km', timeZone }, { db });
 			const data = shown(await load(db, owner, lineageOf(stored, 1, 'Full body')));
-			expect(data).toMatchObject({ when: 'Monday 16 November · Morning', baseline: null });
+			expect(data).toMatchObject({
+				when: 'Monday 16 November · Morning · four exercises · about 60 min',
+				baseline: null,
+				change: { title: 'Change Monday’s session' }
+			});
 			expect(data.exercises[1]!.sets[0]).toMatchObject({
 				headline: '1 × 5 @ RPE 7.5',
 				basis: '82.5 % of your week-1 estimate',
@@ -157,6 +199,9 @@ describe('the session screen’s load', () => {
 			});
 			// 72.5 % of 100 kg, in pounds to the nearest 5 lb plate.
 			expect(data.exercises[2]!.sets[0]).toMatchObject({ load: '160 lb' });
+			// No week-1 estimate yet: the squat's row says its fraction; an RPE-set lift, its RPE.
+			expect(data.exercises.map((e) => e.line.load)).toEqual(['RPE 7', '82.5%', '160 lb', 'RPE 7']);
+			expect(data.exercises[2]!.summary).toBe('3 sets of 5 at 160 lb');
 		});
 	});
 
@@ -167,7 +212,7 @@ describe('the session screen’s load', () => {
 			await saveBasics(owner, { name, weightUnit: 'kg', distanceUnit: 'mi', timeZone }, { db });
 			const data = shown(await load(db, owner, lineageOf(stored, 0, 'Intervals')));
 			expect(data).toMatchObject({
-				when: 'Wednesday 11 November · Morning',
+				when: 'Wednesday · Morning · about 45 min',
 				kind: 'run',
 				discipline: 'Intervals',
 				tone: 'running',
@@ -194,6 +239,18 @@ describe('the session screen’s load', () => {
 					segments: [{ headline: 'Cool-down 10:00', pace: null, target: 'Zone 2' }]
 				}
 			]);
+			expect(data.rows).toEqual([
+				{ label: 'Warm-up', value: '10 min', strong: false, detail: 'RPE 3' },
+				{ label: 'Interval', value: '6 × 400 m', strong: true, detail: '6:02 to 6:26 per mi' },
+				{ label: 'Between', value: '1:30', strong: false, detail: 'RPE 2' },
+				{ label: 'Cool-down', value: '10 min', strong: false, detail: 'Zone 2' },
+				{ label: 'Effort', value: 'Hard · RPE 7', strong: false, detail: null }
+			]);
+			expect(data.change).toMatchObject({
+				title: 'Change Wednesday’s run',
+				moveTitle: 'Move the run to',
+				skipTitle: 'Skip Wednesday’s run'
+			});
 		});
 	});
 
@@ -226,7 +283,7 @@ describe('the session screen’s load', () => {
 			const { owner, stored } = await withProgram(db);
 			const data = shown(await load(db, owner, lineageOf(stored, 0, 'Muay Thai class')));
 			expect(data).toMatchObject({
-				when: 'Tuesday 10 November · Evening',
+				when: 'Tuesday · Evening · 90 min',
 				kind: 'other',
 				discipline: 'Muay Thai · Class',
 				tone: 'combat',
@@ -245,6 +302,18 @@ describe('the session screen’s load', () => {
 					{ label: 'Focus', value: 'Teeps and checks' }
 				]
 			});
+			expect(data.rows.map((r) => [r.label, r.value])).toEqual([
+				['Effort', 'Hard · RPE 7'],
+				['Rounds', '6'],
+				['Round length', '3 min'],
+				['Sparring', 'No'],
+				['Focus', 'Teeps and checks']
+			]);
+			expect(data.change).toMatchObject({
+				title: 'Change Tuesday’s class',
+				noun: 'class',
+				skipTitle: 'Skip Tuesday’s class'
+			});
 		});
 	});
 
@@ -258,7 +327,9 @@ describe('the session screen’s load', () => {
 			expect(older).toMatchObject({
 				status: 'planned',
 				statusWords: null,
-				older: { number: 1, inCurrent: true }
+				older: { number: 1, inCurrent: true },
+				when: 'Today · Morning · week 1 · about 60 min',
+				change: null
 			});
 			for (const version of [null, '2']) {
 				const current = shown(await load(db, owner, key, version));
@@ -309,6 +380,69 @@ describe('the session screen’s load', () => {
 			await skipSession(owner, { sessionLineage: muayThai }, { version: 1, today: MONDAY }, { db });
 			expect(shown(await load(db, owner, muayThai)).start).toBeNull();
 			expect(shown(await load(db, owner, session.lineage, '1')).start).toBeNull();
+		});
+	});
+
+	it('a skipped session says its day and skipped, what it was in one row, and offers no Change', async () => {
+		await withRollback(async (db) => {
+			const { owner, stored } = await withProgram(db);
+			const full = lineageOf(stored, 0, 'Full body');
+			const thai = lineageOf(stored, 0, 'Muay Thai class');
+			await skipSession(owner, { sessionLineage: full }, { version: 1, today: MONDAY }, { db });
+			await skipSession(owner, { sessionLineage: thai }, { version: 2, today: MONDAY }, { db });
+
+			expect(shown(await load(db, owner, full))).toMatchObject({
+				when: 'Today · skipped',
+				whenParts: [
+					{ text: 'Today', status: false },
+					{ text: 'skipped', status: true }
+				],
+				rows: [
+					{
+						label: 'It was',
+						value: 'Morning · week 1 · about 60 min',
+						strong: false,
+						detail: null
+					}
+				],
+				change: null
+			});
+			expect(shown(await load(db, owner, thai))).toMatchObject({
+				when: 'Tuesday · skipped',
+				rows: [{ label: 'It was', value: 'Evening · 90 min' }],
+				change: null
+			});
+		});
+	});
+
+	it('a done session says how long its workout took, or done with no length, and offers no Change', async () => {
+		await withRollback(async (db) => {
+			const { owner, stored } = await withProgram(db);
+			const session = stored.blocks[0]!.weeks[0]!.sessions.find((s) => s.title === 'Full body')!;
+			const planned = {
+				sessionId: session.id,
+				lineageId: session.lineage,
+				programId: stored.programId
+			};
+			await logStrength(db, owner, { startedAt: NOW, planned, durationSeconds: 3480 }, []);
+			const done = shown(await load(db, owner, session.lineage));
+			expect(done).toMatchObject({
+				status: 'completed',
+				when: 'Today · Morning · done in 58 min',
+				whenParts: [
+					{ text: 'Today', status: false },
+					{ text: 'Morning', status: false },
+					{ text: 'done in 58 min', status: true }
+				],
+				change: null
+			});
+			// Its rows still read as planned.
+			expect(done.exercises[2]!.line).toEqual({ sets: '3 × 5', load: '70 kg', loadQuiet: false });
+
+			const thai = stored.blocks[0]!.weeks[0]!.sessions.find((s) => s.title === 'Muay Thai class')!;
+			const logged = { sessionId: thai.id, lineageId: thai.lineage, programId: stored.programId };
+			await logStrength(db, owner, { startedAt: NOW, planned: logged, durationSeconds: null }, []);
+			expect(shown(await load(db, owner, thai.lineage)).when).toBe('Tuesday · Evening · done');
 		});
 	});
 

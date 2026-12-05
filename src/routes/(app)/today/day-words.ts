@@ -9,7 +9,7 @@ import type { SessionView } from '#lib/domain/training/types.ts';
 import { SESSION_TYPE_LABEL } from '#lib/domain/training/vocabulary.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
 import { inWords } from '#lib/ui/program/week-lines.ts';
-import { longDate, shortDate } from '#lib/ui/program/words.ts';
+import { lengthWords, longDate, minutesWords, shortDate } from '#lib/ui/program/words.ts';
 
 /** A session as the day reads it: a SessionView fits. */
 export type DaySession = Pick<
@@ -49,10 +49,6 @@ export function kindWord(s: Pick<DaySession, 'kind' | 'type' | 'customDiscipline
 	if (s.type === 'strength_conditioning') return 'conditioning';
 	return SESSION_TYPE_LABEL[s.type].toLowerCase();
 }
-
-/** Its length: 'about 60 min' for a planned estimate, '90 min' for a class with a set length. */
-export const lengthWords = (s: Pick<DaySession, 'estMinutes' | 'source'>) =>
-	s.source === 'commitment' ? `${s.estMinutes} min` : `about ${s.estMinutes} min`;
 
 const PART: Record<string, [lead: string, of: string]> = {
 	early_morning: ['Early', 'morning'],
@@ -120,14 +116,6 @@ export function skippedLine(titles: readonly string[]): string {
 	const names =
 		titles.length > 1 ? `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}` : titles[0]!;
 	return `${names}. The rest of the week stays as it is.`;
-}
-
-/** Minutes in words: '58 min', '1 h', '1 h 28 min'. */
-export function minutesWords(minutes: number): string {
-	const h = Math.floor(minutes / 60);
-	const m = minutes % 60;
-	if (!h) return `${m} min`;
-	return m ? `${h} h ${m} min` : `${h} h`;
 }
 
 /** A done day's when line: one session 'This morning · Full body · 58 min'; two 'Two sessions ·

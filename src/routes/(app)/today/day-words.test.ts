@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { minutesWords } from '#lib/ui/program/words.ts';
 import {
 	blockEndWords,
 	bridgeLead,
@@ -10,7 +11,6 @@ import {
 	goalEnd,
 	kindWord,
 	lineLabel,
-	minutesWords,
 	restLine,
 	skippedLine,
 	startsTitle,
