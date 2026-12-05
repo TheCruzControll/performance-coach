@@ -47,8 +47,14 @@ const weekOf = (seeded: SeededReview) =>
 	seeded.review.kind === 'weekly' ? seeded.review.weekStartsOn : '';
 const isSunday = (seeded: SeededReview) => weekdayOf(seeded.today) === 'sun';
 const promptOf = (page: Page) => page.getByTestId('review-prompt');
-/** The reviews list's Create for the week to review: its form and its submit (ReviewList). */
-const listCreate = (page: Page) => page.getByTestId('review-create').first();
+/**
+ * The reviews list's Create for the seeded week: its form and its submit (ReviewList). The list puts
+ * the cycle reviews and this week's row before last week's, so the row is found by its week.
+ */
+const listCreate = (page: Page, seeded: SeededReview) =>
+	page.locator(
+		`[data-testid="review-create"]:has(input[name="weekStartsOn"][value="${weekOf(seeded)}"])`
+	);
 /** Progress's Reviews row (ProgressList): its answer and its link. */
 const reviewsRow = (page: Page) => page.getByTestId('reviews-row');
 const day = (page: Page) => page.getByTestId('today-day');
@@ -111,10 +117,7 @@ test.describe('week-complete, on Today', () => {
 		// The line opens the reviews list, whose row creates the week's review and opens it.
 		await line.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-		const create = page.locator(
-			`[data-testid="review-create"]:has(input[name="weekStartsOn"][value="${weekOf(seeded)}"])`
-		);
-		await create.getByRole('button').click();
+		await listCreate(page, seeded).getByRole('button').click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${weekOf(seeded)}$`));
 		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
 
@@ -167,12 +170,14 @@ test.describe('week-complete, on Today', () => {
 		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 			timeout: 15_000
 		});
-		await expect(listCreate(page).getByRole('button')).toBeEnabled();
+		await expect(listCreate(page, seeded).getByRole('button')).toBeEnabled();
 		await context.setOffline(true);
-		await expect(listCreate(page).getByRole('button')).toBeDisabled();
-		await expect(listCreate(page).getByTestId('create-offline')).toHaveText('You’re offline');
+		await expect(listCreate(page, seeded).getByRole('button')).toBeDisabled();
+		await expect(listCreate(page, seeded).getByTestId('create-offline')).toHaveText(
+			'You’re offline'
+		);
 		await context.setOffline(false);
-		await expect(listCreate(page).getByRole('button')).toBeEnabled();
+		await expect(listCreate(page, seeded).getByRole('button')).toBeEnabled();
 		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(0);
 	});
 
@@ -189,17 +194,17 @@ test.describe('week-complete, on Today', () => {
 			await page.route(isCreate, (route) =>
 				route.fulfill({ status: 500, contentType: 'application/json', body: '{"type":"error"}' })
 			);
-			await listCreate(page).getByRole('button').click();
-			await expect(listCreate(page).getByTestId('create-failed')).toContainText(
+			await listCreate(page, seeded).getByRole('button').click();
+			await expect(listCreate(page, seeded).getByTestId('create-failed')).toContainText(
 				'Couldn’t create this review'
 			);
-			await expect(listCreate(page).getByRole('button')).toHaveText('Try again');
+			await expect(listCreate(page, seeded).getByRole('button')).toHaveText('Try again');
 			await expect(page.getByTestId('error-view')).toHaveCount(0);
 			await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 			expect(await weeklyReviews(week)).toHaveLength(0);
 
 			await page.unrouteAll({ behavior: 'wait' });
-			await listCreate(page).getByRole('button').click();
+			await listCreate(page, seeded).getByRole('button').click();
 			await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
 			expect(await weeklyReviews(week)).toHaveLength(1);
 		});
@@ -221,13 +226,13 @@ test.describe('week-complete, on Today', () => {
 				await held;
 				await route.continue();
 			});
-			const button = listCreate(page).getByRole('button');
+			const button = listCreate(page, seeded).getByRole('button');
 			await button.click();
 			await expect(button).toHaveAttribute('aria-busy', 'true');
 			await expect(button).toBeDisabled();
 			// A second tap, and a second submit of the form itself, post nothing.
 			await button.dispatchEvent('click');
-			await listCreate(page).evaluate((form: HTMLFormElement) => form.requestSubmit());
+			await listCreate(page, seeded).evaluate((form: HTMLFormElement) => form.requestSubmit());
 			release();
 
 			await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
@@ -386,7 +391,7 @@ test.describe('week-complete, on Progress', () => {
 
 		await reviewsRow(page).click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-		await listCreate(page).getByRole('button').click();
+		await listCreate(page, seeded).getByRole('button').click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${weekOf(seeded)}$`));
 		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
 

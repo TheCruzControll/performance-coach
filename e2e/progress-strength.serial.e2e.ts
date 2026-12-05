@@ -337,18 +337,11 @@ test.describe('a new lifter', () => {
 		page,
 		request
 	}) => {
-		const seeded = await seedAnalytics(request, 'first-week');
+		// The fixture logs the week up to yesterday, and on a Monday today's Strength A too.
+		await seedAnalytics(request, 'first-week');
 		await gotoHydrated(page, STRENGTH);
 		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
 		const view = page.getByTestId('strength');
-		// On a Monday nothing is logged yet (the fixture logs up to yesterday).
-		if (seeded.today === seeded.weekStart) {
-			await expect(view).toHaveAttribute('data-stage', 'new');
-			await expect(
-				page.getByRole('heading', { name: 'Your strength trends start with your first lift' })
-			).toBeVisible();
-			return;
-		}
 		await expect(view).toHaveAttribute('data-stage', 'first_week');
 		await expect(
 			page.getByRole('heading', { name: 'Your first week of lifting is under way' })

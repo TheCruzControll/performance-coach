@@ -197,8 +197,9 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId('overview-context')).toContainText(
 			'Last 4 weeks · Compared with the 4 weeks before · Trend over the last 12 weeks'
 		);
-		// The sentence's trends say their window beneath it, once, for every row.
-		await expect(page.getByTestId('progress-window')).toHaveText('Trends over the last 12 weeks');
+		// The trends' window is said once: the rising lift's sentence names it, so no caption repeats it.
+		await expect(page.getByTestId('progress-statement')).toContainText('over the last 12 weeks');
+		await expect(page.getByTestId('progress-window')).toHaveCount(0);
 	});
 
 	test('each row opens its view: the four not yet drawn open General, and none is a dead link', async ({
@@ -303,8 +304,12 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible();
 		await expect(page.getByTestId('error-view')).toHaveCount(0);
 
+		// Try again is the button itself (S5), not a wrapper around it.
+		const retry = page.getByTestId('progress-retry');
+		await expect(retry).toHaveRole('button');
+		await expect(retry).toHaveText('Try again');
 		await context.clearCookies({ name: 'pc-test-fail' });
-		await failed.getByRole('button', { name: 'Try again' }).click();
+		await retry.click();
 		await expect(failed).toHaveCount(0);
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-stage', 'history');
 		await expectKpis(page, seeded, 12);
@@ -459,16 +464,13 @@ test.describe('a new owner', () => {
 		page,
 		request
 	}) => {
-		const seeded = await seedAnalytics(request, 'first-week');
+		// The fixture logs the week up to yesterday, and on a Monday today's first session: every day
+		// of the week has something logged.
+		await seedAnalytics(request, 'first-week');
 		await gotoHydrated(page, '/progress');
 		await openHow(page);
-		await expect(page.locator('[data-testid^="timeline-"]')).toContainText('Trend verdicts');
+		await expect(page.getByTestId('timeline-verdicts')).toContainText('Trend verdicts');
 		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
-		// On a Monday nothing is logged yet (the fixture logs up to yesterday): still a new owner.
-		if (seeded.today === seeded.weekStart) {
-			await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-stage', 'new');
-			return;
-		}
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-stage', 'first_week');
 		await expect(page.getByRole('heading', { name: 'Your first week is under way' })).toBeVisible();
 		await expect(tile(page, 'sessions').getByTestId('so-far')).toContainText('This week so far:');

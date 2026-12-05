@@ -255,9 +255,8 @@ test('once sessions are logged in the first week, its rows show real numbers, an
 	request
 }, testInfo) => {
 	const errors = trackConsoleErrors(page);
+	// The fixture logs the week up to yesterday, and on a Monday today's first session too.
 	const seeded = await seedAnalytics(request, 'first-week');
-	// On a Monday nothing is logged yet (the fixture logs up to yesterday): still a new owner.
-	test.skip(seeded.today === seeded.weekStart, 'On a Monday the first week has nothing logged yet');
 	// The oracle: completed, undeleted workouts on the owner's days Monday to today, by SQL.
 	const [week] = await query<{ sessions: number; load: number | null }>(
 		`select count(*)::int as sessions,
