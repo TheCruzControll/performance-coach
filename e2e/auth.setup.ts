@@ -8,7 +8,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as setup, type Page, type TestInfo } from '@playwright/test';
 import { RATE_LIMITS } from '../src/lib/server/auth/policy';
-import { DESKTOP, expectCardBeside } from './desktop';
+import { DESKTOP, expectAuthColumn } from './desktop';
 import {
 	captureScreen,
 	expectRecoveryCodesFit,
@@ -76,19 +76,17 @@ async function auditBothThemes(page: Page, label: string) {
 
 /**
  * The same page in a desktop window (docs/design-system.md, Responsive layout → Screens): resized
- * to 1440 × 900, so no request is made and the setup link's limit counts nothing more. The card
- * sits beside the headline with every control above the fold, the screen is captured and audited,
- * and the iPhone viewport is back before the next step.
+ * to 1440 × 900, so no request is made and the setup link's limit counts nothing more. The screen
+ * sits in one 480 px column, centred, with every control above the fold; it is captured and
+ * audited, and the iPhone viewport is back before the next step.
  */
 async function atDesktopWidth(page: Page, testInfo: TestInfo, name: string, label: string) {
 	const phone = page.viewportSize()!;
 	await page.setViewportSize(DESKTOP.viewport);
 	try {
 		await page.evaluate(() => document.fonts.ready);
-		await expectCardBeside(page, {
-			card: page.locator('main#main > :is(.body, .panel)'),
-			beside: page.getByRole('heading', { level: 1 })
-		});
+		// Setup's title and the codes' are 40/44 (the page size).
+		await expectAuthColumn(page, [], 40);
 		await captureScreen(page, testInfo, name);
 		await auditBothThemes(page, `${label} at 1440 × 900`);
 	} finally {
@@ -97,6 +95,90 @@ async function atDesktopWidth(page: Page, testInfo: TestInfo, name: string, labe
 	expect(page.viewportSize(), 'the iPhone viewport is back').toEqual(phone);
 	expect(await page.evaluate(() => innerWidth)).toBe(phone.width);
 }
+
+/**
+ * /setup reached from inside the app, not by a full page load: a click on a link to it, from the
+ * sign-in page. The codes' Back is then a step in this document's history, which SvelteKit can
+ * stop (the leave sheet); a Back across two page loads is the browser's own, and cannot be.
+ * Each load of the link counts against the setup limit, as a full load does.
+ */
+async function openSetupInApp(page: Page, token: string | undefined) {
+	await page.goto('/');
+	await page.evaluate((href) => {
+		const link = Object.assign(document.createElement('a'), { href, textContent: 'setup' });
+		document.body.append(link);
+		link.click();
+		link.remove();
+	}, `/setup?token=${token}`);
+	await expect(page.getByTestId('setup-screen')).toBeVisible();
+}
+
+/** Codes for the throwaway page below: unique (the list is keyed), and never stored. */
+const STUBBED_CODES = Array.from(
+	{ length: 10 },
+	(_, i) => `AAAA-AAAA-AAAA-AAAA-AAAA-${String(i).padStart(4, '0')}`
+);
+
+// Before the real setup: a throwaway page shows the codes screen with its verify call stubbed, so
+// no owner, passkey or session is made, and Back and leaving anyway are checked where they cannot
+// cost the owner's setup. Its options call is the real one.
+setup('leaving the codes unsaved asks first, and leave anyway goes on', async ({ context }) => {
+	const token = process.env.E2E_SETUP_TOKEN;
+	expect(token, 'global setup mints the setup token').toBeTruthy();
+	const page = await context.newPage();
+	try {
+		await addVirtualAuthenticator(page);
+		await page.route('**/api/auth/setup/verify', (route) =>
+			route.fulfill({ json: { recoveryCodes: STUBBED_CODES } })
+		);
+		await openSetupInApp(page, token);
+		await page.getByTestId('owner-name').fill('Throwaway');
+		await page.getByTestId('create-passkey').click();
+		await expect(page.getByTestId('setup-codes')).toBeVisible();
+
+		// Back with the codes unsaved: the sheet asks, and the page stays on the codes.
+		await page.goBack();
+		await expect(page.getByTestId('leave-codes-sheet')).toBeVisible();
+		await expect(page.getByTestId('setup-codes')).toBeVisible();
+		await expect(page.getByTestId('leave-anyway')).toBeVisible();
+
+		// Leave anyway: the navigation the owner asked for goes on, the codes are gone with the page.
+		await page.getByTestId('leave-anyway').click();
+		await expect(page).toHaveURL(/\/$/);
+		await expect(page.getByTestId('setup-codes')).toHaveCount(0);
+	} finally {
+		await page.close();
+	}
+});
+
+// A browser without WebAuthn: the setup screen says so and offers the link for Safari. Nothing is
+// made here, so the setup stays open for the owner.
+setup(
+	'a browser without passkeys: setup says so, and copies the link for Safari',
+	async ({ context }) => {
+		const token = process.env.E2E_SETUP_TOKEN;
+		expect(token, 'global setup mints the setup token').toBeTruthy();
+		const page = await context.newPage();
+		try {
+			await page.addInitScript(() => {
+				delete (window as { PublicKeyCredential?: unknown }).PublicKeyCredential;
+			});
+			await openSetupInApp(page, token);
+			await expect(
+				page.getByRole('heading', { level: 1, name: 'Not in this browser' })
+			).toBeVisible();
+			await expect(page.getByTestId('owner-name')).toHaveCount(0);
+			await expect(page.getByTestId('create-passkey')).toHaveCount(0);
+			await auditBothThemes(page, 'setup without passkeys');
+			await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+			await page.getByTestId('copy-safari-link').click();
+			await expect(toastWith(page, 'Link copied')).toBeVisible();
+			expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+		} finally {
+			await page.close();
+		}
+	}
+);
 
 setup(
 	'owner completes first-run setup with a real passkey',
@@ -107,31 +189,46 @@ setup(
 		expect(token, 'global setup mints the setup token').toBeTruthy();
 		const errors = trackConsoleErrors(page);
 
-		// Without the right token the setup URL does not exist.
+		// Without the right token the setup URL does not exist: the designed 404, the same for all.
 		for (const url of ['/setup', '/setup?token=not-the-token-but-long-enough']) {
 			expect((await page.request.get(url)).status(), url).toBe(404);
+		}
+		// The designed 404 is the page's own: a page of its own, so its failed load is not an error here.
+		const closedPage = await context.newPage();
+		try {
+			const closed = await closedPage.goto('/setup');
+			expect(closed?.status()).toBe(404);
+			await expect(
+				closedPage.getByRole('heading', { level: 1, name: 'This coach has an owner' })
+			).toBeVisible();
+			await expect(closedPage.getByTestId('setup-go-signin')).toHaveText('Go to sign in');
+			await expect(closedPage.getByTestId('setup-go-signin')).toHaveAttribute('href', '/');
+			await auditBothThemes(closedPage, 'setup closed');
+		} finally {
+			await closedPage.close();
 		}
 
 		const authenticator = await addVirtualAuthenticator(page);
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-		await page.goto(`/setup?token=${token}`);
-		await expect(page.getByRole('heading', { level: 1, name: 'Make it yours.' })).toBeVisible();
+		await openSetupInApp(page, token);
+		await expect(page.getByRole('heading', { level: 1, name: 'Make it yours' })).toBeVisible();
 		await captureScreen(page, testInfo, 'setup');
 		await auditBothThemes(page, 'setup');
 		await atDesktopWidth(page, testInfo, 'setup-desktop', 'setup');
 
 		// The name is required (designed inline error).
 		await page.getByTestId('create-passkey').click();
-		await expect(page.getByText('Enter your name.')).toBeVisible();
+		await expect(page.getByText('Enter your name first.')).toBeVisible();
 		await page.getByTestId('owner-name').fill('Niko Cruz');
 		await page.getByTestId('create-passkey').click();
 
-		// Recovery codes, shown exactly once.
+		// Recovery codes, shown exactly once. The button is the acknowledgement: it is enabled at once.
 		await expect(page.getByTestId('setup-codes')).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Keep these safe' })).toBeVisible();
 		const codes = await page.getByTestId('recovery-code').locator('.value').allTextContents();
 		expect(codes).toHaveLength(10);
 		for (const code of codes) expect(code).toMatch(SIX_GROUP_CODE);
-		await expect(page.getByTestId('setup-done')).toBeDisabled();
+		await expect(page.getByTestId('setup-done')).toBeEnabled();
 		await captureScreen(page, testInfo, 'setup-recovery-codes');
 		await auditBothThemes(page, 'recovery codes');
 		await atDesktopWidth(page, testInfo, 'recovery-codes-desktop', 'recovery codes');
@@ -151,7 +248,15 @@ setup(
 		await expect(page.getByText('Recovery codes copied')).toBeVisible();
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(codes[0]);
 
-		await page.getByTestId('ack-codes').check();
+		// Back before the codes are saved: the sheet asks, and "Go back and save them" keeps them.
+		await page.goBack();
+		await expect(page.getByTestId('leave-codes-sheet')).toBeVisible();
+		await auditBothThemes(page, 'leave sheet');
+		await page.getByTestId('leave-stay').click();
+		await expect(page.getByTestId('leave-codes-sheet')).toBeHidden();
+		await expect(page.getByTestId('recovery-code')).toHaveCount(10);
+		await expect(page.getByTestId('setup-codes')).toBeVisible();
+
 		await page.getByTestId('setup-done').click();
 		await expect(page).toHaveURL(/\/today$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();

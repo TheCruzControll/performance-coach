@@ -4,13 +4,19 @@
  * v2/04b): from 1024 px one 480 px column, centred in the window, with no card, the question 72/76
  * on sign-in and the page title 40/44 on recovery, and the back link at the window's top left.
  * Every state they show is opened here and checked in that column. First-run setup and its
- * recovery codes exist only once, so auth.setup.ts checks them at this size on the same page (until
- * v2/04c).
+ * recovery codes (v2/04c) exist only once, so auth.setup.ts checks them at this size, in the same
+ * column, on the same page; the column check itself is expectAuthColumn in ./desktop.ts.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { relyingPartyFor } from '../src/lib/server/auth/relying-party';
-import { BELOW_DESKTOP_WIDTH, DESKTOP, DESKTOP_WIDTHS, expectNoSideScroll } from './desktop';
+import {
+	BELOW_DESKTOP_WIDTH,
+	DESKTOP,
+	DESKTOP_WIDTHS,
+	expectAuthColumn,
+	expectNoSideScroll
+} from './desktop';
 import {
 	captureScreen,
 	gotoHydrated,
@@ -47,51 +53,6 @@ const tokenPx = (page: Page, token: string) =>
 /** The width the page lays out in (less the scrollbar gutter base.css keeps). */
 const layoutWidth = (page: Page) =>
 	page.evaluate(() => document.documentElement.getBoundingClientRect().width);
-
-/**
- * A screen's column (AuthScreen): <main> is one 480 px column centred in the window, its middle
- * within 10% of the window's height of the window's middle, its title `titlePx` in font size (72
- * for a question, 40 for a page), every control in it inside the unscrolled window, each of
- * `contains` (a line, a control) inside it, and nothing scrolls sideways.
- */
-async function expectColumn(page: Page, contains: Locator[] = [], titlePx = 72) {
-	await page.evaluate(() => document.fonts.ready);
-	const main = page.locator('main#main');
-	const column = await boxOf(main);
-	const problems: string[] = [];
-	if (Math.abs(column.width - 480) > 1) problems.push(`the column is ${column.width}px wide`);
-	const width = await layoutWidth(page);
-	const off = column.x - (width - column.x - column.width);
-	if (Math.abs(off) > 1) problems.push(`the column is ${off.toFixed(1)}px off the window's centre`);
-	const { scrollY, height } = await page.evaluate(() => ({
-		scrollY: window.scrollY,
-		height: window.innerHeight
-	}));
-	const middle = column.y + scrollY + column.height / 2;
-	if (Math.abs(middle - height / 2) > height * 0.1) {
-		problems.push(`the column's middle is at ${middle.toFixed(1)}px in a ${height}px window`);
-	}
-	for (const control of await main.locator('a[href], button').all()) {
-		if (!(await control.isVisible())) continue;
-		const box = await boxOf(control);
-		if (box.y + scrollY < 0 || box.y + box.height + scrollY > height + 1) {
-			problems.push(`${control} is outside the unscrolled window`);
-		}
-	}
-	for (const inner of contains) {
-		const box = await boxOf(inner);
-		const within =
-			box.x >= column.x - 1 &&
-			box.x + box.width <= column.x + column.width + 1 &&
-			box.y >= column.y - 1 &&
-			box.y + box.height <= column.y + column.height + 1;
-		if (!within) problems.push(`${inner} is outside the column`);
-	}
-	expect(problems).toEqual([]);
-	const titleSize = await headlineOf(page).evaluate((el) => getComputedStyle(el).fontSize);
-	expect(titleSize, `the title is ${titlePx}px at a desk`).toBe(`${titlePx}px`);
-	await expectNoSideScroll(page);
-}
 
 /**
  * The back link at the window's top left: its box 48 px in and 40 px down (±2 px), outside the
@@ -166,7 +127,7 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 		const errors = trackConsoleErrors(page);
 		await gotoHydrated(page, '/');
 		await expect(headlineOf(page)).toHaveText('Is this you?');
-		await expectColumn(page);
+		await expectAuthColumn(page);
 		await expect(page.getByTestId('passkey-signin')).toBeInViewport();
 		await expect(page.getByTestId('use-recovery-code')).toBeInViewport();
 		await captureScreen(page, testInfo, 'landing-desktop');
@@ -189,7 +150,7 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 	}, testInfo) => {
 		await gotoHydrated(page, '/recover');
 		await expect(headlineOf(page)).toHaveText('Enter a recovery code');
-		await expectColumn(page, [], 40);
+		await expectAuthColumn(page, [], 40);
 		await expectBackLinkTopLeft(page, 'back-to-signin');
 		await expect(page.getByTestId('back-to-signin')).toHaveText('Sign in');
 		await captureScreen(page, testInfo, 'recover-desktop');
@@ -210,7 +171,7 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 		await gotoHydrated(page, '/');
 		for (const width of DESKTOP_WIDTHS) {
 			await page.setViewportSize({ width, height: 900 });
-			await expectColumn(page);
+			await expectAuthColumn(page);
 		}
 		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
 		await expectNoSideScroll(page);
@@ -238,7 +199,7 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 		await page.evaluate(() => document.fonts.ready);
 		for (const width of DESKTOP_WIDTHS) {
 			await page.setViewportSize({ width, height: 900 });
-			await expectColumn(page, [], 40);
+			await expectAuthColumn(page, [], 40);
 		}
 
 		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
@@ -273,7 +234,7 @@ test.describe('every state of sign-in in its column, and of recovery in the colu
 			'Signed out · Nothing of yours is left on this computer. Your passkey opens it again.',
 			{ useInnerText: true }
 		);
-		await expectColumn(page, [notice, page.getByTestId('passkey-signin')]);
+		await expectAuthColumn(page, [notice, page.getByTestId('passkey-signin')]);
 		await captureScreen(page, testInfo, 'signed-out-desktop');
 		await auditBothThemes(page, 'signed out');
 	});
@@ -292,7 +253,7 @@ test.describe('every state of sign-in in its column, and of recovery in the colu
 		await expect(error).toBeVisible();
 		await expect(error).toHaveAttribute('role', 'alert');
 		await expect(page.getByTestId('passkey-signin')).toHaveText('Try again');
-		await expectColumn(page, [error]);
+		await expectAuthColumn(page, [error]);
 		await captureScreen(page, testInfo, 'sign-in-error-desktop');
 		await auditBothThemes(page, 'sign-in error');
 
@@ -320,7 +281,7 @@ test.describe('every state of sign-in in its column, and of recovery in the colu
 		await expect(recovery).toHaveAttribute('href', '/recover');
 		const copy = page.getByTestId('copy-safari-link');
 		await expect(copy).toBeVisible();
-		await expectColumn(page, [recovery, copy]);
+		await expectAuthColumn(page, [recovery, copy]);
 		await captureScreen(page, testInfo, 'no-passkeys-desktop');
 		await auditBothThemes(page, 'no passkeys');
 
@@ -387,7 +348,7 @@ test.describe('every state of sign-in in its column, and of recovery in the colu
 			await expect(page.getByTestId('passkey-signin')).toHaveCount(0);
 			await expect(page.getByTestId('use-recovery-code')).toHaveCount(0);
 			await expect(page.getByTestId('open-signin-url')).toHaveCount(0);
-			await expectColumn(page, [lede]);
+			await expectAuthColumn(page, [lede]);
 			await captureScreen(page, testInfo, 'unavailable-desktop');
 			await auditBothThemes(page, 'unavailable address');
 		});
@@ -405,7 +366,7 @@ test.describe('every state of sign-in in its column, and of recovery in the colu
 			await expect(open).toHaveAttribute('data-testid', 'open-signin-url');
 			await expect(page.getByTestId('passkey-signin')).toHaveCount(0);
 			await expect(page.getByTestId('use-recovery-code')).toHaveCount(0);
-			await expectColumn(page, [open]);
+			await expectAuthColumn(page, [open]);
 			await captureScreen(page, testInfo, 'unavailable-sign-in-url-desktop');
 			await auditBothThemes(page, 'unavailable address with its sign-in address');
 		});
@@ -440,7 +401,7 @@ test.describe('every state of sign-in in its column, and of recovery in the colu
 			await expect(line).toHaveAttribute('role', 'alert');
 			await expect(page.getByTestId('use-recovery-code')).toHaveAttribute('href', '/recover');
 			await expect(page.getByTestId('use-recovery-code')).toHaveText('Use another code');
-			await expectColumn(page, [line]);
+			await expectAuthColumn(page, [line]);
 			await captureScreen(page, testInfo, 'recovery-ended-desktop');
 			await auditBothThemes(page, 'recovery ended');
 		} finally {
@@ -503,7 +464,7 @@ test.describe('every state of sign-in in its column, and of recovery in the colu
 			await page.getByTestId('recovery-submit').click();
 			const error = page.getByRole('alert').filter({ hasText: 'That code didn’t work' });
 			await expect(error).toBeVisible();
-			await expectColumn(page, [error], 40);
+			await expectAuthColumn(page, [error], 40);
 			await captureScreen(page, testInfo, 'recover-error-desktop');
 			await auditBothThemes(page, 'recover error');
 		} finally {
@@ -537,7 +498,7 @@ test.describe('every state of sign-in in its column, and of recovery in the colu
 			await expect(headlineOf(page)).toHaveText('Make a new passkey');
 			const codesLeft = page.getByTestId('codes-left');
 			await expect(codesLeft).toContainText(/recovery codes? left/i);
-			await expectColumn(page, [codesLeft], 40);
+			await expectAuthColumn(page, [codesLeft], 40);
 			await captureScreen(page, testInfo, 'recover-passkey-desktop');
 			await auditBothThemes(page, 'recover passkey');
 			await expectSkipIntoPanel(page, ['create-recovery-passkey', 'recover-cancel']);
