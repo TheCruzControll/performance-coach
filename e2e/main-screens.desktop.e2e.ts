@@ -1,8 +1,9 @@
 /**
  * The screens on main that M2 and M3 are not rewriting, in a desktop window
  * (docs/design-system.md, Responsive layout → Screens): Progress is wide, This week over its view
- * nav and period picker, which share one row over the view (whose own layout e2e/progress.serial.e2e.ts checks); Coach and Security keep the readable column, Coach's suggestions in two
- * columns; the design gallery widens with its groups side by side; error and offline states stay
+ * nav and period picker, which share one row over the view (whose own layout e2e/progress.serial.e2e.ts checks); Coach keeps the readable column, Coach's suggestions in two
+ * columns; Security and its Devices and Recent activity open in Profile's columns, beside its list;
+ * the design gallery widens with its groups side by side; error and offline states stay
  * centred, inside the shell and outside it.
  */
 import AxeBuilder from '@axe-core/playwright';
@@ -147,32 +148,37 @@ test.describe('Coach', () => {
 });
 
 test.describe('Security', () => {
-	const SECTIONS = ['Passkeys', 'Signed-in devices', 'Recovery codes', 'Recent activity'];
+	/** The open screen beside Profile's list (whose own groups have h2s too). */
+	const columnOf = (page: Page) => mainOf(page).locator('.split > .column');
 
-	test('keeps the readable column, its four sections and Sign out reading in order', async ({
-		page
-	}) => {
+	test("keeps Profile's columns, two groups and Sign out in order", async ({ page }) => {
 		await gotoHydrated(page, '/profile/security');
 		await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
-		const readable = await tokenPx(page, '--content-readable');
-		await expectMainCentred(page, readable);
-		expect((await boxOf(mainOf(page))).width).toBeLessThanOrEqual(readable + 1);
+		await expectMainCentred(page, await tokenPx(page, '--content-profile'));
+		await expect(
+			page.getByRole('navigation', { name: 'Profile' }).getByTestId('security-link')
+		).toHaveAttribute('aria-current', 'page');
 
-		const headings = mainOf(page).getByRole('heading', { level: 2 });
-		await expect(headings).toHaveText(SECTIONS);
+		const groups = ['Passkeys', 'Recovery codes'];
+		await expect(columnOf(page).getByRole('heading', { level: 2 })).toHaveText(groups);
 		let bottom = 0;
-		for (const title of SECTIONS) {
-			const box = await boxOf(page.getByRole('region', { name: title }));
+		for (const title of groups) {
+			const box = await boxOf(columnOf(page).getByRole('region', { name: title }));
 			expect(box.y, `${title} starts below what comes before it`).toBeGreaterThanOrEqual(bottom);
 			bottom = box.y + box.height;
 		}
+		// Devices and Recent activity: a row each, leading to their own screens.
+		const rows = await boxOf(page.getByTestId('devices-and-activity'));
+		expect(rows.y, 'the devices and activity rows come next').toBeGreaterThanOrEqual(bottom);
 		const signOut = await boxOf(page.getByTestId('sign-out'));
-		expect(signOut.y, 'Sign out comes last').toBeGreaterThanOrEqual(bottom);
+		expect(signOut.y, 'Sign out comes last').toBeGreaterThanOrEqual(rows.y + rows.height);
 	});
 
-	test('Tab runs through passkeys, then devices, then codes, then Sign out', async ({ page }) => {
+	test("Tab runs through Profile's list, then passkeys, then recovery and devices, then Sign out", async ({
+		page
+	}) => {
 		await gotoHydrated(page, '/profile/security');
-		// Where each control is: the section it belongs to, or Sign out.
+		// Where each control is: its group (Profile's own, then Security's), or Sign out.
 		const where = (selector: string) =>
 			page.evaluate(
 				(sel) =>
@@ -181,28 +187,59 @@ test.describe('Security', () => {
 						.map((el) =>
 							el.dataset.testid === 'sign-out'
 								? 'Sign out'
-								: (el.closest('section')?.querySelector('h2')?.textContent?.trim() ?? 'header')
+								: el.closest('[data-testid="devices-and-activity"]')
+									? 'Devices and activity'
+									: (el.closest('section')?.querySelector('h2')?.textContent?.trim() ?? 'header')
 						),
 				selector
 			);
 		const dedupe = (list: string[]) => list.filter((item, i) => item !== list[i - 1]);
 		const expected = dedupe((await where(TABBABLE)).filter((item) => item !== 'header'));
-		expect(expected).toEqual(expect.arrayContaining(['Passkeys', 'Recovery codes', 'Sign out']));
+		expect(expected).toEqual([
+			'You',
+			'Training',
+			'App',
+			'Security',
+			'Passkeys',
+			'Recovery codes',
+			'Devices and activity',
+			'Sign out'
+		]);
 
 		await mainOf(page).focus();
 		const stops: string[] = [];
-		for (let i = 0; i < 40 && stops.at(-1) !== 'Sign out'; i++) {
+		for (let i = 0; i < 60 && stops.at(-1) !== 'Sign out'; i++) {
 			await page.keyboard.press('Tab');
 			stops.push(
 				await page.evaluate(() => {
 					const el = document.activeElement as HTMLElement;
 					if (el.dataset.testid === 'sign-out') return 'Sign out';
+					if (el.closest('[data-testid="devices-and-activity"]')) return 'Devices and activity';
 					return el.closest('section')?.querySelector('h2')?.textContent?.trim() ?? 'header';
 				})
 			);
 		}
 		expect(dedupe(stops.filter((stop) => stop !== 'header'))).toEqual(expected);
 	});
+
+	for (const screen of [
+		{ path: '/profile/security/devices', heading: 'Devices' },
+		{ path: '/profile/security/activity', heading: 'Recent activity' }
+	]) {
+		test(`${screen.heading} opens in Profile’s columns, Security open beside it`, async ({
+			page
+		}) => {
+			await gotoHydrated(page, screen.path);
+			await expect(page.getByRole('heading', { level: 1, name: screen.heading })).toBeVisible();
+			await expectMainCentred(page, await tokenPx(page, '--content-profile'));
+			await expect(
+				page.getByRole('navigation', { name: 'Profile' }).getByTestId('security-link')
+			).toHaveAttribute('aria-current', 'page');
+			// The list says where you are: no back link at a desk.
+			await expect(page.getByTestId('back-to-security')).toBeHidden();
+			await expectNoSideScroll(page);
+		});
+	}
 });
 
 test.describe('the design gallery', () => {

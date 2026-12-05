@@ -24,8 +24,8 @@ import {
  * The app shell in a desktop window (docs/design-system.md, Responsive layout → Shell): from
  * 1024 px the primary navigation is a rail on the canvas at the left, with no brand mark, and the
  * content is centred beside it, its text at most 200 px from the rail. Layout is checked only on screens that stay readable by contract
- * (Coach, Security) and on app-level chrome (a toast), so the slices that later make other
- * screens wide or split never need to edit this spec.
+ * (Coach), on Security in Profile's columns and on app-level chrome (a toast), so the slices that
+ * later make other screens wide or split never need to edit this spec.
  */
 test.use(DESKTOP);
 
@@ -296,13 +296,18 @@ test('the rail requests nothing a phone does not, and no brand mark', async ({
 });
 
 test.describe('the content column and its chrome', () => {
-	test('Coach and Security keep the readable column, centred beside the rail', async ({ page }) => {
+	test('Coach keeps the readable column, centred beside the rail', async ({ page }) => {
 		await page.goto('/coach');
-		const readable = await tokenPx(page, '--content-readable');
-		await expectMainCentred(page, readable);
+		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+	});
+
+	test('Security opens in Profile’s columns, centred beside the rail', async ({ page }) => {
 		await page.goto('/profile/security');
 		await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
-		await expectMainCentred(page, readable);
+		await expectMainCentred(page, await tokenPx(page, '--content-profile'));
+		await expect(
+			page.getByRole('navigation', { name: 'Profile' }).getByTestId('security-link')
+		).toHaveAttribute('aria-current', 'page');
 	});
 
 	test('at 1440 px a readable screen is 560 px of text starting 200 px right of the rail', async ({
@@ -370,7 +375,7 @@ test.describe('the content column and its chrome', () => {
 			await page.getByTestId('sign-out').click();
 			const toast = toastWith(page, 'Can’t reach the server to sign out');
 			await expect(toast).toBeVisible();
-			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+			await expectMainCentred(page, await tokenPx(page, '--content-profile'));
 			// Paper, 14 · State, toast: one 48 px line at the column's text edge, 40 px over the
 			// window's foot, as wide as its words.
 			await toast.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));

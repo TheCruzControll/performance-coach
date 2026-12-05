@@ -153,7 +153,7 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'e2e',
 				file: SHELL_DESKTOP,
-				title: 'Coach and Security keep the readable column, centred beside the rail'
+				title: 'Coach keeps the readable column, centred beside the rail'
 			}
 		]
 	},
