@@ -591,6 +591,8 @@ interface Scheduled {
 	commitment: string | null;
 	/** An other session's format ('class', 'sparring'); null for strength and runs. */
 	format: string | null;
+	/** The session's planned length in minutes: a class's as set, else its default. */
+	minutes: number;
 }
 
 /** Every session of the current version's stored weeks, in day order. */
@@ -599,7 +601,7 @@ const scheduled = () =>
 		`select w.starts_on::text as week, w.kind, s.lineage_id::text as lineage,
 		        s.scheduled_on::text as date, s.time_of_day as time, s.order_in_day as "order",
 		        s.discipline, s.title, s.intensity, s.source, s.commitment_ref::text as commitment,
-		        d.kind as format
+		        d.kind as format, s.est_minutes as minutes
 		   from programs p
 		   join program_version_weeks vw on vw.version_id = p.current_version_id
 		   join program_weeks w on w.id = vw.week_id
@@ -903,7 +905,8 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 			).toEqual(planned.map((s) => [s.date, s.title]));
 		}
 		await shoot(page, testInfo, '1-train-fight-week');
-		// A class's page says its day and time: Today, a weekday of this week, or its date.
+		// A class's page says its day, time and length: Today, a weekday of this week, or its date,
+		// then the length the plan stored (the class's own, or its default when none was set).
 		for (const session of sessions.filter(
 			(s) => s.week === story.week1 && s.source === 'commitment'
 		)) {
@@ -918,7 +921,11 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 						? WEEKDAY_INFO[weekdayOf(session.date)].label
 						: longDate(session.date);
 			await expect(
-				page.getByText(new RegExp(`^${day} · ${TIME_OF_DAY_LABEL[CLASS.time]}( · |$)`)).first()
+				page
+					.getByText(`${day} · ${TIME_OF_DAY_LABEL[CLASS.time]} · ${session.minutes} min`, {
+						exact: true
+					})
+					.first()
 			).toBeVisible();
 			await shoot(page, testInfo, `1-class-${weekdayOf(session.date)}`);
 		}

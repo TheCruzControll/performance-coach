@@ -711,6 +711,41 @@ describe('exerciseWords', () => {
 		expect(words([bench], baseline).line.load).toBe('70 kg');
 	});
 
+	it('in a baseline week a timed or distance set has no load to find, so it reads its RPE', () => {
+		const baseline = { ...kg, baseline: true };
+		const plank = set({ repsMin: null, repsMax: null, seconds: 45, targetRpe: 7 });
+		expect(words([plank], baseline).line).toEqual({
+			sets: '3 × 0:45',
+			load: 'RPE 7',
+			loadQuiet: false
+		});
+		const carry = set({ sets: 2, repsMin: null, repsMax: null, metres: 400, targetRpe: 6 });
+		expect(words([carry], baseline).line).toEqual({
+			sets: '2 × 400 m',
+			load: 'RPE 6',
+			loadQuiet: false
+		});
+		const unrated = set({ repsMin: null, repsMax: null, seconds: 45, targetRpe: null });
+		expect(words([unrated], baseline).line.load).toBeNull();
+	});
+
+	it('another set with no load to show says its basis and rest, as the main set does', () => {
+		const squat = exerciseWords(
+			{
+				instructions: null,
+				notes: null,
+				sets: [
+					set({ role: 'working', sets: 1, restSeconds: null }),
+					set({ role: 'back_off', sets: 2, loadKind: 'from_e1rm', loadValue: 0.72 })
+				]
+			},
+			kg
+		);
+		expect(squat.detail).toEqual([
+			'Back-off · 2 × 5 @ RPE 7 · 72 % of your week-1 estimate · Rest 2:00'
+		]);
+	});
+
 	it('counts a held time, a distance and a range, one set or several', () => {
 		const plank = set({ repsMin: null, repsMax: null, seconds: 45 });
 		expect(words([plank])).toMatchObject({ line: { sets: '3 × 0:45' }, summary: '3 sets of 0:45' });
@@ -748,9 +783,9 @@ describe('exerciseWords', () => {
 			line: { sets: '1 × 5', load: 'RPE 7', loadQuiet: false },
 			summary: '1 set of 5',
 			detail: [
-				'Warm-up · 2 × 5',
+				'Warm-up · 2 × 5 · Rest 1:00',
 				// 72 % of 150 kg is 108 kg, to the nearest 2.5 kg.
-				'Back-off · 2 × 5 @ RPE 7 · 107.5 kg',
+				'Back-off · 2 × 5 @ RPE 7 · 107.5 kg · Rest 2:00',
 				'Rest 3:00',
 				'Tempo 3010',
 				BASELINE_INSTRUCTION,

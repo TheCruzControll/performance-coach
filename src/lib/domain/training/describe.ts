@@ -188,7 +188,7 @@ export interface RunStep {
 }
 
 /** A distance in the owner's unit; under a kilometre it reads in metres, as track reps do. */
-const distance = (metres: number, unit: ProfileDistanceUnit) =>
+export const distance = (metres: number, unit: ProfileDistanceUnit) =>
 	metres < 1000 ? `${metres} m` : `${cleanFloat(fromMetres(metres, unit), 2)} ${unit}`;
 
 function paceOf(s: RunSegment, unit: ProfileDistanceUnit): string | null {

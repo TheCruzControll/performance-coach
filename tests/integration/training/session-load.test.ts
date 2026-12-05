@@ -171,7 +171,7 @@ describe('the session screen’s load', () => {
 				'3 sets of 8–10'
 			]);
 			expect(squat!.detail).toEqual([
-				'Back-off · 2 × 5 @ RPE 7',
+				'Back-off · 2 × 5 @ RPE 7 · 72 % of your week-1 estimate · Rest 2:00',
 				'Rest 3:00',
 				BASELINE_INSTRUCTION,
 				'Record weight, reps and RPE for every set.'

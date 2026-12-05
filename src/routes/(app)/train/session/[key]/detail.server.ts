@@ -90,7 +90,7 @@ export const SESSION_ERROR = {
 export interface SessionScreen {
 	lineage: string;
 	title: string;
-	/** The owner's today, which the line under the title and Start read. */
+	/** The owner's today, which the line under the title reads. */
 	today: IsoDate;
 	/** The line under the title: 'Sunday · Morning · five exercises · about 50 min' (sessionWhen). */
 	when: string;

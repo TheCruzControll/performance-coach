@@ -13,6 +13,7 @@ import {
 	BASELINE_INSTRUCTION,
 	describePrescription,
 	describeSegment,
+	distance,
 	prescribedLoad,
 	prescriptionAmount,
 	type PrescriptionOptions,
@@ -37,13 +38,7 @@ import {
 	type SessionIntensity,
 	type SessionType
 } from '#lib/domain/training/vocabulary.ts';
-import {
-	cleanFloat,
-	convertPace,
-	formatDuration,
-	formatWeight,
-	fromMetres
-} from '#lib/domain/units.ts';
+import { cleanFloat, convertPace, formatDuration, formatWeight } from '#lib/domain/units.ts';
 import { inWords } from './week-lines.ts';
 import { lengthWords, longDate, minutesWords, shortDate, statusWords } from './words.ts';
 
@@ -519,15 +514,18 @@ const mainOf = (sets: readonly SetPrescription[]) =>
 	);
 
 /**
- * The load column: describe's load when it can be computed; else 'find it' in a baseline week
- * (quiet); a relative load with no estimate yet as its fraction ('72%'); an RPE-set load as its
- * RPE ('RPE 8'); otherwise none.
+ * The load column: describe's load when it can be computed; else 'find it' in a baseline week for
+ * a set counted in reps (quiet: a timed or distance set has no load to find, so it falls through);
+ * a relative load with no estimate yet as its fraction ('72%'); an RPE-set load as its RPE
+ * ('RPE 8'); otherwise none.
  */
 function loadColumn(p: SetPrescription, options: ExerciseWordsOptions): ExerciseWords['line'] {
 	const sets = `${p.sets} × ${prescriptionAmount(p)}`;
 	const load = prescribedLoad(p, options);
 	if (load !== null) return { sets, load: formatWeight(load, options.unit), loadQuiet: false };
-	if (options.baseline) return { sets, load: 'find it', loadQuiet: true };
+	if (options.baseline && p.seconds === null && p.metres === null) {
+		return { sets, load: 'find it', loadQuiet: true };
+	}
 	const relative = p.loadKind === 'percent_1rm' || p.loadKind === 'from_e1rm';
 	if (relative && p.loadValue !== null) {
 		return { sets, load: `${cleanFloat(p.loadValue * 100, 1)}%`, loadQuiet: false };
@@ -553,7 +551,11 @@ export function exerciseWords(
 	const others = sets.flatMap((p, i) => {
 		if (i === k) return [];
 		const other = describePrescription(p, options);
-		return [[SET_ROLE_LABEL[p.role], other.headline, other.load].filter(Boolean).join(' · ')];
+		return [
+			[SET_ROLE_LABEL[p.role], other.headline, other.load ?? other.basis, other.rest]
+				.filter(Boolean)
+				.join(' · ')
+		];
 	});
 	const own = [words.basis, words.rest, words.tempo, words.instruction].filter(
 		(line) => line !== null
@@ -594,10 +596,6 @@ export interface RowsContext {
 	zones: ZoneBands | null;
 }
 
-/** A distance in the owner's unit, under a kilometre in metres, as describe.ts says it. */
-const distanceWords = (metres: number, unit: ProfileDistanceUnit) =>
-	metres < 1000 ? `${metres} m` : `${cleanFloat(fromMetres(metres, unit), 2)} ${unit}`;
-
 /** A time: whole minutes as '10 min', otherwise a clock ('1:30'). */
 const timeWords = (seconds: number) =>
 	seconds % 60 === 0 ? `${seconds / 60} min` : formatDuration(seconds);
@@ -618,7 +616,7 @@ export function paceWords(
 /** A segment's size: '10 min', '400 m', '5 km in 22:30'. */
 function sizeOf(s: RunSegment, unit: ProfileDistanceUnit): string {
 	return [
-		s.distanceMetres === null ? null : distanceWords(s.distanceMetres, unit),
+		s.distanceMetres === null ? null : distance(s.distanceMetres, unit),
 		s.durationSeconds === null ? null : timeWords(s.durationSeconds)
 	]
 		.filter((part) => part !== null)
@@ -646,7 +644,7 @@ function runRows(
 		return [
 			...(only.distanceMetres === null
 				? []
-				: [row('Distance', distanceWords(only.distanceMetres, unit))]),
+				: [row('Distance', distance(only.distanceMetres, unit))]),
 			...(only.durationSeconds === null ? [] : [row('Time', timeWords(only.durationSeconds))]),
 			...(pace === null ? [] : [row('Pace', pace)]),
 			row('Effort', effortWords(only, zones) ?? SESSION_INTENSITY_LABEL[session.intensity])
