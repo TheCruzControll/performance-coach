@@ -67,7 +67,8 @@
  *
  * Known defects (.audit/defects.md) are marked with knownDefect where the story meets them: each
  * asserts the right behaviour, passes while that fails, and fails the story once it is fixed. Open:
- * S1 to S4 and S6. S5 (#668) and S7 (#669) are fixed, and act 7 asserts them plainly.
+ * S1, S2, S3 and S6. Fixed and asserted plainly: S4 (#670), each run's and class's finish sheet
+ * and Progress's load; S5 (#668) and S7 (#669), in act 7.
  *
  * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
  * the video and trace of the whole story; without it CI keeps the config's retain-on-failure.
@@ -142,6 +143,8 @@ interface Logged {
 	rpe: number;
 	/** The minutes logged for a run or a class; null for strength, which the stopwatch times. */
 	minutes: number | null;
+	/** The seconds logged for a run (its segments) or a class; null for strength. */
+	seconds: number | null;
 }
 
 /** What the story keeps as it goes: the dates it was built on and what it logged. */
@@ -693,7 +696,8 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 
 /**
  * Finishes the workout from the header's menu, answering the summary, and lands on its History.
- * `minutes` is what was logged for a run or a class: the Duration the summary should offer (S4).
+ * `minutes` is what was logged for a run or a class: the Duration the summary offers, from the
+ * time logged rather than the stopwatch's minute (#670).
  * Returns the workout's id and how many recovery controls the summary offered (S2).
  */
 async function finishWorkout(
@@ -714,14 +718,13 @@ async function finishWorkout(
 	await expect(radio, `the summary offers session RPE ${sessionRpe}`).toHaveCount(1);
 	await radio.check();
 	if (minutes !== null) {
+		// Logged in seconds of stopwatch: the field starts from the time logged, and says so.
 		const duration = stepperIn(sheet, 'summary-duration');
-		await expect(duration).toBeVisible();
-		const shown = await duration.getAttribute('aria-valuenow');
-		await knownDefect(
-			'S4',
-			`a session logged afterwards lasts the ${minutes} min logged, not the stopwatch's`,
-			() => expect(shown).toBe(String(minutes))
+		await expect(duration, `the duration is the ${minutes} min logged`).toHaveAttribute(
+			'aria-valuenow',
+			String(minutes)
 		);
+		await expect(sheet.getByTestId('summary-duration')).toContainText('From the time you logged');
 	}
 	const recovery = await controls(sheet, RECOVERY).count();
 	await shoot(page, testInfo, shot);
@@ -850,14 +853,17 @@ async function logSession(
 	const kind = await startSession(page, session);
 	await shoot(page, testInfo, `${shots}-start`);
 	let minutes: number | null = null;
+	let seconds: number | null = null;
 	if (kind === 'strength') {
 		const names = (await sessionExercises(session.lineage)).map((e) => e.name);
 		console.log(`[season] ${session.title} on ${session.date}: ${names.join(', ')}`);
 		await logStrengthSets(page, names, plan);
 	} else if (kind === 'run') {
-		minutes = Math.round((await logRunSegments(page, session.lineage, plan.runShare)).seconds / 60);
+		seconds = (await logRunSegments(page, session.lineage, plan.runShare)).seconds;
+		minutes = Math.round(seconds / 60);
 	} else {
 		minutes = session.discipline === 'muay_thai' ? 90 : 45;
+		seconds = minutes * 60;
 		await logOtherSession(page, minutes, plan.sessionRpe);
 	}
 	await synced(page);
@@ -874,7 +880,8 @@ async function logSession(
 		week: weekOf(session.date, story.week1),
 		kind,
 		rpe: plan.sessionRpe,
-		minutes
+		minutes,
+		seconds
 	});
 	return { id, kind, recovery };
 }
@@ -1581,9 +1588,9 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 			0
 		);
 		expect(await value('adherence'), 'adherence').toBeCloseTo(o.adherencePct!, 1);
-		// The load from what was logged: a run's or a class's minutes, a lift's stopwatch, each
-		// times its session RPE.
-		const stopwatch = new Map(
+		// Done stored each run's and class's time logged, so the load is what was logged: a run's
+		// segments or a class's minutes, a lift's stopwatch, each times its session RPE.
+		const stored = new Map(
 			(
 				await query<{ id: string; seconds: number }>(
 					`select client_id::text as id, coalesce(duration_s, 0)::float8 as seconds
@@ -1592,15 +1599,16 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 				)
 			).map((w) => [w.id, w.seconds])
 		);
+		for (const w of counted.filter((w) => w.seconds !== null)) {
+			expect(stored.get(w.id), `${w.title}, week ${w.week}: the time logged, stored`).toBe(
+				w.seconds
+			);
+		}
 		const fromLog = counted.reduce(
-			(sum, w) => sum + w.rpe * (w.minutes ?? stopwatch.get(w.id)! / 60),
+			(sum, w) => sum + (w.rpe * (w.seconds ?? stored.get(w.id)!)) / 60,
 			0
 		);
-		await knownDefect(
-			'S4',
-			`the training load counts each logged run's and class's minutes: ${Math.round(fromLog)} AU`,
-			() => expect(load, 'session-RPE load from what was logged').toBeCloseTo(fromLog, -1)
-		);
+		expect(load, 'session-RPE load from what was logged').toBeCloseTo(fromLog, 0);
 		await shoot(page, testInfo, '6-progress');
 	});
 }
