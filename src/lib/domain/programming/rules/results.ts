@@ -68,15 +68,17 @@ export type ResultRules = Readonly<Record<keyof typeof RESULT_RULES, number>>;
 export const LOWER_BODY_PATTERNS: readonly MovementPattern[] = ['squat', 'hinge', 'lunge'];
 
 /**
- * Running: the week's distance rises at most `maxWeeklyRise` (10 %) over the last completed week;
+ * Running: the week's running rises at most `maxWeeklyRise` (10 %) over the last completed week;
  * the long run steps up only after a completed long run at or under its target RPE, and a missed
- * one is repeated; adherence under `holdBelowAdherence` (70 %) holds the volume. Distances round
- * down to `roundMetres`.
+ * one is repeated; adherence under `holdBelowAdherence` (70 %) holds the volume. The same rule in
+ * each run's own unit: its distance for runs planned by distance, rounded down to `roundMetres`,
+ * and its time for runs planned by time, rounded down to `roundSeconds` (whole minutes).
  */
 export const RUN_RESULT_RULES = {
 	maxWeeklyRise: 0.1,
 	holdBelowAdherence: 70,
-	roundMetres: 100
+	roundMetres: 100,
+	roundSeconds: 60
 } as const;
 
 /**

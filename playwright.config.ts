@@ -44,13 +44,20 @@ import { ensureCertificate } from './scripts/e2e-tls/cert';
  * Targets (e2e/projects.ts e2eMode): E2E_BASE_URL alone verifies a deployment with only the
  * read-only `*.smoke.e2e.ts` specs, signed out; E2E_TEST_AUTH=1 with it runs the whole suite
  * against an external server with test routes on; E2E_DEPLOYED_LOCAL=1 runs the smoke specs
- * against the local production build with test routes off. The local projects run the smoke
- * specs too, the desktop one included. E2E_TLS=1 (local and local-deployed) serves the build over
+ * against the local production build with test routes off. With E2E_SETUP_TOKEN, a deployed run
+ * adds `deployed-journey`, the signed-in golden path (e2e/deployed/); E2E_DEPLOYED_JOURNEY=1 with
+ * E2E_DEPLOYED_LOCAL=1 and E2E_TLS=1 runs it locally, on a reset database, as its control
+ * (docs/testing.md, "Deployed runs"). The local projects run the smoke specs too, the desktop one
+ * included, and never the golden path. E2E_TLS=1 (local and local-deployed) serves the build over
  * https://localhost:<E2E_PORT> through a proxy that applies vercel.json's headers (scripts/e2e-tls),
  * so the session cookie is __Host-session, Secure, as deployed.
  *
  * E2E_GALLERY=1 (.github/workflows/screen-gallery.yml) runs nothing but the owner setups and the
  * screen gallery (e2e/gallery.gallery.ts) on one worker (e2e/projects.ts galleryProjects).
+ *
+ * E2E_EVIDENCE=1 keeps a trace, a video and a screenshot of every test, passed or failed (CI's
+ * evidence run, scripts/ci-legs.ts EVIDENCE_LEGS; docs/testing.md, "Evidence runs"). Without it a
+ * run keeps a trace and a screenshot of a failed test only.
  *
  * A serial CI leg (E2E_GROUP=serial) runs its specs on its engine's SERIAL_WORKERS workers
  * (e2e/serial-workers.ts: 2 on Chromium, 1 on WebKit, and why), each with an owner world of its
@@ -104,6 +111,15 @@ const desktopWindow = (device: string) => ({ ...devices[device], ...DESKTOP });
 const SERIAL = '**/*.serial.e2e.ts';
 // E2E_SERIAL_ALONE=1: run serial specs right after the owner setup, without the functional suite.
 const serialAlone = process.env.E2E_SERIAL_ALONE === '1';
+/**
+ * What each test keeps. E2E_EVIDENCE=1: everything, every test. The season story's SEASON_EVIDENCE=1
+ * (e2e/season-story.ts SEASON_USE) turns video and trace on in its own files' test.use, the same
+ * values as here, so with both set they agree; with E2E_EVIDENCE alone its files take these.
+ */
+const ARTIFACTS =
+	process.env.E2E_EVIDENCE === '1'
+		? ({ screenshot: 'on', trace: 'on', video: 'on' } as const)
+		: ({ screenshot: 'only-on-failure', trace: 'retain-on-failure' } as const);
 
 const setup: Project = {
 	name: 'setup',
@@ -257,8 +273,7 @@ export default defineConfig({
 	],
 	use: {
 		baseURL,
-		screenshot: 'only-on-failure',
-		trace: 'retain-on-failure',
+		...ARTIFACTS,
 		colorScheme: 'dark',
 		extraHTTPHeaders: bypassHeaders(process.env)
 	},

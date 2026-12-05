@@ -6,10 +6,15 @@
  *
  * Imported by path with relative .ts specifiers, so plain Node runs it.
  */
+import { realpathSync } from 'node:fs';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
+import {
+	connectionTarget,
+	type ConnectionTarget
+} from '../../src/lib/server/db/connection-target.ts';
 
 /** Exit codes: done; failed (a run, a stale store, a probe, a mismatch); refused before acting. */
 export const EXIT = { ok: 0, failed: 1, refused: 2 } as const;
@@ -74,13 +79,20 @@ export function redactUrl(url: string): string {
 export interface DatabaseTarget {
 	/** Safe to print. */
 	redacted: string;
+	/** The database pg opens (connection-target.ts). */
 	name: string;
+	/** The host pg connects to: the URL's own, since a URL whose two differ is refused. */
 	host: string;
 	/** What the operator types to confirm: `<database>@<host>`. */
 	confirmation: string;
 }
 
-/** The database a postgres:// URL names, or a Refusal that never repeats the URL itself. */
+/**
+ * The database a postgres:// URL names, read where pg will connect (connection-target.ts), or a
+ * Refusal that never repeats the URL itself. A URL whose own host is not the one pg connects to
+ * (a `host` query parameter overriding it) is refused: an operator command never acts on a
+ * database other than the one its URL shows.
+ */
 export function databaseTarget(url: string, variableName: string): DatabaseTarget {
 	let parsed: URL;
 	try {
@@ -88,17 +100,35 @@ export function databaseTarget(url: string, variableName: string): DatabaseTarge
 	} catch {
 		throw new Refusal(`Refusing to run: ${variableName} is not a URL.`);
 	}
-	const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
-	if (!/^postgres(ql)?:$/.test(parsed.protocol) || !parsed.hostname || !name) {
+	if (
+		!/^postgres(ql)?:$/.test(parsed.protocol) ||
+		!parsed.hostname ||
+		!parsed.pathname.replace(/^\//, '')
+	) {
 		throw new Refusal(
 			`Refusing to run: ${variableName} must be a postgres:// URL naming a host and a database.`
 		);
 	}
+	let target: ConnectionTarget;
+	try {
+		target = connectionTarget(url);
+	} catch {
+		throw new Refusal(`Refusing to run: ${variableName} cannot be read as a connection string.`);
+	}
+	if (target.urlHost !== target.host) {
+		const why = parsed.searchParams.has('host')
+			? ' (its host query parameter overrides the host in the URL)'
+			: '';
+		throw new Refusal(
+			`Refusing to run: ${variableName} names host "${target.urlHost}" but would connect to ` +
+				`"${target.host}"${why}. Name the one host in the URL itself.`
+		);
+	}
 	return {
 		redacted: redactUrl(url),
-		name,
-		host: parsed.hostname,
-		confirmation: `${name}@${parsed.hostname}`
+		name: target.database,
+		host: target.host,
+		confirmation: `${target.database}@${target.host}`
 	};
 }
 
@@ -136,7 +166,17 @@ export async function runCommand(main: () => Promise<number>): Promise<void> {
 	}
 }
 
-/** Whether this module's file is the script Node was started with. */
+/**
+ * Whether this module's file is the script Node was started with. Compared as real paths: Node
+ * resolves the entry module through symlinks (import.meta.url is the real file) but leaves
+ * argv[1] as typed, so a repo reached through a symlinked path would otherwise never match.
+ */
 export function isEntry(moduleUrl: string): boolean {
-	return process.argv[1] !== undefined && moduleUrl === pathToFileURL(process.argv[1]).href;
+	const script = process.argv[1];
+	if (script === undefined) return false;
+	try {
+		return realpathSync(fileURLToPath(moduleUrl)) === realpathSync(script);
+	} catch {
+		return false;
+	}
 }

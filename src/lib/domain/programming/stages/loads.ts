@@ -2,7 +2,8 @@
  * Week 1's loads from the baselines (../loads.ts): each main lift of the baseline week, by RPE
  * where its 1RM is blank. The weeks after are the progression stage's. Every main lift of the
  * block gets one load_basis decision, from the first week it appears in, that says what its loads
- * come from and cites the 1RM when there is one.
+ * come from and cites the 1RM when there is one. A next block's results stage restates it for a
+ * lift whose start it moves (stages/results.ts), so it states the share that week holds.
  */
 import { LIFT_LABEL } from '../../profile/catalog.ts';
 import { percentOfOneRepMax } from '../../rpe.ts';
@@ -22,13 +23,16 @@ const percent = (share: number) => `${cleanFloat(share * 100, 1)} %`;
 /**
  * What a load_basis decision says about a main lift first planned in the last of `weeks` (their
  * targets, the block's first week first); null when its reps are off M1's table, so it stays
- * RPE-based.
+ * RPE-based. `startsAt` is the share that week's top set holds once a later stage has moved it
+ * (stages/results.ts, by the lift's last sessions): the decision then states that share, and the
+ * one these rules gave it as where it moved from.
  */
 export function basisFacts(
 	planned: PlannedExercisePlan,
 	{ lift, oneRepMax }: MainLift,
 	weeks: readonly WeekTargets[],
-	input: ProgrammingInput
+	input: ProgrammingInput,
+	startsAt?: number
 ) {
 	const reps = topReps(planned);
 	const rpeCap = mainRpe(weeks.at(-1)!);
@@ -45,12 +49,26 @@ export function basisFacts(
 	}
 	const share = knownShare(reps, oneRepMax.kind, weeks);
 	if (share === null) return null;
-	const start = `It starts at ${percent(share)} for sets of ${reps}`;
+	const basis = `your ${oneRepMax.kind} 1RM of ${formatWeight(oneRepMax.kg, 'kg', 1)}`;
+	const starts = startsAt ?? share;
+	const start = `It starts at ${percent(starts)} for sets of ${reps}`;
+	if (starts !== share) {
+		return {
+			...about,
+			oneRepMaxKg: oneRepMax.kg,
+			share: starts,
+			basis,
+			reason:
+				oneRepMax.kind === 'measured'
+					? `${start}. A tested max starts it at ${percent(share)}, under the ${percent(table)} that RPE ${rpeCap} allows, and your last sessions moved it from there.`
+					: `An estimate is never treated as a tested max. ${start}, moved from ${percent(share)} by your last sessions, and each set is held to its RPE, so take weight off if one feels harder.`
+		};
+	}
 	return {
 		...about,
 		oneRepMaxKg: oneRepMax.kg,
 		share,
-		basis: `your ${oneRepMax.kind} 1RM of ${formatWeight(oneRepMax.kg, 'kg', 1)}`,
+		basis,
 		reason:
 			oneRepMax.kind === 'measured'
 				? `${start}, under the ${percent(table)} that RPE ${rpeCap} allows, so it begins comfortably even if your max has moved since you tested it.`

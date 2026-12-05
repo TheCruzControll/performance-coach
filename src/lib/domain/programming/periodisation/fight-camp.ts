@@ -4,7 +4,10 @@
  *   (kinds.ts BLOCK_WEEK_KINDS.fight_camp), its dates and its targets: camp weeks are build, the
  *   sparring peak (the week before the fight week) is peak and the fight week is event. Their
  *   combat targets carry the Muay Thai sessions, hard sparring, rounds and conditioning; strength
- *   is held at its maintenance dose, biased to power
+ *   is held at its maintenance dose, biased to power, and the fight week's targets carry its
+ *   strength limit (strengthLimit: the sessions that fit before the fight's last
+ *   STRENGTH.noneInLastDays days, a day apart, and the last day one may fall on), which placement
+ *   applies to every plan made from the season's weeks
  * - combatLoadOf(week): the week's planned combat load through the load model (load/systems.ts),
  *   as the generator projects it from the plan alone
  * The fight week is the Monday-to-Sunday week holding the day TAPER_LEAD_DAYS (M3's) before the
@@ -53,6 +56,11 @@ export interface FightCampWeek {
 	phase: 'fight_camp';
 	startsOn: IsoDate;
 	endsOn: IsoDate;
+	/**
+	 * Its targets, which the season keeps (season.ts datedWeeks). In a week whose strength must end
+	 * before its Sunday (the fight week), strengthLimit carries `strength`'s sessions and last day,
+	 * so placement plans strength only where it fits.
+	 */
 	targets: WeekTargets & {
 		combat: NonNullable<WeekTargets['combat']>;
 		setsPerGroup: NonNullable<WeekTargets['setsPerGroup']>;
@@ -131,12 +139,13 @@ export function fightCampWeeks(input: FightCampInput): FightCampWeek[] {
 				? along(CONDITIONING.rounds, i + 1 - CONDITIONING.fromWeek, conditioningWeeks)
 				: 0;
 		const strength = before(STRENGTH.sessions, startsOn, strengthBy);
+		const endsOn = addDays(startsOn, 6);
 		return {
 			role,
 			kind: BLOCK_WEEK_KINDS.fight_camp[role],
 			phase: 'fight_camp',
 			startsOn,
-			endsOn: addDays(startsOn, 6),
+			endsOn,
 			targets: {
 				...(fight ? weekTargets('event', 0) : { ...camp, runVolumeFactor: 1 }),
 				combat: {
@@ -146,7 +155,10 @@ export function fightCampWeeks(input: FightCampInput): FightCampWeek[] {
 					conditioningRounds: conditioning
 				},
 				setsPerGroup: { min: low, max: high, step: 0 },
-				maintenance: ['strength']
+				maintenance: ['strength'],
+				...(strength.lastOn !== endsOn && {
+					strengthLimit: { sessions: strength.count, lastOn: strength.lastOn }
+				})
 			},
 			hardSparringBy: sparring.lastOn,
 			conditioningSessions: conditioning ? CONDITIONING.sessions : 0,

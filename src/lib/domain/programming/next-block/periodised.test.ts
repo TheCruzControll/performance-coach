@@ -286,8 +286,11 @@ describe('the next block from the season', () => {
 		// (perfo-programming/7) moved multiGoal's again: its marathon trains alongside the fight camp,
 		// so its running holds its dose. generator-combat (perfo-programming/8) moved multiGoal's
 		// again: its fight camp keeps both strength sessions for their weekly sets and says which
-		// camp sessions it left out.
-		expect(hashes).toEqual(['5b7d9036458c6ba8', 'aceb488765d62206', '072bf5a530fdb539']);
+		// camp sessions it left out. The fight week's strength limit (perfo-programming/10) moved
+		// multiGoal's fight week alone: its Tuesday and Sunday strength leave it, Monday being the one
+		// day the limit leaves and the day before a hard class, each with a fight_camp.strength
+		// decision.
+		expect(hashes).toEqual(['5b7d9036458c6ba8', 'fddae76e92738708', '072bf5a530fdb539']);
 	});
 });
 

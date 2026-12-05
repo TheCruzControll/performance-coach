@@ -285,6 +285,40 @@ describe('repairWeek: the owner’s moves', () => {
 		]);
 		expect(r.ops).toEqual([]);
 	});
+
+	it('keeps a lift the owner moved into a fight’s last 4 days, with the owner’s reason (S10)', () => {
+		const fight = { date: weekDay(5), kind: 'fight', title: 'Fight night' } as const;
+		const week = stored([lowerA(4, { status: 'moved', movedFrom: weekDay(0) })]);
+		const r = repairWeek(week, { ...CTX, events: [fight] });
+		expect(r.actions).toEqual([]);
+		expect(r.kept.map((k) => [k.finding.rule, k.finding.resolution?.kind, k.tradeoff])).toEqual([
+			['concurrent.event_protection', 'owner_moved', 'You moved Lower A here from Monday.']
+		]);
+	});
+});
+
+describe('repairWeek: a fight week’s strength limit', () => {
+	const fight = { date: weekDay(5), kind: 'fight', title: 'Fight night' } as const;
+	/** A fight week's targets: strength on Monday at most, 5 days before the Saturday fight. */
+	const fightWeek = {
+		kind: 'event',
+		targets: {
+			...{ rpeCap: 7, volumeFactor: 0.4, loadStep: 0, runVolumeFactor: 0.4 },
+			strengthLimit: { sessions: 1, lastOn: weekDay(0) }
+		}
+	} as const;
+
+	it('moves a generated lift out of the fight’s last 4 days to a day its limit leaves, never past it (S10)', () => {
+		const week = stored([lowerA(4)]);
+		const r = repairWeek(week, { ...CTX, events: [fight], week: fightWeek });
+		expect(r.actions.map((a) => [a.kind, a.rule, a.to?.date])).toEqual([
+			['move', 'concurrent.event_protection', weekDay(0)]
+		]);
+		expect(avoids(r)).toEqual([]);
+		// The evaluator alone would take it to Sunday, the day after the fight: the nearest day
+		// without a finding, but past the last day the fight week leaves for strength.
+		expect(dayOf(repairWeek(week, { ...CTX, events: [fight] }), 'Lower A')).toBe(weekDay(6));
+	});
 });
 
 // ---- Invariants -----------------------------------------------------------------------------

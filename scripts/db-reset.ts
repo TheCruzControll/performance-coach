@@ -4,7 +4,9 @@
  *   pnpm db:reset:test   # TEST_DATABASE_URL (default: local coach_test)
  *   pnpm db:reset:e2e    # E2E_DATABASE_URL  (default: local coach_e2e)
  *
- * Guarded: refuses any database whose name does not end in _test or _e2e.
+ * Guarded (migrate.ts disposableTarget): refuses, before connecting, any database whose name does
+ * not end in _test, _e2e or _explain, or that is not on this machine (localhost, 127.0.0.1, ::1 or
+ * a Unix socket, read where pg connects).
  */
 import { parseArgs } from 'node:util';
 import { LOCAL_DATABASE_URLS, redactUrl, resetDatabase } from '../src/lib/server/db/migrate.ts';

@@ -54,8 +54,11 @@ the CSRF Origin check, User-Agent and passkey labels, the rate-limit client netw
 
 - **Database:** `TEST_DATABASE_URL` (default local `coach_test`). The Vitest global setup
   (`tests/integration/global-setup.ts`) **drops and recreates** the schema and applies every
-  committed migration with the same code `pnpm db:migrate` uses. The reset refuses any database
-  whose name does not end in `_test`/`_e2e`.
+  committed migration with the same code `pnpm db:migrate` uses. The reset refuses, before it
+  connects, any database whose name does not end in `_test`, `_e2e` or `_explain`, or that is not
+  on this machine (`localhost`, `127.0.0.1`, `::1` or a Unix socket, read as `pg` reads the URL:
+  `disposableTarget` in `src/lib/server/db/migrate.ts`). The e2e helpers that truncate or rewrite
+  (`e2e/support.ts` `query`, `e2e/time-travel.ts`, `e2e/world-copy.ts`) apply the same rule.
 - **Isolation:** `withRollback()` runs each test in a transaction that is always rolled back;
   services accept the transaction as their `db` dependency. Files run serially. The few tests
   that race real connections commit for real and clean up afterwards: a goal status change
@@ -329,7 +332,139 @@ Specs:
   `E2E_PERF_ALONE=1 pnpm test:e2e --project=perf` (owner setup, then the budget).
 
 Artifacts: failure screenshots + traces in `test-results/`, key-screen screenshots in
-`test-results/screens/<project>/`, HTML report in `playwright-report/` (all uploaded by CI).
+`test-results/screens/<project>/`, HTML report in `playwright-report/` (all uploaded by CI). With
+`E2E_EVIDENCE=1`, every test keeps a trace, a video and a screenshot (Evidence runs, below).
+
+### Evidence runs
+
+`E2E_EVIDENCE=1` makes every test keep a trace, a video and a screenshot, passed or failed
+(`playwright.config.ts`). Off, the default, a run keeps a trace and a screenshot of a failed test
+only. The season story's `SEASON_EVIDENCE=1` (`e2e/season-story.ts`) sets the same video and trace
+in its own files, so the two never disagree.
+
+CI's evidence run turns it on for the failure paths the owner asked to see driven. `FAILURE_PATHS`
+in `scripts/ci-legs.ts` names each failure (a whole workout logged offline, the app killed mid-set,
+a second device taking over, a failed passkey and recovery, a stale proposal, coach messages it
+should refuse or cannot ground) and the spec files that drive it. Start it on a branch whose
+`ci.yml` has the `evidence` input:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f evidence=true
+```
+
+Its e2e legs are then `EVIDENCE_LEGS` alone, on the production build with a fresh database each:
+the failure-path files on Chromium, in a main leg (the iPhone and 1440 × 900 projects) and a serial
+leg (iPhone, and 1440 × 900 for each file's `test.use(DESKTOP)` blocks), plus
+`e2e/journey-offline.serial.e2e.ts` on WebKit, the one failure-path file CI already runs there.
+Whole files run, about 150 tests. The other jobs run as on any manual run.
+
+Each leg uploads `playwright-<run id>-<group>-<engine>-1` (`test-results/`, `playwright-report/`
+and the server logs), kept 90 days instead of 14. Every trace, video and screenshot is in both
+folders (the HTML report copies them): run 47495372972, the first, came to 796 MB over its three
+legs. Never pass an evidence run's id to `pnpm e2e:timings`: its legs hold a subset of the files
+and the recording slows them, so the shard plans would drift. To check one:
+
+```sh
+gh run download <run id> -n playwright-<run id>-serial-chromium-1 -D evidence
+pnpm exec playwright show-report evidence/playwright-report          # every test, its video and trace
+pnpm exec playwright show-trace evidence/test-results/<test folder>/trace.zip
+```
+
+Locally, `E2E_EVIDENCE=1 pnpm test:e2e <spec>` keeps the same in `test-results/`.
+
+### Deployed runs
+
+The same Playwright config can verify a deployment instead of the local build. The variables below
+pick the target (`e2eMode` and `e2eProjects` in `e2e/projects.ts`; `e2e/global-setup.ts`); none
+of them is set in CI, whose legs run the local projects only.
+
+| Variable               | What it selects                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `E2E_BASE_URL`         | The `deployed` mode: that origin, test auth off. Global setup touches no database and starts nothing. The projects are `deployed-setup` (`e2e/deployed-setup.ts`: `/api/health` is up with a version, and `POST /api/test-support/session` is a 404), then the read-only smoke specs (`*.smoke.e2e.ts`, signed out) on an iPhone and a desktop window in Chromium and WebKit. Never retried. |
+| `E2E_TEST_AUTH`        | `1` with `E2E_BASE_URL`: the `external-local` mode instead, a server someone else started with test routes on, over the e2e database. Global setup resets and mints; the whole local suite runs.                                                                                                                                                                                             |
+| `E2E_BYPASS_SECRET`    | With `E2E_BASE_URL`: Vercel's Protection Bypass for Automation. Every request of the run sends `x-vercel-protection-bypass` and `x-vercel-set-bypass-cookie: true` (`bypassHeaders`), so a preview behind Vercel Authentication answers; the cookie it sets is meant to cover what the headers may miss, such as the service worker's own fetches (unverified until a preview run).          |
+| `E2E_EXPECT_VERSION`   | The version `/api/health` must report (`0.1.0+<sha7>`), so the run fails on a stale deployment. Optional: read the target's `/api/health` first, since a build with no Git data reports `0.1.0+local`.                                                                                                                                                                                       |
+| `E2E_SETUP_TOKEN`      | With `E2E_BASE_URL`: adds the `deployed-journey` project, the signed-in golden path, which sets the owner up with this token. Its hash must be the target's `OWNER_SETUP_TOKEN_HASH`. Local runs mint their own in global setup.                                                                                                                                                             |
+| `E2E_DEPLOYED_LOCAL`   | `1`: the `local-deployed` mode. Global setup builds and starts the Node build here with test routes, cron and backups off, on the database the main run left behind (it refuses one with no owner); the projects are a deployed run's: the target check and the smoke specs (`pnpm test:e2e:deployed`).                                                                                      |
+| `E2E_DEPLOYED_JOURNEY` | `1` with `E2E_DEPLOYED_LOCAL=1` and `E2E_TLS=1`: the golden path's local control, below. Refused in any other mode, and without `E2E_TLS=1`.                                                                                                                                                                                                                                                 |
+
+**The golden path** (`e2e/deployed/journey.deployed.ts`, tagged `@deployed-journey`) is the one
+signed-in spec a deployment runs. On the iPhone viewport in Chromium, through the browser only, it
+does what the owner would do by hand on a new preview: owner setup from `/setup?token=` with a
+virtual authenticator (the passkey is made for the target's own host); onboarding with a strength
+goal and a half marathon; Build my program, and Train's week 1 holds what the preview showed; every
+set of one exercise logged and finished, and History shows each set, the volume and the session
+RPE; a second workout logged and finished offline, whose sync status counts the sets waiting and
+reads Synced back online, in History after a reload; a coach greeting answered in full by the
+default mock and kept after a reload; "Move my <session> to <day>", which the mock's move script
+turns into a proposal without any test route, accepted, and Train shows the session on that day;
+then sign out, and sign back in with the same passkey to the same Today and both workouts. It
+assumes only that no owner exists yet. Its support (`e2e/deployed/support.ts`) reads no database
+and calls no test route; `scripts/deployed-journey-imports.test.ts` fails if a file in
+`e2e/deployed/` loads Postgres, `e2e/support.ts`, `e2e/time-travel.ts` or a server module, or
+names a test-only route. The `*.deployed.ts` name matches no local project (`scripts/playwright-projects.test.ts`
+checks), so no pull-request, scheduled or manual CI leg runs it. Each run keeps its named screens,
+`browser-errors.txt` (console errors and exceptions, recorded, not asserted), `video.webm` and
+`trace.zip` in `test-results/deployed-journey.deployed.-…/`, and the HTML report copies the trace
+and the video into `playwright-report/`. The trace holds every request as sent, the setup token
+and a deployment's bypass secret among them, and the screens, the video and the trace show the
+owner's recovery codes: keep both folders to yourself and delete them after.
+
+**The local control** runs the same spec on the production-shaped Node build, so a failure only the
+deployment shows can be told from one the build has anyway:
+
+```sh
+E2E_DEPLOYED_LOCAL=1 E2E_DEPLOYED_JOURNEY=1 E2E_TLS=1 pnpm exec playwright test --project=deployed-journey
+```
+
+Global setup resets `E2E_DATABASE_URL` (no owner), mints a setup token, builds, and serves the build
+over `https://localhost:<E2E_PORT>` through the TLS proxy, which applies `vercel.json`'s headers.
+The server has no test routes and a set-up preview's environment: `APP_ENV=preview`, the token's
+`OWNER_SETUP_TOKEN_HASH`, and `VERCEL_URL=localhost`, so the preview's passkey rule
+(`src/lib/server/auth/relying-party.ts`) takes localhost as the deployment's own host; the coach
+is the mock, as on a preview. What it cannot show is what Vercel adds: the Vercel adapter's
+functions, Neon over the network, Vercel's edge, caching and Deployment Protection, cold starts and
+the coach's stream through a function. Another worktree's e2e run shares `coach_e2e` and port
+4173: give the control its own with `E2E_DATABASE_URL` (a database whose name ends in `_e2e`) and
+`E2E_PORT`. Last run: 2026-12-04, passed; the spec took 26 s and the whole run 44 s, with the
+reset, the build and the server's start.
+
+**The preview run (needs the owner; not yet run).** Nothing here is automated, and the steps touch
+Vercel and Neon, so the owner does them:
+
+1. A throwaway, empty database, never a copy of production data. The safest is a new, empty
+   database of its own on the `preview` branch: nothing has to be dropped, and the build migrates
+   it from scratch. The fallback is Neon → Branches → New branch, parent `production`, **Schema
+   only** (never "Reset from parent" or a branch with data), emptied as step 1 of "Resetting the
+   preview database" does (docs/deployment.md); check the branch selector twice before running
+   that SQL, because `production` sits beside it. Note both connection strings: pooled
+   (`-pooler` host) and direct.
+2. A setup token: `pnpm auth:setup-token`. Keep the token; the hash goes to Vercel next. Each token
+   sets up once and expires after 24 hours.
+3. Vercel → Project → Settings → Environment Variables, each scoped to **Preview** and to the Git
+   branch you deploy from, marked Sensitive: `DATABASE_URL` (the pooled string),
+   `DATABASE_URL_UNPOOLED` (the direct one) and `OWNER_SETUP_TOKEN_HASH` (the hash). Never
+   `ENABLE_TEST_ROUTES` (the server refuses to start) and no `ANTHROPIC_API_KEY` (the spec expects
+   the mock).
+4. Vercel → Project → Settings → Deployment Protection → **Protection Bypass for Automation**:
+   create a secret. It goes in your shell for the run only.
+5. From a clean checkout of the commit to test, on that branch: `vercel deploy` (never `--prod`).
+   Its build migrates the throwaway database (`db:migrate: N new migration(s) applied`). Note the
+   URL it prints. If the spec's first step meets a 404 at `/setup`, the deployment did not get the
+   branch-scoped hash: check the variables' branch, then redeploy.
+6. Run it, and the control on the same commit:
+
+   ```sh
+   E2E_BASE_URL=https://<preview-host> E2E_BYPASS_SECRET=<secret> E2E_SETUP_TOKEN=<token> \
+     pnpm exec playwright test --project=deployed-journey
+   ```
+
+   `E2E_EXPECT_VERSION` pins the version: use what the preview's `/api/health` reports, which may
+   be `0.1.0+local` for a CLI deploy. The run sets the owner up for good: run it
+   again only on a new empty database with a new token.
+
+7. Clean up: delete the branch-scoped variables, the Neon branch (or database), the bypass secret
+   and the deployment; delete `test-results/` and `playwright-report/` after reading the trace.
 
 ### Desktop
 
@@ -920,6 +1055,13 @@ Commitments, running, interference rules and placement across disciplines. Unit 
   decision and keeps every major group at its minimum; the camp spars as the season does, so an
   owner who said 0 gets no sparring in the targets or the plan; a Muay Thai goal that does not lead
   gets no sparring; longSeason stays within `PLAN_BUDGET`.
+- **The fight week's strength** (`src/lib/domain/programming/generate-fight-week.test.ts`, S10): the
+  season story's owner, the fight on a Saturday six weeks out, keeps Strength A on the Monday, the
+  fight's day less 5, and leaves Strength B out with a `fight_camp.strength` decision citing the
+  fight week, in the first build and after a priority re-plan from week 2, which the next-block
+  generator plans from the season's weeks; a Sunday and a Wednesday fight prove the day arithmetic,
+  the Wednesday's last day falling in the week before its own; no week keeps an `event_protection`
+  finding.
 - **Other sessions** (`other.test.ts`): a custom-discipline goal gets sessions titled with its name
   at RPE 6 for the session length, with a `default_assumed` decision citing them; Muay Thai is
   technique at RPE 6 with no class or profile, alternates technique and pad work when the profile is
@@ -1357,7 +1499,7 @@ training history in `periodisation/scenarios.ts` and `histories.ts`. Performance
 "CI"), so M7 has no performance test on `main`; the numbers in docs/performance.md come from the
 runs it names. Since the re-slice (`plan/m7-reslice.md`), the owner's rule allows no e2e spec
 beyond the PRD journeys, so M7's only new spec is m7/04's `train-findings`; its screens are covered
-by integration tests and the three e2e specs below.
+by integration tests, the three e2e specs below and the season journey, a PRD journey.
 
 ### Domain and components (unit)
 
@@ -1371,11 +1513,11 @@ by integration tests and the three e2e specs below.
 - `src/lib/domain/programming/evaluate/*.test.ts` (2 files): `evaluateWeek` on the PRD §5
   conflicts, each finding with its why and resolution (an owner's move, a commitment, a priority
   kept, no room), its score and grade, and the concurrent rules: hard Muay Thai adds fatigue (S10),
-  high running volume against leg recovery (S9), hard-day spacing, event protection and the
-  sparring cap.
+  high running volume against leg recovery (S9), hard-day spacing, event protection (strength in a
+  fight's last 4 days among it, an owner's move kept with its reason) and the sparring cap.
 - `src/lib/domain/programming/schedule/*.test.ts` (2 files): `repairWeek` clears the PRD §5
-  conflicts, keeps the owner's moves, never moves a commitment or a past session, never raises the
-  cost, and is idempotent.
+  conflicts, keeps the owner's moves, never moves a commitment or a past session, never moves a
+  generated lift past its fight week's strength limit, never raises the cost, and is idempotent.
 - `src/lib/domain/programming/load/*.test.ts` (3 files) and `priority/*.test.ts` (2 files): the
   five-system load split, which sums by day as M6's `dailyLoads` does; the fatigue model on the
   PRD histories; which goal leads, by rank and event proximity (S1 in fight camp: the fight leads,
@@ -1387,11 +1529,12 @@ by integration tests and the three e2e specs below.
   `docs/programming-rules.md` equal to a fresh render of the registry (`pnpm docs:rules` rewrites
   it), with every export of `src/lib/domain/programming/rules/` a registered rule or a listed
   non-rule and every cited key an active rule.
-- `src/lib/domain/programming/generate-{season,schedule,phasing,running,combat}.test.ts` (5 files):
-  the season-aware generator. multiGoal (S1) leads its blocks to each event; every avoid finding a
-  generated week keeps is explained by a priority trade-off or a kept schedule; hypertrophy volume
-  rises week on week until the deload (S6); runs are paced from current fitness; and a fight camp
-  caps its sparring.
+- `src/lib/domain/programming/generate-{season,schedule,phasing,running,combat,fight-week}.test.ts`
+  (6 files): the season-aware generator. multiGoal (S1) leads its blocks to each event; every avoid
+  finding a generated week keeps is explained by a priority trade-off or a kept schedule;
+  hypertrophy volume rises week on week until the deload (S6); runs are paced from current
+  fitness; a fight camp caps its sparring; and its fight week plans no strength in the fight's last
+  4 days (S10).
 - `hr-zones.test.ts`, `planned-targets.test.ts` and `next-block/periodised.test.ts` in
   `src/lib/domain/programming/`: heart-rate zones in the plan (threshold, then heart-rate reserve,
   then max), each M7 week judged by the targets its plan set, and the next block from the season.
@@ -1416,14 +1559,15 @@ by integration tests and the three e2e specs below.
 
 ### Integration (real Postgres)
 
-- `tests/integration/periodisation/` (10 files): the week's evaluation and Train's notes
+- `tests/integration/periodisation/` (11 files): the week's evaluation and Train's notes
   (`evaluate`), why each session sits on its day (`explain`), the light weeks' line and countdown
   (`week-line`), the evaluation context with logged and planned load and a stalled read under the
   one-query guard (`context`), the re-plan preview, a priority swap on the hybrid among them (S8,
   `preview`), a change of priorities on Profile → Goals (`priority-replan`), the reactive deload
   (S7, `reactive-deload`), the road (`road-view`), Train's re-plan line
-  (`train-replan-note`) and Train's page data (`train-page-data`, docs/performance.md, "M7
-  (advanced coaching)").
+  (`train-replan-note`), Train's page data (`train-page-data`, docs/performance.md, "M7
+  (advanced coaching)"), and the stored fight week's strength, in the built program and the version
+  an accepted priority re-plan makes (S10, `fight-week-strength`).
 - `tests/integration/coach/tools-periodisation.test.ts`: `evaluate_week_interference`,
   `explain_schedule_tradeoffs`, `propose_program_adjustment` with ops, and `plan_block`,
   `schedule_deload` and `plan_taper`, on the periodisation-week fixture, where the owner moved
@@ -1455,10 +1599,22 @@ by integration tests and the three e2e specs below.
 - `e2e/design-program.e2e.ts`: the week finding and 'Why Saturday?' on `/design` → Plan.
 - `e2e/reviews-sections.serial.e2e.ts`: the hard sparring's conflict in a weekly review shows its
   why, judged by M7's evaluator.
-- No e2e covers the season timeline, the re-plan notice or proposal, the deload card or the
-  heart-rate fields, and no journey runs the multi-discipline chain from onboarding to an accepted
-  re-plan (milestones.md, M7). These specs are not journeys, so pull requests and pushes do not run
-  them; only a scheduled or manual run does ("CI").
+- The season journey, `e2e/season-story.ts`, run by `e2e/season.serial.e2e.ts` on an iPhone and
+  `e2e/season-desktop.serial.e2e.ts` in a desktop window, runs the multi-discipline chain
+  (milestones.md, M7). Onboarding enters a fight, a marathon and a strength goal around a Muay
+  Thai class on Tuesday and Thursday evenings. Every week of the camp it builds is checked on Train
+  and in Postgres against that schedule: its training days, the class on its days and time,
+  nothing on Sunday, strength, runs and Muay Thai each week, and no heavy lower-body session right
+  before a class without a stated trade-off. Week 1 is logged in all three disciplines, and its
+  weekly review's strength, running and Muay Thai figures equal the oracles. A priority change
+  shows the re-plan notice on Profile and on Train's week note, and the proposal is accepted as a
+  new version. A hard week's review offers the deload card, and it is accepted. The defects it
+  meets are marked (known-issues.md, "Season journey defects"). Its path differs by weekday (the
+  table in its header), and it has run only on a Saturday in London so far, locally on the
+  production build: the other six weekdays and WebKit are unproven.
+- No e2e covers the season timeline or the heart-rate fields. None of these specs, the season's
+  included, is among the journeys pull requests and pushes run, so only a scheduled or manual run
+  takes them ("CI").
 
 ### Query plans and budgets
 
@@ -1707,6 +1863,8 @@ migration drift check, unit tests, the integration tests (postgres:18 service), 
 budgets, and one e2e job that runs the PRD journeys on Chromium. A scheduled or manual run
 (`workflow_dispatch`) also runs every Chromium e2e leg (main, serial and exclusive, as shards) and the
 journeys on WebKit, the only WebKit run in CI. Each event's legs are listed in `scripts/ci-legs.ts`.
+A manual run with `evidence` runs only the failure paths instead, keeping every test's trace, video
+and screenshot for 90 days ("Evidence runs", above).
 Performance is not tested in CI, by the owner's decision, to keep CI simple and cheap: Lighthouse and
 the `perf` project run locally only (`pnpm lighthouse`, `E2E_GROUP=alone pnpm test:e2e`).
 
@@ -1736,7 +1894,9 @@ the nav left them untouched; unchecked on CI's Linux WebKit). Judge glass on a d
 ### Real-device checklist (merge gate for UI milestones)
 
 On an iPhone with current iOS, in Chrome for iOS (the owner's browser; WebKit engine), against
-a preview deployment (Vercel Authentication on):
+production (`https://coach.nikocruz.com`), where the last pass ran, or a preview deployed on demand
+(docs/deployment.md, "Preview deployments": none exists unless someone deploys one, and Vercel
+Authentication guards it):
 
 1. Chrome: every tab renders; the bottom nav sits above the home indicator; glass blurs the
    content behind it; nothing scrolls sideways.

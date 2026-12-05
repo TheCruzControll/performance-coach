@@ -16,23 +16,32 @@
  * outside those hours then; CI's scheduled run, at 10:17 UTC, never is.
  *
  * 1. Today → Continue onboarding: three goals (a Muay Thai fight six weeks out, a marathon and a
- *    strength goal), a body-weight target by fight night, every 1RM blank and a real schedule;
+ *    strength goal), a body-weight target by fight night, every 1RM blank and a real schedule
+ *    (five days of Monday to Saturday, a Muay Thai class on Tuesday and Thursday evenings);
  *    Build my program from Today. The plan breaks no 'avoid' rule; Train shows its findings and
- *    the season.
+ *    the season. Every week of the camp, on Train and in Postgres, is that schedule: five
+ *    training days, the class on each of its days at its time, nothing on Sunday, and strength,
+ *    runs and Muay Thai, fight week's strength only what the fight camp's rule leaves (S10): none
+ *    after the fight's day less five, each of the camp's lifts kept by then or left out with a
+ *    decision. No heavy lower-body session sits right before a class without a trade-off its week
+ *    states (S9), read from the stored plan rather than the app's judge.
  * 2. Week 1 is this week (a week's travel, but on a Monday): every session logged from Today or
  *    Train, strength set by set (every set planned stored, Finish asking nothing), runs segment by
- *    segment, the Muay Thai class; a weigh-in through Profile → Body. History and the exercise
- *    history agree with Postgres.
- * 3. Today offers week 1's review: planned against completed equals the oracle.
+ *    segment, the Muay Thai class on each of its days; a weigh-in through Profile → Body. Postgres
+ *    holds each class with its minutes and RPE, each run's segments and each lift's sets, and
+ *    History shows each discipline's figure. The exercise history agrees with Postgres.
+ * 3. Today offers week 1's review: planned against completed equals the oracle; its strength
+ *    tonnage, distance run and Muay Thai load equal the oracles and the log; and its card
+ *    shortens week 2's runs, in whole minutes, to what week 1's short runs allow.
  * 4. Profile → Goals: strength moves above the marathon. The re-plan notice on Profile and on
  *    Train's week note; the proposal lists its changes week by week, none in week 1, and its impact
  *    leans toward strength; Accept makes a new version whose weeks ahead have no fewer hard sets
- *    and no more running, one of them strictly; the old one stays viewable and the log is
- *    untouched.
+ *    and no more running, one of them strictly, and whose fight week keeps the fight camp's
+ *    strength rule as act 1's did (S10); the old one stays viewable and the log is untouched.
  * 5. Week 2, a hard week: week 1's loads at RPE 9 to 10, reps missed on two lifts. Its review
  *    proposes a deload with the signals behind it; accepted, week 3 is the deload: every line's
- *    sets cut by the deload's factor, RPE capped, no load raised. Week 1's review, a week on, is
- *    not out of date.
+ *    sets cut by the deload's factor, RPE capped, each load lighter by its factor. Week 1's
+ *    review, a week on, is not out of date.
  * 6. Weeks 3 to 6: a session and a weigh-in each week, week 4 whole with its review's changes and
  *    Generate next week (week 5 changes as each kept change says, and in nothing else), fight week
  *    whole; Today offers the block's review, its figures equal the oracle and the log, and its
@@ -63,6 +72,10 @@
  * reviewed once every session in it is done (the review's early path), which any day allows. Where
  * the days differ:
  * - Monday: onboarding's weigh-in and week 1's fall on one day, and the app keeps the last.
+ * - Tuesday and Thursday: a class is today in week 1, after the day's run, and is logged as any
+ *   session of today is: from Today when Today offers it, else from Train. Act 1 reads the camp
+ *   before act 2 moves anything, every date of it from week 1's Monday, so it reads the same on
+ *   every day; so do act 2's and act 3's checks of what was logged, all of it dated today.
  * - Saturday, fight night is today; Sunday, it was yesterday. Today shows no goal line for a
  *   passed date (day-words.ts goalEnd) and ends the block from its sessions, not its date, so act 6
  *   reads the same. The weight target is fight night too, under a week away on every weekday, so
@@ -78,25 +91,47 @@
  *
  * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
  * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
- * story once it is fixed. Open: S1, S2, S3, S6 and S8. Fixed and asserted plainly: S4 (#670), each
- * run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7.
+ * story once it is fixed. Open: S1, S2 and S6, and S9, which is an open product question for the
+ * owner rather than a settled defect. Fixed and asserted plainly: S4 (#670),
+ * each run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7; S8,
+ * in act 6, each main lift's stored share the one the next block's preview states; S3, in act 3,
+ * week 1's review shortening week 2's runs planned by time, in whole minutes; S10, in acts 1 and
+ * 4, fight week's strength kept to the fight camp's rule in the first build and the re-plan.
  *
  * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
  * the video and trace of the whole story; without it CI keeps the config's retain-on-failure.
  */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { addDays, daysBetween, mondayOf, type IsoDate } from '../src/lib/domain/calendar';
+import {
+	addDays,
+	daysBetween,
+	mondayOf,
+	weekdayOf,
+	type IsoDate
+} from '../src/lib/domain/calendar';
 import { localDay } from '../src/lib/domain/dates';
-import { RUNNING_DISCIPLINES } from '../src/lib/domain/profile/catalog';
+import {
+	RUNNING_DISCIPLINES,
+	TIME_OF_DAY_LABEL,
+	TIMES_OF_DAY,
+	WEEKDAY_INFO,
+	type TimeOfDay,
+	type Weekday
+} from '../src/lib/domain/profile/catalog';
 import { TARGETS as DELOAD_TARGETS } from '../src/lib/domain/programming/rules/deload';
+import { STRENGTH as CAMP_STRENGTH } from '../src/lib/domain/programming/rules/fight-camp';
 import { HARD_SET_MIN_RPE, NON_WORKING_ROLES } from '../src/lib/domain/training/metrics';
-import { roundEstimate } from '../src/lib/domain/units';
+import { PRESCRIPTION_LIMITS } from '../src/lib/domain/training/schemas';
+import { DEFAULT_LOAD_INCREMENT, roundEstimate, type WeightUnit } from '../src/lib/domain/units';
+import { longDate } from '../src/lib/ui/program/words';
 import { expectNoSideScroll, isDesktopPage } from './desktop';
 import { knownDefect } from './known-defect';
-import { adherence } from './oracles/general';
+import { adherence, muayThaiWeeks } from './oracles/general';
 import { figuresBetween } from './oracles/overview';
 import { cycleReviews, programVersions, weeklyReviews } from './oracles/reviews';
+import { weeklyRunning } from './oracles/running';
+import { weeklyTonnage } from './oracles/strength';
 import { weekEvaluation } from './periodisation-support';
 import { openMore, PROGRAM_TZ, sessionLine, weekViolations } from './program-support';
 import { fightNight, firstMonday, week1Ahead, weekOf } from './season-calendar';
@@ -157,12 +192,16 @@ interface Logged {
 	date: IsoDate;
 	week: number;
 	kind: 'strength' | 'run' | 'other';
+	/** Its planned session's discipline. */
+	discipline: string;
 	/** The session RPE given on the finish sheet. */
 	rpe: number;
 	/** The minutes logged for a run or a class; null for strength, which the stopwatch times. */
 	minutes: number | null;
 	/** The seconds logged for a run (its segments) or a class; null for strength. */
 	seconds: number | null;
+	/** A run's segments as logged, in running order; null for anything else. */
+	segments: { metres: number; seconds: number }[] | null;
 }
 
 /** What the story keeps as it goes: the dates it was built on and what it logged. */
@@ -328,6 +367,16 @@ const STRENGTH_GOAL = 'Squat and deadlift stronger';
 const START_WEIGHT = 82.4;
 const TARGET_WEIGHT = 79;
 
+/** The schedule onboarding enters: the days open to training (no Sunday) and how many of them. */
+const OPEN_DAYS: readonly Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const TRAINING_DAYS = 5;
+/** The owner's Muay Thai class, a fixed commitment: its name, days and time, nothing else told. */
+const CLASS = {
+	label: 'Muay Thai class',
+	days: ['tue', 'thu'] as readonly Weekday[],
+	time: 'evening' as TimeOfDay
+};
+
 /** The owner's weigh-ins, oldest first. */
 const weighIns = () =>
 	query<{ day: string; kg: number }>(
@@ -411,8 +460,8 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 
 	// Monday to Saturday, mornings or evenings, 5 days, Muay Thai on Tuesday and Thursday evenings.
 	const available = page.getByRole('group', { name: 'Days you can train' });
-	for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) {
-		await available.getByRole('checkbox', { name: day, exact: true }).check();
+	for (const day of OPEN_DAYS) {
+		await available.getByRole('checkbox', { name: WEEKDAY_INFO[day].label, exact: true }).check();
 	}
 	const times = page.getByRole('group', { name: 'Best times to train' });
 	for (const time of ['Morning', 'Evening'])
@@ -420,20 +469,20 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	const days = page.getByRole('spinbutton', { name: 'Training days a week' });
 	await expect(days).toHaveAttribute('aria-valuenow', '4');
 	await page.getByRole('button', { name: 'Increase Training days a week' }).click();
-	await expect(days).toHaveAttribute('aria-valuenow', '5');
+	await expect(days).toHaveAttribute('aria-valuenow', String(TRAINING_DAYS));
 	await page.getByTestId('add-commitment').click();
 	const card = page.getByTestId('commitment').first();
-	await card.getByRole('textbox', { name: 'What is it?' }).fill('Muay Thai class');
+	await card.getByRole('textbox', { name: 'What is it?' }).fill(CLASS.label);
 	await card
 		.getByRole('group', { name: 'Discipline' })
 		.getByRole('radio', { name: 'Muay Thai' })
 		.check();
 	const picker = card.getByRole('group', { name: 'Days', exact: true });
-	for (const day of ['Tuesday', 'Thursday'])
-		await picker.getByRole('checkbox', { name: day, exact: true }).check();
+	for (const day of CLASS.days)
+		await picker.getByRole('checkbox', { name: WEEKDAY_INFO[day].label, exact: true }).check();
 	await card
 		.getByRole('group', { name: 'Time' })
-		.getByRole('radio', { name: 'Evening', exact: true })
+		.getByRole('radio', { name: TIME_OF_DAY_LABEL[CLASS.time], exact: true })
 		.check();
 	await shoot(page, testInfo, '1-onboarding-schedule');
 	await moveOn(page, 'continue', 'body');
@@ -454,7 +503,7 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	await expect(page.getByTestId('summary-strength').getByTestId('summary-week-one')).toContainText(
 		'Week one'
 	);
-	await expect(page.getByTestId('summary-schedule')).toContainText('5 days a week');
+	await expect(page.getByTestId('summary-schedule')).toContainText(`${TRAINING_DAYS} days a week`);
 	await shoot(page, testInfo, '1-onboarding-review');
 	await page.getByTestId('step-continue').click();
 	await expect(page).toHaveURL('/today');
@@ -514,6 +563,200 @@ const seasonBlocks = () =>
 		   join program_blocks b on b.id = vb.block_id
 		  order by b.starts_on`
 	);
+
+/** The schedule onboarding stored, and its commitments. */
+async function storedSchedule() {
+	const schedules = await query<{ days: number; open: Weekday[] }>(
+		`select days_per_week as days, available_days as open from schedules`
+	);
+	const commitments = await query<{
+		id: string;
+		discipline: string;
+		label: string;
+		days: Weekday[];
+		time: TimeOfDay | null;
+	}>(`select id::text, discipline, label, days, time_of_day as time from schedule_commitments`);
+	return { schedules, commitments };
+}
+
+/** A session of the current version as the schedule checks read it. */
+interface Scheduled {
+	/** Its week's Monday and kind. */
+	week: IsoDate;
+	kind: string;
+	lineage: string;
+	date: IsoDate;
+	time: TimeOfDay | null;
+	order: number;
+	discipline: string;
+	title: string;
+	intensity: string;
+	/** 'commitment' for a session a commitment placed, with that commitment's id. */
+	source: string;
+	commitment: string | null;
+	/** An other session's format ('class', 'sparring'); null for strength and runs. */
+	format: string | null;
+}
+
+/** Every session of the current version's stored weeks, in day order. */
+const scheduled = () =>
+	query<Scheduled>(
+		`select w.starts_on::text as week, w.kind, s.lineage_id::text as lineage,
+		        s.scheduled_on::text as date, s.time_of_day as time, s.order_in_day as "order",
+		        s.discipline, s.title, s.intensity, s.source, s.commitment_ref::text as commitment,
+		        d.kind as format
+		   from programs p
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join program_weeks w on w.id = vw.week_id
+		   join planned_sessions s on s.week_id = w.id
+		   left join planned_session_details d on d.session_id = s.id
+		  order by s.scheduled_on, s.order_in_day`
+	);
+
+/** The three disciplines of the story, by a session's or a workout's stored discipline. */
+const THREE = {
+	strength: (discipline: string) => discipline === 'strength',
+	running: (discipline: string) => (RUNNING_DISCIPLINES as readonly string[]).includes(discipline),
+	'Muay Thai': (discipline: string) => discipline === 'muay_thai'
+};
+
+/**
+ * The fight camp's strength rule in fight week (rules/fight-camp.ts STRENGTH, the registered rule
+ * fight_camp.strength): none in the last noneInLastDays days before the fight, so none after the
+ * fight's day less noneInLastDays + 1, the Monday for the story's Saturday fight, as
+ * periodisation/fight-camp.ts fightCampWeeks states it and stores it on the week's targets
+ * (strengthLimit). The week keeps each of the camp's lifts that fits by that day, and leaves out
+ * the rest, each named by a session_dropped decision of the version under that rule. Read from the
+ * current version: the first build in act 1, and the version act 4's re-plan makes.
+ */
+async function checkFightWeekStrength(story: Story, version: string) {
+	const fightWeek = mondayOf(story.fightOn);
+	const lastOn = addDays(story.fightOn, -(CAMP_STRENGTH.noneInLastDays + 1));
+	const sessions = await scheduled();
+	const lifts = (monday: IsoDate) =>
+		sessions.filter((s) => s.week === monday && THREE.strength(s.discipline));
+	const kept = lifts(fightWeek);
+	expect(
+		kept.filter((s) => s.date > lastOn).map((s) => `${s.title} on ${s.date}`),
+		`${version}: fight week plans no strength after ${lastOn}, the fight’s day less ${CAMP_STRENGTH.noneInLastDays + 1}`
+	).toEqual([]);
+	const [stored] = await query<{ limit: { sessions: number; lastOn: string | null } | null }>(
+		`select w.targets -> 'strengthLimit' as "limit"
+		   from programs p
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join program_weeks w on w.id = vw.week_id and w.starts_on = $1::date`,
+		[fightWeek]
+	);
+	expect(stored?.limit?.lastOn, `${version}: fight week’s stored last day for strength`).toBe(
+		lastOn
+	);
+	expect(kept.length, `${version}: fight week’s strength, within its limit`).toBeLessThanOrEqual(
+		stored!.limit!.sessions
+	);
+	const leftOut = await query<{ session: string }>(
+		`select d.evidence ->> 'session' as session
+		   from programs p
+		   join programming_decisions d on d.version_id = p.current_version_id
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join program_weeks w on w.id = vw.week_id and w.starts_on = $1::date
+		  where d.kind = 'session_dropped' and d.rule_key = 'fight_camp.strength'
+		    and d.affected ? w.lineage_id::text`,
+		[fightWeek]
+	);
+	// The peak week before it plans the camp's lifts in full: each is kept, or left out and said.
+	const peak = lifts(addDays(fightWeek, -7));
+	expect(
+		[...kept.map((s) => s.title), ...leftOut.map((d) => d.session)].sort(),
+		`${version}: each of the camp’s lifts kept by ${lastOn} or left out with a fight_camp.strength decision`
+	).toEqual(peak.map((s) => s.title).sort());
+	const week = sessions.filter((s) => s.week === fightWeek).map((s) => `${s.title} on ${s.date}`);
+	console.log(
+		`[season] ${version} fight week strength: ${JSON.stringify({ kept: kept.map((s) => `${s.title} on ${s.date}`), leftOut: leftOut.map((d) => d.session), week })}`
+	);
+}
+
+/** Each strength line of the current version, with its lift's movement pattern as stored. */
+const liftLines = () =>
+	query<{
+		lineage: string;
+		pattern: string;
+		role: string;
+		rpe: number | null;
+		loadKind: string;
+		loadValue: number | null;
+	}>(
+		`select s.lineage_id::text as lineage, x.pattern, sp.role, sp.target_rpe::float8 as rpe,
+		        sp.load_kind as "loadKind", sp.load_value::float8 as "loadValue"
+		   from programs p
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join planned_sessions s on s.week_id = vw.week_id
+		   join planned_exercises pe on pe.session_id = s.id
+		   join exercises x on x.id = pe.exercise_id
+		   join set_prescriptions sp on sp.planned_exercise_id = pe.id`
+	);
+
+/**
+ * PRD §5's lead example, read from the stored plan alone rather than through the app's own judge
+ * (interference.ts): heavy lower-body work right before hard Muay Thai.
+ * - A heavy lower-body session is a strength session holding a working line (no warm-up or ramp)
+ *   of a squat, hinge, lunge or Olympic lift, by the movement pattern the exercise library
+ *   stores, that is heavy: at RPE 8 or more (two reps or fewer in reserve), at 80 % or more of a
+ *   1RM, or in a session planned hard or very hard.
+ * - The Muay Thai it guards is the owner's class, a session the Muay Thai commitment placed,
+ *   whatever intensity the app assumed for it (the owner did not say), and any Muay Thai session
+ *   planned hard or very hard, or as sparring.
+ * - Right before is the day before, or earlier the same day: by time of day when both have one,
+ *   else by their order in the day.
+ */
+const HEAVY_LOWER = {
+	patterns: ['squat', 'hinge', 'lunge', 'olympic'],
+	rpe: 8,
+	share: 0.8,
+	shares: ['percent_1rm', 'from_e1rm'],
+	hard: ['hard', 'very_hard']
+};
+
+/** Whether `a` comes earlier on its day than `b`, on the same day. */
+function earlierThan(a: Scheduled, b: Scheduled) {
+	if (a.date !== b.date) return false;
+	const rank = (s: Scheduled) =>
+		s.time === null || s.time === 'varies' ? null : TIMES_OF_DAY.indexOf(s.time);
+	const [x, y] = [rank(a), rank(b)];
+	return x !== null && y !== null && x !== y ? x < y : a.order < b.order;
+}
+
+/**
+ * The pairs of the PRD's rule in the current version's stored weeks (HEAVY_LOWER): each heavy
+ * lower-body session, and the guarded Muay Thai session right after it.
+ */
+async function heavyBeforeMuayThai() {
+	const sessions = await scheduled();
+	const lines = Map.groupBy(await liftLines(), (line) => line.lineage);
+	const heavy = sessions.filter((s) =>
+		(lines.get(s.lineage) ?? []).some(
+			(line) =>
+				HEAVY_LOWER.patterns.includes(line.pattern) &&
+				!(NON_WORKING_ROLES as readonly string[]).includes(line.role) &&
+				// The line itself is heavy: a light accessory in a hard session is not heavy squats.
+				((line.rpe ?? 0) >= HEAVY_LOWER.rpe ||
+					(HEAVY_LOWER.shares.includes(line.loadKind) &&
+						(line.loadValue ?? 0) >= HEAVY_LOWER.share))
+		)
+	);
+	const guarded = sessions.filter(
+		(s) =>
+			s.discipline === 'muay_thai' &&
+			(s.source === 'commitment' ||
+				HEAVY_LOWER.hard.includes(s.intensity) ||
+				s.format === 'sparring')
+	);
+	const pairs = heavy.flatMap((h) =>
+		guarded
+			.filter((m) => m.date === addDays(h.date, 1) || earlierThan(h, m))
+			.map((m) => ({ heavy: h, thai: m }))
+	);
+	return { heavy, guarded, pairs };
+}
 
 async function act1(page: Page, testInfo: TestInfo, story: Story) {
 	await test.step('1. Today → onboarding: a fight, a marathon, a strength goal and a weight target, 1RMs blank', async () => {
@@ -575,6 +818,146 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(phases.first()).toContainText('Weeks 1 to 6');
 		await expect(phases.filter({ hasText: 'Marathon taper' })).toHaveCount(1);
 		await shoot(page, testInfo, '1-train-plan', true);
+	});
+
+	await test.step('1. the camp is the schedule onboarding entered: its days, the class on its days and time, no Sunday, three disciplines a week', async () => {
+		const { schedules, commitments } = await storedSchedule();
+		expect(schedules.map(({ days, open }) => ({ days, open: [...open].sort() }))).toEqual([
+			{ days: TRAINING_DAYS, open: [...OPEN_DAYS].sort() }
+		]);
+		expect(
+			commitments.map(({ id: _, days, ...rest }) => ({ ...rest, days: [...days].sort() }))
+		).toEqual([
+			{
+				discipline: 'muay_thai',
+				label: CLASS.label,
+				time: CLASS.time,
+				days: [...CLASS.days].sort()
+			}
+		]);
+		const classId = commitments[0]!.id;
+		const sessions = await scheduled();
+		const weeks = await seasonWeeks();
+		expect(weeks.length, 'the camp’s six weeks are stored').toBe(6);
+		const fightWeek = mondayOf(story.fightOn);
+		expect(weeks.find((w) => w.starts === fightWeek)?.kind, 'fight night’s week').toBe('event');
+		for (const [i, { starts, kind }] of weeks.entries()) {
+			const what = `week ${i + 1} (${kind})`;
+			const week = sessions.filter((s) => s.week === starts);
+			// The training days counted include the class's (rules/days.ts, daysPerWeek).
+			expect(new Set(week.map((s) => s.date)).size, `${what}: its training days`).toBe(
+				TRAINING_DAYS
+			);
+			expect(
+				week.filter((s) => !OPEN_DAYS.includes(weekdayOf(s.date))).map((s) => s.date),
+				`${what}: nothing on Sunday, the day left out`
+			).toEqual([]);
+			// All three every week. Fight week's strength is what the fight camp's rule leaves it
+			// (checkFightWeekStrength, below), which may be none: its runs and Muay Thai are checked
+			// here.
+			for (const [name, holds] of Object.entries(THREE)) {
+				if (starts === fightWeek && name === 'strength') continue;
+				expect(week.filter((s) => holds(s.discipline)).length, `${what}: ${name}`).toBeGreaterThan(
+					0
+				);
+			}
+			// The class on each of its days at its time (commitments.ts places it in every week; a
+			// deload eases it in place), and no other session from it.
+			const classes = week.filter((s) => s.source === 'commitment');
+			expect(
+				classes.map(({ date, time, title, discipline, commitment }) => ({
+					day: weekdayOf(date),
+					time,
+					title,
+					discipline,
+					commitment
+				})),
+				`${what}: the class on ${CLASS.days.map((d) => WEEKDAY_INFO[d].label).join(' and ')}`
+			).toEqual(
+				CLASS.days.map((day) => ({
+					day,
+					time: CLASS.time,
+					title: CLASS.label,
+					discipline: 'muay_thai',
+					commitment: classId
+				}))
+			);
+		}
+		// Fight week's one rule on them: the fight camp's strength rule (S10).
+		await checkFightWeekStrength(story, 'the first build');
+	});
+
+	await test.step('1. Train shows each week of the camp as stored, and the class’s day and time', async () => {
+		const sessions = await scheduled();
+		const weeks = await seasonWeeks();
+		await openTab(page, 'Train');
+		await expect(page.getByTestId('program-position')).toContainText('Week 1 of');
+		const cards = page.getByTestId('session-card');
+		for (const [i, { starts }] of weeks.entries()) {
+			if (i > 0) await nextWeekOnTrain(page, i + 1);
+			const planned = sessions.filter((s) => s.week === starts);
+			await expect(cards).toHaveCount(planned.length);
+			expect(
+				await cards.evaluateAll((all) =>
+					all.map((card) => [
+						card.getAttribute('data-date'),
+						card.querySelector('.title')?.textContent?.trim()
+					])
+				),
+				`week ${i + 1} on Train: each session on its day`
+			).toEqual(planned.map((s) => [s.date, s.title]));
+		}
+		await shoot(page, testInfo, '1-train-fight-week');
+		// A class's page says its day and time.
+		for (const session of sessions.filter(
+			(s) => s.week === story.week1 && s.source === 'commitment'
+		)) {
+			await openTab(page, 'Train');
+			await page.locator(`a[href="/train/session/${session.lineage}"]`).first().click();
+			await expect(page).toHaveURL(`/train/session/${session.lineage}`);
+			await expect(page.getByTestId('session-detail')).toBeVisible();
+			await expect(
+				page
+					.getByText(`${longDate(session.date)} · ${TIME_OF_DAY_LABEL[CLASS.time]}`, {
+						exact: true
+					})
+					.first()
+			).toBeVisible();
+			await shoot(page, testInfo, `1-class-${weekdayOf(session.date)}`);
+		}
+	});
+
+	await test.step('1. no heavy lower-body session right before a Muay Thai class, unless the week says why', async () => {
+		const { heavy, guarded, pairs } = await heavyBeforeMuayThai();
+		const weeks = await seasonWeeks();
+		expect(guarded.filter((s) => s.source === 'commitment').length, 'every class is guarded').toBe(
+			weeks.length * CLASS.days.length
+		);
+		expect(heavy.length, 'the camp holds heavy lower-body sessions to check').toBeGreaterThan(0);
+		// A pair the app keeps on purpose is a finding of its week's evaluation, the one Train's
+		// week note lists (e2e/train-findings.serial.e2e.ts proves the two equal), that names both
+		// sessions and states the trade-off (its resolution).
+		const findings = new Map<IsoDate, Awaited<ReturnType<typeof weekEvaluation>>['findings']>();
+		const unexplained: string[] = [];
+		for (const { heavy: h, thai } of pairs) {
+			const monday = mondayOf(thai.date);
+			if (!findings.has(monday))
+				findings.set(monday, (await weekEvaluation(monday, today())).findings);
+			const traded = findings
+				.get(monday)!
+				.some(
+					(f) =>
+						!!f.resolution?.text &&
+						[h, thai].every((s) => f.sessions.some((n) => n.lineage === s.lineage))
+				);
+			if (!traded) unexplained.push(`${h.title} on ${h.date}, then ${thai.title} on ${thai.date}`);
+		}
+		console.log(`[season] heavy lower body right before Muay Thai: ${JSON.stringify(unexplained)}`);
+		await knownDefect(
+			'S9',
+			"open product question, stricter than PRD §5's hard Muay Thai: no heavy lower-body session the day before or earlier the same day as a Muay Thai class of unknown intensity, unless its week states the trade-off",
+			() => expect(unexplained, 'heavy lower body right before a class').toEqual([])
+		);
 	});
 }
 
@@ -891,29 +1274,31 @@ const clock = (seconds: number) =>
 
 /**
  * Logs the run on screen, segment by segment: each `share` of its planned distance (or of its
- * planned time at 6:00 a km), at 6:00 a km. Returns the metres and seconds logged.
+ * planned time at 6:00 a km), at 6:00 a km. Returns each segment's metres and seconds logged.
  */
 async function logRunSegments(page: Page, lineage: string, share: number) {
 	const entry = page.getByTestId('run-entry');
 	const shown = page.getByTestId('run-segment');
 	const planned = await runSegments(lineage);
 	await expect(shown).toHaveCount(planned.length);
-	let metres = 0;
-	let seconds = 0;
+	const logged: { metres: number; seconds: number }[] = [];
 	for (const [i, segment] of planned.entries()) {
 		const these =
 			Math.round(((segment.metres ?? (segment.seconds ?? 600) / 0.36) * share) / 100) * 100;
 		// Whole hundreds of metres at 0.36 s a metre: whole seconds.
-		const time = (these / 1000) * 360;
-		metres += these;
-		seconds += time;
+		const time = (these * 360) / 1000;
+		logged.push({ metres: these, seconds: time });
 		await enter(stepperIn(entry, 'segment-distance'), String(these / 1000));
 		await enter(stepperIn(entry, 'segment-time'), clock(time));
 		await entry.getByTestId('log-segment').click();
 		await expect(shown.filter({ hasText: 'Done' })).toHaveCount(i + 1);
 	}
-	return { metres, seconds };
+	return logged;
 }
+
+/** The sum of `key` over `items`. */
+const sumOf = <K extends string>(items: readonly Record<K, number>[], key: K) =>
+	items.reduce((total, item) => total + item[key], 0);
 
 /** Logs a class or other session: its minutes and how hard it was, then saves it. */
 async function logOtherSession(page: Page, minutes: number, rpe: number) {
@@ -948,12 +1333,14 @@ async function logSession(
 	await shoot(page, testInfo, `${shots}-start`);
 	let minutes: number | null = null;
 	let seconds: number | null = null;
+	let segments: Logged['segments'] = null;
 	if (kind === 'strength') {
 		const names = (await sessionExercises(session.lineage)).map((e) => e.name);
 		console.log(`[season] ${session.title} on ${session.date}: ${names.join(', ')}`);
 		await logStrengthSets(page, names, plan);
 	} else if (kind === 'run') {
-		seconds = (await logRunSegments(page, session.lineage, plan.runShare)).seconds;
+		segments = await logRunSegments(page, session.lineage, plan.runShare);
+		seconds = sumOf(segments, 'seconds');
 		minutes = Math.round(seconds / 60);
 	} else {
 		minutes = session.discipline === 'muay_thai' ? 90 : 45;
@@ -990,9 +1377,11 @@ async function logSession(
 		date: session.date,
 		week: weekOf(session.date, story.week1),
 		kind,
+		discipline: session.discipline,
 		rpe: plan.sessionRpe,
 		minutes,
-		seconds
+		seconds,
+		segments
 	});
 	return { id, kind, recovery };
 }
@@ -1044,7 +1433,7 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		for (const [i, session] of sessions.entries()) {
 			const { kind } = await logSession(page, testInfo, story, session, {
 				shots: `2-w1-${i + 1}-${session.discipline}`,
-				// Short of the plan's runs: next week's running should follow what was run (S3).
+				// Short of the plan's runs: week 1's review holds week 2's running to what was run.
 				plan: { rpe: 8, loads: WEEK1_LOADS, sessionRpe: 7, runShare: 0.6 }
 			});
 			console.log(`[season] logged ${session.title} (${kind})`);
@@ -1062,14 +1451,99 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		});
 	});
 
+	await test.step('2. week 1 in all three disciplines, stored as logged: each class, each run by segment, each strength session by set', async () => {
+		const week1 = story.workouts.filter((w) => w.week === 1);
+		const stored = await query<{ id: string; discipline: string }>(
+			`select client_id::text as id, discipline from workouts where status = 'completed'`
+		);
+		const ids = new Set(week1.map((w) => w.id));
+		for (const [name, holds] of Object.entries(THREE)) {
+			expect(
+				stored.filter((w) => ids.has(w.id) && holds(w.discipline)).length,
+				`week 1 logs ${name}`
+			).toBeGreaterThan(0);
+		}
+		// The class on each of its days: its workout, with the minutes and RPE logged.
+		const classes = (await scheduled()).filter(
+			(s) => s.week === story.week1 && s.source === 'commitment'
+		);
+		expect(
+			classes.map((s) => weekdayOf(s.date)),
+			'week 1’s classes'
+		).toEqual([...CLASS.days]);
+		for (const session of classes) {
+			const what = `the class on ${WEEKDAY_INFO[weekdayOf(session.date)].label}`;
+			const logged = week1.find((w) => w.lineage === session.lineage);
+			expect(logged, `${what}: logged`).toBeDefined();
+			expect(
+				await query(
+					`select w.status, w.discipline, w.duration_s as seconds,
+					        w.session_rpe::float8 as rpe, o.duration_minutes as minutes,
+					        o.rpe::float8 as effort
+					   from workouts w join other_session_records o on o.workout_id = w.id
+					  where w.client_id::text = $1`,
+					[logged!.id]
+				),
+				`${what}: stored as logged`
+			).toEqual([
+				{
+					status: 'completed',
+					discipline: 'muay_thai',
+					seconds: logged!.minutes! * 60,
+					rpe: logged!.rpe,
+					minutes: logged!.minutes,
+					effort: logged!.rpe
+				}
+			]);
+		}
+		// Each run, segment by segment as it was logged.
+		const runs = week1.filter((w) => w.kind === 'run');
+		expect(runs.length, 'week 1’s runs').toBeGreaterThan(0);
+		for (const run of runs) {
+			expect(
+				await query(
+					`select g.distance_m::float8 as metres, g.duration_s as seconds
+					   from run_record_segments g join workouts w on w.id = g.workout_id
+					  where w.client_id::text = $1 order by g.position`,
+					[run.id]
+				),
+				`${run.title} on ${run.date}: each segment as logged`
+			).toEqual(run.segments);
+		}
+		// Each strength session, every set its plan holds, stored against its exercise.
+		const lifts = week1.filter((w) => w.kind === 'strength');
+		expect(lifts.length, 'week 1’s strength sessions').toBeGreaterThan(0);
+		for (const lift of lifts) {
+			for (const line of await setsAgainstPlan(lift.id))
+				expect(line.stored, `${lift.title}, ${line.name}: its sets`).toBe(line.planned);
+		}
+	});
+
 	await test.step('2. a weigh-in through Profile → Body', async () => {
 		await weighIn(page, testInfo, story, 81.9, '2-weigh-in');
 	});
 
-	await test.step('2. History lists every workout; the strength one’s exercise history holds its sets', async () => {
+	await test.step('2. History lists every workout of all three disciplines; the strength one’s exercise history holds its sets', async () => {
 		await openWorkoutHistory(page);
 		const rows = page.getByTestId('workout-row');
 		await expect(rows).toHaveCount(story.workouts.length);
+		// Each row as logged: a strength session's working sets, a run's distance, a class's RPE.
+		for (const w of story.workouts.filter((w) => w.week === 1)) {
+			const row = page.locator(`[data-testid="workout-row"][href="/progress/workouts/${w.id}"]`);
+			await expect(row.locator('.title')).toHaveText(w.title);
+			let figure = `RPE ${w.rpe}`;
+			if (w.kind === 'strength') {
+				// Its working sets: neither a warm-up nor skipped.
+				const [sets] = await query<{ n: number }>(
+					`select count(*)::int as n from set_records r join workouts w on w.id = r.workout_id
+					  where w.client_id::text = $1 and r.deleted_at is null
+					    and not r.is_warmup and not r.is_skipped`,
+					[w.id]
+				);
+				figure = `${sets!.n} ${sets!.n === 1 ? 'set' : 'sets'}`;
+			} else if (w.kind === 'run') figure = `${sumOf(w.segments!, 'metres') / 1000} km`;
+			await expect(row.locator('.figure'), `${w.title} on ${w.date}`).toHaveText(figure);
+		}
 		await shoot(page, testInfo, '2-history');
 		const strength = story.workouts.find((w) => w.lineage === firstStrength!.lineage)!;
 		await page
@@ -1110,6 +1584,27 @@ const reviewLine = (page: Page) => page.locator('[data-testid="today-line"][data
 const nextWeekCard = (page: Page) => page.getByTestId('review-next-week');
 const nextWeekItems = (page: Page) => page.getByTestId('review-next-item');
 const reviewNotice = (page: Page) => page.getByTestId('review-notice');
+
+/**
+ * A weekly review's item `id` in its section, as the owner reads it: a phone shows each section
+ * closed to its verdict line, so its summary is tapped open first; from 1024 px it shows in full.
+ */
+async function reviewItem(page: Page, section: string, id: string) {
+	const scope = page.locator(`[data-testid="review-section"][data-section="${section}"]`);
+	const item = scope.locator(`[data-testid="review-item"][data-id="${id}"]`);
+	await expect(scope.getByTestId('section-verdict')).toBeVisible();
+	if (!(await item.isVisible()))
+		await scope.locator('summary', { has: page.getByTestId('section-verdict') }).click();
+	await expect(item).toBeVisible();
+	return item;
+}
+
+/** A review figure's canonical value (its data-value). */
+async function figureOf(item: Locator, label: string) {
+	const value = await item.locator(`[data-label="${label}"]`).getAttribute('data-value');
+	expect(value, `${label} has a value`).not.toBeNull();
+	return Number(value);
+}
 
 /** The program's id and its versions, read in SQL. */
 async function versions() {
@@ -1356,12 +1851,54 @@ async function act3(page: Page, testInfo: TestInfo, story: Story) {
 		await createWeeklyReview(page, testInfo, story.week1, '3-week-1', true);
 	});
 
+	await test.step('3. the review reads all three disciplines: strength’s tonnage, the runs’ distance and the Muay Thai load, as logged', async () => {
+		const week = story.week1;
+		const logged = story.workouts.filter((w) => w.week === 1);
+		// Strength: the week's tonnage, the oracle's.
+		const tonnage = (await weeklyTonnage(today())).find((w) => w.weekStart === week);
+		expect(tonnage?.tonnageKg ?? 0, 'week 1 lifted a load').toBeGreaterThan(0);
+		const volume = await reviewItem(page, 'volume', 'volume:tonnage');
+		expect(await figureOf(volume, 'This week'), 'tonnage: the oracle').toBeCloseTo(
+			tonnage!.tonnageKg,
+			1
+		);
+		// Running: the week's distance, the oracle's and the segments logged.
+		const runs = logged.filter((w) => w.kind === 'run');
+		const metres = (await weeklyRunning(today())).find((w) => w.weekStart === week)?.metres;
+		expect(metres, 'distance: the oracle is what was logged').toBe(
+			sumOf(
+				runs.flatMap((w) => w.segments!),
+				'metres'
+			)
+		);
+		const mileage = await reviewItem(page, 'running', 'running:mileage');
+		expect(await figureOf(mileage, 'Done'), 'distance run').toBeCloseTo(metres!, 0);
+		// Muay Thai: the sessions and minutes the oracle counts, which are the classes logged, and
+		// their session-RPE load (minutes × RPE as logged), which no oracle holds on its own.
+		const classes = logged.filter((w) => THREE['Muay Thai'](w.discipline));
+		const thai = (await muayThaiWeeks(today())).find((w) => w.weekStart === week);
+		expect(thai, 'Muay Thai: the oracle').toMatchObject({
+			sessions: classes.length,
+			minutes: classes.reduce((total, w) => total + w.minutes!, 0)
+		});
+		const load = await reviewItem(page, 'muay_thai', 'muay_thai:load');
+		expect(await figureOf(load, 'Sessions'), 'Muay Thai sessions').toBe(thai!.sessions);
+		expect((await figureOf(load, 'Time')) / 60, 'Muay Thai minutes').toBeCloseTo(thai!.minutes, 1);
+		expect(await figureOf(load, 'Load'), 'Muay Thai load: minutes × RPE logged').toBeCloseTo(
+			classes.reduce((total, w) => total + w.minutes! * w.rpe, 0),
+			1
+		);
+		await shoot(page, testInfo, '3-week-1-disciplines');
+	});
+
 	await test.step('3. next week’s card: week 1’s short runs hold week 2’s running back', async () => {
-		// Week 1's runs were run at 60 % of plan. Strength has one exposure a lift, which changes
-		// nothing by design (results.ts), so the runs are what week 2 should answer to.
+		// Week 1's runs were run at 60 % of plan, and the profile gives no weekly distance, so every
+		// run is planned by time. Strength has one exposure a lift, which changes nothing by design
+		// (results.ts), so the runs are what week 2 answers to: shorter, in whole minutes, held to
+		// 10 % over what week 1 ran (review/next-week.ts).
 		const card = nextWeekCard(page);
 		await card.scrollIntoViewIfNeeded();
-		const state = await card.getAttribute('data-state');
+		await expect(card, 'the card offers changes').toHaveAttribute('data-state', 'open');
 		const runs = (await weekSessions(addDays(story.week1, 7)))
 			.filter((s) => s.discipline.includes('running'))
 			.map((s) => s.lineage);
@@ -1369,17 +1906,23 @@ async function act3(page: Page, testInfo: TestInfo, story: Story) {
 		const items = await nextWeekItems(page)
 			.locator('input[name="item"]')
 			.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
-		await knownDefect(
-			'S3',
-			'a week run well short of its time-planned runs gets a running change for next week',
-			() => {
-				expect(state, 'the card offers changes').toBe('open');
-				expect(
-					items.filter((item) => runs.some((lineage) => item.includes(lineage))),
-					'a change to one of week 2’s runs'
-				).not.toEqual([]);
-			}
+		const shorter = (await offeredChanges(story.week1)).filter(
+			(change) => change.op.op === 'adjust_run_segment' && runs.includes(change.op.sessionLineage)
 		);
+		expect(
+			shorter.map((change) => change.id),
+			'a change to one of week 2’s runs, on the card'
+		).not.toEqual([]);
+		expect(items).toEqual(expect.arrayContaining(shorter.map((change) => change.id)));
+		for (const change of shorter) {
+			expect(Object.keys(change.after), `${change.id}: a time, not a distance`).toEqual([
+				'durationSeconds'
+			]);
+			const was = change.before.durationSeconds as number;
+			const now = change.after.durationSeconds as number;
+			expect(now % 60, `${change.id}: whole minutes`).toBe(0);
+			expect(now, `${change.id}: shorter than planned`).toBeLessThan(was);
+		}
 		await shoot(page, testInfo, '3-week-1-next-week');
 		expect(
 			(await versions()).map((v) => v.number),
@@ -1575,7 +2118,8 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 			week1Planned
 		);
 		expect(await loggedWorkouts(), 'the log is untouched by the re-plan').toEqual(logged);
-		// The fight camp holds: the re-plan changed sessions, not the season's weeks.
+		// The fight camp holds: the re-plan changed sessions, not the season's weeks, and its fight
+		// week keeps the fight camp's strength rule as the first build did (S10).
 		expect((await seasonWeeks()).map((w) => w.kind)).toEqual([
 			'baseline',
 			'build',
@@ -1584,6 +2128,7 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 			'peak',
 			'event'
 		]);
+		await checkFightWeekStrength(story, 'the re-plan');
 		await openTab(page, 'Train');
 		await openVersions(page);
 		await expect(page.getByTestId('version-link').first()).toHaveAttribute(
@@ -1681,8 +2226,8 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 		await shoot(page, testInfo, '5-deload-accepted');
 		// The deload's own targets (rules/deload.ts TARGETS, which deloadSessions applies to a week
 		// still ahead): every line, the main lifts' top and back-off sets among them, keeps its place
-		// with max(1, round(sets × setsFactor)) sets (fewerSets), RPE at most rpeCap, and no load
-		// raised.
+		// with max(1, round(sets × setsFactor)) sets (fewerSets), RPE at most rpeCap, and its load
+		// lighter by loadFactor.
 		const eased = await strengthLines(week3);
 		expect(
 			planned.filter((line) => line.role === 'top').map((line) => line.name),
@@ -1701,12 +2246,15 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 				);
 			expect(line.loadKind, `${what}: load kind`).toBe(was.loadKind);
 			if (was.loadValue !== null && was.loadKind !== 'rpe_based') {
-				// Lighter by the deload's own factor, give or take the step a load is rounded to;
-				// a share already at the floor a prescription allows cannot go lower.
-				const share = was.loadKind !== 'absolute';
-				const floor = share ? 0.3 : 0;
-				const step = share ? 0.0125 : 2.5;
-				const cap = Math.max(floor, was.loadValue * DELOAD_TARGETS.loadFactor + step);
+				// Lighter by the deload's own factor, rounded down (never up) to the step a load is
+				// given in, and never below its floor: a share at the least a prescription allows
+				// (PRESCRIPTION_LIMITS), an absolute load at one plate increment of its unit. A load
+				// already at its floor stays there.
+				const floor =
+					was.loadKind === 'absolute'
+						? DEFAULT_LOAD_INCREMENT[(was.loadUnit ?? 'kg') as WeightUnit]
+						: PRESCRIPTION_LIMITS.loadFraction[0];
+				const cap = Math.max(floor, was.loadValue * DELOAD_TARGETS.loadFactor) + 1e-9;
 				expect(line.loadValue ?? Infinity, `${what}: load lighter`).toBeLessThanOrEqual(cap);
 				if (was.loadValue > floor)
 					expect(line.loadValue ?? Infinity, `${what}: load lowered`).toBeLessThan(was.loadValue);
@@ -1919,8 +2467,8 @@ const weekMinutes = (monday: IsoDate) =>
  * Week 7, the next block's first week, as stored, against the preview its cycle review showed:
  * each day's sessions, every exercise, and each main lift's starting load. A main lift is loaded
  * from the best e1RM of its latest session in the camp, to 0.1 kg (latestE1rm), at the share its
- * load_basis decision states (stages/loads.ts basisFacts), unless the results stage moved it
- * (stages/results.ts): the preview still states the share before that move (S8).
+ * load_basis decision states (stages/loads.ts basisFacts), which the results stage restates when
+ * it moves the lift (stages/results.ts), however small the move.
  */
 async function checkNextBlock(preview: Preview, week7: IsoDate) {
 	const sessions = await weekMinutes(week7);
@@ -1966,29 +2514,15 @@ async function checkNextBlock(preview: Preview, week7: IsoDate) {
 		);
 		expect(top.repsMax, `${load.name}: the reps its top set starts at`).toBe(load.reps);
 		const share = (top.loadValue ?? NaN) * 100;
-		const pct = moved.get(load.name);
-		if (pct) {
-			// Whatever the card says, the stored load is the stated share moved by the results
-			// stage's own figure: a share, never null, never an absolute weight.
+		if (moved.get(load.name)) {
+			// The results stage moved it: still a share, never null, never an absolute weight.
 			expect(['percent_1rm', 'from_e1rm'], `${load.name}: stored as a share`).toContain(
 				top.loadKind
 			);
 			expect(top.loadValue, `${load.name}: a share is stored`).not.toBeNull();
-			expect(share, `${load.name}: the stated share, moved by results`).toBeCloseTo(
-				load.pct * (1 + pct / 100),
-				1
-			);
-			await knownDefect(
-				'S8',
-				`the next block's preview states the starting load ${load.name} is planned at, after the results stage moved it`,
-				() => expect(share, `${load.name}: the share stored`).toBeCloseTo(load.pct, 6)
-			);
-		} else {
-			expect(share, `${load.name}: the share stored, as the preview states`).toBeCloseTo(
-				load.pct,
-				6
-			);
 		}
+		// Moved by results or not, the share stored is the one the preview states (S8).
+		expect(share, `${load.name}: the share stored, as the preview states`).toBeCloseTo(load.pct, 6);
 	}
 }
 

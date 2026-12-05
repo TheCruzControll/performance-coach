@@ -28,18 +28,20 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   typed, and History reads the row too, so only the load would change. Closes when the owner has
   listed the completed workouts whose `duration_s` is under their class's minutes or their run's
   segments added, and set each one they confirm to that time in one reviewed update.
-- **A stored workout's load still has more than one reading.** History's list, the coach's
-  `get_recent_workouts` list and Progress read a row through one rule (`countedLoad` in
-  `src/lib/domain/analytics/workload.ts`): its own duration, else its run's time or its class's
-  minutes, and its own session RPE, else its run's or its class's. Three readers differ, found
-  fixing S12. History's detail and the finish summary (`summarizeWorkout` in
-  `src/lib/domain/workout/summary.ts`) take the session RPE alone, so a workout finished with no
-  session RPE shows no load there beside the list's; that module loads in the browser, where
-  `workload.ts` may not (`scripts/analytics-client-imports.test.ts`). Their duration is the time
-  logged as `loggedSeconds` adds it, which reads a run's segments when they add to more than its
-  own time. And the coaching memory's trends (`trendsOf` in
+- **A stored workout's load still has more than one reading.** History's list and detail, the
+  coach's `get_recent_workouts` list and detail, and Progress read a row through one rule
+  (`countedLoad` in `src/lib/domain/analytics/workload.ts`): its own duration, else its run's time
+  or its class's minutes, and its own session RPE, else its run's or its class's. The detail sets
+  its summary's duration and load by it on the server (`getWorkoutDetail` in
+  `src/lib/server/services/workouts/history.ts`). Two readers differ, found fixing S12. The finish
+  summary on the device (`summarizeWorkout` in `src/lib/domain/workout/summary.ts`) takes the
+  session RPE alone, so a workout finished with no session RPE shows no load there beside
+  History's; that module loads in the browser, where `workload.ts` may not
+  (`scripts/analytics-client-imports.test.ts`). Its duration is the time logged as `loggedSeconds`
+  adds it, which reads a run's segments when they add to more than its own time, where History
+  and Progress read the run's own time. And the coaching memory's trends (`trendsOf` in
   `src/lib/server/services/analytics/index.ts`, over `getSessionsInRange`) count the workout's own
-  duration and RPE only. Closes when the rule sits in a module the browser may load and all three
+  duration and RPE only. Closes when the rule sits in a module the browser may load and both
   call it.
 
 - **Stored weekly reviews keep a weight goal's old rate words.** A weight goal now has no weekly
@@ -214,7 +216,17 @@ Found by the season journey (`e2e/season-story.ts`, run by `e2e/season.serial.e2
 `e2e/season-desktop.serial.e2e.ts`). The story marks each open one where it meets it with
 `knownDefect` (`e2e/known-defect.ts`): the marker asserts the right behaviour, passes while that
 fails, and fails the story with "defect S… looks fixed: remove this marker" once it holds. Delete
-the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by #668, S7 by #669.
+the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by #668, S7 by #669,
+S8 by the change that has the results stage restate the starting load of each lift it moves
+(`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
+the block starts at, and S3 by the change that has the weekly review's running rule judge each run
+in the unit it is planned in (`src/lib/domain/programming/review/next-week.ts`), so a week run
+short of its runs planned by time shortens next week's runs, in whole minutes, and S10 by the change
+that carries the fight week's strength limit on its targets (`strengthLimit`, from `fightCampWeeks`
+in `src/lib/domain/programming/periodisation/fight-camp.ts`) to placement
+(`src/lib/domain/programming/placement.ts`), so the fight week plans strength only on the days
+before the fight's last 4 and leaves the rest out with a decision, and has event protection judge
+strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
 
 - **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
   nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
@@ -234,15 +246,6 @@ the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by 
   fatigue). Reproduce: finish any workout, then look on its finish sheet, Today, Progress and
   Profile for somewhere to say "slept 5 hours, sore 4 of 5". Marked in act 5 (a recovery control
   on Today or a finish sheet). Closes when the owner can record one and the review reads it.
-- **S3. Runs planned by time never get the weekly review's running changes.** With no weekly
-  distance in the running profile, the generator plans every run by time (`mode` in
-  `src/lib/domain/programming/running.ts`), and the review's running rule sums planned metres only
-  (`metresOf` in `src/lib/domain/programming/review/next-week.ts`), so a time-planned week plans
-  0 m and the 10 % rule never applies. PRD §5 (progression from actual results) and §11 (running
-  mileage → next week's adjustments). Reproduce: onboard without running specifics, build, log
-  week 1's runs at 60 % of plan, review the week: "Next week stays as planned". Marked in act 3
-  (week 1's review offers a change to one of week 2's runs). Closes when a week run well short
-  holds next week's running back whether its runs are planned by distance or by time.
 - **S6. A re-plan mid-block splits the block, and its cycle review leaves out the weeks before.**
   A fight camp re-planned in week 1 for new goal priorities becomes "Fight camp · Week 1" and
   "Fight camp, now · Weeks 2 to 6" on the plan, Today counts five weeks of camp, and the block's
@@ -252,19 +255,23 @@ the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by 
   accept the re-plan, train to fight night and open the block's review. Marked in act 6 (the
   review starts on week 1's Monday and counts every session the camp completed). Closes when a
   re-plan keeps the block whole, or its review reads the whole camp.
-- **S8. The next block's preview states a starting load the plan does not start at.** The cycle
-  review's next-block card lists each main lift's starting load from its `load_basis` decision
-  (`basisFacts` in `src/lib/domain/programming/stages/loads.ts`). The results stage then moves a
-  lift's shares by how its sessions went (`src/lib/domain/programming/stages/results.ts`), and a
-  move under `SIGNIFICANT.loadPct` (`next-block/generate.ts`) is not among the card's changes, so the card never
-  says it. In the season the card reads "Deadlift: your estimated 1RM of 139.9 kg … It starts at
-  67.5 % for sets of 5", and week 7 stores the deadlift's top set at 65 % (`load_value` 0.65, its
-  `results_progression` decision −3.7 %), while the back squat, which results left alone, starts
-  at the 67.5 % stated. PRD §11 (the cycle review plans the next block): the owner starts a block
-  on loads the card did not show. Reproduce: run the season journey to act 6, read Starting loads
-  on the block's review, Start next block, then read week 7's deadlift top set in
-  `set_prescriptions`. Marked in act 6 (each moved lift's stored share is the one the card
-  states). Closes when the card states each lift's share after results.
+- **S9. Open product question: does a class of unknown intensity count as hard Muay Thai?**
+  PRD §5: "Don't blindly schedule heavy squats right before hard Muay Thai". The season's owner
+  enters a Muay Thai class on Tuesday and Thursday evenings and leaves its intensity at "Not
+  sure". The app assumes moderate (`DEFAULTS.commitment_intensity` in
+  `src/lib/domain/programming/rules/defaults.ts`, target RPE 6), and its rule guards only hard
+  Muay Thai (`heavy_lower_before_hard` in `src/lib/domain/programming/interference.ts`). So the
+  camp's build and peak weeks (2 to 5) put Strength A, a back squat top set at RPE 8 and 81 % of
+  the estimated 1RM, on the Monday before Tuesday's class, and Strength B, deadlifts at RPE 8, on
+  the Wednesday before Thursday's: eight pairs. The weeks' evaluations, which Train's week notes
+  list, hold no finding on them. Whether a 90-minute class the owner was not sure about counts as hard is the
+  product question; the owner never said it was moderate. Reproduce: onboard with a strength goal
+  and a Tuesday and Thursday evening Muay Thai class, intensity "Not sure", build, and open week 2
+  on Train. Marked in act 1 (no heavy lower-body session the day before or earlier the same day as
+  a class, unless its week states the trade-off), which is stricter than the PRD's words and the
+  app's rule: the app follows its own rule here. Closes when the owner decides: guard a class of
+  unknown intensity (then the plan moves the work or Train states the trade-off), or keep the rule
+  to hard Muay Thai (then the check and its marker are removed).
 
 ## Stale documentation
 
@@ -286,6 +293,17 @@ the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by 
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **No signed-in route has run on Vercel's runtime before the owner uses it.** CI builds the Vercel
+  output but never runs it, and the post-deploy smoke is signed out. The golden path
+  (`e2e/deployed/journey.deployed.ts`) is built for a preview on a throwaway Neon branch, and its
+  local control passed on 2026-12-04 (docs/testing.md, "Deployed runs"), but the preview run needs
+  the owner and has not happened. Until it does, these are unproven: the Vercel adapter's functions
+  serving the signed-in screens, Neon over the network, the preview's passkey relying party on its
+  `*.vercel.app` host, the Protection Bypass reaching the service worker's own fetches, offline sync
+  through Vercel, and a coach turn completed and stored through a function (the run does not show
+  the answer arriving in pieces: it waits for the finished answer). Closes when the preview run passes, or
+  its failures are written up here against the control's pass on the same commit.
 
 - **A streamed data load the service worker serves is never reported finished on the page.** In
   scheduled run 47404061725's traces, every `text/sveltekit-data` response the worker handed the
@@ -332,6 +350,25 @@ the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by 
   is lost; start a session by hand.
 - **A bike taken over on a second device has no planned minutes.** It is pinned to the run's
   planned session, so the other device loads the run's kit.
+- **A run can be planned on fight day.** Placement keeps only generated Muay Thai off the fight's
+  day, so an easy run can land on it: on a Saturday fight in most weeks since the fight week's
+  strength limit freed its Friday, and on Tuesday and Wednesday fights before that. Closes when
+  `candidates` in `src/lib/domain/programming/placement.ts` offers no generated session the fight's
+  day.
+- **A fight less than 3 weeks out gets no camp, so no strength limit.** Strength can still be
+  planned in its last 4 days, the fight's day included. The evaluator flags it as a finding to
+  avoid; the generator does not prevent it.
+- **The fight camp is sized before the strength limit applies.** The camp's sessions are fitted
+  while both lifts still count in the fight week, and placement drops the lifts afterwards. A
+  technique session can be left out as having no room in a week that then has free days.
+- **Repair outside the generator does not see the fight week's strength limit.** The weekly
+  review's evaluation, Train's findings and the coach's periodisation tool pass the week's kind
+  without its targets, so a suggested move can put a fight-week lift after the fight (never in its
+  last 4 days, which the evaluator refuses). The next-week review's fallback, used when the
+  context cannot be read, knows nothing of events.
+- **A dropped fight-week lift's reason can read wrongly.** With no day allowed at all it still
+  says 'the days before them have room for no more', and the week's sets-per-group band is not
+  lowered for a fight week that holds one lift or none.
 - **A meet's taper outline marks the wrong week.** Inside a meet's taper outline block, the
   season marks the week before the meet as `taper`. The generator places the actual one-week taper
   in the meet week. Outline blocks hold no stored weeks yet, so nothing is shown wrong today. It may
@@ -350,11 +387,13 @@ the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by 
   On Neon, where each read is a round trip, expect more. It is not gated, since performance is not
   tested. Closes when the reads run together or the owner accepts the cost.
 
-- **No Playwright journey runs M7 across disciplines.** M7's criterion 2 asks for one: onboarding
-  with several goals, a rule-respecting program, its warnings, a priority change, a re-plan
-  proposal, Accept and a new version. The plan's slice for it (m7/57) was never built or queued;
-  the parts are covered separately (docs/milestones.md, M7). Found writing M7's status. Closes when
-  an `e2e/journey-*.serial.e2e.ts` runs the chain on the iPhone and in a desktop window.
+- **The Playwright journey that runs M7 across disciplines has passed on one weekday only.** M7's
+  criterion 2 asks for one: onboarding with several goals, a program checked against the rules,
+  its warnings, a priority change, a re-plan proposal, Accept and a new version. The season
+  journey (`e2e/season-story.ts`) runs the chain on the iPhone viewport and in a desktop window,
+  in the nightly serial legs only, not on pull requests. Its path differs by weekday and it has
+  passed only on a Saturday in London; WebKit has not run it. Closes when it has passed on all
+  seven weekdays.
 
 - **The coach's scenario tests cover one of the three PRD §5 examples.** Only the squats before
   hard Muay Thai runs through `runTurn` with the MockProvider

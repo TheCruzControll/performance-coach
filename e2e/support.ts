@@ -12,7 +12,8 @@ import { getTableName, is } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import pg from 'pg';
 import { sessionCookie } from '../src/lib/server/auth/cookies';
-import { LOCAL_DATABASE_URLS } from '../src/lib/server/db/migrate';
+import { connectionConfig } from '../src/lib/server/db/connection';
+import { disposableTarget, LOCAL_DATABASE_URLS } from '../src/lib/server/db/migrate';
 import * as profileSchema from '../src/lib/server/db/schema/profile';
 import { DESKTOP } from './desktop';
 import { e2eBaseURL } from './projects';
@@ -77,14 +78,19 @@ export async function openProfile(page: Page): Promise<void> {
 	await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
 }
 
-/** Run a query against the e2e database (the same one the server under test uses). */
+/**
+ * Run a query against the e2e database (the same one the server under test uses). The resets
+ * (resetPrograms, resetTrainingProfile) truncate and delete through it, so it refuses, before
+ * connecting, a database disposableTarget refuses.
+ */
 export async function query<T extends pg.QueryResultRow>(
 	sql: string,
 	params: unknown[] = []
 ): Promise<T[]> {
-	const client = new pg.Client({
-		connectionString: process.env.E2E_DATABASE_URL || LOCAL_DATABASE_URLS.e2e
-	});
+	const url = process.env.E2E_DATABASE_URL || LOCAL_DATABASE_URLS.e2e;
+	const target = disposableTarget(url);
+	if (!target.ok) throw new Error(`query: refusing before connecting: ${target.reason}`);
+	const client = new pg.Client(connectionConfig(url));
 	await client.connect();
 	try {
 		return (await client.query<T>(sql, params)).rows;

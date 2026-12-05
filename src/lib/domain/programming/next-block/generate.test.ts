@@ -185,8 +185,8 @@ describe('the stage list', () => {
 	});
 
 	it('stores an id that carries M3’s GENERATOR_ID, so an M3 or M7 bump changes the fingerprint', () => {
-		expect(GENERATOR_ID).toBe(`next-block/2+${M3_GENERATOR_ID}`);
-		expect(GENERATOR_ID).toBe('next-block/2+perfo-programming/9');
+		expect(GENERATOR_ID).toBe(`next-block/3+${M3_GENERATOR_ID}`);
+		expect(GENERATOR_ID).toBe('next-block/3+perfo-programming/10');
 	});
 });
 
@@ -331,6 +331,54 @@ describe('scenarios', () => {
 			);
 		}
 	);
+
+	it('results move a lift’s start under 5 %: its starting load states the share week 1 stores', () => {
+		// Harder than prescribed in two of three sessions: the load comes down a step, too little
+		// to be among the card's changes, so the Starting loads item is the only place it shows.
+		const HARD = [
+			exposure(scenarioDay(3, 0), 1),
+			exposure(scenarioDay(4, 0), 1),
+			exposure(scenarioDay(5, 0), 0)
+		];
+		const c: Case = { key: 'beginner', snapshot: { e1rms: [e1rm('deadlift', 139.9)] } };
+		const flat = scenario(c).result;
+		const { result } = scenario({
+			...c,
+			results: [{ exercise: 'deadlift', exposures: HARD, trend: null }]
+		});
+		const [before, top] = [
+			topIn(flat.block.weeks[0]!, 'deadlift')!,
+			topIn(result.block.weeks[0]!, 'deadlift')!
+		];
+		const moved = result.decisions.find(
+			(d) => d.kind === 'results_progression' && d.evidence.exercise === 'Deadlift'
+		)!;
+		expect(top.loadValue!).toBeLessThan(before.loadValue!);
+		expect(Math.abs(Number(moved.evidence.pct))).toBeGreaterThan(0);
+		expect(Math.abs(Number(moved.evidence.pct))).toBeLessThan(SIGNIFICANT.loadPct);
+		expect(result.significantChanges.some((x) => x.kind === 'load')).toBe(false);
+		// The card's Starting loads item is the load_basis decision: its summary, then its why.
+		const basis = result.decisions.find(
+			(d) => d.kind === 'load_basis' && d.evidence.lift === 'deadlift'
+		)!;
+		expect(basis.summary).toBe('Deadlift: your estimated 1RM of 139.9 kg');
+		const stated = /It starts at ([\d.]+) % for sets of (\d+)/.exec(basis.why);
+		expect(stated, basis.why).not.toBeNull();
+		expect(Number(stated![1])).toBe(cleanFloat(top.loadValue! * 100, 1));
+		expect(Number(stated![2])).toBe(top.repsMax ?? top.repsMin);
+		expect(basis.evidence).toMatchObject({
+			share: top.loadValue,
+			reps: top.repsMax ?? top.repsMin,
+			oneRepMaxKg: top.reference1rm
+		});
+		expect(basis.why).toContain(`moved from ${cleanFloat(before.loadValue! * 100, 1)} %`);
+		// A lift the results leave alone keeps the words the loads stage gave it.
+		expect(result.decisions.filter((d) => d.kind === 'load_basis')).toEqual(
+			flat.decisions
+				.filter((d) => d.kind === 'load_basis')
+				.map((d) => (d.evidence.lift === 'deadlift' ? basis : d))
+		);
+	});
 
 	it('a plateaued intermediate: the stalled accessory rotates to its top alternative, and volume rises', () => {
 		const flat = scenario({ key: 'injuredShoulder' });
@@ -650,8 +698,10 @@ const GOLDEN_CASES: [string, Case, string][] = [
 			directives: { deload: 'last' }
 		},
 		// generator-volume: hybrid's secondary strength is held to the lower half of its band;
-		// generator-running: its paces come from its VDOT.
-		'35f8656ce8b4684d'
+		// generator-running: its paces come from its VDOT. The results move the back squat
+		// +3.5 % and the bench +3.6 %, so their load_basis decisions state 75 % and 72.5 %, the
+		// shares week 1 starts them at, where they stated the 72.5 % and 70 % before the move.
+		'7ad4589ce675d2aa'
 	],
 	[
 		'the journey two weeks late',

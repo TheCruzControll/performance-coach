@@ -217,9 +217,10 @@ work there (and vice versa).
   It refuses to run unless `DATABASE_URL_UNPOOLED` is set (there is no default: it never falls
   back to `DATABASE_URL` or a local database), `--confirm` is given and it runs in an interactive
   terminal; all three refusals were verified for the cutover and are tested
-  (`scripts/auth-reset-owner.test.ts`, `tests/integration/auth/reset-owner-cli.test.ts`). It
-  prints the target database (password redacted), the owner and what will be deleted, then asks
-  for `<database>@<host>` to be typed back. In one transaction it deletes
+  (`scripts/auth-reset-owner.test.ts`, `tests/integration/auth/reset-owner-cli.test.ts`). Before
+  connecting it also refuses a URL whose own host is not the one `pg` connects to (a `host` query
+  parameter overriding it). It prints the target database (password redacted), the owner and what
+  will be deleted, then asks for `<database>@<host>`, read where `pg` connects, to be typed back. In one transaction it deletes
   every passkey, recovery code, email sign-in link and pending challenge, revokes every session,
   reopens first-run setup and writes an `owner.reset` audit event. **The owner row and all
   training data are kept.** Then follow "Owner setup" above with a **new** token (the previous
@@ -414,16 +415,56 @@ the PGDG `postgresql-client-18` package). `scripts/restore-backup.sh` checks thi
 ```sh
 # 1. Download the artifact (GitHub → Actions → Backup run → Artifacts) and unzip it.
 # 2. Create a target: a new Neon branch (recommended) or a scratch local database.
-# 3. Restore (direct connection string for the target):
+# 3. Restore (direct connection string for the target), in a terminal:
 BACKUP_PASSPHRASE='…' scripts/restore-backup.sh coach-20261105T032300Z.dump.gpg \
   'postgres://user:pass@ep-xxx.region.aws.neon.tech/neondb?sslmode=require'
 ```
 
-The script verifies the checksum when the `.sha256` file sits beside the backup (without it, it
+Before it reads the backup or asks for the passphrase, the script reads the target where `pg`
+would connect (`scripts/backup/pg-restore-target.ts`, through the same `databaseTarget` as
+`pnpm backup:restore`) and refuses:
+
+- a URL whose own host is not that host (a `host` query parameter overriding it), or that names
+  no host or no database;
+- any query parameter but `sslmode` and `channel_binding` (`hostaddr` and `service` among them:
+  `pg_restore` is libpq, which reads them, and `pg` does not), and a host that lists several;
+- `--yes` unless the target is a scratch database (`scratch_*`, `restore_*`, `drill_*` or
+  `*_test`) on this machine (`localhost`, `127.0.0.1`, `::1` or a Unix socket);
+- for a target that is not on this machine, `sslmode=disable`, `allow` or `prefer`: each can
+  connect without TLS and send the password and the data in the clear;
+- without `--yes`, a standard input that is not a terminal (a pipe or a file): "restore: refusing
+  to run non-interactively: type the confirmation in a terminal (--yes works only for a scratch
+  database on this machine)."
+
+Without `--yes` it prints the database, host and port and the URL with its password redacted, and
+asks for `<database>@<host>` to be typed back in the terminal. A database not named as scratch,
+such as `neondb` on the new branch above, asks for `overwrite <database>@<host>` instead (here
+`overwrite neondb@ep-xxx.region.aws.neon.tech`), and never takes `--yes`; an empty `restore_*`
+database on the branch, as in the restore drill below, takes the plain phrase. Only the exact
+phrase goes on. Nothing piped in can confirm: `printf 'overwrite …\n' | scripts/restore-backup.sh …`
+is refused before the backup is read.
+
+TLS: a target that is not on this machine is always restored over TLS with the server's
+certificate and host name checked. `pg_restore` connects with `sslmode=verify-full` and
+`sslrootcert=system` (the trusted CA roots of the system's TLS library; libpq 16 and later, so
+the PostgreSQL 18 client tools have it), whether the URL says `sslmode=require`, `verify-ca`,
+`verify-full` or nothing. So the `?sslmode=require` above is upgraded to `verify-full` without a
+word: same intent, stronger check. Neon's direct and pooled hosts both present certificates that
+chain to Let's Encrypt's ISRG Root X1, which the system roots include. `channel_binding` passes on
+as the URL gives it. A target on this machine keeps its `sslmode` as written.
+
+It then verifies the checksum when the `.sha256` file sits beside the backup (without it, it
 continues unchecked), decrypts into a private temp dir, validates the archive and runs
-`pg_restore --clean --if-exists --single-transaction` after a typed confirmation. It then re-applies the runtime role's grants (`scripts/db-grants.ts`), because `--no-privileges` drops them. Verified locally
-in M1: dump → encrypt → restore into a fresh database reproduced rows and the migrations table; a
-wrong passphrase fails without touching the target.
+`pg_restore --clean --if-exists --single-transaction` with every `PG*` variable cleared
+(`PGHOSTADDR`, `PGSERVICE` and the rest) and the confirmed host, port, user and database passed as
+flags, the password through `PGPASSWORD`, so libpq connects only where the phrase named. It then
+re-applies the runtime role's grants (`scripts/db-grants.ts`), because `--no-privileges` drops
+them, handing it the URL through `DATABASE_URL_UNPOOLED` rather than its command line (where `ps`
+would show the password), with `sslmode=verify-full` for a target that is not on this machine. Verified locally in M1: dump → encrypt → restore into a fresh database reproduced rows and
+the migrations table; a wrong passphrase fails without touching the target. The target rules and
+what reaches `pg_restore` are tested with a stand-in `pg_restore` (`scripts/restore-backup.test.ts`);
+the typed confirmation is tested in a pseudo-terminal opened by Python's `pty` module, skipped
+where `python3` is missing, and the refusal of a piped answer runs everywhere.
 
 ### 3. Neon point-in-time restore
 
@@ -580,6 +621,9 @@ migrations on every PR instead. When a hosted preview is useful, deploy one on d
 Vercel CLI (`vercel deploy` from the branch); it builds against the `preview` Neon branch
 (migrated by the build). Previews are behind Vercel Authentication. `ANTHROPIC_API_KEY` is production-only; previews use the deterministic mock
 coach provider unless a key is added for Preview.
+
+The signed-in golden path runs against such a preview, on a throwaway database of its own rather
+than `preview`, with the owner's steps in docs/testing.md, "Deployed runs".
 
 ### Resetting the preview database
 

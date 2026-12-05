@@ -12,7 +12,7 @@ acceptance criteria were verified by running them — compiling is not done.
 | M4  | Workout application             | **In progress**: the workout app merged, #87 to #410; the owner's screenshot review pending                                                                         |
 | M5  | AI performance coach            | **In progress**: every slice built, #101 to #463; launched (#449) and live in production; the screenshot review (#405) and the first live-suite run are open        |
 | M6  | Analytics & reviews             | **In progress**: 61 slice PRs merged, #119 to #482; the performance slice was closed unmerged, and the criteria are verified only at merge, not on the current head |
-| M7  | Advanced coaching               | **In progress**: 67 slice PRs merged, #259 to #634; the multi-discipline journey and the real-device pass are open                                                  |
+| M7  | Advanced coaching               | **In progress**: 67 slice PRs merged, #259 to #634; the multi-discipline journey has run on one weekday only, and the real-device pass is open                      |
 | M8  | Performance & design refinement | Planned                                                                                                                                                             |
 | M9  | Final QA & production release   | Planned                                                                                                                                                             |
 
@@ -426,17 +426,26 @@ the tests in docs/testing.md ("Advanced coaching (M7)") and the numbers in docs/
   computed, and answers 'Does next week clash?' and 'Why is my week shaped like this?' with grounded
   metrics and facts (`tests/integration/coach/tools-periodisation.test.ts`, #552, #555). No
   MockProvider test covers the long-run or the intervals example.
-- Criterion 2: no Playwright journey runs several disciplines from onboarding to a rule-respecting
-  program, its warnings, a priority change, a re-plan proposal, Accept and a new version. Parts of
-  the chain are covered: `e2e/program-journey.serial.e2e.ts` (M3: onboarding with a fight and a
-  marathon to a built program), `e2e/train-findings.serial.e2e.ts` (the week's heads-up against the
-  evaluation in SQL, iPhone and `DESKTOP`, #417) and `e2e/profile-goals.serial.e2e.ts` (a reorder,
-  with no re-plan asserted). The re-plan from a priority change is tested on real Postgres
-  (`tests/integration/periodisation/priority-replan.test.ts`, #568), not in a browser.
+- Criterion 2: the season journey (`e2e/season-story.ts`, on an iPhone and in a desktop window,
+  #672) runs several disciplines from onboarding to a program checked against the rules, its warnings, a
+  priority change, a re-plan proposal, Accept and a new version. Onboarding enters a fight, a
+  marathon and a strength goal around a Muay Thai class on Tuesday and Thursday evenings. Every
+  week of the camp is checked on Train and in Postgres: its training days, the class on its days
+  and time, nothing on Sunday, strength, runs and Muay Thai, no avoid finding, and no heavy
+  lower-body session right before a class without a stated trade-off. Week 1 is logged in all
+  three, and its weekly review's strength, running and Muay Thai figures equal the oracles. One
+  of those checks fails and is marked: S9 is an open product question for the owner
+  (known-issues.md). Fight week's strength (S10) is asserted plainly: none after the fight's day
+  less five, in the first build and in the re-plan's version. The re-plan
+  from a priority change is also tested on real Postgres
+  (`tests/integration/periodisation/priority-replan.test.ts`, #568).
 
 Still open:
 
-- Criterion 2: the multi-discipline journey (m7/57 in the M7 plan) was never built or queued.
+- Criterion 2: the season's path differs by weekday, and it has run only on a Saturday in London
+  so far, locally on the production build: the other six weekdays, WebKit and a CI run are
+  unproven. S9 (heavy lower-body work the day before a class of unknown intensity) waits on the
+  owner.
 - Criterion 1: the long-run and intervals examples through the MockProvider.
 - The M7 items of the real-device checklist (docs/testing.md, items 18 to 22) have not been run on
   a device.

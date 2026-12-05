@@ -427,6 +427,14 @@ export const periodisedWeekTargetsSchema = z.extend(weekTargetsSchema, {
 			z.enum(['strength', 'hypertrophy', 'runs', 'muay_thai', 'custom'], 'Unknown stream'),
 			5
 		)
+	),
+	strengthLimit: z.optional(
+		z.object({ sessions: whole(0, 7, 'Up to 7 sessions'), lastOn: z.nullable(isoDate) }).check(
+			rules((t, fail) => {
+				if ((t.lastOn === null) !== (t.sessions === 0))
+					fail(['lastOn'], 'A last day exactly when a session fits');
+			})
+		)
 	)
 });
 

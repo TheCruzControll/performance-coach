@@ -6,7 +6,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -363,6 +363,34 @@ describe('cli-support', () => {
 		}
 	});
 
+	it('names the database and host pg will connect to, not the URL text', () => {
+		expect(databaseTarget('postgres://[::1]:5432/restore_x', 'X')).toMatchObject({
+			host: '::1',
+			confirmation: 'restore_x@::1'
+		});
+		expect(databaseTarget('postgres://%2Fvar%2Frun%2Fpostgresql/restore_x', 'X')).toMatchObject({
+			host: '/var/run/postgresql',
+			confirmation: 'restore_x@/var/run/postgresql'
+		});
+		expect(databaseTarget('postgres://local%68ost/restore_x', 'X')).toMatchObject({
+			host: 'localhost',
+			confirmation: 'restore_x@localhost'
+		});
+	});
+
+	it('refuses a URL whose own host is not the one pg would connect to, naming both', () => {
+		const refuse = () =>
+			databaseTarget('postgres://u@localhost/restore_x?host=db.example.test', '--target');
+		expect(refuse).toThrow(Refusal);
+		expect(refuse).toThrow(
+			'Refusing to run: --target names host "localhost" but would connect to "db.example.test" (its host query parameter overrides the host in the URL). Name the one host in the URL itself.'
+		);
+		// The same host in both places is not ambiguous.
+		expect(databaseTarget('postgres://u@localhost/restore_x?host=localhost', '--target').host).toBe(
+			'localhost'
+		);
+	});
+
 	it('confirms only the exact text typed in a terminal', async () => {
 		const typed = async (answer: string, isTTY = true) => {
 			const input = Object.assign(new PassThrough(), { isTTY });
@@ -377,4 +405,31 @@ describe('cli-support', () => {
 		expect(await typed('')).toBe('mismatch');
 		expect(await typed('neondb@ep-x', false)).toBe('not_interactive');
 	});
+
+	it(
+		'runs a command reached through a symlinked repo path (isEntry compares real paths)',
+		async () => {
+			const linked = path.join(scratch, 'repo');
+			await symlink(path.resolve(root), linked);
+			const run = (script: string, env: Record<string, string>) =>
+				spawnSync(process.execPath, [path.join(linked, script)], {
+					cwd: scratch,
+					env: { PATH: process.env.PATH ?? '', ...env },
+					input: '',
+					encoding: 'utf8',
+					timeout: TIMEOUT
+				});
+
+			const reset = run('scripts/auth-reset-owner.ts', {});
+			expect(reset.status, reset.stderr).toBe(2);
+			expect(reset.stderr).toContain('Refusing to run: set DATABASE_URL_UNPOOLED');
+
+			const target = run('scripts/backup/pg-restore-target.ts', {
+				RESTORE_TARGET_URL: ['postgres://', 'coach', ':pw@localhost:1/scratch_restore'].join('')
+			});
+			expect(target.status, target.stderr).toBe(0);
+			expect(target.stdout.split('\0')).toContain('scratch_restore@localhost');
+		},
+		TIMEOUT
+	);
 });
