@@ -333,7 +333,10 @@ test.describe('offline behaviour (service worker)', () => {
 		await menu.getByTestId('menu-discard').click();
 		await menu.getByTestId('confirm-discard').click();
 		await expect(page.getByTestId('workout-empty')).toBeVisible();
-		expect(await page.evaluate((key) => localStorage.getItem(key), ACTIVE_WORKOUT_KEY)).toBeNull();
+		// The empty state shows at once; the flag goes when the discard is saved, a moment later.
+		await expect
+			.poll(() => page.evaluate((key) => localStorage.getItem(key), ACTIVE_WORKOUT_KEY))
+			.toBeNull();
 
 		await context.setOffline(true);
 		await page.goto(START_URL).catch(() => {});

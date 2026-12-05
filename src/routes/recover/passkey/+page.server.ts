@@ -10,9 +10,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const rp = relyingParty(url);
 	const codes = await recoveryCodeStatus(session);
 	return {
-		name: session.ownerName,
 		remaining: codes.unused,
-		expiresAt: session.expiresAt.toISOString(),
 		unavailable: rp.ok ? null : rp.reason
 	};
 };
