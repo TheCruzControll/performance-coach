@@ -91,6 +91,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
+- **A session's page says some things twice until its v2 layout lands.** `v2/08a1` puts the v2
+  line under the title in the page's eyebrow ('Saturday 21 November · Morning · moved from Mon ·
+  week 1 · about 60 min'), while the v1 page still shows the Moved badge and the Duration tile,
+  and the edit sheets' description repeats the whole line after the exercise or session name.
+  Closes when the page's v2 layout (`v2/08a3`, `v2/08a4`) replaces the badge and the tiles, and
+  the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
 - **Train on desktop shows the week alone.** Paper's board 11 puts the picked session in a column
   at the right of the week; `v2/07a1` leaves that column out, so a session opens on its own page.
   Closes when v2/08 builds the session's page and its desktop column.

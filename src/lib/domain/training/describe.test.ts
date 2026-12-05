@@ -17,6 +17,7 @@ import {
 	describeSegments,
 	describeSession,
 	prescribedLoad,
+	prescriptionAmount,
 	SESSION_LINE_EXERCISES
 } from './describe';
 import {
@@ -295,6 +296,15 @@ describe('describePrescription', () => {
 	it('names the tempo when there is one', () => {
 		expect(describePrescription(set({ tempo: '31X0' }), KG).tempo).toBe('Tempo 31X0');
 		expect(describePrescription(set(), KG).tempo).toBeNull();
+	});
+});
+
+describe('prescriptionAmount', () => {
+	it('counts one set as its reps, a range low to high, a held time or a distance', () => {
+		expect(prescriptionAmount(set())).toBe('5');
+		expect(prescriptionAmount(set({ repsMin: 8, repsMax: 12 }))).toBe('8–12');
+		expect(prescriptionAmount(set(held(45)))).toBe('0:45');
+		expect(prescriptionAmount(set({ repsMin: null, repsMax: null, metres: 400 }))).toBe('400 m');
 	});
 });
 
