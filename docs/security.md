@@ -127,7 +127,10 @@ app path (`return-path.ts`).
 - **Step-up.** `regenerateRecoveryCodes` needs a passkey check within the last 5 minutes
   (`requireRecentAuthentication`). A stale session gets `403 reauth_required` and nothing changes.
   The screen then asks for a passkey over the sheet that asked ("Confirm it’s you") and retries
-  once; a cancelled or failed check says "Nothing was changed".
+  once; a cancelled or failed check says "Nothing was changed". When the owner has backed out of
+  that sheet, or left the screen, while the request was on its way, no check opens and a toast
+  says "Nothing was changed". A sheet opened again meanwhile stays open, and a set made from it
+  is shown.
 - **Replacement.** The server replaces every code, used or not, in one transaction, and audits one
   `recovery.regenerated` row for the session. The old codes stop working at that moment. A refused
   request leaves them as they were.
@@ -139,7 +142,9 @@ no-store`. The screen takes them out of the action's result into its own compone
   the screen.
 - **Leaving while they show.** An in-app move (a tab, a link, the browser's Back) is not blocked:
   a danger toast says the new codes are active and that a set should be made again if they were
-  not saved. **A reload or a closed tab is not guarded here.** The page goes before a toast can
+  not saved. It says so too when the owner leaves while a request for a new set is still on its
+  way (after backing out of its sheet, say): the set it makes is never shown. **A reload or a
+  closed tab is not guarded here.** The page goes before a toast can
   show, and this screen sets no `beforeunload` prompt, so the owner sees nothing and the codes are
   lost with that page. (Setup's codes do set one, so a desktop browser asks before a reload there;
   iOS Safari asks on neither.) If the owner loses them, see below.

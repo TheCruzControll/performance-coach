@@ -168,3 +168,59 @@ describe('a practice build’s answers (v2/19b, section 3.7)', () => {
 		expect(answered(false)).not.toContain('data-testid="mock-answer"');
 	});
 });
+
+describe('a stopped answer (v2/19c, section 5.4)', () => {
+	const stopped = (props: { onaskagain?: (text: string) => void; ended?: string } = {}) =>
+		render(Thread, {
+			props: {
+				thread: {
+					id: 't3',
+					title: 'Squat',
+					archived: false,
+					messages: [
+						{ id: 'o3', from: 'owner', text: 'How is my squat?', clientId: 'c3' },
+						{
+							id: 'a3',
+							from: 'coach',
+							blocks: [
+								{
+									block: 0,
+									kind: 'note',
+									method: null,
+									ast: [{ type: 'paragraph', children: [{ type: 'text', text: 'Your squat' }] }],
+									sources: [],
+									grounded: true
+								}
+							],
+							ended: props.ended ?? 'Stopped',
+							retryable: false
+						}
+					]
+				},
+				onaskagain: props.onaskagain
+			}
+		}).body;
+
+	it('keeps what was written and says it was stopped in one quiet line, with Ask again', () => {
+		const html = stopped({ onaskagain: () => {} });
+		expect(text(html)).toContain('Your squat');
+		const line = element(html, /<p class="ended quiet[^"]*" data-testid="answer-ended"/);
+		expect(text(line)).toBe('You stopped this answer Ask again');
+		expect(line).toMatch(/<button type="button" class="text-link again[^"]*"/);
+		// The old warning badge is gone, and nothing offers to send it again under its id.
+		expect(html).not.toContain('class="badge');
+		expect(text(html)).not.toMatch(/Try again|Stopped/);
+	});
+
+	it('offers no Ask again where the composer cannot take it', () => {
+		const line = element(stopped(), /<p class="ended quiet[^"]*"/);
+		expect(text(line)).toBe('You stopped this answer');
+		expect(line).not.toContain('<button');
+	});
+
+	it('leaves an interrupted answer as it was until v2/19d', () => {
+		const html = stopped({ onaskagain: () => {}, ended: 'Interrupted' });
+		expect(html).not.toContain('You stopped this answer');
+		expect(text(html)).toContain('Interrupted');
+	});
+});

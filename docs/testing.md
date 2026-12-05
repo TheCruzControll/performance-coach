@@ -1804,8 +1804,8 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 - `design-coach.e2e.ts`, `design-coach.desktop.e2e.ts`: every answer state on /design → Coach.
 - `coach-screen.serial.e2e.ts`: the top line and the greeting's questions, History's list and empty
   state, each unavailable statement, the 404, opening and the load-failed statement.
-- `coach-stream.serial.e2e.ts`: 'Thinking…', activity chips, streamed blocks, Stop, a dropped
-  stream, leaving mid-answer; the stream client loads on demand.
+- `coach-stream.serial.e2e.ts`: the step line ('Thinking…', then the step), streamed blocks, Stop
+  and Ask again, a dropped stream, leaving mid-answer; the stream client loads on demand.
 - `coach-states.serial.e2e.ts`: every failed-turn state (provider, rate-limit countdown, budget,
   unavailable with a direct answer, refused, timeout, busy, offline), Retry leaving one owner
   message; the stream client failing once and twice.
@@ -2051,7 +2051,7 @@ Authentication guards it):
    sheet down to close.
 6. Step-up (Profile → Security, more than 5 minutes after signing in): removing a passkey and
    signing out a device each ask "Confirm it's you" once; Face ID passes and the action
-   completes; cancelling Face ID says nothing was changed. Add passkey after the check opens the
+   completes; cancelling Face ID says nothing was changed. Add a passkey after the check opens the
    passkey prompt (if the browser wants a fresh tap for that second prompt, the next tap works).
 7. Desktop, in Chrome on the owner's Mac against the same deployment: every tab beside the rail at
    full window width and at about 1024 px; hover and Tab focus visible on the rail, rows and
@@ -2064,12 +2064,14 @@ Authentication guards it):
    screen (Safari), the workout header sits under the status bar and the logger and the rest
    pill above the home indicator.
 9. Coach (M5), a streamed answer and Stop, on the iPhone: on the Coach tab, ask a question about
-   your training. The question appears at once with 'Thinking…'; activity chips name the tools as
-   they run, and the words arrive block by block while the page follows them down until you scroll
-   up. Tap Stop (the square that replaces Send while an answer runs): the answer ends with the words
-   already shown, marked 'Stopped' with Try again, and a reload keeps that mark. Then lock the phone
-   during a streamed answer for about 30 seconds and unlock: the answer has either finished, or it
-   reads 'Interrupted' with Try again. Either way the answer is not drawn twice.
+   your training. The question appears at once with 'Thinking…' under it; that one quiet line names
+   each step as it runs, and gives way to the words, which arrive block by block while the page
+   follows them down until you scroll up. Tap Stop (the square that replaces the arrow while an
+   answer runs): the answer ends with the words already shown and the line 'You stopped this
+   answer' with Ask again, which puts the question back in the message box, and a reload keeps
+   that line. Then lock the phone during a streamed answer for about 30 seconds and unlock: the
+   answer has either finished, or it reads 'Interrupted' with Try again. Either way the answer is
+   not drawn twice.
 10. Coach (M5), the keyboard and the safe areas: installed to the home screen as in item 2, open the
     Coach tab and tap the message box. The keyboard rises, the box stays above it, and the thread
     scrolls above the box, not under it. On the phone Return adds a new line and does not send; Send
