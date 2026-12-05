@@ -510,8 +510,11 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `e2e/launch-webkit.e2e.ts` and the three in `e2e/signout-pending.e2e.ts`, but CI runs WebKit for
   the PRD journeys only (`JOURNEYS_WEBKIT` in `scripts/ci-legs.ts`). Full run 47500211323 skipped
   each in every project that has it, so the traceability matrix holds row M2.6 unproven. Found
-  recording that run's per-test outcomes. Closes when a scheduled leg runs the iPhone WebKit project
-  for those files and a recorded full run passes them.
+  recording that run's per-test outcomes. `e2e/reauth.e2e.ts`'s device test, the step-up prompt
+  over a device's sheet, is WebKit-only too, so no CI leg runs it; the same file's Chromium test of a
+  stale session signing a device out (`v2/23a`) covers that path in the full run's main legs.
+  Closes when a scheduled leg runs the iPhone WebKit project for those files and a recorded full
+  run passes them.
 
 ## Working on this repo
 

@@ -153,8 +153,9 @@ export interface SessionSummary {
 	/** How it signed in, as Security says it: "Signed in 5 Nov with {signedInWith}". */
 	signedInWith: string;
 	/**
-	 * The passkey it signed in with, while that passkey is still on the account (null once it is
-	 * removed, and for setup, recovery and test sessions): Devices names it ("the Laptop passkey").
+	 * The passkey it signed in with (a setup session's is the passkey made at setup), while that
+	 * passkey is still on the account (null once it is removed, and for recovery and test
+	 * sessions): Devices names it ("the Laptop passkey").
 	 */
 	credentialId: string | null;
 	device: string;

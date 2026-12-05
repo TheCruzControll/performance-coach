@@ -1112,6 +1112,23 @@ Test files in `src/lib/domain/programming/` (sums of test times, same machine):
 What is left: about half the remaining time is the search itself, one load model and one rule check
 per candidate week.
 
+## Security's Devices and Recent activity (v2/23a) — measured 2026-12-05
+
+The budgets (`pnpm build && pnpm budgets`) from the "Build (Vercel + Node) & budgets" job of manual
+run [47522247247](https://github.com/TheCruzControll/performance-coach/actions/runs/47522247247),
+job 145680960710, on `1511bf67` (branch `v2/23a-devices-activity`), at 12:55 UTC on 2026-12-05.
+Nothing else was measured for this slice.
+
+| Route                              | What v2/23a changed                                                   | Initial JS (gzip) | Route CSS (gzip) | Status |
+| ---------------------------------- | --------------------------------------------------------------------- | ----------------: | ---------------: | :----: |
+| `/(app)/profile/security`          | Devices and Recent activity moved out to rows that open their screens |           58.3 KB |          12.1 KB |  pass  |
+| `/(app)/profile/security/devices`  | new: this device and the others, each with its sheet loaded on intent |           54.5 KB |          10.9 KB |  pass  |
+| `/(app)/profile/security/activity` | new: the recent sign-ins and changes, server text only                |           52.4 KB |           6.4 KB |  pass  |
+
+Limits: initial JS ≤ 62 KB, route CSS ≤ 14.5 KB, preloaded fonts ≤ 2 (one each here). The same
+run's `@simplewebauthn/browser` check passes: on demand only, and loadable from Devices for its
+step-up but not from Recent activity.
+
 ## Budgets (enforced)
 
 `pnpm budgets` (`scripts/check-budgets.ts`) reads the SvelteKit build output and fails CI when a
