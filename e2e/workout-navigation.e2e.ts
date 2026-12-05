@@ -12,14 +12,15 @@ import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import {
+	afterDone,
 	gotoWorkout,
 	readOutbox,
 	readWorkout,
 	seedWorkout,
 	slidesEnded,
+	type WatchedMove,
 	watchMove,
-	workoutDay,
-	type WatchedMove
+	workoutDay
 } from './workout-support';
 
 let kit: StrengthKit;
@@ -113,6 +114,7 @@ async function finishLegPress(page: Page) {
 	for (let set = 1; set <= 3; set += 1) {
 		await expect(logger(page)).toContainText(`Set ${set} of 3`);
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 	}
 	await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
 }
@@ -256,8 +258,11 @@ test.describe('moving between exercises (IndexedDB only)', () => {
 		// row is a logged set's button, so a click the swipe let through would open the plank's.
 		await open(page, PULL_UP);
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(heading(page)).toHaveText('Plank');
 		await logger(page).getByTestId('complete-set').click();
+		// The round's rest (v2/10b) ends by hand, so the card it moves is back.
+		await afterDone(page);
 		await expect(heading(page)).toHaveText('Pull-up');
 		// The card slid to its place (flip.ts): the row is pressed where it rests.
 		await slidesEnded(page);
@@ -324,6 +329,7 @@ test.describe('moving between exercises (IndexedDB only)', () => {
 		await expect(upNext(page)).toContainText(/A2\s*Plank/);
 		await expect(upNext(page)).toContainText('45 s');
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(heading(page)).toHaveText('Plank');
 		await expect(said(page)).toHaveText('Next: A2 Plank, 45 s at RPE 7');
 		// From A2, Up next is A1 again.

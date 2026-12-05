@@ -11,7 +11,7 @@
  */
 import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test';
 import type { StrengthKit } from '../src/lib/domain/workout';
-import { gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
+import { afterDone, gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
 
 // gotoWorkout and the held chunks use page.route, which WebKit applies only without a worker.
 test.use({ serviceWorkers: 'block' });
@@ -160,7 +160,8 @@ test.describe('with the clock paused', () => {
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(time(page)).toHaveText('1:30');
 
-		await pill(page).getByRole('button', { name: 'Pause rest' }).click();
+		await page.getByTestId('workout-menu-button').click();
+		await page.getByTestId('menu-rest-pause').click();
 		await page.getByRole('button', { name: 'Pause workout time' }).click();
 		const paused = (await stopwatch(page).textContent())!.trim();
 		await expect(opened(page)).toHaveCount(0);
@@ -195,8 +196,8 @@ test('the logger’s space is kept from the first render: neither it nor the res
 	await goTo(page, 'Leg press');
 	await logLegPress(page);
 	await expect(time(page)).toHaveText(/^[12]:\d\d$/);
+	await afterDone(page);
 	const box = (await logger(page).boundingBox())!;
-	const pillBox = (await pill(page).boundingBox())!;
 
 	const chunk = await holdChunk(page, LOGGER_CHUNK);
 	await page.reload();
@@ -208,11 +209,9 @@ test('the logger’s space is kept from the first render: neither it nor the res
 	const spaceBox = (await space.boundingBox())!;
 	expectNear(spaceBox.y, box.y, 'the space starts where the logger did');
 	expectNear(spaceBox.height, box.height, 'the space is the logger’s height');
-	expectNear((await pill(page).boundingBox())!.y, pillBox.y, 'the pill sits above the space');
 
 	chunk.release();
 	await expect(logger(page)).toBeVisible();
 	await expect(space).toHaveCount(0);
 	expectNear((await logger(page).boundingBox())!.y, box.y, 'the logger takes the space');
-	expectNear((await pill(page).boundingBox())!.y, pillBox.y, 'the pill has not moved');
 });

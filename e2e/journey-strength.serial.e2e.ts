@@ -40,7 +40,7 @@ import {
 	resetTrainingProfile,
 	SAME_ORIGIN
 } from './support';
-import { historyAfterDone, readOutbox } from './workout-support';
+import { afterDone, historyAfterDone, readOutbox } from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ, serviceWorkers: 'block' });
 // Whole journeys through several screens and the real server: well past the default 30 s.
@@ -75,8 +75,9 @@ const logger = (page: Page) => page.getByTestId('set-logger');
 const loadField = (page: Page) => logger(page).getByTestId('logger-load').getByRole('spinbutton');
 const amountField = (page: Page) =>
 	logger(page).getByTestId('logger-amount').getByRole('spinbutton');
-const rpe = (page: Page, label: string) =>
-	logger(page).getByRole('radio', { name: label, exact: true });
+/** The effort radio on the resting screen, asked after a set (v2/10b). */
+const effortRadio = (page: Page, label: string) =>
+	pill(page).getByRole('radio', { name: label, exact: true });
 const pill = (page: Page) => page.getByTestId('rest-timer');
 const restTime = (page: Page) => pill(page).getByTestId('rest-time');
 const headerStopwatch = (page: Page) => page.getByTestId('workout-header').getByTestId('stopwatch');
@@ -283,14 +284,15 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await shoot(page, testInfo, 'top-set');
 
 		await enter(page, loadField(page), '100');
-		await rpe(page, '8').check();
 		await logger(page).getByTestId('complete-set').click();
-		await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
-		await expect(rows(page).first()).toContainText('100 kg × 5 reps · RPE 8');
-		// The top set's 3:00 rest starts at once.
+		// The top set's 3:00 rest starts at once, and its screen asks how hard the set was.
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(restTime(page)).toHaveText(/^(3:00|2:5\d)$/);
+		await effortRadio(page, '8').check();
 		await shoot(page, testInfo, 'resting');
+		await page.getByTestId('start-next').click();
+		await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
+		await expect(rows(page).first()).toContainText('100 kg × 5 reps · RPE 8');
 	});
 
 	await test.step('2. the back-offs: worked out from today’s top set, each with its reps and RPE', async () => {
@@ -298,8 +300,8 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 			await expect(logger(page).getByTestId('logger-load')).toContainText("From today's top set");
 			await expect(loadField(page)).not.toHaveAttribute('aria-valuenow', '0');
 			if (reps !== '5') await enter(page, amountField(page), reps);
-			await rpe(page, '7').check();
 			await logger(page).getByTestId('complete-set').click();
+			await afterDone(page, { effort: 7 });
 		}
 		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
 		await expect(rows(page)).toHaveText([
@@ -346,6 +348,7 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		);
 		await enter(page, loadField(page), '120');
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(rows(page).first()).toContainText('120 kg × 10 reps');
 		done['Hack squat'] = await rows(page).allTextContents();
 		await shoot(page, testInfo, 'substituted');
@@ -367,28 +370,26 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 	await test.step('2. the A1/A2 superset: pull-up, then the plank, then the round’s rest', async () => {
 		await goTo(page, 'Pull-up');
 		await expect(logger(page).getByTestId('logger-load')).toContainText('Added weight');
-		await rpe(page, '8').check();
 		await logger(page).getByTestId('complete-set').click();
 		// No rest inside a round: the partner is current at once.
 		await expect(heading(page)).toHaveText('Plank');
 		await expect(amountField(page)).toHaveValue('0:45');
 		await shoot(page, testInfo, 'superset-a2');
 		await logger(page).getByTestId('complete-set').click();
-		await expect(heading(page)).toHaveText('Pull-up');
+		// The round's rest is the resting screen: it asks how hard the round was, and waits.
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(restTime(page)).toHaveText(/^1:[2-3]\d$/);
-		done['Pull-up'] = await rows(page).allTextContents();
+		await effortRadio(page, '8').check();
 		await shoot(page, testInfo, 'superset-rest');
 	});
 
-	await test.step('3 and 6. a refresh mid-workout restores the exercise, every set, the rest within 1 s and the stopwatch', async () => {
+	await test.step('3 and 6. a refresh mid-workout restores the rest within 1 s, its effort and the stopwatch', async () => {
 		const before = await timersNow(page);
 		expect(before.rest).not.toBeNull();
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
-		await expect(heading(page)).toHaveText('Pull-up');
-		await expect(rows(page)).toHaveText(done['Pull-up']!);
 		await expect(restTime(page)).toBeVisible();
+		await expect(effortRadio(page, '8')).toBeChecked();
 		await expect(headerStopwatch(page)).toBeVisible();
 
 		const after = await timersNow(page);
@@ -401,6 +402,10 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		expect(clockMs(after.restShown)).toBeLessThanOrEqual(clockMs(before.restShown));
 		expect(clockMs(after.stopwatchShown)).toBeGreaterThanOrEqual(clockMs(before.stopwatchShown));
 		await shoot(page, testInfo, 'restored');
+		// Start next set ends the round's rest: Pull-up's card is back, its first set logged.
+		await page.getByTestId('start-next').click();
+		await expect(heading(page)).toHaveText('Pull-up');
+		await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
 
 		for (const name of ['Hack squat', 'Back squat']) {
 			await backTo(page, name);
@@ -805,8 +810,8 @@ test('a week 1 the generator built: its first strength session asks for a load b
 
 	await test.step('one logged set reaches Postgres', async () => {
 		await enter(page, loadField(page), '60');
-		await rpe(page, '8').check();
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page, { effort: 8 });
 		await expect(rows(page).first()).toContainText('60 kg');
 		await synced(page);
 		const sets = await query<{ name: string; weight: number; rpe: number }>(

@@ -26,7 +26,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '8.1',
 		quote: 'Rest timer between sets',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/RestTimer.svelte', 'src/lib/domain/workout/timers.ts'],
+		meets: ['src/routes/workout/RestScreen.svelte', 'src/lib/domain/workout/timers.ts'],
 		proof: [
 			{ kind: 'e2e', file: REST, title: REST_JOURNEY },
 			{
@@ -54,13 +54,14 @@ export const ROWS: readonly Requirement[] = [
 		id: '8.3',
 		quote: 'start/pause/reset/skip',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/RestTimer.svelte', 'src/routes/workout/WorkoutClock.svelte'],
+		meets: ['src/routes/workout/RestScreen.svelte', 'src/routes/workout/WorkoutClock.svelte'],
 		proof: [
 			{ kind: 'e2e', file: REST, title: REST_JOURNEY },
 			{
 				kind: 'e2e',
 				file: REST,
-				title: 'Start rest starts one by hand: with auto-start off, and again after Skip'
+				title:
+					'with auto-start off, a set starts no rest, so there is no resting screen and no Start rest to offer'
 			},
 			{ kind: 'e2e', file: REST, title: STOPWATCH }
 		]
@@ -89,13 +90,14 @@ export const ROWS: readonly Requirement[] = [
 		id: '8.5',
 		quote: 'accessible without leaving the current exercise',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/RestTimer.svelte', 'src/routes/workout/StrengthView.svelte'],
+		meets: ['src/routes/workout/RestScreen.svelte', 'src/routes/workout/StrengthView.svelte'],
 		proof: [
 			{ kind: 'e2e', file: REST, title: REST_JOURNEY },
 			{
 				kind: 'e2e',
 				file: REST,
-				title: 'the pill stays in view on another exercise, above the logger and the home indicator'
+				title:
+					'the resting screen fills the phone: its Start next set clears the safe area, and it is in view'
 			}
 		]
 	},

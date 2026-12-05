@@ -42,6 +42,7 @@ import {
 	workoutCount
 } from './persistence-support';
 import {
+	afterDone,
 	gotoWorkout,
 	injectMutation,
 	readOutbox,
@@ -91,6 +92,7 @@ async function logSets(page: Page, count: number, from = 1) {
 		const extra = set > planned;
 		if (extra) await page.getByTestId('add-set').click();
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(rows(page).nth(set - 1)).toHaveAttribute('data-state', extra ? 'extra' : 'done');
 	}
 }
@@ -272,13 +274,15 @@ test.describe('a browser crash and reopen', () => {
 					await expect(current).toContainText(exercise);
 					await expect(current).toContainText(`${planned}/${planned} sets`);
 					const list = await boxOf(side);
-					const card = await boxOf(page.getByTestId('workout-main').getByTestId('exercise'));
-					expect(list.x + list.width, 'the list ends before the exercise').toBeLessThan(card.x);
+					// The rest the kill interrupted is the resting screen (v2/10b), which takes the card's place.
 					const rest = await boxOf(page.getByTestId('rest-timer'));
+					expect(list.x + list.width, 'the list ends before the resting screen').toBeLessThan(
+						rest.x
+					);
 					const main = await boxOf(page.getByTestId('workout-main'));
 					expect(
 						Math.abs(rest.y - main.y),
-						'the rest timer first in the main column'
+						'the resting screen first in the main column'
 					).toBeLessThanOrEqual(1);
 				}
 			);

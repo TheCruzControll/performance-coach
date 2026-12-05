@@ -111,7 +111,7 @@ test.describe('/design → Workout', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('the logger takes every measure and load type, its RPE one radio group', async ({
+	test('the logger takes every measure and load type, and asks no RPE (v2/10b)', async ({
 		page
 	}) => {
 		const panel = await openWorkoutPanel(page);
@@ -130,7 +130,7 @@ test.describe('/design → Workout', () => {
 			if (load) await expect(field(load)).toBeVisible();
 			else await expect(logger.getByTestId('logger-load')).toHaveCount(0);
 			await expect(field(amount)).toBeVisible();
-			await expect(logger.getByRole('group', { name: 'RPE' }).getByRole('radio')).toHaveCount(10);
+			await expect(logger.getByRole('group', { name: 'RPE' })).toHaveCount(0);
 			await expect(logger.getByTestId('missed-toggle')).toHaveCount(amount === 'Reps' ? 1 : 0);
 			await expectNoSideScroll(page);
 			await shoot(page, logger, `logger-${kind.toLowerCase()}`);

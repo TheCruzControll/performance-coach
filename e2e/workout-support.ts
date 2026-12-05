@@ -307,21 +307,32 @@ export function watchMove(page: Page, testId: 'exercise-next' | 'exercise-prev')
 }
 
 /**
- * Waits until the strength view's blocks (the card, its navigation, the rest pill and the logger)
- * have ended their slides (flip.ts), so what is read or pressed next is where it rests.
+ * Waits until the strength view's blocks (the card, its navigation, the logger, or the resting
+ * screen) have ended their slides (flip.ts), so what is read or pressed next is where it rests.
  */
 export async function slidesEnded(page: Page) {
 	await expect
 		.poll(
 			() =>
 				page.evaluate(() =>
-					[
-						...document.querySelectorAll<HTMLElement>(
-							'[data-testid="workout-main"] > *, [data-testid="workout-main"] > .rest > .pill'
-						)
-					].some((block) => block.getAnimations().length > 0)
+					[...document.querySelectorAll<HTMLElement>('[data-testid="workout-main"] > *')].some(
+						(block) => block.getAnimations().length > 0
+					)
 				),
 			{ timeout: 10_000, message: 'the strength view’s slides end within 10 s' }
 		)
 		.toBe(false);
+}
+
+/**
+ * After a set's Done (v2/10b): when the resting screen shows, it checks the effort the set gets
+ * (`effort`, when given) and taps Start next set, so the next set's logger is there. With no rest
+ * (auto-start off, or the last set), it does nothing.
+ */
+export async function afterDone(page: Page, { effort }: { effort?: number } = {}) {
+	const resting = page.getByTestId('rest-timer');
+	if (!(await resting.isVisible())) return;
+	if (effort !== undefined)
+		await resting.getByRole('radio', { name: String(effort), exact: true }).check();
+	await page.getByTestId('start-next').click();
 }

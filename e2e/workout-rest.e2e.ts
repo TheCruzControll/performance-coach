@@ -31,9 +31,15 @@ const card = (page: Page) => page.getByTestId('workout-main').getByTestId('exerc
 const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
 const logger = (page: Page) => page.getByTestId('set-logger');
 const next = (page: Page) => page.getByTestId('exercise-next');
+/** The resting screen (v2/10b): the whole screen while a rest is held after a set. */
 const pill = (page: Page) => page.getByTestId('rest-timer');
 const time = (page: Page) => pill(page).getByTestId('rest-time');
-const control = (page: Page, name: string) => pill(page).getByRole('button', { name });
+const startNext = (page: Page) => page.getByTestId('start-next');
+/** A rest's Pause, Resume or Start the rest again: the × menu's rows, which close on a tap (7.3). */
+async function menuRest(page: Page, row: 'menu-rest-pause' | 'menu-rest-reset') {
+	await page.getByTestId('workout-menu-button').click();
+	await page.getByTestId(row).click();
+}
 const stopwatch = (page: Page) => page.getByTestId('stopwatch');
 const sheet = (page: Page) => page.getByTestId('stopwatch-sheet');
 const stopwatchText = async (page: Page) => (await stopwatch(page).textContent())!.trim();
@@ -120,7 +126,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 
 		await connect(page);
 		await expect(time(page)).toHaveText('1:18');
-		await control(page, 'Pause rest').click();
+		await menuRest(page, 'menu-rest-pause');
 		await expect(pill(page)).toHaveAttribute('data-phase', 'paused');
 		await page.clock.fastForward(60_000);
 		await expect(time(page)).toHaveText('1:18');
@@ -129,14 +135,15 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await expect(time(page)).toHaveText('1:18');
 
 		await connect(page);
-		await control(page, 'Resume rest').click();
+		await menuRest(page, 'menu-rest-pause');
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
-		await control(page, '+30 s').click();
+		await time(page).click();
 		await expect(time(page)).toHaveText('1:48');
-		await control(page, 'Reset rest').click();
+		await menuRest(page, 'menu-rest-reset');
 		await expect(time(page)).toHaveText('2:00');
-		await control(page, 'Skip').click();
+		await startNext(page).click();
 		await expect(pill(page)).toHaveCount(0);
+		await expect(logger(page)).toBeVisible();
 		await expect
 			.poll(async () => (await readWorkout(page, workoutId)) as { device: { rest: unknown } })
 			.toMatchObject({ device: { rest: null } });
@@ -144,6 +151,20 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await expect(pill(page)).toHaveCount(0);
 		// Every one of them is device state: only the workout and its set are sent.
 		expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log']);
+	});
+
+	test('the effort after a set is one set.edit of that set, and it survives a reload', async ({
+		page
+	}) => {
+		await open(page, 'Leg press');
+		await logLegPress(page);
+		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
+		await expect(pill(page).getByRole('group', { name: 'How hard was that set?' })).toBeVisible();
+		await pill(page).getByRole('radio', { name: '8' }).check();
+		expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log', 'set.edit']);
+		await reload(page);
+		await expect(pill(page).getByRole('radio', { name: '8' })).toBeChecked();
+		expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log', 'set.edit']);
 	});
 
 	test('at zero it vibrates where the browser can, and after a closed tab it says how long ago it ended', async ({
@@ -169,7 +190,8 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await expect(time(page)).toHaveText('2:00');
 		await page.clock.fastForward(120_000 + 42_000);
 		await expect(pill(page)).toHaveAttribute('data-phase', 'over');
-		await expect(time(page)).toHaveText('Rest over · 0:42 ago');
+		await expect(time(page)).toHaveText('0:42');
+		await expect(pill(page)).toContainText('Rest over');
 		if (browserName === 'chromium') {
 			await expect.poll(vibrations).toEqual([[200, 100, 200]]);
 		} else {
@@ -179,13 +201,14 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		// A closed tab: on reopening, the rest that ended meanwhile reads over, and buzzes no more.
 		await reload(page);
 		await expect(pill(page)).toHaveAttribute('data-phase', 'over');
-		await expect(time(page)).toHaveText('Rest over · 0:42 ago');
+		await expect(time(page)).toHaveText('0:42');
 		await page.clock.fastForward(5_000);
-		await expect(time(page)).toHaveText('Rest over · 0:47 ago');
+		await expect(time(page)).toHaveText('0:47');
 		expect(await vibrations()).toEqual([]);
 
 		await connect(page);
-		await control(page, 'Dismiss').click();
+		await expect(startNext(page)).toHaveText(/^Start (set \d|[A-Z])/);
+		await startNext(page).click();
 		await expect(pill(page)).toHaveCount(0);
 		expect(errors).toEqual([]);
 	});
@@ -204,7 +227,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 
 		// Paused 40 s in: it stands a third of the way, still.
 		await page.clock.fastForward(40_000);
-		await control(page, 'Pause rest').click();
+		await menuRest(page, 'menu-rest-pause');
 		await expect(pill(page)).toHaveAttribute('data-phase', 'paused');
 		const paused = await readBar(page);
 		expect(paused.animations).toEqual([{ playState: 'paused', duration: 120_000, delay: -40_000 }]);
@@ -212,18 +235,18 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		expect(paused.written).toBe('');
 
 		// +30 s while paused: the same 40 s in, of 2:30.
-		await control(page, '+30 s').click();
+		await time(page).click();
 		await expect(time(page)).toHaveText('1:50');
 		const added = await readBar(page);
 		expect(added.animations).toEqual([{ playState: 'paused', duration: 150_000, delay: -40_000 }]);
 		expect(added.scale).toBeCloseTo(40 / 150, 2);
 
-		await control(page, 'Resume rest').click();
+		await menuRest(page, 'menu-rest-pause');
 		expect((await readBar(page)).animations).toEqual([
 			{ playState: 'running', duration: 150_000, delay: -40_000 }
 		]);
 
-		// Run out: full, nothing left running, and the pill keeps its height.
+		// Run out: full, nothing left running, and the screen keeps its height.
 		await page.clock.fastForward(111_000);
 		await expect(pill(page)).toHaveAttribute('data-phase', 'over');
 		expect((await readBar(page)).scale).toBeCloseTo(1, 5);
@@ -278,24 +301,17 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		expect(turns, 'the stopwatch ran').toBeGreaterThanOrEqual(3);
 	});
 
-	test('Start rest starts one by hand: with auto-start off, and again after Skip', async ({
+	test('with auto-start off, a set starts no rest, so there is no resting screen and no Start rest to offer', async ({
 		page
 	}) => {
 		await page.addInitScript(() =>
 			localStorage.setItem('pc:workout:v1', JSON.stringify({ autoStartRest: false }))
 		);
 		await open(page, 'Leg press');
-		const start = page.getByTestId('start-rest');
 		await logLegPress(page);
 		await expect(pill(page)).toHaveCount(0);
-		await start.click();
-		await expect(time(page)).toHaveText('2:00');
-		await expect(start).toHaveCount(0);
-		await control(page, 'Skip').click();
-		await expect(pill(page)).toHaveCount(0);
-		await start.click();
-		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
-		await expect(time(page)).toHaveText('2:00');
+		await expect(page.getByTestId('start-rest')).toHaveCount(0);
+		await expect(logger(page)).toBeVisible();
 	});
 
 	test('in the superset: no rest after A1 set 1, the round’s 1:30 after A2 set 1', async ({
@@ -306,45 +322,42 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await expect(heading(page)).toHaveText('Plank');
 		await expect(pill(page)).toHaveCount(0);
 		await logger(page).getByTestId('complete-set').click();
-		await expect(heading(page)).toHaveText('Pull-up');
 		await expect(time(page)).toHaveText('1:30');
+		await startNext(page).click();
+		await expect(heading(page)).toHaveText('Pull-up');
 	});
 
-	test('the pill stays in view on another exercise, above the logger and the home indicator', async ({
+	test('the resting screen fills the phone: its Start next set clears the safe area, and it is in view', async ({
 		page
 	}) => {
 		await open(page, 'Leg press');
 		await forceSafeArea(page, { bottom: 34 });
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
-
-		await next(page).click();
-		await expect(heading(page)).toHaveText('Romanian deadlift');
 		await expect(pill(page)).toBeInViewport();
-		await expect(time(page)).toHaveText('2:00');
 		const viewport = page.viewportSize()!;
-		for (const scroll of [0, 10_000]) {
-			await page.evaluate((y) => scrollTo(0, y), scroll);
-			const rest = (await pill(page).boundingBox())!;
-			const log = (await logger(page).boundingBox())!;
-			expect(
-				rest.y + rest.height,
-				`the pill ends above the logger (scrolled ${scroll})`
-			).toBeLessThanOrEqual(log.y + 1);
-			expect(log.y + log.height).toBeGreaterThanOrEqual(viewport.height - 1);
-			expect(rest.y).toBeGreaterThanOrEqual(0);
-		}
+		const button = (await startNext(page).boundingBox())!;
+		expect(
+			button.y + button.height,
+			'Start next set ends above the home indicator'
+		).toBeLessThanOrEqual(viewport.height - 34);
+		expect(button.y).toBeGreaterThanOrEqual(0);
+	});
 
-		// With every set logged there is no logger: the pill keeps clear of the home indicator.
-		await page.getByTestId('exercise-prev').click();
-		await expect(heading(page)).toHaveText('Leg press');
+	test('Start next set, from the keyboard, clears the rest and focuses Complete set', async ({
+		page
+	}) => {
+		await open(page, 'Leg press');
 		await logLegPress(page);
+		await startNext(page).press('Enter');
+		await expect(pill(page)).toHaveCount(0);
+		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
+	});
+
+	test('the Next row names the next set of the exercise, with its number', async ({ page }) => {
+		await open(page, 'Leg press');
 		await logLegPress(page);
-		await expect(page.getByTestId('exercise-done')).toBeVisible();
-		await page.evaluate(() => scrollTo(0, 0));
-		await expect(pill(page)).toBeInViewport();
-		const rest = (await pill(page).boundingBox())!;
-		expect(rest.y + rest.height).toBeLessThanOrEqual(viewport.height - 34);
+		await expect(page.getByTestId('rest-next')).toContainText(/Set 2 of \d/);
 	});
 
 	test('the stopwatch pauses and resumes, each surviving a reload', async ({ page }) => {
@@ -396,12 +409,12 @@ test.describe('the rest timer (IndexedDB only)', () => {
 			expect(await audit(page), 'resting').toEqual([]);
 			if (theme === 'dark') await captureScreen(page, testInfo, 'workout-rest');
 
-			await control(page, 'Pause rest').click();
+			await menuRest(page, 'menu-rest-pause');
 			await expect(pill(page)).toHaveAttribute('data-phase', 'paused');
 			expect(await audit(page), 'paused').toEqual([]);
 			if (theme === 'dark') await captureScreen(page, testInfo, 'workout-rest-paused');
 
-			await control(page, 'Resume rest').click();
+			await menuRest(page, 'menu-rest-pause');
 			await page.clock.fastForward(3 * 60_000);
 			await expect(pill(page)).toHaveAttribute('data-phase', 'over');
 			expect(await audit(page), 'over').toEqual([]);

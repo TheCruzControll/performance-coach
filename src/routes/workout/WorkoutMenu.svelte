@@ -10,6 +10,7 @@
   discardInProgress, the start conflict's Discard). A BottomSheet: a centred dialog from 1024 px,
   Escape closes it and focus returns. Every action is a primitive Button (44 px, hover and
   :focus-visible states).
+  While a rest is held, the menu's rows Pause or Resume it and Start the rest again (v2/10b).
   Once a set is logged, a visible Finish (HeaderFinish.svelte, exported from here so it loads with
   the menu) sits at the end of the title's line too, so finishing never means hunting through the
   menu; the menu keeps Finish workout.
@@ -22,6 +23,7 @@
 	import type { InProgress } from '#lib/client/workout/start.ts';
 	import type { WorkoutStore } from '#lib/client/workout/store.ts';
 	import type { WorkoutView } from '#lib/domain/workout/index.ts';
+	import { restDone } from '#lib/domain/workout/timers.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import IconButton from '#lib/ui/components/IconButton.svelte';
@@ -75,6 +77,12 @@
 	function finish() {
 		open = false;
 		onfinish();
+	}
+
+	/** A rest's row: Pause or Resume, or Start the rest again, at the time of the tap (7.3). */
+	function rest(type: 'rest.pause' | 'rest.resume' | 'rest.reset') {
+		store.dispatch({ type, workoutId: view.workout.id, at: Date.now() });
+		open = false;
 	}
 
 	async function ask() {
@@ -150,6 +158,26 @@
 					data-testid="confirm-discard">Discard workout</Button
 				>
 			{:else}
+				{#if view.device.rest}
+					{@const held = view.device.rest}
+					{#if !restDone(held, Date.now())}
+						<Button
+							block
+							variant="secondary"
+							icon={held.pausedAt === null ? 'pause' : 'play'}
+							onclick={() => rest(held.pausedAt === null ? 'rest.pause' : 'rest.resume')}
+							data-testid="menu-rest-pause"
+							>{held.pausedAt === null ? 'Pause the rest' : 'Resume the rest'}</Button
+						>
+					{/if}
+					<Button
+						block
+						variant="secondary"
+						icon="refresh"
+						onclick={() => rest('rest.reset')}
+						data-testid="menu-rest-reset">Start the rest again</Button
+					>
+				{/if}
 				<Button block icon="check" onclick={finish} data-testid="menu-finish">Finish workout</Button
 				>
 				<Button

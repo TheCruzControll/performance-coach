@@ -7,7 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Mutation } from '../src/lib/domain/workout';
 import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
-import { gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
+import { afterDone, gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
 
 async function open(page: Page) {
 	const { strength } = await workoutDay();
@@ -15,6 +15,7 @@ async function open(page: Page) {
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await page.getByTestId('complete-set').click();
+	await afterDone(page);
 	await expect(row(page)).toHaveAttribute('data-state', 'done');
 }
 

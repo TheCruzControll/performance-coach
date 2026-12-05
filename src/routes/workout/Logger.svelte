@@ -23,7 +23,7 @@
 	import type { NotSaved } from '#lib/client/workout/store.ts';
 	import { DEFAULT_LOAD_INCREMENT } from '#lib/domain/units.ts';
 	import type { LoggedSet, SlotView, WorkoutView } from '#lib/domain/workout/index.ts';
-	import { defaultMissedReps, nextSet, RPE_CHIPS } from '#lib/domain/workout/prefill.ts';
+	import { defaultMissedReps, nextSet } from '#lib/domain/workout/prefill.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import SetLogger from '#lib/ui/workout/SetLogger.svelte';
 	import { loadHint } from '#lib/ui/workout/logger-words.ts';
@@ -176,7 +176,6 @@
 		values={prefill.values}
 		increment={logger.increment}
 		loadHint={logger.hint}
-		rpeChips={RPE_CHIPS}
 		oncomplete={(set, event) => complete(prefill.setIndex, set, event)}
 		missedFor={(reps) => defaultMissedReps(prefill.planned, reps)}
 		secondary={logger.extra

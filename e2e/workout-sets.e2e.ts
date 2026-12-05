@@ -14,6 +14,7 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { captureScreen } from './support';
 import {
+	afterDone,
 	gotoWorkout,
 	injectMutation,
 	readOutbox,
@@ -93,7 +94,10 @@ async function enter(page: Page, id: string, value: string) {
 	await field.press('Enter');
 }
 
-const complete = (page: Page) => logger(page).getByTestId('complete-set').click();
+const complete = async (page: Page) => {
+	await logger(page).getByTestId('complete-set').click();
+	await afterDone(page);
+};
 
 async function outboxOf<T extends MutationType>(page: Page, type: T) {
 	return (await readOutbox(page))
@@ -121,7 +125,7 @@ test.describe('set actions (IndexedDB only)', () => {
 	}, testInfo) => {
 		const workoutId = await open(page);
 		await complete(page);
-		await expect(rows(page).first()).toContainText('100 kg × 5 reps · RPE 7');
+		await expect(rows(page).first()).toContainText('100 kg × 5 reps');
 		await expect.poll(async () => (await outboxOf(page, 'set.log')).length).toBe(1);
 
 		await editButton(page, 0).click();
@@ -134,7 +138,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		await enter(page, 'edit-amount', '4');
 		await editor(page).getByTestId('save-set').click();
 		await expect(editor(page)).toBeHidden();
-		await expect(rows(page).first()).toContainText('100 kg × 4 reps · RPE 7');
+		await expect(rows(page).first()).toContainText('100 kg × 4 reps');
 
 		// The edit, made before its set.log left the outbox (sync is held), stays queued after it.
 		await expect.poll(async () => (await outboxOf(page, 'set.edit')).length).toBe(1);
@@ -164,7 +168,7 @@ test.describe('set actions (IndexedDB only)', () => {
 
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
-		await expect(rows(page).first()).toContainText('100 kg × 4 reps · RPE 7');
+		await expect(rows(page).first()).toContainText('100 kg × 4 reps');
 	});
 
 	test('skip: a set.skip, the row reads Skipped; deleting the skip makes it the set at hand again', async ({

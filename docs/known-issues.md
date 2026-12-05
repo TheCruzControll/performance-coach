@@ -123,8 +123,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Closes when the ad-hoc kit maps a type to its discipline.
 - **The session page shows its title in the workout header, not as Paper's 40 px title.** Closes
   with v2/10's header.
-- **The workout's rest is still the v1 pill (`src/lib/ui/workout/RestTimer.svelte`).** Train's
-  rest follows Instrument v2 (`v2/09a`); the workout's resting screen is v2/10's. Closes with v2/10.
+- **Start rest is not in the workout (Q5, the default built by v2/10b).** Pause, Resume and Start
+  the rest again are the × menu's rows while a rest is held; with auto-start off, a set starts no
+  rest and the workout offers none (Train's More keeps its rest timer). Closes on the owner's answer
+  to Q5.
+- **A set that goes straight on asks no effort (Q6, the default built by v2/10b).** A superset
+  member before the round's end, a set with no rest and the last set show no resting screen, so
+  their effort stays empty until the owner sets it in the editor. Closes on the owner's answer to Q6.
 - **Paper's desktop plate words differ from the phone's** ('What goes on the bar', 'Plates at this
   gym'); the app uses the phone's ('Plates per side', 'Bar and plates'), at every width. Closes
   when Paper agrees, or with v2/25.

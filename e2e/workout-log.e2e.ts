@@ -13,12 +13,13 @@ import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { expectNoSideScroll, expectStableBoxes } from './desktop';
 import { captureScreen } from './support';
 import {
+	afterDone,
 	forceSafeArea,
 	gotoWorkout,
 	readOutbox,
 	seedWorkout,
-	workoutDay,
-	type SyncMode
+	type SyncMode,
+	workoutDay
 } from './workout-support';
 
 let kit: StrengthKit;
@@ -147,6 +148,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 
 		// A weighted set needs a weight: Complete set asks for it instead of logging 0.
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(logger(page).getByRole('alert')).toHaveText('Enter the weight you used');
 		expect(await setLogs(page)).toEqual([]);
 
@@ -317,6 +319,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await amountField(page).press('Home');
 		await expect(amountField(page)).toHaveValue('0:01');
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect.poll(async () => (await setLogs(page)).map((m) => m.payload.seconds)).toEqual([1]);
 	});
 
@@ -379,7 +382,6 @@ test.describe('logging a set (IndexedDB only)', () => {
 			logger(page),
 			logger(page).getByTestId('logger-load').locator('.row'),
 			logger(page).getByTestId('logger-amount').locator('.row'),
-			logger(page).getByTestId('rpe-chips'),
 			logger(page).getByTestId('complete-set')
 		];
 		// Real taps, as the owner's: what they move counts as caused by input, as CLS reads it.

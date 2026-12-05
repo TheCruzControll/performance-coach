@@ -242,11 +242,9 @@ async function slidesEnded(page: Page): Promise<void> {
 		.poll(
 			() =>
 				page.evaluate(() =>
-					[
-						...document.querySelectorAll<HTMLElement>(
-							'[data-testid="workout-main"] > *, [data-testid="workout-main"] > .rest > .pill'
-						)
-					].some((block) => block.getAnimations().length > 0)
+					[...document.querySelectorAll<HTMLElement>('[data-testid="workout-main"] > *')].some(
+						(block) => block.getAnimations().length > 0
+					)
 				),
 			{ message: 'the strength view’s slides end' }
 		)
@@ -298,18 +296,15 @@ export interface LoggedSet {
 	rpe: number;
 }
 
-/** Picks the RPE chip nearest `wanted` (the chips sit around the set's target); returns it. */
-async function chooseRpe(page: Page, wanted: number): Promise<number> {
-	const chips = logger(page).getByTestId('rpe-chips');
-	const values = (
-		await chips
-			.getByRole('radio')
-			.evaluateAll((inputs) => inputs.map((input) => Number((input as HTMLInputElement).value)))
-	).filter((v) => !Number.isNaN(v));
-	expect(values.length, 'the logger offers RPE chips').toBeGreaterThan(0);
-	const best = values.reduce((a, b) => (Math.abs(b - wanted) < Math.abs(a - wanted) ? b : a));
-	await chips.getByRole('radio', { name: String(best), exact: true }).check();
-	return best;
+/** The effort the resting screen takes after a set: a whole number from 6 to 10 (v2/10b). */
+const EFFORT = 8;
+
+/** After a set's Done: when the resting screen shows, it takes the effort and Start next set. */
+async function afterDone(page: Page, { effort }: { effort: number }) {
+	const resting = page.getByTestId('rest-timer');
+	if (!(await resting.isVisible())) return;
+	await resting.getByRole('radio', { name: String(effort), exact: true }).check();
+	await page.getByTestId('start-next').click();
 }
 
 /**
@@ -328,10 +323,11 @@ export async function logEverySet(
 		await expect(exerciseHeading(page)).toHaveText(name);
 		await enter(weightField(page), String(kg(i)));
 		await enter(repsField(page), String(reps(i)));
-		const rpe = await chooseRpe(page, 8);
 		await logger(page).getByTestId('complete-set').click();
+		// Its rest takes the effort (the resting screen), then Start next set brings the card back.
+		await afterDone(page, { effort: EFFORT });
 		await expect(doneSets(page), `${name}: set ${i + 1} logged`).toHaveCount(i + 1);
-		logged.push({ kg: kg(i), reps: reps(i), rpe });
+		logged.push({ kg: kg(i), reps: reps(i), rpe: EFFORT });
 	}
 	await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
 	return logged;

@@ -47,13 +47,11 @@ test.describe('the strength view on a desktop', () => {
 
 		const list = await boxOf(side(page));
 		const main = await boxOf(card(page));
-		// The main column starts with the rest timer's kept place, the card under it.
+		// The main column starts with the card: no rest is held before the first set.
 		const column = await boxOf(page.getByTestId('workout-main'));
-		const rest = await boxOf(page.getByTestId('rest-slot'));
 		expect(list.x + list.width, 'the list ends before the exercise').toBeLessThan(main.x);
 		expect(Math.abs(list.y - column.y), 'both start at the same height').toBeLessThanOrEqual(1);
-		expect(Math.abs(rest.y - column.y), 'the rest’s place first').toBeLessThanOrEqual(1);
-		expect(main.y, 'the card under it').toBeGreaterThanOrEqual(rest.y + rest.height);
+		expect(Math.abs(main.y - column.y), 'the card first in the column').toBeLessThanOrEqual(1);
 
 		const rows = side(page).getByRole('listitem');
 		await expect(rows).toHaveText([

@@ -46,7 +46,7 @@ import { framesFrom, longFrames } from './frames';
 import { attribute, inp, percentile, type Tag } from './inp';
 import { resetPrograms } from './program-support';
 import { query } from './support';
-import { gotoWorkout, seedWorkout, slidesEnded, workoutDay } from './workout-support';
+import { afterDone, gotoWorkout, seedWorkout, slidesEnded, workoutDay } from './workout-support';
 
 /** Tap to the frame that shows the set done (M4 criterion 3). */
 const CONFIRM_P95_MS = 100;
@@ -265,8 +265,10 @@ async function logOne(page: Page, done: number, { weigh = false } = {}): Promise
 	if (weigh) await increase(page, 'logger-load').click();
 	await increase(page, 'logger-amount').click();
 	await decrease(page, 'logger-amount').click();
-	await logger(page).getByRole('radio', { name: '9', exact: true }).click();
 	await logger(page).getByTestId('complete-set').click();
+	// The rest it starts takes its effort (v2/10b); the loop below works it, or clears it.
+	if (await pill(page).isVisible())
+		await pill(page).getByRole('radio', { name: '9', exact: true }).check();
 	await confirmed(page, done + 1);
 	return weigh ? 5 : 4;
 }
@@ -583,15 +585,21 @@ test.describe('workout screen at 4× CPU', () => {
 						windows,
 						'rest',
 						async () => {
-							for (const control of ['+30 s', 'Pause rest', 'Resume rest', 'Skip']) {
-								await pill(current).getByRole('button', { name: control, exact: true }).click();
+							// +30 s on the time; Pause and Resume in the × menu; Start next set.
+							await pill(current).getByTestId('rest-time').click();
+							for (const row of ['menu-rest-pause', 'menu-rest-pause']) {
+								await current.getByTestId('workout-menu-button').click();
+								await current.getByTestId(row).click();
 							}
+							await current.getByTestId('start-next').click();
 							await expect(pill(current)).toHaveCount(0);
 						},
 						{ kind: 'rest', frames, watchMs: REST_WATCH_MS }
 					);
 					taps += 4;
 					restTaps += 4;
+				} else {
+					await afterDone(current);
 				}
 			}
 
