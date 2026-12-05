@@ -62,6 +62,11 @@ test('a stale session must confirm with a passkey before removing one, then it g
 	await page.waitForLoadState('networkidle');
 	await page.getByTestId('add-passkey').click();
 	await expect(toastWith(page, /Passkey added: /)).toBeVisible();
+	// It asks for its name at once; closing that keeps the server's.
+	const naming = page.getByTestId('rename-sheet');
+	await expect(naming.getByRole('heading', { name: 'Name this passkey' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(naming).toBeHidden();
 	const passkeyId = toBase64Url((await authenticator.credentials())[0]!.credentialId);
 	const row = page.locator(`[data-passkey-id="${passkeyId}"]`);
 	await expect(row).toBeVisible();

@@ -246,11 +246,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   progress.** Sessions store a time of day, not a clock time, so the day and its line say 'This
   evening' and the length only; a workout in progress reads 'In progress on this device' or 'on
   another device', as neither its exercise nor its set is on the summary Today reads.
-- **A reload or a closed tab loses the new recovery codes with no prompt.** `v2/23b` shows the new
-  set once, in place on Recovery codes, and an in-app move only raises a toast. Setup's codes
-  set a `beforeunload` prompt; Security's do not, because the spec leaves a leave unblocked. The
-  owner who loses them makes another set (docs/security.md, Making new codes). Closes if the owner
-  asks for the prompt.
+- **On an iPhone a reload or a closed tab still loses the new recovery codes with no prompt.**
+  Since `v2/23d` Recovery codes sets a `beforeunload` prompt while the new set shows, as setup's
+  codes do, so a desktop browser asks first; iOS Safari shows no such prompt, and a reload while
+  a request for a set is still on its way asks nothing. The owner who loses them makes another set
+  (docs/security.md, Making new codes). Closes only if the codes are kept somewhere that outlives
+  the page, which the security model forbids.
 - **Security's new codes are one column at every width.** Spec 10.6a asks for two columns from
   a 40 rem container (`v2/23c`), but in the shell the column never gets that wide: 36.5 rem at
   most below 1024 px (the 40 rem column less its gutters) and 32.5 rem at a desk. The rule that
@@ -268,6 +269,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   link (spec Q8: the phone's words say the devices that used it are signed out); and Name this
   passkey's hint is `TextField`'s 15/22 secondary where Paper draws 13/18 tertiary. Closes with
   `v2/25`.
+- **The unsent-changes sheet is drawn twice in Paper, and the app has one (`v2/23d`, Q3).** Board
+  9 (Security) says "Sign out and lose 3 changes?" and "haven't reached the server"; board 1 (the
+  recovery screen's Cancel sheet) says "two changes" in words and "haven't been sent yet".
+  `SignOutPendingSheet` serves both screens, so since `v2/23d` both say board 9's words, with
+  "this device" for its "this phone" (`src/lib/ui/sign-out-words.ts`); its stay row stays
+  semibold, as board 1 draws it and `v2/04b` decided, where board 9 draws it at 400. Closes when
+  the owner picks one drawing for both, or asks for each screen's own words.
 - **A Security sheet does not open when its code cannot load (offline).** The sheets are fetched
   on first intent (`import('./SecuritySheets.svelte')`) and cached on first use, not precached;
   offline before that, the tap does nothing and says nothing (as before `v2/23a`). Closes when the

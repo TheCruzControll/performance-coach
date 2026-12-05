@@ -375,6 +375,15 @@
 		color: var(--color-text-secondary);
 	}
 
+	/* A word wider than the sheet (a 64-letter passkey name, in the title or the sentence) breaks
+	   inside it rather than pushing the sheet's edge and the × off the screen: unlike base.css's
+	   `break-word`, `anywhere` lets the titles shrink below that word beside the ×. A word that
+	   fits wraps as before. */
+	.title,
+	.description {
+		overflow-wrap: anywhere;
+	}
+
 	.body {
 		flex: 1;
 		overflow-y: auto;

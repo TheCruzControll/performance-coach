@@ -16,6 +16,7 @@ import {
 	test,
 	type Browser,
 	type BrowserContext,
+	type Locator,
 	type Page,
 	type Route,
 	type TestInfo
@@ -73,7 +74,8 @@ async function audit(page: Page, label: string) {
 
 /**
  * Signed in (and fresh), register a passkey of this test's own (a real registration ceremony
- * from Profile → Security). Returns the authenticator holding it.
+ * from Profile → Security), and close the name it asks for at once: it keeps the server's.
+ * Returns the authenticator holding it.
  */
 async function addOwnPasskey(page: Page): Promise<VirtualAuthenticator & { passkeyId: string }> {
 	const authenticator = await addVirtualAuthenticator(page);
@@ -81,12 +83,46 @@ async function addOwnPasskey(page: Page): Promise<VirtualAuthenticator & { passk
 	// Hydrated first: a tap on the server-rendered button before then does nothing.
 	await page.waitForLoadState('networkidle');
 	await page.getByTestId('add-passkey').click();
-	await expect(toastWith(page, /Passkey added: /)).toBeVisible();
+	const added = toastWith(page, /Passkey added: /);
+	await expect(added).toBeVisible();
+	await dismissNaming(page);
+	await expect(added).toBeVisible();
 	const [credential] = await authenticator.credentials();
 	expect(credential, 'the authenticator now holds a passkey').toBeTruthy();
 	const passkeyId = toBase64Url(credential!.credentialId);
 	await expect(page.locator(`[data-passkey-id="${passkeyId}"]`)).toBeVisible();
 	return Object.assign(authenticator, { passkeyId });
+}
+
+/**
+ * A new passkey asks for its name as soon as it is added ("Name this passkey"); Escape closes it
+ * and the passkey keeps the name the server gave it.
+ */
+async function dismissNaming(page: Page) {
+	const naming = page.getByTestId('rename-sheet');
+	await expect(naming.getByRole('heading', { name: 'Name this passkey' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(naming).toBeHidden();
+}
+
+/**
+ * A sheet's title and its × sit inside the sheet once it has settled: a word wider than the
+ * screen breaks inside it rather than pushing them off the edge.
+ */
+async function expectTitleFits(dialog: Locator, title: string) {
+	await expect(dialog).toHaveClass(/\bvisible\b/);
+	const panel = dialog.locator('.sheet');
+	await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
+	const edge = await panel.evaluate((el) => el.getBoundingClientRect().right);
+	for (const part of [
+		dialog.getByRole('heading', { level: 2, name: title, exact: true }),
+		dialog.getByRole('button', { name: 'Close' })
+	]) {
+		const right = await part.evaluate((el) => el.getBoundingClientRect().right);
+		expect(right, `${title}: ends at ${right}px, the sheet at ${edge}px`).toBeLessThanOrEqual(
+			edge + 0.5
+		);
+	}
 }
 
 /** A device of its own: a new browser context, signed in with a passkey ceremony. */
@@ -403,6 +439,65 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		expect(errors.filter((e) => !/401/.test(e))).toEqual([]);
 	});
 
+	test('a new passkey asks for its name as it is added, and a 64-letter name fits its sheets at 320 px', async ({
+		page,
+		context
+	}, testInfo) => {
+		const errors = trackConsoleErrors(page);
+		await signInAsOwner(context, testInfo);
+		const authenticator = await addVirtualAuthenticator(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await gotoHydrated(page, '/profile/security');
+		const add = page.getByTestId('add-passkey');
+		await add.click();
+		await expect(toastWith(page, /Passkey added: /)).toBeVisible();
+		const passkeyId = toBase64Url((await authenticator.credentials())[0]!.credentialId);
+		const nickname = () =>
+			query<{ nickname: string }>('select nickname from passkey_credentials where id = $1', [
+				passkeyId
+			]);
+
+		// "Name this passkey" opens at once, holding the name the server gave it.
+		const naming = page.getByTestId('rename-sheet');
+		await expect(naming.getByRole('heading', { name: 'Name this passkey' })).toBeVisible();
+		const [given] = await nickname();
+		await expect(naming.getByTestId('passkey-nickname')).toHaveValue(given!.nickname);
+		await captureScreen(page, testInfo, 'security-name-new-passkey');
+		await audit(page, 'naming a new passkey');
+
+		// A name of 64 letters with no space, the most the server takes.
+		const long = 'W'.repeat(64);
+		await naming.getByTestId('passkey-nickname').fill(long);
+		await naming.getByTestId('save-nickname').click();
+		await expect(toastWith(page, 'Passkey renamed')).toBeVisible();
+		await expect(naming).toBeHidden();
+		// Add a passkey opened it: the focus goes back there.
+		await expect(add).toBeFocused();
+		expect(await nickname()).toEqual([{ nickname: long }]);
+
+		// It wraps inside its row, and inside its sheets: their titles and × stay on the screen.
+		const row = page.locator(`[data-passkey-id="${passkeyId}"]`);
+		const edge = await row.evaluate((el) => el.getBoundingClientRect().right);
+		expect(edge).toBeLessThanOrEqual(320);
+		await row.getByRole('button').click();
+		const sheet = page.getByTestId('passkey-sheet');
+		await expectTitleFits(sheet, long);
+		await captureScreen(page, testInfo, 'security-passkey-long-name-320');
+		await sheet.getByTestId('remove-passkey').click();
+		const remove = page.getByTestId('remove-sheet');
+		await expectTitleFits(remove, `Remove ${long}?`);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+		).toBe(true);
+
+		// Removed again, so the owner's passkeys are as they were.
+		await remove.getByTestId('confirm-remove').click();
+		await expect(toastWith(page, 'Passkey removed')).toBeVisible();
+		await expect(row).toHaveCount(0);
+		expect(await nickname()).toEqual([]);
+		expect(errors).toEqual([]);
+	});
+
 	test('a recovery code burns, forces a new passkey, then works as a full session', async ({
 		page,
 		context,
@@ -412,6 +507,19 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await signInAsOwner(context, testInfo);
 		await gotoHydrated(page, '/profile/security/codes');
 		await page.getByTestId('regenerate-codes').click();
+		// "Make new codes?" asks with two rows that touch, a hairline between them, as Remove's.
+		const make = page.getByTestId('regenerate-sheet');
+		await expect(make).toHaveClass(/\bvisible\b/);
+		await expect
+			.poll(() => make.locator('.sheet').evaluate((el) => el.getAnimations().length))
+			.toBe(0);
+		const edges = (id: string) =>
+			make.getByTestId(id).evaluate((el) => {
+				const { top, bottom } = el.getBoundingClientRect();
+				return { top, bottom };
+			});
+		const [yes, keep] = [await edges('confirm-regenerate'), await edges('keep-codes')];
+		expect(keep.top - yes.bottom, 'no gap between the rows').toBeCloseTo(0, 0);
 		await page.getByTestId('confirm-regenerate').click();
 		const fresh = page.getByTestId('new-codes');
 		await expect(fresh).toBeVisible();
@@ -422,9 +530,19 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await captureScreen(page, testInfo, 'security-new-codes');
 		await expectRecoveryCodesFit(page);
 		await audit(page, 'new recovery codes');
+		// A reload or a closed tab while they show asks first (the browser's own prompt), and once
+		// they are saved it no longer does.
+		const leaveAsks = () =>
+			page.evaluate(() => {
+				const leaving = new Event('beforeunload', { cancelable: true });
+				dispatchEvent(leaving);
+				return leaving.defaultPrevented;
+			});
+		expect(await leaveAsks(), 'a reload asks while the codes show').toBe(true);
 		await fresh.getByTestId('codes-done').click();
 		await expect(page.getByTestId('codes-remaining')).toContainText('10');
 		await expect(page.getByTestId('codes-remaining')).toBeFocused();
+		expect(await leaveAsks(), 'a reload asks nothing once they are saved').toBe(false);
 
 		// Another device, signed out, with no passkey for this account.
 		const device = await browser.newContext({ storageState: signedOut });
@@ -465,9 +583,27 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 
 		await other.getByTestId('create-recovery-passkey').click();
 		await expect(other).toHaveURL(/\/profile\/security\?recovered=1$/);
-		await expect(other.getByTestId('recovered-notice')).toBeVisible();
+		// "You’re back in" is the whole screen, once: no list and no back link under it.
+		const backIn = other.getByTestId('recovered-notice');
+		await expect(backIn).toBeVisible();
+		await expect(other.getByRole('heading', { level: 1, name: 'You’re back in' })).toBeVisible();
+		await expect(backIn).toContainText(
+			'Your new passkey is set up. Remove the passkey you lost, and sign out any device you don’t recognise.'
+		);
+		await expect(other.getByTestId('passkeys')).toHaveCount(0);
+		await expect(other.getByTestId('back-to-profile')).toHaveCount(0);
 		expect(await authenticator.credentials()).toHaveLength(1);
 		await captureScreen(other, testInfo, 'security-recovered');
+		await audit(other, 'back in after recovery');
+		// Its one button opens the list in its place, so a reload never shows it again.
+		await other.getByTestId('recovered-continue').click();
+		await expect(other).toHaveURL(/\/profile\/security$/);
+		await expect(other.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
+		await expect(backIn).toHaveCount(0);
+		await other.reload();
+		await expect(other.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
+		await expect(other.getByTestId('passkeys')).toBeVisible();
+		await expect(backIn).toHaveCount(0);
 		await other.goto('/today');
 		await expect(other.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
 
