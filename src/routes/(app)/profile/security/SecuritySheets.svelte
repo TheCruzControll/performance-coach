@@ -188,22 +188,25 @@
 		const name = device?.device ?? 'that device';
 		return async ({ result, update }) => {
 			pending = false;
-			if (result.type === 'success') {
-				toast.show(`Signed out ${name}`, { tone: 'positive' });
+			// Already ended elsewhere: its row goes with the refresh, so its sheet goes too.
+			const ended = result.type === 'failure' && result.data?.code === 'not_found';
+			const gone = result.type === 'success' || ended;
+			if (gone) {
 				deviceOpen = false;
 				closed();
+			}
+			if (result.type === 'success') {
+				toast.show(`Signed out ${name}`, { tone: 'positive' });
 			} else if (needsPasskey(result)) {
 				confirm(() => formElement.requestSubmit());
 			} else if (result.type === 'failure') {
 				toast.show(String(result.data?.error ?? 'That didn’t work. Try again.'), {
 					tone: 'danger'
 				});
-				// Already ended elsewhere: its row goes with the refresh, so its sheet goes too.
-				if (result.data?.code === 'not_found') deviceOpen = false;
 			}
 			// The action is Security's: stay on Devices and refresh it, never go to Security.
 			await update({ reset: false, navigate: false });
-			if (result.type === 'success') landOnDevices();
+			if (gone) landOnDevices();
 		};
 	};
 
