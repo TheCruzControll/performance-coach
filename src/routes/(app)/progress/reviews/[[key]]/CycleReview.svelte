@@ -6,8 +6,13 @@
     planned, completed, skipped and missed sessions in a line, each with its value in data-value
   - goal progress, strength and endurance progression (lazy LineCharts labelled estimated),
     accumulated fatigue, volume and intensity, exercise effectiveness leading to Keep or Rotate,
-    and adherence with the deload need (ReviewSections: each collapses to its verdict line on a
-    phone; from 1024 px every section shows in full; without JavaScript each chart is its table)
+    and adherence with the deload need (CycleBody's ReviewSections: each collapses to its verdict
+    line on a phone; from 1024 px every section shows in full; without JavaScript each chart is
+    its table), in a chunk of their own: on the page the server rendered, their markup is kept as
+    sent and hydrated in place once their code arrives (review-body.ts), so nothing is replaced
+    and a section opened meanwhile stays open. If the code fails to load, they read as sent, with
+    a notice and Retry, which reloads: Chromium keeps a failed module fetch for the document's
+    lifetime.
   - out of date (training logged in the block since): 'Computed before N later changes'
   - the next block: what it will be, why it changes and when it starts, then Start (NextCycleCard,
     loaded after hydration as a chart's frame is, so its code and styles, with ChoiceGroup's and
@@ -21,15 +26,17 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Snippet } from 'svelte';
+	import type { Component, Snippet } from 'svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
+	import ServedInPlace from '../../../today/panels/ServedInPlace.svelte';
+	import ServedMarkup from '../../../today/panels/ServedMarkup.svelte';
 	import type { CycleReviewData } from './cycle-data';
 	import type { ReviewRow } from './load';
 	import CoachWriteUp from './CoachWriteUp.svelte';
+	import type { BodyProps } from './review-body';
+	import { takeOver } from './take-over';
 	import ReviewHero from './ReviewHero.svelte';
-	import ReviewSections from './ReviewSections.svelte';
-	import type { SectionView } from './sections';
 
 	interface Props {
 		review: CycleReviewData;
@@ -38,37 +45,48 @@
 		 * page's chunk rather than splitting into one this view shares (about 0.9 KB gzip).
 		 */
 		earlierCycles?: Snippet<[ReviewRow[]]>;
+		/** The sections' code, when the load waited for it (+page.ts, review-body.ts). */
+		Body?: Component<BodyProps<CycleReviewData>>;
+		/** The sections' code while the page the server rendered hydrates. */
+		body?: Promise<Component<BodyProps<CycleReviewData>>>;
+		/** The sections as the server rendered them, kept as sent until their code arrives. */
+		served?: string;
 	}
 
-	let { review, earlierCycles }: Props = $props();
+	let { review, earlierCycles, Body, body, served }: Props = $props();
 	const adherence = $derived(review.adherence);
 	// The m6-plan budget lever: the card's styles move into the lazily loaded part that uses them.
 	const never = () => new Promise<never>(() => {});
 	const card = import.meta.env.SSR ? never() : import('./NextCycleCard.svelte');
+
+	/** The markup on the server; in the browser, the same element kept as sent (no props). */
+	const Held: Component<{ markup: string }> = import.meta.env.SSR
+		? ServedMarkup
+		: (ServedInPlace as Component<{ markup: string }>);
+	let article = $state<HTMLElement>();
+	let failed = $state(false);
+
+	// The sections the server sent, hydrated in place once their code arrives.
+	$effect(() =>
+		takeOver(
+			article,
+			body,
+			{
+				get review() {
+					return review;
+				}
+			},
+			() => (failed = true)
+		)
+	);
 </script>
 
-{#snippet after({ table }: SectionView)}
-	{#if table}
-		<table data-testid="section-table">
-			<thead>
-				<tr>
-					<th scope="col">{table.rowHeader}</th>
-					{#each table.columns as column (column.label)}<th scope="col">{column.label}</th>{/each}
-				</tr>
-			</thead>
-			<tbody>
-				{#each table.rows as row, i (i)}
-					<tr>
-						<th scope="row">{row.label}</th>
-						{#each row.values as value, j (j)}<td>{value}</td>{/each}
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	{/if}
-{/snippet}
-
-<article class="pc-cycle-review" aria-labelledby="review-title" data-testid="cycle-review">
+<article
+	class="pc-cycle-review"
+	aria-labelledby="review-title"
+	data-testid="cycle-review"
+	bind:this={article}
+>
 	<ReviewHero
 		eyebrow="Cycle review · {review.dates}"
 		title={review.title}
@@ -94,7 +112,20 @@
 		</div>
 	{/if}
 
-	<div class="sections"><ReviewSections sections={review.sections} {after} /></div>
+	{#if Body}
+		<Body {review} />
+	{:else if served}
+		<Held markup={served} />
+	{/if}
+	{#if failed && !Body}
+		<div class="failed" data-testid="review-body-error">
+			<Notice tone="danger" title="Couldn’t load the rest of this review">
+				Your training is safe. Check your connection, then try again.
+			</Notice>
+			<Button variant="secondary" icon="refresh" onclick={() => location.reload()}>Try again</Button
+			>
+		</div>
+	{/if}
 
 	{#if review.next}
 		{#await card}
@@ -146,25 +177,13 @@
 		min-width: 0;
 	}
 
-	.earlier {
+	.earlier,
+	.failed {
 		gap: var(--space-3);
 	}
 
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: var(--text-sm);
-		line-height: var(--leading-normal);
-	}
-
-	th,
-	td {
-		padding: var(--space-2);
-		text-align: start;
-		vertical-align: top;
-	}
-
-	.sections:empty {
-		display: none;
+	.failed {
+		display: grid;
+		justify-items: start;
 	}
 </style>
