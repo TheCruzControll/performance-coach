@@ -1,7 +1,7 @@
 /**
  * /design → Workout for its specs (design-workout.e2e.ts, design-workout.desktop.e2e.ts) and the
- * axe audit (a11y-suite.ts): opening the section, picking a state, and answering the history
- * sheet's endpoint with a fixture. A test that answers it runs with the service worker blocked:
+ * axe audit (a11y-suite.ts): opening the section, picking a state, opening the set's sheets, and
+ * answering the history sheet's endpoint with a fixture. A test that answers it runs with the service worker blocked:
  * on WebKit, page.route does not see requests from a page the service worker controls.
  */
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -23,6 +23,40 @@ export async function pick(panel: Locator, group: string, label: string): Promis
 	const radio = panel.getByTestId(group).getByRole('radio', { name: label, exact: true });
 	await radio.check();
 	await expect(radio).toBeChecked();
+}
+
+/**
+ * The set's sheets (v2/10c) by their opener on the panel, each with the dialog's name: N1 on a
+ * barbell set and on a hold, N2, What happened?, Sets so far (with a set at hand, and with every
+ * set done) and All exercises.
+ */
+export const SET_SHEETS = {
+	'open-numbers': 'Set 2 of 4',
+	'open-hold': 'Set 1 of 3',
+	'open-fewer': 'How many did you get?',
+	'open-happened': 'What happened?',
+	'open-sets': 'Romanian deadlift',
+	'open-sets-done': 'Romanian deadlift',
+	'open-exercises': 'All exercises'
+} as const;
+
+/** A sheet has finished opening: nothing animates in its dialog. */
+export async function settled(dialog: Locator): Promise<void> {
+	await expect
+		.poll(() => dialog.evaluate((el) => el.getAnimations({ subtree: true }).length), {
+			message: 'the sheet has settled'
+		})
+		.toBe(0);
+}
+
+/** Opens one of the set's sheets from its button on the panel, once it has finished opening. */
+export async function openSheet(panel: Locator, opener: keyof typeof SET_SHEETS): Promise<Locator> {
+	await panel.getByTestId(opener).click();
+	const dialog = panel.page().getByRole('dialog', { name: SET_SHEETS[opener] });
+	// BottomSheet starts its rise a frame after it opens, with the class `visible`.
+	await expect(dialog).toHaveClass(/(^|\s)visible(\s|$)/);
+	await settled(dialog);
+	return dialog;
 }
 
 const done = (setIndex: number, weight: number, reps: number, rpe: number, day: number) => ({

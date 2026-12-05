@@ -6,8 +6,15 @@
  * a visible ring, each screenshotted, in both themes.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openWorkoutPanel, pick } from './design-workout';
-import { boxOf, DESKTOP, DESKTOP_WIDTHS, expectNoSideScroll, tokenPx } from './desktop';
+import { openSheet, openWorkoutPanel, pick, SET_SHEETS } from './design-workout';
+import {
+	boxOf,
+	DESKTOP,
+	DESKTOP_WIDTHS,
+	expectNoSideScroll,
+	layoutWidth,
+	tokenPx
+} from './desktop';
 import { captureScreen, trackConsoleErrors } from './support';
 
 test.use(DESKTOP);
@@ -102,6 +109,37 @@ test.describe('/design → Workout on a desktop', () => {
 				.poll(() => looks(target), { message: `${name} changes on hover` })
 				.not.toBe(before);
 			await captureScreen(page, test.info(), `design-workout-hover-${name}`);
+		}
+	});
+
+	test('the set’s sheets open as 480 px dialogs centred in the window, N1 with no title drawn (v2/10c)', async ({
+		page
+	}) => {
+		const panel = await openWorkoutPanel(page);
+		const width = await layoutWidth(page);
+		const height = page.viewportSize()!.height;
+		for (const opener of Object.keys(SET_SHEETS) as (keyof typeof SET_SHEETS)[]) {
+			const dialog = await openSheet(panel, opener);
+			const box = await boxOf(dialog.locator('.sheet').first());
+			expect(Math.abs(box.width - 480), `${opener}: 480 px wide`).toBeLessThanOrEqual(1);
+			expect(
+				Math.abs(box.x + box.width / 2 - width / 2),
+				`${opener}: centred across`
+			).toBeLessThanOrEqual(2);
+			expect(
+				Math.abs(box.y + box.height / 2 - height / 2),
+				`${opener}: centred down`
+			).toBeLessThanOrEqual(2);
+			if (opener === 'open-numbers') {
+				const title = dialog.getByRole('heading', { name: SET_SHEETS[opener] });
+				await expect(title).toHaveClass(/visually-hidden/);
+				// Paper's 40 px in: the label right under the dialog's top, no header row above it.
+				const label = await boxOf(dialog.getByText('Weight', { exact: true }));
+				expect(label.y - box.y, 'the label 40 px in').toBeLessThan(46);
+			}
+			await captureScreen(page, test.info(), `design-workout-sheet-${opener.slice(5)}-desktop`);
+			await dialog.getByRole('button', { name: 'Close' }).click();
+			await expect(dialog).toBeHidden();
 		}
 	});
 

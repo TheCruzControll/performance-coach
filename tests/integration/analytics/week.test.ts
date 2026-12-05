@@ -1,21 +1,18 @@
 /**
- * Progress's 'This week' (src/lib/server/services/analytics/week.ts, and the route's fail-soft
- * week.server.ts) on the M6 dataset: sessions, training load and distance from Monday through
+ * The week so far (src/lib/server/services/analytics/week.ts, which no screen reads since v2/14c; it
+ * may serve Today later) on the M6 dataset: sessions, training load and distance from Monday through
  * today against the same days of last week, as independent SQL over completed, undeleted
  * workouts counts them, and exactly as the General and Running views' 'this week so far' lines
- * do, so This week and the views never disagree. An owner with nothing logged reads logged: false; an
- * unreachable database resolves to {failed: true} with the failure recorded.
+ * do, so the week and the views never disagree. An owner with nothing logged reads logged: false.
  */
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../../src/lib/domain/calendar';
 import type { Executor } from '../../../src/lib/server/db';
-import { findErrorsByRequestId } from '../../../src/lib/server/services/errors';
 import { getGeneralDashboard } from '../../../src/lib/server/services/analytics/general';
 import { getRunningDashboard } from '../../../src/lib/server/services/analytics/running';
 import { getWeekSoFar } from '../../../src/lib/server/services/analytics/week';
-import { loadWeekSoFar } from '../../../src/routes/(app)/progress/week.server';
-import { unreachableDb, withRollback } from '../helpers';
+import { withRollback } from '../helpers';
 import { makeOwner } from '../profile/fixtures';
 import { seedDataset, TODAY, TZ, weekOf } from './fixtures/dataset';
 
@@ -35,14 +32,6 @@ async function counted(db: Executor, owner: string, from: string, to: string) {
 			and (w.started_at at time zone ${TZ})::date between ${from}::date and ${to}::date`);
 	return rows[0]!;
 }
-
-const origin = (requestId = crypto.randomUUID()) => ({
-	requestId,
-	method: 'GET',
-	path: '/progress',
-	routeId: '/(app)/progress',
-	appVersion: '0.1.0+test'
-});
 
 describe('the week so far', () => {
 	it('counts Monday to today against the same days last week, as SQL and Progress do', async () => {
@@ -94,44 +83,5 @@ describe('the week so far', () => {
 				null
 			]);
 		});
-	});
-
-	it('Progress’s load composes the tiles in words, and never rejects', async () => {
-		await withRollback(async (db) => {
-			const data = await seedDataset(db);
-			const view = await loadWeekSoFar(
-				data.owner,
-				{ today: TODAY, origin: origin() },
-				{ db, errorsDb: db }
-			);
-			expect(view).toMatchObject({
-				failed: false,
-				tiles: [
-					{ id: 'sessions', value: '0' },
-					{ id: 'load', value: '0' },
-					{ id: 'distance', value: '0', unit: 'km' }
-				]
-			});
-			if (view.failed) throw new Error('the week failed to load');
-			expect(view.against).toMatch(/^By Wednesday last week: 4 sessions, training load [\d,]+, /);
-		});
-
-		const broken = unreachableDb();
-		try {
-			await withRollback(async (tx) => {
-				const request = origin();
-				const view = await loadWeekSoFar(
-					crypto.randomUUID(),
-					{ today: TODAY, origin: request },
-					{ db: broken.db, errorsDb: tx }
-				);
-				expect(view).toEqual({ failed: true });
-				const recorded = await findErrorsByRequestId(request.requestId, { db: tx });
-				expect(recorded).toHaveLength(1);
-				expect(recorded[0]).toMatchObject({ kind: 'streamed', context: { load: 'weekSoFar' } });
-			});
-		} finally {
-			await broken.close();
-		}
 	});
 });

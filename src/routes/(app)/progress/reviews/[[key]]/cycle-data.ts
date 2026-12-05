@@ -30,7 +30,7 @@ import { rangeTable, rowsHeight } from '#lib/ui/charts/bar-model.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
-import { slotOf } from '../../load.ts';
+import { slotWords } from '../../progress-words.ts';
 import type { Narration, ReviewRow } from './load.ts';
 import type { NextCycleView } from './next-cycle-data.ts';
 import { item, type ItemView, type LineChartView, type SectionView } from './sections.ts';
@@ -57,7 +57,7 @@ export type CycleSectionId = keyof typeof CYCLE_SECTION_TITLE;
 
 export const cycleKey = (id: string) => `c-${id}`;
 
-const tick = (on: IsoDate) => slotOf({ at: on, value: null, inProgress: false }, 'week').tick;
+const tick = (on: IsoDate) => slotWords(on, 'week', false).tick;
 /** 'Block · 26 Oct – 22 Nov'. */
 export const cycleTitle = (from: IsoDate, to: IsoDate) => `Block · ${tick(from)} – ${tick(to)}`;
 
@@ -164,7 +164,7 @@ function distanceChart(
 	const data: LineChartData = {
 		title: 'Weekly distance',
 		unit,
-		slots: weeks.map((w) => slotOf({ at: w.weekStartsOn, value: null, inProgress: false }, 'week')),
+		slots: weeks.map((w) => slotWords(w.weekStartsOn, 'week', false)),
 		series: [
 			{
 				key: 'distance',

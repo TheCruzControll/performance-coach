@@ -7,6 +7,9 @@
   `wide` makes that dialog wide enough for a table. With `desktop="panel"` it opens instead as a
   full-height 496 px panel at the window's right, over a clear backdrop, so the screen stays in
   view: still a modal dialog (focus trap, Escape, a click beside it closes it, focus returns).
+  `hideTitle` keeps the title for assistive tech only, still the dialog's name, where Paper draws
+  none (the set's numbers, v2/10c): the × keeps its corner and takes no room, so the body starts
+  under the handle.
 -->
 <script lang="ts">
 	import { onDestroy, type Snippet } from 'svelte';
@@ -26,6 +29,8 @@
 		 * `panel` for a sheet used beside the screen (Change, More). The phone's sheet either way.
 		 */
 		desktop?: 'dialog' | 'panel';
+		/** The title for assistive tech only: it still names the dialog. */
+		hideTitle?: boolean;
 		onclose?: () => void;
 		footer?: Snippet;
 		'data-testid'?: string;
@@ -38,6 +43,7 @@
 		description,
 		wide = false,
 		desktop = 'dialog',
+		hideTitle = false,
 		onclose,
 		footer,
 		'data-testid': testId,
@@ -201,6 +207,7 @@
 	class:visible
 	class:wide
 	class:panel={desktop === 'panel'}
+	class:hide-title={hideTitle}
 	aria-labelledby={`${id}-title`}
 	aria-describedby={description ? `${id}-desc` : undefined}
 	data-testid={testId}
@@ -229,7 +236,7 @@
 			<span class="handle" aria-hidden="true"></span>
 			<header class="header">
 				<div class="titles">
-					<h2 id={`${id}-title`} class="title">{title}</h2>
+					<h2 id={`${id}-title`} class="title" class:visually-hidden={hideTitle}>{title}</h2>
 					{#if description}<p id={`${id}-desc`} class="description">{description}</p>{/if}
 				</div>
 				<IconButton icon="close" label="Close" variant="ghost" size="sm" onclick={requestClose} />
@@ -384,6 +391,18 @@
 		padding-bottom: max(var(--space-6), calc(var(--safe-bottom) + var(--space-2-5)));
 	}
 
+	/* No title drawn (Paper, 5 · Workout "S4 Changing a number"): the × keeps the corner beside the
+	   handle and takes no room, so the body starts 28 px under the handle. */
+	.hide-title .header {
+		position: absolute;
+		top: var(--space-3);
+		right: var(--gutter);
+	}
+
+	.hide-title .body {
+		padding-top: 0;
+	}
+
 	/* A desktop window: a 480 px dialog centred in the window that fades in as it rises 8 px, with
 	   no handle; its content scrolls inside. A finger still swipes it down: a wide screen can be a
 	   touch screen. Paper, "Security, removing a passkey": surface-1, 28 px corners, 40 px at the sides. */
@@ -434,6 +453,16 @@
 
 		.body:last-child {
 			padding-bottom: var(--space-6);
+		}
+
+		/* The × where the header puts it; the body 40 px in, as Paper's dialog (13 "Changing a number"). */
+		.hide-title .header {
+			top: var(--space-6);
+			right: var(--space-10);
+		}
+
+		.hide-title .body {
+			padding-top: var(--space-4);
 		}
 
 		/*

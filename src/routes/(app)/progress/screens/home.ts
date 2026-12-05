@@ -4,9 +4,9 @@
  * Composed on the server from the overview service (its general pass-through, 10.3), the body
  * weight read and the review prompt. The arithmetic is the spec's and no more: a week's mean is a
  * total over the complete weeks the service counted, and a class count is sessions over those weeks.
- * Nothing renders it yet (v2/14b).
+ * ProgressScreen and ProgressList render it (v2/14c).
  */
-import { DEFAULT_PERIOD, type Period } from '#lib/domain/analytics/period-names.ts';
+import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { METRICS, type MetricArea, type MetricId } from '#lib/domain/analytics/metrics.ts';
 import { VERDICT_WORDS, type DisciplineVerdict } from '#lib/domain/analytics/overview.ts';
 import type { TrendResult } from '#lib/domain/analytics/trend.ts';
@@ -21,13 +21,14 @@ import type {
 	ProgressOverview
 } from '#lib/server/services/analytics/overview.ts';
 import type { ReviewPromptView } from '#lib/ui/analytics/review-prompt.ts';
-import type { VerdictWindow } from '#lib/ui/analytics/verdict-words.ts';
+import { overWindow, type VerdictWindow } from '#lib/ui/analytics/verdict-words.ts';
 import { barTable, type BarChartData } from '#lib/ui/charts/bar-model.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
-import { DEFAULT_VIEW, PERIOD_WORDS } from '../params.ts';
+import { PERIOD_WORDS, progressQuery, type ProgressView } from '../params.ts';
 import * as words from '../progress-words.ts';
 import type {
+	FigureNote,
 	FigureRow,
 	HomeData,
 	ProgressList,
@@ -58,19 +59,39 @@ type Subject = 'lift' | 'distance' | 'time';
 const done = (points: readonly SeriesPoint[]): Done[] =>
 	points.flatMap((p) => (!p.inProgress && p.value !== null ? [{ at: p.at, value: p.value }] : []));
 
+/**
+ * The weeks a weekly figure's chart and its sentence both read (4.1, 4.2): from the first complete
+ * week with something in it (a run, or any training) to the last complete week of the period, then
+ * the week in progress. Empty weeks before the first are before the owner started and are left
+ * out; an empty week after it stays, so the chart's "to" end can say "0 km last week". The mean is
+ * over the same complete weeks, a gap (no value) left out as the service's averageOf leaves it out.
+ */
+function weeksSince(points: readonly SeriesPoint[]) {
+	const first = points.findIndex((p) => !p.inProgress && (p.value ?? 0) > 0);
+	const shown = first < 0 ? [] : points.slice(first);
+	const complete = shown.filter((p) => !p.inProgress);
+	const values = complete.flatMap((p) => (p.value === null ? [] : [p.value]));
+	return {
+		/** Whether an empty week was left out at the start: only then does the mean differ from the service's. */
+		trimmed: first > 0,
+		points: shown,
+		/** The complete weeks, a gap read as nothing: the chart's ends and its recent rows. */
+		complete: complete.map((p): Done => ({ at: p.at, value: p.value ?? 0 })),
+		mean: values.length === 0 ? null : values.reduce((sum, v) => sum + v, 0) / values.length
+	};
+}
+
+/** The How item of a KPI whose label is one of Paper's method terms: named apart, so no two items share a term. */
+const HOW_TERM: Partial<Record<OverviewKpiId, string>> = { srpe_load: 'Training load in AU' };
+
 const num = (value: number, decimals: number) =>
 	(cleanFloat(value, decimals) + 0).toLocaleString('en-US', {
 		maximumFractionDigits: decimals
 	});
 
-/** The query of a view's link, as progressQuery writes it: '?view=strength' (defaults left out). */
-function viewQuery(view: string, period: Period): string {
-	const search = new URLSearchParams();
-	if (view !== DEFAULT_VIEW) search.set('view', view);
-	if (period !== DEFAULT_PERIOD) search.set('period', period);
-	const query = search.toString();
-	return query ? `?${query}` : '';
-}
+/** A Progress link: the path and the period's query, as progressQuery writes it. */
+const progressHref = (view: ProgressView, period: Period) =>
+	`/progress${progressQuery({ view, period })}`;
 
 const row = (r: Pick<FigureRow, 'key' | 'name'> & Partial<FigureRow>): FigureRow => ({
 	value: null,
@@ -125,15 +146,22 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 			(lift) => verdict('strength').evidence.find((e) => e.subject === lift.name)?.call === 'better'
 		) ?? chartLifts[0];
 	const mileage = kpi('mileage');
-	const distanceDone = done(mileage.series);
-	const timeDone = done(time.series);
+	// A weekly chart and its sentence read the same weeks, from the first with a run (or any
+	// training) to the last complete one (weeksSince).
+	const run = weeksSince(mileage.series);
+	const trained = weeksSince(time.series);
 	const chartKind: Subject | null = leadLift
 		? 'lift'
-		: distanceDone.length >= 2
+		: run.complete.length >= 2
 			? 'distance'
-			: timeDone.length >= 2
+			: trained.complete.length >= 2
 				? 'time'
 				: null;
+	// The sentence's mean week: the service's own when no week was left out (the same weeks), else
+	// the mean over the weeks the chart counts.
+	const runWeek =
+		run.trimmed && run.mean !== null ? fmt(METRICS.mileage, run.mean, 'value') : mileage.shown;
+	const trainedWeek = trained.trimmed && trained.mean !== null ? trained.mean : perWeek(time.value);
 	const fallbackLift = lifts.find((lift) => lift.done.length > 0);
 	const subject: Subject | null =
 		chartKind ??
@@ -173,13 +201,17 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		}
 	} else if (subject === 'distance') {
 		label = 'Weekly distance';
-		if (mileage.shown !== null)
-			clause = words.weeklyLead('run', mileage.trend.result, mileage.shown, verdictWindow);
+		if (runWeek !== null)
+			clause = words.weeklyLead('run', mileage.trend.result, runWeek, verdictWindow);
 	} else if (subject === 'time') {
 		label = 'Training time';
-		const shown = perWeek(time.value);
-		if (shown !== null)
-			clause = words.weeklyLead('train', time.trend.result, words.hoursWords(shown), verdictWindow);
+		if (trainedWeek !== null)
+			clause = words.weeklyLead(
+				'train',
+				time.trend.result,
+				words.hoursWords(trainedWeek),
+				verdictWindow
+			);
 	}
 	const sentence = words.joinStatement(clause, consistency);
 
@@ -265,27 +297,41 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				row({ key: `recent-${p.at}`, name: name(p.at), value: value(p.value), dataValue: p.value })
 			);
 	const rowHeader = bucket === 'month' ? 'Month' : 'Week';
+	/**
+	 * A lift's weekly estimates as a line over every slot of the period, gaps kept and the week in
+	 * progress marked 'so far': its table twin shows each of them (D6, 3.5).
+	 */
+	const liftLine = (lift: (typeof lifts)[number], title: string): LineChartData => ({
+		title,
+		unit: units.weight,
+		slots: lift.points.map((p) => words.slotWords(p.at, bucket, p.inProgress)),
+		series: [
+			{
+				key: lift.exerciseId,
+				label: lift.name,
+				token: SERIES_TOKEN.strength,
+				points: lift.points.map((p) =>
+					p.value === null
+						? null
+						: { value: display(p.value), text: num(display(p.value), 1), kind: 'estimated' }
+				)
+			}
+		]
+	});
 	if (chartKind === 'lift' && leadLift) {
-		const unit = units.weight;
 		const title = `${leadLift.name}, estimated max`;
+		const all = liftLine(leadLift, title);
+		// The plain line draws complete weeks only (D6), from the lift's first estimate, as its "from"
+		// end says: the week in progress and any weeks before the first are its twin's rows alone. A
+		// missed week after the first stays a gap in the line.
+		const points = all.series[0]!.points;
+		const start = all.slots.findIndex((slot, i) => !slot.inProgress && Boolean(points[i]));
+		const complete = all.slots.flatMap((slot, i) => (slot.inProgress || i < start ? [] : [i]));
 		const data: LineChartData = {
-			title,
-			unit,
-			slots: leadLift.points
-				.filter((p) => !p.inProgress && p.value !== null)
-				.map((p) => words.slotWords(p.at, bucket, false)),
-			series: [
-				{
-					key: leadLift.exerciseId,
-					label: leadLift.name,
-					token: SERIES_TOKEN.strength,
-					points: leadLift.done.map((p) => ({
-						value: display(p.value),
-						text: num(display(p.value), 1),
-						kind: 'estimated'
-					}))
-				}
-			]
+			...all,
+			plain: true,
+			slots: complete.map((i) => all.slots[i]!),
+			series: all.series.map((s) => ({ ...s, points: complete.map((i) => s.points[i] ?? null) }))
 		};
 		const first = leadLift.done[0]!;
 		const last = leadLift.done.at(-1)!;
@@ -310,7 +356,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 			testid: 'chart-lift',
 			title,
 			label: 'See the numbers',
-			table: lineTable(data, rowHeader)
+			table: lineTable(all, rowHeader)
 		};
 	} else if (chartKind === 'distance') {
 		const unit = units.distance;
@@ -318,13 +364,14 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		const data: BarChartData = {
 			title,
 			unit,
-			slots: mileage.series.map((p) => words.slotWords(p.at, bucket, p.inProgress)),
+			plain: true,
+			slots: run.points.map((p) => words.slotWords(p.at, bucket, p.inProgress)),
 			series: [
 				{
 					key: 'mileage',
 					label: 'Distance',
 					token: SERIES_TOKEN.running,
-					values: mileage.series.map((p) =>
+					values: run.points.map((p) =>
 						p.value === null
 							? null
 							: { value: fromMetres(p.value, unit), text: num(fromMetres(p.value, unit), 1) }
@@ -332,8 +379,8 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				}
 			]
 		};
-		const first = distanceDone[0]!;
-		const last = distanceDone.at(-1)!;
+		const first = run.complete[0]!;
+		const last = run.complete.at(-1)!;
 		chart = {
 			body: 'bar',
 			title,
@@ -347,7 +394,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 			data
 		};
 		recent = recentOf(
-			distanceDone,
+			run.complete,
 			(at) => words.recentName(bucket, at),
 			(v) => fmt(METRICS.mileage, v, 'value')
 		);
@@ -362,20 +409,21 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		const data: BarChartData = {
 			title,
 			unit: 'h',
-			slots: time.series.map((p) => words.slotWords(p.at, bucket, p.inProgress)),
+			plain: true,
+			slots: trained.points.map((p) => words.slotWords(p.at, bucket, p.inProgress)),
 			series: [
 				{
 					key: 'time',
 					label: 'Training time',
 					token: SERIES_TOKEN.conditioning,
-					values: time.series.map((p) =>
+					values: trained.points.map((p) =>
 						p.value === null ? null : { value: p.value / 3600, text: num(p.value / 3600, 1) }
 					)
 				}
 			]
 		};
-		const first = timeDone[0]!;
-		const last = timeDone.at(-1)!;
+		const first = trained.complete[0]!;
+		const last = trained.complete.at(-1)!;
 		chart = {
 			body: 'bar',
 			title,
@@ -389,7 +437,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 			data
 		};
 		recent = recentOf(
-			timeDone,
+			trained.complete,
 			(at) => words.recentName(bucket, at),
 			(v) => words.hoursWords(v)
 		);
@@ -402,10 +450,16 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	}
 
 	// ---- The rows (4.3): the views, each shown when it has something.
+	// Muay Thai, Training load, Consistency and Recovery open General until v2/14f draws their own
+	// views (the split, 14c): no row on the home is a dead link.
+	const untilOwnView = (p: Period) => progressHref('general', p);
 	const views: FigureRow[] = [];
 	if (o.availability.prs.ready) {
 		const strength = verdict('strength');
-		const sw = words.strengthWords(strength, strength.evidence.length, verdictWindow);
+		// The row shows once a strength set was ever logged; whether the period had lifting decides
+		// between 'No max yet' and 'None in these weeks' when no lift has a verdict.
+		const lifted = (kpi('tonnage').value ?? 0) > 0;
+		const sw = words.strengthWords(strength, strength.evidence.length, verdictWindow, lifted);
 		views.push(
 			row({
 				key: 'strength',
@@ -413,7 +467,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				value: sw.value,
 				change: sw.change,
 				label: sw.label,
-				href: viewQuery('strength', period),
+				href: progressHref('strength', period),
 				dataValue: null
 			})
 		);
@@ -428,7 +482,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				value: mileage.shown,
 				change: words.changeWords({ delta, trend: mileage.trend.result, flat: 'steady' }),
 				label: `Running, ${mileage.shown} a week${spoken ? `, ${spoken}` : ''}`,
-				href: viewQuery('running', period),
+				href: progressHref('running', period),
 				dataValue: mileage.value
 			})
 		);
@@ -439,6 +493,9 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		// A week that rounds to nothing says the count over the period instead: '1 class' in 26 weeks.
 		const n = muayTotal.sessions;
 		const value = weekly === '0' ? `${n} ${n === 1 ? 'class' : 'classes'}` : `${weekly} a week`;
+		// The accessible name says what is counted: '1.5 classes a week'.
+		const said =
+			weekly === '0' ? value : `${weekly} ${weekly === '1' ? 'class' : 'classes'} a week`;
 		// The label and the column say the same word: the verdict, not the delta (4.3, 3.2).
 		const spoken = words.spokenChange({ delta: null, trend: muay.trend.result, flat: 'steady' });
 		views.push(
@@ -448,8 +505,8 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				value,
 				// The column holds a verdict word: a delta in AU would read as sessions beside the value (4.3).
 				change: words.changeWords({ delta: null, trend: muay.trend.result, flat: 'steady' }),
-				label: `Muay Thai, ${value}${spoken ? `, ${spoken}` : ''}`,
-				href: viewQuery('muay-thai', period),
+				label: `Muay Thai, ${said}${spoken ? `, ${spoken}` : ''}`,
+				href: untilOwnView(period),
 				dataValue: perWeek(muayTotal.sessions)
 			})
 		);
@@ -500,7 +557,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				value: shown === null ? null : `${shown} a week`,
 				change: words.changeWords({ delta, trend: time.trend.result, flat: 'steady' }),
 				label: `Training load${shown ? `, ${shown} a week` : ''}${spoken ? `, ${spoken}` : ''}`,
-				href: viewQuery('load', period),
+				href: untilOwnView(period),
 				dataValue: value
 			})
 		);
@@ -523,7 +580,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				// The column holds a verdict word: a delta in points would read as sessions beside '46 of 48' (4.3).
 				change: words.changeWords({ delta: null, trend: adherence.trend.result, flat: 'steady' }),
 				label: `Consistency, ${value} sessions done${spoken ? `, ${spoken}` : ''}`,
-				href: viewQuery('consistency', period),
+				href: untilOwnView(period),
 				dataValue: total.completed
 			})
 		);
@@ -536,8 +593,9 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				key: 'recovery',
 				name: 'Recovery',
 				value: word,
-				label: `Recovery, ${word}`,
-				href: viewQuery('recovery', period)
+				// Mid-name the word is lower case: 'Recovery, better'.
+				label: `Recovery, ${word.toLowerCase()}`,
+				href: untilOwnView(period)
 			})
 		);
 	}
@@ -550,12 +608,8 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	};
 
 	// ---- How it's worked out (4.5, 3.5).
-	const windowOf =
-		period === 'all'
-			? undefined
-			: { sameAsPeriod: false, weeks: o.trendWindow.weeks?.count ?? null };
 	const comparedWith = win.previous ? `the ${win.previous.count} weeks before` : null;
-	const figureNote = (k: OverviewKpi) => {
+	const figureNotes = (k: OverviewKpi): FigureNote[] => {
 		const delta = k.comparison.delta;
 		const comparison =
 			delta === null || comparedWith === null
@@ -563,8 +617,14 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				: delta === 0
 					? `The same as ${comparedWith}`
 					: `${fmt(METRICS[k.metric], Math.abs(delta), 'delta')} ${delta > 0 ? 'more' : 'less'} than ${comparedWith}`;
-		const verdictLine = k.trend.result ? words.measureWords(k.trend.result, windowOf) : null;
-		return [comparison, verdictLine, k.soFar?.text ?? null].filter((part) => part).join('. ');
+		// The weeks the verdict reads, said only when they are not the period's (overWindow), as the
+		// old tiles said them: 'Real improvement' over 12 weeks, '… over the last 12 weeks' over 4.
+		const verdictLine = k.trend.result ? words.measureWords(k.trend.result, verdictWindow) : null;
+		return [
+			{ text: comparison },
+			verdictLine ? { text: verdictLine, testid: 'verdict' } : null,
+			k.soFar?.text ? { text: k.soFar.text, testid: 'so-far' } : null
+		].filter((note): note is FigureNote => note !== null && Boolean(note.text));
 	};
 	const kpiFigures = o.kpis.map((k) => {
 		const delta = deltaOf(k.metric, k.comparison);
@@ -577,25 +637,33 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				delta && delta.value !== 0 ? `${delta.value > 0 ? '+' : words.MINUS}${delta.text}` : null,
 			label: `${k.label}, ${k.shown ?? 'no data yet'}`,
 			dataValue: k.value,
-			note: figureNote(k)
+			notes: figureNotes(k)
 		});
 	});
+	/** A measure named in training jargon says what it means under its name (MEASURE_HINT). */
+	const hintOf = (metric: MetricId): FigureNote[] => {
+		const hint = words.MEASURE_HINT[metric];
+		return hint ? [{ text: hint }] : [];
+	};
 	const verdictFigures = o.verdicts.flatMap((v) => [
 		row({
 			key: `area-${v.area}`,
+			testid: 'verdict-card',
 			name: words.AREA_TITLE[v.area],
 			value: words.verdictTitle(v.verdict),
 			label: `${words.AREA_TITLE[v.area]}, ${VERDICT_WORDS[v.verdict]}`,
-			note: v.window.label,
+			notes: [{ text: v.window.label }],
 			data: { area: v.area, verdict: v.verdict }
 		}),
 		...v.evidence.map((e) =>
 			row({
-				key: e.trend.metric,
+				// One measure can be the evidence of several lifts (e1rm), so the subject keys the row.
+				key: `${v.area}-${e.subject}`,
+				testid: 'evidence',
 				name: e.subject,
 				value: words.measureWords(e.trend.result),
 				label: `${e.subject}, ${words.measureWords(e.trend.result)}`,
-				note: words.MEASURE_HINT[e.trend.metric],
+				notes: hintOf(e.trend.metric),
 				data: { area: v.area }
 			})
 		)
@@ -611,6 +679,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 							: 'Not dated yet';
 					return row({
 						key: `timeline-${entry.section}`,
+						testid: `timeline-${entry.section}`,
 						name: entry.label,
 						value,
 						label: `${entry.label}, ${value}`,
@@ -640,7 +709,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 			text: 'Minutes trained, weighted by how hard you said each session felt. Only full weeks are counted.'
 		},
 		...o.kpis.map((k) => ({
-			term: k.label,
+			term: HOW_TERM[k.metric] ?? k.label,
 			text: [k.method, METRICS[k.metric].good.words, k.caveat]
 				.filter((part): part is string => Boolean(part))
 				.map((part) => (part.endsWith('.') ? part : `${part}.`))
@@ -679,38 +748,26 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	for (const lift of lifts) {
 		if (lift === leadLift || lift.done.length === 0) continue;
 		const title = `${lift.name} · estimated 1RM`;
-		const data: LineChartData = {
-			title,
-			unit: units.weight,
-			slots: lift.points
-				.filter((p) => !p.inProgress && p.value !== null)
-				.map((p) => words.slotWords(p.at, bucket, false)),
-			series: [
-				{
-					key: lift.exerciseId,
-					label: lift.name,
-					token: SERIES_TOKEN.strength,
-					points: lift.done.map((p) => ({
-						value: roundEstimate(convertWeight(p.value, 'kg', units.weight), units.weight),
-						text: num(roundEstimate(convertWeight(p.value, 'kg', units.weight), units.weight), 1),
-						kind: 'estimated'
-					}))
-				}
-			]
-		};
 		twins.push({
 			testid: 'chart-lift',
 			title,
 			label: `${title}, as numbers`,
-			table: lineTable(data, rowHeader)
+			table: lineTable(liftLine(lift, title), rowHeader)
 		});
 	}
 
+	// The trends' window, said once under the sentence when it is not the period's: the rows' change
+	// words and the level clauses are read over those weeks (A, 4.1, 4.3). Not when the sentence
+	// already names the same weeks ('is up over the last 12 weeks').
+	const trendsWindow = overWindow(verdictWindow).trim();
+	const statement = state ? state.statement : sentence || words.HOME_STATE.new.statement;
 	const screen: ProgressScreen = {
 		view: 'overview',
 		stage,
 		label,
-		statement: state ? state.statement : sentence || words.HOME_STATE.new.statement,
+		statement,
+		window:
+			state || !trendsWindow || statement.includes(trendsWindow) ? null : `Trends ${trendsWindow}`,
 		chart,
 		rows: [],
 		wide: false,

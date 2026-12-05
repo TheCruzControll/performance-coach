@@ -6,7 +6,7 @@
  * in design-workout.desktop.e2e.ts.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { answerHistory, openWorkoutPanel, pick } from './design-workout';
+import { answerHistory, openSheet, openWorkoutPanel, pick } from './design-workout';
 import { expectNoSideScroll } from './desktop';
 import { captureScreen, trackConsoleErrors } from './support';
 
@@ -52,6 +52,12 @@ const targetsOf = (panel: Locator) => panel.locator('button, label:has(input[typ
 /** Everything it can be operated with: the targets, and the steppers' typed values. */
 const controlsOf = (panel: Locator) =>
 	panel.locator('button, [role="spinbutton"], label:has(input[type="radio"])');
+
+/** Whether a heading is drawn, not kept for assistive tech only (a visually hidden one is 1 px). */
+const drawn = async (heading: Locator) => ((await heading.boundingBox())?.height ?? 0) > 16;
+
+/** What the panel says the last sheet handed back. */
+const handed = (panel: Locator) => panel.getByTestId('sheet-handed');
 
 test.describe('/design → Workout', () => {
 	test('every state renders, each said in words', async ({ page }) => {
@@ -161,6 +167,191 @@ test.describe('/design → Workout', () => {
 		await expect(panel.getByTestId('effort-state')).toContainText('Picked: 8');
 		await expectNoSideScroll(page);
 		await shoot(page, effort, 'effort');
+	});
+
+	test('What happened? lists its four rows, and I got fewer reps opens N2 over it (v2/10c)', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		const panel = await openWorkoutPanel(page);
+		const happened = await openSheet(panel, 'open-happened');
+		await expect(happened).toHaveAttribute('data-testid', 'what-happened');
+		expect(await drawn(happened.getByRole('heading', { name: 'What happened?' }))).toBe(true);
+		await expect(happened.locator('button[data-testid]')).toHaveText([
+			'I got fewer reps',
+			'Skip this set',
+			'Skip this exercise',
+			'Something hurts'
+		]);
+		// A chevron and aria-haspopup on the two rows that open a sheet over this one.
+		for (const row of ['happened-fewer', 'happened-pain'])
+			await expect(happened.getByTestId(row)).toHaveAttribute('aria-haspopup', 'dialog');
+		await expect(happened.getByTestId('logger-secondary')).not.toHaveAttribute('aria-haspopup');
+		await expectHitAreas(happened.getByRole('button'));
+		await captureScreen(page, test.info(), 'design-workout-what-happened');
+
+		// N2: the reps alone, one under the plan, with the line it is out of.
+		await happened.getByTestId('happened-fewer').click();
+		const fewer = page.getByRole('dialog', { name: 'How many did you get?' });
+		await expect(fewer).toHaveAttribute('data-testid', 'fewer-reps');
+		expect(await drawn(fewer.getByRole('heading', { name: 'How many did you get?' }))).toBe(true);
+		const count = fewer.getByTestId('fewer-reps-count').getByRole('spinbutton', { name: 'Reps' });
+		await expect(count).toHaveAttribute('aria-valuenow', '4');
+		await expect(count).toHaveAttribute('aria-valuemax', '5');
+		await expect(fewer).toContainText('Of 5 planned at 102.5 kg');
+		const log = fewer.getByTestId('log-fewer');
+		await expect(log).toHaveText('Log 102.5 × 4');
+		await fewer.getByRole('button', { name: 'Decrease Reps' }).click();
+		await expect(log).toHaveText('Log 102.5 × 3');
+		await expectHitAreas(fewer.locator('button, [role="spinbutton"]'));
+		await captureScreen(page, test.info(), 'design-workout-fewer-reps');
+		// Its × closes N2 alone, back on What happened? at the row.
+		await fewer.getByRole('button', { name: 'Close' }).click();
+		await expect(fewer).toBeHidden();
+		await expect(happened).toBeVisible();
+		await expect(happened.getByTestId('happened-fewer')).toBeFocused();
+		await expect(handed(panel)).toHaveText('Handed back: nothing yet');
+
+		// Log: the set at once with the reps missed, and What happened? closes with it.
+		await happened.getByTestId('happened-fewer').click();
+		await expect(log).toHaveText('Log 102.5 × 4');
+		await log.click();
+		await expect(fewer).toBeHidden();
+		await expect(happened).toBeHidden();
+		await expect(handed(panel)).toHaveText('Handed back: logged 102.5 kg × 4, 1 missed');
+
+		// Skip this set does it and closes, the focus back on what opened the sheet.
+		const again = await openSheet(panel, 'open-happened');
+		await again.getByTestId('logger-secondary').click();
+		await expect(again).toBeHidden();
+		await expect(handed(panel)).toHaveText('Handed back: skipped this set');
+		await expect(panel.getByTestId('open-happened')).toBeFocused();
+		await expectNoSideScroll(page);
+		expect(errors).toEqual([]);
+	});
+
+	test('N1 is named by its set with no title drawn, opens on the tapped value, and Use keeps the numbers (v2/10c)', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		const panel = await openWorkoutPanel(page);
+		const numbers = await openSheet(panel, 'open-numbers');
+		await expect(numbers).toHaveAttribute('data-testid', 'stepper-sheet');
+		const title = numbers.getByRole('heading', { name: 'Set 2 of 4' });
+		await expect(title).toHaveClass(/visually-hidden/);
+		expect(await drawn(title)).toBe(false);
+		// The × takes no room: the weight's label starts 28 px under the handle, not under a header.
+		const sheet = await numbers.locator('.sheet').first().boundingBox();
+		const label = await numbers.getByText('Weight', { exact: true }).boundingBox();
+		expect(label!.y - sheet!.y, 'the label under the handle').toBeLessThan(50);
+		const weight = numbers.getByTestId('edit-xl').getByRole('spinbutton', { name: 'Weight' });
+		await expect(weight).toBeFocused();
+		const reps = numbers.getByTestId('edit-m').getByRole('spinbutton', { name: 'Reps' });
+		await expect(reps).toHaveAttribute('aria-valuenow', '5');
+		const use = numbers.getByTestId('use-numbers');
+		await expect(use).toHaveText('Use 102.5 × 5');
+		await numbers.getByRole('button', { name: 'Increase Weight' }).click();
+		await expect(use).toHaveText('Use 105 × 5');
+		await expectHitAreas(numbers.locator('button, [role="spinbutton"]'));
+		await captureScreen(page, test.info(), 'design-workout-numbers');
+
+		// The × takes nothing: the next opening starts from the set's values again.
+		await numbers.getByRole('button', { name: 'Close' }).click();
+		await expect(numbers).toBeHidden();
+		await expect(panel.getByTestId('open-numbers')).toBeFocused();
+		await expect(handed(panel)).toHaveText('Handed back: nothing yet');
+		const reopened = await openSheet(panel, 'open-numbers');
+		await expect(use).toHaveText('Use 102.5 × 5');
+		await reopened.getByRole('button', { name: 'Increase Weight' }).click();
+		await use.click();
+		await expect(reopened).toBeHidden();
+		await expect(handed(panel)).toHaveText('Handed back: kept for this set, 105 kg × 5');
+		await expect(panel.getByTestId('open-numbers')).toBeFocused();
+
+		// A hold's: Added weight and Time, the time focused, and its button logs (nothing was held).
+		const hold = await openSheet(panel, 'open-hold');
+		await expect(
+			hold.getByTestId('edit-xl').getByRole('spinbutton', { name: 'Added weight' })
+		).toBeVisible();
+		const time = hold.getByTestId('edit-m').getByRole('spinbutton', { name: 'Time' });
+		await expect(time).toBeFocused();
+		await expect(time).toHaveAttribute('aria-valuetext', '0:40');
+		await expect(hold.getByTestId('use-numbers')).toHaveText('Log 0:40');
+		await captureScreen(page, test.info(), 'design-workout-numbers-hold');
+		await hold.getByTestId('use-numbers').click();
+		await expect(hold).toBeHidden();
+		await expect(handed(panel)).toHaveText('Handed back: logged 0:40');
+		await expectNoSideScroll(page);
+		expect(errors).toEqual([]);
+	});
+
+	test('Sets so far lists the set rows, each logged one a button, and Add a set once all are done (v2/10c)', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		const panel = await openWorkoutPanel(page);
+		const sets = await openSheet(panel, 'open-sets');
+		await expect(sets).toHaveAttribute('data-testid', 'sets-sheet');
+		const rows = sets.getByTestId('set');
+		await expect(rows).toHaveCount(2);
+		await expect(rows.nth(0)).toHaveAttribute('data-state', 'done');
+		await expect(rows.nth(1)).toHaveAttribute('aria-current', 'step');
+		await expect(sets.getByTestId('add-set')).toHaveCount(0);
+		await expect(sets.getByRole('button', { name: 'Plates for set 2' })).toBeVisible();
+		await expectHitAreas(sets.getByRole('button'));
+		await captureScreen(page, test.info(), 'design-workout-sets');
+		// A done row hands its set back, to open the editor over this sheet, and keeps the focus.
+		const edit = sets.getByRole('button', { name: /^Edit set\s1\b/ });
+		await edit.click();
+		await expect(handed(panel)).toHaveText(
+			'Handed back: set 1: the workout opens its editor over this sheet'
+		);
+		await expect(sets).toBeVisible();
+		await expect(edit).toBeFocused();
+		await sets.getByRole('button', { name: 'Close' }).click();
+		await expect(sets).toBeHidden();
+		await expect(panel.getByTestId('open-sets')).toBeFocused();
+
+		const done = await openSheet(panel, 'open-sets-done');
+		await expect(done.getByTestId('set')).toHaveCount(2);
+		const add = done.getByTestId('add-set');
+		await expect(add).toHaveText('Add a set');
+		await captureScreen(page, test.info(), 'design-workout-sets-done');
+		await add.click();
+		await expect(done).toBeHidden();
+		await expect(handed(panel)).toHaveText('Handed back: a set added: the workout shows it');
+		await expectNoSideScroll(page);
+		expect(errors).toEqual([]);
+	});
+
+	test('All exercises lists the session, the current one marked, and a tap makes one current (v2/10c)', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		const panel = await openWorkoutPanel(page);
+		const exercises = await openSheet(panel, 'open-exercises');
+		// The side list's test id, so the journeys' helpers find the same list.
+		await expect(exercises).toHaveAttribute('data-testid', 'workout-side');
+		const items = exercises.getByRole('listitem');
+		await expect(items).toHaveCount(3);
+		await expect(items.nth(0)).toContainText('Romanian deadlift');
+		await expect(items.nth(0)).toContainText('2 of 2 sets');
+		const current = exercises.locator('[aria-current="step"]');
+		await expect(current).toHaveCount(1);
+		await expect(current).toContainText('A1 Pull-up');
+		await expect(current).toContainText('1 of 2 sets');
+		await expectHitAreas(exercises.getByRole('button'));
+		await captureScreen(page, test.info(), 'design-workout-exercises');
+		await exercises.getByRole('button', { name: /^A2 Plank/ }).click();
+		await expect(exercises).toBeHidden();
+		await expect(handed(panel)).toHaveText('Handed back: now Plank');
+		await expect(panel.getByTestId('open-exercises')).toBeFocused();
+		const again = await openSheet(panel, 'open-exercises');
+		await expect(again.locator('[aria-current="step"]')).toContainText('A2 Plank');
+		await page.keyboard.press('Escape');
+		await expect(again).toBeHidden();
+		await expectNoSideScroll(page);
+		expect(errors).toEqual([]);
 	});
 
 	test('the exercise card: baseline, A1, swapped, stopped and still checking last time', async ({
