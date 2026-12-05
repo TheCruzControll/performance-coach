@@ -44,7 +44,7 @@ From `src/lib/domain/coach/budgets.ts`. `COACH_MAX_DURATION_S` is 180. A turn ge
 
 ## Tests and evals today
 
-- `tests/live/coach.live.test.ts` is the only real-model eval. It runs six conversations on a seeded owner: grounding and caching, proposal and rejection, preferences, pain, refusal, and prompt injection. It checks properties, not wording. It is opt-in with `LIVE_LLM=1 ANTHROPIC_API_KEY=... pnpm test:live`, never runs in CI, and fails over $1 (`LIVE_COST_CAP_MICROS` in `tests/live/gate.ts`). `LIVE_LLM_DRY=1` plays the same conversations on the mock. No record shows it ever ran against the real model.
+- `tests/live/coach.live.test.ts` is the only real-model eval. It runs nine conversations on a seeded owner: grounding and caching, proposal and rejection, preferences, pain, refusal, prompt injection, and PRD §5's three concurrent-training clashes. It checks properties, not wording. It is opt-in with `LIVE_LLM=1 ANTHROPIC_API_KEY=... pnpm test:live`, never runs in CI, and fails over $1 (`LIVE_COST_CAP_MICROS` in `tests/live/gate.ts`). `LIVE_LLM_DRY=1` plays the same conversations on the mock. No record shows it ever ran against the real model.
 - `tests/integration/coach/` has 28 test files on the mock against a real test database: turns, the turns endpoint, each tool group, policy, memory, summaries, proposals, and runs.
 - Unit tests cover the loop, prompt layout, request validation, the mock, and `src/lib/domain/coach/*.test.ts`.
 - 11 Playwright files under `e2e/` drive the coach screen on the mock.

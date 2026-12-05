@@ -578,9 +578,9 @@ the usage view shows.
 
 ### The live suite
 
-`tests/live/coach.live.test.ts` runs six named conversations against `claude-opus-5-5`: grounding
-and caching, a proposal and its rejection, preferences, pain, refusal handling and prompt
-injection. `tests/live/first-words.live.test.ts` records how soon the first words come. They
+`tests/live/coach.live.test.ts` runs nine named conversations against `claude-opus-5-5`: grounding
+and caching, a proposal and its rejection, preferences, pain, refusal handling, prompt injection,
+and PRD §5's three concurrent-training clashes. `tests/live/first-words.live.test.ts` records how soon the first words come. They
 assert properties, never wording, fail past `LIVE_COST_CAP_MICROS` ($1), and never run in CI
 (`scripts/vite-config.test.ts`). To run them:
 

@@ -23,7 +23,7 @@ import { runTurn } from '../../src/lib/server/agent/turn';
 import { agentRuns, getDb } from '../../src/lib/server/db';
 import { makeOwner } from '../integration/profile/fixtures';
 import { LIVE_COST_CAP_MICROS, liveMode } from './gate';
-import { START } from './seed';
+import { resetOwners, START } from './seed';
 
 const MODE = liveMode(process.env);
 
@@ -76,6 +76,8 @@ describe.skipIf(MODE === 'off')(
 	`first words, ${MODE === 'live' ? 'live' : 'dry run on the mock'}`,
 	() => {
 		beforeAll(async () => {
+			// The other live file's owner holds the one owner row: start from none.
+			await resetOwners(getDb());
 			owner = await makeOwner(getDb());
 		});
 

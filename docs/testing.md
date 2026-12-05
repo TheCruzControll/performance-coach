@@ -1582,14 +1582,34 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 
 ### Live (`pnpm test:live`, opt-in, never in CI)
 
-`tests/live/coach.live.test.ts` runs six named conversations against the real model and
-`first-words.live.test.ts` records how soon the first words come. Start Postgres, run
-`pnpm db:setup` once, then `LIVE_LLM=1 ANTHROPIC_API_KEY=<key> pnpm test:live`. It drops and
-re-migrates `TEST_DATABASE_URL` (default `coach_test`) and fails past `LIVE_COST_CAP_MICROS` ($1);
-`LIVE_LLM_DRY=1 pnpm test:live` plays the same conversations on the mock. Known flake risks:
-conversation 2 assumes the model drafts a proposal rather than calling `substitute_exercise`, and
-conversation 1 that the answer quotes the month's top bench set. Not yet run against the real
-model.
+`tests/live/coach.live.test.ts` runs nine named conversations against the real model and
+`first-words.live.test.ts` records how soon the first words come. Conversations 7 to 9 are PRD
+§5's three concurrent-training examples, each seeded as a later week of the owner's program
+(`CLASHES` in `tests/live/seed.ts`): heavy squats the day before hard Muay Thai, high-volume legs
+the day before the long run, and intervals the day after a very demanding day. Asked about that
+week in an owner's words, the coach must judge it with `evaluate_week_interference`, whose output
+holds the clash under its rule naming both sessions; its fact and metric blocks must name both
+sessions and both days, and none may fail grounding. It may explain only or also propose: a
+proposal must be valid, wait for the owner and change nothing, and, accepted in a rolled-back
+transaction, its moves must clear the clash by the same tool. The summary names the branch each
+run took.
+
+Start Postgres and run `pnpm db:setup` once, then:
+
+```sh
+LIVE_LLM=1 ANTHROPIC_API_KEY=<key> pnpm test:live
+LIVE_LLM=1 ANTHROPIC_API_KEY=<key> LIVE_REPEAT=3 pnpm test:live   # each conversation 3 times
+LIVE_LLM_DRY=1 pnpm test:live                                     # the same on the mock, free
+```
+
+It drops and re-migrates `TEST_DATABASE_URL` (default `coach_test`) and fails past
+`LIVE_COST_CAP_MICROS` ($1, times `LIVE_REPEAT`); the estimate behind the cap is in
+`tests/live/gate.ts`. At the end it prints its spend and, for each conversation, how many of the
+`LIVE_REPEAT` runs passed and the assertion that failed in the others: whether the real model's
+answers are stable enough to assert on. Known flake risks: conversation 2 assumes the model drafts
+a proposal rather than calling `substitute_exercise`, conversation 1 that the answer quotes the
+month's top bench set, and 7 to 9 that the clash is stated in a fact or metric block rather than a
+note. Not yet run against the real model.
 
 ## Analytics and reviews (M6)
 
