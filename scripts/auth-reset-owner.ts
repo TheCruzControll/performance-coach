@@ -2,8 +2,10 @@
  * Lost every passkey *and* every recovery code? Reset the owner's credentials so first-run
  * setup can run again. Guarded: it refuses to run without `--confirm`, without
  * DATABASE_URL_UNPOOLED (there is no default database: never DATABASE_URL, never a local one)
- * and outside an interactive terminal; it shows exactly what it will do to which database and
- * asks for the database name to be typed back.
+ * and outside an interactive terminal, and, before connecting, a URL whose own host is not the one
+ * pg connects to (a `host` query parameter overriding it: scripts/backup/cli-support.ts
+ * databaseTarget); it shows exactly what it will do to which database and asks for
+ * `<database>@<host>`, read where pg will connect, to be typed back.
  *
  *   DATABASE_URL_UNPOOLED='postgres://…neon…/neondb' pnpm auth:reset-owner --confirm
  *
@@ -19,7 +21,7 @@ import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { connectionConfig } from '../src/lib/server/db/connection.ts';
-import { databaseName, redactUrl } from '../src/lib/server/db/migrate.ts';
+import { databaseTarget, isEntry, runCommand, type ConfirmIo } from './backup/cli-support.ts';
 
 export interface ResetSummary {
 	ownerName: string | null;
@@ -90,19 +92,29 @@ export function resetTarget(env: Record<string, string | undefined>): string | n
 	return url ? url : null;
 }
 
-async function main() {
-	const { values } = parseArgs({ options: { confirm: { type: 'boolean', default: false } } });
-	const url = resetTarget(process.env);
+/**
+ * The command: refuses, before connecting, a missing DATABASE_URL_UNPOOLED and a URL whose own host
+ * is not the one pg connects to (databaseTarget); then shows the plan and asks for
+ * `<database>@<host>`, read where pg will connect, to be typed back.
+ */
+export async function main(
+	argv: string[],
+	env: Record<string, string | undefined>,
+	io: ConfirmIo = { input: stdin, output: stdout }
+): Promise<number> {
+	const { values } = parseArgs({
+		args: argv,
+		options: { confirm: { type: 'boolean', default: false } }
+	});
+	const url = resetTarget(env);
 	if (!url) {
 		console.error(
 			'Refusing to run: set DATABASE_URL_UNPOOLED to the direct (non-pooled) connection string of\n' +
 				'the database to reset (Neon → production branch → direct connection). There is no default.'
 		);
-		process.exitCode = 2;
-		return;
+		return 2;
 	}
-	const name = databaseName(url);
-	const host = new URL(url).hostname;
+	const target = databaseTarget(url, 'DATABASE_URL_UNPOOLED');
 
 	const client = new pg.Client({ ...connectionConfig(url), application_name: 'auth-reset-owner' });
 	await client.connect();
@@ -122,7 +134,7 @@ async function main() {
 		console.log(
 			[
 				'',
-				`Database: ${redactUrl(url)}`,
+				`Database: ${target.redacted}`,
 				`Owner:    ${owner ?? '(none yet)'}`,
 				`Will delete ${passkeys} passkey(s), ${links} email sign-in link(s) and every recovery code,`,
 				`revoke ${sessions} session(s)`,
@@ -132,23 +144,20 @@ async function main() {
 		);
 		if (!values.confirm) {
 			console.error('Refusing to run without --confirm.');
-			process.exitCode = 2;
-			return;
+			return 2;
 		}
-		if (!stdin.isTTY) {
+		if (!io.input.isTTY) {
 			console.error('Refusing to run non-interactively: type the confirmation in a terminal.');
-			process.exitCode = 2;
-			return;
+			return 2;
 		}
-		const rl = createInterface({ input: stdin, output: stdout });
+		const rl = createInterface({ input: io.input, output: io.output });
 		const typed = (
-			await rl.question(`Type the database name (${name}@${host}) to continue: `)
+			await rl.question(`Type the database name (${target.confirmation}) to continue: `)
 		).trim();
 		rl.close();
-		if (typed !== `${name}@${host}`) {
+		if (typed !== target.confirmation) {
 			console.error('Confirmation did not match. Nothing changed.');
-			process.exitCode = 1;
-			return;
+			return 1;
 		}
 		const summary = await resetOwnerAuth(client);
 		console.log(
@@ -160,11 +169,10 @@ async function main() {
 				''
 			].join('\n')
 		);
+		return 0;
 	} finally {
 		await client.end();
 	}
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-	await main();
-}
+if (isEntry(import.meta.url)) await runCommand(() => main(process.argv.slice(2), process.env));
