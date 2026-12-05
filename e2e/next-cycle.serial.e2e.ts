@@ -8,7 +8,8 @@
  *   lists the new block's weeks as planned and Train opens on its week 1; the old version and its
  *   outline stay in History; a rotated exercise kept is planned; a second tap while the first is
  *   on its way posts nothing (one version); a profile changed since the preview refreshes it, and
- *   Try again starts the fresh one
+ *   Try again starts the fresh one (on the phone, and in a desktop window beside the reviews
+ *   list)
  * - block-end-late (ended weeks ago): 'This week' says it starts today, the lived-through weeks
  *   read as an unplanned bridge and the next block's dates follow it; starting this week plans
  *   the bridge and the block from this Monday
@@ -20,7 +21,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { addDays, daysBetween, mondayOf, weekdayOf } from '../src/lib/domain/calendar';
 import { WEEKDAY_INFO } from '../src/lib/domain/weekdays';
 import { shortDate } from '../src/lib/ui/program/words';
-import { DESKTOP, expectNoSideScroll } from './desktop';
+import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { cycleReviews, programVersions } from './oracles/reviews';
 import {
 	ANALYTICS_TZ,
@@ -69,6 +70,34 @@ async function blocksOf(programId: string, number: number) {
 		where v.program_id = $1::uuid and v.number = $2 order by b.position`,
 		[programId, number]
 	);
+}
+
+/**
+ * The cycle review open, the schedule changed under its preview, then Start: the preview is
+ * refreshed and says so, nothing is applied, and Try again starts the fresh one (version 2).
+ * `refused` checks the page while the refreshed notice shows, before Try again.
+ */
+async function startOnAChangedProfile(
+	page: Page,
+	seeded: SeededReview,
+	refused: () => Promise<void> = async () => {}
+) {
+	await createReview(page);
+	const fingerprint = page.locator('input[name^="fingerprint:"]');
+	const before = await fingerprint.inputValue();
+	await query(
+		`update schedules set days_per_week = 5, available_days = '{mon,tue,wed,thu,sat}',
+			session_minutes = 75`
+	);
+	await start(page).click();
+	await expect(page.getByTestId('next-cycle-failure')).toContainText('has been refreshed');
+	await expect(fingerprint).not.toHaveValue(before);
+	expect(await programVersions(seeded.programId!)).toHaveLength(1);
+	await expect(start(page)).toHaveText('Try again');
+	await refused();
+	await start(page).click();
+	await expect(page).toHaveURL(/\/train\/plan$/);
+	expect(await programVersions(seeded.programId!)).toHaveLength(2);
 }
 
 test.afterAll(async ({ request }) => {
@@ -151,21 +180,7 @@ test.describe('block-end', () => {
 	test('a profile changed since the preview refreshes it, and Try again starts the fresh one', async ({
 		page
 	}) => {
-		await createReview(page);
-		const fingerprint = page.locator('input[name^="fingerprint:"]');
-		const before = await fingerprint.inputValue();
-		await query(
-			`update schedules set days_per_week = 5, available_days = '{mon,tue,wed,thu,sat}',
-				session_minutes = 75`
-		);
-		await start(page).click();
-		await expect(page.getByTestId('next-cycle-failure')).toContainText('has been refreshed');
-		await expect(fingerprint).not.toHaveValue(before);
-		expect(await programVersions(seeded.programId!)).toHaveLength(1);
-		await expect(start(page)).toHaveText('Try again');
-		await start(page).click();
-		await expect(page).toHaveURL(/\/train\/plan$/);
-		expect(await programVersions(seeded.programId!)).toHaveLength(2);
+		await startOnAChangedProfile(page, seeded);
 	});
 
 	test.describe('with requests held', () => {
@@ -217,6 +232,28 @@ test.describe('block-end', () => {
 			await start(page).hover();
 			await auditBothThemes(page, 'Next block card, desktop');
 			await captureScreen(page, testInfo, 'next-cycle-desktop');
+		});
+
+		test('a profile changed since the preview, beside the reviews list: the refreshed notice sits in the review’s column, and Try again starts the fresh one', async ({
+			page
+		}, testInfo) => {
+			await startOnAChangedProfile(page, seeded, async () => {
+				// From 1024 px the list stays beside the review, this one current, and the notice
+				// that says the preview was refreshed sits in the review's column, by its Try again
+				// (docs/design-system.md, Screens → Reviews).
+				const list = await boxOf(page.getByRole('region', { name: 'Reviews' }));
+				const review = await boxOf(page.getByTestId('cycle-review'));
+				const notice = await boxOf(page.getByTestId('next-cycle-failure'));
+				expect(Math.abs(list.y - review.y), 'one row').toBeLessThan(2);
+				expect(review.x, 'the review beside the list').toBeGreaterThan(list.x + list.width);
+				expect(notice.x).toBeGreaterThanOrEqual(review.x - 1);
+				expect(notice.x + notice.width).toBeLessThanOrEqual(review.x + review.width + 1);
+				const current = page.locator('[data-testid="review-row"][aria-current="page"]');
+				await expect(current).toHaveCount(1);
+				await expect(current).toHaveAttribute('href', new URL(page.url()).pathname);
+				await expectNoSideScroll(page);
+				await captureScreen(page, testInfo, 'next-cycle-refreshed-desktop');
+			});
 		});
 	});
 });

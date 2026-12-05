@@ -345,8 +345,19 @@ in its own files, so the two never disagree.
 CI's evidence run turns it on for the failure paths the owner asked to see driven. `FAILURE_PATHS`
 in `scripts/ci-legs.ts` names each failure (a whole workout logged offline, the app killed mid-set,
 a second device taking over, a failed passkey and recovery, a stale proposal, coach messages it
-should refuse or cannot ground) and the spec files that drive it. Start it on a branch whose
-`ci.yml` has the `evidence` input:
+should refuse or cannot ground) and the spec files that drive it. Each path is driven on the
+iPhone viewport and in a 1440 × 900 window, on Chromium. The desktop cases:
+
+| Failure path                     | Its desktop case                                                                                                                                                                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A whole workout logged offline   | `journey-offline.serial.e2e.ts`, "in a desktop window": the phone case's steps through one helper, moving between the exercises with the side list (the row keeps the focus, its count reads every set); `offline.e2e.ts` also runs in `desktop-chromium` |
+| The app killed mid-set           | `persistence-matrix.serial.e2e.ts`, "in a desktop window": the same SIGKILL and relaunch in a Desktop Chrome window at 1440 × 900 on its own profile; the side list marks the exercise and the rest timer docks atop the main column                      |
+| A second device taking over      | `workout-start.serial.e2e.ts` (the conflict sheet as a dialog) and `workout-resume.serial.e2e.ts` (the resume line beside the rail)                                                                                                                       |
+| A failed passkey and recovery    | `auth-screens.desktop.e2e.ts`, in `desktop-chromium`                                                                                                                                                                                                      |
+| A stale proposal                 | `review-next-week.serial.e2e.ts` (a plan changed since the review) and `next-cycle.serial.e2e.ts` (a profile changed since the preview): the card or notice in the review's column, beside the reviews list with this review current                      |
+| A coach message it cannot ground | `review-narrative.serial.e2e.ts` (the policy's replacement in the review's column, beside the list) and `coach-states.serial.e2e.ts` (each coach state in a desktop window)                                                                               |
+
+Start it on a branch whose `ci.yml` has the `evidence` input:
 
 ```sh
 gh workflow run ci.yml --ref <branch> -f evidence=true

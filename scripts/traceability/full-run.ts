@@ -6,8 +6,8 @@
 import type { FullRun } from './types.ts';
 
 export const FULL_RUN: FullRun = {
-	run: 47500211323,
-	head: '902a9a5a',
+	run: 47510191871,
+	head: '7d7184ac',
 	date: '2026-12-05',
 	failed: [],
 	e2e: {
@@ -118,6 +118,8 @@ export const FULL_RUN: FullRun = {
 		'e2e/journey-offline.serial.e2e.ts': {
 			'a permanently invalid change is shown with its reason, then discarded: nothing in Postgres':
 				'passed',
+			'a whole workout with the network off in a 1440 × 900 window, moved through from the side list: every set synced once, and Postgres holds exactly those sets':
+				'passed',
 			'a whole workout with the network off, from its start to Done: every set of two exercises, then synced once, and Postgres holds exactly those sets':
 				'passed',
 			'an answer lost after the server committed: answered duplicate on the resend, one row':
@@ -156,6 +158,8 @@ export const FULL_RUN: FullRun = {
 			'scrolls nothing sideways from 1024 to 1920 px': 'passed'
 		},
 		'e2e/next-cycle.serial.e2e.ts': {
+			'a profile changed since the preview, beside the reviews list: the refreshed notice sits in the review’s column, and Try again starts the fresh one':
+				'passed',
 			'a rotated exercise kept is planned': 'passed',
 			'start: the plan overview lists the planned weeks, Train opens on week 1, History keeps the old version':
 				'passed'
@@ -177,6 +181,8 @@ export const FULL_RUN: FullRun = {
 			'a page closed while its sync request is held: reopened, the sets replay, one row per set':
 				'passed',
 			'a reload of /workout offline restores the workout from IndexedDB, and reconnecting syncs it once':
+				'passed',
+			'killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the side list marks the exercise with its planned sets done, the rest timer docks atop the main column, and it syncs exactly 6 rows':
 				'passed',
 			'the browser is killed with SIGKILL after 3 sets online and 3 offline: relaunched on its profile, the workout resumes with its exercise, 6 sets and rest timer, and syncs exactly 6 rows':
 				'passed',
@@ -305,10 +311,14 @@ export const FULL_RUN: FullRun = {
 				'passed'
 		},
 		'e2e/review-narrative.serial.e2e.ts': {
+			'an ungrounded fact beside the reviews list: the policy’s replacement shows in the review’s column, never the fact as stated':
+				'passed',
 			'an ungrounded fact shows as the policy’s replacement, never as stated': 'passed',
 			'is written up once on opening, its numbers the review’s, in a box that never moves': 'passed'
 		},
 		'e2e/review-next-week.serial.e2e.ts': {
+			'a plan changed since the review, decided beside the reviews list: Generate applies nothing, and the superseded card stays in the review’s column':
+				'passed',
 			'accept all: Train holds bench at the new load, History the version and its why': 'passed'
 		},
 		'e2e/reviews-sections.serial.e2e.ts': {

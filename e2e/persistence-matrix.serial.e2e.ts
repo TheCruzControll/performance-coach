@@ -5,7 +5,9 @@
  * 1. A real browser crash: the browser runs on a profile in its own temporary directory, and
  *    every process carrying that directory is killed with SIGKILL (persistence-support.ts crash),
  *    so no pagehide, unload or shutdown runs; context.close() would fire pagehide, so it is never
- *    the crash. Relaunched on the same profile, the workout resumes and syncs exactly once.
+ *    the crash. Relaunched on the same profile, the workout resumes and syncs exactly once. A
+ *    second case does the same in a 1440 × 900 Desktop Chrome window (Chromium only), where the
+ *    side list and the docked rest timer resume too.
  * 2. A page closed while its sync request is held: reopened, the outbox replays.
  * 3. The network flapping while a backlog flushes, at counted requests, never on timers.
  * 4. An app update: a byte-different service worker installs mid-workout and takes over once the
@@ -16,9 +18,20 @@
  * counts and its mechanism. Each asserts only its own workout's rows, by client id. Serial: it
  * writes workouts of the one owner.
  */
-import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test';
+import {
+	devices,
+	expect,
+	test,
+	type BrowserContextOptions,
+	type Page,
+	type PlaywrightWorkerArgs,
+	type PlaywrightWorkerOptions,
+	type Route,
+	type TestInfo
+} from '@playwright/test';
 import { SYNC_URL } from '../src/lib/client/workout/sync';
 import type { Mutation, StrengthKit, SyncRequest, SyncResponse } from '../src/lib/domain/workout';
+import { boxOf, DESKTOP } from './desktop';
 import {
 	adHoc,
 	crash,
@@ -110,6 +123,88 @@ const workers = (page: Page) =>
 		};
 	});
 
+/** The fixtures a crash case launches its own browser with. */
+type Launcher = Pick<
+	PlaywrightWorkerArgs & PlaywrightWorkerOptions,
+	'playwright' | 'browserName' | 'launchOptions'
+>;
+
+/**
+ * The browser is killed with SIGKILL after 3 sets online and 3 offline, then relaunched on its
+ * profile: the workout resumes with its exercise, 6 sets and rest timer (and whatever `resumed`
+ * checks of this window), and syncs exactly 6 rows. `browserWindow` is the context the browser
+ * opens with each time: the project's iPhone, or a desktop window.
+ */
+async function crashMidWorkout(
+	{ playwright, browserName, launchOptions }: Launcher,
+	browserWindow: BrowserContextOptions,
+	testInfo: TestInfo,
+	resumed: (page: Page, exercise: string) => Promise<void> = async () => {}
+) {
+	const browser = profile(playwright[browserName], {
+		...launchOptions,
+		...browserWindow,
+		// The crash is the point here, not the precache; WebKit's page.route and offline
+		// emulation need the worker blocked anyway (journey-offline.serial.e2e.ts).
+		serviceWorkers: 'block'
+	});
+	try {
+		let context = await browser.launch();
+		let page = context.pages()[0] ?? (await context.newPage());
+		const workoutId = await syncedWorkout(page);
+
+		await logSets(page, 3);
+		await synced(page);
+		expect(await setsOf(workoutId)).toHaveLength(3);
+		await context.setOffline(true);
+		await page.waitForFunction(() => !navigator.onLine);
+		await logSets(page, 3, 4);
+		// Written to IndexedDB, rest timer included, before the crash.
+		await expect.poll(async () => (await queuedSets(page)).length).toBe(3);
+		const exercise = (await heading(page).textContent())!.trim();
+		const record = (await readWorkout(page, workoutId)) as { device: { rest: unknown } };
+		expect(record.device.rest, 'the 6th set started the rest timer').not.toBeNull();
+		await expect(page.getByTestId('rest-timer')).toBeVisible();
+
+		const killed = await crash(context, browser.dir);
+		if (killed.length === 0) {
+			await context.close();
+			const reason = `no ${browserName} process carries the profile directory on its command line, so it cannot be killed by it`;
+			expect(browserName, reason).toBe('webkit');
+			gap(testInfo, reason);
+		}
+
+		context = await browser.launch();
+		page = context.pages()[0] ?? (await context.newPage());
+		await open(page);
+		await expect(heading(page)).toHaveText(exercise);
+		await expect(rows(page)).toHaveCount(6);
+		for (const [i, state] of statesAfter(6).entries()) {
+			await expect(rows(page).nth(i)).toHaveAttribute('data-state', state);
+		}
+		await expect(page.getByTestId('rest-timer')).toBeVisible();
+		const reopened = (await readWorkout(page, workoutId)) as { device: { rest: unknown } };
+		expect(reopened.device.rest, 'the same rest, from its timestamps').toEqual(record.device.rest);
+		await resumed(page, exercise);
+
+		await synced(page);
+		const sets = await setsOf(workoutId);
+		expect(sets.map((s) => [s.set_index, s.deleted])).toEqual(
+			[1, 2, 3, 4, 5, 6].map((i) => [i, false])
+		);
+		expect(new Set(sets.map((s) => s.id)).size).toBe(6);
+		expect(await workoutCount(workoutId)).toBe(1);
+		report(
+			testInfo,
+			'crash',
+			`SIGKILL to ${killed.length} process(es) whose command line carries the profile directory (not CDP Browser.crash); after the relaunch: 6 sets on screen, the rest timer restored, ${sets.length} rows`
+		);
+		await context.close();
+	} finally {
+		browser.remove();
+	}
+}
+
 test.describe('a browser crash and reopen', () => {
 	test('the browser is killed with SIGKILL after 3 sets online and 3 offline: relaunched on its profile, the workout resumes with its exercise, 6 sets and rest timer, and syncs exactly 6 rows', async ({
 		playwright,
@@ -125,8 +220,21 @@ test.describe('a browser crash and reopen', () => {
 	}, testInfo) => {
 		// Two browser launches and a crash: the default 30 s is too tight on a slow CI leg.
 		test.slow();
-		const browser = profile(playwright[browserName], {
-			...launchOptions,
+		await crashMidWorkout(
+			{ playwright, browserName, launchOptions },
+			{ baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, colorScheme },
+			testInfo
+		);
+	});
+
+	test.describe('in a desktop window', () => {
+		// The desktop-chromium project's window: Desktop Chrome at 1440 × 900, a mouse and no touch.
+		test.use({ ...DESKTOP, userAgent: devices['Desktop Chrome'].userAgent });
+
+		test('killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the side list marks the exercise with its planned sets done, the rest timer docks atop the main column, and it syncs exactly 6 rows', async ({
+			playwright,
+			browserName,
+			launchOptions,
 			baseURL,
 			viewport,
 			userAgent,
@@ -134,66 +242,47 @@ test.describe('a browser crash and reopen', () => {
 			isMobile,
 			hasTouch,
 			colorScheme,
-			// The crash is the point here, not the precache; WebKit's page.route and offline
-			// emulation need the worker blocked anyway (journey-offline.serial.e2e.ts).
-			serviceWorkers: 'block'
-		});
-		try {
-			let context = await browser.launch();
-			let page = context.pages()[0] ?? (await context.newPage());
-			const workoutId = await syncedWorkout(page);
-
-			await logSets(page, 3);
-			await synced(page);
-			expect(await setsOf(workoutId)).toHaveLength(3);
-			await context.setOffline(true);
-			await page.waitForFunction(() => !navigator.onLine);
-			await logSets(page, 3, 4);
-			// Written to IndexedDB, rest timer included, before the crash.
-			await expect.poll(async () => (await queuedSets(page)).length).toBe(3);
-			const exercise = (await heading(page).textContent())!.trim();
-			const record = (await readWorkout(page, workoutId)) as { device: { rest: unknown } };
-			expect(record.device.rest, 'the 6th set started the rest timer').not.toBeNull();
-			await expect(page.getByTestId('rest-timer')).toBeVisible();
-
-			const killed = await crash(context, browser.dir);
-			if (killed.length === 0) {
-				await context.close();
-				const reason = `no ${browserName} process carries the profile directory on its command line, so it cannot be killed by it`;
-				expect(browserName, reason).toBe('webkit');
-				gap(testInfo, reason);
-			}
-
-			context = await browser.launch();
-			page = context.pages()[0] ?? (await context.newPage());
-			await open(page);
-			await expect(heading(page)).toHaveText(exercise);
-			await expect(rows(page)).toHaveCount(6);
-			for (const [i, state] of statesAfter(6).entries()) {
-				await expect(rows(page).nth(i)).toHaveAttribute('data-state', state);
-			}
-			await expect(page.getByTestId('rest-timer')).toBeVisible();
-			const reopened = (await readWorkout(page, workoutId)) as { device: { rest: unknown } };
-			expect(reopened.device.rest, 'the same rest, from its timestamps').toEqual(
-				record.device.rest
+			contextOptions
+		}, testInfo) => {
+			test.skip(
+				browserName !== 'chromium',
+				'the desktop window is Chrome: there is no desktop WebKit project (docs/testing.md)'
 			);
-
-			await synced(page);
-			const sets = await setsOf(workoutId);
-			expect(sets.map((s) => [s.set_index, s.deleted])).toEqual(
-				[1, 2, 3, 4, 5, 6].map((i) => [i, false])
-			);
-			expect(new Set(sets.map((s) => s.id)).size).toBe(6);
-			expect(await workoutCount(workoutId)).toBe(1);
-			report(
+			test.slow();
+			await crashMidWorkout(
+				{ playwright, browserName, launchOptions },
+				{
+					// The screen size: DESKTOP passes it through contextOptions.
+					...contextOptions,
+					baseURL,
+					viewport,
+					userAgent,
+					deviceScaleFactor,
+					isMobile,
+					hasTouch,
+					colorScheme
+				},
 				testInfo,
-				'crash',
-				`SIGKILL to ${killed.length} process(es) whose command line carries the profile directory (not CDP Browser.crash); after the relaunch: 6 sets on screen, the rest timer restored, ${sets.length} rows`
+				async (page, exercise) => {
+					// From 1024 px the exercise list sits beside the card, the resumed exercise current
+					// with its planned sets done (extra sets never count), and the rest timer docks at the
+					// top of the main column (workout-strength.desktop.e2e.ts, workout-rest.desktop.e2e.ts).
+					const side = page.getByTestId('workout-side');
+					const current = side.locator('[aria-current="step"]');
+					await expect(current).toContainText(exercise);
+					await expect(current).toContainText(`${planned}/${planned} sets`);
+					const list = await boxOf(side);
+					const card = await boxOf(page.getByTestId('workout-main').getByTestId('exercise'));
+					expect(list.x + list.width, 'the list ends before the exercise').toBeLessThan(card.x);
+					const rest = await boxOf(page.getByTestId('rest-timer'));
+					const main = await boxOf(page.getByTestId('workout-main'));
+					expect(
+						Math.abs(rest.y - main.y),
+						'the rest timer first in the main column'
+					).toBeLessThanOrEqual(1);
+				}
 			);
-			await context.close();
-		} finally {
-			browser.remove();
-		}
+		});
 	});
 });
 

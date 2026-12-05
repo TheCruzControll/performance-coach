@@ -5,22 +5,34 @@
  *   summary still runs before them, as before
  * - a summary made ahead that failed is made again by the next turn, inline
  * - a send while the summary ahead is still running waits for it and uses it, never busy
+ * - a send never finds the summary ahead's run finished before its note is stored, so it makes no
+ *   second summary of the segment
  * - a short, general question that opens a conversation runs at low effort; the next question in
  *   the same segment at medium
  * First words are timed from the send to the first text delta, on the mock, whose summary call
  * takes SUMMARY_MS: the measured turn work is far below it, so the bounds hold on slow runners.
+ * The races are ordered, not timed: a summary call held at a gate, a lock that holds the note's
+ * insert, and listRuns counted, which a waiting send calls once per look at the summary ahead.
  */
-import { and, eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { and, eq, sql } from 'drizzle-orm';
+import { describe, expect, it, vi } from 'vitest';
 import { SEGMENT } from '../../../src/lib/domain/coach/budgets';
 import type { CoachEvent } from '../../../src/lib/domain/coach/events';
 import { MockProvider, type MockScript } from '../../../src/lib/server/agent/provider/mock';
 import { summaryScripts } from '../../../src/lib/server/agent/provider/mock-scripts/summaries';
 import { CoachProviderError, type LlmProvider } from '../../../src/lib/server/agent/provider/types';
 import { agentRuns, coachNotes, coachThreads, type Executor } from '../../../src/lib/server/db';
-import { withCommitted, withRollback } from '../helpers';
+import type * as Runs from '../../../src/lib/server/services/coach/runs';
+import { listRuns } from '../../../src/lib/server/services/coach/runs';
+import { holdTransaction, lockWaiters, withCommitted, withRollback } from '../helpers';
 import { makeOwner } from '../profile/fixtures';
 import { recording, runScripted, storedRows } from './harness';
+
+// Counted: a send waiting for a summary ahead (rollover.ts, settle) reads the newest run each look.
+vi.mock('../../../src/lib/server/services/coach/runs', async (importOriginal) => {
+	const actual = await importOriginal<typeof Runs>();
+	return { ...actual, listRuns: vi.fn(actual.listRuns) };
+});
 
 /** How long the mock's summary call takes before its first word. */
 const SUMMARY_MS = 1000;
@@ -39,8 +51,14 @@ const slowSummaries: readonly MockScript[] = summaryScripts.map((script) => ({
 
 const ready = (provider: LlmProvider) => ({ status: 'ready' as const, provider });
 
-/** A mock coach whose summary call is slow; `failFirst` makes its first summary call fail. */
-function coach(text: string, { failFirst = false } = {}) {
+/**
+ * A mock coach whose summary call is slow; `failFirst` makes its first summary call fail, and
+ * `held` keeps each summary call from starting until it resolves.
+ */
+function coach(
+	text: string,
+	{ failFirst = false, held }: { failFirst?: boolean; held?: Promise<void> } = {}
+) {
 	const provider = recording(
 		new MockProvider([...slowSummaries, answering(text)], { overrides: () => ({}) })
 	);
@@ -52,10 +70,31 @@ function coach(text: string, { failFirst = false } = {}) {
 			structured += 1;
 			if (failFirst && structured === 1)
 				return Promise.reject(new CoachProviderError('overloaded', 'Overloaded'));
-			return summarise(request, schema, signal);
+			return held
+				? held.then(() => summarise(request, schema, signal))
+				: summarise(request, schema, signal);
 		}) as LlmProvider['structured']
 	});
 }
+
+/** A gate: `opened` resolves once `open()` is called. */
+function gate() {
+	let open!: () => void;
+	const opened = new Promise<void>((resolve) => (open = resolve));
+	return { opened, open };
+}
+
+/** Look again every 20 ms until `done`, for at most 5 s. */
+async function until(what: string, done: () => boolean | Promise<boolean>) {
+	const deadline = Date.now() + 5_000;
+	while (!(await done())) {
+		expect(Date.now(), what).toBeLessThan(deadline);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+}
+
+/** How many times a send has read the newest run since the last mockClear. */
+const looks = () => vi.mocked(listRuns).mock.calls.length;
 
 const messageCount = (rows: readonly { kind: string }[]) =>
 	rows.filter((row) => row.kind === 'owner_message' || row.kind === 'assistant').length;
@@ -227,18 +266,19 @@ describe('first words sooner', () => {
 	it('a send while the summary ahead is still running waits for it, and is never busy', async () => {
 		await withCommitted(async (db) => {
 			const owner = await makeOwner(db);
-			const old = coach(OLD_ANSWER);
+			// The summary ahead's call waits until the send has been seen waiting for it.
+			const summary = gate();
+			const old = coach(OLD_ANSWER, { held: summary.opened });
 			// The real clock: runs are ordered by when they started.
 			const now = () => new Date();
 			const { threadId, work } = await fillSegment(db, owner, old, { concurrent: true, now });
 			// Send once the summary ahead is under way.
-			const until = Date.now() + 5_000;
-			while ((await summaryRuns(db, threadId)).every((run) => run.status !== 'running')) {
-				expect(Date.now(), 'the summary ahead starts').toBeLessThan(until);
-				await new Promise((resolve) => setTimeout(resolve, 20));
-			}
+			await until('the summary ahead starts', async () =>
+				(await summaryRuns(db, threadId)).some((run) => run.status === 'running')
+			);
+			vi.mocked(listRuns).mockClear();
 			const next = coach(NEW_ANSWER);
-			const turn = await timedTurn(
+			const sending = timedTurn(
 				{
 					db,
 					owner,
@@ -250,12 +290,66 @@ describe('first words sooner', () => {
 				},
 				answering(NEW_ANSWER)
 			);
+			// A second look comes only after the first found the summary ahead still running.
+			await until('the send waits for the summary ahead', () => looks() >= 2);
+			summary.open();
+			const turn = await sending;
 			await work.settled();
 
 			expect(turn.events.filter((event) => event.type === 'error')).toEqual([]);
 			expect(turn.events.at(-1)).toEqual({ type: 'done', status: 'completed' });
 			expect(old.structuredCalls() + next.structuredCalls()).toBe(1);
 			expect(chips(turn.events)).toEqual([DONE_CHIP]);
+			const [note] = await db.select().from(coachNotes).where(eq(coachNotes.ownerId, owner));
+			expect(JSON.stringify(next.requests[0]!.messages)).toContain(note!.summary);
+		});
+	});
+
+	it('a send never finds the summary ahead finished before its note is stored, so makes no second summary', async () => {
+		await withCommitted(async (db) => {
+			const owner = await makeOwner(db);
+			// Another connection keeps coach_notes from taking an insert (reads go on), so the summary
+			// ahead stops at its note: its call is made and its run's end written, its note not yet.
+			const notes = await holdTransaction((tx) =>
+				tx.execute(sql`lock table coach_notes in share mode`)
+			);
+			const old = coach(OLD_ANSWER);
+			// The real clock: runs are ordered by when they started.
+			const now = () => new Date();
+			const { threadId, work } = await fillSegment(db, owner, old, { concurrent: true, now });
+			await lockWaiters(1);
+			expect(old.structuredCalls()).toBe(1);
+
+			// The send starts while the summary ahead stands there, so its first look lands there.
+			vi.mocked(listRuns).mockClear();
+			const next = coach(NEW_ANSWER);
+			const sending = timedTurn(
+				{
+					db,
+					owner,
+					threadId,
+					now,
+					tools: [],
+					provider: ready(next),
+					text: 'Where do things stand?'
+				},
+				answering(NEW_ANSWER)
+			);
+			// Either it took the summary ahead for done and summarised again, or it looked a second
+			// time, which it does only after a look found the summary ahead still being made.
+			await until(
+				'the send looks at the summary ahead',
+				() => next.structuredCalls() > 0 || looks() >= 2
+			);
+			await notes.commit();
+			const turn = await sending;
+			await work.settled();
+
+			expect(turn.events.filter((event) => event.type === 'error')).toEqual([]);
+			expect(turn.events.at(-1)).toEqual({ type: 'done', status: 'completed' });
+			expect(old.structuredCalls() + next.structuredCalls()).toBe(1);
+			expect(chips(turn.events)).toEqual([DONE_CHIP]);
+			expect(await summaryRuns(db, threadId)).toMatchObject([{ status: 'completed' }]);
 			const [note] = await db.select().from(coachNotes).where(eq(coachNotes.ownerId, owner));
 			expect(JSON.stringify(next.requests[0]!.messages)).toContain(note!.summary);
 		});

@@ -210,6 +210,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **In a tight fight-camp week, a held strength goal gives the camp no session.** A held lifting dose is M3's two-session maintenance split, and the camp takes a strength session only while the sessions left keep every major group at the week's `setsPerGroup` minimum (`generator.camp_room`). One session of that split never does, so in a week with no free day for them the camp's pad work, conditioning, technique and sparring are left out with `generator.camp_left_out`: recorded, not planned. journey's and multiGoal's camps show it (`src/lib/domain/programming/generate-combat.test.ts`). Found building m7r/09 (`src/lib/domain/programming/other.ts`). Revisit when doubles or a three-session maintenance split are allowed.
 - **The camp counts a held goal's sets before the volume and progression stages.** So its check is strict in full weeks and loose in light ones: in a light week it compares the scaled minimum with sets not yet scaled down, so a tight fight week could take a lift and end below the band the analytics judge it by. No scenario does today. Found building m7r/09 (`src/lib/domain/programming/other.ts`). Fix by checking after the volume stage.
 
+- **A send can be 'busy' behind a summary made ahead, in two cases.** The send waits for a
+  summary still being made only when that summary is the owner's newest run (`settle` in
+  `src/lib/server/agent/rollover.ts`): a run started since on another conversation, or a review's
+  write-up, ends the wait and the send finds the summary still live. And after a crash mid-summary
+  the run stays `running`: the next send waits the full 75 s, and is busy until the run is 210 s
+  old. Closes when the wait reads this conversation's summary run and honours the stale limit.
+- **A thread summary's note that fails to save fails the send.** The summary run is marked failed
+  and the turn ends with an error, though a summary is meant never to fail a turn. The next send
+  summarises again.
+
 ## Season journey defects
 
 Found by the season journey (`e2e/season-story.ts`, run by `e2e/season.serial.e2e.ts` and
@@ -436,6 +446,9 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   took the explain pair (one client) locally from +87–93 ms to +29–31 ms, and on the pool Train
   reads its parts together: in a harness that times Train alone, M7's share went from +85 to
   +42 ms on a pool of 5, and from +88 to +53 ms on one client.
+  On CI the explain pair read +33.5 ms (41.8 ms with the findings, 8.4 ms without) on run
+  47504256339, the first full run of main after the change: one run, on one client, so it shows the
+  dry run skipped and not the reads together.
   What is left: the evaluation context's 27 statements run in turn in one read-only transaction,
   which running reads together cannot shorten, so on Neon M7 still puts about 29 round trips on
   Train's path (simulated; Train has not been timed on Neon); a week with a heads-up still runs
