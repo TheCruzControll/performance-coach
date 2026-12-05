@@ -581,7 +581,7 @@ the usage view shows.
 `tests/live/coach.live.test.ts` runs nine named conversations against `claude-opus-5-5`: grounding
 and caching, a proposal and its rejection, preferences, pain, refusal handling, prompt injection,
 and PRD §5's three concurrent-training clashes. `tests/live/first-words.live.test.ts` records how soon the first words come. They
-assert properties, never wording, fail past `LIVE_COST_CAP_MICROS` ($1), and never run in CI
+assert properties, never wording, fail past `LIVE_COST_CAP_USD` (default $1 a pass), and never run in CI
 (`scripts/vite-config.test.ts`). To run them:
 
 1. Start Postgres (the version CI and production run). The suite uses `TEST_DATABASE_URL`

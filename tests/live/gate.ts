@@ -5,22 +5,28 @@
  *   check the suite itself without a key or a bill.
  * - off: anything else. Every test is skipped and the test database is left alone.
  *
- * LIVE_REPEAT=<n> (default 1) runs each conversation n times and prints, per conversation, how
- * many runs passed and the assertion that failed in the others: whether the real model's answers
- * are stable enough to assert on.
+ * LIVE_REPEAT=<n> (default 1) runs the whole set of conversations n times, each pass on a fresh
+ * owner and a fresh seed, and prints, per conversation, how many passes it passed and the
+ * assertion that failed in the others: whether the real model's answers are stable enough to
+ * assert on.
+ *
+ * LIVE_COST_CAP_USD=<dollars> (default 1) is the most one pass may spend; n passes may spend n
+ * times it, summed over every pass.
  *
  * CI never sets either flag and never runs the `live` project (scripts/vite-config.test.ts).
  */
 export type LiveMode = 'live' | 'dry' | 'off';
 
-export function liveMode(env: Readonly<Record<string, string | undefined>>): LiveMode {
+type Env = Readonly<Record<string, string | undefined>>;
+
+export function liveMode(env: Env): LiveMode {
 	if (env.LIVE_LLM === '1' && env.ANTHROPIC_API_KEY?.trim()) return 'live';
 	if (env.LIVE_LLM_DRY === '1') return 'dry';
 	return 'off';
 }
 
-/** How many times each conversation runs: LIVE_REPEAT, a whole number from 1, default 1. */
-export function liveRepeat(env: Readonly<Record<string, string | undefined>>): number {
+/** How many passes of the conversations run: LIVE_REPEAT, a whole number from 1, default 1. */
+export function liveRepeat(env: Env): number {
 	const raw = env.LIVE_REPEAT?.trim();
 	if (!raw) return 1;
 	const n = Number(raw);
@@ -29,12 +35,25 @@ export function liveRepeat(env: Readonly<Record<string, string | undefined>>): n
 }
 
 /**
- * Decision (owner can change it): the most one run of the suite may spend, in micro-dollars,
- * summed from every run's cap_cost_micros. Over it, the suite fails. LIVE_REPEAT=n allows n times
- * this. Estimate for the nine conversations (2026-12-04, from the dry run's recorded usage, whose
- * input is the real request's bytes at the real prices): input $0.28 over 28 model calls, plus a
- * fourth call for each §5 conversation ($0.03), plus about 800 output tokens a call at $20/M
- * ($0.50 over 31 calls): about $0.80. At 1,500 output tokens a call it is about $1.25, over the
- * cap; the first real run will tell (the suite prints its spend).
+ * The most one pass of the suite may spend, in micro-dollars, summed from every run's
+ * cap_cost_micros: LIVE_COST_CAP_USD, default 1. The owner decides the spend. Estimate for one
+ * pass of the nine conversations (2026-12-04, from the dry run's recorded usage, whose input is
+ * the real request's bytes at the real prices): input $0.28 over 28 model calls, plus a fourth
+ * call for each §5 conversation ($0.03), plus about 800 output tokens a call at $20/M ($0.50 over
+ * 31 calls): about $0.80. At 1,500 output tokens a call it is about $1.25, over the default; the
+ * §5 conversations run first in each pass, so a pass that runs out cuts the older six instead.
  */
-export const LIVE_COST_CAP_MICROS = 1_000_000;
+export function liveCostCapMicros(env: Env): number {
+	const raw = env.LIVE_COST_CAP_USD?.trim();
+	if (!raw) return 1_000_000;
+	const dollars = Number(raw);
+	if (!Number.isFinite(dollars) || dollars <= 0)
+		throw new RangeError(`LIVE_COST_CAP_USD must be a number of dollars above 0: ${raw}`);
+	return Math.round(dollars * 1_000_000);
+}
+
+const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(4)}`;
+
+/** The failure when `spent` passes `cap`: in words, naming the variable that raises it. */
+export const overCap = (spent: number, cap: number, what: string) =>
+	`The spending cap is reached: ${what} has spent ${dollars(spent)} of the ${dollars(cap)} it may, so nothing more is sent to the model. LIVE_COST_CAP_USD sets the dollars a pass may spend (default 1); raise it to allow more.`;

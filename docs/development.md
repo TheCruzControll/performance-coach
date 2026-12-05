@@ -75,8 +75,9 @@ one setup).
 
 Nine named conversations against the real model (`tests/live/coach.live.test.ts`), three of them
 PRD §5's concurrent-training examples, plus two that record how soon the first words come
-(`first-words.live.test.ts`), asserting properties, never wording; each file fails past
-`LIVE_COST_CAP_MICROS` ($1, times `LIVE_REPEAT`). It never runs in CI. Prerequisites:
+(`first-words.live.test.ts`), asserting properties, never wording. It stops and fails past
+`LIVE_COST_CAP_USD` dollars a pass (default 1, times the passes `LIVE_REPEAT` asks for). It never
+runs in CI. Prerequisites:
 
 1. A running local Postgres, and `pnpm db:setup` run once.
 2. It uses `TEST_DATABASE_URL` (default `coach_test`), which it drops and re-migrates; a name not
@@ -86,6 +87,7 @@ PRD §5's concurrent-training examples, plus two that record how soon the first 
 ```sh
 LIVE_LLM=1 ANTHROPIC_API_KEY=<key> pnpm test:live
 LIVE_LLM=1 ANTHROPIC_API_KEY=<key> LIVE_REPEAT=3 pnpm test:live   # how stable each one is
+LIVE_LLM=1 ANTHROPIC_API_KEY=<key> LIVE_COST_CAP_USD=2 pnpm test:live   # allow $2 a pass
 LIVE_LLM_DRY=1 pnpm test:live   # the same conversations on the mock, free
 ```
 

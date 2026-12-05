@@ -1588,28 +1588,38 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 (`CLASHES` in `tests/live/seed.ts`): heavy squats the day before hard Muay Thai, high-volume legs
 the day before the long run, and intervals the day after a very demanding day. Asked about that
 week in an owner's words, the coach must judge it with `evaluate_week_interference`, whose output
-holds the clash under its rule naming both sessions; its fact and metric blocks must name both
-sessions and both days, and none may fail grounding. It may explain only or also propose: a
-proposal must be valid, wait for the owner and change nothing, and, accepted in a rolled-back
-transaction, its moves must clear the clash by the same tool. The summary names the branch each
-run took.
+holds the clash under its rule naming both sessions. The answer, in any block, must name both
+sessions (a cited session, the title's words, or the discipline beside its day) and both days (the
+weekday, the ISO date, or the day of the month beside its month); a grounded fact or metric must
+cite one of the two sessions or the judged week; and no block may fail grounding. It may explain
+only or also propose: a proposal must be valid, wait for the owner and change nothing, and,
+accepted in a rolled-back transaction, its moves must clear the clash by the same tool. The
+summary names the branch each pass took.
+
+A pass is the nine conversations in one order, 7, 8 and 9 first, then 1 to 6, on a fresh owner
+and seed, so nothing one pass records, proposes or spends against the app's daily cap reaches the
+next. `LIVE_REPEAT=<n>` runs n passes.
 
 Start Postgres and run `pnpm db:setup` once, then:
 
 ```sh
 LIVE_LLM=1 ANTHROPIC_API_KEY=<key> pnpm test:live
-LIVE_LLM=1 ANTHROPIC_API_KEY=<key> LIVE_REPEAT=3 pnpm test:live   # each conversation 3 times
+LIVE_LLM=1 ANTHROPIC_API_KEY=<key> LIVE_REPEAT=3 pnpm test:live   # three passes
+LIVE_LLM=1 ANTHROPIC_API_KEY=<key> LIVE_COST_CAP_USD=2 pnpm test:live   # allow $2 a pass
 LIVE_LLM_DRY=1 pnpm test:live                                     # the same on the mock, free
 ```
 
-It drops and re-migrates `TEST_DATABASE_URL` (default `coach_test`) and fails past
-`LIVE_COST_CAP_MICROS` ($1, times `LIVE_REPEAT`); the estimate behind the cap is in
-`tests/live/gate.ts`. At the end it prints its spend and, for each conversation, how many of the
-`LIVE_REPEAT` runs passed and the assertion that failed in the others: whether the real model's
-answers are stable enough to assert on. Known flake risks: conversation 2 assumes the model drafts
-a proposal rather than calling `substitute_exercise`, conversation 1 that the answer quotes the
-month's top bench set, and 7 to 9 that the clash is stated in a fact or metric block rather than a
-note. Not yet run against the real model.
+It drops and re-migrates `TEST_DATABASE_URL` (default `coach_test`). `LIVE_COST_CAP_USD` is the
+most a pass may spend, in dollars (default 1; the owner decides the spend, and the estimate
+behind the default is in `tests/live/gate.ts`). The passes' spend is summed against the cap times
+the passes; once it is passed no turn starts, and the failure says the cap is reached and names
+`LIVE_COST_CAP_USD`. Because 7 to 9 run first, a pass that runs out cuts the older six. At the end
+it prints its spend and, for each conversation, how many passes it passed, the assertion that
+failed in the others, and, counted apart as not judged, the passes whose turn ended
+`budget_exhausted`, on a provider error or at the cap, which say nothing about the model's
+answers. A conversation that times out is listed too. Known flake risks: conversation 2 assumes
+the model drafts a proposal rather than calling `substitute_exercise`, and conversation 1 that the
+answer quotes the month's top bench set. Not yet run against the real model.
 
 ## Analytics and reviews (M6)
 
