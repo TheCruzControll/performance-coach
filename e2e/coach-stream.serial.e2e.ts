@@ -203,6 +203,8 @@ test('a suggestion starts a conversation whose answer streams: chips, words, the
 	await gotoHydrated(page, '/coach');
 	// The stream client is loaded on demand, never modulepreloaded with the page.
 	await expect(page.locator('link[rel="modulepreload"][href*="turn"]')).toHaveCount(0);
+	// The sources sheet is fetched on the first press of 'Where this comes from', never preloaded.
+	await expect(page.locator('link[rel="modulepreload"][href*="SourcesSheet"]')).toHaveCount(0);
 	await watch(page);
 
 	await page.getByRole('button', { name: BENCH }).click();
@@ -238,10 +240,19 @@ test('a suggestion starts a conversation whose answer streams: chips, words, the
 	await expect(facts).toHaveCount(2);
 	const metric = blocks.filter({ hasText: /^\s*Calculated/ });
 	await expect(metric).toHaveCount(1);
-	await metric.getByText('How it’s calculated').click();
-	await expect(metric.locator('details[open] p')).toContainText('estimated 1RM');
-	for (const cited of [facts.first(), facts.last(), metric])
-		await expect(cited.getByRole('list', { name: 'Sources' }).getByRole('listitem')).toHaveCount(1);
+	// The reply has no disclosure: the method is in the sheet.
+	await expect(answer.locator('details')).toHaveCount(0);
+	// The answer's sources and the metric's method are one sheet, 'Where this comes from' (section
+	// 4.4). It lists the two facts' sets and the estimate's set: three, or two where the estimate's
+	// set is one of the tops.
+	await answer.getByTestId('answer-sources').click();
+	const sheet = page.getByTestId('sources-sheet');
+	await expect(sheet).toContainText('estimated 1RM');
+	const cited = sheet.getByRole('list', { name: 'Sources' }).getByRole('listitem');
+	await expect.poll(() => cited.count()).toBeGreaterThanOrEqual(2);
+	await expect.poll(() => cited.count()).toBeLessThanOrEqual(3);
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
 
 	// The numbers and days are the ones Postgres holds.
 	const { first, last } = await benchTops();
@@ -441,16 +452,19 @@ test('an exercise source in the streamed answer opens its history sheet', async 
 	await setCoachFault(request, 'none', { script: 'exercise-source' });
 	await openThread(page, seeded.threads.bench!);
 	await ask(page, 'Where is my bench history?');
-	const source = live(page)
-		.getByRole('list', { name: 'Sources' })
-		.getByRole('button', { name: 'Bench press, Exercise', exact: true });
-	await expect(source).toBeVisible({ timeout: 10_000 });
+	// The source is in the answer's sheet, which stays open under the exercise's history.
+	const sources = page.getByTestId('sources-sheet');
+	await expect(live(page).getByTestId('answer-sources')).toBeVisible({ timeout: 10_000 });
+	await live(page).getByTestId('answer-sources').click();
+	const source = sources.getByRole('button', { name: 'Bench press, Exercise', exact: true });
+	await expect(source).toBeVisible();
 	await source.click();
-	const sheet = page.getByTestId('exercise-history-sheet');
-	await expect(sheet.getByRole('heading', { name: 'Bench press' })).toBeVisible();
-	await expect(sheet.getByTestId('history-session')).toHaveCount(4);
+	const history = page.getByTestId('exercise-history-sheet');
+	await expect(history.getByRole('heading', { name: 'Bench press' })).toBeVisible();
+	await expect(history.getByTestId('history-session')).toHaveCount(4);
 	await page.goBack();
-	await expect(sheet).toBeHidden();
+	await expect(history).toBeHidden();
+	await expect(sources).toBeVisible();
 	await expect(live(page)).toBeVisible();
 });
 

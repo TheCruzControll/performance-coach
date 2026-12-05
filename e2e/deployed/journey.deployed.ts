@@ -71,10 +71,10 @@ const RACE = 'Spring half marathon';
 const GREETING = 'Hello coach';
 /**
  * The default mock's greeting (provider/mock-scripts/general.ts), word for word, as its one block
- * shows it, under the label Note.
+ * shows it: a note, so with no kind word in front (v2/19b).
  */
 const GREETED = new RegExp(
-	`^\\s*Note\\s+${literal(
+	`^\\s*${literal(
 		'Hi, I’m your coach. Ask me about today’s session, your program or how a lift is going, and I’ll answer from what you’ve logged.'
 	)}\\s*$`
 );

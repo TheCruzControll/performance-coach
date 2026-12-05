@@ -67,18 +67,25 @@ test.describe('/design → Coach on a desktop', () => {
 		await openCoachPanel(page);
 		await page.getByRole('tab', { name: 'Coach' }).focus();
 		await page.keyboard.press('Tab'); // the tab panel itself
+		// The answer's one row, 'Where this comes from', opens its sheet; focus starts on the sheet.
+		await page.keyboard.press('Tab');
+		expect(await focusedName(page)).toBe('Where this comes from');
+		await page.keyboard.press('Enter');
+		const sheet = page.getByTestId('sources-sheet');
+		await expect(sheet).toBeVisible();
+		// Its rows come in the order the answer's blocks cite them; the close button may come first.
 		const expected = [
 			'Lower body strength, Workout, Mon 2 Nov 2026',
-			'Back squat top set, Set, Mon 2 Nov 2026',
-			'How it’s calculated',
 			'Back squat top set, Set, Mon 2 Nov 2026',
 			'Set, Mon 26 Oct 2026',
 			'Back squat, Exercise',
 			'Lower body strength, Planned session, Fri 6 Nov 2026',
 			'Left knee, 2 out of 10, Pain report, Wed 28 Oct 2026'
 		];
-		for (const name of expected) {
+		for (let i = 0; i < 3 && (await focusedName(page)) !== expected[0]; i++)
 			await page.keyboard.press('Tab');
+		for (const [i, name] of expected.entries()) {
+			if (i > 0) await page.keyboard.press('Tab');
 			expect(await focusedName(page)).toBe(name);
 			const ring = await page.evaluate(() => {
 				const style = getComputedStyle(document.activeElement!);
@@ -90,16 +97,13 @@ test.describe('/design → Coach on a desktop', () => {
 				await captureScreen(page, testInfo, 'design-coach-focus-desktop');
 		}
 
-		// Enter works the exercise button and the method, without a mouse.
-		await page.keyboard.press('Shift+Tab');
-		await page.keyboard.press('Shift+Tab');
-		expect(await focusedName(page)).toBe('Back squat, Exercise');
+		// Enter works the exercise row, and Escape returns focus to 'Where this comes from'.
+		await page.getByRole('button', { name: 'Back squat, Exercise', exact: true }).focus();
 		await page.keyboard.press('Enter');
 		await expect(page.getByTestId('open-exercise')).toHaveText('open-exercise: back_squat');
-		const metric = answer(page).getByTestId('answer-block').nth(2);
-		await metric.locator('summary').focus();
-		await page.keyboard.press('Enter');
-		await expect(metric.locator('details')).toHaveAttribute('open', '');
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		expect(await focusedName(page)).toBe('Where this comes from');
 	});
 
 	test('every answer state, scrolled into view, at 1440 × 900', async ({ page }, testInfo) => {
@@ -108,10 +112,9 @@ test.describe('/design → Coach on a desktop', () => {
 			await target.scrollIntoViewIfNeeded();
 			await captureScreen(page, testInfo, `design-coach-${name}-desktop`);
 		};
-		const metric = answer(page).getByTestId('answer-block').nth(2);
-		await metric.locator('summary').click();
-		await expect(metric.locator('details')).toHaveAttribute('open', '');
-		await shoot(metric, 'method');
+		await answer(page).getByTestId('answer-sources').click();
+		await shoot(page.getByTestId('sources-sheet'), 'method');
+		await page.keyboard.press('Escape');
 		await shoot(page.getByTestId('answer-unchecked'), 'unchecked');
 		const long = page.getByTestId('answer-long');
 		await shoot(long.getByRole('button', { name: 'Show all 15 parts' }), 'long');
@@ -130,24 +133,31 @@ test.describe('/design → Coach on a desktop', () => {
 
 	test('sources and the method take a hover tint for the mouse', async ({ page }) => {
 		await openCoachPanel(page);
-		const blocks = answer(page).getByTestId('answer-block');
-		const targets = [
-			blocks.nth(1).getByRole('link').first(),
-			blocks.nth(3).getByRole('button', { name: 'Back squat, Exercise' }),
-			blocks.nth(2).locator('summary')
-		];
-		for (const target of targets) {
-			const before = await background(target);
+		const colour = (target: Locator) => target.evaluate((el) => getComputedStyle(el).color);
+		const background = (target: Locator) =>
+			target.evaluate((el) => getComputedStyle(el).backgroundColor);
+		// 'Where this comes from' takes the text colour on hover, with a pointer.
+		const row = answer(page).getByTestId('answer-sources');
+		const before = await colour(row);
+		await row.hover();
+		await expect.poll(() => colour(row)).not.toBe(before);
+		expect(await row.evaluate((el) => getComputedStyle(el).cursor)).toBe('pointer');
+		await row.click();
+		const sheet = page.getByTestId('sources-sheet');
+		// A source the app can open takes the tint; one with no screen of its own takes none.
+		const linked = sheet.getByRole('link').first();
+		const opens = sheet.getByRole('button', { name: 'Back squat, Exercise' });
+		for (const target of [linked, opens]) {
+			const tinted = await background(target);
 			await target.hover();
-			await expect.poll(() => background(target)).not.toBe(before);
+			await expect.poll(() => background(target)).not.toBe(tinted);
 			expect(await target.evaluate((el) => getComputedStyle(el).cursor)).toBe('pointer');
 		}
-		// A source with no screen of its own takes none: it is not a control.
-		const plain = blocks.nth(5).locator('.source').first();
-		const before = await background(plain);
+		const plain = sheet.locator('.row.static').first();
+		const still = await background(plain);
 		await plain.hover();
 		await page.waitForTimeout(250);
-		expect(await background(plain)).toBe(before);
+		expect(await background(plain)).toBe(still);
 	});
 
 	for (const theme of ['dark', 'light'] as const) {

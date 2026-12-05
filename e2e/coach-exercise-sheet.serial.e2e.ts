@@ -46,11 +46,18 @@ test.afterAll(async ({ request }) => {
 
 const sheet = (page: Page) => page.getByTestId('exercise-history-sheet');
 const sessions = (page: Page) => sheet(page).getByTestId('history-session');
+const sourcesSheet = (page: Page) => page.getByTestId('sources-sheet');
+/** The answer's 'Where this comes from' row, which opens its sources sheet (v2/19b, section 4.4). */
+const sourcesRow = (page: Page) => page.getByTestId('coach-message').getByTestId('answer-sources');
+/** The Bench press row in that sheet: the sheet's list, which the exercise history opens over. */
 const benchSource = (page: Page) =>
-	page
-		.getByTestId('coach-message')
-		.getByRole('list', { name: 'Sources' })
-		.getByRole('button', { name: 'Bench press, Exercise', exact: true });
+	sourcesSheet(page).getByRole('button', { name: 'Bench press, Exercise', exact: true });
+
+/** Presses the Bench press row, opening the answer's sources sheet first unless it is open. */
+async function pressBenchSource(page: Page) {
+	if (!(await sourcesSheet(page).isVisible())) await sourcesRow(page).click();
+	await pressBenchSource(page);
+}
 
 const threadPath = () => `/coach/${seeded.threads.bench}`;
 
@@ -93,7 +100,7 @@ test('the Bench press source opens its history over the conversation; Back close
 }, testInfo) => {
 	const errors = trackConsoleErrors(page);
 	await openThread(page, seeded.threads.bench!);
-	await benchSource(page).click();
+	await pressBenchSource(page);
 	await expectBenchMonth(page);
 	await expect(page).toHaveURL(threadPath());
 	await expect(page.getByTestId('thread')).toBeAttached();
@@ -106,7 +113,7 @@ test('the Bench press source opens its history over the conversation; Back close
 	await expect(page).toHaveURL(threadPath());
 	await expect(page.getByTestId('owner-message')).toBeVisible();
 
-	await benchSource(page).click();
+	await pressBenchSource(page);
 	await expect(sessions(page)).toHaveCount(4);
 	await page.reload();
 	await expect(page.getByTestId('coach-message')).toContainText('Bench press');
@@ -114,7 +121,7 @@ test('the Bench press source opens its history over the conversation; Back close
 	await expect(sheet(page)).toHaveCount(0);
 
 	// Closing it is Back too, focus returns to the source, and the reloaded entry's sheet stays gone.
-	await benchSource(page).click();
+	await pressBenchSource(page);
 	await expect(sessions(page)).toHaveCount(4);
 	await sheet(page).getByRole('button', { name: 'Close' }).click();
 	await expect(sheet(page)).toBeHidden();
@@ -130,7 +137,7 @@ test('a history request answering 500 shows the error with Retry, which recovers
 }, testInfo) => {
 	await openThread(page, seeded.threads.bench!);
 	await page.route(HISTORY_API, (route) => route.fulfill({ status: 500, json: { error: 'x' } }));
-	await benchSource(page).click();
+	await pressBenchSource(page);
 	const error = sheet(page).getByTestId('exercise-history-error');
 	await expect(error).toContainText('Couldn’t load this history');
 	await expect(sheet(page).getByRole('heading', { name: 'Exercise history' })).toBeVisible();
@@ -149,13 +156,13 @@ test('offline it says the history needs a connection, and Retry recovers once ba
 }, testInfo) => {
 	await openThread(page, seeded.threads.bench!);
 	// Its code arrives online first: offline, with the service worker blocked, nothing would.
-	await benchSource(page).click();
+	await pressBenchSource(page);
 	await expect(sessions(page)).toHaveCount(4);
 	await sheet(page).getByRole('button', { name: 'Close' }).click();
 	await expect(sheet(page)).toBeHidden();
 
 	await context.setOffline(true);
-	await benchSource(page).click();
+	await pressBenchSource(page);
 	const offline = sheet(page).getByTestId('exercise-history-offline');
 	await expect(offline).toContainText('Exercise history needs a connection');
 	await expect(offline).toContainText('It isn’t kept on this device.');
@@ -180,7 +187,7 @@ test('the sheet’s code failing to load is the chunk-failed toast, whose Retry 
 	// Fetched as a module, never as a modulepreload, which WebKit would never fetch again.
 	await expect(page.locator(`link[rel="modulepreload"][href$="/${sheetChunk()}"]`)).toHaveCount(0);
 
-	await benchSource(page).click();
+	await pressBenchSource(page);
 	const failed = toastWith(page, 'Couldn’t load this part of the coach');
 	await expect(failed).toBeVisible();
 	await expect(sheet(page)).toHaveCount(0);
@@ -207,9 +214,15 @@ test.describe('on a desktop window', () => {
 	}, testInfo) => {
 		await openThread(page, seeded.threads.bench!);
 		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+		// The answer's sources sheet opens from its row; the Bench press row is in it.
+		const row = sourcesRow(page);
+		for (let i = 0; i < 60 && !(await row.evaluate((el) => el === document.activeElement)); i++)
+			await page.keyboard.press('Tab');
+		await expect(row).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(sourcesSheet(page)).toBeVisible();
 		const source = benchSource(page);
-
-		for (let i = 0; i < 60 && !(await source.evaluate((el) => el === document.activeElement)); i++)
+		for (let i = 0; i < 20 && !(await source.evaluate((el) => el === document.activeElement)); i++)
 			await page.keyboard.press('Tab');
 		await expect(source).toBeFocused();
 		expect(await source.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
@@ -226,9 +239,11 @@ test.describe('on a desktop window', () => {
 		await captureScreen(page, testInfo, 'coach-exercise-sheet-desktop');
 		await auditThemes(page, 'desktop');
 
+		// Escape closes the history over the sheet; focus returns to the row in the sheet, which stays open.
 		await page.keyboard.press('Escape');
 		await expect(dialog).toBeHidden();
 		await expect(source).toBeFocused();
+		await expect(sourcesSheet(page)).toBeVisible();
 		await expect(page).toHaveURL(threadPath());
 	});
 });
