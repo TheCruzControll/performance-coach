@@ -118,12 +118,25 @@ describe('traceability check', () => {
 				{ tree }
 			)
 		).toContain('7.2: quote is part of a longer word in PRD §7: "IN"');
+		// A number alone names no requirement, so it is no one-word quote.
+		const timed = section7('Log a set in under 200 ms.');
+		expect(
+			errors([row('7.1', 'Log a set in under'), row('7.2', '200'), criterion], false, [], {
+				tree: timed
+			})
+		).toContain('7.2: quote is too short to identify a requirement');
 	});
 
 	it('counts a context entry as a quoter, so a row cannot rest on words context also quotes', () => {
 		const context = [{ section: '7', quote: 'Rest timer between sets', why: 'a lead-in' }];
 		expect(errors([proven, timer, criterion], false, context)).toEqual([
+			'PRD §7: context "Rest timer between sets" quotes only words a row or another entry quotes, so it could be deleted unnoticed',
 			'7.2: every word it quotes is quoted by another row, so it could be deleted unnoticed: "Rest timer between sets"'
+		]);
+		// A context entry inside a row's quote takes nothing from the row, and is itself spare.
+		const inside = [{ section: '7', quote: 'Rest timer between', why: 'a lead-in' }];
+		expect(errors([proven, timer, criterion], false, inside)).toEqual([
+			'PRD §7: context "Rest timer between" quotes only words a row or another entry quotes, so it could be deleted unnoticed'
 		]);
 	});
 
