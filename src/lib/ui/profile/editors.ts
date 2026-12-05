@@ -1,8 +1,11 @@
 /**
  * The editors the edit screen (/profile/[section]) loads on demand, by section key. Each entry
  * imports a section's editor and the helper that builds its editing state from what the route
- * loaded. Only the edit route imports this file, so no other screen carries an editor, and no
- * editor is part of the route's initial JavaScript (docs/performance.md).
+ * loaded. Two routes import this file: Profile's edit screen (SectionScreen.svelte) and onboarding
+ * (bodies.ts, whose steps fall back to these editors, and Step.svelte, for the review's summary).
+ * Each calls into it only in the browser (behind `import.meta.env.SSR`), so the server build drops
+ * the editors, no other screen carries one, and no editor is part of a route's initial JavaScript
+ * (docs/performance.md; `pnpm budgets` checks that no page links an editor's CSS).
  */
 import type { Component } from 'svelte';
 import type { Discipline } from '#lib/domain/profile/catalog.ts';

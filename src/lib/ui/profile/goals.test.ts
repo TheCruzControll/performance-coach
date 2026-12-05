@@ -8,6 +8,7 @@ import {
 	goalWhen,
 	newGoal,
 	pastWhen,
+	setupGoalWords,
 	shortIsoDate,
 	weeksUntil,
 	type GoalDraft
@@ -330,5 +331,126 @@ describe('weeksUntil', () => {
 		// 14 March 2027 is three weeks after 21 February, with a clock change in between in the US.
 		expect(weeksUntil('2027-03-14', on(2027, 2, 21))).toBe(3);
 		expect(weeksUntil('2027-03-14', on(2026, 3, 14))).toBe(52);
+	});
+});
+
+describe('setupGoalWords', () => {
+	const fight = goalDraft(stored({ eventDate: '2027-03-14' }));
+	const ids = (draft: GoalDraft) => setupGoalWords(draft).map((line) => line.id);
+
+	it('asks an event When, Training, Type, Target and Rules, in that order', () => {
+		expect(setupGoalWords(fight)).toEqual([
+			{
+				id: 'when',
+				label: 'When',
+				answer: 'Sunday 14 March',
+				placeholder: 'Add',
+				required: true,
+				fields: ['eventDate']
+			},
+			{
+				id: 'training',
+				label: 'Training',
+				answer: 'Muay Thai',
+				placeholder: 'Add',
+				required: true,
+				fields: ['disciplines', 'customDiscipline']
+			},
+			{
+				id: 'type',
+				label: 'Type',
+				answer: 'Muay Thai fight',
+				placeholder: 'Add',
+				required: true,
+				fields: ['eventType']
+			},
+			{
+				id: 'target',
+				label: 'Target',
+				answer: 'Win, stay composed for 3 rounds',
+				placeholder: 'Add',
+				required: false,
+				fields: ['targetPerformance']
+			},
+			{
+				id: 'rules',
+				label: 'Rules',
+				answer: '−71 kg, Make weight the day before',
+				placeholder: 'Weight class, notes',
+				required: false,
+				fields: ['weightClass', 'requirements']
+			}
+		]);
+	});
+
+	it('asks a general goal Training, Improve, Measured by and By when', () => {
+		const general = {
+			...newGoal('general'),
+			disciplines: ['strength', 'running'],
+			focus: 'Deadlift strength',
+			measure: 'e1RM trend',
+			targetDate: '2027-06-30'
+		} satisfies GoalDraft;
+		expect(
+			setupGoalWords(general).map(({ id, label, answer, required }) => ({
+				id,
+				label,
+				answer,
+				required
+			}))
+		).toEqual([
+			{ id: 'training', label: 'Training', answer: 'Strength, Running', required: true },
+			{ id: 'improve', label: 'Improve', answer: 'Deadlift strength', required: true },
+			{ id: 'measure', label: 'Measured by', answer: 'e1RM trend', required: true },
+			{ id: 'by', label: 'By when', answer: 'Wednesday 30 June', required: false }
+		]);
+	});
+
+	it('has no answer for a blank line, so it shows its placeholder', () => {
+		const blank = newGoal();
+		expect(setupGoalWords(blank).map((line) => [line.id, line.answer, line.placeholder])).toEqual([
+			['when', null, 'Add'],
+			['training', null, 'Add'],
+			['type', null, 'Add'],
+			['target', null, 'Add'],
+			['rules', null, 'Weight class, notes']
+		]);
+		// Spaces alone are no answer; a date still being typed is not a day yet.
+		const spaces = { ...blank, eventType: '   ', weightClass: ' ', eventDate: '2027-03' };
+		const words = setupGoalWords(spaces);
+		expect(words.find((line) => line.id === 'type')?.answer).toBeNull();
+		expect(words.find((line) => line.id === 'rules')?.answer).toBeNull();
+		expect(words.find((line) => line.id === 'when')?.answer).toBeNull();
+	});
+
+	it('names your own discipline by its name, and says Custom until it has one', () => {
+		const own = { ...fight, disciplines: ['muay_thai', 'custom'] } satisfies GoalDraft;
+		const training = (draft: GoalDraft) =>
+			setupGoalWords(draft).find((line) => line.id === 'training')?.answer;
+		expect(training({ ...own, customDiscipline: 'Bouldering' })).toBe('Muay Thai, Bouldering');
+		expect(training({ ...own, customDiscipline: '' })).toBe('Muay Thai, Custom');
+	});
+
+	it('gives each line its own id, which keys the form’s rows', () => {
+		for (const draft of [fight, newGoal('general')]) {
+			expect(new Set(ids(draft)).size).toBe(ids(draft).length);
+		}
+	});
+
+	it('holds every field the shared schema can refuse, but the name, on one line', () => {
+		// The schema's messages for a blank goal of each kind, by field: each lands on a line.
+		for (const kind of ['event', 'general'] as const) {
+			const draft = {
+				...newGoal(kind),
+				title: 'A goal',
+				disciplines: ['custom']
+			} satisfies GoalDraft;
+			const result = validate(SCHEMAS.goal, draft);
+			expect(result.ok).toBe(false);
+			const held = setupGoalWords(draft).flatMap((line) => line.fields as string[]);
+			const errors = result.ok ? {} : result.errors;
+			expect(Object.keys(errors).length).toBeGreaterThan(0);
+			for (const field of Object.keys(errors)) expect(held, `${kind}: ${field}`).toContain(field);
+		}
 	});
 });

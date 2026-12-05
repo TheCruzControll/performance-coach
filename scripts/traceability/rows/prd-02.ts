@@ -20,6 +20,8 @@ const HYPERTROPHY_BLOCK =
 	"read a hypertrophy block's own rising range, unscaled, and its deload's scaled";
 const CATALOG = 'src/lib/domain/profile/catalog.ts';
 const GOAL_SHEET = 'src/lib/ui/profile/GoalSheet.svelte';
+/** Onboarding's own goal form (v2/05b). */
+const SETUP_SHEET = 'src/lib/ui/profile/GoalSetupSheet.svelte';
 const SPLITS = 'src/lib/domain/programming/splits.ts';
 const INTERFERENCE = 'src/lib/domain/programming/interference.ts';
 
@@ -371,6 +373,7 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'screen',
 		meets: [
 			'src/lib/ui/profile/GoalsEditor.svelte',
+			SETUP_SHEET,
 			GOAL_SHEET,
 			'src/routes/onboarding/[[step]]/+page.server.ts'
 		],
@@ -380,7 +383,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '2.21',
 		quote: '(b) a general performance goal',
 		surface: 'screen',
-		meets: ['src/lib/ui/profile/GoalsEditor.svelte', GOAL_SHEET],
+		meets: ['src/lib/ui/profile/GoalsEditor.svelte', SETUP_SHEET, GOAL_SHEET],
 		proof: [
 			{
 				kind: 'e2e',

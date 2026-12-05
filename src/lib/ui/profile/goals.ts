@@ -1,12 +1,13 @@
 /**
  * Editing state for Profile → Goals, built from what the services return, and the words a goal
- * shows: when it is for on Goals, how it ended on Past goals, and the onboarding review's line
- * under its title. No Intl: a stored date needs no formatter, and building one is
- * measurable hydration cost on a phone (docs/performance.md).
+ * shows: when it is for on Goals, how it ended on Past goals, the onboarding review's line
+ * under its title, and the lines of onboarding's goal form. No Intl: a stored date needs no
+ * formatter, and building one is measurable hydration cost on a phone (docs/performance.md).
  */
-import type { Discipline, GoalStatus } from '#lib/domain/profile/catalog.ts';
+import { DISCIPLINE_INFO, type Discipline, type GoalStatus } from '#lib/domain/profile/catalog.ts';
 import type { GoalInput } from '#lib/domain/profile/schemas.ts';
 import type { Goal } from '#lib/domain/profile/types.ts';
+import { longDate } from '#lib/ui/program/words.ts';
 
 /**
  * A goal being edited. Every text field is a string, '' when it is not set (the shared schema
@@ -145,6 +146,125 @@ export function goalLine(goal: Goal, today: Date): string {
 	const when = goalWhen(goal, today);
 	const place = PLACES[goal.priority - 1] ?? `Number ${goal.priority}`;
 	return [when === 'Ongoing' ? '' : `${when}.`, `${place} in line.`].filter(Boolean).join(' ');
+}
+
+/** A line of onboarding's goal form, and the sheet it opens. */
+export type SetupGoalLineId =
+	'when' | 'training' | 'type' | 'target' | 'rules' | 'improve' | 'measure' | 'by';
+
+/** One line of onboarding's goal form (GoalSetupSheet): its word, its answer, what it holds. */
+export interface SetupGoalLine {
+	id: SetupGoalLineId;
+	/** The word in the lead column, and the title of the sheet the line opens. */
+	label: string;
+	/** The answer in words, or null while there is none. */
+	answer: string | null;
+	/** What the line says while it has no answer. */
+	placeholder: string;
+	/** The goal cannot be saved without an answer here (the shared schema's rule). */
+	required: boolean;
+	/** The draft's fields this line holds: an error on one of them shows on the line. */
+	fields: (keyof GoalDraft)[];
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The words typed, or null when there are none. */
+const typed = (...parts: string[]) =>
+	parts
+		.map((part) => part.trim())
+		.filter(Boolean)
+		.join(', ') || null;
+
+/** A date as a day in words ('Sunday 12 April'), or null while it is not a whole date. */
+const dayWords = (iso: string) => (ISO_DATE.test(iso) ? longDate(iso) : null);
+
+/**
+ * The lines of onboarding's goal form under its name (Paper, 2 · First run, "New goal sheet": a
+ * name and four lines), each a word in the lead column and the answer after it. An event asks
+ * When, Training, Type, Target and Rules; a general goal Training, Improve, Measured by and By
+ * when. Type, Improve and Measured by are not drawn (spec Q3): the shared schema needs them. The
+ * disciplines read as their short names, your own one by the name it was given.
+ */
+export function setupGoalWords(draft: GoalDraft): SetupGoalLine[] {
+	const training: SetupGoalLine = {
+		id: 'training',
+		label: 'Training',
+		answer: typed(
+			...draft.disciplines.map((d) =>
+				d === 'custom' && draft.customDiscipline.trim()
+					? draft.customDiscipline
+					: DISCIPLINE_INFO[d].short
+			)
+		),
+		placeholder: 'Add',
+		required: true,
+		fields: ['disciplines', 'customDiscipline']
+	};
+	if (draft.kind === 'general') {
+		return [
+			training,
+			{
+				id: 'improve',
+				label: 'Improve',
+				answer: typed(draft.focus),
+				placeholder: 'Add',
+				required: true,
+				fields: ['focus']
+			},
+			{
+				id: 'measure',
+				label: 'Measured by',
+				answer: typed(draft.measure),
+				placeholder: 'Add',
+				required: true,
+				fields: ['measure']
+			},
+			{
+				id: 'by',
+				label: 'By when',
+				answer: dayWords(draft.targetDate),
+				placeholder: 'Add',
+				required: false,
+				fields: ['targetDate']
+			}
+		];
+	}
+	return [
+		{
+			id: 'when',
+			label: 'When',
+			answer: dayWords(draft.eventDate),
+			placeholder: 'Add',
+			required: true,
+			fields: ['eventDate']
+		},
+		training,
+		{
+			id: 'type',
+			label: 'Type',
+			answer: typed(draft.eventType),
+			placeholder: 'Add',
+			required: true,
+			fields: ['eventType']
+		},
+		{
+			id: 'target',
+			label: 'Target',
+			answer: typed(draft.targetPerformance),
+			placeholder: 'Add',
+			required: false,
+			fields: ['targetPerformance']
+		},
+		{
+			id: 'rules',
+			label: 'Rules',
+			answer: typed(draft.weightClass, draft.requirements),
+			placeholder: 'Weight class, notes',
+			required: false,
+			fields: ['weightClass', 'requirements']
+		}
+	];
 }
 
 /**

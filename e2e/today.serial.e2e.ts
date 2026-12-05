@@ -11,7 +11,7 @@
  * training profile, which every browser and worker shares, and the last one leaves it blank again.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
 import {
 	captureScreen,
@@ -151,12 +151,30 @@ test('from a blank profile Today starts setup, and after two steps resumes where
 	await expect(unitsSheet).toBeHidden();
 	await continueTo(page, 'goals');
 
+	// A fight, through onboarding's form: its name, then each line's sheet over it.
 	await page.getByTestId('goal-path-event').click();
 	const sheet = page.getByTestId('goal-sheet');
-	await sheet.getByRole('textbox', { name: 'Goal', exact: true }).fill('First Muay Thai fight');
-	await sheet.getByRole('checkbox', { name: 'Muay Thai' }).check();
-	await sheet.getByRole('button', { name: 'Muay Thai fight', exact: true }).click();
-	await sheet.getByLabel('Event date').fill('2027-03-14');
+	await sheet
+		.getByRole('textbox', { name: 'What’s the event?', exact: true })
+		.fill('First Muay Thai fight');
+	for (const [line, answer] of [
+		[
+			'Training',
+			(s: Locator) => s.getByRole('checkbox', { name: 'Muay Thai', exact: true }).check()
+		],
+		['When', (s: Locator) => s.getByLabel('Event date').fill('2027-03-14')]
+	] as const) {
+		await sheet.getByRole('button', { name: new RegExp(`^${line} `) }).click();
+		const lineSheet = page.getByRole('dialog', { name: line, exact: true });
+		await answer(lineSheet);
+		await page.keyboard.press('Escape');
+		await expect(lineSheet).toBeHidden();
+	}
+	// A suggested event fills Type and closes its sheet.
+	await sheet.getByRole('button', { name: /^Type / }).click();
+	const type = page.getByRole('dialog', { name: 'Type', exact: true });
+	await type.getByRole('button', { name: 'Muay Thai fight', exact: true }).click();
+	await expect(type).toBeHidden();
 	await sheet.getByRole('button', { name: 'Save goal' }).click();
 	await expect(sheet).toBeHidden();
 	await continueTo(page, 'experience');

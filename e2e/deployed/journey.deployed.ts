@@ -168,14 +168,12 @@ test(
 			await expect(unitsSheet).toBeHidden();
 			await moveOn(page, 'continue', 'goals');
 
-			await page.getByTestId('goal-path-general').click();
 			await addGoal(page, {
 				title: STRENGTH_GOAL,
 				discipline: 'Strength',
 				focus: 'Squat and deadlift',
 				measure: 'Top sets at RPE 8 go up'
 			});
-			await page.getByTestId('add-goal').click();
 			await addGoal(page, {
 				title: RACE,
 				discipline: 'Half / marathon',

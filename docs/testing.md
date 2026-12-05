@@ -344,8 +344,8 @@ Specs:
   screens load signed in, `/` signed out. The program screens are seeded through the fixture
   route: Train, the week's longest strength session and History on the hybrid program this week,
   Today in its Build-card state (onboarding complete, no program) and its program state (the
-  `'today'` fixture). Each of those is also held to an unexplained layout-shift sum ≤ 0.01 on
-  every load (`MAX_SHIFT`). Run it by itself with
+  `'today'` fixture). Each of those, and `/onboarding`, is also held to an unexplained layout-shift
+  sum ≤ 0.01 on every load (`MAX_SHIFT`). Run it by itself with
   `E2E_PERF_ALONE=1 pnpm test:e2e --project=perf` (owner setup, then the budget).
 
 Artifacts: failure screenshots + traces in `test-results/`, key-screen screenshots in
@@ -569,10 +569,13 @@ The desktop specs (most also run axe and take screenshots in both themes):
   left, the body scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the
   page still at 0, the actions' bottom in the window), and the keyboard reaches the body's last
   control, the focus scrolling it into view. The segments 2 px tall; no sideways scroll; the offline
-  and no-goal notices in the column above Continue, taking focus; the review's Edit returning to it.
-  The welcome's "Which units?" is the 480 px dialog: an arrow moves the pair with it open, Enter
-  closes it and the focus returns to Change; axe in both themes. A sub-screen (an injury) opened
-  from a body scrolled down to its row opens at its top.
+  notice in the column above Continue, taking focus; with no goal yet Continue disabled under the
+  two ways in; the review's Edit returning to it. The welcome's "Which units?" is the 480 px dialog:
+  an arrow moves the pair with it open, Enter closes it and the focus returns to Change; the goal
+  form and each of its lines' sheets are too, Escape handing the focus back to the line; axe in both
+  themes. A sub-screen (an injury) opened from a body scrolled down to its row opens at its top.
+  `onboarding.serial.e2e.ts` (on a phone) holds the welcome's and the goals' body chunks and checks
+  that their arrival moves neither the question, the segments nor Continue (`expectNoShift`).
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
