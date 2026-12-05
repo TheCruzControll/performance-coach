@@ -283,7 +283,9 @@ const GOLDEN: Record<ScenarioKey, readonly [monday: string, thursday: string]> =
  * week's loads. The fight week's strength limit ('perfo-programming/10') changed journey's fight
  * week alone: Strength B leaves Friday, the day before the fight, with a fight_camp.strength
  * decision, and with Friday free its technique joins Tuesday's class and its second easy run moves
- * from Tuesday to Saturday, the fight's own day (docs/known-issues.md). A later GENERATOR_ID bump changes them, and its PR lists each.
+ * from Tuesday to Saturday, the fight's own day. The fight's day kept free ('perfo-programming/11')
+ * changed journey's fight week alone: that easy run leaves Saturday, the fight's day, for Friday.
+ * A later GENERATOR_ID bump changes them, and its PR lists each.
  */
 const GOLDEN_SEASON: Record<ScenarioKey, readonly [monday: string, thursday: string]> = {
 	beginner: ['40ac8a97f8ac8304', 'afbafd92042977bf'],
@@ -291,7 +293,7 @@ const GOLDEN_SEASON: Record<ScenarioKey, readonly [monday: string, thursday: str
 	hybrid: ['344b9f0adb2d9183', 'cf0ce29014fa4a19'],
 	injuredShoulder: ['a8f751370762b759', '1133ba47aeda08ec'],
 	dumbbellsOnly: ['4bb8ea19bb964a13', '6573125a5c871f5e'],
-	journey: ['28f3efed8f311e3a', 'af1682ad1e1fdb49'],
+	journey: ['c96d701db4169649', '965e9a0c51b45e9a'],
 	minimal: ['c3bdcaad1afbb3e1', 'f9b8b4af0749399a']
 };
 

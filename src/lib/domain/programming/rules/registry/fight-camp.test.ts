@@ -21,12 +21,13 @@ describe('the fight-camp rules', () => {
 		expect(live('fight_camp.last_hard_sparring')).toBe(camp.LAST_HARD_SPARRING);
 		expect(live('fight_camp.conditioning')).toBe(camp.CONDITIONING);
 		expect(live('fight_camp.strength')).toBe(camp.STRENGTH);
+		expect(live('fight_camp.fight_day')).toBe(camp.FIGHT_DAY);
 		expect(live('fight_camp.fight_week')).toBe(camp.FIGHT_WEEK);
 		expect(RULE_BY_ID.get('fight_camp.weeks')).toMatchObject({
 			kind: 'behaviour',
 			source: 'src/lib/domain/programming/periodisation/fight-camp.ts#fightCampWeeks'
 		});
-		expect(rules).toHaveLength(9);
+		expect(rules).toHaveLength(10);
 		expect(rules.every((rule) => RULE_BY_ID.get(rule.id)?.area === 'fight-camp')).toBe(true);
 	});
 

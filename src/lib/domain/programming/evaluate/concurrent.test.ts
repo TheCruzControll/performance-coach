@@ -16,7 +16,7 @@ import { tradeoffSentence } from '../priority/weights';
 import type { GoalPriority } from '../priority/weights';
 import { CONCURRENT_RULES, RUN_LOAD_HIGH } from '../rules/concurrent';
 import { SCORE_WEIGHTS } from '../rules/evaluation';
-import { STRENGTH as FIGHT_STRENGTH } from '../rules/fight-camp';
+import { FIGHT_DAY, STRENGTH as FIGHT_STRENGTH } from '../rules/fight-camp';
 import { RANK_WEIGHTS } from '../rules/priority';
 import { RULE_BY_ID } from '../rules/registry/index';
 import type { WeekContext } from './concurrent';
@@ -324,6 +324,58 @@ describe('limits', () => {
 			}
 		]);
 		// Kept for the owner's stated reason: advice, not an unexplained conflict.
+		expect(grade).toBe('minor');
+	});
+
+	it('any session on a fight’s day gives event_protection with the fight’s-day why; the day before does not', () => {
+		const fight = { date: weekDay(5), kind: 'fight', title: 'Fight night' } as const;
+		const onTheDay = evaluate([easyRun(5)], { events: [fight] });
+		expect(onTheDay.findings).toEqual([
+			{
+				rule: 'concurrent.event_protection',
+				area: 'concurrent',
+				severity: 'avoid',
+				days: [weekDay(5)],
+				sessions: [{ lineage: 'easy-run', title: 'Easy run', date: weekDay(5) }],
+				headline: CONCURRENT_RULES.event_protection.headline,
+				message:
+					'Too close to your event: Easy run on Saturday, the day of Fight night; keep the fight’s day free.',
+				why: FIGHT_DAY.why,
+				actionable: true
+			}
+		]);
+		// A generated session there is a conflict the plan does not explain.
+		expect(onTheDay.grade).toBe('conflicts');
+		expect(evaluate([easyRun(4)], { events: [fight] }).findings).toEqual([]);
+		expect(evaluate([easyRun(6)], { events: [fight] }).findings).toEqual([]);
+		// Strength or sparring on the day is one finding, named by its own guard.
+		const lift = evaluate([lowerA(5)], { events: [fight] }).findings;
+		expect(lift.map((f) => [f.message, f.why])).toEqual([
+			[
+				'Too close to your event: Lower A on Saturday, 0 days before Fight night on Saturday; keep strength at least 5 days out.',
+				FIGHT_STRENGTH.why
+			]
+		]);
+		const spar = evaluate([sparring(5)], { events: [fight] }).findings;
+		expect(spar.map((f) => [f.message, f.resolution?.kind])).toEqual([
+			[
+				'Too close to your event: Muay Thai sparring on Saturday, 0 days before Fight night on Saturday; keep sparring at least 7 days out.',
+				'commitment_fixed'
+			]
+		]);
+	});
+
+	it('a session the owner moved onto a fight’s day is a finding with the owner’s move as its reason', () => {
+		const fight = { date: weekDay(5), kind: 'fight', title: 'Fight night' } as const;
+		const moved = { ...easyRun(5), status: 'moved', movedFrom: weekDay(3) } as EvaluatedSession;
+		const { findings, grade } = evaluate([moved], { events: [fight] });
+		expect(findings.map((f) => [f.rule, f.why, f.resolution])).toEqual([
+			[
+				'concurrent.event_protection',
+				FIGHT_DAY.why,
+				{ kind: 'owner_moved', text: 'You moved Easy run here from Thursday.' }
+			]
+		]);
 		expect(grade).toBe('minor');
 	});
 

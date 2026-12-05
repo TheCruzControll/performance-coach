@@ -672,6 +672,22 @@ async function checkFightWeekStrength(story: Story, version: string) {
 	);
 }
 
+/**
+ * The fight's day (rules/fight-camp.ts FIGHT_DAY, the registered rule fight_camp.fight_day): the
+ * current version stores none of the plan's own sessions on it, only the owner's commitments
+ * could stand there, and the story's class is on Tuesday and Thursday. Read from the current
+ * version: the first build in act 1, and the version act 4's re-plan makes.
+ */
+async function checkFightDayFree(story: Story, version: string) {
+	const planned = (await scheduled()).filter(
+		(s) => s.date === story.fightOn && s.source !== 'commitment'
+	);
+	expect(
+		planned.map((s) => `${s.title} (${s.source})`),
+		`${version}: no session of the plan’s own on the fight’s day, ${story.fightOn}`
+	).toEqual([]);
+}
+
 /** Each strength line of the current version, with its lift's movement pattern as stored. */
 const liftLines = () =>
 	query<{
@@ -880,8 +896,9 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 				}))
 			);
 		}
-		// Fight week's one rule on them: the fight camp's strength rule (S10).
+		// Fight week's rules on them: the fight camp's strength rule (S10), and its day kept free.
 		await checkFightWeekStrength(story, 'the first build');
+		await checkFightDayFree(story, 'the first build');
 	});
 
 	await test.step('1. Train shows each week of the camp as stored, and the class’s day and time', async () => {
@@ -2123,7 +2140,7 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 		);
 		expect(await loggedWorkouts(), 'the log is untouched by the re-plan').toEqual(logged);
 		// The fight camp holds: the re-plan changed sessions, not the season's weeks, and its fight
-		// week keeps the fight camp's strength rule as the first build did (S10).
+		// week keeps the fight camp's strength rule and its free fight day as the first build did (S10).
 		expect((await seasonWeeks()).map((w) => w.kind)).toEqual([
 			'baseline',
 			'build',
@@ -2133,6 +2150,7 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 			'event'
 		]);
 		await checkFightWeekStrength(story, 'the re-plan');
+		await checkFightDayFree(story, 'the re-plan');
 		await openTab(page, 'Train');
 		await openVersions(page);
 		await expect(page.getByTestId('version-link').first()).toHaveAttribute(
