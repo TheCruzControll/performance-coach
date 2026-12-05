@@ -954,6 +954,32 @@ export interface WeeklyReviewView {
 	boundary: boolean;
 }
 
+/**
+ * Whether `review` digested the weigh-ins. A review stored before the body-weight finding, or one
+ * with no weigh-ins to read, did not: it is judged without them, so its stored digest still matches.
+ */
+const readsWeightOf = (review: StoredWeeklyReview) =>
+	!review.read.legacy &&
+	review.read.snapshot.brief.findings.some((f) => f.id === 'goals:body_weight');
+
+/**
+ * The inputs digest the owner's live review of `weekStartsOn` is judged by now, as
+ * getWeeklyReviewView judges it stale; null with no live review. For e2e/time-travel.ts, which
+ * moves every fact's updated_at and stamps a review that was up to date with its new digest.
+ */
+export async function weeklyDigestNow(
+	ownerId: string,
+	weekStartsOn: IsoDate,
+	deps: ReviewDeps = {}
+): Promise<string | null> {
+	const { db } = resolve(deps);
+	const review = await getLiveWeeklyReview(ownerId, weekStartsOn, { db });
+	if (!review) return null;
+	const { timeZone } = await getAthleteProfile(ownerId, { db });
+	const read = await weekFacts(db, ownerId, weekStartsOn, timeZone, readsWeightOf(review));
+	return inputsDigest(read.digest);
+}
+
 /** The owner's live review of the week starting `weekStartsOn`, as the review page shows it. */
 export async function getWeeklyReviewView(
 	ownerId: string,
@@ -966,11 +992,7 @@ export async function getWeeklyReviewView(
 	const head = await proposalHead(ownerId, review, { db });
 	const proposal = head ? await getProposalView(ownerId, head.id, { db }) : null;
 	const { timeZone } = await getAthleteProfile(ownerId, { db });
-	// A review stored before the body-weight finding, or one with no weigh-ins to read, did not
-	// digest the weigh-ins: it is judged without them, so its stored digest still matches.
-	const readsWeight =
-		!review.read.legacy &&
-		review.read.snapshot.brief.findings.some((f) => f.id === 'goals:body_weight');
+	const readsWeight = readsWeightOf(review);
 	const { sets, sessions, recovery, weight, digest } = await weekFacts(
 		db,
 		ownerId,

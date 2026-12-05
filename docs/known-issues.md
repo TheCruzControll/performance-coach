@@ -208,6 +208,64 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **In a tight fight-camp week, a held strength goal gives the camp no session.** A held lifting dose is M3's two-session maintenance split, and the camp takes a strength session only while the sessions left keep every major group at the week's `setsPerGroup` minimum (`generator.camp_room`). One session of that split never does, so in a week with no free day for them the camp's pad work, conditioning, technique and sparring are left out with `generator.camp_left_out`: recorded, not planned. journey's and multiGoal's camps show it (`src/lib/domain/programming/generate-combat.test.ts`). Found building m7r/09 (`src/lib/domain/programming/other.ts`). Revisit when doubles or a three-session maintenance split are allowed.
 - **The camp counts a held goal's sets before the volume and progression stages.** So its check is strict in full weeks and loose in light ones: in a light week it compares the scaled minimum with sets not yet scaled down, so a tight fight week could take a lift and end below the band the analytics judge it by. No scenario does today. Found building m7r/09 (`src/lib/domain/programming/other.ts`). Fix by checking after the volume stage.
 
+## Season journey defects
+
+Found by the season journey (`e2e/season-story.ts`, run by `e2e/season.serial.e2e.ts` and
+`e2e/season-desktop.serial.e2e.ts`). The story marks each open one where it meets it with
+`knownDefect` (`e2e/known-defect.ts`): the marker asserts the right behaviour, passes while that
+fails, and fails the story with "defect S… looks fixed: remove this marker" once it holds. Delete
+the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by #668, S7 by #669.
+
+- **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
+  nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
+  Progress's views are Overview, Strength, Running and General: no Weight view, and no trend, rate
+  or target line anywhere on a screen. PRD §3 (physical goals: body weight, weight targets) and
+  §10 (easy to see whether the owner is improving). The Weight view's actions exist on `/progress`
+  (`src/routes/(app)/progress/+page.server.ts`) and no screen posts to them; docs/progress.md
+  ("Weight tracking, started") says the screens come after it. Reproduce: weigh in on Profile on
+  two days, open Progress, look for the weight. Marked in act 6 (a Weight view on Progress).
+  Closes when Progress shows the trend against its target.
+- **S2. No screen records recovery notes (sleep, soreness, energy).** `recordRecoveryNote`
+  (`src/lib/server/services/training/log.ts`) is called only by test fixtures
+  (`src/lib/server/test-support/analytics-fixtures/dashboards.ts`); no route or component writes
+  `recovery_notes`. The fatigue rules read soreness of 4 or more and sleep under 6.5 h
+  (`src/lib/domain/programming/rules/results.ts`), so two of the 'high' fatigue signals can never
+  come from the owner. PRD §10 (recovery notes) and §11 (the weekly review's recovery and
+  fatigue). Reproduce: finish any workout, then look on its finish sheet, Today, Progress and
+  Profile for somewhere to say "slept 5 hours, sore 4 of 5". Marked in act 5 (a recovery control
+  on Today or a finish sheet). Closes when the owner can record one and the review reads it.
+- **S3. Runs planned by time never get the weekly review's running changes.** With no weekly
+  distance in the running profile, the generator plans every run by time (`mode` in
+  `src/lib/domain/programming/running.ts`), and the review's running rule sums planned metres only
+  (`metresOf` in `src/lib/domain/programming/review/next-week.ts`), so a time-planned week plans
+  0 m and the 10 % rule never applies. PRD §5 (progression from actual results) and §11 (running
+  mileage → next week's adjustments). Reproduce: onboard without running specifics, build, log
+  week 1's runs at 60 % of plan, review the week: "Next week stays as planned". Marked in act 3
+  (week 1's review offers a change to one of week 2's runs). Closes when a week run well short
+  holds next week's running back whether its runs are planned by distance or by time.
+- **S6. A re-plan mid-block splits the block, and its cycle review leaves out the weeks before.**
+  A fight camp re-planned in week 1 for new goal priorities becomes "Fight camp · Week 1" and
+  "Fight camp, now · Weeks 2 to 6" on the plan, Today counts five weeks of camp, and the block's
+  review covers weeks 2 to 6 alone, without week 1's sessions. PRD §11 (the cycle review at block
+  end: progress to the goals, adherence); a re-plan changes the weeks ahead, not the block the
+  owner is in. Reproduce: build a fight camp, log week 1, move a goal up on Profile → Goals,
+  accept the re-plan, train to fight night and open the block's review. Marked in act 6 (the
+  review starts on week 1's Monday and counts every session the camp completed). Closes when a
+  re-plan keeps the block whole, or its review reads the whole camp.
+- **S8. The next block's preview states a starting load the plan does not start at.** The cycle
+  review's next-block card lists each main lift's starting load from its `load_basis` decision
+  (`basisFacts` in `src/lib/domain/programming/stages/loads.ts`). The results stage then moves a
+  lift's shares by how its sessions went (`src/lib/domain/programming/stages/results.ts`), and a
+  move under `SIGNIFICANT.loadPct` (`next-block/generate.ts`) is not among the card's changes, so the card never
+  says it. In the season the card reads "Deadlift: your estimated 1RM of 139.9 kg … It starts at
+  67.5 % for sets of 5", and week 7 stores the deadlift's top set at 65 % (`load_value` 0.65, its
+  `results_progression` decision −3.7 %), while the back squat, which results left alone, starts
+  at the 67.5 % stated. PRD §11 (the cycle review plans the next block): the owner starts a block
+  on loads the card did not show. Reproduce: run the season journey to act 6, read Starting loads
+  on the block's review, Start next block, then read week 7's deadlift top set in
+  `set_prescriptions`. Marked in act 6 (each moved lift's stored share is the one the card
+  states). Closes when the card states each lift's share after results.
+
 ## Stale documentation
 
 - **milestones.md lists M8 and M9 as Planned.** M6's and M7's rows and criteria are updated. The

@@ -16,7 +16,11 @@ export interface OverviewFigures {
 	metres: number;
 	/** Completed workouts, planned and off plan. */
 	sessions: number;
-	/** Σ minutes × RPE (session RPE, else the run's or the other record's). */
+	/**
+	 * Σ minutes × RPE (session RPE, else the run's or the other record's). The minutes are the
+	 * workout's own duration, else the run's time, else the other record's minutes: a finish saved
+	 * with no duration still counts what was logged (workload.ts secondsOf).
+	 */
 	loadAu: number;
 	/** Completed ÷ (completed + skipped + missed) planned sessions × 100; null with none due. */
 	adherencePct: number | null;
@@ -30,7 +34,8 @@ export async function figuresBetween(
 ): Promise<OverviewFigures> {
 	const [row] = await query<OverviewFigures>(
 		`with done as (
-			select w.id, w.planned_lineage_id, w.duration_s,
+			select w.id, w.planned_lineage_id,
+				coalesce(w.duration_s, r.duration_s, o.duration_minutes * 60) as duration_s,
 				coalesce(w.session_rpe, r.rpe, o.rpe) as rpe, r.distance_m,
 				(w.started_at at time zone p.time_zone)::date as day
 			from workouts w
