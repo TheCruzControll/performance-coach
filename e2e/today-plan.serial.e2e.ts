@@ -3,7 +3,8 @@
  * Instrument v2 (v2/06b): the date, the week as seven dots, and at the foot the day: its title,
  * when, one sentence from the coach and one Start, then one line under it (a goal to set, or the
  * next session). A tap on a dot shows that day, with Back to today. The designed rest-day,
- * starts-Monday, block-complete, skipped, failed and offline states, each a day of its own.
+ * starts-Monday, block-to-review, block-complete, skipped, failed and offline states, each a day
+ * of its own.
  * Serial: programs are the one owner's, which every browser and worker shares. Fixture programs
  * come from the test-only route at dates the server computes (e2e/program-support.ts), so these
  * hold on any weekday, Sunday included.
@@ -14,7 +15,13 @@ import { addDays } from '../src/lib/domain/calendar';
 import { longDate } from '../src/lib/ui/program/words';
 import { lineLabel, startsTitle, STARTS_LEAD } from '../src/routes/(app)/today/day-words';
 import { DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
-import { PROGRAM_TZ, seedProgram, type ProgramStart, type SeededProgram } from './program-support';
+import {
+	PROGRAM_TZ,
+	seedProgram,
+	storeBlockReview,
+	type ProgramStart,
+	type SeededProgram
+} from './program-support';
 import type { ProgramFixture } from '../src/lib/server/test-support/program-fixtures';
 import {
 	captureScreen,
@@ -355,11 +362,23 @@ test('a program that starts next week names the day, with week 1’s first sessi
 	await auditThemes(page);
 });
 
-test('a finished first block shows ‘Nothing yet’, the way back to every week, and Log something', async ({
+test('a finished first block is the day until it is reviewed, then ‘Nothing yet’, the way back to every week, and Log something', async ({
 	page,
 	request
 }, testInfo) => {
-	await seed(request, 'one-week', 'last_week');
+	const seeded = await seed(request, 'one-week', 'last_week');
+	await gotoHydrated(page, '/today');
+	// Its review is due: the block is the day, 'Done', and its button is the review's create form.
+	await expect(day(page)).toHaveAttribute('data-state', 'block-end');
+	await expect(title(page)).toHaveText('Done');
+	await expect(page.getByTestId('today-when')).toHaveText(/^One week of /);
+	await expect(day(page).getByTestId('review-block')).toHaveText('Review the block');
+	await expect(start(page)).toHaveCount(0);
+	await expect(dots(page)).toHaveCount(0);
+	const lineage = await day(page).locator('input[name="blockLineage"]').inputValue();
+
+	// Reviewed: nothing is due, and nothing is planned until the next block is.
+	await storeBlockReview(seeded.programId, lineage);
 	await gotoHydrated(page, '/today');
 	await expect(day(page)).toHaveAttribute('data-state', 'complete');
 	await expect(title(page)).toHaveText('Nothing yet');
