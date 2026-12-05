@@ -24,15 +24,19 @@
   - Otherwise the card says what was decided (with the version in History) or why there is
     nothing to decide, linking to the build or the cycle review where that is the next step.
 
-  The card is server HTML whose form posts without JavaScript; what it does with it (posting in
+  The card is server HTML whose forms post without JavaScript, and its code loads after the page
+  hydrates (ReviewBody, review-body.ts), so until it takes the markup over they post as sent:
+  Generate and Accept apply and open Train at next week (no toast), and Keep keeps the plan with
+  no reason; a refused choice reloads the review as it was. Propose again is disabled until then
+  (its answer would have nowhere to show). What the card does once its code runs (posting in
   place, the toast, the sheet) is next-week-actions.svelte.ts, fetched on the first tap, so the
-  review the page awaits stays small. Should that fetch fail, the form posts as it would without.
+  review's body stays small. Should that fetch fail, the form posts as it would without.
 -->
 <script lang="ts">
 	import DiffRows from '#lib/ui/coach/DiffRows.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import {
 		COULDNT_PREPARE,
 		PROPOSE_AGAIN,
@@ -56,6 +60,13 @@
 	const DECIDE_OFFLINE = 'You’re offline. Decide once you’re back online.';
 	const ui: NextWeekUi = $state({ pending: null, failure: null, failed: null, note: null });
 	let plain = false;
+	/**
+	 * Whether this card's code runs (it has taken the server's markup over, review-body.ts). Until
+	 * then, and without JavaScript, Propose again is disabled: posted as sent, the action would make
+	 * the fresh proposal, but the page it reloads neither opens it nor says what came of it.
+	 */
+	let live = $state(false);
+	onMount(() => (live = true));
 	/** Focus goes where a Propose again answer leaves the owner: its Try again, or its note. */
 	let retryWrap = $state<HTMLElement>();
 	let noteEl = $state<HTMLElement>();
@@ -159,13 +170,13 @@
 				{#each next.items as item (item.id)}
 					<li class="item" data-testid="review-next-item">
 						<label class="pick">
-							<input
-								type="checkbox"
-								name="item"
-								value={item.id}
-								disabled={!!item.passed}
-								checked={!item.passed}
-							/>
+							<!-- Ticked or disabled as sent, never set again when the card hydrates: a change
+								 unticked before the card's code took its markup over stays unticked. -->
+							{#if item.passed}
+								<input type="checkbox" name="item" value={item.id} disabled />
+							{:else}
+								<input type="checkbox" name="item" value={item.id} checked />
+							{/if}
 							<span class="what"
 								><span class="label">{item.label}</span>
 								<span class="muted"
@@ -268,7 +279,7 @@
 				<Button
 					type="submit"
 					loading={ui.pending === 'proposeAgain'}
-					disabled={!online || !!ui.pending}
+					disabled={!live || !online || !!ui.pending}
 					data-testid="review-next-propose-again"
 					>{ui.failed === 'proposeAgain' ? 'Try again' : PROPOSE_AGAIN}</Button
 				>

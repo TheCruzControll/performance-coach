@@ -356,6 +356,17 @@ and updates milestones.md.
   'RPE 8'), its summary and detail lines, a run's or a class's rows, a skipped session's 'It was'
   row, and Change's titles with its question for the coach. The page shows only the new line, as
   its eyebrow; the rest waits for `v2/08a2` to `v2/08a4`. The e2e run is CI's to prove.
+- **Instrument v2 Change (`v2/08a2`), the second of `v2/08`'s seven.** A session's edits open from
+  one Change (`src/lib/ui/program/ChangeSheet.svelte`, code-split): a menu of plain rows (Move it to
+  another day, Make it shorter or easier for a run or a class, Change one exercise for a strength
+  session, Skip it this week) with 'Not sure? Ask the coach what to do.' under them. Change one
+  exercise opens a 'Which exercise?' list; each exercise's step has its summary, its detail lines,
+  Change the weight, sets or reps, and Swap it for another lift. An exercise's two pills become one
+  `Change {name}` pill. Each edit opens over the menu (`EditSheetHost` now calls `onsaved`), focus
+  returns to the row that asked, and an `?edit=` arrival opens the menu and then the edit. The
+  page's `?edit=` words, the edit services and every toast are unchanged. Also from v2/08a1's review:
+  the completed-workout rules are tested again (`completedWorkouts`), a tempo on another set is
+  pinned, and season-story reads a class's length from its details. The e2e run is CI's to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its

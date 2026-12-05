@@ -1,14 +1,15 @@
 /**
  * The reviews screen's universal load (+page.ts): the selected review's view is awaited, so the
- * server renders it and the browser hydrates it with no wait. The review's body (review-body.ts)
- * is markup on the server; the hydrating load only starts its import, and any later load waits
- * for it with the view's. Nothing is imported without a selected review.
+ * server renders it and the browser hydrates it with no wait. The review's body (review-body.ts:
+ * a weekly review's trends, sections and next week's card, a cycle review's sections) is markup
+ * on the server; the hydrating load only starts its import, and any later load waits for it with
+ * the view's. Nothing is imported without a selected review.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as BodyModule from './review-body.ts';
 
 const Body = vi.hoisted(() => () => {});
-const importBody = vi.hoisted(() => vi.fn(async () => Body));
+const importBody = vi.hoisted(() => vi.fn(async (_kind: string) => Body));
 const servedBody = vi.hoisted(() => vi.fn(async () => '<section>the body</section>'));
 vi.mock('./review-body', async (original) => ({
 	...(await original<typeof BodyModule>()),
@@ -74,6 +75,7 @@ describe("the reviews screen's universal load", () => {
 			body: undefined,
 			served: undefined
 		});
+		expect(importBody.mock.calls).toEqual([['weekly'], ['weekly']]);
 	});
 
 	it('a document opened elsewhere never keeps markup it was not sent', async () => {
@@ -81,20 +83,28 @@ describe("the reviews screen's universal load", () => {
 		await expect(run(load, data)).resolves.toMatchObject({ Body, served: undefined });
 	});
 
-	it('a cycle review awaits its own view, and never the weekly body', async () => {
-		const cycle = { ...data, key: 'c-1', selected: { kind: 'cycle', key: 'c-1' } };
-		for (const load of [
-			await loadModule({ browser: false }),
-			await loadModule({ browser: true, pathname: '/progress/reviews/c-1' })
-		]) {
-			await expect(run(load, cycle)).resolves.toEqual({
-				...cycle,
-				...none,
-				View: expect.any(Function)
-			});
-		}
-		expect(importBody).not.toHaveBeenCalled();
-		expect(servedBody).not.toHaveBeenCalled();
+	it("a cycle review's sections are its body: markup on the server, never awaited while hydrating", async () => {
+		const selected = { kind: 'cycle', key: 'c-1' };
+		const cycle = { ...data, key: 'c-1', selected };
+		await expect(run(await loadModule({ browser: false }), cycle)).resolves.toEqual({
+			...cycle,
+			View: expect.any(Function),
+			Body: undefined,
+			body: undefined,
+			served: '<section>the body</section>'
+		});
+		expect(servedBody).toHaveBeenCalledExactlyOnceWith({ review: selected });
+
+		const load = await loadModule({ browser: true, pathname: '/progress/reviews/c-1' });
+		importBody.mockImplementationOnce(() => new Promise(() => {}));
+		const hydrating = await Promise.race([
+			run(load, cycle),
+			new Promise((resolve) => setTimeout(() => resolve('held'), 1000))
+		]);
+		expect(hydrating).toMatchObject({ View: expect.any(Function), served: 'served' });
+		expect((hydrating as Record<string, unknown>)['body']).toBeInstanceOf(Promise);
+		await expect(run(load, cycle)).resolves.toMatchObject({ Body, served: undefined });
+		expect(importBody.mock.calls).toEqual([['cycle'], ['cycle']]);
 	});
 
 	it('imports nothing for the list alone or a failed load', async () => {
