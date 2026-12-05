@@ -7,9 +7,9 @@
  * block and 'Answer complete' while the next block arrives in place. Then the composer's pill and
  * its round control (Enter on a mouse, Return on a finger, Send quiet and amber, Stop, the count
  * near its limit and the disabled state), the step line's 'Thinking…', still at every motion
- * setting, loading rows, and every notice with its words and Retry. Runs on
- * Chromium and WebKit; axe for both themes lives in a11y-suite.ts (e2e/coach-a11y.ts), the desktop
- * window in design-coach.desktop.e2e.ts.
+ * setting, loading rows, and every notice in its shape (a red line, a reply, a quiet line) with
+ * its words and its action. Runs on Chromium and WebKit; axe for both themes lives in
+ * a11y-suite.ts (e2e/coach-a11y.ts), the desktop window in design-coach.desktop.e2e.ts.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { COACH_NOTICES, type CoachNoticeKind } from '../src/lib/ui/coach/coach-notices';
@@ -357,26 +357,44 @@ test.describe('/design → Coach', () => {
 	}, testInfo) => {
 		const errors = trackConsoleErrors(page);
 		await openCoachPanel(page);
+		// Each in its shape (v2/19d, section 5.5): a failure is its name on one red line, announced
+		// at once, over what to do next; a reply or a quiet line is read politely, in its words.
 		for (const kind of Object.keys(COACH_NOTICES) as CoachNoticeKind[]) {
+			if (kind === 'empty') continue;
 			const copy = COACH_NOTICES[kind];
 			const notice = page.getByTestId(`notice-${kind}`);
-			await expect(notice, kind).toContainText(copy.title);
-			await expect(notice, kind).toContainText(copy.body);
-			await expect(notice.getByRole('button', { name: 'Try again' }), kind).toHaveCount(
+			await expect(notice, kind).toHaveAttribute('data-shape', copy.shape);
+			await expect(notice, kind).toContainText(copy.reply);
+			if (copy.shape === 'failed') await expect(notice, kind).toContainText(copy.body);
+			await expect(notice, kind).toHaveAttribute(
+				'role',
+				copy.shape === 'failed' ? 'alert' : 'status'
+			);
+			// Its action exactly where it can work: Ask again for a stopped answer, else Try again.
+			const action = kind === 'cancelled' ? 'Ask again' : 'Try again';
+			await expect(notice.getByRole('button', { name: action }), kind).toHaveCount(
 				copy.retry ? 1 : 0
 			);
 		}
+		const line = page.getByTestId('notice-provider').locator('.line');
+		await expect(line).toHaveText('The coach service had a problem.');
+		expect(await line.evaluate((el) => getComputedStyle(el).color)).toBe(
+			await tokenColor(page, '--color-danger')
+		);
 		await expect(page.getByTestId('notice-not_launched')).toContainText(
 			'Your coach is getting ready'
 		);
 		await expect(page.getByTestId('notice-disabled')).toContainText('The coach is off for now');
-		// A failure to act on is announced at once; an outage or a limit is read politely.
-		await expect(page.getByTestId('notice-provider')).toHaveAttribute('role', 'alert');
-		await expect(page.getByTestId('notice-chunk_failed')).toHaveAttribute('role', 'alert');
-		await expect(page.getByTestId('notice-rate_limited')).toHaveAttribute('role', 'status');
-		await expect(page.getByTestId('notice-not_launched')).toHaveAttribute('role', 'status');
-		// Each notice says what happened in its words, with no mark. Retry's own icon is the button's,
-		// not the notice's.
+		await expect(page.getByTestId('notice-budget')).toContainText('I’ve reached today’s limit');
+		await expect(page.getByTestId('notice-rate_limited')).toContainText('Give me a moment.');
+		// The daily limit and an unavailable coach lead to the rest of the app, as rows.
+		for (const kind of ['budget', 'unavailable']) {
+			const rows = page.getByTestId(`notice-${kind}`).getByRole('link');
+			await expect(rows, kind).toHaveText([/^Today’s workout\s*$/, /^The week\s*$/]);
+			await expect(rows.first()).toHaveAttribute('href', '/today');
+			await expect(rows.last()).toHaveAttribute('href', '/train');
+		}
+		// Each notice says what happened in its words, with no mark. A row's chevron is its own.
 		await expect(page.getByTestId('notice-offline').locator('svg:not(button svg)')).toHaveCount(0);
 		await expect(page.getByTestId('notice-empty').getByRole('heading')).toHaveText(
 			'No conversations yet'
@@ -394,7 +412,7 @@ test.describe('/design → Coach', () => {
 			.getByRole('button', { name: 'Try again' });
 		await expect(busy).toHaveAttribute('aria-busy', 'true');
 		await expect(busy).toBeDisabled();
-		// Retry is a compact button: its 44 px is the hit area, not the 36 px border box.
+		// Every Try again, a row or a quiet link, is at least 44 px to tap.
 		await expectHitAreas(page.getByRole('button', { name: 'Try again' }));
 
 		await expect(page.getByTestId('mock-badge')).toContainText('Practice coach');

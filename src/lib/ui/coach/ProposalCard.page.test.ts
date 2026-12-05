@@ -127,6 +127,19 @@ describe('an open proposal', () => {
 		expect(tagOf(markup, 'proposal-accept')).not.toContain('disabled');
 	});
 
+	it('describes Accept by a line that is there, after a Not now or an Accept that did not save', () => {
+		for (const failedAccept of [false, true]) {
+			for (const offline of [false, true]) {
+				const markup = html({ failed: true, failedAccept, offline, onretry: () => {} });
+				const described = [...markup.matchAll(/aria-describedby="([^"]+)"/g)].map((m) => m[1]);
+				expect(described.length, `failedAccept ${failedAccept}`).toBeGreaterThan(0);
+				for (const target of described) {
+					expect(markup.match(new RegExp(`\\sid="${target}"`, 'g')), target).toHaveLength(1);
+				}
+			}
+		}
+	});
+
 	it('offline, says why over Accept, and neither Accept nor Not now can be pressed', () => {
 		const markup = html({ offline: true });
 		expect(markup).toContain('data-testid="proposal-offline"');

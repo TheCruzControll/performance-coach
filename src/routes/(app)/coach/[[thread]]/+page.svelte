@@ -10,6 +10,7 @@
 	import {
 		COACH_NOTICES,
 		CONVERSATION_FAILED,
+		composerHeld,
 		composerPlaceholder,
 		openingWords
 	} from '#lib/ui/coach/coach-notices.ts';
@@ -71,11 +72,38 @@
 	// A misconfigured coach still answers lookups (askable); an archived conversation is
 	// read-only until unarchived (its banner, ArchivedBanner).
 	const canAsk = $derived(data.askable && !ready?.thread?.archived);
-	/** Why the composer cannot send, in its placeholder: off, getting ready or archived (section 6). */
+
+	/**
+	 * How the conversation's last turn left the composer (v2/19d, section 5.5): after the daily
+	 * limit it is shut with 'Back tomorrow' (D13); while a rate limit waits it is shut and its
+	 * placeholder counts down, once a second, to the end of the wait (D14). Offline it stays open
+	 * and says so (D12): a question asked then ends on the offline reply, with Try again.
+	 */
+	const last = $derived(live?.visible.at(-1));
+	const waitUntil = $derived(last?.error === 'rate_limited' ? (last.retryAt ?? 0) : 0);
+	let now = $state(Date.now());
+	$effect(() => {
+		const until = waitUntil;
+		if (until <= Date.now()) return;
+		now = Date.now();
+		const tick = setInterval(() => {
+			now = Date.now();
+			if (now >= until) clearInterval(tick);
+		}, 1000);
+		return () => clearInterval(tick);
+	});
+	let online = $state(true);
+	const hold = $derived({
+		budget: last?.error === 'budget',
+		waitMs: Math.max(0, waitUntil - now),
+		offline: !online
+	});
+	/** Why the composer cannot send, or what asking now meets, in its placeholder (section 6). */
 	const placeholder = $derived(
 		composerPlaceholder(
 			data.coach.status === 'ready' ? null : data.coach.reason,
-			Boolean(ready?.thread?.archived)
+			Boolean(ready?.thread?.archived),
+			hold
 		)
 	);
 
@@ -117,6 +145,7 @@
 	}
 
 	onMount(() => {
+		online = navigator.onLine;
 		const kept = sessionStorage.getItem(KEPT);
 		sessionStorage.removeItem(KEPT);
 		if (kept && !draft) draft = kept;
@@ -207,6 +236,8 @@
 	<title>{ready?.thread ? `${ready.thread.title} · Coach` : 'Coach'} · Performance Coach</title>
 </svelte:head>
 
+<svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
+
 {#snippet statement(testId: string | undefined, title: string, body: string)}
 	<section class="statement" data-testid={testId}>
 		<h2 class="statement-title">{title}</h2>
@@ -281,7 +312,7 @@
 <Composer
 	bind:value={draft}
 	{placeholder}
-	disabled={!canAsk}
+	disabled={!canAsk || composerHeld(hold)}
 	running={live?.running}
 	onsend={send}
 	onstop={() => live?.stop()}
