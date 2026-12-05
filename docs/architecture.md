@@ -722,10 +722,11 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
   number, so Progress reads without JavaScript, period links work as plain links, and nothing
   moves at hydration.
 - What is not the answer in words loads after hydration in a chunk of its own: each view's trends
-  (Strength, Running and General, until `v2/14e` and `v2/14f`), the exercise page's trends and the weekly review's body
-  (`trends.ts`, `review-body.ts`). The server sends that part as static markup, which the page
-  keeps as sent (`ServedInPlace`) until its code arrives and hydrates it in place; a failed chunk
-  keeps the markup readable, with a notice and Retry.
+  (Strength, Running and General, until `v2/14e` and `v2/14f`), the exercise page's trends and each
+  review's body (the weekly review's trends, sections and next week's card; the cycle review's
+  sections) (`trends.ts`, `review-body.ts`). The server sends that part as static markup, which the
+  page keeps as sent (`ServedInPlace`) until its code arrives and hydrates it in place; a failed
+  chunk keeps the markup readable, with a notice and Retry.
 - Charts are hand-built (ADR 0016): `ChartFrame` server-renders the title, the context, the
   one-sentence summary and the table twin and reserves the plot box; the body (`CHART_BODIES` in
   `ui/charts/bodies.ts`, behind `import.meta.env.SSR`) draws into it after hydration, so no chart

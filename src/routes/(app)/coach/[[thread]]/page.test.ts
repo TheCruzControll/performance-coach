@@ -22,7 +22,13 @@ const run = async (load: Load, data: object, pathname = '/coach/t1') =>
 		url: new URL(pathname, 'https://coach.test')
 	} as unknown as Parameters<Load>[0])) as Record<string, unknown>;
 const thread = { id: 't1', title: 'Squat depth', archived: false, messages: [] };
-const opened = { failed: false, prefill: null, thread };
+// The coach's status comes with every load; a practice build's mock flag reaches the served markup.
+const opened = {
+	failed: false,
+	prefill: null,
+	thread,
+	coach: { status: 'ready', mockBadge: true }
+};
 const list = { ...opened, thread: null };
 
 beforeEach(() => servedThread.mockClear());
@@ -38,7 +44,7 @@ describe("the coach screen's universal load", () => {
 			...opened,
 			served: '<article>the conversation</article>'
 		});
-		expect(servedThread).toHaveBeenCalledExactlyOnceWith(thread);
+		expect(servedThread).toHaveBeenCalledExactlyOnceWith(thread, true);
 	});
 
 	it('serves nothing for the list or a failed load', async () => {
