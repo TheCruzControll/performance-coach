@@ -552,7 +552,7 @@ export function exerciseWords(
 		if (i === k) return [];
 		const other = describePrescription(p, options);
 		return [
-			[SET_ROLE_LABEL[p.role], other.headline, other.load ?? other.basis, other.rest]
+			[SET_ROLE_LABEL[p.role], other.headline, other.load ?? other.basis, other.rest, other.tempo]
 				.filter(Boolean)
 				.join(' · ')
 		];
