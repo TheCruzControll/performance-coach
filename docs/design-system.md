@@ -712,8 +712,9 @@ later-pass screen).
   link (`ghost sm`, Skip on the optional steps). On a phone the actions stay sticky at the foot over
   the canvas fade. A body loading is empty and busy; an editor that cannot load says "This step
   didn’t load" with Try again. A return visit to `/onboarding` shows the resume line and Pick up
-  there under the welcome's question. From 64 rem the step is a 480 px column (30 rem) centred in
-  the window, with no card and no glow: Back and Finish later at the window's corners (48 px in, 40
+  there under the welcome's question. From 64 rem the step is a 480 px column (30 rem) centred across
+  the window and anchored at its top under the header (a default, see `docs/decisions.md`), with
+  no card and no glow: Back and Finish later at the window's corners (48 px in, 40
   px down), the segments 2 px tall, Continue 260 px wide under the form, the actions in the flow.
   Tablets (40 to 64 rem) take the phone's layout in a `--content-readable` column. The review's
   two-column blocks are v2/05g's to change; in v2/05a it is one column.

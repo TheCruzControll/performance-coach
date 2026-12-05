@@ -21,6 +21,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
   answer, or a change to the row.
 
+- **At a desk, onboarding's column is anchored at its top, not centred both ways (v2/05a, spec
+  §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
+  window; the build anchors it under the header, so the segments and title stay put while a body
+  loads, and a review taller than the window scrolls. Found in the first fix round of v2/05a: the
+  centred column moved the segments and title when an editor arrived, and the review's Start
+  coaching sat below the window. The decision is a row in `docs/decisions.md`. Closed by: the
+  owner keeping the anchor (the row stands), or a centred column whose body holds its height while
+  it loads.
+
 - **A browser without passkeys sends the owner to a recovery code it cannot finish.** The
   sign-in screen's "Not in this browser" state (v2/04a, Paper's "A browser without passkeys")
   offers "Use a recovery code", but a recovery session can only make a new passkey, which that

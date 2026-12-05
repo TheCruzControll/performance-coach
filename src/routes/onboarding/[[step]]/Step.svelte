@@ -16,8 +16,9 @@
   editor may open sub-screens of its own (subscreens.svelte.ts): while one is open, Back reads the
   sub-screen's back words and closes it, and its title and lede take the question's place.
 
-  From 64 rem the step is a 480 px column centred in the window, with Back and Finish later at its
-  window corners, the segments 2 px tall and the button 260 px wide, and no sticky actions.
+  From 64 rem the step is a 480 px column centred across the window and anchored at its top, below
+  the header band, with Back and Finish later at the window's corners, the segments 2 px tall and
+  the button 260 px wide, and no sticky actions. A review taller than the window scrolls the page.
 -->
 <script lang="ts">
 	import { onMount, tick, type Component, type ComponentProps } from 'svelte';
@@ -238,7 +239,8 @@
 		{/if}
 	</header>
 
-	{#if shown.layout === 'foot'}<div class="room"></div>{/if}
+	<!-- The foot layout's room sits above its question; a failed state's segments stay at the top. -->
+	{#if shown.layout === 'foot' && !failed}<div class="room"></div>{/if}
 
 	<div class="question">
 		<div
@@ -312,7 +314,8 @@
 			{/if}
 		</div>
 
-		<div class="room"></div>
+		<!-- The foot layout has its room above the question alone (one room, §3.2). -->
+		{#if shown.layout !== 'foot'}<div class="room"></div>{/if}
 
 		<div class="actions" class:foot={shown.layout !== 'top'}>
 			{#if messages.length}
@@ -508,19 +511,22 @@
 	}
 
 	/*
-	 * From 64 rem the step is a 480 px column centred in the window, the window its canvas: Back
-	 * and Finish later at its corners, the segments short and thin, the actions in the flow (no
-	 * sticky foot), and the button 260 px wide under the form. A body taller than the window
+	 * From 64 rem the step is a 480 px column centred across the window, the window its canvas:
+	 * Back and Finish later at its corners, the segments short and thin, the actions in the flow
+	 * (no sticky foot), and the button 260 px wide under the form. The column is anchored at its
+	 * top, below the header band (the header's top, 40 px, its 44 px height, then 32 px), so the
+	 * segments and the title stay put while a body loads in, and a review taller than the window
 	 * scrolls the page.
 	 */
 	@media (width >= 64rem) {
 		.step {
 			display: grid;
-			align-content: center;
+			align-content: start;
 			width: 30rem;
 			max-width: 100%;
 			min-height: 100dvh;
 			margin: 0 auto;
+			padding-top: calc(var(--space-10) + var(--safe-top) + var(--touch-target) + var(--space-8));
 			padding-bottom: 3.875rem;
 		}
 

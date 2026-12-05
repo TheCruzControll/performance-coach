@@ -1,9 +1,11 @@
 /**
  * Onboarding in a desktop window (1440 × 900; docs/design-system.md, Responsive layout → Screens;
- * the v2/05 spec §3.6): each step is one question in a 480 px column centred in the window, Back
- * and Finish later at the window's corners, the segments 2 px tall and the button 260 px wide under
- * the form, all in view without scrolling. The designed states (no connection, no goal yet) keep
- * that layout, their notice in the column above the button. Serial, like
+ * the v2/05 spec §3.6): each step is one question in a 480 px column centred across the window and
+ * anchored at its top under the header, Back and Finish later at the window's corners, the
+ * segments 2 px tall and the button 260 px wide under the form, all in view without scrolling. The
+ * review is taller than the window, so it scrolls: its segments and title are in view at the top,
+ * and Start coaching scrolls into view, clear of the header. The designed states (no connection,
+ * no goal yet) keep that layout, their notice in the column above the button. Serial, like
  * onboarding.serial.e2e.ts: every test starts from a blank training profile, and the last one
  * leaves it blank again.
  */
@@ -80,11 +82,16 @@ const remPx = (page: Page) =>
 	page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 
 /**
- * The step's column (§3.6): 30 rem wide and centred in the window both ways, Back and Finish
- * later 48 px in from the window's sides and 40 px down, the segments 2 px tall, Continue 260 px
- * wide on the column's left edge and in view, and the page neither scrolled nor sideways.
+ * The step's column (§3.6): 30 rem wide and centred in the window across, Back and Finish later
+ * 48 px in from the window's sides and 40 px down, the segments 2 px tall, Continue 260 px wide on
+ * the column's left edge, and the page neither scrolled nor sideways. On every step but the review
+ * the page is unscrolled and Continue is in view. The review is taller than the window and scrolls
+ * (§3.6): at the top its segments and title are in view, and Start coaching scrolls into view,
+ * clear of the header.
  */
 async function expectColumn(page: Page) {
+	const review = (await column(page).getAttribute('data-step')) === 'review';
+	expect(await page.evaluate(() => window.scrollY), 'the page is not scrolled').toBe(0);
 	const box = await boxOf(column(page));
 	const width = 30 * (await remPx(page));
 	expect(Math.abs(box.width - width), `the column is ${box.width}px`).toBeLessThanOrEqual(1);
@@ -107,15 +114,51 @@ async function expectColumn(page: Page) {
 	}
 	const segment = await boxOf(page.getByTestId('step-progress').locator('.segment').first());
 	expect(Math.abs(segment.height - 2), 'the segments are 2 px tall').toBeLessThanOrEqual(0.5);
-	await expectInColumn(page, actionRow(page), column(page), [form(page)]);
-	await expect(next(page)).toBeInViewport({ ratio: 1 });
+	if (review) {
+		await expectReviewScrolls(page, box);
+	} else {
+		await expectInColumn(page, actionRow(page), column(page), [form(page)]);
+		await expect(next(page)).toBeInViewport({ ratio: 1 });
+	}
 	const button = await boxOf(next(page));
 	expect(Math.abs(button.width - 260), `Continue is ${button.width}px wide`).toBeLessThanOrEqual(1);
 	expect(Math.abs(button.x - box.x), 'Continue is on the column’s left edge').toBeLessThanOrEqual(
 		1
 	);
-	expect(await page.evaluate(() => window.scrollY), 'the page is not scrolled').toBe(0);
 	await expectNoSideScroll(page);
+}
+
+/**
+ * The review scrolls (§3.6), so its checks are at the top and then by scrolling: its segments and
+ * title lie inside the window, its actions lie inside the column (their foot may be below the
+ * window), and Start coaching scrolls into view, not under the header band. The page is then
+ * scrolled back to the top.
+ */
+async function expectReviewScrolls(page: Page, own: { x: number; width: number }) {
+	const height = page.viewportSize()!.height;
+	const bar = await boxOf(page.getByTestId('step-progress'));
+	const title = await boxOf(page.locator('h1[data-question-title]'));
+	for (const [name, part] of [
+		['segments', bar],
+		['title', title]
+	] as const) {
+		expect(part.y, `the review's ${name} start below the window's top`).toBeGreaterThanOrEqual(0);
+		expect(part.y + part.height, `the review's ${name} end below the window`).toBeLessThanOrEqual(
+			height
+		);
+	}
+	const actions = await boxOf(actionRow(page));
+	const inside = actions.x >= own.x - 1 && actions.x + actions.width <= own.x + own.width + 1;
+	expect(inside, 'the review’s actions are in the column').toBe(true);
+	await next(page).scrollIntoViewIfNeeded();
+	await expect(next(page)).toBeInViewport({ ratio: 1 });
+	const header = await boxOf(page.locator('main#main > .step > .top'));
+	const cta = await boxOf(next(page));
+	const overlap =
+		Math.min(header.y + header.height, cta.y + cta.height) - Math.max(header.y, cta.y);
+	expect(overlap, 'Start coaching is under the header band').toBeLessThanOrEqual(1);
+	await page.evaluate(() => window.scrollTo({ top: 0 }));
+	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 }
 
 /** Press Tab until `target` has focus (the keyboard alone, in reading order). */
