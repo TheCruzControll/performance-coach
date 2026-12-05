@@ -326,13 +326,14 @@ function bodyWeightReading(bw: BodyWeightInput, sunday: IsoDate) {
 	const moved = change === null ? 'No change measured' : `${signed(change)} this week`;
 	const passed = goal !== null && goal.targetOn < sunday;
 	/**
-	 * What the target takes: the rate a week it needs, or in its final week (no rate then) the days
+	 * What the target takes: the rate a week it needs, or in its final week (no rate then) its date
 	 * and the distance left; nothing once its day has passed.
 	 */
 	const toTarget = (s: Judged) => {
 		if (s.requiredRate !== null) return ` · needs ${signed(s.requiredRate)}/week`;
 		if (passed) return '';
-		const due = s.daysLeft === 0 ? 'target today' : `target in ${plural(s.daysLeft, 'day')}`;
+		// The date, not a count of days: the review is stored and read on later days.
+		const due = `target on ${new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${goal!.targetOn}T00:00:00Z`)).replace(',', '')}`;
 		const left = weight(s.distanceLeft);
 		return ` · ${due}, ${left === weight(0) ? 'reached' : `${left} to go`}`;
 	};

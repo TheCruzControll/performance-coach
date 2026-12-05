@@ -694,7 +694,7 @@ describe('composeWeeklyReview with body weight (the goals finding)', () => {
 		expect(review.summary).toContain('Weight: 2.1 kg ahead');
 	});
 
-	it('in the goal’s final week says the days and the distance left, never a rate a week', () => {
+	it('in the goal’s final week names the target’s date and the distance left, never a rate a week', () => {
 		const verdict = (targetOn: IsoDate, value = 84) =>
 			bodyFinding(
 				composeWeeklyReview(weighed(weighIns(value, '2026-10-01', day(6)), { ...LOSS, targetOn }))
@@ -702,20 +702,20 @@ describe('composeWeeklyReview with body weight (the goals finding)', () => {
 		// Three days after the Sunday: 6 kg in 3 days was once read as −14 kg/week.
 		expect(verdict(day(9))).toEqual({
 			level: 'watch',
-			words: '5.6 kg behind · target in 3 days, 6 kg to go'
+			words: '5.6 kg behind · target on Wed 11 Nov, 6 kg to go'
 		});
 		expect(verdict(day(7))).toEqual({
 			level: 'watch',
-			words: '5.9 kg behind · target in 1 day, 6 kg to go'
+			words: '5.9 kg behind · target on Mon 9 Nov, 6 kg to go'
 		});
 		expect(verdict(day(6))).toEqual({
 			level: 'watch',
-			words: '6 kg behind · target today, 6 kg to go'
+			words: '6 kg behind · target on Sun 8 Nov, 6 kg to go'
 		});
 		// The trend is already past the target weight.
 		expect(verdict(day(9), 77)).toEqual({
 			level: 'good',
-			words: '1.4 kg ahead · target in 3 days, reached'
+			words: '1.4 kg ahead · target on Wed 11 Nov, reached'
 		});
 		// The target day was the Saturday: it has passed, so neither a rate nor days.
 		expect(verdict(day(5))).toEqual({ level: 'watch', words: '6 kg behind' });
