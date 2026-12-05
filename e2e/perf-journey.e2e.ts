@@ -35,6 +35,7 @@ import {
 import { markAt, ms, usableAt } from './launch';
 import { PROGRAM_TZ, resetPrograms, seedProgram } from './program-support';
 import { query, TABS } from './support';
+import { afterDone } from './workout-support';
 
 const RTT_MS = 300;
 /** 1.6 Mbps down and 750 kbps up, in bytes per ms. */
