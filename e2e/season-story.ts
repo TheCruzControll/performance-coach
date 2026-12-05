@@ -1,112 +1,258 @@
 /**
  * One owner's season, end to end through the real screens only, with time moved forward between
- * weeks (e2e/time-travel.ts): the baseline journey every slice builds on (PRD §19).
+ * weeks (e2e/time-travel.ts): the baseline journey every slice builds on (PRD §19). Two files run
+ * it, e2e/season.serial.e2e.ts on an iPhone and e2e/season-desktop.serial.e2e.ts in a 1440 × 900
+ * window, so a serial leg's two workers run them side by side, each in an owner world of its own.
  *
- * 1. Onboarding with three goals (a Muay Thai fight six weeks out, a marathon and a strength
- *    goal), a body-weight target, every 1RM blank and a real schedule; Build my program from
- *    Today. The plan breaks no 'avoid' rule, and Train shows the week's findings and the season.
- * 2. Week 1 (travel 7 days): every session logged from Today or Train, a strength session set by
- *    set with weight, reps and RPE, a run segment by segment and the Muay Thai class; a weigh-in.
- *    History, the exercise history and the weigh-ins agree with Postgres.
- * 3. Today offers week 1's review: planned against completed equals the oracle. After a baseline
- *    week it has nothing to change (one exposure per lift, runs planned by time), so next week
- *    stays as planned; Generate next week is proven by week 4's review instead.
+ * Nightly only, until it has passed on all seven weekdays. CI's pull-request leg runs the files
+ * named e2e/journey-* (scripts/ci-legs.ts); these are not, so only the scheduled run (10:17 UTC,
+ * every day) takes them, and a week of nights walks every weekday. The story lives on the real
+ * weekday: travel() moves the stored world by whole weeks and never the clock, so each weekday
+ * walks a different path (the table below). And a run that crosses midnight in Europe/London has
+ * its today move under it: every act checks today is still the day the story started on.
+ *
+ * 1. Today → Continue onboarding: three goals (a Muay Thai fight six weeks out, a marathon and a
+ *    strength goal), a body-weight target by fight night, every 1RM blank and a real schedule;
+ *    Build my program from Today. The plan breaks no 'avoid' rule; Train shows its findings and
+ *    the season.
+ * 2. Week 1 is this week (a week's travel, but on a Monday): every session logged from Today or
+ *    Train, strength set by set, runs segment by segment, the Muay Thai class; a weigh-in.
+ *    History and the exercise history agree with Postgres.
+ * 3. Today offers week 1's review: planned against completed equals the oracle.
  * 4. Profile → Goals: strength moves above the marathon. The re-plan notice on Profile and on
- *    Train's week note; the proposal lists its changes week by week; Accept makes a new version,
- *    the old one stays viewable and the log is untouched.
- * 5. Week 2, a hard week: week 1's loads at RPE 9 to 10 and reps missed on two lifts. Its review
+ *    Train's week note; the proposal lists its changes week by week, none in week 1; Accept makes
+ *    a new version, the old one stays viewable and the log is untouched.
+ * 5. Week 2, a hard week: week 1's loads at RPE 9 to 10, reps missed on two lifts. Its review
  *    proposes a deload with the signals behind it; accepted, week 3 is the deload.
  * 6. Weeks 3 to 6: a session and a weigh-in each week, week 4 whole with its review's changes and
- *    Generate next week, fight week whole; Today offers the block's review, which plans the next
- *    block. The first block's history holds, and Progress equals the oracle over the story.
- * 7. The Coach tab: the latest weigh-in and the last squat session as logged, and a question the
- *    log cannot ground answered with a note and no fact.
+ *    Generate next week, fight week whole; Today offers the block's review, its figures equal the
+ *    oracle and the log, and it plans the next block. The first block's history holds, and
+ *    Progress equals the oracle over the story.
+ * 7. The Coach tab: the latest weigh-in and the last squat session as logged, the weight goal's
+ *    rate, and a question the log cannot ground, answered with a note and no fact.
  *
- * The owner lives on the real weekday: travel() moves whole weeks. So each reviewed week is
- * reviewed once every session in it is done (the review's early path, 'ready after Sunday, or once
- * every session is done or skipped'), which leaves next week wholly ahead on any weekday. The
- * fight is six weeks out so its camp plans no light week before fight week: a reactive deload
- * waits for one planned within two weeks (GUARDS.lookaheadWeeks).
+ * The weekday decides where today sits in each week. Week 1 starts on the Build's default, Next
+ * Monday, which is today on a Monday (start.ts); act 2 travels only while week 1 is ahead
+ * (e2e/season-calendar.ts, checked on every weekday in scripts/season-story.test.ts):
  *
- * Every act asserts what the owner sees and what Postgres holds, and captures its screens. The
- * story runs twice: on an iPhone and in a 1440 × 900 window. Nothing is seeded: the only test
- * route is the reset every serial journey starts from, and travel() is the only way time moves.
- * Weigh-ins go through Profile → Body, the one screen that records them. Defects found on the way
- * are written up in .audit/defects.md; none needed a workaround.
+ * | Today | Week 1 starts | Act 2     | Today in week 1 | Days behind | Days ahead | Fight night in act 7 |
+ * | ----- | ------------- | --------- | --------------- | ----------- | ---------- | -------------------- |
+ * | Mon   | today         | no travel | day 1           | none        | Tue to Sat | in 5 days            |
+ * | Tue   | in 6 days     | travel(7) | day 2           | Mon         | Wed to Sat | in 4 days            |
+ * | Wed   | in 5 days     | travel(7) | day 3           | Mon, Tue    | Thu to Sat | in 3 days            |
+ * | Thu   | in 4 days     | travel(7) | day 4           | Mon to Wed  | Fri, Sat   | in 2 days            |
+ * | Fri   | in 3 days     | travel(7) | day 5           | Mon to Thu  | Sat        | tomorrow             |
+ * | Sat   | in 2 days     | travel(7) | day 6           | Mon to Fri  | none       | today                |
+ * | Sun   | tomorrow      | travel(7) | day 7           | Mon to Sat  | none       | yesterday            |
  *
- * Serial: the owner's profile, program, log and coach are the one owner's.
+ * Sessions fall on Monday to Saturday. Every later week is entered by one travel(7), so the row
+ * holds in weeks 2 to 6. A session is logged whether its day is behind, today or ahead, and its
+ * workout is dated today, inside its own week, so each week's figures hold on any day. A week is
+ * reviewed once every session in it is done (the review's early path), which any day allows. Where
+ * the days differ:
+ * - Monday: onboarding's weigh-in and week 1's fall on one day, and the app keeps the last.
+ * - Saturday, fight night is today; Sunday, it was yesterday. Today shows no goal line for a
+ *   passed date (day-words.ts goalEnd) and ends the block from its sessions, not its date, so act 6
+ *   reads the same. The weight target is fight night too: once it has passed the coach states no
+ *   rate (weight-goal.ts requiredRate is null), so act 7 checks S7 on Monday to Saturday only.
+ *
+ * Every act asserts what the owner sees and what Postgres holds. Nothing is seeded: the reset is
+ * every serial journey's start, and travel() is the only way time moves. The owner moves with the
+ * app's own controls: the tab bar (the rail on a desktop), the links and pagers the screens show.
+ * The one page load is opening the app at its start URL, first and again after each travel().
+ * Weigh-ins go through Profile → Body, the one screen that records them.
+ *
+ * Known defects (.audit/defects.md) are marked with knownDefect where the story meets them: each
+ * asserts the right behaviour, passes while that fails, and fails the story once it is fixed.
+ *
+ * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
+ * the video and trace of the whole story; without it CI keeps the config's retain-on-failure.
  */
+import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { addDays, mondayOf } from '../src/lib/domain/calendar';
+import { addDays, mondayOf, type IsoDate } from '../src/lib/domain/calendar';
 import { localDay } from '../src/lib/domain/dates';
-import { DESKTOP, expectNoSideScroll, isDesktopPage } from './desktop';
+import { roundEstimate } from '../src/lib/domain/units';
+import { expectNoSideScroll, isDesktopPage } from './desktop';
+import { knownDefect } from './known-defect';
 import { adherence } from './oracles/general';
 import { figuresBetween } from './oracles/overview';
-import { programVersions, weeklyReviews } from './oracles/reviews';
+import { cycleReviews, programVersions, weeklyReviews } from './oracles/reviews';
 import { weekEvaluation } from './periodisation-support';
-import { openMore, PROGRAM_TZ, weekViolations } from './program-support';
-import { resetReviews } from './review-support';
+import { openMore, PROGRAM_TZ, sessionLine, weekViolations } from './program-support';
+import { fightNight, firstMonday, week1Ahead, weekOf } from './season-calendar';
 import {
 	captureScreen,
 	gotoHydrated,
 	openProfile,
 	query,
 	setLevel,
+	TABS,
 	toastWith,
 	trackConsoleErrors
 } from './support';
 import { travel } from './time-travel';
 import { historyAfterDone, readOutbox, slidesEnded } from './workout-support';
 
-// A long story: a step that cannot act fails in seconds, not at the story's timeout.
-test.use({
-	timezoneId: PROGRAM_TZ,
-	video: 'on',
-	trace: 'on',
-	actionTimeout: 20_000,
-	navigationTimeout: 30_000
-});
-// A whole season: onboarding, a build, weeks of logging, reviews and the coach.
-test.describe.configure({ timeout: 1_800_000 });
+/** SEASON_EVIDENCE=1: every step's screen, and the story's video and trace. */
+const EVIDENCE = process.env.SEASON_EVIDENCE === '1';
 
-test.afterAll(async ({ request }) => {
-	await resetReviews(request);
-});
+/** For each season file's test.use(): a step that cannot act fails in seconds, not at the timeout. */
+export const SEASON_USE: Parameters<typeof test.use>[0] = {
+	timezoneId: PROGRAM_TZ,
+	actionTimeout: 20_000,
+	navigationTimeout: 30_000,
+	...(EVIDENCE ? { video: 'on', trace: 'on' } : {})
+};
+
+/** A whole season: onboarding, a build, weeks of logging, reviews and the coach. */
+export const SEASON_TIMEOUT = 1_800_000;
+
+export const STORY =
+	'a season: onboarding, the build, weeks of logging, a review, a re-plan, a deload, the next block and the coach';
 
 /** The owner's today, as the server reads it (PROGRAM_TZ). */
 const today = () => localDay(new Date(), PROGRAM_TZ);
 
-/** Every screen captured, the window's under its own name, nothing scrolling sideways. */
-async function shoot(page: Page, testInfo: TestInfo, name: string) {
+/**
+ * A screen of the story: nothing scrolls sideways, and its shot is kept when it is its act's
+ * `key` screen, or every screen with SEASON_EVIDENCE=1. The window's are named apart.
+ */
+async function shoot(page: Page, testInfo: TestInfo, name: string, key = false) {
 	await expectNoSideScroll(page);
+	if (!key && !EVIDENCE) return;
 	const where = isDesktopPage(page) ? 'desktop' : 'phone';
 	await captureScreen(page, testInfo, `season-${where}-${name}`);
 }
 
-/** What the story keeps as it goes: the dates it was built on and what it logged. */
-interface Story {
-	/** Week 1's Monday, in today's terms: it moves back a week with every travel(7). */
-	week1: string;
-	fightOn: string;
-	/** Every workout finished, by its client id, with its planned session and program week. */
-	workouts: { id: string; lineage: string; title: string; week: number }[];
-	/** The weigh-ins logged, oldest first, in kg. */
-	weights: number[];
+/** A workout the story finished. */
+interface Logged {
+	id: string;
+	lineage: string;
+	title: string;
+	/** Its session's day, in today's terms: it moves back a week with every travel(7). */
+	date: IsoDate;
+	week: number;
+	kind: 'strength' | 'run' | 'other';
+	/** The session RPE given on the finish sheet. */
+	rpe: number;
+	/** The minutes logged for a run or a class; null for strength, which the stopwatch times. */
+	minutes: number | null;
 }
 
-/** Move the world on a week: every date of the story moves back with it. */
+/** What the story keeps as it goes: the dates it was built on and what it logged. */
+interface Story {
+	/** The real day the story runs on: travel() never moves it. */
+	today: IsoDate;
+	/** Week 1's Monday, in today's terms: it moves back a week with every travel(7). */
+	week1: IsoDate;
+	fightOn: IsoDate;
+	workouts: Logged[];
+	/** The weigh-ins as stored, oldest first: one a day, the last of it. */
+	weights: { day: IsoDate; kg: number }[];
+}
+
+/** Today is still the day the story started on: a run past midnight in London is a day off. */
+function sameDay(story: Story) {
+	expect(today(), 'the run crossed midnight in Europe/London, so its dates are a day off').toBe(
+		story.today
+	);
+}
+
+/** Where the installed app opens: the manifest's start_url, as the home-screen icon does. */
+const START_URL = (
+	JSON.parse(readFileSync('static/manifest.webmanifest', 'utf8')) as { start_url: string }
+).start_url;
+
+/** The owner opens the app: at the story's start, and again a week on. The one page load. */
+async function openApp(page: Page) {
+	await gotoHydrated(page, START_URL);
+}
+
+type Tab = (typeof TABS)[number]['label'];
+
+/**
+ * A tab, from the tab bar (from 1024 px, the rail: both are the Primary navigation), landing on
+ * its root: the URL is the tab's own, not a week or view of it the page was on before the tap.
+ */
+async function openTab(page: Page, tab: Tab) {
+	const { path } = TABS.find((t) => t.label === tab)!;
+	await page
+		.getByRole('navigation', { name: 'Primary' })
+		.getByRole('link', { name: tab, exact: true })
+		.click();
+	await expect(page).toHaveURL(new RegExp(`${path}$`));
+}
+
+/** Progress → Workout history. */
+async function openWorkoutHistory(page: Page) {
+	await openTab(page, 'Progress');
+	await page.getByTestId('workout-history-row').click();
+	await expect(page).toHaveURL(/\/progress\/workouts$/);
+}
+
+/**
+ * Train → More → See what has changed: the program's versions, newest first. Another week than
+ * this one has Back to this week where More is, so that first.
+ */
+async function openVersions(page: Page) {
+	const back = page.getByTestId('back-to-this-week');
+	if (await back.isVisible()) {
+		await back.click();
+		await expect(page).toHaveURL(/\/train$/);
+	}
+	await openMore(page);
+	await page.getByTestId('open-history').click();
+	await expect(page).toHaveURL(/\/train\/history$/);
+	await expect(page.getByTestId('version-link').first()).toBeVisible();
+}
+
+/** Version `n` from the list of changes: a phone shows one change alone, so Back to the list. */
+async function openVersion(page: Page, n: number) {
+	const link = page.locator(`[data-testid="version-link"][aria-label$=", version ${n}"]`);
+	const back = page.getByTestId('back-to-history');
+	// The list is in the page either way; on a phone with a change open it is hidden behind it.
+	await expect(link.or(back).filter({ visible: true }).first()).toBeVisible();
+	if (!(await link.isVisible())) {
+		await back.click();
+		await expect(page).toHaveURL(/\/train\/history$/);
+	}
+	await link.click();
+	await expect(page).toHaveURL(new RegExp(`/train/history/${n}$`));
+}
+
+/** Train's pager, from the week shown to the next. */
+async function nextWeekOnTrain(page: Page, to: number) {
+	await page.getByTestId('next-week').click();
+	await expect(page).toHaveURL(new RegExp(`/train\\?week=${to}$`));
+	await expect(page.getByTestId('program-position')).toContainText(`Week ${to}`);
+}
+
+/** Move the world on a week: every date of the story moves back with it, and the app is opened. */
 async function nextWeek(page: Page, story: Story) {
+	sameDay(story);
 	const moved = await travel(7);
 	console.log(`[season] travel(7): ${JSON.stringify(moved)}`);
 	story.week1 = addDays(story.week1, -7);
 	story.fightOn = addDays(story.fightOn, -7);
-	// The device's copy of today's plan is a week old now: Today reads it again.
-	await gotoHydrated(page, '/today');
+	story.weights = story.weights.map((w) => ({ ...w, day: addDays(w.day, -7) }));
+	for (const workout of story.workouts) workout.date = addDays(workout.date, -7);
+	// The device's copy of today's plan is a week old now: the owner opens the app again.
+	await openApp(page);
 }
 
-/** Which program week `monday` is, counting from week 1's Monday. */
-const weekNumber = (story: Story, monday: string) =>
-	Math.round((Date.parse(monday) - Date.parse(story.week1)) / (7 * 86_400_000)) + 1;
+/** Controls on `scope` whose name matches `name`: a button, a link or a field. */
+const controls = (scope: Page | Locator, name: RegExp) =>
+	scope
+		.getByRole('button', { name })
+		.or(scope.getByRole('link', { name }))
+		.or(scope.getByRole('textbox', { name }))
+		.or(scope.getByRole('spinbutton', { name }));
+
+/** A weigh-in control (S1). */
+const WEIGH_IN = /weigh[- ]?in|(log|add|record) (a |your )?(body )?weight|body weight/i;
+/** A recovery note's control: sleep, soreness, energy, a check-in (S2). */
+const RECOVERY = /recovery|sleep|soreness|energy|check-in/i;
 
 // ---- Act 1: onboarding and the build -------------------------------------------------------
 
@@ -167,9 +313,11 @@ const goalRanking = async () =>
 		)
 	).map((g) => g.title);
 
-/** Onboarding as a thumb does it: three goals, a body-weight target, 1RMs blank, a schedule. */
+/** Onboarding as a thumb does it, from Today: three goals, a weight target, 1RMs blank, a schedule. */
 async function onboard(page: Page, testInfo: TestInfo, story: Story) {
-	await gotoHydrated(page, '/onboarding');
+	await openApp(page);
+	await page.getByTestId('today-setup').getByTestId('today-setup-continue').click();
+	await expect(page).toHaveURL(/\/onboarding(\/welcome)?$/);
 	await stepReady(page, 'welcome');
 	await page.getByRole('textbox', { name: 'What should your coach call you?' }).fill('Niko');
 	for (const [group, unit] of [
@@ -292,13 +440,12 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 		{ lifts: 0 }
 	]);
 	expect(await goalRanking()).toEqual([FIGHT, MARATHON, STRENGTH_GOAL]);
-	story.weights.push(START_WEIGHT);
-	expect(await weighIns()).toEqual([{ day: today(), kg: START_WEIGHT }]);
+	story.weights.push({ day: today(), kg: START_WEIGHT });
+	expect(await weighIns()).toEqual(story.weights);
 }
 
-/** Today → Build my program → the preview → Start week 1 on Next Monday, landing on Train. */
+/** Today (where onboarding ends) → Build my program → the preview → Start, landing on Train. */
 async function buildFromToday(page: Page, testInfo: TestInfo, story: Story) {
-	await gotoHydrated(page, '/today');
 	await expect(page.getByTestId('today-build')).toBeVisible();
 	await shoot(page, testInfo, '1-today-build');
 	await page.getByTestId('today-build-cta').click();
@@ -313,7 +460,6 @@ async function buildFromToday(page: Page, testInfo: TestInfo, story: Story) {
 	await shoot(page, testInfo, '1-build-preview');
 	await page.getByTestId('build-start').click();
 	await expect(page).toHaveURL('/train');
-	await gotoHydrated(page, '/train');
 	await expect(page.getByTestId('program-position')).toContainText('Week 1 of');
 }
 
@@ -331,8 +477,8 @@ const seasonWeeks = () =>
 
 /** The current version's blocks, in order. */
 const seasonBlocks = () =>
-	query<{ name: string; phase: string; outline: boolean }>(
-		`select b.name, b.phase, b.outline
+	query<{ name: string; phase: string; outline: boolean; starts: string }>(
+		`select b.name, b.phase, b.outline, b.starts_on::text as starts
 		   from programs p
 		   join program_version_blocks vb on vb.version_id = p.current_version_id
 		   join program_blocks b on b.id = vb.block_id
@@ -340,7 +486,7 @@ const seasonBlocks = () =>
 	);
 
 async function act1(page: Page, testInfo: TestInfo, story: Story) {
-	await test.step('1. onboarding: a fight, a marathon, a strength goal and a weight target, 1RMs blank', async () => {
+	await test.step('1. Today → onboarding: a fight, a marathon, a strength goal and a weight target, 1RMs blank', async () => {
 		await onboard(page, testInfo, story);
 	});
 
@@ -398,7 +544,7 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(phases.first()).toContainText('Fight camp');
 		await expect(phases.first()).toContainText('Weeks 1 to 6');
 		await expect(phases.filter({ hasText: 'Marathon taper' })).toHaveCount(1);
-		await shoot(page, testInfo, '1-train-plan');
+		await shoot(page, testInfo, '1-train-plan', true);
 	});
 }
 
@@ -475,8 +621,8 @@ async function chooseRpe(page: Page, wanted: number) {
 	await chips.getByRole('radio', { name: String(best), exact: true }).check();
 }
 
-/** How a strength session is logged: the RPE each set is given, and the sets that fall short. */
-interface StrengthLog {
+/** How a session is logged: the RPE each set is given, the sets that fall short, the runs. */
+interface LogPlan {
 	/** The first set's RPE; the others are one under it. */
 	rpe: number;
 	/** kg for each lift whose load the plan leaves to the owner (week 1 finds them). */
@@ -508,7 +654,7 @@ async function showExercise(page: Page, names: string[], name: string) {
 }
 
 /** Logs every set of every exercise on the strength workout, as `log` says. */
-async function logStrengthSets(page: Page, names: string[], log: StrengthLog) {
+async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 	for (const name of names) {
 		for (let guard = 0; guard < 12; guard++) {
 			await showExercise(page, names, name);
@@ -541,8 +687,17 @@ async function logStrengthSets(page: Page, names: string[], log: StrengthLog) {
 	}
 }
 
-/** Finishes the workout from the header's menu, answering the summary; lands on its History. */
-async function finishWorkout(page: Page, testInfo: TestInfo, shot: string, sessionRpe: number) {
+/**
+ * Finishes the workout from the header's menu, answering the summary, and lands on its History.
+ * `minutes` is what was logged for a run or a class: the Duration the summary should offer (S4).
+ * Returns the workout's id and how many recovery controls the summary offered (S2).
+ */
+async function finishWorkout(
+	page: Page,
+	testInfo: TestInfo,
+	shot: string,
+	{ sessionRpe, minutes }: { sessionRpe: number; minutes: number | null }
+) {
 	await page.getByTestId('workout-menu-button').click();
 	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
 	const sheet = page.getByTestId('finish-sheet');
@@ -552,12 +707,24 @@ async function finishWorkout(page: Page, testInfo: TestInfo, shot: string, sessi
 	if (await anyway.isVisible()) await anyway.click();
 	await expect(sheet.getByTestId('workout-summary')).toBeVisible();
 	const radio = sheet.getByRole('radio', { name: String(sessionRpe), exact: true });
-	if ((await radio.count()) > 0) await radio.check();
+	await expect(radio, `the summary offers session RPE ${sessionRpe}`).toHaveCount(1);
+	await radio.check();
+	if (minutes !== null) {
+		const duration = stepperIn(sheet, 'summary-duration');
+		await expect(duration).toBeVisible();
+		const shown = await duration.getAttribute('aria-valuenow');
+		await knownDefect(
+			'S4',
+			`a session logged afterwards lasts the ${minutes} min logged, not the stopwatch's`,
+			() => expect(shown).toBe(String(minutes))
+		);
+	}
+	const recovery = await controls(sheet, RECOVERY).count();
 	await shoot(page, testInfo, shot);
 	await sheet.getByTestId('finish-done').click();
 	await historyAfterDone(page);
 	await expect(page.getByTestId('workout-detail')).toBeVisible();
-	return new URL(page.url()).pathname.split('/').at(-1)!;
+	return { id: new URL(page.url()).pathname.split('/').at(-1)!, recovery };
 }
 
 /**
@@ -568,7 +735,8 @@ async function startSession(page: Page, session: Planned): Promise<'strength' | 
 	const start = `/workout?start=${session.lineage}`;
 	let fromToday = false;
 	if (session.date === today()) {
-		await gotoHydrated(page, '/today');
+		await openTab(page, 'Today');
+		await expect(page.getByTestId('today-day')).toBeVisible();
 		const lead = page.getByTestId('today-day').getByTestId('start-workout');
 		if ((await lead.count()) > 0 && (await lead.getAttribute('href')) === start) {
 			await lead.click();
@@ -576,10 +744,10 @@ async function startSession(page: Page, session: Planned): Promise<'strength' | 
 		}
 	}
 	if (!fromToday) {
-		await gotoHydrated(page, '/train');
+		await openTab(page, 'Train');
 		await page.locator(`a[href="/train/session/${session.lineage}"]`).first().click();
 		await expect(page).toHaveURL(`/train/session/${session.lineage}`);
-		await page.waitForLoadState('networkidle');
+		await expect(page.getByTestId('session-detail')).toBeVisible();
 		const button = page.getByTestId('start-workout');
 		await expect(button).toHaveAttribute('href', start);
 		await button.click();
@@ -622,25 +790,28 @@ const clock = (seconds: number) =>
 
 /**
  * Logs the run on screen, segment by segment: each `share` of its planned distance (or of its
- * planned time at 6:00 a km), at 6:00 a km. Returns the metres logged.
+ * planned time at 6:00 a km), at 6:00 a km. Returns the metres and seconds logged.
  */
 async function logRunSegments(page: Page, lineage: string, share: number) {
 	const entry = page.getByTestId('run-entry');
 	const shown = page.getByTestId('run-segment');
 	const planned = await runSegments(lineage);
 	await expect(shown).toHaveCount(planned.length);
-	let total = 0;
+	let metres = 0;
+	let seconds = 0;
 	for (const [i, segment] of planned.entries()) {
-		const metres =
+		const these =
 			Math.round(((segment.metres ?? (segment.seconds ?? 600) / 0.36) * share) / 100) * 100;
-		const seconds = (metres / 1000) * 360;
-		total += metres;
-		await enter(stepperIn(entry, 'segment-distance'), String(metres / 1000));
-		await enter(stepperIn(entry, 'segment-time'), clock(seconds));
+		// Whole hundreds of metres at 0.36 s a metre: whole seconds.
+		const time = (these / 1000) * 360;
+		metres += these;
+		seconds += time;
+		await enter(stepperIn(entry, 'segment-distance'), String(these / 1000));
+		await enter(stepperIn(entry, 'segment-time'), clock(time));
 		await entry.getByTestId('log-segment').click();
 		await expect(shown.filter({ hasText: 'Done' })).toHaveCount(i + 1);
 	}
-	return total;
+	return { metres, seconds };
 }
 
 /** Logs a class or other session: its minutes and how hard it was, then saves it. */
@@ -661,41 +832,51 @@ async function logOtherSession(page: Page, minutes: number, rpe: number) {
 	await expect(page.getByTestId('session-status')).toHaveText(/^Saved/);
 }
 
-/** Logs `session` start to finish through its screens; returns its workout's client id. */
+/**
+ * Logs `session` start to finish through its screens. Returns its workout's client id, its kind
+ * and the recovery controls its summary offered.
+ */
 async function logSession(
 	page: Page,
 	testInfo: TestInfo,
 	story: Story,
 	session: Planned,
-	{ shots, strength }: { shots: string; strength: StrengthLog }
+	{ shots, plan }: { shots: string; plan: LogPlan }
 ) {
 	const kind = await startSession(page, session);
 	await shoot(page, testInfo, `${shots}-start`);
+	let minutes: number | null = null;
 	if (kind === 'strength') {
 		const names = (await sessionExercises(session.lineage)).map((e) => e.name);
 		console.log(`[season] ${session.title} on ${session.date}: ${names.join(', ')}`);
-		await logStrengthSets(page, names, strength);
+		await logStrengthSets(page, names, plan);
 	} else if (kind === 'run') {
-		await logRunSegments(page, session.lineage, strength.runShare);
+		minutes = Math.round((await logRunSegments(page, session.lineage, plan.runShare)).seconds / 60);
 	} else {
-		const minutes = session.discipline === 'muay_thai' ? 90 : 45;
-		await logOtherSession(page, minutes, strength.sessionRpe);
+		minutes = session.discipline === 'muay_thai' ? 90 : 45;
+		await logOtherSession(page, minutes, plan.sessionRpe);
 	}
 	await synced(page);
 	await shoot(page, testInfo, `${shots}-logged`);
-	const id = await finishWorkout(page, testInfo, `${shots}-summary`, strength.sessionRpe);
+	const { id, recovery } = await finishWorkout(page, testInfo, `${shots}-summary`, {
+		sessionRpe: plan.sessionRpe,
+		minutes
+	});
 	story.workouts.push({
 		id,
 		lineage: session.lineage,
 		title: session.title,
-		week: weekNumber(story, mondayOf(session.date))
+		date: session.date,
+		week: weekOf(session.date, story.week1),
+		kind,
+		rpe: plan.sessionRpe,
+		minutes
 	});
-	return { id, kind };
+	return { id, kind, recovery };
 }
 
 /** Today's weight through Profile → Body and nutrition, the one screen that records it. */
 async function weighIn(page: Page, testInfo: TestInfo, story: Story, kg: number, shot: string) {
-	await gotoHydrated(page, '/today');
 	await openProfile(page);
 	await page.getByTestId('section-body').click();
 	await expect(page).toHaveURL('/profile/body');
@@ -704,8 +885,11 @@ async function weighIn(page: Page, testInfo: TestInfo, story: Story, kg: number,
 	await page.getByTestId('save-section').click();
 	await expect(toastWith(page, 'Saved')).toBeVisible();
 	await shoot(page, testInfo, shot);
-	story.weights.push(kg);
-	expect((await weighIns()).at(-1)).toEqual({ day: today(), kg });
+	// One weigh-in a day: a second the same day (onboarding's and week 1's, on a Monday) replaces it.
+	const day = today();
+	if (story.weights.at(-1)?.day === day) story.weights.pop();
+	story.weights.push({ day, kg });
+	expect(await weighIns()).toEqual(story.weights);
 }
 
 // ---- Act 2: week 1 ---------------------------------------------------------------------------
@@ -721,10 +905,11 @@ const WEEK1_LOADS: Record<string, number> = {
 };
 
 async function act2(page: Page, testInfo: TestInfo, story: Story) {
-	await test.step('2. a week on: week 1 is this week', async () => {
-		await nextWeek(page, story);
+	await test.step('2. week 1 is this week: a week on, unless it starts today', async () => {
+		sameDay(story);
+		if (week1Ahead(story.week1, today())) await nextWeek(page, story);
 		expect(story.week1).toBe(mondayOf(today()));
-		await gotoHydrated(page, '/train');
+		await openTab(page, 'Train');
 		await expect(page.getByTestId('program-position')).toContainText('Week 1 of');
 		await expect(page.getByTestId('week-title')).toHaveText('This week');
 	});
@@ -737,8 +922,8 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		for (const [i, session] of sessions.entries()) {
 			const { kind } = await logSession(page, testInfo, story, session, {
 				shots: `2-w1-${i + 1}-${session.discipline}`,
-				// Short of the plan's runs: next week's mileage rises from what was run.
-				strength: { rpe: 8, loads: WEEK1_LOADS, sessionRpe: 7, runShare: 0.6 }
+				// Short of the plan's runs: next week's running should follow what was run (S3).
+				plan: { rpe: 8, loads: WEEK1_LOADS, sessionRpe: 7, runShare: 0.6 }
 			});
 			console.log(`[season] logged ${session.title} (${kind})`);
 		}
@@ -755,13 +940,22 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		});
 	});
 
-	await test.step('2. a weigh-in', async () => {
+	await test.step('2. a weigh-in, where the owner looks for one, then through Profile', async () => {
+		// The owner looks on Today and Progress first (S1): neither has a weigh-in.
+		await openTab(page, 'Today');
+		await expect(page.getByTestId('today-day')).toBeVisible();
+		const onToday = await controls(page.locator('main'), WEIGH_IN).count();
+		await openTab(page, 'Progress');
+		await expect(page.getByTestId('workout-history-row')).toBeVisible();
+		const onProgress = await controls(page.locator('main'), WEIGH_IN).count();
+		await knownDefect('S1', 'Today or Progress records a weigh-in', () =>
+			expect(onToday + onProgress, 'weigh-in controls on Today and Progress').toBeGreaterThan(0)
+		);
 		await weighIn(page, testInfo, story, 81.9, '2-weigh-in');
-		expect((await weighIns()).map((w) => w.kg)).toEqual(story.weights);
 	});
 
 	await test.step('2. History lists every workout; the strength one’s exercise history holds its sets', async () => {
-		await gotoHydrated(page, '/progress/workouts');
+		await openWorkoutHistory(page);
 		const rows = page.getByTestId('workout-row');
 		await expect(rows).toHaveCount(story.workouts.length);
 		await shoot(page, testInfo, '2-history');
@@ -790,7 +984,7 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(sheet.getByTestId('history-set').first()).toContainText(
 			`${sets[0]!.weight} kg × ${sets[0]!.reps} reps`
 		);
-		await shoot(page, testInfo, '2-exercise-history');
+		await shoot(page, testInfo, '2-exercise-history', true);
 		await sheet.getByRole('button', { name: 'Close' }).click();
 		await expect(sheet).toBeHidden();
 	});
@@ -815,8 +1009,14 @@ async function versions() {
  * Today → its review line → the list's Create for `week` → the review. The figures equal the
  * adherence oracle, and the coach's write-up (the MockProvider) says the same.
  */
-async function createWeeklyReview(page: Page, testInfo: TestInfo, week: string, shot: string) {
-	await gotoHydrated(page, '/today');
+async function createWeeklyReview(
+	page: Page,
+	testInfo: TestInfo,
+	week: string,
+	shot: string,
+	key = false
+) {
+	await openTab(page, 'Today');
 	const label = week === mondayOf(today()) ? 'This week' : 'Last week';
 	await expect(reviewLine(page)).toHaveAccessibleName(`${label}, Review ready`);
 	await shoot(page, testInfo, `${shot}-today`);
@@ -848,7 +1048,7 @@ async function createWeeklyReview(page: Page, testInfo: TestInfo, week: string, 
 	const said = /Completed that week: (\d+)\D+(\d+)/.exec((await writeUp.textContent()) ?? '');
 	expect(said, 'the write-up says what was completed').not.toBeNull();
 	expect([Number(said![1]), Number(said![2])]).toEqual([oracle!.completed, oracle!.planned]);
-	await shoot(page, testInfo, `${shot}-review`);
+	await shoot(page, testInfo, `${shot}-review`, key);
 	return oracle!;
 }
 
@@ -887,39 +1087,59 @@ async function generateNextWeek(page: Page, testInfo: TestInfo, week: number, sh
 	for (const change of changes) await expect(reviewNotice(page)).toContainText(change.why);
 	await shoot(page, testInfo, `${shot}-train-notice`);
 	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('week-note')).toBeHidden();
 
-	await gotoHydrated(page, '/train/history');
+	await openVersions(page);
 	await expect(page.getByTestId('version-link').first()).toHaveAttribute(
 		'aria-label',
 		new RegExp(`, version ${before + 1}$`)
 	);
-	await gotoHydrated(page, `/train/history/${before + 1}`);
+	await openVersion(page, before + 1);
 	await expect(page.getByTestId('current-version')).toBeVisible();
 	const listed = page.getByTestId('version-changes').getByTestId('decision');
 	await expect(listed).toHaveCount(decisions.length);
 	for (const d of decisions) await expect(listed.filter({ hasText: d.why })).not.toHaveCount(0);
 	await shoot(page, testInfo, `${shot}-history`);
-	await gotoHydrated(page, `/train/history/${before}`);
+	await openVersion(page, before);
 	await expect(page.getByTestId('older-version')).toBeVisible();
 	await expect(page.getByTestId('version-detail')).toBeVisible();
 }
 
 async function act3(page: Page, testInfo: TestInfo, story: Story) {
 	await test.step('3. Today offers this week’s review; planned against completed equals the oracle', async () => {
-		await createWeeklyReview(page, testInfo, story.week1, '3-week-1');
+		sameDay(story);
+		await createWeeklyReview(page, testInfo, story.week1, '3-week-1', true);
 	});
 
-	await test.step('3. next week’s card: after a baseline week, next week stays as planned', async () => {
-		// Each lift has one exposure (results.ts: nothing changes on one session) and the runs are
-		// planned by time, so week 2 has nothing to change: Generate is not offered. Generate next
-		// week is proven by week 4's review (act 6).
+	await test.step('3. next week’s card: week 1’s short runs hold week 2’s running back', async () => {
+		// Week 1's runs were run at 60 % of plan. Strength has one exposure a lift, which changes
+		// nothing by design (results.ts), so the runs are what week 2 should answer to.
 		const card = nextWeekCard(page);
 		await card.scrollIntoViewIfNeeded();
-		await expect(card).toHaveAttribute('data-state', 'no_ops');
-		await expect(card.getByRole('heading', { level: 3 })).toHaveText('Next week stays as planned');
-		await expect(page.getByTestId('review-next-generate')).toHaveCount(0);
+		const state = await card.getAttribute('data-state');
+		const runs = (await weekSessions(addDays(story.week1, 7)))
+			.filter((s) => s.discipline.includes('running'))
+			.map((s) => s.lineage);
+		expect(runs.length, 'week 2 plans runs').toBeGreaterThan(0);
+		const items = await nextWeekItems(page)
+			.locator('input[name="item"]')
+			.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+		await knownDefect(
+			'S3',
+			'a week run well short of its time-planned runs gets a running change for next week',
+			() => {
+				expect(state, 'the card offers changes').toBe('open');
+				expect(
+					items.filter((item) => runs.some((lineage) => item.includes(lineage))),
+					'a change to one of week 2’s runs'
+				).not.toEqual([]);
+			}
+		);
 		await shoot(page, testInfo, '3-week-1-next-week');
-		expect((await versions()).map((v) => v.number)).toEqual([1]);
+		expect(
+			(await versions()).map((v) => v.number),
+			'the review alone makes no version'
+		).toEqual([1]);
 	});
 }
 
@@ -934,13 +1154,19 @@ const loggedWorkouts = () =>
 		   from workouts w order by w.client_id`
 	);
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A day as a re-plan's rows name its week: '7 Dec' (replan/changes.ts). */
+const dayMonth = (date: IsoDate) =>
+	`${Number(date.slice(8))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+
 async function act4(page: Page, testInfo: TestInfo, story: Story) {
+	sameDay(story);
 	const before = (await versions()).length;
 	const logged = await loggedWorkouts();
+	const week1Planned = await weekSessions(story.week1);
 	let proposalId = '';
 
 	await test.step('4. Profile → Goals: strength moves above the marathon, and the re-plan is offered', async () => {
-		await gotoHydrated(page, '/today');
 		await openProfile(page);
 		await page.getByTestId('section-goals').click();
 		await expect(page).toHaveURL('/profile/goals');
@@ -969,7 +1195,7 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 	await test.step('4. Train’s week note offers the same re-plan, and opens it', async () => {
 		// Profile's notice answers the change itself, so it is gone once Profile is left; Train's
 		// week note keeps the open re-plan.
-		await gotoHydrated(page, '/train');
+		await openTab(page, 'Train');
 		await page.getByTestId('week-line').click();
 		await expect(page.getByTestId('week-note')).toBeVisible();
 		const review = page.getByTestId('replan-review');
@@ -979,22 +1205,25 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(page).toHaveURL(new RegExp(`/coach/proposals/${proposalId}`));
 	});
 
-	await test.step('4. the re-plan says what changes, week by week; Accept makes a new version', async () => {
-		await page.waitForLoadState('networkidle');
+	await test.step('4. the re-plan says what changes, week by week, none in week 1; Accept makes a new version', async () => {
 		const card = page.getByTestId('inbox-detail').getByTestId('proposal-card');
 		await expect(card).toContainText('Re-plan for your new priorities');
 		const rows = card.getByTestId('diff-row');
 		await expect(rows.first()).toBeVisible();
-		// Each change names its week; none touches week 1, which is done.
 		const labels = await rows.locator('.label').allTextContents();
 		console.log(`[season] re-plan: ${labels.length} changes`);
-		const weekOf = (label: string) => /^Week of (\d{1,2} \w{3})/.exec(label)?.[1];
+		const weekOfRow = (label: string) => /^Week of (\d{1,2} \w{3})/.exec(label)?.[1];
 		expect(
-			labels.every((label) => weekOf(label)),
+			labels.filter((label) => !weekOfRow(label)),
 			'every row names its week'
-		).toBe(true);
-		expect(new Set(labels.map(weekOf)).size, 'changes in more than one week').toBeGreaterThan(1);
-		await shoot(page, testInfo, '4-replan-proposal');
+		).toEqual([]);
+		expect(new Set(labels.map(weekOfRow)).size, 'changes in more than one week').toBeGreaterThan(1);
+		// Week 1 is done: the re-plan starts on week 2 (replanStart), so no row names week 1.
+		expect(
+			labels.filter((label) => weekOfRow(label) === dayMonth(story.week1)),
+			`no change in week 1, the week of ${dayMonth(story.week1)}`
+		).toEqual([]);
+		await shoot(page, testInfo, '4-replan-proposal', true);
 		await card.getByTestId('proposal-accept').click();
 		await expect(card.getByTestId('proposal-state')).toContainText(
 			`Applied as version ${before + 1}`,
@@ -1003,22 +1232,16 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 		await shoot(page, testInfo, '4-replan-applied');
 	});
 
-	await test.step('4. a new version, the old one still viewable, every logged workout untouched', async () => {
+	await test.step('4. a new version, the old one still viewable, week 1 and the log untouched', async () => {
 		const all = await versions();
 		expect(all.map((v) => [v.number, v.current]).slice(-2)).toEqual([
 			[before, false],
 			[before + 1, true]
 		]);
 		expect(await goalRanking()).toEqual([FIGHT, STRENGTH_GOAL, MARATHON]);
-		await gotoHydrated(page, '/train/history');
-		await expect(page.getByTestId('version-link').first()).toHaveAttribute(
-			'aria-label',
-			new RegExp(`, version ${before + 1}$`)
+		expect(await weekSessions(story.week1), 'week 1, as planned before the re-plan').toEqual(
+			week1Planned
 		);
-		await gotoHydrated(page, `/train/history/${before}`);
-		await expect(page.getByTestId('older-version')).toContainText('An earlier version, read-only');
-		await expect(page.getByTestId('version-detail')).toBeVisible();
-		await shoot(page, testInfo, '4-history-older');
 		expect(await loggedWorkouts(), 'the log is untouched by the re-plan').toEqual(logged);
 		// The fight camp holds: the re-plan changed sessions, not the season's weeks.
 		expect((await seasonWeeks()).map((w) => w.kind)).toEqual([
@@ -1029,7 +1252,17 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 			'peak',
 			'event'
 		]);
-		await gotoHydrated(page, '/progress/workouts');
+		await openTab(page, 'Train');
+		await openVersions(page);
+		await expect(page.getByTestId('version-link').first()).toHaveAttribute(
+			'aria-label',
+			new RegExp(`, version ${before + 1}$`)
+		);
+		await openVersion(page, before);
+		await expect(page.getByTestId('older-version')).toContainText('An earlier version, read-only');
+		await expect(page.getByTestId('version-detail')).toBeVisible();
+		await shoot(page, testInfo, '4-history-older');
+		await openWorkoutHistory(page);
 		await expect(page.getByTestId('workout-row')).toHaveCount(story.workouts.length);
 	});
 }
@@ -1039,17 +1272,18 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 async function act5(page: Page, testInfo: TestInfo, story: Story) {
 	await test.step('5. a week on: week 2 is this week', async () => {
 		await nextWeek(page, story);
-		await gotoHydrated(page, '/train');
+		await openTab(page, 'Train');
 		await expect(page.getByTestId('program-position')).toContainText('Week 2 of');
 	});
 	const week2 = addDays(story.week1, 7);
 	const sessions = await weekSessions(week2);
 
 	await test.step('5. a hard week: every set at RPE 9 to 10 on week 1’s loads, reps missed on two lifts', async () => {
+		let recovery = 0;
 		for (const [i, session] of sessions.entries()) {
-			await logSession(page, testInfo, story, session, {
+			const logged = await logSession(page, testInfo, story, session, {
 				shots: `5-w2-${i + 1}-${session.discipline}`,
-				strength: {
+				plan: {
 					rpe: 10,
 					loads: WEEK1_LOADS,
 					force: true,
@@ -1058,9 +1292,19 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 					runShare: 1
 				}
 			});
+			recovery += logged.recovery;
 		}
 		const [week] = await adherence(week2, addDays(week2, 6), today());
 		expect(week).toMatchObject({ planned: sessions.length, completed: sessions.length });
+		// Slept badly and sore: the owner looks for somewhere to say so (S2).
+		await openTab(page, 'Today');
+		await expect(page.getByTestId('today-day')).toBeVisible();
+		recovery += await controls(page.locator('main'), RECOVERY).count();
+		await knownDefect(
+			'S2',
+			'the owner can record a recovery note (sleep, soreness, energy) on Today or a finished workout',
+			() => expect(recovery, 'recovery controls on the summaries and Today').toBeGreaterThan(0)
+		);
 		await weighIn(page, testInfo, story, 81.6, '5-weigh-in');
 	});
 
@@ -1079,7 +1323,7 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 		);
 		await expect(evidence.filter({ hasText: '2 lifts missed reps' })).toHaveCount(1);
 		await expect(card.getByTestId('diff-row').first()).toContainText('Deload');
-		await shoot(page, testInfo, '5-deload-proposed');
+		await shoot(page, testInfo, '5-deload-proposed', true);
 	});
 
 	await test.step('5. Accept the deload: next week is the deload, in Postgres and on Train', async () => {
@@ -1103,12 +1347,14 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 			[week3]
 		);
 		expect(eased?.rpe, 'week 3’s hardest set').toBeLessThanOrEqual(6);
-		await gotoHydrated(page, '/train?week=3');
+		await openTab(page, 'Train');
+		await nextWeekOnTrain(page, 3);
 		await expect(page.getByTestId('week-title')).toHaveText('Next week');
 		await page.getByTestId('week-line').click();
 		await expect(page.getByTestId('week-note')).toContainText(/Deload/);
 		await shoot(page, testInfo, '5-train-deload-week');
 		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('week-note')).toBeHidden();
 	});
 }
 
@@ -1133,15 +1379,65 @@ async function keepGoing(page: Page, testInfo: TestInfo, story: Story, week: num
 	const session = await firstOpenSession(monday, 'strength');
 	await logSession(page, testInfo, story, session, {
 		shots: `6-w${week}-${session.discipline}`,
-		strength: { rpe: 7, loads: WEEK1_LOADS, sessionRpe: 6, runShare: 1 }
+		plan: { rpe: 7, loads: WEEK1_LOADS, sessionRpe: 6, runShare: 1 }
 	});
 	await weighIn(page, testInfo, story, kg, `6-w${week}-weigh-in`);
+}
+
+/** The block's review against the oracle and the log: its span is S6's. */
+async function checkCycleReview(page: Page, story: Story) {
+	const [live] = await query<{ lineage: string }>(
+		`select block_lineage_id::text as lineage from cycle_reviews where superseded_at is null`
+	);
+	expect(live, 'one live cycle review').toBeDefined();
+	const review = (await cycleReviews(live!.lineage)).find((r) => r.live)!;
+	const from = review.blockStartsOn!;
+	const to = review.blockEndsOn!;
+	console.log(`[season] cycle review: ${from} to ${to}`);
+	expect(to, 'the block ends with fight week').toBe(addDays(story.week1, 7 * 6 - 1));
+	const weeks = await adherence(from, to, today());
+	const sum = (key: 'planned' | 'completed' | 'skipped' | 'missed') =>
+		weeks.reduce((total, week) => total + week[key], 0);
+	const counts = Object.fromEntries(
+		await page
+			.getByTestId('cycle-review')
+			.locator('[data-testid^="review-count-"]')
+			.evaluateAll((spans) =>
+				spans.map((span) => [
+					span.getAttribute('data-testid')!.slice('review-count-'.length),
+					Number(span.getAttribute('data-value'))
+				])
+			)
+	) as Record<string, number>;
+	console.log(`[season] cycle review counts: ${JSON.stringify(counts)}`);
+	// Its figures are the oracle's over the weeks it covers, and what this story logged in them.
+	expect(counts.planned, 'planned: the oracle').toBe(sum('planned'));
+	expect(counts.completed, 'completed: the oracle').toBe(sum('completed'));
+	for (const key of ['skipped', 'missed'] as const) {
+		if (key in counts) expect(counts[key], `${key}: the oracle`).toBe(sum(key));
+	}
+	expect(sum('completed'), 'completed: the workouts this story logged in those weeks').toBe(
+		story.workouts.filter((w) => w.date >= from && w.date <= to).length
+	);
+	const all = await adherence(story.week1, to, today());
+	const whole = all.reduce((total, week) => total + week.completed, 0);
+	expect(whole, 'the camp’s completed sessions: every one this story logged').toBe(
+		story.workouts.filter((w) => w.week <= 6).length
+	);
+	await knownDefect(
+		'S6',
+		`the cycle review covers the whole camp from week 1, its ${whole} completed sessions included`,
+		() => {
+			expect(from, 'the review starts on week 1’s Monday').toBe(story.week1);
+			expect(counts.completed, 'completed, week 1 included').toBe(whole);
+		}
+	);
 }
 
 async function act6(page: Page, testInfo: TestInfo, story: Story) {
 	await test.step('6. week 3, the deload: one session and a weigh-in', async () => {
 		await nextWeek(page, story);
-		await gotoHydrated(page, '/train');
+		await openTab(page, 'Train');
 		await expect(page.getByTestId('program-position')).toContainText('Week 3 of');
 		await keepGoing(page, testInfo, story, 3, 81.4);
 	});
@@ -1152,7 +1448,7 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		for (const [i, session] of (await weekSessions(week4)).entries()) {
 			await logSession(page, testInfo, story, session, {
 				shots: `6-w4-${i + 1}-${session.discipline}`,
-				strength: { rpe: 9, loads: WEEK1_LOADS, sessionRpe: 8, runShare: 1 }
+				plan: { rpe: 9, loads: WEEK1_LOADS, sessionRpe: 8, runShare: 1 }
 			});
 		}
 		await weighIn(page, testInfo, story, 81.0, '6-w4-weigh-in');
@@ -1173,11 +1469,11 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		for (const [i, session] of (await weekSessions(lastWeek())).entries()) {
 			await logSession(page, testInfo, story, session, {
 				shots: `6-w6-${i + 1}-${session.discipline}`,
-				strength: { rpe: 7, loads: WEEK1_LOADS, sessionRpe: 7, runShare: 1 }
+				plan: { rpe: 7, loads: WEEK1_LOADS, sessionRpe: 7, runShare: 1 }
 			});
 		}
 		await weighIn(page, testInfo, story, 80.3, '6-w6-weigh-in');
-		await gotoHydrated(page, '/today');
+		await openTab(page, 'Today');
 		const day = page.getByTestId('today-day');
 		await expect(day).toHaveAttribute('data-state', 'block-end');
 		await expect(day.getByTestId('today-title')).toHaveText('Done');
@@ -1186,7 +1482,7 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(page).toHaveURL(new RegExp(`${REVIEWS}/c-[0-9a-f-]{36}$`));
 	});
 
-	await test.step('6. the cycle review: its sections, then the next block from Next Monday', async () => {
+	await test.step('6. the cycle review: its figures equal the oracle and the log, then the next block', async () => {
 		await expect(page.getByTestId('cycle-review')).toBeVisible();
 		const sections = page.getByTestId('review-section');
 		const ids = await sections.evaluateAll((all) =>
@@ -1196,7 +1492,8 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		expect(ids).toContain('goals');
 		for (const section of await sections.all())
 			await expect(section.getByTestId('section-verdict')).not.toBeEmpty();
-		await shoot(page, testInfo, '6-cycle-review');
+		await checkCycleReview(page, story);
+		await shoot(page, testInfo, '6-cycle-review', true);
 		const card = page.getByTestId('next-cycle');
 		await expect(card).toHaveAttribute('data-state', 'open');
 		await card.scrollIntoViewIfNeeded();
@@ -1208,18 +1505,25 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		await shoot(page, testInfo, '6-plan-next-block');
 	});
 
-	await test.step('6. the next block is planned, the first block’s history intact', async () => {
-		const blocks = await query<{ starts: string; outline: boolean; phase: string }>(
-			`select b.starts_on::text as starts, b.outline, b.phase
-			   from programs p
-			   join program_version_blocks vb on vb.version_id = p.current_version_id
-			   join program_blocks b on b.id = vb.block_id
-			  order by b.starts_on`
-		);
-		const next = blocks.find((b) => b.starts === addDays(lastWeek(), 7));
+	await test.step('6. the next block’s first week is on Train as Postgres plans it; the first block’s history holds', async () => {
+		const week7 = addDays(lastWeek(), 7);
+		const next = (await seasonBlocks()).find((b) => b.starts === week7);
 		expect(next, 'a block starts the Monday after fight week').toMatchObject({ outline: false });
-		await gotoHydrated(page, '/train?week=7');
-		await expect(page.getByTestId('session-card').first()).toBeVisible();
+		console.log(`[season] next block: ${next!.name} (${next!.phase})`);
+		const planned = await weekSessions(week7);
+		expect(planned.length, 'the next block’s first week plans sessions').toBeGreaterThan(0);
+		await openTab(page, 'Train');
+		await nextWeekOnTrain(page, 7);
+		await expect(page.getByTestId('program-position')).toContainText(next!.name);
+		const cards = page.getByTestId('session-card');
+		await expect(cards).toHaveCount(planned.length);
+		expect(
+			await cards.evaluateAll((all) => all.map((card) => card.getAttribute('data-date'))),
+			'each session on its planned day'
+		).toEqual(planned.map((s) => s.date));
+		for (const session of planned) {
+			await expect(sessionLine(page, session.title, session.date)).not.toHaveCount(0);
+		}
 		await shoot(page, testInfo, '6-train-week-7');
 
 		// Every workout of the story, still there, with its sets; every version still listed.
@@ -1227,9 +1531,10 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 			`select client_id::text as id from workouts where status = 'completed' order by started_at`
 		);
 		expect(stored.map((w) => w.id).sort()).toEqual(story.workouts.map((w) => w.id).sort());
-		await gotoHydrated(page, '/progress/workouts');
+		await openWorkoutHistory(page);
 		const rows = page.getByTestId('workout-row');
 		const older = page.getByTestId('show-older');
+		await expect(rows.first()).toBeVisible();
 		while (await older.isVisible()) {
 			const shown = await rows.count();
 			await older.click();
@@ -1240,27 +1545,58 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(rows).toHaveCount(story.workouts.length);
 		await shoot(page, testInfo, '6-history-all');
 		const all = await versions();
-		await gotoHydrated(page, '/train/history');
+		await openTab(page, 'Train');
+		await openVersions(page);
 		await expect(page.getByTestId('version')).toHaveCount(all.length);
-		await gotoHydrated(page, '/train/history/1');
+		await openVersion(page, 1);
 		await expect(page.getByTestId('older-version')).toBeVisible();
 		await expect(page.getByTestId('version-detail')).toBeVisible();
 	});
 
 	await test.step('6. Progress shows the whole story: every complete week, equal to the oracle', async () => {
-		await gotoHydrated(page, '/progress');
+		await openTab(page, 'Progress');
+		// The weight trend the owner has logged for six weeks (S1).
+		const views = page.getByRole('navigation', { name: 'Progress views' });
+		await expect(views.getByRole('link', { name: 'Overview' })).toBeVisible();
+		const weight = await views.getByRole('link', { name: /weight/i }).count();
+		await knownDefect('S1', 'Progress shows the body-weight trend, in a Weight view', () =>
+			expect(weight, 'a Weight view on Progress').toBe(1)
+		);
 		const monday = mondayOf(today());
 		const o = await figuresBetween(addDays(monday, -84), addDays(monday, -1), today());
 		const tile = (id: string) => page.getByTestId(`kpi-${id}`);
 		const value = async (id: string) => Number(await tile(id).getAttribute('data-value'));
 		await expect(tile('sessions')).toBeVisible();
-		expect(o.sessions, 'weeks 1 to 5 hold the story’s workouts').toBe(
-			story.workouts.filter((w) => w.week <= 5).length
-		);
+		const counted = story.workouts.filter((w) => w.week <= 5);
+		expect(o.sessions, 'weeks 1 to 5 hold the story’s workouts').toBe(counted.length);
 		expect(await value('sessions'), 'sessions').toBe(o.sessions);
 		expect(await value('tonnage'), 'tonnage').toBeCloseTo(o.tonnageKg, 1);
-		expect(await value('srpe_load'), 'session-RPE load').toBeCloseTo(o.loadAu, 0);
+		const load = await value('srpe_load');
+		expect(load, 'session-RPE load: the oracle, from the stored durations').toBeCloseTo(
+			o.loadAu,
+			0
+		);
 		expect(await value('adherence'), 'adherence').toBeCloseTo(o.adherencePct!, 1);
+		// The load from what was logged: a run's or a class's minutes, a lift's stopwatch, each
+		// times its session RPE.
+		const stopwatch = new Map(
+			(
+				await query<{ id: string; seconds: number }>(
+					`select client_id::text as id, coalesce(duration_s, 0)::float8 as seconds
+					   from workouts where client_id::text = any($1::text[])`,
+					[counted.map((w) => w.id)]
+				)
+			).map((w) => [w.id, w.seconds])
+		);
+		const fromLog = counted.reduce(
+			(sum, w) => sum + w.rpe * (w.minutes ?? stopwatch.get(w.id)! / 60),
+			0
+		);
+		await knownDefect(
+			'S4',
+			`the training load counts each logged run's and class's minutes: ${Math.round(fromLog)} AU`,
+			() => expect(load, 'session-RPE load from what was logged').toBeCloseTo(fromLog, -1)
+		);
 		await shoot(page, testInfo, '6-progress');
 	});
 }
@@ -1284,13 +1620,32 @@ async function ask(page: Page, text: string) {
 }
 
 async function act7(page: Page, testInfo: TestInfo, story: Story) {
-	await test.step('7. the coach answers from this story: the latest weigh-in, as logged', async () => {
-		await gotoHydrated(page, '/coach');
+	await test.step('7. the coach answers from this story: the latest weigh-in, and the goal’s rate', async () => {
+		sameDay(story);
+		await openTab(page, 'Coach');
 		await ask(page, 'What is my weight trend?');
 		const facts = blocksOf(page, 'fact');
-		await expect(facts.first()).toContainText(`Your latest weigh-in is ${story.weights.at(-1)} kg`);
+		await expect(facts.first()).toContainText(
+			`Your latest weigh-in is ${story.weights.at(-1)!.kg} kg`
+		);
 		await expect(liveAnswer(page).getByTestId('unchecked')).toHaveCount(0);
 		await shoot(page, testInfo, '7-coach-weight');
+		const text = (await liveAnswer(page).textContent()) ?? '';
+		const trend = /Your trend is ([\d.]+) kg/.exec(text);
+		expect(trend, 'the coach states the trend').not.toBeNull();
+		const needed = /reaching the target needs it (?:down|up) ([\d.]+) kg a week/.exec(text);
+		if (today() > story.fightOn) {
+			// Sunday: the target day was yesterday, and a passed target has no rate to state.
+			expect(needed, 'no rate for a target day that has passed').toBeNull();
+		} else {
+			expect(needed, 'the coach states the rate the target needs').not.toBeNull();
+			const left = Math.abs(Number(trend![1]) - TARGET_WEIGHT);
+			await knownDefect(
+				'S7',
+				`with under a week to the target, the rate it needs is the ${left.toFixed(2)} kg left, not that times seven over the days left`,
+				() => expect(Number(needed![1]), 'kg a week the target needs').toBeCloseTo(left, 1)
+			);
+		}
 	});
 
 	await test.step('7. the coach answers from this story: the last squat session, set by set', async () => {
@@ -1313,7 +1668,17 @@ async function act7(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(fact).toContainText('Last squat session');
 		for (const set of sets) await expect(fact).toContainText(`${set.weight} kg × ${set.reps}`);
 		await expect(liveAnswer(page).getByTestId('unchecked')).toHaveCount(0);
-		await shoot(page, testInfo, '7-coach-squat');
+		await shoot(page, testInfo, '7-coach-squat', true);
+		const best = /Best estimated 1RM: ([\d.]+) kg/.exec(
+			(await liveAnswer(page).textContent()) ?? ''
+		);
+		expect(best, 'the coach states the best estimated 1RM').not.toBeNull();
+		const said = Number(best![1]);
+		await knownDefect(
+			'S5',
+			`the best estimated 1RM is said as the screens show it, to 0.5 kg, not ${said} kg`,
+			() => expect(said).toBe(roundEstimate(said, 'kg'))
+		);
 	});
 
 	await test.step('7. a question the log cannot ground: a note, and no fact', async () => {
@@ -1324,11 +1689,18 @@ async function act7(page: Page, testInfo: TestInfo, story: Story) {
 	});
 }
 
-async function season(page: Page, testInfo: TestInfo) {
+/** The whole season on `page`, from a reset owner (the spec resets before it). */
+export async function season(page: Page, testInfo: TestInfo) {
 	const errors = trackConsoleErrors(page);
-	const monday = mondayOf(today());
-	const week1 = monday === today() ? monday : addDays(monday, 7);
-	const story: Story = { week1, fightOn: addDays(week1, 7 * 5 + 5), workouts: [], weights: [] };
+	const day = today();
+	const week1 = firstMonday(day);
+	const story: Story = {
+		today: day,
+		week1,
+		fightOn: fightNight(week1),
+		workouts: [],
+		weights: []
+	};
 	await act1(page, testInfo, story);
 	await act2(page, testInfo, story);
 	await act3(page, testInfo, story);
@@ -1338,23 +1710,3 @@ async function season(page: Page, testInfo: TestInfo) {
 	await act7(page, testInfo, story);
 	expect(errors, 'no console errors on the way').toEqual([]);
 }
-
-const STORY =
-	'a season: onboarding, the build, weeks of logging, a review, a re-plan, a deload, the next block and the coach';
-
-test.describe('on an iPhone', () => {
-	test(STORY, async ({ page, request }, testInfo) => {
-		await resetReviews(request);
-		await page.setViewportSize({ width: 393, height: 659 });
-		await season(page, testInfo);
-	});
-});
-
-test.describe('in a desktop window', () => {
-	test.use({ ...DESKTOP });
-
-	test(STORY, async ({ page, request }, testInfo) => {
-		await resetReviews(request);
-		await season(page, testInfo);
-	});
-});
