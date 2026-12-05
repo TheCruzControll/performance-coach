@@ -29,6 +29,7 @@
 	import {
 		DURATION_MINUTES,
 		fieldError,
+		fieldMinutes,
 		FINISH_RPE_CHIPS,
 		NOTES_MAX,
 		summaryOf,
@@ -71,7 +72,7 @@
 	const words = $derived(
 		summaryWords({ ...summaryOf(view, Date.now()), durationSeconds: values.durationSeconds })
 	);
-	const minutes = $derived(Math.max(1, Math.round((values.durationSeconds ?? 60) / 60)));
+	const minutes = $derived(fieldMinutes(values.durationSeconds) ?? DURATION_MINUTES[0]);
 	const rpeError = $derived(fieldError(editing?.errors, 'sessionRpe'));
 </script>
 
