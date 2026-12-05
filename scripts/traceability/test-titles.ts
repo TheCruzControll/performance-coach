@@ -242,11 +242,56 @@ export function declaredTests(text: string, { cases = false } = {}): DeclaredTes
 		return titles;
 	};
 
+	/** Column `k` of a table of tuples: each `[…, 'title', …]` row's literal at that place. */
+	const column = (table: ts.Expression, k: number): string[][] => {
+		const node = unwrap(table);
+		if (ts.isIdentifier(node)) return (values.get(node.text) ?? []).flatMap((v) => column(v, k));
+		if (!ts.isArrayLiteralExpression(node)) return [];
+		return node.elements.flatMap((element) => {
+			const tuple = unwrap(element);
+			const title = ts.isArrayLiteralExpression(tuple) && literal(tuple.elements[k], consts);
+			return title ? [title] : [];
+		});
+	};
+	/**
+	 * The titles a helper's `it(name, …)` runs under, `name` being the helper's parameter: what each
+	 * call of the helper passes, a string or the place a `for (const [name, …] of TABLE)` binds.
+	 */
+	const passedTitles = (id: ts.Identifier): string[][] =>
+		argumentsFor(id).flatMap((argument) => {
+			const passed = unwrap(argument);
+			const title = literal(passed, consts);
+			if (title) return [title];
+			if (!ts.isIdentifier(passed)) return [];
+			for (let node: ts.Node | undefined = passed.parent; node; node = node.parent) {
+				if (!ts.isForOfStatement(node) || !ts.isVariableDeclarationList(node.initializer)) continue;
+				const pattern = node.initializer.declarations[0]?.name;
+				if (!pattern || !ts.isArrayBindingPattern(pattern)) continue;
+				const k = pattern.elements.findIndex(
+					(e) => ts.isBindingElement(e) && ts.isIdentifier(e.name) && e.name.text === passed.text
+				);
+				if (k >= 0) return column(node.expression, k);
+			}
+			return [];
+		});
+
 	const out: DeclaredTest[] = [];
 	const visit = (node: ts.Node, within: string[][], skipped: boolean): void => {
 		if (ts.isCallExpression(node)) {
 			const names = chain(node.expression);
 			const title = literal(node.arguments[0], consts);
+			const first = node.arguments[0] && unwrap(node.arguments[0]);
+			if (names && !title && first && ts.isIdentifier(first) && roots.has(names[0]!)) {
+				const members = names.slice(1);
+				if (members.every((m) => RUNS.has(m) || NOT_RUN.has(m))) {
+					const off =
+						skipped ||
+						members.some((m) => NOT_RUN.has(m)) ||
+						switchedOff(callbackBody(node), roots);
+					for (const parts of passedTitles(first))
+						out.push({ title: parts, within, kind: 'test', skipped: off });
+				}
+			}
 			if (names && title) {
 				const [root, ...members] = names as [string, ...string[]];
 				const off =

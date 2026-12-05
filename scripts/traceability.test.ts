@@ -28,6 +28,7 @@ import {
 } from './traceability.ts';
 import { FULL_RUN } from './traceability/full-run.ts';
 import { failedTests, recordRun, refusals, type RunView } from './traceability/record-run.ts';
+import { declaredTests } from './traceability/test-titles.ts';
 import { CONTEXT, ROWS } from './traceability/rows/index.ts';
 import type { Context, FullRun, Requirement } from './traceability/types.ts';
 
@@ -736,6 +737,30 @@ describe('traceability check', () => {
 			'Build it.'
 		]);
 		expect(blocks.get('1')).toEqual(['1. **Coach** — plans and adapts.', '2. **App** — logs.']);
+	});
+});
+
+describe('a helper that registers tests from a table', () => {
+	it('reads the titles a helper runs under from the table its caller loops over', () => {
+		const text = [
+			"const TALKS: [string, () => void][] = [['1. grounding and caching', () => {}], ['2. a proposal is drafted', () => {}]];",
+			'function talk(pass: number, name: string, body: () => void) {',
+			'\tit(name, body);',
+			'}',
+			"describe('the coach', () => {",
+			'\tfor (const [name, body] of TALKS) talk(1, name, body);',
+			"\ttalk(1, 'spends at most a dollar', () => {});",
+			'});',
+			"const ROUTES = [['/workout/history', 1]];"
+		].join('\n');
+		const titles = declaredTests(text)
+			.filter((t) => t.kind === 'test')
+			.map((t) => t.title.join(''));
+		expect(titles.sort()).toEqual([
+			'1. grounding and caching',
+			'2. a proposal is drafted',
+			'spends at most a dollar'
+		]);
 	});
 });
 
