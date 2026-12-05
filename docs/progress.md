@@ -211,11 +211,11 @@ and updates milestones.md.
   Inputs tab and `docs/design-system.md` show them. The logger and the set edit sheet keep their
   pre-v2 stepper text and 56 px controls until `v2/10` (known-issues). Phone layouts and the axe run
   are CI's to prove.
-- **A number left untouched keeps its value.** `NumberStepper` no longer rounds a value stored off
-  its step (a 72.5 % load on a 1 % step, a 5:47 pace on a 5 s step) when focus passes through it:
-  it shows the value as stored, a focus that types nothing stores nothing, and −/+, the keys and a
-  hold go to the step they reach, never past it (`src/lib/ui/components/number-stepper.ts`). The
-  e2e run is CI's to prove.
+- **A number left untouched keeps its value.** `NumberStepper` stores nothing when focus leaves it
+  and the owner typed nothing since focus, so a value stored off its step (a 72.5 % load on a 1 %
+  step, a 5:47 pace on a 5 s step) is no longer rounded by a focus that passes through
+  (`src/lib/ui/components/number-stepper.ts`). What it shows, what −/+, the keys and a hold do,
+  and what anything typed stores are as before (known-issues). The e2e run is CI's to prove.
 - **Instrument v2 rows, sheets and toasts (`v2/02c`).** `ListRow` is the v2 list row: 60 px, a
   hairline under each row but a list's last, an optional trailing `value`, a `danger` title, and
   no icon tile (its `icon` and `tone` are accepted and not drawn). Sheets have a 36 × 4 handle, a

@@ -6,13 +6,12 @@
   assistive tech as a spinbutton; an error marks it invalid and is announced in place of the hint.
   `format` and `parse` show and read the value another way (seconds as m:ss). `size="md"` is
   Paper's 52 px stepper (the plate calculator's), and `hideLabel` keeps the label for assistive
-  tech only, where a sheet's title already says it. A value changes only when the owner changes
-  it: one stored off the step is shown as it is, kept through a focus that types nothing, and
-  stepped from where it is (number-stepper.ts).
+  tech only, where a sheet's title already says it. Leaving the field stores nothing unless the
+  owner edited its text since focus (number-stepper.ts).
 -->
 <script lang="ts">
 	import IconButton from './IconButton.svelte';
-	import { committed, drafted, movedTo, shownNumber, type StepperScale } from './number-stepper.ts';
+	import { clampRound, committed, readTyped, type StepperScale } from './number-stepper.ts';
 
 	interface Props {
 		value: number;
@@ -23,10 +22,7 @@
 		/** Larger jump for PageUp/PageDown. */
 		bigStep?: number;
 		unit?: string;
-		/**
-		 * Decimal places a value rounds to; defaults to the precision of `step`. A value stored with
-		 * more is shown with them.
-		 */
+		/** Decimal places shown; defaults to the precision of `step`. */
 		decimals?: number;
 		hint?: string;
 		/** Replaces the hint while shown. */
@@ -78,13 +74,15 @@
 	const places = $derived(decimals ?? String(step).split('.')[1]?.length ?? 0);
 	// Plain string formatting on purpose: creating an Intl formatter during hydration costs
 	// ~15–20 ms on a phone-class CPU (measured), which shows up as Total Blocking Time.
-	const display = $derived(format ? format(value) : shownNumber(value, places));
-	const scale = $derived<StepperScale>({ min, max, step, places });
+	const display = $derived(format ? format(value) : String(Number(value.toFixed(places))));
 
 	let editing = $state(false);
 	let draft = $state('');
-	/** The text focus put in the field: while the draft is still this, nothing was typed. */
-	let shown = '';
+	/** Whether the owner edited the text since focus; until then leaving the field stores nothing. */
+	let edited = false;
+
+	/** The bounds and step as they are now: read after `parse`, which can change the step. */
+	const scale = (): StepperScale => ({ min, max, step, places });
 
 	function store(v: number) {
 		if (v !== value) {
@@ -93,9 +91,8 @@
 		}
 	}
 
-	/** A move to `next`: −, +, the keys, a hold's repeat. */
 	function set(next: number) {
-		store(movedTo(next, value, scale));
+		store(clampRound(next, scale()));
 	}
 
 	// ---- press-and-hold repeat -------------------------------------------------------
@@ -167,7 +164,7 @@
 	function onfocus(event: FocusEvent) {
 		editing = true;
 		draft = display;
-		shown = display;
+		edited = false;
 		const input = event.currentTarget as HTMLInputElement;
 		// Select after the browser has placed the caret. Only while still editing this field:
 		// select() also focuses the input, so a frame that lands after Enter/Escape/blur (slow
@@ -180,14 +177,16 @@
 	function commit() {
 		if (!editing) return;
 		editing = false;
-		const typed = committed(draft, shown, scale, parse);
+		const typed = committed(draft, edited, scale, parse);
 		if (typed !== null) store(typed);
 	}
 
 	function oninput(event: Event & { currentTarget: HTMLInputElement }) {
 		draft = event.currentTarget.value;
+		edited = true;
 		if (!ondraft) return;
-		ondraft(drafted(draft, shown, value, scale, parse));
+		const parsed = readTyped(draft, parse);
+		ondraft(parsed === null ? null : clampRound(parsed, scale()));
 	}
 </script>
 

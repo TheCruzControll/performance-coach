@@ -350,7 +350,7 @@
 						label="Long run"
 						unit="km"
 						chars={4}
-						hint="Whole km steps; a distance planned between them stays until you change it."
+						hint="Holds 24.5 on whole km steps: shown as 25, kept until you type or step."
 					/>
 					{@render readout('long-run-value', longRun)}
 				</div>
