@@ -574,8 +574,12 @@ The desktop specs (most also run axe and take screenshots in both themes):
   an arrow moves the pair with it open, Enter closes it and the focus returns to Change; the goal
   form and each of its lines' sheets are too, Escape handing the focus back to the line; axe in both
   themes. A sub-screen (an injury) opened from a body scrolled down to its row opens at its top.
+  Strength's four main lifts, then its skip link, the answer "I don't know my numbers", by Enter.
   `onboarding.serial.e2e.ts` (on a phone) holds the welcome's and the goals' body chunks and checks
-  that their arrival moves neither the question, the segments nor Continue (`expectNoShift`).
+  that their arrival moves neither the question, the segments nor Continue (`expectNoShift`). It
+  also adds a discipline from Experience's last line, and on strength opens a main lift and leaves
+  it (it says Add again, the skip back), enters a set and another lift (the skip gone), stores them
+  and edits them in Profile → Strength; with "I don't know" saved, a lift looked at changes nothing.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as

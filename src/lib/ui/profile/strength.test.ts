@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { estimateOneRepMax } from '#lib/domain/e1rm.ts';
+import { LIFT_LABEL, LIFTS } from '#lib/domain/profile/catalog.ts';
 import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
 import type { StrengthBaseline } from '#lib/domain/profile/types.ts';
 import {
@@ -11,6 +12,7 @@ import {
 	liftName,
 	liftValue,
 	liveEstimate,
+	MAIN_LIFTS,
 	newLift,
 	suggestedLifts,
 	trim,
@@ -178,6 +180,24 @@ describe('newLift', () => {
 		);
 		expect(new Set(keys).size).toBe(3);
 		expect(keys).not.toContain(squat.id);
+	});
+});
+
+describe('MAIN_LIFTS', () => {
+	it('lists the squat, bench, deadlift and overhead press, in that order, as the catalogue names them', () => {
+		expect(MAIN_LIFTS).toEqual(['back_squat', 'bench_press', 'deadlift', 'overhead_press']);
+		expect(MAIN_LIFTS.map((lift) => LIFT_LABEL[lift])).toEqual([
+			'Back squat',
+			'Bench press',
+			'Deadlift',
+			'Overhead press'
+		]);
+	});
+
+	it('holds named lifts of the catalogue, each once: one of the owner’s own is never a main lift', () => {
+		for (const lift of MAIN_LIFTS) expect(LIFTS, lift).toContain(lift);
+		expect(MAIN_LIFTS).not.toContain('custom');
+		expect(new Set(MAIN_LIFTS).size).toBe(MAIN_LIFTS.length);
 	});
 });
 

@@ -101,6 +101,18 @@ export function baselinesPayload(draft: BaselinesDraft) {
 	};
 }
 
+/**
+ * The lifts onboarding's strength question lists, in order, whether the owner has entered them or
+ * not (Paper, 2 · First run, "Optional step"; the v2/05 spec §4.4). Every other lift is one the
+ * owner adds.
+ */
+export const MAIN_LIFTS: readonly Lift[] = [
+	'back_squat',
+	'bench_press',
+	'deadlift',
+	'overhead_press'
+];
+
 const FALLBACK_LIFTS: readonly Lift[] = ['back_squat', 'bench_press', 'deadlift'];
 
 /** The lifts worth asking about first for these disciplines, each once, in their order. */

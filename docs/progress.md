@@ -338,6 +338,14 @@ and updates milestones.md.
   or Training, Improve, Measured by, By when), each a sheet over it, saved as Profile saves a goal.
   On a phone the welcome no longer jumps when its field arrives. Next: `v2/05c` to `v2/05g`. The
   e2e run is CI's to prove.
+- **Instrument v2 first run, experience and lifts (`v2/05c`).** Experience keeps its rows and
+  sheets, and adds a discipline from the list's last line, 'Add something else'. Strength lists
+  the four main lifts (back squat, bench press, deadlift, overhead press), each its answer or
+  'Add'; a tap adds one and opens Profile's sheet for it, and one left blank goes again. Other
+  lifts come from 'Add another lift'. The skip link, 'Skip, week one will find them', is the
+  answer 'I don't know my numbers': stored, the step completed, shown only until a lift is in.
+  Profile's Experience and Strength are unchanged, and edit what onboarding entered. Next:
+  `v2/05d` to `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with
