@@ -70,6 +70,13 @@ export interface LineChartData {
 	target?: readonly [number, number];
 	/** A reference value drawn as the baseline. */
 	baseline?: number;
+	/**
+	 * Drawn plain (Progress, Instrument v2): the line in ink with one end dot, and nothing else
+	 * around it. No legend, end labels, value or time ticks, estimated or measured shapes, so-far
+	 * marks or reference gridline. The week in progress is not drawn either, only its table row.
+	 * A target band still draws. The frame carries the ends in words.
+	 */
+	plain?: boolean;
 }
 
 /** What a mark draws: a point's kind, the end dot, a lone point's dot, or the week in progress. */
@@ -130,10 +137,19 @@ const complete = (data: LineChartData, i: number) => !data.slots[i]?.inProgress;
 export function lineModel(data: LineChartData): LineModel {
 	if (data.series.length > MAX_LINE_SERIES)
 		throw new RangeError(`a line chart takes at most ${MAX_LINE_SERIES} series`);
+	const plain = data.plain === true;
 	const n = data.slots.length;
 	const values = data.series.flatMap((s) => s.points.map((p) => p?.value ?? null));
+	// A plain line's axis is its series' own range; a target or a baseline it does not draw does not
+	// widen it.
 	const scale = linearScale(
-		[...values, ...(data.target ?? []), ...(data.baseline === undefined ? [] : [data.baseline])],
+		plain
+			? values
+			: [
+					...values,
+					...(data.target ?? []),
+					...(data.baseline === undefined ? [] : [data.baseline])
+				],
 		'line'
 	);
 	const xs = data.slots.map((_, i) => ((i + 0.5) * 100) / n);
@@ -142,13 +158,15 @@ export function lineModel(data: LineChartData): LineModel {
 
 	const paths = data.series.map((s) => {
 		const solid = data.slots.map((_, i) => (complete(data, i) ? at(i, s.points[i]) : null));
-		const link = data.slots.flatMap((_, i) => {
-			const from = at(i - 1, s.points[i - 1]);
-			const to = at(i, s.points[i]);
-			return !complete(data, i) && complete(data, i - 1) && from && to
-				? [linePath([from, to])]
-				: [];
-		});
+		const link = plain
+			? []
+			: data.slots.flatMap((_, i) => {
+					const from = at(i - 1, s.points[i - 1]);
+					const to = at(i, s.points[i]);
+					return !complete(data, i) && complete(data, i - 1) && from && to
+						? [linePath([from, to])]
+						: [];
+				});
 		return { line: linePath(solid), link: link.join('') };
 	});
 
@@ -161,6 +179,11 @@ export function lineModel(data: LineChartData): LineModel {
 	data.series.forEach((s, series) => {
 		s.points.forEach((point, index) => {
 			if (!point) return;
+			if (plain) {
+				if (index === ends[series])
+					marks.push({ series, index, kind: 'end', ...box(at(index, point)!) });
+				return;
+			}
 			const lone = !s.points[index - 1] && !s.points[index + 1];
 			const kind: MarkKind | null = !complete(data, index)
 				? 'so-far'
@@ -170,9 +193,11 @@ export function lineModel(data: LineChartData): LineModel {
 	});
 
 	const picked = timeTicks(n);
-	const ticks = picked.map((index, k) => ({ index, minor: (picked.length - 1 - k) % 2 === 1 }));
+	const ticks = plain
+		? []
+		: picked.map((index, k) => ({ index, minor: (picked.length - 1 - k) % 2 === 1 }));
 
-	const legend = data.series.length >= 2;
+	const legend = !plain && data.series.length >= 2;
 	const ending = legend
 		? data.series.flatMap((s, series) => {
 				const point = at(ends[series]!, s.points[ends[series]!]);
@@ -222,7 +247,7 @@ export function lineModel(data: LineChartData): LineModel {
 					[0, 100].map((x) => ({ x, y: scale.at(data.target![0]) }))
 				)
 			: '',
-		baseline: data.baseline === undefined ? null : scale.at(data.baseline)
+		baseline: plain || data.baseline === undefined ? null : scale.at(data.baseline)
 	};
 }
 

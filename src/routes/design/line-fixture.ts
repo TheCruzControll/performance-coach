@@ -140,6 +140,35 @@ export const lineFrame = (fixture: LineFixture) => ({
 	table: lineTable(fixture.data)
 });
 
+/**
+ * The plain line (ChartFrame's plain mode, Progress's chart): one series on the canvas, its ends
+ * in words. Its table twin is lineTable of the same data, as every chart's is.
+ */
+export const PLAIN_LINE = {
+	id: 'line-plain',
+	data: {
+		...chart('Back squat, estimated max', 'kg', weeks(8), [
+			line('strength', 'Back squat', [132.5, 135, 136, 140, 138.5, 141, 143, 145], undefined, 1)
+		]),
+		plain: true
+	} satisfies LineChartData,
+	summary: 'Your back squat rose from an estimated 132.5 kg to 145.0 kg over eight weeks.',
+	from: '132.5 kg in September',
+	to: '145.0 kg now',
+	height: '7.5rem'
+};
+
+/** A plain frame's props: no context line, the table twin kept, its ends in words. */
+export const plainLineFrame = (fixture: typeof PLAIN_LINE) => ({
+	title: fixture.data.title,
+	context: [],
+	summary: fixture.summary,
+	table: lineTable(fixture.data),
+	from: fixture.from,
+	to: fixture.to,
+	plain: true
+});
+
 /** A line chart with nothing to draw yet: its availability takes the plot's place. */
 export const EMPTY_LINE = {
 	title: 'Bench press, top strength',
