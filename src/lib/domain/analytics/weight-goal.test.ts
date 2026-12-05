@@ -535,4 +535,10 @@ describe('the nutrition phase suggestion', () => {
 		expect(phaseSuggestion('maintain', null)).toBeNull();
 		expect(phaseSuggestion('maintain', 'cut')).toBeNull();
 	});
+
+	it('is 100 percent done once reached, though the trend is a hair short of the target', () => {
+		const goal = { ...LOSS, startWeight: 88, targetWeight: 80 };
+		const status = goalStatus(goal, flat(80.004, range(0, 50)), at(50), 'kg', []);
+		expect(status).toMatchObject({ distanceLeft: 0, requiredRate: null, percentDone: 100 });
+	});
 });

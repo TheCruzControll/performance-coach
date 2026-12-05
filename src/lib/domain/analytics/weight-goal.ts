@@ -371,7 +371,8 @@ export function goalStatus(
 				? null
 				: round(((g.targetWeight - trend) / toTarget) * 7),
 		actualRate: weeklyRate(series, addDays(today, 1 - ACTUAL_RATE_DAYS), today),
-		percentDone,
+		// Reached is 100: the two are rounded apart, and 99.95 beside 'reached' would contradict it.
+		percentDone: reached ? 100 : percentDone,
 		distanceLeft,
 		daysLeft: Math.max(0, toTarget),
 		nextMilestone: listed.find((milestone) => milestone.day >= today) ?? null,
