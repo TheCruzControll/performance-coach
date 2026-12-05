@@ -211,7 +211,7 @@ Each live lane runs in its own `isolation: "worktree"` at the PR head. Give each
 - [ ] Implement `grade(expectation, outcome)` in `grade.ts` with `parseAnswer`, `scanAdvice`, `checkGrounding`, and the stored rows. Each grade returns pass or fail with a reason.
 - [ ] Implement `runEvalCase(evalCase, { provider, samples, prompt })` in `run.ts`. Each sample runs `runTurn` on a fresh seeded owner with the case clock and returns grades, cost, and run ids.
 - [ ] Add an eval-only `prompt` parameter to `runTurn` and `buildModelRequest` that replaces `SYSTEM_PROMPT` and tool descriptions and stamps the run with the candidate's own prompt version. `coach.ts` never passes it.
-- [ ] Port the six live scenarios and add at least 20 coaching cases across strength, running, Muay Thai, pain, preferences, and proposals. Mark 30 percent `holdout`.
+- [ ] Port the nine live scenarios and add at least 20 coaching cases across strength, running, Muay Thai, pain, preferences, and proposals. Mark 30 percent `holdout`.
 - [ ] Add an `eval` vitest project like `live`, with `pnpm test:eval`, `EVAL_LLM=1`, `EVAL_DRY=1`, `EVAL_SAMPLES` default 3, and a $5 run cap. Extend `scripts/vite-config.test.ts` so CI never runs it unflagged.
 
 **You see.**

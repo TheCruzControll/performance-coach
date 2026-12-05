@@ -87,13 +87,20 @@ describe('the live coach suite (tests/live)', () => {
 
 	it('runs only with LIVE_LLM=1 and a key, or LIVE_LLM_DRY=1 on the mock', () => {
 		expect(liveMode({})).toBe('off');
-		expect(liveMode({ LIVE_LLM: '1' })).toBe('off');
-		expect(liveMode({ LIVE_LLM: '1', ANTHROPIC_API_KEY: '  ' })).toBe('off');
 		expect(liveMode({ ANTHROPIC_API_KEY: 'sk-ant-example' })).toBe('off');
 		expect(liveMode({ LIVE_LLM: 'true', ANTHROPIC_API_KEY: 'sk-ant-example' })).toBe('off');
 		expect(liveMode({ LIVE_LLM: '1', ANTHROPIC_API_KEY: 'sk-ant-example' })).toBe('live');
 		expect(liveMode({ LIVE_LLM_DRY: '1' })).toBe('dry');
 		expect(liveMode({ LIVE_LLM: '1', LIVE_LLM_DRY: '1', ANTHROPIC_API_KEY: 'k' })).toBe('live');
+	});
+
+	it('refuses LIVE_LLM=1 without a key instead of skipping every test', () => {
+		for (const env of [
+			{ LIVE_LLM: '1' },
+			{ LIVE_LLM: '1', ANTHROPIC_API_KEY: '  ' },
+			{ LIVE_LLM: '1', LIVE_LLM_DRY: '1' }
+		])
+			expect(() => liveMode(env), JSON.stringify(env)).toThrow(/ANTHROPIC_API_KEY is missing/);
 	});
 });
 
