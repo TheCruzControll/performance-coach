@@ -292,6 +292,30 @@ describe('generalData', () => {
 		expect(summary).toBe('57 of 60 sessions due were done.');
 	});
 
+	it("says the adherence tile as 'have of need': 4 weeks of the 6 required, not of the 2 missing", () => {
+		const d = dashboard();
+		const short = {
+			verdict: 'insufficient_data',
+			n: 4,
+			required: { points: 6, days: 21 },
+			needs: { points: 2, days: 0 }
+		} as unknown as TrendResult;
+		const { adherence } = d.figures;
+		const g = generalData({
+			...d,
+			figures: {
+				...d.figures,
+				adherence: { ...adherence, trend: { ...adherence.trend, result: short } }
+			}
+		});
+		expect(g.adherence.tile.verdict).toEqual({
+			verdict: 'insufficient_data',
+			have: 4,
+			need: 6,
+			unit: 'weeks'
+		});
+	});
+
 	it('names the earlier period only over a tile that shows a change against it', () => {
 		const d = dashboard();
 		const fresh = generalData(d);
