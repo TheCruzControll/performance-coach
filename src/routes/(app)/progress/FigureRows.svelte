@@ -19,6 +19,10 @@
 
 	/** The change column is kept for every row when one of them has a change, and dropped when none does. */
 	const hasChange = $derived(rows.some((row) => row.change !== null));
+
+	/** A row's data as attributes: { area: 'strength' } is data-area="strength". */
+	const dataset = (data: FigureRow['data']) =>
+		Object.fromEntries(Object.entries(data ?? {}).map(([key, value]) => [`data-${key}`, value]));
 </script>
 
 {#snippet cells(row: FigureRow)}
@@ -49,7 +53,7 @@
 					aria-label={row.label}
 					data-testid={row.testid ?? `row-${row.key}`}
 					data-value={row.dataValue ?? undefined}
-					{...row.data}
+					{...dataset(row.data)}
 				>
 					{@render cells(row)}
 				</a>
@@ -59,7 +63,7 @@
 					class="row"
 					data-testid={row.testid ?? `row-${row.key}`}
 					data-value={row.dataValue ?? undefined}
-					{...row.data}
+					{...dataset(row.data)}
 				>
 					{@render cells(row)}
 				</div>

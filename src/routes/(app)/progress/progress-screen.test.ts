@@ -184,6 +184,23 @@ describe('FigureRows', () => {
 		expect(body).toContain('No data yet');
 	});
 
+	it('writes a row’s data as data- attributes, so a verdict row is found by its area (R3)', () => {
+		const verdict = row({
+			key: 'area-strength',
+			testid: 'verdict-card',
+			name: 'Strength',
+			value: 'Improving',
+			data: { area: 'strength', verdict: 'improving' }
+		});
+		const plain = render(FigureRows, { props: { rows: [verdict] } }).body;
+		const link = render(FigureRows, { props: { rows: [{ ...verdict, href: '/progress' }] } }).body;
+		for (const body of [plain, link]) {
+			expect(body).toMatch(/data-testid="verdict-card"[^>]*\sdata-area="strength"/);
+			expect(body).toContain('data-verdict="improving"');
+			expect(body).not.toMatch(/\s(area|verdict)="/);
+		}
+	});
+
 	it('makes a row with an href a link named by its label, the change in words', () => {
 		const { body } = render(FigureRows, {
 			props: {

@@ -217,12 +217,23 @@ describe('the Strength row', () => {
 		});
 	});
 
-	it('writes sessions with no lift to judge as no max yet, with no change word (D, v2/14c)', () => {
-		expect(w.strengthWords(discipline('not_enough_data', {}), 0)).toEqual({
+	it('writes lifting in the period with no lift to judge as no max yet, with no change word (D, R8)', () => {
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0, undefined, true)).toEqual({
 			value: 'No max yet',
 			change: null,
 			label: 'Strength, no estimated max yet in these weeks'
 		});
+	});
+
+	it('writes no lifting in the period as none in these weeks, with no change word (R8)', () => {
+		// The row shows once a strength set was ever logged: maxes from before the period still stand.
+		const none = {
+			value: 'None in these weeks',
+			change: null,
+			label: 'Strength, none in these weeks'
+		};
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0, undefined, false)).toEqual(none);
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0)).toEqual(none);
 	});
 
 	it('writes not enough data as the lifts, too soon, singular and plural', () => {
@@ -366,8 +377,11 @@ describe('the lead clause', () => {
 			label: 'Strength, 4 of 5 main lifts up over the last 12 weeks'
 		});
 		// With no lift to judge there is no verdict, so there is no window to say.
-		expect(w.strengthWords(discipline('not_enough_data', {}), 0, twelve).label).toBe(
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0, twelve, true).label).toBe(
 			'Strength, no estimated max yet in these weeks'
+		);
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0, twelve).label).toBe(
+			'Strength, none in these weeks'
 		);
 	});
 

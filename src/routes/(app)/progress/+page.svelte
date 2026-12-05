@@ -110,11 +110,16 @@
 			<section class="failed" data-testid="progress-failed">
 				<h2 class="statement">Your progress didn’t load</h2>
 				<p class="lead">Your training is safe. Try again in a moment.</p>
-				<div data-testid="progress-retry">
-					<Button variant="secondary" icon="refresh" loading={retrying} onclick={retry}>
-						Try again
-					</Button>
-				</div>
+				<Button
+					variant="secondary"
+					size="lg"
+					block
+					loading={retrying}
+					onclick={retry}
+					data-testid="progress-retry"
+				>
+					Try again
+				</Button>
 			</section>
 		{:else if data.view === 'overview'}
 			<ProgressScreen screen={data.home.screen}>

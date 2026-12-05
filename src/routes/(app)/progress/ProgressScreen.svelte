@@ -81,21 +81,23 @@
 	<details class="how" data-testid="how-worked-out">
 		<summary>How it’s worked out</summary>
 		<div class="how-body">
+			<!-- Keyed by position: the lists are the server's and never reorder, and a repeated word
+			     in them must not throw at hydration (each_key_duplicate). -->
 			<dl class="method">
-				{#each screen.how.method as item (item.term)}
+				{#each screen.how.method as item, i (i)}
 					<div class="item" data-testid={item.testid}>
 						<dt>{item.term}</dt>
 						<dd>{item.text}</dd>
 					</div>
 				{/each}
 			</dl>
-			{#each screen.how.lines as line (line.text)}
+			{#each screen.how.lines as line, i (i)}
 				<p class="line" data-testid={line.testid}>{line.text}</p>
 			{/each}
 			{#if screen.how.figures.length > 0}
 				<FigureRows rows={screen.how.figures} data-testid="how-figures" />
 			{/if}
-			{#each screen.how.twins as twin (twin.title)}
+			{#each screen.how.twins as twin, i (i)}
 				<div class="twin" data-testid={twin.testid}>
 					<ChartTable title={twin.title} label={twin.label} {...twin.table} />
 				</div>
