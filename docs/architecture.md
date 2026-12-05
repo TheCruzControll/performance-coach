@@ -236,7 +236,9 @@ section has no whole-section `save`.
   services, recorded as `onboarding` changes. Continue saves and marks the step done, Skip is
   refused by the services on a required step, Back and Finish later save without marking it
   done, and the review's Start coaching needs an open goal and a schedule. Loads have no side
-  effects: resuming means the furthest step advanced.
+  effects: resuming means the furthest step advanced. `src/routes/onboarding/[[step]]/bodies.ts`
+  is the lazy registry of what each step shows: a presentation of its own (the welcome's Name
+  step) or Profile's editor, with Profile's draft, schema and afterSave either way.
 - Today (`/(app)/today`) shows a "finish setting up" card until onboarding is complete, then
   the shape of the week and the program's state; the goals and schedule are Profile's (v2/06a).
 

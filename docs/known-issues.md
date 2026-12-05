@@ -31,6 +31,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Paper's frame. The decision is a row in `docs/decisions.md`. Closed by: 05g, whose short bodies
   let the frame be §3.6 as drawn, and the owner's answer to Q-A (centred both ways, or anchored at
   the top).
+- **At 200 % text, onboarding's bounded desk frame leaves its body little room (v2/05a).**
+  Everything in the column but the body is fixed: 32.25 rem on a step with a two-line title, a lede
+  and a skip link (518 px at 100 %; the welcome 24.125 rem). At 200 % zoom a 2560 × 1440 screen's
+  window is about 1280 × 650 CSS px, still a desk, so the body gets about 130 px: under two rows of
+  an editor, the rest scrolling inside it. The body's floor is 7.5 rem (120 px at 100 %, 240 at
+  200 % text size): in a window shorter than that and the rest (36 rem, 576 px at 100 %) the step
+  outgrows the window and the page scrolls, Continue below the fold, rather than the body shrinking
+  to nothing. Computed from the CSS, not measured. Found in the review of v2/05a's frame. Closed
+  by: 05g, whose short bodies let the frame be §3.6 as drawn.
 
 - **A browser without passkeys sends the owner to a recovery code it cannot finish.** The
   sign-in screen's "Not in this browser" state (v2/04a, Paper's "A browser without passkeys")

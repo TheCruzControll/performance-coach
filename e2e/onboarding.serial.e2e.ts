@@ -1,15 +1,18 @@
 /**
  * Onboarding (/onboarding/[[step]]): a guided setup through the Profile editors, saved as it
- * goes, with a progress bar that marks only completed or skipped steps done, Skip on optional
- * steps only, Back and Finish later that keep a changed step without marking it done, and a
- * review of every answer whose Edit links come back to it (Back from there saves too, then
- * returns to the review). Start coaching needs a goal and a schedule, and says so on the block
+ * goes, from a welcome that asks the name alone (its units one line that opens four pairs, stored
+ * as Profile stores them), with a progress bar that marks only completed or skipped steps done,
+ * Skip on optional steps only, Back and Finish later that keep a changed step without marking it
+ * done, and a review of every answer whose Edit links come back to it (Back from there saves too,
+ * then returns to the review). Start coaching needs a goal and a schedule, and says so on the block
  * that is missing one. A return visit picks up at the furthest step advanced, from /onboarding
  * and from Profile. Serial (one test at a time, after the functional suites): every test starts
  * from a blank training profile, which every browser and worker shares, and the last one leaves
  * it blank again, so later suites find onboarding open. The desktop window's layout is
  * onboarding-desktop.serial.e2e.ts.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { devices, expect, test, type Page } from '@playwright/test';
 import {
@@ -25,6 +28,19 @@ import {
 	toastWith,
 	trackConsoleErrors
 } from './support';
+
+const CLIENT = path.resolve(import.meta.dirname, '../.svelte-kit/output/client');
+
+/** The URL pattern of a module's chunk in the build under test, from Vite's manifest. */
+function chunkOf(source: string): string {
+	const manifest = JSON.parse(readFileSync(`${CLIENT}/.vite/manifest.json`, 'utf8')) as Record<
+		string,
+		{ file: string } | undefined
+	>;
+	const chunk = manifest[source];
+	if (!chunk) throw new Error(`${source} is not in the build under test`);
+	return `**/${chunk.file}`;
+}
 
 /** The step's editor has loaded in place of its skeleton: Continue and Skip work from here. */
 async function stepReady(page: Page, step: string) {
@@ -109,15 +125,16 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 	await expect(page.getByTestId('resume-line')).toHaveCount(0);
 	await expect(skip(page)).toHaveCount(0);
 	await captureScreen(page, testInfo, 'onboarding-welcome');
-	await page.getByRole('textbox', { name: 'What should your coach call you?' }).fill('Niko');
-	await page
-		.getByRole('group', { name: 'Weights in' })
-		.getByRole('radio', { name: 'Kilograms' })
-		.check();
-	await page
-		.getByRole('group', { name: 'Distances in' })
-		.getByRole('radio', { name: 'Kilometres' })
-		.check();
+	await page.getByRole('textbox', { name: 'What’s your name?' }).fill('Niko');
+	// Kilograms and kilometres until changed: the units sheet has them picked, and a tap on them
+	// closes it.
+	await page.getByTestId('units-change').click();
+	const unitsSheet = page.getByTestId('units-sheet');
+	const metric = unitsSheet.getByRole('radio', { name: 'Kilograms and kilometres' });
+	await expect(metric).toBeChecked();
+	await captureScreen(page, testInfo, 'onboarding-units');
+	await metric.click();
+	await expect(unitsSheet).toBeHidden();
 	await moveOn(page, 'continue', 'goals');
 
 	await expect(skip(page)).toHaveCount(0);
@@ -287,7 +304,7 @@ test('stopped at schedule: a new browser context picks up there, from /onboardin
 	await profileAction(request, '/onboarding/goals?/saveGoal', strengthGoal);
 	await gotoHydrated(page, '/onboarding');
 	await stepReady(page, 'welcome');
-	await page.getByRole('textbox', { name: 'What should your coach call you?' }).fill('Niko');
+	await page.getByRole('textbox', { name: 'What’s your name?' }).fill('Niko');
 	await moveOn(page, 'continue', 'goals');
 	await moveOn(page, 'continue', 'experience');
 	await setLevel(page, page.getByTestId('experience-entry'), 'Novice');
@@ -311,9 +328,7 @@ test('stopped at schedule: a new browser context picks up there, from /onboardin
 		await expect(again.getByTestId('resume-line')).toContainText('You stopped at your week');
 		await expect(next(again)).toHaveText('Continue');
 		// The answers so far are kept: the name, as the welcome's own field shows it.
-		await expect(
-			again.getByRole('textbox', { name: 'What should your coach call you?' })
-		).toHaveValue('Niko');
+		await expect(again.getByRole('textbox', { name: 'What’s your name?' })).toHaveValue('Niko');
 		expect(await audit(again)).toEqual([]);
 		await again.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
 		await again.waitForTimeout(400);
@@ -358,6 +373,105 @@ test('a profile never set up: Profile’s row starts at the welcome', async ({ p
 	await expect(page).toHaveURL('/onboarding');
 	await stepReady(page, 'welcome');
 	await expect(page.getByTestId('resume-line')).toHaveCount(0);
+});
+
+test('the welcome asks the name alone; a tap on one of four unit pairs picks both, stored as Profile stores them', async ({
+	page
+}) => {
+	const errors = trackConsoleErrors(page);
+	// A saved time zone, which the step must keep: it sends none, as Profile's editor does.
+	await query(
+		`insert into athlete_profiles (owner_id, name, time_zone)
+		 select id, display_name, 'America/Los_Angeles' from owners`
+	);
+	await gotoHydrated(page, '/onboarding');
+	await stepReady(page, 'welcome');
+	const name = page.getByRole('textbox', { name: 'What’s your name?' });
+	await expect(name).toHaveValue('Niko Cruz');
+	const line = page.getByText(/^I’ll use /);
+	await expect(line).toHaveText('I’ll use kilograms and kilometres');
+
+	// An empty name is refused on its own field, which takes the focus; the step stays.
+	await name.fill('   ');
+	await next(page).click();
+	await expect(
+		page.getByRole('alert').filter({ hasText: 'Tell your coach what to call you' })
+	).toBeVisible();
+	await expect(name).toHaveAttribute('aria-invalid', 'true');
+	await expect(name).toBeFocused();
+	await expect(page).toHaveURL('/onboarding');
+
+	// "Which units?": four sentences, the pair in use picked.
+	await name.fill('Niko');
+	const change = page.getByTestId('units-change');
+	await expect(change).toHaveAccessibleName('Change units');
+	// From the keyboard, so every engine has Change focused (WebKit focuses no button on a click).
+	await change.focus();
+	await page.keyboard.press('Enter');
+	const sheet = page.getByRole('dialog', { name: 'Which units?' });
+	await expect(sheet).toHaveClass(/\bvisible\b/);
+	await expect
+		.poll(() => sheet.locator('.sheet').evaluate((el) => el.getAnimations().length))
+		.toBe(0);
+	const pairs = sheet.getByRole('radio');
+	await expect(pairs).toHaveCount(4);
+	const words = [
+		'Kilograms and kilometres',
+		'Pounds and miles',
+		'Kilograms and miles',
+		'Pounds and kilometres'
+	];
+	for (const [i, pair] of words.entries()) {
+		await expect(pairs.nth(i)).toHaveAccessibleName(pair);
+	}
+	await expect(sheet.getByRole('radio', { name: 'Kilograms and kilometres' })).toBeChecked();
+	expect(await audit(page)).toEqual([]);
+	await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+	await page.waitForTimeout(400);
+	expect(await audit(page)).toEqual([]);
+	await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+
+	// A tap picks both units and closes the sheet, handing the focus back to Change; the step's
+	// Continue stores them.
+	await sheet.getByRole('radio', { name: 'Pounds and kilometres' }).click();
+	await expect(sheet).toBeHidden();
+	await expect(change).toBeFocused();
+	await expect(line).toHaveText('I’ll use pounds and kilometres');
+	expect(await query('select weight_unit, distance_unit from athlete_profiles')).toEqual([
+		{ weight_unit: 'kg', distance_unit: 'km' }
+	]);
+	await moveOn(page, 'continue', 'goals');
+	expect(
+		await query('select name, weight_unit, distance_unit, time_zone from athlete_profiles')
+	).toEqual([
+		{ name: 'Niko', weight_unit: 'lb', distance_unit: 'km', time_zone: 'America/Los_Angeles' }
+	]);
+
+	// The device follows, and Profile → Name and units reads the same choice in its two lists.
+	await gotoHydrated(page, '/profile/appearance');
+	for (const [group, unit] of [
+		['Weights on this device', 'Pounds'],
+		['Distances on this device', 'Kilometres']
+	] as const) {
+		await expect(
+			page.getByRole('group', { name: group, exact: true }).getByRole('radio', { name: unit })
+		).toBeChecked();
+	}
+	await gotoHydrated(page, '/profile/basics');
+	await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
+	for (const [group, unit] of [
+		['Weights in', 'Pounds'],
+		['Distances in', 'Kilometres']
+	] as const) {
+		await expect(
+			page.getByRole('group', { name: group, exact: true }).getByRole('radio', { name: unit })
+		).toBeChecked();
+	}
+	// Back at the welcome, the line says the pair stored.
+	await gotoHydrated(page, '/onboarding');
+	await stepReady(page, 'welcome');
+	await expect(line).toHaveText('I’ll use pounds and kilometres');
+	expect(errors).toEqual([]);
 });
 
 test('the progress bar marks only finished steps, and required steps have no Skip', async ({
@@ -654,6 +768,29 @@ test.describe('leaving a step: Back and Finish later', () => {
 
 test.describe('with the service worker blocked (page.route must see every request)', () => {
 	test.use({ serviceWorkers: 'block' });
+
+	test('a welcome that does not load says so with Try again, its segments under the header', async ({
+		page
+	}) => {
+		await page.route(chunkOf('src/routes/onboarding/[[step]]/steps/NameStep.svelte'), (route) =>
+			route.abort()
+		);
+		await page.goto('/onboarding');
+		const statement = page.getByTestId('editor-error');
+		await expect(statement.getByRole('heading', { level: 2 })).toHaveText('This step didn’t load');
+		await expect(statement).toContainText(
+			'Check your connection. Everything you’ve answered so far is saved.'
+		);
+		await expect(statement.getByRole('button', { name: 'Try again' })).toBeVisible();
+		await expect(next(page)).toHaveCount(0);
+		// The statement's placement, not the Name question's: the segments 32 px under the header, as
+		// on every other step, rather than the foot's 0.
+		await expect(page.locator('.step[data-step="welcome"]')).not.toHaveClass(/\bfoot\b/);
+		const header = (await page.locator('.step > header.top').boundingBox())!;
+		const segments = (await page.getByTestId('step-progress').boundingBox())!;
+		expect(Math.round(segments.y - (header.y + header.height))).toBe(32);
+		expect(await audit(page)).toEqual([]);
+	});
 
 	test('Continue with no connection says so and stays on the step', async ({ page }) => {
 		await gotoHydrated(page, '/onboarding/equipment');
