@@ -11,4 +11,4 @@
  * no runtime import of domain/programming or domain/exercises. Server-only at runtime: only the
  * modules listed in scripts/analytics-client-imports.test.ts are client-safe.
  */
-export const ANALYTICS_VERSION = 1;
+export const ANALYTICS_VERSION = 2;
