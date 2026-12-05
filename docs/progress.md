@@ -294,6 +294,18 @@ and updates milestones.md.
   The step-up sheet is restyled, and Security and its screens open in Profile's columns at a desk.
   Recovery codes, the passkey list and Back in after recovery are `v2/23b` to `v2/23d`. The e2e
   run and the budgets are CI's to prove.
+- **Instrument v2 first-run frame (`v2/05a`), the frame half of `v2/05a`.** Every onboarding step
+  is one question in the new frame: Back and Finish later in its header (no Finish later on the
+  review), segments above the question (one per step that applies, not the review), the title in
+  Hubot with its lede, the body still today's editor, and one amber Continue with a skip link (Skip)
+  on the optional steps. A return visit to the welcome shows the resume line and Pick up there. A
+  failed editor load is a statement with Try again; a loading body is empty and busy. From 64 rem the
+  step is a 480 px column centred in the window, with no card, its body bounded to the window's
+  height until 05g (the v2/05a amendment: the body scrolls inside the column, the page does not).
+  `then=stay` saves a question without
+  moving on (`src/lib/server/forms/profile.ts`, its integration test in
+  `tests/integration/profile/onboarding-actions.test.ts`). Not yet: the Name step and its units sheet
+  (the second half of `v2/05a`), and every later sub-row. The e2e run is CI's to prove.
 - **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
   most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
   lift is a row with what you know of it, its sheet taking the set or the max, when and how you

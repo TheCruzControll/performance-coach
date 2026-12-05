@@ -3,7 +3,8 @@
  * completeAction) on real Postgres, through the real services: Continue saves the step's section
  * as an onboarding change and moves on, Skip moves on only from an optional step, goals need
  * one open goal, Back and Finish later save without marking the step done, and Start coaching
- * needs a goal and a schedule.
+ * needs a goal and a schedule. A question saved with then=stay stores its section and moves on
+ * nowhere.
  */
 import { isActionFailure, isRedirect } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
@@ -44,7 +45,7 @@ function session(ownerId: string): App.Locals {
 	};
 }
 
-function post(payload?: unknown, then?: 'back' | 'later'): Request {
+function post(payload?: unknown, then?: 'back' | 'later' | 'stay'): Request {
 	const body = new FormData();
 	if (payload !== undefined) body.set('payload', JSON.stringify(payload));
 	if (then) body.set('then', then);
@@ -231,6 +232,68 @@ describe('leaving a step: Back and Finish later', () => {
 			const result = await save({ locals: session(owner), request: post(equipment, 'later') });
 			expect(result).toEqual({ saved: true });
 			expect(await getEquipment(owner, { db })).toMatchObject(equipment);
+			expect(await progress(owner, db)).toEqual({ current: null, completed: [], skipped: [] });
+		});
+	});
+});
+
+describe('a question saved without moving on: then=stay', () => {
+	it('stores the section as Continue does, answers saved and no redirect', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const { save } = stepActions('equipment', within(db, saveEquipment), href, { db });
+			const result = await save({ locals: session(owner), request: post(equipment, 'stay') });
+			expect(result).toEqual({ saved: true });
+			expect(await getEquipment(owner, { db })).toMatchObject(equipment);
+			expect(await progress(owner, db)).toEqual({ current: null, completed: [], skipped: [] });
+		});
+	});
+
+	it('leaves the progress of a step done before as it was', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const { save } = stepActions('equipment', within(db, saveEquipment), href, { db });
+			await redirectedTo(save({ locals: session(owner), request: post(equipment) }));
+			expect(await progress(owner, db)).toEqual({
+				current: 'injuries',
+				completed: ['equipment'],
+				skipped: []
+			});
+			const changed = { ...equipment, equipment: ['barbell', 'dumbbells'] };
+			const result = await save({ locals: session(owner), request: post(changed, 'stay') });
+			expect(result).toEqual({ saved: true });
+			expect(await getEquipment(owner, { db })).toMatchObject(changed);
+			expect(await progress(owner, db)).toEqual({
+				current: 'injuries',
+				completed: ['equipment'],
+				skipped: []
+			});
+		});
+	});
+
+	it('returns the section’s field errors, as Continue does, and stores nothing', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const { save } = stepActions('equipment', within(db, saveEquipment), href, { db });
+			const result = await save({
+				locals: session(owner),
+				request: post({ ...equipment, gymType: 'castle' }, 'stay')
+			});
+			expect(result).toMatchObject({
+				status: 400,
+				data: { errors: { gymType: expect.any(String) } }
+			});
+			expect(await getEquipment(owner, { db })).toBeNull();
+			expect(await progress(owner, db)).toEqual({ current: null, completed: [], skipped: [] });
+		});
+	});
+
+	it('on goals, does not ask for a goal: that is the step’s Continue, not a question’s', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const { save } = stepActions('goals', undefined, href, { db });
+			const result = await save({ locals: session(owner), request: post({}, 'stay') });
+			expect(result).toEqual({ saved: true });
 			expect(await progress(owner, db)).toEqual({ current: null, completed: [], skipped: [] });
 		});
 	});
