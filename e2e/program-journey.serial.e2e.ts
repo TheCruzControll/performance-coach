@@ -96,26 +96,68 @@ async function moveOn(page: Page, button: 'continue' | 'skip', to: string) {
 	await stepReady(page, to);
 }
 
-/** Add a goal through the goals step's sheet: an event with its date, or a general goal. */
+/**
+ * A line of the goal form: open its sheet (titled with the line's word, matched whole: "Improve"
+ * is a word of the form's own title too), answer it, and close it with Escape.
+ */
+async function answerLine(
+	sheet: Locator,
+	page: Page,
+	label: string,
+	answer: (line: Locator) => Promise<unknown>
+) {
+	await sheet.getByRole('button', { name: new RegExp(`^${label} `) }).click();
+	const line = page.getByRole('dialog', { name: label, exact: true });
+	await expect(line).toBeVisible();
+	await answer(line);
+	await page.keyboard.press('Escape');
+	await expect(line).toBeHidden();
+}
+
+/**
+ * Add a goal through the goals step: its way in (through "Add another goal" once there is a goal),
+ * then onboarding's form, its name and its lines: an event with its date, or a general goal.
+ */
 async function addGoal(
 	page: Page,
 	goal: { title: string; discipline: string } & (
 		{ event: string; date: string } | { focus: string; measure: string }
 	)
 ) {
-	const sheet = page.getByTestId('goal-sheet');
-	await expect(sheet.getByRole('heading', { name: 'New goal' })).toBeVisible();
-	if ('focus' in goal) await sheet.getByRole('radio', { name: 'General', exact: true }).click();
-	await sheet.getByRole('textbox', { name: 'Goal', exact: true }).fill(goal.title);
-	await sheet.getByRole('checkbox', { name: goal.discipline, exact: true }).check();
-	if ('event' in goal) {
-		await sheet.getByRole('button', { name: goal.event, exact: true }).click();
-		await sheet.getByLabel('Event date').fill(goal.date);
+	const kind = 'focus' in goal ? 'general' : 'event';
+	const more = page.getByTestId('add-goal');
+	if (await more.isVisible()) {
+		await more.click();
+		await page
+			.getByRole('dialog', { name: 'What kind of goal?' })
+			.getByTestId(`goal-path-${kind}`)
+			.click();
 	} else {
-		await sheet.getByRole('textbox', { name: 'What to improve', exact: true }).fill(goal.focus);
-		await sheet.getByRole('textbox', { name: 'How it’s measured', exact: true }).fill(goal.measure);
+		await page.getByTestId(`goal-path-${kind}`).click();
 	}
-	await sheet.getByRole('button', { name: 'Save goal' }).click();
+	const sheet = page.getByTestId('goal-sheet');
+	const question = kind === 'event' ? 'What’s the event?' : 'What do you want to improve?';
+	await expect(sheet.getByRole('heading', { name: question })).toBeVisible();
+	await sheet.getByRole('textbox', { name: question, exact: true }).fill(goal.title);
+	await answerLine(sheet, page, 'Training', (line) =>
+		line.getByRole('checkbox', { name: goal.discipline, exact: true }).check()
+	);
+	if ('event' in goal) {
+		await answerLine(sheet, page, 'When', (line) => line.getByLabel('Event date').fill(goal.date));
+		// A suggested event fills Type and closes its sheet.
+		await sheet.getByRole('button', { name: /^Type / }).click();
+		const type = page.getByRole('dialog', { name: 'Type', exact: true });
+		await type.getByRole('button', { name: goal.event, exact: true }).click();
+		await expect(type).toBeHidden();
+	} else {
+		await answerLine(sheet, page, 'Improve', (line) =>
+			line.getByRole('textbox', { name: 'What to improve', exact: true }).fill(goal.focus)
+		);
+		await answerLine(sheet, page, 'Measured by', (line) =>
+			line.getByRole('textbox', { name: 'How it’s measured', exact: true }).fill(goal.measure)
+		);
+	}
+	await sheet.getByTestId('goal-save').click();
 	await expect(sheet).toBeHidden();
 }
 
@@ -135,7 +177,6 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	await moveOn(page, 'continue', 'goals');
 
 	// The fight in week 5 comes first, then the marathon in week 20, then keeping strength.
-	await page.getByTestId('goal-path-event').click();
 	const fight = addDays(start, 7 * 4 + 5);
 	await addGoal(page, {
 		title: 'First Muay Thai fight',
@@ -143,7 +184,6 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 		event: 'Muay Thai fight',
 		date: fight
 	});
-	await page.getByTestId('add-goal').click();
 	const marathon = addDays(start, 7 * 19 + 6);
 	await addGoal(page, {
 		title: 'Valencia marathon',
@@ -151,7 +191,6 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 		event: 'Marathon',
 		date: marathon
 	});
-	await page.getByTestId('add-goal').click();
 	await addGoal(page, {
 		title: 'Keep my strength',
 		discipline: 'Strength',
@@ -316,12 +355,19 @@ const versionsOf = (lineage: string) =>
 
 // ---- Screens --------------------------------------------------------------------------------
 
+/** An exercise's row, by its name; its row opens Change on its step, which says the rest. */
 const exercise = (page: Page, name: string) =>
-	page.getByTestId('exercise').filter({ has: page.getByRole('heading', { name, exact: true }) });
-const setLines = (page: Page, name: string): Locator =>
-	exercise(page, name)
-		.getByRole('list', { name: `${name}: sets` })
-		.getByRole('listitem');
+	page.getByTestId('exercise').filter({ has: page.getByText(name, { exact: true }) });
+const step = (page: Page) => page.getByTestId('change-sheet');
+
+/** Open `name`'s step from its row, run `check` on it, and close it back to the row. */
+async function inStep(page: Page, name: string, check: (step: Locator) => Promise<void>) {
+	await exercise(page, name).click();
+	await expect(step(page)).toContainText(name);
+	await check(step(page));
+	await page.keyboard.press('Escape');
+	await expect(step(page)).toBeHidden();
+}
 
 test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move and a one-off swap, all in History and persisted', async ({
 	page
@@ -394,13 +440,25 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 		await expect(page).toHaveURL(`/train/session/${strength.lineage}`);
 		await page.waitForLoadState('networkidle');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(strength.title);
-		await expect(page.getByTestId('baseline-callout')).toContainText(BASELINE_CALLOUT.title);
-		const top = setLines(page, main).first();
-		await expect(top).toContainText(/Work up to a set of \d+ @ RPE \d/);
-		await expect(top).toContainText(BASELINE_INSTRUCTION);
-		await expect(page.getByTestId('exercise').locator('.load')).toHaveCount(0);
+		// One sentence says how the loads are found, and the week's why opens in place under it.
+		await expect(page.getByTestId('session-lead')).toHaveText(
+			'No weights yet. Work up to each lift’s target effort, and log it.'
+		);
+		const why = page.getByTestId('baseline-callout');
+		await why.getByText('What a baseline week is for').click();
+		await expect(why.getByText(BASELINE_CALLOUT.lead)).toBeVisible();
+		await expect(why).toContainText(BASELINE_INSTRUCTION);
+		// No load yet: the main lift's row says to find it, and its step how to.
+		await expect(exercise(page, main).getByTestId('exercise-load')).toHaveText('find it');
+		await expect(
+			page.getByTestId('exercise-load').filter({ hasText: /\d\s*(kg|lb)\s*$/ })
+		).toHaveCount(0);
 		await captureScreen(page, testInfo, 'journey-session-baseline');
 		expect(await audit(page), 'baseline session').toEqual([]);
+		await inStep(page, main, async (words) => {
+			await expect(words).toContainText(/\d+ sets? of \d+/);
+			await expect(words).toContainText(BASELINE_INSTRUCTION);
+		});
 	});
 
 	// Sunday, or Saturday for a session already on Sunday: a day of its own week, still ahead.
@@ -422,10 +480,10 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 		await expect(toastWith(page, `Moved to ${day(target).label} · version 2`)).toBeVisible();
 		await expect(move).toBeHidden();
 		await expect(page.getByTestId('session-status')).toHaveText(
-			`Moved from ${day(strength.date).short}`
+			`moved from ${day(strength.date).short}`
 		);
 
-		await page.getByRole('button', { name: `Change ${main}`, exact: true }).click();
+		await exercise(page, main).click();
 		await page.getByTestId('change-sheet').getByTestId('swap-exercise').click();
 		const swap = page.getByRole('dialog', { name: 'Swap exercise' });
 		const options = swap.getByRole('radio');
@@ -502,7 +560,7 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 
 		await gotoHydrated(page, `/train/session/${strength.lineage}`);
 		await expect(page.getByTestId('session-status')).toHaveText(
-			`Moved from ${day(strength.date).short}`
+			`moved from ${day(strength.date).short}`
 		);
 		await expect(exercise(page, swappedTo).getByTestId('exercise-swapped')).toHaveText(
 			'This session only'
@@ -627,18 +685,26 @@ test('measured 1RMs: every main lift is a percentage of the measured 1RM with a 
 	await test.step('on the screen: every main lift line has its kg load and says what it is a share of', async () => {
 		const first = lines[0]!.lineage;
 		await gotoHydrated(page, `/train/session/${first}`);
-		for (const name of new Set(lines.filter((l) => l.lineage === first).map((l) => l.name))) {
-			const sets = setLines(page, name);
-			const count = lines.filter((l) => l.lineage === first && l.name === name).length;
-			await expect(sets).toHaveCount(count);
-			await expect(sets.locator('.load')).toHaveCount(count);
-			for (const set of await sets.all()) {
-				await expect(set.locator('.load')).toHaveText(/^\d+(\.\d+)? kg$/);
-				await expect(set).toContainText('% of your measured 1RM');
-			}
+		const names = new Set(lines.filter((l) => l.lineage === first).map((l) => l.name));
+		// Each main lift's row has its kg load; its step says what that load is a share of, and
+		// each of its other sets has its own kg load.
+		for (const name of names) {
+			await expect(exercise(page, name).getByTestId('exercise-load')).toHaveText(
+				/^\s*\d+(\.\d+)? kg\s*$/
+			);
 		}
 		await captureScreen(page, testInfo, 'journey-session-measured');
 		expect(await audit(page), 'measured session').toEqual([]);
+		for (const name of names) {
+			const count = lines.filter((l) => l.lineage === first && l.name === name).length;
+			await inStep(page, name, async (words) => {
+				await expect(words).toContainText(/\d+ sets? of \S+ at \d+(\.\d+)? kg/);
+				await expect(words).toContainText('% of your measured 1RM');
+				// Its back-offs (a warm-up too, should it have one): each line with its load.
+				const loaded = words.locator('p').filter({ hasText: / · \d+(\.\d+)? kg( · |\s*$)/ });
+				expect(await loaded.count()).toBeGreaterThanOrEqual(count - 1);
+			});
+		}
 	});
 
 	expect(errors).toEqual([]);

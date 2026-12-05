@@ -614,10 +614,11 @@ async function preferenceJourney(page: Page, request: APIRequestContext, testInf
 	await test.step('next week’s session no longer prescribes it, and Profile → Exercises lists it', async () => {
 		await gotoHydrated(page, `/train/session/${nextWeek.lineage}`);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(STRENGTH);
-		await expect(page.getByRole('heading', { name: instead, exact: true })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Romanian deadlift', exact: true })).toHaveCount(
-			0
-		);
+		// Its exercises' rows, by name.
+		const row = (name: string) =>
+			page.getByTestId('exercise').filter({ has: page.getByText(name, { exact: true }) });
+		await expect(row(instead)).toBeVisible();
+		await expect(row('Romanian deadlift')).toHaveCount(0);
 		await shoot(page, testInfo, 'next-week');
 
 		await gotoHydrated(page, '/profile/exercises');

@@ -17,12 +17,14 @@
 		sources: readonly SourceRef[];
 		methods: readonly string[];
 		onopenexercise?: (exerciseId: string) => void;
+		/** It has closed and given focus back (BottomSheet's `onclosed`). */
+		onclosed?: () => void;
 	}
 
-	let { open = $bindable(false), sources, methods, onopenexercise }: Props = $props();
+	let { open = $bindable(false), sources, methods, onopenexercise, onclosed }: Props = $props();
 </script>
 
-<BottomSheet bind:open title="Where this comes from" data-testid="sources-sheet">
+<BottomSheet bind:open title="Where this comes from" {onclosed} data-testid="sources-sheet">
 	{#if sources.length}
 		<ul class="sources" aria-label="Sources">
 			{#each sources as ref (`${ref.type}:${ref.id}`)}

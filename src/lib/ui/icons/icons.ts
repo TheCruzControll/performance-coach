@@ -34,6 +34,8 @@ export const icons = {
 	'chevron-left': ['M14.5 6l-6 6 6 6'],
 	'chevron-down': ['M6 9.5l6 6 6-6'],
 	'arrow-right': ['M5 12h14', 'M13 6l6 6-6 6'],
+	// The composer's Send (Paper, 8 · Coach: a 16 px arrow, `M8 13V3M3.5 7.5 8 3l4.5 4.5`, × 1.5).
+	'arrow-up': ['M12 19.5V4.5', 'M5.25 11.25 12 4.5l6.75 6.75'],
 	timer: ['M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z', 'M12 9v4.25l2.5 1.5', 'M9.5 2.75h5'],
 	plate: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'],
 	info: [

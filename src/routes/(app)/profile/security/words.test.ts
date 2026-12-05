@@ -7,10 +7,14 @@ import {
 	deviceSentence,
 	devicesValue,
 	deviceValue,
+	passkeyKind,
+	passkeySentence,
+	passkeyValue,
 	signedInHow,
 	signedOutOthers,
 	signOutOthersLabel,
-	type DeviceSession
+	type DeviceSession,
+	type PasskeyDetails
 } from './words';
 
 // Local-time constructors: the calendar day is the same in every time zone the tests run in.
@@ -33,6 +37,103 @@ const session = (over: Partial<DeviceSession> = {}): DeviceSession => ({
 	lastSeenAt: NOW,
 	lastSeenAgo: '3 h ago',
 	...over
+});
+
+const passkey = (over: Partial<PasskeyDetails> = {}): PasskeyDetails => ({
+	provider: null,
+	synced: true,
+	createdAt: NOV_2,
+	lastUsedAt: null,
+	lastUsedAgo: null,
+	...over
+});
+
+describe('passkeyValue', () => {
+	it('says when a passkey last signed in, as the server labelled it', () => {
+		expect(passkeyValue(passkey({ lastUsedAt: NOW, lastUsedAgo: '3 h ago' }), NOW)).toBe(
+			'Used 3 h ago'
+		);
+		expect(passkeyValue(passkey({ lastUsedAt: NOW, lastUsedAgo: 'just now' }), NOW)).toBe(
+			'Used just now'
+		);
+	});
+
+	it('gives a date from 7 days, with the year only when it is another', () => {
+		expect(passkeyValue(passkey({ lastUsedAt: OCT_20 }), NOW)).toBe('Used 20 Oct');
+		expect(passkeyValue(passkey({ lastUsedAt: LAST_YEAR }), NOW)).toBe('Used 2 Nov 2025');
+	});
+
+	it('says a passkey that has never signed in has not been used', () => {
+		expect(passkeyValue(passkey(), NOW)).toBe('Not used yet');
+	});
+});
+
+describe('passkeyKind', () => {
+	it('names the password manager that holds it, with "a" or "an" by its first letter', () => {
+		expect(passkeyKind({ provider: 'iCloud Keychain', synced: true })).toBe(
+			'An iCloud Keychain passkey'
+		);
+		expect(passkeyKind({ provider: 'Google Password Manager', synced: true })).toBe(
+			'A Google Password Manager passkey'
+		);
+		expect(passkeyKind({ provider: 'Windows Hello', synced: false })).toBe(
+			'A Windows Hello passkey'
+		);
+		expect(passkeyKind({ provider: '1Password', synced: true })).toBe('A 1Password passkey');
+	});
+
+	it('says whether an unknown one syncs', () => {
+		expect(passkeyKind({ provider: null, synced: true })).toBe('A synced passkey');
+		expect(passkeyKind({ provider: null, synced: false })).toBe('A passkey on this device only');
+	});
+});
+
+describe('passkeySentence', () => {
+	it('says what it is, when it was added and that it has not signed in yet', () => {
+		expect(passkeySentence(passkey(), NOW)).toBe(
+			'A synced passkey. Added 2 Nov. Not used to sign in yet.'
+		);
+	});
+
+	it('says when it was added and last used', () => {
+		expect(
+			passkeySentence(
+				passkey({
+					provider: 'iCloud Keychain',
+					createdAt: OCT_20,
+					lastUsedAt: NOW,
+					lastUsedAgo: '3 h ago'
+				}),
+				NOW
+			)
+		).toBe('An iCloud Keychain passkey. Added 20 Oct, last used 3 h ago.');
+		expect(
+			passkeySentence(
+				passkey({ synced: false, createdAt: LAST_YEAR, lastUsedAt: OCT_20, lastUsedAgo: null }),
+				NOW
+			)
+		).toBe('A passkey on this device only. Added 2 Nov 2025, last used 20 Oct.');
+	});
+
+	it('says the day once when it was added and last used on the same one', () => {
+		const later = new Date(2026, 10, 2, 18, 0, 0);
+		expect(passkeySentence(passkey({ lastUsedAt: later, lastUsedAgo: '4 days ago' }), NOW)).toBe(
+			'A synced passkey. Added and last used on 2 Nov.'
+		);
+		const anHourAgo = new Date(2026, 10, 6, 11, 0, 0);
+		expect(
+			passkeySentence(
+				passkey({ createdAt: anHourAgo, lastUsedAt: NOW, lastUsedAgo: 'just now' }),
+				NOW
+			)
+		).toBe('A synced passkey. Added and last used on 6 Nov.');
+	});
+
+	it('tells the same day of another year apart', () => {
+		expect(passkeySentence(passkey({ createdAt: LAST_YEAR, lastUsedAt: NOV_2 }), NOW)).toBe(
+			'A synced passkey. Added 2 Nov 2025, last used 2 Nov.'
+		);
+	});
 });
 
 describe('devicesValue', () => {

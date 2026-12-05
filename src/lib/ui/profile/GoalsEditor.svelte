@@ -2,22 +2,30 @@
   @component
   Profile → Goals (PRD §2): the goals in priority order under a lede that says the higher one wins
   when goals compete, each a plain row that says when the goal is for (goals.ts `goalWhen`), or,
-  with none yet, the question and the ways in: a specific event or a general goal, and in
-  onboarding several at once too (added one by one, each ranked below the ones before, as a note
-  under "Add another goal" says). A goal saves the moment it changes, through the route's
-  `?/saveGoal` action, so the screen has no Save bar. The sheet that adds or edits a goal is
-  code-split: it starts loading on first intent (pointerdown), and a tap that lands before it
-  arrives still opens it. On Profile (`manage`) a goal's row opens its action sheet first
-  (GoalActions, loaded with the form): change the details (the form), done, pause, drop or
-  delete, which asks once; and Past goals is one row away (/profile/goals/past).
-  Each ranked goal moves up or down with its arrows: the list moves at once, the new rank is
-  announced politely, `?/reorderGoals` stores it and its answer replaces the list; a failed save
-  puts the order back and says so. A pointer can also drag a goal by the handle after its
+  with none yet, the question and the ways in: a specific event or a general goal. A goal saves
+  the moment it changes, through the route's `?/saveGoal` action, so the screen has no Save bar.
+  The sheet that adds or edits a goal is code-split: it starts loading on first intent
+  (pointerdown), and a tap that lands before it arrives still opens it. On Profile (`manage`) a
+  goal's row opens its action sheet first (GoalActions, loaded with the form): change the details
+  (the form), done, pause, drop or delete, which asks once; and Past goals is one row away
+  (/profile/goals/past).
+  On Profile each ranked goal moves up or down with its arrows: the list moves at once, the new
+  rank is announced politely, `?/reorderGoals` stores it and its answer replaces the list; a failed
+  save puts the order back and says so. A pointer can also drag a goal by the handle after its
   arrows; the handle is hidden from assistive tech and never focused, so the arrows stay the
   accessible way. Let go, the goal takes the place it was dragged to and is stored the same way.
   Whatever the priority trigger made of a change (a re-plan to review, or that none is needed)
   shows under the list as ReplanNotice, after a reorder, a save or a delete; its Try again runs
   `?/replan`. The notice never holds up the list.
+
+  In onboarding (Paper, 2 · First run, "Goals empty" and "Goals"; the v2/05 spec §4.2) the step
+  asks the question and says how goals rank. With none yet the body is the two ways in, An event
+  with a date and Something to improve; then the goals in order, as lines, the first led by
+  "First" and every other by "Then", and "Add another goal", which asks the kind in a sheet first.
+  Each way in opens onboarding's own form (GoalSetupSheet), its kind fixed. A goal's line opens its
+  action sheet in setup mode: Make it the first goal, Change the details, Delete this goal. Making
+  a goal the first stores the order as the arrows do, and the move is announced. Several goals are
+  added one by one, each ranked below the ones before. No arrows, handle or re-plan notice here.
 -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
@@ -26,6 +34,7 @@
 	import { resolve } from '$app/paths';
 	import { post } from '#lib/client/profile-form.ts';
 	import type { Goal } from '#lib/domain/profile/types.ts';
+	import BottomSheet from '../components/BottomSheet.svelte';
 	import Button from '../components/Button.svelte';
 	import Icon from '../components/Icon.svelte';
 	import IconButton from '../components/IconButton.svelte';
@@ -35,6 +44,7 @@
 	import type { EditorProps } from './editors';
 	import type GoalActions from './GoalActions.svelte';
 	import { goalDraft, goalLine, goalWhen, newGoal, type GoalDraft } from './goals';
+	import type GoalSetupSheet from './GoalSetupSheet.svelte';
 	import type GoalSheet from './GoalSheet.svelte';
 	import ReplanNotice from './ReplanNotice.svelte';
 	import type { ReplanResult } from './replan-notice.ts';
@@ -53,14 +63,16 @@
 	let today = $state<Date | null>(null);
 	onMount(() => (today = new Date()));
 
+	/** The goal's form: Profile's whole form, or onboarding's (GoalSetupSheet). */
 	let Sheet = $state<typeof GoalSheet | null>(null);
+	let SetupSheet = $state<typeof GoalSetupSheet | null>(null);
 	let Actions = $state<typeof GoalActions | null>(null);
 	let loading: Promise<unknown> | null = null;
 	let unavailable = $state(false);
 	let open = $state(false);
 	let draft = $state.raw<GoalDraft | null>(null);
-	/** Started from "Several goals at once": the next goal is asked for, and its rank explained. */
-	let several = $state(false);
+	/** Onboarding's "Add another goal": the sheet that asks the kind first. */
+	let kinds = $state(false);
 
 	/** The empty state's question, left out under a heading that already asks it (onboarding). */
 	const EMPTY_TITLE = 'What are you training for?';
@@ -74,23 +86,28 @@
 	let actionsOpen = $state(false);
 
 	/**
-	 * Fetch the sheet on first intent, so it is usually here by the time the tap lands; on Profile
-	 * the action sheet with it.
+	 * Fetch the form on first intent, so it is usually here by the time the tap lands, and the
+	 * action sheet with it: Profile's form on Profile, onboarding's own in onboarding.
 	 */
 	function preload() {
-		loading ??= Promise.all([
-			import('./GoalSheet.svelte'),
-			manage ? import('./GoalActions.svelte') : null
-		]).then(
-			([sheet, actions]) => {
-				Sheet = sheet.default;
-				Actions = actions?.default ?? null;
-			},
-			() => (unavailable = true)
-		);
+		loading ??= (
+			manage
+				? Promise.all([import('./GoalSheet.svelte'), import('./GoalActions.svelte')]).then(
+						([sheet, actions]) => {
+							Sheet = sheet.default;
+							Actions = actions.default;
+						}
+					)
+				: Promise.all([import('./GoalSetupSheet.svelte'), import('./GoalActions.svelte')]).then(
+						([sheet, actions]) => {
+							SetupSheet = sheet.default;
+							Actions = actions.default;
+						}
+					)
+		).catch(() => (unavailable = true));
 	}
 
-	/** A goal's action sheet (Profile). */
+	/** A goal's action sheet. */
 	function act(goal: Goal) {
 		preload();
 		acting = { goal };
@@ -103,9 +120,18 @@
 		open = true;
 	}
 
-	function start(path: 'event' | 'general' | 'several') {
-		several = path === 'several';
-		edit(newGoal(path === 'general' ? 'general' : 'event'));
+	const start = (kind: GoalDraft['kind']) => edit(newGoal(kind));
+
+	/**
+	 * Onboarding's way in: the form for a goal of that kind. From the kind sheet, once it has gone,
+	 * so the focus is back on "Add another goal", which the form then gives it back to.
+	 */
+	function begin(kind: GoalDraft['kind'], event: MouseEvent) {
+		preload();
+		const dialog = (event.currentTarget as HTMLElement).closest('dialog');
+		if (!dialog?.open) return start(kind);
+		kinds = false;
+		dialog.addEventListener('close', () => start(kind), { once: true });
 	}
 
 	/** The priority trigger's answer for the last goal change (ReplanNotice); null before one. */
@@ -187,6 +213,18 @@
 		}
 	}
 
+	/**
+	 * Onboarding's Make it the first goal, stored and its sheet gone: the list as the services rank
+	 * it, the move said politely, and the focus on the goal's line, now at the top.
+	 */
+	async function moved(goals: Goal[], goal: Goal) {
+		value = goals;
+		const count = goals.filter((g) => g.priority !== null).length;
+		announcement = `${goal.title} is now priority 1 of ${count}`;
+		await tick();
+		list?.querySelector<HTMLElement>(`[data-goal="${goal.id}"] button`)?.focus();
+	}
+
 	/** The row moves under the arrow that moved it: keep focus there (the other arrow at an end). */
 	async function refocus(goal: Goal, by: -1 | 1) {
 		await tick();
@@ -256,8 +294,77 @@
 	}
 </script>
 
-<div class="goals" data-testid="goals-editor">
-	{#if ranked.length === 0}
+<!-- A sentence is the whole row: no chevron. -->
+{#snippet plain()}{/snippet}
+
+<!-- Onboarding's two ways in (Paper, 2 · First run, "Goals empty"): the body with no goal yet, and
+     the kind sheet's rows after that. -->
+{#snippet ways()}
+	<ListRow
+		title="An event with a date"
+		value="Race, meet, fight"
+		valueTone="muted"
+		onpointerdown={preload}
+		onclick={(event) => begin('event', event)}
+		data-testid="goal-path-event"
+	/>
+	<ListRow
+		title="Something to improve"
+		value="Stronger, faster"
+		valueTone="muted"
+		onpointerdown={preload}
+		onclick={(event) => begin('general', event)}
+		data-testid="goal-path-general"
+	/>
+{/snippet}
+
+<div class="goals" class:setup={!manage} data-testid="goals-editor">
+	{#if !manage}
+		<!-- Onboarding: the step's title asks, and its lede says how goals rank. -->
+		{#if ranked.length === 0}
+			<div class="paths">{@render ways()}</div>
+		{:else}
+			<!-- Keyed by id: two goals may share a name. -->
+			<ol class="ranked lines" data-testid="goal-list" bind:this={list}>
+				{#each ranked as goal, i (goal.id)}
+					<li data-goal={goal.id}>
+						<ListRow
+							lead={i === 0 ? 'First' : 'Then'}
+							title={goal.title}
+							onpointerdown={preload}
+							onclick={() => act(goal)}
+							aria-describedby="{id}-rank-{i}"
+							data-testid="goal-row"
+						/>
+						<span class="visually-hidden" id="{id}-rank-{i}"
+							>Priority {i + 1} of {ranked.length}</span
+						>
+					</li>
+				{/each}
+			</ol>
+			<div>
+				<ListRow
+					lead=""
+					title="Add another goal"
+					muted
+					trailing={plain}
+					onpointerdown={preload}
+					onclick={() => (kinds = true)}
+					data-testid="add-goal"
+				/>
+			</div>
+		{/if}
+		{#if unavailable}
+			<!-- One red line, and the way on as a line of its own. -->
+			<div>
+				<p class="failed" role="alert" data-testid="goals-error">
+					Goals can’t be edited right now. Check your connection, then try again.
+				</p>
+				<!-- A reload: the browser keeps a failed module fetch for the life of the page. -->
+				<ListRow title="Try again" trailing={plain} onclick={() => location.reload()} />
+			</div>
+		{/if}
+	{:else if ranked.length === 0}
 		<div class="empty" data-testid="goals-empty">
 			{#if emptyTitle}<h2 class="question">{emptyTitle}</h2>{/if}
 			<p class="lede">Add a goal and the coach plans your training around it.</p>
@@ -277,16 +384,6 @@
 				onclick={() => start('general')}
 				data-testid="goal-path-general"
 			/>
-			{#if !manage}
-				<!-- Onboarding only, until v2/05: Profile adds one goal, then another (Paper). -->
-				<ListRow
-					title="Several goals at once"
-					value="One by one"
-					onpointerdown={preload}
-					onclick={() => start('several')}
-					data-testid="goal-path-several"
-				/>
-			{/if}
 		</div>
 	{:else}
 		<p class="lede" id="{id}-rule">
@@ -311,7 +408,7 @@
 						type="button"
 						class="goal"
 						onpointerdown={preload}
-						onclick={() => (manage ? act(goal) : edit(goalDraft(goal)))}
+						onclick={() => act(goal)}
 						data-testid="goal-row"
 					>
 						<span class="title"
@@ -357,17 +454,11 @@
 				variant="link"
 				onpointerdown={preload}
 				onclick={() => edit(newGoal())}
-				aria-describedby={several ? `${id}-several` : undefined}
 				data-testid="add-goal"
 			>
-				{several || ranked.length > 1 ? 'Add another goal' : 'Add a goal'}
+				{ranked.length > 1 ? 'Add another goal' : 'Add a goal'}
 			</Button>
 		</div>
-		{#if several}
-			<p class="note" id="{id}-several" data-testid="goals-several-note">
-				Goals rank in the order you add them, so add the next most important one.
-			</p>
-		{/if}
 	{/if}
 
 	{#if manage}
@@ -388,7 +479,7 @@
 
 	<p class="visually-hidden" role="status" data-testid="goal-order-status">{announcement}</p>
 
-	{#if unavailable}
+	{#if manage && unavailable}
 		<div class="unavailable">
 			<Notice tone="danger" title="Goals can’t be edited right now" data-testid="goals-error">
 				Check your connection, then try again.
@@ -400,17 +491,26 @@
 	{/if}
 </div>
 
+{#if !manage}
+	<!-- Onboarding's "Add another goal": the kind first, then its form. -->
+	<BottomSheet bind:open={kinds} title="What kind of goal?" data-testid="goal-kinds">
+		<div class="paths">{@render ways()}</div>
+	</BottomSheet>
+{/if}
+
 {#if Actions && acting}
 	<!-- One action sheet per opening, as the form is one per draft. -->
 	{#each [acting] as current (current)}
 		<Actions
 			bind:open={actionsOpen}
 			goal={current.goal}
-			mode="open"
+			mode={manage ? 'open' : 'setup'}
 			line={goalLine(current.goal, today ?? new Date())}
+			order={ranked.map((g) => g.id)}
 			onedit={() => edit(goalDraft(current.goal))}
 			onsaved={(goals, next, message) => changed(goals, message ?? 'Goal saved', next)}
 			ondeleted={(goals, next) => changed(goals, 'Goal deleted', next)}
+			onmoved={(goals) => moved(goals, current.goal)}
 		/>
 	{/each}
 {/if}
@@ -421,9 +521,18 @@
 		<Sheet
 			bind:open
 			draft={current}
-			{manage}
 			onsaved={(goals, next) => changed(goals, 'Goal saved', next)}
-			ondeleted={(goals, next) => changed(goals, 'Goal deleted', next)}
+		/>
+	{/each}
+{/if}
+
+{#if SetupSheet && draft}
+	<!-- Onboarding's form, one per draft as Profile's is. -->
+	{#each [draft] as current (current)}
+		<SetupSheet
+			bind:open
+			draft={current}
+			onsaved={(goals, next) => changed(goals, 'Goal saved', next)}
 		/>
 	{/each}
 {/if}
@@ -454,11 +563,6 @@
 	/* The ways in are ListRows, whose hairlines part them. */
 	.paths {
 		display: grid;
-	}
-
-	.note {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
 	}
 
 	.unavailable {
@@ -605,5 +709,23 @@
 
 	.past {
 		margin-top: var(--space-3);
+	}
+
+	/* Onboarding: the goals as lines under a 60 px lead column (Paper, "Goals"), "Add another goal"
+	   lined up with their titles. No gap between the lines: their hairlines part them. */
+	.setup {
+		--row-lead: 3.75rem;
+		gap: 0;
+	}
+
+	/* The last goal keeps its hairline: "Add another goal" is the last line, under the list. */
+	.lines > li:last-child > :global(.row) {
+		border-bottom-color: var(--color-hairline);
+	}
+
+	.failed {
+		padding-top: var(--space-2);
+		font: var(--type-secondary);
+		color: var(--color-danger);
 	}
 </style>

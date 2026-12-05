@@ -276,6 +276,16 @@ and updates milestones.md.
   bubble and the answer's widths are Paper's from 1024 px, the practice coach's line sits under each
   answer it wrote, and a weigh-in the coach logged is one line with Undo. The reviews' write-up
   reads the same plain answer. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Coach composer and the line while it answers (`v2/19c`).** The composer is one
+  surface-2 pill on an opaque canvas band, no glass, with one round control: Send, quiet until
+  there is something to send and then amber, which becomes Stop while an answer runs; at a desk
+  it is the column's 560 px, 40 px over the foot, with 14 px corners. Disabled, its placeholder
+  says why ('Coach is off', 'Coach is getting ready', 'Archived'). While the coach works one quiet
+  step line says 'Thinking…' or the newest step and gives way to the words, which arrive in the
+  answer's own type; a step that failed stays as a line. A stopped answer says 'You stopped this
+  answer' with Ask again, which puts the question back in the composer. A source's history that
+  fails to load raises its toast once the sources sheet has closed, and the history it opens gives
+  focus back to 'Where this comes from'. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 a proposal's own page (`v2/19e`).** `/coach/proposals/<id>` on a phone is a page
   of its own: one back link ('‹ Coach' to the conversation that opened it, `?from=chat`, else
   '‹ History'), the title as its heading, one line that says where it stands, where it came from
@@ -320,12 +330,28 @@ and updates milestones.md.
   return visit to the welcome says where you stopped, with Pick up there. A step that cannot load
   says so with Try again. At a desk the step is a 480 px column whose body scrolls inside it until
   05g. Next: `v2/05b` to `v2/05g`. The e2e run is CI's to prove.
+- **Instrument v2 first run, the goals (`v2/05b`).** With no goal yet the step offers an event
+  with a date or something to improve, and Continue waits for one. Then the goals are lines in
+  order, 'First' and 'Then', with 'Add another goal', which asks the kind first. A goal opens Make
+  it the first goal, Change the details and Delete this goal; making one first stores the order
+  and says so. Onboarding's own goal form is a name and lines (When, Training, Type, Target, Rules;
+  or Training, Improve, Measured by, By when), each a sheet over it, saved as Profile saves a goal.
+  On a phone the welcome no longer jumps when its field arrives. Next: `v2/05c` to `v2/05g`. The
+  e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with
   Copy, Download and 'I’ve saved them'. The codes live in the screen's memory only, and a leave
   with them showing gets a toast, not a block. The server's rules are unchanged. The e2e run
   (a step-up test that proves the codes in Postgres, and the already-ended device path) and the
+  budgets are CI's to prove.
+- **Instrument v2 Security, the list and the passkey sheets (`v2/23c`).** Security is one list:
+  each passkey a row with when it last signed in, opening its sheet (what it is, Rename it, Remove
+  it; the only passkey's says why it has none), Add a passkey as a link, the Recovery and devices
+  rows, and Sign out as one red row. Naming and removing are sheets of their own, and the focus
+  comes back to the passkey's row. Backing out of Make new codes while it is on its way no longer
+  opens a passkey check over nothing, and leaving then gets the codes' toast. The server's rules
+  are unchanged. Back in after recovery and naming a new passkey are `v2/23d`. The e2e run and the
   budgets are CI's to prove.
 - **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
   most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
@@ -390,6 +416,26 @@ and updates milestones.md.
   page's `?edit=` words, the edit services and every toast are unchanged. Also from v2/08a1's review:
   the completed-workout rules are tested again (`completedWorkouts`), a tempo on another set is
   pinned, and season-story reads a class's length from its details. The e2e run is CI's to prove.
+- **Instrument v2 session page (`v2/08a3`), the third of `v2/08`'s seven.** A session reads as
+  its title and one line, then one plain 60 px row per exercise (its sets and load), run part
+  (its pace and zone under its value) or class metric, and one action at the foot: amber Start on
+  its day or Resume, a quiet Start it today otherwise. Back says Week, and Change sits at the top
+  right only while the session can change. An exercise's row opens Change on that exercise, also
+  read-only on a done, passed, skipped or older session, whose step now stays open. The chip,
+  badges, stat tiles, section headings and pills go, with `ExerciseBlock`, `RunSegments` and
+  `SessionDetails`; the page is one readable column until `v2/08c`. A done or passed session says
+  why in one sentence; the older-version and skipped notices, the baseline callout and the error
+  state wait for `v2/08a4`. The load adds the session's `date`. The e2e run is CI's to prove.
+- **Instrument v2 session states (`v2/08a4`), the fourth of `v2/08`'s seven.** Every state of a
+  session says so in one sentence: an older version ('Version 1 of your plan, as it was then.')
+  and a skipped session ('It stays in the plan as it was. …') above the rows; a done or passed
+  session, and a baseline week's strength session ('No weights yet. …'), under them. One link row
+  follows: 'See the current version', 'See it in Changes' (a skipped session, whose title steps
+  back and whose rows are what it was), 'See the workout' (a done session, whose rows are quiet
+  with a tick and which has no action at the foot), or 'What a baseline week is for', a native
+  disclosure in place of the baseline callout card, which stays on Today. A failed load is one
+  statement at the foot with Try again. The page drops `Notice`, `EmptyState`, `PageHeader`,
+  `Surface` and `BaselineCallout`. The e2e run is CI's to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its

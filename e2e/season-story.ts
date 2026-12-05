@@ -353,22 +353,63 @@ type NewGoal = { title: string; discipline: string } & (
 	{ event: string; date: string } | { focus: string; measure: string }
 );
 
-/** Add a goal through the goals step's sheet: an event with its date, or a general goal. */
+/**
+ * A line of the goal form: open its sheet (titled with the line's word, matched whole: "Improve"
+ * is a word of the form's own title too), answer it, and close it with Escape.
+ */
+async function answerLine(
+	sheet: Locator,
+	page: Page,
+	label: string,
+	answer: (line: Locator) => Promise<unknown>
+) {
+	await sheet.getByRole('button', { name: new RegExp(`^${label} `) }).click();
+	const line = page.getByRole('dialog', { name: label, exact: true });
+	await expect(line).toBeVisible();
+	await answer(line);
+	await page.keyboard.press('Escape');
+	await expect(line).toBeHidden();
+}
+
+/**
+ * Add a goal through the goals step: its way in (through "Add another goal" once there is a goal),
+ * then onboarding's form, its name and its lines: an event with its date, or a general goal.
+ */
 async function addGoal(page: Page, goal: NewGoal) {
-	const sheet = page.getByTestId('goal-sheet');
-	await expect(sheet.getByRole('heading', { name: 'New goal' })).toBeVisible();
-	const kind = 'focus' in goal ? 'General' : 'Event';
-	await sheet.getByRole('radio', { name: kind, exact: true }).click();
-	await sheet.getByRole('textbox', { name: 'Goal', exact: true }).fill(goal.title);
-	await sheet.getByRole('checkbox', { name: goal.discipline, exact: true }).check();
-	if ('event' in goal) {
-		await sheet.getByRole('button', { name: goal.event, exact: true }).click();
-		await sheet.getByLabel('Event date').fill(goal.date);
+	const kind = 'focus' in goal ? 'general' : 'event';
+	const more = page.getByTestId('add-goal');
+	if (await more.isVisible()) {
+		await more.click();
+		await page
+			.getByRole('dialog', { name: 'What kind of goal?' })
+			.getByTestId(`goal-path-${kind}`)
+			.click();
 	} else {
-		await sheet.getByRole('textbox', { name: 'What to improve', exact: true }).fill(goal.focus);
-		await sheet.getByRole('textbox', { name: 'How it’s measured', exact: true }).fill(goal.measure);
+		await page.getByTestId(`goal-path-${kind}`).click();
 	}
-	await sheet.getByRole('button', { name: 'Save goal' }).click();
+	const sheet = page.getByTestId('goal-sheet');
+	const question = kind === 'event' ? 'What’s the event?' : 'What do you want to improve?';
+	await expect(sheet.getByRole('heading', { name: question })).toBeVisible();
+	await sheet.getByRole('textbox', { name: question, exact: true }).fill(goal.title);
+	await answerLine(sheet, page, 'Training', (line) =>
+		line.getByRole('checkbox', { name: goal.discipline, exact: true }).check()
+	);
+	if ('event' in goal) {
+		await answerLine(sheet, page, 'When', (line) => line.getByLabel('Event date').fill(goal.date));
+		// A suggested event fills Type and closes its sheet.
+		await sheet.getByRole('button', { name: /^Type / }).click();
+		const type = page.getByRole('dialog', { name: 'Type', exact: true });
+		await type.getByRole('button', { name: goal.event, exact: true }).click();
+		await expect(type).toBeHidden();
+	} else {
+		await answerLine(sheet, page, 'Improve', (line) =>
+			line.getByRole('textbox', { name: 'What to improve', exact: true }).fill(goal.focus)
+		);
+		await answerLine(sheet, page, 'Measured by', (line) =>
+			line.getByRole('textbox', { name: 'How it’s measured', exact: true }).fill(goal.measure)
+		);
+	}
+	await sheet.getByTestId('goal-save').click();
 	await expect(sheet).toBeHidden();
 }
 
@@ -420,21 +461,18 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	await moveOn(page, 'continue', 'goals');
 
 	// The fight first, six weeks out; the marathon in the spring; strength last.
-	await page.getByTestId('goal-path-event').click();
 	await addGoal(page, {
 		title: FIGHT,
 		discipline: 'Muay Thai',
 		event: 'Muay Thai fight',
 		date: story.fightOn
 	});
-	await page.getByTestId('add-goal').click();
 	await addGoal(page, {
 		title: MARATHON,
 		discipline: 'Half / marathon',
 		event: 'Marathon',
 		date: addDays(story.week1, 7 * 19 + 6)
 	});
-	await page.getByTestId('add-goal').click();
 	await addGoal(page, {
 		title: STRENGTH_GOAL,
 		discipline: 'Strength',

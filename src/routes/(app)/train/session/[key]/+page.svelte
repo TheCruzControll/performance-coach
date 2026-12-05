@@ -4,19 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { deviceWorkout } from '#lib/client/workout/device-workout.svelte.ts';
-	import Badge from '#lib/ui/components/Badge.svelte';
-	import Chip from '#lib/ui/components/Chip.svelte';
-	import EmptyState from '#lib/ui/components/EmptyState.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
-	import PageHeader from '#lib/ui/components/PageHeader.svelte';
-	import Section from '#lib/ui/components/Section.svelte';
-	import Surface from '#lib/ui/components/Surface.svelte';
-	import type { IconName } from '#lib/ui/icons/icons.ts';
-	import BaselineCallout from '#lib/ui/program/BaselineCallout.svelte';
-	import ExerciseBlock from '#lib/ui/program/ExerciseBlock.svelte';
-	import RunSegments from '#lib/ui/program/RunSegments.svelte';
-	import SessionDetails from '#lib/ui/program/SessionDetails.svelte';
+	import { returnFocus } from '#lib/ui/focus-return.ts';
 	import type ChangeSheet from '#lib/ui/program/ChangeSheet.svelte';
 	import type { MenuStep } from '#lib/ui/program/ChangeSheet.svelte';
 	import type { EditKind } from '#lib/ui/program/EditSheetHost.svelte';
@@ -27,38 +16,64 @@
 
 	const session = $derived(data.state === 'session' ? data : null);
 	const edits = $derived(session?.edits);
-
-	/** Its status as SessionCard words it; a planned session shows none. */
-	const STATUS: Record<string, { tone: 'neutral' | 'positive'; icon: IconName }> = {
-		skipped: { tone: 'neutral', icon: 'close' },
-		moved: { tone: 'neutral', icon: 'today' },
-		completed: { tone: 'positive', icon: 'check' }
-	};
-	const status = $derived(session && STATUS[session.status]);
+	/** Change is offered while the session can change, and only then. */
+	const canChange = $derived(!!edits && !edits.locked);
+	const skipped = $derived(session?.status === 'skipped');
+	const done = $derived(session?.status === 'completed');
 
 	/**
-	 * Decision (desk-train-detail): on a desktop window the session details sit in the side column,
-	 * except a class's: its metrics (rounds, sparring, focus) are what it asks of the owner, so they
-	 * take the main column, where a lift's exercises and a run's steps go.
+	 * The one action at the foot (Instrument v2, Paper 4 · Train "A session"): Resume when it is
+	 * the workout in progress on this device, as the resume bar's idle probe read it
+	 * (device-workout.svelte.ts; resumeLink's rule, written out because importing it would cost
+	 * this route a chunk); otherwise the server's way in (start-link.ts), worded here: Start, in
+	 * amber, on the session's own day, and a quiet Start it today on any other. A done session
+	 * has none: its link row opens the workout. The screen never opens the database itself.
 	 */
-	const detailsInMain = $derived(!!session?.details.metrics.length);
+	const action = $derived.by(() => {
+		if (!session?.start) return null;
+		if (deviceWorkout.active?.plannedLineage === session.lineage) {
+			const href = deviceWorkout.active.href;
+			return { id: 'resume-workout', label: 'Resume', href, primary: true };
+		}
+		const { id, href } = session.start;
+		if (id !== 'start-workout') return null;
+		const today = session.date === session.today;
+		return { id, label: today ? 'Start' : 'Start it today', href, primary: today };
+	});
+
+	/** What a baseline week's strength session says while its loads are still to find (Paper). */
+	const BASELINE_LEAD = 'No weights yet. Work up to each lift’s target effort, and log it.';
+
+	/** An older version's sentence: which version, and whether the current plan still has it. */
+	const olderWords = $derived.by(() => {
+		const older = session?.older;
+		if (!older) return null;
+		const gone = older.inCurrent ? '' : ' Your current plan no longer has this session.';
+		return `Version ${older.number} of your plan, as it was then.${gone}`;
+	});
 
 	/**
-	 * Start workout or Done · View, composed on the server (start-link.ts), or Resume when it is the
-	 * workout in progress on this device, as the resume bar's idle probe read it
-	 * (device-workout.svelte.ts): resumeLink's rule, written out because importing it would cost
-	 * this route a chunk. The screen never opens the database itself.
+	 * The one sentence under the rows (Paper, 4 · Train row 3): why a done or a passed session
+	 * stays as it is (EDITS_LOCKED, from the server), else how a baseline week finds its loads. An
+	 * older version and a skipped session say so above the rows instead.
 	 */
-	const go = $derived(
-		session?.start && deviceWorkout.active?.plannedLineage === session.lineage
-			? {
-					id: 'resume-workout',
-					label: 'Resume',
-					href: deviceWorkout.active.href,
-					icon: 'play' as const
-				}
-			: session?.start
-	);
+	const lead = $derived.by(() => {
+		if (!session || session.older || skipped) return null;
+		return edits?.locked ?? (session.baseline ? BASELINE_LEAD : null);
+	});
+
+	/**
+	 * The one link row after the rows: the current version from an older one (when it still has
+	 * the session), Changes from a skipped session, the workout from a done one, else a baseline
+	 * week's why.
+	 */
+	const more = $derived.by(() => {
+		if (!session) return null;
+		if (session.older) return session.older.inCurrent ? 'current' : null;
+		if (skipped) return 'changes';
+		if (session.start?.id === 'done-workout') return 'done';
+		return session.baseline ? 'baseline' : null;
+	});
 
 	// ---- Back -------------------------------------------------------------------------------
 
@@ -93,7 +108,8 @@
 	// again in place (WebKit fetches anew); failing again online, the screen reloads asking for the
 	// menu (?edit=change, or ?edit=exercise&exercise=…), which opens once its code arrives: Chromium
 	// keeps a failed module fetch for the document's lifetime (Train's plate calculator does the
-	// same).
+	// same). An exercise's row opens the menu on that exercise: read-only, with no edit, once the
+	// session can no longer change.
 	const EDITS: readonly EditKind[] = ['move', 'adjust', 'swap', 'skip'];
 	const isEdit = (name: string | null): name is EditKind => EDITS.some((kind) => kind === name);
 
@@ -106,9 +122,9 @@
 	let menuAsked = $state<EditKind | null>(null);
 	/** What opened the menu: focus goes back to it. */
 	let menuOpener: HTMLElement | undefined;
-	/** The menu's openers, for an arrival's `?edit=`: Change, and each exercise's pill by lineage. */
+	/** The menu's openers, for an arrival's `?edit=`: Change, and each exercise's row by lineage. */
 	let changeButton = $state<HTMLButtonElement>();
-	const pills: Record<string, HTMLButtonElement> = {};
+	const rows: Record<string, HTMLButtonElement> = {};
 	/** The tap waiting on the menu's code: 'change', or 'exercise:' and the exercise's lineage. */
 	let asking = $state<string | null>(null);
 	let retried = false;
@@ -143,10 +159,12 @@
 		});
 	}
 
-	/** What reopens the menu after a reload: its step, or the edit it opened over. */
+	/** What reopens the menu after a reload: its step, or the edit it opened over, on this version. */
 	function reopenUrl(): string {
+		const version = page.url.searchParams.get('v');
 		const kind = menuAsked ?? (menuStep === 'exercise' ? 'exercise' : 'change');
-		return menuAbout ? `?edit=${kind}&exercise=${menuAbout}` : `?edit=${kind}`;
+		const asked = [version && `v=${version}`, `edit=${kind}`, menuAbout && `exercise=${menuAbout}`];
+		return `?${asked.filter(Boolean).join('&')}`;
 	}
 
 	function showMenu() {
@@ -176,27 +194,37 @@
 	/** The menu has closed since it opened: its opener may yet leave the page. */
 	let menuWasClosed = false;
 
+	/** No sheet is open and the focus is on the body, or in a sheet that has closed. */
+	function focusNowhere(): boolean {
+		if (document.querySelector('dialog[open]')) return false;
+		const at = document.activeElement;
+		return !at || at === document.body || !!at.closest('dialog');
+	}
+
 	/**
-	 * Focus is on the body, with no sheet open, because the menu's opener has left the page (a
-	 * skipped session has no Change): Back takes it. While a sheet is still closing, its own focus
-	 * return comes first.
+	 * Focus is nowhere, with no sheet open, because the menu's opener has left the page (a skipped
+	 * session has no Change): Back takes it, again on the next frames while WebKit refuses a focus
+	 * made just after a modal closed (focus-return.ts). While a sheet is still closing, its own
+	 * focus return comes first.
 	 */
 	function backIfLost() {
-		const at = document.activeElement;
-		const nowhere = !at || at === document.body;
-		if (nowhere && !menuOpener?.isConnected && !document.querySelector('dialog[open]')) {
-			backLink?.focus();
+		if (backLink && !menuOpener?.isConnected && focusNowhere()) {
+			returnFocus(backLink, focusNowhere);
 		}
 	}
 
 	/**
-	 * The menu closed: a `?edit=` URL goes back to the screen's own, and focus goes to Back if its
-	 * opener is gone once the sheet has handed the focus back (BottomSheet's 420 ms at most): the
-	 * opener left first, as a fast reload after a skip takes Change away.
+	 * The menu closed: a `?edit=` URL goes back to the screen's own (on the version shown), and
+	 * focus goes to Back if its opener is gone once the sheet has handed the focus back
+	 * (BottomSheet's 420 ms at most): the opener left first, as a fast reload after a skip takes
+	 * Change away.
 	 */
 	function menuClosed() {
 		if (session && page.url.searchParams.has('edit')) {
-			replaceState(resolve('/(app)/train/session/[key]', { key: session.lineage }), {});
+			const screen = resolve('/(app)/train/session/[key]', { key: session.lineage });
+			const version = page.url.searchParams.get('v');
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with its ?v
+			replaceState(version ? `${screen}?v=${version}` : screen, {});
 		}
 		menuWasClosed = true;
 		setTimeout(backIfLost, 500);
@@ -211,20 +239,24 @@
 
 	onMount(() => {
 		const asked = page.url.searchParams.get('edit');
-		if (!asked || !session?.edits || session.edits.locked) return;
-		// Only a lineage the screen has: an exercise's Change is there.
+		if (!asked || !session) return;
+		// Only a lineage the screen has: an exercise's row is there.
 		const lineage = page.url.searchParams.get('exercise');
 		const exercise = session.exercises.some((e) => e.lineage === lineage) ? lineage : null;
-		// The opener a tap would have been, so focus goes back to it: the exercise's pill, or Change.
-		const pill = (exercise && pills[exercise]) || changeButton;
-		if (asked === 'change') {
+		// The opener a tap would have been, so focus goes back to it: the exercise's row, or Change.
+		const row = (exercise && rows[exercise]) || changeButton;
+		// An exercise's step opens on any session, read-only once it can no longer change; the
+		// menu's first step and the edits only while it can.
+		if (asked === 'exercise') {
+			if (exercise) openMenu('exercise', exercise, row);
+		} else if (!canChange) {
+			return;
+		} else if (asked === 'change') {
 			openMenu('change', null, changeButton);
-		} else if (asked === 'exercise') {
-			if (exercise) openMenu('exercise', exercise, pill);
 		} else if (isEdit(asked)) {
 			// An edit of one exercise opens on its step; the session's own edits on the menu's first.
 			const onExercise = (asked === 'adjust' || asked === 'swap') && exercise !== null;
-			if (onExercise) openMenu('exercise', exercise, pill, asked);
+			if (onExercise) openMenu('exercise', exercise, row, asked);
 			else openMenu('change', null, changeButton, asked);
 		}
 	});
@@ -234,334 +266,231 @@
 	<title>{session?.title ?? 'Session'} · Train · Performance Coach</title>
 </svelte:head>
 
-<a class="back-link" href={TRAIN} onclick={back} bind:this={backLink} data-testid="back-to-train">
-	<Icon name="chevron-left" size={16} /> Train
-</a>
+<!-- Instrument v2 (Paper, 4 · Train "A session"): what this session is, in its title and one
+     line, then one plain row per exercise, run part or metric, and the one action at the foot.
+     Every change starts from Change, top right. A readable screen: one column at every width
+     until the desk's split (v2/08c). -->
+<div class="session" data-layout="readable" data-testid={session ? 'session-detail' : undefined}>
+	<div class="top">
+		<a
+			class="back-link"
+			href={TRAIN}
+			onclick={back}
+			bind:this={backLink}
+			data-testid="back-to-train"
+		>
+			<Icon name="chevron-left" size={16} /> Week
+		</a>
+		{#if session && canChange}
+			<button
+				type="button"
+				class="change"
+				aria-haspopup="dialog"
+				aria-busy={asking === 'change'}
+				onpointerdown={loadMenu}
+				onpointerenter={loadMenu}
+				onclick={(event) => openMenu('change', null, event.currentTarget)}
+				bind:this={changeButton}
+				data-testid="change-session">Change</button
+			>
+		{/if}
+	</div>
 
-{#if session}
-	<PageHeader title={session.title} eyebrow={session.when} />
+	{#if session}
+		<!-- A skipped session's rows are what it was ('It was', the server's), not its exercises. -->
+		{@const exercises = skipped ? [] : session.exercises}
+		<header class="head">
+			<h1 class:skipped>{session.title}</h1>
+			<p class="when" data-testid="session-when">
+				{#each session.whenParts as part, i (i)}{i ? ' · ' : ''}{#if part.status}<span
+							data-testid="session-status">{part.text}</span
+						>{:else}{part.text}{/if}{/each}
+			</p>
+		</header>
 
-	<!-- Wide from 1024 px (docs/design-system.md, Responsive layout → Screens): the side column
-	     (what it is and what can change) beside the main one (what to do). Below that the columns
-	     are no boxes, so the phone's one column reads in the same order. -->
-	<div class="stack" data-layout="wide" data-testid="session-detail">
-		<div class="meta">
-			<Chip tone={session.tone}>{session.discipline}</Chip>
-			{#if session.baseline}<Badge icon="target">Baseline</Badge>{/if}
-			{#if status}
-				<Badge tone={status.tone} icon={status.icon} data-testid="session-status">
-					{session.statusWords}
-				</Badge>
-			{/if}
-		</div>
+		<!-- An older version and a skipped session say so first, in one sentence above the rows. -->
+		{#if olderWords}
+			<p class="lead" data-testid="older-version">{olderWords}</p>
+		{:else if skipped}
+			<p class="lead" data-testid="session-skipped">
+				It stays in the plan as it was. A skipped session can’t be moved or changed.
+			</p>
+		{/if}
 
-		{#if session.older}
-			{@const older = session.older}
-			<div class="banner">
-				<Notice icon="clock" title="Older version · read-only" data-testid="older-version">
-					Version {older.number} of your plan, as it was then.
-					{#if older.inCurrent}
-						<a
-							class="current"
-							href={resolve('/(app)/train/session/[key]', { key: session.lineage })}
-							data-testid="current-version">See the current version</a
+		<!-- A strength session's exercises, each a row that opens Change on it (its words, and its
+		     edits while the session can change); a run's parts or a class's metrics, each a plain
+		     row. Their words are the server's (session-words.ts). Done, they are quiet, each with a
+		     tick. -->
+		{#if exercises.length || session.rows.length}
+			<div class="rows" class:done data-testid="session-rows">
+				{#each exercises as exercise (exercise.lineage)}
+					<button
+						type="button"
+						class="exercise"
+						class:done
+						aria-haspopup="dialog"
+						aria-busy={asking === `exercise:${exercise.lineage}`}
+						onpointerdown={loadMenu}
+						onpointerenter={loadMenu}
+						onclick={(event) => openMenu('exercise', exercise.lineage, event.currentTarget)}
+						bind:this={rows[exercise.lineage]}
+						data-testid="exercise"
+					>
+						<span class="name">
+							{#if exercise.label}<span class="label"
+									><span class="visually-hidden">Superset </span>{exercise.label}</span
+								>{/if}
+							<span class="title" data-testid="exercise-name">{exercise.name}</span>
+							{#if exercise.swapped}<span class="swapped" data-testid="exercise-swapped"
+									>{exercise.swapped}</span
+								>{/if}
+						</span>
+						<span class="sets">{exercise.line.sets}</span>
+						<span class="load" class:quiet={exercise.line.loadQuiet} data-testid="exercise-load"
+							>{exercise.line.load ?? ''}</span
 						>
-					{:else}
-						Your current plan no longer has this session.
-					{/if}
-				</Notice>
+						{#if done}<span class="tick"><Icon name="check" size={16} /></span>{/if}
+					</button>
+				{/each}
+				{#each session.rows as row, i (i)}
+					<div class="fact" data-testid="session-row">
+						<span class="label">{row.label}</span>
+						<span class="value" class:strong={row.strong}
+							>{row.value}{#if row.detail}
+								<span class="detail">{row.detail}</span>{/if}</span
+						>
+					</div>
+				{/each}
 			</div>
 		{/if}
 
-		<div class="side" data-testid="session-side">
-			{#if go}
+		<!-- Why a done or a passed session stays as it is (Change is gone), or how a baseline
+		     week's loads are found. -->
+		{#if lead}
+			<p class="lead" data-testid="session-lead">{lead}</p>
+		{/if}
+
+		{#if session.instructions || session.notes}
+			<div class="coach">
+				{#if session.instructions}<p>{session.instructions}</p>{/if}
+				{#if session.notes}<p>{session.notes}</p>{/if}
+			</div>
+		{/if}
+
+		<!-- The one link row (Paper, 4 · Train "A baseline session", "A done session", "A skipped
+		     session"). A baseline week's why opens in place, with no JavaScript. -->
+		{#if more}
+			<div class="more">
+				{#if more === 'current'}
+					<a
+						class="link"
+						href={resolve('/(app)/train/session/[key]', { key: session.lineage })}
+						data-testid="current-version"
+					>
+						See the current version {@render chevron()}
+					</a>
+				{:else if more === 'changes'}
+					<a class="link changes" href={resolve('/(app)/train/history/[[version]]', {})}>
+						See it in Changes {@render chevron()}
+					</a>
+				{:else if more === 'done' && session.start}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an app path from start-link.ts -->
+					<a class="link" href={session.start.href} data-testid="done-workout">
+						See the workout {@render chevron()}
+					</a>
+				{:else if session.baseline}
+					<details class="baseline" data-testid="baseline-callout">
+						<summary class="link">What a baseline week is for {@render chevron()}</summary>
+						<div class="why">
+							<p>{session.baseline.lead}</p>
+							<ol>
+								{#each session.baseline.points as point, i (i)}<li>{point}</li>{/each}
+							</ol>
+						</div>
+					</details>
+				{/if}
+			</div>
+		{/if}
+
+		{#if action}
+			<div class="foot">
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- app paths from start-link.ts and the resume bar -->
-				<a class="edit go" class:done={go.icon === 'check'} href={go.href} data-testid={go.id}>
-					<Icon name={go.icon} size={20} />
-					{go.label}
-				</a>
-			{/if}
-
-			{#if session.status === 'skipped'}
-				<Notice icon="close" title="Skipped" data-testid="session-skipped">
-					It’s off your week and stays as it was planned: a skipped session can’t be moved or
-					changed. The reason, if you gave one, is kept with the change.
-					<a class="current" href={resolve('/(app)/train/history/[[version]]', {})}
-						>See why in History</a
-					>
-				</Notice>
-			{:else if edits}
-				<div class="edits" role="group" aria-label="Change this session">
-					<button
-						type="button"
-						class="edit"
-						disabled={!!edits.locked}
-						aria-haspopup="dialog"
-						aria-busy={asking === 'change'}
-						aria-describedby={edits.locked ? 'edits-locked' : undefined}
-						onpointerdown={loadMenu}
-						onpointerenter={loadMenu}
-						onclick={(event) => openMenu('change', null, event.currentTarget)}
-						bind:this={changeButton}
-						data-testid="change-session"
-					>
-						<Icon name="pencil" size={20} />
-						Change
-					</button>
-					{#if edits.locked}<p class="locked" id="edits-locked">{edits.locked}</p>{/if}
-				</div>
-			{/if}
-
-			{#if !detailsInMain}
-				<SessionDetails details={session.details} data-testid="session-facts" />
-			{/if}
-
-			{#if session.baseline}
-				<BaselineCallout {...session.baseline} data-testid="baseline-callout" />
-			{/if}
-		</div>
-
-		<div class="main" data-testid="session-main">
-			{#if detailsInMain}
-				<SessionDetails details={session.details} data-testid="session-facts" />
-			{/if}
-
-			{#if session.instructions || session.notes}
-				<div class="notes">
-					{#if session.instructions}<p>{session.instructions}</p>{/if}
-					{#if session.notes}<p>{session.notes}</p>{/if}
-				</div>
-			{/if}
-
-			{#if session.exercises.length}
-				<Section title="Exercises" gap="md" data-testid="exercises">
-					{#each session.exercises as exercise (exercise.lineage)}
-						<ExerciseBlock {exercise} data-testid="exercise">
-							{#snippet action()}
-								{#if session.adjust?.kind === 'strength' || session.swaps}
-									<div class="exercise-edits">
-										<!-- One pill for the exercise's edits: its menu step offers Adjust and Swap. -->
-										<button
-											type="button"
-											class="edit small"
-											aria-haspopup="dialog"
-											aria-label={`Change ${exercise.name}`}
-											aria-busy={asking === `exercise:${exercise.lineage}`}
-											onpointerdown={loadMenu}
-											onpointerenter={loadMenu}
-											onclick={(event) =>
-												openMenu('exercise', exercise.lineage, event.currentTarget)}
-											bind:this={pills[exercise.lineage]}
-											data-testid="change-exercise"
-										>
-											<Icon name="pencil" size={18} />
-											Change
-										</button>
-									</div>
-								{/if}
-							{/snippet}
-						</ExerciseBlock>
-					{/each}
-				</Section>
-			{/if}
-
-			{#if session.steps.length}
-				<Section title="The run" data-testid="run">
-					<Surface>
-						<RunSegments label={session.title} steps={session.steps} />
-					</Surface>
-				</Section>
-			{/if}
-		</div>
-	</div>
-
-	<!-- The menu every edit opens from, over the page; its code arrives on the first tap. -->
-	{#if Menu}
-		<Menu
-			bind:open={menuOpen}
-			bind:step={menuStep}
-			bind:about={menuAbout}
-			{session}
-			asked={menuAsked}
-			onclose={menuClosed}
-		/>
-	{/if}
-{:else if data.state === 'error'}
-	<PageHeader title="Session" eyebrow="Train" />
-	<Surface padding="none" radius="xl">
-		<EmptyState
-			icon="alert"
-			tone="combat"
-			title={data.error.title}
-			description={data.error.description}
-			data-testid="session-error"
-		>
-			{#snippet actions()}
-				<!-- Train's inline Retry (its plate notice), not a Button: the route stays in budget. -->
-				<button
-					type="button"
-					class="retry"
-					aria-busy={reloading}
-					disabled={reloading}
-					onclick={reload}
-					data-testid="session-retry"
+				<a class="go" class:primary={action.primary} href={action.href} data-testid={action.id}
+					>{action.label}</a
 				>
-					<Icon name="refresh" size={18} /> Retry
-				</button>
-			{/snippet}
-		</EmptyState>
-	</Surface>
-{/if}
+			</div>
+		{/if}
+
+		<!-- The menu every edit opens from, over the page; its code arrives on the first tap. -->
+		{#if Menu}
+			<Menu
+				bind:open={menuOpen}
+				bind:step={menuStep}
+				bind:about={menuAbout}
+				{session}
+				asked={menuAsked}
+				onclose={menuClosed}
+			/>
+		{/if}
+	{:else if data.state === 'error'}
+		<!-- One statement at the column's foot and the one thing to do (Train's state, v2/07a1):
+		     the screen's heading, since there is no session to title it. -->
+		<section class="state" data-testid="session-error" aria-labelledby="session-error-title">
+			<h1 id="session-error-title" class="statement">{data.error.title}</h1>
+			<p class="said">{data.error.description}</p>
+			<!-- The strong text link (an error line's Try again), not a Button: the route stays in
+			     budget. -->
+			<button
+				type="button"
+				class="text-link again"
+				data-strong
+				aria-busy={reloading}
+				disabled={reloading}
+				onclick={reload}
+				data-testid="session-retry">Try again</button
+			>
+		</section>
+	{/if}
+</div>
+
+{#snippet chevron()}
+	<Icon name="chevron-right" size={14} class="chevron" />
+{/snippet}
 
 <style>
-	.stack {
-		display: grid;
-		gap: var(--space-6);
-	}
-
-	/* On a phone or a tablet the columns are no boxes: their parts are the stack's, in order. */
-	.side,
-	.main {
-		display: contents;
-	}
-
-	/*
-	 * Desktop (wide): the chips span the content; the side column (the edits, the details, the
-	 * baseline callout), at least --content-list, sits left of the main column (the exercises, the
-	 * run, a class's metrics), at most the readable width. Side first, as in the markup, so Tab and
-	 * the eye go the same way. An older version's banner tops the main column.
-	 */
-	@media (width >= 64rem) {
-		.stack {
-			grid-template-columns: minmax(var(--content-list), 1fr) minmax(0, var(--content-readable));
-			grid-template-areas: 'meta meta' 'side main';
-			column-gap: var(--space-8);
-			align-items: start;
-		}
-
-		.stack:has(> .banner) {
-			grid-template-areas: 'meta meta' 'side banner' 'side main';
-		}
-
-		.meta {
-			grid-area: meta;
-		}
-
-		.banner {
-			grid-area: banner;
-		}
-
-		.side,
-		.main {
-			display: grid;
-			gap: var(--space-6);
-			min-width: 0;
-		}
-
-		.side {
-			grid-area: side;
-		}
-
-		.main {
-			grid-area: main;
-		}
-	}
-
-	/* Under the title, the eyebrow and the title already spaced by PageHeader. */
-	.meta {
+	/* The screen fills the window above the tab bar, so the action stands at its foot (Today's). */
+	.session {
 		display: flex;
-		flex-wrap: wrap;
+		flex-direction: column;
+		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-12));
+	}
+
+	/* Back, and Change at the end: secondary words with 44 px targets. */
+	.top {
+		display: flex;
 		align-items: center;
-		gap: var(--space-2);
-		margin-top: calc(var(--space-3) * -1);
+		justify-content: space-between;
+		min-height: var(--touch-target);
+		margin-top: var(--space-3);
 	}
 
-	.notes {
-		display: grid;
-		gap: var(--space-2);
-		font-size: var(--text-sm);
-		line-height: var(--leading-normal);
-		color: var(--color-text-secondary);
+	.top > .back-link {
+		margin-top: 0;
 	}
 
-	/* An accent text action with a 44 × 44 px target, as Train's notices word their Retry. */
-	.retry {
+	.change {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1-5);
+		justify-content: flex-end;
 		min-width: var(--touch-target);
 		min-height: var(--touch-target);
-		padding: 0 var(--space-3);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
-		color: var(--color-accent-text);
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+		transition: color var(--duration-fast) var(--ease-standard);
 	}
 
-	.retry:disabled {
-		cursor: progress;
-		opacity: 0.6;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.retry:hover:not(:disabled) {
-			text-decoration: underline;
-			text-underline-offset: 3px;
-		}
-	}
-
-	/* The edit row: quiet pill actions with a 44 px target, as Button's secondary variant looks,
-	   drawn here so the screen ships no Button. */
-	.edits {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-3);
-	}
-
-	.edit {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-height: var(--touch-target);
-		padding: 0 var(--space-5) 0 var(--space-4);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-full);
-		background: var(--color-surface-2);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-semibold);
-		color: var(--color-text);
-		transition:
-			background-color var(--duration-fast) var(--ease-standard),
-			transform var(--duration-fast) var(--ease-out);
-	}
-
-	/* Start or Resume: the screen's one primary action, the width of the column. */
-	.go {
-		justify-content: center;
-	}
-
-	.go:not(.done) {
-		border-color: transparent;
-		background: var(--color-accent);
-		color: var(--color-on-accent);
-	}
-
-	.edit:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
-	}
-
-	.edit:active:not(:disabled) {
-		transform: scale(0.97);
-	}
-
-	.edit:disabled {
-		cursor: not-allowed;
-		opacity: 0.5;
-	}
-
-	/* Its sheet's code on the way: a beat later, so a fast fetch shows nothing. */
-	.edit[aria-busy='true'] {
+	/* The menu's code on the way: a beat later, so a fast fetch shows nothing. */
+	:is(.change, .exercise)[aria-busy='true'] {
 		cursor: progress;
 		animation: busy var(--duration-base) var(--ease-standard) 150ms forwards;
 	}
@@ -572,40 +501,338 @@
 		}
 	}
 
+	.head {
+		display: grid;
+		gap: var(--space-2);
+		padding-top: var(--space-10);
+	}
+
+	h1 {
+		font: var(--type-title);
+		letter-spacing: var(--tracking-display);
+		color: var(--color-text);
+	}
+
+	/* A skipped session's title steps back (Paper, "A skipped session"). */
+	h1.skipped {
+		color: var(--color-text-tertiary);
+	}
+
+	.when {
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* Plain 60 px rows (Paper), a hairline under each but the last. */
+	.rows {
+		display: grid;
+		padding-top: var(--space-9);
+	}
+
+	.rows > :not(:last-child) {
+		border-bottom: 1px solid var(--color-hairline);
+	}
+
+	.exercise,
+	.fact {
+		display: flex;
+		align-items: center;
+		min-height: 3.75rem; /* 60, Paper */
+	}
+
+	/* An exercise: its name (a superset's 'A1' before it, 'This session only' under it), then
+	   its sets and its load, right-aligned in two fixed columns. */
+	.exercise {
+		width: 100%;
+		padding-block: var(--space-2);
+		text-align: start;
+		color: var(--color-text);
+	}
+
+	.exercise:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: -2px;
+		border-radius: var(--radius-sm);
+	}
+
+	.name {
+		flex: 1;
+		min-width: 0;
+		padding-right: var(--space-2);
+		font: var(--type-row);
+		overflow-wrap: anywhere;
+		transition: color var(--duration-fast) var(--ease-standard);
+	}
+
+	/* 8 px before the name (Paper): 4 px and the word space screen readers need. */
+	.name > .label {
+		margin-right: var(--space-1);
+		font: var(--type-secondary);
+		line-height: 1.2; /* 15/18 */
+		font-variant-numeric: tabular-nums;
+		color: var(--color-text-secondary);
+	}
+
+	.swapped {
+		display: block;
+		font: var(--type-caption);
+		color: var(--color-text-secondary);
+	}
+
+	.sets,
+	.load {
+		flex: none;
+		font: var(--type-secondary);
+		line-height: 1.2; /* 15/18 */
+		font-variant-numeric: tabular-nums;
+		color: var(--color-text-secondary);
+		text-align: end;
+		white-space: nowrap;
+	}
+
+	.sets {
+		min-width: 4rem; /* 64, Paper's phone */
+	}
+
+	.load {
+		min-width: 4.75rem; /* 76, Paper's phone */
+	}
+
+	/* 'find it': a load not yet known. */
+	.load.quiet {
+		color: var(--color-text-tertiary);
+	}
+
+	/* Done (Paper, "A done session"): the name and load secondary, the sets tertiary, and a tick
+	   in a 30 px slot at the end, as Train's week marks a done day. */
+	.exercise.done .name,
+	.rows.done .value {
+		color: var(--color-text-secondary);
+	}
+
+	.exercise.done .sets {
+		color: var(--color-text-tertiary);
+	}
+
+	.tick {
+		display: flex;
+		flex: none;
+		justify-content: flex-end;
+		width: 1.875rem; /* 30, Paper */
+		color: var(--color-text-tertiary);
+	}
+
+	/* A run's part or a class's metric: its label, and its value at the end (a run part's pace
+	   and effort under it). */
+	.fact {
+		gap: var(--space-4);
+	}
+
+	.fact:has(.detail) {
+		padding-block: var(--space-2);
+	}
+
+	.fact > .label {
+		flex: 1;
+		font: var(--type-secondary);
+		line-height: 1.2; /* 15/18 */
+		color: var(--color-text-secondary);
+	}
+
+	.value {
+		min-width: 0;
+		font: var(--type-row);
+		color: var(--color-text);
+		text-align: end;
+		overflow-wrap: anywhere;
+	}
+
+	.value.strong {
+		font-weight: var(--weight-semibold);
+	}
+
+	.detail {
+		display: block;
+		font: var(--type-caption);
+		color: var(--color-text-secondary);
+	}
+
+	.lead {
+		padding-top: var(--space-7);
+		font: var(--type-body);
+		color: var(--color-text);
+	}
+
+	/* The coach's words for the session: its instructions, then its notes. */
+	.coach {
+		display: grid;
+		gap: var(--space-2);
+		padding-top: var(--space-7);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* The link row: its words, then the chevron at the end; a 44 px target. */
+	.more {
+		padding-top: var(--space-5);
+	}
+
+	.link {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		min-height: var(--touch-target);
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+		text-decoration: none;
+		cursor: pointer;
+		transition: color var(--duration-fast) var(--ease-standard);
+	}
+
+	/* 'See it in Changes' (Paper, "A skipped session"): a 60 px row in the rows' words. */
+	.link.changes {
+		min-height: 3.75rem; /* 60, Paper */
+		font: var(--type-row);
+		color: var(--color-text);
+	}
+
+	.link :global(.chevron) {
+		flex: none;
+		color: var(--color-text-tertiary);
+		transition: transform var(--duration-fast) var(--ease-out);
+	}
+
+	/* A baseline week's why: a native disclosure, its chevron turned while open. */
+	summary.link {
+		list-style: none;
+	}
+
+	summary.link::-webkit-details-marker {
+		display: none;
+	}
+
+	.baseline[open] > summary :global(.chevron) {
+		transform: rotate(90deg);
+	}
+
+	.why {
+		display: grid;
+		gap: var(--space-2);
+		padding-top: var(--space-2);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.why ol {
+		display: grid;
+		gap: var(--space-2);
+		margin: 0;
+		padding-left: var(--space-5);
+	}
+
+	/* The one action, at the column's foot: amber for today's session or Resume, quiet otherwise.
+	   Drawn here, so the screen ships no Button. */
+	.foot {
+		margin-top: auto;
+		padding-top: var(--space-7);
+		padding-bottom: var(--space-11);
+	}
+
+	.go {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		min-height: 3.75rem; /* 60, Paper */
+		padding: 0 var(--space-5);
+		border-radius: var(--radius-md);
+		background: var(--color-surface-2);
+		font: var(--type-button);
+		color: var(--color-text);
+		transition:
+			background-color var(--duration-fast) var(--ease-standard),
+			transform var(--duration-fast) var(--ease-out);
+	}
+
+	.go.primary {
+		background: var(--color-accent);
+		color: var(--color-on-accent);
+	}
+
+	.go:focus-visible {
+		outline-offset: 2px;
+	}
+
+	.go:active {
+		transform: scale(0.97);
+	}
+
 	@media (hover: hover) and (pointer: fine) {
-		.edit:hover:not(:disabled) {
+		.change:hover {
+			color: var(--color-text);
+		}
+
+		.exercise:hover .name {
+			color: var(--color-text-secondary);
+		}
+
+		/* A done row's name is already secondary: it brightens instead. */
+		.exercise.done:hover .name,
+		.link:hover {
+			color: var(--color-text);
+		}
+
+		.link.changes:hover {
+			color: var(--color-text-secondary);
+		}
+
+		.go:hover {
 			background: var(--color-surface-3);
 		}
 
-		.go:not(.done):hover {
+		.go.primary:hover {
 			background: var(--color-accent-hover);
 		}
 	}
 
-	/* Beside an exercise's name: the same quiet pills, a step smaller. */
-	.exercise-edits {
-		display: flex;
-		flex: none;
-		gap: var(--space-2);
+	@media (prefers-reduced-motion: reduce) {
+		.go:active,
+		.baseline[open] > summary :global(.chevron) {
+			transform: none;
+		}
 	}
 
-	.small {
-		flex: none;
-		gap: var(--space-1-5);
-		padding: 0 var(--space-4) 0 var(--space-3);
+	/* The load failed (Train's state, v2/07a1): one statement at the column's foot, its lead,
+	   and Try again. */
+	.state {
+		margin-top: auto;
+		padding-top: var(--space-10);
+		padding-bottom: var(--space-11);
 	}
 
-	.locked {
-		font-size: var(--text-sm);
+	.statement {
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+	}
+
+	.said {
+		padding: var(--space-3) 0 var(--space-7);
+		font: var(--type-body);
 		color: var(--color-text-secondary);
 	}
 
-	/* The notice styles its links (accent, underlined): on a line of its own, a 44 px target. */
-	.current {
-		display: flex;
+	/* The strong text link (.text-link[data-strong]) with a 44 px target. */
+	.again {
+		display: inline-flex;
 		align-items: center;
 		min-height: var(--touch-target);
-		margin-bottom: calc(var(--space-2) * -1);
-		font-weight: var(--weight-semibold);
+		font: var(--type-button);
+	}
+
+	.again:disabled {
+		cursor: progress;
+		opacity: 0.6;
 	}
 </style>

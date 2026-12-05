@@ -13,13 +13,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   train; the schedule asks which days, above the whole schedule editor (days, session length, times,
   classes). Every optional step's skip link reads "Skip" for the whole step. The owner's words for
   the other questions, the review's gap states ("Pick your days", "Add a goal") and the question and
-  answer skips wait for v2/05b to v2/05g, each of which replaces one group of bodies. Found while
+  answer skips wait for v2/05c to v2/05g, each of which replaces one group of bodies. Found while
   building the frame: `src/routes/onboarding/questions.ts` lists one question per step. Closed by:
   the v2/05 sub-rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
   answer, or a change to the row.
+- **Two v2/05b defaults the owner has not confirmed change how goals are entered in onboarding
+  (spec Q4, Q5).** "Several goals at once" is gone: goals are added one by one through "Add another
+  goal", each ranked below the ones before. Onboarding's goals have no arrows and no drag handle: a
+  goal moves only by "Make it the first goal" in its action sheet, so any order takes up to one
+  move per goal (Profile keeps its arrows and handle). Both are rows in `docs/decisions.md`. Closed
+  by: the owner's answer, or a change to the row.
 
 - **At a desk, onboarding's column is anchored at its top, not centred both ways (v2/05a, spec
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
@@ -128,12 +134,27 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
-- **A session's page says some things twice until its v2 layout lands.** `v2/08a1` puts the v2
-  line under the title in the page's eyebrow ('Saturday 21 November · Morning · moved from Mon ·
-  week 1 · about 60 min'), while the v1 page still shows the Moved badge and the Duration tile,
-  and the edit sheets' description repeats the whole line after the exercise or session name.
-  Closes when the page's v2 layout (`v2/08a3`, `v2/08a4`) replaces the badge and the tiles, and
-  the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
+- **An edit sheet repeats the session's line until the sheets are rebuilt.** The edit sheets'
+  description repeats the whole line under the title ('Saturday 21 November · Morning · moved
+  from Mon · week 1 · about 60 min') after the exercise or session name. The page itself
+  (`v2/08a3`) says it once. Closes when the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
+- **A session's own target effort is not on its page (`v2/08a3`).** A strength session's "Target
+  RPE 7 · Moderate" and a one-part run's session RPE were on the old page and are on neither the
+  new page nor a step; each lift's own target RPE is in its step's summary ('3 sets of 5 at 70 kg,
+  RPE 7'). Also gone: the pace implied by a run part sized by both distance and time, and what an
+  extra set's computed load is a share of. Found by the review of `v2/08a3`. Whether the page
+  should carry a session-level target effort again is the owner's question: Paper draws none, and
+  `v2/08a4` adds none. Closes on the owner's answer.
+- **A skipped session does not say why, and a done one has no verdict (`v2/08a4`; spec D6, D8).**
+  Paper's skipped session draws a 'Why' row ('Sore calf'), but a skip's reason is stored only in
+  its decision's why sentence, so the page's 'See it in Changes' row leads to it. Paper's done
+  session draws the coach's verdict ('Squat moved well, so I'll plan 105'), for which the app has
+  no data. Closes when a skip keeps its reason on its own and a done session has a verdict to
+  show.
+- **The session page's v2 defaults the owner has not confirmed (`v2/08a3`; spec D3, D4, Q4).**
+  An exercise's row is its sets and load, everything else one tap away; a run part keeps its pace
+  and its zone in bpm under its value, which Paper's interval rows do not draw; and a run's and a
+  class's page keep Start, which Paper draws on neither. Closes on the owner's answers.
 - **A run's and a class's Change has no whole-session swap.** Paper's Change for a run offers
   'Swap it for something else' (an easy bike ride, a rowing machine, a hill walk). No service swaps a
   planned session for another kind, so Change offers Move, Make it shorter or easier and Skip
@@ -144,10 +165,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `e2e/train-detail-desktop.serial.e2e.ts` checks only that each edit is a centred dialog. The
   panel's own checks (it sits at the window's right edge; axe on a dialog over the panel, dark and
   light) arrive with `v2/08c`. Closes when `v2/08c` adds them.
-- **Change's menu closes whenever its session cannot change.** `ChangeSheet` closes itself when
-  the session is locked, so the read-only exercise step the spec's §4.3 draws for done, passed,
-  skipped and older sessions cannot open; `v2/08a3` relaxes that rule for the step. No page
-  reaches it today: those sessions draw no Change and no exercise pill.
 - **Train on desktop shows the week alone.** Paper's board 11 puts the picked session in a column
   at the right of the week; `v2/07a1` leaves that column out, so a session opens on its own page.
   Closes when v2/08 builds the session's page and its desktop column.
@@ -236,36 +253,44 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   progress.** Sessions store a time of day, not a clock time, so the day and its line say 'This
   evening' and the length only; a workout in progress reads 'In progress on this device' or 'on
   another device', as neither its exercise nor its set is on the summary Today reads.
-- **Security is half Instrument v2 until `v2/23c`.** Recovery codes, Signed-in devices and Recent
-  activity are their own screens (`v2/23b`, `v2/23a`), but Security itself keeps its old Passkeys
-  section (cards, icon tiles, badges, the 'Passkeys & devices' eyebrow and a full-width red Sign out
-  button), with the three new rows under it and over Sign out
-  (`src/routes/(app)/profile/security/+page.svelte`). Closes when `v2/23c` makes Security the one
-  list.
 - **A reload or a closed tab loses the new recovery codes with no prompt.** `v2/23b` shows the new
   set once, in place on Recovery codes, and an in-app move only raises a toast. Setup's codes
   set a `beforeunload` prompt; Security's do not, because the spec leaves a leave unblocked. The
   owner who loses them makes another set (docs/security.md, Making new codes). Closes if the owner
   asks for the prompt.
-- **`RecoveryCodes.svelte` has no user since `v2/23b`.** Security's new codes draw their own list,
-  and setup drew its own in `v2/04c`. The file is kept unchanged; delete it when v2/04 or v2/25
-  next touches the shared codes components.
-- **Security's Recovery codes budget is not in the docs yet.** `docs/performance.md` lists the
-  WebAuthn route, but the initial-JS and CSS figures for `/(app)/profile/security/codes` come from
-  CI's budgets run, which this change did not read. Record them from that run.
+- **Security's new codes are one column at every width.** Spec 10.6a asks for two columns from
+  a 40 rem container (`v2/23c`), but in the shell the column never gets that wide: 36.5 rem at
+  most below 1024 px (the 40 rem column less its gutters) and 32.5 rem at a desk. The rule that
+  could never apply has gone, so the codes are one column everywhere. Closes when the owner picks
+  a threshold the column reaches (each column must still hold three groups of the widest letters,
+  which `expectRecoveryCodesFit` checks) or settles on one column.
 - **Devices' red rows do nothing before the page has started.** A row (`ListRow`) is a button
   that submits its form from script, so Sign out the other devices, unlike the old submit
   button, needs the page's JavaScript; a device's own Sign it out sits in a sheet, which always
   did. Closes if `ListRow` can render a submit button.
-- **Security's sheets differ from Paper in two small ways (`v2/23a`).** Their sentences are
-  `BottomSheet`'s 15/22 where Paper draws 17/26, and at a desk Profile's list has no owner line
-  or 'Profile' title above it, as on Appearance and About. Closes with `v2/25`.
+- **Security's sheets differ from Paper in four small ways (`v2/23a`, `v2/23c`).** Their sentences
+  are `BottomSheet`'s 15/22 where Paper draws 17/26; at a desk Profile's list has no owner line or
+  'Profile' title above it, as on Appearance and About; at a desk Remove keeps the phone's words
+  and two rows where Paper draws 'Remove the Laptop passkey?', a quiet red button and a 'Keep it'
+  link (spec Q8: the phone's words say the devices that used it are signed out); and Name this
+  passkey's hint is `TextField`'s 15/22 secondary where Paper draws 13/18 tertiary. Closes with
+  `v2/25`.
 - **A Security sheet does not open when its code cannot load (offline).** The sheets are fetched
   on first intent (`import('./SecuritySheets.svelte')`) and cached on first use, not precached;
   offline before that, the tap does nothing and says nothing (as before `v2/23a`). Closes when the
   screen says so, or the sheets are precached.
 - **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
   opens from Coach (`v2/20`). Found building `v2/21a`.
+- **A stopped answer can sit above an earlier one until the page is reloaded (older than v2/19c).**
+  Ask a question and read its answer, ask a second and stop it: the second question, its partial
+  answer and "You stopped this answer" are drawn above the first, because stored messages are
+  drawn before the answers of this visit (`src/routes/(app)/coach/[[thread]]/Thread.svelte`). A
+  reload puts them in order. Ask again is offered on it since v2/19c; no test covers that case.
+- **The composer on a phone (v2/19c).** About 60 px sits between the last message and the composer
+  where the design draws 28; text still scrolls in view in the strips beside and under the pill;
+  and a toast sits 10 px over the composer's band, which is 18 px over the pill. Whether Stop
+  raises the keyboard on an iPhone is unchecked on a device: it moves focus to the field only when
+  the button had it.
 - **A block the policy could not check loses its kind (`v2/19b`).** The stream sends a fact or a
   metric the output policy could not check as a note (`block_replaced`, reason `ungrounded`), and
   the wire carries no kind for it, so the screen shows 'Not checked against your data' with no kind
@@ -280,9 +305,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Lists are rows, not columns (`v2/19b`, Q2).** Paper's 'Numbers as rows' has a date, a value and a
   detail per row; the answer grammar carries no table, so a list is a row of its own words. Closes
   when the answer grammar carries tables (a server change).
-- **A block still arriving keeps its box and its label until `v2/19c`.** Drafts (`answer-draft`) are
-  drawn as before this row, so a note's draft still shows 'Note' and its finished block shows none.
-  Closes with `v2/19c`.
+- **An interrupted or failed answer keeps its warning badge until `v2/19d`.** `v2/19c` draws a
+  stopped answer as Paper's quiet line ('You stopped this answer' with Ask again); 'Interrupted' and
+  'Failed' are still the badge with Try again, and every other ending is still its old notice.
+  Closes with `v2/19d`.
+- **The composer reads 'Ask your coach' offline, after the daily limit and during a wait
+  (`v2/19c`).** Its placeholder says why only when the coach is off, getting ready or the
+  conversation is archived; 'Offline', 'Back tomorrow' and the 'Ask again in 40 seconds' countdown
+  come with the endings they belong to. Closes with `v2/19d`.
 - **A streaming answer's sheet cannot reload itself after two failures (`v2/19b`).** The `?sources=`
   reload names the answer's stored message id, which a live answer has only once it completes. Until
   then a failed sheet keeps the chunk-failed toast with Try again.
