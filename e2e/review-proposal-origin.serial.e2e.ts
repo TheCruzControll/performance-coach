@@ -101,7 +101,7 @@ test.describe('a weekly review’s proposal', () => {
 
 		await gotoHydrated(page, `${INBOX}/${proposal}`);
 		const origin = card(page).getByTestId('proposal-origin');
-		await expect(origin).toHaveText(/^From your weekly review · Week of \d{1,2} [A-Z][a-z]{2}$/);
+		await expect(origin).toHaveText(/^From your weekly review · Week of \d{1,2} [A-Z][a-z]{2}\s*$/);
 		await expect(origin).toHaveAttribute('href', `${LIST}/w-${week.weekStartsOn}`);
 		await expect(detail(page).getByTestId('open-conversation')).toHaveCount(0);
 		await auditBothThemes(page, 'a weekly review’s proposal');

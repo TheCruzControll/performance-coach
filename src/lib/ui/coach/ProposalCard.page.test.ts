@@ -43,6 +43,7 @@ type Props = Partial<{
 	accepting: boolean;
 	rejecting: boolean;
 	failed: boolean;
+	failedAccept: boolean;
 	offline: boolean;
 }>;
 
@@ -115,6 +116,15 @@ describe('an open proposal', () => {
 		expect(tagOf(markup, 'proposal-retry')).toContain('data-variant="primary"');
 		expect(markup).not.toContain('data-testid="proposal-accept"');
 		expect(tagOf(markup, 'proposal-reject')).not.toContain('disabled');
+	});
+
+	it('keeps Accept after a Not now that did not go through: its Try again is a link on the red line', () => {
+		const markup = html({ failed: true, failedAccept: false, onretry: () => {} });
+		expect(tagOf(markup, 'proposal-failure')).toContain('role="alert"');
+		expect(words(markup)).toContain(DID_NOT_SAVE);
+		expect(tagOf(markup, 'proposal-retry')).toContain('class="text-link');
+		expect(tagOf(markup, 'proposal-accept')).toContain('data-variant="primary"');
+		expect(tagOf(markup, 'proposal-accept')).not.toContain('disabled');
 	});
 
 	it('offline, says why over Accept, and neither Accept nor Not now can be pressed', () => {

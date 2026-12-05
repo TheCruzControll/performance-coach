@@ -63,6 +63,10 @@ describe('the line under the title', () => {
 		expect(lineOf({ status: 'superseded', supersededReason: 'program_changed' })).toEqual({
 			words: 'This no longer applies. The program changed since it was proposed.'
 		});
+		// The card's own label stops at 'since', to go on; the page finishes the sentence.
+		expect(lineOf({ status: 'superseded', supersededReason: 'profile_changed' })).toEqual({
+			words: 'This no longer applies. Your profile changed since it was proposed.'
+		});
 		const refreshed = lineOf({
 			status: 'superseded',
 			supersededReason: 'review_refreshed',

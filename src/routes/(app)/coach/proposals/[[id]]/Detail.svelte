@@ -233,6 +233,7 @@
 		accepting={pending === 'accept'}
 		rejecting={pending === 'reject'}
 		failed={failure !== null}
+		failedAccept={failure?.action === 'accept'}
 		offline={!online}
 		onaccept={() => decide({ action: 'accept' })}
 		onreject={reject}

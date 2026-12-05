@@ -89,6 +89,8 @@
 		rejecting?: boolean;
 		/** The last decision did not go through, and sending it again may: Retry offers that. */
 		failed?: boolean;
+		/** The decision that did not go through was an Accept: the page's one button retries it. */
+		failedAccept?: boolean;
 		onretry?: () => void;
 		/** No connection: nothing can be decided until it is back. */
 		offline?: boolean;
@@ -112,6 +114,7 @@
 		accepting = false,
 		rejecting = false,
 		failed = false,
+		failedAccept = true,
 		onretry,
 		offline = false,
 		onproposeagain,
@@ -184,7 +187,7 @@
 <!-- A line in the page's foot: a decision that did not go through, the offline reason, or `idle`. -->
 {#snippet footLine(idle: string, retry: boolean)}
 	{#if failed && !busy}
-		<p id="{id}-hint" class="hint danger" data-testid="proposal-failure">
+		<p id="{id}-hint" class="hint danger" role="alert" data-testid="proposal-failure">
 			<span>{DID_NOT_SAVE}</span>
 			{#if retry}
 				<span class="action"
@@ -248,7 +251,7 @@
 		{#if offersAgain}
 			<!-- Propose again's answer, under the page's line; not a live region of its own. -->
 			{#if askFailed}
-				<p class="said danger" data-testid="proposal-propose-failure">
+				<p class="said danger" role="alert" data-testid="proposal-propose-failure">
 					<span>{COULDNT_PREPARE}. {PROPOSE_AGAIN_FAILED}</span>
 					<span class="action" bind:this={retryWrap}
 						><button
@@ -353,7 +356,7 @@
 						aria-describedby="{id}-hint"
 						data-testid="proposal-choose-start">{CHOOSE_A_START}</Button
 					>
-				{:else if failed && !busy}
+				{:else if failed && failedAccept && !busy}
 					{@render footLine(NOTHING_CHANGES, false)}
 					<Button
 						size="lg"
@@ -364,7 +367,8 @@
 						data-testid="proposal-retry">Try again</Button
 					>
 				{:else}
-					{@render footLine(NOTHING_CHANGES, false)}
+					<!-- A Not now that did not save keeps Accept: its own Try again is a link on the line. -->
+					{@render footLine(NOTHING_CHANGES, failed)}
 					<Button
 						size="lg"
 						block

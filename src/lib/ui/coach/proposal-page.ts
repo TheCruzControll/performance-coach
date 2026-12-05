@@ -92,7 +92,8 @@ export function pageLine(
 			};
 		case 'superseded':
 			return {
-				words: `This no longer applies. ${state.words}.`,
+				// A reason that ends on 'since' (the card's own line goes on) is finished here.
+				words: `This no longer applies. ${state.words.replace(/ since$/, ' since it was proposed')}.`,
 				// After a full stop, 'open' starts a sentence: it says where it leads.
 				...(state.link && {
 					link: {
