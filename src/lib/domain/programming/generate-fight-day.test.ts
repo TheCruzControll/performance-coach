@@ -20,7 +20,7 @@ import { addDays, weekdayOf } from '../calendar';
 import type { IsoDate } from '../calendar';
 import { CATALOGUE } from '../exercises/index';
 import type { TrainingProfile } from '../profile/types';
-import type { Discipline } from '../profile/catalog';
+import type { Discipline, Weekday } from '../profile/catalog';
 import type { ReplanDirective } from '../training/replan';
 import type { BlockPlan, ProgramPlan, SessionPlan } from '../training/types';
 import { evaluateWeek } from './evaluate/week';
@@ -282,6 +282,117 @@ describe('two fights in one week, on a Tuesday and a Saturday', () => {
 			expect(outrankedDrops(profile, plan)).toEqual([]);
 		}
 	);
+});
+
+/** hybrid's owner with its Muay Thai a fight on `day` of `week`, leading the marathon and strength. */
+function hybridFight(week: number, day: number): TrainingProfile {
+	const p = SCENARIOS.hybrid();
+	const [marathon, strength, muayThai] = p.goals;
+	p.goals = [
+		{
+			...muayThai!,
+			kind: 'event',
+			eventType: 'Muay Thai fight',
+			eventDate: scenarioDay(week, day),
+			focus: null,
+			priority: 1
+		},
+		{ ...marathon!, priority: 2 },
+		{ ...strength!, priority: 3 }
+	];
+	return p;
+}
+
+const MON_TO_SAT = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/** `profile` with `days` a week on `available`, and no class. */
+const withDays = (profile: TrainingProfile, days: number, available: readonly Weekday[]) => ({
+	...profile,
+	schedule: {
+		...profile.schedule,
+		daysPerWeek: days,
+		availableDays: [...available],
+		commitments: []
+	}
+});
+
+/** The week from `startsOn`, its path, and what it holds and leaves out. */
+function weekOf(plan: ProgramPlan, startsOn: IsoDate) {
+	const at = plan.blocks
+		.flatMap((b, i) => b.weeks.map((week, n) => ({ week, path: `blocks.${i}.weeks.${n}` })))
+		.find((w) => w.week.startsOn === startsOn)!;
+	return {
+		...at,
+		held: at.week.sessions.map((s) => `${s.date} ${s.title}`),
+		leftOut: plan.decisions
+			.filter((d) => d.kind === 'session_dropped' && d.refs.includes(at.path))
+			.map((d) => [d.ruleKey, d.evidence.session, d.evidence.reason])
+	};
+}
+
+/**
+ * What a fight week says of a session it leaves out is read from the week as it ends, those ranked
+ * below it giving way first (generate-fight-day-sweep.test.ts checks it across a sweep of owners):
+ * the second review's owners, and a session the week's second try places.
+ */
+describe('why a fight week leaves a session out', () => {
+	it('a Tuesday fight in week 6, four days with no class: the easy run takes the Thursday, and no decision leaves it out', () => {
+		const owner = withDays(story(6, 1), 4, ['mon', 'tue', 'thu', 'sat']);
+		const { held, leftOut } = weekOf(generateProgram(inputOf(owner), MONDAY), scenarioDay(6, 0));
+		// Only the Monday comes before the fight: one Muay Thai session takes it, two are left out.
+		expect(held).toEqual(['2026-12-14 Muay Thai technique', '2026-12-17 Easy run']);
+		expect(leftOut).toEqual([
+			['placement.no_room', 'Muay Thai pad work', 'no day before the fight is left this week'],
+			['placement.no_room', 'Muay Thai technique', 'no day before the fight is left this week']
+		]);
+	});
+
+	it('hybrid led by a Tuesday fight in week 2, six days: strength cannot take the Friday before the long run, and says so', () => {
+		const owner = withDays(hybridFight(2, 1), 6, MON_TO_SAT);
+		const { held, leftOut } = weekOf(generateProgram(inputOf(owner), MONDAY), scenarioDay(2, 0));
+		// Four sessions, the Friday empty: the decision counts no room the week does not have.
+		expect(held).toEqual([
+			'2026-11-16 Muay Thai technique',
+			'2026-11-18 Easy run',
+			'2026-11-19 Easy run',
+			'2026-11-21 Long run'
+		]);
+		expect(leftOut).toEqual([
+			[
+				'fight_camp.fight_day',
+				'Strength',
+				'the fight’s day is kept free, and every other day left breaks a rule, such as heavy lower body the day before a long run: Strength on Friday, then Long run on Saturday'
+			],
+			['placement.no_room', 'Muay Thai technique', 'no day before the fight is left this week']
+		]);
+	});
+
+	it('a Friday fight from a Friday start, three days: Muay Thai has no day before the fight, and the easy run below it stays', () => {
+		const owner = withDays(story(1, 4), 3, MON_TO_SAT);
+		const plan = generateProgram(inputOf(owner), { ...MONDAY, firstPlannedDay: scenarioDay(1, 4) });
+		const { held, leftOut } = weekOf(plan, SCENARIO_START);
+		// The fight's day could never hold Muay Thai, so keeping it free costs it nothing.
+		expect(held).toEqual(['2026-11-14 Easy run']);
+		expect(leftOut).toEqual([
+			['placement.no_room', 'Muay Thai technique', 'no day before the fight is left this week']
+		]);
+	});
+
+	it('a Thursday fight from a Thursday start, six days: the second try puts an easy run on the Friday the Muay Thai could not use', () => {
+		const owner = withDays(story(1, 3), 6, MON_TO_SAT);
+		const { held, leftOut } = weekOf(generateProgram(inputOf(owner), THURSDAY), SCENARIO_START);
+		// The two easy runs were the lowest-priority past the three days' room; the Muay Thai,
+		// with no day before the fight, leaves the Friday to one of them.
+		expect(held).toEqual(['2026-11-13 Easy run', '2026-11-14 Long run']);
+		expect(leftOut).toEqual([
+			[
+				'fight_camp.fight_day',
+				'Easy run',
+				'the fight’s day is kept free, so the days left hold 2 sessions besides your commitments'
+			],
+			['placement.no_room', 'Muay Thai technique', 'no day before the fight is left this week']
+		]);
+	});
 });
 
 describe.each([2, 4, 9] as const)('a priority re-plan, the fight in week %i', (week) => {

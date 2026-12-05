@@ -69,8 +69,9 @@ and updates milestones.md.
   that fit before them, on days up to the last one, and leaves the rest out with a decision, in the
   first build, a re-plan and the next block alike. Train's week note flags strength the owner moves
   into those days, saying it was their move. The fight's own day holds none of the plan's sessions,
-  with or without a camp: a slot it costs the week leaves out the lowest-priority sessions, and
-  event protection flags any session put there in the plan, never a workout logged on the day.
+  with or without a camp: a slot it costs the week leaves out the lowest-priority sessions, each
+  with a reason read from the week as it ends, and event protection flags any session put there in
+  the plan, never a workout logged on the day.
 - Marathon and half blocks are built to their race plan: the long run takes its planned length and
   grows at most 1.5 km a week, a cutback week holds at most 80 % of the biggest week, the race week
   has no long run, and each week's quality sessions are its phase's race work up to its hooks' count

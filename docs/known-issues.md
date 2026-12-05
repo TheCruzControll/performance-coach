@@ -357,8 +357,11 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   `src/lib/domain/programming/other.ts`) fits its sessions while both lifts still count in the
   fight week, and counts the fight's day as room; the lifts are dropped later. A technique session
   the camp leaves out (`generator.camp_left_out`) stays out in a week that then has free days.
-  Placement's own count no longer does this: the lifts the limit drops and the fight's day take no
-  room there, and a session it left out for room takes a day still free once the week is placed.
+  Placement's own count does not leave such a day in a week holding a fight: each session it leaves
+  out tries again once the week is placed, and takes a day still free. A Monday to Friday fight's
+  fight week is the week before its own, holding the strength limit and no fight; placement counts
+  there as it did before the fight's day was kept free, the lifts the limit drops as room (no
+  session was left out beside a free day in such weeks of 960 swept plans).
 - **Repair outside the generator does not see the fight week's strength limit.** The weekly
   review's evaluation, Train's findings and the coach's periodisation tool pass the week's kind
   without its targets, so a suggested move can put a fight-week lift after the fight (never in its
@@ -388,9 +391,27 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
 - **A fight early in its week can leave its Muay Thai no day.** Generated Muay Thai goes on a day
   before the week's first fight, so a Monday fight, or a Tuesday or Wednesday fight whose days
   before it already hold Muay Thai, leaves the rest out with 'no day before the fight is left this
-  week' while lower goals' runs and lifts stay after it. That decision's closing 'Lower-priority
-  sessions give way first' does not hold there. The fight week's Muay Thai is planned without
-  counting the days before the fight.
+  week' while lower goals' runs and lifts stay after it. The fight week's Muay Thai is planned
+  without counting the days before the fight.
+- **Every session left out ends 'Lower-priority sessions give way first'** (the `session_dropped`
+  template, `src/lib/domain/programming/decisions/templates/placement.ts`), though a session can be
+  left out while a lower goal's stays when it had no day it could take: no day before the fight,
+  every day left breaking a rule, or no day before a fight's last 4 for a lift. The reason says
+  which; the closing sentence does not hold there. Changing it changes the words of every plan's
+  decisions, weeks with no fight included, so it is the owner's call.
+- **A session whose every day left breaks a rule takes no lower goal's day.** Only a session with
+  no day at all takes a day from a lower-priority goal's session, and only in a week holding a
+  fight; one with days left, each breaking an 'avoid' rule against a session ranked at or above
+  it, is left out with 'every day left breaks a rule, such as …' while a lower goal's session keeps
+  a day it could have used. No fight week of the sweeps behind
+  `src/lib/domain/programming/generate-fight-day-sweep.test.ts` does this; weeks with no fight
+  can, as they always could. Whether it should take that day is the owner's call.
+- **Two fights in one week can put Muay Thai on the day before the second.** Placement keeps the
+  week's Muay Thai before its first fight, but the schedule stage's event protection, moving a lift
+  out of the second fight's last days, swaps it with a technique session, which lands on the day
+  between the fights (hybrid's owner with strength first, then fights on the Wednesday and
+  Saturday of week 2, four days a week from a Thursday start). Before the fight's day was kept free
+  that technique had no day.
 - **A dropped fight-week lift's reason can read wrongly.** With no day allowed at all it still
   says 'the days before them have room for no more', and the week's sets-per-group band is not
   lowered for a fight week that holds one lift or none.
