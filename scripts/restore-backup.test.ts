@@ -141,14 +141,21 @@ describe('scripts/restore-backup.sh refuses before reading the backup', () => {
 			pgUrl('coach', ':s3cret-pass@localhost,ep-x.example.com/scratch_restore'),
 			'lists several hosts'
 		],
-		...['a=b', 'postgres://x', 'postgresql://x'].map(
-			(name) =>
-				[
-					`a database named ${name}`,
-					pgUrl('coach', `:s3cret-pass@localhost/${name}`),
-					'would be read by pg_restore as a connection string'
-				] as const
-		)
+		[
+			'a database named a=b',
+			pgUrl('coach', ':s3cret-pass@localhost/a=b'),
+			'would be read by pg_restore as a connection string'
+		],
+		[
+			'a database named postgres://x',
+			pgUrl('coach', ':s3cret-pass@localhost/postgres://x'),
+			'would be read by pg_restore as a connection string'
+		],
+		[
+			'a database named postgresql://x',
+			pgUrl('coach', ':s3cret-pass@localhost/postgresql://x'),
+			'would be read by pg_restore as a connection string'
+		]
 	])(
 		'refuses a target libpq would read differently: %s',
 		(_, url, message) => {
