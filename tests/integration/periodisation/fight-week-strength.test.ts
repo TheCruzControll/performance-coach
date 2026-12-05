@@ -8,6 +8,9 @@
  *   fight's day less 5, and the decision for the session it left out names the week
  * - moving strength above the marathon on Monday 16 Nov (week 2) proposes a re-plan, and the
  *   version accepting it makes keeps to the same limit
+ * - the fight's day (rules/fight-camp.ts FIGHT_DAY, fight_camp.fight_day) holds none of the plan's
+ *   sessions, in the built program and the version the accepted re-plan makes: only the owner's
+ *   own commitments could stand on it, and the story's class is on Tuesdays and Thursdays
  */
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../../src/lib/domain/calendar';
@@ -136,6 +139,36 @@ function fightWeekOf(version: ProgramVersion) {
 	);
 	return { week, lifts, leftOut };
 }
+
+/** The sessions the plan stored on the fight's day: the generator's own, never a commitment. */
+function onFightDay(version: ProgramVersion) {
+	return version.blocks
+		.flatMap((b) => b.weeks)
+		.flatMap((w) => w.sessions)
+		.filter((s) => s.date === FIGHT_ON)
+		.map((s) => `${s.title} (${s.source})`);
+}
+
+describe('the fight’s day, stored', () => {
+	it('a built program and the version an accepted re-plan makes store nothing on the fight’s day', async () => {
+		await withRollback(async (db) => {
+			const s = await storyOwner(db);
+			const v1 = await getProgramVersion(s.owner, s.programId, 1, { db });
+			// The week holding it is stored, so an empty day is the plan's, not a missing week.
+			expect(v1.blocks.flatMap((b) => b.weeks).map((w) => w.startsOn)).toContain(FIGHT_WEEK);
+			expect(onFightDay(v1)).toEqual([]);
+			const replan = await reorder(db, s.owner, [s.fight, s.strength, s.marathon], WEEK_2);
+			const accepted = await acceptProposal(s.owner, replan.proposalId!, {
+				db,
+				now: at(WEEK_2)
+			});
+			expect(accepted.proposal.status).toBe('applied');
+			const v2 = await getProgramVersion(s.owner, s.programId, 2, { db });
+			expect(v2.version.current).toBe(true);
+			expect(onFightDay(v2)).toEqual([]);
+		});
+	});
+});
 
 describe('the fight week’s strength, stored', () => {
 	it('a built program’s fight week holds no strength after its Monday, and says why for the rest', async () => {

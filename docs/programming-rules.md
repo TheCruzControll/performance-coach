@@ -6,14 +6,14 @@ rule is listed by the key the decisions cite, with what it does, why, and where 
 constant rule shows its values, read from the live constant, so a number changed in the code
 changes here; a behaviour rule names the function that applies it.
 
-401 rules: 292 constants and 109 behaviours, 0 superseded.
+402 rules: 293 constants and 109 behaviours, 0 superseded.
 
 - [Interference and evaluation](#interference-and-evaluation): Interference (7), Week evaluation (4)
 - [Load and fatigue](#load-and-fatigue): Load (3), Fatigue (5)
 - [Concurrent training and the schedule](#concurrent-training-and-the-schedule): Concurrent training (20), Week schedule (9)
 - [Priority and maintenance](#priority-and-maintenance): Goal priority (6), Maintenance doses (7)
 - [Season and road](#season-and-road): Season windows (9), The road ahead (9)
-- [Block types, deload and taper](#block-types-deload-and-taper): Strength phases (9), Hypertrophy blocks (9), Endurance blocks (13), Fight camps (9), Deloads (6), Tapers (9)
+- [Block types, deload and taper](#block-types-deload-and-taper): Strength phases (9), Hypertrophy blocks (9), Endurance blocks (13), Fight camps (10), Deloads (6), Tapers (9)
 - [Paces and heart rate](#paces-and-heart-rate): Paces and heart-rate zones (11)
 - [The generator, re-plans and week targets](#the-generator-re-plans-and-week-targets): The generator (19), Re-plans (8), Week targets (4)
 - [First block, pain and reviews (M3, M4, M6)](#first-block-pain-and-reviews-m3-m4-m6): M3: the first block and added sessions (136), M4: pain and quick actions (11), M6: results, reviews and next blocks (78)
@@ -582,7 +582,7 @@ Two hard sessions on one day sit at least six hours apart; a hard and a moderate
 
 #### `concurrent.event_protection`
 
-No heavy lower body within 5 days of a race, no sparring within 7 of a fight and no strength in its last 4 (the fight camp’s, with its why), and nothing above openers within 4 of a meet.
+No heavy lower body within 5 days of a race; no sparring within 7 of a fight, no strength in its last 4 and no session on its day (the fight camp’s, each with its why); and nothing above openers within 4 of a meet.
 
 - **Why:** The days before an event are for arriving fresh: no heavy legs before a race, no sparring the week before a fight, nothing heavier than openers before a meet.
 - **Severity:** avoid
@@ -1905,7 +1905,7 @@ A marathon or half block is planned back from race day as base, build, peak, tap
 
 ### Fight camps
 
-9 rules, from `src/lib/domain/programming/rules/registry/fight-camp.ts`.
+10 rules, from `src/lib/domain/programming/rules/registry/fight-camp.ts`.
 
 #### `fight_camp.camp_weeks`
 
@@ -2007,6 +2007,20 @@ Strength is held at its maintenance dose in 2 sessions a week biased to power, w
   },
   "noneInLastDays": 4,
   "why": "Two short, fast strength sessions keep the strength and snap you have without the soreness that would cost sparring; the last four days are left clear so your legs are fresh."
+}
+```
+
+#### `fight_camp.fight_day`
+
+The fight’s day holds none of the plan’s sessions, with or without a camp: a session that would go there takes another day of its week, and when the day costs the week a slot its lowest-priority sessions are left out first, with a decision. A session you add or move there stays, but the plan cannot tell it from its own: Train shows a heads-up suggesting a move, and the weekly review may propose moving it. A workout you log on the day, the fight included, is not flagged.
+
+- **Why:** Fight day is for the fight: any training on it, an easy run included, takes something from what you bring to the ring.
+- **Source:** `FIGHT_DAY` in `src/lib/domain/programming/rules/fight-camp.ts`
+
+```json
+{
+  "sessions": 0,
+  "why": "Fight day is for the fight: any training on it, an easy run included, takes something from what you bring to the ring."
 }
 ```
 

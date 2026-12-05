@@ -1,9 +1,10 @@
 /**
  * Muay Thai fight camps (M7, PRD §5): the run-up to a fight as week plans, with sparring load
  * that builds and then stops in time, conditioning, strength at maintenance and a technical fight
- * week. periodisation/fight-camp.ts applies these; the rules registry (registry/fight-camp.ts)
- * lists each with its why. Every number is a coaching default the owner can change in one line
- * here (m7-plan open question on the coaching numbers).
+ * week, and the fight's day kept free with or without a camp (FIGHT_DAY, which placement, repair
+ * and event protection apply). periodisation/fight-camp.ts applies the rest; the rules registry
+ * (registry/fight-camp.ts) lists each with its why. Every number is a coaching default the owner
+ * can change in one line here (m7-plan open question on the coaching numbers).
  *
  * Weight cutting is out of scope: the camp plans training only (WEIGHT_CUT).
  */
@@ -93,6 +94,19 @@ export const STRENGTH = {
 	dose: DOSES.strength,
 	noneInLastDays: 4,
 	why: 'Two short, fast strength sessions keep the strength and snap you have without the soreness that would cost sparring; the last four days are left clear so your legs are fresh.'
+} as const;
+
+/**
+ * The fight's own day holds none of the plan's sessions, with or without a camp (a fight too close
+ * for one included): a session that would have gone there takes another day of its week, and a
+ * slot the day costs the week leaves out its lowest-priority sessions first, with a decision. A
+ * session the owner adds or moves there stays; Add Session stores it as the plan's own (source
+ * 'generator'), so it is flagged as a generated one is, with a move suggested. Workouts logged on
+ * the day, the fight among them, are not judged by it.
+ */
+export const FIGHT_DAY = {
+	sessions: 0,
+	why: 'Fight day is for the fight: any training on it, an easy run included, takes something from what you bring to the ring.'
 } as const;
 
 /** The fight week: technique and light pads, no hard sparring and no conditioning. */
