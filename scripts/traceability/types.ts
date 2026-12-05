@@ -71,7 +71,11 @@ export interface Requirement {
 	 * screen shows). Each names the other. Any other two rows with one quote are a copy.
 	 */
 	twin?: string;
-	/** Present when the row is not proven. Strict mode allows none. */
+	/**
+	 * Present when the row is not proven. Strict mode allows none. The check also gives a row a gap
+	 * of its own when the recorded full run did not pass an e2e test it cites (scripts/traceability.ts
+	 * `judged`).
+	 */
 	gap?: RowGap;
 }
 
@@ -98,8 +102,19 @@ export interface Context {
 }
 
 /**
+ * How a cited e2e test ended across a full run's Playwright reports, one per leg:
+ * - `passed` in at least one project (a retry that passed counts, as Playwright's flaky does);
+ * - `skipped in <projects>: <reasons>` when every project that has it skipped it, at its
+ *   declaration or at run time (`test.skip(browserName === 'chromium')`, a weekday);
+ * - `failed` when it ran and passed in no project;
+ * - `absent` when no report holds it: no leg ran it.
+ */
+export type E2eOutcome = 'passed' | 'failed' | 'absent' | `skipped in ${string}`;
+
+/**
  * The last full CI run (scripts/traceability/full-run.ts, written by record-run.ts): a test that
- * failed in it proves nothing until a later full run passes it.
+ * failed in it proves nothing until a later full run passes it, and an e2e test proves a row only
+ * when the run passed it.
  */
 export interface FullRun {
 	run: number;
@@ -109,4 +124,9 @@ export interface FullRun {
 	date: string;
 	/** Each failed test: its file, and its title path as the runner prints it (`describe › test`). */
 	failed: readonly { file: string; title: string }[];
+	/**
+	 * Each e2e test the rows cited when the run was recorded, by its file and its title as cited:
+	 * how it ended in the run. A cited test the record does not hold proves nothing.
+	 */
+	e2e: Readonly<Record<string, Readonly<Record<string, E2eOutcome>>>>;
 }
