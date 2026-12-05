@@ -8,7 +8,7 @@ import { loadCoachScreen } from './coach.server';
 /**
  * Coach: whether the coach can answer (coachStatus, read without loading a provider) and whether
  * the owner can ask at all (`askable`: a misconfigured coach still answers lookups directly, PRD
- * §15), then the recent conversations on /coach or conversation <id>'s messages (coach.server.ts).
+ * §15), then the entry's question on /coach or conversation <id>'s messages (coach.server.ts).
  */
 export const load: PageServerLoad = async ({ locals, params, request, route, url }) => {
 	const coach = coachStatus();

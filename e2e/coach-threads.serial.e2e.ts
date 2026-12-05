@@ -1,6 +1,6 @@
 /**
- * Managing conversations (src/routes/(app)/coach/[[thread]]: ThreadList, ManageSheet,
- * ArchivedSheet and ArchivedBanner; api/coach/threads):
+ * Managing conversations (src/routes/(app)/coach/history, where the list is, with ThreadList,
+ * ManageSheet, ArchivedSheet and ArchivedBanner in src/routes/(app)/coach/[[thread]]; api/coach/threads):
  * - rename is busy while it saves, then the new name persists after a reload
  * - archive leaves Recent with an Undo toast, and Undo brings it back; archiving one shown by
  *   'Show older' takes it out of the list too
@@ -91,11 +91,11 @@ async function oneOpen() {
 /** axe on the conversation sheets and an archived conversation (archived-threads, oneOpen). */
 async function auditManaging(page: Page, archivedId: string) {
 	await audit(page, 'the manage sheet', async () => {
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await openManage(page, OPEN_TITLE);
 	});
 	await audit(page, 'the Archived list', async () => {
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await openArchived(page);
 		await expect(archivedRows(page)).toHaveCount(3);
 	});
@@ -131,7 +131,7 @@ test('archive leaves Recent with an Undo toast, and Undo brings the conversation
 }, testInfo) => {
 	const errors = trackConsoleErrors(page);
 	await seedCoach(request, 'bench-month');
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	await openManage(page, BENCH_QUESTION);
 	await expectNoSideScroll(page);
 	await captureScreen(page, testInfo, 'coach-manage-sheet');
@@ -143,13 +143,13 @@ test('archive leaves Recent with an Undo toast, and Undo brings the conversation
 	const toast = page.locator('.toast', { hasText: 'Conversation archived' });
 	await expect(toast).toBeVisible();
 	await captureScreen(page, testInfo, 'coach-archived-undo');
-	// The composer lifts it: one 52 px line, clear of the composer's top edge by 8 px or more.
+	// History has no composer: the toast is one 52 px line over the tab bar, clear of it.
 	await toast.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-	const [line, composer] = [
+	const [line, bar] = [
 		(await toast.boundingBox())!,
-		(await page.getByTestId('composer').boundingBox())!
+		(await page.getByRole('navigation', { name: 'Primary' }).boundingBox())!
 	];
-	expect(line.y + line.height).toBeLessThanOrEqual(composer.y - 8);
+	expect(line.y + line.height).toBeLessThanOrEqual(bar.y);
 	expect(Math.abs(line.height - 52)).toBeLessThanOrEqual(1);
 
 	await toast.getByRole('button', { name: 'Undo' }).click();
@@ -164,7 +164,7 @@ test('archive leaves Recent with an Undo toast, and Undo brings the conversation
 
 test('archiving a conversation from Show older takes it out of Recent', async ({ page }) => {
 	await manyOpen(21);
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	await expect(threadRows(page)).toHaveCount(20);
 	await page.getByTestId('show-older').click();
 	await expect(threadRows(page)).toHaveCount(21);
@@ -180,7 +180,7 @@ test('an archived conversation is under Archived, opens read-only, and Unarchive
 	request
 }, testInfo) => {
 	const seeded = await seedCoach(request, 'bench-month');
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	await openManage(page, BENCH_QUESTION);
 	await manageSheet(page).getByRole('button', { name: 'Archive conversation' }).click();
 	await expect(threadRows(page)).toHaveCount(0);
@@ -204,7 +204,7 @@ test('an archived conversation is under Archived, opens read-only, and Unarchive
 	await expect(banner).toHaveCount(0);
 	await expect(message(page)).toBeEnabled();
 	await expect(page).toHaveURL(`/coach/${seeded.threads.bench}`);
-	await page.getByTestId('all-conversations').click();
+	await page.getByTestId('coach-history').click();
 	await expect(threadRows(page)).toHaveCount(1);
 	await expect(threadRows(page).first()).toContainText(BENCH_QUESTION);
 });
@@ -215,7 +215,7 @@ test('the Archived list pages, and Unarchive from it returns a conversation to R
 }) => {
 	await seedCoach(request, 'archived-threads');
 	await manyArchived(20);
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	await expect(page.getByTestId('coach-empty')).toBeVisible();
 	await openArchived(page);
 	await expect(archivedRows(page)).toHaveCount(20);
@@ -244,7 +244,7 @@ test('the Archived list pages, and Unarchive from it returns a conversation to R
 test('a fresh owner’s Archived list says there are no archived conversations', async ({
 	page
 }, testInfo) => {
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	await openArchived(page);
 	await expect(page.getByTestId('archived-empty')).toContainText('No archived conversations');
 	await captureScreen(page, testInfo, 'coach-archived-empty');
@@ -256,7 +256,7 @@ test('the conversation sheets and an archived conversation have no WCAG A/AA vio
 }) => {
 	const seeded = await seedCoach(request, 'archived-threads');
 	await oneOpen();
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	await auditManaging(page, seeded.threads.archived1!);
 });
 
@@ -276,7 +276,7 @@ test.describe('with the network in the test’s hands', () => {
 			await route.continue();
 		});
 
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await openManage(page, BENCH_QUESTION);
 		const field = manageSheet(page).getByRole('textbox', { name: 'Name' });
 		await expect(field).toHaveValue(BENCH_QUESTION);
@@ -305,7 +305,7 @@ test.describe('with the network in the test’s hands', () => {
 			if (answered === 1) return route.fulfill({ status: 500, body: '' });
 			return route.continue();
 		});
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await openManage(page, BENCH_QUESTION);
 		await manageSheet(page).getByRole('textbox', { name: 'Name' }).fill('Bench block');
 		await manageSheet(page).getByRole('button', { name: 'Save name' }).click();
@@ -335,7 +335,7 @@ test.describe('with the network in the test’s hands', () => {
 			return route.continue();
 		});
 
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await openArchived(page);
 		const loading = page.getByTestId('archived-loading');
 		await expect(loading).toHaveAttribute('aria-busy', 'true');
@@ -365,7 +365,7 @@ test.describe('with the network in the test’s hands', () => {
 			if (answered === 1) return route.fulfill({ status: 500, body: '' });
 			return route.continue();
 		});
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await openArchived(page);
 		const row = archivedRows(page).first();
 		await row.getByRole('button', { name: `Unarchive ${NEWEST_ARCHIVED}` }).click();
@@ -385,7 +385,7 @@ test.describe('on a desktop window', () => {
 		request
 	}, testInfo) => {
 		await seedCoach(request, 'archived-threads');
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await openArchived(page);
 		await expect(archivedRows(page)).toHaveCount(3);
 
@@ -419,7 +419,7 @@ test.describe('on a desktop window', () => {
 	}, testInfo) => {
 		const seeded = await seedCoach(request, 'archived-threads');
 		await oneOpen();
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await auditManaging(page, seeded.threads.archived1!);
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-archived-thread-desktop');

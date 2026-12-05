@@ -84,7 +84,7 @@ describe('the views', () => {
 		).toEqual(['Fact: A.', 'Recommendation: B.']);
 		expect(linesOf({ state: 'writing', ask: true })).toEqual(['Your coach is writing this up…']);
 		expect(linesOf(noticeOf('disabled'))).toEqual([
-			'The coach is switched off. The figures above are complete.'
+			'The coach is off for now. The figures above are complete.'
 		]);
 	});
 

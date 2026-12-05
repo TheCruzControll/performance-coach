@@ -662,8 +662,14 @@ later-pass screen).
   query) the e1RM tile sits beside its context, the e1RM chart beside the rep-max table, and the
   PRs beside the top sets and RPE; the recent sessions fill rows of cards. From 1024 px the period
   picker keeps 24 rem.
-- **Coach** (`/coach`): readable, as a conversation should be. From 1024 px the suggestions sit in
-  two columns; the composer is screen chrome, centred over the column.
+- **Coach** (`/coach`): readable, as a conversation should be (Instrument v2, v2/19a). The top line
+  is the name (`Coach`, or the conversation's) with History at the right; the greeting and its three
+  questions sit at the foot of the column over the composer, one column at every width, and a
+  statement replaces them while the coach cannot answer. The composer is screen chrome, centred
+  over the column.
+- **History** (`/coach/history`): readable, the holding page until v2/20. Its title, the header's
+  three actions (Proposals, What it knows, Usage), then the conversations, 'Show older' and
+  Archived conversations, as they were.
 - **Security** (`/profile/security`): its passkeys and recovery codes as before, then a row each
   for Signed-in devices (how many, or 'Recovery sign-in' in the warning colour while one is live)
   and Recent activity, then Sign out (the passkeys and codes become rows in `v2/23b` and
@@ -982,14 +988,15 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `Composer`                        | 'Message your coach', up to 4,000 characters over eight lines; Send becomes Stop; Enter sends on a fine pointer, Return adds a line on a phone; disabled, it says why in its placeholder.                                                   |
 | `CoachNotice`                     | Every state the coach cannot answer in: not launched, switched off, misconfigured, each way a turn ends, chunk-failed, load-failed, action-failed and empty; Retry where it can work; a rate limit counts down.                             |
 | `LoadingRows`                     | Skeleton rows the shape of conversations or messages, `aria-busy` with words for screen readers.                                                                                                                                            |
-| `MockBadge`                       | 'Practice coach' on every answer the mock wrote.                                                                                                                                                                                            |
+| `MockBadge`                       | 'Practice coach' on every answer the mock wrote; from v2/19a the top line says it (`TopLine`), the answer's line in v2/19b.                                                                                                                 |
 | `ProposalCard`, `DiffRows`        | What changes (from … to …, 'Added', 'Removed'), why and the impact; Accept, Reject, 'Ask for changes'; busy while deciding; 'Couldn’t save' with Retry; offline says why; then 'Applied as version N'. Loaded with the first card.          |
 | `RejectSheet`                     | Lazy: an optional reason (reject) or what should change (revise).                                                                                                                                                                           |
 | `Thread`                          | `src/routes/(app)/coach/[[thread]]`, like the rest. The conversation, oldest first, with live turns, notices in place of a failed answer, and cards after the answer that made them.                                                        |
 | `ThreadList`, `ManageSheet`       | Recent conversations with 'Show older'; rename, and archive with an Undo toast.                                                                                                                                                             |
 | `ArchivedSheet`, `ArchivedBanner` | Archived conversations, a page at a time, with Unarchive; an archived conversation opens read-only under 'Archived · Unarchive to continue'.                                                                                                |
 | `KnowsSheet`, `UsageSheet`        | 'What the coach knows' from structured memory, section by section; usage as cards on a phone and a table in a `wide` dialog (`BottomSheet`'s `wide`: 56rem, centred, from 1024 px). Both loaded on the first press.                         |
-| `Suggestions`, `ContextChip`      | PRD §12's questions, two columns from 1024 px, disabled and dashed while the coach cannot answer; where a prefilled question came from.                                                                                                     |
+| `Suggestions`, `ContextChip`      | The greeting and three questions (Paper's), one column; hidden while a prefilled question waits and while the coach cannot answer. `ContextChip`: its one line.                                                                             |
+| `TopLine`                         | The name, the screen's one heading ('Coach' or the conversation's), the practice coach's words beside it, History at the right. Not a control (Manage: v2/20).                                                                              |
 | `InboxList`, `Detail`             | `src/routes/(app)/coach/proposals/[[id]]`. Waiting for you, then Decided; the opened proposal beside the list from 1024 px, with the same card and decisions.                                                                               |
 
 Designed states, by name: Thinking (`ThinkingIndicator`), loading (`LoadingRows`, the inbox's

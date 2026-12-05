@@ -1,9 +1,8 @@
 /**
- * What the Coach screens (/coach/[[thread]]) render, in words composed on the server (words.ts):
- * - /coach: the owner's open conversations, newest first, a page at a time (listThreads), and the
- *   question an entry point prefilled (?ask=…&from=…). `?before=<id>` is the page after that
- *   conversation, the cursor a page gives: 'Show older' reads it without navigating
- *   (preloadData). A malformed cursor is the first page.
+ * What the Coach screen (/coach/[[thread]]) renders, in words composed on the server (words.ts):
+ * - /coach: the question an entry point prefilled (?ask=…&from=…). No conversation is read: the
+ *   greeting and its three questions are the page's own, and past conversations are History's
+ *   (history.server.ts, /coach/history).
  * - /coach/<id>: that conversation's newest shown messages (getThreadView), each proposal its
  *   runs made as a card after the run's answer (listThreadProposals), as it stands now, and
  *   whether it is archived (read-only until unarchived).
@@ -12,8 +11,9 @@
  * - An entry about a review (a review's 'Discuss with your coach': from weekly_review or
  *   cycle_review, ref review:<key>) is kept only when the review is the owner's; otherwise the
  *   question stays and the entry is dropped.
- * - It fails soft: a read that fails is recorded as a server error (kind 'load') and the screen
- *   shows the load-failed notice with Retry, inside the shell, instead of the 500 page.
+ * - It fails soft: a read that fails is recorded as a server error (kind 'load'). On /coach the
+ *   entry is dropped and the screen still shows; on a conversation the screen shows its failure
+ *   inside the shell, with Retry, instead of the 500 page.
  * Kept out of +page.server.ts so integration tests can run it with an unreachable database.
  */
 import { error, isHttpError } from '@sveltejs/kit';
@@ -26,16 +26,14 @@ import { getAthleteProfile } from '#lib/server/services/profile/index.ts';
 import { hasReview } from '#lib/server/services/reviews/store.ts';
 import { listThreadProposals } from '#lib/server/services/coach/proposals.ts';
 import { CoachNotFoundError, type CoachDeps } from '#lib/server/services/coach/shared.ts';
-import { getThreadView, listThreads } from '#lib/server/services/coach/threads.ts';
+import { getThreadView } from '#lib/server/services/coach/threads.ts';
 import { listThreadWeightLogs } from '#lib/server/services/weight/index.ts';
 import {
 	prefillOf,
 	shownMessages,
-	whenWords,
 	type Prefill,
 	type RunWeighIn,
-	type ShownMessage,
-	type ThreadRowView
+	type ShownMessage
 } from './words';
 
 /** One conversation, opened. */
@@ -50,10 +48,6 @@ export interface ThreadView {
 export type CoachScreenData = { prefill: Prefill | null } & (
 	| {
 			failed: false;
-			/** Recent conversations on /coach (empty on a conversation). */
-			threads: ThreadRowView[];
-			/** The `before` that gives the next page; null on the last. */
-			next: string | null;
 			/** The conversation /coach/<id> opened; null on /coach. */
 			thread: ThreadView | null;
 	  }
@@ -63,7 +57,7 @@ export type CoachScreenData = { prefill: Prefill | null } & (
 export interface CoachScreenRequest {
 	/** The route's optional [[thread]], as given. */
 	thread: string | undefined;
-	/** The URL's query: the ?before cursor and the prefill. */
+	/** The URL's query: the prefill. */
 	search: URLSearchParams;
 	origin: Pick<ServerErrorInput, 'requestId' | 'method' | 'path' | 'routeId' | 'appVersion'>;
 }
@@ -89,56 +83,34 @@ export async function loadCoachScreen(
 	try {
 		const ref = review && asked!.ref?.type === 'review' ? asked!.ref.id : null;
 		if (ref !== null && (await hasReview(ownerId, ref, { db }))) prefill = asked;
-		if (thread !== undefined) {
-			const view = await getThreadView(ownerId, thread, {}, { db });
-			const runIds = view.messages.flatMap((row) => (row.runId ? [row.runId] : []));
-			const proposals = await listThreadProposals(ownerId, view.thread.id, runIds, { db });
-			const cards = proposals.map(({ runId, proposal }) => ({ runId, card: cardOf(proposal) }));
-			// The Undo card of each weigh-in a run logged, in the owner's day (weighInLabel's words).
-			const logged = await listThreadWeightLogs(ownerId, runIds, { db });
-			const weighIns: RunWeighIn[] = [];
-			if (logged.length > 0) {
-				const { timeZone } = await getAthleteProfile(ownerId, { db });
-				const today = localDay(now(), timeZone);
-				weighIns.push(
-					...logged.map(({ id, runId, ...entry }) => ({
-						runId,
-						entryId: id,
-						label: weighInLabel(entry, today)
-					}))
-				);
-			}
-			return {
-				prefill,
-				failed: false,
-				threads: [],
-				next: null,
-				thread: {
-					id: view.thread.id,
-					title: view.thread.title,
-					archived: view.thread.archived,
-					messages: shownMessages(view.messages, cards, weighIns)
-				}
-			};
+		if (thread === undefined) return { prefill, failed: false, thread: null };
+		const view = await getThreadView(ownerId, thread, {}, { db });
+		const runIds = view.messages.flatMap((row) => (row.runId ? [row.runId] : []));
+		const proposals = await listThreadProposals(ownerId, view.thread.id, runIds, { db });
+		const cards = proposals.map(({ runId, proposal }) => ({ runId, card: cardOf(proposal) }));
+		// The Undo card of each weigh-in a run logged, in the owner's day (weighInLabel's words).
+		const logged = await listThreadWeightLogs(ownerId, runIds, { db });
+		const weighIns: RunWeighIn[] = [];
+		if (logged.length > 0) {
+			const { timeZone } = await getAthleteProfile(ownerId, { db });
+			const today = localDay(now(), timeZone);
+			weighIns.push(
+				...logged.map(({ id, runId, ...entry }) => ({
+					runId,
+					entryId: id,
+					label: weighInLabel(entry, today)
+				}))
+			);
 		}
-		const before = search.get('before');
-		const page = await listThreads(
-			ownerId,
-			{ before: before !== null && isUuid(before) ? before : undefined },
-			{ db }
-		);
-		const { timeZone } = await getAthleteProfile(ownerId, { db });
-		const at = now();
 		return {
 			prefill,
 			failed: false,
-			threads: page.threads.map((each) => ({
-				id: each.id,
-				title: each.title,
-				when: whenWords(each.lastMessageAt, at, timeZone)
-			})),
-			next: page.nextBefore,
-			thread: null
+			thread: {
+				id: view.thread.id,
+				title: view.thread.title,
+				archived: view.thread.archived,
+				messages: shownMessages(view.messages, cards, weighIns)
+			}
 		};
 	} catch (err) {
 		if (isHttpError(err)) throw err;
@@ -147,6 +119,9 @@ export async function loadCoachScreen(
 			{ error: err, kind: 'load', status: 500, ...origin, context: { load: 'coach' } },
 			{ db: errorsDb }
 		);
+		// /coach has nothing to show but its greeting, so a review entry that could not be checked
+		// stays dropped (`prefill` as set above) and the screen still shows.
+		if (thread === undefined) return { prefill, failed: false, thread: null };
 		return { prefill, failed: true };
 	}
 }

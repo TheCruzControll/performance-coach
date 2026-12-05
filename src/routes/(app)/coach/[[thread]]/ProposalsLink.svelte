@@ -1,6 +1,6 @@
 <!--
   @component
-  CoachHeader's link to the Proposals inbox (/coach/proposals): every change the coach proposed,
+  History's header link to the Proposals inbox (/coach/proposals): every change the coach proposed,
   waiting ones first. A plain link, so it costs the Coach screen no script of its own; a 44 px
   circle like the header's other actions, named for screen readers, with hover and focus states.
 -->

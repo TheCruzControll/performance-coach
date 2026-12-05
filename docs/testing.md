@@ -537,8 +537,8 @@ The desktop specs (most also run axe and take screenshots in both themes):
   and forced colours; hover on every primitive; no hover and 44 px targets on a 1180 × 820 touch
   screen; a phone swipe; and Security's stacked step-up over Remove passkey.
 - `main-screens.desktop.e2e.ts`: Progress wide, its view nav and period picker in one row over
-  the view (whose own layout `progress.serial.e2e.ts` checks); Coach's suggestions in two columns under a composer centred over the readable
-  column (one column at 1023 px); Security in the readable column beside the rail, its four
+  the view (whose own layout `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
+  readable column (the same at 1023 px); Security in the readable column beside the rail, its four
   sections and Sign out read and Tab in order; /design up to `--content-wide` with Color beside
   Type (one column at 1023 px); a 404 inside the shell, a 404 outside it and /offline centred.
 - `profile-desktop.serial.e2e.ts` (`resetTrainingProfile()` before each test): Profile in two
@@ -1770,8 +1770,8 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 1440 × 900 window and runs axe in both themes (`e2e/coach-a11y.ts`).
 
 - `design-coach.e2e.ts`, `design-coach.desktop.e2e.ts`: every answer state on /design → Coach.
-- `coach-screen.serial.e2e.ts`: suggestions, Recent conversations, the empty state, each
-  unavailable notice, the 404, loading and load-failed states.
+- `coach-screen.serial.e2e.ts`: the top line and the greeting's questions, History's list and empty
+  state, each unavailable statement, the 404, opening and the load-failed statement.
 - `coach-stream.serial.e2e.ts`: 'Thinking…', activity chips, streamed blocks, Stop, a dropped
   stream, leaving mid-answer; the stream client loads on demand.
 - `coach-states.serial.e2e.ts`: every failed-turn state (provider, rate-limit countdown, budget,

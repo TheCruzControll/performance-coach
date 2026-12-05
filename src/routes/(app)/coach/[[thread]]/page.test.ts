@@ -22,7 +22,7 @@ const run = async (load: Load, data: object, pathname = '/coach/t1') =>
 		url: new URL(pathname, 'https://coach.test')
 	} as unknown as Parameters<Load>[0])) as Record<string, unknown>;
 const thread = { id: 't1', title: 'Squat depth', archived: false, messages: [] };
-const opened = { failed: false, prefill: null, threads: [], next: null, thread };
+const opened = { failed: false, prefill: null, thread };
 const list = { ...opened, thread: null };
 
 beforeEach(() => servedThread.mockClear());
