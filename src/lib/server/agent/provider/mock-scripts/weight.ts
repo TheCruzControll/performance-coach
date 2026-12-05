@@ -5,7 +5,10 @@
  * is said in words from its direction, never with a minus sign, as the tool gives it.
  * - 'Am I losing faster than planned?' (or any question about body weight, a weigh-in or the weight
  *   goal) reads the trend, the change per week and the goal, and states whether the trend is ahead
- *   of the goal line, behind it or on track, with the gap, as the tool gave the verdict.
+ *   of the goal line, behind it or on track, with the gap, as the tool gave the verdict. With a
+ *   week or more to the target it gives the change per week the target needs; in its final week,
+ *   and once the trend has reached the target, the tool gives none, so it says when the target is
+ *   due and how far the trend is from it, or that it has reached it.
  * With no weigh-in logged, it says so and gives no figure.
  */
 import type { MockContext, MockScript } from '../mock.ts';
@@ -35,15 +38,20 @@ interface WeighIn {
 }
 interface Goal {
 	verdict: 'ahead' | 'behind' | 'on_track' | 'no_data';
+	targetOn: string;
 	gap: Figure | null;
+	/** Null with fewer than 7 days to the target day, after it, and once the target is reached. */
 	requiredRate: Movement | null;
 	actualRate: Movement | null;
+	distanceLeft: Figure | null;
+	daysLeft: number | null;
 }
 type Weight =
 	| { status: 'insufficient_data'; reason: string }
 	| {
 			status: 'ok';
 			unit: string;
+			today: string;
 			latest: WeighIn;
 			trend: Figure;
 			weeklyRate: Movement | null;
@@ -62,18 +70,36 @@ const pace = (change: Movement, unit: string) =>
 		? 'not moving'
 		: `${change.direction} ${amount(change.value, unit)} a week`;
 
-function goalLine(goal: Goal, unit: string): string[] {
+/** When the target is due, from the days left. */
+const due = (days: number) => (days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`);
+
+/**
+ * What the target takes. With a week or more left, the change per week it needs beside the
+ * trend's own; when the tool gives no rate (its final week, or a target the trend has reached),
+ * when it is due and how far the trend is from it, or that it has reached it; nothing once its day
+ * has passed.
+ */
+function targetLine(goal: Goal, unit: string, today: string): string[] {
+	if (goal.actualRate && goal.requiredRate)
+		return [
+			`[metric method=${goal.actualRate.method}] Over the last 28 days your trend has been ${pace(goal.actualRate, unit)}, and reaching the target needs it ${pace(goal.requiredRate, unit)} ${cite(goal.actualRate.sources[0]!)}.`
+		];
+	const left = goal.distanceLeft;
+	if (goal.requiredRate || !left || goal.daysLeft === null || today > goal.targetOn) return [];
+	const where = left.value === 0 ? 'has reached it' : `is ${amount(left.value, unit)} from it`;
+	return [
+		`[metric method=${left.method}] Your target is due ${due(goal.daysLeft)}, and your trend ${where} ${cite(left.sources[0]!)}.`
+	];
+}
+
+function goalLine(goal: Goal, unit: string, today: string): string[] {
 	if (goal.verdict === 'no_data' || goal.gap === null)
 		return ['[note] There are not enough weigh-ins around the start of your goal to judge it yet.'];
 	const where =
 		goal.verdict === 'ahead' ? 'ahead of' : goal.verdict === 'behind' ? 'behind' : 'on track with';
 	return [
 		`[metric method=${goal.gap.method}] Your trend is ${where} your goal line, ${amount(goal.gap.value, unit)} away ${cite(goal.gap.sources[0]!)}.`,
-		...(goal.actualRate && goal.requiredRate
-			? [
-					`[metric method=${goal.actualRate.method}] Over the last 28 days your trend has been ${pace(goal.actualRate, unit)}, and reaching the target needs it ${pace(goal.requiredRate, unit)} ${cite(goal.actualRate.sources[0]!)}.`
-				]
-			: [])
+		...targetLine(goal, unit, today)
 	];
 }
 
@@ -81,7 +107,7 @@ function weightAnswer(context: MockContext): string {
 	const weight = context.result('get_body_weight') as Weight;
 	if (weight.status !== 'ok')
 		return '[note] You have no weigh-ins logged yet, so there is no trend to read. Log a weigh-in and ask again.';
-	const { unit, latest, trend, weeklyRate, goal } = weight;
+	const { unit, today, latest, trend, weeklyRate, goal } = weight;
 	return [
 		'Here is where your weight trend stands.',
 		`[fact] Your latest weigh-in is ${amount(latest.weight, unit)} ${cite(latest.source)}.`,
@@ -91,7 +117,7 @@ function weightAnswer(context: MockContext): string {
 					`[metric method=${weeklyRate.method}] Your trend is ${pace(weeklyRate, unit)} ${cite(weeklyRate.sources[0]!)}.`
 				]
 			: []),
-		...(goal ? goalLine(goal, unit) : []),
+		...(goal ? goalLine(goal, unit, today) : []),
 		'[note] These numbers show where your weight is moving, not why.'
 	].join('\n\n');
 }

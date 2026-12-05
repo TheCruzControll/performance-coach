@@ -573,11 +573,13 @@ RPE, and an RPE-based line's suggested load is `loadForTarget`.
     lines 5 s; RPE-based lines ±0.5 RPE within `PRESCRIPTION_LIMITS` and the week's cap.
 - `rpeCreep(exposures)` → how much harder the latest session felt than the earliest at the same
   top-set load, in RPE.
-- `adaptRunning(week, longRun)` → the week's distance at most +10 % over the last completed week
+- `adaptRunning(week, longRun)` → the week's running at most +10 % over the last completed week
   (`results.run.weekly_cap`), held at the reviewed week's plan when adherence is under 70 %; the
   long run steps up only after a completed long run at or under its target RPE (one with no RPE
-  holds, `results.long_run.no_rpe`), and a missed one is repeated. No distance last week is no
-  base to cap against: the plan decides.
+  holds, `results.long_run.no_rpe`), and a missed one is repeated. Nothing run last week is no
+  base to cap against: the plan decides. `week.unit` (`RunUnit`) says what the amounts are:
+  metres (the default), rounded down to 100 m and worded in km, or seconds for runs planned by
+  time, rounded down to whole minutes and worded in minutes.
 - `fatigueLevel(signals)` → `none`, `watch` (one signal) or `high` (2 or more, `deload: true`),
   each signal met with its reason: ACWR > 1.5, monotony > 2.0, soreness ≥ 4, sleep < 6.5 h, RPE
   creep ≥ 0.5, missed reps on 2 or more lifts, a declining lift.
@@ -674,8 +676,14 @@ given (`ReviewEvaluation`, `review/evaluation.ts`), and with `checkWeek` alone w
 - Lines: `decideFromResults` per working line, the op in the line's own load kind. Fatigue `high`
   deloads the main lifts (`DELOAD`: sets × 0.6, RPE ≤ 6) with no progression; in a week already
   light (`LIGHT_WEEK_KINDS`: deload, taper, event, recovery) it only caps RPE and sets `cycleFlag`.
-- Running: `adaptRunning`. A missed long run is repeated on its longest segment; the week is held
-  to +10 % by shortening easy, steady and long segments (`CAPPED_SEGMENTS`) in proportion.
+- Running: `adaptRunning`, in each run's own unit and never converted. The runs planned by
+  distance in metres, as before (`ctx.running`'s own fields); then the runs planned by time
+  (`timedSeconds`) in seconds (`ctx.running.seconds`, `timedTally`: each such run's planned time
+  against the time logged on it, 0 when not run, left out when its log has no time; plus runs no
+  session planned), only when next week plans its easy running by time. A missed long run is
+  repeated on its longest segment; the week is held to +10 % by shortening easy, steady and long
+  segments (`CAPPED_SEGMENTS`) planned in the unit, in proportion: `distance` changes in metres,
+  `duration` changes in whole minutes.
 - Conflicts: with `ctx.evaluation`, an `avoid` finding of M7's `evaluateWeek` is resolved by
   `repairWeek`'s moves, and each change is kept only when `nextWeekJudge` adds no `avoid` finding
   to the week as changed so far. Without it, an `avoid` rule of `checkWeek` is resolved by moving
@@ -853,12 +861,14 @@ and `schedule` are inherited, with three changes (a renamed M3 stage throws):
   back-off shares in every week (on the loads step, under M1's table). A held block applies no
   increase (`HELD_WHY`); a change the plan does not make holds (`ROUNDED_WHY`); an RPE-based lift
   keeps its baseline set. `results_progression` per lift judged, its change read from week 1 as
-  applied, `deload_scheduled` for a directed deload (`DELOAD_REASON`).
+  applied, `deload_scheduled` for a directed deload (`DELOAD_REASON`). A lift it moves has its
+  `load_basis` decision restated (`DecisionLog.restate`, `basisFacts` given the share week 1 now
+  holds), so the cycle review's starting loads state that share, however small the move.
 
 The block is checked by `programPlanSchema` as a plan of its own (no session before
 `firstPlannedDay`; decision refs name it `blocks.0`), the bridge and block as whole, contiguous
 weeks first. `next_block_planned` states the block, its start, the bridge and any `lostWeeks`.
-`GENERATOR_ID` is `next-block/2+` M3's `GENERATOR_ID` (2 since the season plans the block), so an M3 or M7 bump refuses a preview made
+`GENERATOR_ID` is `next-block/3+` M3's `GENERATOR_ID` (2 since the season plans the block, 3 since results restate a moved lift's starting load), so an M3 or M7 bump refuses a preview made
 before it (`ConflictError` reason `profile`, then the review previews again); the fingerprint is
 M3's over the input, with a digest of the
 directives, the owner's part, the dates, the outline and the previous block with its results.

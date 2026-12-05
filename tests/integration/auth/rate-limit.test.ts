@@ -107,7 +107,7 @@ describe('DB-backed rate limits', () => {
 		});
 	});
 
-	it('keep a counter for two days, longer than the daily email window', async () => {
+	it('keep a counter for two days, longer than any window', async () => {
 		await withRollback(async (tx) => {
 			const time = clock();
 			const deps = { db: tx, now: time.now };
@@ -115,11 +115,11 @@ describe('DB-backed rate limits', () => {
 				(await tx.execute<{ key: string }>(sql`select key from auth_rate_limits`)).rows
 					.map((row) => row.key)
 					.sort();
-			await enforceRateLimit('email.daily', 'global', request(), deps);
+			await enforceRateLimit('recovery.global', 'global', request(), deps);
 			// A day and an hour later, a new counter's prune leaves it alone...
 			time.advance(DAY + HOUR);
 			await enforceRateLimit('signin.verify', { ip: '192.0.2.10' }, request(), deps);
-			expect(await keys()).toEqual(['email.daily:global', 'signin.verify:ip:192.0.2.10']);
+			expect(await keys()).toEqual(['recovery.global:global', 'signin.verify:ip:192.0.2.10']);
 			// ...and once its window started over two days ago, the next one deletes it.
 			time.advance(DAY - HOUR + 1);
 			await enforceRateLimit('signin.verify', { ip: '192.0.2.11' }, request(), deps);

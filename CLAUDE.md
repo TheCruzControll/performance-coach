@@ -34,6 +34,7 @@ captured verbatim, so do not reformat or reword it.
 | What is built and what is next       | `docs/progress.md`, then `docs/milestones.md` for criteria     |
 | Why something is built the way it is | `docs/decisions.md`, then the ADRs in `docs/adr/`              |
 | What is broken, stale or unverified  | `docs/known-issues.md`                                         |
+| Which requirement is proven, by what | `docs/traceability.md` (generated, `pnpm docs:traceability`)   |
 | How the code is layered              | `docs/architecture.md`, `docs/agent-architecture.md`           |
 | What tools the coach has             | `docs/coach-tools.md` (generated)                              |
 | How to run, test and deploy          | `docs/development.md`, `docs/testing.md`, `docs/deployment.md` |

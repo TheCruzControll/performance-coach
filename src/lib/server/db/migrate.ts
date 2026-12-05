@@ -12,6 +12,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
 import { connectionConfig } from './connection.ts';
+import { connectionTarget, isLocalHost, type ConnectionTarget } from './connection-target.ts';
 import { applyRuntimeGrants } from './runtime-grants.ts';
 import { seedExerciseCatalogue, type CatalogueSeed } from './seed/exercises.ts';
 
@@ -79,6 +80,10 @@ export async function runMigrations(
 		...connectionConfig(url),
 		application_name: 'performance-coach-migrate'
 	});
+	// A connection that drops between queries emits 'error' on the client, and with no listener
+	// Node throws it as an uncaught exception (a production build on 2026-11-29). Listening leaves
+	// the failure to the query in flight or the next one, which rejects on the dead connection.
+	client.on('error', (err) => console.error('db:migrate: connection error:', err.message));
 	await client.connect();
 	try {
 		await client.query('select pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
@@ -164,17 +169,52 @@ async function countApplied(client: pg.Client): Promise<number> {
 	return Number(res.rows[0]?.n ?? 0);
 }
 
+export type DisposableTarget = { ok: true } | { ok: false; reason: string };
+
 /**
- * Drop everything in a disposable database and re-apply migrations.
- * Refuses to touch any database whose name does not end in `_test`, `_e2e` or `_explain`.
+ * Whether the database at `url` is one the test tooling may drop, empty or rewrite: its name
+ * ends in `_test`, `_e2e` or `_explain`, and it is on this machine (localhost, 127.0.0.1, ::1, or
+ * a Unix socket: a host that is a path). A hosted database with such a name (a Neon branch named
+ * `coach_e2e`) is refused, and there is no switch that allows one.
+ *
+ * Both are read where the driver will connect (connection-target.ts): a `host` query parameter
+ * wins over the URL's host, and a URL with no host takes PGHOST, else localhost, as the
+ * connection would. A tunnel or port forward that listens on localhost looks local here.
+ */
+export function disposableTarget(url: string): DisposableTarget {
+	let target: ConnectionTarget;
+	try {
+		target = connectionTarget(url);
+	} catch (error) {
+		return { ok: false, reason: `its URL cannot be read (${(error as Error).message})` };
+	}
+	const name = target.database;
+	if (!/_(test|e2e|explain)$/.test(name)) {
+		return {
+			ok: false,
+			reason: `database "${name}" is not disposable: only databases ending in _test, _e2e or _explain can be reset.`
+		};
+	}
+	if (!isLocalHost(target.host)) {
+		return {
+			ok: false,
+			reason:
+				`database "${name}" is on host "${target.host}", not this machine: only a local Postgres ` +
+				'(localhost, 127.0.0.1, ::1 or a Unix socket) can be reset. Point the URL at a local ' +
+				'database (pnpm db:setup creates them).'
+		};
+	}
+	return { ok: true };
+}
+
+/**
+ * Drop everything in a disposable database and re-apply migrations. Refuses, before connecting,
+ * any database disposableTarget refuses: one not named `*_test`, `*_e2e` or `*_explain`, or not
+ * on this machine.
  */
 export async function resetDatabase(url: string): Promise<MigrationRun> {
-	const name = databaseName(url);
-	if (!/_(test|e2e|explain)$/.test(name)) {
-		throw new Error(
-			`Refusing to reset database "${name}": only databases ending in _test, _e2e or _explain can be reset.`
-		);
-	}
+	const target = disposableTarget(url);
+	if (!target.ok) throw new Error(`Refusing to reset: ${target.reason}`);
 	const client = new pg.Client(connectionConfig(url));
 	await client.connect();
 	try {

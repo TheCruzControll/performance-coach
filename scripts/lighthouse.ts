@@ -21,7 +21,8 @@
  * A sharded run writes to lighthouse-reports/<form factor>/shard-<i>; every run puts each route's
  * wall time in the table and $GITHUB_STEP_SUMMARY.
  *
- * The local server uses E2E_DATABASE_URL (default: local coach_e2e) after applying migrations.
+ * The local server uses E2E_DATABASE_URL (default: local coach_e2e) after applying migrations; it
+ * refuses one that is not a local disposable database (migrate.ts disposableTarget).
  * The browser reaches it as production is reached (scripts/lib/lighthouse-lab.ts): over HTTPS and
  * HTTP/2 on the build's origin, with the HTML and JSON compressed and every function response held
  * --server-delay ms (default SERVER_DELAY_MS, production's warm TTFB less the app's own time);
@@ -66,7 +67,12 @@ import * as chromeLauncher from 'chrome-launcher';
 import lighthouse, { type RunnerResult } from 'lighthouse';
 import pg from 'pg';
 import { PREPAINT_KEY } from '../src/lib/client/workout/prepaint.ts';
-import { LOCAL_DATABASE_URLS, runMigrations } from '../src/lib/server/db/migrate.ts';
+import { connectionConfig } from '../src/lib/server/db/connection.ts';
+import {
+	disposableTarget,
+	LOCAL_DATABASE_URLS,
+	runMigrations
+} from '../src/lib/server/db/migrate.ts';
 import type { StartKit, StrengthKit, SyncResponse } from '../src/lib/domain/workout/index.ts';
 import { createSseDecoder } from '../src/lib/domain/coach/events.ts';
 import type { CoachFixture, SeededCoach } from '../src/lib/server/test-support/coach-fixtures.ts';
@@ -186,7 +192,7 @@ async function waitForHealth(base: string, server: ChildProcess) {
  * ever issues sessions after a passkey or recovery-code sign-in).
  */
 async function mintSession(db: string): Promise<{ token: string; ownerId: string }> {
-	const client = new pg.Client({ connectionString: db });
+	const client = new pg.Client(connectionConfig(db));
 	await client.connect();
 	try {
 		const token = randomBytes(32).toString('base64url');
@@ -249,6 +255,9 @@ async function startServer(): Promise<{
 		);
 	}
 	const db = process.env.E2E_DATABASE_URL || LOCAL_DATABASE_URLS.e2e;
+	// The seeds truncate this database: refuse, before connecting, one that is not disposable.
+	const target = disposableTarget(db);
+	if (!target.ok) throw new Error(`Refusing E2E_DATABASE_URL: ${target.reason}`);
 	await runMigrations(db);
 	const base = `https://localhost:${port}`;
 	const internal = await freePort();
@@ -294,7 +303,7 @@ async function startServer(): Promise<{
 
 /** Run `fn` with a client on the server's database. */
 async function withClient<T>(db: string, fn: (client: pg.Client) => Promise<T>): Promise<T> {
-	const client = new pg.Client({ connectionString: db });
+	const client = new pg.Client(connectionConfig(db));
 	await client.connect();
 	try {
 		return await fn(client);

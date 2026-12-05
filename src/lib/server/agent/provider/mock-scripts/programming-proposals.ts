@@ -19,6 +19,7 @@
 import { ASK_FOR_CHANGES } from '../../../../domain/coach/cards.ts';
 import { RATIONALE_MAX } from '../../../../domain/coach/proposals.ts';
 import type { MockContext, MockScript } from '../mock.ts';
+import { owner } from './owner-text.ts';
 
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const MOVE = new RegExp(`\\bmove\\b.*\\bto\\s+(${WEEKDAYS.join('|')})\\b`, 'i');
@@ -245,7 +246,7 @@ export const programmingProposalScripts: readonly MockScript[] = [
 	},
 	{
 		name: 'next-cycle',
-		matches: (text) => NEXT_CYCLE.test(text),
+		matches: owner(NEXT_CYCLE),
 		steps: [
 			{
 				tools: [

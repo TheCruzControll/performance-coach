@@ -312,14 +312,16 @@ export function watchMove(page: Page, testId: 'exercise-next' | 'exercise-prev')
  */
 export async function slidesEnded(page: Page) {
 	await expect
-		.poll(() =>
-			page.evaluate(() =>
-				[
-					...document.querySelectorAll<HTMLElement>(
-						'[data-testid="workout-main"] > *, [data-testid="workout-main"] > .rest > .pill'
-					)
-				].some((block) => block.getAnimations().length > 0)
-			)
+		.poll(
+			() =>
+				page.evaluate(() =>
+					[
+						...document.querySelectorAll<HTMLElement>(
+							'[data-testid="workout-main"] > *, [data-testid="workout-main"] > .rest > .pill'
+						)
+					].some((block) => block.getAnimations().length > 0)
+				),
+			{ timeout: 10_000, message: 'the strength view’s slides end within 10 s' }
 		)
 		.toBe(false);
 }

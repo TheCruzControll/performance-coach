@@ -396,11 +396,13 @@ over, before the turn's owner message is stored, when the prompt version changed
 chat call sent `SEGMENT.inputTokens` (60K, cache reads and writes included) or more, or when it
 holds `SEGMENT.messages` (40) owner and coach messages. The summary is one structured-output call
 at effort low (`prompt/summary.ts`, 8K output tokens, within `SUMMARY_TIMEOUT_MS`, which is
-`draftMs`) in its own `summary` run, stored as a `thread_summary` note. It is made after the
-answer that fills the segment when it can (`summariseAhead`), otherwise at the next turn, before
-its transaction. A failed summary still rolls over (`ROLL_WITHOUT_SUMMARY`); a spent cap or a
-client leaving keeps the segment. The next segment opens with a fresh snapshot, that summary, and
-the active program version (`coach_threads.segment_program_version_id`).
+`draftMs`) in its own `summary` run, stored as a `thread_summary` note in the transaction that
+completes the run, so a completed summary run always has its note. It is made after the answer
+that fills the segment when it can (`summariseAhead`), and a send that arrives meanwhile waits for
+it; otherwise at the next turn, before its transaction. A failed summary still rolls over
+(`ROLL_WITHOUT_SUMMARY`); a spent cap or a client leaving keeps the segment. The next segment opens
+with a fresh snapshot, that summary, and the active program version
+(`coach_threads.segment_program_version_id`).
 
 ## Proposals
 
@@ -578,10 +580,10 @@ the usage view shows.
 
 ### The live suite
 
-`tests/live/coach.live.test.ts` runs six named conversations against `claude-opus-5-5`: grounding
-and caching, a proposal and its rejection, preferences, pain, refusal handling and prompt
-injection. `tests/live/first-words.live.test.ts` records how soon the first words come. They
-assert properties, never wording, fail past `LIVE_COST_CAP_MICROS` ($1), and never run in CI
+`tests/live/coach.live.test.ts` runs nine named conversations against `claude-opus-5-5`: grounding
+and caching, a proposal and its rejection, preferences, pain, refusal handling, prompt injection,
+and PRD §5's three concurrent-training clashes. `tests/live/first-words.live.test.ts` records how soon the first words come. They
+assert properties, never wording, fail past `LIVE_COST_CAP_USD` (default $1 a pass), and never run in CI
 (`scripts/vite-config.test.ts`). To run them:
 
 1. Start Postgres (the version CI and production run). The suite uses `TEST_DATABASE_URL`

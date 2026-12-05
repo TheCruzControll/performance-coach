@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { workoutDayKits } from '../../../../tests/fixtures/workout-day';
+import { sessionLoads } from '../analytics/workload';
 import { estimateOneRepMax } from '../e1rm';
 import { sessionLoad } from '../load';
 import { setE1rm } from '../training/metrics';
@@ -14,7 +15,7 @@ import { initialDevice } from './reducers/device';
 import { runTable } from './reducers/run';
 import { strengthTable } from './reducers/tables';
 import { otherTable } from './reducers/other';
-import { bestsOf, kitBests, summarizeWorkout } from './summary';
+import { bestsOf, kitBests, loggedSeconds, summarizeWorkout, workoutDuration } from './summary';
 import type { ExerciseBests, PriorBests } from './summary';
 import type {
 	DeviceState,
@@ -419,6 +420,152 @@ describe('summarizeWorkout: duration and session load', () => {
 		// No load until the session RPE is in.
 		const unrated = onDevice([update({ durationSeconds: 2700 })]);
 		expect(summarizeWorkout(unrated, {}, KG).sessionLoad).toBeNull();
+	});
+});
+
+describe('loggedSeconds and workoutDuration: a session is never shorter than the time logged in it', () => {
+	/** Started at 0 on this device's clock and running: `now` in ms is what it reads. */
+	const ticking: DeviceState = {
+		...initialDevice(),
+		stopwatch: { startedAt: 0, accumulatedMs: 0, runningSince: 0 }
+	};
+	const minutes = (n: number) => n * 60_000;
+
+	const classOf = (durationMinutes: number) =>
+		make('other.log', {
+			payload: { kind: 'class', durationMinutes, rpe: 7, metrics: [], notes: null }
+		});
+	const segment = (position: number, durationSeconds: number | null) =>
+		make('run.segment', {
+			payload: {
+				position,
+				kind: 'interval',
+				distanceMetres: 400,
+				durationSeconds,
+				avgHr: null,
+				rpe: null
+			}
+		});
+	const runLog = (durationSeconds: number) => make('run.log', { payload: { durationSeconds } });
+
+	/** A run's or a class's view on this device, its stopwatch ticking from 0. */
+	const loggedOn = (table: AnyTable, kit: StartKit, mutations: Mutation[]) =>
+		project(table, {
+			workoutId: W,
+			kit,
+			canonical: null,
+			pending: [start(kit), ...mutations],
+			device: ticking
+		})!;
+	const aClass = (mutations: Mutation[]) => loggedOn(otherTable, KITS.other, mutations);
+	const aRun = (mutations: Mutation[]) => loggedOn(runTable, KITS.run, mutations);
+
+	it("reads a class's minutes, and nothing from a strength workout's sets, timed ones included", () => {
+		expect(loggedSeconds({ run: null, other: { durationMinutes: 90 } })).toBe(5400);
+		expect(loggedSeconds(aClass([classOf(90)]))).toBe(5400);
+		expect(loggedSeconds(aClass([]))).toBe(0);
+		expect(loggedSeconds(onDevice([log(), plank(45, 1), plank(50, 2)], ticking))).toBe(0);
+	});
+
+	it("adds a run's segments, or takes the run's own time when that is more", () => {
+		// 10:00 + 1:30 + 1:30 + 23:00: 36 minutes in four segments.
+		const segments = [segment(1, 600), segment(2, 90), segment(3, 90), segment(4, 1380)];
+		expect(loggedSeconds(aRun(segments))).toBe(36 * 60);
+		// The totals the run screen sends with them say the same.
+		expect(loggedSeconds(aRun([...segments, runLog(36 * 60)]))).toBe(36 * 60);
+		// A segment with a distance and no time adds nothing.
+		expect(loggedSeconds(aRun([segment(1, 600), segment(2, null)]))).toBe(600);
+		// A run's own time with no segment, or more than its segments'.
+		expect(loggedSeconds(aRun([runLog(1800)]))).toBe(1800);
+		expect(loggedSeconds(aRun([segment(1, 600), runLog(1800)]))).toBe(1800);
+	});
+
+	it('takes the stopwatch when it ran at least the time logged, else the time logged', () => {
+		const logged = aClass([classOf(90)]);
+		// Finished a minute after Start: the class's 90 minutes, not the stopwatch's 60 seconds.
+		expect(workoutDuration(logged, minutes(1))).toEqual({ seconds: 5400, from: 'logged' });
+		expect(workoutDuration(logged, minutes(90))).toEqual({ seconds: 5400, from: 'stopwatch' });
+		expect(workoutDuration(logged, minutes(95))).toEqual({ seconds: 5700, from: 'stopwatch' });
+
+		const ran = aRun([segment(1, 600), segment(2, 90), segment(3, 90), segment(4, 1380)]);
+		expect(workoutDuration(ran, minutes(2))).toEqual({ seconds: 2160, from: 'logged' });
+
+		// Nothing logged in it: the stopwatch, to the second.
+		const lifted = onDevice([log()], ticking);
+		expect(workoutDuration(lifted, minutes(52) + 20_400)).toEqual({
+			seconds: 3140,
+			from: 'stopwatch'
+		});
+		expect(workoutDuration(aClass([]), minutes(1))).toEqual({ seconds: 60, from: 'stopwatch' });
+	});
+
+	it('keeps a recorded duration as it is, and has none from a stopwatch running with no clock', () => {
+		// The owner typed 45 minutes for a 90-minute class: stored and read as typed.
+		const typed = aClass([classOf(90), update({ durationSeconds: 2700 })]);
+		expect(workoutDuration(typed, minutes(1))).toEqual({ seconds: 2700, from: 'recorded' });
+		expect(workoutDuration(aClass([classOf(90)]))).toBeNull();
+	});
+
+	/** A view on a device whose stopwatch never started: the second device, the server's views. */
+	const elsewhere = (table: AnyTable, kit: StartKit, mutations: Mutation[]) =>
+		project(table, { workoutId: W, kit, canonical: null, pending: [start(kit), ...mutations] })!;
+
+	it('takes the time logged when this device has no stopwatch: a class finished on another device', () => {
+		// Started and logged as 90 minutes on the phone, finished on the desktop.
+		const logged = elsewhere(otherTable, KITS.other, [classOf(90)]);
+		expect(workoutDuration(logged, minutes(1))).toEqual({ seconds: 5400, from: 'logged' });
+		// With no clock too: nothing is running to read.
+		expect(workoutDuration(logged)).toEqual({ seconds: 5400, from: 'logged' });
+	});
+
+	it("takes a run's segments when this device has no stopwatch", () => {
+		const ran = elsewhere(runTable, KITS.run, [
+			segment(1, 600),
+			segment(2, 90),
+			segment(3, 90),
+			segment(4, 1380)
+		]);
+		expect(workoutDuration(ran, minutes(2))).toEqual({ seconds: 2160, from: 'logged' });
+	});
+
+	it('has none with no stopwatch and nothing logged', () => {
+		expect(workoutDuration(elsewhere(otherTable, KITS.other, []), minutes(1))).toBeNull();
+		expect(workoutDuration(elsewhere(runTable, KITS.run, []), minutes(1))).toBeNull();
+		expect(workoutDuration(onDevice([log(), plank(45, 1)]), minutes(1))).toBeNull();
+	});
+
+	it("gives History's summary of a class stored with no duration the load Progress counts", () => {
+		const rows = serverRows([classOf(90), update({ sessionRpe: 7 })], {
+			table: otherTable,
+			kit: KITS.other
+		});
+		expect(rows.workout.durationSeconds).toBeNull();
+		const summary = summarizeWorkout(onServer(rows, otherTable), {}, KG);
+		expect(summary).toMatchObject({ durationSeconds: 5400, sessionLoad: sessionLoad(90, 7) });
+		const [progress] = sessionLoads(
+			[
+				{
+					id: W,
+					title: KITS.other.title,
+					sessionType: KITS.other.sessionType,
+					startedAt: new Date(at(0)),
+					durationSeconds: rows.workout.durationSeconds,
+					sessionRpe: rows.workout.sessionRpe,
+					run: null,
+					other: rows.other
+				}
+			],
+			'UTC'
+		);
+		expect(progress).toMatchObject({ minutes: 90, load: summary.sessionLoad });
+	});
+
+	it("loads the summary by the class's minutes when the stopwatch ran less", () => {
+		const rated = aClass([classOf(90), update({ sessionRpe: 7 })]);
+		expect(summarizeWorkout(rated, {}, KG, minutes(1))).toMatchObject({
+			durationSeconds: 5400,
+			sessionLoad: sessionLoad(90, 7)
+		});
 	});
 });
 

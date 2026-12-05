@@ -17,6 +17,10 @@
  *   ops, and lists every other change it found as not proposed, because the week is a deload.
  * - M7: a recovery week is light too (LIGHT_WEEK_KINDS), and a cutback week (LIGHT_RUNNING_KINDS)
  *   keeps M6's strength changes but takes no running change: its lower mileage is deliberate.
+ * - Running is judged in each run's own unit, never converted (RunUnit): the distance of the runs
+ *   planned by distance, as M6 always did, then the time of the runs planned by time (S3), in
+ *   minutes, on the same segments. A week whose easy running is planned by distance is judged by
+ *   distance alone: its quality sessions are planned by time, and the cap never shortens them.
  * - With M7's context (ctx.evaluation, review/evaluation.ts), a conflict is resolved by repairWeek
  *   instead, and every change is judged by evaluateWeek: one that adds an avoid finding is listed
  *   as not proposed ('conflict'), with the finding's headline.
@@ -26,6 +30,8 @@
 import { addDays, weekdayOf } from '../../calendar.ts';
 import type { IsoDate } from '../../calendar.ts';
 import type { Exposure } from '../../analytics/prescribed.ts';
+import { wholeRun } from '../../analytics/running.ts';
+import type { RunFact } from '../../analytics/running.ts';
 import type { TrendResult } from '../../analytics/trend.ts';
 import { MAX_PROPOSAL_OPS, programOpSchema } from '../../coach/proposals.ts';
 import type { ProgramOp } from '../../coach/proposals.ts';
@@ -50,7 +56,7 @@ import { toExerciseKey } from '../input.ts';
 import { catalogueTraits, checkWeek } from '../interference.ts';
 import type { ExerciseTraits, TraitsOf, Violation } from '../interference.ts';
 import { adaptRunning, decideFromResults } from '../results.ts';
-import type { LongRunResults } from '../results.ts';
+import type { LongRunResults, RunUnit } from '../results.ts';
 import { RESULT_RULES, RUN_RESULT_RULES } from '../rules/results.ts';
 import {
 	LIGHT_RUNNING_WEEK_KINDS,
@@ -130,6 +136,16 @@ export type NextWeekExercise = ExerciseTraits & {
 	repMax?: number | null;
 };
 
+/** The reviewed week's running in one unit: what it planned and what was run, and its long run. */
+export interface RunTally {
+	/** The reviewed week's planned amount. */
+	previousPlanned: number;
+	/** The amount run. */
+	actual: number;
+	/** Its long run, prescribed in this unit; null when it had none in it. */
+	lastLongRun: LongRunResults['last'];
+}
+
 export interface NextWeekContext {
 	/** The owner's day, in their time zone. */
 	today: IsoDate;
@@ -145,8 +161,13 @@ export interface NextWeekContext {
 	/** The owner's session length, and estimateMinutes with their programming input. */
 	sessionMinutes: number;
 	estimateMinutes: (session: Pick<StrengthSessionPlan, 'exercises'>) => number;
-	/** The reviewed week's planned and run metres, and its last long run; null with no running. */
-	running?: { previousPlanned: number; actual: number; lastLongRun: LongRunResults['last'] } | null;
+	/**
+	 * The reviewed week's running; null with no running. Its own fields are in metres, as M6 read
+	 * them: the metres its runs planned by distance planned, and every metre run. `seconds` is the
+	 * same for its runs planned by time (timedTally): the time they planned, against the time run
+	 * on them and on runs no session of the week planned. Absent or null: none planned by time.
+	 */
+	running?: (RunTally & { seconds?: RunTally | null }) | null;
 	/**
 	 * M7's context (evaluation.ts): a conflict is resolved by repairWeek, and every change is
 	 * judged by evaluateWeek; without it, checkWeek as before.
@@ -160,7 +181,16 @@ export interface NextWeekContext {
 }
 
 export type AdjustmentKind =
-	'load' | 'rpe' | 'reps' | 'seconds' | 'sets' | 'deload' | 'distance' | 'long_run' | 'move';
+	| 'load'
+	| 'rpe'
+	| 'reps'
+	| 'seconds'
+	| 'sets'
+	| 'deload'
+	| 'distance'
+	| 'duration'
+	| 'long_run'
+	| 'move';
 type Values = Record<string, Fact | null>;
 
 export interface Adjustment {
@@ -232,6 +262,8 @@ const dayName = (date: IsoDate) => WEEKDAY_INFO[weekdayOf(date)].label;
 const metresOf = (segments: readonly RunSegment[]) =>
 	segments.reduce((sum, s) => sum + (s.distanceMetres ?? 0) * (s.repeats ?? 1), 0);
 const km = (metres: number) => `${cleanFloat(metres / 1000, 1)} km`;
+const min = (seconds: number) => `${Math.round(seconds / 60)} min`;
+
 /** M3's main slot is the one with a top set, with or without a baseline lift (volume.ts). */
 const isMainLift = (p: PlannedExercisePlan) => p.sets.some((line) => line.role === 'top');
 const working = (line: SetPrescription) => !NON_WORKING_ROLES.includes(line.role);
@@ -284,6 +316,80 @@ function setChange(
 	};
 }
 
+// ---- Running in its own unit ----------------------------------------------------------------
+
+/**
+ * A run's planned seconds when it is planned by time, each repeat counted: every segment gives a
+ * time and at least one gives no distance (a run whose every segment gives a distance is planned
+ * by distance, as M6 reads it). Null otherwise, and for a run that mixes a distance-only segment
+ * with timed ones, whose total neither unit holds without a guess.
+ */
+export function timedSeconds(segments: readonly RunSegment[]): number | null {
+	if (segments.length === 0 || segments.every((s) => s.distanceMetres !== null)) return null;
+	if (segments.some((s) => s.durationSeconds === null)) return null;
+	return segments.reduce((sum, s) => sum + s.durationSeconds! * (s.repeats ?? 1), 0);
+}
+
+/** The reviewed week as the time tally reads it. */
+export interface TallyFacts {
+	/** Its planned runs, in any status. */
+	runs: readonly (Pick<RunSessionPlan, 'type' | 'segments' | 'targetRpe'> & { lineage: string })[];
+	/** Its counted workouts, by the planned session each one is. */
+	workouts: readonly { id: string; plannedLineage: string | null }[];
+	/** The runs logged in it (analytics/running.ts). */
+	ran: readonly RunFact[];
+	/** The planned lineages a counted workout completed. */
+	completed: ReadonlySet<string>;
+}
+
+/**
+ * The reviewed week's running planned by time (S3), each run in its own unit: a run planned by
+ * time (timedSeconds) against the time logged on it (wholeRun), 0 when it was not run, and left
+ * out of both when its log has no time to compare; then the time of every run logged that none of
+ * the week's runs planned. A run planned by distance is the metres' tally, never this one. Its long
+ * run when that is planned by time. Null when the week planned no run by time.
+ */
+export function timedTally({ runs, workouts, ran, completed }: TallyFacts): RunTally | null {
+	const timed = runs.flatMap((run) => {
+		const planned = timedSeconds(run.segments);
+		return planned === null ? [] : [{ run, planned }];
+	});
+	if (timed.length === 0) return null;
+	const workoutOf = (lineage: string) => workouts.find((w) => w.plannedLineage === lineage);
+	const loggedOf = (lineage: string) => {
+		const workout = workoutOf(lineage);
+		return workout && ran.find((r) => r.workout === workout.id);
+	};
+	let previousPlanned = 0;
+	let actual = 0;
+	for (const { run, planned } of timed) {
+		// Not run: none of it done. Run with no time logged: nothing to compare, so left out.
+		const logged = loggedOf(run.lineage);
+		const done = !workoutOf(run.lineage) ? 0 : logged ? wholeRun(logged).durationSeconds : null;
+		if (done === null) continue;
+		previousPlanned += planned;
+		actual += done;
+	}
+	const lineages = new Set(runs.map((run) => run.lineage));
+	for (const logged of ran) {
+		const lineage = workouts.find((w) => w.id === logged.workout)?.plannedLineage;
+		if (!lineage || !lineages.has(lineage)) actual += wholeRun(logged).durationSeconds ?? 0;
+	}
+	const long = timed.find(({ run }) => run.type === 'long_run');
+	return {
+		previousPlanned,
+		actual,
+		lastLongRun: long
+			? {
+					prescribed: long.planned,
+					completed: completed.has(long.run.lineage),
+					rpe: loggedOf(long.run.lineage)?.rpe ?? null,
+					targetRpe: long.run.targetRpe
+				}
+			: null
+	};
+}
+
 // ---- Timing ----------------------------------------------------------------------------------
 
 /**
@@ -312,10 +418,76 @@ const NOT_PROPOSED = {
 	line: "M3's edits refuse this line",
 	seconds: "M3's set edit cannot change a hold's seconds",
 	segment: "M3's edits refuse this segment",
-	noSegment: 'It has no single distance segment to shorten',
 	op: "M5's proposal refuses this change",
 	limit: `One proposal holds up to ${MAX_NEXT_WEEK_OPS} changes: the more important ones come first`
 };
+
+/** How the running rule reads and changes runs in one unit (RunUnit). */
+interface UnitRule {
+	/** The segment field it reads and changes. */
+	field: 'distanceMetres' | 'durationSeconds';
+	/** The weekly cap's adjustments: their kind. */
+	kind: AdjustmentKind;
+	/** What a change rounds down to, and a half step's grain. */
+	step: number;
+	words: (amount: number) => string;
+	/** The runs it judges, and a run's planned amount in the unit. */
+	runs: (runs: readonly Run[]) => Run[];
+	amount: (segments: readonly RunSegment[]) => number;
+	/** A segment it may shorten: single (unrepeated) and planned in the unit. */
+	single: (s: RunSegment) => boolean;
+	/** Whether next week's runs are judged in the unit at all. */
+	judged: (runs: readonly Run[]) => boolean;
+	/** The cap's words when the easy running ahead cannot give what it needs. */
+	easy: string;
+	/** Why a long run to repeat has nothing to shorten. */
+	noSegment: string;
+}
+
+/** A single segment planned by time alone: one the time rule may shorten. */
+const timedSingle = (s: RunSegment) =>
+	s.repeats === null && s.durationSeconds !== null && s.distanceMetres === null;
+
+/**
+ * The running rule in each unit. In metres, M6's reading unchanged: every run by its distance
+ * segments. In seconds, the runs planned by time (timedSeconds), judged only when next week plans
+ * its easy running by time: a distance week's quality runs are planned by time too, and the cap
+ * never shortens them. Either way the cap shortens only single CAPPED_SEGMENTS planned in the unit.
+ */
+const BY_UNIT: Readonly<Record<RunUnit, UnitRule>> = {
+	metres: {
+		field: 'distanceMetres',
+		kind: 'distance',
+		step: RUN_RESULT_RULES.roundMetres,
+		words: km,
+		runs: (runs) => [...runs],
+		amount: metresOf,
+		single: (s) => s.repeats === null && s.distanceMetres !== null,
+		judged: (runs) => runs.length > 0,
+		easy: 'The easy distance still ahead',
+		noSegment: 'It has no single distance segment to shorten'
+	},
+	seconds: {
+		field: 'durationSeconds',
+		kind: 'duration',
+		step: RUN_RESULT_RULES.roundSeconds,
+		words: min,
+		runs: (runs) => runs.filter((r) => timedSeconds(r.segments) !== null),
+		amount: (segments) => timedSeconds(segments) ?? 0,
+		single: timedSingle,
+		// A commitment (a club run) is timed in any week and is never the plan's to shorten, so it
+		// does not make a week one that is planned by time.
+		judged: (runs) =>
+			runs.some(
+				(r) =>
+					r.source !== 'commitment' &&
+					r.segments.some((s) => timedSingle(s) && CAPPED_SEGMENTS.includes(s.kind))
+			),
+		easy: 'The easy running time still ahead',
+		noSegment: 'It has no single timed segment to shorten'
+	}
+};
+const RUN_UNITS: readonly RunUnit[] = ['metres', 'seconds'];
 
 /**
  * Next week's adjustments from the reviewed week's `snapshot` and `exposures`
@@ -442,94 +614,98 @@ export function proposeNextWeek(
 		}
 	}
 
-	// Running: a missed long run repeated, then the week within +10 % of last week's distance.
+	// Running: a missed long run repeated, then the week within +10 % of last week's running, in
+	// each run's own unit (BY_UNIT): the runs planned by distance in metres, as M6 always did, then
+	// the runs planned by time in seconds, shortened in whole minutes on the same segments.
 	const runs = happening.filter((s): s is Run => s.kind === 'run');
 	const touched = new Set<RunSegment>();
-	const shorten = (
-		kind: AdjustmentKind,
-		run: Run,
-		segment: RunSegment,
-		to: number,
-		o: { why: string; evidence: Record<string, Fact> }
-	) => {
-		const position = run.segments.indexOf(segment) + 1;
-		const at = item(kind, run.lineage, run.date, o.why, position);
-		if (!validate(runSegmentSchema, { ...segment, distanceMetres: to }).ok)
-			return refuse(at, 'not_expressible', NOT_PROPOSED.segment);
-		touched.add(segment);
-		const reason = clip(o.why, REASON_MAX);
-		const op = (distanceMetres: number) =>
-			({
-				op: 'adjust_run_segment',
-				sessionLineage: run.lineage,
-				position,
-				distanceMetres,
-				reason
-			}) as ProgramOp;
-		const from = segment.distanceMetres!;
-		const half = halfway(from, to, RUN_RESULT_RULES.roundMetres);
-		const { evidence } = o;
-		candidates.push({
-			...at,
-			proposed: op(to),
-			half: half === null ? null : op(half),
-			before: { distanceMetres: from },
-			after: { distanceMetres: to },
-			evidence,
-			significant: true,
-			priority: PRIORITY.running
-		});
-	};
-	const single = (s: RunSegment) => s.repeats === null && s.distanceMetres !== null;
 	const runningLight = nextWeek.kind !== null && LIGHT_RUNNING_KINDS.includes(nextWeek.kind);
-	if (ctx.running && runs.length > 0 && !runningLight) {
-		const { previousPlanned, actual, lastLongRun: last } = ctx.running;
-		const planned = runs.reduce((sum, r) => sum + metresOf(r.segments), 0);
-		const long = runs.find((r) => r.type === 'long_run');
+	for (const unit of RUN_UNITS) {
+		const u = BY_UNIT[unit];
+		const tally = unit === 'metres' ? ctx.running : ctx.running?.seconds;
+		const theirs = u.runs(runs);
+		if (!tally || !u.judged(theirs) || runningLight) continue;
+		const amountOf = (s: RunSegment) => s[u.field]!;
+		const shorten = (
+			kind: AdjustmentKind,
+			run: Run,
+			segment: RunSegment,
+			to: number,
+			o: { why: string; evidence: Record<string, Fact> }
+		) => {
+			const position = run.segments.indexOf(segment) + 1;
+			const at = item(kind, run.lineage, run.date, o.why, position);
+			if (!validate(runSegmentSchema, { ...segment, [u.field]: to }).ok)
+				return refuse(at, 'not_expressible', NOT_PROPOSED.segment);
+			touched.add(segment);
+			const reason = clip(o.why, REASON_MAX);
+			const op = (value: number) =>
+				({
+					op: 'adjust_run_segment',
+					sessionLineage: run.lineage,
+					position,
+					[u.field]: value,
+					reason
+				}) as ProgramOp;
+			const from = amountOf(segment);
+			const half = halfway(from, to, u.step);
+			const { evidence } = o;
+			candidates.push({
+				...at,
+				proposed: op(to),
+				half: half === null ? null : op(half),
+				before: { [u.field]: from },
+				after: { [u.field]: to },
+				evidence,
+				significant: true,
+				priority: PRIORITY.running
+			});
+		};
+		const { previousPlanned, actual, lastLongRun: last } = tally;
+		const planned = theirs.reduce((sum, r) => sum + u.amount(r.segments), 0);
+		const long = theirs.find((r) => r.type === 'long_run');
 		const out = adaptRunning(
-			{ planned, previousPlanned, actual, adherencePct: snapshot.adherence.pct },
-			long ? { planned: metresOf(long.segments), last } : null
+			{ planned, previousPlanned, actual, adherencePct: snapshot.adherence.pct, unit },
+			long ? { planned: u.amount(long.segments), last } : null
 		);
 		const repeat = out.longRun && out.longRun.from - out.longRun.to;
 		let cut = 0;
 		if (long && out.longRun && repeat && repeat > 0 && ahead(long)) {
-			const [segment] = long.segments
-				.filter(single)
-				.sort((a, b) => b.distanceMetres! - a.distanceMetres!);
-			if (segment && segment.distanceMetres! > repeat) {
-				shorten('long_run', long, segment, segment.distanceMetres! - repeat, out.longRun);
+			const [segment] = long.segments.filter(u.single).sort((a, b) => amountOf(b) - amountOf(a));
+			if (segment && amountOf(segment) > repeat) {
+				shorten('long_run', long, segment, amountOf(segment) - repeat, out.longRun);
 				cut = repeat;
 			} else {
 				const at = item('long_run', long.lineage, long.date, out.longRun.why);
-				refuse(at, 'not_expressible', NOT_PROPOSED.noSegment);
+				refuse(at, 'not_expressible', u.noSegment);
 			}
 		}
 		const needed = planned - cut - out.weekly.to;
 		if (out.weekly.to < out.weekly.from && needed > 0) {
 			const capped = (s: RunSegment) =>
-				single(s) && !touched.has(s) && CAPPED_SEGMENTS.includes(s.kind);
-			const eligible = runs
+				u.single(s) && !touched.has(s) && CAPPED_SEGMENTS.includes(s.kind);
+			const eligible = theirs
 				.filter(ahead)
 				.flatMap((run) => run.segments.filter(capped).map((s) => [run, s] as const));
-			const total = eligible.reduce((sum, [, s]) => sum + s.distanceMetres!, 0);
-			const step = RUN_RESULT_RULES.roundMetres;
+			const total = eligible.reduce((sum, [, s]) => sum + amountOf(s), 0);
+			const { step } = u;
 			const cuts = eligible.map(([run, s]) => {
-				const d = s.distanceMetres!;
+				const d = amountOf(s);
 				return [
 					run,
 					s,
 					Math.max(step, roundToIncrement(d - (needed * d) / total, step, 'down'))
 				] as const;
 			});
-			const gives = cuts.reduce((sum, [, s, to]) => sum + Math.max(0, s.distanceMetres! - to), 0);
+			const gives = cuts.reduce((sum, [, s, to]) => sum + Math.max(0, amountOf(s) - to), 0);
 			// Never a partial cut presented as meeting the cap: short of it, nothing is proposed.
 			if (gives < needed) {
-				const at = item('distance', runs[0]!.lineage, runs[0]!.date, out.weekly.why);
-				const words = `The easy distance still ahead gives only ${km(gives)} of the ${km(needed)} the cap needs`;
+				const at = item(u.kind, theirs[0]!.lineage, theirs[0]!.date, out.weekly.why);
+				const words = `${u.easy} gives only ${u.words(gives)} of the ${u.words(needed)} the cap needs`;
 				refuse(at, 'not_expressible', words);
 			} else
 				for (const [run, s, to] of cuts)
-					if (to < s.distanceMetres!) shorten('distance', run, s, to, out.weekly);
+					if (to < amountOf(s)) shorten(u.kind, run, s, to, out.weekly);
 		}
 	}
 

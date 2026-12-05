@@ -5,7 +5,7 @@
  * moved it; the week after is clear; a skipped session is left out; a clash whose day has
  * passed is not shown; the owner's own exercises supply their traits; another owner's version is
  * not found. Train's load carries the notes and the week line, and an evaluation that fails is
- * recorded while the week still renders.
+ * recorded while the week still renders. On the pool, the context reads beside the week.
  */
 import { describe, expect, it } from 'vitest';
 import { addDays, type IsoDate } from '../../../src/lib/domain/calendar';
@@ -32,7 +32,7 @@ import {
 } from '../../../src/lib/server/test-support/analytics-fixtures/periodisation-week';
 import { programFixture } from '../../../src/lib/server/test-support/program-fixtures';
 import { loadTrainWeek, type TrainWeekData } from '../../../src/routes/(app)/train/week.server';
-import { unreachableDb, withRollback } from '../helpers';
+import { unreachableDb, watchConnections, withCommitted, withRollback } from '../helpers';
 import { makeOwner, makeSecondOwner } from '../profile/fixtures';
 
 /** Wednesday 11 November 2026, noon, on UTC: this week starts Monday 9 November. */
@@ -277,6 +277,20 @@ describe('getWeekEvaluation', () => {
 			await expect(
 				evaluate(db, other, version.number, seeded.mondays.moved)
 			).rejects.toBeInstanceOf(TrainingNotFoundError);
+		});
+	});
+
+	it('on the pool, reads its context beside the week, on a connection of its own, to the same view', async () => {
+		await withCommitted(async (db) => {
+			const { owner, seeded, version } = await seed(db);
+			const week = (on: Executor) => evaluate(on, owner, version.number, seeded.mondays.moved);
+			// On a transaction, one statement at a time (the setup's busy-client guard checks it).
+			const inTurn = await withRollback(week);
+			const connections = watchConnections();
+			const together = await week(db).finally(connections.stop);
+			expect(connections.peak()).toBeGreaterThan(1);
+			expect(together.summary).toBe('1 heads-up this week');
+			expect(together).toEqual(inTurn);
 		});
 	});
 });

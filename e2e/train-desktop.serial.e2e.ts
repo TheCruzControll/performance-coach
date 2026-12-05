@@ -29,6 +29,7 @@ import {
 	dayLines,
 	expectRightPanel,
 	lineDay,
+	lineName,
 	moreSheet,
 	openMore,
 	PROGRAM_TZ,
@@ -223,11 +224,12 @@ test.describe('a program this week', () => {
 
 	test('a rest day is a line of the week, in the column', async ({ page }, testInfo) => {
 		await gotoHydrated(page, '/train');
-		const rest = dayLines(page, addDays(seeded.weekStart, 4));
+		const restDay = addDays(seeded.weekStart, 4);
+		const rest = dayLines(page, restDay);
 		await expect(rest).toHaveAttribute('data-testid', 'rest-day');
 		await expect(rest).toHaveAttribute(
 			'aria-label',
-			`${lineDay(addDays(seeded.weekStart, 4), seeded.today)}, rest`
+			lineName(restDay, [lineDay(restDay, seeded.today), 'rest'])
 		);
 		await expectSameLeft([rest, sessionLine(page, 'Full body', seeded.weekStart)]);
 		expect(Math.round((await boxOf(rest)).height)).toBe(60);

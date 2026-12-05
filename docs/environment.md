@@ -19,7 +19,7 @@ cp .env.example .env
 | `DATABASE_URL`           | **yes**                      | —             | Pooled Postgres URL for app traffic. Neon: the `-pooler` host. Must start `postgres(ql)://`. Locally `coach_app`; in production the runtime role `coach_app_prod` once the owner switches it (docs/deployment.md, 'Least-privilege runtime role').                                                                                                                                                        |
 | `DATABASE_URL_UNPOOLED`  | migrations / backups         | —             | Direct (non-pooled) URL. Used by `pnpm db:migrate`, deploy migrations, `pnpm backup:run` and `pg_dump`. Always the owner role: also `pnpm db:grants`. `db:migrate` refuses a runtime-role URL.                                                                                                                                                                                                            |
 | `APP_ENV`                | no                           | derived       | `development` · `test` · `preview` · `production`. Falls back to `VERCEL_ENV`, then `NODE_ENV`; must be `production` (or unset) when `VERCEL_ENV=production`.                                                                                                                                                                                                                                             |
-| `VERCEL_ENV`             | no (set by Vercel)           | —             | Set by Vercel: `production`, `preview` or `development`. Used for `appEnv` after `APP_ENV`. With `production`, `APP_ENV` must be `production` or unset. With it or `VERCEL`, the server is hosted: test routes and `BACKUP_DIR` are refused, and the email link never uses its test provider. A preview's email link is always off.                                                                       |
+| `VERCEL_ENV`             | no (set by Vercel)           | —             | Set by Vercel: `production`, `preview` or `development`. Used for `appEnv` after `APP_ENV`. With `production`, `APP_ENV` must be `production` or unset. With it or `VERCEL`, the server is hosted: test routes and `BACKUP_DIR` are refused.                                                                                                                                                              |
 | `NODE_ENV`               | no                           | `development` | Set by Node and its tools, not by this repo: Vite and Vitest set it when unset. Read by `envSchema`. With neither `APP_ENV` nor `VERCEL_ENV`, it picks `appEnv`: `production`, `test`, else `development`. With no `LOG_LEVEL`, the log threshold is `warn` under `test` and `info` otherwise (`src/lib/server/observability/logger.ts`).                                                                 |
 | `VERCEL`                 | no (set by Vercel)           | —             | Set by Vercel on its deployments, read as a boolean. Hosted (see `VERCEL_ENV`), the server refuses test routes and `BACKUP_DIR`. A build for Vercel refuses both even when this is unset at run time.                                                                                                                                                                                                     |
 | `VERCEL_URL`             | no (set by Vercel)           | —             | Set by Vercel: this deployment's own host, without a scheme. In a preview, `src/lib/server/auth/relying-party.ts` accepts passkeys on this host, on `VERCEL_BRANCH_URL`'s host, or on another `*.vercel.app` host, over HTTPS. Production ignores it: its host is always `coach.nikocruz.com`.                                                                                                            |
@@ -29,9 +29,6 @@ cp .env.example .env
 | `LOG_LEVEL`              | no                           | `info`        | `debug` · `info` · `warn` · `error` · `silent`. Integration tests default to `silent`.                                                                                                                                                                                                                                                                                                                    |
 | `ENABLE_TEST_ROUTES`     | no                           | `false`       | Enables `/api/test-support/*` for automated tests (one mints an owner session without a passkey, for WebKit e2e). **Rejected on any hosted deployment** (`VERCEL` or any `VERCEL_ENV` set), in any build for Vercel, and when `appEnv` is `preview` or `production`; the routes re-check at runtime.                                                                                                      |
 | `OWNER_SETUP_TOKEN_HASH` | first-run setup              | —             | Hex SHA-256 of the one-time owner setup token (`pnpm auth:setup-token`). Unset: `/setup` is a 404. Only the hash is configured, never the token. Useless once setup has completed (setup closes for good); remove it afterwards. See docs/deployment.md.                                                                                                                                                  |
-| `OWNER_EMAIL`            | email sign-in link           | —             | The only recipient of email sign-in links (ADR 0011): one address, lower-cased. Production only; never committed (fixtures use `example.test`). Unset or invalid: the link is off and the startup log names the variable, never its value; the server still starts. Set it only by following docs/deployment.md → "Email sign-in link".                                                                   |
-| `RESEND_API_KEY`         | email link, Production only  | —             | Resend API key (`re_…`) for the email sign-in link. Production only, Sensitive, server-side only. Unset or invalid: the link is off, named in the startup log. Never used with test routes on: a recording test provider takes its place. Set it only by following docs/deployment.md → "Email sign-in link".                                                                                             |
-| `EMAIL_FROM`             | no                           | —             | Sender of sign-in links: an address or `Name <address>`. Default `Performance Coach <onboarding@resend.dev>`, Resend's onboarding sender, which delivers only to the Resend account's own address; change it once nikocruz.com is verified in Resend. Invalid: the link is off. Set it only by following docs/deployment.md → "Email sign-in link".                                                       |
 | `LLM_PROVIDER`           | no                           | —             | Coach model provider (M5): `mock` (deterministic, no key), `anthropic`, or `off` (the owner's kill switch, from the next deploy). Unset: `anthropic` in production once launched (`agent/launch.ts`), `mock` elsewhere. Never stops the server: `mock` in production or a missing key makes the coach unavailable. Every case: "The coach (M5)" below.                                                    |
 | `ANTHROPIC_API_KEY`      | real coach, Production only  | —             | Server-side only, Sensitive; never in Preview or Development. Needed by the real coach (production, or `LLM_PROVIDER=anthropic` elsewhere). Missing: the coach is unavailable (`no_key`) and one warning names the variable, never a value; the server still starts.                                                                                                                                      |
 | `CRON_SECRET`            | backup cron, Production only | —             | What Vercel Cron sends as `Authorization: Bearer <CRON_SECRET>` to `/api/cron/backup`; at least 32 visible ASCII characters. Generate it with `openssl rand -hex 32`; Production only, Sensitive; no other copy is needed (replace a lost one). Unset or too short: the route answers 404. The startup log names it, never its value. See docs/deployment.md → "Set up backups".                          |
@@ -52,19 +49,30 @@ Test tooling (not read by the app):
 | `E2E_SKIP_BUILD`     | unset                                              | `1` reuses an existing `build/`                                           |
 | `E2E_WEBKIT`         | unset                                              | `1` adds the WebKit project locally                                       |
 | `E2E_PERF_ALONE`     | unset                                              | `1`: `--project=perf` runs only owner setup first                         |
-| `E2E_SETUP_TOKEN`    | set by e2e global setup                            | this run's owner setup token (setup project)                              |
+| `E2E_SETUP_TOKEN`    | set by e2e global setup                            | this run's owner setup token (setup project); given for a deployed run    |
 | `LIGHTHOUSE_SESSION` | unset                                              | session cookie value for `pnpm lighthouse --url`                          |
 | `ADAPTER`            | `vercel`                                           | `node` builds with adapter-node                                           |
 | `PGADMIN_URL`        | unset                                              | `pnpm db:setup` admin connection (CI); e2e owner worlds (docs/testing.md) |
-| `LIVE_LLM`           | unset                                              | `1` and a key: `pnpm test:live` calls the model                           |
+| `LIVE_LLM`           | unset                                              | `1` and a key: `pnpm test:live` calls the model; without a key it throws  |
 | `LIVE_LLM_DRY`       | unset                                              | `1`: `pnpm test:live` plays on the mock                                   |
+| `LIVE_REPEAT`        | `1`                                                | `pnpm test:live`: passes of the nine conversations                        |
+| `LIVE_COST_CAP_USD`  | `1`                                                | `pnpm test:live`: the most one pass may spend, in dollars                 |
 | `LIFECYCLE_STRICT`   | unset (production)                                 | `1` in tests and e2e: see below                                           |
+
+`TEST_DATABASE_URL`, `E2E_DATABASE_URL` and `EXPLAIN_DATABASE_URL` must name a local database:
+everything that drops, truncates or rewrites them refuses, before connecting, a host other than
+`localhost`, `127.0.0.1`, `::1` or a Unix socket, whatever the database is called, and nothing
+overrides that (`disposableTarget` in `src/lib/server/db/migrate.ts`).
 
 `LIFECYCLE_STRICT` is the one row above the app reads. `vite.config.ts` (the unit and integration
 projects) and `e2e/global-setup.ts` (the e2e server) set it to `1`, so the lifecycle guard
 (`src/lib/server/services/lifecycle-guard.ts`) throws on an illegal move of an observed lifecycle
 instead of logging it, and a test run catches drift between a table and the code. Leave it unset
 in production.
+
+The variables that point Playwright at a deployment, or at the local build in a deployment's shape
+(`E2E_BASE_URL`, `E2E_TEST_AUTH`, `E2E_BYPASS_SECRET`, `E2E_EXPECT_VERSION`, `E2E_DEPLOYED_LOCAL`,
+`E2E_DEPLOYED_JOURNEY`) are described in docs/testing.md, "Deployed runs".
 
 `EXPLAIN_DATABASE_URL` (default `postgres://coach:coach@localhost:5432/coach_explain`) is the
 scratch database `pnpm db:explain` drops, migrates and fills with a two-year dataset on every run;
@@ -113,12 +121,12 @@ real model, never in CI; it drops and re-migrates `TEST_DATABASE_URL` (docs/deve
 
 ## Per environment
 
-| Environment   | Where it runs              | Database                              | Notes                                                            |
-| ------------- | -------------------------- | ------------------------------------- | ---------------------------------------------------------------- |
-| `development` | `pnpm dev` (Vite)          | local `coach_dev`                     | `.env` is loaded into `process.env` by `vite.config.ts` in dev.  |
-| `test`        | Vitest, Playwright, CI     | local/CI `coach_test`, `coach_e2e`    | Databases are dropped and re-migrated by the test setups.        |
-| `preview`     | Vercel preview deployments | Neon branch per preview (recommended) | Same variables, preview-scoped in Vercel; never production data. |
-| `production`  | Vercel production          | Neon main branch                      | `ENABLE_TEST_ROUTES` must be unset.                              |
+| Environment   | Where it runs              | Database                                                           | Notes                                                                                                                                                                                  |
+| ------------- | -------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `development` | `pnpm dev` (Vite)          | local `coach_dev`                                                  | `.env` is loaded into `process.env` by `vite.config.ts` in dev.                                                                                                                        |
+| `test`        | Vitest, Playwright, CI     | local/CI `coach_test`, `coach_e2e`                                 | Databases are dropped and re-migrated by the test setups.                                                                                                                              |
+| `preview`     | Vercel preview deployments | Neon `preview` branch, shared by all previews (docs/deployment.md) | Same variables, preview-scoped in Vercel; never production data. Deployed on demand only. The golden path's run gets a throwaway branch of its own (docs/testing.md, "Deployed runs"). |
+| `production`  | Vercel production          | Neon main branch                                                   | `ENABLE_TEST_ROUTES` must be unset.                                                                                                                                                    |
 
 ## Where secrets live
 
@@ -128,11 +136,6 @@ real model, never in CI; it drops and re-migrates `TEST_DATABASE_URL` (docs/deve
   while first-run setup is pending). Exactly what Production and Preview need, and what must
   never be set there: docs/deployment.md → "Hosted environment variables". Auth needs no other secret: sessions and recovery codes
   are random values stored only as hashes in Postgres.
-- **Email sign-in link:** its one secret, `RESEND_API_KEY` (Production only, Sensitive), and the
-  owner's address, `OWNER_EMAIL` (Production only), live in Vercel only. Their real values never
-  go in `.env.example`, a fixture or any tracked file (`scripts/no-personal-address.test.ts`).
-  Previews never get them: the link is always off there. Switching it on: docs/deployment.md →
-  "Email sign-in link".
 - **Backups:** `CRON_SECRET`, `BACKUP_ENCRYPTION_KEY` and `BLOB_READ_WRITE_TOKEN` live in Vercel
   (Production only, Sensitive); the key also lives in the owner's password manager, which is the
   copy every restore drill uses. Previews never get them. Creating them: docs/deployment.md →

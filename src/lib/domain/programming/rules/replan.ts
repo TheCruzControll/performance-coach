@@ -31,8 +31,9 @@ export const REPLAN_START = {
 /**
  * Each directive's mechanism, and what it never does:
  * - regenerate (priorities, block): the blocks from `from` are planned again, a block running across
- *   it cut on the Sunday before, never to zero weeks; every still-eligible exercise is kept and none
- *   rotated (the cycle review rotates)
+ *   it cut on the Sunday before, never to zero weeks, unless new priorities go on in its phase:
+ *   then it is carried on as one block (season defect S6); every still-eligible exercise is kept
+ *   and none rotated (the cycle review rotates)
  * - splice (taper): the event's taper replaces the weeks before it, the same sessions with less
  *   volume, and every block after the event is kept
  * - in place (deload): the week's sessions still ahead get a deload's values, nothing else changes
@@ -93,8 +94,13 @@ export const REPLAN_SCOPE = {
 	why: 'A new plan places every session for the new priorities, and the proposal lists each of your moves it changes, so nothing is dropped silently.'
 } as const;
 
-/** The generator a re-planned version stores: its own part, then M3's (fingerprint hashes it). */
-export const REPLAN_GENERATOR_ID = `perfo-replan/1+${GENERATOR_ID}`;
+/**
+ * The generator a re-planned version stores: its own part, then M3's (fingerprint hashes it). Its
+ * own part is 2 since new priorities that go on in the phase under way carry the block across
+ * `from` on as one block instead of cutting it (season defect S6): a version from perfo-replan/1
+ * may hold that block cut in two.
+ */
+export const REPLAN_GENERATOR_ID = `perfo-replan/2+${GENERATOR_ID}`;
 
 /** Why a re-plan is refused. */
 export type ReplanRefusalReason =

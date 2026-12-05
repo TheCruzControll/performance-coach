@@ -2,8 +2,8 @@
  * Finishing a workout (PRD §7, §9; the M4 plan's finish-workout slice), loaded only with the finish
  * sheet or the completed state, never in a workout route's first render:
  * - openSets: the planned sets still open, which Finish asks about first
- * - the summary's fields (duration from the stopwatch, session RPE, notes), as they start and as
- *   the finish carries them
+ * - the summary's fields (duration from the stopwatch, or the time logged when that is more;
+ *   session RPE; notes), as they start and as the finish carries them
  * - finishWorkout: Done. The finish and the stopwatch's pause go through the store in one write
  *   (the engine flushes it); online, it opens the History detail only if the server takes it
  *   within FINISH_SYNC_WAIT_MS of Done, so the detail has the workout and the page never jumps
@@ -21,7 +21,7 @@ import { createMutation } from '#lib/domain/workout/index.ts';
 import type { KitUnits, Mutation, WorkoutFields, WorkoutView } from '#lib/domain/workout/index.ts';
 import type { Totals } from '#lib/domain/workout/logging.ts';
 import { unfinishedSets } from '#lib/domain/workout/substitution.ts';
-import { kitBests, summarizeWorkout } from '#lib/domain/workout/summary.ts';
+import { kitBests, summarizeWorkout, workoutDuration } from '#lib/domain/workout/summary.ts';
 import type { ExerciseResult, Pr, WorkoutSummary } from '#lib/domain/workout/summary.ts';
 
 /** The session RPE chips: 1 to 10. */
@@ -45,18 +45,23 @@ const FALLBACK_UNITS: KitUnits = { weight: 'kg', distance: 'km' };
 export const unitsOf = (view: WorkoutView): KitUnits => view.kit?.units ?? FALLBACK_UNITS;
 
 /**
- * The summary of `view`, against the bests its kit carried, at `now` on this device's clock. A
- * finish the server refused can hold a session RPE outside 0–10 or a negative duration (another
- * tab's): the summary reads neither, so the page still opens for Fix instead of throwing.
+ * `view` as the summary reads it. A finish the server refused can hold a session RPE outside
+ * 0–10 or a negative duration (another tab's): the summary reads neither, so the page still opens
+ * for Fix instead of throwing.
  */
-export function summaryOf(view: WorkoutView, now: number): WorkoutSummary {
+function readable(view: WorkoutView): WorkoutView {
 	const { sessionRpe, durationSeconds } = view.workout;
 	const workout = {
 		...view.workout,
 		sessionRpe: sessionRpe !== null && sessionRpe >= 0 && sessionRpe <= 10 ? sessionRpe : null,
 		durationSeconds: durationSeconds !== null && durationSeconds >= 0 ? durationSeconds : null
 	};
-	return summarizeWorkout({ ...view, workout }, kitBests(view.kit), unitsOf(view), now);
+	return { ...view, workout };
+}
+
+/** The summary of `view`, against the bests its kit carried, at `now` on this device's clock. */
+export function summaryOf(view: WorkoutView, now: number): WorkoutSummary {
+	return summarizeWorkout(readable(view), kitBests(view.kit), unitsOf(view), now);
 }
 
 /** The planned sets with no row yet, logged or skipped, across every exercise. */
@@ -64,17 +69,38 @@ export const openSets = (view: WorkoutView): number =>
 	view.slots.reduce((n, slot) => n + unfinishedSets(slot).length, 0);
 
 /**
- * What the summary's fields start from: what the workout carries, else the stopwatch's duration
- * and the RPE a run or a session was logged with.
+ * What the summary's fields start from: what the workout carries, else the RPE a run or a session
+ * was logged with, and the duration as the summary reads it (domain workoutDuration): the
+ * stopwatch's, or the time logged inside the workout when that is more. A duration starts at no
+ * less than the field's minute, so the summary's Duration line, the field and Done agree.
  */
 export function finishValues(view: WorkoutView, now: number): WorkoutFields {
 	const { workout, run, other } = view;
-	const seconds = summaryOf(view, now).durationSeconds;
+	const seconds = workoutDuration(readable(view), now)?.seconds;
+	const [least, most] = DURATION_MINUTES;
 	return {
-		durationSeconds: seconds && seconds >= 1 ? Math.min(seconds, DURATION_MINUTES[1] * 60) : null,
+		durationSeconds:
+			seconds && seconds >= 1 ? Math.min(Math.max(seconds, least * 60), most * 60) : null,
 		sessionRpe: workout.sessionRpe ?? run?.rpe ?? other?.rpe ?? null,
 		notes: workout.notes
 	};
+}
+
+/** What the duration field says its figure is from, as finishValues worked it out. */
+export const DURATION_HINT = {
+	stopwatch: 'From the stopwatch, pauses left out',
+	logged: 'From the time you logged'
+} as const;
+
+/**
+ * Where finishValues' duration at `now` came from, in words: the stopwatch, or the time logged
+ * (more than the stopwatch, or with no stopwatch on this device). None for a duration already
+ * recorded, which the field shows as it is, or when there is no figure to start from.
+ */
+export function durationHint(view: WorkoutView, now: number): string | undefined {
+	if (finishValues(view, now).durationSeconds === null) return undefined;
+	const from = workoutDuration(readable(view), now)?.from;
+	return from === 'stopwatch' || from === 'logged' ? DURATION_HINT[from] : undefined;
 }
 
 /** What the finish sheet starts from: the fields a refused change carries, over finishValues. */
@@ -86,6 +112,44 @@ export function valuesOf(m: Mutation | undefined, view: WorkoutView | null, now:
 		? { ...start, ...m.payload }
 		: start;
 }
+
+/** The finish sheet as it opens: its fields, and the duration's hint when there is one. */
+export interface FinishStart {
+	values: WorkoutFields;
+	/** durationHint's words, while the field holds the figure they describe; none on Fix's own. */
+	hint?: string;
+}
+
+/**
+ * The finish sheet's start at `now` (valuesOf): no hint when the refused change being fixed, `m`,
+ * carries the duration, since the field then shows that and not finishValues' figure.
+ */
+export function finishStart(
+	m: Mutation | undefined,
+	view: WorkoutView | null,
+	now: number
+): FinishStart {
+	const values = valuesOf(m, view, now);
+	const fixed =
+		(m?.type === 'workout.update' || m?.type === 'workout.finish') &&
+		m.payload.durationSeconds !== undefined;
+	const hint = view && !fixed ? durationHint(view, now) : undefined;
+	return hint === undefined ? { values } : { values, hint };
+}
+
+/** The whole minutes the duration field shows for `seconds`, at least its least; null for none. */
+export const fieldMinutes = (seconds: number | null): number | null =>
+	seconds === null ? null : Math.max(DURATION_MINUTES[0], Math.round(seconds / 60));
+
+/**
+ * The hint beside the field's `values`: the start's, until an edit changes the minutes the field
+ * shows. The field steps whole minutes, so a stopwatch's 3127 s stepped up and back down reads
+ * 52 min again, and its hint with it.
+ */
+export const hintFor = (start: FinishStart, values: WorkoutFields): string | undefined =>
+	fieldMinutes(values.durationSeconds) === fieldMinutes(start.values.durationSeconds)
+		? start.hint
+		: undefined;
 
 /** Notes as stored: trimmed, and null when empty. */
 export const noteOf = (text: string | null) => text?.trim() || null;

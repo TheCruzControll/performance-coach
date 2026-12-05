@@ -6,6 +6,7 @@ yarn.lock
 # Generated / vendored
 /static/
 /drizzle/meta/
+/docs/traceability.md
 /.claude/
 skills-lock.json
 

@@ -5,7 +5,7 @@
  * Start, and the page does not scroll. The goals and schedule live in Profile and This week on
  * Progress (v2/06a), and the plate calculator lives in Train and the workout. Every designed state
  * keeps that frame: setup, ready, the program (a session day, a rest day, starting Monday, the
- * first block complete), a failed read, offline and a panel whose code fails. Build my program
+ * first block to review, then complete), a failed read, offline and a panel whose code fails. Build my program
  * still lays out across the wide main (until v2/06c), in each of its states (pending, a generator
  * failure, the three conflicts, offline), with Start week 1 as column chrome. Serial: each test
  * sets up the one owner's training profile or program (e2e/program-support.ts), and the last
@@ -35,7 +35,7 @@ import {
 	expectNoSideScroll,
 	tokenPx
 } from './desktop';
-import { PROGRAM_TZ, seedProgram, type ProgramStart } from './program-support';
+import { PROGRAM_TZ, seedProgram, storeBlockReview, type ProgramStart } from './program-support';
 import {
 	captureScreen,
 	gotoHydrated,
@@ -525,11 +525,22 @@ test('a program that starts next Monday names the day at the column’s foot, wi
 	await auditBothThemes(page, testInfo, 'starts');
 });
 
-test('the first block complete: Nothing yet in the one column, with the way back to every week', async ({
+test('the first block complete: the block to review, then Nothing yet in the one column, with the way back to every week', async ({
 	page,
 	request
 }, testInfo) => {
-	await seed(request, 'one-week', 'last_week');
+	const seeded = await seed(request, 'one-week', 'last_week');
+	await gotoHydrated(page, '/today');
+	// Its review is due: the block is the day, in the one column.
+	await expect(day(page)).toHaveAttribute('data-state', 'block-end');
+	await expect(title(page)).toHaveText('Done');
+	await expect(dots(page)).toHaveCount(0);
+	await expectInColumnAlone(page, day(page));
+	await expectInView(page, day(page).getByTestId('review-block'));
+	const lineage = await day(page).locator('input[name="blockLineage"]').inputValue();
+
+	// Reviewed: nothing is due, and nothing is planned until the next block is.
+	await storeBlockReview(seeded.programId, lineage);
 	await gotoHydrated(page, '/today');
 	await expect(day(page)).toHaveAttribute('data-state', 'complete');
 	await expect(title(page)).toHaveText('Nothing yet');

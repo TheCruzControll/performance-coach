@@ -491,11 +491,11 @@ const counted = alias(setRecords, 'counted');
 /**
  * The owner's completed, undeleted workouts of every kind, newest first, `limit` at a time, keyed
  * by client id, each with its key numbers: a run's totals, an other session's kind and minutes,
- * and a strength workout's working sets and the slots they were done in (warm-ups, skipped and
- * deleted sets left out). Keyset pagination on (started_at, id), down the owner's started_at
- * index: `before` is the client id of the previous page's last workout, whose own row gives the
- * exact place to continue from, so workouts started in the same instant are neither repeated nor
- * skipped. A cursor that is not one of the owner's workouts gives an empty page. The counts probe
+ * each record's RPE (what the load falls back to, workload.ts countedLoad), and a strength
+ * workout's working sets and the slots they were done in (warm-ups, skipped and deleted sets left
+ * out). Keyset pagination on (started_at, id), down the owner's started_at index: `before` is the
+ * client id of the previous page's last workout, whose own row gives the exact place to continue
+ * from, so workouts started in the same instant are neither repeated nor skipped. A cursor that is not one of the owner's workouts gives an empty page. The counts probe
  * each workout's sets through their workout-order index. `startedBefore` leaves out workouts
  * started at or after it, so a date range's page starts at the range, not at today.
  */
@@ -540,11 +540,13 @@ export function completedWorkoutsPage(
 			run: {
 				distanceMetres: runRecords.distanceMetres,
 				durationSeconds: runRecords.durationSeconds,
-				paceSecondsPerKm: runRecords.paceSecondsPerKm
+				paceSecondsPerKm: runRecords.paceSecondsPerKm,
+				rpe: runRecords.rpe
 			},
 			other: {
 				kind: otherSessionRecords.kind,
-				durationMinutes: otherSessionRecords.durationMinutes
+				durationMinutes: otherSessionRecords.durationMinutes,
+				rpe: otherSessionRecords.rpe
 			},
 			sets: { count: sets.count, slots: sets.slots }
 		})

@@ -14,9 +14,14 @@
  *   new lineages), and after a taper every block after it (shared; one running across the
  *   taper's end comes back from the Monday after, under a new lineage). A block starting on or
  *   after `from` is left out, never cut to zero weeks; from the program's start nothing is kept.
+ * - a regenerate that `keeps` the block running across `from` (new priorities in its phase,
+ *   season defect S6) stores it as one block instead of cutting it: a new row under its lineage
+ *   from its own first Monday to the new block's end, its weeks before `from` copied with theirs,
+ *   the new weeks after them
  * - the version stores REPLAN_GENERATOR_ID with the fingerprint, catalogue digest and input that
- *   built the new blocks, so services/analytics/targets.ts judges them by it; a cut block keeps
- *   its lineage, so it is still judged by the input that first planned it
+ *   built the new weeks, so services/analytics/targets.ts judges them by it; a cut or carried
+ *   block's weeks before `from` keep their lineages, so they are still judged by the input that
+ *   first planned them
  * - the decisions, a replanned one first, name the new version's plan paths and are stored as
  *   the lineages of the rows they name.
  * reviseDeload (in place) goes through M3's reviseProgram: one revision copies only the target
@@ -69,6 +74,12 @@ export interface ReplanStorage {
 	blocks: BlockPlan[];
 	/** The outline after them (a regenerate's); a splice keeps the stored blocks instead. */
 	outline: BlockPlan[];
+	/**
+	 * A regenerate whose first new block (of `blocks`, then `outline`) carries on the block running
+	 * across `from`, in its phase: stored as that block, under its lineage from its own first
+	 * Monday, its weeks before `from` as they are. Otherwise that block is cut.
+	 */
+	keeps?: boolean;
 	/** generateReplan's decisions, replanned first, their refs in the new version's numbering. */
 	decisions: DecisionPlan[];
 	/** The version's summary in History. */
@@ -219,13 +230,36 @@ export async function storeReplan(
 			// The whole version: what it keeps before `from`, the new blocks, and after a taper the rest.
 			const tree = await repo.versionTree(base.version.id);
 			const stored = toProgramVersion(base, tree, []).blocks;
+			// The block running across `from` is cut, or carried on (`keeps`): then it is one block, its
+			// weeks before `from` as stored and the first new block's after them, under its lineage.
+			const across = stored.find((b) => b.startsOn < from && b.endsOn >= from);
+			const first = added[0]!;
+			const carried = storage.keeps ? across : undefined;
+			if (
+				storage.keeps &&
+				(mechanism !== 'regenerate' ||
+					!carried ||
+					carried.phase !== first.phase ||
+					carried.outline !== first.outline ||
+					first.startsOn !== from)
+			)
+				fail({ keeps: `Carry on only the block running across ${from}, in its phase` });
+			const own = carried ? cut(carried, carried.startsOn, addDays(from, -1)) : null;
 			const before = stored.flatMap((b): Kept[] =>
 				b.endsOn < from
 					? [shared(b)]
-					: b.startsOn < from
-						? [cut(b, b.startsOn, addDays(from, -1))]
-						: []
+					: b === carried
+						? []
+						: b.startsOn < from
+							? [cut(b, b.startsOn, addDays(from, -1))]
+							: []
 			);
+			const blocks = own
+				? [
+						{ ...own.block, endsOn: first.endsOn, weeks: [...own.block.weeks, ...first.weeks] },
+						...added.slice(1)
+					]
+				: added;
 			const end = added.at(-1)!.endsOn;
 			const after =
 				mechanism === 'regenerate'
@@ -241,26 +275,33 @@ export async function storeReplan(
 				title: base.program.title,
 				startsOn,
 				firstPlannedDay,
-				blocks: [...before.map((k) => k.block), ...added, ...after.map((k) => k.block)],
+				blocks: [...before.map((k) => k.block), ...blocks, ...after.map((k) => k.block)],
 				decisions: storage.decisions
 			});
 
-			// The new blocks' rows, as M3's store maps a plan; their refs moved to the new blocks.
-			const [k, n] = [before.length, added.length];
-			const refs = whole.decisions.map((d) =>
-				d.refs.map((ref) => {
-					const [, at, rest] = /^blocks\.(\d+)(.*)$/.exec(ref)!;
-					return { at: Number(at), rest: rest! };
-				})
-			);
+			// The new blocks' rows, as M3's store maps a plan; their refs moved to the new blocks. A ref
+			// to a kept row (a carried block itself, or one of its weeks before `from`) is its lineage.
+			const [k, n] = [before.length, blocks.length];
+			const kept = own?.block.weeks.length ?? 0;
+			const place = (ref: string): { lineage: string } | { path: string } => {
+				const [, digits, rest] = /^blocks\.(\d+)(.*)$/.exec(ref)!;
+				const at = Number(digits);
+				if (at < k) return { lineage: keptLineage(before[at]!, rest!) };
+				if (at >= k + n) return { lineage: keptLineage(after[at - k - n]!, rest!) };
+				if (at > k || !own) return { path: `blocks.${at - k}${rest}` };
+				const week = /^\.weeks\.(\d+)(.*)$/.exec(rest!);
+				if (!week || Number(week[1]) < kept) return { lineage: keptLineage(own, rest!) };
+				return { path: `blocks.0.weeks.${Number(week[1]) - kept}${week[2]}` };
+			};
+			const places = whole.decisions.map((d) => d.refs.map(place));
 			const fresh = {
 				...whole,
-				blocks: whole.blocks.slice(k, k + n),
+				blocks: whole.blocks
+					.slice(k, k + n)
+					.map((b, i) => (i === 0 && own ? { ...b, weeks: b.weeks.slice(kept) } : b)),
 				decisions: whole.decisions.map((d, x) => ({
 					...d,
-					refs: refs[x]!.filter((r) => r.at >= k && r.at < k + n).map(
-						(r) => `blocks.${r.at - k}${r.rest}`
-					)
+					refs: places[x]!.flatMap((p) => ('path' in p ? [p.path] : []))
 				}))
 			};
 			const exerciseId = await resolveExercises(ownerId, fresh, { db: tx });
@@ -272,39 +313,10 @@ export async function storeReplan(
 				exerciseId
 			});
 			const versionId = crypto.randomUUID();
-			const kept = [...before, ...after];
-
-			await createReplanRepository(tx).insertVersionSharing(
-				{
-					id: versionId,
-					programId: head.id,
-					number: number + 1,
-					parentVersionId: base.version.id,
-					createdBy: storage.createdBy,
-					summary,
-					generator: REPLAN_GENERATOR_ID,
-					inputFingerprint: origin.fingerprint ?? null,
-					catalogueDigest: origin.digest ?? null,
-					inputSnapshot: origin.snapshot ?? null,
-					startsOn,
-					firstPlannedDay,
-					createdAt
-				},
-				kept.filter((x) => x.shared).map((x) => x.fromId)
-			);
-			let position = Math.max(0, ...tree.blocks.map((b) => b.position));
-			for (const { block, shared: same, lineage, fromId } of kept) {
-				if (same) continue;
-				const id = crypto.randomUUID();
-				const dates = { startsOn: block.startsOn, endsOn: block.endsOn };
-				await periodise.cutBlock(versionId, {
-					fromId,
-					id,
-					lineageId: lineage,
-					position: ++position,
-					...dates
-				});
-				if (!block.weeks.length) continue;
+			const rowsKept = [...before, ...after];
+			/** `block`'s weeks copied, with theirs, under the block row `id`: the same lineages. */
+			const copyWeeks = async (block: StoredBlock, fromId: string, id: string) => {
+				if (!block.weeks.length) return;
 				const subtree = await repo.weekSubtree(block.weeks.map((w) => w.id));
 				const copies = (list: { id: string }[]) =>
 					new Map(list.map((row) => [row.id, crypto.randomUUID()]));
@@ -324,24 +336,62 @@ export async function storeReplan(
 						sets: new Map()
 					}
 				);
+			};
+
+			await createReplanRepository(tx).insertVersionSharing(
+				{
+					id: versionId,
+					programId: head.id,
+					number: number + 1,
+					parentVersionId: base.version.id,
+					createdBy: storage.createdBy,
+					summary,
+					generator: REPLAN_GENERATOR_ID,
+					inputFingerprint: origin.fingerprint ?? null,
+					catalogueDigest: origin.digest ?? null,
+					inputSnapshot: origin.snapshot ?? null,
+					startsOn,
+					firstPlannedDay,
+					createdAt
+				},
+				rowsKept.filter((x) => x.shared).map((x) => x.fromId)
+			);
+			let position = Math.max(0, ...tree.blocks.map((b) => b.position));
+			for (const { block, shared: same, lineage, fromId } of rowsKept) {
+				if (same) continue;
+				const id = crypto.randomUUID();
+				const dates = { startsOn: block.startsOn, endsOn: block.endsOn };
+				await periodise.cutBlock(versionId, {
+					fromId,
+					id,
+					lineageId: lineage,
+					position: ++position,
+					...dates
+				});
+				await copyWeeks(block, fromId, id);
 			}
 			const { program: _p, version: _v, ...tables } = rows.tree;
+			// A carried block's row is the first new one: its lineage, its new weeks after its own.
+			const ownId = own ? tables.blocks[0]!.id : null;
 			await createReplanRepository(tx).insertPlannedBlocks({
 				...tables,
-				blocks: tables.blocks.map((row) => ({ ...row, programId: head.id, position: ++position })),
+				blocks: tables.blocks.map((row) => ({
+					...row,
+					...(row.id === ownId && { lineageId: own!.lineage }),
+					programId: head.id,
+					position: ++position
+				})),
 				versionBlocks: tables.versionBlocks.map((row) => ({ ...row, versionId })),
+				weeks: tables.weeks.map((row) =>
+					row.blockId === ownId ? { ...row, indexInBlock: row.indexInBlock + kept } : row
+				),
 				versionWeeks: tables.versionWeeks.map((row) => ({ ...row, versionId }))
 			});
+			if (own) await copyWeeks(own.block, own.fromId, ownId!);
 			await repo.insertDecisions(
 				rows.decisions.map((d, x) => {
 					const made = [...d.affected!];
-					const affected = refs[x]!.map((r) =>
-						r.at < k
-							? keptLineage(before[r.at]!, r.rest)
-							: r.at >= k + n
-								? keptLineage(after[r.at - k - n]!, r.rest)
-								: made.shift()!
-					);
+					const affected = places[x]!.map((p) => ('lineage' in p ? p.lineage : made.shift()!));
 					return { ...d, programId: head.id, versionId, affected };
 				})
 			);

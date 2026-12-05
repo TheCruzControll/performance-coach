@@ -306,7 +306,7 @@ test.describe('finishing a workout', () => {
 		await page.goto('/train');
 		await expect(card(page)).toHaveAttribute('data-status', 'completed');
 		// Train's line says it is done (a tick, and its name).
-		await expect(card(page)).toHaveAttribute('aria-label', /, done$/);
+		await expect(card(page)).toHaveAttribute('aria-label', /, done, /);
 		// Today shows the day once onboarding is done (the seeded program skips it): the session
 		// done is its line, to the workout's History detail.
 		await query('update athlete_profiles set onboarding_completed_at = now()');
@@ -576,6 +576,14 @@ test.describe('discarding a workout', () => {
 			);
 			await menu(page).getByTestId('confirm-discard').click();
 			await expect(page.getByTestId('workout-empty')).toBeVisible();
+			// No header on the empty page: the sync pill sits in its top line while the discard
+			// waits, and opens the sync sheet.
+			const pill = page.getByTestId('workout-empty').getByTestId('sync-pill');
+			await expect(pill).toBeVisible();
+			await pill.click();
+			await expect(page.getByTestId('sync-sheet')).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(page.getByTestId('sync-sheet')).toBeHidden();
 
 			for (const route of held.splice(0)) await route.abort().catch(() => {});
 			await page.unroute('**/api/workouts/**');

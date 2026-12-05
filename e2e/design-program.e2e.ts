@@ -144,9 +144,10 @@ test.describe('/design → Plan', () => {
 			// The noted card's link is the card alone: its note sits outside it.
 			'Muay Thai class Muay Thai · 90 min · Hard · Evening'
 		];
-		await expect(panel.getByRole('link')).toHaveCount(cards.length);
+		// Card links only: Week lines and the season timeline are links too, and come first.
+		await expect(panel.locator('a.card')).toHaveCount(cards.length);
 		for (const [i, name] of cards.entries()) {
-			await expect(panel.getByRole('link').nth(i)).toHaveAccessibleName(name);
+			await expect(panel.locator('a.card').nth(i)).toHaveAccessibleName(name);
 		}
 
 		// Pending: busy while its link navigates, with the progress line; no other card is.
@@ -323,8 +324,8 @@ test.describe('/design → Plan', () => {
 	test('every target is at least 44 × 44 px', async ({ page }) => {
 		await openProgram(page);
 		const targets = page.getByRole('tabpanel').locator('a, button');
-		// Seven days and six card links, then the two notes' summaries and the why's.
-		await expect(targets).toHaveCount(13);
+		// Seven days, six card links, six week lines and the timeline's four planned weeks.
+		await expect(targets).toHaveCount(23);
 		const summaries = page.getByRole('tabpanel').locator('summary');
 		await expect(summaries).toHaveCount(3);
 		for (const summary of await summaries.all()) {
@@ -364,7 +365,8 @@ test.describe('/design → Plan', () => {
 		// The strip, every card and every list stay inside the panel, within the page's gutters.
 		const panel = (await page.getByRole('tabpanel').boundingBox())!;
 		const parts = page.getByRole('tabpanel').locator('[role="radiogroup"], .card, ol');
-		await expect(parts).toHaveCount(1 + 8 + 3);
+		// The two season timelines (plan and pending) each hold one list plus one per block (4).
+		await expect(parts).toHaveCount(1 + 8 + 3 + 2 * (1 + 4));
 		for (const part of await parts.all()) {
 			const box = (await part.boundingBox())!;
 			expect(box.x).toBeGreaterThanOrEqual(panel.x - 0.5);

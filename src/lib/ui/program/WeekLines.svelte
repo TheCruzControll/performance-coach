@@ -15,7 +15,7 @@
 		/** The list's name: 'Week 3'. */
 		label: string;
 		href?: (lineage: string) => string;
-		/** The line whose page is loading. */
+		/** The href (path and query) of the line whose page is loading: that line is busy. */
 		pending?: string | null;
 		/** A test id for the lines that link nowhere in place of 'session-card' / 'rest-day':
 		 * a bridge week's off-plan workouts ('off-plan-workout'). */

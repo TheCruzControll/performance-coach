@@ -4,11 +4,53 @@ Open problems, stale docs and claims nobody has verified. Add an entry when you 
 delete it in the change that fixes it. Each entry says what is wrong, how it was found, and what
 would close it.
 
-Last reviewed: 2026-11-23, against `main` at the merge of #634.
+Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
 - **A body save from a second source fails briefly during the weight-tracking deploy.** For the few minutes before the new code is live, or after a rollback past it, the old body save meets the one-per-day index (`body_weight_entries_owner_day_uq`): a Profile save on a day that already has an onboarding weigh-in answers 500 and saves nothing. It closes once the new code serves, which replaces the day's entry.
+- **A workout's History page and its finish summary show an estimated 1RM to 0.01 kg; the rest
+  of Progress and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads
+  'Estimated 1RM · 123.3 kg' on the workout's History page (`detailView` in
+  `src/routes/(app)/progress/workouts/[[id]]/history.server.ts`) and after Finish
+  (`src/routes/workout/finish.ts`), which format it as a logged weight, while the exercise detail,
+  the strength dashboard, the exercise-history sheet and the coach's history tools say 123.5 kg
+  (`roundEstimate` in `src/lib/domain/units.ts`). Found fixing S5, the coach quoting an unrounded
+  e1RM. Closes when both screens round an estimate with `roundEstimate`.
+- **Sessions logged after they were done, and finished before S4's fix, keep the stopwatch's
+  seconds as their duration.** Finish used to start the duration from the stopwatch alone, so a
+  Muay Thai class logged as 90 minutes and finished a minute after Start stored 60 seconds
+  (`workouts.duration_s`), and a run its seconds of typing beside 36 minutes of segments. History,
+  training time, training load, Muay Thai load, monotony and the load ratio read those rows short.
+  A finish now starts from the time logged in the session when the stopwatch ran less
+  (`workoutDuration` in `src/lib/domain/workout/summary.ts`). Stored rows are not raised when
+  read: a row cannot tell the stopwatch's figure from a duration the owner typed, which is kept as
+  typed, and History reads the row too, so only the load would change. Closes when the owner has
+  listed the completed workouts whose `duration_s` is under their class's minutes or their run's
+  segments added, and set each one they confirm to that time in one reviewed update.
+- **A stored workout's load still has more than one reading.** History's list and detail, the
+  coach's `get_recent_workouts` list and detail, and Progress read a row through one rule
+  (`countedLoad` in `src/lib/domain/analytics/workload.ts`): its own duration, else its run's time
+  or its class's minutes, and its own session RPE, else its run's or its class's. The detail sets
+  its summary's duration and load by it on the server (`getWorkoutDetail` in
+  `src/lib/server/services/workouts/history.ts`). Two readers differ, found fixing S12. The finish
+  summary on the device (`summarizeWorkout` in `src/lib/domain/workout/summary.ts`) takes the
+  session RPE alone, so a workout finished with no session RPE shows no load there beside
+  History's; that module loads in the browser, where `workload.ts` may not
+  (`scripts/analytics-client-imports.test.ts`). Its duration is the time logged as `loggedSeconds`
+  adds it, which reads a run's segments when they add to more than its own time, where History
+  and Progress read the run's own time. And the coaching memory's trends (`trendsOf` in
+  `src/lib/server/services/analytics/index.ts`, over `getSessionsInRange`) count the workout's own
+  duration and RPE only. Closes when the rule sits in a module the browser may load and both
+  call it.
+
+- **Stored weekly reviews keep a weight goal's old rate words.** A weight goal now has no weekly
+  rate in its final week, nor once the trend has reached its target (`goalStatus` in
+  `src/lib/domain/analytics/weight-goal.ts`), where the review used to say "needs −14 kg/week" or,
+  to a loss goal's owner already under the target, "needs +0.3 kg/week". Neither change bumped
+  `ANALYTICS_VERSION` (`src/lib/domain/analytics/version.ts`), though docs/architecture.md asks for
+  a bump with any definition change, so a review stored before them keeps those words until a new
+  fact makes it stale. Found fixing S9. Closes when `ANALYTICS_VERSION` is bumped in its own change.
 - **The coach cannot ground a negative figure, so a signed change may be flagged.** The grounding check (`src/lib/domain/coach/grounding.ts`, the number pattern) reads a figure as written and has no minus sign, so `get_performance_trends`' signed delta and percentage can be flagged as ungrounded when the model quotes them with the sign. `get_body_weight` avoids this: it returns each change as an unsigned size with a direction (up, down or flat), and the answer says "down 0.4 kg a week".
 - During a run, This hurts on segment 51 or later is refused, because a pain report's position is
   capped at 50 (`src/lib/domain/workout/schemas.ts`); the owner can only discard it. Runs plan up
@@ -54,9 +96,14 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   Closes when the last screen row drops them and `src/lib/ui/components/ListRow.svelte` removes them.
 - **`EmptyState` and `Notice` still take `icon` (and `tone`), and draw neither.** Closes when the
   last screen row drops them.
-- **Some screens still offer two actions in one `EmptyState`.** `SpecificsEditor.svelte:265`,
-  `ReviewPrompt.svelte:58`, `KnowsSheet.svelte:68`, `StartFlow.svelte:128`,
-  `EmptyWorkout.svelte:18`. Each closes with its screen row (v2/22, v2/14, v2/20, v2/10).
+- **Some screens still offer two actions in one `EmptyState`.** `ReviewPrompt.svelte:58`,
+  `KnowsSheet.svelte:68`, `StartFlow.svelte:133`. Each closes with its screen row (v2/14, v2/20,
+  v2/10).
+- **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
+  recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
+  Closes when the ad-hoc kit maps a type to its discipline.
+- **The session page shows its title in the workout header, not as Paper's 40 px title.** Closes
+  with v2/10's header.
 - **The workout's rest is still the v1 pill (`src/lib/ui/workout/RestTimer.svelte`).** Train's
   rest follows Instrument v2 (`v2/09a`); the workout's resting screen is v2/10's. Closes with v2/10.
 - **Paper's desktop plate words differ from the phone's** ('What goes on the bar', 'Plates at this
@@ -71,39 +118,73 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
 - **A toast clears a profile section's Save bar through a selector in `Toaster.svelte`.**
   `[data-testid='save-bar']` stands in until the section screen sets `--toast-lift` itself.
   Closes in `v2/22` (`src/routes/(app)/profile/[section]/SectionScreen.svelte`).
-- **The resume line still shows a workout in progress on every screen and 'Continue here' on
-  Today; `v2/06b2` moves both into Today's day.** Paper draws the line for waiting changes only
-  (3 · Today), so its active and remote states are derived from it until then. Closes when Today
-  claims them (`src/routes/(app)/resume-state.svelte.ts`).
-- **Today's reviews are not yet its day or its line (`v2/06b2`).** `v2/06b1` built the day and its
-  states but left a review to do as it was: `ReviewPrompt` above the day, a block's with Create
-  review where Paper draws 'Done · Six weeks of Build' with Review the block as the day, and a
-  week's where Paper draws one line, 'Last week · Review ready', to Progress → Reviews. On a
-  393 × 659 phone a weekly review's prompt pushes the day down, so Start opens under the tab bar.
-  Closes when `v2/06b2` builds them (`src/routes/(app)/today/plan.server.ts` and
-  `src/routes/(app)/today/panels/Program.svelte`).
+- **Today's day for a block to review leaves out Paper's session count and lift change ('33 of 36
+  sessions · squat up 12.5 kg').** Counting a finished block's sessions costs a read per week;
+  `v2/17` (block review) can add it (`blockEndWords` in `src/routes/(app)/today/day-words.ts`).
+- **After Today's Continue here finds the workout gone, the resume line still holds it.** Today
+  resets `resumeState.found` only, so the line's own `found` stays remote; if a later refresh of
+  Today fails, Today stops claiming and the line can offer Continue here for that gone workout
+  until it looks again (`src/routes/(app)/today/panels/Program.svelte`).
 - **Today's coach sentence is chosen from the plan's own words, not written per session.** It is
   the session's move, its baseline week, the week's kind or the session's exercises
   (`coachLine` in `src/routes/(app)/today/day-words.ts`); Paper's per-session sentences ('Six
   hard 400s with a slow jog between each one') need a coach-written note on the plan.
-- **Today shows no clock time for a class ('7:00 pm').** Sessions store a time of day, not a clock
-  time, so the day and its line say 'This evening' and the length only.
+- **Today shows no clock time for a class ('7:00 pm'), and no exercise or set for a workout in
+  progress.** Sessions store a time of day, not a clock time, so the day and its line say 'This
+  evening' and the length only; a workout in progress reads 'In progress on this device' or 'on
+  another device', as neither its exercise nor its set is on the summary Today reads.
 - **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
   opens from Coach (`v2/20`). Found building `v2/21a`.
 - **Progress's This week is Today's old section, moved as it was (`v2/06a`).** Its heading,
   stat tiles and disclosure are the legacy `Section` and `Stat`, above the view nav in every view,
-  not anything Paper draws on Progress. Closes when `v2/14` redraws Progress's home
+  not anything Paper draws on Progress. On a 393 × 659 phone the Period links start under the tab
+  bar at first paint until `v2/14` redraws Progress. Closes when `v2/14` redraws Progress's home
   (`src/routes/(app)/progress/WeekSoFar.svelte`).
+- **An off-plan line on Train names itself date first; plan lines lead with what they show.** The
+  off-plan line (`src/routes/(app)/train/cards.server.ts`) is a group, not a link, so the label
+  rule does not apply. Closes when both use one name shape.
+- **`BaselineCallout`'s two-column form may be unreachable at the 28 px gutter.** No screen is
+  known to give it 35rem, and no e2e asserts it. Closes when it is retuned or removed.
+- **Four Progress specs scroll with a mouse wheel, which mobile WebKit does not support.** A local
+  `E2E_WEBKIT=1` run of `e2e/progress.serial.e2e.ts` and its siblings fails there; CI runs them on
+  Chromium only. Closes when `v2/14` moves the period off the first screen.
+- **A view transition that times out surfaces as a page error.** `src/routes/(app)/+layout.svelte`
+  rethrows anything but an `AbortError` from the transition's `ready`, so a slow DOM update on a
+  loaded device throws 'Transition was aborted because of timeout'. Closes when it is treated like
+  an abort.
+- **The trends' desktop placeholder is about 8 px taller than its tile.** The phone's was
+  re-measured (`src/routes/(app)/progress/TrendsLoader.svelte`); the desktop's is inside the 5 %
+  the test allows. Closes when `v2/14` redraws Progress.
 - **A section's sub-screens (an injury, a class, a tick list) have no URL of their own.** Browser
   Back leaves the section, asking first if there are changes, and the sub-screen's back link is
   the way back within it (v2/22a, `src/lib/ui/profile/subscreens.svelte.ts`). Revisit with
   shallow routing in `v2/25`.
+- **Save shows on a sub-screen too, and a save's error on the main screen is not marked there.**
+  When the error is on the section's main screen, nothing on the sub-screen is marked, though the
+  notice says 'Check the highlighted fields' (`src/routes/(app)/profile/[section]/SectionScreen.svelte`).
+  This comes from the v2/22a frame. Found in review of `v2/22d`. Closes when a save's error marks the
+  field on the screen the owner is on, or the notice names the screen that holds it.
+- **Exercises' search falls back to the 16 suggestions when the library can't load, and says
+  nothing.** Offline, or with no answer from `/api/exercises` in 5 s, Add one… searches the
+  device's suggestions (`src/lib/ui/profile/ExerciseSearch.svelte`); the owner's own words still
+  save. Found building `v2/22d`.
+- **The exercise search's field may not raise the keyboard on iOS Safari.** The field is focused in
+  a `requestAnimationFrame` on mount, after the tap that opens Add one…, not inside the tap itself.
+  Safari may not raise the keyboard for that focus, so the owner may need to tap the field
+  (`src/lib/ui/profile/ExerciseSearch.svelte`). Found in review of `v2/22d`. Closes when a real
+  iPhone raises the keyboard as the sub-screen opens, or the focus moves into the tap's own handler.
 - **A new injury's screen closes when it is first saved; the list shows it again.** A sub-screen
   stays open after Save, but a new injury's draft key (`new:1`) becomes its stored id once saved, so the remounted editor cannot find the screen it had open and goes back to the list
   (`src/lib/ui/profile/InjuriesEditor.svelte`). Found building `v2/22b`. A new class does the
   same, back to Classes, where its row is (`src/lib/ui/profile/ScheduleEditor.svelte`, `v2/22e`).
   Closes if a save hands back each new row's id against its draft key, so the screen can follow
   it.
+- **Adding a lift or a discipline is a pick from a list of radios, which `ChoiceGroup` otherwise
+  keeps for recording an answer.** Paper draws "Add a lift" and "What else do you train?" as
+  pick-one sheets. Arrow keys step through them without adding; a tap, Enter or Space adds the
+  one picked and opens its own sheet (`src/lib/ui/profile/BaselinesEditor.svelte`,
+  `src/lib/ui/profile/ExperienceEditor.svelte`). Found building `v2/22c`. Closes if `v2/25` makes
+  them rows of buttons, or the owner accepts the pattern.
 - **Goals still reorder with the arrows and the handle; Paper's long press and two-field form are
   not built (owner decision, 2026-11-23).** With two or more goals each row is as tall as its two
   stacked 44 px arrows (92 px), not Paper's 60 px; a lone goal's row is 60 px
@@ -131,6 +212,82 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
 - **In a tight fight-camp week, a held strength goal gives the camp no session.** A held lifting dose is M3's two-session maintenance split, and the camp takes a strength session only while the sessions left keep every major group at the week's `setsPerGroup` minimum (`generator.camp_room`). One session of that split never does, so in a week with no free day for them the camp's pad work, conditioning, technique and sparring are left out with `generator.camp_left_out`: recorded, not planned. journey's and multiGoal's camps show it (`src/lib/domain/programming/generate-combat.test.ts`). Found building m7r/09 (`src/lib/domain/programming/other.ts`). Revisit when doubles or a three-session maintenance split are allowed.
 - **The camp counts a held goal's sets before the volume and progression stages.** So its check is strict in full weeks and loose in light ones: in a light week it compares the scaled minimum with sets not yet scaled down, so a tight fight week could take a lift and end below the band the analytics judge it by. No scenario does today. Found building m7r/09 (`src/lib/domain/programming/other.ts`). Fix by checking after the volume stage.
 
+- **A send can be 'busy' behind a summary made ahead, in two cases.** The send waits for a
+  summary still being made only when that summary is the owner's newest run (`settle` in
+  `src/lib/server/agent/rollover.ts`): a run started since on another conversation, or a review's
+  write-up, ends the wait and the send finds the summary still live. And after a crash mid-summary
+  the run stays `running`: the next send waits the full 75 s, and is busy until the run is 210 s
+  old. Closes when the wait reads this conversation's summary run and honours the stale limit.
+- **A thread summary's note that fails to save fails the send.** The summary run is marked failed
+  and the turn ends with an error, though a summary is meant never to fail a turn. The next send
+  summarises again.
+- **A block re-planned for new priorities before S6's fix stays cut in two.** A version whose
+  generator starts `perfo-replan/1+` may hold the block it re-planned as two rows of the same
+  phase: the weeks before the re-plan under the block's lineage, the rest under a new one. No
+  data is repaired, so such a program reads as it did: the plan lists both ('Fight camp · Week 1'
+  done, 'Fight camp, now · Weeks 2 to 6'), Today's block end counts the second's weeks, and its
+  cycle review covers the second only. Not checked against production (no agent reads it). A
+  later re-plan in the same phase carries the second on, not the first. Closes when a check of
+  production finds no such version, or the program holding one ends.
+
+## Season journey defects
+
+Found by the season journey (`e2e/season-story.ts`, run by `e2e/season.serial.e2e.ts` and
+`e2e/season-desktop.serial.e2e.ts`). The story marks each open one where it meets it with
+`knownDefect` (`e2e/known-defect.ts`): the marker asserts the right behaviour, passes while that
+fails, and fails the story with "defect S… looks fixed: remove this marker" once it holds. Delete
+the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by #668, S7 by #669,
+S8 by the change that has the results stage restate the starting load of each lift it moves
+(`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
+the block starts at, and S3 by the change that has the weekly review's running rule judge each run
+in the unit it is planned in (`src/lib/domain/programming/review/next-week.ts`), so a week run
+short of its runs planned by time shortens next week's runs, in whole minutes, and S10 by the change
+that carries the fight week's strength limit on its targets (`strengthLimit`, from `fightCampWeeks`
+in `src/lib/domain/programming/periodisation/fight-camp.ts`) to placement
+(`src/lib/domain/programming/placement.ts`), so the fight week plans strength only on the days
+before the fight's last 4 and leaves the rest out with a decision, and has event protection judge
+strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`), and S6 by the change
+that has a re-plan for new priorities whose season goes on in the phase under way carry the block
+across its start on as one block (`kept` in `src/lib/domain/programming/periodisation/replan.ts`),
+stored under the block's lineage from its first Monday (`src/lib/server/services/programs/replan.ts`),
+so the plan lists the block once, Today counts all its weeks and its cycle review reads it whole.
+
+- **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
+  nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
+  Progress's views are Overview, Strength, Running and General: no Weight view, and no trend, rate
+  or target line anywhere on a screen. PRD §3 (physical goals: body weight, weight targets) and
+  §10 (easy to see whether the owner is improving). The Weight view's actions exist on `/progress`
+  (`src/routes/(app)/progress/+page.server.ts`) and no screen posts to them; docs/progress.md
+  ("Weight tracking, started") says the screens come after it. Reproduce: weigh in on Profile on
+  two days, open Progress, look for the weight. Marked in act 6 (a Weight view on Progress).
+  Closes when Progress shows the trend against its target.
+- **S2. No screen records recovery notes (sleep, soreness, energy).** `recordRecoveryNote`
+  (`src/lib/server/services/training/log.ts`) is called only by test fixtures
+  (`src/lib/server/test-support/analytics-fixtures/dashboards.ts`); no route or component writes
+  `recovery_notes`. The fatigue rules read soreness of 4 or more and sleep under 6.5 h
+  (`src/lib/domain/programming/rules/results.ts`), so two of the 'high' fatigue signals can never
+  come from the owner. PRD §10 (recovery notes) and §11 (the weekly review's recovery and
+  fatigue). Reproduce: finish any workout, then look on its finish sheet, Today, Progress and
+  Profile for somewhere to say "slept 5 hours, sore 4 of 5". Marked in act 5 (a recovery control
+  on Today or a finish sheet). Closes when the owner can record one and the review reads it.
+- **S9. Open product question: does a class of unknown intensity count as hard Muay Thai?**
+  PRD §5: "Don't blindly schedule heavy squats right before hard Muay Thai". The season's owner
+  enters a Muay Thai class on Tuesday and Thursday evenings and leaves its intensity at "Not
+  sure". The app assumes moderate (`DEFAULTS.commitment_intensity` in
+  `src/lib/domain/programming/rules/defaults.ts`, target RPE 6), and its rule guards only hard
+  Muay Thai (`heavy_lower_before_hard` in `src/lib/domain/programming/interference.ts`). So the
+  camp's build and peak weeks (2 to 5) put Strength A, a back squat top set at RPE 8 and 81 % of
+  the estimated 1RM, on the Monday before Tuesday's class, and Strength B, deadlifts at RPE 8, on
+  the Wednesday before Thursday's: eight pairs. The weeks' evaluations, which Train's week notes
+  list, hold no finding on them. Whether a 90-minute class the owner was not sure about counts as hard is the
+  product question; the owner never said it was moderate. Reproduce: onboard with a strength goal
+  and a Tuesday and Thursday evening Muay Thai class, intensity "Not sure", build, and open week 2
+  on Train. Marked in act 1 (no heavy lower-body session the day before or earlier the same day as
+  a class, unless its week states the trade-off), which is stricter than the PRD's words and the
+  app's rule: the app follows its own rule here. Closes when the owner decides: guard a class of
+  unknown intensity (then the plan moves the work or Train states the trade-off), or keep the rule
+  to hard Muay Thai (then the check and its marker are removed).
+
 ## Stale documentation
 
 - **milestones.md lists M8 and M9 as Planned.** M6's and M7's rows and criteria are updated. The
@@ -144,10 +301,34 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   `#0a0a0b` matches Instrument v2's canvas again, as the theme colour and manifest do. The rail no
   longer draws the brand mark (`v2/03c`); its strokes stay in `static/brand/`. Closes when an
   icons row regenerates them with `pnpm icons`.
+- **The PRD still asks for an emailed sign-in link (section 13).** `docs/product-requirements.md` is
+  the owner's brief, kept verbatim. The owner dropped the link on 2026-11-07 and changing the
+  owner's email on 2026-11-28; [decisions.md](decisions.md) is what holds.
 
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **No signed-in route has run on Vercel's runtime before the owner uses it.** CI builds the Vercel
+  output but never runs it, and the post-deploy smoke is signed out. The golden path
+  (`e2e/deployed/journey.deployed.ts`) is built for a preview on a throwaway Neon branch, and its
+  local control passed on 2026-12-04 (docs/testing.md, "Deployed runs"), but the preview run needs
+  the owner and has not happened. Until it does, these are unproven: the Vercel adapter's functions
+  serving the signed-in screens, Neon over the network, the preview's passkey relying party on its
+  `*.vercel.app` host, the Protection Bypass reaching the service worker's own fetches, offline sync
+  through Vercel, and a coach turn completed and stored through a function (the run does not show
+  the answer arriving in pieces: it waits for the finished answer). Closes when the preview run passes, or
+  its failures are written up here against the control's pass on the same commit.
+
+- **A streamed data load the service worker serves is never reported finished on the page.** In
+  scheduled run 47404061725's traces, every `text/sveltekit-data` response the worker handed the
+  page (Profile's layout streams its answers) stayed unfinished in Chromium's network log, while
+  the worker's own fetch of each finished in 6 to 23 ms; JSON ones finished. So
+  `Response.finished()` never settles on one, and `e2e/profile-goals.serial.e2e.ts` waits for the
+  request that reaches the server instead. Unconfirmed: whether the page's reader reaches the
+  stream's end (`src/lib/client/sw-network.ts` passes the response through). No screen was seen
+  to hang. Closes when a desktop spec shows Profile's list answers updating after a save with the
+  worker in control, or a trace shows the page's copy finishing.
 
 - **Progress's budgets after `v2/06a` are unmeasured.** This week moved its tiles, line and
   disclosure (and their CSS) from Today to Progress, whose route CSS was 13.5 KB of 14.5 KB; the
@@ -184,6 +365,25 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   is lost; start a session by hand.
 - **A bike taken over on a second device has no planned minutes.** It is pinned to the run's
   planned session, so the other device loads the run's kit.
+- **A run can be planned on fight day.** Placement keeps only generated Muay Thai off the fight's
+  day, so an easy run can land on it: on a Saturday fight in most weeks since the fight week's
+  strength limit freed its Friday, and on Tuesday and Wednesday fights before that. Closes when
+  `candidates` in `src/lib/domain/programming/placement.ts` offers no generated session the fight's
+  day.
+- **A fight less than 3 weeks out gets no camp, so no strength limit.** Strength can still be
+  planned in its last 4 days, the fight's day included. The evaluator flags it as a finding to
+  avoid; the generator does not prevent it.
+- **The fight camp is sized before the strength limit applies.** The camp's sessions are fitted
+  while both lifts still count in the fight week, and placement drops the lifts afterwards. A
+  technique session can be left out as having no room in a week that then has free days.
+- **Repair outside the generator does not see the fight week's strength limit.** The weekly
+  review's evaluation, Train's findings and the coach's periodisation tool pass the week's kind
+  without its targets, so a suggested move can put a fight-week lift after the fight (never in its
+  last 4 days, which the evaluator refuses). The next-week review's fallback, used when the
+  context cannot be read, knows nothing of events.
+- **A dropped fight-week lift's reason can read wrongly.** With no day allowed at all it still
+  says 'the days before them have room for no more', and the week's sets-per-group band is not
+  lowered for a fight week that holds one lift or none.
 - **A meet's taper outline marks the wrong week.** Inside a meet's taper outline block, the
   season marks the week before the meet as `taper`. The generator places the actual one-week taper
   in the meet week. Outline blocks hold no stored weeks yet, so nothing is shown wrong today. It may
@@ -194,31 +394,42 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   a season deload in week 1 as well, which gives two. A deload the owner moved to week 1 is
   explained with the rules' "fatigue to clear" wording.
 
-- **M7 adds sequential reads to Train's load.** The week's findings and its evaluation context
-  read the program, the profile, 49 days of facts and the planned sessions one after another. On
-  CI's two-year dataset that adds 134.7 ms to the median of Train's load (142.3 ms with M7, 7.7 ms
-  without) on run 45247017050, the run of #634, and from 126.7 ms to 187.2 ms on three other runs
-  that day (docs/performance.md, "M7 (advanced coaching)"). The plan's target was +10 ms.
-  On Neon, where each read is a round trip, expect more. It is not gated, since performance is not
-  tested. Closes when the reads run together or the owner accepts the cost.
+- **M7 still adds CPU and round trips to Train's load.** On CI's two-year dataset M7 added
+  134.7 ms to the median of Train's load (142.3 ms with M7, 7.7 ms without) on run 45247017050,
+  the run of #634, and from 126.7 ms to 187.2 ms on three other runs that day, against the plan's
+  +10 ms. Measured locally on 2026-12-05 (docs/performance.md, "What Train's M7 time is made of"),
+  most of it was not waiting on reads: of the +88 ms it added there, about 31 ms was its 40
+  statements and about 51 ms was CPU, 40 ms of it the scheduler's dry run for a "clears this"
+  sentence the week never showed. That dry run now runs only when a heads-up can show it, which
+  took the explain pair (one client) locally from +87–93 ms to +29–31 ms, and on the pool Train
+  reads its parts together: in a harness that times Train alone, M7's share went from +85 to
+  +42 ms on a pool of 5, and from +88 to +53 ms on one client.
+  On CI the explain pair read +33.5 ms (41.8 ms with the findings, 8.4 ms without) on run
+  47504256339, the first full run of main after the change: one run, on one client, so it shows the
+  dry run skipped and not the reads together.
+  What is left: the evaluation context's 27 statements run in turn in one read-only transaction,
+  which running reads together cannot shorten, so on Neon M7 still puts about 29 round trips on
+  Train's path (simulated; Train has not been timed on Neon); a week with a heads-up still runs
+  the dry run, whose load model takes about 2 ms a candidate week; and one load reads the
+  version's weeks five times, its blocks three times and the profile row three times. Reading
+  together has a cost of its own: one Train load can hold all 5 of an instance's pool connections
+  at once, so another request on that instance waits for one (up to the 5 s acquire timeout). It is not
+  gated, since performance is not tested. Closes when Train is timed on Neon and the owner accepts
+  the cost, or the evaluation context reads in fewer statements.
 
-- **No Playwright journey runs M7 across disciplines.** M7's criterion 2 asks for one: onboarding
-  with several goals, a rule-respecting program, its warnings, a priority change, a re-plan
-  proposal, Accept and a new version. The plan's slice for it (m7/57) was never built or queued;
-  the parts are covered separately (docs/milestones.md, M7). Found writing M7's status. Closes when
-  an `e2e/journey-*.serial.e2e.ts` runs the chain on the iPhone and in a desktop window.
+- **The Playwright journey that runs M7 across disciplines has passed on one weekday only.** M7's
+  criterion 2 asks for one: onboarding with several goals, a program checked against the rules,
+  its warnings, a priority change, a re-plan proposal, Accept and a new version. The season
+  journey (`e2e/season-story.ts`) runs the chain on the iPhone viewport and in a desktop window,
+  in the nightly serial legs only, not on pull requests. Its path differs by weekday and it has
+  passed only on a Saturday in London; WebKit has not run it. Closes when it has passed on all
+  seven weekdays.
 
 - **The coach's scenario tests cover one of the three PRD §5 examples.** Only the squats before
   hard Muay Thai runs through `runTurn` with the MockProvider
   (`tests/integration/coach/tools-periodisation.test.ts`); the long run and the intervals are
   tested as domain rules only. Found writing M7's status. Closes when the coach's scripted turns
   cover those two as well.
-
-- **M7's e2e specs have not run on the current head.** `e2e/train-findings.serial.e2e.ts`,
-  `e2e/design-program.e2e.ts` and `e2e/reviews-sections.serial.e2e.ts` are not journeys, so only a
-  scheduled or manual CI run runs them. The last scheduled run, 45051537354 on `1ba0f61e`
-  (2026-11-22), predates the `m7r/` merges, and no manual run has run since. Found reading CI's
-  runs for M7's status. Closes when a scheduled or manual run passes on a head with every M7 slice.
 
 - **A deload's review still points at the stale proposal after Propose again.** The review keeps
   naming the proposal it was made from, so going back shows "This deload is out of date" for as long as
@@ -271,6 +482,13 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   (`src/lib/ui/components/ListRow.svelte`) renders a focusable button that does nothing, with a
   chevron. Found building m9/52, which added `static` for its own row. Closes when those rows pass
   `static`. Not fixed here: it changes Progress's roles and screenshots.
+- **Tests that leave their case to WebKit never run in CI.** Eight tests of the main group skip on
+  Chromium for WebKit to cover, among them `e2e/signout.e2e.ts`'s sign-out,
+  `e2e/launch-webkit.e2e.ts` and the three in `e2e/signout-pending.e2e.ts`, but CI runs WebKit for
+  the PRD journeys only (`JOURNEYS_WEBKIT` in `scripts/ci-legs.ts`). Full run 47500211323 skipped
+  each in every project that has it, so the traceability matrix holds row M2.6 unproven. Found
+  recording that run's per-test outcomes. Closes when a scheduled leg runs the iPhone WebKit project
+  for those files and a recorded full run passes them.
 
 ## Working on this repo
 
@@ -279,6 +497,20 @@ Last reviewed: 2026-11-23, against `main` at the merge of #634.
   `pnpm` command fails with an engine error.
 - **Every merge to `main` deploys production**, migrating the database first. Branch protection
   requires five checks and no review. Do not merge as a side effect of other work.
+- **The empty `email_sign_in_links` table remains.** The email sign-in link's code was removed on
+  2026-11-28 (docs/decisions.md), but no migration drops or rewrites data without the owner's
+  approval. The table and its Drizzle schema stay (`src/lib/server/db/schema/auth.ts`), nothing
+  writes it, backups exclude it and `pnpm auth:reset-owner` still empties it. `auth_sessions` still
+  accepts the `email_link` method and `auth_events` the `email_link.*` types, and logs still redact
+  `OWNER_EMAIL` and `RESEND_API_KEY`, which the app no longer reads. Closes when the owner approves
+  a migration that drops the table and trims both lists, and removes the three variables from Vercel
+  if they were ever set.
+- **The unit project's 15 s test timeout is still a stopgap.** Three plan generator tests passed 5 s
+  in one CI run, so `vite.config.ts` gives unit tests 15 s. The generator's schedule stage now takes
+  half the time (docs/performance.md, "Plan generator"): the slowest generator test fell from 2.7 s
+  to 1.4 s on a 4-CPU machine, but CI ran at least twice as slow when the tests overran, which
+  leaves too little room under 5 s. Closes when the slowest generator test stays under 2.5 s in
+  CI's unit job across several runs and the timeout goes back to the default.
 
 ## Coach trace and evals plan
 

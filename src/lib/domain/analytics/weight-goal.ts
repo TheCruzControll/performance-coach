@@ -15,6 +15,12 @@
  *    or beyond it in the goal's direction, and missed otherwise. An upcoming milestone is judged
  *    against the path through the start, the milestones and the target, at today's date, so editing
  *    the milestones moves the verdict.
+ * 4. The required rate is the change a week from today's trend that reaches the target on its day.
+ *    A rate a week needs a week to run over, so with fewer than REQUIRED_RATE_DAYS left (the target
+ *    day included) and after it there is none: distanceLeft and daysLeft say what is left. A target
+ *    the trend has reached (at it, or past it in the goal's direction: distanceLeft 0) needs no
+ *    rate either, never one back toward it. A maintain goal has no far side, so it is never
+ *    reached and keeps its rate.
  *
  * Milestones are in the goal's unit (the unit it was entered in). The figures read against the trend
  * are in the unit asked for: the goal and the milestones are converted into it first. Outputs are
@@ -36,6 +42,8 @@ import type { TrendDay } from './weight.ts';
 
 /** The actual rate is the trend's weekly rate over this many days, the window ending today. */
 export const ACTUAL_RATE_DAYS = 28;
+/** The required rate is given only with at least this many days to the target: a week. */
+export const REQUIRED_RATE_DAYS = 7;
 /** A goal has at most this many milestones. */
 export const MILESTONES_MAX = 24;
 /** The default step between weight milestones, per unit. */
@@ -89,7 +97,11 @@ export type GoalStatus =
 			line: number;
 			/** |trend − line|. */
 			gap: number;
-			/** The weekly change needed from the trend to reach the target by target_on; null once it has passed. */
+			/**
+			 * The weekly change needed from the trend to reach the target by target_on; null with
+			 * fewer than REQUIRED_RATE_DAYS left, once it has passed (distanceLeft and daysLeft say
+			 * what is left), and once a loss or gain goal's target is reached (distanceLeft 0).
+			 */
 			requiredRate: number | null;
 			/** The trend's weekly rate over ACTUAL_RATE_DAYS; null when the window has too little data. */
 			actualRate: number | null;
@@ -344,20 +356,25 @@ export function goalStatus(
 				? Math.max(0, g.targetWeight - trend)
 				: Math.abs(trend - g.targetWeight)
 	);
+	// At the target or past it in the goal's direction; a maintain goal has no far side.
+	const reached = direction !== 'maintain' && distanceLeft === 0;
 	const listed = milestonesAs(milestones, goal.unit, unit).sort(byDay);
+	// Negative once the target day has passed.
+	const toTarget = daysBetween(today, g.targetOn);
 	return {
 		verdict,
 		trend,
 		line,
 		gap: round(Math.abs(trend - line)),
 		requiredRate:
-			today > g.targetOn
+			reached || toTarget < REQUIRED_RATE_DAYS
 				? null
-				: round(((g.targetWeight - trend) / Math.max(1, daysBetween(today, g.targetOn))) * 7),
+				: round(((g.targetWeight - trend) / toTarget) * 7),
 		actualRate: weeklyRate(series, addDays(today, 1 - ACTUAL_RATE_DAYS), today),
-		percentDone,
+		// Reached is 100: the two are rounded apart, and 99.95 beside 'reached' would contradict it.
+		percentDone: reached ? 100 : percentDone,
 		distanceLeft,
-		daysLeft: Math.max(0, daysBetween(today, g.targetOn)),
+		daysLeft: Math.max(0, toTarget),
 		nextMilestone: listed.find((milestone) => milestone.day >= today) ?? null,
 		stale: reading.stale
 	};

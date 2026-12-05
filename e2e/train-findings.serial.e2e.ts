@@ -4,11 +4,11 @@
  * Thai. The week's one line under its lines counts what is still ahead ('1 heads-up this week')
  * and opens the week's note, a sheet (the right-hand panel from 1024 px), which lists the finding
  * once, as its label and headline ('Heads-up · …'), with its why. Without JavaScript the line is
- * still there, and the note needs JavaScript. The week after reads 'No clashes this week', a
- * plain line; this week's clash has passed, so it shows nothing and reads 'No clashes ahead this
- * week'; a past week and an outline week show no findings line, a bridge week and 'First block
- * complete' no line at all. The findings match domain evaluateWeek over the week as Postgres
- * holds it (periodisation-support.ts). The lines keep their place while the page hydrates; axe is
+ * still there, and the note needs JavaScript. The week after reads 'No clashes this week', a line
+ * that opens the note, since each day says why it holds its session; this week's clash has passed,
+ * so it shows nothing and reads 'No clashes ahead this week'; a past week and an outline week show
+ * no findings line, a bridge week and 'First block complete' no line at all. The findings match
+ * domain evaluateWeek over the week as Postgres holds it (periodisation-support.ts). The lines keep their place while the page hydrates; axe is
  * clean in both themes, at 393 × 659 and in a 1440 × 900 window.
  *
  * Serial: the program is the one owner's, which every browser and worker shares.
@@ -98,8 +98,8 @@ test.describe('the periodisation week', () => {
 		expect((await weekEvaluation(seeded.mondays.clean, seeded.today)).findings).toEqual([]);
 		await gotoHydrated(page, `/train?week=${WEEK.clean}`);
 		await expect(line(page)).toHaveText('No clashes this week');
-		// With nothing to open, the line stays a plain line.
-		await expect(line(page)).toHaveJSProperty('tagName', 'P');
+		// Each day still says why it holds its session, so the line opens the note.
+		await expect(line(page)).toHaveJSProperty('tagName', 'BUTTON');
 		await expect(findings(page)).toHaveCount(0);
 	});
 

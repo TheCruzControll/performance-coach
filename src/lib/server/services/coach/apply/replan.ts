@@ -109,13 +109,26 @@ async function storeChange(input: ApplyInput<'replan'>, preview: ReplanPreview, 
 	const { replan, from } = preview;
 	const mechanism = preview.mechanism === 'regenerate' ? 'regenerate' : 'splice';
 	const plan = replan.plan;
-	let storage: { from: IsoDate; blocks: typeof plan.blocks; outline: typeof plan.blocks };
+	let storage: {
+		from: IsoDate;
+		blocks: typeof plan.blocks;
+		outline: typeof plan.blocks;
+		keeps?: boolean;
+	};
 	let decisions = replan.decisions;
 	let event: string | undefined;
 	if (mechanism === 'regenerate') {
-		const added = plan.blocks.filter((b) => b.startsOn >= from);
+		// A block the re-plan carries on runs across `from`: it goes to the store from `from` on,
+		// and the store keeps its weeks before it under its lineage.
+		const added = plan.blocks
+			.filter((b) => b.endsOn >= from)
+			.map((b) =>
+				b.startsOn < from
+					? { ...b, startsOn: from, weeks: b.weeks.filter((w) => w.startsOn >= from) }
+					: b
+			);
 		const blocks = added.filter((b) => !b.outline);
-		storage = { from, blocks, outline: added.filter((b) => b.outline) };
+		storage = { from, blocks, outline: added.filter((b) => b.outline), keeps: replan.keeps };
 	} else {
 		const changed = replan.weeks;
 		const start = changed[0]!.startsOn;

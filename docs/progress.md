@@ -3,7 +3,7 @@
 What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
 [milestones.md](milestones.md). Update this file in the change that moves a line.
 
-Last updated: 2026-11-23, from `main` at the merge of #634.
+Last updated: 2026-12-04, from `main` at the merge of #663.
 
 ## Milestones
 
@@ -30,14 +30,25 @@ docs/performance.md; it is in progress because its performance slice was closed 
 page load misses its target. Its merged-slice count is its 61 merged PRs, which the branch names in
 the history undercount. M7 has evidence recorded per criterion, with its numbers in
 docs/performance.md: the PRD §5 examples are tested as domain rules, and one of them through the
-coach's mock provider. It is in progress because the multi-discipline journey was never built and
-the real-device checklist's M7 items have not been run. Its count is its 67 merged PRs, `m7/` and
-`m7r/`. M9 has substantial merged work but no recorded verification against its acceptance
-criteria. Treat it as built and unverified until someone runs the criteria and updates
-milestones.md.
+coach's mock provider. It is in progress because the multi-discipline journey, the season, has run
+on one weekday only and the real-device checklist's M7 items have not been run. Its count is its
+67 merged PRs, `m7/` and `m7r/`. M9 has substantial merged work but no recorded verification
+against its acceptance criteria. Treat it as built and unverified until someone runs the criteria
+and updates milestones.md.
 
 ## Recently merged
 
+- A re-plan for new priorities keeps the block the owner is in whole (S6): when the season goes on
+  in that block's phase, the block keeps its lineage, name and first Monday, its weeks before the
+  re-plan stay as they were and the new weeks follow them. The plan lists it once, Today counts all
+  its weeks at its end, the coach's road and the weekly review read its weeks in one block, and its
+  cycle review covers it from its first Monday. A chosen block, a taper, or a season that starts
+  another phase still starts a new block. Each part of a carried block is judged by the input that
+  planned it. A program re-planned before this keeps its split (docs/known-issues.md).
+- The plan generator takes half the time on the M7 scenarios (multiGoal 1.2 s to 0.6 s) and gives
+  the same plans, byte for byte: the schedule stage no longer recomputes each system's typical hard
+  session for every day, and a week it leaves alone is evaluated once. Numbers in
+  docs/performance.md, "Plan generator".
 - Running the schedule stage on its own plan changes nothing, for every scenario: a deload, taper or
   other week that keeps its own days is repaired against the week before it as planned, not against
   the week whose days the block shares. journeyHybrid is back in the run-twice check.
@@ -61,6 +72,10 @@ milestones.md.
   muscle group keeps its weekly sets, never a run. Sparring and
   conditioning share what is left by turns, and a session no day holds is left out with a decision
   that says so. A Muay Thai goal that does not lead keeps technique and pads, with no sparring.
+- The fight week plans strength only before the fight's last 4 days (S10): it holds the sessions
+  that fit before them, on days up to the last one, and leaves the rest out with a decision, in the
+  first build, a re-plan and the next block alike. Train's week note flags strength the owner moves
+  into those days, saying it was their move.
 - Marathon and half blocks are built to their race plan: the long run takes its planned length and
   grows at most 1.5 km a week, a cutback week holds at most 80 % of the biggest week, the race week
   has no long run, and each week's quality sessions are its phase's race work up to its hooks' count
@@ -234,6 +249,10 @@ milestones.md.
   plates as rows (`PickRow`s, and a sheet with Bar weight and a row per plate); the rest timer is
   "Rest for" and four rows, then the rest by its class with Done resting, one line on Train while
   it runs. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 logging off the plan (`v2/09b`).** With no workout, `/workout` asks "What did
+  you do", then "What kind", and an own session starts titled by its type; the session page is the
+  duration stepper and rows for What kind, Effort (1 to 10), Notes, More to keep and Session
+  options, each opening its sheet. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
@@ -245,13 +264,21 @@ milestones.md.
   where, which side and how much it limits you as sheets, what to leave out as one line of words,
   and any notes, then It's better now and Remove this injury, in Profile and in onboarding. Saved
   with the section, as before. The e2e run is CI's to prove.
+- **Instrument v2 Running and Muay Thai, and Exercises (`v2/22d`):** rows opening short sheets, Recent races a sub-screen; two lists added through a library search; e2e is CI's.
 - **Instrument v2 Today, the day (`v2/06b1`):** one day at the foot, one Start, the week as dots.
 - **Instrument v2 About this app (`v2/22f`).** About this app is its own screen (Backups, Your
   data, Speed on your devices, Version, Design system; Environment is cut), Speed answers three
   plain questions in place of the five vitals tiles, Profile's list says "All working" or what
   needs a look, "Finish setting up" leads the list until onboarding is done, and at a desk Profile
   opens About beside the list. The e2e run and the budgets are CI's to prove.
-- **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; goal actions.
+- **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
+  most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
+  lift is a row with what you know of it, its sheet taking the set or the max, when and how you
+  know, and Add a lift is a sheet to pick from; 'I don't know my numbers' makes Strength one
+  statement; a discipline is a row with its level, its sheet holding the level, years and
+  sessions. In Profile and in onboarding. The e2e run is CI's to prove.
+- **Instrument v2 Today, in progress and reviews (`v2/06b2`):** the workout in progress and a block's review are the day; a week's review is its line.
+- **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
   no brand mark. A readable screen is 616 px (560 of text) centred right of the rail but at most
@@ -305,7 +332,8 @@ milestones.md.
 
 ## Next
 
-- Land or close the 32 open pull requests.
+- Close the gaps in [traceability.md](traceability.md): it lists every requirement of the PRD and
+  every milestone criterion with its proof, and who can close each one that is not proven.
 - Finish M4: the owner's screenshot review and the real-device workout check.
 - Finish M5: the owner's screenshot review (#405), the first live-suite run, an inbox Lighthouse
   number, and the owner's run of the coach items on the real-device checklist (docs/testing.md,

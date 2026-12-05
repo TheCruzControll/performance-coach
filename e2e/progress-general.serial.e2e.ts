@@ -48,6 +48,14 @@ const COLUMN: Record<string, string> = {
 
 const periodLink = (page: Page, name: string) =>
 	page.getByRole('navigation', { name: 'Period', exact: true }).getByRole('link', { name });
+/**
+ * Taps a period link without JavaScript, scrolling first: This week sits above the links, so on a
+ * phone they start under the bottom tab bar until the page moves.
+ */
+const tapPeriod = async (page: Page, name: string) => {
+	await page.mouse.wheel(0, 300);
+	await periodLink(page, name).click();
+};
 const tableOf = (page: Page, id: string) => page.getByTestId(id).getByTestId('chart-table');
 const valueOf = async (locator: Locator) => Number(await locator.getAttribute('data-value'));
 
@@ -296,7 +304,7 @@ test.describe('twelve weeks', () => {
 			await expect(page.getByTestId('chart-load').getByTestId('chart-no-js')).toHaveText(
 				'Chart needs JavaScript'
 			);
-			await periodLink(page, 'Last 4 weeks').click();
+			await tapPeriod(page, 'Last 4 weeks');
 			await expect(page).toHaveURL(/\/progress\?view=general&period=4w$/);
 			await expectAdherence(page, seeded, 4);
 		});

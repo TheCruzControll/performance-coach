@@ -2,12 +2,15 @@
  * Re-plans (m7-plan replan-domain; PRD §5; docs/adr/0019-replans-as-versions.md): each directive
  * as one deterministic change, by one of three mechanisms (rules/replan.ts MECHANISMS):
  * - regenerate (priorities, block): the blocks from `from` are planned again. A block running
- *   across `from` is cut on the Sunday before; one starting on or after it is replaced, never cut
- *   to zero weeks. New priorities from the program's own start: generateProgram plans it all
- *   again. Otherwise (a chosen block too, even from the start: generateProgram cannot take a chosen
- *   phase, so the block it replaces is `previous`) M6's generateNextBlock plans the new block with
- *   no bridge, every still-eligible exercise kept and none rotated, and the season (planSeason,
- *   carrying the phase under way on) outlines the rest.
+ *   across `from` is cut on the Sunday before, unless new priorities go on in its phase: then the
+ *   weeks ahead change, not the block the owner is in, so it is carried on as one block, its weeks
+ *   before `from` as they were and the new ones after them (`kept`, season defect S6). A chosen
+ *   block, or a season that starts another phase, starts a new block. One starting on or after
+ *   `from` is replaced, never cut to zero weeks. New priorities from the program's own start:
+ *   generateProgram plans it all again. Otherwise (a chosen block too, even from the start:
+ *   generateProgram cannot take a chosen phase, so the block it replaces is `previous`) M6's
+ *   generateNextBlock plans the new block with no bridge, every still-eligible exercise kept and
+ *   none rotated, and the season (planSeason, carrying the phase under way on) outlines the rest.
  *   After an outline nothing is planned in detail, so the new block is an outline too.
  * - splice (taper): the event's taper weeks are taperSessions of the current weeks, in a taper
  *   block cut into the event-aligned one; a mini-taper changes its days in place. Every block
@@ -94,10 +97,18 @@ export interface ReplanSkeleton {
 	from: IsoDate;
 	today: IsoDate;
 	current: ProgramPlan;
-	/** The current blocks before the change, one running across it cut on the Sunday before. */
+	/**
+	 * The current blocks before the change, one running across it cut on the Sunday before unless
+	 * it is `kept`.
+	 */
 	before: BlockPlan[];
 	/** Where a block was cut; null when none was. */
 	cutAt: IsoDate | null;
+	/**
+	 * The block running across `from`, its weeks before it, when new priorities go on in its phase:
+	 * carried on as one block, the new weeks after its own; null when none is.
+	 */
+	kept: BlockPlan | null;
 	/** The indexes of the current blocks the change replaces or rewrites. */
 	replaces: number[];
 	/** The new block, the taper or the deload week. */
@@ -127,6 +138,11 @@ export interface ReplanPrevious extends Omit<PreviousBlock, 'block'> {
 
 export interface Replan {
 	plan: ProgramPlan;
+	/**
+	 * The plan's block holding `from` is the one that ran across it, carried on (the skeleton's
+	 * `kept`): stored under its lineage, its weeks before `from` as they are.
+	 */
+	keeps: boolean;
 	/** The new version's outline blocks. */
 	outline: BlockPlan[];
 	/** The weeks a splice or a deload rewrote, as they now stand; none for a regenerate. */
@@ -174,6 +190,7 @@ const skeletonOf = (
 ): ReplanSkeleton => ({
 	before: [],
 	cutAt: null,
+	kept: null,
 	replaces: [],
 	full: false,
 	directives: null,
@@ -300,11 +317,12 @@ function regenerate(
 	}
 	const { before, replaces, across, cutAt } = around(current, at);
 	const previous = across ?? before.at(-1);
-	const past = before.length;
-	if (past + 1 > PLAN_BUDGET.blocks) return refuse('too_many_blocks');
+	let past = before.length;
+	let kept: BlockPlan | null = null;
 	let [phase, weeks, season]: [Phase, number, SeasonPlan | null] = ['maintenance', 0, null];
 	let road: SeasonPlan | { refusal: string };
 	if (directive.kind === 'block') {
+		if (past + 1 > PLAN_BUDGET.blocks) return refuse('too_many_blocks');
 		[phase, weeks] = [directive.phase, directive.weeks];
 		const conflict = conflictOf(input, phase, datesOf(at, addDays(at, 7 * weeks - 1)));
 		if (conflict) return refuse('conflicts_with_event', conflict);
@@ -315,7 +333,17 @@ function regenerate(
 			phase: previous.phase,
 			weeksDone: across ? weeksIn(across.startsOn, addDays(at, -1)) : 0
 		};
-		const planned = planSeason(input, at, { ...(continuity && { continuity }), pastBlocks: past });
+		const seasonFrom = (pastBlocks: number) =>
+			planSeason(input, at, { ...(continuity && { continuity }), pastBlocks });
+		// New priorities whose season goes on in the phase under way change the weeks ahead, not the
+		// block the owner is in (season defect S6): that block is carried on, never cut, and counted
+		// once, as the season's first block. A season that starts another phase starts a new block.
+		const carried = across && seasonFrom(past - 1);
+		if (carried && !('refusal' in carried) && carried.blocks[0]!.phase === across!.phase)
+			kept = before.pop()!;
+		past = before.length;
+		if (past + 1 > PLAN_BUDGET.blocks) return refuse('too_many_blocks');
+		const planned = kept ? carried! : seasonFrom(past);
 		if (!('refusal' in planned)) {
 			const first = planned.blocks[0]!;
 			[phase, weeks, season] = [first.phase, weeksIn(first.startsOn, first.endsOn), planned];
@@ -325,7 +353,14 @@ function regenerate(
 	if ('refusal' in road) return refuse('too_many_blocks');
 	const dates = datesOf(at, addDays(at, 7 * weeks - 1));
 	const outline = road.blocks.map((b) => ({ ...b, outline: true, weeks: [] }));
-	const set = { before, replaces, cutAt, dates, previous: previous ?? null };
+	const set = {
+		before,
+		replaces,
+		cutAt: kept ? null : cutAt,
+		kept,
+		dates,
+		previous: previous ?? null
+	};
 	if (previous?.outline) {
 		// After an outline nothing is planned in detail: the new block is an outline too.
 		const block: BlockSkeleton = {
@@ -582,10 +617,13 @@ export function generateReplan(
 	s: ReplanSkeleton,
 	previous: ReplanPrevious
 ): Replan {
-	const { current, directive, before, after } = s;
+	const { current, directive, before, after, kept } = s;
 	let blocks: BlockPlan[];
 	let made: DecisionPlan[] = s.decisions;
 	let weeks: WeekPlan[] = [];
+	// A block carried on stays itself: its own fields and weeks, then the new block's weeks.
+	const carry = (block: BlockPlan): BlockPlan =>
+		kept ? { ...kept, endsOn: block.endsOn, weeks: [...kept.weeks, ...block.weeks] } : block;
 	if (s.full) {
 		const options = { startsOn: s.from, firstPlannedDay: current.firstPlannedDay };
 		({ blocks, decisions: made } = generateProgram(input, options));
@@ -603,14 +641,22 @@ export function generateReplan(
 		const focus = focusOf(directive);
 		blocks = [
 			...before,
-			focus ? { ...next.block, goalRefs: focus } : next.block,
+			carry(focus ? { ...next.block, goalRefs: focus } : next.block),
 			...toBlockPlans(s.outline)
 		];
-		// generateNextBlock's refs name its block as blocks.0.
-		const at = (r: string) => r.replace(/^blocks\.0(?=\.|$)/, `blocks.${before.length}`);
+		// generateNextBlock's refs name its block as blocks.0, its weeks from 0: a carried block's
+		// come after the weeks it kept.
+		const shift = kept?.weeks.length ?? 0;
+		const at = (r: string) =>
+			r.replace(
+				/^blocks\.0(\.weeks\.(\d+))?(?=\.|$)/,
+				(_, week?: string, n?: string) =>
+					`blocks.${before.length}${week ? `.weeks.${Number(n) + shift}` : ''}`
+			);
 		made = [...next.decisions.map((d) => ({ ...d, refs: d.refs.map(at) })), ...made];
 	} else if (s.mechanism === 'regenerate') {
-		blocks = [...before, ...toBlockPlans(s.outline)];
+		const [first, ...rest] = toBlockPlans(s.outline);
+		blocks = [...before, ...(first ? [carry(first)] : []), ...rest];
 	} else if (s.taper?.days) {
 		const changed = s.replaces.map((i) => {
 			const b = current.blocks[i]!;
@@ -664,6 +710,7 @@ export function generateReplan(
 	const plan = checked.data;
 	return {
 		plan,
+		keeps: kept !== null,
 		outline: plan.blocks.filter((b) => b.outline),
 		weeks,
 		decisions: plan.decisions,

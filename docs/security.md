@@ -375,6 +375,50 @@ built for Vercel (`pnpm build`; `__VERCEL_BUILD__`, defined in `vite.config.ts`)
 routes whatever its runtime environment says. Only Node builds (`pnpm build:node`, used by e2e and
 Lighthouse) can enable them.
 
+## Test database resets
+
+The test tooling drops, truncates and rewrites only a database that is both named as disposable
+(`*_test`, `*_e2e`, `*_explain`) and on this machine (`localhost`, `127.0.0.1`, `::1` or a Unix
+socket), read as `pg` resolves the URL, so a `host` parameter or `PGHOST` cannot point it elsewhere
+(`disposableTarget` in `src/lib/server/db/migrate.ts`). A Neon branch named `coach_e2e` is refused
+before any connection, and there is no override: no test run resets a hosted database. The e2e
+global setup checks every owner world's database, and the admin server that creates them, before
+it connects to any of them.
+
+`pnpm backup:restore` reads its target the same way (`src/lib/server/db/connection-target.ts`, the
+one reading of where a URL connects). `--yes` skips the typed `<database>@<host>` only for a target
+on this machine; the phrase names the database and host `pg` will connect to; and a target URL
+whose own host is not that host (a `host` query parameter overriding it) is refused outright, as is
+one that names no host. `pnpm backup:run` and `pnpm auth:reset-owner` refuse the same URLs and ask
+for the same phrase.
+
+`scripts/restore-backup.sh` (the `pg_dump` restore, `pg_restore --clean`) reads its target through
+the same resolver (`scripts/backup/pg-restore-target.ts`) before anything else, and applies the
+same rules: `--yes` only for a target on this machine, and only for a scratch name (`scratch_*`,
+`restore_*`, `drill_*` or `*_test`); otherwise a typed `<database>@<host>`, or
+`overwrite <database>@<host>` for any other name, `neondb` included, typed in a terminal: like
+`pnpm backup:restore` and `pnpm auth:reset-owner`, it refuses when standard input is not one, so a
+pipe cannot confirm. `pg_restore` is libpq, which reads what `pg` ignores (`hostaddr`, `service`,
+several hosts, `PGHOSTADDR`, `PGSERVICE`, a service file), so the script refuses a URL carrying
+any query parameter but `sslmode` and `channel_binding`, clears every `PG*` variable for
+`pg_restore`, and passes it the confirmed host, port, user and database as flags. For a target not
+on this machine it refuses `sslmode=disable`, `allow` and `prefer`, and connects with
+`sslmode=verify-full` and `sslrootcert=system`, the system's CA roots; the grants step after it
+gets the URL with `sslmode=verify-full`, through its environment. The runtime-role refusals of
+`pnpm db:grants` and `pnpm db:migrate` read the login role as `pg` does, a `user` query parameter
+included (`isRuntimeRoleUrl` in `src/lib/server/db/runtime-grants.ts`).
+
+What the host rule cannot see: a tunnel, port forward or proxy that listens on `localhost` (an SSH
+`-L`, a database proxy) carries a "local" connection to a remote server, and a Unix socket can be
+forwarded the same way. Nothing here can tell those apart from a local Postgres, so never open one
+to a hosted database while running the tests, `pnpm db:reset:test`, `pnpm db:reset:e2e`,
+`pnpm db:explain`, `pnpm backup:restore --yes` or `scripts/restore-backup.sh --yes`.
+
+What the terminal rule cannot see: a pseudo-terminal opened by a program (`script`, `expect`)
+passes for a terminal, so the typed confirmations of `scripts/restore-backup.sh`,
+`pnpm backup:restore` and `pnpm auth:reset-owner` stop an accident, not automation written to get
+past them.
+
 ## Secrets
 
 - Server-only configuration is validated by `src/lib/server/env.ts` and never bundled for the

@@ -202,6 +202,14 @@ export function loadModel(input: LoadModelInput): FatigueDay[] {
 	>;
 	let start: IsoDate | null = null;
 	let previous: FatigueDay | null = null;
+	// Before HISTORY.days of logs every day is judged against the plan's own sessions, which do not
+	// change from day to day: their typical hard session is worked out once for each system.
+	const planTypical = new Map<LoadSystem, number | null>();
+	const typicalFrom = (reference: readonly Counted[], s: LoadSystem) => {
+		if (reference !== planReference) return typicalOf(reference, s);
+		if (!planTypical.has(s)) planTypical.set(s, typicalOf(planReference, s));
+		return planTypical.get(s)!;
+	};
 	for (let date = from; date <= to; date = addDays(date, 1)) {
 		const own = { logged: zeros(), planned: zeros(), estimated: zeros() };
 		const theirs = loggedLoads.filter((l) => l.session.date === date);
@@ -234,7 +242,7 @@ export function loadModel(input: LoadModelInput): FatigueDay[] {
 		for (const s of SYSTEMS) {
 			if (start !== null) series[s].push(load(s));
 			const residual = (previous?.systems[s].residual ?? 0) * decay(s, 1) + load(s);
-			const typical = typicalOf(reference, s);
+			const typical = typicalFrom(reference, s);
 			const ratio = acuteChronicRatio(series[s], RATIO.acuteDays, RATIO.chronicDays)?.ratio ?? null;
 			const { level } = judge(s, residual, typical, ratio, rules);
 			systems[s] = {

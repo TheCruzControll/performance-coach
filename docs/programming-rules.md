@@ -582,7 +582,7 @@ Two hard sessions on one day sit at least six hours apart; a hard and a moderate
 
 #### `concurrent.event_protection`
 
-No heavy lower body within 5 days of a race, no sparring within 7 of a fight, and nothing above openers within 4 of a meet.
+No heavy lower body within 5 days of a race, no sparring within 7 of a fight and no strength in its last 4 (the fight camp’s, with its why), and nothing above openers within 4 of a meet.
 
 - **Why:** The days before an event are for arriving fresh: no heavy legs before a race, no sparring the week before a fight, nothing heavier than openers before a meet.
 - **Severity:** avoid
@@ -1988,7 +1988,7 @@ Conditioning is 2 sessions a week of 3-minute rounds, rising from 6 to 10 rounds
 
 #### `fight_camp.strength`
 
-Strength is held at its maintenance dose in 2 sessions a week biased to power, with none in the last 4 days before the fight.
+Strength is held at its maintenance dose in 2 sessions a week biased to power, with none in the last 4 days before the fight: the fight week holds only the sessions that fit before them, a day apart, each on a day on or before the last one, and leaves the rest out with a decision.
 
 - **Why:** Two short, fast strength sessions keep the strength and snap you have without the soreness that would cost sparring; the last four days are left clear so your legs are fresh.
 - **Source:** `STRENGTH` in `src/lib/domain/programming/rules/fight-camp.ts`
@@ -5290,16 +5290,16 @@ When no load, rep or set step fits this week's limits, a lift under results.no\_
 
 #### `results.run.planned`
 
-Next week's distance stays as planned when it is within the weekly cap and adherence was high enough.
+Next week's running, its distance or its time, stays as planned when it is within the weekly cap and adherence was high enough.
 
 - **Why:** When last week went as planned, the plan’s own ramp decides.
 - **Applied by:** `adaptRunning` in `src/lib/domain/programming/results.ts`
 
 #### `results.run.weekly_cap`
 
-Next week's distance rises at most 10 % over what was actually run last week, rounded down to 100 m.
+Next week's running rises at most 10 % over what was actually run last week, in the unit each run is planned in: its distance, rounded down to 100 m, or its time, rounded down to 1 min.
 
-- **Why:** Mileage built on what you ran, not what was planned, keeps the rise sustainable.
+- **Why:** Running built on what you ran, not what was planned, keeps the rise sustainable, whether a run is planned by distance or by time.
 - **Source:** `RUN_RESULT_RULES.maxWeeklyRise` in `src/lib/domain/programming/rules/results.ts`
 
 ```json
@@ -5319,23 +5319,23 @@ Under 70 % of last week's sessions completed, next week's volume holds at last w
 
 #### `results.long_run.repeat`
 
-A missed long run is repeated at its distance before the long run steps up.
+A missed long run is repeated at its distance, or its time when planned by time, before the long run steps up.
 
 - **Why:** The long run grows only on one completed; skipping a step would build on a run never done.
 - **Applied by:** `adaptRunning` in `src/lib/domain/programming/results.ts`
 
 #### `results.long_run.hold`
 
-A long run not done at or under its target RPE stays at its distance before it steps up.
+A long run not done at or under its target RPE stays at its distance, or its time, before it steps up.
 
-- **Why:** A long run that felt too hard is not yet easy at that distance, so it is not lengthened.
+- **Why:** A long run that felt too hard is not yet easy at that length, so it is not lengthened.
 - **Applied by:** `adaptRunning` in `src/lib/domain/programming/results.ts`
 
 #### `results.long_run.no_rpe`
 
-A long run with no RPE to check against its target stays at its distance before it steps up.
+A long run with no RPE to check against its target stays at its distance, or its time, before it steps up.
 
-- **Why:** Without a rating, nothing shows the distance was comfortable enough to lengthen.
+- **Why:** Without a rating, nothing shows the length was comfortable enough to step up.
 - **Applied by:** `adaptRunning` in `src/lib/domain/programming/results.ts`
 
 #### `results.long_run.planned`

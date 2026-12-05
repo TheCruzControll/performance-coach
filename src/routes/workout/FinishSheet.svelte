@@ -4,7 +4,9 @@
   centred dialog from 1024 px, Escape closes it and focus returns.
   - With planned sets still open it asks first ('2 planned sets are still open'): Keep going, or
     Finish anyway.
-  - Then the summary (Summary.svelte) with its fields: the duration, the session RPE and the notes.
+  - Then the summary (Summary.svelte) with its fields: the duration (the stopwatch's, or the time
+    logged when that is more or this device has no stopwatch, its hint saying which while the
+    field still holds that figure), the session RPE and the notes.
     Done sends a workout.finish carrying them through the page's `store` (finish.ts); online, if
     the server has it within about 300 ms, it opens the workout's History detail. Otherwise the
     page shows its completed state at once, with 'View in History' when the sync confirms.
@@ -22,7 +24,15 @@
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import { untrack } from 'svelte';
-	import { finishMutation, finishWorkout, noteOf, openSets, valuesOf } from './finish.ts';
+	import {
+		finishMutation,
+		finishStart,
+		finishWorkout,
+		hintFor,
+		noteOf,
+		openSets
+	} from './finish.ts';
+	import type { FinishStart } from './finish.ts';
 	import Summary from './Summary.svelte';
 
 	interface Props {
@@ -41,16 +51,21 @@
 
 	let { open = $bindable(), m, problem, errors, view, onsave, store }: Props = $props();
 
-	// Each time it opens: the open sets asked about, and the fields' first values.
+	// Each time it opens: the open sets asked about, the fields' first values, and where the
+	// duration's came from, read at the same moment. The hint stays only while the field holds it.
 	let left = $state(0);
 	let asking = $state(false);
-	let values = $state.raw<WorkoutFields>({ durationSeconds: null, sessionRpe: null, notes: null });
+	const none: WorkoutFields = { durationSeconds: null, sessionRpe: null, notes: null };
+	let start = $state.raw<FinishStart>({ values: none });
+	let values = $state.raw<WorkoutFields>(none);
+	const hint = $derived(hintFor(start, values));
 	$effect.pre(() => {
 		if (!open) return;
 		untrack(() => {
 			left = m || !view ? 0 : openSets(view);
 			asking = left > 0;
-			values = valuesOf(m, view, Date.now());
+			start = finishStart(m, view, Date.now());
+			values = start.values;
 		});
 	});
 	const sets = $derived(`${left} planned ${left === 1 ? 'set is' : 'sets are'} still open`);
@@ -82,7 +97,12 @@
 		{#if view}
 			<Summary
 				{view}
-				editing={{ values, errors, onchange: (change) => (values = { ...values, ...change }) }}
+				editing={{
+					values,
+					errors,
+					hint,
+					onchange: (change) => (values = { ...values, ...change })
+				}}
 			/>
 		{/if}
 	{/if}

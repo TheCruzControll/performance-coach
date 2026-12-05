@@ -8,7 +8,7 @@
  *   version's blocks and weeks through M3's versionTree (versionOutline), the priority_resolved
  *   and maintenance_dose decisions naming any of its blocks (ended ones too: a season window's
  *   decision names only the block holding its first day), and the input each block was planned
- *   from. Blocks that end before today are left out.
+ *   from (a block a re-plan carried on: the re-plan's). Blocks that end before today are left out.
  * - Each goal's mode at a block's start is the generator's own rule (stages/prepare.ts):
  *   effectivePriorities over the block's input at its phase, every goal held in a maintenance
  *   block, and in a recovery block (M7's season holds them all there). A block takes its leader
@@ -214,10 +214,15 @@ export async function getRoadView(
 		const planned = await createAnalyticsRepository(db).blockInputs(found.program.id);
 		const derived = rows.length === 0;
 
-		// An outline block was drawn by the version that planned the block before it.
-		let input = parseInput(planned.values().next().value?.input);
+		// An outline block was drawn by the version that planned the block before it; a block a
+		// re-plan carried on (season defect S6) was last planned by that re-plan, as its last week
+		// says.
+		let input = parseInput(planned.blocks.values().next().value?.input);
 		const road = blocks.map((block) => {
-			input = parseInput(planned.get(block.lineageId)?.input) ?? input;
+			const last = weeks.findLast((w) => w.blockId === block.id);
+			const origin =
+				(last && planned.weeks.get(last.lineageId)) ?? planned.blocks.get(block.lineageId);
+			input = parseInput(origin?.input) ?? input;
 			return { block, input };
 		});
 		const roadBlocks = road

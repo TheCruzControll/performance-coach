@@ -34,7 +34,7 @@ import type { SeriesPoint } from '../../analytics/types.ts';
 import { dailyTrend, trendOn } from '../../analytics/weight.ts';
 import type { WeighIn } from '../../analytics/weight.ts';
 import { goalStatus } from '../../analytics/weight-goal.ts';
-import type { Milestone, WeightGoal } from '../../analytics/weight-goal.ts';
+import type { GoalStatus, Milestone, WeightGoal } from '../../analytics/weight-goal.ts';
 import { ANALYTICS_VERSION } from '../../analytics/version.ts';
 import * as workload from '../../analytics/workload.ts';
 import type { LoggedSession, RecoveryEntry } from '../../analytics/workload.ts';
@@ -291,13 +291,19 @@ function adherenceWords(a: WeekAdherence, logged: number, onPlan: string | undef
 	return `${a.completed} of ${plural(a.planned, 'session')} done · ${onPlan ?? 'nothing due'}`;
 }
 
+/** A goal status with a verdict, so with its figures. */
+type Judged = Exclude<GoalStatus, { verdict: 'no_data' }>;
+
 /**
  * The 'goals' finding (PR 10): the trend on the reviewed Sunday and its change since the Sunday
  * before, judged against the goal on that Sunday (goalStatus). A goal that starts after the week is
  * no goal for it. With no weigh-ins up to the Sunday and no goal for the week there is nothing to
  * read, so there is no finding (null). A trend whose last weigh-in is more than a week before the
- * Sunday is stale: no change is read and the call says so, the trend keeps its last value. `goal`
- * says whether there is one, and `summary` is the part the review's summary names it by.
+ * Sunday is stale: no change is read and the call says so, the trend keeps its last value. Ahead or
+ * behind, the call gives the rate a week the target needs, or, in the goal's final week or once the
+ * trend has reached the target (goalStatus gives no rate then), the target's date and the distance
+ * left or 'reached'. `goal` says whether there is one, and `summary` is the part the review's
+ * summary names it by.
  */
 function bodyWeightReading(bw: BodyWeightInput, sunday: IsoDate) {
 	const { unit } = bw;
@@ -319,7 +325,20 @@ function bodyWeightReading(bw: BodyWeightInput, sunday: IsoDate) {
 		return `${sign}${Math.abs(v)} ${unit}`;
 	};
 	const moved = change === null ? 'No change measured' : `${signed(change)} this week`;
-	const needs = (rate: number | null) => (rate === null ? '' : ` · needs ${signed(rate)}/week`);
+	const passed = goal !== null && goal.targetOn < sunday;
+	/**
+	 * What the target takes: the rate a week it needs, or in its final week or once reached (no rate
+	 * then) its date and the distance left, or 'reached'; nothing once its day has passed.
+	 */
+	const toTarget = (s: Judged) => {
+		if (s.requiredRate !== null) return ` · needs ${signed(s.requiredRate)}/week`;
+		if (passed) return '';
+		// The date, not a count of days: the review is stored and read on later days.
+		const due = `target on ${new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${goal!.targetOn}T00:00:00Z`)).replace(',', '')}`;
+		const left = weight(s.distanceLeft);
+		// Reached carries no date: the day can be months off, and a date beside it reads as when.
+		return left === weight(0) ? ' · target reached' : ` · ${due}, ${left} to go`;
+	};
 	let call: Call;
 	if (stale) call = ['not_enough_data', 'No weigh-in in the last 7 days'];
 	else if (onSunday === null) call = ['not_enough_data', 'No weigh-ins yet'];
@@ -328,8 +347,8 @@ function bodyWeightReading(bw: BodyWeightInput, sunday: IsoDate) {
 		call = ['not_enough_data', 'No weigh-in near the start of the goal'];
 	else if (status.verdict === 'on_track') call = ['good', `${moved} · on track`];
 	else if (status.verdict === 'ahead')
-		call = ['good', `${weight(status.gap)} ahead${needs(status.requiredRate)}`];
-	else call = ['watch', `${weight(status.gap)} behind${needs(status.requiredRate)}`];
+		call = ['good', `${weight(status.gap)} ahead${toTarget(status)}`];
+	else call = ['watch', `${weight(status.gap)} behind${toTarget(status)}`];
 	// The summary names the weight by its verdict; on track says so beside the change.
 	const summary =
 		status?.verdict === 'on_track'

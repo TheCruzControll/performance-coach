@@ -808,6 +808,37 @@ export async function plannedNextBlock(
 	return planned;
 }
 
+/** The block with `blockLineage` in the program's current version, and its facts now; or nulls. */
+async function blockNow(
+	db: Executor,
+	ownerId: string,
+	{ programId, blockLineage }: Pick<CreateCycleReview, 'programId' | 'blockLineage'>,
+	timeZone: string
+) {
+	const version = await currentVersion(db, ownerId, programId);
+	const block = version?.blocks.find((b) => b.lineage === blockLineage) ?? null;
+	const read = block && (await blockFacts(db, ownerId, block, timeZone));
+	return { block, read };
+}
+
+/**
+ * The inputs digest the owner's live review of a block is judged by now, as getCycleReviewView
+ * judges it stale; null with no live review, or no such block in the current version. For
+ * e2e/time-travel.ts, which moves every fact's updated_at and stamps a review that was up to date
+ * with its new digest.
+ */
+export async function cycleDigestNow(
+	ownerId: string,
+	at: Pick<CreateCycleReview, 'programId' | 'blockLineage'>,
+	deps: ReviewDeps = {}
+): Promise<string | null> {
+	const { db } = resolve(deps);
+	if (!(await getLiveCycleReview(ownerId, at.programId, at.blockLineage, { db }))) return null;
+	const { timeZone } = await getAthleteProfile(ownerId, { db });
+	const { read } = await blockNow(db, ownerId, at, timeZone);
+	return read && inputsDigest(read.digest);
+}
+
 /** The owner's live review of a program's block, as the review page shows it. */
 export async function getCycleReviewView(
 	ownerId: string,
@@ -819,10 +850,13 @@ export async function getCycleReviewView(
 	if (!review) throw new ReviewNotFoundError();
 	const head = await proposalHead(ownerId, review, { db });
 	const proposal = head ? await getProposalView(ownerId, head.id, { db }) : null;
-	const version = await currentVersion(db, ownerId, programId);
 	const profile = await getAthleteProfile(ownerId, { db });
-	const block = version?.blocks.find((b) => b.lineage === blockLineage) ?? null;
-	const read = block && (await blockFacts(db, ownerId, block, profile.timeZone));
+	const { block, read } = await blockNow(
+		db,
+		ownerId,
+		{ programId, blockLineage },
+		profile.timeZone
+	);
 	const changed = read
 		? [...read.sets, ...read.sessions, ...read.recovery].filter(
 				(f) => f.updatedAt > review.createdAt

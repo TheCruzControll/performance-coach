@@ -4,11 +4,15 @@
  *
  * - listWorkouts: the owner's completed workouts of every kind, newest first, WORKOUT_PAGE_SIZE at
  *   a time, each with the numbers its row shows (queries/history.ts completedWorkoutsPage, keyset
- *   on started_at and id). In-progress, abandoned and deleted workouts are not history.
+ *   on started_at and id). In-progress, abandoned and deleted workouts are not history. A row's
+ *   duration and load are Progress's (workload.ts countedLoad), so a row stored without a
+ *   duration reads the time logged in it, as its detail and Progress's load do.
  * - getWorkoutDetail: one completed workout's canonical rows (canonical.ts), its summary by the
  *   domain's summarizeWorkout over the same projection the device renders, against the bests from
- *   before it started, and, for a planned session, the plan against what was done. Anything else
- *   (a malformed id, an unknown one, another owner's, one not completed or deleted) reads as null.
+ *   before it started, with its duration and load the list's (countedLoad), so a workout with no
+ *   session RPE is rated by its run's or class's own there too; and, for a planned session, the
+ *   plan against what was done. Anything else (a malformed id, an unknown one, another owner's,
+ *   one not completed or deleted) reads as null.
  * - completedWorkouts: the History detail a planned session that reads 'Done' opens, by lineage
  *   (queries/history.ts completedWorkoutsFor): its newest completed workout's client id, and how
  *   long it took (Today's done day). completedWorkoutIds is the ids alone (the session screen).
@@ -38,7 +42,8 @@ import type {
 	SlotState,
 	WorkoutView
 } from '../../../domain/workout/index';
-import { bestE1rm, personalRecords, sessionLoadOf } from '../../../domain/training/metrics';
+import { countedLoad } from '../../../domain/analytics/workload';
+import { bestE1rm, personalRecords } from '../../../domain/training/metrics';
 import { createHistoryRepository } from '../../db/repositories/history';
 import type { CompletedWorkoutRow, HistorySetRow } from '../../db/repositories/history';
 import { createProfileRepository } from '../../db/repositories/profile';
@@ -77,9 +82,17 @@ export interface WorkoutListItem {
 	/** Logged from a planned session. */
 	planned: boolean;
 	startedAt: Instant;
+	/**
+	 * The duration recorded, else the time logged in it (a run's time, a class's minutes): the
+	 * one Progress counts (workload.ts countedLoad), and the detail's summary gives.
+	 */
 	durationSeconds: number | null;
+	/** The workout's own session RPE, as recorded. */
 	sessionRpe: number | null;
-	/** M3's sessionLoadOf: minutes × session RPE; null until both are known. */
+	/**
+	 * Progress's load of it (countedLoad): minutes × the session RPE, else the run's or the
+	 * class's own; null until both are known.
+	 */
 	sessionLoad: number | null;
 	/** A strength workout's working sets, and the exercises they were done in. */
 	strength: { sets: number; exercises: number } | null;
@@ -141,6 +154,7 @@ export interface WorkoutDetail {
 	v: 1;
 	/** The stored rows, as the device reads them, tombstones included. */
 	workout: CanonicalWorkout;
+	/** summarizeWorkout's, with the list's and Progress's duration and load (countedLoad). */
 	summary: WorkoutSummary;
 	/** Null for a workout logged off plan, or whose planned session is gone. */
 	planned: PlannedAgainstDone | null;
@@ -170,7 +184,8 @@ async function settingsOf(db: Executor, ownerId: string) {
 }
 
 function listItem(row: CompletedWorkoutRow): WorkoutListItem {
-	const { id, kind, discipline, sessionType, title, durationSeconds, sessionRpe } = row;
+	const { id, kind, discipline, sessionType, title, sessionRpe, run, other } = row;
+	const counted = countedLoad(row);
 	return {
 		id,
 		kind,
@@ -179,12 +194,22 @@ function listItem(row: CompletedWorkoutRow): WorkoutListItem {
 		title,
 		planned: row.plannedLineage !== null,
 		startedAt: row.startedAt.toISOString(),
-		durationSeconds,
+		durationSeconds: counted.seconds,
 		sessionRpe,
-		sessionLoad: sessionLoadOf({ durationSeconds, sessionRpe }),
+		sessionLoad: counted.load,
 		strength: kind === 'strength' ? { sets: row.sets.count, exercises: row.sets.slots } : null,
-		run: kind === 'run' ? row.run : null,
-		other: kind === 'other' ? row.other : null
+		run:
+			kind === 'run' && run
+				? {
+						distanceMetres: run.distanceMetres,
+						durationSeconds: run.durationSeconds,
+						paceSecondsPerKm: run.paceSecondsPerKm
+					}
+				: null,
+		other:
+			kind === 'other' && other
+				? { kind: other.kind, durationMinutes: other.durationMinutes }
+				: null
 	};
 }
 
@@ -378,10 +403,22 @@ export async function getWorkoutDetail(
 		const planned =
 			plannedSessionId &&
 			(await plannedAgainstDone(db, ownerId, plannedSessionId, view, workout.pain));
+		// The list's and Progress's duration and load (countedLoad), not the session RPE's alone.
+		const { durationSeconds, sessionRpe } = workout.workout;
+		const counted = countedLoad({
+			durationSeconds,
+			sessionRpe,
+			run: workout.run,
+			other: workout.other
+		});
 		return {
 			v: 1,
 			workout,
-			summary: summarizeWorkout(view, prior, units),
+			summary: {
+				...summarizeWorkout(view, prior, units),
+				durationSeconds: counted.seconds,
+				sessionLoad: counted.load
+			},
 			planned: planned || null
 		};
 	});

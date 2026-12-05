@@ -3,20 +3,24 @@
  * every refusal is proven to come before any connection, request or write, and the key never
  * reaches the output. The Blob source's request rules (https on the token's private host only,
  * no redirect, a size cap) are pinned in process with an injected fetch.
- * tests/integration/backup/restore-cli.test.ts restores real backups through it.
+ * Where the target is (its host as pg will connect to it) is pinned in process, with pg's connect
+ * spied on. tests/integration/backup/restore-cli.test.ts restores real backups through it.
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArchiveWriter } from '../src/lib/server/backup/archive';
 import { sealStream } from '../src/lib/server/backup/envelope';
 import { parseBackupKey } from '../src/lib/server/backup/key';
-import { forceAllowed, timingTable } from './backup-restore';
+import { journalMigrations } from '../src/lib/server/db/migrate';
+import { EXIT, forceAllowed, main, timingTable } from './backup-restore';
 import { parseSource, readSource, SourceError, type BackupSource } from './backup/source';
 import { Refusal } from './backup/cli-support';
 
@@ -75,16 +79,29 @@ function untouched(result: ReturnType<typeof restore>) {
 
 /** A sealed backup under KEY whose one migration is no migration of this checkout. */
 async function foreignBackup(): Promise<string> {
+	return sealedBackup('foreign.pcbk', { hash: 'a'.repeat(64), createdAt: 1 });
+}
+
+/** A sealed backup under KEY at this checkout's first migration: a restore gets on to connect. */
+async function fittingBackup(): Promise<string> {
+	const [first] = await journalMigrations();
+	return sealedBackup('fitting.pcbk', { hash: first!.hash, createdAt: first!.createdAt });
+}
+
+async function sealedBackup(
+	name: string,
+	migration: { hash: string; createdAt: number }
+): Promise<string> {
 	const writer = new ArchiveWriter();
 	const sealed = buffer(writer.output.pipe(sealStream(parseBackupKey(KEY, 'key'))));
-	const hash = 'a'.repeat(64);
+	const { hash } = migration;
 	writer.header({
 		kind: 'header',
 		format: 'performance-coach-backup',
 		formatVersion: 1,
 		createdAt: '2026-11-07T10:41:00.000Z',
 		appVersion: '0.1.0',
-		schema: { migrations: [{ hash, createdAt: 1 }], count: 1, lastHash: hash },
+		schema: { migrations: [migration], count: 1, lastHash: hash },
 		settings: {
 			TimeZone: 'UTC',
 			DateStyle: 'ISO, YMD',
@@ -99,7 +116,7 @@ async function foreignBackup(): Promise<string> {
 	writer.row('{"id":"7b0c1a52-55a3-4f43-9a35-6b1f0f6d8e21"}');
 	writer.sequences([]);
 	writer.finish();
-	const file = path.join(scratch, 'foreign.pcbk');
+	const file = path.join(scratch, name);
 	await writeFile(file, await sealed);
 	return file;
 }
@@ -240,6 +257,100 @@ describe('backup:restore confirmation and --force', () => {
 		];
 		expect(allowed.filter(forceAllowed)).toEqual(allowed);
 		expect(refused.filter(forceAllowed)).toEqual([]);
+	});
+});
+
+describe('backup:restore reads its target where pg will connect', () => {
+	const env = { BACKUP_ENCRYPTION_KEY: KEY };
+	/** A terminal (or not) that answers nothing: a run that got as far as asking would hang. */
+	const terminal = (isTTY: boolean) => ({
+		input: Object.assign(new PassThrough(), { isTTY }),
+		output: new PassThrough()
+	});
+	let connect: ReturnType<typeof vi.spyOn>;
+
+	beforeEach(() => {
+		vi.stubEnv('PGHOST', '');
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		connect = vi
+			.spyOn(pg.Client.prototype, 'connect')
+			.mockRejectedValue(Object.assign(new Error('no connection here'), { code: 'ECONNREFUSED' }));
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		['with --yes --force', ['--yes', '--force'], false],
+		['typed in a terminal, with --force', ['--force'], true]
+	])(
+		'refuses %s a local-looking URL whose host parameter is remote, before any connection',
+		async (_, flags, isTTY) => {
+			const target = 'postgres://coach@localhost/restore_x?host=db.example.test';
+			const run = main([await fittingBackup(), '--target', target, ...flags], env, {
+				io: terminal(isTTY)
+			});
+			await expect(run).rejects.toThrow(Refusal);
+			await expect(run).rejects.toThrow(
+				'--target names host "localhost" but would connect to "db.example.test"'
+			);
+			expect(connect).not.toHaveBeenCalled();
+		}
+	);
+
+	it('refuses a URL that names no host, whatever PGHOST says, before any connection', async () => {
+		vi.stubEnv('PGHOST', 'db.example.test');
+		const run = main(
+			[await fittingBackup(), '--target', 'postgres:///restore_x', '--yes', '--force'],
+			env,
+			{ io: terminal(false) }
+		);
+		await expect(run).rejects.toThrow('--target must be a postgres:// URL naming a host');
+		expect(connect).not.toHaveBeenCalled();
+	});
+
+	it('refuses --yes for a remote host before any connection', async () => {
+		const run = main(
+			[await fittingBackup(), '--target', 'postgres://coach@db.example.test/restore_x', '--yes'],
+			env,
+			{ io: terminal(false) }
+		);
+		await expect(run).rejects.toThrow('Refusing --yes for db.example.test');
+		expect(connect).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['the IPv6 loopback', 'postgres://coach@[::1]:1/scratch_restore', '::1'],
+		['a Unix socket', 'postgres://coach@%2Ftmp%2Fnone/scratch_restore', '/tmp/none'],
+		['localhost', 'postgres://coach@localhost:1/scratch_restore', 'localhost']
+	])('takes --yes for %s, and connects to that host', async (_, target, host) => {
+		const hosts: (string | undefined)[] = [];
+		connect.mockImplementation(async function (this: pg.Client) {
+			hosts.push(this.host);
+			throw Object.assign(new Error('no connection here'), { code: 'ECONNREFUSED' });
+		});
+		const code = await main([await fittingBackup(), '--target', target, '--yes'], env, {
+			io: terminal(false)
+		});
+		expect(code).toBe(EXIT.target);
+		expect(hosts).toEqual([host]);
+	});
+
+	it('still reaches a hosted scratch database from a terminal: the documented drill is not refused', async () => {
+		const hosts: (string | undefined)[] = [];
+		connect.mockImplementation(async function (this: pg.Client) {
+			hosts.push(this.host);
+			throw Object.assign(new Error('no connection here'), { code: 'ECONNREFUSED' });
+		});
+		const target = 'postgres://coach@ep-x.us-west-2.aws.neon.tech/restore_x?sslmode=require';
+		const code = await main([await fittingBackup(), '--target', target], env, {
+			io: terminal(true)
+		});
+		expect(code).toBe(EXIT.target);
+		expect(hosts).toEqual(['ep-x.us-west-2.aws.neon.tech']);
 	});
 });
 

@@ -1,13 +1,17 @@
 /**
  * repairWeek (m7/21 week-scheduler): turns a week's findings into a better week with the fewest
  * changes, by rules/schedule.ts. Candidate weeks are costed on evaluateWeek's own rules (checkWeek
- * and checkConcurrent, merged as it merges them); evaluateWeek reports the given and repaired weeks.
+ * and checkConcurrent, merged as it merges them); evaluateWeek reports the given and repaired
+ * weeks, once when repair changes nothing.
  *
  * - Avoid findings go first, then prefer findings and load peaks, then closeness to the given days.
  * - Only sessions a finding names change, in ACTIONS' order. It walks the findings in their order,
  *   takes the first change that lowers the cost, reads the week's findings again after each one
  *   (each finding is tried once a pass), and stops after a pass with none, or at BOUNDS.
  *   Run again on its own result it changes nothing.
+ * - A generated strength session never moves past its week's strength limit, when the week's
+ *   targets carry one (WeekTargets.strengthLimit, a fight week's): placement honours it, so repair
+ *   keeps to it too.
  * - What it cannot fix is kept with its trade-off: the evaluation's reason when it gives one.
  * - It repairs the owner's week as well as a generated one; only an owner-facing suggestion passes
  *   keepOwnerMoves false. Its moves come out as M3 moveSession inputs, and none when an ease, a
@@ -188,16 +192,19 @@ const RULE_ORDER = [
 ];
 
 function canonicalOrder<S extends EvaluatedSession>(sessions: readonly S[]): S[] {
-	return sessions
-		.map((s) => ({ s, key: canonicalJson(s) }))
-		.sort(
-			(a, b) =>
-				compareText(a.s.date, b.s.date) ||
-				a.s.orderInDay - b.s.orderInDay ||
-				timeRank(a.s.timeOfDay) - timeRank(b.s.timeOfDay) ||
-				compareText(a.key, b.key)
-		)
-		.map(({ s }) => s);
+	// A session's canonical JSON breaks a tie of date, order and time only: written when one needs it.
+	const keys = new Map<S, string>();
+	const keyOf = (s: S) => {
+		if (!keys.has(s)) keys.set(s, canonicalJson(s));
+		return keys.get(s)!;
+	};
+	return [...sessions].sort(
+		(a, b) =>
+			compareText(a.date, b.date) ||
+			a.orderInDay - b.orderInDay ||
+			timeRank(a.timeOfDay) - timeRank(b.timeOfDay) ||
+			compareText(keyOf(a), keyOf(b))
+	);
 }
 
 /** The highest RPE a session asks for: its own target, a set's, or its type's default. */
@@ -385,6 +392,18 @@ export function repairWeek<S extends EvaluatedSession>(
 
 	// ---- The neighbours of a week -----------------------------------------------------------
 
+	/**
+	 * Whether `date` is past the week's strength limit (WeekTargets.strengthLimit, a fight week's)
+	 * for `s`, a generated strength session: placement put it on a day the limit leaves, and no
+	 * move takes it past one.
+	 */
+	const limit = ctx.week?.targets?.strengthLimit;
+	const pastLimit = (s: S, date: IsoDate) =>
+		limit !== undefined &&
+		s.kind === 'strength' &&
+		s.source === 'generator' &&
+		(limit.lastOn === null || date > limit.lastOn);
+
 	/** The week with each of `moves` on its date, or null when that breaks what KEPT keeps. */
 	const relocate = (state: State<S>, moves: readonly { id: number; date: IsoDate }[]) => {
 		const to = new Map(moves.map((m) => [m.id, m.date]));
@@ -397,6 +416,7 @@ export function repairWeek<S extends EvaluatedSession>(
 			if (demand(orig).longRun && onWeekend(orig.date) && !onWeekend(i.now.date)) {
 				return null;
 			}
+			if (pastLimit(orig, i.now.date)) return null;
 			const others = next.filter((o) => o !== i && !o.dropped && o.now.date === i.now.date);
 			// Last in its new day's order; the sessions already there keep theirs.
 			const now = { ...i.now, orderInDay: 1 + Math.max(0, ...others.map((o) => o.now.orderInDay)) };
@@ -574,7 +594,12 @@ export function repairWeek<S extends EvaluatedSession>(
 	// ---- The result -------------------------------------------------------------------------
 
 	const final = current.state;
-	const after: Judged = { cost: current.cost, evaluation: evaluationOf(final) };
+	// A week the search left alone is reported once: evaluateWeek is pure, so judging the same
+	// state again would give the same evaluation.
+	const after: Judged = {
+		cost: current.cost,
+		evaluation: final === start ? before.evaluation : evaluationOf(final)
+	};
 	const kept = after.evaluation.findings.map((finding): KeptFinding => {
 		const tradeoff =
 			finding.resolution?.text ??

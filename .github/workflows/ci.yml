@@ -3,7 +3,9 @@
 # Pull requests and pushes run the build, unit and integration suites and one e2e job, the PRD
 # journeys on Chromium. A scheduled or manual run tests every Chromium e2e leg and the journeys on
 # WebKit. Performance (Lighthouse, the perf specs) is not tested in CI. The e2e legs of each event
-# come from scripts/ci-legs.ts, through the `changes` job.
+# come from scripts/ci-legs.ts, through the `changes` job. A manual run with `evidence` runs only the
+# failure-path specs, keeping every test's trace, video and screenshot for 90 days (docs/testing.md,
+# "Evidence runs").
 # The first job decides the run's scope (scripts/ci-scope.ts). A change to docs, the plan or agent
 # tooling only, and a merge to main of a tree its pull request already tested, are `light`: they
 # skip the integration tests and the e2e legs, which could not find anything.
@@ -16,6 +18,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      evidence:
+        description: 'Evidence run: only the failure-path specs (scripts/ci-legs.ts FAILURE_PATHS), every test keeping its trace, video and screenshot for 90 days'
+        type: boolean
+        default: false
   schedule:
     - cron: '17 10 * * *'
 
@@ -67,6 +74,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE_SHA: ${{ github.event.before }}
           SHA: ${{ github.sha }}
+          # A manual run's `evidence` input ('true' or 'false'); empty on every other event.
+          EVIDENCE: ${{ inputs.evidence }}
         run: node scripts/ci-scope.ts >> "$GITHUB_OUTPUT"
 
   quality:
@@ -306,7 +315,8 @@ jobs:
       # e2e/timings.json (--test-list; shard 1 inverts the others' union, so a file the plan missed
       # runs there). The arguments are read first, so a planner failure fails the step rather than
       # run the whole leg.
-      # A leg with a file filter (the PRD journeys, scripts/ci-legs.ts) runs those specs, unsharded.
+      # A leg with a file filter (the PRD journeys, the failure paths; scripts/ci-legs.ts) runs those
+      # specs, unsharded. An evidence leg keeps every test's trace, video and screenshot.
       - name: Playwright (global setup builds and starts the production Node server)
         timeout-minutes: ${{ matrix.minutes }}
         env:
@@ -314,6 +324,7 @@ jobs:
           E2E_GROUP: ${{ matrix.group }}
           E2E_SHARD: ${{ matrix.shard }}/${{ matrix.of }}
           E2E_ONLY: ${{ matrix.only }}
+          E2E_EVIDENCE: ${{ matrix.evidence && '1' || '' }}
         run: |
           if [ -n "$E2E_ONLY" ]; then
             pnpm test:e2e "$E2E_ONLY"
@@ -344,7 +355,8 @@ jobs:
           # The production servers' logs (one per owner world in serial·chromium legs) are dot-files,
           # which upload-artifact skips by default.
           include-hidden-files: true
-          retention-days: 14
+          # An evidence leg's traces, videos and screenshots are kept for a third party to check.
+          retention-days: ${{ matrix.evidence && '90' || '14' }}
           if-no-files-found: ignore
 
   # The check branch protection requires: green only when every leg is. It runs even when a leg

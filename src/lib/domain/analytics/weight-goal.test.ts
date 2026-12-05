@@ -361,6 +361,81 @@ describe('the goal status: on track, ahead or behind', () => {
 		});
 	});
 
+	it.each([
+		// 4.5 kg to lose over 8 days is 3.94 kg a week; over 7 days, the whole 4.5 kg in that week.
+		{ left: 8, requiredRate: -3.94, daysLeft: 8 },
+		{ left: 7, requiredRate: -4.5, daysLeft: 7 },
+		// Less than a week left, the target day and the day after it: no rate a week.
+		{ left: 6, requiredRate: null, daysLeft: 6 },
+		{ left: 1, requiredRate: null, daysLeft: 1 },
+		{ left: 0, requiredRate: null, daysLeft: 0 },
+		{ left: -1, requiredRate: null, daysLeft: 0 }
+	])(
+		'with $left days to the target, the required rate is $requiredRate and $daysLeft days are left',
+		({ left, requiredRate, daysLeft }) => {
+			const today = 100 - left;
+			expect(goalStatus(LOSS, flat(84.5, range(0, today)), at(today), 'kg', [])).toMatchObject({
+				requiredRate,
+				daysLeft,
+				distanceLeft: 4.5
+			});
+		}
+	);
+
+	it.each([
+		// Below a loss target of 80 kg, above a gain target of 80 kg: 1 kg past it either way.
+		{ goal: 'loss', trend: 79, left: 30 },
+		{ goal: 'loss', trend: 79, left: 8 },
+		{ goal: 'loss', trend: 79, left: 7 },
+		{ goal: 'gain', trend: 81, left: 30 },
+		{ goal: 'gain', trend: 81, left: 8 },
+		{ goal: 'gain', trend: 81, left: 7 },
+		// At the target itself.
+		{ goal: 'loss', trend: 80, left: 30 },
+		{ goal: 'gain', trend: 80, left: 30 }
+	] as const)(
+		'a $goal goal whose trend is $trend kg with $left days left has reached its target: no rate back toward it',
+		({ goal, trend, left }) => {
+			const today = 100 - left;
+			const status = goalStatus(
+				goal === 'loss' ? LOSS : GAIN,
+				flat(trend, range(0, today)),
+				at(today),
+				'kg',
+				[]
+			);
+			expect(status).toMatchObject({
+				requiredRate: null,
+				distanceLeft: 0,
+				percentDone: 100,
+				daysLeft: left
+			});
+		}
+	);
+
+	it.each([
+		// 1 kg under a maintain goal's 80 kg: 1 kg back up, over 30, 8 and 7 days.
+		{ left: 30, requiredRate: 0.23 },
+		{ left: 8, requiredRate: 0.88 },
+		{ left: 7, requiredRate: 1 }
+	])(
+		'a maintain goal 1 kg off its weight with $left days left still needs $requiredRate kg a week',
+		({ left, requiredRate }) => {
+			const today = 100 - left;
+			expect(goalStatus(MAINTAIN, flat(79, range(0, today)), at(today), 'kg', [])).toMatchObject({
+				requiredRate,
+				distanceLeft: 1,
+				daysLeft: left
+			});
+		}
+	);
+
+	it('gives no rate a week on the target’s eve, only the day and the 1.76 kg left', () => {
+		// The season's S7: one day left and 1.76 kg to go was read as 12.32 kg a week.
+		const status = goalStatus(LOSS, flat(81.76, range(0, 99)), at(99), 'kg', []);
+		expect(status).toMatchObject({ requiredRate: null, daysLeft: 1, distanceLeft: 1.76 });
+	});
+
 	it('clamps percent done to 0 to 100', () => {
 		// Below the target, the trend has done more than the whole loss.
 		expect(goalStatus(LOSS, flat(70, range(0, 50)), at(50), 'kg', [])).toMatchObject({
@@ -459,5 +534,12 @@ describe('the nutrition phase suggestion', () => {
 	it('suggests nothing for a maintain goal', () => {
 		expect(phaseSuggestion('maintain', null)).toBeNull();
 		expect(phaseSuggestion('maintain', 'cut')).toBeNull();
+	});
+
+	it('is 100 percent done once reached, though the trend is a hair short of the target', () => {
+		// A stored trend has two decimals, so the hair is in the target, as for an lb goal read in kg.
+		const goal = { ...LOSS, startWeight: 88, targetWeight: 79.996 };
+		const status = goalStatus(goal, flat(80, range(0, 50)), at(50), 'kg', []);
+		expect(status).toMatchObject({ distanceLeft: 0, requiredRate: null, percentDone: 100 });
 	});
 });

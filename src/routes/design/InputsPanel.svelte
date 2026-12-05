@@ -250,7 +250,7 @@
 	</Section>
 
 	<Section title="Day picker">
-		<Surface padding="lg" radius="xl">
+		<Surface padding="md" radius="xl">
 			<div class="fields">
 				<div class="with-value">
 					<DayPicker

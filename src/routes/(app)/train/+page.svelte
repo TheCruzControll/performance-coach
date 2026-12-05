@@ -299,7 +299,7 @@
 				lines={view.lines}
 				label={`Week ${view.shown}`}
 				href={sessionHref}
-				pending={navigating.to?.url.pathname ?? null}
+				pending={navigating.to && `${navigating.to.url.pathname}${navigating.to.url.search}`}
 			/>
 			<!-- The one line about the week. It opens the week's note (WeekNoteSheet): the findings,
 			     a review's changes, the week's kind, week 1's brief, a re-plan and why each day holds

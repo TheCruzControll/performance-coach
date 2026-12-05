@@ -191,6 +191,12 @@ export interface WeekTargets {
 	};
 	/** The streams held at their maintenance dose this week. */
 	maintenance?: ('strength' | 'hypertrophy' | 'runs' | 'muay_thai' | 'custom')[];
+	/**
+	 * How much strength the week holds when a fight limits it (a fight camp's STRENGTH: none in the
+	 * last days before the fight): at most `sessions` generated strength sessions, none after
+	 * `lastOn`, which is null when none fits. Absent in a week nothing limits.
+	 */
+	strengthLimit?: { sessions: number; lastOn: IsoDate | null };
 }
 
 /** Monday to Sunday. */

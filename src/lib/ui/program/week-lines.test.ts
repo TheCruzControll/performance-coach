@@ -55,10 +55,10 @@ describe('weekLines', () => {
 		]);
 		expect(lines[0]!.session).toEqual({ lineage: 'lower-body', status: 'completed' });
 		expect(lines[4]!.session).toBeUndefined();
-		expect(lines[0]!.name).toBe('Monday 16 November, Lower body, done');
-		expect(lines[4]!.name).toBe('Friday 20 November, rest');
-		expect(lines[5]!.name).toBe('Today, Saturday 21 November, Long run, 45 min');
-		expect(lines[6]!.name).toBe('Sunday 22 November, Upper body, 50 min');
+		expect(lines[0]!.name).toBe('Mon, Lower body, done, Monday 16 November');
+		expect(lines[4]!.name).toBe('Fri, rest, Friday 20 November');
+		expect(lines[5]!.name).toBe('Today, Long run, 45 min, Saturday 21 November');
+		expect(lines[6]!.name).toBe('Sun, Upper body, 50 min, Sunday 22 November');
 	});
 
 	it('says Skipped, and gives a day’s second session its own line with the day left blank', () => {
@@ -67,21 +67,31 @@ describe('weekLines', () => {
 			TODAY
 		);
 		expect(lines[0]!.end).toEqual({ text: 'Skipped' });
-		expect(lines[0]!.name).toBe('Monday 16 November, Tempo run, skipped');
+		expect(lines[0]!.name).toBe('Mon, Tempo run, skipped, Monday 16 November');
 		expect(lines.slice(1, 3).map((l) => [l.day, l.title, l.date])).toEqual([
 			['Tue', 'Squat', '2026-11-17'],
 			['', 'Easy run', '2026-11-17']
 		]);
+		expect(lines[2]!.name).toBe('Easy run, 30 min, Tuesday 17 November');
 		expect(lines).toHaveLength(8);
 	});
 
 	it('names today’s line Today, as it shows, rest day or not', () => {
 		expect(weekLines(week([], [s('Squat')]), '2026-11-16')[0]!.name).toBe(
-			'Today, Monday 16 November, rest'
+			'Today, rest, Monday 16 November'
 		);
 		expect(weekLines(week([], [s('Squat')]), '2026-11-17')[1]!.name).toBe(
-			'Today, Tuesday 17 November, Squat, 60 min'
+			'Today, Squat, 60 min, Tuesday 17 November'
 		);
+	});
+
+	it('starts every name with the words its line shows, so the name holds the visible text', () => {
+		// WCAG 2.5.3 (label in name): the words a line shows, in order, are in its accessible name.
+		for (const line of weekLines(PAPER, TODAY)) {
+			const end = line.end && 'text' in line.end ? line.end.text : null;
+			const shown = [line.day, line.title, end].filter(Boolean).join(', ');
+			expect(line.name.toLowerCase().startsWith(shown.toLowerCase())).toBe(true);
+		}
 	});
 });
 

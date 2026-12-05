@@ -694,6 +694,54 @@ describe('composeWeeklyReview with body weight (the goals finding)', () => {
 		expect(review.summary).toContain('Weight: 2.1 kg ahead');
 	});
 
+	it('in the goal’s final week names the target’s date and the distance left, never a rate a week', () => {
+		const verdict = (targetOn: IsoDate, value = 84) =>
+			bodyFinding(
+				composeWeeklyReview(weighed(weighIns(value, '2026-10-01', day(6)), { ...LOSS, targetOn }))
+			)?.verdict;
+		// Three days after the Sunday: 6 kg in 3 days was once read as −14 kg/week.
+		expect(verdict(day(9))).toEqual({
+			level: 'watch',
+			words: '5.6 kg behind · target on Wed 11 Nov, 6 kg to go'
+		});
+		expect(verdict(day(7))).toEqual({
+			level: 'watch',
+			words: '5.9 kg behind · target on Mon 9 Nov, 6 kg to go'
+		});
+		expect(verdict(day(6))).toEqual({
+			level: 'watch',
+			words: '6 kg behind · target on Sun 8 Nov, 6 kg to go'
+		});
+		// The trend is already past the target weight.
+		expect(verdict(day(9), 77)).toEqual({
+			level: 'good',
+			words: '1.4 kg ahead · target reached'
+		});
+		// The target day was the Saturday: it has passed, so neither a rate nor days.
+		expect(verdict(day(5))).toEqual({ level: 'watch', words: '6 kg behind' });
+	});
+
+	it('says a target the trend is already past is reached, never a rate back toward it', () => {
+		const verdict = (goal: WeightGoal, value: number) =>
+			bodyFinding(composeWeeklyReview(weighed(weighIns(value, '2026-10-01', day(6)), goal)))
+				?.verdict;
+		/** A gain from 72 kg to the same 78 kg. */
+		const gain: WeightGoal = { ...LOSS, startWeight: 72 };
+		// 30, 8 and 7 days from the Sunday to the target day: a week or more, when a rate is given.
+		for (const left of [30, 8, 7]) {
+			const targetOn = addDays(day(6), left);
+			// 1 kg below a loss target, 1 kg above a gain target.
+			for (const [goal, value] of [
+				[{ ...LOSS, targetOn }, 77],
+				[{ ...gain, targetOn }, 79]
+			] as const) {
+				const said = verdict(goal, value);
+				expect(said?.level, `${left} days`).toBe('good');
+				expect(said?.words, `${left} days`).toMatch(/^[\d.]+ kg ahead · target reached$/);
+			}
+		}
+	});
+
 	it('reads the change as the trend on this Sunday less the trend on the Sunday before', () => {
 		// The trend holds 84 to 1 November, then moves a tenth of each day's gap to 82: 82 + 2 × 0.9^7.
 		const entries = [...weighIns(84, '2026-10-01', day(-1)), ...weighIns(82, day(0), day(6))];

@@ -2,8 +2,11 @@
  * The brief's journeys 2 and 3 end to end, with exact Postgres counts after each phase (brief
  * acceptance 2): sets logged, edited and deleted offline survive a reload, reconnecting syncs them
  * once with their final values, replays (from the outbox or straight through the API) create no
- * duplicates, two tabs logging alternately share every set, and a failed sync recovers: a 500
- * then a pass, an answer lost after the commit, and a refused change discarded with nothing left.
+ * duplicates, a whole workout (started, every set of two exercises logged, finished) done with
+ * the network off lands once with exactly those sets (on the iPhone viewport, Next between the
+ * exercises, and in a 1440 × 900 window, the side list), two tabs logging alternately share every
+ * set, and a failed sync recovers: a 500 then a pass, an answer lost after the commit, and a
+ * refused change discarded with nothing left.
  *
  * The reload offline needs the service worker's precache, and Playwright emulates offline for
  * service-worker traffic only in Chromium, so that step runs there alone; WebKit runs everything
@@ -13,7 +16,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { SYNC_URL } from '../src/lib/client/workout/sync';
 import type {
 	Mutation,
@@ -23,12 +26,14 @@ import type {
 	SyncResponse
 } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
-import { query, SAME_ORIGIN } from './support';
+import { DESKTOP } from './desktop';
+import { captureScreen, query, SAME_ORIGIN } from './support';
 import {
 	gotoWorkout,
 	injectMutation,
 	readOutbox,
 	seedWorkout,
+	slidesEnded,
 	workoutDay
 } from './workout-support';
 
@@ -71,6 +76,8 @@ function editorAssets() {
 }
 
 const rows = (page: Page) => page.getByTestId('workout-main').getByTestId('set');
+const heading = (page: Page) =>
+	page.getByTestId('workout-main').getByTestId('exercise').getByRole('heading', { level: 2 });
 const logger = (page: Page) => page.getByTestId('set-logger');
 const editor = (page: Page) => page.getByTestId('set-editor');
 const pill = (page: Page) => page.getByTestId('sync-pill');
@@ -156,6 +163,210 @@ function prerenderedPaths(dir = PRERENDERED, prefix = ''): string[] {
 		const name = entry.name.slice(0, -'.html'.length);
 		return [name === 'index' ? prefix || '/' : `${prefix}/${name}`];
 	});
+}
+
+/** What differs between a phone and a desktop window in the whole offline workout. */
+interface WholeWorkoutWindow {
+	/** Makes the plan's exercise at index `i` (from 1) current, as the owner would in this window. */
+	next(page: Page, i: number): Promise<void>;
+	/** Checks what this window shows of exercise `i` once its `sets` sets are all logged. */
+	logged(page: Page, i: number, sets: number): Promise<void>;
+	/** The name of the finished workout's screenshot. */
+	screen: string;
+}
+
+const ON_A_PHONE: WholeWorkoutWindow = {
+	async next(page) {
+		// As a thumb does: once the card has stopped sliding, Next mid-screen, clear of the
+		// rest timer pinned above the logger.
+		const next = page.getByTestId('workout-main').getByTestId('exercise-next');
+		await slidesEnded(page);
+		await next.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await next.click();
+	},
+	async logged() {},
+	screen: 'offline-whole-workout-done'
+};
+
+/** The exercise list beside the current exercise, which shows only from 1024 px. */
+const sideRow = (page: Page, i: number) =>
+	page.getByTestId('workout-side').getByRole('listitem').nth(i);
+
+const IN_A_DESKTOP_WINDOW: WholeWorkoutWindow = {
+	async next(page, i) {
+		// From 1024 px the side list is the way between exercises: a click makes the exercise
+		// current, and the focus stays on its row (Navigation.svelte).
+		const row = sideRow(page, i).getByRole('button');
+		await row.click();
+		await expect(row).toHaveAttribute('aria-current', 'step');
+		await expect(row).toBeFocused();
+	},
+	async logged(page, i, sets) {
+		// The side list counts the sets logged offline, as the device holds them.
+		await expect(sideRow(page, i)).toContainText(`${sets}/${sets} sets`);
+	},
+	screen: 'offline-whole-workout-done-desktop'
+};
+
+/**
+ * A whole workout with the network off, from its start to Done: every set of two exercises of the
+ * kit, each set's load typed in, then synced once; Postgres holds exactly those sets, and the
+ * whole batch sent again is every change a duplicate. `layout` moves between the exercises.
+ */
+async function wholeWorkoutOffline(
+	page: Page,
+	context: BrowserContext,
+	testInfo: TestInfo,
+	layout: WholeWorkoutWindow
+) {
+	// Two exercises of the kit, every planned set of each, each set's load typed in.
+	const whole: StrengthKit = { ...kit, exercises: kit.exercises.slice(0, 2) };
+	const LOADS: Record<string, number> = { back_squat: 100, leg_press: 150 };
+	const plan = whole.exercises.map((e) => ({
+		key: e.exercise.key,
+		name: e.exercise.name,
+		sets: e.sets.length,
+		load: LOADS[e.exercise.key!]!
+	}));
+	expect(plan.map((e) => [e.key, e.sets])).toEqual([
+		['back_squat', 4],
+		['leg_press', 3]
+	]);
+	const total = plan.reduce((n, e) => n + e.sets, 0);
+
+	// The app once online, so its worker has installed and precached the shell; then the
+	// network goes, before anything of the workout exists.
+	await page.goto('/profile');
+	await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
+		timeout: 15_000
+	});
+	await context.setOffline(true);
+	await page.waitForFunction(() => !navigator.onLine);
+
+	// 1. Started offline: the workout and its workout.start on this device alone (seedWorkout:
+	// as workout.start leaves them), opened from the precache.
+	const workoutId = await seedWorkout(page, whole);
+	await page.goto('/workout');
+	await expect(page.locator('main#main[data-store]')).toBeAttached();
+	await expect(page.getByTestId('offline-state')).toHaveCount(0);
+
+	// 2. Every set of both exercises, the window's way between them.
+	const load = logger(page).getByTestId('logger-load').getByRole('spinbutton');
+	for (const [i, exercise] of plan.entries()) {
+		if (i > 0) await layout.next(page, i);
+		await expect(heading(page)).toHaveText(exercise.name);
+		for (let set = 1; set <= exercise.sets; set += 1) {
+			await expect(logger(page)).toContainText(`Set ${set} of ${exercise.sets}`);
+			await load.click();
+			await load.fill(String(exercise.load));
+			await load.press('Enter');
+			await complete(page);
+			await expect(rows(page).nth(set - 1)).toHaveAttribute('data-state', 'done');
+		}
+		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
+		await layout.logged(page, i, exercise.sets);
+	}
+
+	// 3. Finished offline: no planned set is open, so the summary opens at once; Done keeps the
+	// workout on this device.
+	await page.getByTestId('workout-menu-button').click();
+	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
+	const sheet = page.getByTestId('finish-sheet');
+	const anyway = sheet.getByTestId('finish-anyway');
+	await expect(sheet.getByTestId('workout-summary').or(anyway)).toBeVisible();
+	await expect(anyway, 'every planned set is logged').toBeHidden();
+	await sheet.getByRole('radio', { name: '7', exact: true }).check();
+	await sheet.getByTestId('finish-done').click();
+	const summary = page.getByTestId('workout-summary');
+	await expect(summary.getByTestId('summary-saved-here')).toHaveText(
+		"Saved on this device — it syncs when you're back online."
+	);
+	await captureScreen(page, testInfo, layout.screen);
+
+	await expect
+		.poll(async () => (await readOutbox(page)).at(-1)?.envelope.type)
+		.toBe('workout.finish');
+	const batch = (await readOutbox(page)).map((e) => e.envelope);
+	const types = batch.map((m) => m.type);
+	expect(types[0]).toBe('workout.start');
+	expect(types.filter((type) => type.startsWith('set.'))).toEqual(
+		Array.from({ length: total }, () => 'set.log')
+	);
+	const logs = await queued(page, 'set.log');
+	expect(await workoutCount(workoutId), 'nothing reaches Postgres offline').toBe(0);
+
+	// 4. Online: the outbox empties, and Postgres holds the workout once, completed, with exactly
+	// the sets logged, each once, in order, with the values typed in.
+	await context.setOffline(false);
+	await synced(page);
+	await expect(summary.getByTestId('view-in-history')).toBeVisible({ timeout: 15_000 });
+	expect(
+		await query(
+			`select status, session_rpe::float8 as rpe, finished_at is not null as finished
+			   from workouts where client_id = $1`,
+			[workoutId]
+		)
+	).toEqual([{ status: 'completed', rpe: 7, finished: true }]);
+	const stored = () =>
+		query<{
+			id: string;
+			key: string;
+			position: number;
+			set_index: number;
+			reps: number | null;
+			weight: number | null;
+			deleted: boolean;
+			skipped: boolean;
+		}>(
+			`select r.client_mutation_id as id, x.key, r.exercise_position as position, r.set_index,
+			        r.reps, r.weight::float8 as weight, r.deleted_at is not null as deleted,
+			        r.is_skipped as skipped
+			   from set_records r
+			   join workouts w on w.id = r.workout_id
+			   join exercises x on x.id = r.exercise_id
+			  where w.client_id = $1
+			  order by r.exercise_position, r.set_index, r.client_mutation_id`,
+			[workoutId]
+		);
+	const expected = logs.map((log) => ({
+		id: log.entityId,
+		key: plan[log.payload.position - 1]!.key,
+		position: log.payload.position,
+		set_index: log.payload.setIndex,
+		reps: log.payload.reps,
+		weight: log.payload.weight,
+		deleted: false,
+		skipped: false
+	}));
+	expect(
+		expected.map((s) => [s.key, s.set_index, s.weight]),
+		'the sets logged, as typed in'
+	).toEqual(plan.flatMap((e) => Array.from({ length: e.sets }, (_, i) => [e.key, i + 1, e.load])));
+	expect(await stored()).toEqual(expected);
+	/** The sync ledger's applied mutations of this workout, by type. */
+	const ledger = () =>
+		query<{ type: string; n: number }>(
+			`select type, count(*)::int as n from sync_mutations
+			  where workout_client_id = $1 group by type order by type`,
+			[workoutId]
+		);
+	const applied = [...Map.groupBy(types, (type) => type)]
+		.map(([type, all]) => ({ type, n: all.length }))
+		.sort((a, b) => a.type.localeCompare(b.type));
+	expect(await ledger()).toEqual(applied);
+
+	// 5. The whole offline batch again, straight through the API: every change a duplicate, and
+	// Postgres unchanged.
+	const response = await page.request.post(SYNC_URL, {
+		headers: SAME_ORIGIN,
+		data: { v: 1, mutations: batch } satisfies SyncRequest
+	});
+	expect(response.status()).toBe(200);
+	const { results } = (await response.json()) as SyncResponse;
+	expect(results.map((r) => [r.id, r.status])).toEqual(batch.map((m) => [m.id, 'duplicate']));
+	expect(await stored()).toEqual(expected);
+	expect(await ledger()).toEqual(applied);
+	expect(await workoutCount(workoutId)).toBe(1);
 }
 
 test.describe('journey 2: offline logging, reconnect sync and replays', () => {
@@ -285,6 +496,39 @@ test.describe('journey 2: offline logging, reconnect sync and replays', () => {
 			).toEqual([]);
 			for (const dynamic of DYNAMIC_PAGES) expect(html).not.toContain(dynamic);
 		}
+	});
+
+	test('a whole workout with the network off, from its start to Done: every set of two exercises, then synced once, and Postgres holds exactly those sets', async ({
+		page,
+		context,
+		browserName
+	}, testInfo) => {
+		// The workout page is opened offline from the worker's precache, and Playwright's offline
+		// emulation reaches the worker only in Chromium (see the header).
+		test.skip(
+			browserName !== 'chromium',
+			'offline emulation of the service worker is Chromium-only'
+		);
+		test.slow();
+		await wholeWorkoutOffline(page, context, testInfo, ON_A_PHONE);
+	});
+
+	test.describe('in a desktop window', () => {
+		test.use({ ...DESKTOP });
+
+		test('a whole workout with the network off in a 1440 × 900 window, moved through from the side list: every set synced once, and Postgres holds exactly those sets', async ({
+			page,
+			context,
+			browserName
+		}, testInfo) => {
+			// As on the phone: opened offline from the precache, which only Chromium emulates.
+			test.skip(
+				browserName !== 'chromium',
+				'offline emulation of the service worker is Chromium-only'
+			);
+			test.slow();
+			await wholeWorkoutOffline(page, context, testInfo, IN_A_DESKTOP_WINDOW);
+		});
 	});
 
 	test('two tabs logging alternately: one row per set, and both tabs show every set', async ({

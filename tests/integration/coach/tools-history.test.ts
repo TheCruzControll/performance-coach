@@ -8,15 +8,21 @@
  * - the tools write nothing, and stored free text reaches the model only as untrusted_text
  * - another owner reads none of the seeded owner's exercises or workouts (NOT_FOUND, or empty)
  * - the scripted answers quote the database's numbers: the bench's top sets and the squat's RPEs
+ * - every estimated 1RM is the figure Progress shows (to 0.5 kg), never the formula's raw float,
+ *   so an answer quoting it is grounded
  *
  * The turn is Wednesday 11 November 2026; the owner has no profile, so their days are UTC.
  */
 import { count, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
+import { parseAnswer } from '../../../src/lib/domain/coach/answer';
 import { TURN_LIMITS } from '../../../src/lib/domain/coach/budgets';
 import type { CoachEvent } from '../../../src/lib/domain/coach/events';
+import { checkGrounding, collectEvidence } from '../../../src/lib/domain/coach/grounding';
 import type { RichNode } from '../../../src/lib/domain/coach/rich';
+import { sessionLoad } from '../../../src/lib/domain/load';
+import { NBSP, roundEstimate } from '../../../src/lib/domain/units';
 import { historyScripts } from '../../../src/lib/server/agent/provider/mock-scripts/history';
 import { toolContext } from '../../../src/lib/server/agent/tools/context';
 import type { CoachTool } from '../../../src/lib/server/agent/tools/define';
@@ -36,6 +42,7 @@ import {
 	workouts,
 	type Executor
 } from '../../../src/lib/server/db';
+import { getExerciseAnalytics } from '../../../src/lib/server/services/analytics/exercise';
 import { toolRuntime, type ResolvedCoachDeps } from '../../../src/lib/server/services/coach/shared';
 import { createCustomExercise } from '../../../src/lib/server/services/exercises/index';
 import { createProgramFromPlan } from '../../../src/lib/server/services/programs/index';
@@ -134,11 +141,14 @@ interface RecordsOut {
 interface WorkoutOut {
 	source: Ref;
 	title: Wrapped;
+	durationSeconds: number | null;
+	sessionLoad: number | null;
 	run: { distanceMetres: number | null } | null;
 }
 interface RecentOut {
 	workout: {
 		source: Ref;
+		durationSeconds: number | null;
 		sessionLoad: number | null;
 		exercises: unknown[];
 		prs: unknown[];
@@ -238,6 +248,52 @@ async function seed(db: Executor) {
 	return { owner, ids, custom: custom.id, squatSets: squat.setIds, clientId };
 }
 
+/**
+ * Two sessions of a bench and a squat set whose estimated 1RMs are long floats: 95 and 100 kg × 5
+ * at RPE 8 are 117.139… and 123.304… kg by the RPE chart (the season journey's S5 figure), and
+ * 100 and 105 kg × 5 with no RPE are 114.583… and 120.3125 kg by the Epley–Brzycki mean.
+ */
+async function seedEstimates(db: Executor) {
+	const owner = await makeOwner(db);
+	const ids = await exerciseIds(db, ['bench_press', 'back_squat']);
+	for (const [day, added] of [
+		['2026-10-29', 0],
+		['2026-11-05', 5]
+	] as const)
+		await logStrength(db, owner, { startedAt: utc(day, '07:00'), title: day }, [
+			work(ids.bench_press, 95 + added, 8),
+			work(ids.back_squat, 100 + added, null)
+		]);
+	const listed = await listWorkouts(owner, { limit: 10 }, { db });
+	return { owner, ids, latest: listed.workouts.find((w) => w.title === '2026-11-05')!.id };
+}
+
+interface Estimate {
+	value: number;
+	method: string;
+	sources: Ref[];
+}
+interface EstimatesOut {
+	records: { bestE1rm: Estimate };
+	e1rmTrend: { value: number; shown: string };
+}
+interface EstimatePrsOut {
+	items: {
+		bestE1rm: Estimate;
+		prs: { value: number; previous: { value: number }; estimated: boolean }[];
+	}[];
+}
+interface EstimateDetailOut {
+	workout: {
+		exercises: { exercise: Ref; best: { e1rm: number } }[];
+		prs: { exercise: Ref; value: number; previous: number; estimated: boolean }[];
+	};
+}
+/** A kg figure as Progress words it: '123.5 kg', the number and unit never parted. */
+const asShown = (kg: number) => `${kg}${NBSP}kg`;
+/** Progress shows an estimate to 0.5 kg: a whole number, or one ending in .5. */
+const ESTIMATE_PRECISION = /^\d+(\.5)?$/;
+
 describe('the history tools', () => {
 	it('get_exercise_history and get_personal_records equal History’s reads, citing each set', async () => {
 		await withRollback(async (db) => {
@@ -268,7 +324,8 @@ describe('the history tools', () => {
 			);
 			const best = read.records.bestE1rm!;
 			expect(out.records.bestE1rm).toEqual({
-				value: best.value,
+				// An estimate, rounded as Progress shows it.
+				value: roundEstimate(best.value, 'kg'),
 				unit: 'kg',
 				method: `estimated 1RM from one set (${best.method})`,
 				sources: [{ type: 'set', id: String(best.set.id), date: '2026-11-05' }],
@@ -287,7 +344,7 @@ describe('the history tools', () => {
 			expect(records.items.map((r) => r.name)).toEqual(all.map((r) => wrapped(r.name)));
 			expect(records.items.map((r) => r.exercise.id)).toEqual(all.map((r) => r.exerciseId));
 			expect(records.items.map((r) => r.bestE1rm?.value ?? null)).toEqual(
-				all.map((r) => r.bestE1rm?.value ?? null)
+				all.map((r) => (r.bestE1rm ? roundEstimate(r.bestE1rm.value, 'kg') : null))
 			);
 			const squat = await output<RecordsOut>(db, owner, 'get_personal_records', {
 				exercise: ids.back_squat
@@ -301,6 +358,86 @@ describe('the history tools', () => {
 			expect(squat.items[0]!.repMaxes.map((r) => [r.reps, r.weightKg])).toEqual(
 				squatRecords!.repMaxes.map((r) => [r.reps, r.weightKg])
 			);
+		});
+	});
+
+	it('give every estimated 1RM as Progress shows it, to 0.5 kg, never the formula’s float', async () => {
+		await withRollback(async (db) => {
+			const { owner, ids, latest } = await seedEstimates(db);
+			const detail = await output<EstimateDetailOut>(db, owner, 'get_recent_workouts', {
+				id: latest
+			});
+			// The S5 set, 100 kg × 5 at RPE 8, reads 123.5 kg; 105 kg × 5 with no RPE, 120.5 kg.
+			const expected = { bench_press: ['123.5', '117'], back_squat: ['120.5', '114.5'] };
+			for (const key of ['bench_press', 'back_squat'] as const) {
+				const id = ids[key];
+				// Progress's exercise detail: the period's best e1RM, and each e1RM PR with the one it beat.
+				const progress = await getExerciseAnalytics(db, owner, id, { period: '4w', today: TODAY });
+				const shown = progress.e1rm.value!.text;
+				const prsShown = progress.prs.e1rm.map((pr) => [pr.text, pr.previousText]).reverse();
+				expect(shown, key).toBe(`${expected[key][0]}${NBSP}kg`);
+				expect(prsShown, key).toEqual([expected[key].map((kg) => `${kg}${NBSP}kg`)]);
+
+				const history = await output<EstimatesOut>(db, owner, 'get_exercise_history', {
+					exercise: id,
+					period: '4w'
+				});
+				const [records] = (
+					await output<EstimatePrsOut>(db, owner, 'get_personal_records', { exercise: id })
+				).items;
+				const estimatedPrs = records!.prs.filter((pr) => pr.estimated);
+				const best = detail.workout.exercises.find((e) => e.exercise.id === id)!.best;
+				const workoutPrs = detail.workout.prs.filter((pr) => pr.exercise.id === id && pr.estimated);
+				const given = [
+					history.records.bestE1rm.value,
+					history.e1rmTrend.value,
+					records!.bestE1rm.value,
+					best.e1rm
+				];
+				for (const value of given) expect(asShown(value), key).toBe(shown);
+				expect(history.e1rmTrend.shown, key).toBe(shown);
+				expect(
+					estimatedPrs.map((pr) => [asShown(pr.value), asShown(pr.previous.value)]),
+					key
+				).toEqual(prsShown);
+				expect(
+					workoutPrs.map((pr) => [asShown(pr.value), asShown(pr.previous)]),
+					key
+				).toEqual(prsShown);
+				const every = [
+					...given,
+					...estimatedPrs.flatMap((pr) => [pr.value, pr.previous.value]),
+					...workoutPrs.flatMap((pr) => [pr.value, pr.previous])
+				];
+				for (const value of every) expect(String(value), key).toMatch(ESTIMATE_PRECISION);
+			}
+		});
+	});
+
+	it('give a best e1RM that an answer quoting Progress’s figure is grounded in', async () => {
+		await withRollback(async (db) => {
+			const { owner, ids } = await seedEstimates(db);
+			for (const key of ['bench_press', 'back_squat'] as const) {
+				const id = ids[key];
+				const progress = await getExerciseAnalytics(db, owner, id, { period: '4w', today: TODAY });
+				// The figure as the owner reads it on Progress, '123.5 kg', as a model writes it.
+				const quoted = progress.e1rm.value!.text.replace(NBSP, ' ');
+				for (const name of ['get_exercise_history', 'get_personal_records']) {
+					const outcome = await call(db, owner, name, { exercise: id });
+					expect(outcome.error, name).toBeNull();
+					const out = outcome.output as EstimatesOut & EstimatePrsOut;
+					const best =
+						name === 'get_exercise_history' ? out.records.bestE1rm : out.items[0]!.bestE1rm;
+					const [source] = best.sources;
+					const block = parseAnswer(
+						`[metric method=${best.method}] Best estimated 1RM: ${quoted} [[${source!.type}:${source!.id}]]`
+					)[0]!;
+					expect(
+						checkGrounding(block, collectEvidence([outcome.output])),
+						`${key} ${name}`
+					).toEqual({ grounded: true, uncited: false, unknownRefs: [], unmatchedNumbers: [] });
+				}
+			}
 		});
 	});
 
@@ -344,24 +481,77 @@ describe('the history tools', () => {
 						weight: 100,
 						unit: 'kg',
 						reps: 5,
-						// The highest e1RM of three sets of 100 kg × 5: the easiest.
+						// The highest e1RM of three sets of 100 kg × 5: the easiest, rounded as an estimate.
 						rpe: 7,
-						e1rm: detail.summary.exercises[0]!.best!.e1rm!.value
+						e1rm: roundEstimate(detail.summary.exercises[0]!.best!.e1rm!.value, 'kg')
 					},
 					firstTime: false
 				}
 			]);
+			const shown = (pr: { estimated: boolean }, value: number) =>
+				pr.estimated ? roundEstimate(value, 'kg') : value;
 			expect(workout.prs).toEqual(
 				detail.summary.prs.map((pr) => ({
 					exercise: { type: 'exercise', id: pr.exerciseId },
 					kind: pr.kind,
 					reps: pr.reps,
-					value: pr.value,
-					previous: pr.previous,
+					value: shown(pr, pr.value),
+					previous: shown(pr, pr.previous),
 					estimated: pr.estimated
 				}))
 			);
 			expect(workout.prs.length).toBeGreaterThan(0);
+		});
+	});
+
+	it('get_recent_workouts gives a class stored without a duration the same duration and load in its list and its detail', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			// Finished on a device with no stopwatch for it: 90 minutes logged at RPE 7, none recorded.
+			await logOther(db, owner, {
+				startedAt: utc(TODAY, '19:00'),
+				title: 'Muay Thai class',
+				durationSeconds: null,
+				sessionRpe: 7,
+				minutes: 90
+			});
+			const [item] = (await output<RecentOut>(db, owner, 'get_recent_workouts')).items;
+			const { workout } = await output<RecentOut>(db, owner, 'get_recent_workouts', {
+				id: item!.source.id
+			});
+			const ninety = { durationSeconds: 5400, sessionLoad: sessionLoad(90, 7) };
+			expect({ durationSeconds: item!.durationSeconds, sessionLoad: item!.sessionLoad }).toEqual(
+				ninety
+			);
+			expect({
+				durationSeconds: workout!.durationSeconds,
+				sessionLoad: workout!.sessionLoad
+			}).toEqual(ninety);
+		});
+	});
+
+	it('get_recent_workouts gives a class rated only in its own record the same load in its list and its detail', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			// No session RPE: the class record's RPE 7 rates it, as Progress counts it.
+			await logOther(db, owner, {
+				startedAt: utc(TODAY, '19:00'),
+				title: 'Muay Thai class',
+				durationSeconds: 3600,
+				sessionRpe: null
+			});
+			const [item] = (await output<RecentOut>(db, owner, 'get_recent_workouts')).items;
+			const { workout } = await output<RecentOut>(db, owner, 'get_recent_workouts', {
+				id: item!.source.id
+			});
+			const rated = { durationSeconds: 3600, sessionLoad: sessionLoad(60, 7) };
+			expect({ durationSeconds: item!.durationSeconds, sessionLoad: item!.sessionLoad }).toEqual(
+				rated
+			);
+			expect({
+				durationSeconds: workout!.durationSeconds,
+				sessionLoad: workout!.sessionLoad
+			}).toEqual(rated);
 		});
 	});
 
@@ -708,7 +898,7 @@ describe('scripted turns', () => {
 			expect(facts[1]!.text).toContain(`2026-11-05: top set ${last.weight} kg × ${last.reps}`);
 			expect(facts.map((b) => b.sources[0]?.id)).toEqual([String(first.id), String(last.id)]);
 			const metric = blocks.find((b) => b.kind === 'metric')!;
-			expect(metric.text).toContain(`${read.records.bestE1rm!.value} kg`);
+			expect(metric.text).toContain(`${roundEstimate(read.records.bestE1rm!.value, 'kg')} kg`);
 			expect(blocks.some((b) => b.kind === 'note' && /\bup\b/.test(b.text))).toBe(true);
 			expect(await segmentIssues(db, owner, turn.threadId!)).toEqual([]);
 		});

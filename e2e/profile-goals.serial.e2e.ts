@@ -102,15 +102,21 @@ const raiseList = (page: Page) =>
 /**
  * Past goals' data, reloaded with the Profile layout after a change: set up before the change,
  * awaited after it, so what the screen shows is what the server says once the reload is done.
+ * The reload is streamed (the layout streams its answers). Once the service worker controls the
+ * page, its fetch is the one that reaches the server, and the page's own copy of a streamed
+ * answer is never reported finished (CI's traces: Response.finished() never settles), so this
+ * waits for whichever request to it finishes: the worker's, or the page's own before then.
  */
 async function pastReloaded(page: Page, change: () => Promise<void>) {
-	const reloaded = page.waitForResponse(
-		(r) => new URL(r.url()).pathname === '/profile/goals/past/__data.json'
-	);
+	const reloaded = page
+		.context()
+		.waitForEvent(
+			'requestfinished',
+			(r) => new URL(r.url()).pathname === '/profile/goals/past/__data.json'
+		);
 	await change();
-	const response = await reloaded;
-	expect(response.status()).toBe(200);
-	await response.finished();
+	const response = await (await reloaded).response();
+	expect(response?.status()).toBe(200);
 }
 
 /** The fight, the marathon and the strength goal, ranked 1, 2 and 3. */

@@ -45,6 +45,7 @@ import type { Finding } from '../../../domain/programming/review/brief';
 import { inputsDigest, type DigestFacts } from '../../../domain/programming/review/digest';
 import {
 	proposeNextWeek,
+	timedTally,
 	type NextSession,
 	type NextWeekExercise,
 	type NextWeekProposal
@@ -488,6 +489,8 @@ async function nextWeekOf(
 	);
 	const longDone = long && input.workouts.find((w) => w.plannedLineage === long.lineage);
 	const longRun = longDone && ran.find((r) => r.workout === longDone.id);
+	const completed = input.completedLineages;
+	// In metres as M6 read them, and the runs planned by time in seconds: neither converted.
 	const running = reviewedRuns.length
 		? {
 				previousPlanned: reviewedRuns.reduce((sum, s) => sum + (s.plannedMetres ?? 0), 0),
@@ -495,11 +498,17 @@ async function nextWeekOf(
 				lastLongRun: long
 					? {
 							prescribed: long.plannedMetres ?? 0,
-							completed: input.completedLineages.has(long.lineage),
+							completed: completed.has(long.lineage),
 							rpe: longRun?.rpe ?? null,
 							targetRpe: long.session.targetRpe
 						}
-					: null
+					: null,
+				seconds: timedTally({
+					runs: reviewedRuns.flatMap((s) => (s.session.kind === 'run' ? [s.session] : [])),
+					workouts: input.workouts,
+					ran,
+					completed
+				})
 			}
 		: null;
 	// A session with a workout of any status is never touched: its status says so.
@@ -954,6 +963,32 @@ export interface WeeklyReviewView {
 	boundary: boolean;
 }
 
+/**
+ * Whether `review` digested the weigh-ins. A review stored before the body-weight finding, or one
+ * with no weigh-ins to read, did not: it is judged without them, so its stored digest still matches.
+ */
+const readsWeightOf = (review: StoredWeeklyReview) =>
+	!review.read.legacy &&
+	review.read.snapshot.brief.findings.some((f) => f.id === 'goals:body_weight');
+
+/**
+ * The inputs digest the owner's live review of `weekStartsOn` is judged by now, as
+ * getWeeklyReviewView judges it stale; null with no live review. For e2e/time-travel.ts, which
+ * moves every fact's updated_at and stamps a review that was up to date with its new digest.
+ */
+export async function weeklyDigestNow(
+	ownerId: string,
+	weekStartsOn: IsoDate,
+	deps: ReviewDeps = {}
+): Promise<string | null> {
+	const { db } = resolve(deps);
+	const review = await getLiveWeeklyReview(ownerId, weekStartsOn, { db });
+	if (!review) return null;
+	const { timeZone } = await getAthleteProfile(ownerId, { db });
+	const read = await weekFacts(db, ownerId, weekStartsOn, timeZone, readsWeightOf(review));
+	return inputsDigest(read.digest);
+}
+
 /** The owner's live review of the week starting `weekStartsOn`, as the review page shows it. */
 export async function getWeeklyReviewView(
 	ownerId: string,
@@ -966,11 +1001,7 @@ export async function getWeeklyReviewView(
 	const head = await proposalHead(ownerId, review, { db });
 	const proposal = head ? await getProposalView(ownerId, head.id, { db }) : null;
 	const { timeZone } = await getAthleteProfile(ownerId, { db });
-	// A review stored before the body-weight finding, or one with no weigh-ins to read, did not
-	// digest the weigh-ins: it is judged without them, so its stored digest still matches.
-	const readsWeight =
-		!review.read.legacy &&
-		review.read.snapshot.brief.findings.some((f) => f.id === 'goals:body_weight');
+	const readsWeight = readsWeightOf(review);
 	const { sets, sessions, recovery, weight, digest } = await weekFacts(
 		db,
 		ownerId,
