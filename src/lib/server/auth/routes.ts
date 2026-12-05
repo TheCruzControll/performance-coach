@@ -69,6 +69,7 @@ export const ROUTE_ACCESS = {
 	'/(app)/progress/reviews/[[key]]': 'owner',
 	'/(app)/coach/[[thread]]': 'owner',
 	'/(app)/coach/proposals/[[id]]': 'owner',
+	'/(app)/coach/history': 'owner',
 	'/(app)/profile': 'owner',
 	'/(app)/profile/security': 'owner',
 	'/(app)/profile/security/devices': 'owner',

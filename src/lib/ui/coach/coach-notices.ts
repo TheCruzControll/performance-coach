@@ -65,7 +65,7 @@ const BODY: Record<CoachNoticeKind, Omit<NoticeCopy, 'title'>> = {
 		false
 	),
 	disabled: notice(
-		'It’s off for now. Your training, logging and history work as usual.',
+		'Your training, logging and history work as usual. Past conversations are in History.',
 		'neutral',
 		'info',
 		false
@@ -171,6 +171,19 @@ export function waitUntilWords(at: number, locale?: string): string {
 	const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });
 	return `You can ask again at ${time.format(Math.ceil(at / 60_000) * 60_000)}.`;
 }
+
+/**
+ * The statement a conversation shows in place of its words when it did not load (section 3.6 of
+ * the v2 Coach spec): a title and one body, with Try again under them.
+ */
+export const CONVERSATION_FAILED = {
+	title: 'This conversation didn’t load',
+	body: 'Check your connection, then try again. Nothing was lost.'
+};
+
+/** The quiet line while a conversation opens: its title when it is known. */
+export const openingWords = (title?: string): string =>
+	title ? `Opening ${title}` : 'Opening the conversation';
 
 /** The words of the badge on every answer the practice (mock) provider wrote. */
 export const MOCK_BADGE = {

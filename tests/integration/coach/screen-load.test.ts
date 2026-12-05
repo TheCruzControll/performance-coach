@@ -1,10 +1,12 @@
 /**
- * The Coach screen's load (src/routes/(app)/coach/[[thread]]/coach.server.ts) on real Postgres:
- * - /coach: the open conversations newest first, a page at a time, each with when it was last
- *   active in the owner's zone; ?before pages on, a malformed cursor is the first page; archived
- *   ones are not listed; the prefill an entry point sent; a review's 'Discuss with your coach'
- *   entry (from weekly_review, ref review:<key>) kept only for the owner's own review, and stored
- *   on the conversation its first turn starts.
+ * The Coach screen's load (src/routes/(app)/coach/[[thread]]/coach.server.ts) and History's
+ * (src/routes/(app)/coach/history/history.server.ts) on real Postgres:
+ * - /coach: the prefill an entry point sent, and a review's 'Discuss with your coach' entry (from
+ *   weekly_review, ref review:<key>) kept only for the owner's own review, and stored on the
+ *   conversation its first turn starts. It reads no list.
+ * - /coach/history: the open conversations newest first, a page at a time, each with when it was
+ *   last active in the owner's zone; ?before pages on, a malformed cursor is the first page;
+ *   archived ones are not listed.
  * - /coach/<id>: the conversation's shown messages in order, through the threads service, and
  *   whether it is archived (read-only until unarchived). A weigh-in the coach logged in a run shows
  *   its Undo card after that run's answer, while the weigh-in still holds the run's write.
@@ -33,6 +35,10 @@ import {
 	loadCoachScreen,
 	type CoachScreenData
 } from '../../../src/routes/(app)/coach/[[thread]]/coach.server';
+import {
+	loadHistory,
+	type HistoryData
+} from '../../../src/routes/(app)/coach/history/history.server';
 import { unreachableDb, withRollback } from '../helpers';
 import { makeOwner } from '../profile/fixtures';
 
@@ -61,6 +67,19 @@ const load = (db: Executor, owner: string, thread?: string, query = '') =>
 async function ready(promise: Promise<CoachScreenData>) {
 	const data = await promise;
 	if (data.failed) throw new Error('expected the Coach screen, got its load failure');
+	return data;
+}
+
+const history = (db: Executor, owner: string, query = '') =>
+	loadHistory(
+		owner,
+		{ search: new URLSearchParams(query), origin: origin() },
+		{ db, now: () => NOW }
+	);
+
+async function readyHistory(promise: Promise<HistoryData>) {
+	const data = await promise;
+	if (data.failed) throw new Error('expected History, got its load failure');
 	return data;
 }
 
@@ -112,13 +131,13 @@ describe('the Coach screen', () => {
 			const today = await ask(db, me, 'How is my bench?', '2026-11-10T20:05:00Z');
 			await archiveThread(me, await ask(db, me, 'Archived', '2026-11-10T21:00:00Z'), { db });
 
-			const data = await ready(load(db, me));
+			const data = await readyHistory(history(db, me));
 			expect(data.threads).toEqual([
 				{ id: today, title: 'How is my bench?', when: 'Today · 07:05' },
 				{ id: yesterday, title: 'Should I deload?', when: 'Yesterday · 18:40' },
 				{ id: older, title: 'What should I focus on next week?', when: 'Mon 9 Nov' }
 			]);
-			expect(data).toMatchObject({ failed: false, next: null, thread: null, prefill: null });
+			expect(data).toMatchObject({ failed: false, next: null });
 		});
 	});
 
@@ -131,15 +150,15 @@ describe('the Coach screen', () => {
 				ids.push(await ask(db, me, `Question ${n}`, at));
 			}
 
-			const first = await ready(load(db, me));
+			const first = await readyHistory(history(db, me));
 			expect(first.threads.map((t) => t.id)).toEqual(ids.slice(0, THREAD_PAGE.default));
 			expect(first.next).toBe(ids[THREAD_PAGE.default - 1]);
 
-			const second = await ready(load(db, me, undefined, `before=${first.next}`));
+			const second = await readyHistory(history(db, me, `before=${first.next}`));
 			expect(second.threads.map((t) => t.id)).toEqual([ids[THREAD_PAGE.default]]);
 			expect(second.next).toBeNull();
 
-			const malformed = await ready(load(db, me, undefined, 'before=nope'));
+			const malformed = await readyHistory(history(db, me, 'before=nope'));
 			expect(malformed.threads.map((t) => t.id)).toEqual(first.threads.map((t) => t.id));
 		});
 	});
@@ -248,7 +267,6 @@ describe('the Coach screen', () => {
 					where thread_id = ${thread} and kind = 'owner_message'`
 				)
 			).rows as { sentWith: string }[];
-			expect(data.threads).toEqual([]);
 			expect(data.thread).toEqual({
 				id: thread,
 				title: 'How is my bench?',
@@ -341,27 +359,51 @@ describe('the Coach screen', () => {
 		const broken = unreachableDb();
 		try {
 			await withRollback(async (tx) => {
-				for (const thread of [undefined, crypto.randomUUID()]) {
-					const request = origin();
-					const data = await loadCoachScreen(
-						crypto.randomUUID(),
-						{ thread, search: new URLSearchParams('ask=Hi'), origin: request },
-						{ db: broken.db, errorsDb: tx }
-					);
-					expect(data).toEqual({
-						failed: true,
-						prefill:
-							thread === undefined ? { text: 'Hi', from: null, label: null, ref: null } : null
-					});
-					const recorded = await findErrorsByRequestId(request.requestId, { db: tx });
-					expect(recorded).toHaveLength(1);
-					expect(recorded[0]).toMatchObject({
-						kind: 'load',
-						status: 500,
-						routeId: ROUTE,
-						context: expect.objectContaining({ load: 'coach' })
-					});
-				}
+				// History: the list is the page's failure, with Retry.
+				const request = origin();
+				const list = await loadHistory(
+					crypto.randomUUID(),
+					{ search: new URLSearchParams(), origin: request },
+					{ db: broken.db, errorsDb: tx }
+				);
+				expect(list).toEqual({ failed: true });
+				const recorded = await findErrorsByRequestId(request.requestId, { db: tx });
+				expect(recorded).toHaveLength(1);
+				expect(recorded[0]).toMatchObject({
+					kind: 'load',
+					status: 500,
+					routeId: ROUTE,
+					context: expect.objectContaining({ load: 'coach' })
+				});
+
+				// A conversation: its load is the failure, with its question kept in the composer.
+				const opened = origin();
+				const data = await loadCoachScreen(
+					crypto.randomUUID(),
+					{ thread: crypto.randomUUID(), search: new URLSearchParams('ask=Hi'), origin: opened },
+					{ db: broken.db, errorsDb: tx }
+				);
+				expect(data).toEqual({ failed: true, prefill: null });
+				expect(await findErrorsByRequestId(opened.requestId, { db: tx })).toHaveLength(1);
+
+				// /coach reads nothing but a review's entry, which is dropped when it cannot be
+				// checked: the greeting still shows, with the question in the composer.
+				const review = origin();
+				const greeting = await loadCoachScreen(
+					crypto.randomUUID(),
+					{
+						thread: undefined,
+						search: new URLSearchParams('ask=Hi&from=weekly_review&ref=review%3Aw-2026-11-09'),
+						origin: review
+					},
+					{ db: broken.db, errorsDb: tx }
+				);
+				expect(greeting).toEqual({
+					failed: false,
+					thread: null,
+					prefill: { text: 'Hi', from: null, label: null, ref: null }
+				});
+				expect(await findErrorsByRequestId(review.requestId, { db: tx })).toHaveLength(1);
 			});
 		} finally {
 			await broken.close();
