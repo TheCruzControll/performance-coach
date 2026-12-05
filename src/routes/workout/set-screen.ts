@@ -20,7 +20,7 @@ import { nextSet, type Prefill } from '#lib/domain/workout/prefill.ts';
 import { currentExercise, previousFor } from '#lib/domain/workout/selectors.ts';
 import { valuesOf } from '#lib/domain/workout/set-values.ts';
 import type { KitSet } from '#lib/domain/workout/types.ts';
-import { missingInput } from '#lib/ui/workout/set-input.ts';
+import { missingToLog } from '#lib/ui/workout/set-input.ts';
 import {
 	blankLoadHint,
 	dashesName,
@@ -319,17 +319,15 @@ export function setScreenOf(view: WorkoutView, input: SetScreenInput): SetScreen
 
 /**
  * What Done logs for the set on screen (4.6): its values with no effort (asked after the set) and
- * no missed reps; or the field it still needs, which N1 then asks for: a weighted set with no
- * weight, reps not given yet (drawn as a dash: 0 reps is logged only when given), a time or a
- * distance under its minimum.
+ * no missed reps; or the field it still needs (missingToLog), which N1 then asks for: a weighted
+ * set with no weight, reps not given yet (drawn as a dash: 0 reps is logged only when given), a
+ * time or a distance under its minimum.
  */
 export function doneValues(
 	screen: Pick<SetScreen, 'fields' | 'values'>
 ): { values: LoggedSet } | { missing: 'load' | 'amount' } {
 	const { fields, values } = screen;
-	const missing =
-		missingInput(fields, values) ??
-		(fields.amount === 'reps' && values.reps === null ? 'amount' : null);
+	const missing = missingToLog(fields, values);
 	if (missing) return { missing };
 	return { values: { ...values, missedReps: 0, rpe: null } };
 }

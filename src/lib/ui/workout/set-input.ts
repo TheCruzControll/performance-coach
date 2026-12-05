@@ -20,8 +20,8 @@ export const MISSED_REPS_MAX = 50;
 /** Asked when a weighted set has none. */
 export const NEEDS_WEIGHT = 'Enter the weight you used';
 /**
- * Asked when a timed or distance set has none, and when Done finds a set's reps not given yet
- * (set-screen.ts's doneValues): 0 reps is a set, but only one the owner gave.
+ * Asked when a timed or distance set has none, and when a set's reps are not given yet
+ * (missingToLog): 0 reps is a set, but only one the owner gave.
  */
 export const NEEDS_AMOUNT = {
 	reps: 'Enter the reps',
@@ -44,4 +44,15 @@ export function missingInput(fields: SetFields, set: LoggedSet): 'load' | 'amoun
 	if (fields.load === 'weight' && !((set.weight ?? 0) > 0)) return 'load';
 	if ((set[fields.amount] ?? 0) < AMOUNT_STEPS[fields.amount].min) return 'amount';
 	return null;
+}
+
+/**
+ * What the set at hand lacks before it is logged or kept for logging (the set screen's Done, and
+ * its numbers sheet's Use and Log): missingInput's, and reps not given yet, which a stepper draws
+ * as 0. 0 reps is a set, but only one the owner gave, so it is asked for, as a weight is.
+ */
+export function missingToLog(fields: SetFields, set: LoggedSet): 'load' | 'amount' | null {
+	return (
+		missingInput(fields, set) ?? (fields.amount === 'reps' && set.reps === null ? 'amount' : null)
+	);
 }

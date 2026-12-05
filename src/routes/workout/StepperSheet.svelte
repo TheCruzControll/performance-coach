@@ -7,7 +7,9 @@
     what the owner changes, and closes; Done then logs them. A timed set's button logs at once
     instead (`onlog`, Log 0:40), since nothing was held. Opened on a numeral, that field's value
     has the focus; opened by Done with a value missing (a weight, or reps not given yet), it
-    shows that field's error. What a stepper shows is what is taken: reps not given yet, 0.
+    shows that field's error. Use and Log ask for what is still missing the same way
+    (set-input.ts's missingToLog): reps not given yet, which their stepper draws as 0, are never
+    taken as 0 until the owner gives a number.
   - N2, `mode="fewer"`: How many did you get? The reps alone, from the planned reps less one up to
     them, and Log 100 × 3, which logs the set at once with the reps missed (`onlog`).
   Each opening starts from the set's values; Escape, the ×, the backdrop or a drag down close it
@@ -29,7 +31,7 @@
 	import {
 		AMOUNT_STEPS,
 		MISSED_REPS_MAX,
-		missingInput,
+		missingToLog,
 		NEEDS_AMOUNT,
 		NEEDS_WEIGHT,
 		parseTime
@@ -157,22 +159,22 @@
 	function take(event: MouseEvent) {
 		// A tap landing while the sheet closes does nothing: it was closed without taking.
 		if (!open) return;
-		const lacking = missingInput(fields, set);
+		// Reps not given yet are asked for, as a weight is: the 0 their stepper draws is not a
+		// number the owner gave, so nothing is kept or logged with it.
+		const lacking = missingToLog(fields, set);
 		if (lacking) {
 			missing = lacking;
 			return;
 		}
-		// What the stepper shows is what is taken: reps not given yet show, and are, 0.
-		const shown = { ...set, [amount]: set[amount] ?? 0 };
 		if (logs) {
 			const missedReps =
 				mode === 'fewer'
 					? Math.min(MISSED_REPS_MAX, defaultMissedReps({ repsMin: top }, set.reps))
 					: 0;
 			// As Done logs a set: with no effort, which the resting screen asks after it.
-			onlog(valuesOf({ ...shown, missedReps, rpe: null }), event);
+			onlog(valuesOf({ ...set, missedReps, rpe: null }), event);
 		} else {
-			onuse(valuesOf(shown));
+			onuse(valuesOf(set));
 		}
 		open = false;
 	}

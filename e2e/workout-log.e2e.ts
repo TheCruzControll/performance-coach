@@ -272,6 +272,75 @@ test.describe('logging a set (IndexedDB only)', () => {
 		for (const duration of measures) expect(duration).toBeGreaterThan(0);
 	});
 
+	test('reps not planned are asked for, never logged as 0: by Done at a weight, by Use with one just given', async ({
+		page
+	}) => {
+		// The leg press planned at 100 kg with no reps target, the Romanian deadlift with neither.
+		const unplanned = structuredClone(kit);
+		for (const [position, weight] of [
+			[LEG_PRESS, 100],
+			[LEG_PRESS + 1, null]
+		] as const) {
+			for (const set of unplanned.exercises[position - 1]!.sets) {
+				set.repsMin = null;
+				set.repsMax = null;
+				set.prescribedWeight =
+					weight === null ? null : { value: weight, unit: 'kg', basis: 'absolute' };
+			}
+		}
+		const workoutId = await seedWorkout(page, unplanned);
+		await setPosition(page, workoutId, LEG_PRESS);
+		await gotoWorkout(page, 'strength', { sync: 'hold' });
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await expect(heading(page)).toHaveText('Leg press');
+		await expect(xl(page)).toHaveText('100');
+		await expect(m(page)).toHaveText(/^× —\s*reps$/);
+
+		// A weight and no reps: Done opens N1 with the reps' error line, and nothing is logged.
+		await done(page).click();
+		await expect(numbers(page)).toBeVisible();
+		await expect(numbers(page).getByRole('alert')).toHaveText('Enter the reps');
+		await closeSheet(page, 'stepper-sheet');
+		await expect(resting(page)).toHaveCount(0);
+
+		// Neither: Done asks for the weight first. Given it, Use asks for the reps, which the
+		// stepper draws as 0, and keeps nothing until a number is given.
+		await goToExercise(page, 'Romanian deadlift');
+		await expect(xl(page)).toHaveText('—');
+		await done(page).click();
+		const sheet = numbers(page);
+		await expect(sheet.getByRole('alert')).toHaveText('Enter the weight you used');
+		const type = async (testId: 'edit-xl' | 'edit-m', value: string) => {
+			const field = sheet.getByTestId(testId).getByRole('spinbutton');
+			await field.click();
+			await field.fill(value);
+			await field.press('Enter');
+		};
+		await type('edit-xl', '60');
+		await expect(sheet.getByTestId('use-numbers')).toHaveText('Use 60 × 0');
+		await sheet.getByTestId('use-numbers').click();
+		// A closing sheet stays visible while it animates out, so check its open state too.
+		await expect(sheet).toHaveClass(/\bvisible\b/);
+		await expect(sheet.getByRole('alert')).toHaveText('Enter the reps');
+		await type('edit-m', '8');
+		await expect(sheet.getByRole('alert')).toHaveCount(0);
+		await sheet.getByTestId('use-numbers').click();
+		await expect(sheet).toBeHidden();
+		await expect(xl(page)).toHaveText('60');
+		await expect(m(page)).toHaveText(/^× 8\s*reps$/);
+		expect(await setLogs(page)).toEqual([]);
+
+		// Done logs what was given.
+		await done(page).click();
+		await expect.poll(async () => (await setLogs(page)).length).toBe(1);
+		expect((await setLogs(page))[0]!.payload).toMatchObject({
+			position: LEG_PRESS + 1,
+			setIndex: 1,
+			weight: 60,
+			reps: 8
+		});
+	});
+
 	test('the superset: A1 pull-up set 1 makes A2 plank current, A2 set 1 makes A1 set 2 current', async ({
 		page
 	}, testInfo) => {

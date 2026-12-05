@@ -311,7 +311,8 @@ describe('a set with no planned reps (N2)', () => {
 		expect(doneValues({ ...s, values: { ...s.values, weight: 120 } })).toEqual({
 			missing: 'amount'
 		});
-		// Given, 0 reps too (N1's Use takes the 0 its stepper shows), the set logs them.
+		// Given, 0 reps too (a number the owner set in N1, never the 0 its stepper draws for none),
+		// the set logs them.
 		const given = doneValues({ ...s, values: { ...s.values, weight: 120, reps: 0 } });
 		expect(given).toEqual({ values: expect.objectContaining({ reps: 0, weight: 120, rpe: null }) });
 	});
