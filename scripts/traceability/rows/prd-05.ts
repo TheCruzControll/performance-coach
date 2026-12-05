@@ -232,6 +232,12 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'integration', file: REACTIVE_DELOAD, title: S7_DELOAD },
 			{
 				kind: 'unit',
+				file: RESULTS_TEST,
+				title:
+					'a real e1RM decline with rising RPE: no increase, accessories −1 set, a fatigue flag'
+			},
+			{
+				kind: 'unit',
 				file: `${P}/periodisation/deload.test.ts`,
 				title: 'deloads on watch with 2 main lifts really declining, and not on 1'
 			}
@@ -356,7 +362,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '5.15',
 		quote: 'weekly mileage',
 		surface: 'system',
-		meets: [RESULTS, `${P}/running.ts`, 'src/lib/server/db/queries/history.ts'],
+		meets: [RESULTS, NEXT_WEEK, `${P}/running.ts`, 'src/lib/server/db/queries/history.ts'],
 		proof: [
 			{
 				kind: 'e2e',
@@ -372,14 +378,16 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'unit',
 				file: RESULTS_TEST,
 				title: 'caps the week at +10 % over the last completed week'
+			},
+			// S3, closed by #680: a week of runs planned by time, run at 60 % of their minutes, has its
+			// review shorten next week's runs to 10 % over the minutes run, in whole minutes, and
+			// Accept stores exactly those durations.
+			{
+				kind: 'integration',
+				file: 'tests/integration/reviews/time-planned-runs.test.ts',
+				title: "makes its review shorten next week's runs in minutes, and accepting it stores them"
 			}
-		],
-		gap: {
-			why: 'Weekly mileage is counted (Progress, the history query) and the cap at +10 % over the last week is proven in the domain, but the weekly review’s running rule sums planned metres only. A week of runs planned by time, which is every run when the running profile has no weekly distance, plans 0 m, so the rule never applies: a week run at 60 % of plan leaves next week’s running as planned (S3 in docs/known-issues.md, marked in e2e/season-story.ts act 3).',
-			closes:
-				'S3 fixed: a week run well short holds next week’s running back whether its runs are planned by distance or by time, and act 3’s knownDefect(‘S3’) marker becomes a plain assertion.',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '5.16',
@@ -602,7 +610,13 @@ export const ROWS: readonly Requirement[] = [
 		id: '5.25',
 		quote: 'Accounted for when planning other training.',
 		surface: 'system',
-		meets: [CONCURRENT, INTERFERENCE, REPAIR],
+		meets: [
+			CONCURRENT,
+			INTERFERENCE,
+			REPAIR,
+			`${P}/placement.ts`,
+			`${P}/periodisation/fight-camp.ts`
+		],
 		proof: [
 			{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY },
 			{ kind: 'e2e', file: TRAIN_FINDINGS, title: TRAIN_HEADS_UP },
@@ -611,12 +625,20 @@ export const ROWS: readonly Requirement[] = [
 				file: CONCURRENT_TEST,
 				title:
 					'hardCampWeek: residual fatigue before Tuesday’s heavy squats, naming Monday’s sparring'
+			},
+			// #687 (S10): a fight six weeks out stores its fight week's strength limit, plans no lift
+			// after the fight's day less 5, and the re-plan accepted on week 2 keeps to it.
+			{
+				kind: 'integration',
+				file: 'tests/integration/periodisation/fight-week-strength.test.ts',
+				title:
+					'a built program’s fight week holds no strength after its Monday, and says why for the rest'
 			}
 		],
 		gap: {
-			why: 'Muay Thai is proven: the journey plans a week around two classes with no avoid finding, and Train warns of heavy squats before hard sparring. Athletic sessions are accounted for in the domain only (interference.test.ts, demand.test.ts): no test plans a week around an athletic commitment on real Postgres or in a browser.',
+			why: 'Muay Thai classes are proven: the journey plans a week around two classes with no avoid finding, and Train warns of heavy squats before hard sparring; a fight three or more weeks out keeps strength out of its last 4 days, on real Postgres and in the season (#687). The fight itself is not accounted for everywhere (docs/known-issues.md): a generated run can be planned on fight day, since placement keeps only generated Muay Thai off it; a fight less than 3 weeks out gets no camp, so strength can be planned in its last 4 days, which the evaluator flags but the generator does not prevent; and repair outside the generator (the weekly review’s evaluation, Train’s findings, the coach’s periodisation tool) passes the week’s kind without its targets, so a suggested move can put a fight-week lift after the fight. Athletic sessions are accounted for in the domain only (interference.test.ts, demand.test.ts): no test plans a week around an athletic commitment on real Postgres or in a browser.',
 			closes:
-				'A profile with an athletic commitment, built through the build service (integration) with the week judged by evaluateWeek, asserting the strength sessions keep clear of it.',
+				'Placement offering no generated session on the fight’s day, a fight under 3 weeks out given the strength limit, and repair passed the week’s targets, each with a test in src/lib/domain/programming/generate-fight-week.test.ts or src/lib/domain/programming/schedule/repair.test.ts; and a profile with an athletic commitment, built through the build service (integration) with the week judged by evaluateWeek, asserting the strength sessions keep clear of it.',
 			who: 'agent'
 		}
 	},
@@ -768,6 +790,11 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'unit',
 				file: RESULTS_TEST,
 				title: 'above twice, every rep done → a set fewer at the same load'
+			},
+			{
+				kind: 'unit',
+				file: `${P}/review/next-week.test.ts`,
+				title: 'deloads only the main lifts when fatigue is high on a normal week'
 			}
 		],
 		gap: {
@@ -939,6 +966,7 @@ export const ROWS: readonly Requirement[] = [
 				file: 'tests/integration/periodisation/priority-replan.test.ts',
 				title: 'a reorder proposes a goal_priority re-plan, starting today'
 			},
+			{ kind: 'unit', file: CONCURRENT_TEST, title: 'costs scale with the harmed goal’s weight' },
 			{
 				kind: 'unit',
 				file: REPAIR_TEST,

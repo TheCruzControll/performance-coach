@@ -88,7 +88,13 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{ kind: 'e2e', file: MAIN_DESKTOP, title: 'scrolls nothing sideways from 1024 to 1920 px' },
 			{ kind: 'e2e', file: STRENGTH_JOURNEY, title: J1 }
-		]
+		],
+		gap: {
+			why: 'The main screens are laid out and the strength journey runs in a 1440 × 900 window, but four of the failure paths the evidence run drives (scripts/ci-legs.ts FAILURE_PATHS) are driven on the phone alone (evidence run 47500213276 on 902a9a5a, 2026-12-05, green, keeps each one’s trace and video): no desktop test logs a whole workout offline, kills the browser mid-set, decides a stale proposal or shows a fact the coach cannot ground (found building #686).',
+			closes:
+				'Desktop cases (`test.use(DESKTOP)` in the same specs) for a whole workout logged offline and synced, the kill mid-set and relaunch, a stale next-week or next-block proposal refused, and an ungrounded fact shown as the policy’s replacement.',
+			who: 'agent'
+		}
 	},
 	{
 		id: '7.4',

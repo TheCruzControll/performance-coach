@@ -133,9 +133,9 @@ export const ROWS: readonly Requirement[] = [
 		],
 		rests: criteria(7, 2),
 		gap: {
-			why: 'M7 is in progress. M7.2, the multiple-concurrent-disciplines journey, is proven by the season (e2e/season-story.ts), but M7.1 carries a gap: no MockProvider turn for the S3 and S4 conflicts. docs/milestones.md still says the journey slice was never built, and the M7 items of the real-device checklist have not been run',
+			why: 'M7 is in progress, and both its criteria rows carry gaps: M7.1, no MockProvider turn for the S3 and S4 conflicts; M7.2, the season (e2e/season-story.ts) runs the multiple-concurrent-disciplines journey but has passed on one weekday only, and never on WebKit. The M7 items of the real-device checklist have not been run',
 			closes:
-				'Row M7.1 closed, M7’s section in docs/milestones.md brought up to the season, and M7 marked done there',
+				'Rows M7.1 and M7.2 closed, the real-device checklist’s M7 items run, and M7 marked done in docs/milestones.md',
 			who: 'agent'
 		}
 	},
@@ -173,7 +173,7 @@ export const ROWS: readonly Requirement[] = [
 		],
 		rests: criteria(9, 3),
 		gap: {
-			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full CI suite passed on main’s head (run 47477711633 on d7d11fc7, 2026-12-05), but WebKit runs only the journeys there (row M9.1). Production serves main’s head (the post-deploy smoke passed on d7d11fc7 on 2026-12-05), but the restore drill has not been run and the owner has not signed off',
+			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full CI suite passed on main’s head (run 47500211323 on 902a9a5a, 2026-12-05), but WebKit runs only the journeys there (row M9.1). Production serves main’s head (the post-deploy smoke passed on 902a9a5a on 2026-12-05, run 47500167600), but the restore drill has not been run and the owner has not signed off',
 			closes:
 				'Rows M9.1 to M9.3 closed: the full suite on both engines, the restore drill’s times, and the owner’s sign-off, all recorded in docs/milestones.md',
 			who: 'owner'

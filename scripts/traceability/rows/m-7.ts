@@ -1,6 +1,6 @@
 /** M7, advanced coaching: its numbered acceptance criteria. */
 import type { Context, Requirement } from '../types.ts';
-import { SEASON, SEASON_DESKTOP, STORY } from './season.ts';
+import { SEASON, SEASON_DESKTOP, SEASON_JOURNEY_GAP, STORY } from './season.ts';
 
 export const CONTEXT: readonly Context[] = [];
 
@@ -52,11 +52,13 @@ export const ROWS: readonly Requirement[] = [
 		],
 		proof: [
 			// The season, on an iPhone and in a desktop window, from a reset owner. Act 1: onboarding
-			// with a fight, a marathon and a strength goal; the plan breaks no avoid rule in any week,
-			// and Train's week line and note show the findings the judge reads. Act 4: strength moved
-			// up on Profile → Goals, the re-plan notice, a proposal that changes weeks 2 to 6 only,
-			// Accept, a new version leaning to strength, the old one viewable and the log untouched.
-			// It runs in the scheduled CI run only; e2e/journeys.ts still lists the journey pending.
+			// with a fight, a marathon and a strength goal around a class on Tuesday and Thursday; the
+			// plan breaks no avoid rule in any week, every week holds the three disciplines (fight
+			// week's strength as the fight camp's rule leaves it), and Train's week line and note show
+			// the findings the judge reads. Act 4: strength moved up on Profile → Goals, the re-plan
+			// notice, a proposal that changes weeks 2 to 6 only, Accept, a new version leaning to
+			// strength, the old one viewable and the log untouched. e2e/journeys.ts maps both files to
+			// the journey (concurrent-disciplines).
 			{ kind: 'e2e', file: SEASON, title: STORY },
 			{ kind: 'e2e', file: SEASON_DESKTOP, title: STORY },
 			{
@@ -65,6 +67,7 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'the week’s line opens the one heads-up on the moved session and Tuesday’s, matching the evaluation in SQL'
 			}
-		]
+		],
+		gap: SEASON_JOURNEY_GAP
 	}
 ];

@@ -480,6 +480,12 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   to 1.4 s on a 4-CPU machine, but CI ran at least twice as slow when the tests overran, which
   leaves too little room under 5 s. Closes when the slowest generator test stays under 2.5 s in
   CI's unit job across several runs and the timeout goes back to the default.
+- **The traceability recorder would take an evidence run as a full run.** `refusals` in
+  `scripts/traceability/record-run.ts` accepts any CI run started by hand whose `E2E …` legs ended,
+  and an evidence run (a manual run with the `evidence` input) is one: its legs run only the
+  failure-path files (`EVIDENCE_LEGS` in `scripts/ci-legs.ts`). Recorded, it would read as a full
+  run though most tests never ran in it. Found recording the full run for the matrix; nothing has
+  recorded one. Closes when the recorder refuses a run without every leg `legsFor` gives a full run.
 
 ## Coach trace and evals plan
 
