@@ -56,7 +56,7 @@ const benchSource = (page: Page) =>
 /** Presses the Bench press row, opening the answer's sources sheet first unless it is open. */
 async function pressBenchSource(page: Page) {
 	if (!(await sourcesSheet(page).isVisible())) await sourcesRow(page).click();
-	await pressBenchSource(page);
+	await benchSource(page).click();
 }
 
 const threadPath = () => `/coach/${seeded.threads.bench}`;

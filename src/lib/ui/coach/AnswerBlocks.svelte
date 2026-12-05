@@ -188,6 +188,11 @@
 		color: var(--color-text);
 	}
 
+	/* The font shorthand above resets the numeric variant, so a metric asks for it again. */
+	.body.tabular {
+		font-variant-numeric: tabular-nums;
+	}
+
 	/* The answer's paragraphs are 14 px apart, and take the body's type and leading. */
 	.body :global(.rich) {
 		gap: var(--space-3-5);

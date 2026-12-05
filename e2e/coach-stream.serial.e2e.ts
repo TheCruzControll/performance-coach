@@ -243,14 +243,13 @@ test('a suggestion starts a conversation whose answer streams: chips, words, the
 	// The reply has no disclosure: the method is in the sheet.
 	await expect(answer.locator('details')).toHaveCount(0);
 	// The answer's sources and the metric's method are one sheet, 'Where this comes from' (section
-	// 4.4). It lists the two facts' sets and the estimate's set: three, or two where the estimate's
-	// set is one of the tops.
+	// 4.4). It lists each set once: the two facts' sets, and the estimate's set is the
+	// newer fact's (a tie on the estimate goes to the most recent set), so two rows.
 	await answer.getByTestId('answer-sources').click();
 	const sheet = page.getByTestId('sources-sheet');
 	await expect(sheet).toContainText('estimated 1RM');
 	const cited = sheet.getByRole('list', { name: 'Sources' }).getByRole('listitem');
-	await expect.poll(() => cited.count()).toBeGreaterThanOrEqual(2);
-	await expect.poll(() => cited.count()).toBeLessThanOrEqual(3);
+	await expect(cited).toHaveCount(2);
 	await page.keyboard.press('Escape');
 	await expect(sheet).toBeHidden();
 

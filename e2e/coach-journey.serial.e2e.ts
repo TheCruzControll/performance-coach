@@ -235,7 +235,7 @@ function journeys() {
 		await expect(facts.first()).toContainText(`${first.day}: top set ${first.top} kg × 5`);
 		await expect(facts.last()).toContainText(`${last.day}: top set ${last.top} kg × 5`);
 		const cited = await citedSets();
-		const citedFacts = cited.filter((c) => c.kind === 'fact');
+		const citedFacts = cited.filter((c) => c.kind === 'fact').map(({ ref: _ref, ...fact }) => fact);
 		expect(citedFacts).toHaveLength(2);
 		expect(citedFacts[0]).toEqual({
 			kind: 'fact',
