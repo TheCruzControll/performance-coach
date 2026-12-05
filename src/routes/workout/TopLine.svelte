@@ -58,9 +58,13 @@
 		margin-left: calc((var(--touch-target) - 1rem) / -2);
 	}
 
+	/* The rest of the line, the status and the clock at its end: the status arriving beside the
+	   clock grows nothing that is on screen, so the app starting shifts no layout. */
 	.right {
 		display: flex;
+		flex: 1;
 		align-items: center;
+		justify-content: flex-end;
 		gap: var(--space-2);
 		min-height: var(--touch-target);
 	}
