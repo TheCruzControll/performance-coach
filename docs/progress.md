@@ -400,6 +400,16 @@ and updates milestones.md.
   `SessionDetails`; the page is one readable column until `v2/08c`. A done or passed session says
   why in one sentence; the older-version and skipped notices, the baseline callout and the error
   state wait for `v2/08a4`. The load adds the session's `date`. The e2e run is CI's to prove.
+- **Instrument v2 session states (`v2/08a4`), the fourth of `v2/08`'s seven.** Every state of a
+  session says so in one sentence: an older version ('Version 1 of your plan, as it was then.')
+  and a skipped session ('It stays in the plan as it was. …') above the rows; a done or passed
+  session, and a baseline week's strength session ('No weights yet. …'), under them. One link row
+  follows: 'See the current version', 'See it in Changes' (a skipped session, whose title steps
+  back and whose rows are what it was), 'See the workout' (a done session, whose rows are quiet
+  with a tick and which has no action at the foot), or 'What a baseline week is for', a native
+  disclosure in place of the baseline callout card, which stays on Today. A failed load is one
+  statement at the foot with Try again. The page drops `Notice`, `EmptyState`, `PageHeader`,
+  `Surface` and `BaselineCallout`. The e2e run is CI's to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its

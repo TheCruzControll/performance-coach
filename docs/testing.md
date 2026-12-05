@@ -1367,9 +1367,10 @@ it runs in, and CI uploads them:
   `train-week-desktop`; the whole plan: `train-plan`, `train-plan-outline`, `train-plan-end`,
   `train-plan-desktop`.
 - Session: `session-strength`, `session-run`, `session-muay-thai`, `session-error`,
-  `session-strength-desktop`; edits: `session-move`, `session-move-warning`, `session-move-desktop`,
-  `session-swap`, `session-swap-empty`, `session-swap-desktop`, `session-adjust`,
-  `session-adjust-run`, `session-adjust-desktop`, `session-skipped`.
+  `session-load-failed`, `session-passed`, `session-strength-desktop`; edits: `session-move`,
+  `session-move-warning`, `session-move-desktop`, `session-swap`, `session-swap-empty`,
+  `session-swap-desktop`, `session-adjust`, `session-adjust-run`, `session-adjust-desktop`,
+  `session-skipped`.
 - Changes: `train-history`, `train-history-empty`, `train-history-change`,
   `train-history-as-it-was`, `train-history-desktop`, `train-history-v1-desktop`.
 - Today: `today-build`, `today-build-preview`, `today-build-conflict`, `today-build-desktop`,

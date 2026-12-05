@@ -138,7 +138,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   RPE 7 · Moderate" and a one-part run's session RPE were on the old page and are on neither the
   new page nor a step; each lift's own target RPE is in its step's summary ('3 sets of 5 at 70 kg,
   RPE 7'). Also gone: the pace implied by a run part sized by both distance and time, and what an
-  extra set's computed load is a share of. Found by the review of `v2/08a3`.
+  extra set's computed load is a share of. Found by the review of `v2/08a3`. Whether the page
+  should carry a session-level target effort again is the owner's question: Paper draws none, and
+  `v2/08a4` adds none. Closes on the owner's answer.
+- **A skipped session does not say why, and a done one has no verdict (`v2/08a4`; spec D6, D8).**
+  Paper's skipped session draws a 'Why' row ('Sore calf'), but a skip's reason is stored only in
+  its decision's why sentence, so the page's 'See it in Changes' row leads to it. Paper's done
+  session draws the coach's verdict ('Squat moved well, so I'll plan 105'), for which the app has
+  no data. Closes when a skip keeps its reason on its own and a done session has a verdict to
+  show.
 - **The session page's v2 defaults the owner has not confirmed (`v2/08a3`; spec D3, D4, Q4).**
   An exercise's row is its sets and load, everything else one tap away; a run part keeps its pace
   and its zone in bpm under its value, which Paper's interval rows do not draw; and a run's and a
