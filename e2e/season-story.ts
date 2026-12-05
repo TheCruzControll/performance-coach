@@ -23,7 +23,8 @@
  *    Train, strength set by set (every set planned stored, Finish asking nothing), runs segment by
  *    segment, the Muay Thai class; a weigh-in through Profile → Body. History and the exercise
  *    history agree with Postgres.
- * 3. Today offers week 1's review: planned against completed equals the oracle.
+ * 3. Today offers week 1's review: planned against completed equals the oracle, and its card
+ *    shortens week 2's runs, in whole minutes, to what week 1's short runs allow.
  * 4. Profile → Goals: strength moves above the marathon. The re-plan notice on Profile and on
  *    Train's week note; the proposal lists its changes week by week, none in week 1, and its impact
  *    leans toward strength; Accept makes a new version whose weeks ahead have no fewer hard sets
@@ -78,9 +79,10 @@
  *
  * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
  * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
- * story once it is fixed. Open: S1, S2, S3 and S6. Fixed and asserted plainly: S4 (#670), each
- * run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7; S8, in
- * act 6, each main lift's stored share the one the next block's preview states.
+ * story once it is fixed. Open: S1, S2 and S6. Fixed and asserted plainly: S4 (#670), each run's
+ * and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7; S8, in act 6,
+ * each main lift's stored share the one the next block's preview states; S3, in act 3, week 1's
+ * review shortening week 2's runs planned by time, in whole minutes.
  *
  * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
  * the video and trace of the whole story; without it CI keeps the config's retain-on-failure.
@@ -1045,7 +1047,7 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		for (const [i, session] of sessions.entries()) {
 			const { kind } = await logSession(page, testInfo, story, session, {
 				shots: `2-w1-${i + 1}-${session.discipline}`,
-				// Short of the plan's runs: next week's running should follow what was run (S3).
+				// Short of the plan's runs: week 1's review holds week 2's running to what was run.
 				plan: { rpe: 8, loads: WEEK1_LOADS, sessionRpe: 7, runShare: 0.6 }
 			});
 			console.log(`[season] logged ${session.title} (${kind})`);
@@ -1358,11 +1360,13 @@ async function act3(page: Page, testInfo: TestInfo, story: Story) {
 	});
 
 	await test.step('3. next week’s card: week 1’s short runs hold week 2’s running back', async () => {
-		// Week 1's runs were run at 60 % of plan. Strength has one exposure a lift, which changes
-		// nothing by design (results.ts), so the runs are what week 2 should answer to.
+		// Week 1's runs were run at 60 % of plan, and the profile gives no weekly distance, so every
+		// run is planned by time. Strength has one exposure a lift, which changes nothing by design
+		// (results.ts), so the runs are what week 2 answers to: shorter, in whole minutes, held to
+		// 10 % over what week 1 ran (review/next-week.ts).
 		const card = nextWeekCard(page);
 		await card.scrollIntoViewIfNeeded();
-		const state = await card.getAttribute('data-state');
+		await expect(card, 'the card offers changes').toHaveAttribute('data-state', 'open');
 		const runs = (await weekSessions(addDays(story.week1, 7)))
 			.filter((s) => s.discipline.includes('running'))
 			.map((s) => s.lineage);
@@ -1370,17 +1374,23 @@ async function act3(page: Page, testInfo: TestInfo, story: Story) {
 		const items = await nextWeekItems(page)
 			.locator('input[name="item"]')
 			.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
-		await knownDefect(
-			'S3',
-			'a week run well short of its time-planned runs gets a running change for next week',
-			() => {
-				expect(state, 'the card offers changes').toBe('open');
-				expect(
-					items.filter((item) => runs.some((lineage) => item.includes(lineage))),
-					'a change to one of week 2’s runs'
-				).not.toEqual([]);
-			}
+		const shorter = (await offeredChanges(story.week1)).filter(
+			(change) => change.op.op === 'adjust_run_segment' && runs.includes(change.op.sessionLineage)
 		);
+		expect(
+			shorter.map((change) => change.id),
+			'a change to one of week 2’s runs, on the card'
+		).not.toEqual([]);
+		expect(items).toEqual(expect.arrayContaining(shorter.map((change) => change.id)));
+		for (const change of shorter) {
+			expect(Object.keys(change.after), `${change.id}: a time, not a distance`).toEqual([
+				'durationSeconds'
+			]);
+			const was = change.before.durationSeconds as number;
+			const now = change.after.durationSeconds as number;
+			expect(now % 60, `${change.id}: whole minutes`).toBe(0);
+			expect(now, `${change.id}: shorter than planned`).toBeLessThan(was);
+		}
 		await shoot(page, testInfo, '3-week-1-next-week');
 		expect(
 			(await versions()).map((v) => v.number),
