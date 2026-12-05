@@ -1891,6 +1891,53 @@ headless Chromium's `blur(32px)` only dims the text behind the tab labels (check
 CI), and Playwright's WebKit painted no `backdrop-filter` into screenshots on macOS (`invert(1)` on
 the nav left them untouched; unchecked on CI's Linux WebKit). Judge glass on a device.
 
+### The traceability matrix
+
+`docs/traceability.md` maps every PRD requirement and milestone criterion to what meets it and what
+proves it. `pnpm docs:traceability` writes it from `scripts/traceability/rows/`, and
+`scripts/traceability.test.ts` checks the rows and fails when the doc is not a fresh render
+(`STRICT=1`, the release, allows no gap).
+
+A test proof is judged against the last full CI run recorded in `scripts/traceability/full-run.ts`:
+`node scripts/traceability/record-run.ts <run id>`. The recorder takes only a scheduled or manual run
+with a job for every leg `legsFor` in `scripts/ci-legs.ts` gives a full run, each run to the end, and
+a green unit and integration job. An evidence run's legs (`EVIDENCE_LEGS`) run only the
+failure-path files, so it is refused, naming the legs it lacks. From the run's log it takes the tests that failed, and from each leg's artifact (its
+Playwright `test-results/report.json`) how each e2e test the rows cite ended: passed in at least
+one project, skipped in every project that has it, failed, or in no report. Record a run within 14
+days, while its artifacts are kept. A proof cited after a run was recorded needs no new run when its test
+already existed at that run's commit: record the same run again while its artifacts last.
+
+What a recorded run proves:
+
+- An e2e proof holds only when the run passed its test in some project. A test passed in one
+  project and skipped in another counts. A test skipped everywhere, in no report, failed, or cited
+  after the run was recorded proves nothing: its row is unproven under a gap the check writes,
+  naming the test and what would close it, and so is a row that rests on that row. Every test a
+  row cites counts, so one the run did not pass leaves the row unproven though the others passed.
+- Unit and integration proofs: their jobs are all or nothing and keep no per-test report, so a
+  green job is their evidence. A test declared skipped (`it.skip`, `it.todo`, `it.fails`, a bare
+  `test.skip()` in its body, its describe or its file) names no test that runs, and the check
+  refuses it as a proof.
+
+What it cannot show:
+
+- A vitest test that skips itself at run time (`it.skipIf`, `it.runIf`, `describe.skipIf`,
+  `ctx.skip()` behind a condition) passes its job either way.
+- Weekday-dependent skips. The aged-review tests in `e2e/journey-weekly-review.serial.e2e.ts` and
+  `e2e/review-next-week.serial.e2e.ts` skip themselves from Friday, when every change of the
+  week's review has passed. A run from Friday to Sunday leaves their rows unproven; a run from
+  Monday to Thursday can prove them.
+- A project no leg runs. CI runs the iPhone WebKit project for the PRD journeys alone
+  (`JOURNEYS_WEBKIT`), so a test that skips on Chromium because WebKit covers it never runs.
+- The live suite (`tests/live/`), which never runs in CI.
+
+In strict mode the run must also be current: its head an ancestor of HEAD, with no change since
+under `src`, `e2e`, `tests` or `scripts/explain`, or to a script a cited test reaches through
+relative imports. The commit that records a run changes `scripts/traceability/full-run.ts`, the
+rows in `scripts/traceability/rows/` and the matrix doc, none of which a run tests, so it leaves the
+run it records current.
+
 ### Real-device checklist (merge gate for UI milestones)
 
 On an iPhone with current iOS, in Chrome for iOS (the owner's browser; WebKit engine), against
