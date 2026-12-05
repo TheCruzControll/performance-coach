@@ -29,6 +29,7 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DESKTOP } from './desktop';
 import { captureScreen, query, SAME_ORIGIN } from './support';
 import {
+	afterDone,
 	gotoWorkout,
 	injectMutation,
 	readOutbox,
@@ -82,7 +83,10 @@ const logger = (page: Page) => page.getByTestId('set-logger');
 const editor = (page: Page) => page.getByTestId('set-editor');
 const pill = (page: Page) => page.getByTestId('sync-pill');
 const issue = (page: Page) => page.getByTestId('sync-sheet').getByTestId('sync-issue');
-const complete = (page: Page) => logger(page).getByTestId('complete-set').click();
+const complete = async (page: Page) => {
+	await logger(page).getByTestId('complete-set').click();
+	await afterDone(page);
+};
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
 const editSet = (page: Page, index: number) =>
 	rows(page)

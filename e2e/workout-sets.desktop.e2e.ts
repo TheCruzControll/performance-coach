@@ -7,7 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Mutation } from '../src/lib/domain/workout';
 import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
-import { gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
+import { afterDone, gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
 
 async function open(page: Page) {
 	const { strength } = await workoutDay();
@@ -15,6 +15,7 @@ async function open(page: Page) {
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await page.getByTestId('complete-set').click();
+	await afterDone(page);
 	await expect(row(page)).toHaveAttribute('data-state', 'done');
 }
 
@@ -93,10 +94,12 @@ test.describe('set actions on a desktop', () => {
 		await tabTo(page, missed);
 		await page.keyboard.press('ArrowUp');
 		await expect(missed).toHaveAttribute('aria-valuenow', '1');
-		const seven = editor(page).getByRole('radio', { name: '7', exact: true });
-		await tabTo(page, seven);
-		await page.keyboard.press('ArrowRight');
-		await page.keyboard.press('ArrowRight');
+		// The set was logged with no RPE (v2/10b), so the group's one tab stop is its checked 'No RPE',
+		// after 10: the arrows move the pick back to 8 (10, 9.5, 9, 8.5, 8).
+		const none = editor(page).getByRole('radio', { name: 'No RPE', exact: true });
+		await expect(none).toBeChecked();
+		await tabTo(page, none);
+		for (let i = 0; i < 5; i += 1) await page.keyboard.press('ArrowLeft');
 		await expect(editor(page).getByRole('radio', { name: '8', exact: true })).toBeChecked();
 		const warmUp = editor(page).getByRole('switch', { name: 'Warm-up' });
 		await tabTo(page, warmUp);

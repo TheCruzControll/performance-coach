@@ -14,6 +14,7 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { captureScreen } from './support';
 import {
+	afterDone,
 	gotoWorkout,
 	injectMutation,
 	readOutbox,
@@ -93,7 +94,10 @@ async function enter(page: Page, id: string, value: string) {
 	await field.press('Enter');
 }
 
-const complete = (page: Page) => logger(page).getByTestId('complete-set').click();
+const complete = async (page: Page) => {
+	await logger(page).getByTestId('complete-set').click();
+	await afterDone(page);
+};
 
 async function outboxOf<T extends MutationType>(page: Page, type: T) {
 	return (await readOutbox(page))
@@ -120,8 +124,10 @@ test.describe('set actions (IndexedDB only)', () => {
 		page
 	}, testInfo) => {
 		const workoutId = await open(page);
+		// Done logs no RPE (v2/10b): the effort is asked on the resting screen, and none is picked.
 		await complete(page);
-		await expect(rows(page).first()).toContainText('100 kg × 5 reps · RPE 7');
+		await expect(rows(page).first()).toContainText('100 kg × 5 reps');
+		await expect(rows(page).first()).not.toContainText('RPE');
 		await expect.poll(async () => (await outboxOf(page, 'set.log')).length).toBe(1);
 
 		await editButton(page, 0).click();
@@ -129,12 +135,13 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(editor(page)).toContainText('Back squat');
 		await expect(stepper(page, 'edit-load')).toHaveAttribute('aria-valuenow', '100');
 		await expect(stepper(page, 'edit-amount')).toHaveAttribute('aria-valuenow', '5');
-		await expect(editor(page).getByRole('radio', { name: '7', exact: true })).toBeChecked();
+		await expect(editor(page).getByRole('radio', { name: 'No RPE', exact: true })).toBeChecked();
 		await captureScreen(page, testInfo, 'workout-set-edit');
 		await enter(page, 'edit-amount', '4');
 		await editor(page).getByTestId('save-set').click();
 		await expect(editor(page)).toBeHidden();
-		await expect(rows(page).first()).toContainText('100 kg × 4 reps · RPE 7');
+		await expect(rows(page).first()).toContainText('100 kg × 4 reps');
+		await expect(rows(page).first()).not.toContainText('RPE');
 
 		// The edit, made before its set.log left the outbox (sync is held), stays queued after it.
 		await expect.poll(async () => (await outboxOf(page, 'set.edit')).length).toBe(1);
@@ -156,7 +163,7 @@ test.describe('set actions (IndexedDB only)', () => {
 			weight: 100,
 			assistance: null,
 			unit: 'kg',
-			rpe: 7,
+			rpe: null,
 			missedReps: 0,
 			isWarmup: false,
 			isExtra: false
@@ -164,7 +171,7 @@ test.describe('set actions (IndexedDB only)', () => {
 
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
-		await expect(rows(page).first()).toContainText('100 kg × 4 reps · RPE 7');
+		await expect(rows(page).first()).toContainText('100 kg × 4 reps');
 	});
 
 	test('skip: a set.skip, the row reads Skipped; deleting the skip makes it the set at hand again', async ({
@@ -262,7 +269,13 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(logger(page)).toBeHidden();
 		await expect(page.getByTestId('add-set')).toBeFocused();
 		await page.getByTestId('add-set').click();
-		await complete(page);
+		// By keyboard (v2/10b): the extra set starts its rest, whose Start next set takes the focus
+		// from Complete set; Enter there ends the rest and hands it on to Add a set, for another.
+		await logger(page).getByTestId('complete-set').press('Enter');
+		await expect(page.getByTestId('rest-timer')).toBeVisible();
+		await expect(page.getByTestId('start-next')).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('rest-timer')).toHaveCount(0);
 		await expect(rows(page)).toHaveCount(4);
 		await expect(rows(page).nth(3)).toHaveAttribute('data-state', 'extra');
 		await expect(rows(page).nth(3)).toContainText('Extra set');

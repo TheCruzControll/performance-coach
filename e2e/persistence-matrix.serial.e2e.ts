@@ -42,6 +42,7 @@ import {
 	workoutCount
 } from './persistence-support';
 import {
+	afterDone,
 	gotoWorkout,
 	injectMutation,
 	readOutbox,
@@ -85,14 +86,41 @@ async function syncedWorkout(page: Page) {
 	return workoutId;
 }
 
-/** Logs sets `from` to `from + count - 1` of the first exercise with Complete set (Add a set first for an extra one). */
-async function logSets(page: Page, count: number, from = 1) {
+/**
+ * Logs sets `from` to `from + count - 1` of the first exercise with Complete set (Add a set first
+ * for an extra one), each rest ended with Start next set. With `keepRest`, the last set's rest is
+ * kept: its resting screen stays, in the card's place (v2/10b), for a crash to interrupt.
+ */
+async function logSets(page: Page, count: number, from = 1, { keepRest = false } = {}) {
 	for (let set = from; set < from + count; set += 1) {
 		const extra = set > planned;
 		if (extra) await page.getByTestId('add-set').click();
 		await logger(page).getByTestId('complete-set').click();
+		if (keepRest && set === from + count - 1) {
+			await expect(page.getByTestId('rest-timer')).toBeVisible();
+			return;
+		}
+		await afterDone(page);
 		await expect(rows(page).nth(set - 1)).toHaveAttribute('data-state', extra ? 'extra' : 'done');
 	}
+}
+
+/**
+ * A logged row's hover fetches the set editor, and the exercise name's the history sheet
+ * (StrengthView.svelte). The worker is blocked here, so nothing is precached: they are fetched
+ * online, by hovering them as the owner would, before the sets logged offline. Offline, a row
+ * that Start next set's screen change brings under the pointer (v2/10b) would fail to load the
+ * editor, and the page would read 'App updated' (journey-offline.serial.e2e.ts loads the editor
+ * ahead for the same reason).
+ */
+async function fetchHoverChunks(page: Page) {
+	await rows(page)
+		.first()
+		.getByRole('button', { name: /^Edit set/ })
+		.hover();
+	await page.getByTestId('exercise-history-open').hover();
+	await page.mouse.move(0, 0);
+	await page.waitForLoadState('networkidle');
 }
 
 /** The row states the first exercise shows after `count` sets. */
@@ -156,12 +184,14 @@ async function crashMidWorkout(
 		await logSets(page, 3);
 		await synced(page);
 		expect(await setsOf(workoutId)).toHaveLength(3);
+		await fetchHoverChunks(page);
 		await context.setOffline(true);
 		await page.waitForFunction(() => !navigator.onLine);
-		await logSets(page, 3, 4);
+		// Read before the 6th set: its rest is kept, and its resting screen takes the card's place.
+		const exercise = (await heading(page).textContent())!.trim();
+		await logSets(page, 3, 4, { keepRest: true });
 		// Written to IndexedDB, rest timer included, before the crash.
 		await expect.poll(async () => (await queuedSets(page)).length).toBe(3);
-		const exercise = (await heading(page).textContent())!.trim();
 		const record = (await readWorkout(page, workoutId)) as { device: { rest: unknown } };
 		expect(record.device.rest, 'the 6th set started the rest timer').not.toBeNull();
 		await expect(page.getByTestId('rest-timer')).toBeVisible();
@@ -177,15 +207,19 @@ async function crashMidWorkout(
 		context = await browser.launch();
 		page = context.pages()[0] ?? (await context.newPage());
 		await open(page);
+		// The rest the kill interrupted is back, from its timestamps: the resting screen.
+		await expect(page.getByTestId('rest-timer')).toBeVisible();
+		const reopened = (await readWorkout(page, workoutId)) as { device: { rest: unknown } };
+		expect(reopened.device.rest, 'the same rest, from its timestamps').toEqual(record.device.rest);
+		await resumed(page, exercise);
+		// Start next set ends it: the exercise is there with its 6 sets.
+		await page.getByTestId('start-next').click();
+		await expect(page.getByTestId('rest-timer')).toHaveCount(0);
 		await expect(heading(page)).toHaveText(exercise);
 		await expect(rows(page)).toHaveCount(6);
 		for (const [i, state] of statesAfter(6).entries()) {
 			await expect(rows(page).nth(i)).toHaveAttribute('data-state', state);
 		}
-		await expect(page.getByTestId('rest-timer')).toBeVisible();
-		const reopened = (await readWorkout(page, workoutId)) as { device: { rest: unknown } };
-		expect(reopened.device.rest, 'the same rest, from its timestamps').toEqual(record.device.rest);
-		await resumed(page, exercise);
 
 		await synced(page);
 		const sets = await setsOf(workoutId);
@@ -272,13 +306,15 @@ test.describe('a browser crash and reopen', () => {
 					await expect(current).toContainText(exercise);
 					await expect(current).toContainText(`${planned}/${planned} sets`);
 					const list = await boxOf(side);
-					const card = await boxOf(page.getByTestId('workout-main').getByTestId('exercise'));
-					expect(list.x + list.width, 'the list ends before the exercise').toBeLessThan(card.x);
+					// The rest the kill interrupted is the resting screen (v2/10b), which takes the card's place.
 					const rest = await boxOf(page.getByTestId('rest-timer'));
+					expect(list.x + list.width, 'the list ends before the resting screen').toBeLessThan(
+						rest.x
+					);
 					const main = await boxOf(page.getByTestId('workout-main'));
 					expect(
 						Math.abs(rest.y - main.y),
-						'the rest timer first in the main column'
+						'the resting screen first in the main column'
 					).toBeLessThanOrEqual(1);
 				}
 			);

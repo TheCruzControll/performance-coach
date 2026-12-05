@@ -7,14 +7,12 @@
 -->
 <script lang="ts">
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
-	import { defaultMissedReps, RPE_CHIPS } from '#lib/domain/workout/prefill.ts';
+	import { defaultMissedReps } from '#lib/domain/workout/prefill.ts';
 	import {
 		addRest,
 		pauseRest,
 		pauseStopwatch,
-		resetRest,
 		resetStopwatch,
-		resumeRest,
 		resumeStopwatch,
 		startRest
 	} from '#lib/domain/workout/timers.ts';
@@ -27,12 +25,12 @@
 	import ExerciseCard from '#lib/ui/workout/ExerciseCard.svelte';
 	import EffortRow from '#lib/ui/workout/EffortRow.svelte';
 	import ExerciseHistorySheet from '#lib/ui/workout/ExerciseHistorySheet.svelte';
-	import RestTimer from '#lib/ui/workout/RestTimer.svelte';
 	import SetLogger from '#lib/ui/workout/SetLogger.svelte';
 	import SetRow from '#lib/ui/workout/SetRow.svelte';
 	import Stopwatch from '#lib/ui/workout/Stopwatch.svelte';
 	import SyncPill from '#lib/ui/workout/SyncPill.svelte';
 	import UpNext from '#lib/ui/workout/UpNext.svelte';
+	import RestScreen from '../workout/RestScreen.svelte';
 	import {
 		CARDS,
 		type CardFixture,
@@ -63,6 +61,17 @@
 		{ name: 'Over', rest: (at) => startRest(at - 162_000, 2 * MINUTE) }
 	];
 	let rests = $state(RESTS.map((r) => r.rest(now)));
+	/** Each rest's effort, picked on its screen; none at first, as a set just done has none. */
+	let efforts = $state<(number | null)[]>(RESTS.map(() => null));
+	/** The Next row's set: the same exercise's next set, as a rest after a set shows it. */
+	const REST_NEXT = {
+		name: 'Back squat',
+		label: null,
+		sameExercise: true,
+		setNumber: 3,
+		of: 4,
+		target: '102.5 kg × 5'
+	};
 	const act = (i: number, change: (rest: RestState, at: number) => RestState) =>
 		(rests[i] = change(rests[i]!, Date.now()));
 
@@ -107,7 +116,7 @@
 		</ol>
 	</Section>
 
-	<Section title="Set logger and RPE" gap="md">
+	<Section title="Set logger" gap="md">
 		<ChoiceGroup
 			legend="Measure and load"
 			options={choices(LOGGERS)}
@@ -122,7 +131,6 @@
 				values={logger.values}
 				increment={logger.increment}
 				loadHint={logger.loadHint}
-				rpeChips={RPE_CHIPS}
 				oncomplete={logged}
 				missedFor={(reps) => defaultMissedReps({ repsMin: logger.values.reps }, reps)}
 				secondary={{ label: 'Skip set', icon: 'arrow-right', onclick: () => {} }}
@@ -137,17 +145,17 @@
 		</div>
 	</Section>
 
-	<Section title="Rest timer" gap="md">
+	<Section title="Resting" gap="md">
 		{#each RESTS as { name }, i (name)}
 			<div class="state" data-testid="rest-{name.toLowerCase()}">
 				<p class="caption">{name}</p>
-				<RestTimer
+				<RestScreen
 					rest={rests[i]!}
-					onpause={() => act(i, pauseRest)}
-					onresume={() => act(i, resumeRest)}
-					onreset={() => act(i, resetRest)}
+					effort={efforts[i] ?? null}
+					next={REST_NEXT}
 					onadd={() => act(i, addRest)}
-					onclear={() => (rests[i] = RESTS[i]!.rest(Date.now()))}
+					onpick={(value) => (efforts[i] = value)}
+					onnext={() => (rests[i] = RESTS[i]!.rest(Date.now()))}
 				/>
 			</div>
 		{/each}

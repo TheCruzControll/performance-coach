@@ -161,8 +161,38 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Closes when the ad-hoc kit maps a type to its discipline.
 - **The session page shows its title in the workout header, not as Paper's 40 px title.** Closes
   with v2/10's header.
-- **The workout's rest is still the v1 pill (`src/lib/ui/workout/RestTimer.svelte`).** Train's
-  rest follows Instrument v2 (`v2/09a`); the workout's resting screen is v2/10's. Closes with v2/10.
+- **While a set is not saved, the rest has no screen (v2/10b).** The logger's "Not saved on this
+  device" and Try again show instead, and the rest keeps running behind them: it still buzzes at
+  its end, keeps the screen awake and can be paused from the menu, but its time is not on screen
+  until the set is saved. A keyboard Done whose save fails also leaves the focus on the page, not
+  on Try again. Showing the notice on the resting screen would fix both.
+- **A part of the workout that fails to load on hover shows "App updated" (found in v2/10b, older
+  than it).** At a desk, offline, with nothing precached, pointing at a set row fetches its
+  editor; when that fails, `src/routes/workout/lazy.ts` treats it as a new version. The installed
+  app on a phone has no hover and precaches these parts. Two e2e specs fetch them ahead to avoid
+  it.
+- **Start rest is not in the workout (Q5, the default built by v2/10b).** Pause, Resume and Start
+  the rest again are the × menu's rows while the resting screen shows a rest; with auto-start off, a
+  set starts no rest and the workout offers none (Train's More keeps its rest timer). Closes on the
+  owner's answer to Q5.
+- **A set that goes straight on asks no effort (Q6, the default built by v2/10b).** A superset
+  member before the round's end, a set with no rest and the last set show no resting screen, so
+  their effort stays empty until the owner sets it in the editor. Closes on the owner's answer to Q6.
+- **A set no longer gets its planned effort when none is picked (an owner question, v2/10b).**
+  Before, Done saved the plan's target effort (RPE) with every set unless the owner changed it.
+  Now Done saves no effort, and the resting screen asks for one. Until one is picked, three things
+  read differently: the set counts as a hard set (a set with no effort always does, so a target
+  of 6 or 6.5 now counts as hard); its estimated max is worked out from the reps alone, as if the
+  set went to failure, which gives a lower number; and the share of sets with an effort in the
+  weekly summary goes down. With auto-start off, no set is asked at all. Picking an effort later,
+  on the resting screen or in the set's editor, puts that set right. The workout's own effort
+  (the finish's) is unchanged. Keep the empty effort, or save the target until one is picked?
+  Closes on the owner's answer.
+- **While resting, plates, history and the exercise's options are out of reach (an owner
+  question, v2/10b).** The resting screen is the whole screen, so the plate calculator, the
+  exercise's history and its options (swap, something hurts, skip) can only be reached by ending
+  the rest with Start next set, and an ended rest cannot be brought back. Fine until v2/10c and
+  v2/10d's sheets, or should the resting screen keep a way to them? Closes on the owner's answer.
 - **Paper's desktop plate words differ from the phone's** ('What goes on the bar', 'Plates at this
   gym'); the app uses the phone's ('Plates per side', 'Bar and plates'), at every width. Closes
   when Paper agrees, or with v2/25.

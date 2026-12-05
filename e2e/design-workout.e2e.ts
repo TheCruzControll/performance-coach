@@ -111,7 +111,7 @@ test.describe('/design → Workout', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('the logger takes every measure and load type, its RPE one radio group', async ({
+	test('the logger takes every measure and load type, and asks no RPE (v2/10b)', async ({
 		page
 	}) => {
 		const panel = await openWorkoutPanel(page);
@@ -130,7 +130,7 @@ test.describe('/design → Workout', () => {
 			if (load) await expect(field(load)).toBeVisible();
 			else await expect(logger.getByTestId('logger-load')).toHaveCount(0);
 			await expect(field(amount)).toBeVisible();
-			await expect(logger.getByRole('group', { name: 'RPE' }).getByRole('radio')).toHaveCount(10);
+			await expect(logger.getByRole('group', { name: 'RPE' })).toHaveCount(0);
 			await expect(logger.getByTestId('missed-toggle')).toHaveCount(amount === 'Reps' ? 1 : 0);
 			await expectNoSideScroll(page);
 			await shoot(page, logger, `logger-${kind.toLowerCase()}`);
@@ -145,7 +145,8 @@ test.describe('/design → Workout', () => {
 
 	test('the effort scale: five radios named 6 to 10, one picked at a time', async ({ page }) => {
 		const panel = await openWorkoutPanel(page);
-		const effort = panel.getByTestId('effort');
+		// The scale's own specimen: the resting screen's specimens below hold one each too (v2/10b).
+		const effort = panel.getByTestId('effort-state').getByTestId('effort');
 		await expect(effort).toHaveRole('group');
 		await expect(effort).toHaveAccessibleName('How hard was that set?');
 		const radios = effort.getByRole('radio');
