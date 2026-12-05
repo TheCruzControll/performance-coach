@@ -4,13 +4,15 @@
   block the policy could not check, a long answer behind 'Show all', untrusted text that must stay
   literal, the step line saying a step running and done and a failed step that stays (v2/19c), and
   an answer streaming block by block, the next one arriving in place, into the live region; a
-  proposal card in each of its states, whose Accept applies it here, and each way a decision can
-  go: rejected, revised, 'Couldn’t save' with Retry, and offline. Then what every coach screen
-  reuses around an answer: the composer's pill and its round control (nothing typed, running with
-  Stop, something to send near its limit, and disabled while the coach is getting ready), the step
-  line's 'Thinking…', loading rows, every notice in its shape (v2/19d: a failure's red line with
-  its Try again row, a reply in the coach's voice with its rows, a quiet line with its link), the
-  empty state and the practice coach's badge.
+  proposal card as the conversation shows it (v2/19f: its rows, Why as a row, one amber Accept and
+  Not now), whose Accept applies it here and whose Not now declines it, an older open one with its
+  quiet Accept, each decided state in its one sentence (applied, waiting for its review, declined,
+  revised, superseded), an Accept that did not save with Try again, and offline. Then what every
+  coach screen reuses around an answer: the composer's pill and its round control (nothing typed,
+  running with Stop, something to send near its limit, and disabled while the coach is getting
+  ready), the step line's 'Thinking…', loading rows, every notice in its shape (v2/19d: a
+  failure's red line with its Try again row, a reply in the coach's voice with its rows, a quiet
+  line with its link), the empty state and the practice coach's badge.
 -->
 <script lang="ts">
 	import {
@@ -240,7 +242,7 @@
 		}, 600);
 	}
 	let rejecting = $state(false);
-	/** Reject here (with no reason): busy for a moment, then declined. */
+	/** Not now here (no sheet, no reason): busy for a moment, then declined. */
 	function rejectCard() {
 		rejecting = true;
 		setTimeout(() => {
@@ -361,11 +363,18 @@
 		{#each CARDS as each (each.id)}
 			<ProposalCard card={each} data-testid={each.id.replace('p-', 'proposal-')} />
 		{/each}
+		<!-- An older open proposal: its Accept is quiet, as the newest one's is the amber one. -->
+		<ProposalCard
+			card={{ ...PROPOSED, id: 'p-older' }}
+			primary={false}
+			onaccept={() => {}}
+			onreject={() => {}}
+			data-testid="proposal-older"
+		/>
 		<ProposalCard
 			card={{ ...PROPOSED, id: 'p-failed' }}
 			onaccept={() => {}}
 			onreject={() => {}}
-			onrevise={() => {}}
 			failed
 			onretry={() => {}}
 			data-testid="proposal-failed-save"
@@ -374,7 +383,6 @@
 			card={{ ...PROPOSED, id: 'p-offline' }}
 			onaccept={() => {}}
 			onreject={() => {}}
-			onrevise={() => {}}
 			offline
 			data-testid="proposal-offline-card"
 		/>

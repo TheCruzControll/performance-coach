@@ -2088,16 +2088,17 @@ Authentication guards it):
     sends. With the keyboard down, the box sits above the home indicator and clear of the bottom bar,
     and scrolling to the last message stops above it, so nothing hides under the box.
 11. Coach (M5), Accept on a proposal: ask the coach for a change to next week's plan. A proposal card
-    follows its answer, with what changes, why, and the impact on each week, and with Accept, Reject
-    and Ask for changes. Nothing changes until Accept. Tap Accept: the card reads 'Applied as version
-    N' with 'View in Train', and that link opens the version in Train. Reject opens a sheet with an
-    optional reason, for a proposal you do not want.
+    follows its answer: what changes as a Now and After table, 'Why, and what stays the same' (its
+    page, with the why and the impact on each week), one amber Accept and Not now under it. Nothing
+    changes until Accept. Tap Accept: the card reads 'Done. Applied as version N.' with 'See it in
+    your plan', which opens the version in Train, and VoiceOver is on that sentence. Not now opens
+    one sheet: Keep my plan, with an optional reason, for a proposal you do not want, or Ask for a
+    new version, which sends what you typed to the coach.
 12. Coach (M5), the offline notice: turn on airplane mode and ask the coach a question. The message
     box reads 'Offline' and still sends; the turn ends on the coach's reply 'You’re offline. I need a
     connection to answer. Logging your workout still works.' with a Try again row. With a proposal
-    card on screen, Accept, Reject and Ask for changes are disabled, and the card says 'You’re
-    offline. Decide once you’re back online.' Turn airplane mode off and tap Try again: the answer
-    streams.
+    card on screen, Accept and Not now are disabled, and the card says 'You’re offline. Decide once
+    you’re back online.' Turn airplane mode off and tap Try again: the answer streams.
 13. Coach (M5), a logged weigh-in and Undo: ask "I weighed 82.4 kg this morning". The answer says it
     logged the weight, and a card after it reads 'Logged 82.4 kg for today' with an Undo button. Tap
     Undo: the button is busy, then the card reads 'Undone'. After a reload the card is gone, because
