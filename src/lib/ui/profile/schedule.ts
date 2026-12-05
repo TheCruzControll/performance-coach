@@ -1,8 +1,8 @@
 /**
  * Editing state for Profile → Schedule, built from what the services return: how many days and
  * how long, which days and when, and the commitments already in the week. Also the short
- * summaries the onboarding review and Today show. No Intl on purpose: formatter construction is
- * measurable hydration cost on phones (docs/performance.md).
+ * summaries the onboarding review and Today show, and the answers Schedule's rows show. No Intl
+ * on purpose: formatter construction is measurable hydration cost on phones (docs/performance.md).
  */
 import {
 	DISCIPLINES,
@@ -192,6 +192,54 @@ export function commitmentSummary(
 	]
 		.filter(Boolean)
 		.join(' · ');
+}
+
+/**
+ * Times of day as one answer, in the day's order: "Morning, evening" (the first capitalised, the
+ * rest lower-cased), or undefined for none.
+ */
+export function timesValue(times: readonly TimeOfDay[]): string | undefined {
+	const words = TIMES_OF_DAY.filter((t) => times.includes(t)).map((t, i) => {
+		const label = TIME_OF_DAY_LABEL[t];
+		return i === 0 ? label : label.toLowerCase();
+	});
+	return words.length ? words.join(', ') : undefined;
+}
+
+/**
+ * The answer on Schedule's "When do you usually train?": the days, after the times when there
+ * are any. None or all seven is "Any day", six "Any day but Friday", fewer their short names
+ * ("Mon, Wed, Fri"); after a time only "Any day…" is lower-cased: "Morning, any day but Friday",
+ * "Morning, evening, Mon, Thu".
+ */
+export function daysAndTimesValue(days: readonly Weekday[], times: readonly TimeOfDay[]): string {
+	const picked = WEEKDAYS.filter((d) => days.includes(d));
+	const missing = WEEKDAYS.filter((d) => !days.includes(d));
+	const any = picked.length === 0 || missing.length === 0;
+	const dayWords = any
+		? 'Any day'
+		: missing.length === 1
+			? `Any day but ${WEEKDAY_INFO[missing[0]!].label}`
+			: picked.map((d) => WEEKDAY_INFO[d].short).join(', ');
+	const timeWords = timesValue(times);
+	if (!timeWords) return dayWords;
+	return `${timeWords}, ${dayWords.startsWith('Any day') ? `a${dayWords.slice(1)}` : dayWords}`;
+}
+
+/**
+ * A class's row on Classes: its day ("Thursday"), or its days ("Tue, Thu"), then its time when it
+ * has a fixed one ("Thursday, evening"). Undefined until it has a day.
+ */
+export function classValue(c: Pick<CommitmentDraft, 'days' | 'timeOfDay'>): string | undefined {
+	const picked = WEEKDAYS.filter((d) => c.days.includes(d));
+	if (!picked.length) return undefined;
+	const dayWords =
+		picked.length === 1
+			? WEEKDAY_INFO[picked[0]!].label
+			: picked.map((d) => WEEKDAY_INFO[d].short).join(', ');
+	return c.timeOfDay && c.timeOfDay !== 'varies'
+		? `${dayWords}, ${TIME_OF_DAY_LABEL[c.timeOfDay].toLowerCase()}`
+		: dayWords;
 }
 
 /**

@@ -1,16 +1,17 @@
 /**
  * Profile → Goals: event and general goals ranked by priority, each a row that says when it is
  * for, added (one path per kind; several at once is onboarding's) and edited in a code-split
- * sheet, each saved the moment it changes (the screen has no Save bar); paused, achieved,
- * dropped or deleted from the same sheet, achieved and dropped ones listed on Past goals, one row
- * away; moved up or down the ranking with their arrows, or dragged by their handle. Serial (one
+ * sheet, each saved the moment it changes (the screen has no Save bar). A goal's row opens its
+ * action sheet: change the details (the form), done, paused, dropped, or deleted after it asks
+ * once; achieved and dropped ones are listed on Past goals, one row away, and can be brought back
+ * from there; moved up or down the ranking with their arrows, or dragged by their handle. Serial (one
  * test at a time, after the functional suites): every test starts from a blank training profile,
  * which every browser and worker shares.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import {
 	captureScreen,
 	gotoHydrated,
@@ -22,7 +23,7 @@ import {
 	trackConsoleErrors
 } from './support';
 import type { Goal } from '../src/lib/domain/profile/types';
-import { goalWhen } from '../src/lib/ui/profile/goals';
+import { goalLine, goalWhen } from '../src/lib/ui/profile/goals';
 
 const CLIENT = path.resolve(import.meta.dirname, '../.svelte-kit/output/client');
 
@@ -69,6 +70,8 @@ const STRENGTH = {
 
 /** What a goal's row says it is for, on today's date: so a 2027 date passes in any year. */
 const when = (goal: object) => goalWhen(goal as Goal, new Date());
+/** The line under a goal's title on its action sheet, on today's date. */
+const line = (goal: object) => goalLine(goal as Goal, new Date());
 
 /** The editor has loaded under the title. */
 async function editorReady(page: Page) {
@@ -76,11 +79,19 @@ async function editorReady(page: Page) {
 }
 
 const sheetOf = (page: Page) => page.getByTestId('goal-sheet');
-const statusOf = (page: Page) => sheetOf(page).getByRole('group', { name: 'Status' });
+const actionsOf = (page: Page) => page.getByTestId('goal-actions');
 const textbox = (page: Page, name: string | RegExp) =>
 	sheetOf(page).getByRole('textbox', { name, exact: typeof name === 'string' });
 const arrow = (page: Page, title: string, way: 'up' | 'down') =>
 	page.getByRole('button', { name: `Move ${title} ${way}`, exact: true });
+
+/** A stored goal's form: its row opens its action sheet, whose Change the details opens it. */
+async function details(page: Page, row: Locator) {
+	await row.click();
+	await actionsOf(page).getByTestId('goal-details').click();
+	await expect(actionsOf(page)).toBeHidden();
+	await expect(sheetOf(page).getByRole('heading', { name: 'Edit goal' })).toBeVisible();
+}
 
 /** Scroll the ranked goals as high as they go, clear of the tab bar. */
 const raiseList = (page: Page) =>
@@ -180,9 +191,19 @@ test('event goals are added and edited from Profile, ranked, and still there aft
 	await expect(rows.nth(0)).toHaveAccessibleName(/^Priority 1: First Muay Thai fight/);
 	await expect(rows.nth(1)).toHaveAccessibleName(/^Priority 2: Valencia marathon/);
 
-	// Editing #1 keeps its rank.
+	// Editing #1 keeps its rank. A row opens the goal's actions, titled with it and saying when
+	// it is for and its place; Change the details opens its form, which on Profile is the form
+	// alone: its status and Delete are on the action sheet.
 	await rows.first().click();
+	const actions = actionsOf(page);
+	await expect(actions.getByRole('heading', { name: 'First Muay Thai fight' })).toBeVisible();
+	await expect(actions).toHaveAccessibleDescription(
+		line({ ...FIGHT, status: 'active', priority: 1 })
+	);
+	await actions.getByTestId('goal-details').click();
 	await expect(sheet.getByRole('heading', { name: 'Edit goal' })).toBeVisible();
+	await expect(sheet.getByRole('group', { name: 'Status' })).toHaveCount(0);
+	await expect(sheet.getByTestId('goal-delete')).toHaveCount(0);
 	await expect(textbox(page, 'Goal')).toHaveValue('First Muay Thai fight');
 	await expect(sheet.getByRole('checkbox', { name: 'Muay Thai' })).toBeChecked();
 	await expect(sheet.getByLabel('Event date')).toHaveValue('2027-03-14');
@@ -241,7 +262,7 @@ test('event goals are added and edited from Profile, ranked, and still there aft
 	await expect(rows.nth(1)).toContainText('Valencia marathon');
 	await page.evaluate(() => scrollTo(0, 0));
 	await captureScreen(page, testInfo, 'profile-goals');
-	await rows.first().click();
+	await details(page, rows.first());
 	await expect(textbox(page, /^Target/)).toHaveValue('Win by decision');
 	await sheet.getByRole('button', { name: 'Close' }).click();
 	await expect(sheet).toBeHidden();
@@ -327,8 +348,7 @@ test('a general goal saves only once it says what to improve and how it’s meas
 
 	await page.reload();
 	await editorReady(page);
-	await row.click();
-	await expect(sheet.getByRole('heading', { name: 'Edit goal' })).toBeVisible();
+	await details(page, row);
 	await expect(sheet.getByRole('radio', { name: 'General' })).toBeChecked();
 	await expect(focus).toHaveValue('Deadlift strength');
 	await expect(measure).toHaveValue('e1RM trend');
@@ -348,9 +368,8 @@ test('switching an event goal to general clears its event fields in Postgres', a
 	});
 	await gotoHydrated(page, '/profile/goals');
 	await editorReady(page);
-	await page.getByTestId('goal-row').click();
+	await details(page, page.getByTestId('goal-row'));
 	const sheet = sheetOf(page);
-	await expect(sheet.getByRole('heading', { name: 'Edit goal' })).toBeVisible();
 	await expect(sheet.getByRole('radio', { name: 'Event' })).toBeChecked();
 	await sheet.getByRole('radio', { name: 'General' }).click();
 	await expect(textbox(page, 'Event')).toHaveCount(0);
@@ -528,7 +547,7 @@ test('a discipline of your own is named, and the goal keeps it by that name', as
 	// The row says when it is for (no discipline chips); the sheet names it as it was named.
 	const row = page.getByTestId('goal-row').first();
 	await expect(row).toContainText(when({ kind: 'event', eventDate: '2027-05-01' }));
-	await row.click();
+	await details(page, row);
 	await expect(textbox(page, 'Name your discipline')).toHaveValue('Bouldering');
 	expect(await query('select disciplines, custom_discipline from training_goals')).toEqual([
 		{ disciplines: ['custom'], custom_discipline: 'Bouldering' }
@@ -539,7 +558,7 @@ test('the weight class and the target show what is wrong with them', async ({ pa
 	await profileAction(request, '/profile/goals?/saveGoal', FIGHT);
 	await gotoHydrated(page, '/profile/goals');
 	await editorReady(page);
-	await page.getByTestId('goal-row').first().click();
+	await details(page, page.getByTestId('goal-row').first());
 	const sheet = sheetOf(page);
 	const weightClass = textbox(page, /^Weight class/);
 	const target = textbox(page, /^Target/);
@@ -583,7 +602,19 @@ test('closing the sheet gives focus back to what opened it', async ({ page, requ
 	const row = page.getByTestId('goal-row').first();
 	await row.focus();
 	await page.keyboard.press('Enter');
+	const actions = actionsOf(page);
+	await expect(actions.getByRole('heading', { name: 'First Muay Thai fight' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(actions).toBeHidden();
+	await expect(row).toBeFocused();
+
+	// The form opens once the actions have gone, so it too gives the focus back to the row.
+	await row.focus();
+	await page.keyboard.press('Enter');
+	await actions.getByTestId('goal-details').focus();
+	await page.keyboard.press('Enter');
 	await expect(sheet.getByRole('heading', { name: 'Edit goal' })).toBeVisible();
+	await expect(actions).toBeHidden();
 	await page.keyboard.press('Escape');
 	await expect(sheet).toBeHidden();
 	await expect(row).toBeFocused();
@@ -608,16 +639,17 @@ test('a goal achieved leaves the ranking for Past goals, one row away, and the r
 	await expect(rows).toHaveCount(3);
 	await expect(past).toHaveCount(0);
 
-	const sheet = sheetOf(page);
-	const status = statusOf(page);
-	const save = sheet.getByRole('button', { name: 'Save goal' });
+	// A goal's statuses are sentences on its action sheet: one tap, and it is saved.
+	const actions = actionsOf(page);
 	await rows.first().click();
-	await expect(sheet.getByRole('heading', { name: 'Edit goal' })).toBeVisible();
-	await expect(status.getByRole('radio', { name: 'Active' })).toBeChecked();
-	await status.getByRole('radio', { name: 'Achieved' }).check();
-	await save.click();
-	await expect(toastWith(page, 'Goal saved')).toBeVisible();
-	await expect(sheet).toBeHidden();
+	await expect(actions.getByRole('heading', { name: 'First Muay Thai fight' })).toBeVisible();
+	await expect(actions.getByTestId('goal-done')).toHaveText('I’ve done it');
+	await expect(actions.getByTestId('goal-pause')).toHaveText('Pause it for now');
+	await expect(actions.getByTestId('goal-drop')).toHaveText('Drop it');
+	await expect(actions.getByTestId('goal-bring-back')).toHaveCount(0);
+	await actions.getByTestId('goal-done').click();
+	await expect(toastWith(page, 'Goal done')).toBeVisible();
+	await expect(actions).toBeHidden();
 	await expect(rows).toHaveCount(2);
 	await expect(rows.nth(0)).toHaveAccessibleName(/^Priority 1: Valencia marathon/);
 	await expect(rows.nth(1)).toHaveAccessibleName(/^Priority 2: Keep my strength/);
@@ -627,12 +659,18 @@ test('a goal achieved leaves the ranking for Past goals, one row away, and the r
 
 	// Paused keeps its rank, and says so where the row says when it is for.
 	await rows.nth(1).click();
-	await status.getByRole('radio', { name: 'Paused' }).check();
-	await save.click();
-	await expect(sheet).toBeHidden();
+	await actions.getByTestId('goal-pause').click();
+	await expect(toastWith(page, 'Goal paused')).toBeVisible();
+	await expect(actions).toBeHidden();
 	await expect(rows.nth(1)).toHaveAccessibleName(/^Priority 2: Keep my strength/);
 	await expect(rows.nth(1)).toContainText('Paused');
 	await expect(rows.nth(0)).not.toContainText('Paused');
+	// Opened again, it says so, and offers to pick it up again.
+	await rows.nth(1).click();
+	await expect(actions).toHaveAccessibleDescription('Paused.');
+	await expect(actions.getByTestId('goal-pause')).toHaveText('Pick it up again');
+	await page.keyboard.press('Escape');
+	await expect(actions).toBeHidden();
 	expect(
 		await query(
 			`select title, status, priority, closed_at is not null as closed
@@ -660,15 +698,19 @@ test('a goal achieved leaves the ranking for Past goals, one row away, and the r
 	await expect(pastRows.first()).toContainText('Done');
 	await captureScreen(page, testInfo, 'profile-goals-past');
 
-	// Active again: it leaves Past goals, and is back in the ranking below the goals that stayed.
+	// Brought back: it leaves Past goals, and is back in the ranking below the goals that stayed.
 	await pastRows.first().click();
-	await expect(sheet.getByRole('heading', { name: 'Edit goal' })).toBeVisible();
-	await expect(status.getByRole('radio', { name: 'Achieved' })).toBeChecked();
-	await status.getByRole('radio', { name: 'Active' }).check();
+	await expect(actions.getByRole('heading', { name: 'First Muay Thai fight' })).toBeVisible();
+	await expect(actions).toHaveAccessibleDescription('Done.');
+	// A past goal's own: Bring it back, Change the details, Delete it; no statuses.
+	await expect(actions.getByTestId('goal-bring-back')).toHaveText('Bring it back');
+	await expect(actions.getByTestId('goal-details')).toHaveText('Change the details');
+	await expect(actions.getByTestId('goal-delete')).toHaveText('Delete it');
+	await expect(actions.getByTestId('goal-done')).toHaveCount(0);
 	await captureScreen(page, testInfo, 'goal-sheet-status');
-	await pastReloaded(page, () => save.click());
-	await expect(toastWith(page, 'Goal saved')).toBeVisible();
-	await expect(sheet).toBeHidden();
+	await pastReloaded(page, () => actions.getByTestId('goal-bring-back').click());
+	await expect(toastWith(page, 'Goal brought back')).toBeVisible();
+	await expect(actions).toBeHidden();
 	// Gone at once, and still gone once the screen has reloaded what it lists.
 	await expect(pastRows).toHaveCount(0);
 	await expect(page.getByText('No past goals.')).toBeVisible();
@@ -701,7 +743,7 @@ test('a goal achieved leaves the ranking for Past goals, one row away, and the r
 	expect(errors).toEqual([]);
 });
 
-test('deleting a goal takes a second tap that says it is for good; the goals below move up, and it is gone after a reload', async ({
+test('deleting a goal asks once, inside its action sheet; Keep it goes back; the goals below move up, and it is gone after a reload', async ({
 	page,
 	request,
 	context
@@ -723,54 +765,66 @@ test('deleting a goal takes a second tap that says it is for good; the goals bel
 	await gotoHydrated(page, '/profile/goals');
 	await editorReady(page);
 	const sheet = sheetOf(page);
-	const remove = sheet.getByTestId('goal-delete');
-	const close = sheet.getByRole('button', { name: 'Close' });
+	const actions = actionsOf(page);
+	const title = actions.getByRole('heading', { level: 2 });
+	const remove = actions.getByTestId('goal-delete');
+	const confirm = actions.getByTestId('goal-delete-confirm');
+	const keep = actions.getByTestId('goal-delete-keep');
 
 	// A new goal has nothing to delete, and no status to change yet.
 	await page.getByTestId('add-goal').click();
 	await expect(sheet.getByRole('heading', { name: 'New goal' })).toBeVisible();
-	await expect(remove).toHaveCount(0);
-	await expect(statusOf(page)).toHaveCount(0);
-	await close.click();
+	await expect(sheet.getByTestId('goal-delete')).toHaveCount(0);
+	await expect(sheet.getByRole('group', { name: 'Status' })).toHaveCount(0);
+	await sheet.getByRole('button', { name: 'Close' }).click();
 	await expect(sheet).toBeHidden();
 
 	const rows = page.getByTestId('goal-row');
 	await rows.first().click();
-	await expect(remove).toHaveText('Delete goal');
+	await expect(remove).toHaveText('Delete it');
 	await remove.click();
-	// The first tap only asks, and says what to do instead.
-	await expect(remove).toHaveText('Delete for good');
-	await expect(remove).toHaveAccessibleDescription(
-		'Deleting can’t be undone. To keep it under Past goals, mark it achieved or dropped instead.'
+	// It asks once, in the same sheet, and says what to do instead; the focus waits on Keep it.
+	await expect(title).toHaveText('Delete this goal?');
+	await expect(actions).toHaveAccessibleDescription(
+		'It can’t be undone. To keep it under past goals, drop it instead.'
 	);
-	await expect(sheet).toBeVisible();
-	await expect(sheet.getByText('Deleting can’t be undone.', { exact: false })).toBeInViewport();
+	await expect(confirm).toHaveText('Delete for good');
+	await expect(keep).toBeFocused();
 	expect(await query('select title from training_goals order by priority')).toEqual([
 		{ title: 'First Muay Thai fight' },
 		{ title: 'Valencia marathon' }
 	]);
 	await captureScreen(page, testInfo, 'goal-sheet-delete');
 
-	// Closed, the sheet forgets it: the next time, Delete asks again.
-	await close.click();
-	await expect(sheet).toBeHidden();
-	await rows.first().click();
-	await expect(remove).toHaveText('Delete goal');
-	await remove.click();
-	await expect(remove).toHaveText('Delete for good');
-
-	// Offline, nothing is deleted, the sheet says why and Delete keeps the keyboard focus.
-	await context.setOffline(true);
-	await remove.focus();
-	await page.keyboard.press('Enter');
-	await expect(sheet.getByTestId('goal-sheet-error')).toContainText('Can’t reach the server');
+	// Keep it goes back to the goal's actions, with the focus back on Delete it.
+	await keep.click();
+	await expect(title).toHaveText('First Muay Thai fight');
 	await expect(remove).toBeFocused();
+
+	// Closed, the sheet forgets it: the next time, Delete asks again.
+	await remove.click();
+	await expect(confirm).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(actions).toBeHidden();
+	await rows.first().click();
+	await expect(title).toHaveText('First Muay Thai fight');
+	await remove.click();
+	await expect(confirm).toBeVisible();
+
+	// Offline, nothing is deleted, the sheet says why and Delete for good keeps the keyboard focus.
+	await context.setOffline(true);
+	await confirm.focus();
+	await page.keyboard.press('Enter');
+	await expect(actions.getByRole('alert')).toHaveText(
+		'Can’t reach the server. Check your connection.'
+	);
+	await expect(confirm).toBeFocused();
 	await expect(rows).toHaveCount(2);
 	await context.setOffline(false);
 
-	await remove.click();
+	await confirm.click();
 	await expect(toastWith(page, 'Goal deleted')).toBeVisible();
-	await expect(sheet).toBeHidden();
+	await expect(actions).toBeHidden();
 	await expect(rows).toHaveCount(1);
 	await expect(rows.first()).toHaveAccessibleName(/^Priority 1: Valencia marathon/);
 	// Deleted is not past: it is gone.
@@ -814,15 +868,14 @@ test('a goal deleted from Past goals stays gone once the screen has reloaded, an
 	const pastRows = page.getByTestId('past-goal-row');
 	await expect(pastRows).toHaveCount(2);
 
-	const sheet = sheetOf(page);
-	const remove = sheet.getByTestId('goal-delete');
+	const actions = actionsOf(page);
 	await pastRows.filter({ hasText: 'First Muay Thai fight' }).click();
-	await expect(sheet.getByRole('heading', { name: 'Edit goal' })).toBeVisible();
-	await remove.click();
-	await expect(remove).toHaveText('Delete for good');
-	await pastReloaded(page, () => remove.click());
+	await expect(actions.getByRole('heading', { name: 'First Muay Thai fight' })).toBeVisible();
+	await actions.getByTestId('goal-delete').click();
+	await expect(actions.getByRole('heading', { name: 'Delete this goal?' })).toBeVisible();
+	await pastReloaded(page, () => actions.getByTestId('goal-delete-confirm').click());
 	await expect(toastWith(page, 'Goal deleted')).toBeVisible();
-	await expect(sheet).toBeHidden();
+	await expect(actions).toBeHidden();
 	await expect(pastRows).toHaveCount(1);
 	await expect(pastRows.filter({ hasText: 'First Muay Thai fight' })).toHaveCount(0);
 	await expect(pastRows.first()).toContainText('Valencia marathon');
@@ -1249,7 +1302,7 @@ test.describe('with the network in the test’s hands', () => {
 });
 
 for (const theme of ['dark', 'light'] as const) {
-	test(`the ways in, the ranked and past goals, and an open goal of each kind with its status and Delete have no WCAG A/AA violations (${theme} theme)`, async ({
+	test(`the ways in, the ranked and past goals, a goal's actions and Delete, and an open goal of each kind have no WCAG A/AA violations (${theme} theme)`, async ({
 		page,
 		request
 	}) => {
@@ -1284,13 +1337,17 @@ for (const theme of ['dark', 'light'] as const) {
 		await expect(page.getByTestId('past-goals')).toContainText('2');
 		expect(await audit(), 'list').toEqual([]);
 		await page.getByTestId('goal-row').first().click();
+		const actions = actionsOf(page);
+		await expect(actions.getByTestId('goal-done')).toBeVisible();
+		expect(await audit(), 'actions').toEqual([]);
+		await actions.getByTestId('goal-delete').click();
+		await expect(actions.getByTestId('goal-delete-confirm')).toHaveText('Delete for good');
+		expect(await audit(), 'delete').toEqual([]);
+		await actions.getByTestId('goal-delete-keep').click();
+		await actions.getByTestId('goal-details').click();
 		const sheet = sheetOf(page);
 		await expect(sheet.getByRole('heading', { name: 'Edit goal' })).toBeVisible();
-		await expect(statusOf(page)).toBeVisible();
 		expect(await audit(), 'sheet').toEqual([]);
-		await sheet.getByTestId('goal-delete').click();
-		await expect(sheet.getByTestId('goal-delete')).toHaveText('Delete for good');
-		expect(await audit(), 'delete').toEqual([]);
 		// Not saved: the sheet only shows the general goal's fields.
 		await sheet.getByRole('radio', { name: 'General' }).click();
 		await expect(textbox(page, 'What to improve')).toBeVisible();
@@ -1303,5 +1360,8 @@ for (const theme of ['dark', 'light'] as const) {
 		await expect(pastRows.filter({ hasText: 'Keep my strength' })).toContainText('Done');
 		await expect(pastRows.filter({ hasText: 'Spring smoker' })).toContainText('Dropped');
 		expect(await audit(), 'past').toEqual([]);
+		await pastRows.filter({ hasText: 'Spring smoker' }).click();
+		await expect(actionsOf(page).getByTestId('goal-bring-back')).toBeVisible();
+		expect(await audit(), 'past actions').toEqual([]);
 	});
 }

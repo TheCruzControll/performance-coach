@@ -139,9 +139,11 @@ import { openMore, PROGRAM_TZ, sessionLine, weekViolations } from './program-sup
 import { fightNight, firstMonday, week1Ahead, weekOf } from './season-calendar';
 import {
 	captureScreen,
+	fillSchedule,
 	gotoHydrated,
 	openProfile,
 	query,
+	scheduleDays,
 	setLevel,
 	TABS,
 	toastWith,
@@ -461,31 +463,22 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	}
 
 	// Monday to Saturday, mornings or evenings, 5 days, Muay Thai on Tuesday and Thursday evenings.
-	const available = page.getByRole('group', { name: 'Days you can train' });
-	for (const day of OPEN_DAYS) {
-		await available.getByRole('checkbox', { name: WEEKDAY_INFO[day].label, exact: true }).check();
-	}
-	const times = page.getByRole('group', { name: 'Best times to train' });
-	for (const time of ['Morning', 'Evening'])
-		await times.getByRole('checkbox', { name: time, exact: true }).check();
-	const days = page.getByRole('spinbutton', { name: 'Training days a week' });
-	await expect(days).toHaveAttribute('aria-valuenow', '4');
-	await page.getByRole('button', { name: 'Increase Training days a week' }).click();
-	await expect(days).toHaveAttribute('aria-valuenow', String(TRAINING_DAYS));
-	await page.getByTestId('add-commitment').click();
-	const card = page.getByTestId('commitment').first();
-	await card.getByRole('textbox', { name: 'What is it?' }).fill(CLASS.label);
-	await card
-		.getByRole('group', { name: 'Discipline' })
-		.getByRole('radio', { name: 'Muay Thai' })
-		.check();
-	const picker = card.getByRole('group', { name: 'Days', exact: true });
-	for (const day of CLASS.days)
-		await picker.getByRole('checkbox', { name: WEEKDAY_INFO[day].label, exact: true }).check();
-	await card
-		.getByRole('group', { name: 'Time' })
-		.getByRole('radio', { name: TIME_OF_DAY_LABEL[CLASS.time], exact: true })
-		.check();
+	await fillSchedule(page, {
+		available: OPEN_DAYS.map((day) => WEEKDAY_INFO[day].label),
+		times: ['Morning', 'Evening'],
+		classes: [
+			{
+				label: CLASS.label,
+				kind: 'Muay Thai',
+				days: CLASS.days.map((day) => WEEKDAY_INFO[day].label),
+				time: TIME_OF_DAY_LABEL[CLASS.time]
+			}
+		]
+	});
+	const days = scheduleDays(page);
+	await expect(days).toHaveValue('4');
+	await days.fill(String(TRAINING_DAYS));
+	await expect(days).toHaveValue(String(TRAINING_DAYS));
 	await shoot(page, testInfo, '1-onboarding-schedule');
 	await moveOn(page, 'continue', 'body');
 
