@@ -8,6 +8,9 @@
  *      with this run's random CRON_SECRET and BACKUP_ENCRYPTION_KEY (workers read them as
  *      E2E_CRON_SECRET and E2E_BACKUP_KEY) and backups going to E2E_BACKUP_DIR.
  * Returns a teardown that stops the server. Server output goes to .e2e-server.log.
+ * Every mode that touches a database first refuses, before connecting to any, one that
+ * disposableTarget (src/lib/server/db/migrate.ts) refuses: not named *_e2e (or *_test,
+ * *_explain), or not on this machine.
  *
  * The target mode (e2e/projects.ts e2eMode) changes that:
  * - `deployed` returns before touching any database, keeping an E2E_SETUP_TOKEN it was given;
@@ -46,12 +49,13 @@ import { compileHeaderRules } from '../scripts/e2e-tls/vercel-headers';
 import { connectionConfig } from '../src/lib/server/db/connection';
 import {
 	LOCAL_DATABASE_URLS,
+	disposableTarget,
 	redactUrl,
 	resetDatabase,
 	runMigrations
 } from '../src/lib/server/db/migrate';
 import { e2eMode, localJourney, tlsEnabled, type Mode } from './projects';
-import { deriveBuild, ensureDatabase } from './world-copy';
+import { adminUrl, deriveBuild, ensureDatabase } from './world-copy';
 import { worldCount, worlds, type World } from './worlds';
 
 export const E2E_DATABASE_URL = process.env.E2E_DATABASE_URL || LOCAL_DATABASE_URLS.e2e;
@@ -259,6 +263,20 @@ async function stop(server: ChildProcess): Promise<void> {
 }
 
 /**
+ * Throws, naming why, unless every one of `urls` is a database disposableTarget allows: setup
+ * checks them all before it connects to any, so a run pointed at a remote server creates, migrates
+ * and resets nothing there.
+ */
+function refuseUnlessDisposable(urls: string[]): void {
+	for (const url of urls) {
+		const target = disposableTarget(url);
+		if (!target.ok) {
+			throw new Error(`[e2e] refusing to set up the e2e databases: ${target.reason}`);
+		}
+	}
+}
+
+/**
  * Global setup for `baseURL` in the mode `env` selects. Workers inherit `env` (process.env in a
  * real run): the setup project reads E2E_SETUP_TOKEN from it.
  */
@@ -283,6 +301,8 @@ export async function runGlobalSetup(
 
 	let setupTokenHash: string | undefined;
 	if (mode === 'local-deployed' && !journey) {
+		// The database the main suite left behind: a local e2e one, migrated in place.
+		refuseUnlessDisposable([E2E_DATABASE_URL]);
 		await io.migrate(E2E_DATABASE_URL);
 		if (!(await io.hasOwner(E2E_DATABASE_URL))) {
 			throw new Error(
@@ -290,6 +310,12 @@ export async function runGlobalSetup(
 			);
 		}
 	} else {
+		// Every world's database, and the admin connection that creates the missing ones (its server,
+		// on the world's database name: it connects to `postgres` there), before any of them connects.
+		refuseUnlessDisposable([
+			E2E_DATABASE_URL,
+			...others.flatMap(({ databaseUrl }) => [databaseUrl, adminUrl(env, databaseUrl)])
+		]);
 		await Promise.all([
 			io.reset(E2E_DATABASE_URL),
 			...others.map(async ({ databaseUrl }) => {

@@ -32,8 +32,16 @@ async function withClient<T>(url: string, run: (client: pg.Client) => Promise<T>
 
 const ident = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
-/** Creates `url`'s database, owned by `url`'s role, unless it exists. */
+/**
+ * Creates `url`'s database, owned by `url`'s role, unless it exists. It connects as the admin, to
+ * the `postgres` database on the admin's server, so it refuses before connecting unless both
+ * `url` and the admin's server (on `url`'s database name) are ones disposableTarget allows.
+ */
 export async function ensureDatabase(env: E2EEnv, url: string): Promise<void> {
+	for (const target of [url, adminUrl(env, url)]) {
+		const disposable = disposableTarget(target);
+		if (!disposable.ok) throw new Error(`[e2e] refusing to create a world: ${disposable.reason}`);
+	}
 	const name = databaseName(url);
 	const owner = decodeURIComponent(new URL(url).username);
 	await withClient(adminUrl(env, url, 'postgres'), async (admin) => {

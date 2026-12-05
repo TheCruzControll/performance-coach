@@ -7,12 +7,14 @@
  * With E2E_TLS=1 the server listens on a free internal port behind the TLS proxy, which serves
  * E2E_PORT.
  * A serial CI leg resets a database, copies the build and starts a server for each owner world.
+ * Every mode that touches a database refuses, before touching any, one that is not a local
+ * disposable database (migrate.ts disposableTarget), the admin server that creates worlds included.
  */
 import { createHash } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 import type { ChildProcess } from 'node:child_process';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	AUTH_DIR,
 	E2E_BACKUP_DIR,
@@ -251,6 +253,23 @@ describe('global setup modes', () => {
 		await teardown!();
 	});
 
+	it('local-deployed: refuses a remote E2E_DATABASE_URL before migrating it', async () => {
+		vi.stubEnv('PGHOST', '');
+		vi.stubEnv('E2E_DATABASE_URL', 'postgres://coach@db.example.test/coach_e2e');
+		vi.resetModules();
+		try {
+			const setup = await import('../e2e/global-setup.ts');
+			const { io, calls } = fakes();
+			await expect(setup.runGlobalSetup(BASE_URL, { E2E_DEPLOYED_LOCAL: '1' }, io)).rejects.toThrow(
+				/refusing to set up the e2e databases: database "coach_e2e" is on host "db\.example\.test"/
+			);
+			expect(calls).toEqual([]);
+		} finally {
+			vi.unstubAllEnvs();
+			vi.resetModules();
+		}
+	});
+
 	it('local-deployed: refuses a database with no owner, before building or starting anything', async () => {
 		const { io, calls } = fakes({ owner: false });
 		await expect(runGlobalSetup(BASE_URL, { E2E_DEPLOYED_LOCAL: '1' }, io)).rejects.toThrow(
@@ -378,6 +397,33 @@ describe('global setup for a serial·chromium CI leg (owner worlds, e2e/worlds.t
 		expect(calls).not.toContain(`build ${BASE_URL}`);
 		expect(calls).toContain(`derive build (${BASE_URL}) → build-w1 (http://localhost:6000)`);
 		await teardown!();
+	});
+
+	describe('refuses a world database not on this machine before any database is created or reset', () => {
+		afterEach(() => vi.unstubAllEnvs());
+
+		it.each([
+			[
+				'another world on a remote server',
+				{ E2E_WORLD0_DATABASE_URL: 'postgres://coach@db.example.test/coach_e2e' }
+			],
+			[
+				'an admin connection (PGADMIN_URL) on a remote server',
+				{ PGADMIN_URL: 'postgres://postgres@db.example.test/postgres' }
+			],
+			[
+				'an admin connection whose host parameter is remote',
+				{ PGADMIN_URL: 'postgres://postgres@localhost/postgres?host=db.example.test' }
+			]
+		])('%s', async (_, extra) => {
+			vi.stubEnv('PGHOST', '');
+			const { io, calls } = fakes();
+			await expect(runGlobalSetup(BASE_URL, { ...serialLeg(), ...extra }, io)).rejects.toThrow(
+				/refusing to set up the e2e databases: database "coach_w1_e2e" is on host "db\.example\.test"/
+			);
+			expect(calls).toEqual([]);
+			expect(io.ensureDatabase).not.toHaveBeenCalled();
+		});
 	});
 
 	it('refuses the modes that start no plain-HTTP servers, before touching anything', async () => {
