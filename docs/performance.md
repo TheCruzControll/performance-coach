@@ -1129,6 +1129,72 @@ Limits: initial JS ≤ 62 KB, route CSS ≤ 14.5 KB, preloaded fonts ≤ 2 (one 
 run's `@simplewebauthn/browser` check passes: on demand only, and loadable from Devices for its
 step-up but not from Recent activity.
 
+## Reviews' initial JS: next week's card and the cycle sections after hydration — measured 2026-12-05
+
+`/(app)/progress/reviews/[[key]]` was at 62.0 KB of initial JS against the 62 KB limit, so any
+change that grew a chunk it shares failed CI. Next week's card (`NextWeekCard`) now loads with the
+weekly review's body (`ReviewBody`), and the cycle review's sections with a body of their own
+(`CycleBody`), as the weekly trends and sections already did (`review-body.ts`): the server sends
+them as markup, the page keeps it as sent while it hydrates, and the view hydrates that markup in
+place once their code arrives (`take-over.ts`). The limit and how `scripts/check-budgets.ts`
+counts are unchanged. Nothing the owner sees changed, except that 'Propose again' on a late or
+superseded deload is disabled until the card's code runs (below).
+
+Measured with `pnpm build:node` then `pnpm budgets` on this machine, on `main` at `dfaeec0e`
+(before) and on branch `perf/reviews-route-js` (after); the figures to two decimals are the
+script's own sums. CI repeats the budgets on the pull request.
+
+| Route                             | Initial JS before | Initial JS after | Awaited by `load` before |   After | Route CSS before |   After |
+| --------------------------------- | ----------------: | ---------------: | -----------------------: | ------: | ---------------: | ------: |
+| `/(app)/progress/reviews/[[key]]` |          62.00 KB |         58.89 KB |                  6.49 KB | 3.41 KB |          11.6 KB | 11.7 KB |
+
+Every other route moved by 0.1 KB or less (from −0.07 KB on `/(app)/progress` to +0.01 KB on
+`/workout`): an item's checkbox on the card is ticked in its markup rather than through
+`checked={…}`, so the framework chunk every route loads no longer carries Svelte's helper for it
+(as ChoiceGroup's comment says), and the workout pages, which still use it, carry it themselves.
+The route CSS rose 0.1 KB because the effectiveness table's rules moved from CycleReview's
+stylesheet to CycleBody's, one more inlined file; nothing is linked.
+
+What the route's figure is made of (gzip):
+
+| Part                                                                             |                 Before |           After |
+| -------------------------------------------------------------------------------- | ---------------------: | --------------: |
+| Static closure (app entry, layouts, the page node), either kind                  |               55.51 KB |        55.49 KB |
+| of which the framework chunk (Svelte and SvelteKit's client)                     |               40.76 KB |        40.73 KB |
+| of which the page node (the page, the reviews list, `+page.ts`, the body loader) |                3.58 KB |         3.59 KB |
+| Weekly: WeeklyReview's chunk                                                     | 4.10 KB, with the card |         1.73 KB |
+| Weekly: `DiffRows` and the Propose again words                                   |                1.01 KB | after hydration |
+| Both views: ReviewHero and CoachWriteUp's frame (and `takeOver`, after)          |                1.24 KB |         1.35 KB |
+| Both views: ServedInPlace                                                        |  0.14 KB (weekly only) |         0.15 KB |
+| Cycle: CycleReview's chunk                                                       |                1.96 KB |         1.92 KB |
+| Cycle: ReviewSections                                                            |                1.42 KB | after hydration |
+| Awaited by `load`: weekly / cycle                                                |         6.49 / 4.62 KB |  3.23 / 3.41 KB |
+
+How the bytes left the initial path. `scripts/check-budgets.ts` counts what `+page.ts` imports in
+its own source, the views, and not what `review-body.ts` imports, so a smaller figure alone would
+prove nothing. On the first load of a document opened on Reviews, the load starts the body's
+import before it awaits the view's, so the browser fetches the body's chunk alongside the view's,
+but the load returns without it: the page parses, evaluates and hydrates 3.1 KB less before it is
+interactive, and the body's code runs when it arrives (ReviewBody's chunk 3.34 KB, with
+ReviewSections 1.40 KB, `DiffRows` 0.56 KB and the Propose again words 0.45 KB; CycleBody's 0.58 KB
+with ReviewSections). The bytes still cross the network on that load. A client navigation to a
+review waits for the body with the view, as before, so it never shows half a review.
+
+What limits the figure now: the cycle review is the larger awaited part (3.41 KB): CycleReview's
+own chunk (the hero's counts, the out-of-date notice, the next block's slot with its card's
+import and stylesheet list, History and the earlier cycles, the served sections' holder and its
+failure notice), the chunk both views share and ServedInPlace. Under it is the 55.49 KB every
+review page loads, of which the 40.73 KB framework chunk.
+
+Before a card's code takes over, its controls do what they do without JavaScript, which is also
+what they did before the page hydrated: Generate next week and Accept the deload post to
+`?/decide` and open Train at next week (no toast; a refused choice, such as nothing ticked,
+reloads the review as it was, without the reason); Keep posts to `?/keep` and keeps the plan with
+no reason (the sheet is skipped); the checkboxes tick as usual, and a change unticked meanwhile
+stays unticked once the card hydrates. Propose again would make a fresh proposal that the reloaded
+review neither opens nor mentions, so it is disabled until the card's code runs, and without
+JavaScript. A section opened before the sections' code arrives stays open.
+
 ## Budgets (enforced)
 
 `pnpm budgets` (`scripts/check-budgets.ts`) reads the SvelteKit build output and fails CI when a
