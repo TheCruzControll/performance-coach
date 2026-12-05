@@ -142,6 +142,41 @@ export async function gotoHydrated(page: Page, path: string): Promise<void> {
 	await page.waitForLoadState('networkidle');
 }
 
+/** A held chunk: whether the page has asked for it yet, and its release. */
+export interface HeldChunk {
+	seen: () => boolean;
+	release: () => void;
+}
+
+/**
+ * Holds each JS chunk whose code matches one of `markers` (a string in its template, say) until
+ * its `release()`; every other chunk passes. page.route sees no request the service worker
+ * answers: use it with `test.use({ serviceWorkers: 'block' })`.
+ */
+export async function holdChunks<K extends string>(
+	page: Page,
+	markers: Record<K, RegExp>
+): Promise<Record<K, HeldChunk>> {
+	const keys = Object.keys(markers) as K[];
+	const seen = new Set<K>();
+	const releases = new Map<K, () => void>();
+	const done = new Map(
+		keys.map((key) => [key, new Promise<void>((resolve) => releases.set(key, resolve))])
+	);
+	await page.route('**/_app/immutable/**/*.js', async (route) => {
+		const response = await route.fetch();
+		const body = await response.text();
+		for (const key of keys.filter((k) => markers[k].test(body))) {
+			seen.add(key);
+			await done.get(key);
+		}
+		await route.fulfill({ response, body });
+	});
+	return Object.fromEntries(
+		keys.map((key) => [key, { seen: () => seen.has(key), release: releases.get(key)! }])
+	) as Record<K, HeldChunk>;
+}
+
 /** Poll until `fn` returns a truthy value (or time out). */
 export async function eventually<T>(fn: () => Promise<T>, timeoutMs = 10_000): Promise<T> {
 	const deadline = Date.now() + timeoutMs;

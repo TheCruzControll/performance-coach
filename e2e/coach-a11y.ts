@@ -27,11 +27,13 @@ export const COACH_A11Y: readonly CoachA11yCase[] = [
 		name: '/design → Coach with a method open, every block shown and an answer streamed',
 		open: async (page) => {
 			await openCoachPanel(page);
-			await page.getByText('How it’s calculated').first().click();
 			await page.getByTestId('show-all-blocks').click();
 			const next = page.getByTestId('stream-next');
 			while ((await next.textContent())?.trim() !== 'Start again') await next.click();
 			await expect(page.getByTestId('answer-streaming').getByTestId('answer-block')).toHaveCount(6);
+			// The method is in the answer's sources sheet, which stays open for the audit (v2/19b).
+			await page.getByTestId('answer-full').getByTestId('answer-sources').click();
+			await expect(page.getByTestId('sources-sheet')).toBeVisible();
 		}
 	},
 	{

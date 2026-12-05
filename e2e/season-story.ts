@@ -591,7 +591,10 @@ interface Scheduled {
 	commitment: string | null;
 	/** An other session's format ('class', 'sparring'); null for strength and runs. */
 	format: string | null;
-	/** The session's planned length in minutes: a class's as set, else its default. */
+	/**
+	 * The session's length in minutes, as the page words it: a class's own (its details' duration,
+	 * which the subline reads), else the planned estimate.
+	 */
 	minutes: number;
 }
 
@@ -601,7 +604,7 @@ const scheduled = () =>
 		`select w.starts_on::text as week, w.kind, s.lineage_id::text as lineage,
 		        s.scheduled_on::text as date, s.time_of_day as time, s.order_in_day as "order",
 		        s.discipline, s.title, s.intensity, s.source, s.commitment_ref::text as commitment,
-		        d.kind as format, s.est_minutes as minutes
+		        d.kind as format, coalesce(d.duration_minutes, s.est_minutes) as minutes
 		   from programs p
 		   join program_version_weeks vw on vw.version_id = p.current_version_id
 		   join program_weeks w on w.id = vw.week_id

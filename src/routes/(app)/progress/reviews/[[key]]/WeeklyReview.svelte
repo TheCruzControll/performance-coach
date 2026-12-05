@@ -4,12 +4,12 @@
 
   - the hero: the week, the review's one-sentence summary and the adherence meter
   - planned against completed, in words, each count with its canonical value in data-value
-  - the trends and the sections (ReviewBody), in a chunk of their own: on the page the server
-    rendered, their markup is kept as sent and hydrated in place once their code arrives
-    (review-body.ts), so nothing is replaced and a section opened meanwhile stays open. If the
+  - the trends, the sections and next week's changes to take, change or skip, or what was decided
+    (ReviewBody, with NextWeekCard), in a chunk of their own: on the page the server rendered,
+    their markup is kept as sent and hydrated in place once their code arrives (review-body.ts),
+    so nothing is replaced, and a section opened or a change unticked meanwhile stays so. If the
     code fails to load, they read as sent, with a notice and Retry, which reloads: Chromium keeps
     a failed module fetch for the document's lifetime.
-  - next week's changes to take, change or skip, or what was decided (NextWeekCard)
   - the coach's write-up, or why there is none, and 'Discuss with your coach' (CoachWriteUp)
   - out of date (training logged since): 'Computed before N later changes', with Refresh while
     its decision is open. Refresh writes the next revision and keeps this one; like Create it is
@@ -21,23 +21,23 @@
 <script lang="ts">
 	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { hydrate, onMount, unmount, type Component } from 'svelte';
+	import { onMount, type Component } from 'svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import ServedInPlace from '../../../today/panels/ServedInPlace.svelte';
 	import ServedMarkup from '../../../today/panels/ServedMarkup.svelte';
 	import type { WeeklyReviewData } from './load';
-	import NextWeekCard from './NextWeekCard.svelte';
 	import CoachWriteUp from './CoachWriteUp.svelte';
 	import type { BodyProps } from './review-body';
+	import { takeOver } from './take-over';
 	import ReviewHero from './ReviewHero.svelte';
 
 	interface Props {
 		review: WeeklyReviewData;
 		/** The body's code, when the load waited for it (+page.ts, review-body.ts). */
-		Body?: Component<BodyProps>;
+		Body?: Component<BodyProps<WeeklyReviewData>>;
 		/** The body's code while the page the server rendered hydrates. */
-		body?: Promise<Component<BodyProps>>;
+		body?: Promise<Component<BodyProps<WeeklyReviewData>>>;
 		/** The body as the server rendered it, kept as sent until its code arrives. */
 		served?: string;
 	}
@@ -51,28 +51,28 @@
 	let article = $state<HTMLElement>();
 	let failed = $state(false);
 
-	// The body the server sent, hydrated in place once its code arrives.
-	$effect(() => {
-		const target = article?.querySelector(':scope > [data-served]');
-		if (!body || !target) return;
-		let live: Record<string, unknown> | undefined;
-		let gone = false;
-		body.then(
-			(Live) => {
-				if (!gone) live = hydrate(Live, { target, props: { review } });
-			},
-			() => (failed = true)
-		);
-		return () => {
-			gone = true;
-			if (live) unmount(live);
-		};
-	});
-	const adherence = $derived(review.adherence);
-
 	// navigator.onLine read here, as ReviewList does, to keep client/connectivity off this route.
 	let online = $state(true);
 	onMount(() => (online = navigator.onLine));
+
+	// The body the server sent, hydrated in place once its code arrives; next week's card in it
+	// follows `online` as it changes.
+	$effect(() =>
+		takeOver(
+			article,
+			body,
+			{
+				get review() {
+					return review;
+				},
+				get online() {
+					return online;
+				}
+			},
+			() => (failed = true)
+		)
+	);
+	const adherence = $derived(review.adherence);
 	let refreshing = $state<'pending' | 'failed'>();
 
 	/** What the notice says: offline, a failed Refresh, or the server's words (load.ts). */
@@ -160,7 +160,7 @@
 	{/if}
 
 	{#if Body}
-		<Body {review} />
+		<Body {review} {online} />
 	{:else if served}
 		<Held markup={served} />
 	{/if}
@@ -173,8 +173,6 @@
 			>
 		</div>
 	{/if}
-
-	{#if review.nextWeek}<NextWeekCard next={review.nextWeek} reviewId={review.id} {online} />{/if}
 
 	{#if review.narration}
 		<CoachWriteUp narration={review.narration} />

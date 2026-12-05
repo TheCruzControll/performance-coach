@@ -70,8 +70,13 @@ const card = (page: Page) => page.getByTestId('proposal-card');
 const cardButton = (page: Page, name: string) => card(page).getByRole('button', { name });
 const cardState = (page: Page) => card(page).getByTestId('proposal-state');
 const knows = (page: Page) => page.getByTestId('knows-sheet');
-const sourceRows = (block: ReturnType<Page['getByTestId']>) =>
-	block.getByRole('list', { name: 'Sources' }).getByRole('listitem');
+/** The answer's sources sheet, opened from its 'Where this comes from' row (v2/19b, section 4.4). */
+async function openSources(page: Page, block: ReturnType<Page['getByTestId']> = answer(page)) {
+	await block.getByTestId('answer-sources').click();
+	return page.getByTestId('sources-sheet');
+}
+const sheetRows = (sheet: ReturnType<Page['getByTestId']>) =>
+	sheet.getByRole('list', { name: 'Sources' }).getByRole('listitem');
 
 /** Send `text` from the composer and wait for the whole answer. */
 async function ask(page: Page, text: string) {
@@ -180,8 +185,14 @@ async function benchDays(exerciseId: string) {
  * owner's zone, weight and workout as Postgres holds them (null for an id it does not hold).
  */
 async function citedSets() {
-	return query<{ kind: string; day: string | null; weight: number | null; workout: string | null }>(
-		`select b.block->>'kind' as kind,
+	return query<{
+		kind: string;
+		ref: string;
+		day: string | null;
+		weight: number | null;
+		workout: string | null;
+	}>(
+		`select b.block->>'kind' as kind, r.ref->>'id' as ref,
 			to_char(s.performed_at at time zone $1, 'YYYY-MM-DD') as day,
 			s.weight::float8 as weight, s.workout_id::text as workout
 		from coach_messages m
@@ -223,13 +234,8 @@ function journeys() {
 		await expect(facts).toHaveCount(2);
 		await expect(facts.first()).toContainText(`${first.day}: top set ${first.top} kg × 5`);
 		await expect(facts.last()).toContainText(`${last.day}: top set ${last.top} kg × 5`);
-		// Each fact shows one source, the set it read: the day's top set Postgres holds, in the
-		// workout it was logged in. The estimate cites sets of those workouts. A ref the answer
-		// cites carries no workout, so a set's source is a row, not a link (sources.ts).
-		await expect(sourceRows(facts.first())).toHaveCount(1);
-		await expect(sourceRows(facts.last())).toHaveCount(1);
 		const cited = await citedSets();
-		const citedFacts = cited.filter((c) => c.kind === 'fact');
+		const citedFacts = cited.filter((c) => c.kind === 'fact').map(({ ref: _ref, ...fact }) => fact);
 		expect(citedFacts).toHaveLength(2);
 		expect(citedFacts[0]).toEqual({
 			kind: 'fact',
@@ -246,9 +252,13 @@ function journeys() {
 		const citedMetric = cited.filter((c) => c.kind === 'metric');
 		expect(citedMetric.length).toBeGreaterThan(0);
 		for (const set of citedMetric) expect(days.map((d) => d.workout)).toContain(set.workout);
-		await expect(sourceRows(blocks.filter({ hasText: /^\s*Calculated/ }))).toHaveCount(
-			citedMetric.length
-		);
+		// The answer's sources are one sheet (section 4.4): each set it cites, once, a row each, and
+		// the estimate's method beside them. A set's source is a row, not a link (sources.ts).
+		const sheet = await openSources(page);
+		await expect(sheet).toContainText('estimated 1RM');
+		await expect(sheetRows(sheet)).toHaveCount(new Set(cited.map((c) => c.ref)).size);
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
 		await shoot(page, testInfo, 'journey-bench');
 		expect(errors).toEqual([]);
 	});
@@ -801,10 +811,8 @@ test.describe('on a desktop window', () => {
 		test('exercise history: failed, then offline', async ({ page, context, request }, testInfo) => {
 			const seeded = await seedCoach(request, 'bench-month');
 			await openThread(page, seeded.threads.bench!);
-			const source = page
-				.getByTestId('coach-message')
-				.getByRole('list', { name: 'Sources' })
-				.getByRole('button', { name: 'Bench press, Exercise', exact: true });
+			const sources = await openSources(page, page.getByTestId('coach-message'));
+			const source = sources.getByRole('button', { name: 'Bench press, Exercise', exact: true });
 			const sheet = page.getByTestId('exercise-history-sheet');
 			await failOnce(page, '**/api/exercises/*/history*');
 			await source.click();

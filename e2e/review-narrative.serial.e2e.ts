@@ -97,7 +97,8 @@ async function ungroundedWriteUp(page: Page, request: APIRequestContext, url: st
 	const blocks = writeUp(page).getByTestId('answer-block');
 	await expect(blocks.filter({ hasText: UNCHECKED })).toHaveCount(1);
 	await expect(writeUp(page).locator('[data-kind="fact"]')).toHaveCount(0);
-	await expect(page.locator('main')).not.toContainText(`Fact: ${UNGROUNDED_FACT}`);
+	// The replacement's words are a note's: no kind word in front of the model's fact (v2/19b).
+	await expect(page.locator('main')).not.toContainText(`Fact ${UNGROUNDED_FACT}`);
 	expect(await narrative('weekly')).not.toContain(`Fact: ${UNGROUNDED_FACT}`);
 }
 

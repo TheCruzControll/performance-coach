@@ -18,6 +18,11 @@ import { captureScreen, trackConsoleErrors } from './support';
 
 const answer = (page: Page) => page.getByTestId('answer-full');
 const blocksOf = (area: Locator) => area.getByTestId('answer-block');
+/** The answer's sources sheet, opened from its 'Where this comes from' row (v2/19b, section 4.4). */
+async function openSources(page: Page, area: Locator) {
+	await area.getByTestId('answer-sources').click();
+	return page.getByTestId('sources-sheet');
+}
 
 /** Every box at least 44 × 44 px (an inline link inside a sentence is exempt, as in WCAG). */
 async function expectTargets(targets: Locator) {
@@ -66,18 +71,19 @@ test.describe('/design → Coach', () => {
 		await openCoachPanel(page);
 		const blocks = blocksOf(answer(page));
 		await expect(blocks).toHaveCount(6);
-		const labels = ['Note', 'Fact', 'Calculated', 'Recommendation', 'Safety', 'Note'];
+		// Each block that is not a note opens with its kind word, in the text; a note has none.
+		const labels = ['', 'Fact', 'Calculated', 'Recommendation', 'Safety', ''];
 		for (const [i, label] of labels.entries()) {
 			const kind = blocks.nth(i).locator('.kind');
-			// Uppercase is only the treatment: the words themselves are the label.
+			if (label === '') {
+				await expect(kind).toHaveCount(0);
+				continue;
+			}
+			// The words themselves are the label: the text starts with them, with no mark beside.
 			await expect(kind).toHaveText(label);
-			await expect(kind.locator('svg[aria-hidden="true"]')).toHaveCount(1);
+			await expect(kind.locator('svg')).toHaveCount(0);
+			await expect(blocks.nth(i)).toHaveText(new RegExp(`^\\s*${label}\\s`));
 		}
-		// Each kind has its own mark: the label never rests on the edge's colour.
-		const marks = await blocks
-			.locator('.kind use')
-			.evaluateAll((uses) => uses.map((u) => u.getAttribute('href')?.split('#')[1]));
-		expect(new Set(marks.slice(0, 5)).size).toBe(5);
 
 		await expect(blocks.nth(1)).toContainText('You squatted 140 kg × 5 at RPE 8 on Monday.');
 		await expect(blocks.nth(1).locator('strong')).toHaveText('140 kg × 5');
@@ -103,29 +109,30 @@ test.describe('/design → Coach', () => {
 			'tabular-nums'
 		);
 
-		const method = metric.getByText(
-			'Epley: weight × (1 + reps ÷ 30), from your best set each week.'
-		);
+		// The reply has no disclosure: the method is in the answer's sheet, one tap away.
+		await expect(metric.locator('details')).toHaveCount(0);
+		const method = page
+			.getByTestId('sources-sheet')
+			.getByText('Epley: weight × (1 + reps ÷ 30), from your best set each week.');
 		await expect(method).toBeHidden();
-		const summary = metric.locator('summary');
-		await expect(summary).toHaveText('How it’s calculated');
-		await summary.click();
+		await expectTargets(answer(page).getByTestId('answer-sources'));
+		await openSources(page, answer(page));
 		await expect(method).toBeVisible();
-		await expect(metric.locator('details')).toHaveAttribute('open', '');
-		await summary.click();
+		await page.keyboard.press('Escape');
 		await expect(method).toBeHidden();
-		await expectTargets(metric.locator('summary'));
 	});
 
 	test('sources are dated rows: links to their screens, the exercise a button for the page', async ({
 		page
 	}, testInfo) => {
 		await openCoachPanel(page);
-		const blocks = blocksOf(answer(page));
+		// Every record the answer cites is one row in its sheet, once each, in the order they are cited.
+		const sheet = await openSources(page, answer(page));
+		const rows = sheet.getByRole('list', { name: 'Sources' });
+		await expect(rows.getByRole('listitem')).toHaveCount(8);
+		await expect(rows.getByRole('link')).toHaveCount(5);
 
-		const fact = blocks.nth(1).getByRole('list', { name: 'Sources' });
-		await expect(fact.getByRole('link')).toHaveCount(2);
-		const workout = fact.getByRole('link', {
+		const workout = rows.getByRole('link', {
 			name: 'Lower body strength, Workout, Mon 2 Nov 2026',
 			exact: true
 		});
@@ -134,25 +141,20 @@ test.describe('/design → Coach', () => {
 		await expect(workout).toContainText('Mon 2 Nov 2026');
 		// A set opens the workout it was logged in; an unlabelled one is named by its kind.
 		await expect(
-			fact.getByRole('link', { name: 'Back squat top set, Set, Mon 2 Nov 2026', exact: true })
+			rows.getByRole('link', { name: 'Back squat top set, Set, Mon 2 Nov 2026', exact: true })
 		).toHaveAttribute('href', '/progress/workouts/w-lower-1');
 		await expect(
-			blocks.nth(2).getByRole('link', { name: 'Set, Mon 26 Oct 2026', exact: true })
+			rows.getByRole('link', { name: 'Set, Mon 26 Oct 2026', exact: true })
 		).toHaveAttribute('href', '/progress/workouts/w-lower-0');
 		await expect(
-			blocks
-				.nth(4)
-				.getByRole('link', { name: 'Left knee, 2 out of 10, Pain report, Wed 28 Oct 2026' })
+			rows.getByRole('link', { name: 'Left knee, 2 out of 10, Pain report, Wed 28 Oct 2026' })
 		).toHaveAttribute('href', '/progress/workouts/w-lower-0');
+		await expect(
+			rows.getByRole('link', { name: 'Lower body strength, Planned session, Fri 6 Nov 2026' })
+		).toHaveAttribute('href', '/train/session/lower-a');
 
 		// The exercise is a button, named by its words, and the page decides what it opens.
-		const recommendation = blocks.nth(3);
-		await expect(
-			recommendation.getByRole('link', {
-				name: 'Lower body strength, Planned session, Fri 6 Nov 2026'
-			})
-		).toHaveAttribute('href', '/train/session/lower-a');
-		const squat = recommendation.getByRole('button', { name: 'Back squat, Exercise', exact: true });
+		const squat = rows.getByRole('button', { name: 'Back squat, Exercise', exact: true });
 		await expect(squat).toBeVisible();
 		await expect(page.getByTestId('open-exercise')).toHaveText('open-exercise: none');
 		await squat.click();
@@ -160,17 +162,15 @@ test.describe('/design → Coach', () => {
 		await expect(page).toHaveURL(/\/design$/);
 
 		// Sources with no screen of their own are words, not controls; a raw id never shows.
-		const note = blocks.nth(5).getByRole('list', { name: 'Sources' });
-		await expect(note.getByRole('link')).toHaveCount(0);
-		await expect(note.getByRole('button')).toHaveCount(0);
-		await expect(note.getByRole('listitem')).toHaveCount(2);
-		await expect(note.getByRole('listitem').nth(0)).toContainText('Easy run after a heavy day');
-		await expect(note.getByRole('listitem').nth(1)).toContainText('Thu 5 Nov 2026');
-		await expect(answer(page)).not.toContainText('d-easy-1');
-		await expect(answer(page)).not.toContainText('s-squat-0');
+		await expect(
+			rows.getByRole('listitem').filter({ hasText: 'Easy run after a heavy day' })
+		).toHaveCount(1);
+		await expect(rows.getByRole('listitem').filter({ hasText: 'Thu 5 Nov 2026' })).toHaveCount(1);
+		await expect(sheet.locator('a.row, button.row')).toHaveCount(6);
+		await expect(sheet).not.toContainText('d-easy-1');
+		await expect(sheet).not.toContainText('s-squat-0');
 
-		await expectTargets(answer(page).locator('a.source, button.source'));
-		await recommendation.scrollIntoViewIfNeeded();
+		await expectTargets(sheet.locator('a.row, button.row'));
 		await captureScreen(page, testInfo, 'design-coach-sources');
 	});
 
@@ -178,7 +178,7 @@ test.describe('/design → Coach', () => {
 		await openCoachPanel(page);
 		const unchecked = page.getByTestId('answer-unchecked');
 		await expect(unchecked.getByTestId('unchecked')).toHaveText('Not checked against your data');
-		await expect(unchecked.getByTestId('unchecked').locator('svg')).toHaveCount(1);
+		await expect(unchecked.getByTestId('unchecked').locator('svg')).toHaveCount(0);
 		// Every grounded block goes without it.
 		await expect(answer(page).getByTestId('unchecked')).toHaveCount(0);
 		await unchecked.scrollIntoViewIfNeeded();
@@ -223,8 +223,9 @@ test.describe('/design → Coach', () => {
 		await expect(hostile.locator('.body strong, .body em')).toHaveCount(0);
 		// No link in the words at all: neither javascript: nor a protocol-relative path.
 		await expect(hostile.locator('.body a')).toHaveCount(0);
-		// The source's label is words too, and its link is the app's own.
-		const source = hostile.getByRole('link', {
+		// The source's label is words too, and its link is the app's own (in the answer's sheet).
+		const sheet = await openSources(page, hostile);
+		const source = sheet.getByRole('link', {
 			name: '<i>Lower body</i>, Workout, Mon 2 Nov 2026',
 			exact: true
 		});
