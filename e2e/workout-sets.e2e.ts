@@ -255,7 +255,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(stepper(page, 'fewer-reps-count')).toHaveAttribute('aria-valuenow', '4');
 		await enter(page, 'fewer-reps-count', '3');
 		// Its Log logs the set at once, with the reps missed.
-		await expect(fewer.getByTestId('log-fewer')).toHaveText(/^Log 100 × 3/);
+		await expect(fewer.getByTestId('log-fewer')).toHaveText(/^\s*Log 100 × 3\s*$/);
 		await fewer.getByTestId('log-fewer').click();
 		await afterDone(page);
 		await openSets(page);
@@ -298,13 +298,18 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(state.getByTestId('add-set')).toBeFocused();
 		await state.getByTestId('add-set').click();
 		// By keyboard (v2/10b): the extra set starts its rest, whose Start next set takes the focus
-		// from Done; Enter there ends the rest and hands it on to Add a set, for another.
+		// from Done. An extra set never moves on by itself, so its rest names the next exercise
+		// (6.3): Enter there ends the rest and goes to it, its Done taking the focus, never to the
+		// leg press's every-set-done state.
 		await logger(page).getByTestId('complete-set').press('Enter');
 		await expect(page.getByTestId('rest-timer')).toBeVisible();
+		await expect(page.getByTestId('rest-next')).toContainText('Romanian deadlift');
 		await expect(page.getByTestId('start-next')).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(page.getByTestId('rest-timer')).toHaveCount(0);
-		await expect(state.getByTestId('add-set')).toBeFocused();
+		await expect(logger(page).getByTestId('set-name')).toHaveText('Romanian deadlift');
+		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
+		await goToExercise(page, 'Leg press');
 		await openSets(page);
 		await expect(rows(page)).toHaveCount(4);
 		await expect(rows(page).nth(3)).toHaveAttribute('data-state', 'extra');

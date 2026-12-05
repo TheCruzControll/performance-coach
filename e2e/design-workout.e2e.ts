@@ -393,6 +393,43 @@ test.describe('/design → Workout', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('Escape closes N1 from the value it opens in; while typing, the first Escape leaves the edit and the second closes (v2/10d)', async ({
+		page
+	}) => {
+		const panel = await openWorkoutPanel(page);
+		const opener = panel.getByTestId('open-numbers');
+		const numbers = await openSheet(panel, 'open-numbers');
+		const weight = numbers.getByTestId('edit-xl').getByRole('spinbutton', { name: 'Weight' });
+		// Nothing typed in the value the sheet opens in: one Escape closes it, taking nothing (5.1).
+		await expect(weight).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(numbers).toBeHidden();
+		await expect(opener).toBeFocused();
+		await expect(handed(panel)).toHaveText('Handed back: nothing yet');
+
+		// Something typed: the first Escape cancels the edit (NumberStepper's), the sheet stays open;
+		// the second closes it, still taking nothing.
+		await openSheet(panel, 'open-numbers');
+		await expect(weight).toBeFocused();
+		await page.keyboard.type('140');
+		await page.keyboard.press('Escape');
+		// A closing sheet stays visible while it animates out, so check its open state too.
+		await expect(numbers).toHaveClass(/\bvisible\b/);
+		await expect(weight).toHaveAttribute('aria-valuenow', '102.5');
+		await expect(weight).not.toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(numbers).toBeHidden();
+		await expect(opener).toBeFocused();
+		await expect(handed(panel)).toHaveText('Handed back: nothing yet');
+
+		// What was typed in an opening before is not this one's: one Escape closes it again.
+		await openSheet(panel, 'open-numbers');
+		await expect(weight).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(numbers).toBeHidden();
+		await expect(opener).toBeFocused();
+	});
+
 	test('a sheet closing takes no tap that lands as it goes: Use, Skip this set, Add a set or an exercise (v2/10d)', async ({
 		page
 	}) => {

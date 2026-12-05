@@ -213,12 +213,32 @@ test.describe('with the clock paused', () => {
 	});
 });
 
+/**
+ * An iPhone's haptic (haptic.ts) on this engine: no Vibration API, a touch screen (the iPhone
+ * device's), a switch control; every toggle of a hidden switch, which is the haptic, counted.
+ */
+async function countHaptics(page: Page) {
+	await page.addInitScript(() => {
+		delete (Navigator.prototype as { vibrate?: unknown }).vibrate;
+		if (!('switch' in HTMLInputElement.prototype))
+			Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: false, writable: true });
+		const click = HTMLLabelElement.prototype.click;
+		HTMLLabelElement.prototype.click = function (this: HTMLLabelElement) {
+			const counted = window as unknown as { __haptics?: number };
+			if (this.querySelector('input[switch]')) counted.__haptics = (counted.__haptics ?? 0) + 1;
+			return click.call(this);
+		};
+	});
+	return () => page.evaluate(() => (window as unknown as { __haptics?: number }).__haptics ?? 0);
+}
+
 test('Done tapped before its handlers load is kept, busy, and logs that set once as they arrive', async ({
 	page
 }, testInfo) => {
 	// The handlers' chunk (it measures pc:set-confirmed) is held; Done is in the set screen's
 	// first render all the same (v2/10d), and the store opens without it.
 	const actions = await holdChunk(page, ACTIONS_CHUNK);
+	const haptics = await countHaptics(page);
 	await seedWorkout(page, kit);
 	await gotoWorkout(page);
 	await expect(opened(page)).toBeAttached();
@@ -229,9 +249,12 @@ test('Done tapped before its handlers load is kept, busy, and logs that set once
 
 	await done.click();
 	await expect(done).toHaveAttribute('aria-busy', 'true');
+	// The haptic is in the tap (4.6), the handlers still held: once, for the one set it logs.
+	expect(await haptics()).toBe(1);
 	await done.click(); // the same set on screen: still one set
 	await expect(dashes(page).first()).toHaveAttribute('data-state', 'now');
 	expect(await outboxTypes(page)).toEqual(['workout.start']);
+	expect(await haptics()).toBe(1);
 	actions.release();
 
 	// Written once as they arrive, and its rest begins; Start next set ends it.
@@ -240,6 +263,11 @@ test('Done tapped before its handlers load is kept, busy, and logs that set once
 	await afterDone(page);
 	await expect(line(page)).toHaveText(/^Back squat · set 2 of 4/);
 	expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log']);
+	// Written as the handlers arrived, with no second haptic; the next Done, loaded, has its own.
+	expect(await haptics()).toBe(1);
+	await done.click();
+	await expect.poll(() => outboxTypes(page)).toEqual(['workout.start', 'set.log', 'set.log']);
+	expect(await haptics()).toBe(2);
 
 	const marks = await reportMarks(page, testInfo);
 	expect(marks['pc:logger-ready']).toHaveLength(1);

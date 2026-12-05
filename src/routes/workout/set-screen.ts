@@ -115,6 +115,26 @@ function labelOf(view: WorkoutView, position: number): string | null {
 }
 
 /**
+ * What this device could not save, as the set screen reads it (the store's snapshot's notSaved):
+ * the sets any such change touches, a set.log's or an edit's alike (an effort picked on the
+ * resting screen is an edit), and why; null when everything is saved. A set among them takes the
+ * screen until Try again saves it (W8), and nothing else there writes it.
+ */
+export function unsavedOf(
+	notSaved: readonly { entities: readonly string[]; reason: 'quota' | 'storage' }[]
+): SetScreenInput['unsaved'] {
+	if (notSaved.length === 0) return null;
+	return {
+		sets: new Set(
+			notSaved.flatMap((n) =>
+				n.entities.filter((key) => key.startsWith('set:')).map((key) => key.slice(4))
+			)
+		),
+		reason: notSaved.some((n) => n.reason === 'quota') ? 'quota' : 'other'
+	};
+}
+
+/**
  * The exercise on screen: the device's position (currentExercise), unless a set this device could
  * not save waits; then that set's exercise, the newest such set's, wherever the flow went after it
  * (W8 takes the screen until it is saved).
@@ -254,7 +274,9 @@ export function setScreenOf(view: WorkoutView, input: SetScreenInput): SetScreen
 			set?.prescribedWeight?.basis === 'estimated';
 		return {
 			words: setHint({ warmUp, estimated, target, history }),
-			history: current && !!lastTime && history === lastTime
+			// A button to the history only when its words say last time: a warm-up's say only that it
+			// does not count (setHint stops there), so it is no button.
+			history: current && !warmUp && !!lastTime && history === lastTime
 		};
 	};
 	const here = hintFor(kitSet, setIndex, true);
@@ -287,24 +309,27 @@ export function setScreenOf(view: WorkoutView, input: SetScreenInput): SetScreen
 					? `Set ${setIndex}`
 					: `Set ${number} of ${of}`,
 		extra: kind === 'extra',
+		// A set this device could not save is not at hand: only Try again writes it (W8), so neither
+		// Skip this set nor I got fewer reps logs it a second time under a new id.
 		planned: !failed && kitSet !== null,
-		plannedReps: plannedReps !== null && plannedReps > 0 ? plannedReps : null,
+		plannedReps: !failed && plannedReps !== null && plannedReps > 0 ? plannedReps : null,
 		unsaved: !!failed
 	};
 }
 
 /**
  * What Done logs for the set on screen (4.6): its values with no effort (asked after the set) and
- * no missed reps, an amount left blank as 0; or the field it still needs (a weighted set with no
- * weight, a time or a distance under its minimum), which N1 then asks for.
+ * no missed reps; or the field it still needs, which N1 then asks for: a weighted set with no
+ * weight, reps not given yet (drawn as a dash: 0 reps is logged only when given), a time or a
+ * distance under its minimum.
  */
 export function doneValues(
 	screen: Pick<SetScreen, 'fields' | 'values'>
 ): { values: LoggedSet } | { missing: 'load' | 'amount' } {
 	const { fields, values } = screen;
-	const missing = missingInput(fields, values);
+	const missing =
+		missingInput(fields, values) ??
+		(fields.amount === 'reps' && values.reps === null ? 'amount' : null);
 	if (missing) return { missing };
-	return {
-		values: { ...values, [fields.amount]: values[fields.amount] ?? 0, missedReps: 0, rpe: null }
-	};
+	return { values: { ...values, missedReps: 0, rpe: null } };
 }

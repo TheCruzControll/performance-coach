@@ -145,6 +145,8 @@ async function fetchHoverChunks(page: Page) {
 		.hover();
 	await closeSheet(page, 'sets-sheet');
 	await (await openMenu(page)).getByTestId('menu-exercises').click();
+	// Open before Escape: the sheet's chunk is fetched now, and an Escape that comes first is lost.
+	await expect(page.getByTestId('workout-side')).toBeVisible();
 	await closeSheet(page, 'workout-side');
 	await page.mouse.move(0, 0);
 	await page.waitForLoadState('networkidle');
@@ -219,7 +221,9 @@ async function crashMidWorkout(
 		await logSets(page, 3, 4, { keepRest: true });
 		// Written to IndexedDB, rest timer included, before the crash.
 		await expect.poll(async () => (await queuedSets(page)).length).toBe(3);
-		const record = (await readWorkout(page, workoutId)) as { device: { rest: unknown } };
+		const record = (await readWorkout(page, workoutId)) as {
+			device: { rest: unknown; position: number };
+		};
 		expect(record.device.rest, 'the 6th set started the rest timer').not.toBeNull();
 		await expect(page.getByTestId('rest-timer')).toBeVisible();
 
@@ -236,13 +240,19 @@ async function crashMidWorkout(
 		await open(page);
 		// The rest the kill interrupted is back, from its timestamps: the resting screen.
 		await expect(page.getByTestId('rest-timer')).toBeVisible();
-		const reopened = (await readWorkout(page, workoutId)) as { device: { rest: unknown } };
+		const reopened = (await readWorkout(page, workoutId)) as {
+			device: { rest: unknown; position: number };
+		};
 		expect(reopened.device.rest, 'the same rest, from its timestamps').toEqual(record.device.rest);
+		// On the 6th set's exercise, where the kill left it: an extra set never moves on by itself.
+		expect(reopened.device.position, 'the same exercise').toBe(record.device.position);
 		await resumed(page, exercise);
-		// Start next set ends it: the exercise is there with its 6 sets.
+		// Its rest's Next row names the exercise after it, and Start next set ends the rest and goes
+		// there (6.3); the exercise keeps its 6 sets.
+		await expect(page.getByTestId('rest-next')).not.toContainText(exercise);
 		await page.getByTestId('start-next').click();
 		await expect(page.getByTestId('rest-timer')).toHaveCount(0);
-		await expect(heading(page)).toHaveText(exercise);
+		await expect(heading(page)).not.toHaveText(exercise);
 		await expectStates(page, 6, 6);
 
 		await synced(page);

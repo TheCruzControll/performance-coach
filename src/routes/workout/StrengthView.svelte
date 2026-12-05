@@ -4,7 +4,8 @@
   exercise (its position, so a reload returns to it) shows, as the whole screen,
   1. the resting screen (RestScreen.svelte, v2/10b) while the device holds a rest that the newest
      set done started (resting.ts): how hard that set was (EffortRow, a set.edit of that set), the
-     set the rest leads to, and Start next set, which clears it. Its time adds 30 seconds when
+     set the rest leads to, and Start next set, which clears it and, when that set is another
+     exercise's (an extra set's rest), goes there (restCleared). Its time adds 30 seconds when
      tapped; Pause, Resume and Start the rest again are the × menu's rows (ActiveWorkout.resting).
      At zero (feedback.ts, loaded after the first paint): a vibration and a tone as the device's
      settings allow, the screen kept awake during the rest when they ask for it;
@@ -17,16 +18,19 @@
      number on the weight instead, asking for one;
   3. else the exercise's state, until v2/10g draws it and the last set: 'All sets logged' (or
      Skipped, Stopped), the exercise Up next names to start, or Finish workout once nothing is left,
-     and Add a set while the exercise has not ended.
+     and, while the exercise has not ended, Add a set and its options (Exercise options).
   Each screen is its own keyed subtree, so a change replaces it and never moves what stays, and
   screen changes are instant (15.2).
   - A set this device could not save says so where the owner looks: the resting screen, when the
-    set's rest shows, or the set screen otherwise, in one red line with Try again (W8).
+    set's rest shows, or the set screen otherwise, in one red line with Try again (W8), which alone
+    writes that set: neither Skip this set nor I got fewer reps is offered for it.
+  - Done taps the iPhone's haptic in the tap (haptic.ts), before its handlers have loaded too.
   - The set's sheets (v2/10c), each loaded on intent and opened from its place on the screen:
     a numeral opens Changing a number (StepperSheet, N1: Use keeps the numbers for this set only;
-    a timed set's Log logs it); 'Something went differently' opens What happened? (I got fewer
-    reps, N2; Skip this set; Skip this exercise; Something hurts, the pain sheet); the dashes open
-    Sets so far (SetsSheet: a logged or skipped row opens its editor, SetEditor.svelte, whose Save
+    a timed set's Log logs it; Done opens it on a weight or reps not given yet); 'Something went
+    differently' opens What happened? (I got fewer reps, N2; Skip this set; Skip this exercise;
+    Something hurts, the pain sheet); the dashes open Sets so far (SetsSheet: a logged or
+    skipped row opens its editor, SetEditor.svelte, whose Save
     sends a set.edit and whose Delete, confirmed, a set.delete; a barbell's row its plate
     calculator; Add a set the extra set, whose link is Not now); the label line the exercise's
     options (ExerciseActionsSheet: swap, dislike, pain, skip and Ask the coach); the hint, when it
@@ -51,10 +55,11 @@
 	} from '#lib/client/workout/active.svelte.ts';
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
 	import type * as Feedback from '#lib/client/workout/feedback.ts';
+	import { haptic } from '#lib/client/workout/haptic.ts';
 	import { clearPrepaint, prepaintCard, writePrepaint } from '#lib/client/workout/prepaint.ts';
 	import { readWorkoutSettings } from '#lib/client/workout/settings.ts';
 	import { groups } from '#lib/domain/workout/groups.ts';
-	import type { LoggedSet, SlotView } from '#lib/domain/workout/index.ts';
+	import type { LocalAction, LoggedSet, SlotView } from '#lib/domain/workout/index.ts';
 	import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
 	import { currentExercise, plannedVsLogged, previousFor } from '#lib/domain/workout/selectors.ts';
 	import { REST_STEP_MS } from '#lib/domain/workout/timers.ts';
@@ -75,7 +80,7 @@
 	import type PainSheet from './PainSheet.svelte';
 	import type PlateSheet from './PlateSheet.svelte';
 	import RestScreen from './RestScreen.svelte';
-	import { restFeedback, restingOf } from './resting.ts';
+	import { restCleared, restFeedback, restingOf } from './resting.ts';
 	import type * as SetActions from './set-actions.ts';
 	import type SetEditor from './SetEditor.svelte';
 	import SetScreen from './SetScreen.svelte';
@@ -83,6 +88,7 @@
 		doneValues,
 		setScreenOf,
 		slotOnScreen,
+		unsavedOf,
 		type SetScreen as SetScreenFacts
 	} from './set-screen.ts';
 	import type SetsSheet from './SetsSheet.svelte';
@@ -102,20 +108,7 @@
 	const unit = $derived(view.kit?.units.weight ?? 'kg');
 
 	/** What this device could not save: the sets among it, and why (the store's snapshot). */
-	const unsaved = $derived(
-		snapshot.notSaved.length === 0
-			? null
-			: {
-					sets: new Set(
-						snapshot.notSaved.flatMap((n) =>
-							n.entities.filter((key) => key.startsWith('set:')).map((key) => key.slice(4))
-						)
-					),
-					reason: snapshot.notSaved.some((n) => n.reason === 'quota')
-						? ('quota' as const)
-						: ('other' as const)
-				}
-	);
+	const unsaved = $derived(unsavedOf(snapshot.notSaved));
 
 	const labels = $derived(
 		new Map(
@@ -287,6 +280,8 @@
 	 * set.
 	 */
 	function logSet(set: SetScreenFacts, values: LoggedSet, event: MouseEvent) {
+		// A set this device could not save is written by Try again alone (W8), never logged again.
+		if (set.unsaved) return;
 		const tapped = event.timeStamp;
 		const at = new Date().toISOString();
 		// Done by keyboard (focused from the keys, then Enter or Space), read at the tap.
@@ -313,16 +308,22 @@
 			}, key);
 		if (actions) {
 			run(actions);
-			// In the tap's user activation, which the iPhone's haptic needs.
-			actions.buzz();
+			buzz();
 			return;
 		}
 		if (waiting === key) return;
 		waiting = key;
+		// The haptic now, in the tap: the set is written once its handlers arrive.
+		buzz();
 		void loadActions().then((module) => {
 			waiting = null;
 			if (module) run(module);
 		});
+	}
+
+	/** The iPhone's haptic (4.6), in the tap's user activation, which iOS needs for it. */
+	function buzz() {
+		if (readWorkoutSettings().vibration) haptic();
 	}
 
 	function done(event: MouseEvent) {
@@ -356,7 +357,7 @@
 
 	function skipThisSet() {
 		const set = screen;
-		if (!set) return;
+		if (!set || !set.planned) return;
 		const at = new Date().toISOString();
 		const place = { position: set.position, setIndex: set.setIndex };
 		const key = `set:${set.position}:${set.exerciseId}:${set.setIndex}`;
@@ -591,8 +592,13 @@
 		const focused = document.activeElement;
 		const keyboard =
 			focused?.closest('[data-testid="rest-timer"]') && focused.matches(':focus-visible');
+		// The rest cleared, and the goTo to the set the Next row names when it is another
+		// exercise's (an extra set's rest), in one dispatch.
+		const [clear, ...move]: [LocalAction, ...LocalAction[]] = resting
+			? restCleared(view, resting)
+			: [{ type, workoutId }];
 		active.write((store) => {
-			store.dispatch({ type, workoutId });
+			store.dispatch(clear, ...move);
 			if (!keyboard) return;
 			void tick().then(() => {
 				const next = document.querySelector<HTMLElement>(
@@ -738,6 +744,20 @@
 						onclick={openSets}
 						data-testid="set-dashes">Sets so far</button
 					>
+					<!-- Its options (swap, pain, Ask the coach) while it has not ended, as the set's label
+					     line opens them. -->
+					{#if !ended}
+						<button
+							type="button"
+							class="options"
+							aria-haspopup="dialog"
+							onclick={openOptions}
+							onpointerenter={prefetchOptions}
+							onpointerdown={prefetchOptions}
+							onfocus={prefetchOptions}
+							data-testid="exercise-line">Exercise options</button
+						>
+					{/if}
 					<p class="words" role="status" data-testid="exercise-done">{stateWords}</p>
 				</div>
 				<div class="action">
@@ -894,6 +914,7 @@
 	}
 
 	.dashes,
+	.options,
 	.link {
 		min-height: var(--touch-target);
 		padding: 0;
@@ -911,6 +932,7 @@
 	}
 
 	.dashes:focus-visible,
+	.options:focus-visible,
 	.link:focus-visible {
 		outline: 2px solid var(--color-accent-ring);
 		outline-offset: 2px;
@@ -918,6 +940,7 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.dashes:hover,
+		.options:hover,
 		.link:hover {
 			color: var(--color-text);
 		}

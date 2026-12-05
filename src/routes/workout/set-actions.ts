@@ -4,14 +4,12 @@
  * timed set's Log and I got fewer reps's Log log the set at hand with its follow-ups (log.ts: the
  * move the flow names, and the rest the device's settings start); Skip this set skips it. Each is
  * one dispatch through the store, and records performance.measure('pc:set-confirmed') from the tap
- * to the presented frame that shows the next screen (presented.ts). On an iPhone, the tap itself
- * taps the haptic engine as the vibration setting allows (buzz, called in the tap's user
- * activation, which a write that waits for the store no longer has).
+ * to the presented frame that shows the next screen (presented.ts). The iPhone's haptic is not
+ * here: the strength view taps it in the tap itself (haptic.ts), loaded or not.
  * Its own chunk: the set screen paints without it, and a Done tapped before it has loaded waits
  * for it (StrengthView.svelte), at the time of the tap. It marks pc:logger-ready once per page as it
  * arrives (ready), the name the launch's timings read.
  */
-import { haptic } from '#lib/client/workout/feedback.ts';
 import { readWorkoutSettings } from '#lib/client/workout/settings.ts';
 import type { WorkoutStore } from '#lib/client/workout/store.ts';
 import type { WeightUnit } from '#lib/domain/units.ts';
@@ -63,9 +61,4 @@ export function skipAtHand(
 ): void {
 	const { mutation, followUps } = skipSet(view, place.position, place.setIndex, unit, at);
 	store.dispatch(mutation, ...followUps);
-}
-
-/** The haptic tap, in the tap that logs, as the vibration setting allows. */
-export function buzz(): void {
-	if (readWorkoutSettings().vibration) haptic();
 }

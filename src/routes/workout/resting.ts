@@ -1,9 +1,9 @@
 /**
  * The resting screen's facts, read from the view (v2/10b, 6.1 and 6.3): the set a rest follows (its
- * effort is asked for), whether the rest screen shows, the set at hand after it (the Next row), and
- * what the rest's feedback does. Pure: the rest's clock and its words are RestScreen's, and the
- * target's words are set-screen-words.ts's. Loads with the strength view, so it stays out of
- * /workout's first render.
+ * effort is asked for), whether the rest screen shows, the set at hand after it (the Next row) and
+ * the exercise it is in, what Start next set dispatches, and what the rest's feedback does. Pure:
+ * the rest's clock and its words are RestScreen's, and the target's words are
+ * set-screen-words.ts's. Loads with the strength view, so it stays out of /workout's first render.
  */
 import { DEFAULT_LOAD_INCREMENT, type WeightUnit } from '#lib/domain/units.ts';
 import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
@@ -12,6 +12,7 @@ import { nextSet, type PerformedExercise } from '#lib/domain/workout/prefill.ts'
 import { currentExercise, slotAt } from '#lib/domain/workout/selectors.ts';
 import { restDone, restRemaining } from '#lib/domain/workout/timers.ts';
 import { upNext } from '#lib/domain/workout/up-next.ts';
+import type { LocalAction } from '#lib/domain/workout/mutations.ts';
 import type { RestState, SlotView, WorkoutView } from '#lib/domain/workout/types.ts';
 import { targetWords, type NextSetInput } from '#lib/ui/workout/set-screen-words.ts';
 
@@ -22,6 +23,8 @@ export interface Resting {
 	rest: RestState;
 	/** The set at hand after this rest, in the Next row's terms. */
 	next: NextSetInput;
+	/** The position of the exercise that set is in. */
+	position: number;
 }
 
 /** The newest set done and not skipped, by when it was performed (6.1); null when there is none. */
@@ -54,7 +57,11 @@ function prefillOf(view: WorkoutView, slot: SlotView, unit: WeightUnit) {
  * set when it has one, else what Up next names (the flow's next exercise). Null when nothing is
  * left, so there is no next set to rest for.
  */
-function upcoming(view: WorkoutView, from: number, unit: WeightUnit): NextSetInput | null {
+function upcoming(
+	view: WorkoutView,
+	from: number,
+	unit: WeightUnit
+): { next: NextSetInput; position: number } | null {
 	const current = currentExercise(view);
 	// An added exercise has no plan, so it always has a set at hand.
 	const here = current && prefillOf(view, current, unit);
@@ -71,7 +78,7 @@ function upcoming(view: WorkoutView, from: number, unit: WeightUnit): NextSetInp
 		groups({ exercises: view.slots })
 			.flatMap((group) => group.members)
 			.find((member) => member.position === slot.position)?.label ?? null;
-	return {
+	const next: NextSetInput = {
 		name: exercise?.name ?? 'Exercise',
 		label,
 		sameExercise: slot.position === from,
@@ -85,6 +92,7 @@ function upcoming(view: WorkoutView, from: number, unit: WeightUnit): NextSetInp
 			values: prefill.values
 		})
 	};
+	return { next, position: slot.position };
 }
 
 /**
@@ -98,8 +106,22 @@ export function restingOf(view: WorkoutView, rest: RestState | null): Resting | 
 	const set = restedSet(view);
 	if (set === null || Date.parse(set.performedAt) > rest.startedAt) return null;
 	const unit: WeightUnit = view.kit?.units.weight ?? 'kg';
-	const next = upcoming(view, set.position, unit);
-	return next === null ? null : { set, rest, next };
+	const after = upcoming(view, set.position, unit);
+	return after === null ? null : { set, rest, ...after };
+}
+
+/**
+ * What Start next set dispatches (6.3), in one dispatch: the rest cleared and, when the set the
+ * Next row names is in another exercise than the one on screen, the goTo there, so the screen
+ * that follows is that set's. Done on an exercise's last planned set moved on already (log.ts), so
+ * then it is the rest alone; an extra set never moves on by itself, and its rest names the next
+ * exercise, which Start next set then goes to.
+ */
+export function restCleared(view: WorkoutView, resting: Resting): [LocalAction, ...LocalAction[]] {
+	const workoutId = view.workout.id;
+	const clear: LocalAction = { type: 'rest.clear', workoutId };
+	if (resting.position === currentExercise(view)?.position) return [clear];
+	return [clear, { type: 'goTo', workoutId, position: resting.position }];
 }
 
 /** What the rest's feedback does now (feedback.ts, from the strength view's effect). */

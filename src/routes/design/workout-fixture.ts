@@ -252,7 +252,9 @@ export const SET_SCREENS = {
 			dashes: ['now', 'todo', 'todo', 'todo'],
 			hint: notSavedLine('quota'),
 			unsaved: true,
-			planned: false
+			// Try again alone writes it: neither Skip this set nor I got fewer reps (W8).
+			planned: false,
+			plannedReps: null
 		}
 	)
 } satisfies Record<string, SetScreenFixture>;

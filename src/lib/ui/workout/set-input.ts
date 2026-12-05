@@ -19,8 +19,15 @@ export const MISSED_REPS_MAX = 50;
 
 /** Asked when a weighted set has none. */
 export const NEEDS_WEIGHT = 'Enter the weight you used';
-/** Asked when a timed or distance set has none. */
-export const NEEDS_AMOUNT = { seconds: 'Enter the time', metres: 'Enter the distance' } as const;
+/**
+ * Asked when a timed or distance set has none, and when Done finds a set's reps not given yet
+ * (set-screen.ts's doneValues): 0 reps is a set, but only one the owner gave.
+ */
+export const NEEDS_AMOUNT = {
+	reps: 'Enter the reps',
+	seconds: 'Enter the time',
+	metres: 'Enter the distance'
+} as const;
 
 /** '1:30' or '90' as seconds; null for anything else. */
 export function parseTime(text: string): number | null {

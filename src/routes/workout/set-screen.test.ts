@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { workoutDayKits } from '../../../tests/fixtures/workout-day';
-import type { LoggedSet, StrengthKit, WorkoutView } from '#lib/domain/workout/index.ts';
-import { createMutation } from '#lib/domain/workout/mutations.ts';
+import type { LoggedSet, Mutation, StrengthKit, WorkoutView } from '#lib/domain/workout/index.ts';
+import { createMutation, entityKey } from '#lib/domain/workout/mutations.ts';
 import { applyLocal, applyMutation, replay, viewOf } from '#lib/domain/workout/project.ts';
 import type { WorkoutState } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
-import { logSet } from './log.ts';
-import { doneValues, setScreenOf, slotOnScreen } from './set-screen.ts';
+import { effortEdit, logSet } from './log.ts';
+import { doneValues, setScreenOf, slotOnScreen, unsavedOf } from './set-screen.ts';
 
 const KIT = workoutDayKits({ date: '2026-11-06' }).strength;
 const W = '00000000-0000-4000-8000-0000000000f2';
@@ -199,6 +199,28 @@ describe('setScreenOf (4)', () => {
 		expect(other).toMatchObject({ setIndex: 2, unsaved: false });
 	});
 
+	it('offers neither Skip this set nor I got fewer reps for a set not saved, its log or its effort’s edit (W8)', () => {
+		/** The store's entry for a change this device could not write (store.ts snapshotOf). */
+		const failed = (m: Mutation, reason: 'quota' | 'storage') =>
+			unsavedOf([{ entities: [entityKey(m)], reason }]);
+		const fresh = started();
+		const done = logSet(viewOfState(fresh), 1, 1, set({ reps: 5, weight: 100 }), AT).mutation;
+		const state = applyMutation(strengthTable, fresh, done);
+		const logged = viewOfState(state).slots[0]!.sets[0]!;
+		// The set's own log not written; or the log written and the effort picked after it not.
+		const edit = effortEdit(viewOfState(state), logged, 8, AT);
+		const edited = applyMutation(strengthTable, state, edit);
+		for (const [at, unsaved] of [
+			[state, failed(done, 'storage')],
+			[edited, failed(edit, 'quota')]
+		] as const) {
+			expect(unsaved?.sets).toEqual(new Set([logged.id]));
+			const s = screen(at, 1, { unsaved })!;
+			// Try again alone writes it: no second set.log under a new id at the same index.
+			expect(s).toMatchObject({ setIndex: 1, unsaved: true, planned: false, plannedReps: null });
+		}
+	});
+
 	it('keeps what N1 kept for this set only', () => {
 		const first = screen(started(), 1)!;
 		const kept = { key: first.key, values: { ...first.values, weight: 102.5 } };
@@ -213,6 +235,37 @@ describe('setScreenOf (4)', () => {
 		expect(setScreenOf(view, { slot })!.state).toBe(
 			'Swapped for this session, instead of Leg press'
 		);
+	});
+});
+
+describe('a warm-up set (4.3)', () => {
+	it('says only that warm-ups do not count, and its hint is no button to the history', () => {
+		const kit = structuredClone(KIT);
+		kit.exercises[0]!.sets[0]!.role = 'warm_up';
+		// Last week's set is known (the history would open), but the words do not say it.
+		expect(kit.exercises[0]!.previous).not.toBeNull();
+		const s = screen(started(kit), 1)!;
+		expect(s.line).toBe('Back squat · warm-up');
+		expect(s.hint).toBe('Warm-ups don’t count toward records');
+		expect(s.history).toBe(false);
+	});
+});
+
+describe('unsavedOf (W8)', () => {
+	it('names the sets the changes not saved touch, and why; null when everything is saved', () => {
+		expect(unsavedOf([])).toBeNull();
+		expect(
+			unsavedOf([
+				{ entities: ['set:a', 'workout:w'], reason: 'storage' },
+				{ entities: ['set:b'], reason: 'storage' }
+			])
+		).toEqual({ sets: new Set(['a', 'b']), reason: 'other' });
+		expect(
+			unsavedOf([
+				{ entities: ['set:a'], reason: 'storage' },
+				{ entities: ['exercise:x'], reason: 'quota' }
+			])
+		).toEqual({ sets: new Set(['a']), reason: 'quota' });
 	});
 });
 
@@ -251,11 +304,16 @@ describe('a set with no planned reps (N2)', () => {
 		expect(s.planned).toBe(true);
 	});
 
-	it('still logs on Done, as 0 reps once a weight is set', () => {
+	it('asks for its reps on Done once a weight is set, never logging the dash as 0', () => {
 		const s = screen(noReps(), 2)!;
 		expect(doneValues(s)).toEqual({ missing: 'load' });
-		const done = doneValues({ ...s, values: { ...s.values, weight: 120 } });
-		expect(done).toEqual({ values: expect.objectContaining({ reps: 0, weight: 120, rpe: null }) });
+		// The screen draws '× —': Done opens N1 at the reps, as it does at a weight not set.
+		expect(doneValues({ ...s, values: { ...s.values, weight: 120 } })).toEqual({
+			missing: 'amount'
+		});
+		// Given, 0 reps too (N1's Use takes the 0 its stepper shows), the set logs them.
+		const given = doneValues({ ...s, values: { ...s.values, weight: 120, reps: 0 } });
+		expect(given).toEqual({ values: expect.objectContaining({ reps: 0, weight: 120, rpe: null }) });
 	});
 });
 
