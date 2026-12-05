@@ -488,11 +488,18 @@ and updates milestones.md.
   the alternatives stream it says so in one line, a failed read is one red line with Try again,
   and with none it is 'Nothing fits' with why and Update your equipment. Both lose their own reason
   field and conflict notice to the host's 'Why' step and 'Your plan changed', which finishes
-  `EditSheetHost`; a Load the latest that cannot load now says so and stays. From 08b1's review:
-  Today's Resume never replaces a done session's link, `beside`'s label column is a fixed 100 px
-  that a picked Wednesday fits (on `/design` with every weekday), and the desktop audits wait on
-  the document's animations. Every field Adjust and Swap post keeps its name and action; no
-  service, route or toast changes. The e2e run is CI's to prove.
+  `EditSheetHost`. From 08b1's review: Today's Resume never replaces a done session's link,
+  `beside`'s label column is a fixed 100 px that a picked Wednesday fits (on `/design` with every
+  weekday), so its hint starts 108 px in where Paper's starts at 96, and the desktop audits wait on
+  the document's animations. From this row's review: Adjust's steps hold what the planner writes
+  (a share of a 1RM by 0.5 %, a pace by 1 s, a time from 10 min by 30 s), a number half typed is
+  committed before another row takes the stepper, a reload that brings the same values keeps the
+  steps, and a red line raised under 'Why' is drawn once the body shows; Swap's conflict clears
+  its switch too, Try again hands the focus to the first alternative, and a name keeps a word in
+  capitals ('Swap RDL for'). A value only looked at is posted as stored once `NumberStepper`
+  commits only what was typed (`fix/stepper-untouched-value`, on main first). Every field Adjust
+  and Swap post keeps its name and action; no service, route or toast changes. The e2e run is CI's
+  to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its

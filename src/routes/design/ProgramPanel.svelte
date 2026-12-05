@@ -338,7 +338,6 @@
 	const CHANGE: ChangeTarget = {
 		lineage: 'fixture-full-body',
 		title: 'Full body',
-		when: 'Thursday · Morning · two exercises · about 60 min',
 		edits: { version: 1, locked: null, moveTo: MOVE_TO },
 		adjust: adjustValues(
 			{

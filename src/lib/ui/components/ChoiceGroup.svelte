@@ -321,9 +321,10 @@
 		column-gap: var(--space-2);
 	}
 
-	/* Paper's column is 96 px, but 'Wednesday' in 17 px Mona Sans is 94 px, and 97 in 600 once
-	   picked: a fixed 100 px (in the label's own ems, so it grows with the text) keeps the widest
-	   weekday, picked, from pushing its own row's hint. */
+	/* Paper starts the hint 96 px in (an 88 px label and the 8 px gap), but 'Wednesday' in 17 px
+	   Mona Sans is 94 px, and 97 in 600 once picked: a fixed 100 px label (in its own ems, so it
+	   grows with the text) keeps the widest weekday, picked, from pushing its own row's hint, which
+	   so starts 108 px in, 12 px after Paper's. */
 	.text.beside > .label {
 		flex: none;
 		width: 5.875em;

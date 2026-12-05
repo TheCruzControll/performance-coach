@@ -12,8 +12,12 @@
   - Nothing fits the owner's equipment and injuries: one sentence says so and why, then Update your
     equipment; with no alternative the host draws no button, so nothing can be posted.
   - While the alternatives stream, one line says so; if they could not be read, one red line and
-    Try again, which reads them again.
-  - A version conflict is the host's to say: this sheet reports it and clears its choice.
+    Try again, which reads them again. The focus Try again had goes, once they are read, to the
+    first alternative (or Update your equipment, or Try again again), never to the page.
+  - A version conflict is the host's to say: this sheet reports it and clears its choice, the
+    switch too. A save refused under the host's 'Why' step draws its red line once the body shows
+    again, so it is announced.
+  - A name is in lower case inside the words, except a word in capitals ('Swap RDL for').
   It gives no medical advice: pain belongs to the workout's own flow (M4, M5), not this sheet.
   Decision (m3 plan open question, 'add my own exercise' here): not in M3. Custom exercises are
   in the schema and services only, and M4's in-workout substitution brings the way to add one.
@@ -30,6 +34,7 @@
 	import Notice from '../components/Notice.svelte';
 	import Toggle from '../components/Toggle.svelte';
 	import type { EditAction } from './EditSheetHost.svelte';
+	import { nameInSentence } from './names';
 	import type { SwapTarget } from './session-words';
 
 	interface Props {
@@ -63,8 +68,8 @@
 	const options = $derived(
 		(choices?.alternatives ?? []).map((a) => ({ value: a.id, label: a.name, hint: a.reason }))
 	);
-	/** The exercise as a sentence names it: 'bench press'. */
-	const lift = $derived(exercise.name.toLowerCase());
+	/** The exercise as a sentence names it: 'bench press', an owner's 'RDL'. */
+	const lift = $derived(nameInSentence(exercise.name));
 
 	let toExerciseId = $state<string | null>(null);
 	let never = $state(false);
@@ -73,13 +78,35 @@
 	/** Try again is reading the alternatives again. */
 	let rereading = $state(false);
 	let fields = $state<HTMLElement>();
+	let empty = $state<HTMLElement>();
+	let failed = $state<HTMLElement>();
 
 	const chosen = $derived(choices?.alternatives.find((a) => a.id === toExerciseId));
 
-	/** The plan changed: the host says so; the choice is cleared, to be made again on the latest. */
+	/** The plan changed: the host says so; the choice and the switch clear, to be made on the latest. */
 	function conflicted() {
 		toExerciseId = null;
+		never = false;
 		onconflict?.();
+	}
+
+	/** The last red line asked for: one asked for after it replaces it, or clears it. */
+	let raised = 0;
+
+	/**
+	 * The red line, or none. Under the host's 'Why' step the body is hidden, and an alert inserted
+	 * there is not announced when it shows: the line is drawn in the frame after, once the host has
+	 * shown the body again (it does as soon as the save comes back refused).
+	 */
+	function raise(message: string | null) {
+		const asked = ++raised;
+		failure = null;
+		if (message === null) return;
+		if (!fields?.closest('[hidden]')) failure = message;
+		else
+			requestAnimationFrame(() => {
+				if (asked === raised) failure = message;
+			});
 	}
 
 	/**
@@ -88,8 +115,9 @@
 	 */
 	function showErrors(found: FieldErrors) {
 		errors = found;
-		failure =
-			found.sessionLineage ?? found.plannedExerciseLineage ?? found.reason ?? found[''] ?? null;
+		raise(
+			found.sessionLineage ?? found.plannedExerciseLineage ?? found.reason ?? found[''] ?? null
+		);
 		focusFirstError(fields);
 	}
 
@@ -98,21 +126,21 @@
 		const found = (data?.errors ?? {}) as FieldErrors;
 		if (data?.reason === 'version') conflicted();
 		else if (Object.keys(found).length) showErrors(found);
-		else failure = typeof data?.message === 'string' ? data.message : NOT_SAVED;
+		else raise(typeof data?.message === 'string' ? data.message : NOT_SAVED);
 	}
 
 	/** EditSheetHost's button: none while the alternatives stream, or when none fits. */
 	export function action(): EditAction | null {
 		if (!choices?.alternatives.length) return null;
 		return {
-			label: chosen ? `Swap for ${chosen.name.toLowerCase()}` : 'Swap',
+			label: chosen ? `Swap for ${nameInSentence(chosen.name)}` : 'Swap',
 			variant: 'primary'
 		};
 	}
 
 	/** EditSheetHost's save: validate, then post the swap with the version shown and its reason. */
 	export async function submit(reason: string): Promise<string | null> {
-		failure = null;
+		raise(null);
 		const swap = {
 			sessionLineage,
 			plannedExerciseLineage: exercise.lineage,
@@ -130,7 +158,7 @@
 		try {
 			result = await post('?/swap', { ...swap, version });
 		} catch {
-			failure = UNREACHABLE;
+			raise(UNREACHABLE);
 			return null;
 		}
 		if (result.type === 'success') {
@@ -145,18 +173,41 @@
 		return null;
 	}
 
-	/** Try again: the screen's data again, which streams the alternatives anew. */
+	/** Try again was pressed: the focus it loses goes to what replaces it once the stream is read. */
+	let refocusing = false;
+
+	/**
+	 * Try again: the screen's data again, which streams the alternatives anew. A read that fails is
+	 * the red line again; a load that fails is SvelteKit's error view (invalidateAll never rejects).
+	 */
 	async function reread() {
 		if (rereading) return;
 		rereading = true;
+		refocusing = true;
 		try {
 			await invalidateAll();
-		} catch {
-			// Still unread: the red line stays, and Try again with it.
 		} finally {
 			rereading = false;
 		}
 	}
+
+	// Try again is gone once the alternatives are read again, and the focus with it, to the page
+	// inside the modal sheet: it goes to the first alternative, to Update your equipment when none
+	// fits, or to Try again when they failed again. Focus taken elsewhere meanwhile stays there.
+	// Until what replaces it is drawn and bound, this waits for it (it reads the element bound).
+	$effect(() => {
+		if (choices === undefined || !refocusing) return;
+		const next =
+			choices === null
+				? failed?.querySelector('button')
+				: choices.alternatives.length
+					? fields?.querySelector<HTMLElement>('input[type="radio"]')
+					: empty?.querySelector<HTMLElement>('a');
+		if (!next?.isConnected) return;
+		refocusing = false;
+		const at = document.activeElement;
+		if (!at || at === document.body) next.focus();
+	});
 </script>
 
 {#if choices === undefined}
@@ -164,7 +215,7 @@
 		Finding lifts that do the same job…
 	</p>
 {:else if choices === null}
-	<div class="failed" data-testid="swap-error">
+	<div class="failed" bind:this={failed} data-testid="swap-error">
 		<Notice tone="danger">Couldn’t find the alternatives.</Notice>
 		<!-- The strong text link (an error line's Try again), with a 44 px target. -->
 		<button
@@ -176,7 +227,7 @@
 		>
 	</div>
 {:else if !choices.alternatives.length}
-	<div class="empty">
+	<div class="empty" bind:this={empty}>
 		<p class="stuck" data-testid="swap-empty">
 			<!-- Why, after a space of its own: ' Needs a barbell.' -->
 			No other lift does the job of {lift} with the equipment you have.{#if choices.blocked}<span

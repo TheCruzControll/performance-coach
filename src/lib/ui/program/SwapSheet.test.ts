@@ -17,12 +17,12 @@ const text = (html: string) =>
 		.replace(/\s+/g, ' ')
 		.trim();
 
-const body = (choices: SwapChoices | null | undefined) =>
+const body = (choices: SwapChoices | null | undefined, name = 'Back squat') =>
 	render(SwapSheet, {
 		props: {
 			sessionLineage: '00000000-0000-4000-8000-000000000081',
 			version: 1,
-			exercise: { lineage: '00000000-0000-4000-8000-000000000082', name: 'Back squat', choices }
+			exercise: { lineage: '00000000-0000-4000-8000-000000000082', name, choices }
 		}
 	}).body;
 
@@ -77,5 +77,14 @@ describe('SwapSheet', () => {
 		// Its own reason field is gone: the host's Add a reason takes it.
 		expect(html).not.toContain('<textarea');
 		expect(html).not.toContain('Off: this session only');
+	});
+
+	it('keeps a word in capitals in a name it puts in lower case', () => {
+		const html = body(ALTERNATIVES, 'RDL');
+		expect(html).toMatch(/<legend class="visually-hidden[^"]*">Swap RDL for<\/legend>/);
+		expect(text(html)).toContain('Never give me RDL again');
+		expect(text(body({ alternatives: [], blocked: null }, 'T-bar row'))).toContain(
+			'No other lift does the job of T-bar row with the equipment you have.'
+		);
 	});
 });

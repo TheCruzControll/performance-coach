@@ -1295,8 +1295,11 @@ The Train week, the whole plan, session detail and the edit sheets.
 - **Swap** (`e2e/swap-exercise.serial.e2e.ts`): this-session-only and never-again swaps with
   database checks (the sheet's title, 'Swap for …', the switch's words once on, the reason in Add a
   reason's step), Nothing fits, the busy state while the swap posts, focus return to Swap, axe in
-  dark and light, and a desktop window. `src/lib/ui/program/SwapSheet.test.ts` renders its
-  streaming, failed, Nothing fits and choice bodies on the server. `tests/integration/training/session-swap.test.ts` covers
+  dark and light, and a desktop window. A swap from a page another tab changed is 'Your plan
+  changed', and Load the latest brings the alternatives back with nothing picked and the switch
+  off. `src/lib/ui/program/SwapSheet.test.ts` renders its streaming, failed, Nothing fits and
+  choice bodies on the server, and `src/lib/ui/program/names.test.ts` keeps a word in capitals in
+  a name ('Swap RDL for'). `tests/integration/training/session-swap.test.ts` covers
   the session's swap load and actions on real Postgres.
 - **Adjust and skip** (`e2e/adjust-skip.serial.e2e.ts`, serial, Chromium + WebKit + a desktop
   describe, `PROGRAM_TZ`, hybrid seeded `next_week`): every field Adjust offers is stepped and
@@ -1309,10 +1312,15 @@ The Train week, the whole plan, session detail and the edit sheets.
   Escape return focus to the trigger, from a tap or from an `?edit=` arrival. After a skip, focus
   stays on Change while the reload is held, and goes to Back when the reload takes Change away.
   Adjust left open while another tab skips the session says 'Your plan changed', and Load the
-  latest closes it onto the skipped state. axe in dark and light on every sheet variant (strength
+  latest closes it onto the skipped state. A load the planner set at 72.5 % reads so and stays so
+  when its row is only looked at, and steps by half a percent; a number typed, then another row
+  tapped with the focus left in it, is kept. A distance between its steps (1609 m, another tab's),
+  only looked at, posts as stored: 'Nothing has changed' (this one needs `NumberStepper` to commit
+  only what was typed). axe in dark and light on every sheet variant (strength
   with a row made the stepper) and on the skipped state, and in a test of its own on the Change
   menu's three steps. `src/lib/ui/program/adjust-fields.test.ts` covers every field's row, unit,
-  question and Save words, and `AdjustSheet.test.ts` the body each kind opens on.
+  question and Save words, that each step holds what the planner writes, and when a draft starts
+  again; `AdjustSheet.test.ts` the body each kind opens on.
   `tests/integration/training/session-adjust.test.ts`: the session load's `adjust` values (none when
   locked or on an older version), and the `adjust`, `adjustSegment`, `adjustDetails` and `skip`
   actions on real Postgres; each saves the next version with its decision; a 400 is a field error,

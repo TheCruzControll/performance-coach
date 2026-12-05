@@ -151,6 +151,18 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   built: the sheet has no last week's sets and no length for a changed run, so it says 'Planned
   8 km'. Adjust's two old hints ('How hard it should feel, 10 the hardest', 'Every segment of the
   repeat group runs this many times') go with the steppers' panel. Closes on the owner's answers.
+- **Adjust steps a value cut to fit a shorter session onto its step (`v2/08b2`).** Adjust's steps
+  hold what the planner writes (`src/lib/ui/program/adjust-fields.ts`), but a session cut to fit
+  a shorter window (`src/lib/domain/programming/timefit.ts`) keeps whole metres and seconds
+  (5818 m), and a class an owner enters can last any whole minute, where Distance steps by 50 or
+  100 m, Time by 15 or 30 s and Length by 5 min. Such a value is shown and posted as stored while
+  it is only looked at, once `NumberStepper` commits only what was typed; its first step lands on
+  the step (5900 m, or 5700 m down), and a number typed between steps is rounded to one. Closes if
+  the owner wants steps counted from the value stored.
+- **Move's red line raised under 'Why' may go unannounced (`v2/08b1`).** A save Move cannot make
+  from Add a reason's step (no connection, a refused day) inserts its `move-error` alert while the
+  body is hidden, and a screen reader may not read an alert that is only revealed. Adjust and Swap
+  draw theirs in the frame after the body shows again (`v2/08b2`). Closes when Move does the same.
 - **Move reads a day's sessions from one joined line (`v2/08b1`).** `getMoveTargets`
   (`src/lib/server/services/programs/edits.ts`) words a day's sessions as one string joined with
   ' · ', and `moveOption` (`src/lib/ui/program/session-words.ts`) splits it again to say 'with Easy
@@ -615,8 +627,14 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   the alternatives stream, Swap says 'Finding lifts that do the same job…'; if they could not be
   read, 'Couldn’t find the alternatives.' and Try again. No e2e holds or fails the session load's
   streamed alternatives, so `src/lib/ui/program/SwapSheet.test.ts` checks both lines' words and
-  roles as the server renders them, and no browser drives Try again or audits either line with
-  axe. Closes when an e2e can hold or fail the stream.
+  roles as the server renders them, and no browser drives Try again, sees it hand the focus to the
+  first alternative, or audits either line with axe. Closes when an e2e can hold or fail the
+  stream.
+
+- **No test hears a red line raised under 'Why' (`v2/08b2`).** Adjust and Swap draw a failure
+  raised while the host's 'Why' step hides their body in the frame after the body shows, so its
+  alert is inserted where a screen reader reads it; Playwright cannot tell an announced alert from
+  one that is not, so only the code says so. Closes with a screen-reader run in `verify-coach`.
 
 - **Move's 'No day left this week' is checked on `/design` only (`v2/08b1`).** The seeded programs
   start next week, so every session has a day left to move to; `e2e/design-program.e2e.ts` checks

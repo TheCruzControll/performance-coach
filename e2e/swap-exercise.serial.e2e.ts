@@ -14,7 +14,7 @@
  * Serial: programs and the profile are the one owner's (e2e/program-support.ts).
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ, seedProgram, type SeededProgram, type SeededSession } from './program-support';
 import {
@@ -23,6 +23,7 @@ import {
 	profileAction,
 	query,
 	resetTrainingProfile,
+	SAME_ORIGIN,
 	toastWith,
 	trackConsoleErrors
 } from './support';
@@ -83,6 +84,36 @@ function exercisesIn(lineage: string) {
 		  order by v.number`,
 		[lineage]
 	);
+}
+
+/**
+ * Add a set to the exercise named `name` of the session `lineage` through the screen's own
+ * action, as another tab of the app would: version 2, the session still open to change.
+ */
+async function adjustThroughAction(request: APIRequestContext, lineage: string, name: string) {
+	const [found] = await query<{ lineage: string; sets: number }>(
+		`select pe.lineage_id::text as lineage, sp.sets
+		   from planned_sessions s
+		   join planned_exercises pe on pe.session_id = s.id
+		   join exercises x on x.id = pe.exercise_id
+		   join set_prescriptions sp on sp.planned_exercise_id = pe.id and sp.position = 1
+		  where s.lineage_id = $1 and x.name = $2
+		  limit 1`,
+		[lineage, name]
+	);
+	const response = await request.post(`/train/session/${lineage}?/adjust`, {
+		headers: { ...SAME_ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' },
+		multipart: {
+			payload: JSON.stringify({
+				sessionLineage: lineage,
+				plannedExerciseLineage: found!.lineage,
+				position: 1,
+				sets: found!.sets + 1,
+				version: 1
+			})
+		}
+	});
+	expect(await response.json()).toMatchObject({ type: 'success' });
 }
 
 /** axe with the Swap sheet open, in the dark and the light theme. */
@@ -202,6 +233,41 @@ test.describe('a program that starts next week', () => {
 		}
 		await gotoHydrated(page, '/profile/exercises');
 		await expect(page.getByTestId('dislikes')).toContainText('Back squat');
+	});
+
+	test('a swap from a page left open is Your plan changed; Load the latest clears the choice and the switch', async ({
+		page,
+		request
+	}) => {
+		await gotoHydrated(page, open(fullBody(0)));
+		await openSwap(page, 'Back squat');
+		await alternatives(page).first().check();
+		await never(page).check();
+		// Another tab changes the session meanwhile, so the version this page shows is not the plan's.
+		await adjustThroughAction(request, fullBody(0).lineage, 'Barbell row');
+
+		await save(page).click();
+		await expect(sheet(page)).toHaveAccessibleName('Your plan changed');
+		await expect(sheet(page).getByTestId('swap-conflict')).toHaveText(
+			'It changed after you opened this session, so nothing was swapped. Load the latest and try again.'
+		);
+		await expect(save(page)).toHaveText('Load the latest');
+		await save(page).click();
+
+		// The latest, its alternatives read again: nothing picked and the switch off, so the next
+		// pick swaps this session only, as its words say.
+		await expect(sheet(page)).toHaveAccessibleName('Swap back squat for');
+		await expect(alternatives(page).first()).toBeVisible();
+		await expect(sheet(page).getByRole('radio', { checked: true })).toHaveCount(0);
+		await expect(never(page)).not.toBeChecked();
+		await expect(save(page)).toHaveText('Swap');
+		const chosen = await firstAlternative(page);
+		await alternatives(page).first().check();
+		await save(page).click();
+		await expect(
+			toastWith(page, `Swapped for ${chosen}, this session only · version 3`)
+		).toBeVisible();
+		expect(await preferences()).toEqual([]);
 	});
 
 	test('with bodyweight only nothing fits the power clean: why, Profile → Equipment, and no Save', async ({

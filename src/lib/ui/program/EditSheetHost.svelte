@@ -17,8 +17,8 @@
     the reason is kept.
   - The plan changed meanwhile (the sheet's `onconflict`, on a 409 'version'): 'Your plan changed',
     one sentence that nothing was saved, and Load the latest, which reloads the screen's data and
-    returns to the edit, its choice cleared and its reason kept. If the reload fails, one red line
-    says so and Load the latest stays.
+    returns to the edit, its choice cleared and its reason kept. A reload that fails is SvelteKit's
+    to show: the app's error view in the screen's place (offline, the offline state).
   - Focus: the trigger is focused before the sheet opens, so every way of closing it (Save,
     Close, Escape, a swipe) returns focus there, on Safari too, which does not focus a tapped
     button. A button disabled while it worked hands the focus back to the footer's button.
@@ -33,6 +33,7 @@
 <script module lang="ts">
 	import type { Component } from 'svelte';
 	import { adjustTitle } from './adjust-fields';
+	import { nameInSentence } from './names';
 	import type { EditTarget, SessionEdits, SwapTarget } from './session-words';
 
 	/** The footer's one button, as the sheet words it. */
@@ -91,7 +92,7 @@
 	const swapTitle = (exercise: SwapTarget | undefined) =>
 		exercise?.choices && !exercise.choices.alternatives.length
 			? 'Nothing fits'
-			: `Swap ${exercise?.name.toLowerCase() ?? 'it'} for`;
+			: `Swap ${exercise ? nameInSentence(exercise.name) : 'it'} for`;
 
 	/** Every edit the session screen offers, by kind. */
 	const SHEETS = {
@@ -225,8 +226,6 @@
 	/** The plan changed since the screen loaded: nothing was saved, until Load the latest. */
 	let conflict = $state(false);
 	let reloading = $state(false);
-	/** Load the latest could not load it: said, and it stays to be tried again. */
-	let reloadFailed = $state(false);
 
 	// The BottomSheet's own `open`, which follows the host's once the trigger has focus: the
 	// sheet returns focus to whatever held it when it opened. Each opening starts afresh: closing
@@ -238,7 +237,6 @@
 			reasoning = false;
 			reason = '';
 			conflict = false;
-			reloadFailed = false;
 			shown = true;
 			fetchSheet();
 		} else if (!open) shown = false;
@@ -308,18 +306,16 @@
 	}
 
 	/**
-	 * Load the latest: the screen's data again, and the edit with it. If it cannot be loaded (no
-	 * connection), the plan is still the changed one: the conflict stays, with one line saying so.
+	 * Load the latest: the screen's data again, and the edit with it. A reload that cannot read the
+	 * data never rejects: SvelteKit's invalidateAll resolves with the app's error view in the screen's
+	 * place (offline, the offline state), and the sheet goes with the screen.
 	 */
 	async function reload() {
 		if (reloading) return;
 		reloading = true;
-		reloadFailed = false;
 		try {
 			await invalidateAll();
 			conflict = false;
-		} catch {
-			reloadFailed = true;
 		} finally {
 			reloading = false;
 		}
@@ -374,13 +370,6 @@
 				It changed after you opened this session, so nothing was {spec.done}. Load the latest and
 				try again.
 			</p>
-			{#if reloadFailed}
-				<div class="reload-failed">
-					<Notice tone="danger" data-testid="edit-reload-failed">
-						Couldn’t load the latest. Check your connection, then try again.
-					</Notice>
-				</div>
-			{/if}
 		{:else if reasoning && spec.reason !== null}
 			<div class="why" bind:this={why}>
 				<TextArea
@@ -456,10 +445,6 @@
 		padding-bottom: var(--space-2);
 		font: var(--type-body);
 		color: var(--color-text);
-	}
-
-	.reload-failed {
-		padding: var(--space-2) 0;
 	}
 
 	.why {

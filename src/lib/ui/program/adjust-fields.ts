@@ -10,6 +10,12 @@
  * - run: Repeats (its repeat group's), Distance, Time, Fastest and Slowest pace, and Effort;
  *   Distance leads, else Time, else Repeats;
  * - another session (a class): Length, then Effort; Length leads.
+ * Each step holds what the planner writes, so a stored value is a whole number of steps: its
+ * stepper shows it as stored, leaves it so when it is only looked at, and steps from it by one
+ * step. A share of a 1RM steps by half a percent (the planner's are 2.5 % apart: 72.5 %), a pace by
+ * a second (the planner's are whole seconds: 5:47), and a time of 10 min or more by 30 s (a deload
+ * cuts a run to 30 s). A value cut to fit a shorter session (whole metres, seconds or minutes) can
+ * fall between steps: the stepper keeps it until it is stepped, then steps onto the step.
  * Pure: the sheet and its host (the title while the sheet loads) read it, and the unit tests.
  */
 import { distance } from '#lib/domain/training/describe.ts';
@@ -88,7 +94,8 @@ function setFields(set: AdjustSet): AdjustField[] {
 			title: 'Weight',
 			unit: () => '% of 1RM',
 			min: 0.01,
-			step: 0.01,
+			// Half a percent: the planner's 2.5 % steps (72.5 %) and any whole percent are on it.
+			step: 0.005,
 			bigStep: 0.05,
 			format: (v) => String(percent(v)),
 			parse: (text) => Number(text.replace(',', '.')) / 100,
@@ -208,7 +215,8 @@ function segmentFields(s: AdjustSegment, unit: ProfileDistanceUnit): AdjustField
 		});
 	}
 	if (s.durationSeconds !== null) {
-		const step = s.durationSeconds < 600 ? 15 : 60;
+		// 30 s from 10 min: a deload cuts a run's time to 30 s (22:30).
+		const step = s.durationSeconds < 600 ? 15 : 30;
 		fields.push({
 			key: 'durationSeconds',
 			keys: ['durationSeconds'],
@@ -222,13 +230,14 @@ function segmentFields(s: AdjustSegment, unit: ProfileDistanceUnit): AdjustField
 			save: (v) => `Run ${timeWords(v)} instead`
 		});
 	}
-	// Paces are kept per km and shown per the owner's unit.
+	// Paces are kept per km, in whole seconds as the planner sets them (5:47), and shown per the
+	// owner's unit.
 	const paceWords = (v: number) => `${formatDuration(convertPace(v, 'km', unit))} per ${unit}`;
 	const pace = {
 		question: 'How fast instead',
 		unit: () => `/${unit}`,
 		min: 120,
-		step: 5,
+		step: 1,
 		format: (v: number) => formatDuration(convertPace(v, 'km', unit)),
 		parse: (text: string) => {
 			const seconds = parseDuration(text);
@@ -321,6 +330,25 @@ export function storedValues(
 		if (typeof value === 'number') out[key] = value;
 	}
 	return out;
+}
+
+/**
+ * Where a draft starts, as one key: the version shown, the row adjusted and its values as stored.
+ * The sheet starts its draft again only when this changes, so a reload that brings the same values
+ * (the screen's data read again, in new objects) keeps what was stepped. A new version, another
+ * row, or other values stored drop the steps: the draft is what is stored again.
+ */
+export function draftOrigin(
+	version: number,
+	row: AdjustRow | undefined,
+	stored: Readonly<Record<string, number>>
+): string {
+	return JSON.stringify({ version, position: row?.position ?? null, stored });
+}
+
+/** The draft `origin` starts: a copy of the values stored in it. */
+export function draftFrom(origin: string): Record<string, number> {
+	return { ...(JSON.parse(origin) as { stored: Record<string, number> }).stored };
 }
 
 /**

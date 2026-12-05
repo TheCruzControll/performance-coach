@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { cleanFloat } from '#lib/domain/units.ts';
 import {
 	adjustFields,
 	adjustRows,
 	adjustTitle,
 	defaultRow,
+	draftFrom,
+	draftOrigin,
 	leadField,
 	saveLabel,
 	storedValues,
@@ -248,6 +251,101 @@ describe('storedValues', () => {
 			durationMinutes: 90,
 			targetRpe: 7
 		});
+	});
+});
+
+describe('the steps', () => {
+	/**
+	 * `value` is a whole number of `field`'s steps: its stepper shows it as stored, leaves it so when
+	 * it is only looked at, and steps from it by one step.
+	 */
+	const onStep = (field: AdjustField, value: number) => {
+		const steps = value / field.step;
+		return Math.abs(steps - Math.round(steps)) < 1e-9;
+	};
+	const named = (fields: readonly AdjustField[], key: string) => fields.find((f) => f.key === key)!;
+	const offStep = (field: AdjustField, values: readonly number[]) =>
+		values.filter((value) => !onStep(field, value));
+
+	it('hold every share of a 1RM the planner writes, 2.5 % apart, and every whole percent', () => {
+		const row = set({ load: { value: 0.725, unit: '%' } });
+		const load = named(adjustFields(strength([row]), row), 'loadValue');
+		const planned = Array.from({ length: 29 }, (_, n) => cleanFloat((n + 12) * 0.025));
+		const whole = Array.from({ length: 71 }, (_, n) => (n + 30) / 100);
+		expect(offStep(load, [...planned, ...whole])).toEqual([]);
+		// Shown and read back as stored: 72.5, never rounded to 73.
+		expect(load.format?.(0.725)).toBe('72.5');
+		expect(load.parse?.('72.5')).toBe(0.725);
+	});
+
+	it('hold every whole-second pace, shown and read back the same per km or per mile', () => {
+		const seconds = Array.from({ length: 421 }, (_, n) => n + 180);
+		for (const unit of ['km', 'mi'] as const) {
+			const row = segment();
+			const pace = named(adjustFields(run([row], unit), row), 'paceMinSecondsPerKm');
+			expect(offStep(pace, seconds), unit).toEqual([]);
+			expect(
+				seconds.filter((s) => pace.parse?.(pace.format!(s)) !== s),
+				unit
+			).toEqual([]);
+		}
+		const row = segment();
+		expect(named(adjustFields(run([row]), row), 'paceMinSecondsPerKm').format?.(347)).toBe('5:47');
+	});
+
+	it('hold a run’s time as the planner sets it, a deload’s 30 s cut too, and its distance', () => {
+		const field = (key: string, over: Partial<AdjustSegment>) => {
+			const row = segment({ distanceMetres: null, ...over });
+			return named(adjustFields(run([row]), row), key);
+		};
+		for (const seconds of [600, 630, 1050, 1350, 1890, 3600]) {
+			expect(
+				onStep(field('durationSeconds', { durationSeconds: seconds }), seconds),
+				`${seconds}`
+			).toBe(true);
+		}
+		for (const seconds of [90, 120, 180, 450, 570]) {
+			expect(
+				onStep(field('durationSeconds', { durationSeconds: seconds }), seconds),
+				`${seconds}`
+			).toBe(true);
+		}
+		for (const metres of [200, 400, 800, 2000, 8000, 14_300]) {
+			expect(onStep(field('distanceMetres', { distanceMetres: metres }), metres), `${metres}`).toBe(
+				true
+			);
+		}
+	});
+
+	it('hold the rests, efforts, sets and reps the planner writes', () => {
+		const rest = named(adjustFields(strength([set()]), set()), 'restSeconds');
+		expect(offStep(rest, [0, 60, 75, 90, 120, 150, 180])).toEqual([]);
+		const effort = named(adjustFields(strength([set()]), set()), 'targetRpe');
+		expect(offStep(effort, [5, 6.5, 7, 7.5, 8, 9.5, 10])).toEqual([]);
+		for (const key of ['sets', 'repsMin']) {
+			expect(offStep(named(adjustFields(strength([set()]), set()), key), [1, 3, 5, 12])).toEqual(
+				[]
+			);
+		}
+	});
+});
+
+describe('draftOrigin', () => {
+	const stored = { sets: 4, repsMin: 5, repsMax: 5 };
+
+	it('is the same for the same values in new objects, so a reload that changes nothing keeps the steps', () => {
+		expect(draftOrigin(2, { ...set() }, { ...stored })).toBe(draftOrigin(2, set(), stored));
+	});
+
+	it('changes with the version, the row or a value stored, and starts the draft from what is stored', () => {
+		const origin = draftOrigin(2, set(), stored);
+		expect(draftOrigin(3, set(), stored)).not.toBe(origin);
+		expect(draftOrigin(2, set({ position: 2 }), stored)).not.toBe(origin);
+		expect(draftOrigin(2, set(), { ...stored, sets: 3 })).not.toBe(origin);
+		expect(draftOrigin(2, undefined, stored)).not.toBe(origin);
+		const draft = draftFrom(origin);
+		expect(draft).toEqual(stored);
+		expect(draft).not.toBe(stored);
 	});
 });
 

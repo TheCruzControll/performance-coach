@@ -8,7 +8,9 @@
   or another session's length and RPE. An exercise or run with several prescriptions or segments picks one first, as cards.
   - One field is a NumberStepper, its label kept for assistive tech, with 'Planned 8 km' under it;
     each other field is a row with its value as stepped so far. Tapping a row makes it the stepper,
-    its input focused; the steps taken on the others are kept.
+    its input focused; the steps taken on the others are kept, and so is a number half typed in the
+    stepper it replaces. A reload that brings the same values keeps them too; a new version,
+    another prescription or segment, or other values stored start them again from what is stored.
   - The host titles the sheet from `title()`: the exercise's name, or for a run or a class the
     stepper's question ('How far instead'). Its one button is `action()`: 'Save 75 kg', 'Run 6 km
     instead', 'Save changes', or 'Save' with nothing changed (the service then says so); its Add a
@@ -16,11 +18,13 @@
   - Save checks every value with the services' own schema (zod, loaded with the sheet) before
     anything is posted: a refused value makes its field the stepper, its error in place of
     'Planned', announced and focused. The server checks again, the row whole (reps low to high, a
-    load in range for its unit). A version conflict is the host's to say: this sheet reports it
-    and drops what it stepped.
+    load in range for its unit). A save refused under the host's 'Why' step draws its red line
+    once the body shows again, so it is announced. A version conflict is the host's to say: this
+    sheet reports it and drops what it stepped.
   Each stepper stops at its lowest valid value; above, a typed or stepped value is never silently
-  changed. Only the values the row has get a field, so nothing is ever posted as 0 for a value
-  the row does not have.
+  clamped, only refused. A typed value rounds to its field's step, which holds every value the
+  planner writes (adjust-fields.ts). Only the values the row has get a field, so nothing is ever
+  posted as 0 for a value the row does not have.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -35,6 +39,8 @@
 		adjustFields,
 		adjustRows,
 		defaultRow,
+		draftFrom,
+		draftOrigin,
 		leadField,
 		saveLabel,
 		storedValues,
@@ -89,8 +95,13 @@
 	/** The row's values as stored: what 'Planned' says, and what Save compares with. */
 	const stored = $derived(storedValues(values, row, fields));
 
-	/** The values as stepped: the row's stored ones until changed, and again on another row. */
-	let draft = $derived<Record<string, number>>({ ...stored });
+	/**
+	 * The values as stepped: the row's stored ones until changed. They start again from what is
+	 * stored only when the version, the row or a stored value changes (draftOrigin): a reload that
+	 * brings the same values, in new objects, keeps every step.
+	 */
+	const origin = $derived(draftOrigin(version, row, stored));
+	let draft = $derived<Record<string, number>>(draftFrom(origin));
 
 	/** The field that is the stepper, by key: the row's leading field until a row is tapped. */
 	let activeKey = $state<string | null>(null);
@@ -107,11 +118,18 @@
 		picked = position;
 		activeKey = null;
 		errors = {};
-		failure = null;
+		raise(null);
 	}
 
-	/** A row becomes the stepper, and its input takes the focus. */
+	/**
+	 * A row becomes the stepper, and its input takes the focus. A number being typed in the stepper
+	 * it replaces is committed first, by that input's blur, while it is still that field's: a tap that
+	 * leaves the focus where it was (iOS Safari does not focus a tapped button) loses nothing.
+	 */
 	async function activate(field: AdjustField) {
+		const typing =
+			active && form?.querySelector<HTMLInputElement>(`[data-testid="adjust-${active.key}"] input`);
+		if (typing && typing === document.activeElement) typing.blur();
 		activeKey = field.key;
 		await tick();
 		form?.querySelector<HTMLInputElement>(`[data-testid="adjust-${field.key}"] input`)?.focus();
@@ -141,6 +159,25 @@
 
 	const errorOf = (field: AdjustField) => field.keys.map((k) => errors[k]).find(Boolean) ?? null;
 
+	/** The last red line asked for: one asked for after it replaces it, or clears it. */
+	let raised = 0;
+
+	/**
+	 * The red line, or none. Under the host's 'Why' step the body is hidden, and an alert inserted
+	 * there is not announced when it shows: the line is drawn in the frame after, once the host has
+	 * shown the body again (it does as soon as the save comes back refused).
+	 */
+	function raise(message: string | null) {
+		const asked = ++raised;
+		failure = null;
+		if (message === null) return;
+		if (!form?.closest('[hidden]')) failure = message;
+		else
+			requestAnimationFrame(() => {
+				if (asked === raised) failure = message;
+			});
+	}
+
 	/**
 	 * Field errors: the first refused field becomes the stepper, its error in place of 'Planned', and
 	 * takes the focus; the session's, the row's, a form's or the reason's (kept by the host's Add a
@@ -150,13 +187,14 @@
 		errors = found;
 		const first = fields.find((f) => errorOf(f));
 		if (first) activeKey = first.key;
-		failure =
+		raise(
 			found.sessionLineage ??
-			found.plannedExerciseLineage ??
-			found.position ??
-			found.reason ??
-			found[''] ??
-			null;
+				found.plannedExerciseLineage ??
+				found.position ??
+				found.reason ??
+				found[''] ??
+				null
+		);
 		focusFirstError(form);
 	}
 
@@ -181,7 +219,7 @@
 
 	/** EditSheetHost's save: validate, then post the adjustment with the version shown and its reason. */
 	export async function submit(reason: string): Promise<string | null> {
-		failure = null;
+		raise(null);
 		const adjustment = payload(reason);
 		const checked = (await checker.catch(() => null))?.(adjustment);
 		if (checked && !checked.ok) {
@@ -193,7 +231,7 @@
 		try {
 			result = await post(`?/${ACTION[values.kind]}`, { ...adjustment, version });
 		} catch {
-			failure = UNREACHABLE;
+			raise(UNREACHABLE);
 			return null;
 		}
 		if (result.type === 'success') {
@@ -204,7 +242,7 @@
 			const found = (data?.errors ?? {}) as FieldErrors;
 			if (data?.reason === 'version') conflicted();
 			else if (Object.keys(found).length) showErrors(found);
-			else failure = typeof data?.message === 'string' ? data.message : NOT_SAVED;
+			else raise(typeof data?.message === 'string' ? data.message : NOT_SAVED);
 		} else await applyAction(result);
 		return null;
 	}
