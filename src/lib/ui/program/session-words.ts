@@ -1,10 +1,10 @@
 /**
- * What the session screen says (Train → a session): when it is, what kind of session it is, the
- * facts SessionDetails lays out, each exercise's prescriptions in describe.ts's words, and the
- * baseline callout; and for Instrument v2 (v2/08) the line under the title, each exercise's row,
- * a run's or a class's rows, and the Change sheet's titles. Like words.ts, these are composed where the session is read (the session
- * route's load, on the server), so the screen's JavaScript carries none of the vocabulary and
- * no describe.ts (docs/performance.md); the components only lay the words out.
+ * What the session screen says (Train → a session): when it is, what kind of session it is, its
+ * facts, each exercise's prescriptions in describe.ts's words, and the baseline callout; and for
+ * Instrument v2 (v2/08) the line under the title, each exercise's row, a run's or a class's rows,
+ * and the Change sheet's titles. Like words.ts, these are composed where the session is read (the
+ * session route's load, on the server), so the screen's JavaScript carries none of the vocabulary
+ * and no describe.ts (docs/performance.md); the components only lay the words out.
  */
 import { mondayOf, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { TIME_OF_DAY_LABEL, WEEKDAY_INFO, type TimeOfDay } from '#lib/domain/profile/catalog.ts';
@@ -97,7 +97,7 @@ export function disciplineWords(
 	return type.toLowerCase() === format.toLowerCase() ? type : `${type} · ${format}`;
 }
 
-/** One number SessionDetails shows as a stat: '90' and 'min', with a word under it. */
+/** One of the session's numbers: '90' and 'min', with a word under it. */
 export interface Fact {
 	label: string;
 	value: string;
@@ -111,7 +111,7 @@ export interface MetricWords {
 	value: string;
 }
 
-/** What SessionDetails lays out. */
+/** The session's facts, as the load's integration tests read them. */
 export interface DetailsView {
 	/** The duration, then the target RPE with the session's intensity under it. */
 	facts: Fact[];
@@ -158,7 +158,7 @@ export type ExerciseSource = Pick<
 	'superset' | 'instructions' | 'notes' | 'sets'
 > & { name: string };
 
-/** One exercise as ExerciseBlock lays it out. */
+/** One exercise: its place in a superset, its name, the coach's words and each set in words. */
 export interface ExerciseView {
 	/** 'A1', 'A2' in a superset; null for straight sets. */
 	label: string | null;
@@ -563,7 +563,9 @@ export function exerciseWords(
 	const count = plural(main.sets, 'set', 'sets');
 	return {
 		line: loadColumn(main, options),
-		summary: `${count} of ${prescriptionAmount(main)}${words.load ? ` at ${words.load}` : ''}`,
+		// The target RPE is the step's to say: the row has no room for it, and a baseline week's
+		// 'find it' is found by it.
+		summary: `${count} of ${prescriptionAmount(main)}${words.load ? ` at ${words.load}` : ''}${main.targetRpe !== null ? `, RPE ${main.targetRpe}` : ''}`,
 		detail: [...others, ...own, ...coach]
 	};
 }

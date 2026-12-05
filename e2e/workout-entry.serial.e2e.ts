@@ -161,8 +161,9 @@ test('the session screen’s Start starts it at its kind’s page, then reads Re
 }, testInfo) => {
 	const path = `/train/session/${lineageOf(RUN)}`;
 	await gotoHydrated(page, path);
+	// Today's session: Start, the screen's one amber action.
 	const start = page.getByTestId('start-workout');
-	await expect(start).toHaveText('Start workout');
+	await expect(start).toHaveText('Start');
 	await captureScreen(page, testInfo, 'session-start');
 	await audit(page, 'the session with Start workout');
 

@@ -399,6 +399,16 @@ and updates milestones.md.
   page's `?edit=` words, the edit services and every toast are unchanged. Also from v2/08a1's review:
   the completed-workout rules are tested again (`completedWorkouts`), a tempo on another set is
   pinned, and season-story reads a class's length from its details. The e2e run is CI's to prove.
+- **Instrument v2 session page (`v2/08a3`), the third of `v2/08`'s seven.** A session reads as
+  its title and one line, then one plain 60 px row per exercise (its sets and load), run part
+  (its pace and zone under its value) or class metric, and one action at the foot: amber Start on
+  its day or Resume, a quiet Start it today otherwise. Back says Week, and Change sits at the top
+  right only while the session can change. An exercise's row opens Change on that exercise, also
+  read-only on a done, passed, skipped or older session, whose step now stays open. The chip,
+  badges, stat tiles, section headings and pills go, with `ExerciseBlock`, `RunSegments` and
+  `SessionDetails`; the page is one readable column until `v2/08c`. A done or passed session says
+  why in one sentence; the older-version and skipped notices, the baseline callout and the error
+  state wait for `v2/08a4`. The load adds the session's `date`. The e2e run is CI's to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its

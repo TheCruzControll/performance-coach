@@ -412,8 +412,11 @@ test.describe("I don't like this exercise", () => {
 		expect(latest.names).not.toContain('Leg press');
 
 		await gotoHydrated(page, `/train/session/${week2.lineage}`);
-		await expect(page.getByRole('heading', { name: 'Hack squat', exact: true })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Leg press', exact: true })).toHaveCount(0);
+		// Its exercises' rows, by name.
+		const row = (name: string) =>
+			page.getByTestId('exercise').filter({ has: page.getByText(name, { exact: true }) });
+		await expect(row('Hack squat')).toBeVisible();
+		await expect(row('Leg press')).toHaveCount(0);
 		await gotoHydrated(page, '/profile/exercises');
 		await expect(page.getByTestId('dislikes')).toContainText('Leg press');
 	});
