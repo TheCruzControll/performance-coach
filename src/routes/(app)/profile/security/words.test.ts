@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	activityValue,
+	codesLeftUnit,
+	codesNote,
+	codesValue,
 	deviceSentence,
 	devicesValue,
 	deviceValue,
@@ -159,5 +162,59 @@ describe('activityValue', () => {
 			'Chrome on Mac, 2 Nov'
 		);
 		expect(activityValue({ device: null, at: LAST_YEAR, ago: null }, NOW)).toBe('2 Nov 2025');
+	});
+});
+
+describe('codesValue', () => {
+	it('counts the codes left, as the server has them', () => {
+		expect(codesValue({ unused: 10 })).toEqual({ value: '10 left' });
+		expect(codesValue({ unused: 4 })).toEqual({ value: '4 left' });
+	});
+
+	it('says few left in the warning colour, in words', () => {
+		expect(codesValue({ unused: 3 })).toEqual({ value: 'Only 3 left', tone: 'warning' });
+		expect(codesValue({ unused: 1 })).toEqual({ value: 'Only 1 left', tone: 'warning' });
+	});
+
+	it('says none left in the warning colour', () => {
+		expect(codesValue({ unused: 0 })).toEqual({ value: 'None left', tone: 'warning' });
+	});
+});
+
+describe('codesLeftUnit', () => {
+	it('reads "code left" for one and "codes left" otherwise', () => {
+		expect(codesLeftUnit(1)).toBe('code left');
+		expect(codesLeftUnit(0)).toBe('codes left');
+		expect(codesLeftUnit(2)).toBe('codes left');
+		expect(codesLeftUnit(10)).toBe('codes left');
+	});
+});
+
+describe('codesNote', () => {
+	it('says each code signs you in once while four or more are left', () => {
+		expect(codesNote(10)).toEqual({
+			text: 'Each one signs you in once if you lose every passkey.',
+			warning: false
+		});
+		expect(codesNote(4).warning).toBe(false);
+	});
+
+	it('says what to do in red at three or fewer, and at none', () => {
+		expect(codesNote(3)).toEqual({
+			text: 'Only 3 left. Make new codes before you need one.',
+			warning: true
+		});
+		expect(codesNote(2)).toEqual({
+			text: 'Only 2 left. Make new codes before you need one.',
+			warning: true
+		});
+		expect(codesNote(1)).toEqual({
+			text: 'Only one left. Make new codes before you need it.',
+			warning: true
+		});
+		expect(codesNote(0)).toEqual({
+			text: 'None left. Make new codes, or a lost passkey locks you out.',
+			warning: true
+		});
 	});
 });
