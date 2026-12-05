@@ -35,9 +35,10 @@
  *    not out of date.
  * 6. Weeks 3 to 6: a session and a weigh-in each week, week 4 whole with its review's changes and
  *    Generate next week (week 5 changes as each kept change says, and in nothing else), fight week
- *    whole; Today offers the block's review, its figures equal the oracle and the log, and it
- *    plans the next block. The first block's history holds, and Progress equals the oracle over
- *    the story.
+ *    whole; Today offers the block's review, its figures equal the oracle and the log, and its
+ *    next block's preview is week 7 as stored: the sessions day by day, the exercises, and the
+ *    main lifts loaded from the camp's last sets. The first block's history holds, and Progress
+ *    equals the oracle over the story.
  * 7. The Coach tab: the latest weigh-in, when the weight target is due and how far off it is, the
  *    last squat session as logged with its best estimated 1RM as Progress shows it, and a question
  *    the log cannot ground, answered with a note and no fact.
@@ -77,7 +78,7 @@
  *
  * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
  * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
- * story once it is fixed. Open: S1, S2, S3 and S6. Fixed and asserted plainly: S4 (#670), each
+ * story once it is fixed. Open: S1, S2, S3, S6 and S8. Fixed and asserted plainly: S4 (#670), each
  * run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7.
  *
  * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
@@ -1791,6 +1792,188 @@ async function checkCycleReview(page: Page, story: Story) {
 	);
 }
 
+/** The next block's preview on the cycle review's card, as the owner reads it. */
+interface Preview {
+	/** Week 1 day by day from its Monday: each session's title and minutes, as its card shows them. */
+	days: { title: string; minutes: number }[][];
+	/** The Exercises group: kept, and each rotated in for another. */
+	kept: string[];
+	rotated: { in: string; out: string }[];
+	/** The Starting loads group: each main lift's 1RM, and the share and reps its sets start at. */
+	loads: { name: string; basis: string; oneRepMax: number; pct: number; reps: number }[];
+}
+
+const WEEKDAY_NAMES = [
+	'Monday',
+	'Tuesday',
+	'Wednesday',
+	'Thursday',
+	'Friday',
+	'Saturday',
+	'Sunday'
+];
+
+/** The open card's preview of the block that starts on `monday`, each day of its strip in turn. */
+async function readPreview(page: Page, monday: IsoDate): Promise<Preview> {
+	const preview = page.getByTestId('next-cycle-preview');
+	await expect(preview).toBeVisible();
+	const strip = preview.getByRole('radiogroup', { name: 'Week 1' }).getByRole('radio');
+	await expect(strip).toHaveCount(7);
+	const days: Preview['days'] = [];
+	for (const [i, day] of (await strip.all()).entries()) {
+		const date = addDays(monday, i);
+		await expect(day, `the strip's day ${i + 1} is ${date}`).toHaveAccessibleName(
+			new RegExp(`^${WEEKDAY_NAMES[i]} ${Number(date.slice(8))} `)
+		);
+		await day.click();
+		await expect(day).toHaveAttribute('aria-checked', 'true');
+		const said = /, (\d+) sessions?$/.exec((await day.getAttribute('aria-label')) ?? '');
+		const cards = preview.locator('.sessions .card');
+		await expect(cards).toHaveCount(Number(said?.[1] ?? 0));
+		const titles = await cards.locator('.title').allTextContents();
+		const lines = await cards.locator('.line').allTextContents();
+		days.push(
+			titles.map((title, n) => ({
+				title: title.trim(),
+				minutes: Number(/(\d+) min/.exec(lines[n] ?? '')?.[1] ?? NaN)
+			}))
+		);
+	}
+	const labels = (group: string) =>
+		page
+			.getByTestId(`next-cycle-${group}`)
+			.getByRole('listitem')
+			.locator('.label')
+			.allTextContents();
+	const kept: string[] = [];
+	const rotated: Preview['rotated'] = [];
+	for (const label of await labels('exercises')) {
+		const keep = /^Kept (.+) for the .+$/.exec(label.trim());
+		const swap = /^(.+) instead of (.+)$/.exec(label.trim());
+		if (keep) kept.push(keep[1]!);
+		else if (swap) rotated.push({ in: swap[1]!, out: swap[2]! });
+		else throw new Error(`an Exercises item the story cannot read: ${label}`);
+	}
+	const loads: Preview['loads'] = [];
+	for (const item of await page.getByTestId('next-cycle-loads').getByRole('listitem').all()) {
+		const label = (await item.locator('.label').textContent())?.trim() ?? '';
+		const words = (await item.textContent()) ?? '';
+		const from = /^(.+): your (estimated|measured) 1RM of ([\d.]+) kg$/.exec(label);
+		const starts = /It starts at ([\d.]+) % for sets of (\d+)/.exec(words);
+		expect(from, `a starting load from a 1RM: ${label}`).not.toBeNull();
+		expect(starts, `the share it starts at: ${words}`).not.toBeNull();
+		loads.push({
+			name: from![1]!,
+			basis: from![2]!,
+			oneRepMax: Number(from![3]),
+			pct: Number(starts![1]),
+			reps: Number(starts![2])
+		});
+	}
+	return { days, kept, rotated, loads };
+}
+
+/**
+ * The best stored e1RM of `name`'s latest completed session: the latest by its first set's local
+ * day, the higher on a tie. The next block's input takes each lift's 1RM from it (actualsOverlay in
+ * src/lib/domain/programming/next-block/input.ts, e1rmSeries' last point, to 0.1 kg).
+ */
+async function latestE1rm(name: string): Promise<number | null> {
+	const [row] = await query<{ best: number }>(
+		`select max(r.e1rm_kg)::float8 as best
+		   from set_records r
+		   join workouts w on w.id = r.workout_id
+		   join exercises x on x.id = r.exercise_id
+		   join athlete_profiles p on p.owner_id = r.owner_id
+		  where x.name = $1 and w.status = 'completed' and w.deleted_at is null
+		    and r.deleted_at is null and not r.is_warmup and not r.is_skipped
+		    and r.e1rm_kg is not null
+		  group by w.id
+		  order by min((r.performed_at at time zone p.time_zone)::date) desc, best desc
+		  limit 1`,
+		[name]
+	);
+	return row?.best ?? null;
+}
+
+/** The sessions of the current version's week from `monday`: day, title and minutes, in order. */
+const weekMinutes = (monday: IsoDate) =>
+	query<{ date: string; title: string; minutes: number }>(
+		`select s.scheduled_on::text as date, s.title, s.est_minutes as minutes
+		   from programs p
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join program_weeks w on w.id = vw.week_id and w.starts_on = $1::date
+		   join planned_sessions s on s.week_id = w.id
+		  order by s.scheduled_on, s.order_in_day`,
+		[monday]
+	);
+
+/**
+ * Week 7, the next block's first week, as stored, against the preview its cycle review showed:
+ * each day's sessions, every exercise, and each main lift's starting load. A main lift is loaded
+ * from the best e1RM of its latest session in the camp, to 0.1 kg (latestE1rm), at the share its
+ * load_basis decision states (stages/loads.ts basisFacts), unless the results stage moved it
+ * (stages/results.ts): the preview still states the share before that move (S8).
+ */
+async function checkNextBlock(preview: Preview, week7: IsoDate) {
+	const sessions = await weekMinutes(week7);
+	for (const [i, shown] of preview.days.entries()) {
+		const date = addDays(week7, i);
+		expect(
+			sessions.filter((s) => s.date === date).map(({ title, minutes }) => ({ title, minutes })),
+			`${date}: the sessions the preview showed`
+		).toEqual(shown);
+	}
+	const lines = await strengthLines(week7);
+	const names = [...new Set(lines.map((line) => line.name))].sort();
+	expect(names, 'week 7’s exercises: those the preview kept or rotated in').toEqual(
+		[...new Set([...preview.kept, ...preview.rotated.map((r) => r.in)])].sort()
+	);
+	for (const { out } of preview.rotated)
+		expect(names, `${out} rotated out of week 7`).not.toContain(out);
+	const tops = lines.filter((line) => line.role === 'top');
+	expect(
+		[...new Set(tops.map((line) => line.name))].sort(),
+		'week 7’s main lifts: those with a starting load'
+	).toEqual(preview.loads.map((load) => load.name).sort());
+	const moved = new Map(
+		(
+			await query<{ name: string; pct: number }>(
+				`select d.evidence ->> 'exercise' as name, (d.evidence ->> 'pct')::float8 as pct
+				   from programs p join programming_decisions d on d.version_id = p.current_version_id
+				  where d.kind = 'results_progression'`
+			)
+		).map((d) => [d.name, d.pct])
+	);
+	for (const load of preview.loads) {
+		const top = tops.find((line) => line.name === load.name)!;
+		const best = await latestE1rm(load.name);
+		console.log(
+			`[season] week 7 ${load.name}: ${JSON.stringify({ load, top, best, moved: moved.get(load.name) })}`
+		);
+		expect(best, `${load.name}: an e1RM from the camp’s sets`).not.toBeNull();
+		expect(load.basis, `${load.name}: loaded from an estimate`).toBe('estimated');
+		expect(top.loadBasis, `${load.name}: stored as from an estimate`).toBe('estimated');
+		expect(load.oneRepMax, `${load.name}: the 1RM, the latest session’s best e1RM`).toBe(
+			Math.round(best! * 10) / 10
+		);
+		expect(top.repsMax, `${load.name}: the reps its top set starts at`).toBe(load.reps);
+		const share = (top.loadValue ?? NaN) * 100;
+		if (moved.get(load.name)) {
+			await knownDefect(
+				'S8',
+				`the next block's preview states the starting load ${load.name} is planned at, after the results stage moved it`,
+				() => expect(share, `${load.name}: the share stored`).toBeCloseTo(load.pct, 6)
+			);
+		} else {
+			expect(share, `${load.name}: the share stored, as the preview states`).toBeCloseTo(
+				load.pct,
+				6
+			);
+		}
+	}
+}
+
 async function act6(page: Page, testInfo: TestInfo, story: Story) {
 	await test.step('6. week 3, the deload: one session and a weigh-in', async () => {
 		await nextWeek(page, story);
@@ -1821,6 +2004,7 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 	});
 
 	const lastWeek = () => addDays(story.week1, 35);
+	let preview: Preview | undefined;
 	await test.step('6. week 6, fight week: every session, and Today offers the block’s review', async () => {
 		await nextWeek(page, story);
 		for (const [i, session] of (await weekSessions(lastWeek())).entries()) {
@@ -1855,11 +2039,17 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(card).toHaveAttribute('data-state', 'open');
 		await card.scrollIntoViewIfNeeded();
 		await shoot(page, testInfo, '6-cycle-review-next-block');
+		preview = await readPreview(page, addDays(lastWeek(), 7));
+		console.log(`[season] next block preview: ${JSON.stringify(preview)}`);
 		const before = (await versions()).length;
 		await page.getByTestId('next-cycle-start-block').click();
 		await expect(page).toHaveURL(/\/train\/plan$/);
 		await expect(toastWith(page, `Next block planned · version ${before + 1}`)).toBeVisible();
 		await shoot(page, testInfo, '6-plan-next-block');
+	});
+
+	await test.step('6. the next block is its preview: week 7’s sessions, exercises and starting loads, from the camp’s last sets', async () => {
+		await checkNextBlock(preview!, addDays(lastWeek(), 7));
 	});
 
 	await test.step('6. the next block’s first week is on Train as Postgres plans it; the first block’s history holds', async () => {
