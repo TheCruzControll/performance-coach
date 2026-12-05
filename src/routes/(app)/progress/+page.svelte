@@ -1,36 +1,30 @@
 <!--
-  Progress (Instrument v2, spec v2/14c). The home is one sentence, one chart and the list of views
-  (ProgressScreen, ProgressList), each built on the server (screens/home.ts). A view keeps its own
-  markup under the period line and a back link to the home; the view nav is gone. A failed load is
-  the "Your progress didn’t load" state with Try again, never the error page. Offline, a period or
-  view switch is cancelled and the numbers stay, with a notice. The period picker is the chip row
-  until v2/14d makes it one quiet line and a sheet.
+  Progress (Instrument v2, spec v2/14c, v2/14d). The home is one sentence, one chart and the list
+  of views (ProgressScreen, ProgressList), each built on the server (screens/home.ts). A view keeps
+  its own markup under the top line until v2/14e and v2/14f. The top line (ProgressList's head) is
+  the period as one quiet line, which opens the period sheet (PeriodSheet, fetched on intent, as
+  Train's More); on a view the way back to the home is at its start. While another period loads,
+  the screen holds its frame, dimmed and busy. A failed load is the "Your progress didn’t load"
+  state with Try again, never the error page. Offline the line says what is still shown, and a
+  period or view switch is cancelled with the numbers left as they are.
 -->
 <script lang="ts">
-	import { beforeNavigate, invalidateAll } from '$app/navigation';
+	import { onMount, type ComponentProps } from 'svelte';
+	import { beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
-	import type { Period } from '#lib/domain/analytics/periods.ts';
-	import PeriodPicker from '#lib/ui/analytics/PeriodPicker.svelte';
+	import { navigating, page } from '$app/state';
+	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
+	import { LazySheet } from '../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
+	import type PeriodSheetType from './PeriodSheet.svelte';
 	import type { ViewComponent } from './screen.ts';
 	import { DEFAULT_VIEW, progressQuery } from './params';
 	import ProgressList from './ProgressList.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
 
 	let { data }: PageProps = $props();
-
-	/** What the offline notice says is still shown. */
-	const SHOWING: Readonly<Record<Period, string>> = {
-		'4w': '4 weeks',
-		'12w': '12 weeks',
-		'26w': '26 weeks',
-		'52w': '52 weeks',
-		all: 'all time'
-	};
 
 	let offline = $state(false);
 	let retrying = $state(false);
@@ -48,6 +42,44 @@
 			case 'general':
 				return d.general.stage;
 		}
+	}
+
+	/** Another period on its way to this screen: the frame holds, dimmed, inert and busy. */
+	const busy = $derived(
+		navigating.to?.url.pathname === page.url.pathname &&
+			parsePeriod(navigating.to.url.searchParams.get('period')) !== data.period
+	);
+
+	/**
+	 * The period sheet, code-split with the BottomSheet it opens in and fetched on intent
+	 * (lazy-sheet.svelte.ts). Left out of the server build, which never renders it: SvelteKit links
+	 * into a page the CSS of every dynamic import its server build can reach (check-budgets.ts).
+	 */
+	const sheet = new LazySheet<ComponentProps<typeof PeriodSheetType>>(
+		() =>
+			import.meta.env.SSR
+				? Promise.reject(new Error('client only'))
+				: import('./PeriodSheet.svelte'),
+		'period'
+	);
+
+	/** This screen's own address: the view and period shown, nothing else. */
+	const here = $derived(
+		`${resolve('/(app)/progress')}${progressQuery({ view: data.view, period: data.period })}`
+	);
+
+	onMount(() => {
+		if (!navigator.onLine) offline = true;
+		// The sheet asked for on arrival: a Try again whose code failed again reloads Progress with
+		// ?tool=period (lazy-sheet.svelte.ts), and the sheet opens once its code has arrived.
+		if (page.url.searchParams.get('tool') === 'period' && !offline) sheet.show();
+		return () => sheet.leave();
+	});
+
+	/** The sheet closed: an arrival's ?tool=period goes from the address, which stays this screen. */
+	function closeSheet() {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `here` is resolved above
+		if (page.url.searchParams.has('tool')) replaceState(here, {});
 	}
 
 	// A view or period switch made offline would fail to load: keep the frame and the numbers.
@@ -71,7 +103,7 @@
 	<title>Progress · Performance Coach</title>
 </svelte:head>
 
-<svelte:window ononline={() => (offline = false)} />
+<svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
 
 <!-- The home is the readable column until v2/14g. A view keeps its markup and so its width: wide
      from 1024 px (docs/design-system.md, Responsive layout), which its tiles and sections need to
@@ -84,32 +116,15 @@
 	data-view={data.view}
 	data-stage={stageOf(data)}
 >
-	<h1 class="visually-hidden">Progress</h1>
+	<header class="head">
+		<ProgressList part="head" view={data.view} period={data.period} {offline} {sheet} />
+		<h1 class="visually-hidden">Progress</h1>
+		<p class="visually-hidden" role="status">{busy ? 'Loading the period…' : ''}</p>
+	</header>
 
-	{#if data.view !== DEFAULT_VIEW}
-		<a
-			class="back-link"
-			href="{resolve('/(app)/progress')}{progressQuery({
-				view: DEFAULT_VIEW,
-				period: data.period
-			})}"
-			data-testid="progress-back">Progress</a
-		>
-	{/if}
-
-	{#if offline}
-		<div class="notice">
-			<Notice tone="warning" icon="wifi-off" data-testid="progress-offline">
-				You’re offline — showing {SHOWING[data.period]}
-			</Notice>
-		</div>
-	{/if}
-
-	<PeriodPicker
-		current={data.period}
-		keep={data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`}
-		data-testid="progress-period"
-	>
+	<!-- Its children are the screen's own boxes (display: contents); while another period loads
+	     they hold their place, dimmed after a beat, so a fast switch shows nothing. -->
+	<div class="period-content" inert={busy} aria-busy={busy} data-testid="period-content">
 		{#if data.failed}
 			<section class="failed" data-testid="progress-failed">
 				<h2 class="statement">Your progress didn’t load</h2>
@@ -128,7 +143,7 @@
 		{:else if data.view === 'overview'}
 			<ProgressScreen screen={data.home.screen}>
 				{#snippet list()}
-					<ProgressList list={data.home.list} views={!data.home.screen.state} />
+					<ProgressList part="body" list={data.home.list} views={!data.home.screen.state} />
 				{/snippet}
 			</ProgressScreen>
 		{:else}
@@ -157,20 +172,42 @@
 				{/if}
 			{/if}
 		{/if}
-	</PeriodPicker>
+	</div>
+
+	<!-- Renders nothing until its code has arrived (a dynamic component that is null). -->
+	<sheet.component
+		bind:open={sheet.open}
+		period={data.period}
+		keep={data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`}
+		onclose={closeSheet}
+	/>
 </div>
 
 <style>
 	.progress:global(.pc-progress-screen) {
-		display: grid;
-		gap: var(--space-5);
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
-		margin-top: var(--space-3);
+	}
+
+	/* The children stay the screen's own boxes; the wrapper only carries busy and inert. */
+	.period-content {
+		display: contents;
+	}
+
+	.period-content > :global(*) {
+		transition: opacity var(--duration-fast) var(--ease-standard);
+	}
+
+	.period-content[aria-busy='true'] > :global(*) {
+		opacity: 0.55;
+		transition-delay: 150ms;
 	}
 
 	.history {
 		display: grid;
 		gap: var(--space-2);
+		padding-top: var(--space-5);
 	}
 
 	.failed {
@@ -191,13 +228,5 @@
 		margin: 0;
 		font: var(--type-body);
 		color: var(--color-text-secondary);
-	}
-
-	/* A view at a desk: the period picker keeps the 24 rem it had beside the view nav, not the
-	   wide column's whole width. */
-	@media (width >= 64rem) {
-		.progress[data-layout='wide'] :global(.period-view > .picker) {
-			width: 24rem;
-		}
 	}
 </style>

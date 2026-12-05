@@ -549,8 +549,8 @@ The desktop specs (most also run axe and take screenshots in both themes):
   order and a ring of at least 2 px in dark, light
   and forced colours; hover on every primitive; no hover and 44 px targets on a 1180 × 820 touch
   screen; a phone swipe; and Security's stacked step-up over Remove passkey.
-- `main-screens.desktop.e2e.ts`: Progress wide, its view nav and period picker in one row over
-  the view (whose own layout `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
+- `main-screens.desktop.e2e.ts`: Progress's home in the readable column until `v2/14g`, its period
+  line over the sentence (whose own layout `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
   readable column (the same at 1023 px); Security in the readable column beside the rail, its four
   sections and Sign out read and Tab in order; /design up to `--content-wide` with Color beside
   Type (one column at 1023 px); a 404 inside the shell, a 404 outside it and /offline centred.
@@ -2094,10 +2094,10 @@ Authentication guards it):
     is marked 'so far'. With VoiceOver on, swipe through a chart and its table: the title and summary
     are read, and the table gives the same numbers as the plot. Note what VoiceOver says for a line
     chart's group, since its label mentions the arrow keys, which a phone does not have.
-15. Progress (M6), offline on the iPhone: on Overview, turn on airplane mode, tap Strength, then
-    'Last 26 weeks' in the period picker. Both switches are cancelled, the numbers on screen stay,
-    and 'You’re offline — showing 12 weeks' appears above the views. Turn airplane mode off: the
-    notice clears and the switch works.
+15. Progress (M6), offline on the iPhone: on the home, turn on airplane mode. The period line at
+    the top reads 'Offline. Showing the last 12 weeks as loaded' and opens nothing; tap Strength:
+    the switch is cancelled and the numbers on screen stay. Turn airplane mode off: the line is
+    'Last 12 weeks' again, it opens the period sheet, and a period in it switches.
 16. Progress (M6), a weekly review on the iPhone: open Progress, then Reviews, then a reviewed week
     under 'Weekly reviews' (newest first). Its hero shows the week, the one-sentence summary and the
     adherence meter, and planned against completed reads in words. The next-week card offers its

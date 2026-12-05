@@ -634,7 +634,7 @@ function.
 | `src/lib/server/db/queries/analytics.ts`      | The fact queries, each defined once, with `ANALYTICS_INDEXES` naming the index each is shaped for; `repositories/analytics.ts` runs them                                                                       |
 | `src/lib/server/services/analytics/`          | The facts loader, the dashboards, the overview, one exercise, records, targets, the week so far and the coach's analytics                                                                                      |
 | `src/lib/ui/analytics/`, `src/lib/ui/charts/` | Tiles, verdicts, context and the period picker; the chart kit, its frame and table twin, and the lazy chart bodies                                                                                             |
-| `src/routes/(app)/progress/`                  | The home (`load.ts`, `screens/home.ts`, `ProgressScreen.svelte`, `ProgressList.svelte`, `FigureRows.svelte`) and the Strength, Running and General views (`?view`, `?period`), exercise detail and the reviews |
+| `src/routes/(app)/progress/`                  | The home (`load.ts`, `screens/home.ts`, `ProgressScreen`, `ProgressList`, `FigureRows`, the period's `PeriodSheet`) and the Strength, Running and General views (`?view`, `?period`), exercise detail, reviews |
 
 Like the rest of the domain, `domain/analytics` is pure (today is always an argument), imported
 by path (there is no index file), with no zod and no runtime import of `domain/programming` or
