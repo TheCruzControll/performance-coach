@@ -31,9 +31,10 @@ const real = (direction: 'up' | 'down', good: boolean | null): TrendResult => ({
 	...FIGURES
 });
 const normal = (): TrendResult => ({ verdict: 'normal_variation', ...FIGURES });
-const insufficient = (have: number, points: number): TrendResult => ({
+/** A trend with `have` of the `total` weeks it needs; needs.points is the shortfall, as trend.ts gives it. */
+const insufficient = (have: number, total: number): TrendResult => ({
 	verdict: 'insufficient_data',
-	needs: { points, days: 21 },
+	needs: { points: total - have, days: 21 },
 	...FIGURES,
 	n: have
 });
@@ -312,6 +313,80 @@ describe('the lead clause', () => {
 				delta: { value: 2, text: `2${N}kg` }
 			})
 		).toBe(`Your back squat is rising 2${N}kg`);
+	});
+
+	it('says the window a lift’s verdict reads when the period is shorter, and no change', () => {
+		const twelve = { sameAsPeriod: false, weeks: 12 };
+		const none = { delta: null, last: '' };
+		expect(w.liftLead('Back squat', real('up', true), none, twelve)).toBe(
+			'Your back squat is up over the last 12 weeks'
+		);
+		expect(w.liftLead('Back squat', real('down', false), none, twelve)).toBe(
+			'Your back squat is down over the last 12 weeks'
+		);
+		expect(w.liftLead('Back squat', real('up', null), none, twelve)).toBe(
+			'Your back squat is rising over the last 12 weeks'
+		);
+		// The period's own window is not said.
+		expect(
+			w.liftLead('Back squat', real('up', true), none, { sameAsPeriod: true, weeks: 12 })
+		).toBe('Your back squat is up');
+	});
+
+	it('says the window a weekly lead’s trend reads when the period is shorter', () => {
+		const twelve = { sameAsPeriod: false, weeks: 12 };
+		expect(w.weeklyLead('run', real('up', true), `25${N}km`, twelve)).toBe(
+			`You run 25${N}km a week now, more than before, over the last 12 weeks`
+		);
+		expect(w.weeklyLead('train', real('down', false), `6${N}h`, twelve)).toBe(
+			`You train 6${N}h a week now, less than before, over the last 12 weeks`
+		);
+	});
+
+	it('says the window the Strength label’s verdict reads when the period is shorter', () => {
+		const twelve = { sameAsPeriod: false, weeks: 12 };
+		expect(w.strengthWords(discipline('improving', { better: 4, steady: 1 }), 5, twelve)).toEqual({
+			value: '4 of 5',
+			change: 'up',
+			label: 'Strength, 4 of 5 main lifts up over the last 12 weeks'
+		});
+		// With no lift to judge there is no verdict, so there is no window to say.
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0, twelve).label).toBe(
+			'Strength, none in these weeks'
+		);
+	});
+
+	it('says the shortfall the trend reports as more weeks, not the total it needs', () => {
+		// needs.points is the weeks still to come (trend.ts), so 2 of 6 needs four more, not two.
+		const short = (have: number, more: number): TrendResult => ({
+			verdict: 'insufficient_data',
+			needs: { points: more, days: 0 },
+			...FIGURES,
+			n: have
+		});
+		expect(w.liftLead('Back squat', short(2, 4), { delta: null, last: '' })).toBe(
+			'Four more weeks and your back squat has a trend'
+		);
+		expect(w.liftLead('Back squat', short(3, 3), { delta: null, last: '' })).toBe(
+			'Three more weeks and your back squat has a trend'
+		);
+		expect(w.liftLead('Back squat', short(4, 2), { delta: null, last: '' })).toBe(
+			'Two more weeks and your back squat has a trend'
+		);
+		expect(w.liftLead('Back squat', short(5, 1), { delta: null, last: '' })).toBe(
+			'One more week and your back squat has a trend'
+		);
+	});
+
+	it('says a tile’s count of weeks as the weeks it has, of the weeks it needs in all', () => {
+		const short = (have: number, more: number): TrendResult => ({
+			verdict: 'insufficient_data',
+			needs: { points: more, days: 0 },
+			...FIGURES,
+			n: have
+		});
+		expect(w.measureWords(short(2, 4))).toBe('Not enough data yet · 2 of 6 weeks');
+		expect(w.measureWords(short(4, 2))).toBe('Not enough data yet · 4 of 6 weeks');
 	});
 
 	it('says how many more weeks a lift needs for a trend, singular and plural', () => {

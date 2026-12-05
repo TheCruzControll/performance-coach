@@ -20,6 +20,7 @@ import { weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { NBSP } from '#lib/domain/units.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
 import {
+	overWindow,
 	verdictWords,
 	type TileVerdict,
 	type VerdictWindow
@@ -136,7 +137,13 @@ export function tileVerdictOf(result: TrendResult, unit = 'weeks'): TileVerdict 
 		case 'normal_variation':
 			return { verdict: 'normal_variation' };
 		case 'insufficient_data':
-			return { verdict: 'insufficient_data', have: result.n, need: result.needs.points, unit };
+			// needs.points is the shortfall, so the total the tile shows is the weeks in hand plus it.
+			return {
+				verdict: 'insufficient_data',
+				have: result.n,
+				need: result.n + result.needs.points,
+				unit
+			};
 	}
 }
 
@@ -259,31 +266,36 @@ export function verdictChange(verdict: Verdict): string {
  * `delta` is the change the chart's ends show (the displayed last less first, signed, formatted
  * unsigned: '7.5 kg'), or null when the sentence must not give a number. It is said only when it
  * shows and its sign is the trend's direction: a rise is said as 'up' with no number when the
- * displayed ends fall. `last` is the last complete point, formatted ('102.5 kg').
+ * displayed ends fall. `last` is the last complete point, formatted ('102.5 kg'). `window` is the
+ * weeks the verdict reads when they are not the period's: then it is said ('is up over the last 12
+ * weeks') and no change is, since the change is the period's and the verdict is not.
  */
 export function liftLead(
 	name: string,
 	trend: TrendResult,
-	figures: { delta: Delta | null; last: string }
+	figures: { delta: Delta | null; last: string },
+	window?: VerdictWindow
 ): string {
 	const lift = `your ${inSentence(name)}`;
 	switch (trend.verdict) {
 		case 'real_trend': {
 			const { delta } = figures;
+			const over = overWindow(window);
 			const said =
+				!over &&
 				delta !== null &&
 				shows(delta) &&
 				Math.sign(delta.value) === (trend.direction === 'up' ? 1 : -1)
 					? ` ${delta.text}`
 					: '';
 			if (trend.good === null)
-				return `Your ${inSentence(name)} is ${trend.direction === 'up' ? 'rising' : 'falling'}${said}`;
-			return `Your ${inSentence(name)} is ${trend.good ? 'up' : 'down'}${said}`;
+				return `Your ${inSentence(name)} is ${trend.direction === 'up' ? 'rising' : 'falling'}${over}${said}`;
+			return `Your ${inSentence(name)} is ${trend.good ? 'up' : 'down'}${over}${said}`;
 		}
 		case 'normal_variation':
 			return `Your ${inSentence(name)} is holding at ${figures.last}`;
 		case 'insufficient_data': {
-			const more = trend.needs.points - trend.n;
+			const more = trend.needs.points;
 			return more > 0
 				? `${countWords(more, true)} more ${more === 1 ? 'week' : 'weeks'} and ${lift} has a trend`
 				: `Not enough data yet for ${lift}`;
@@ -293,13 +305,21 @@ export function liftLead(
 
 /**
  * The lead clause for a weekly figure read as a week's amount ('run', 'train'): 'You run 24 km a
- * week now, more than before', 'You run a steady 24 km a week', 'You run 24 km a week so far'.
+ * week now, more than before', 'You run a steady 24 km a week', 'You run 24 km a week so far'. A
+ * `window` the trend reads other weeks than the period's is said after 'before': 'more than
+ * before, over the last 12 weeks'.
  */
-export function weeklyLead(verb: 'run' | 'train', trend: TrendResult, shown: string): string {
+export function weeklyLead(
+	verb: 'run' | 'train',
+	trend: TrendResult,
+	shown: string,
+	window?: VerdictWindow
+): string {
 	switch (trend.verdict) {
 		case 'real_trend': {
 			const more = trend.good === false || (trend.good === null && trend.direction === 'down');
-			return `You ${verb} ${shown} a week now, ${more ? 'less' : 'more'} than before`;
+			const over = overWindow(window);
+			return `You ${verb} ${shown} a week now, ${more ? 'less' : 'more'} than before${over ? `,${over}` : ''}`;
 		}
 		case 'normal_variation':
 			return `You ${verb} a steady ${shown} a week`;
@@ -374,47 +394,50 @@ export function recentName(bucket: 'week' | 'month', at: IsoDate): string {
 /**
  * The Strength row's value, change and accessible name, from the strength verdict. With no lift
  * to judge in the window (`lifts` 0) it says so, and gives no change word: there is no verdict
- * coming for the row to promise.
+ * coming for the row to promise. The change word is the verdict's, so the name says the verdict's
+ * `window` when it is not the period's, as the change word's verdict reads those weeks.
  */
 export function strengthWords(
 	verdict: DisciplineVerdict,
-	lifts: number
+	lifts: number,
+	window?: VerdictWindow
 ): { value: string; change: string | null; label: string } {
 	if (lifts === 0)
 		return { value: 'None in these weeks', change: null, label: 'Strength, none in these weeks' };
 	const { better, worse, judged } = verdict.counts;
 	const plural = (n: number) => (n === 1 ? 'main lift' : 'main lifts');
 	const change = verdictChange(verdict.verdict);
+	const over = overWindow(window);
 	switch (verdict.verdict) {
 		case 'improving':
 			return {
 				value: `${better} of ${judged}`,
 				change,
-				label: `Strength, ${better} of ${judged} ${plural(judged)} up`
+				label: `Strength, ${better} of ${judged} ${plural(judged)} up${over}`
 			};
 		case 'mixed':
 			return {
 				value: `${better} of ${judged}`,
 				change,
-				label: `Strength, ${better} of ${judged} ${plural(judged)} up, ${worse} down`
+				label: `Strength, ${better} of ${judged} ${plural(judged)} up, ${worse} down${over}`
 			};
 		case 'holding':
 			return {
 				value: `${judged} ${judged === 1 ? 'lift' : 'lifts'}`,
 				change,
-				label: `Strength, ${judged} ${plural(judged)} steady`
+				label: `Strength, ${judged} ${plural(judged)} steady${over}`
 			};
 		case 'declining':
 			return {
 				value: `${worse} of ${judged}`,
 				change,
-				label: `Strength, ${worse} of ${judged} ${plural(judged)} down`
+				label: `Strength, ${worse} of ${judged} ${plural(judged)} down${over}`
 			};
 		case 'not_enough_data':
 			return {
 				value: `${lifts} ${lifts === 1 ? 'lift' : 'lifts'}`,
 				change,
-				label: `Strength, ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, too soon`
+				label: `Strength, ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, too soon${over}`
 			};
 	}
 }

@@ -182,7 +182,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   from what the period holds, because the overview has no "ever" flag and the home adds no query.
   A view with history only before a short period is left off the home until a longer period is
   chosen (v2/14b). Closes when the overview says whether a view was ever logged, or 4.3 is changed
-  to match.
+  to match. The Strength row says "None in these weeks" when no lift has a trend in the period, even
+  with strength sessions logged there (no estimate yet): the overview's tonnage shows the sets, but
+  4.3 gives no row words for that case (found in review of v2/14b; not fixed).
 - **The home's distance chart can start weeks before the owner's first run.** Its "from" end is the
   period's first week, so a runner who started in September can read "0 km a week in August" (found
   in review of v2/14b). Closes when the home is drawn (`v2/14c`) and its chart starts at the first

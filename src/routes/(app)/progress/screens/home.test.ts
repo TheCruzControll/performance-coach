@@ -112,7 +112,9 @@ function generalOf(
 ): GeneralFigure {
 	const metric = METRICS[id];
 	const series = points(window, weekly.complete, weekly.soFar);
-	const total = weekly.complete.reduce<number | null>(
+	// The period's own complete weeks: the last `count` of `complete`, as points() reads them.
+	const counted = window.weeks === null ? [] : weekly.complete.slice(-window.weeks.count);
+	const total = counted.reduce<number | null>(
 		(sum, v) => (v === null ? sum : (sum ?? 0) + v),
 		null
 	);
@@ -369,15 +371,55 @@ describe('the home of an owner with history', () => {
 		);
 	});
 
-	it('says the lift is up with no number over a 4-week period, whose trend reads 12 weeks', () => {
+	it('says the lift is up over the 12 weeks its verdict reads, over a 4-week period', () => {
 		const lift = [90, 92, 94, 96, 98, 100, 102, 104, 104, 103.5, 103, 102.5];
-		const { screen } = home({
+		const { screen, list } = home({
 			...HISTORY,
 			period: '4w',
 			lifts: [{ id: 'bs', name: 'Back squat', complete: lift }]
 		});
-		expect(screen.statement).toBe(`Your back squat is up, and you haven’t missed a session`);
+		expect(screen.statement).toBe(
+			`Your back squat is up over the last 12 weeks, and you haven’t missed a session`
+		);
 		expect(screen.chart).toMatchObject({ from: `104${N}kg in October`, to: `102.5${N}kg now` });
+		expect(list.rows.find((r) => r.key === 'strength')).toMatchObject({
+			change: 'up',
+			label: 'Strength, 1 of 1 main lift up over the last 12 weeks'
+		});
+	});
+
+	it('says a weekly lead’s more-than-before over the 12 weeks its trend reads, over a 4-week period', () => {
+		// Distance rose over 12 weeks, but the last 4 averaged 25 km against 28 km before them.
+		const km = [10000, 11000, 12000, 13000, 14000, 15000, 30000, 30000, 25000, 25000, 25000, 25000];
+		const o = overviewOf({
+			...HISTORY,
+			lifts: [],
+			period: '4w',
+			mileage: { complete: km, soFar: 0, previous: 28000 }
+		});
+		const w12 = periodWindow(TODAY, '12w', null);
+		o.kpis = o.kpis.map((k) =>
+			k.metric === 'mileage'
+				? { ...k, trend: trendOf('mileage', points(w12, km, null), o.window) }
+				: k
+		);
+		const { screen, list } = homeData({ overview: o, weight: null, review: null });
+		expect(screen.statement).toBe(
+			`You run 25${N}km a week now, more than before, over the last 12 weeks, and you haven’t missed a session`
+		);
+		expect(list.rows.find((r) => r.key === 'running')).toMatchObject({
+			value: `25${N}km`,
+			change: '−3',
+			label: `Running, 25${N}km a week, down 3${N}km`
+		});
+	});
+
+	it('says the Training load of a 4-week period as the mean of its four weeks', () => {
+		// The last four complete weeks total 124 200 s: 31 050 s a week, 8 h 38 by the minute.
+		const { list } = home({ ...HISTORY, period: '4w' });
+		expect(list.rows.find((r) => r.key === 'load')).toMatchObject({
+			value: `8${N}h 38 a week`
+		});
 	});
 
 	it('says the lift is up with no number when the last point is below the first', () => {
@@ -651,7 +693,8 @@ describe('the home of an owner who only runs', () => {
 		units: { weight: 'kg', distance: 'km' },
 		mileage: { complete: WEEK_KM, soFar: 24000, previous: 16000 },
 		sessions: { complete: WEEK_SESSIONS, soFar: 3, previous: 3 },
-		time: { complete: WEEK_TIME, soFar: 3600, previous: 25000 },
+		// The previous 12 weeks' total, 25 000 s a week.
+		time: { complete: WEEK_TIME, soFar: 3600, previous: 300000 },
 		adherence: [0, 0, 0],
 		planned: 0
 	};
@@ -727,7 +770,7 @@ describe('the rows’ words say what their numbers support', () => {
 		});
 	});
 
-	it('shows Consistency’s change as the verdict word, its points kept in the spoken label', () => {
+	it('shows Consistency’s change as the verdict word, and says the same word in its label', () => {
 		const o = overviewOf(HISTORY);
 		o.kpis = o.kpis.map((k) =>
 			k.metric === 'adherence'
@@ -746,11 +789,11 @@ describe('the rows’ words say what their numbers support', () => {
 		expect(list.rows.find((r) => r.key === 'consistency')).toMatchObject({
 			value: '46 of 48',
 			change: 'up',
-			label: `Consistency, 46 of 48 sessions done, up 5${N}points`
+			label: 'Consistency, 46 of 48 sessions done, up'
 		});
 	});
 
-	it('shows Muay Thai’s change as the verdict word, its unit kept in the spoken label', () => {
+	it('shows Muay Thai’s change as the verdict word, and says the same word in its label', () => {
 		const o = overviewOf(HISTORY);
 		o.general.figures.muay_thai_load = generalOf(
 			'muay_thai_load',
@@ -762,7 +805,7 @@ describe('the rows’ words say what their numbers support', () => {
 		expect(list.rows.find((r) => r.key === 'muay-thai')).toMatchObject({
 			value: '0.2 a week',
 			change: 'steady',
-			label: `Muay Thai, 0.2 a week, up 600${N}AU`
+			label: 'Muay Thai, 0.2 a week, steady'
 		});
 	});
 

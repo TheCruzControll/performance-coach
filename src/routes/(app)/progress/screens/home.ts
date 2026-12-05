@@ -21,6 +21,7 @@ import type {
 	ProgressOverview
 } from '#lib/server/services/analytics/overview.ts';
 import type { ReviewPromptView } from '#lib/ui/analytics/review-prompt.ts';
+import type { VerdictWindow } from '#lib/ui/analytics/verdict-words.ts';
 import { barTable, type BarChartData } from '#lib/ui/charts/bar-model.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
@@ -91,6 +92,11 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	const kpi = (id: OverviewKpiId): OverviewKpi => o.kpis.find((k) => k.metric === id)!;
 	const verdict = (area: MetricArea): DisciplineVerdict => o.verdicts.find((v) => v.area === area)!;
 	const general = o.general;
+	// The weeks every verdict reads (trendWindow): a shorter period's sentence and rows say them.
+	const verdictWindow: VerdictWindow = {
+		sameAsPeriod: o.trendWindow.sameAsPeriod,
+		weeks: o.trendWindow.weeks?.count ?? null
+	};
 	const time = general.figures.training_time;
 	const muay = general.figures.muay_thai_load;
 	const perWeek = (total: number | null) => (total === null || weeks === 0 ? null : total / weeks);
@@ -151,24 +157,29 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		const last = lift.done.at(-1);
 		if (first && last) {
 			// The change is the two ends the chart shows, subtracted as shown (4.1). It is said only when
-			// the trend reads the period's own weeks: otherwise the sentence gives the verdict alone.
+			// the trend reads the period's own weeks: otherwise the sentence gives the verdict and the weeks it reads.
 			const change = cleanFloat(display(last.value) - display(first.value), 2);
-			clause = words.liftLead(lift.name, lift.trend, {
-				delta: o.trendWindow.sameAsPeriod
-					? { value: change, text: words.weightText(Math.abs(change), units.weight) }
-					: null,
-				last: fmt(METRICS.e1rm, last.value, 'value')
-			});
+			clause = words.liftLead(
+				lift.name,
+				lift.trend,
+				{
+					delta: o.trendWindow.sameAsPeriod
+						? { value: change, text: words.weightText(Math.abs(change), units.weight) }
+						: null,
+					last: fmt(METRICS.e1rm, last.value, 'value')
+				},
+				verdictWindow
+			);
 		}
 	} else if (subject === 'distance') {
 		label = 'Weekly distance';
 		if (mileage.shown !== null)
-			clause = words.weeklyLead('run', mileage.trend.result, mileage.shown);
+			clause = words.weeklyLead('run', mileage.trend.result, mileage.shown, verdictWindow);
 	} else if (subject === 'time') {
 		label = 'Training time';
 		const shown = perWeek(time.value);
 		if (shown !== null)
-			clause = words.weeklyLead('train', time.trend.result, words.hoursWords(shown));
+			clause = words.weeklyLead('train', time.trend.result, words.hoursWords(shown), verdictWindow);
 	}
 	const sentence = words.joinStatement(clause, consistency);
 
@@ -394,7 +405,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	const views: FigureRow[] = [];
 	if (o.availability.prs.ready) {
 		const strength = verdict('strength');
-		const sw = words.strengthWords(strength, strength.evidence.length);
+		const sw = words.strengthWords(strength, strength.evidence.length, verdictWindow);
 		views.push(
 			row({
 				key: 'strength',
@@ -428,8 +439,8 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		// A week that rounds to nothing says the count over the period instead: '1 class' in 26 weeks.
 		const n = muayTotal.sessions;
 		const value = weekly === '0' ? `${n} ${n === 1 ? 'class' : 'classes'}` : `${weekly} a week`;
-		const delta = deltaOf('muay_thai_load', muay.comparison);
-		const spoken = words.spokenChange({ delta, trend: muay.trend.result, flat: 'steady' });
+		// The label and the column say the same word: the verdict, not the delta (4.3, 3.2).
+		const spoken = words.spokenChange({ delta: null, trend: muay.trend.result, flat: 'steady' });
 		views.push(
 			row({
 				key: 'muay-thai',
@@ -497,8 +508,12 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	const due = total.completed + total.skipped + total.missed;
 	if (due > 0) {
 		const adherence = kpi('adherence');
-		const delta = deltaOf('adherence', adherence.comparison);
-		const spoken = words.spokenChange({ delta, trend: adherence.trend.result, flat: 'steady' });
+		// The label and the column say the same word: the verdict, not the delta in points (3.2).
+		const spoken = words.spokenChange({
+			delta: null,
+			trend: adherence.trend.result,
+			flat: 'steady'
+		});
 		const value = `${total.completed} of ${due}`;
 		views.push(
 			row({
