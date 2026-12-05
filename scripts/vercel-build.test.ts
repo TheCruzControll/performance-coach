@@ -33,6 +33,21 @@ describe('Vercel deployments', () => {
 	});
 });
 
+describe('Post-deploy smoke trigger', () => {
+	it('runs on a deployment status only for a deployment Vercel created', () => {
+		// backup.yml's `environment: production` makes GitHub record a production deployment of
+		// main's head on every run; the smoke check must not wait for that one to be served.
+		const smoke = readFileSync(new URL('.github/workflows/post-deploy-smoke.yml', root), 'utf8');
+		const block = /^ {4}if: >-\n((?: {6}.*\n)+)/m.exec(smoke)?.[1] ?? '';
+		const branches = block.replace(/\s+/g, ' ').trim().split(' || ');
+		expect(branches[0]).toBe("github.event_name == 'workflow_dispatch'");
+		expect(branches.length).toBeGreaterThan(1);
+		for (const branch of branches.slice(1)) {
+			expect(branch).toContain("github.event.deployment.creator.login == 'vercel[bot]'");
+		}
+	});
+});
+
 /**
  * The longest a function may run on Hobby without Fluid compute (and valid with it): the cron's
  * maxDuration stays at or under it, so the config deploys either way.
@@ -98,11 +113,23 @@ describe('Vercel Cron', () => {
 	});
 });
 
-/** A fake `pnpm` on PATH that records its arguments instead of running anything. */
-function buildStep(env: Record<string, string>) {
+/**
+ * A fake `pnpm` on PATH that records its arguments instead of running anything. Its first
+ * `migrateFailures` calls of `db:migrate` exit 1.
+ */
+function buildStep(env: Record<string, string>, migrateFailures = 0) {
 	const dir = mkdtempSync(path.join(tmpdir(), 'vercel-build-'));
 	const log = path.join(dir, 'calls.log');
-	writeFileSync(path.join(dir, 'pnpm'), `#!/bin/sh\necho "$@" >> "${log}"\n`, { mode: 0o755 });
+	writeFileSync(
+		path.join(dir, 'pnpm'),
+		[
+			'#!/bin/sh',
+			`echo "$@" >> "${log}"`,
+			`if [ "$1" = db:migrate ] && [ "$(grep -c '^db:migrate$' "${log}")" -le ${migrateFailures} ]; then exit 1; fi`,
+			''
+		].join('\n'),
+		{ mode: 0o755 }
+	);
 	const [command, ...args] = config.buildCommand!.split(' ');
 	const result = spawnSync(command!, args, {
 		cwd: root,
@@ -132,6 +159,25 @@ describe('Vercel build command', () => {
 			expect(result.stderr).toContain('DATABASE_URL_UNPOOLED');
 			expect(result.calls).toEqual([]);
 		}
+	});
+
+	it('retries a failed migration and builds once one attempt succeeds', () => {
+		// One dropped connection to Neon failed a production deploy (2026-11-29).
+		const env = { VERCEL_ENV: 'production', DATABASE_URL_UNPOOLED: url, MIGRATE_RETRY_WAIT: '0' };
+		const result = buildStep(env, 1);
+		expect(result.status, result.stderr).toBe(0);
+		expect(result.calls).toEqual(['db:migrate', 'db:migrate', 'build']);
+		expect(result.stdout).toContain('(attempt 1 of 3)');
+		expect(result.stdout).toContain('(attempt 2 of 3)');
+		expect(result.stderr).toContain('db:migrate failed (attempt 1 of 3); retrying in 0s');
+	});
+
+	it('fails the build, without building, when all three migration attempts fail', () => {
+		const env = { VERCEL_ENV: 'production', DATABASE_URL_UNPOOLED: url, MIGRATE_RETRY_WAIT: '0' };
+		const result = buildStep(env, 3);
+		expect(result.status).not.toBe(0);
+		expect(result.calls).toEqual(['db:migrate', 'db:migrate', 'db:migrate']);
+		expect(result.stderr).toContain('db:migrate failed 3 times');
 	});
 
 	it('only builds outside Vercel deployments (no database to migrate)', () => {
