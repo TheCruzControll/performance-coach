@@ -116,7 +116,8 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 	const errors = trackConsoleErrors(page);
 	const { swap, cycle } = await twoProposals(request);
 
-	await gotoHydrated(page, '/coach');
+	// The inbox's link is in History's header.
+	await gotoHydrated(page, '/coach/history');
 	await page.getByRole('link', { name: 'Proposals' }).click();
 	await expect(page).toHaveURL(/\/coach\/proposals$/);
 	await expect(waiting(page)).toHaveCount(2);

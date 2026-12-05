@@ -8,7 +8,11 @@ import type { IconName } from '../icons/icons.ts';
 
 export type Tone = 'neutral' | 'positive' | 'warning';
 
-/** A trend verdict as a tile shows it (trend.ts's TrendResult, reduced to what is said). */
+/**
+ * A trend verdict as a tile shows it (trend.ts's TrendResult, reduced to what is said). For
+ * insufficient_data, `have` is the points held and `need` the total required, shown as 'have of
+ * need' (never how many are still missing: that is trend.ts's `needs`).
+ */
 export type TileVerdict =
 	| { verdict: 'real_trend'; direction: 'up' | 'down'; good: boolean | null }
 	| { verdict: 'normal_variation' }
@@ -30,13 +34,23 @@ export function verdictWords(verdict: TileVerdict, window?: VerdictWindow): stri
 }
 
 /**
+ * The window a verdict reads, said only when it is not the period's: ' over the last 12 weeks',
+ * or '' (the period's own weeks, or no window). Sentences that give a verdict use it too, so a
+ * verdict says the same weeks wherever it is written.
+ */
+export function overWindow(window?: VerdictWindow): string {
+	return window && !window.sameAsPeriod && window.weeks
+		? ` over the last ${window.weeks} weeks`
+		: '';
+}
+
+/**
  * The verdict's words in two: its phrase, which VerdictBadge keeps on one line where it fits
  * ('Real improvement'), and the rest, which may wrap (' over the last 12 weeks', ' · 2 of 6
  * weeks'). Joined, they are verdictWords.
  */
 export function verdictParts(verdict: TileVerdict, window?: VerdictWindow): [string, string] {
-	const over =
-		window && !window.sameAsPeriod && window.weeks ? ` over the last ${window.weeks} weeks` : '';
+	const over = overWindow(window);
 	switch (verdict.verdict) {
 		case 'real_trend': {
 			const words =

@@ -1,6 +1,6 @@
 <!--
   @component
-  CoachHeader's 'What the coach knows' button: opens the memory sheet (KnowsSheet.svelte), whose
+  History's header 'What the coach knows' button: opens the memory sheet (KnowsSheet.svelte), whose
   code is fetched on the first press so the Coach screen ships without it; the sheet opens when it
   arrives. A failed fetch says so in a toast whose Retry (or the button) fetches again; failing
   again while online reloads the page, as UsageButton does and for the same reasons.

@@ -1,39 +1,39 @@
 <script lang="ts">
 	import { onMount, type Component } from 'svelte';
-	import { invalidateAll, preloadData } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { invalidateAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import type { TurnRef } from '#lib/client/coach/stream.ts';
 	import type { CoachTurns } from '#lib/client/coach/turn.svelte.ts';
-	import Icon from '#lib/ui/components/Icon.svelte';
+	import Button from '#lib/ui/components/Button.svelte';
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
 	import Composer from '#lib/ui/coach/Composer.svelte';
-	import LoadingRows from '#lib/ui/coach/LoadingRows.svelte';
-	import type { CoachNoticeKind } from '#lib/ui/coach/coach-notices.ts';
+	import { COACH_NOTICES, CONVERSATION_FAILED, openingWords } from '#lib/ui/coach/coach-notices.ts';
 	import ServedInPlace from '../../today/panels/ServedInPlace.svelte';
 	import ServedMarkup from '../../today/panels/ServedMarkup.svelte';
-	import CoachHeader from './CoachHeader.svelte';
 	import ContextChip from './ContextChip.svelte';
 	import Suggestions from './Suggestions.svelte';
+	import TopLine from './TopLine.svelte';
+	import { outcomeTitle } from './proposal-thread.ts';
 	import { importThread } from './thread-code';
-	import type { ThreadRowView } from './words';
 	import type { PageData, PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const ROUTE = '/(app)/coach/[[thread]]';
-	const HOME = resolve(ROUTE, {});
 
 	const ready = $derived(data.failed ? null : data);
 
 	/**
-	 * Why the coach cannot answer: not launched and switched off have their own notices, every
-	 * other reason the unavailable one. The composer stays disabled either way.
+	 * Why the coach cannot answer, as the statement the screen says in its place (section 3.5):
+	 * not launched and switched off have their own words, every other reason the unavailable one.
+	 * The composer stays disabled for the first two and the misconfigured ones still answer.
 	 */
-	const unavailable = $derived.by((): CoachNoticeKind | null => {
+	const unavailable = $derived.by(() => {
 		if (data.coach.status === 'ready') return null;
 		const { reason } = data.coach;
-		return reason === 'not_launched' || reason === 'disabled' ? reason : 'unavailable';
+		if (reason === 'not_launched') return COACH_NOTICES.not_launched;
+		if (reason === 'disabled') return COACH_NOTICES.disabled;
+		return COACH_NOTICES.unavailable;
 	});
 
 	let retrying = $state(false);
@@ -41,40 +41,6 @@
 		retrying = true;
 		await invalidateAll();
 		retrying = false;
-	}
-
-	// ---- 'Show older' ------------------------------------------------------------------------
-
-	type Older = { rows: ThreadRowView[]; next: string | null };
-	/**
-	 * Older pages loaded below the first, kept with the first page's conversations: a new first
-	 * page (a conversation answered meanwhile), or a conversation renamed, archived or unarchived
-	 * (onchanged), starts the list again.
-	 */
-	let older = $state.raw<{ after: string; pages: Older[] } | null>(null);
-	const first = $derived(ready ? ready.threads.map((row) => row.id).join() : '');
-	const pages = $derived(ready && older?.after === first ? older.pages : []);
-	const rows = $derived(ready ? [ready.threads, ...pages.map((p) => p.rows)].flat() : []);
-	const cursor = $derived(ready ? (pages.at(-1) ?? ready).next : null);
-	let loadingOlder = $state(false);
-	let olderFailed = $state(false);
-	/** preloadData keeps its last result per URL, a soft failure too: each attempt is its own. */
-	let attempt = 0;
-
-	async function showOlder() {
-		if (cursor === null || loadingOlder) return;
-		const after = first;
-		loadingOlder = true;
-		olderFailed = false;
-		const result = await preloadData(`${HOME}?before=${cursor}&attempt=${++attempt}`).catch(
-			() => null
-		);
-		loadingOlder = false;
-		if (first !== after) return; // the list was loaded again meanwhile
-		const next = result?.type === 'loaded' ? (result.data as PageData) : null;
-		if (next?.failed === false) {
-			older = { after, pages: [...pages, { rows: next.threads, next: next.next }] };
-		} else olderFailed = true; // offline, a failed request or the load's own failure
 	}
 
 	// ---- Asking ----------------------------------------------------------------------------
@@ -155,14 +121,16 @@
 			navigating.to?.route.id === ROUTE &&
 			navigating.to.url.pathname !== page.url.pathname
 	);
+	/** Only a conversation's opening says so (going back to the greeting shows it when it arrives). */
+	const opening = $derived(switching && Boolean(navigating.to?.params?.thread));
 
 	// ---- The conversation's code -------------------------------------------------------------
 
 	/**
 	 * A conversation's code (its answer blocks, their words and dates) loads on demand, in the
-	 * browser only, so the list's initial JavaScript stays within budget (docs/performance.md). It
-	 * starts with the navigation that opens one, alongside its data; until it arrives the
-	 * conversation shows loading rows, and a failed import offers Retry, which imports again. On
+	 * browser only, so the screen's initial JavaScript stays within budget (docs/performance.md).
+	 * It starts with the navigation that opens one, alongside its data; until it arrives the
+	 * conversation shows one quiet line, and a failed import offers Retry, which imports again. On
 	 * the page the server rendered, the conversation is its static markup instead (thread-code.ts,
 	 * +page.ts), kept as sent and inert until the live conversation takes its place.
 	 */
@@ -181,103 +149,107 @@
 	/** The server's conversation, until the first import of its code settles. */
 	const served = $derived(threadAttempt === 0 ? data.served : undefined);
 
+	// ---- The name in the top line -----------------------------------------------------------
+
 	/**
-	 * Budget lever (M5 plan, Budgets: 'the recent-conversations list on idle'): the list's code
-	 * loads on demand too, in the browser as soon as /coach shows, so the stream client fits in the
-	 * route's 60 KB. Loading rows hold its place meanwhile; Retry imports again. With no
-	 * conversation the server renders the empty state, the screen's largest text, so it paints
-	 * with the page instead of after a chunk; the list's code still loads, and stays, for its
-	 * 'Archived conversations' (archived ones stay in reach) and the Undo after archiving the last.
+	 * The conversation's name as its Thread computes it (its newest proposal not declined) once
+	 * its code runs: Thread writes it here (bind:title). It is forgotten whenever the code is asked
+	 * for again, since a Thread that unmounts then no longer owns the name.
 	 */
-	const wantsList = $derived(!page.params.thread);
-	const listCode = $derived.by(() => {
-		void threadAttempt;
-		if (!wantsList) return null;
-		return import.meta.env.SSR ? never() : import('./ThreadList.svelte');
+	let threadName = $state<string | undefined>(undefined);
+	$effect.pre(() => {
+		void threadCode;
+		threadName = undefined;
 	});
+
+	/** Until Thread runs (and on the server), the name of the stored conversation. */
+	const storedName = $derived(
+		ready?.thread
+			? outcomeTitle(
+					ready.thread.title,
+					ready.thread.messages.flatMap((m) => (m.from === 'proposal' ? [m.card] : []))
+				)
+			: undefined
+	);
+	/** The top line's name: 'Coach' on the greeting, and while another conversation opens. */
+	const name = $derived.by(() => {
+		if (switching) return 'Coach';
+		if (page.params.thread) return threadName ?? storedName ?? 'Coach';
+		return live?.asking ? (threadName ?? 'New conversation') : 'Coach';
+	});
+
+	/** The greeting and its questions wait while a prefilled question is in the composer (D18). */
+	const prefilling = $derived(Boolean(data.prefill) && draft !== '');
+
+	/** A question fills the composer and sends nothing; focus moves to the composer's field. */
+	function pick(text: string) {
+		draft = text;
+		document.querySelector<HTMLTextAreaElement>('[data-testid="composer"] textarea')?.focus();
+	}
 </script>
 
 <svelte:head>
 	<title>{ready?.thread ? `${ready.thread.title} · Coach` : 'Coach'} · Performance Coach</title>
 </svelte:head>
 
-{#snippet failed()}
-	<CoachNotice kind="load_failed" onretry={retry} {retrying} data-testid="load-failed" />
-{/snippet}
-{#snippet empty()}
-	<section class="recent" aria-labelledby="recent-heading">
-		<h2 id="recent-heading" class="eyebrow">Recent conversations</h2>
-		<CoachNotice kind="empty" data-testid="coach-empty" />
+{#snippet statement(testId: string | undefined, title: string, body: string)}
+	<section class="statement" data-testid={testId}>
+		<h2 class="statement-title">{title}</h2>
+		<p class="statement-body">{body}</p>
 	</section>
 {/snippet}
+
 {#snippet cannot()}
-	{#if unavailable}<CoachNotice kind={unavailable} data-testid="coach-unavailable" />{/if}
+	{#if unavailable}
+		{@render statement('coach-unavailable', unavailable.title, unavailable.body)}
+	{/if}
 {/snippet}
 
-<CoachHeader mockBadge={data.coach.mockBadge} />
+{#snippet failure(testId: string, onretry: () => void, busy: boolean)}
+	<section class="statement failed" role="alert" data-testid={testId}>
+		<h2 class="statement-title">{CONVERSATION_FAILED.title}</h2>
+		<p class="statement-body">{CONVERSATION_FAILED.body}</p>
+		<div class="again">
+			<Button variant="secondary" size="lg" block loading={busy} onclick={onretry}>Try again</Button
+			>
+		</div>
+	</section>
+{/snippet}
 
 <div class="coach" aria-busy={switching ? 'true' : undefined} data-testid="coach-screen">
+	<TopLine {name} practice={data.coach.mockBadge} />
 	{#if switching}
-		<LoadingRows label="Loading the conversation…" data-testid="coach-loading" />
+		{#if opening}
+			<p class="opening" role="status" data-testid="coach-loading">{openingWords()}</p>
+		{/if}
 	{:else if page.params.thread || live?.asking}
-		<a class="back-link" href={HOME} data-testid="all-conversations">
-			<Icon name="chevron-left" size={16} /> All conversations
-		</a>
 		{#if ready?.thread || live?.asking}
 			{#await threadCode}
 				{#if served}
 					<div class="served" inert data-testid="thread-loading"><Served markup={served} /></div>
 				{:else}
-					<LoadingRows label="Loading the conversation…" data-testid="thread-loading" />
+					<p class="opening" role="status" data-testid="thread-loading">
+						{openingWords(storedName)}
+					</p>
 				{/if}
 			{:then code}
 				{#if code}<code.default
 						thread={ready?.thread ?? undefined}
 						{live}
 						onask={canAsk ? ask : undefined}
+						bind:title={threadName}
 					/>{/if}
 			{:catch}
-				<CoachNotice
-					kind="chunk_failed"
-					onretry={() => threadAttempt++}
-					data-testid="thread-failed"
-				/>
+				{@render failure('thread-failed', () => threadAttempt++, false)}
 			{/await}
 		{:else}
-			{@render failed()}
+			{@render failure('load-failed', retry, retrying)}
 		{/if}
 		{@render cannot()}
 	{:else}
+		{#if data.askable && !prefilling}<Suggestions onpick={pick} />{/if}
 		{#if data.prefill?.label}<ContextChip label={data.prefill.label} />{/if}
-		<Suggestions onpick={canAsk ? (text) => (draft = text) : undefined} />
 		{@render cannot()}
-		{#if ready}
-			{#await listCode}
-				{#if rows.length === 0}
-					{@render empty()}
-				{:else}
-					<LoadingRows label="Loading your conversations…" data-testid="list-loading" />
-				{/if}
-			{:then code}
-				{#if code}<code.default
-						{rows}
-						more={cursor !== null}
-						{loadingOlder}
-						{olderFailed}
-						onolder={showOlder}
-						onchanged={() => (older = null)}
-					/>{/if}
-			{:catch}
-				{#if rows.length === 0}{@render empty()}{/if}
-				<CoachNotice
-					kind="chunk_failed"
-					onretry={() => threadAttempt++}
-					data-testid="list-failed"
-				/>
-			{/await}
-		{:else}
-			{@render failed()}
-		{/if}
 	{/if}
 	{#if liveFailed !== null}
 		<CoachNotice
@@ -299,25 +271,63 @@
 />
 
 <style>
-	/* Reserves the composer's height so nothing ends up under it at the end of the page. */
+	/* The column fills the screen's height, so a conversation sits over the composer and the
+	   greeting and statements sit at its foot. Its padding reserves the composer. */
 	.coach {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--space-5);
-		padding-bottom: calc(var(--space-20) + var(--space-2));
+		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top));
+		padding-bottom: calc(var(--space-14) + var(--space-3-5) + var(--space-7));
 	}
 
-	/* The served conversation lays out as the live one does, in its place in the grid. */
+	/* A split screen (its open proposal beside the conversation, v2/19g) keeps the shell's grid:
+	   this scoped rule would otherwise beat the shell's [data-layout='split'] and stack the columns.
+	   The foot placement does not apply there: the min-height would stretch the grid's one row, and
+	   the greeting's margin-top: auto would drop it to that row's foot, so the columns would not
+	   start at the top. */
+	@media (width >= 64rem) {
+		.coach:global([data-layout='split']) {
+			display: grid;
+			min-height: 0;
+		}
+	}
+
+	/* The served conversation lays out as the live one does, in its place in the column. */
 	.served {
 		display: contents;
 	}
 
-	.recent {
-		display: grid;
-		gap: var(--space-2);
+	.opening {
+		margin: auto 0 0;
+		padding-bottom: var(--space-5);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
 	}
 
-	.back-link:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
+	.statement {
+		display: grid;
+		gap: var(--space-3);
+		margin-top: auto;
+		padding-bottom: var(--space-10);
+	}
+
+	.statement-title {
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+	}
+
+	.statement-body {
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.failed {
+		padding-bottom: var(--space-11);
+	}
+
+	.again {
+		padding-top: var(--space-8);
 	}
 </style>

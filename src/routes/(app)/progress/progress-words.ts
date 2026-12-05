@@ -1,0 +1,519 @@
+/**
+ * The words Progress is said in (spec v2/14: 3.7, 4.1, 7 and 8.3). Pure and server-only: every
+ * sentence is wording over a verdict or a figure a service already returns. No function here
+ * computes a metric; a number that nothing computes is left out of the sentence, not derived.
+ *
+ * Conventions: apostrophes are ’; a number and its unit are joined by a non-breaking space; a
+ * sentence has no full stop at its end when it is one clause (the home statement).
+ */
+import {
+	goodness,
+	VERDICT_WORDS,
+	type DisciplineVerdict,
+	type Verdict
+} from '#lib/domain/analytics/overview.ts';
+import { PERIODS, type Period } from '#lib/domain/analytics/period-names.ts';
+import type { MetricArea, MetricId } from '#lib/domain/analytics/metrics.ts';
+import type { TrendResult } from '#lib/domain/analytics/trend.ts';
+import type { LoadGroup } from '#lib/domain/analytics/workload.ts';
+import { weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
+import { NBSP } from '#lib/domain/units.ts';
+import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
+import {
+	overWindow,
+	verdictWords,
+	type TileVerdict,
+	type VerdictWindow
+} from '#lib/ui/analytics/verdict-words.ts';
+import { PERIOD_WORDS } from './params.ts';
+
+export const MINUS = '−';
+
+const MONTHS = [
+	'January',
+	'February',
+	'March',
+	'April',
+	'May',
+	'June',
+	'July',
+	'August',
+	'September',
+	'October',
+	'November',
+	'December'
+];
+const MONTHS_SHORT = [
+	'Jan',
+	'Feb',
+	'Mar',
+	'Apr',
+	'May',
+	'Jun',
+	'Jul',
+	'Aug',
+	'Sep',
+	'Oct',
+	'Nov',
+	'Dec'
+];
+const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+
+const capitalise = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
+const isCapital = (letter: string) =>
+	letter !== '' && letter === letter.toUpperCase() && letter !== letter.toLowerCase();
+
+// ---- Shared helpers (3.7) -----------------------------------------------------------------------
+
+/** A lift or measure name mid-sentence: its first letter lowered unless its second is a capital. */
+export function inSentence(name: string): string {
+	return isCapital(name.charAt(1)) ? name : lowerFirst(name);
+}
+
+/** One to ten in words ('Four of your five'), digits from 11; capitalised at the start when asked. */
+export function countWords(n: number, capital = false): string {
+	const word = Number.isInteger(n) && n >= 1 && n <= WORDS.length ? WORDS[n - 1]! : String(n);
+	return capital ? capitalise(word) : word;
+}
+
+/**
+ * A delta as the change column shows it, without the unit the value column already carries:
+ * '+6 km' → '+6', '−0.6 kg' → '−0.6'. Durations keep their hours: '+1 h 10 min' → '+1 h 10', '+45 min'
+ * stays.
+ */
+export function bare(text: string): string {
+	const unitless = text.replace(/[\s\u00a0]+(kg|lb|km|mi|m|AU|sets|runs|sessions|points|RPE)$/, '');
+	return /(^|\s)h(\s|$)/.test(unitless) ? unitless.replace(/[\s\u00a0]+min$/, '') : unitless;
+}
+
+/** Hours and minutes in Paper's form: '45 min', '1 h', '8 h 20'. */
+export function hoursWords(seconds: number): string {
+	const minutes = Math.round(seconds / 60);
+	const hours = Math.floor(minutes / 60);
+	const rest = minutes % 60;
+	if (hours === 0) return `${rest}${NBSP}min`;
+	return rest === 0 ? `${hours}${NBSP}h` : `${hours}${NBSP}h ${rest}`;
+}
+
+/** A month's name: 'September', with the year ('September 2025') when the period spans two years. */
+export function monthOf(day: IsoDate, withYear: boolean): string {
+	const [year, month] = day.split('-');
+	const name = MONTHS[Number(month) - 1]!;
+	return withYear ? `${name} ${year}` : name;
+}
+
+/** A day's date in words: '16 November', or '12 Nov' when short. */
+export function dayMonth(day: IsoDate, short = false): string {
+	const [, month, date] = day.split('-');
+	return `${Number(date)} ${(short ? MONTHS_SHORT : MONTHS)[Number(month) - 1]!}`;
+}
+
+/** A day with its weekday, as the timeline says it: 'Wed 4 Nov'. */
+export function shortDay(day: IsoDate): string {
+	return `${WEEKDAY_INFO[weekdayOf(day)].short} ${dayMonth(day, true)}`;
+}
+
+/** A weight with one decimal and its unit: '78.4 kg'. */
+export function weightText(value: number, unit: string): string {
+	return `${Number(value.toFixed(1)).toLocaleString('en-US', { maximumFractionDigits: 1 })}${NBSP}${unit}`;
+}
+
+/** A class count a week: '2', '1.5' (one decimal, '.0' dropped). */
+export function perWeekText(n: number): string {
+	return String(Math.round(n * 10) / 10);
+}
+
+/** Capitalised verdict words for a discipline: 'Improving', 'Holding steady', 'Not enough data yet'. */
+export function verdictTitle(verdict: Verdict): string {
+	return capitalise(VERDICT_WORDS[verdict]);
+}
+
+/** A trend as a tile says it (the same reduction load.ts makes, for the verdict words). */
+export function tileVerdictOf(result: TrendResult, unit = 'weeks'): TileVerdict {
+	switch (result.verdict) {
+		case 'real_trend':
+			return { verdict: 'real_trend', direction: result.direction, good: result.good };
+		case 'normal_variation':
+			return { verdict: 'normal_variation' };
+		case 'insufficient_data':
+			// required is the total a verdict needs; needs is only what is still missing (trend.ts).
+			return {
+				verdict: 'insufficient_data',
+				have: result.n,
+				need: result.required.points,
+				unit
+			};
+	}
+}
+
+/** A measure's verdict words in a How row: 'Real improvement', 'Not enough data yet · 2 of 6 weeks'. */
+export const measureWords = (result: TrendResult, window?: VerdictWindow): string =>
+	verdictWords(tileVerdictOf(result), window);
+
+/** A discipline's name on a card and a row: Training is the general area. */
+export const AREA_TITLE: Readonly<Record<MetricArea, string>> = {
+	strength: 'Strength',
+	running: 'Running',
+	general: 'Training',
+	recovery: 'Recovery'
+};
+
+/** A discipline group's name in a legend and a table twin (Paper's "Lifting" is not a group). */
+export const LOAD_LABEL: Readonly<Record<LoadGroup, string>> = {
+	strength: 'Strength',
+	hypertrophy: 'Hypertrophy',
+	conditioning: 'Conditioning',
+	combat: 'Muay Thai',
+	running: 'Running'
+};
+
+/** The measures whose names are training jargon, each in a few plain words under its name. */
+export const MEASURE_HINT: Partial<Record<MetricId, string>> = {
+	srpe_load: 'Minutes × how hard each session felt, added up',
+	muay_thai_load: 'Minutes × how hard each class felt, added up',
+	monotony: 'How alike your days are; lower means more varied',
+	strain: 'Load × monotony; high when a big week has no easy days'
+};
+
+/**
+ * A chart slot's tick and label, as the charts name them: '5 Oct' and 'Week of 5 Oct', or 'Oct'
+ * and 'Oct 2026' by month. `inProgress` marks the week in progress ('so far').
+ */
+export function slotWords(
+	at: IsoDate,
+	bucket: 'week' | 'month',
+	inProgress: boolean
+): { tick: string; label: string; inProgress?: true } {
+	const [year, month, day] = at.split('-');
+	const name = MONTHS_SHORT[Number(month) - 1]!;
+	const [tick, label] =
+		bucket === 'month'
+			? [name, `${name} ${year}`]
+			: [`${Number(day)} ${name}`, `Week of ${Number(day)} ${name}`];
+	return { tick, label, ...(inProgress ? { inProgress: true as const } : {}) };
+}
+
+// ---- The change column (3.7) --------------------------------------------------------------------
+
+/** A figure's change as a number and as its formatted text, unsigned: 6 and '6 km'. */
+export interface Delta {
+	value: number;
+	text: string;
+}
+
+/**
+ * The verdict as one word for the change column: 'up' or 'down' for a real trend that is better or
+ * worse, 'rising' or 'falling' for a metric with no better way, `flat` for normal variation
+ * ('level' for a lift or a pace, 'steady' otherwise), 'too soon' for not enough data.
+ */
+export function trendWord(trend: TrendResult, flat: 'level' | 'steady'): string {
+	switch (trend.verdict) {
+		case 'real_trend':
+			if (trend.good === null) return trend.direction === 'up' ? 'rising' : 'falling';
+			return trend.good ? 'up' : 'down';
+		case 'normal_variation':
+			return flat;
+		case 'insufficient_data':
+			return 'too soon';
+	}
+}
+
+/** Whether a delta shows as something: it is not zero, and its text does not round to nothing. */
+const shows = (delta: Delta) => delta.value !== 0 && /[1-9]/.test(delta.text);
+
+/**
+ * The change column: the signed delta (bare) when there is a comparison that shows, else the
+ * verdict as one word (trendWord), else null when there is no verdict either.
+ */
+export function changeWords(input: {
+	delta: Delta | null;
+	trend: TrendResult | null;
+	flat: 'level' | 'steady';
+}): string | null {
+	const { delta, trend, flat } = input;
+	if (delta && shows(delta)) return `${delta.value > 0 ? '+' : MINUS}${bare(delta.text)}`;
+	return trend ? trendWord(trend, flat) : null;
+}
+
+/** The change as an accessible name says it: 'up 6 km', 'down 0.6 kg', else the verdict word. */
+export function spokenChange(input: {
+	delta: Delta | null;
+	trend: TrendResult | null;
+	flat: 'level' | 'steady';
+}): string | null {
+	const { delta, trend, flat } = input;
+	if (delta && shows(delta)) return `${delta.value > 0 ? 'up' : 'down'} ${delta.text}`;
+	return trend ? trendWord(trend, flat) : null;
+}
+
+/** The change column of a discipline's verdict: 'up', 'steady', 'mixed', 'down', 'too soon'. */
+export function verdictChange(verdict: Verdict): string {
+	const words: Record<Verdict, string> = {
+		improving: 'up',
+		holding: 'steady',
+		mixed: 'mixed',
+		declining: 'down',
+		not_enough_data: 'too soon'
+	};
+	return words[verdict];
+}
+
+// ---- The home statement (4.1) -------------------------------------------------------------------
+
+/**
+ * The lead clause for a lift: its trend's finding, with the change or the level from the chart.
+ * `delta` is the change the chart's ends show (the displayed last less first, signed, formatted
+ * unsigned: '7.5 kg'), or null when the sentence must not give a number. It is said only when it
+ * shows and its sign is the trend's direction: a rise is said as 'up' with no number when the
+ * displayed ends fall. `last` is the last complete point, formatted ('102.5 kg'). `window` is the
+ * weeks the verdict reads when they are not the period's: then it is said ('is up over the last 12
+ * weeks') and no change is, since the change is the period's and the verdict is not.
+ */
+export function liftLead(
+	name: string,
+	trend: TrendResult,
+	figures: { delta: Delta | null; last: string },
+	window?: VerdictWindow
+): string {
+	const lift = `your ${inSentence(name)}`;
+	switch (trend.verdict) {
+		case 'real_trend': {
+			const { delta } = figures;
+			const over = overWindow(window);
+			const said =
+				!over &&
+				delta !== null &&
+				shows(delta) &&
+				Math.sign(delta.value) === (trend.direction === 'up' ? 1 : -1)
+					? ` ${delta.text}`
+					: '';
+			if (trend.good === null)
+				return `Your ${inSentence(name)} is ${trend.direction === 'up' ? 'rising' : 'falling'}${over}${said}`;
+			return `Your ${inSentence(name)} is ${trend.good ? 'up' : 'down'}${over}${said}`;
+		}
+		case 'normal_variation':
+			return `Your ${inSentence(name)} is holding at ${figures.last}`;
+		case 'insufficient_data': {
+			const more = trend.needs.points;
+			return more > 0
+				? `${countWords(more, true)} more ${more === 1 ? 'week' : 'weeks'} and ${lift} has a trend`
+				: `Not enough data yet for ${lift}`;
+		}
+	}
+}
+
+/**
+ * The lead clause for a weekly figure read as a week's amount ('run', 'train'): 'You run 24 km a
+ * week now, more than before', 'You run a steady 24 km a week', 'You run 24 km a week so far'. A
+ * `window` the trend reads other weeks than the period's is said after 'before': 'more than
+ * before, over the last 12 weeks'.
+ */
+export function weeklyLead(
+	verb: 'run' | 'train',
+	trend: TrendResult,
+	shown: string,
+	window?: VerdictWindow
+): string {
+	switch (trend.verdict) {
+		case 'real_trend': {
+			const more = trend.good === false || (trend.good === null && trend.direction === 'down');
+			const over = overWindow(window);
+			return `You ${verb} ${shown} a week now, ${more ? 'less' : 'more'} than before${over ? `,${over}` : ''}`;
+		}
+		case 'normal_variation':
+			return `You ${verb} a steady ${shown} a week`;
+		case 'insufficient_data':
+			return `You ${verb} ${shown} a week so far`;
+	}
+}
+
+/**
+ * The consistency clause: 'and you haven’t missed a session' (a skip is on purpose, not missed),
+ * 'and you’re on plan', 'and a few sessions were missed', or 'but 6 sessions were missed'. Empty
+ * when nothing was due in the period.
+ */
+export function consistencyClause(total: {
+	completed: number;
+	skipped: number;
+	missed: number;
+	pct: number | null;
+}): string {
+	const due = total.completed + total.skipped + total.missed;
+	if (due === 0) return '';
+	if (total.missed === 0) return ', and you haven’t missed a session';
+	const level = goodness('adherence', total.pct)?.level ?? 'low';
+	if (level === 'good') return ', and you’re on plan';
+	if (level === 'watch') return ', and a few sessions were missed';
+	return `, but ${total.missed} ${total.missed === 1 ? 'session was' : 'sessions were'} missed`;
+}
+
+/**
+ * The home sentence: the lead clause, then the consistency clause. Without a lead it is the
+ * consistency clause on its own, capitalised; without either, '' (the caller shows a state).
+ */
+export function joinStatement(lead: string | null, consistency: string): string {
+	if (lead !== null) return `${lead}${consistency}`;
+	return capitalise(consistency.replace(/^, (and|but) /, ''));
+}
+
+// ---- Chart ends (4.2) ---------------------------------------------------------------------------
+
+/** A lift's ends: '95 kg in September' and '102.5 kg now'. */
+export function liftEnds(
+	first: { text: string; at: IsoDate },
+	last: string,
+	withYear: boolean
+): { from: string; to: string } {
+	return { from: `${first.text} in ${monthOf(first.at, withYear)}`, to: `${last} now` };
+}
+
+/**
+ * A weekly figure's ends: '18 km a week in September' and '24 km last week' by week; '18 km in
+ * September' and '24 km last month' by month.
+ */
+export function weeklyEnds(
+	bucket: 'week' | 'month',
+	first: { text: string; at: IsoDate },
+	last: string,
+	withYear: boolean
+): { from: string; to: string } {
+	const month = monthOf(first.at, withYear);
+	return bucket === 'week'
+		? { from: `${first.text} a week in ${month}`, to: `${last} last week` }
+		: { from: `${first.text} in ${month}`, to: `${last} last month` };
+}
+
+/** A recent row's name: 'Week of 16 November', 'Month of November'. */
+export function recentName(bucket: 'week' | 'month', at: IsoDate): string {
+	return bucket === 'week' ? `Week of ${dayMonth(at)}` : `Month of ${monthOf(at, false)}`;
+}
+
+// ---- The home's rows (4.3) ----------------------------------------------------------------------
+
+/**
+ * The Strength row's value, change and accessible name, from the strength verdict. With no lift
+ * to judge in the window (`lifts` 0) it says so, and gives no change word: there is no verdict
+ * coming for the row to promise. The change word is the verdict's, so the name says the verdict's
+ * `window` when it is not the period's, as the change word's verdict reads those weeks.
+ */
+export function strengthWords(
+	verdict: DisciplineVerdict,
+	lifts: number,
+	window?: VerdictWindow
+): { value: string; change: string | null; label: string } {
+	if (lifts === 0)
+		return { value: 'None in these weeks', change: null, label: 'Strength, none in these weeks' };
+	const { better, worse, judged } = verdict.counts;
+	const plural = (n: number) => (n === 1 ? 'main lift' : 'main lifts');
+	const change = verdictChange(verdict.verdict);
+	const over = overWindow(window);
+	switch (verdict.verdict) {
+		case 'improving':
+			return {
+				value: `${better} of ${judged}`,
+				change,
+				label: `Strength, ${better} of ${judged} ${plural(judged)} up${over}`
+			};
+		case 'mixed':
+			return {
+				value: `${better} of ${judged}`,
+				change,
+				label: `Strength, ${better} of ${judged} ${plural(judged)} up, ${worse} down${over}`
+			};
+		case 'holding':
+			return {
+				value: `${judged} ${judged === 1 ? 'lift' : 'lifts'}`,
+				change,
+				label: `Strength, ${judged} ${plural(judged)} steady${over}`
+			};
+		case 'declining':
+			return {
+				value: `${worse} of ${judged}`,
+				change,
+				label: `Strength, ${worse} of ${judged} ${plural(judged)} down${over}`
+			};
+		case 'not_enough_data':
+			return {
+				value: `${lifts} ${lifts === 1 ? 'lift' : 'lifts'}`,
+				change,
+				label: `Strength, ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, too soon${over}`
+			};
+	}
+}
+
+/** The Recovery row's value: 'Better', 'Steady', 'Mixed', 'Worse' or 'Too soon'. */
+export function recoveryWord(verdict: Verdict): string {
+	const words: Record<Verdict, string> = {
+		improving: 'Better',
+		holding: 'Steady',
+		mixed: 'Mixed',
+		declining: 'Worse',
+		not_enough_data: 'Too soon'
+	};
+	return words[verdict];
+}
+
+/** The subline on desktop (8.3): 'Strength has slipped', 'Strength and running have slipped'. */
+export function homeSubline(verdicts: readonly { area: MetricArea; verdict: Verdict }[]): string {
+	const NAME: Record<MetricArea, string> = {
+		strength: 'Strength',
+		running: 'Running',
+		general: 'Training',
+		recovery: 'Recovery'
+	};
+	const declining = verdicts.filter((v) => v.verdict === 'declining').map((v) => NAME[v.area]);
+	if (declining.length > 0) {
+		const [first = '', ...rest] = declining;
+		const names = [first, ...rest.map(lowerFirst)];
+		const list =
+			names.length === 1 ? first : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+		return `${list} ${declining.length === 1 ? 'has' : 'have'} slipped`;
+	}
+	if (verdicts.every((v) => v.verdict === 'not_enough_data')) return 'Too soon to tell';
+	return 'Nothing has slipped';
+}
+
+// ---- States (7) and the period's words (10.4) ---------------------------------------------------
+
+/** The home's states S1, S2 and S5 (S3 names the period; see emptyPeriodStatement). */
+export const HOME_STATE = {
+	new: {
+		statement: 'Nothing to read yet',
+		lead: 'Finish your first week and I’ll tell you here what is moving and what is not.'
+	},
+	firstWeek: {
+		statement: 'Your first week is under way',
+		lead: 'Trends count full weeks, so they start after Sunday. Here is the week so far.'
+	},
+	failed: {
+		statement: 'Your progress didn’t load',
+		lead: 'Your training is safe. Try again in a moment.'
+	}
+} as const;
+
+/** The period's line in a sentence: 'the last 4 weeks', 'everything'. */
+function periodInSentence(period: Period): string {
+	return period === 'all' ? 'everything' : `the ${lowerFirst(PERIOD_WORDS[period].line)}`;
+}
+
+/** S3's statement: 'Nothing logged in the last 4 weeks'. */
+export const emptyPeriodStatement = (period: Period) =>
+	period === 'all' ? 'Nothing logged yet' : `Nothing logged in ${periodInSentence(period)}`;
+
+/** The offline period line: 'Offline. Showing the last 12 weeks as loaded'. */
+export const offlineLine = (period: Period) =>
+	`Offline. Showing ${periodInSentence(period)} as loaded`;
+
+/** The next longer period, or null at 'all'. */
+export function longerPeriod(period: Period): Period | null {
+	const next = PERIODS[PERIODS.indexOf(period) + 1];
+	return next ?? null;
+}
+
+/** S3's link to the next longer period: 'Look back over 12 weeks', 'Look back over everything'. */
+export function lookBackLabel(next: Period): string {
+	return next === 'all'
+		? 'Look back over everything'
+		: `Look back over ${inSentence(PERIOD_WORDS[next].sheet)}`;
+}

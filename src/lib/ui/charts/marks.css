@@ -186,3 +186,33 @@
 	border-radius: 2px;
 	background: var(--key);
 }
+
+/*
+ * Plain charts (ChartFrame's plain mode, Instrument v2: on the canvas, not in a box). A line's end
+ * dot is 10 px, ringed in the canvas it sits on; a plain column's rounded end is 3 px, and it is
+ * 44 px wide from 1024 px (Paper's desktop column), 24 px below as every column is; the so-far
+ * outline is 1.5 px. Everything here is scoped to [data-plain], so no other chart changes.
+ */
+.pc-chart-body[data-plain] .pc-marker[data-kind='end'] {
+	inline-size: 10px;
+	block-size: 10px;
+	box-shadow: 0 0 0 2px var(--color-canvas);
+}
+
+.pc-chart-body[data-plain] .pc-col {
+	border-radius: 3px 3px 0 0;
+}
+
+.pc-chart-body[data-plain] .pc-col[data-negative] {
+	border-radius: 0 0 3px 3px;
+}
+
+@media (width >= 64rem) {
+	.pc-chart-body[data-plain] .pc-col {
+		inline-size: min(44px, calc(var(--band) * 0.6));
+	}
+}
+
+.pc-chart-body[data-plain] [data-so-far]:is(.pc-col, .pc-seg) {
+	box-shadow: inset 0 0 0 1.5px var(--series);
+}

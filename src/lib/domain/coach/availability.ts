@@ -13,7 +13,7 @@ export const COACH_UNAVAILABLE_REASON_LABEL = {
 	no_key: 'The coach has no API key',
 	mock_in_production: 'The practice coach cannot run in production',
 	not_launched: 'Your coach is getting ready',
-	disabled: 'The coach is switched off'
+	disabled: 'The coach is off for now'
 };
 export type CoachUnavailableReason = keyof typeof COACH_UNAVAILABLE_REASON_LABEL;
 export const COACH_UNAVAILABLE_REASONS = keysOf(COACH_UNAVAILABLE_REASON_LABEL);

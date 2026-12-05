@@ -6,12 +6,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import { periodWindow, trendWindow, type Period } from '#lib/domain/analytics/periods.ts';
-import type { TrendResult } from '#lib/domain/analytics/trend.ts';
+import { classifyTrend, type TrendResult } from '#lib/domain/analytics/trend.ts';
 import type { SeriesPoint } from '#lib/domain/analytics/types.ts';
 import type { OverviewKpi, ProgressOverview } from '#lib/server/services/analytics/overview.ts';
 import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
 import type { ReviewPromptView } from '#lib/ui/analytics/review-prompt.ts';
 import { sparkline } from '#lib/ui/analytics/sparkline.ts';
+import { verdictWords } from '#lib/ui/analytics/words.ts';
 import { loadProgress, overviewData, tileVerdict, type ProgressRequest } from './load.ts';
 
 /** A Wednesday: Monday to Wednesday are the week in progress. */
@@ -32,7 +33,8 @@ const rising = { verdict: 'real_trend', direction: 'up', good: true, ...figures 
 const steady = { verdict: 'normal_variation', ...figures } as TrendResult;
 const short = {
 	verdict: 'insufficient_data',
-	needs: { points: 6, days: 35 },
+	required: { points: 6, days: 21 },
+	needs: { points: 4, days: 0 },
 	...figures,
 	n: 2
 } as TrendResult;
@@ -90,6 +92,7 @@ function overview(parts: Partial<ProgressOverview> = {}, period: Period = '12w')
 		kpis: [kpi('tonnage'), kpi('sessions')],
 		series: { keyLifts: [], load: [] },
 		availability: {} as ProgressOverview['availability'],
+		general: {} as ProgressOverview['general'],
 		timeline: [
 			{
 				section: 'prs',
@@ -369,6 +372,25 @@ describe('tileVerdict', () => {
 			unit: 'weeks'
 		});
 		expect(tileVerdict(short, 'months')).toMatchObject({ unit: 'months' });
+	});
+
+	it("reads 'have of need' with the total needed: 4 weekly points of 6 say '4 of 6 weeks'", () => {
+		// Four complete weeks a Monday apart: 21 days, so only the points fall short of a verdict.
+		const fourWeeks = [0, 1, 2, 3].map((week) => ({
+			at: addWeeks(FIRST, week),
+			value: 100 + week,
+			inProgress: false
+		}));
+		const result = classifyTrend(fourWeeks, { direction: 'up' });
+		expect(result).toMatchObject({ verdict: 'insufficient_data', needs: { points: 2, days: 0 } });
+		expect(tileVerdict(result)).toEqual({
+			verdict: 'insufficient_data',
+			have: 4,
+			need: 6,
+			unit: 'weeks'
+		});
+		expect(verdictWords(tileVerdict(result))).toBe('Not enough data yet · 4 of 6 weeks');
+		expect(verdictWords(tileVerdict(result, 'months'))).toBe('Not enough data yet · 4 of 6 months');
 	});
 });
 

@@ -46,7 +46,7 @@ const sheet = (page: Page) => page.getByTestId('usage-sheet');
 const runCards = (page: Page) => page.getByTestId('usage-run');
 
 async function openUsage(page: Page) {
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	await page.getByRole('button', { name: 'Usage', exact: true }).click();
 	await expect(sheet(page)).toBeVisible();
 }
@@ -72,7 +72,7 @@ async function domainCost(runId: string): Promise<string> {
 
 /** axe on the open sheet in the dark and the light theme. */
 async function auditSheet(page: Page) {
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	for (const theme of ['dark', 'light'] as const) {
 		await page.evaluate(
 			(t) => localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: t })),

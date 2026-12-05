@@ -1,12 +1,14 @@
 /**
- * The Coach screens (src/routes/(app)/coach/[[thread]]): /coach with PRD §12's suggestions under
- * the header, then Recent conversations newest first ('Show older' busy while it loads, with an
- * inline Retry when it fails), or the empty state; /coach/<id> with the stored conversation and
- * an 'All conversations' link. The composer is enabled while the coach can answer (a suggestion fills it); an
- * entry point's question waits in it under a context chip. Not launched, switched off and the
- * other unavailable reasons have their notices while the rest of the app works; an unknown
- * conversation is the 404 page with the Coach tab still active; opening a conversation is busy
- * until it renders; a failed read shows the load-failed notice, whose Retry loads it.
+ * The Coach screens (src/routes/(app)/coach/[[thread]] and coach/history): /coach with the top
+ * line (the name, and History at the right), the greeting and three questions at the foot over
+ * the composer; /coach/history with the conversations newest first ('Show older' busy while it
+ * loads, with an inline Retry when it fails), or the empty state, and the header's actions; /coach/<id>
+ * with the stored conversation and a History link. The composer is enabled while the coach can
+ * answer (a question fills it); an entry point's question waits in it under a context line, with
+ * the greeting hidden. Not launched, switched off and the other unavailable reasons have their
+ * statements while the rest of the app works; an unknown conversation is the 404 page with the
+ * Coach tab still active; opening a conversation is busy until it renders; a failed read shows
+ * its statement, whose Try again loads it.
  *
  * Serial: the coach rows and the faults are the one owner's and the one server's
  * (e2e/coach-support.ts).
@@ -86,18 +88,24 @@ async function manyThreads(count: number) {
 }
 
 /**
- * The header: the practice coach's badge on the eyebrow line, above the large title and clear of
- * it, and the icon buttons named for what they open.
+ * The top line on /coach: the screen's name is its heading at the left, the practice coach's words
+ * (on a test build) beside it and not inside it, and History at the right, clear of the name.
+ */
+async function expectTopLine(page: Page) {
+	const name = (await page.getByRole('heading', { level: 1, name: 'Coach' }).boundingBox())!;
+	const history = (await page.getByTestId('coach-history').boundingBox())!;
+	expect(history.x, 'History starts after the name').toBeGreaterThanOrEqual(name.x + name.width);
+	expect(Math.abs(history.y - name.y), 'History is on the name’s line').toBeLessThan(name.height);
+}
+
+/**
+ * The History header: its title, and the icon buttons under it, named for what they open.
  */
 async function expectCleanHeader(page: Page) {
-	const title = (await page.getByRole('heading', { level: 1, name: 'Coach' }).boundingBox())!;
-	const badge = (await page.getByTestId('mock-badge').boundingBox())!;
-	expect(badge.y + badge.height, 'the badge ends above the title').toBeLessThanOrEqual(title.y);
+	const title = (await page.getByRole('heading', { level: 1, name: 'History' }).boundingBox())!;
 	for (const name of ['What it knows', 'Usage']) {
 		const button = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
-		expect(button.x, `${name} starts after the title`).toBeGreaterThanOrEqual(
-			title.x + title.width
-		);
+		expect(button.y, `${name} sits under the title`).toBeGreaterThanOrEqual(title.y + title.height);
 	}
 }
 
@@ -107,27 +115,28 @@ test('with no conversation, the suggestions sit under the header over the empty 
 	const errors = trackConsoleErrors(page);
 	await gotoHydrated(page, '/coach');
 	await expect(page.getByRole('heading', { level: 1, name: 'Coach' })).toBeVisible();
-	await expect(page.locator('.prompt')).toHaveCount(4);
-	await expect(page.locator('.prompt').first()).toHaveText(
-		'How has my bench progressed this month?'
-	);
-	await expect(page.getByTestId('coach-empty')).toContainText('No conversations yet');
-	// The screen's largest text comes with the page, never after a chunk: it is the page's LCP.
-	expect(await (await page.request.get('/coach')).text()).toContain('data-testid="coach-empty"');
+	await expect(
+		page.getByRole('heading', { level: 2, name: 'Ask me about your training' })
+	).toBeVisible();
+	await expect(page.locator('.prompt')).toHaveCount(3);
+	await expect(page.locator('.prompt').first()).toHaveText('How has my bench moved this month?');
+	// The greeting is the screen's largest text, so it comes with the page: it is the page's LCP.
+	expect(await (await page.request.get('/coach')).text()).toContain('Ask me about your training');
 	await expect(page.getByTestId('mock-badge')).toContainText('Practice coach');
 	await expect(page.getByTestId('coach-unavailable')).toHaveCount(0);
 	await expect(page.getByTestId('context-chip')).toHaveCount(0);
 	await expect(coachTab(page)).toHaveAttribute('aria-current', 'page');
-	await expectCleanHeader(page);
-	// A touch screen never shows the icon buttons' captions.
-	await expect(page.getByTestId('icon-tip')).toHaveCount(2);
-	for (const tip of await page.getByTestId('icon-tip').all()) await expect(tip).toBeHidden();
+	await expectTopLine(page);
 
-	// The suggestions come first in the column, and every one ends above the composer.
+	// The suggestions sit at the foot of the column, one under another, and each ends above the
+	// composer.
 	const bar = (await composer(page).boundingBox())!;
+	let previous = 0;
 	for (const prompt of await page.locator('.prompt').all()) {
 		const box = (await prompt.boundingBox())!;
+		expect(box.y).toBeGreaterThanOrEqual(previous);
 		expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+		previous = box.y + box.height;
 	}
 	await expectNoSideScroll(page);
 	await captureScreen(page, testInfo, 'coach-empty');
@@ -144,9 +153,28 @@ test('the composer is ready while the coach can answer, and a suggestion fills i
 	await expect(composer(page).getByRole('button', { name: 'Send' })).toBeDisabled();
 	await expect(page.locator('.prompt').getByRole('link')).toHaveCount(0);
 
-	await page.getByRole('button', { name: 'Should I increase my squat weight?' }).click();
-	await expect(message).toHaveValue('Should I increase my squat weight?');
+	await page.getByRole('button', { name: 'Should I add weight to my squat?' }).click();
+	await expect(message).toHaveValue('Should I add weight to my squat?');
 	await expect(composer(page).getByRole('button', { name: 'Send' })).toBeEnabled();
+});
+
+test('History with no conversation shows the empty state, and its header’s captions stay hidden', async ({
+	page
+}) => {
+	await gotoHydrated(page, '/coach/history');
+	await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
+	await expect(page.getByTestId('coach-empty')).toContainText('No conversations yet');
+	// The empty state comes with the page, never after a chunk: it is History's LCP.
+	expect(await (await page.request.get('/coach/history')).text()).toContain(
+		'data-testid="coach-empty"'
+	);
+	await expect(coachTab(page)).toHaveAttribute('aria-current', 'page');
+	await expectCleanHeader(page);
+	// A touch screen never shows the icon buttons' captions.
+	await expect(page.getByTestId('icon-tip')).toHaveCount(2);
+	for (const tip of await page.getByTestId('icon-tip').all()) await expect(tip).toBeHidden();
+	await expect(page.locator('.prompt')).toHaveCount(0);
+	await expectNoSideScroll(page);
 });
 
 test('an entry point’s question waits in the composer under its context chip', async ({
@@ -157,7 +185,9 @@ test('an entry point’s question waits in the composer under its context chip',
 	await expect(composer(page).getByRole('textbox', { name: 'Message' })).toHaveValue(
 		'How did my workout go?'
 	);
-	await expect(page.locator('.prompt')).toHaveCount(4);
+	// The greeting and its questions wait while the question is in the composer.
+	await expect(page.locator('.prompt')).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Ask me about your training' })).toHaveCount(0);
 	await expectNoSideScroll(page);
 	await captureScreen(page, testInfo, 'coach-prefill');
 
@@ -172,7 +202,8 @@ test('a stored conversation opens from Recent conversations and survives a reloa
 	request
 }, testInfo) => {
 	const seeded = await seedCoach(request, 'bench-month');
-	await gotoHydrated(page, '/coach');
+	// The conversations are History's: the Coach screen lists none.
+	await gotoHydrated(page, '/coach/history');
 	await expect(threadRows(page)).toHaveCount(1);
 	await expect(threadRows(page).first()).toContainText(BENCH_QUESTION);
 	await expect(threadRows(page).first()).toContainText(/Today · \d\d:\d\d/);
@@ -183,7 +214,9 @@ test('a stored conversation opens from Recent conversations and survives a reloa
 	await threadRows(page).first().click();
 	await expect(page).toHaveURL(`/coach/${seeded.threads.bench}`);
 	const thread = page.getByTestId('thread');
-	await expect(thread.getByRole('heading', { level: 2 })).toHaveText(BENCH_QUESTION);
+	// The conversation's name is the top line's heading; the thread has no heading of its own.
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(BENCH_QUESTION);
+	await expect(thread.locator('h2')).toHaveCount(0);
 	await expect(page.getByTestId('owner-message')).toHaveText(new RegExp(BENCH_QUESTION));
 	await expect(page.getByTestId('coach-message')).toHaveCount(1);
 	await expect(page.getByTestId('coach-message')).toContainText('Bench press');
@@ -198,8 +231,8 @@ test('a stored conversation opens from Recent conversations and survives a reloa
 	await expect(page.getByTestId('owner-message')).toHaveText(new RegExp(BENCH_QUESTION));
 	await expect(page.getByTestId('coach-message')).toContainText('Bench press');
 
-	await page.getByTestId('all-conversations').click();
-	await expect(page).toHaveURL('/coach');
+	await page.getByTestId('coach-history').click();
+	await expect(page).toHaveURL('/coach/history');
 	await expect(threadRows(page)).toHaveCount(1);
 });
 
@@ -229,8 +262,8 @@ test.describe('when the coach cannot answer', () => {
 		await expect(notice.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 		await expect(page.getByTestId('mock-badge')).toHaveCount(0);
 		await expect(composer(page).getByRole('textbox', { name: 'Message' })).toBeDisabled();
-		await expect(page.locator('.prompt')).toHaveCount(4);
-		for (const prompt of await page.locator('.prompt').all()) await expect(prompt).toBeDisabled();
+		// The greeting and its questions are replaced by the statement.
+		await expect(page.locator('.prompt')).toHaveCount(0);
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-not-launched');
 
@@ -244,7 +277,7 @@ test.describe('when the coach cannot answer', () => {
 	test('switched off: its own notice', async ({ page, request }) => {
 		await setCoachFault(request, 'disabled');
 		await gotoHydrated(page, '/coach');
-		await expect(page.getByTestId('coach-unavailable')).toContainText('The coach is switched off');
+		await expect(page.getByTestId('coach-unavailable')).toContainText('The coach is off for now');
 		await expect(composer(page).getByRole('textbox', { name: 'Message' })).toBeDisabled();
 	});
 
@@ -287,12 +320,13 @@ test.describe('with the network in the test’s hands', () => {
 
 	test('opening a conversation is busy until it renders', async ({ page, request }) => {
 		const seeded = await seedCoach(request, 'bench-month');
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		const release = await hold(page, `**/coach/${seeded.threads.bench}/__data.json*`);
 		await threadRows(page).first().click();
-		await expect(screen(page)).toHaveAttribute('aria-busy', 'true');
+		// The list is History's, so it is the busy screen until the conversation renders.
+		await expect(page.getByTestId('history-screen')).toHaveAttribute('aria-busy', 'true');
 		await expect(page.getByTestId('coach-loading')).toBeVisible();
-		await expect(page.getByTestId('coach-loading')).toContainText('Loading the conversation…');
+		await expect(page.getByTestId('coach-loading')).toContainText('Opening the conversation');
 		release();
 		await expect(page.getByTestId('owner-message')).toHaveText(new RegExp(BENCH_QUESTION));
 		await expect(screen(page)).not.toHaveAttribute('aria-busy');
@@ -303,12 +337,12 @@ test.describe('with the network in the test’s hands', () => {
 		page
 	}) => {
 		await manyThreads(21);
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await expect(threadRows(page)).toHaveCount(20);
 		await expect(threadRows(page).first()).toContainText('Question 1');
 
 		const isOlder = (url: URL) =>
-			url.pathname === '/coach/__data.json' && url.searchParams.has('before');
+			url.pathname === '/coach/history/__data.json' && url.searchParams.has('before');
 		await page.route(
 			isOlder,
 			(route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
@@ -338,7 +372,7 @@ test.describe('with the network in the test’s hands', () => {
 		request
 	}, testInfo) => {
 		const seeded = await seedCoach(request, 'bench-month');
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await page.route(
 			`**/coach/${seeded.threads.bench}/__data.json*`,
 			async (route) => {
@@ -357,8 +391,8 @@ test.describe('with the network in the test’s hands', () => {
 		);
 		await threadRows(page).first().click();
 		const failed = page.getByTestId('load-failed');
-		await expect(failed).toContainText('Couldn’t load your conversations');
-		await expect(page.getByTestId('all-conversations')).toBeVisible();
+		await expect(failed).toContainText('This conversation didn’t load');
+		await expect(page.getByTestId('coach-history')).toBeVisible();
 		await expect(coachTab(page)).toHaveAttribute('aria-current', 'page');
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-load-failed');
@@ -387,17 +421,23 @@ test.describe('on a desktop window', () => {
 		await expectMainCentred(page, readable);
 		await expectCentredOver(page, composer(page), page.locator('main#main'));
 
-		// Two columns of suggestions, every one above the composer.
+		// One column of questions at the foot, every one above the composer.
 		const prompts = page.locator('.prompt');
+		await expect(prompts).toHaveCount(3);
 		const [a, b] = [(await prompts.nth(0).boundingBox())!, (await prompts.nth(1).boundingBox())!];
-		expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
+		expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(1);
+		expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
 		const bar = (await composer(page).boundingBox())!;
 		for (const prompt of await prompts.all()) {
 			const box = (await prompt.boundingBox())!;
 			expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
 		}
+		await expectNoSideScroll(page);
+		await captureScreen(page, testInfo, 'coach-desktop');
 
-		// A conversation row takes a visible focus ring, and it tints under a fine pointer.
+		// A conversation row takes a visible focus ring, and it tints under a fine pointer. The rows
+		// are History's.
+		await gotoHydrated(page, '/coach/history');
 		const row = threadRows(page).first();
 		await row.focus();
 		await expect
@@ -410,12 +450,11 @@ test.describe('on a desktop window', () => {
 			.poll(() => row.evaluate((el) => getComputedStyle(el).backgroundColor))
 			.not.toBe(rest);
 		await expectNoSideScroll(page);
-		await captureScreen(page, testInfo, 'coach-desktop');
 
 		await openThread(page, seeded.threads.bench!);
 		await expectMainCentred(page, readable);
 		await expectCentredOver(page, composer(page), page.locator('main#main'));
-		const back = page.getByTestId('all-conversations');
+		const back = page.getByTestId('coach-history');
 		await back.focus();
 		await expect
 			.poll(() => back.evaluate((el) => getComputedStyle(el).outlineStyle))
@@ -431,7 +470,7 @@ test.describe('on a desktop window', () => {
 	test('the header is clear, and its icon buttons are captioned on hover and keyboard focus', async ({
 		page
 	}, testInfo) => {
-		await gotoHydrated(page, '/coach');
+		await gotoHydrated(page, '/coach/history');
 		await page.evaluate(() => document.fonts.ready);
 		await expectCleanHeader(page);
 		const knows = page.getByRole('button', { name: 'What it knows', exact: true });

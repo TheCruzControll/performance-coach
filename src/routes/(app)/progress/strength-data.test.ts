@@ -187,6 +187,24 @@ describe('strengthData', () => {
 		expect(lift!.chart.summary).toBe('Estimated 1RM held at 100 kg, with a best of 105 kg.');
 	});
 
+	it("says a lift's tile as 'have of need': 4 weeks of the 6 required, not of the 2 missing", () => {
+		const d = dashboard();
+		const short = {
+			verdict: 'insufficient_data',
+			n: 4,
+			required: { points: 6, days: 21 },
+			needs: { points: 2, days: 0 }
+		} as unknown as TrendResult;
+		const trend = { metric: 'e1rm' as const, window: trendWindow(WINDOW), result: short };
+		const [lift] = strengthData({ ...d, keyLifts: [{ ...d.keyLifts[0]!, trend }] }).lifts;
+		expect(lift!.verdict).toEqual({
+			verdict: 'insufficient_data',
+			have: 4,
+			need: 6,
+			unit: 'weeks'
+		});
+	});
+
 	it('charts each key lift as a small multiple in the profile’s units, the others listed apart', () => {
 		const s = strengthData(dashboard());
 		expect(s.stage).toBe('history');
