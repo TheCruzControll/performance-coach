@@ -231,8 +231,12 @@ describe('placement', () => {
 		// week of technique and light pads.
 		expect(combat.map((sessions) => sessions.length)).toEqual([2, 2, 2, 2, 0]);
 		expect(avoidIn(plan)).toEqual([]);
+		// The fight week holds the one strength session its limit leaves, on Monday.
+		const fightWeek = weeksOf(plan).at(-1)!;
 		for (const week of weeksOf(plan)) {
-			expect(week.sessions.filter((s) => s.kind === 'strength')).toHaveLength(3);
+			const lifts = week.sessions.filter((s) => s.kind === 'strength');
+			if (week === fightWeek) expect(lifts.map(day)).toEqual(['mon']);
+			else expect(lifts).toHaveLength(3);
 		}
 		expect(plan.decisions.filter((d) => d.ruleKey.startsWith('placement.'))).toEqual([
 			expect.objectContaining({
@@ -251,13 +255,17 @@ describe('placement', () => {
 					ruleKey: 'placement.every_day_clashes',
 					evidence: expect.objectContaining({ session: 'Fight conditioning' })
 				})
-			),
-			// The fight week's third Muay Thai session has no day left before the Saturday fight.
-			expect.objectContaining({
-				ruleKey: 'placement.no_room',
-				evidence: expect.objectContaining({ session: 'Muay Thai technique' })
-			})
+			)
 		]);
+		// The fight week's other two lifts are left out, so its three Muay Thai sessions all have a day
+		// before the Saturday fight.
+		const fightRef = `blocks.0.weeks.${weeksOf(plan).length - 1}`;
+		const leftOut = plan.decisions.filter((d) => d.ruleKey === 'fight_camp.strength');
+		expect(leftOut.map((d) => [d.kind, d.refs])).toEqual([
+			['session_dropped', [fightRef]],
+			['session_dropped', [fightRef]]
+		]);
+		expect(fightWeek.sessions.filter((s) => s.type === 'muay_thai')).toHaveLength(3);
 	});
 
 	it('keeps the long run at the weekend after a hard Friday class, though the days are both hard', () => {
@@ -371,22 +379,27 @@ describe('placement', () => {
 				commitments: [{ ...classes!, intensity: 'hard' }]
 			};
 			const plan = placed(p);
-			// The fight camp's fight week is light enough for both sessions; every week before it
-			// keeps one, on the day that clashes only with the marathon, held at maintenance.
+			// Every week before the fight week keeps one, on the day that clashes only with the
+			// marathon, held at maintenance. The fight week's strength limit leaves it Monday alone, the
+			// day before a hard class, so it leaves both out under fight_camp.strength.
 			const building = weeksOf(plan).filter((w) => w.kind !== 'event');
 			expect(building).toHaveLength(4);
 			for (const week of building) {
 				const lifting = week.sessions.filter((s) => s.kind === 'strength');
 				expect(lifting.map((s) => [s.title, day(s)])).toEqual([['Full body A', 'fri']]);
 			}
+			const fightWeek = weeksOf(plan).at(-1)!;
+			expect(fightWeek.sessions.filter((s) => s.kind === 'strength')).toEqual([]);
 			expect(
 				plan.decisions.filter((d) => d.ruleKey.startsWith('placement.')).map((d) => d.summary)
 			).toEqual([
 				'Full body A kept clear of Muay Thai class',
-				'Full body B kept clear of Muay Thai class',
 				'Keep strength over Marathon',
 				'Full body B left out this week'
 			]);
+			expect(
+				plan.decisions.filter((d) => d.ruleKey === 'fight_camp.strength').map((d) => d.summary)
+			).toEqual(['Full body A left out this week', 'Full body B left out this week']);
 		});
 
 		it('drops the lowest-priority sessions a part week 1 has no room for', () => {

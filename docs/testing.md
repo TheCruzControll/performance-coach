@@ -332,7 +332,45 @@ Specs:
   `E2E_PERF_ALONE=1 pnpm test:e2e --project=perf` (owner setup, then the budget).
 
 Artifacts: failure screenshots + traces in `test-results/`, key-screen screenshots in
-`test-results/screens/<project>/`, HTML report in `playwright-report/` (all uploaded by CI).
+`test-results/screens/<project>/`, HTML report in `playwright-report/` (all uploaded by CI). With
+`E2E_EVIDENCE=1`, every test keeps a trace, a video and a screenshot (Evidence runs, below).
+
+### Evidence runs
+
+`E2E_EVIDENCE=1` makes every test keep a trace, a video and a screenshot, passed or failed
+(`playwright.config.ts`). Off, the default, a run keeps a trace and a screenshot of a failed test
+only. The season story's `SEASON_EVIDENCE=1` (`e2e/season-story.ts`) sets the same video and trace
+in its own files, so the two never disagree.
+
+CI's evidence run turns it on for the failure paths the owner asked to see driven. `FAILURE_PATHS`
+in `scripts/ci-legs.ts` names each failure (a whole workout logged offline, the app killed mid-set,
+a second device taking over, a failed passkey and recovery, a stale proposal, coach messages it
+should refuse or cannot ground) and the spec files that drive it. Start it on a branch whose
+`ci.yml` has the `evidence` input:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f evidence=true
+```
+
+Its e2e legs are then `EVIDENCE_LEGS` alone, on the production build with a fresh database each:
+the failure-path files on Chromium, in a main leg (the iPhone and 1440 × 900 projects) and a serial
+leg (iPhone, and 1440 × 900 for each file's `test.use(DESKTOP)` blocks), plus
+`e2e/journey-offline.serial.e2e.ts` on WebKit, the one failure-path file CI already runs there.
+Whole files run, about 150 tests. The other jobs run as on any manual run.
+
+Each leg uploads `playwright-<run id>-<group>-<engine>-1` (`test-results/`, `playwright-report/`
+and the server logs), kept 90 days instead of 14. Every trace, video and screenshot is in both
+folders (the HTML report copies them): run 47495372972, the first, came to 796 MB over its three
+legs. Never pass an evidence run's id to `pnpm e2e:timings`: its legs hold a subset of the files
+and the recording slows them, so the shard plans would drift. To check one:
+
+```sh
+gh run download <run id> -n playwright-<run id>-serial-chromium-1 -D evidence
+pnpm exec playwright show-report evidence/playwright-report          # every test, its video and trace
+pnpm exec playwright show-trace evidence/test-results/<test folder>/trace.zip
+```
+
+Locally, `E2E_EVIDENCE=1 pnpm test:e2e <spec>` keeps the same in `test-results/`.
 
 ### Deployed runs
 
@@ -1017,6 +1055,13 @@ Commitments, running, interference rules and placement across disciplines. Unit 
   decision and keeps every major group at its minimum; the camp spars as the season does, so an
   owner who said 0 gets no sparring in the targets or the plan; a Muay Thai goal that does not lead
   gets no sparring; longSeason stays within `PLAN_BUDGET`.
+- **The fight week's strength** (`src/lib/domain/programming/generate-fight-week.test.ts`, S10): the
+  season story's owner, the fight on a Saturday six weeks out, keeps Strength A on the Monday, the
+  fight's day less 5, and leaves Strength B out with a `fight_camp.strength` decision citing the
+  fight week, in the first build and after a priority re-plan from week 2, which the next-block
+  generator plans from the season's weeks; a Sunday and a Wednesday fight prove the day arithmetic,
+  the Wednesday's last day falling in the week before its own; no week keeps an `event_protection`
+  finding.
 - **Other sessions** (`other.test.ts`): a custom-discipline goal gets sessions titled with its name
   at RPE 6 for the session length, with a `default_assumed` decision citing them; Muay Thai is
   technique at RPE 6 with no class or profile, alternates technique and pad work when the profile is
@@ -1468,11 +1513,11 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
 - `src/lib/domain/programming/evaluate/*.test.ts` (2 files): `evaluateWeek` on the PRD §5
   conflicts, each finding with its why and resolution (an owner's move, a commitment, a priority
   kept, no room), its score and grade, and the concurrent rules: hard Muay Thai adds fatigue (S10),
-  high running volume against leg recovery (S9), hard-day spacing, event protection and the
-  sparring cap.
+  high running volume against leg recovery (S9), hard-day spacing, event protection (strength in a
+  fight's last 4 days among it, an owner's move kept with its reason) and the sparring cap.
 - `src/lib/domain/programming/schedule/*.test.ts` (2 files): `repairWeek` clears the PRD §5
-  conflicts, keeps the owner's moves, never moves a commitment or a past session, never raises the
-  cost, and is idempotent.
+  conflicts, keeps the owner's moves, never moves a commitment or a past session, never moves a
+  generated lift past its fight week's strength limit, never raises the cost, and is idempotent.
 - `src/lib/domain/programming/load/*.test.ts` (3 files) and `priority/*.test.ts` (2 files): the
   five-system load split, which sums by day as M6's `dailyLoads` does; the fatigue model on the
   PRD histories; which goal leads, by rank and event proximity (S1 in fight camp: the fight leads,
@@ -1484,11 +1529,12 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
   `docs/programming-rules.md` equal to a fresh render of the registry (`pnpm docs:rules` rewrites
   it), with every export of `src/lib/domain/programming/rules/` a registered rule or a listed
   non-rule and every cited key an active rule.
-- `src/lib/domain/programming/generate-{season,schedule,phasing,running,combat}.test.ts` (5 files):
-  the season-aware generator. multiGoal (S1) leads its blocks to each event; every avoid finding a
-  generated week keeps is explained by a priority trade-off or a kept schedule; hypertrophy volume
-  rises week on week until the deload (S6); runs are paced from current fitness; and a fight camp
-  caps its sparring.
+- `src/lib/domain/programming/generate-{season,schedule,phasing,running,combat,fight-week}.test.ts`
+  (6 files): the season-aware generator. multiGoal (S1) leads its blocks to each event; every avoid
+  finding a generated week keeps is explained by a priority trade-off or a kept schedule;
+  hypertrophy volume rises week on week until the deload (S6); runs are paced from current
+  fitness; a fight camp caps its sparring; and its fight week plans no strength in the fight's last
+  4 days (S10).
 - `hr-zones.test.ts`, `planned-targets.test.ts` and `next-block/periodised.test.ts` in
   `src/lib/domain/programming/`: heart-rate zones in the plan (threshold, then heart-rate reserve,
   then max), each M7 week judged by the targets its plan set, and the next block from the season.
@@ -1513,14 +1559,15 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
 
 ### Integration (real Postgres)
 
-- `tests/integration/periodisation/` (10 files): the week's evaluation and Train's notes
+- `tests/integration/periodisation/` (11 files): the week's evaluation and Train's notes
   (`evaluate`), why each session sits on its day (`explain`), the light weeks' line and countdown
   (`week-line`), the evaluation context with logged and planned load and a stalled read under the
   one-query guard (`context`), the re-plan preview, a priority swap on the hybrid among them (S8,
   `preview`), a change of priorities on Profile → Goals (`priority-replan`), the reactive deload
   (S7, `reactive-deload`), the road (`road-view`), Train's re-plan line
-  (`train-replan-note`) and Train's page data (`train-page-data`, docs/performance.md, "M7
-  (advanced coaching)").
+  (`train-replan-note`), Train's page data (`train-page-data`, docs/performance.md, "M7
+  (advanced coaching)"), and the stored fight week's strength, in the built program and the version
+  an accepted priority re-plan makes (S10, `fight-week-strength`).
 - `tests/integration/coach/tools-periodisation.test.ts`: `evaluate_week_interference`,
   `explain_schedule_tradeoffs`, `propose_program_adjustment` with ops, and `plan_block`,
   `schedule_deload` and `plan_taper`, on the periodisation-week fixture, where the owner moved
@@ -1816,6 +1863,8 @@ migration drift check, unit tests, the integration tests (postgres:18 service), 
 budgets, and one e2e job that runs the PRD journeys on Chromium. A scheduled or manual run
 (`workflow_dispatch`) also runs every Chromium e2e leg (main, serial and exclusive, as shards) and the
 journeys on WebKit, the only WebKit run in CI. Each event's legs are listed in `scripts/ci-legs.ts`.
+A manual run with `evidence` runs only the failure paths instead, keeping every test's trace, video
+and screenshot for 90 days ("Evidence runs", above).
 Performance is not tested in CI, by the owner's decision, to keep CI simple and cheap: Lighthouse and
 the `perf` project run locally only (`pnpm lighthouse`, `E2E_GROUP=alone pnpm test:e2e`).
 

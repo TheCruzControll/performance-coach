@@ -221,7 +221,12 @@ S8 by the change that has the results stage restate the starting load of each li
 (`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
 the block starts at, and S3 by the change that has the weekly review's running rule judge each run
 in the unit it is planned in (`src/lib/domain/programming/review/next-week.ts`), so a week run
-short of its runs planned by time shortens next week's runs, in whole minutes.
+short of its runs planned by time shortens next week's runs, in whole minutes, and S10 by the change
+that carries the fight week's strength limit on its targets (`strengthLimit`, from `fightCampWeeks`
+in `src/lib/domain/programming/periodisation/fight-camp.ts`) to placement
+(`src/lib/domain/programming/placement.ts`), so the fight week plans strength only on the days
+before the fight's last 4 and leaves the rest out with a decision, and has event protection judge
+strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
 
 - **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
   nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
@@ -267,18 +272,6 @@ short of its runs planned by time shortens next week's runs, in whole minutes.
   app's rule: the app follows its own rule here. Closes when the owner decides: guard a class of
   unknown intensity (then the plan moves the work or Train states the trade-off), or keep the rule
   to hard Muay Thai (then the check and its marker are removed).
-- **S10. Fight week plans strength the day before the fight.** The fight camp's rule is no
-  strength in the last 4 days before the fight (`STRENGTH` in
-  `src/lib/domain/programming/rules/fight-camp.ts`, the registered rule `fight_camp.strength`), and
-  `fightCampWeeks` (`src/lib/domain/programming/periodisation/fight-camp.ts`) works out the last day
-  a strength session may fall on. But the season planner keeps only each camp week's kind and
-  targets (`datedWeeks` in `src/lib/domain/programming/periodisation/season.ts`), so nothing
-  applies that day: the season's fight week, with the fight on Saturday, plans Strength B
-  (deadlifts and Bulgarian split squats) on the Friday, and the version its re-plan makes keeps a
-  strength session there (act 6 logs it). PRD §5 (Muay Thai, concurrent training).
-  Reproduce: onboard with a Muay Thai fight on a Saturday six weeks out and a strength goal, build,
-  and open week 6 on Train. Marked in act 1 (no strength in the fight week after the fight's day
-  less five). Closes when the fight week plans strength only on the days the rule leaves.
 
 ## Stale documentation
 
@@ -357,6 +350,25 @@ short of its runs planned by time shortens next week's runs, in whole minutes.
   is lost; start a session by hand.
 - **A bike taken over on a second device has no planned minutes.** It is pinned to the run's
   planned session, so the other device loads the run's kit.
+- **A run can be planned on fight day.** Placement keeps only generated Muay Thai off the fight's
+  day, so an easy run can land on it: on a Saturday fight in most weeks since the fight week's
+  strength limit freed its Friday, and on Tuesday and Wednesday fights before that. Closes when
+  `candidates` in `src/lib/domain/programming/placement.ts` offers no generated session the fight's
+  day.
+- **A fight less than 3 weeks out gets no camp, so no strength limit.** Strength can still be
+  planned in its last 4 days, the fight's day included. The evaluator flags it as a finding to
+  avoid; the generator does not prevent it.
+- **The fight camp is sized before the strength limit applies.** The camp's sessions are fitted
+  while both lifts still count in the fight week, and placement drops the lifts afterwards. A
+  technique session can be left out as having no room in a week that then has free days.
+- **Repair outside the generator does not see the fight week's strength limit.** The weekly
+  review's evaluation, Train's findings and the coach's periodisation tool pass the week's kind
+  without its targets, so a suggested move can put a fight-week lift after the fight (never in its
+  last 4 days, which the evaluator refuses). The next-week review's fallback, used when the
+  context cannot be read, knows nothing of events.
+- **A dropped fight-week lift's reason can read wrongly.** With no day allowed at all it still
+  says 'the days before them have room for no more', and the week's sets-per-group band is not
+  lowered for a fight week that holds one lift or none.
 - **A meet's taper outline marks the wrong week.** Inside a meet's taper outline block, the
   season marks the week before the meet as `taper`. The generator places the actual one-week taper
   in the meet week. Outline blocks hold no stored weeks yet, so nothing is shown wrong today. It may

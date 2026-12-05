@@ -16,6 +16,7 @@ import { tradeoffSentence } from '../priority/weights';
 import type { GoalPriority } from '../priority/weights';
 import { CONCURRENT_RULES, RUN_LOAD_HIGH } from '../rules/concurrent';
 import { SCORE_WEIGHTS } from '../rules/evaluation';
+import { STRENGTH as FIGHT_STRENGTH } from '../rules/fight-camp';
 import { RANK_WEIGHTS } from '../rules/priority';
 import { RULE_BY_ID } from '../rules/registry/index';
 import type { WeekContext } from './concurrent';
@@ -279,6 +280,51 @@ describe('limits', () => {
 		expect(rulesOf(evaluate([heavy], { events: [meet] }).findings)).toEqual([
 			'concurrent.event_protection'
 		]);
+	});
+
+	it('strength in a fight’s last 4 days, or on its day, gives event_protection with the fight camp’s why; 5 days out does not (S10)', () => {
+		const fight = { date: weekDay(5), kind: 'fight', title: 'Fight night' } as const;
+		const close = evaluate([lowerA(4)], { events: [fight] }).findings;
+		expect(close.map((f) => [f.rule, f.severity, f.message, f.why])).toEqual([
+			[
+				'concurrent.event_protection',
+				'avoid',
+				'Too close to your event: Lower A on Friday, 1 day before Fight night on Saturday; keep strength at least 5 days out.',
+				FIGHT_STRENGTH.why
+			]
+		]);
+		// Any strength, not only heavy legs: an upper-body day breaks it too.
+		for (const lift of [lowerA(1), lowerA(5), upperA(2)]) {
+			expect(rulesOf(evaluate([lift], { events: [fight] }).findings), lift.date).toEqual([
+				'concurrent.event_protection'
+			]);
+		}
+		// Monday is 5 days out, the last day fightCampWeeks leaves strength; the day after is past it.
+		expect(evaluate([lowerA(0)], { events: [fight] }).findings).toEqual([]);
+		expect(evaluate([lowerA(6)], { events: [fight] }).findings).toEqual([]);
+	});
+
+	it('a lift the owner moved into a fight’s last 4 days is a finding with the owner’s move as its reason (S10)', () => {
+		const fight = { date: weekDay(5), kind: 'fight', title: 'Fight night' } as const;
+		const moved = lowerA(4, { status: 'moved', movedFrom: weekDay(0) });
+		const { findings, grade } = evaluate([moved], { events: [fight] });
+		expect(findings).toEqual([
+			{
+				rule: 'concurrent.event_protection',
+				area: 'concurrent',
+				severity: 'avoid',
+				days: [weekDay(4)],
+				sessions: [{ lineage: moved.lineage, title: 'Lower A', date: weekDay(4) }],
+				headline: CONCURRENT_RULES.event_protection.headline,
+				message:
+					'Too close to your event: Lower A on Friday, 1 day before Fight night on Saturday; keep strength at least 5 days out.',
+				why: FIGHT_STRENGTH.why,
+				resolution: { kind: 'owner_moved', text: 'You moved Lower A here from Monday.' },
+				actionable: true
+			}
+		]);
+		// Kept for the owner's stated reason: advice, not an unexplained conflict.
+		expect(grade).toBe('minor');
 	});
 
 	it('an RPE 8 session in a deload or recovery week gives recovery_week_limits; a cutback week’s strength is not limited', () => {

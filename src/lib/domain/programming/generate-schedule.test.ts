@@ -298,13 +298,14 @@ describe('the schedule stage on its own', () => {
 		const { draft, context } = beforeSchedule(M7_SCENARIOS.multiGoal());
 		const blocks = structuredClone(draft.blocks);
 		for (const week of blocks[0]!.weeks) {
-			const legs = week.sessions.find((s) => s.title === 'Strength A')!;
+			// The fight week holds no Strength A: its strength limit leaves it none (fight_camp.strength).
+			const legs = week.sessions.find((s) => s.title === 'Strength A');
 			const easy = week.sessions.find((s) => s.title === 'Easy run' && weekdayOf(s.date) === 'wed');
 			const thursday = week.sessions.find(
 				(s) => s.source === 'commitment' && weekdayOf(s.date) === 'thu'
 			)!;
 			if (thursday.kind === 'other') thursday.details.kind = 'sparring';
-			if (easy) [legs.date, easy.date] = [easy.date, legs.date];
+			if (easy && legs) [legs.date, easy.date] = [easy.date, legs.date];
 			week.sessions.sort((a, b) => a.date.localeCompare(b.date) || a.orderInDay - b.orderInDay);
 		}
 		const log = new DecisionLog();

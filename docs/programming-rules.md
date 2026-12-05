@@ -582,7 +582,7 @@ Two hard sessions on one day sit at least six hours apart; a hard and a moderate
 
 #### `concurrent.event_protection`
 
-No heavy lower body within 5 days of a race, no sparring within 7 of a fight, and nothing above openers within 4 of a meet.
+No heavy lower body within 5 days of a race, no sparring within 7 of a fight and no strength in its last 4 (the fight camp’s, with its why), and nothing above openers within 4 of a meet.
 
 - **Why:** The days before an event are for arriving fresh: no heavy legs before a race, no sparring the week before a fight, nothing heavier than openers before a meet.
 - **Severity:** avoid
@@ -1988,7 +1988,7 @@ Conditioning is 2 sessions a week of 3-minute rounds, rising from 6 to 10 rounds
 
 #### `fight_camp.strength`
 
-Strength is held at its maintenance dose in 2 sessions a week biased to power, with none in the last 4 days before the fight.
+Strength is held at its maintenance dose in 2 sessions a week biased to power, with none in the last 4 days before the fight: the fight week holds only the sessions that fit before them, a day apart, each on a day on or before the last one, and leaves the rest out with a decision.
 
 - **Why:** Two short, fast strength sessions keep the strength and snap you have without the soreness that would cost sparring; the last four days are left clear so your legs are fresh.
 - **Source:** `STRENGTH` in `src/lib/domain/programming/rules/fight-camp.ts`

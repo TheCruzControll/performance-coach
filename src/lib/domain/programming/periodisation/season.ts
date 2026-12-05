@@ -169,7 +169,10 @@ const runsOf = (weeks: readonly Week[]): Run[] =>
 /**
  * The weeks a date-bound module plans for `total` weeks from `start`: a fight camp, a marathon or
  * half from the owner's mileage, or a meet's sequence. A week before the module's first is its
- * first week again: the run-up starts now. Null where no module is bound to the window's event.
+ * first week again: the run-up starts now. Each keeps its kind, phase and targets, and the targets
+ * hold the module's dated limits: a fight week's strengthLimit (fight-camp.ts), a date, so a week
+ * after the module's last, its last again, plans no strength past that day either. Null where no
+ * module is bound to the window's event.
  */
 function datedWeeks(
 	w: SeasonWindow,

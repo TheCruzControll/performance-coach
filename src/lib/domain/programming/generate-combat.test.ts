@@ -181,8 +181,8 @@ describe.each(CAMPS)('%s’s fight camp', (_, profile) => {
 				context: { events, week: { kind: week.kind, phase: block.phase, targets: week.targets } }
 			});
 			const rules = findings.map((f) => f.rule);
-			expect(rules, week.startsOn).not.toContain('sparring_cap');
-			expect(rules, week.startsOn).not.toContain('event_protection');
+			expect(rules, week.startsOn).not.toContain('concurrent.sparring_cap');
+			expect(rules, week.startsOn).not.toContain('concurrent.event_protection');
 		}
 	});
 
@@ -195,7 +195,10 @@ describe.each(CAMPS)('%s’s fight camp', (_, profile) => {
 		const takenFrom = new Set(taken.flatMap((d) => d.refs));
 		weeks.forEach((week, w) => {
 			const lifts = week.sessions.filter((s) => s.kind === 'strength');
-			expect(lifts.length, week.startsOn).toBeGreaterThanOrEqual(DOSES.strength.sessions.min);
+			// The fight week holds the strength its limit leaves (fight_camp.strength), dose or not.
+			const limit = week.targets.strengthLimit;
+			if (limit) expect(lifts.length, week.startsOn).toBeLessThanOrEqual(limit.sessions);
+			else expect(lifts.length, week.startsOn).toBeGreaterThanOrEqual(DOSES.strength.sessions.min);
 			if (!takenFrom.has(`blocks.0.weeks.${w}`) || !isFull(week)) return;
 			const sets = plannedHardSets(week, MUSCLES).groups;
 			for (const group of GROUPS) {
@@ -237,10 +240,13 @@ describe('the journey’s camp, with moderate classes', () => {
 			.filter((d) => d.kind === 'session_dropped')
 			.map((d) => [d.ruleKey, d.evidence.session, d.refs]);
 		const at = (ws: number[]) => ws.map((w) => `blocks.0.weeks.${w}`);
+		// Its fight week keeps Strength A on Monday, the one day before the fight's last 4, and leaves
+		// Strength B out.
 		expect(dropped).toEqual([
 			['generator.camp_left_out', 'Muay Thai sparring', at([0, 1, 2, 3])],
 			['generator.camp_left_out', 'Fight conditioning', at([1, 2, 3])],
-			['generator.camp_left_out', 'Muay Thai pad work', at([1, 3])]
+			['generator.camp_left_out', 'Muay Thai pad work', at([1, 3])],
+			['fight_camp.strength', 'Strength B', at([4])]
 		]);
 		for (const week of weeks.slice(0, -1)) {
 			expect(week.targets.combat!.hardSparring, week.startsOn).toBeGreaterThan(0);
@@ -387,10 +393,12 @@ describe('multiGoal’s camp (S1)', () => {
 
 	it('takes no strength session, since Strength A alone would not keep the week’s sets', () => {
 		expect(plan.decisions.filter((d) => d.ruleKey === 'generator.camp_room')).toEqual([]);
-		for (const week of weeks) {
+		for (const week of weeks.slice(0, -1)) {
 			const lifts = week.sessions.filter((s) => s.kind === 'strength');
 			expect(lifts, week.startsOn).toHaveLength(2);
 		}
+		// The fight week's limit leaves Monday alone, the day before a hard class, so it holds none.
+		expect(weeks.at(-1)!.sessions.filter((s) => s.kind === 'strength')).toEqual([]);
 	});
 
 	it('keeps every week’s long run, held running goal and all', () => {

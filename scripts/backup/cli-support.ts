@@ -6,9 +6,10 @@
  *
  * Imported by path with relative .ts specifiers, so plain Node runs it.
  */
+import { realpathSync } from 'node:fs';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
 import {
 	connectionTarget,
@@ -165,7 +166,17 @@ export async function runCommand(main: () => Promise<number>): Promise<void> {
 	}
 }
 
-/** Whether this module's file is the script Node was started with. */
+/**
+ * Whether this module's file is the script Node was started with. Compared as real paths: Node
+ * resolves the entry module through symlinks (import.meta.url is the real file) but leaves
+ * argv[1] as typed, so a repo reached through a symlinked path would otherwise never match.
+ */
 export function isEntry(moduleUrl: string): boolean {
-	return process.argv[1] !== undefined && moduleUrl === pathToFileURL(process.argv[1]).href;
+	const script = process.argv[1];
+	if (script === undefined) return false;
+	try {
+		return realpathSync(fileURLToPath(moduleUrl)) === realpathSync(script);
+	} catch {
+		return false;
+	}
 }
