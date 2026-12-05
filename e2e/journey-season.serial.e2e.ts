@@ -56,7 +56,7 @@ import {
 	trackConsoleErrors
 } from './support';
 import { travel } from './time-travel';
-import { historyAfterDone, readOutbox } from './workout-support';
+import { historyAfterDone, readOutbox, slidesEnded } from './workout-support';
 
 // A long story: a step that cannot act fails in seconds, not at the story's timeout.
 test.use({
@@ -67,7 +67,7 @@ test.use({
 	navigationTimeout: 30_000
 });
 // A whole season: onboarding, a build, weeks of logging, reviews and the coach.
-test.describe.configure({ mode: 'serial', timeout: 1_800_000 });
+test.describe.configure({ timeout: 1_800_000 });
 
 test.afterAll(async ({ request }) => {
 	await resetReviews(request);
@@ -496,9 +496,13 @@ async function showExercise(page: Page, names: string[], name: string) {
 		const shown = (await exerciseHeading(page).textContent())?.trim() ?? '';
 		if (shown === name) return;
 		const back = names.indexOf(shown) > names.indexOf(name);
-		await workoutMain(page)
-			.getByTestId(back ? 'exercise-prev' : 'exercise-next')
-			.click();
+		const button = workoutMain(page).getByTestId(back ? 'exercise-prev' : 'exercise-next');
+		// As a thumb does: once the card has stopped sliding, with the button mid-screen, clear of
+		// the rest timer pinned above it; then the next card is shown.
+		await slidesEnded(page);
+		await button.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await button.click();
+		await expect(exerciseHeading(page)).not.toHaveText(shown);
 	}
 	await expect(exerciseHeading(page)).toHaveText(name);
 }
@@ -726,7 +730,6 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 	});
 
 	const sessions = await weekSessions(story.week1);
-	console.log('[season] week 1 sessions', JSON.stringify(sessions));
 	const firstStrength = sessions.find((s) => s.discipline === 'strength');
 	expect(firstStrength, 'week 1 holds a strength session').toBeDefined();
 
@@ -984,7 +987,7 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(rows.first()).toBeVisible();
 		// Each change names its week; none touches week 1, which is done.
 		const labels = await rows.locator('.label').allTextContents();
-		console.log(`[season] re-plan rows: ${labels.length}: ${labels.slice(0, 6).join(' | ')}`);
+		console.log(`[season] re-plan: ${labels.length} changes`);
 		const weekOf = (label: string) => /^Week of (\d{1,2} \w{3})/.exec(label)?.[1];
 		expect(
 			labels.every((label) => weekOf(label)),
@@ -1065,7 +1068,6 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 		await createWeeklyReview(page, testInfo, week2, '5-week-2');
 		const card = nextWeekCard(page);
 		await card.scrollIntoViewIfNeeded();
-		console.log('[season] week 2 review card', (await card.innerText()).slice(0, 2000));
 		await expect(card).toHaveAttribute('data-state', 'deload');
 		await expect(card.getByRole('heading', { level: 3 })).toHaveText(
 			'Next week becomes a deload week'
@@ -1155,9 +1157,8 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		}
 		await weighIn(page, testInfo, story, 81.0, '6-w4-weigh-in');
 		await createWeeklyReview(page, testInfo, week4, '6-week-4');
-		const card = nextWeekCard(page);
-		await card.scrollIntoViewIfNeeded();
-		console.log('[season] week 4 review card', (await card.innerText()).slice(0, 1500));
+		// Each lift now has its exposures: those logged harder than prescribed keep their load with a
+		// set fewer. One change left out, the rest generated.
 		await generateNextWeek(page, testInfo, 5, '6-week-4-next-week');
 	});
 
