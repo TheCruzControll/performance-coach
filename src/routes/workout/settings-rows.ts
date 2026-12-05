@@ -24,7 +24,7 @@ const ROWS: readonly (ToggleRow & { needs: keyof Support | null })[] = [
 	{
 		key: 'autoStartRest',
 		label: 'Start rest after each set',
-		description: 'Completing a set starts its rest. Off: tap Start rest when you want one.',
+		description: 'Completing a set starts its rest. Off: no rest starts by itself.',
 		needs: null
 	},
 	{

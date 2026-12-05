@@ -37,7 +37,7 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'e2e',
 				file: 'e2e/workout-rest.desktop.e2e.ts',
-				title: 'docks at the top of the main column under the header, over nothing'
+				title: 'takes the main column under the header, as wide as the column, over nothing'
 			},
 			{
 				kind: 'e2e',

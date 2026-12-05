@@ -334,12 +334,13 @@ export const ROWS: readonly Requirement[] = [
 		id: '16.18',
 		quote: 'rest timer visibility',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/RestTimer.svelte'],
+		meets: ['src/routes/workout/RestScreen.svelte'],
 		proof: [
 			{
 				kind: 'e2e',
 				file: 'e2e/workout-rest.e2e.ts',
-				title: 'the pill stays in view on another exercise, above the logger and the home indicator'
+				title:
+					'the resting screen fills the phone: its Start next set clears the safe area, and it is in view'
 			}
 		]
 	},
