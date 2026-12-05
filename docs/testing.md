@@ -1085,22 +1085,30 @@ Commitments, running, interference rules and placement across disciplines. Unit 
   fight in week 6 on four days keeps its easy run on the Thursday, with no decision leaving it out;
   hybrid's strength cannot take the Friday before the long run and says so; Muay Thai with no day
   before a Friday fight says that, not the fight's day) and an easy run the week's second try puts
-  on the Friday its Muay Thai could not use. A workout logged on the fight's day, judged as
-  performed, is not flagged; the weekly review on Postgres lists no conflict for a fight logged on
-  its day (`tests/integration/reviews/weekly-conflicts.test.ts`).
+  on the Friday its Muay Thai could not use. A lift whose every day left breaks a rule takes a lower
+  goal's day it can take cleanly: the third review's owners, with a hard class and a hard run club,
+  keep Strength A on the Saturday the long run had and Full body B on its Tuesday, and no session a
+  fight week leaves out could take a day a lower goal's session holds, as placement left the week.
+  A workout logged on the fight's day, judged as performed, is not flagged; the weekly review on
+  Postgres lists no conflict for a fight logged on its day
+  (`tests/integration/reviews/weekly-conflicts.test.ts`).
 - **Every fight week of a sweep** (`src/lib/domain/programming/generate-fight-day-sweep.test.ts`):
   360 owners from a fixed seed, the story's goals and hybrid's with its Muay Thai a fight, in every
   order and with a goal dropped, 2 to 6 days on varied days, the base's classes, others or none,
-  the fight on any weekday of weeks 1, 2, 3 or 6, sometimes a second fight that week, from a
-  Monday, a Thursday or any day of week 1, and the second review's three owners. In every week
-  holding a fight: no session of the plan's own on a fight's day, no strength past the week's
-  limit, every session left out has one decision, and each decision is true of the week as
-  placement left it, those ranked below its session giving way first: a count is what the week
-  holds and keeps nothing ranked below it, a room reason leaves the session no day it may take, 'no
-  day before the fight' is the fight's Muay Thai's, a clash names a rule it breaks on every day
-  left to it, and 'the fight's day is kept free' is said of a session that day could have taken.
-  The weeks with no fight of every scenario, from a Monday and a Thursday, and each decision citing
-  them hash as on main.
+  for 60 % of them the classes hard and a hard run club or strength class besides, the fight on
+  any weekday of weeks 1, 2, 3 or 6, sometimes a second fight that week, from a Monday, a Thursday
+  or any day of week 1, and the second review's three owners and the third review's two. In every
+  week holding a fight: no session of the plan's own on a fight's day, no strength past the week's
+  limit, every session left out has one decision, no session left out while a lower goal's
+  session holds a day it could take cleanly (judged by the test's own rules for a day and
+  `checkWeek`, whatever any decision says), and each decision is true of the week as placement
+  left it, those ranked below its session giving way first: a count is what the week holds and
+  keeps nothing ranked below it, a room reason leaves the session no day it may take, 'no day
+  before the fight' is the fight's Muay Thai's, a clash has a day left and every day left breaks a
+  rule ('such as' names one) or the rule it names, and 'the fight's day is kept free' is said of a
+  session that day could have taken. The weeks with no fight of every scenario, from a Monday and a
+  Thursday, and each decision citing them hash as on main; not every owner's do (a block whose
+  hardest building week holds a fight, `docs/known-issues.md`).
 - **Other sessions** (`other.test.ts`): a custom-discipline goal gets sessions titled with its name
   at RPE 6 for the session length, with a `default_assumed` decision citing them; Muay Thai is
   technique at RPE 6 with no class or profile, alternates technique and pad work when the profile is

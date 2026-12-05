@@ -410,22 +410,31 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   template, `src/lib/domain/programming/decisions/templates/placement.ts`), though a session can be
   left out while a lower goal's stays when it had no day it could take: no day before the fight,
   every day left breaking a rule, or no day before a fight's last 4 for a lift. The reason says
-  which; the closing sentence does not hold there. Changing it changes the words of every plan's
-  decisions, weeks with no fight included, so it is the owner's call.
-- **A session whose every day left breaks a rule takes no lower goal's day.** Only a session with
-  no day at all takes a day from a lower-priority goal's session, and only in a week holding a
-  fight; one with days left, each breaking an 'avoid' rule against a session ranked at or above
-  it, is left out with 'every day left breaks a rule, such as …' while a lower goal's session keeps
-  a day it could have used. No fight week of the sweeps behind
-  `src/lib/domain/programming/generate-fight-day-sweep.test.ts` was seen doing it; in a week with
-  no fight no session takes another's day at all, as before the rule. Whether it should take that
-  day is the owner's call.
+  which; the closing sentence does not hold there. In a week with no fight no session takes
+  another's day, as before the fight's day was kept free, so a session whose every day left breaks
+  a rule is left out even where a lower goal's session holds a day it could take. Changing the
+  sentence changes the words of every plan's decisions, weeks with no fight included, so it is the
+  owner's call.
 - **Two fights in one week can put Muay Thai on the day before the second.** Placement keeps the
   week's Muay Thai before its first fight, but the schedule stage's event protection, moving a lift
   out of the second fight's last days, swaps it with a technique session, which lands on the day
   between the fights (hybrid's owner with strength first, then fights on the Wednesday and
   Saturday of week 2, four days a week from a Thursday start). Before the fight's day was kept free
   that technique had no day.
+- **A block whose hardest building week holds a fight moves its weeks with no fight for it.** A
+  block's building weeks share the days repair gives its hardest building week
+  (`src/lib/domain/programming/stages/schedule.ts`). Repair keeps a fight's day free, so when that
+  week holds a fight it can choose other moves than before the rule, and weeks with no fight near
+  them take those moves, with the `schedule_repaired` decisions, `event_protection` among them,
+  citing them. Placement plans those weeks as before. hybrid's goals with Stay strong first, a
+  second fight on 2026-12-18, its Muay Thai a fight on 2026-12-13 and the marathon last, six days
+  Monday to Sunday and a Muay Thai class on Tuesday and Thursday evenings, from 2026-11-09: the
+  camp's peak week holds the first fight on its Sunday, so weeks 1 to 4 move Strength B to Tuesday
+  and the easy run to Wednesday, for 'Too close to your event … Muay Thai on Sunday', a fight weeks
+  away, and the tempo run to Thursday, where before the rule they moved only the long run, to
+  Sunday. Of 9,000 swept plans, 5 changed so, each with two fights 2 to 6 days apart. A fight
+  week's `event_protection` move reached the block's other weeks before the rule too. Whether a
+  week holding a fight may set a block's shared days is the owner's call.
 - **A dropped fight-week lift's reason can read wrongly.** With no day allowed at all it still
   says 'the days before them have room for no more', and the week's sets-per-group band is not
   lowered for a fight week that holds one lift or none.
