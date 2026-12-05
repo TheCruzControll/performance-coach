@@ -97,12 +97,13 @@ type Role = (typeof PLACEMENT.order)[number];
  * Why a strength session its week's limit (WeekTargets.strengthLimit) leaves no day for is left
  * out: the fight camp's STRENGTH rule, whose sessions are those that fit before the fight's last
  * days (periodisation/fight-camp.ts), so one that does not fit is never moved past them. The days
- * before them have no room for it, or each breaks an 'avoid' rule its goal does not outrank.
+ * before them have no room for it, or each breaks an 'avoid' rule its goal does not outrank, the
+ * best day's named as an example: another day can break another rule.
  */
 const STRENGTH_LEFT_OUT = {
 	clear: `strength stays out of the fight’s last ${STRENGTH.noneInLastDays} days`,
 	noRoom: 'the days before them have room for no more',
-	clashes: (rule: string) => `every day before them breaks a rule: ${rule}`
+	clashes: (rule: string) => `every day before them breaks a rule, such as ${rule}`
 } as const;
 
 /**
