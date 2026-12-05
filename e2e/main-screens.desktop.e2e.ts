@@ -75,7 +75,7 @@ test.describe('Progress', () => {
 		// Until v2/14g the home is one readable column: the period line over the statement.
 		await gotoHydrated(page, '/progress');
 		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
-		const periods = await boxOf(page.getByRole('navigation', { name: 'Period' }));
+		const periods = await boxOf(page.getByTestId('progress-period'));
 		const statement = await boxOf(page.getByTestId('progress-statement'));
 		expect(
 			periods.y + periods.height,

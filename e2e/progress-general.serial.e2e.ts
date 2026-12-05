@@ -4,8 +4,9 @@
  * rate, the sessions and minutes of each discipline by week, the weekly load and Muay Thai's
  * sessions and rounds equal the SQL oracles (e2e/oracles/general.ts); the acute:chronic caveat
  * is visible; the load legend names every series in the one stack order and strength never
- * touches Muay Thai without the surface gap; a note with markup prints as text; period links keep
- * the view; no plan and a first week are told what appears and when; axe is clean in both themes
+ * touches Muay Thai without the surface gap; a note with markup prints as text; the period sheet's
+ * links (and without JavaScript the links under the period line) keep the view; no plan and a
+ * first week are told what appears and when; axe is clean in both themes
  * on a phone and in a desktop window, with and without JavaScript.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -46,16 +47,21 @@ const COLUMN: Record<string, string> = {
 	custom: 'Conditioning'
 };
 
-const periodLink = (page: Page, name: string) =>
-	page.getByRole('navigation', { name: 'Period', exact: true }).getByRole('link', { name });
-/**
- * Taps a period link without JavaScript, scrolling first: This week sits above the links, so on a
- * phone they start under the bottom tab bar until the page moves.
- */
-const tapPeriod = async (page: Page, name: string) => {
-	await page.mouse.wheel(0, 300);
-	await periodLink(page, name).click();
-};
+/** The period line at the top: a button that opens the period sheet. */
+const periodLine = (page: Page) => page.getByTestId('progress-period');
+/** A period's link in the period sheet, opened from the line (its code is fetched on the tap). */
+async function periodLink(page: Page, name: string) {
+	const sheet = page.getByTestId('period-sheet');
+	await periodLine(page).click();
+	await expect(sheet).toBeVisible();
+	return sheet.getByRole('link', { name, exact: true });
+}
+/** Taps a period link without JavaScript: the five links under the period line. */
+const tapPeriod = (page: Page, name: string) =>
+	page
+		.getByRole('navigation', { name: 'Period', exact: true })
+		.getByRole('link', { name, exact: true })
+		.click();
 const tableOf = (page: Page, id: string) => page.getByTestId(id).getByTestId('chart-table');
 const valueOf = async (locator: Locator) => Number(await locator.getAttribute('data-value'));
 
@@ -242,7 +248,7 @@ test.describe('twelve weeks', () => {
 
 	test('a period link keeps the view and the figures follow', async ({ page }) => {
 		await gotoHydrated(page, GENERAL);
-		await periodLink(page, 'Last 4 weeks').click();
+		await (await periodLink(page, 'Last 4 weeks')).click();
 		await expect(page).toHaveURL(/\/progress\?view=general&period=4w$/);
 		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 		await expectFigures(page, seeded, 4);
@@ -250,7 +256,7 @@ test.describe('twelve weeks', () => {
 		await page.goBack();
 		await expect(page).toHaveURL(/\/progress\?view=general$/);
 		// Back changes the URL before the 12 weeks load: wait for them to be the period shown.
-		await expect(periodLink(page, 'Last 12 weeks')).toHaveAttribute('aria-current', 'page');
+		await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
 		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 		await expectAdherence(page, seeded, 12);
 	});
