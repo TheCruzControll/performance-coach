@@ -4,8 +4,8 @@
  * layout is workout-shell.desktop.e2e.ts.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { expectNoShift, expectNoSideScroll } from './desktop';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { boxOf, expectNoShift, expectNoSideScroll } from './desktop';
 import { captureScreen, signedOut } from './support';
 import {
 	closeSheet,
@@ -45,6 +45,27 @@ async function expectTargets(page: Page) {
 			.map(({ el, box }) => `${el.textContent?.trim()}: ${box.width}×${box.height}`)
 	);
 	expect(small).toEqual([]);
+}
+
+/**
+ * A state the set screen does not draw keeps the page's gutter and the home indicator's inset
+ * (spec 3.1): `text` starts at the gutter and `control` ends inside it, measured against the
+ * viewport (iPhone emulation widens innerWidth to content that overflows, so expectNoSideScroll
+ * cannot see a gutter lost), and the foot clears a 34 px indicator.
+ */
+async function expectGutter(page: Page, text: Locator, control: Locator) {
+	const width = page.viewportSize()!.width;
+	const start = await boxOf(text);
+	expect(start.x, 'the text starts at the gutter').toBeGreaterThanOrEqual(27);
+	const end = await boxOf(control);
+	expect(width - (end.x + end.width), 'the control ends inside the gutter').toBeGreaterThanOrEqual(
+		27
+	);
+	const foot = page.getByTestId('workout-foot');
+	const inset = () => foot.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
+	await forceSafeArea(page, { bottom: 34 });
+	expect(await inset(), 'the foot clears the home indicator').toBe(34);
+	await forceSafeArea(page, { bottom: 0 });
 }
 
 /** 'pc-offline' opened by a newer app (version 2), from another page of this browser. */
@@ -97,10 +118,10 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		await expect(logger.getByTestId('set-hint')).toHaveText(/^Effort 7\b/);
 		await openSets(page);
 		await expect(setRows(page)).toHaveText([
-			/^Set\s1\s*5 reps · RPE 7\s*Now$/,
-			/^Set\s2\s*5 reps · ≈ 97\.5 kg\s*To do$/,
-			/^Set\s3\s*5 reps · ≈ 97\.5 kg\s*To do$/,
-			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*To do$/
+			/^Set\s1\s*5 reps · RPE 7\s*Now\s*$/,
+			/^Set\s2\s*5 reps · ≈ 97\.5 kg\s*To do\s*$/,
+			/^Set\s3\s*5 reps · ≈ 97\.5 kg\s*To do\s*$/,
+			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*To do\s*$/
 		]);
 		await closeSheet(page, 'sets-sheet');
 		// The stopwatch runs from the start, 12 minutes ago.
@@ -151,6 +172,11 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		await expect(page.getByRole('timer')).toHaveCount(0);
 		await expectNoSideScroll(page);
 		await expectTargets(page);
+		await expectGutter(
+			page,
+			empty.getByRole('heading', { level: 1 }),
+			empty.getByTestId('adhoc-strength')
+		);
 		await captureScreen(page, testInfo, 'workout-empty');
 
 		// Muay Thai or something else asks what kind, a step of the same page: Back returns.
@@ -272,6 +298,8 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		).toBeVisible();
 		await expect(state).toContainText('Private browsing is the usual cause');
 		await expect(state.getByRole('button', { name: 'Try again' })).toBeVisible();
+		// Its words run the column's width: the description ends inside the gutter too.
+		await expectGutter(page, state.getByRole('heading'), state.locator('.description'));
 		await captureScreen(page, testInfo, 'workout-no-storage');
 	});
 
@@ -289,6 +317,7 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		).toBeVisible();
 		await expect(state.getByRole('button', { name: 'Reload' })).toBeVisible();
 		await expect(page.getByTestId('workout-main')).toHaveCount(0);
+		await expectGutter(page, state.getByRole('heading'), state.locator('.description'));
 		await captureScreen(page, testInfo, 'workout-app-updated');
 	});
 

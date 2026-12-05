@@ -48,9 +48,10 @@
     and main columns sit side by side, centred, at --content-list beside --content-readable.
   - focus (the strength route, v2/10d, spec 3.1): the top line (TopLine.svelte: the menu's ghost ×,
     the sync status, the plain clock; no title drawn, no Minimise, no visible Finish) in the
-    header's place, the 28 px gutter, and a body that is one full-height column with no padding of
-    its own, so the view's screens pad themselves and anchor at the foot. The run and class pages
-    keep the header, the 20 px gutter and their columns until v2/13.
+    header's place, the 28 px gutter, and, while the view (or its prepainted set) is on screen, a
+    body that is one full-height column with no padding of its own, so the view's screens pad
+    themselves and anchor at the foot; every other state keeps the body's gutter and the foot's
+    inset. The run and class pages keep the header, the 20 px gutter and their columns until v2/13.
 -->
 <script module lang="ts">
 	// The header's stopwatch, which the first paint waits for: asked as the module is evaluated,
@@ -151,6 +152,9 @@
 	/** kit-refresh.ts once the fresh kit pins an edited plan's session (replanned). */
 	let replanned = $state.raw<typeof KitRefresh | null>(null);
 	const offerFresh = $derived(!!replanned && !!shown && replanned.untouched(shown));
+	/** The view is on screen: in focus mode its screens pad themselves (every other state keeps the
+	 * body's gutter and the foot's inset). */
+	const viewShown = $derived(restore.phase === 'active' && viewReady && !hidden && !starting);
 
 	const idle = (run: () => void) => {
 		if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 2000 });
@@ -309,12 +313,12 @@
 		</WorkoutHeader>
 	{/if}
 
-	<div class="body">
+	<div class="body" data-view={focus && viewShown ? '' : undefined}>
 		{#if starting && Start}
 			<Start {load} />
 		{:else if ui && signedOut !== null}
 			<ui.SignedOutState waiting={signedOut} />
-		{:else if restore.phase === 'active' && viewReady && !hidden && !starting}
+		{:else if restore.phase === 'active' && viewShown}
 			{#if offerFresh}
 				<div class="replanned">
 					<Notice icon="refresh" title="Your plan changed" data-testid="workout-replanned">
@@ -448,10 +452,19 @@
 		padding-bottom: var(--safe-bottom);
 	}
 
-	/* Focus mode: one full-height column with no padding of its own. Each screen's blocks pad
-	   themselves by the gutter and keep the home indicator's inset, anchored at the foot. */
-	.workout[data-focus] .body {
+	/* Focus mode, while the view (or the set prepainted for it) is on screen: one full-height column
+	   with no padding of its own. Each screen's blocks pad themselves by the gutter and keep the
+	   home indicator's inset, anchored at the foot. Every other state (the start flow, the empty
+	   page, the completed summary, signed out, App updated, no storage, the skeleton) keeps the
+	   body's gutter and the foot's inset, as without focus (3.1). */
+	.workout[data-focus] .body[data-view],
+	.workout[data-focus] .body:has(> .restoring > :global(.prepaint:not([hidden]))) {
 		padding: 0;
+	}
+
+	.workout[data-focus]:has(> .body[data-view]) .foot,
+	.workout[data-focus]:has(> .body > .restoring > :global(.prepaint:not([hidden]))) .foot {
+		padding-bottom: 0;
 	}
 
 	.workout[data-focus] .replanned {
@@ -459,20 +472,10 @@
 			max(var(--gutter), var(--safe-left));
 	}
 
-	.workout[data-focus] .restoring {
-		padding: var(--space-2) max(var(--gutter), var(--safe-right)) var(--space-8)
-			max(var(--gutter), var(--safe-left));
-	}
-
 	.workout[data-focus] .restoring:has(> :global(.prepaint:not([hidden]))) {
 		display: flex;
 		flex: 1;
 		flex-direction: column;
-		padding: 0;
-	}
-
-	.workout[data-focus] .foot {
-		padding-bottom: 0;
 	}
 
 	@media (width >= 64rem) {
@@ -520,7 +523,7 @@
 			display: flex;
 		}
 
-		.workout[data-focus] .restoring {
+		.workout[data-focus] .restoring:has(> :global(.prepaint:not([hidden]))) {
 			max-width: none;
 			margin: 0;
 		}
