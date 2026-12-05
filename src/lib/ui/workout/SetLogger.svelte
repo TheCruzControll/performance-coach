@@ -2,7 +2,8 @@
   @component
   The set at hand, ready to log in one tap (PRD §7–§8): big steppers for exactly the fields its
   exercise records (logging-rules' setFields: a weight, an added weight or the assistance, and
-  reps, a time in m:ss, or metres), the RPE chips, and Complete set.
+  reps, a time in m:ss, or metres), and Complete set. Effort is not asked here: a set is logged
+  with no RPE, and the resting screen asks how hard it was (v2/10b).
   - It starts from the prefilled values; what the owner changes is kept for this set only, so
     the next set starts from its own prefill.
   - A weighted exercise's set needs a weight: Complete set asks for one instead of logging 0. An
@@ -26,7 +27,6 @@
 	import type { IconName } from '../icons/icons.ts';
 	import Button from '../components/Button.svelte';
 	import NumberStepper from '../components/NumberStepper.svelte';
-	import RpeChips from './RpeChips.svelte';
 	import {
 		AMOUNT_STEPS,
 		MISSED_REPS_MAX,
@@ -48,7 +48,6 @@
 		increment: number;
 		/** Under the load: where its value came from, or what to pick. */
 		loadHint: string | null;
-		rpeChips: readonly number[];
 		oncomplete: (set: LoggedSet, event: MouseEvent) => void;
 		/** A reps set's missed reps by default, from its target and the reps done. */
 		missedFor: (reps: number | null) => number;
@@ -65,7 +64,6 @@
 		values,
 		increment,
 		loadHint,
-		rpeChips,
 		oncomplete,
 		missedFor,
 		secondary,
@@ -107,7 +105,8 @@
 			return;
 		}
 		const missedReps = amount === 'reps' && mine.missedOpen ? missed : 0;
-		oncomplete({ ...set, [amount]: set[amount] ?? 0, missedReps }, event);
+		// Logged with no RPE: the set's effort is asked after it, on the resting screen.
+		oncomplete({ ...set, [amount]: set[amount] ?? 0, missedReps, rpe: null }, event);
 	}
 </script>
 
@@ -159,7 +158,6 @@
 			</div>
 		{/if}
 	</div>
-	<RpeChips chips={rpeChips} value={set.rpe} onchange={(rpe) => editSet({ rpe })} />
 	<div class="more">
 		{#if amount === 'reps'}
 			<Button

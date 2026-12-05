@@ -150,7 +150,7 @@ import {
 	trackConsoleErrors
 } from './support';
 import { travel } from './time-travel';
-import { historyAfterDone, readOutbox, slidesEnded } from './workout-support';
+import { afterDone, historyAfterDone, readOutbox, slidesEnded } from './workout-support';
 
 /** SEASON_EVIDENCE=1: every step's screen, and the story's video and trace. */
 const EVIDENCE = process.env.SEASON_EVIDENCE === '1';
@@ -1111,18 +1111,8 @@ const synced = (page: Page) =>
 		.poll(() => readOutbox(page), { timeout: 20_000, message: 'the outbox drains' })
 		.toEqual([]);
 
-/** Picks the RPE chip nearest `wanted` (the chips sit around the set's target). */
-async function chooseRpe(page: Page, wanted: number) {
-	const chips = logger(page).getByTestId('rpe-chips');
-	const values = (
-		await chips
-			.getByRole('radio')
-			.evaluateAll((inputs) => inputs.map((input) => Number((input as HTMLInputElement).value)))
-	).filter((v) => !Number.isNaN(v));
-	if (values.length === 0) return;
-	const best = values.reduce((a, b) => (Math.abs(b - wanted) < Math.abs(a - wanted) ? b : a));
-	await chips.getByRole('radio', { name: String(best), exact: true }).check();
-}
+/** The effort the resting screen takes for a set's RPE: a whole number from 6 to 10 (v2/10b). */
+const effortOf = (rpe: number) => Math.min(10, Math.max(6, Math.round(rpe)));
 
 /** How a session is logged: the RPE each set is given, the sets that fall short, the runs. */
 interface LogPlan {
@@ -1179,8 +1169,8 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 				if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
 				await enter(stepperIn(logger(page), 'logger-missed'), String(log.short.missed));
 			}
-			await chooseRpe(page, before === 0 ? log.rpe : log.rpe - 1);
 			await logger(page).getByTestId('complete-set').click();
+			await afterDone(page, { effort: effortOf(before === 0 ? log.rpe : log.rpe - 1) });
 			// Logged: one more set done here, or a superset's partner is current at once.
 			await expect
 				.poll(

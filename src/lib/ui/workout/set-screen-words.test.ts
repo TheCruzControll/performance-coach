@@ -372,6 +372,15 @@ describe('setHint (13)', () => {
 	});
 });
 
+describe('numeralsOf: a timed set with a load (F1)', () => {
+	it('shows a timed set with a weight as Hold with the weight, never Hold alone (F1)', () => {
+		const values = reps(12, null, { seconds: 45 });
+		expect(
+			numeralsOf({ amount: 'seconds', load: 'weight', unit: 'kg', increment: 2.5, values })
+		).toEqual({ xl: { value: '0:45', unit: null }, m: { value: 'Hold · 12 kg', unit: null } });
+	});
+});
+
 describe('targetWords (6.3)', () => {
 	it('says a weighted target as its weight, unit and reps', () => {
 		expect(
@@ -429,9 +438,80 @@ describe('targetWords (6.3)', () => {
 			})
 		).toBe('400 m');
 	});
+
+	// F2: the Next row reads what the next set's own screen shows (numeralsOf's XL and M).
+	it('says an assisted target with its help as the screen does: −20 kg × 8, and × 8 with none', () => {
+		expect(
+			targetWords({
+				amount: 'reps',
+				load: 'assistance',
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(null, 8, { assistance: 20 })
+			})
+		).toBe('−20 kg × 8');
+		expect(
+			targetWords({
+				amount: 'reps',
+				load: 'assistance',
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(null, 8, { assistance: 0 })
+			})
+		).toBe('× 8');
+	});
+
+	it('says a distance with a load as the screen does: 24 kg × 40 m', () => {
+		expect(
+			targetWords({
+				amount: 'metres',
+				load: 'weight',
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(24, null, { metres: 40 })
+			})
+		).toBe('24 kg × 40 m');
+	});
+
+	// F1: a timed set with a load keeps it, and F2: with an added weight, its plus sign. The Next
+	// row also says how long to hold: on the resting screen the large numeral is the rest's time,
+	// so the hold's 0:45 is said nowhere else (6.3 names the time for a timed set).
+	it('says a timed target with a weight as its load and how long to hold: 12 kg × 0:45, and +10 kg × 0:45 added', () => {
+		expect(
+			targetWords({
+				amount: 'seconds',
+				load: 'weight',
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(12, null, { seconds: 45 })
+			})
+		).toBe('12 kg × 0:45');
+		expect(
+			targetWords({
+				amount: 'seconds',
+				load: 'added',
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(10, null, { seconds: 45 })
+			})
+		).toBe('+10 kg × 0:45');
+	});
 });
 
 describe('the resting screen (6.3)', () => {
+	it('gives the Next row no count for an added exercise, which has no plan', () => {
+		expect(
+			restNext({
+				name: 'Plank',
+				label: null,
+				sameExercise: true,
+				setNumber: 2,
+				of: null,
+				target: '0:45'
+			})
+		).toEqual({ value: '0:45', trailing: 'Set 2' });
+	});
+
 	it('gives the Next row the set at hand, with its set number, for the same exercise', () => {
 		expect(
 			restNext({

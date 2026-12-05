@@ -1,6 +1,6 @@
 /**
  * Logging a set in a desktop window (1440 × 900): the logger sits in the main column under the
- * set rows, not fixed; the steppers, the RPE chips and Complete set work by keyboard alone; and
+ * set rows, not fixed; the steppers and Complete set work by keyboard alone; and
  * every control shows a hover and a focus state.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -85,7 +85,7 @@ test.describe('logging a set on a desktop', () => {
 		await captureScreen(page, testInfo, 'workout-logging');
 	});
 
-	test('by keyboard: arrows and Page keys step, arrows move within the RPE chips, Enter logs', async ({
+	test('by keyboard: arrows and Page keys step the steppers, Tab reaches Complete set, Enter logs', async ({
 		page
 	}) => {
 		await open(page, LEG_PRESS);
@@ -107,18 +107,9 @@ test.describe('logging a set on a desktop', () => {
 		await expect(amountField(page)).toHaveAttribute('aria-valuenow', '14');
 		await page.keyboard.press('PageDown');
 
-		// The RPE chips are one Tab stop: Tab (past the stepper's +) lands on the chosen one, and
-		// the arrows move the choice.
+		// Past the stepper's +, then Missed reps and Skip set, then Complete set. A set logs with no
+		// RPE (v2/10b): the effort is asked on the resting screen after it.
 		await page.keyboard.press('Tab');
-		await page.keyboard.press('Tab');
-		const chosen = logger(page).getByRole('radio', { name: '7', exact: true });
-		await expect(chosen).toBeFocused();
-		await page.keyboard.press('ArrowRight');
-		await page.keyboard.press('ArrowRight');
-		const eight = logger(page).getByRole('radio', { name: '8', exact: true });
-		await expect(eight).toBeFocused();
-		await expect(eight).toBeChecked();
-		// Then Missed reps and Skip set, then Complete set.
 		await page.keyboard.press('Tab');
 		await expect(logger(page).getByTestId('missed-toggle')).toBeFocused();
 		await page.keyboard.press('Tab');
@@ -127,10 +118,16 @@ test.describe('logging a set on a desktop', () => {
 		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
 		await page.keyboard.press('Enter');
 
-		await expect(card(page).getByTestId('set').first()).toHaveAttribute('data-state', 'done');
 		await expect.poll(async () => (await setLogs(page)).length).toBe(1);
-		expect((await setLogs(page))[0]!.payload).toMatchObject({ weight: 10, reps: 9, rpe: 8 });
-		// Focus stays on Complete set, so Enter logs the next set too.
+		expect((await setLogs(page))[0]!.payload).toMatchObject({ weight: 10, reps: 9, rpe: null });
+		// The resting screen takes the logger's place, and the focus goes on to its Start next set,
+		// never to the page; Enter there ends the rest and brings it back to Complete set, so Enter
+		// logs the next set too.
+		await expect(page.getByTestId('rest-timer')).toBeVisible();
+		await expect(page.getByTestId('start-next')).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('rest-timer')).toHaveCount(0);
+		await expect(card(page).getByTestId('set').first()).toHaveAttribute('data-state', 'done');
 		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect.poll(async () => (await setLogs(page)).length).toBe(2);
@@ -139,10 +136,6 @@ test.describe('logging a set on a desktop', () => {
 
 	test('every control has a focus ring and a hover state', async ({ page }, testInfo) => {
 		await open(page, LEG_PRESS);
-		const chip = logger(page).getByRole('radio', { name: '6', exact: true });
-		const background = await style(chip, 'background-color', true);
-		await chip.hover();
-		await expect.poll(() => style(chip, 'background-color', true)).not.toBe(background);
 
 		const complete = logger(page).getByTestId('complete-set');
 		const fill = await style(complete, 'background-color');
@@ -158,7 +151,6 @@ test.describe('logging a set on a desktop', () => {
 		const controls: [Locator, boolean][] = [
 			[plus, false],
 			[loadField(page), false],
-			[logger(page).getByRole('radio', { name: '7', exact: true }), true],
 			[complete, false]
 		];
 		for (const [control, face] of controls) {
@@ -171,7 +163,7 @@ test.describe('logging a set on a desktop', () => {
 			const shadow = await style(control, 'box-shadow', face);
 			expect((width >= 2 && outline !== 'none') || shadow !== 'none', `${control}`).toBe(true);
 		}
-		await logger(page).getByRole('radio', { name: '7', exact: true }).focus();
+		await complete.focus();
 		await captureScreen(page, testInfo, 'workout-logging-focus');
 	});
 });

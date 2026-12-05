@@ -21,6 +21,7 @@ import { createMutation } from '#lib/domain/workout/mutations.ts';
 import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
 import { NOT_DONE } from '#lib/domain/workout/reducers/sets.ts';
 import { slotAt } from '#lib/domain/workout/selectors.ts';
+import { valuesOf } from '#lib/domain/workout/set-values.ts';
 import type { WeightUnit } from '#lib/domain/units.ts';
 
 export interface LoggedAction {
@@ -119,25 +120,6 @@ export function skipSet(
 		payload: { ...place, unit }
 	});
 	return withFollowUp(view, slot, mutation, place, { ...NOT_DONE, unit, isSkipped: true });
-}
-
-/**
- * The values a set edit carries, picked as SetEditor's sheet is handed them (SetEditor.svelte,
- * `values`): every logged value of the set, its rpe included.
- */
-function valuesOf({
-	reps,
-	seconds,
-	metres,
-	weight,
-	assistance,
-	unit,
-	rpe,
-	missedReps,
-	isWarmup,
-	isExtra
-}: CanonicalSet): LoggedSet {
-	return { reps, seconds, metres, weight, assistance, unit, rpe, missedReps, isWarmup, isExtra };
 }
 
 /**

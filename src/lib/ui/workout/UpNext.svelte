@@ -9,9 +9,9 @@
   - Once every exercise is done, Finish workout (`onfinish`) takes Start's place.
   - With `onadd`, Add exercise under the target, above where Start appears: any exercise from
     the library, after the last one (`onintent` on its first press, to fetch the picker).
-  - Once a set is logged, a polite live region says where the workout went: 'Next: A2 Plank,
-    45 s' when the flow moved to the partner, 'Next: Romanian deadlift, 3 × 8 at RPE 7' once the
-    exercise is done. Nothing is said on restore or while sets are left.
+  - What is said once a set is logged ('Next: A2 Plank, 45 s', 'Next: Romanian deadlift, 3 × 8 at
+    RPE 7') is the strength view's (StrengthView.svelte, up-next-words.ts's announcement): it waits
+    for the resting screen to end, which this card is not there to hear (v2/10b).
   The strength view loads it after the first render, with its space reserved.
 -->
 <script lang="ts">
@@ -19,7 +19,7 @@
 	import { currentExercise } from '#lib/domain/workout/selectors.ts';
 	import Button from '../components/Button.svelte';
 	import { toDo } from '#lib/domain/workout/flow.ts';
-	import { ALL_DONE, announcement, upNextWords } from './up-next-words.ts';
+	import { ALL_DONE, upNextWords } from './up-next-words.ts';
 
 	interface Props {
 		view: WorkoutView;
@@ -38,19 +38,6 @@
 	const between = $derived.by(() => {
 		const current = currentExercise(view);
 		return current !== null && toDo(current) === null;
-	});
-
-	let said = $state('');
-	/** The sets and the exercise last seen: a set more is what speaks. */
-	let seen: { sets: number; position: number } | null = null;
-	$effect(() => {
-		const sets = view.slots.reduce((n, slot) => n + slot.sets.length, 0);
-		const position = currentExercise(view)?.position ?? 0;
-		if (seen && sets > seen.sets) {
-			const line = announcement(view, position !== seen.position);
-			if (line) said = line;
-		}
-		seen = { sets, position };
 	});
 </script>
 
@@ -97,7 +84,6 @@
 		</div>
 	{/if}
 </section>
-<p class="visually-hidden" role="status" data-testid="up-next-said">{said}</p>
 
 <style>
 	.up-next {

@@ -478,7 +478,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '19.25',
 		quote: 'rest timer',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/RestTimer.svelte', 'src/lib/domain/workout/timers.ts'],
+		meets: ['src/routes/workout/RestScreen.svelte', 'src/lib/domain/workout/timers.ts'],
 		proof: [{ kind: 'e2e', file: STRENGTH, title: J1 }]
 	},
 	{
