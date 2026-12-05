@@ -13,6 +13,9 @@
  *   same before and after it syncs.
  * - A PR beats a best from before this workout strictly. An exercise never done before reads
  *   'First time' and sets no PR; one whose bests are not known sets none either.
+ * - The duration is the one recorded, else the stopwatch's, never under the time logged inside
+ *   the workout (a class's minutes, a run's segments): a session logged after it was done is as
+ *   long as what was logged, not the seconds the stopwatch ran.
  */
 import type { E1rmEstimate } from '../e1rm.ts';
 import { sessionLoad } from '../load.ts';
@@ -30,6 +33,7 @@ import {
 	volumeOf
 } from './logging.ts';
 import type { PrKind, RuledExercise, RuledSet, Totals } from './logging.ts';
+import type { OtherFields, RunFields, RunSegmentFields } from './mutations.ts';
 import type { CanonicalSet } from './protocol.ts';
 import { stopwatchElapsed } from './timers.ts';
 import type { KitUnits, PriorBest, StartKit, WorkoutView } from './types.ts';
@@ -214,7 +218,10 @@ export interface WorkoutSummary {
 	kind: SessionKind;
 	/** The owner's units: every load here is in `units.weight`, every pace per `units.distance`. */
 	units: KitUnits;
-	/** Time spent training, pauses left out: the duration recorded, else the stopwatch's. */
+	/**
+	 * Time spent training, pauses left out: the duration recorded, else the stopwatch's, never
+	 * under the time logged inside the workout (workoutDuration).
+	 */
 	durationSeconds: number | null;
 	sessionRpe: number | null;
 	/**
@@ -235,14 +242,62 @@ export interface WorkoutSummary {
 }
 
 /**
- * The recorded duration (the finish sheet's, the server's row) when there is one, else the
- * stopwatch's to the nearest second. A running stopwatch needs `now` to be read.
+ * The records that log time inside a workout, as a view holds them (WorkoutView fits): a run's
+ * own time and its segments' times, and an other session's minutes (a class, pad work). A
+ * strength workout has neither: a timed set's seconds are its hold, not time the session took.
  */
-function durationOf({ workout, device: { stopwatch } }: WorkoutView, now?: number) {
-	if (workout.durationSeconds !== null) return workout.durationSeconds;
-	if (stopwatch.startedAt === null || (stopwatch.runningSince !== null && now === undefined))
+export interface LoggedRecords {
+	run:
+		| (Pick<RunFields, 'durationSeconds'> & {
+				segments: readonly Pick<RunSegmentFields, 'durationSeconds'>[];
+		  })
+		| null;
+	other: Pick<OtherFields, 'durationMinutes'> | null;
+}
+
+/**
+ * The time logged inside a workout, in seconds; 0 when it logs none. A run's is its segments'
+ * times added, as its run.log's total adds them (runTotals), or its own time when that is more (a
+ * run.log sent without segments); an other session's is its minutes.
+ */
+export function loggedSeconds({ run, other }: LoggedRecords): number {
+	const segments = run?.segments.reduce((sum, s) => sum + (s.durationSeconds ?? 0), 0) ?? 0;
+	const ran = Math.max(run?.durationSeconds ?? 0, segments);
+	return ran + (other ? other.durationMinutes * 60 : 0);
+}
+
+/** Where a workout's duration came from: recorded, the stopwatch, or the time logged inside it. */
+export type DurationSource = 'recorded' | 'stopwatch' | 'logged';
+
+export interface WorkoutDuration {
+	seconds: number;
+	from: DurationSource;
+}
+
+/**
+ * A workout's duration, pauses left out, and where it came from:
+ * - the duration recorded (the finish sheet's, the server's row), as it is: one the owner typed
+ *   is never raised
+ * - else the stopwatch's, to the nearest second, unless the time logged inside the workout
+ *   (loggedSeconds) is more: a session cannot be shorter than that, so a class logged as 90
+ *   minutes and finished a minute after Start lasted 90 minutes
+ * Null with no recorded duration and no stopwatch to read: one that never started (the server's
+ * views), or one still running when `now` is left out.
+ */
+export function workoutDuration(view: WorkoutView, now?: number): WorkoutDuration | null {
+	const { workout, device } = view;
+	if (workout.durationSeconds !== null) {
+		return { seconds: workout.durationSeconds, from: 'recorded' };
+	}
+	const { stopwatch } = device;
+	if (stopwatch.startedAt === null || (stopwatch.runningSince !== null && now === undefined)) {
 		return null;
-	return Math.round(stopwatchElapsed(stopwatch, now ?? 0) / 1000);
+	}
+	const timed = Math.round(stopwatchElapsed(stopwatch, now ?? 0) / 1000);
+	const logged = loggedSeconds(view);
+	return timed >= logged
+		? { seconds: timed, from: 'stopwatch' }
+		: { seconds: logged, from: 'logged' };
 }
 
 const TOTAL_KEYS = ['reps', 'seconds', 'metres'] as const;
@@ -319,7 +374,7 @@ export function summarizeWorkout(
 		volumeKg += kg;
 	}
 
-	const durationSeconds = durationOf(view, now);
+	const durationSeconds = workoutDuration(view, now)?.seconds ?? null;
 	const { sessionRpe } = view.workout;
 	return {
 		kind: view.workout.kind,

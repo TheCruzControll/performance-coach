@@ -4,7 +4,8 @@
   centred dialog from 1024 px, Escape closes it and focus returns.
   - With planned sets still open it asks first ('2 planned sets are still open'): Keep going, or
     Finish anyway.
-  - Then the summary (Summary.svelte) with its fields: the duration, the session RPE and the notes.
+  - Then the summary (Summary.svelte) with its fields: the duration (the stopwatch's, or the time
+    logged when that is more, its hint saying which), the session RPE and the notes.
     Done sends a workout.finish carrying them through the page's `store` (finish.ts); online, if
     the server has it within about 300 ms, it opens the workout's History detail. Otherwise the
     page shows its completed state at once, with 'View in History' when the sync confirms.
@@ -22,7 +23,15 @@
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import { untrack } from 'svelte';
-	import { finishMutation, finishWorkout, noteOf, openSets, valuesOf } from './finish.ts';
+	import {
+		DURATION_HINT,
+		durationHint,
+		finishMutation,
+		finishWorkout,
+		noteOf,
+		openSets,
+		valuesOf
+	} from './finish.ts';
 	import Summary from './Summary.svelte';
 
 	interface Props {
@@ -41,16 +50,20 @@
 
 	let { open = $bindable(), m, problem, errors, view, onsave, store }: Props = $props();
 
-	// Each time it opens: the open sets asked about, and the fields' first values.
+	// Each time it opens: the open sets asked about, the fields' first values, and where the
+	// duration's came from, read at the same moment.
 	let left = $state(0);
 	let asking = $state(false);
 	let values = $state.raw<WorkoutFields>({ durationSeconds: null, sessionRpe: null, notes: null });
+	let hint = $state<string>(DURATION_HINT.stopwatch);
 	$effect.pre(() => {
 		if (!open) return;
 		untrack(() => {
+			const now = Date.now();
 			left = m || !view ? 0 : openSets(view);
 			asking = left > 0;
-			values = valuesOf(m, view, Date.now());
+			values = valuesOf(m, view, now);
+			hint = view ? durationHint(view, now) : DURATION_HINT.stopwatch;
 		});
 	});
 	const sets = $derived(`${left} planned ${left === 1 ? 'set is' : 'sets are'} still open`);
@@ -82,7 +95,12 @@
 		{#if view}
 			<Summary
 				{view}
-				editing={{ values, errors, onchange: (change) => (values = { ...values, ...change }) }}
+				editing={{
+					values,
+					errors,
+					hint,
+					onchange: (change) => (values = { ...values, ...change })
+				}}
 			/>
 		{/if}
 	{/if}

@@ -74,12 +74,30 @@ async function logSegment(page: Page, heading: string, distance: string, time: s
 	await runEntry(page).getByTestId('log-segment').click();
 }
 
-/** Finishes the workout on screen from the header's menu, then opens its History detail. */
-async function finish(page: Page, testInfo: Parameters<typeof captureScreen>[1], name: string) {
+/**
+ * Finishes the workout on screen from the header's menu, then opens its History detail. Logged in
+ * seconds, a session starts the duration from the time logged in it, not the stopwatch's: the
+ * summary's Duration line and the field say `duration`, unedited.
+ */
+async function finish(
+	page: Page,
+	testInfo: Parameters<typeof captureScreen>[1],
+	name: string,
+	duration: { words: string; minutes: number }
+) {
 	await page.getByTestId('workout-menu-button').click();
 	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
 	const sheet = page.getByTestId('finish-sheet');
 	await expect(sheet.getByTestId('workout-summary')).toBeVisible();
+	await expect(sheet.getByRole('list', { name: 'Totals' })).toContainText(
+		new RegExp(`Duration\\s*${duration.words}`)
+	);
+	const field = sheet.getByTestId('summary-duration');
+	await expect(field.getByRole('spinbutton')).toHaveAttribute(
+		'aria-valuetext',
+		`${duration.minutes} min`
+	);
+	await expect(field).toContainText('From the time you logged');
 	await captureScreen(page, testInfo, name);
 	await sheet.getByTestId('finish-done').click();
 	await historyAfterDone(page);
@@ -91,6 +109,15 @@ const statusOf = async (clientId: string) =>
 	(
 		await query<{ status: string }>('select status from workouts where client_id = $1', [clientId])
 	)[0]?.status;
+
+/** The workout's stored duration, in seconds. */
+const durationOf = async (clientId: string) =>
+	(
+		await query<{ duration: number | null }>(
+			'select duration_s as duration from workouts where client_id = $1',
+			[clientId]
+		)
+	)[0]?.duration;
 
 test('a structured run and a Muay Thai class: logged from Today, synced, and in History', async ({
 	page,
@@ -153,8 +180,13 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 	});
 
 	await test.step('the run finished; Postgres has it and its 14 segments, each with its pace', async () => {
-		finished.run = await finish(page, testInfo, 'journey-run-summary');
+		finished.run = await finish(page, testInfo, 'journey-run-summary', {
+			words: '38 min',
+			minutes: 38
+		});
 		expect(await statusOf(finished.run)).toBe('completed');
+		// The segments' 38:00, not the seconds the stopwatch ran while they were typed.
+		expect(await durationOf(finished.run)).toBe(2280);
 		const runs = await query<{ distance: number; duration: number; pace: number }>(
 			`select r.distance_m::float8 as distance, r.duration_s as duration,
 			        r.pace_s_per_km::float8 as pace
@@ -241,8 +273,13 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 	});
 
 	await test.step('the class finished; Postgres has rounds 6 and sparred true', async () => {
-		finished.thai = await finish(page, testInfo, 'journey-thai-summary');
+		finished.thai = await finish(page, testInfo, 'journey-thai-summary', {
+			words: '1 h 30 min',
+			minutes: 90
+		});
 		expect(await statusOf(finished.thai)).toBe('completed');
+		// The class's 90 minutes, not the stopwatch's.
+		expect(await durationOf(finished.thai)).toBe(5400);
 		const records = await query<{
 			kind: string;
 			minutes: number;

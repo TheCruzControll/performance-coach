@@ -17,6 +17,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   the strength dashboard, the exercise-history sheet and the coach's history tools say 123.5 kg
   (`roundEstimate` in `src/lib/domain/units.ts`). Found fixing S5, the coach quoting an unrounded
   e1RM. Closes when both screens round an estimate with `roundEstimate`.
+- **Sessions logged after they were done, and finished before S4's fix, keep the stopwatch's
+  seconds as their duration.** Finish used to start the duration from the stopwatch alone, so a
+  Muay Thai class logged as 90 minutes and finished a minute after Start stored 60 seconds
+  (`workouts.duration_s`), and a run its seconds of typing beside 36 minutes of segments. History,
+  training time, training load, Muay Thai load, monotony and the load ratio read those rows short.
+  A finish now starts from the time logged in the session when the stopwatch ran less
+  (`workoutDuration` in `src/lib/domain/workout/summary.ts`). Stored rows are not raised when
+  read: a row cannot tell the stopwatch's figure from a duration the owner typed, which is kept as
+  typed, and History reads the row too, so only the load would change. Closes when the owner has
+  listed the completed workouts whose `duration_s` is under their class's minutes or their run's
+  segments added, and set each one they confirm to that time in one reviewed update.
 - **The coach cannot ground a negative figure, so a signed change may be flagged.** The grounding check (`src/lib/domain/coach/grounding.ts`, the number pattern) reads a figure as written and has no minus sign, so `get_performance_trends`' signed delta and percentage can be flagged as ungrounded when the model quotes them with the sign. `get_body_weight` avoids this: it returns each change as an unsigned size with a direction (up, down or flat), and the answer says "down 0.4 kg a week".
 - During a run, This hurts on segment 51 or later is refused, because a pain report's position is
   capped at 50 (`src/lib/domain/workout/schemas.ts`); the owner can only discard it. Runs plan up
