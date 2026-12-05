@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { RichItem, RichList, RichNode, SourceRef } from '#lib/domain/coach/index.ts';
 import {
 	ANSWER_BLOCKS_SHOWN,
+	answerMethods,
+	answerSources,
 	blockAnnouncement,
 	plainText,
 	sourceDate,
 	sourceName,
+	sourceValue,
 	sourceWords
 } from './answer-words.ts';
 
@@ -160,4 +163,60 @@ describe('blockAnnouncement', () => {
 
 it('shows 12 blocks before Show all', () => {
 	expect(ANSWER_BLOCKS_SHOWN).toBe(12);
+});
+
+describe('sourceValue', () => {
+	it('is the kind and the day, joined by a middle dot', () => {
+		const ref: SourceRef = {
+			type: 'workout',
+			id: 'w-1',
+			label: 'Lower body strength',
+			date: '2026-11-16'
+		};
+		expect(sourceValue(ref)).toBe('Workout · Mon 16 Nov 2026');
+	});
+
+	it('is the day alone when the title already says the kind', () => {
+		expect(sourceValue({ type: 'workout', id: 'w-1', date: '2026-11-16' })).toBe('Mon 16 Nov 2026');
+	});
+
+	it('is the kind of a date source, whose title is its day', () => {
+		expect(sourceValue({ type: 'date', id: '2026-11-04' })).toBe('Date');
+	});
+
+	it('is empty for a source with neither a kind to add nor a day', () => {
+		expect(sourceValue({ type: 'goal', id: 'g-7' })).toBe('');
+	});
+});
+
+describe('answerSources and answerMethods', () => {
+	const squat: SourceRef = { type: 'exercise', id: 'back_squat', label: 'Back squat' };
+	const set: SourceRef = { type: 'set', id: 's-1', workoutId: 'w-1', date: '2026-11-02' };
+	const block = (
+		over: Partial<{
+			kind: 'fact' | 'metric' | 'note';
+			method: string | null;
+			grounded: boolean;
+			sources: SourceRef[];
+		}>
+	) => ({ kind: 'fact' as const, method: null, grounded: true, sources: [], ...over });
+
+	it('lists each source once, in block order', () => {
+		const blocks = [
+			block({ sources: [squat, set] }),
+			block({ sources: [set, { ...squat, label: 'Squat' }] })
+		];
+		expect(answerSources(blocks)).toEqual([squat, set]);
+	});
+
+	it('takes the methods of checked metrics only', () => {
+		const blocks = [
+			block({ kind: 'metric', method: 'Best set × reps' }),
+			block({ kind: 'metric', method: 'Mean of three', grounded: false }),
+			block({ kind: 'metric', method: null }),
+			block({ kind: 'fact', method: 'not a metric' }),
+			block({ kind: 'metric', method: 'Weekly total' })
+		];
+		expect(answerMethods(blocks)).toEqual(['Best set × reps', 'Weekly total']);
+	});
 });

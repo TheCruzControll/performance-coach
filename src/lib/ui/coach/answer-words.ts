@@ -63,6 +63,43 @@ export function sourceName(ref: SourceRef): string {
 	return [title, kind, date].filter((part) => part !== null).join(', ');
 }
 
+/**
+ * A source's value words, the trailing text of its row: its kind and its day joined by ' · '
+ * (`Workout · Mon 16 Nov 2026`), the kind left out when the title already says it, and the day
+ * alone for a source with no kind (`Mon 16 Nov 2026`). Empty when there is neither.
+ */
+export function sourceValue(ref: SourceRef): string {
+	const { title, kind, date } = sourceWords(ref);
+	return [kind === title ? null : kind, date]
+		.filter((part): part is string => part !== null)
+		.join(' · ');
+}
+
+/** The sources of an answer's blocks, in block order, each record once (by its type and id). */
+export function answerSources(blocks: readonly Pick<CompletedBlock, 'sources'>[]): SourceRef[] {
+	const seen = new Set<string>();
+	return blocks
+		.flatMap((block) => block.sources)
+		.filter((ref) => {
+			const key = `${ref.type}:${ref.id}`;
+			if (seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		});
+}
+
+/**
+ * The methods an answer's metrics were calculated by, in block order. A metric the policy could
+ * not check against the data adds none: its line is in the reply.
+ */
+export function answerMethods(
+	blocks: readonly Pick<CompletedBlock, 'kind' | 'method' | 'grounded'>[]
+): string[] {
+	return blocks.flatMap((block) =>
+		block.kind === 'metric' && block.grounded && block.method ? [block.method] : []
+	);
+}
+
 /** A rich-text tree's words, as one line of plain text. */
 export function plainText(nodes: readonly RichNode[]): string {
 	const parts: string[] = [];

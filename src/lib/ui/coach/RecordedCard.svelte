@@ -1,19 +1,18 @@
 <!--
   @component
-  The Undo card of a weigh-in the coach logged (the weight plan's PR 9): 'Logged 82.4 kg for today ·
-  Undo', after the answer that logged it, and again after a reload while the weigh-in still holds
-  that run's write. Undo sends the run to the weigh-in's endpoint (WeighInUndo). While it is on its
-  way the button is disabled and busy. Once it took the write back the card reads 'Undone'; when
-  the weigh-in is gone, or no longer the coach's write, 'Nothing to undo'. A request that did not
-  go through says so in place, and Try again sends it again, which is safe: the server takes the
-  write back once. Its words are in domain/coach/recorded.ts. The card uses the proposal card's box,
-  so it reads as part of the conversation, not as an action of its own.
+  The line a weigh-in the coach logged leaves in the conversation (v2/19b, section 4.6): 'Logged
+  82.4 kg for today · Undo', after the answer that logged it, and again after a reload while the
+  weigh-in still holds that run's write. Undo sends the run to the weigh-in's endpoint (WeighInUndo).
+  While it is on its way the line reads 'Undoing…' and the card is busy. Once it took the write back
+  the line reads 'Undone'; when the weigh-in is gone, or no longer the coach's write, 'Nothing to
+  undo'. A request that did not go through says so on one red line, with Try again as the strong
+  text link, which sends it again: safe, as the server takes the write back once. Its words are in
+  domain/coach/recorded.ts. Draws no box: it reads as part of the conversation.
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { WeighInUndo } from '#lib/client/coach/weigh-in-undo.svelte.ts';
 	import { NOTHING_TO_UNDO, UNDO_FAILED, UNDONE } from '#lib/domain/coach/recorded.ts';
-	import Button from '../components/Button.svelte';
 
 	interface Props {
 		/** The weigh-in's id: Undo's path. */
@@ -69,29 +68,41 @@
 	data-phase={undo.phase}
 	aria-busy={undo.posting || undefined}
 >
-	<p class="line">
-		{#if undo.settled}
+	{#if undo.settled}
+		<p class="line">
 			<span data-testid="recorded-outcome" tabindex="-1" bind:this={outcomeEl}
 				>{undo.phase === 'undone' ? UNDONE : NOTHING_TO_UNDO}</span
 			>
-		{:else}
+		</p>
+	{:else if undo.phase === 'failed'}
+		<p class="line danger" data-testid="recorded-failure">
+			<span>{UNDO_FAILED}</span>
+			<span class="action" bind:this={undoWrap}
+				><button
+					type="button"
+					class="text-link"
+					data-strong
+					data-testid="recorded-undo"
+					onclick={() => undo.undo()}>Try again</button
+				></span
+			>
+		</p>
+	{:else}
+		<p class="line">
 			<span id="recorded-{id}-label" data-testid="recorded-label">{label}</span>
-			<span class="dot" aria-hidden="true">·</span>
-			<span class="action" bind:this={undoWrap}>
-				<Button
-					variant="ghost"
-					size="sm"
-					loading={undo.posting}
+			<span class="dot" aria-hidden="true"> · </span>
+			<span class="action" bind:this={undoWrap}
+				><button
+					type="button"
+					class="text-link"
+					data-strong
 					disabled={undo.posting}
 					aria-describedby="recorded-{id}-label"
-					onclick={() => undo.undo()}
-					data-testid="recorded-undo">{undo.phase === 'failed' ? 'Try again' : 'Undo'}</Button
-				>
-			</span>
-		{/if}
-	</p>
-	{#if undo.phase === 'failed'}
-		<p class="failure" data-testid="recorded-failure">{UNDO_FAILED}</p>
+					data-testid="recorded-undo"
+					onclick={() => undo.undo()}>{undo.posting ? 'Undoing…' : 'Undo'}</button
+				></span
+			>
+		</p>
 	{/if}
 	<p class="visually-hidden" role="status">{announced}</p>
 </div>
@@ -101,36 +112,40 @@
 		display: grid;
 		gap: var(--space-2);
 		min-width: 0;
-		padding: var(--space-4);
-		border-radius: var(--radius-lg);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface-1);
 	}
 
 	.line {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-1-5);
 		margin: 0;
-		color: var(--color-text);
-		font-size: var(--text-sm);
-		line-height: var(--leading-snug);
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
 		overflow-wrap: anywhere;
+	}
+
+	.line.danger {
+		color: var(--color-danger);
 	}
 
 	.dot {
-		color: var(--color-text-tertiary);
+		white-space: pre;
 	}
 
+	/* A 44 px hit area through ::after, the line's height unchanged. */
 	.action {
-		display: inline-flex;
+		position: relative;
+		display: inline-block;
 	}
 
-	.failure {
-		margin: 0;
-		color: var(--color-danger);
-		font-size: var(--text-sm);
-		overflow-wrap: anywhere;
+	.action .text-link {
+		position: relative;
+	}
+
+	.action .text-link::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		right: -0.5rem;
+		left: -0.5rem;
+		height: var(--touch-target);
+		transform: translateY(-50%);
 	}
 </style>

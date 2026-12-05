@@ -10,6 +10,9 @@
  * - an earlier cycle's link opens that review, read-only
  * - without JavaScript, /progress/reviews/c-<id> shows goal progress, the figures and each
  *   chart's table twin with the oracle values
+ * - the sections are the markup the server sent until their code arrives after hydration
+ *   (CycleBody, review-body.ts): one opened meanwhile stays open, and nothing moves as their code
+ *   takes them over
  * - axe in both themes, and the screens at 393 × 659 and 1440 × 900
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -17,7 +20,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { METRICS } from '../src/lib/domain/analytics/metrics';
 import { addDays } from '../src/lib/domain/calendar';
-import { DESKTOP, expectNoSideScroll } from './desktop';
+import { DESKTOP, expectNoShift, expectNoSideScroll } from './desktop';
 import { adherence } from './oracles/general';
 import { cycleReviews } from './oracles/reviews';
 import { e1rmChange, hardSetsByGroup } from './oracles/strength';
@@ -29,7 +32,7 @@ import {
 	seedReview,
 	type SeededReview
 } from './review-support';
-import { captureScreen, gotoHydrated } from './support';
+import { captureScreen, gotoHydrated, holdChunks } from './support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
@@ -48,6 +51,8 @@ const opener = (page: Page, id: string) =>
 	section(page, id).locator('summary', { has: page.getByTestId('section-verdict') });
 const item = (page: Page, id: string) =>
 	page.locator(`[data-testid="review-item"][data-id="${id}"]`);
+/** The sections' chunk (CycleBody), by the effectiveness table's markup in its code. */
+const SECTIONS_CHUNK = /data-testid="section-table"/;
 
 /** A figure's canonical value (data-value), read whether or not its section is open. */
 async function figure(scope: Locator, label: string): Promise<number> {
@@ -255,6 +260,47 @@ test.describe('block-end', () => {
 			}
 			const volume = section(page, 'volume').getByTestId('chart-table');
 			await expect(volume).toContainText('Hard sets a week by muscle group');
+		});
+	});
+
+	test.describe('while the sections’ code loads', () => {
+		// page.route sees requests from a page the service worker controls only when it is blocked.
+		test.use({ serviceWorkers: 'block' });
+
+		test('the sections as sent are the sections that run: one opened meanwhile stays open, and nothing moves as their code takes over', async ({
+			page
+		}) => {
+			// A phone: the sections start closed to their verdicts, so a chart arriving in one moves
+			// nothing, and only the sections' takeover is measured.
+			await page.setViewportSize({ width: 393, height: 659 });
+			const { sections } = await holdChunks(page, { sections: SECTIONS_CHUNK });
+			// Not gotoHydrated: the held chunk keeps the network busy.
+			await page.goto(await reviewUrl(), { waitUntil: 'commit' });
+			await expect.poll(sections.seen, 'the load asks for the sections').toBe(true);
+			// The next block's card loads once the page has hydrated, the sections still held.
+			const next = page.getByTestId('next-cycle');
+			await expect(next).toBeVisible();
+			await expect(page.getByTestId('chart-plot')).toHaveCount(0);
+
+			// Opened as sent: the disclosure is the browser's own.
+			await opener(page, 'effectiveness').click();
+			const table = section(page, 'effectiveness').getByTestId('section-table');
+			await expect(table).toBeVisible();
+			await table.scrollIntoViewIfNeeded();
+			await page.waitForFunction(() => document.fonts.status === 'loaded');
+			await expectNoShift(page, {
+				boxes: [section(page, 'effectiveness'), table, section(page, 'fatigue'), next],
+				action: async () => {
+					sections.release();
+					// Their code has run once the sections have asked for the charts' code.
+					await expect(page.getByTestId('chart-plot').first()).toBeAttached();
+				}
+			});
+			await expect(table).toBeVisible();
+
+			// Taken over: a section opens to its chart as before.
+			await opener(page, 'strength').click();
+			await expect(section(page, 'strength').getByTestId('line-chart').first()).toBeVisible();
 		});
 	});
 

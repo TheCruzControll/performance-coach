@@ -42,17 +42,13 @@ export const load: PageLoad = async ({ data }) => {
 	}
 	const { selected } = data;
 	const view = async () => (await VIEWS[selected.kind]()).default as unknown as View;
-	// Only the weekly review's body is a chunk of its own (review-body.ts).
-	if (selected.kind !== 'weekly') {
-		return { ...data, View: await view(), Body: undefined, body: undefined, served: undefined };
-	}
 	if (!browser) {
 		const View = await view();
 		const served = await servedBody({ review: selected });
 		return { ...data, View, Body: undefined, body: undefined, served };
 	}
-	// Started with the view's own import. A failed import is WeeklyReview's to show (Retry).
-	const body = importBody();
+	// Started with the view's own import. A failed import is the view's to show (Retry).
+	const body = importBody(selected.kind);
 	body.catch(() => {});
 	const View = await view();
 	if (kept) return { ...data, View, Body: undefined, body, served: SERVED_IN_PLACE };
