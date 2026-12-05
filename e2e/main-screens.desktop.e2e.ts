@@ -72,31 +72,15 @@ test.describe('Progress', () => {
 	test('is wide: the view nav and the period picker share one row over the view', async ({
 		page
 	}) => {
+		// Until v2/14g the home is one readable column: the period line over the statement.
 		await gotoHydrated(page, '/progress');
-		await expectMainCentred(page, await tokenPx(page, '--content-wide'));
-		const views = await boxOf(page.getByRole('navigation', { name: 'Progress views' }));
+		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
 		const periods = await boxOf(page.getByRole('navigation', { name: 'Period' }));
-		const content = await boxOf(page.getByTestId('period-content'));
-		// This week (v2/06a, moved from Today) sits over them, its disclosure with a hover state.
-		const week = page.getByTestId('week-so-far');
-		const weekBox = await boxOf(week);
-		expect(weekBox.y + weekBox.height, 'This week sits over the views').toBeLessThanOrEqual(
-			views.y
-		);
-		const how = week.locator('summary');
-		const tint = () => how.evaluate((el) => getComputedStyle(el).backgroundColor);
-		const resting = await tint();
-		await how.hover();
-		await expect.poll(tint).not.toBe(resting);
-		expect(Math.abs(views.y + views.height / 2 - (periods.y + periods.height / 2))).toBeLessThan(4);
-		expect(periods.x, 'the period picker sits right of the view nav').toBeGreaterThan(
-			views.x + views.width
-		);
-		expect(content.y, 'the view starts below them').toBeGreaterThanOrEqual(
-			periods.y + periods.height
-		);
-		const readable = await tokenPx(page, '--content-readable');
-		expect(content.width, 'the view is wider than the readable column').toBeGreaterThan(readable);
+		const statement = await boxOf(page.getByTestId('progress-statement'));
+		expect(
+			periods.y + periods.height,
+			'the period line sits over the statement'
+		).toBeLessThanOrEqual(statement.y);
 		await expectNoSideScroll(page);
 	});
 });

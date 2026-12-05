@@ -20,6 +20,9 @@ const STRENGTH_VIEW = 'src/routes/(app)/progress/StrengthTrends.svelte';
 const EXERCISE_VIEW = 'src/routes/(app)/progress/exercises/[id]/ExerciseTrends.svelte';
 const RUNNING_VIEW = 'src/routes/(app)/progress/RunningTrends.svelte';
 const GENERAL_VIEW = 'src/routes/(app)/progress/GeneralTrends.svelte';
+/** The home (v2/14c): one sentence, one chart and the list, drawn from screens/home.ts. */
+const HOME_SCREEN = 'src/routes/(app)/progress/ProgressScreen.svelte';
+const HOME_DATA = 'src/routes/(app)/progress/screens/home.ts';
 
 export const CONTEXT: readonly Context[] = [];
 
@@ -268,7 +271,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '10.19',
 		quote: 'Easy to see whether the owner is improving',
 		surface: 'screen',
-		meets: ['src/routes/(app)/progress/OverviewView.svelte', 'src/lib/domain/analytics/trend.ts'],
+		meets: [HOME_SCREEN, HOME_DATA, 'src/lib/domain/analytics/trend.ts'],
 		proof: [
 			{ kind: 'e2e', file: OVERVIEW, title: VERDICTS },
 			{ kind: 'e2e', file: EXERCISE, title: EXERCISE_ORACLES }
@@ -284,7 +287,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '10.20',
 		quote: 'metrics always with context',
 		surface: 'screen',
-		meets: ['src/routes/(app)/progress/OverviewView.svelte', 'src/lib/domain/analytics/metrics.ts'],
+		meets: [HOME_SCREEN, HOME_DATA, 'src/lib/domain/analytics/metrics.ts'],
 		proof: [
 			{ kind: 'e2e', file: OVERVIEW, title: VERDICTS },
 			{ kind: 'e2e', file: OVERVIEW, title: KPIS },

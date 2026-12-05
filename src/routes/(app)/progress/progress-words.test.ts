@@ -217,11 +217,11 @@ describe('the Strength row', () => {
 		});
 	});
 
-	it('writes no lifts to judge as none in these weeks, with no change word', () => {
+	it('writes sessions with no lift to judge as no max yet, with no change word (D, v2/14c)', () => {
 		expect(w.strengthWords(discipline('not_enough_data', {}), 0)).toEqual({
-			value: 'None in these weeks',
+			value: 'No max yet',
 			change: null,
-			label: 'Strength, none in these weeks'
+			label: 'Strength, no estimated max yet in these weeks'
 		});
 	});
 
@@ -282,6 +282,20 @@ describe('the lead clause', () => {
 		expect(w.liftLead('Back squat', normal(), figures)).toBe(
 			`Your back squat is holding at 102.5${N}kg`
 		);
+	});
+
+	it('says the weeks a level lift’s verdict reads when they are not the period’s (A)', () => {
+		const figures = { delta: null, last: `102.5${N}kg` };
+		expect(w.liftLead('Back squat', normal(), figures, { sameAsPeriod: false, weeks: 12 })).toBe(
+			`Your back squat is holding at 102.5${N}kg over the last 12 weeks`
+		);
+	});
+
+	it('says the weeks a steady weekly lead’s verdict reads when they are not the period’s (A)', () => {
+		expect(w.weeklyLead('run', normal(), `24${N}km`, { sameAsPeriod: false, weeks: 12 })).toBe(
+			`You run a steady 24${N}km a week over the last 12 weeks`
+		);
+		expect(w.weeklyLead('run', normal(), `24${N}km`)).toBe(`You run a steady 24${N}km a week`);
 	});
 
 	it('says the change only when it shows and its sign is the trend’s, else the verdict alone', () => {
@@ -353,8 +367,23 @@ describe('the lead clause', () => {
 		});
 		// With no lift to judge there is no verdict, so there is no window to say.
 		expect(w.strengthWords(discipline('not_enough_data', {}), 0, twelve).label).toBe(
-			'Strength, none in these weeks'
+			'Strength, no estimated max yet in these weeks'
 		);
+	});
+
+	it('reads a too-soon Strength label properly over a window the period does not read (A)', () => {
+		const twelve = { sameAsPeriod: false, weeks: 12 };
+		expect(w.strengthWords(discipline('not_enough_data', { insufficient: 3 }), 3, twelve)).toEqual({
+			value: '3 lifts',
+			change: 'too soon',
+			label: 'Strength, 3 lifts, too soon for a trend over the last 12 weeks'
+		});
+		expect(
+			w.strengthWords(discipline('not_enough_data', { insufficient: 3 }), 3, {
+				sameAsPeriod: true,
+				weeks: 12
+			}).label
+		).toBe('Strength, 3 lifts, too soon');
 	});
 
 	it('says the shortfall the trend reports as more weeks, not the total it needs', () => {

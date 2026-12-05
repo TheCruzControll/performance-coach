@@ -293,7 +293,7 @@ export function liftLead(
 			return `Your ${inSentence(name)} is ${trend.good ? 'up' : 'down'}${over}${said}`;
 		}
 		case 'normal_variation':
-			return `Your ${inSentence(name)} is holding at ${figures.last}`;
+			return `Your ${inSentence(name)} is holding at ${figures.last}${overWindow(window)}`;
 		case 'insufficient_data': {
 			const more = trend.needs.points;
 			return more > 0
@@ -322,7 +322,7 @@ export function weeklyLead(
 			return `You ${verb} ${shown} a week now, ${more ? 'less' : 'more'} than before${over ? `,${over}` : ''}`;
 		}
 		case 'normal_variation':
-			return `You ${verb} a steady ${shown} a week`;
+			return `You ${verb} a steady ${shown} a week${overWindow(window)}`;
 		case 'insufficient_data':
 			return `You ${verb} ${shown} a week so far`;
 	}
@@ -402,8 +402,14 @@ export function strengthWords(
 	lifts: number,
 	window?: VerdictWindow
 ): { value: string; change: string | null; label: string } {
+	// Sessions can be logged with no lift that has an estimated max yet: the value says there is no
+	// max yet, not that there was no training (the overview's tonnage shows the sets).
 	if (lifts === 0)
-		return { value: 'None in these weeks', change: null, label: 'Strength, none in these weeks' };
+		return {
+			value: 'No max yet',
+			change: null,
+			label: 'Strength, no estimated max yet in these weeks'
+		};
 	const { better, worse, judged } = verdict.counts;
 	const plural = (n: number) => (n === 1 ? 'main lift' : 'main lifts');
 	const change = verdictChange(verdict.verdict);
@@ -437,7 +443,7 @@ export function strengthWords(
 			return {
 				value: `${lifts} ${lifts === 1 ? 'lift' : 'lifts'}`,
 				change,
-				label: `Strength, ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, too soon${over}`
+				label: `Strength, ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, too soon${over && ' for a trend'}${over}`
 			};
 	}
 }

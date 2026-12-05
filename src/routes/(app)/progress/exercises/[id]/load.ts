@@ -42,7 +42,8 @@ import {
 import { lineTable, type LineChartData, type LinePoint } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
-import { slotOf, tileVerdict, type OverviewChart } from '../../load.ts';
+import type { OverviewChart } from '../../load.ts';
+import { slotWords, tileVerdictOf } from '../../progress-words.ts';
 
 /** Sessions of the lift before trends show: the e1RM metric's least data (metrics.ts). */
 export const TREND_SESSIONS = METRICS.e1rm.minData.need;
@@ -152,7 +153,7 @@ function tileOf(a: ExerciseAnalytics, figure: Figure, label: string): Tile {
 						against: `the ${previous.count} weeks before`
 					}
 				: null,
-		verdict: tileVerdict(figure.trend.result, a.window.bucket === 'month' ? 'months' : 'weeks'),
+		verdict: tileVerdictOf(figure.trend.result, a.window.bucket === 'month' ? 'months' : 'weeks'),
 		window: { sameAsPeriod: a.trendWindow.sameAsPeriod, weeks: a.trendWindow.weeks?.count ?? null },
 		sparkline: sparkline(figure.series)
 	};
@@ -196,7 +197,7 @@ function e1rmChart(a: ExerciseAnalytics, period: string): ExerciseDetail['chart'
 	const data: LineChartData = {
 		title,
 		unit,
-		slots: series.map((p) => slotOf(p, bucket)),
+		slots: series.map((p) => slotWords(p.at, bucket, p.inProgress)),
 		series: [
 			{
 				key: 'e1rm',

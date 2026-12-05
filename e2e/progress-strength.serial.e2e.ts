@@ -67,13 +67,10 @@ async function routeTrendsChunk(
 	});
 }
 
-/** Open Progress's overview, then follow its Strength link (a client navigation). */
+/** Open Progress's home, then follow its Strength row (a client navigation). */
 async function navigateToStrength(page: Page) {
 	await gotoHydrated(page, '/progress');
-	await page
-		.getByRole('navigation', { name: 'Progress views' })
-		.getByRole('link', { name: 'Strength' })
-		.click();
+	await page.getByTestId('row-strength').click();
 	await expect(page).toHaveURL(/\/progress\?view=strength$/);
 }
 
@@ -247,14 +244,11 @@ test.describe('twelve weeks', () => {
 				await route.fulfill({ response });
 			});
 			await gotoHydrated(page, '/progress');
-			await page
-				.getByRole('navigation', { name: 'Progress views' })
-				.getByRole('link', { name: 'Strength' })
-				.click();
-			// Overview stays until Strength's trends have arrived, as it does for the view's own
+			await page.getByTestId('row-strength').click();
+			// The home stays until Strength's trends have arrived, as it does for the view's own
 			// code: no half-drawn view.
 			await requested;
-			await expect(page.getByTestId('verdict-card').first()).toBeVisible();
+			await expect(page.getByTestId('progress-statement')).toBeVisible();
 			await expect(page).toHaveURL(/\/progress$/);
 			await expect(page.getByTestId('strength')).toHaveCount(0);
 

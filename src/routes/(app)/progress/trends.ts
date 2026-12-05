@@ -1,10 +1,6 @@
 /**
  * Progress's code-split trends, one section per view, each in a chunk of its own:
  *
- * - Overview's (OverviewTrends): the KPI tiles and the headline charts, the part of Progress that
- *   is not the verdict in words. +page.ts starts the import in parallel with the page's own code
- *   and never waits for it in the browser; TrendsLoader holds the section's room until it arrives.
- *   The verdicts that answer 'am I improving?' stay in the view's own chunk (docs/performance.md).
  * - Strength's (StrengthTrends): the key lifts, volume, muscle groups, effort and PRs under the
  *   view's intro. A client navigation waits for it as it waits for the view's own chunk, both
  *   imports started together, so the frame holds busy and the view arrives whole
@@ -14,10 +10,6 @@
  * - General's (GeneralTrends): adherence, sessions and time by discipline, load and its ratio,
  *   Muay Thai and recovery under the view's intro, loaded as Strength's are (SectionLoader).
  *
- * - Overview's review prompt (ReviewPrompt), when a week or a block completes: loaded as
- *   Overview's trends are on the page the server rendered, and awaited by a client navigation as
- *   Strength's are, so it never moves the screen under it. Its served markup is a working form.
- *
  * Either way the server renders the section as static markup (`served…`), which the page keeps as
  * sent until the code arrives, so hydration never waits for it.
  *
@@ -25,15 +17,9 @@
  * source as initial JS, and the load only starts these, as Today's do with their panels.
  */
 import type { Component } from 'svelte';
-import type { ReviewPromptView } from '#lib/ui/analytics/review-prompt.ts';
 import type { GeneralData } from './general-data';
-import type { OverviewData } from './load';
 import type { RunningData } from './running-data';
 import type { StrengthData } from './strength-data';
-
-export interface TrendsProps {
-	overview: OverviewData;
-}
 
 export interface StrengthTrendsProps {
 	strength: StrengthData;
@@ -103,7 +89,6 @@ function lazySection<P extends object>(
 	return { preload, settled: (): Component<P> | Error | undefined => settled, served };
 }
 
-const overview = lazySection<TrendsProps>(() => import('./OverviewTrends.svelte'));
 export const strengthTrends = lazySection<StrengthTrendsProps>(
 	() => import('./StrengthTrends.svelte')
 );
@@ -114,11 +99,6 @@ export const generalTrends = lazySection<GeneralTrendsProps>(
 	() => import('./GeneralTrends.svelte')
 );
 
-export const reviewPrompt = lazySection<{ review: ReviewPromptView }>(
-	() => import('#lib/ui/analytics/ReviewPrompt.svelte')
-);
-
-export const { preload: preloadTrends, settled: settledTrends, served: servedTrends } = overview;
 export const { preload: preloadStrengthTrends, served: servedStrengthTrends } = strengthTrends;
 export const { preload: preloadRunningTrends, served: servedRunningTrends } = runningTrends;
 export const { preload: preloadGeneralTrends, served: servedGeneralTrends } = generalTrends;

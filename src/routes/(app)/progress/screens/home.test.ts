@@ -487,11 +487,43 @@ describe('the home of an owner with history', () => {
 			'recovery'
 		]);
 		const running = list.rows.find((r) => r.key === 'running')!;
-		expect(running).toMatchObject({ value: `20.8${N}km`, href: '?view=running' });
+		expect(running).toMatchObject({ value: `20.8${N}km`, href: '/progress?view=running' });
 		const consistency = list.rows.find((r) => r.key === 'consistency')!;
 		expect(consistency).toMatchObject({ value: '46 of 48', change: 'up' });
 		const imperial = home({ ...HISTORY, units: { weight: 'lb', distance: 'mi' } }).list.rows;
 		expect(imperial.find((r) => r.key === 'running')!.value).toBe(`12.9${N}mi`);
+	});
+
+	it('opens something from every row: the four views not yet drawn open General (B, until v2/14f)', () => {
+		const { list } = home(HISTORY);
+		const hrefs = Object.fromEntries(list.rows.map((r) => [r.key, r.href]));
+		expect(hrefs).toEqual({
+			strength: '/progress?view=strength',
+			running: '/progress?view=running',
+			'muay-thai': '/progress?view=general',
+			load: '/progress?view=general',
+			consistency: '/progress?view=general',
+			recovery: '/progress?view=general'
+		});
+		for (const r of list.rows) expect(r.href).toMatch(/^\/progress\?view=/);
+	});
+
+	it('says the trends’ window under the sentence when it is not the period’s, and nothing when it is (A)', () => {
+		expect(home({ ...HISTORY, period: '4w' }).screen.window).toBe('Trends over the last 12 weeks');
+		expect(home({ ...HISTORY, period: '12w' }).screen.window).toBeNull();
+	});
+
+	it('starts a weekly chart at its first week with a run, not at the period’s first week (C)', () => {
+		// Twelve weeks, the first four with no run: the chart's from-end names the first week that has one.
+		const km = [0, 0, 0, 0, 10000, 12000, 11000, 13000, 12000, 14000, 13000, 15000];
+		const { screen } = home({
+			...HISTORY,
+			lifts: [],
+			mileage: { complete: km, soFar: 0, previous: 1 }
+		});
+		expect(screen.chart).toMatchObject({ body: 'bar' });
+		expect(screen.chart!.from).toMatch(new RegExp(`^10${N}km a week in `));
+		expect(screen.chart!.from).not.toMatch(/^0/);
 	});
 
 	it('writes the Strength row from the verdict, and the subline from the four verdicts', () => {
@@ -525,12 +557,17 @@ describe('the home of an owner with history', () => {
 		const mileage = screen.how.figures.find((f) => f.testid === 'kpi-mileage')!;
 		// 20.8 km a week against 16 km: 4.8 km more, a real trend with the 12 weeks it reads.
 		expect(mileage).toMatchObject({ value: `20.8${N}km`, change: `+4.8${N}km` });
-		expect(mileage.note).toContain(
-			`4.8${N}km more than the 12 weeks before. Real improvement over the last 12 weeks`
+		expect(mileage.notes!.map((n) => n.text)).toEqual([
+			`4.8${N}km more than the 12 weeks before`,
+			'Real improvement over the last 12 weeks',
+			expect.stringContaining('This week so far:')
+		]);
+		expect(mileage.notes!.find((n) => n.testid === 'so-far')!.text).toContain('This week so far:');
+		expect(mileage.notes!.find((n) => n.testid === 'verdict')!.text).toBe(
+			'Real improvement over the last 12 weeks'
 		);
-		expect(screen.how.figures.find((f) => f.testid === 'kpi-sessions')!.note).toContain(
-			'the 12 weeks before'
-		);
+		const sessions = screen.how.figures.find((f) => f.testid === 'kpi-sessions')!;
+		expect(sessions.notes![0]!.text).toContain('the 12 weeks before');
 	});
 
 	it('gives each area’s verdict as a row, with its window, and each measure’s beneath', () => {
@@ -540,7 +577,7 @@ describe('the home of an owner with history', () => {
 		)!;
 		expect(strength).toMatchObject({
 			value: 'Holding steady',
-			note: 'Trend over the last 12 weeks',
+			notes: [{ text: 'Trend over the last 12 weeks' }],
 			data: { area: 'strength', verdict: 'holding' }
 		});
 		const lift = screen.how.figures.find((f) => f.name === 'Back squat')!;
@@ -554,7 +591,7 @@ describe('the home of an owner with history', () => {
 
 	it('states each figure of the How section with its tile id and its verdict', () => {
 		const { screen } = home(HISTORY);
-		const ids = screen.how.figures.map((f) => f.testid).filter(Boolean);
+		const ids = screen.how.figures.map((f) => f.testid).filter((id) => id?.startsWith('kpi-'));
 		expect(ids).toEqual([
 			'kpi-tonnage',
 			'kpi-mileage',
@@ -812,9 +849,9 @@ describe('the rows’ words say what their numbers support', () => {
 	it('says the Strength row has no lifts to judge, with no change word', () => {
 		const { list } = home({ ...HISTORY, lifts: [] });
 		expect(list.rows.find((r) => r.key === 'strength')).toMatchObject({
-			value: 'None in these weeks',
+			value: 'No max yet',
 			change: null,
-			label: 'Strength, none in these weeks'
+			label: 'Strength, no estimated max yet in these weeks'
 		});
 	});
 

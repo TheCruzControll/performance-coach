@@ -6,7 +6,7 @@
  * total over the complete weeks the service counted, and a class count is sessions over those weeks.
  * Nothing renders it yet (v2/14b).
  */
-import { DEFAULT_PERIOD, type Period } from '#lib/domain/analytics/period-names.ts';
+import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { METRICS, type MetricArea, type MetricId } from '#lib/domain/analytics/metrics.ts';
 import { VERDICT_WORDS, type DisciplineVerdict } from '#lib/domain/analytics/overview.ts';
 import type { TrendResult } from '#lib/domain/analytics/trend.ts';
@@ -21,13 +21,14 @@ import type {
 	ProgressOverview
 } from '#lib/server/services/analytics/overview.ts';
 import type { ReviewPromptView } from '#lib/ui/analytics/review-prompt.ts';
-import type { VerdictWindow } from '#lib/ui/analytics/verdict-words.ts';
+import { overWindow, type VerdictWindow } from '#lib/ui/analytics/verdict-words.ts';
 import { barTable, type BarChartData } from '#lib/ui/charts/bar-model.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
-import { DEFAULT_VIEW, PERIOD_WORDS } from '../params.ts';
+import { PERIOD_WORDS, progressQuery, type ProgressView } from '../params.ts';
 import * as words from '../progress-words.ts';
 import type {
+	FigureNote,
 	FigureRow,
 	HomeData,
 	ProgressList,
@@ -63,14 +64,9 @@ const num = (value: number, decimals: number) =>
 		maximumFractionDigits: decimals
 	});
 
-/** The query of a view's link, as progressQuery writes it: '?view=strength' (defaults left out). */
-function viewQuery(view: string, period: Period): string {
-	const search = new URLSearchParams();
-	if (view !== DEFAULT_VIEW) search.set('view', view);
-	if (period !== DEFAULT_PERIOD) search.set('period', period);
-	const query = search.toString();
-	return query ? `?${query}` : '';
-}
+/** A Progress link: the path and the period's query, as progressQuery writes it. */
+const progressHref = (view: ProgressView, period: Period) =>
+	`/progress${progressQuery({ view, period })}`;
 
 const row = (r: Pick<FigureRow, 'key' | 'name'> & Partial<FigureRow>): FigureRow => ({
 	value: null,
@@ -125,8 +121,10 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 			(lift) => verdict('strength').evidence.find((e) => e.subject === lift.name)?.call === 'better'
 		) ?? chartLifts[0];
 	const mileage = kpi('mileage');
-	const distanceDone = done(mileage.series);
-	const timeDone = done(time.series);
+	// A weekly figure's chart starts at its first non-empty week: a week with no run or no training
+	// is not the start of a runner's or a trainer's history (the from-end, 4.2).
+	const distanceDone = done(mileage.series).filter((p) => p.value > 0);
+	const timeDone = done(time.series).filter((p) => p.value > 0);
 	const chartKind: Subject | null = leadLift
 		? 'lift'
 		: distanceDone.length >= 2
@@ -271,6 +269,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		const data: LineChartData = {
 			title,
 			unit,
+			plain: true,
 			slots: leadLift.points
 				.filter((p) => !p.inProgress && p.value !== null)
 				.map((p) => words.slotWords(p.at, bucket, false)),
@@ -318,6 +317,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		const data: BarChartData = {
 			title,
 			unit,
+			plain: true,
 			slots: mileage.series.map((p) => words.slotWords(p.at, bucket, p.inProgress)),
 			series: [
 				{
@@ -362,6 +362,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		const data: BarChartData = {
 			title,
 			unit: 'h',
+			plain: true,
 			slots: time.series.map((p) => words.slotWords(p.at, bucket, p.inProgress)),
 			series: [
 				{
@@ -402,6 +403,9 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	}
 
 	// ---- The rows (4.3): the views, each shown when it has something.
+	// Muay Thai, Training load, Consistency and Recovery open General until v2/14f draws their own
+	// views (the split, 14c): no row on the home is a dead link.
+	const untilOwnView = (p: Period) => progressHref('general', p);
 	const views: FigureRow[] = [];
 	if (o.availability.prs.ready) {
 		const strength = verdict('strength');
@@ -413,7 +417,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				value: sw.value,
 				change: sw.change,
 				label: sw.label,
-				href: viewQuery('strength', period),
+				href: progressHref('strength', period),
 				dataValue: null
 			})
 		);
@@ -428,7 +432,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				value: mileage.shown,
 				change: words.changeWords({ delta, trend: mileage.trend.result, flat: 'steady' }),
 				label: `Running, ${mileage.shown} a week${spoken ? `, ${spoken}` : ''}`,
-				href: viewQuery('running', period),
+				href: progressHref('running', period),
 				dataValue: mileage.value
 			})
 		);
@@ -449,7 +453,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				// The column holds a verdict word: a delta in AU would read as sessions beside the value (4.3).
 				change: words.changeWords({ delta: null, trend: muay.trend.result, flat: 'steady' }),
 				label: `Muay Thai, ${value}${spoken ? `, ${spoken}` : ''}`,
-				href: viewQuery('muay-thai', period),
+				href: untilOwnView(period),
 				dataValue: perWeek(muayTotal.sessions)
 			})
 		);
@@ -500,7 +504,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				value: shown === null ? null : `${shown} a week`,
 				change: words.changeWords({ delta, trend: time.trend.result, flat: 'steady' }),
 				label: `Training load${shown ? `, ${shown} a week` : ''}${spoken ? `, ${spoken}` : ''}`,
-				href: viewQuery('load', period),
+				href: untilOwnView(period),
 				dataValue: value
 			})
 		);
@@ -523,7 +527,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				// The column holds a verdict word: a delta in points would read as sessions beside '46 of 48' (4.3).
 				change: words.changeWords({ delta: null, trend: adherence.trend.result, flat: 'steady' }),
 				label: `Consistency, ${value} sessions done${spoken ? `, ${spoken}` : ''}`,
-				href: viewQuery('consistency', period),
+				href: untilOwnView(period),
 				dataValue: total.completed
 			})
 		);
@@ -537,7 +541,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				name: 'Recovery',
 				value: word,
 				label: `Recovery, ${word}`,
-				href: viewQuery('recovery', period)
+				href: untilOwnView(period)
 			})
 		);
 	}
@@ -555,7 +559,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 			? undefined
 			: { sameAsPeriod: false, weeks: o.trendWindow.weeks?.count ?? null };
 	const comparedWith = win.previous ? `the ${win.previous.count} weeks before` : null;
-	const figureNote = (k: OverviewKpi) => {
+	const figureNotes = (k: OverviewKpi): FigureNote[] => {
 		const delta = k.comparison.delta;
 		const comparison =
 			delta === null || comparedWith === null
@@ -564,7 +568,11 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 					? `The same as ${comparedWith}`
 					: `${fmt(METRICS[k.metric], Math.abs(delta), 'delta')} ${delta > 0 ? 'more' : 'less'} than ${comparedWith}`;
 		const verdictLine = k.trend.result ? words.measureWords(k.trend.result, windowOf) : null;
-		return [comparison, verdictLine, k.soFar?.text ?? null].filter((part) => part).join('. ');
+		return [
+			{ text: comparison },
+			verdictLine ? { text: verdictLine, testid: 'verdict' } : null,
+			k.soFar?.text ? { text: k.soFar.text, testid: 'so-far' } : null
+		].filter((note): note is FigureNote => note !== null && Boolean(note.text));
 	};
 	const kpiFigures = o.kpis.map((k) => {
 		const delta = deltaOf(k.metric, k.comparison);
@@ -577,25 +585,33 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				delta && delta.value !== 0 ? `${delta.value > 0 ? '+' : words.MINUS}${delta.text}` : null,
 			label: `${k.label}, ${k.shown ?? 'no data yet'}`,
 			dataValue: k.value,
-			note: figureNote(k)
+			notes: figureNotes(k)
 		});
 	});
+	/** A measure named in training jargon says what it means under its name (MEASURE_HINT). */
+	const hintOf = (metric: MetricId): FigureNote[] => {
+		const hint = words.MEASURE_HINT[metric];
+		return hint ? [{ text: hint }] : [];
+	};
 	const verdictFigures = o.verdicts.flatMap((v) => [
 		row({
 			key: `area-${v.area}`,
+			testid: 'verdict-card',
 			name: words.AREA_TITLE[v.area],
 			value: words.verdictTitle(v.verdict),
 			label: `${words.AREA_TITLE[v.area]}, ${VERDICT_WORDS[v.verdict]}`,
-			note: v.window.label,
+			notes: [{ text: v.window.label }],
 			data: { area: v.area, verdict: v.verdict }
 		}),
 		...v.evidence.map((e) =>
 			row({
-				key: e.trend.metric,
+				// One measure can be the evidence of several lifts (e1rm), so the subject keys the row.
+				key: `${v.area}-${e.subject}`,
+				testid: 'evidence',
 				name: e.subject,
 				value: words.measureWords(e.trend.result),
 				label: `${e.subject}, ${words.measureWords(e.trend.result)}`,
-				note: words.MEASURE_HINT[e.trend.metric],
+				notes: hintOf(e.trend.metric),
 				data: { area: v.area }
 			})
 		)
@@ -611,6 +627,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 							: 'Not dated yet';
 					return row({
 						key: `timeline-${entry.section}`,
+						testid: `timeline-${entry.section}`,
 						name: entry.label,
 						value,
 						label: `${entry.label}, ${value}`,
@@ -706,11 +723,15 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		});
 	}
 
+	// The trends' window, said once under the sentence when it is not the period's: the rows' change
+	// words and the level clauses are read over those weeks (A, 4.1, 4.3).
+	const trendsWindow = overWindow(verdictWindow).trim();
 	const screen: ProgressScreen = {
 		view: 'overview',
 		stage,
 		label,
 		statement: state ? state.statement : sentence || words.HOME_STATE.new.statement,
+		window: state || !trendsWindow ? null : `Trends ${trendsWindow}`,
 		chart,
 		rows: [],
 		wide: false,

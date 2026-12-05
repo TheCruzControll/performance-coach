@@ -47,7 +47,10 @@ const weekOf = (seeded: SeededReview) =>
 	seeded.review.kind === 'weekly' ? seeded.review.weekStartsOn : '';
 const isSunday = (seeded: SeededReview) => weekdayOf(seeded.today) === 'sun';
 const promptOf = (page: Page) => page.getByTestId('review-prompt');
-const createButton = (page: Page) => promptOf(page).getByRole('button');
+/** The reviews list's Create for the week to review: its form and its submit (ReviewList). */
+const listCreate = (page: Page) => page.getByTestId('review-create').first();
+/** Progress's Reviews row (ProgressList): its answer and its link. */
+const reviewsRow = (page: Page) => page.getByTestId('reviews-row');
 const day = (page: Page) => page.getByTestId('today-day');
 /** Today's one line for a week to review. */
 const reviewLine = (page: Page) => page.locator('[data-testid="today-line"][data-kind="review"]');
@@ -149,7 +152,7 @@ test.describe('week-complete, on Today', () => {
 		});
 	});
 
-	test('offline: Overview’s Create is disabled, with You’re offline', async ({
+	test('offline: the reviews list’s Create is disabled, with You’re offline', async ({
 		page,
 		context,
 		browserName,
@@ -158,18 +161,18 @@ test.describe('week-complete, on Today', () => {
 		test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
 		seeded = await seedOnboarded(request, 'week-complete');
 		test.skip(isSunday(seeded), SUNDAY);
-		await gotoHydrated(page, OVERVIEW);
+		await gotoHydrated(page, LIST);
 		// Going offline while the service worker installs would fail its install: let it take
 		// control first.
 		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 			timeout: 15_000
 		});
-		await expect(createButton(page)).toBeEnabled();
+		await expect(listCreate(page).getByRole('button')).toBeEnabled();
 		await context.setOffline(true);
-		await expect(createButton(page)).toBeDisabled();
-		await expect(promptOf(page).getByTestId('create-offline')).toHaveText('You’re offline');
+		await expect(listCreate(page).getByRole('button')).toBeDisabled();
+		await expect(listCreate(page).getByTestId('create-offline')).toHaveText('You’re offline');
 		await context.setOffline(false);
-		await expect(createButton(page)).toBeEnabled();
+		await expect(listCreate(page).getByRole('button')).toBeEnabled();
 		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(0);
 	});
 
@@ -177,31 +180,31 @@ test.describe('week-complete, on Today', () => {
 		// page.route sees requests from a page the service worker controls only when it is blocked.
 		test.use({ serviceWorkers: 'block' });
 
-		test('a 500 shows Try again inside Overview’s card, and Try again resends and opens the review', async ({
+		test('a 500 shows Try again inside the list’s create row, and Try again resends and opens the review', async ({
 			page
 		}) => {
 			test.skip(isSunday(seeded), SUNDAY);
 			const week = weekOf(seeded);
-			await gotoHydrated(page, OVERVIEW);
+			await gotoHydrated(page, LIST);
 			await page.route(isCreate, (route) =>
 				route.fulfill({ status: 500, contentType: 'application/json', body: '{"type":"error"}' })
 			);
-			await createButton(page).click();
-			await expect(promptOf(page).getByTestId('create-failed')).toContainText(
+			await listCreate(page).getByRole('button').click();
+			await expect(listCreate(page).getByTestId('create-failed')).toContainText(
 				'Couldn’t create this review'
 			);
-			await expect(createButton(page)).toHaveText('Try again');
+			await expect(listCreate(page).getByRole('button')).toHaveText('Try again');
 			await expect(page.getByTestId('error-view')).toHaveCount(0);
-			await expect(page).toHaveURL(/\/progress$/);
+			await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 			expect(await weeklyReviews(week)).toHaveLength(0);
 
 			await page.unrouteAll({ behavior: 'wait' });
-			await createButton(page).click();
+			await listCreate(page).getByRole('button').click();
 			await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
 			expect(await weeklyReviews(week)).toHaveLength(1);
 		});
 
-		test('Overview’s Create is busy while it posts, a second tap posts nothing, it opens the review, and Overview then reads See your review', async ({
+		test('the list’s Create is busy while it posts, a second tap posts nothing, it opens the review, and Progress then reads One to read', async ({
 			page,
 			request
 		}) => {
@@ -209,7 +212,7 @@ test.describe('week-complete, on Today', () => {
 			seeded = await seedOnboarded(request, 'week-complete');
 			test.skip(isSunday(seeded), SUNDAY);
 			const week = weekOf(seeded);
-			await gotoHydrated(page, OVERVIEW);
+			await gotoHydrated(page, LIST);
 			let posts = 0;
 			let release!: () => void;
 			const held = new Promise<void>((resolve) => (release = resolve));
@@ -218,15 +221,13 @@ test.describe('week-complete, on Today', () => {
 				await held;
 				await route.continue();
 			});
-			const button = createButton(page);
+			const button = listCreate(page).getByRole('button');
 			await button.click();
 			await expect(button).toHaveAttribute('aria-busy', 'true');
 			await expect(button).toBeDisabled();
 			// A second tap, and a second submit of the form itself, post nothing.
 			await button.dispatchEvent('click');
-			await promptOf(page)
-				.locator('form')
-				.evaluate((form: HTMLFormElement) => form.requestSubmit());
+			await listCreate(page).evaluate((form: HTMLFormElement) => form.requestSubmit());
 			release();
 
 			await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
@@ -237,14 +238,12 @@ test.describe('week-complete, on Today', () => {
 			expect(rows.filter((r) => r.live)).toHaveLength(1);
 
 			await gotoHydrated(page, OVERVIEW);
-			await expect(promptOf(page)).toHaveAttribute('data-state', 'reviewed');
-			await expect(promptOf(page)).toContainText('Your week in review');
+			await expect(reviewsRow(page)).toContainText('One to read');
 			// Reviewed: Today shows no line for it.
 			await gotoHydrated(page, '/today');
 			await expect(reviewLine(page)).toHaveCount(0);
 			await gotoHydrated(page, OVERVIEW);
-			const see = promptOf(page).getByRole('link', { name: 'See your review' });
-			await see.click();
+			await reviewsRow(page).click();
 			await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
 		});
 	});
@@ -296,11 +295,8 @@ test.describe('block-end, on Today', () => {
 		await expect(day(page)).not.toHaveAttribute('data-state', 'block-end');
 		await expect(reviewBlock(page)).toHaveCount(0);
 		await gotoHydrated(page, OVERVIEW);
-		await expect(promptOf(page)).toHaveAttribute('data-state', 'reviewed');
-		await expect(promptOf(page).getByRole('link', { name: 'See your review' })).toHaveAttribute(
-			'href',
-			`${LIST}/c-${rows[0]!.id}`
-		);
+		await expect(reviewsRow(page)).toContainText('One to read');
+		await expect(reviewsRow(page)).toHaveAttribute('href', `${LIST}/c-${rows[0]!.id}`);
 	});
 
 	test.describe('in a desktop window', () => {
@@ -379,43 +375,40 @@ test.describe('week-complete, on Progress', () => {
 		seeded = await seedOnboarded(request, 'week-complete');
 	});
 
-	test('the prompt leads Overview, creates and opens the review, then reads See your review', async ({
+	test('the Reviews row says Ready to review, creates the review from the list, then reads One to read', async ({
 		page
 	}, testInfo) => {
 		test.skip(isSunday(seeded), SUNDAY);
 		await gotoHydrated(page, '/progress');
-		const prompt = promptOf(page);
-		await expect(prompt).toContainText('Your week in review is ready');
-		// Overview's first item.
-		const top = (await boxOf(prompt)).y;
-		expect(Math.abs(top - (await boxOf(page.getByTestId('overview'))).y)).toBeLessThan(2);
+		await expect(reviewsRow(page)).toContainText('Ready to review');
 		await auditBothThemes(page, 'Progress, a week to review');
 		await captureScreen(page, testInfo, 'review-entry-progress-phone');
 
-		await createButton(page).click();
+		await reviewsRow(page).click();
+		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+		await listCreate(page).getByRole('button').click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${weekOf(seeded)}$`));
 		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
 
 		await gotoHydrated(page, '/progress');
-		await expect(promptOf(page)).toHaveAttribute('data-state', 'reviewed');
-		await promptOf(page).getByRole('link', { name: 'See your review' }).click();
+		await expect(reviewsRow(page)).toContainText('One to read');
+		await reviewsRow(page).click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${weekOf(seeded)}$`));
 	});
 
 	test.describe('in a desktop window', () => {
 		test.use({ ...DESKTOP });
 
-		test('the prompt spans Overview’s column, nothing scrolls sideways', async ({
+		test('the Reviews row sits in the page’s column, nothing scrolls sideways', async ({
 			page
 		}, testInfo) => {
 			test.skip(isSunday(seeded), SUNDAY);
 			await gotoHydrated(page, '/progress');
-			const prompt = await boxOf(promptOf(page));
-			const overview = await boxOf(page.getByTestId('overview'));
-			expect(Math.abs(prompt.x - overview.x)).toBeLessThan(2);
-			expect(Math.abs(prompt.width - overview.width)).toBeLessThan(2);
+			const row = await boxOf(reviewsRow(page));
+			const screen = await boxOf(page.getByTestId('progress-screen'));
+			expect(Math.abs(row.x - screen.x)).toBeLessThan(2);
 			await expectNoSideScroll(page);
-			await auditBothThemes(page, 'Progress, a review prompt, desktop');
+			await auditBothThemes(page, 'Progress, a review to read, desktop');
 			await captureScreen(page, testInfo, 'review-entry-progress-desktop');
 		});
 	});

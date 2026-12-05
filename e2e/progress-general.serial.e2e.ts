@@ -173,10 +173,8 @@ test.describe('twelve weeks', () => {
 		page
 	}) => {
 		await gotoHydrated(page, '/progress');
-		await page
-			.getByRole('navigation', { name: 'Progress views' })
-			.getByRole('link', { name: 'General' })
-			.click();
+		// The home's Consistency row opens General until v2/14f draws the four views (the split).
+		await page.getByTestId('row-consistency').click();
 		await expect(page).toHaveURL(/\/progress\?view=general$/);
 		await expect(page.getByTestId('general')).toHaveAttribute('data-stage', 'history');
 		await expectFigures(page, seeded, 12);
