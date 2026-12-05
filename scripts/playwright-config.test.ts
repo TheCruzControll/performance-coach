@@ -16,9 +16,11 @@ import type { Project } from '@playwright/test';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	bypassHeaders,
+	DEPLOYED_JOURNEY,
 	e2eBaseURL,
 	e2eMode,
 	e2eProjects,
+	localJourney,
 	selectProjects,
 	SMOKE,
 	TARGET_CHECK,
@@ -34,6 +36,7 @@ const TARGET = [
 	'E2E_BASE_URL',
 	'E2E_TEST_AUTH',
 	'E2E_DEPLOYED_LOCAL',
+	'E2E_DEPLOYED_JOURNEY',
 	'E2E_SETUP_TOKEN',
 	'E2E_BYPASS_SECRET',
 	'E2E_WEBKIT',
@@ -277,12 +280,19 @@ describe('e2eProjects', () => {
 		}
 	});
 
-	it('deployed with E2E_SETUP_TOKEN: adds the Chromium golden path, tagged @deployed-journey', () => {
+	it('deployed with E2E_SETUP_TOKEN: adds the Chromium golden path, its *.deployed.ts file tagged @deployed-journey', () => {
 		const projects = e2eProjects({ ...deployed, E2E_SETUP_TOKEN: 'token' }, local());
 		expect(names(projects)).toEqual([TARGET_CHECK, ...SMOKES, 'deployed-journey']);
 		const journey = projects.at(-1)!;
-		expect(journey).toMatchObject({ dependencies: [TARGET_CHECK], retries: 0 });
+		expect(journey).toMatchObject({
+			testMatch: DEPLOYED_JOURNEY,
+			dependencies: [TARGET_CHECK],
+			retries: 0
+		});
+		expect(DEPLOYED_JOURNEY).toBe('**/*.deployed.ts');
 		expect(use(journey).browserName).toBe('chromium');
+		expect(use(journey).storageState, 'it sets the owner up itself').toBeUndefined();
+		expect(use(journey).viewport?.width).toBe(393);
 		expect(journey.grep).toEqual(/@deployed-journey/);
 		expect((journey.grep as RegExp).test('a journey @deployed-journey')).toBe(true);
 	});
@@ -291,6 +301,31 @@ describe('e2eProjects', () => {
 		const projects = e2eProjects({ ...localDeployed, E2E_SETUP_TOKEN: 'token' }, local());
 		expect(names(projects)).toEqual([TARGET_CHECK, ...SMOKES]);
 		for (const project of projects) expect(project.retries, project.name).toBeUndefined();
+	});
+
+	it('local-deployed with E2E_DEPLOYED_JOURNEY=1 and E2E_TLS=1: the golden path’s control, as a deployed run with a token', () => {
+		const env = { ...localDeployed, E2E_DEPLOYED_JOURNEY: '1', E2E_TLS: '1' };
+		expect(localJourney(env)).toBe(true);
+		const projects = e2eProjects(env, local(), 'c3BraS1oYXNo');
+		expect(names(projects)).toEqual([TARGET_CHECK, ...SMOKES, 'deployed-journey']);
+		const journey = projects.at(-1)!;
+		expect(journey).toMatchObject({ testMatch: DEPLOYED_JOURNEY, dependencies: [TARGET_CHECK] });
+		expect(journey.retries, 'a local run keeps the CI retry').toBeUndefined();
+		expect(use(journey)).toMatchObject({ browserName: 'chromium', ignoreHTTPSErrors: true });
+		expect(localJourney(localDeployed)).toBe(false);
+		expect(localJourney({ ...deployed, E2E_SETUP_TOKEN: 'token' })).toBe(false);
+	});
+
+	it('refuses E2E_DEPLOYED_JOURNEY=1 outside local-deployed, and without E2E_TLS=1', () => {
+		const journey = { E2E_DEPLOYED_JOURNEY: '1' };
+		for (const env of [{}, deployed, { E2E_BASE_URL: URL_, E2E_TEST_AUTH: '1' }]) {
+			expect(() => e2eProjects({ ...env, ...journey }, local()), JSON.stringify(env)).toThrow(
+				/runs with E2E_DEPLOYED_LOCAL=1/
+			);
+		}
+		expect(() => e2eProjects({ ...localDeployed, ...journey }, local())).toThrow(
+			/over HTTPS only: set E2E_TLS=1/
+		);
 	});
 
 	it('composes with one CI leg’s E2E_ENGINE and E2E_GROUP in every mode', () => {
@@ -321,8 +356,8 @@ describe('e2eProjects', () => {
 		expect(config.use?.baseURL).toBe(URL_);
 	});
 
-	it('lists exactly the smoke specs in every smoke project of a deployed run', () => {
-		const env: NodeJS.ProcessEnv = { CI: '1', E2E_BASE_URL: URL_ };
+	it('lists exactly the smoke specs in every smoke project of a deployed run, and the golden path alone in its own', () => {
+		const env: NodeJS.ProcessEnv = { CI: '1', E2E_BASE_URL: URL_, E2E_SETUP_TOKEN: 'token' };
 		for (const [name, value] of Object.entries(process.env)) {
 			if (!/^(E2E_|PLAYWRIGHT_JSON_|CI$)/.test(name)) env[name] = value;
 		}
@@ -344,6 +379,8 @@ describe('e2eProjects', () => {
 			expect(listed.length, project).toBeGreaterThan(0);
 			for (const file of listed) expect(file, project).toMatch(/\.smoke\.e2e\.ts$/);
 		}
+		const journey = [...listing.tests].filter(([, projects]) => projects.has('deployed-journey'));
+		expect(journey.map(([key]) => key.split(' › ')[0])).toEqual(['deployed/journey.deployed.ts']);
 	}, 120_000);
 });
 

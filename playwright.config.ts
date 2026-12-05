@@ -44,8 +44,11 @@ import { ensureCertificate } from './scripts/e2e-tls/cert';
  * Targets (e2e/projects.ts e2eMode): E2E_BASE_URL alone verifies a deployment with only the
  * read-only `*.smoke.e2e.ts` specs, signed out; E2E_TEST_AUTH=1 with it runs the whole suite
  * against an external server with test routes on; E2E_DEPLOYED_LOCAL=1 runs the smoke specs
- * against the local production build with test routes off. The local projects run the smoke
- * specs too, the desktop one included. E2E_TLS=1 (local and local-deployed) serves the build over
+ * against the local production build with test routes off. With E2E_SETUP_TOKEN, a deployed run
+ * adds `deployed-journey`, the signed-in golden path (e2e/deployed/); E2E_DEPLOYED_JOURNEY=1 with
+ * E2E_DEPLOYED_LOCAL=1 and E2E_TLS=1 runs it locally, on a reset database, as its control
+ * (docs/testing.md, "Deployed runs"). The local projects run the smoke specs too, the desktop one
+ * included, and never the golden path. E2E_TLS=1 (local and local-deployed) serves the build over
  * https://localhost:<E2E_PORT> through a proxy that applies vercel.json's headers (scripts/e2e-tls),
  * so the session cookie is __Host-session, Secure, as deployed.
  *

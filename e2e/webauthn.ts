@@ -11,69 +11,25 @@
  * Signing in as the owner: auth.setup.ts registers one owner passkey per worker and exports it
  * (private key included, as the authenticator holds it). A spec imports its worker's passkey
  * into an authenticator of its own and signs in with it, for real (`signInAsOwner`).
+ *
+ * The authenticator itself is e2e/virtual-authenticator.ts, re-exported here: it reads no
+ * database, so the deployed golden path (e2e/deployed/) uses it without this module's Postgres.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import {
-	expect,
-	type BrowserContext,
-	type CDPSession,
-	type Page,
-	type TestInfo
-} from '@playwright/test';
+import { expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { gotoHydrated, ORIGIN, query } from './support';
+import {
+	addVirtualAuthenticator,
+	type StoredPasskey,
+	type VirtualAuthenticator
+} from './virtual-authenticator';
 
-/** A passkey as the virtual authenticator holds it (base64 ids, PKCS#8 private key). */
-export interface StoredPasskey {
-	credentialId: string;
-	isResidentCredential: boolean;
-	rpId?: string;
-	privateKey: string;
-	userHandle?: string;
-	signCount: number;
-}
-
-export interface VirtualAuthenticator {
-	cdp: CDPSession;
-	authenticatorId: string;
-	/** Credentials currently stored in the authenticator (passkeys it holds). */
-	credentials(): Promise<StoredPasskey[]>;
-	/** Make the next ceremonies fail user verification (or succeed again). */
-	setUserVerified(verified: boolean): Promise<void>;
-	remove(): Promise<void>;
-}
-
-export async function addVirtualAuthenticator(
-	page: Page,
-	context: BrowserContext = page.context()
-): Promise<VirtualAuthenticator> {
-	const cdp = await context.newCDPSession(page);
-	await cdp.send('WebAuthn.enable', { enableUI: false });
-	const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
-		options: {
-			protocol: 'ctap2',
-			transport: 'internal',
-			hasResidentKey: true,
-			hasUserVerification: true,
-			isUserVerified: true,
-			automaticPresenceSimulation: true
-		}
-	});
-	return {
-		cdp,
-		authenticatorId,
-		async credentials() {
-			const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-			return credentials;
-		},
-		async setUserVerified(isUserVerified: boolean) {
-			await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified });
-		},
-		async remove() {
-			await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
-		}
-	};
-}
+export {
+	addVirtualAuthenticator,
+	type StoredPasskey,
+	type VirtualAuthenticator
+} from './virtual-authenticator';
 
 /** Skip a test outside Chromium: the virtual authenticator is a CDP (Chromium) feature. */
 export const chromiumOnly = [
