@@ -69,6 +69,12 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: OFFLINE,
 				title:
+					'a whole workout with the network off, from its start to Done: every set of two exercises, then synced once, and Postgres holds exactly those sets'
+			},
+			{
+				kind: 'e2e',
+				file: OFFLINE,
+				title:
 					'four sets logged offline, one edited and one deleted: they survive a reload, sync once with the final values, and every replay is a duplicate'
 			},
 			{
