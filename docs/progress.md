@@ -75,7 +75,10 @@ and updates milestones.md.
 - The fight week plans strength only before the fight's last 4 days (S10): it holds the sessions
   that fit before them, on days up to the last one, and leaves the rest out with a decision, in the
   first build, a re-plan and the next block alike. Train's week note flags strength the owner moves
-  into those days, saying it was their move.
+  into those days, saying it was their move. The fight's own day holds none of the plan's sessions,
+  with or without a camp: a slot it costs the week leaves out the lowest-priority sessions, each
+  with a reason read from the week as it ends, and event protection flags any session put there in
+  the plan, never a workout logged on the day.
 - Marathon and half blocks are built to their race plan: the long run takes its planned length and
   grows at most 1.5 km a week, a cutback week holds at most 80 % of the biggest week, the race week
   has no long run, and each week's quality sessions are its phase's race work up to its hooks' count
@@ -308,6 +311,14 @@ and updates milestones.md.
   strip, the pills, the cards and the program header leave Train; Train is a readable screen. The
   More sheet and the week's note sheet are `v2/07a2`; the whole plan and Changes are `v2/07b`.
   The e2e run and the budgets are CI's to prove.
+- **Instrument v2 session words (`v2/08a1`), the first of `v2/08`'s seven.** The session page's
+  load composes its v2 words on the server (`src/lib/ui/program/session-words.ts`): the line under
+  the title on the owner's today ('Today · Morning · week 1 · about 60 min', 'Saturday · Morning ·
+  moved from Mon · …', 'done in 58 min' from the workout's length, 'Thursday 12 November ·
+  skipped'), each exercise's row ('4 × 5', '72.5 kg', 'find it' in a baseline week, '72%',
+  'RPE 8'), its summary and detail lines, a run's or a class's rows, a skipped session's 'It was'
+  row, and Change's titles with its question for the coach. The page shows only the new line, as
+  its eyebrow; the rest waits for `v2/08a2` to `v2/08a4`. The e2e run is CI's to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its
@@ -344,6 +355,20 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 set screen words and effort scale (`v2/10a`), the first of eight for `v2/10`.**
+  `src/lib/ui/workout/set-screen-words.ts` holds the set screen's words (the label line, the
+  dashes, the numerals and their hint, the rest's Next row and buttons, the effort scale, the last
+  set's count), and `EffortRow` is the 52 px effort scale. `effortEdit` in
+  `src/routes/workout/log.ts` is the `set.edit` of the set just logged with its `rpe`, the action
+  the editor sends. Nothing in the workout changes yet; `/design` → Workout shows the scale. The
+  e2e run and the budgets are CI's to prove.
+- **Instrument v2 recovery (`v2/04b`), the second of three for `v2/04`.** `/recover` (the code,
+  the wrong-code line, "No codes left" on `/recover?no-codes`) and `/recover/passkey` (New passkey,
+  Running low, the Cancel sheet with its two rows) are on `AuthScreen`, one 480 px column at a desk.
+  A recovery session that runs out sends its page to sign-in's "Recovery ran out" (`?recovery=ended`,
+  the guard's one redirect, and the `signed-out` error kind). `SignOutPendingSheet` is two rows, as
+  on Security. The sign-in screen's Cancel gets a regression test for a failure after it. Setup
+  keeps `AuthScreenLegacy` until `v2/04c`. The e2e run and the budgets are CI's to prove.
 - **Adding a session to a program.** The builder, the storage
   (`src/lib/server/services/programs/add.ts`), Train's Add session sheet and the coach's proposal
   are built: `propose_program_adjustment` takes an `add_session` op, and accepting it is one new

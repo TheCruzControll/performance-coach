@@ -289,8 +289,11 @@ describe('the next block from the season', () => {
 		// camp sessions it left out. The fight week's strength limit (perfo-programming/10) moved
 		// multiGoal's fight week alone: its Tuesday and Sunday strength leave it, Monday being the one
 		// day the limit leaves and the day before a hard class, each with a fight_camp.strength
-		// decision.
-		expect(hashes).toEqual(['5b7d9036458c6ba8', 'fddae76e92738708', '072bf5a530fdb539']);
+		// decision. The fight's day kept free (perfo-programming/11) moved multiGoal's fight week
+		// alone: its long run leaves Saturday, the fight's day, for Sunday, and its two lifts'
+		// fight_camp.strength decisions, read from the week as it ends, say the days before the
+		// fight's last 4 have room for no more, the Monday their clash named holding an easy run.
+		expect(hashes).toEqual(['5b7d9036458c6ba8', '8f6b3fff0078e2c9', '072bf5a530fdb539']);
 	});
 });
 

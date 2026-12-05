@@ -4,7 +4,8 @@
  * plus sessions logged here:
  * - the conflicts section judges the week as performed on the logged load: hard sparring logged
  *   on Monday, then heavy squats on Tuesday, is a residual-fatigue conflict with its why, and
- *   every conflict M6's checkWeek listed is still listed
+ *   every conflict M6's checkWeek listed is still listed, and a fight logged on its own day is no
+ *   conflict: keeping the fight's day free is a rule for the plan (FIGHT_DAY), not for the fight
  * - next week's moves are repairWeek's, each checked with evaluateWeek: a move onto the day after
  *   a logged hard session is not proposed, with the finding's headline as its reason, and once
  *   the proposal is accepted Train's evaluation of the new version has nothing on a moved session
@@ -37,9 +38,10 @@ import {
 } from '../../../src/lib/server/services/training/log';
 import { atLocal } from '../../../src/lib/server/test-support/analytics-fixtures/dashboards';
 import { seedAnalyticsFixture } from '../../../src/lib/server/test-support/analytics-fixtures/index';
+import { createGoal } from '../../../src/lib/server/services/profile/goals';
 import { withRollback } from '../helpers';
 import { takeOverlaps } from '../one-query-per-client';
-import { makeOwner } from '../profile/fixtures';
+import { eventGoal, makeOwner } from '../profile/fixtures';
 
 const TZ = 'America/Los_Angeles';
 const REVIEWED = '2026-11-09';
@@ -236,6 +238,47 @@ describe('the conflicts section', () => {
 			'conflicts:6:concurrent.residual_fatigue_before_hard',
 			'conflicts:7:concurrent.three_hard_days'
 		]);
+	});
+
+	it('lists no conflict for a fight logged on its own day', async () => {
+		await withRollback(async (db) => {
+			const s = await seeded(db, TUESDAY);
+			// A fight on the reviewed week's Wednesday, logged that evening as a Muay Thai workout.
+			const fightOn = '2026-11-11';
+			await createGoal(s.owner, eventGoal({ title: 'Fight night', eventDate: fightOn }), { db });
+			const fight = await logged(
+				db,
+				s,
+				atLocal(fightOn, '19:00', TZ),
+				{ kind: 'other', discipline: 'muay_thai', sessionType: 'muay_thai', title: 'Fight night' },
+				{ minutes: 30, rpe: 10 },
+				(workoutClientId) =>
+					logOtherSession(
+						s.owner,
+						{
+							workoutClientId,
+							kind: 'custom',
+							durationMinutes: 30,
+							rpe: 10,
+							metrics: [],
+							notes: null
+						},
+						{ db }
+					)
+			);
+			await review(s);
+
+			const conflicts = await conflictsOf(s);
+			expect(
+				conflicts.filter((f) => f.verdict.words.includes('keep the fight’s day free'))
+			).toEqual([]);
+			expect(
+				conflicts.filter(
+					(f) =>
+						f.id.endsWith(':concurrent.event_protection') && f.sources.some((r) => r.id === fight)
+				)
+			).toEqual([]);
+		});
 	});
 });
 

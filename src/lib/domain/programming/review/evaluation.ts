@@ -7,7 +7,8 @@
  *
  * - The reviewed week is judged as performed: its logged workouts (weekly.ts's performedSessions)
  *   on the load model, which already holds them. Logged sessions are named only before its
- *   Monday, so a finding never names a workout twice.
+ *   Monday, so a finding never names a workout twice. A rule for the plan alone (the fight's day
+ *   kept free) does not judge them: the workout logged on a fight's day may be the fight.
  * - Next week is judged as planned, its load projected from the reviewed week: the days before
  *   next Monday as the model read them (planned and logged), and next week's sessions modelled
  *   again for every candidate, so a move moves its fatigue. Workouts logged in next week before the
@@ -113,7 +114,8 @@ export function performedConflicts(
 		priorities,
 		...(weekKind && { week: { kind: weekKind } }),
 		events,
-		...(level && { experience: level })
+		...(level && { experience: level }),
+		performed: true
 	};
 	// A workout's id stands in for a lineage, so each finding names the workouts it cites.
 	const judged = sessions.map(({ id, rpe, ...s }) => ({ ...s, lineage: id, targetRpe: rpe }));

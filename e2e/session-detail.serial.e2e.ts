@@ -120,7 +120,9 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, open(strength));
 
 		await expect(heading(page)).toHaveText('Full body');
-		await expect(eyebrow(page)).toHaveText(`${longDate(strength.date)} · Morning`);
+		await expect(eyebrow(page)).toHaveText(
+			`${longDate(strength.date)} · Morning · week 1 · about 60 min`
+		);
 		await expect(page.getByTestId('session-facts').getByRole('listitem')).toHaveText([
 			/^Duration\s*60\s*min\s*$/,
 			/^Target RPE\s*7\s*Moderate\s*$/
@@ -196,7 +198,7 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, open(thai));
 
 		await expect(heading(page)).toHaveText('Muay Thai class');
-		await expect(eyebrow(page)).toHaveText(`${longDate(thai.date)} · Evening`);
+		await expect(eyebrow(page)).toHaveText(`${longDate(thai.date)} · Evening · 90 min`);
 		await expect(page.getByTestId('session-detail')).toContainText('Muay Thai · Class');
 		await expect(page.getByTestId('session-facts').getByRole('listitem')).toHaveText([
 			/^Duration\s*90\s*min\s*$/,

@@ -12,6 +12,8 @@
  * - A generated strength session never moves past its week's strength limit, when the week's
  *   targets carry one (WeekTargets.strengthLimit, a fight week's): placement honours it, so repair
  *   keeps to it too.
+ * - No move puts a session on a fight's day among the events (the fight camp's FIGHT_DAY): placement
+ *   keeps the day free, so repair does too. A session already there may leave it.
  * - What it cannot fix is kept with its trade-off: the evaluation's reason when it gives one.
  * - It repairs the owner's week as well as a generated one; only an owner-facing suggestion passes
  *   keepOwnerMoves false. Its moves come out as M3 moveSession inputs, and none when an ease, a
@@ -52,7 +54,7 @@ import type { ModelLogged, ModelPlanned } from '../load/fatigue.ts';
 import { PLACEMENT, zone2 } from '../placement.ts';
 import type { GoalPriority } from '../priority/weights.ts';
 import { canonicalJson, compareText } from '../random.ts';
-import { CONCURRENT_RULES } from '../rules/concurrent.ts';
+import { CONCURRENT_RULES, EVENT_LEAD_DAYS } from '../rules/concurrent.ts';
 import { DOUBLES, doubleTime } from '../rules/days.ts';
 import { DEFAULT_RPE } from '../rules/load.ts';
 import { BOUNDS, EASE, OBJECTIVE, TIME_RULES } from '../rules/schedule.ts';
@@ -403,6 +405,12 @@ export function repairWeek<S extends EvaluatedSession>(
 		s.kind === 'strength' &&
 		s.source === 'generator' &&
 		(limit.lastOn === null || date > limit.lastOn);
+	/** The fights' days among the events (FIGHT_DAY): no move takes a session onto one. */
+	const fightDays = new Set(
+		(ctx.events ?? [])
+			.filter((e) => (EVENT_LEAD_DAYS.fight.kinds as readonly string[]).includes(e.kind))
+			.map((e) => e.date)
+	);
 
 	/** The week with each of `moves` on its date, or null when that breaks what KEPT keeps. */
 	const relocate = (state: State<S>, moves: readonly { id: number; date: IsoDate }[]) => {
@@ -416,7 +424,7 @@ export function repairWeek<S extends EvaluatedSession>(
 			if (demand(orig).longRun && onWeekend(orig.date) && !onWeekend(i.now.date)) {
 				return null;
 			}
-			if (pastLimit(orig, i.now.date)) return null;
+			if (pastLimit(orig, i.now.date) || fightDays.has(i.now.date)) return null;
 			const others = next.filter((o) => o !== i && !o.dropped && o.now.date === i.now.date);
 			// Last in its new day's order; the sessions already there keep theirs.
 			const now = { ...i.now, orderInDay: 1 + Math.max(0, ...others.map((o) => o.now.orderInDay)) };

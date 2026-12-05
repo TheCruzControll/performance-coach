@@ -46,8 +46,8 @@ test('asks before deleting unsynced workout changes', async ({ page, context }) 
 	const sheet = page.getByTestId('signout-pending-sheet');
 	await page.getByTestId('sign-out').click();
 	await expect(sheet).toBeVisible();
-	await expect(sheet).toContainText('Sign out and delete 1 workout change?');
-	await expect(sheet).toContainText('It hasn’t reached the server yet.');
+	await expect(sheet).toContainText('Sign out and lose one change?');
+	await expect(sheet).toContainText('One workout change on this phone hasn’t been sent yet.');
 
 	await page.getByTestId('signout-stay').click();
 	await expect(sheet).toBeHidden();
@@ -60,11 +60,11 @@ test('asks before deleting unsynced workout changes', async ({ page, context }) 
 	// second change is seeded, and the sheet opened with the count of one.
 	await page.getByTestId('sign-out').click();
 	await expect(sheet).toBeVisible();
-	await expect(sheet).toContainText('Sign out and delete 1 workout change?');
-	await expect(sheet).toContainText('It hasn’t reached the server yet.');
+	await expect(sheet).toContainText('Sign out and lose one change?');
+	await expect(sheet).toContainText('One workout change on this phone hasn’t been sent yet.');
 	await seedWorkout(page, strength);
 	await page.getByTestId('signout-delete').click();
-	await expect(sheet).toContainText('Sign out and delete 2 workout changes?');
+	await expect(sheet).toContainText('Sign out and lose two changes?');
 	expect(await readOutbox(page)).toHaveLength(2);
 
 	await page.getByTestId('signout-delete').click();
@@ -121,8 +121,10 @@ test('the recovery screen asks too, after its sync is refused', async ({ page, c
 			page.getByTestId('recover-cancel').click()
 		]);
 		expect(refused.status()).toBe(403);
-		await expect(sheet).toContainText('Sign out and delete 1 workout change?');
-		await expect(sheet).toContainText('It hasn’t reached the server yet.');
+		await expect(sheet).toContainText('Sign out and lose one change?');
+		await expect(sheet).toContainText('One workout change on this phone hasn’t been sent yet.');
+		// The recovery screen's first row keeps the owner on the screen, where a passkey is made.
+		await expect(sheet.getByTestId('signout-stay')).toHaveText('Stay and make a passkey');
 
 		await page.getByTestId('signout-stay').click();
 		await expect(sheet).toBeHidden();

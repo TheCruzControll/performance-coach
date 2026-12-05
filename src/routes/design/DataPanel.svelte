@@ -82,6 +82,7 @@
 		<h3 class="group">Account</h3>
 		<ul class="list">
 			<li><ListRow title="Passkeys" aria-current="page" onclick={() => {}} /></li>
+			<li><ListRow title="Stay signed in" strong onclick={() => {}} /></li>
 			<li><ListRow title="Sign out" danger onclick={() => {}} /></li>
 		</ul>
 	</Section>

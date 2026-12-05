@@ -1,11 +1,12 @@
 /**
  * The fight-camp rules (m7/19 fight-camp): the camp's length, its Muay Thai, hard sparring and
- * its cut-off, conditioning, strength, the fight week and weight cutting (out of scope), each with
- * its live constant, and the function that plans the camp.
+ * its cut-off, conditioning, strength, the fight's day, the fight week and weight cutting (out of
+ * scope), each with its live constant, and the function that plans the camp.
  */
 import {
 	CAMP_WEEKS,
 	CONDITIONING,
+	FIGHT_DAY,
 	FIGHT_WEEK,
 	HARD_SPARRING,
 	LAST_HARD_SPARRING,
@@ -67,6 +68,12 @@ export const rules: readonly RuleDefinition[] = [
 		'STRENGTH',
 		STRENGTH,
 		'Strength is held at its maintenance dose in 2 sessions a week biased to power, with none in the last 4 days before the fight: the fight week holds only the sessions that fit before them, a day apart, each on a day on or before the last one, and leaves the rest out with a decision.'
+	),
+	constant(
+		'fight_day',
+		'FIGHT_DAY',
+		FIGHT_DAY,
+		'The fight’s day holds none of the plan’s sessions, with or without a camp: a session that would go there takes another day of its week, and when the day costs the week a slot its lowest-priority sessions are left out first, with a decision. A session you add or move there stays, but the plan cannot tell it from its own: Train shows a heads-up suggesting a move, and the weekly review may propose moving it. A workout you log on the day, the fight included, is not flagged.'
 	),
 	constant(
 		'fight_week',
