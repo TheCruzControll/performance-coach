@@ -42,7 +42,7 @@ export const SCREENS = [
 ];
 /** Screens a signed-out browser sees (setup and recovery-session screens are audited in
  * auth.setup.ts and auth.e2e.ts, the only places they exist). */
-export const SIGNED_OUT_SCREENS = ['/', '/recover'];
+export const SIGNED_OUT_SCREENS = ['/', '/recover', '/recover?no-codes'];
 
 export async function audit(page: Page): Promise<string[]> {
 	const { violations } = await new AxeBuilder({ page })

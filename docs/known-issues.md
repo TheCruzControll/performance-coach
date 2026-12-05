@@ -15,6 +15,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   passkeys. The pre-v2 notice had the same flaw. Built as drawn, the spec's default (Q2 in
   docs/decisions.md). Closes when the owner decides whether that state offers only "Copy the link
   for Safari", or keeps both.
+- **The wrong-code line states the 24-character format only.** `/recover`'s line for a code the
+  server refuses, "A code is 24 letters and numbers" (v2/04b, Paper's "Wrong code"), is the rule
+  for new codes. Codes issued before that were 16 characters (`LEGACY_CODE_LENGTH` in
+  `src/lib/server/auth/recovery-codes.ts`) and still work, but a refused older code is told the
+  format is 24 characters, which is not true of it. The default is Q9 in docs/decisions.md.
+  Closes when the owner picks the alternative (naming the older set too) or replaces the set.
 - **A body save from a second source fails briefly during the weight-tracking deploy.** For the few minutes before the new code is live, or after a rollback past it, the old body save meets the one-per-day index (`body_weight_entries_owner_day_uq`): a Profile save on a day that already has an onboarding weigh-in answers 500 and saves nothing. It closes once the new code serves, which replaces the day's entry.
 - **A workout's History page and its finish summary show an estimated 1RM to 0.01 kg; the rest
   of Progress and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads
