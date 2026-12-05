@@ -19,8 +19,8 @@ import { describe, expect, it } from 'vitest';
 import { addDays, weekdayOf } from '../calendar';
 import type { IsoDate } from '../calendar';
 import { CATALOGUE } from '../exercises/index';
-import type { TrainingProfile } from '../profile/types';
-import type { Discipline, Weekday } from '../profile/catalog';
+import type { Commitment, TrainingProfile } from '../profile/types';
+import type { Discipline, TimeOfDay, Weekday } from '../profile/catalog';
 import type { ReplanDirective } from '../training/replan';
 import type { BlockPlan, ProgramPlan, SessionPlan } from '../training/types';
 import { SESSION_INTENSITIES } from '../training/vocabulary';
@@ -637,6 +637,121 @@ describe('a fight week whose session is left out beside a day it could take', ()
 				}
 			]
 		]);
+	});
+});
+
+/** SCENARIOS.journey()'s goals in `order` with a second fight, on these days and commitments. */
+function fightsApart(
+	order: readonly ('fight' | 'second fight' | 'marathon' | 'strength')[],
+	fights: readonly [IsoDate, IsoDate],
+	schedule: { days: number; available: readonly Weekday[]; preferred: TimeOfDay },
+	commitments: readonly Pick<
+		Commitment,
+		'discipline' | 'label' | 'days' | 'timeOfDay' | 'intensity'
+	>[]
+): TrainingProfile {
+	const p = SCENARIOS.journey();
+	const [f, marathon, strength] = p.goals;
+	const [own] = p.schedule.commitments;
+	const goals = {
+		fight: { ...f!, eventDate: fights[0] },
+		'second fight': {
+			...f!,
+			id: '00000000-0000-4000-8000-000000000199',
+			title: 'Second fight',
+			eventDate: fights[1]
+		},
+		marathon: marathon!,
+		strength: strength!
+	};
+	p.goals = order.map((k, i) => ({ ...goals[k], priority: i + 1 }));
+	p.schedule = {
+		...p.schedule,
+		daysPerWeek: schedule.days,
+		availableDays: [...schedule.available],
+		preferredTimes: [schedule.preferred],
+		commitments: commitments.map((c, i) => ({
+			...own!,
+			...c,
+			id: `00000000-0000-4000-8000-00000000020${i}`
+		}))
+	};
+	return p;
+}
+
+/**
+ * A block's building weeks share the day changes repair makes in its hardest one
+ * (stages/schedule.ts), and a shared change never puts a session on a fight's day of another
+ * week: the hardest week's repair keeps only its own fights' days free. The fourth review's
+ * owners: strength first, then two fights 5 or 7 days apart, the earlier ranked lower and on the
+ * Sunday of the camp's peak week, from a Monday start. Each moved a lift onto that Sunday from
+ * the hardest week.
+ */
+describe('the days a block shares from its hardest week', () => {
+	it.each([
+		[
+			'four days, a hard Saturday and Sunday run club: Strength A',
+			fightsApart(
+				['strength', 'second fight', 'marathon', 'fight'],
+				[scenarioDay(3, 6), scenarioDay(4, 6)],
+				{ days: 4, available: ['mon', 'wed', 'thu', 'fri', 'sat', 'sun'], preferred: 'evening' },
+				[
+					{
+						discipline: 'muay_thai',
+						label: 'Muay Thai class',
+						days: ['mon'],
+						timeOfDay: 'morning',
+						intensity: null
+					},
+					{
+						discipline: 'running',
+						label: 'Run club',
+						days: ['sat', 'sun'],
+						timeOfDay: 'morning',
+						intensity: 'hard'
+					},
+					{
+						discipline: 'running',
+						label: 'Run club',
+						days: ['thu', 'sat'],
+						timeOfDay: 'morning',
+						intensity: null
+					}
+				]
+			)
+		],
+		[
+			'six days, a class and a run club on Tuesday: Strength B',
+			fightsApart(
+				['strength', 'marathon', 'second fight', 'fight'],
+				[scenarioDay(3, 6), scenarioDay(4, 4)],
+				{ days: 6, available: ['mon', 'tue', 'wed', 'thu', 'fri', 'sun'], preferred: 'morning' },
+				[
+					{
+						discipline: 'muay_thai',
+						label: 'Muay Thai class',
+						days: ['tue', 'thu'],
+						timeOfDay: 'morning',
+						intensity: null
+					},
+					{
+						discipline: 'running',
+						label: 'Run club',
+						days: ['tue', 'sun'],
+						timeOfDay: 'evening',
+						intensity: null
+					}
+				]
+			)
+		]
+	] as const)('put none of them on a fight’s day: %s', (_, owner) => {
+		const plan = generateProgram(inputOf(owner), MONDAY);
+		const fights = owner.goals.flatMap((g) => (eventKindOf(g) === 'fight' ? [g.eventDate!] : []));
+		for (const day of fights)
+			expect(generatedOn(sessionsOf(plan.blocks), day), `on ${day}`).toEqual([]);
+		// The week holding the first fight keeps both lifts, on other days.
+		const { held } = weekOf(plan, scenarioDay(3, 0));
+		expect(held.filter((s) => / Strength [AB]$/.test(s))).toHaveLength(2);
 	});
 });
 
