@@ -404,8 +404,9 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   fight; one with days left, each breaking an 'avoid' rule against a session ranked at or above
   it, is left out with 'every day left breaks a rule, such as …' while a lower goal's session keeps
   a day it could have used. No fight week of the sweeps behind
-  `src/lib/domain/programming/generate-fight-day-sweep.test.ts` does this; weeks with no fight
-  can, as they always could. Whether it should take that day is the owner's call.
+  `src/lib/domain/programming/generate-fight-day-sweep.test.ts` was seen doing it; in a week with
+  no fight no session takes another's day at all, as before the rule. Whether it should take that
+  day is the owner's call.
 - **Two fights in one week can put Muay Thai on the day before the second.** Placement keeps the
   week's Muay Thai before its first fight, but the schedule stage's event protection, moving a lift
   out of the second fight's last days, swaps it with a technique session, which lands on the day
