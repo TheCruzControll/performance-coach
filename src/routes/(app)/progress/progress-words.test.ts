@@ -1,0 +1,621 @@
+/**
+ * Progress's words (progress-words.ts), one literal case per branch: each verdict, each clause, the
+ * states, the empty and first-week words, singular and plural. Numbers and units are the words'
+ * inputs here; the home test (screens/home.test.ts) runs the same words through the real formatter
+ * in kg, lb, km and mi.
+ */
+import { describe, expect, it } from 'vitest';
+import type { DisciplineVerdict, Verdict } from '#lib/domain/analytics/overview.ts';
+import type { EvidenceCall } from '#lib/domain/analytics/overview.ts';
+import type { TrendFigures, TrendResult } from '#lib/domain/analytics/trend.ts';
+import * as w from './progress-words.ts';
+
+const N = ' ';
+const FIGURES: TrendFigures = {
+	method: 'theil-sen+mann-kendall/1',
+	n: 8,
+	spanDays: 49,
+	slopePerWeek: 1,
+	change: 7,
+	changePct: 5,
+	noise: 1,
+	minChange: 2,
+	p: 0.01,
+	outliers: []
+};
+
+const real = (direction: 'up' | 'down', good: boolean | null): TrendResult => ({
+	verdict: 'real_trend',
+	direction,
+	good,
+	...FIGURES
+});
+const normal = (): TrendResult => ({ verdict: 'normal_variation', ...FIGURES });
+/** A trend with `have` of the `total` weeks it needs; needs.points is the shortfall, as trend.ts gives it. */
+const insufficient = (have: number, total: number): TrendResult => ({
+	verdict: 'insufficient_data',
+	required: { points: total, days: 21 },
+	needs: { points: total - have, days: 21 },
+	...FIGURES,
+	n: have
+});
+
+/** A discipline's verdict with the counts it would have been built with. */
+const discipline = (
+	verdict: Verdict,
+	calls: Partial<Record<EvidenceCall, number>>
+): DisciplineVerdict => {
+	const counts = { better: 0, worse: 0, steady: 0, moving: 0, insufficient: 0, ...calls };
+	return {
+		area: 'strength',
+		verdict,
+		counts: { ...counts, judged: counts.better + counts.worse + counts.steady },
+		sentence: '',
+		window: null,
+		evidence: []
+	};
+};
+
+describe('inSentence', () => {
+	it('lowers the first letter of a lift name, unless its second letter is a capital', () => {
+		expect(w.inSentence('Back squat')).toBe('back squat');
+		expect(w.inSentence('Overhead press')).toBe('overhead press');
+		expect(w.inSentence('RDL')).toBe('RDL');
+		expect(w.inSentence('A year')).toBe('a year');
+	});
+});
+
+describe('countWords', () => {
+	it('writes one to ten in words, capitalised at the start when asked, and digits from 11', () => {
+		expect(w.countWords(1)).toBe('one');
+		expect(w.countWords(4)).toBe('four');
+		expect(w.countWords(2, true)).toBe('Two');
+		expect(w.countWords(10, true)).toBe('Ten');
+		expect(w.countWords(11)).toBe('11');
+	});
+});
+
+describe('bare', () => {
+	it('drops the unit the value column carries: +6 km is +6, −0.6 kg is −0.6', () => {
+		expect(w.bare(`+6${N}km`)).toBe('+6');
+		expect(w.bare(`−0.6${N}kg`)).toBe('−0.6');
+		expect(w.bare(`3${N}points`)).toBe('3');
+	});
+
+	it('keeps a duration’s hours: +1 h 10 min is +1 h 10, and +45 min keeps its unit', () => {
+		expect(w.bare(`+1${N}h${N}10${N}min`)).toBe(`+1${N}h${N}10`);
+		expect(w.bare(`+45${N}min`)).toBe(`+45${N}min`);
+	});
+});
+
+describe('hoursWords', () => {
+	it('writes Paper’s form: 45 min, 1 h, 8 h 20', () => {
+		expect(w.hoursWords(2700)).toBe(`45${N}min`);
+		expect(w.hoursWords(3600)).toBe(`1${N}h`);
+		expect(w.hoursWords(30000)).toBe(`8${N}h 20`);
+		expect(w.hoursWords(0)).toBe(`0${N}min`);
+	});
+});
+
+describe('monthOf and day words', () => {
+	it('names the month of a day, with the year when the period spans two years', () => {
+		expect(w.monthOf('2026-09-14', false)).toBe('September');
+		expect(w.monthOf('2025-09-01', true)).toBe('September 2025');
+	});
+
+	it('writes a day as 16 November, or 16 Nov, and with its weekday as Wed 4 Nov', () => {
+		expect(w.dayMonth('2026-11-16')).toBe('16 November');
+		expect(w.dayMonth('2026-11-12', true)).toBe('12 Nov');
+		expect(w.shortDay('2026-11-04')).toBe('Wed 4 Nov');
+	});
+});
+
+describe('weights and counts', () => {
+	it('writes a weight to one decimal in its unit: kg and lb', () => {
+		expect(w.weightText(78.36, 'kg')).toBe(`78.4${N}kg`);
+		expect(w.weightText(220.5, 'lb')).toBe(`220.5${N}lb`);
+	});
+
+	it('writes a class count a week with one decimal at most, .0 dropped', () => {
+		expect(w.perWeekText(2)).toBe('2');
+		expect(w.perWeekText(1.5)).toBe('1.5');
+		expect(w.perWeekText(0.333)).toBe('0.3');
+	});
+});
+
+describe('trendWord and the change column', () => {
+	it('says up or down for a real trend with a better way, rising or falling with none', () => {
+		expect(w.trendWord(real('up', true), 'steady')).toBe('up');
+		expect(w.trendWord(real('down', false), 'steady')).toBe('down');
+		expect(w.trendWord(real('up', null), 'steady')).toBe('rising');
+		expect(w.trendWord(real('down', null), 'steady')).toBe('falling');
+	});
+
+	it('says level for a lift or a pace and steady otherwise under normal variation', () => {
+		expect(w.trendWord(normal(), 'level')).toBe('level');
+		expect(w.trendWord(normal(), 'steady')).toBe('steady');
+	});
+
+	it('says too soon for not enough data', () => {
+		expect(w.trendWord(insufficient(2, 6), 'steady')).toBe('too soon');
+	});
+
+	it('shows the signed delta when it shows, in kg, lb, km or mi', () => {
+		expect(
+			w.changeWords({ delta: { value: 6, text: `6${N}km` }, trend: null, flat: 'steady' })
+		).toBe('+6');
+		expect(
+			w.changeWords({ delta: { value: 6, text: `6${N}mi` }, trend: null, flat: 'steady' })
+		).toBe('+6');
+		expect(
+			w.changeWords({ delta: { value: -0.6, text: `0.6${N}kg` }, trend: null, flat: 'steady' })
+		).toBe(`−0.6`);
+		expect(
+			w.changeWords({ delta: { value: -2.5, text: `2.5${N}lb` }, trend: null, flat: 'steady' })
+		).toBe(`−2.5`);
+	});
+
+	it('falls back to the verdict when the delta rounds to nothing, or there is no comparison', () => {
+		expect(
+			w.changeWords({
+				delta: { value: 0.01, text: `0${N}kg` },
+				trend: real('up', true),
+				flat: 'steady'
+			})
+		).toBe('up');
+		expect(w.changeWords({ delta: null, trend: real('down', false), flat: 'steady' })).toBe('down');
+		expect(w.changeWords({ delta: null, trend: null, flat: 'steady' })).toBeNull();
+	});
+
+	it('spells the change out for an accessible name: up 6 km, down 5 kg, or the word', () => {
+		expect(
+			w.spokenChange({ delta: { value: 6, text: `6${N}km` }, trend: null, flat: 'steady' })
+		).toBe(`up 6${N}km`);
+		expect(
+			w.spokenChange({ delta: { value: -5, text: `5${N}kg` }, trend: null, flat: 'steady' })
+		).toBe(`down 5${N}kg`);
+		expect(w.spokenChange({ delta: null, trend: normal(), flat: 'steady' })).toBe('steady');
+	});
+});
+
+describe('the Strength row', () => {
+	it('writes improving as better of judged, up', () => {
+		const v = discipline('improving', { better: 4, steady: 1 });
+		expect(w.strengthWords(v, 5)).toEqual({
+			value: '4 of 5',
+			change: 'up',
+			label: 'Strength, 4 of 5 main lifts up'
+		});
+	});
+
+	it('writes holding as the lifts judged, one lift singular', () => {
+		expect(w.strengthWords(discipline('holding', { steady: 1 }), 1)).toEqual({
+			value: '1 lift',
+			change: 'steady',
+			label: 'Strength, 1 main lift steady'
+		});
+		expect(w.strengthWords(discipline('holding', { steady: 3 }), 3)).toEqual({
+			value: '3 lifts',
+			change: 'steady',
+			label: 'Strength, 3 main lifts steady'
+		});
+	});
+
+	it('writes mixed as better of judged, with the declining count in the label', () => {
+		expect(w.strengthWords(discipline('mixed', { better: 2, worse: 1 }), 3)).toEqual({
+			value: '2 of 3',
+			change: 'mixed',
+			label: 'Strength, 2 of 3 main lifts up, 1 down'
+		});
+	});
+
+	it('writes declining as worse of judged, down', () => {
+		expect(w.strengthWords(discipline('declining', { worse: 2 }), 2)).toEqual({
+			value: '2 of 2',
+			change: 'down',
+			label: 'Strength, 2 of 2 main lifts down'
+		});
+	});
+
+	it('writes no lifts to judge as none in these weeks, with no change word', () => {
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0)).toEqual({
+			value: 'None in these weeks',
+			change: null,
+			label: 'Strength, none in these weeks'
+		});
+	});
+
+	it('writes not enough data as the lifts, too soon, singular and plural', () => {
+		expect(w.strengthWords(discipline('not_enough_data', {}), 1)).toEqual({
+			value: '1 lift',
+			change: 'too soon',
+			label: 'Strength, 1 lift, too soon'
+		});
+		expect(w.strengthWords(discipline('not_enough_data', {}), 3)).toEqual({
+			value: '3 lifts',
+			change: 'too soon',
+			label: 'Strength, 3 lifts, too soon'
+		});
+	});
+});
+
+describe('the verdict words', () => {
+	it('titles a verdict and maps the Recovery row’s words', () => {
+		expect(w.verdictTitle('holding')).toBe('Holding steady');
+		expect(w.verdictTitle('not_enough_data')).toBe('Not enough data yet');
+		expect(w.verdictChange('improving')).toBe('up');
+		expect(w.verdictChange('holding')).toBe('steady');
+		expect(w.verdictChange('mixed')).toBe('mixed');
+		expect(w.verdictChange('declining')).toBe('down');
+		expect(w.verdictChange('not_enough_data')).toBe('too soon');
+		expect(w.recoveryWord('improving')).toBe('Better');
+		expect(w.recoveryWord('holding')).toBe('Steady');
+		expect(w.recoveryWord('mixed')).toBe('Mixed');
+		expect(w.recoveryWord('declining')).toBe('Worse');
+		expect(w.recoveryWord('not_enough_data')).toBe('Too soon');
+	});
+
+	it('says a measure’s verdict in the app’s words, with its window or its count', () => {
+		expect(w.measureWords(real('up', true))).toBe('Real improvement');
+		expect(w.measureWords(real('down', false), { sameAsPeriod: false, weeks: 12 })).toBe(
+			'Real decline over the last 12 weeks'
+		);
+		expect(w.measureWords(real('up', null))).toBe('Real rise');
+		expect(w.measureWords(real('down', null))).toBe('Real fall');
+		expect(w.measureWords(normal())).toBe('Normal variation');
+		expect(w.measureWords(insufficient(2, 6))).toBe('Not enough data yet · 2 of 6 weeks');
+	});
+});
+
+describe('the lead clause', () => {
+	it('says a lift is up or down by its change, or holding at its last estimate', () => {
+		const figures = { delta: { value: 7.5, text: `7.5${N}kg` }, last: `102.5${N}kg` };
+		expect(w.liftLead('Back squat', real('up', true), figures)).toBe(
+			`Your back squat is up 7.5${N}kg`
+		);
+		expect(
+			w.liftLead('Back squat', real('down', false), {
+				...figures,
+				delta: { value: -5, text: `5${N}kg` }
+			})
+		).toBe(`Your back squat is down 5${N}kg`);
+		expect(w.liftLead('Back squat', normal(), figures)).toBe(
+			`Your back squat is holding at 102.5${N}kg`
+		);
+	});
+
+	it('says the change only when it shows and its sign is the trend’s, else the verdict alone', () => {
+		const shown = { delta: { value: 7.5, text: `7.5${N}kg` }, last: `102.5${N}kg` };
+		// A rising trend whose change is negative, or rounds to nothing, or is not given.
+		expect(
+			w.liftLead('Back squat', real('up', true), {
+				...shown,
+				delta: { value: -1.5, text: `1.5${N}kg` }
+			})
+		).toBe('Your back squat is up');
+		expect(
+			w.liftLead('Back squat', real('up', true), {
+				...shown,
+				delta: { value: 0.2, text: `0${N}kg` }
+			})
+		).toBe('Your back squat is up');
+		expect(w.liftLead('Back squat', real('up', true), { ...shown, delta: null })).toBe(
+			'Your back squat is up'
+		);
+		expect(
+			w.liftLead('Back squat', real('down', false), {
+				...shown,
+				delta: { value: 2, text: `2${N}kg` }
+			})
+		).toBe('Your back squat is down');
+		expect(
+			w.liftLead('Back squat', real('up', null), {
+				...shown,
+				delta: { value: 2, text: `2${N}kg` }
+			})
+		).toBe(`Your back squat is rising 2${N}kg`);
+	});
+
+	it('says the window a lift’s verdict reads when the period is shorter, and no change', () => {
+		const twelve = { sameAsPeriod: false, weeks: 12 };
+		const none = { delta: null, last: '' };
+		expect(w.liftLead('Back squat', real('up', true), none, twelve)).toBe(
+			'Your back squat is up over the last 12 weeks'
+		);
+		expect(w.liftLead('Back squat', real('down', false), none, twelve)).toBe(
+			'Your back squat is down over the last 12 weeks'
+		);
+		expect(w.liftLead('Back squat', real('up', null), none, twelve)).toBe(
+			'Your back squat is rising over the last 12 weeks'
+		);
+		// The period's own window is not said.
+		expect(
+			w.liftLead('Back squat', real('up', true), none, { sameAsPeriod: true, weeks: 12 })
+		).toBe('Your back squat is up');
+	});
+
+	it('says the window a weekly lead’s trend reads when the period is shorter', () => {
+		const twelve = { sameAsPeriod: false, weeks: 12 };
+		expect(w.weeklyLead('run', real('up', true), `25${N}km`, twelve)).toBe(
+			`You run 25${N}km a week now, more than before, over the last 12 weeks`
+		);
+		expect(w.weeklyLead('train', real('down', false), `6${N}h`, twelve)).toBe(
+			`You train 6${N}h a week now, less than before, over the last 12 weeks`
+		);
+	});
+
+	it('says the window the Strength label’s verdict reads when the period is shorter', () => {
+		const twelve = { sameAsPeriod: false, weeks: 12 };
+		expect(w.strengthWords(discipline('improving', { better: 4, steady: 1 }), 5, twelve)).toEqual({
+			value: '4 of 5',
+			change: 'up',
+			label: 'Strength, 4 of 5 main lifts up over the last 12 weeks'
+		});
+		// With no lift to judge there is no verdict, so there is no window to say.
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0, twelve).label).toBe(
+			'Strength, none in these weeks'
+		);
+	});
+
+	it('says the shortfall the trend reports as more weeks, not the total it needs', () => {
+		// needs.points is the weeks still to come (trend.ts), so 2 of 6 needs four more, not two.
+		const short = (have: number, more: number): TrendResult => ({
+			verdict: 'insufficient_data',
+			required: { points: have + more, days: 21 },
+			needs: { points: more, days: 0 },
+			...FIGURES,
+			n: have
+		});
+		expect(w.liftLead('Back squat', short(2, 4), { delta: null, last: '' })).toBe(
+			'Four more weeks and your back squat has a trend'
+		);
+		expect(w.liftLead('Back squat', short(3, 3), { delta: null, last: '' })).toBe(
+			'Three more weeks and your back squat has a trend'
+		);
+		expect(w.liftLead('Back squat', short(4, 2), { delta: null, last: '' })).toBe(
+			'Two more weeks and your back squat has a trend'
+		);
+		expect(w.liftLead('Back squat', short(5, 1), { delta: null, last: '' })).toBe(
+			'One more week and your back squat has a trend'
+		);
+	});
+
+	it('says a tile’s count of weeks as the weeks it has, of the weeks it needs in all', () => {
+		const short = (have: number, more: number): TrendResult => ({
+			verdict: 'insufficient_data',
+			required: { points: have + more, days: 21 },
+			needs: { points: more, days: 0 },
+			...FIGURES,
+			n: have
+		});
+		expect(w.measureWords(short(2, 4))).toBe('Not enough data yet · 2 of 6 weeks');
+		expect(w.measureWords(short(4, 2))).toBe('Not enough data yet · 4 of 6 weeks');
+	});
+
+	it('says how many more weeks a lift needs for a trend, singular and plural', () => {
+		expect(w.liftLead('Back squat', insufficient(4, 6), { delta: null, last: '' })).toBe(
+			'Two more weeks and your back squat has a trend'
+		);
+		expect(w.liftLead('Back squat', insufficient(5, 6), { delta: null, last: '' })).toBe(
+			'One more week and your back squat has a trend'
+		);
+		expect(w.liftLead('Back squat', insufficient(6, 6), { delta: null, last: '' })).toBe(
+			'Not enough data yet for your back squat'
+		);
+	});
+
+	it('says a week’s distance or training time, more or less than before, steady, or so far', () => {
+		expect(w.weeklyLead('run', real('up', true), `24${N}km`)).toBe(
+			`You run 24${N}km a week now, more than before`
+		);
+		expect(w.weeklyLead('run', real('down', false), `18${N}km`)).toBe(
+			`You run 18${N}km a week now, less than before`
+		);
+		expect(w.weeklyLead('run', normal(), `24${N}km`)).toBe(`You run a steady 24${N}km a week`);
+		expect(w.weeklyLead('run', insufficient(2, 6), `24${N}km`)).toBe(
+			`You run 24${N}km a week so far`
+		);
+		expect(w.weeklyLead('train', real('up', true), `8${N}h 20`)).toBe(
+			`You train 8${N}h 20 a week now, more than before`
+		);
+		expect(w.weeklyLead('train', normal(), `8${N}h 20`)).toBe(
+			`You train a steady 8${N}h 20 a week`
+		);
+	});
+
+	it('says a metric with no better way rises or falls, more or less than before', () => {
+		expect(w.weeklyLead('train', real('up', null), '8 h')).toBe(
+			'You train 8 h a week now, more than before'
+		);
+		expect(w.weeklyLead('train', real('down', null), '6 h')).toBe(
+			'You train 6 h a week now, less than before'
+		);
+	});
+});
+
+describe('the consistency clause', () => {
+	const total = (completed: number, skipped: number, missed: number, pct: number | null) => ({
+		completed,
+		skipped,
+		missed,
+		pct
+	});
+
+	it('says nothing when nothing was due', () => {
+		expect(w.consistencyClause(total(0, 0, 0, null))).toBe('');
+	});
+
+	it('says no session was missed when none was, a skip being on purpose', () => {
+		expect(w.consistencyClause(total(46, 2, 0, 100))).toBe(', and you haven’t missed a session');
+	});
+
+	it('says on plan at a good rate, a few missed at a watch rate, and counts them when low', () => {
+		expect(w.consistencyClause(total(46, 0, 2, 95.8))).toBe(', and you’re on plan');
+		expect(w.consistencyClause(total(35, 0, 10, 77.8))).toBe(', and a few sessions were missed');
+		expect(w.consistencyClause(total(4, 0, 6, 40))).toBe(', but 6 sessions were missed');
+		expect(w.consistencyClause(total(1, 0, 1, 50))).toBe(', but 1 session was missed');
+	});
+});
+
+describe('the home statement', () => {
+	it('joins the lead clause and the consistency clause', () => {
+		expect(
+			w.joinStatement(`Your back squat is up 7.5${N}kg`, ', and you haven’t missed a session')
+		).toBe(`Your back squat is up 7.5${N}kg, and you haven’t missed a session`);
+	});
+
+	it('without a lead, capitalises the consistency clause; without either it is empty', () => {
+		expect(w.joinStatement(null, ', and you’re on plan')).toBe('You’re on plan');
+		expect(w.joinStatement(null, ', and you haven’t missed a session')).toBe(
+			'You haven’t missed a session'
+		);
+		expect(w.joinStatement(null, ', and a few sessions were missed')).toBe(
+			'A few sessions were missed'
+		);
+		expect(w.joinStatement(null, ', but 6 sessions were missed')).toBe('6 sessions were missed');
+		expect(w.joinStatement(null, '')).toBe('');
+	});
+});
+
+describe('the chart ends', () => {
+	it('says a lift’s first estimate by month and its last now', () => {
+		expect(w.liftEnds({ text: `95${N}kg`, at: '2026-09-07' }, `102.5${N}kg`, false)).toEqual({
+			from: `95${N}kg in September`,
+			to: `102.5${N}kg now`
+		});
+	});
+
+	it('says a week’s figure a week in its month and last week, and a month’s in the month and last month', () => {
+		expect(w.weeklyEnds('week', { text: `18${N}km`, at: '2026-09-07' }, `24${N}km`, false)).toEqual(
+			{
+				from: `18${N}km a week in September`,
+				to: `24${N}km last week`
+			}
+		);
+		expect(w.weeklyEnds('month', { text: `18${N}km`, at: '2025-09-01' }, `24${N}km`, true)).toEqual(
+			{
+				from: `18${N}km in September 2025`,
+				to: `24${N}km last month`
+			}
+		);
+	});
+
+	it('names a recent point by its week or its month', () => {
+		expect(w.recentName('week', '2026-11-16')).toBe('Week of 16 November');
+		expect(w.recentName('month', '2026-11-01')).toBe('Month of November');
+	});
+});
+
+describe('the subline on desktop', () => {
+	const area = (area: 'strength' | 'running' | 'general' | 'recovery', verdict: Verdict) => ({
+		area,
+		verdict
+	});
+
+	it('names the one area that has slipped', () => {
+		expect(
+			w.homeSubline([
+				area('strength', 'declining'),
+				area('running', 'holding'),
+				area('general', 'improving'),
+				area('recovery', 'mixed')
+			])
+		).toBe('Strength has slipped');
+	});
+
+	it('names two, and three or more, in a list', () => {
+		expect(
+			w.homeSubline([
+				area('strength', 'declining'),
+				area('running', 'declining'),
+				area('general', 'holding'),
+				area('recovery', 'holding')
+			])
+		).toBe('Strength and running have slipped');
+		expect(
+			w.homeSubline([
+				area('strength', 'declining'),
+				area('running', 'declining'),
+				area('general', 'declining'),
+				area('recovery', 'holding')
+			])
+		).toBe('Strength, running and training have slipped');
+	});
+
+	it('says too soon to tell when every area lacks data, and nothing has slipped otherwise', () => {
+		expect(
+			w.homeSubline([
+				area('strength', 'not_enough_data'),
+				area('running', 'not_enough_data'),
+				area('general', 'not_enough_data'),
+				area('recovery', 'not_enough_data')
+			])
+		).toBe('Too soon to tell');
+		expect(
+			w.homeSubline([
+				area('strength', 'mixed'),
+				area('running', 'holding'),
+				area('general', 'improving'),
+				area('recovery', 'not_enough_data')
+			])
+		).toBe('Nothing has slipped');
+	});
+});
+
+describe('the states and the period’s words', () => {
+	it('says the new owner’s and the first week’s states in Paper’s words', () => {
+		expect(w.HOME_STATE.new).toEqual({
+			statement: 'Nothing to read yet',
+			lead: 'Finish your first week and I’ll tell you here what is moving and what is not.'
+		});
+		expect(w.HOME_STATE.firstWeek).toEqual({
+			statement: 'Your first week is under way',
+			lead: 'Trends count full weeks, so they start after Sunday. Here is the week so far.'
+		});
+		expect(w.HOME_STATE.failed).toEqual({
+			statement: 'Your progress didn’t load',
+			lead: 'Your training is safe. Try again in a moment.'
+		});
+	});
+
+	it('says nothing logged in the period, or nothing logged yet at All', () => {
+		expect(w.emptyPeriodStatement('4w')).toBe('Nothing logged in the last 4 weeks');
+		expect(w.emptyPeriodStatement('all')).toBe('Nothing logged yet');
+	});
+
+	it('says the offline line with the period as loaded, or everything', () => {
+		expect(w.offlineLine('12w')).toBe('Offline. Showing the last 12 weeks as loaded');
+		expect(w.offlineLine('52w')).toBe('Offline. Showing the last 12 months as loaded');
+		expect(w.offlineLine('all')).toBe('Offline. Showing everything as loaded');
+	});
+
+	it('walks to the next longer period, and stops at All', () => {
+		expect(w.longerPeriod('4w')).toBe('12w');
+		expect(w.longerPeriod('12w')).toBe('26w');
+		expect(w.longerPeriod('26w')).toBe('52w');
+		expect(w.longerPeriod('52w')).toBe('all');
+		expect(w.longerPeriod('all')).toBeNull();
+	});
+
+	it('names the next period in the look-back link, with a year in words', () => {
+		expect(w.lookBackLabel('12w')).toBe('Look back over 12 weeks');
+		expect(w.lookBackLabel('26w')).toBe('Look back over 6 months');
+		expect(w.lookBackLabel('52w')).toBe('Look back over a year');
+		expect(w.lookBackLabel('all')).toBe('Look back over everything');
+	});
+});
+
+describe('slotWords', () => {
+	it('names a week’s slot by its first day, and a month’s by its month and year', () => {
+		expect(w.slotWords('2026-10-05', 'week', false)).toEqual({
+			tick: '5 Oct',
+			label: 'Week of 5 Oct'
+		});
+		expect(w.slotWords('2026-10-05', 'week', true)).toEqual({
+			tick: '5 Oct',
+			label: 'Week of 5 Oct',
+			inProgress: true
+		});
+		expect(w.slotWords('2026-10-01', 'month', false)).toEqual({ tick: 'Oct', label: 'Oct 2026' });
+	});
+});

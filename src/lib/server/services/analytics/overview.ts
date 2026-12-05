@@ -47,11 +47,17 @@ import { addDays, mondayOf, type IsoDate } from '../../../domain/calendar';
 import { localDay } from '../../../domain/dates';
 import type { AnalyticsRepository } from '../../db/repositories/analytics';
 import type { Executor } from '../../db/types';
+import type { PeriodAdherence } from '../../../domain/analytics/adherence';
 import { getAthleteProfile } from '../profile/index';
 import { getCurrentProgram, getTrainingWeek } from '../programs/index';
 import { createFactsLoader, createQueue, sharedFacts } from './facts';
 import type { DisplayUnits } from './format';
-import { ACWR_WINDOW_DAYS, GENERAL_METRICS, getGeneralDashboard } from './general';
+import {
+	ACWR_WINDOW_DAYS,
+	GENERAL_METRICS,
+	getGeneralDashboard,
+	type GeneralDashboard
+} from './general';
 import { getRunningDashboard } from './running';
 import { getStrengthDashboard } from './strength';
 import { createStrengthWeeks, type StrengthWeeksSource } from './strength-weeks';
@@ -147,6 +153,15 @@ export interface ProgressOverview {
 	availability: Record<OverviewSection, SectionAvailability>;
 	/** The same sections by the day they appear, undated ones last. */
 	timeline: SectionAvailability[];
+	/**
+	 * The general dashboard's figures the Progress home reads, passed through unchanged: the same
+	 * values getGeneralDashboard returns for the same query. No query, metric or verdict is added.
+	 */
+	general: {
+		adherence: PeriodAdherence;
+		muayThai: { total: GeneralDashboard['muayThai']['total'] };
+		figures: Pick<GeneralDashboard['figures'], 'training_time' | 'muay_thai_load'>;
+	};
 }
 
 export interface OverviewDeps {
@@ -310,7 +325,15 @@ export async function getProgressOverview(
 			load
 		},
 		availability,
-		timeline
+		timeline,
+		general: {
+			adherence: general.adherence,
+			muayThai: { total: general.muayThai.total },
+			figures: {
+				training_time: general.figures.training_time,
+				muay_thai_load: general.figures.muay_thai_load
+			}
+		}
 	};
 }
 

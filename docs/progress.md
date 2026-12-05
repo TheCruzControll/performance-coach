@@ -261,6 +261,13 @@ and updates milestones.md.
   you do", then "What kind", and an own session starts titled by its type; the session page is the
   duration stepper and rows for What kind, Effort (1 to 10), Notes, More to keep and Session
   options, each opening its sheet. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Coach opens on a new conversation (`v2/19a`).** `/coach` is a top line (the name,
+  and History at the right), the greeting 'Ask me about your training' and three questions at the
+  foot over the composer, one column, and no list. The conversations, Show older, Archived
+  conversations and the header's Proposals, What it knows and Usage move to History
+  (`/coach/history`), a holding page as it was until `v2/20`. A conversation's name is its heading;
+  the coach-off statement and 'This conversation didn’t load' are Paper's words. The e2e run and the
+  budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
@@ -294,6 +301,13 @@ and updates milestones.md.
   statement; a discipline is a row with its level, its sheet holding the level, years and
   sessions. In Profile and in onboarding. The e2e run is CI's to prove.
 - **Instrument v2 Today, in progress and reviews (`v2/06b2`):** the workout in progress and a block's review are the day; a week's review is its line.
+- **Instrument v2 Progress words and home, built and not drawn (`v2/14b`).** The sentences of
+  Progress are in `src/routes/(app)/progress/progress-words.ts` (pure, tested per branch in
+  `progress-words.test.ts`), the screen's types in `screen.ts`, and the home's one object (its
+  sentence, one chart, the rows, How it's worked out) in `screens/home.ts`, tested from fixtures in
+  `screens/home.test.ts`. `PERIOD_WORDS` is in `params.ts`. The overview passes four general
+  figures through (`general`, no query, `ANALYTICS_VERSION` stays 1). Nothing renders these yet:
+  `/progress` is unchanged until `v2/14c`, which draws the home and the views from them.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

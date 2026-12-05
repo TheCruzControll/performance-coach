@@ -1,0 +1,112 @@
+/**
+ * What a Progress screen is made of, as the server composes it (spec v2/14, 10.1). Types only, so
+ * the page can import them and nothing else: a screen's words and numbers are built on the server
+ * (screens/*.ts, progress-words.ts) and the components format nothing. Client-safe.
+ */
+import type { Period } from '#lib/domain/analytics/period-names.ts';
+import type { BarChartData } from '#lib/ui/charts/bar-model.ts';
+import type { LineChartData } from '#lib/ui/charts/line-model.ts';
+import type { ChartTableData } from '#lib/ui/charts/table.ts';
+import type { ProgressView } from './params.ts';
+
+/** One row of figures: a link when `href` is set, a plain row when it is null. */
+export interface FigureRow {
+	/** data-testid row-{key} unless `testid` is set. */
+	key: string;
+	name: string;
+	/** null: "—" and "No data yet". */
+	value: string | null;
+	change: string | null;
+	/** The accessible name, in words: "Back squat, best 102.5 kg, up 7.5 kg". */
+	label: string;
+	href: string | null;
+	/** data-value: the canonical number, as TrendTile's data-value; null when there is none. */
+	dataValue: number | null;
+	/** A kept test id: key-lift, best-e1rm, pace-type, mt-count, kpi-*, tile-* … */
+	testid?: string;
+	/** data-exercise, data-type, data-key, data-label, data-area … */
+	data?: Record<string, string>;
+	/** A secondary line under the name (How's figures: change words, verdict, so far). */
+	note?: string;
+}
+
+export interface ScreenChart {
+	body: 'line' | 'bar';
+	/** The figure's name, plain (visually hidden): "Back squat, estimated max". */
+	title: string;
+	/** The figure's description (visually hidden). */
+	summary: string;
+	from: string;
+	to: string;
+	/** One series, by construction (a stack is never built). */
+	data: LineChartData | BarChartData;
+}
+
+/** A table twin: the chart's numbers as a ChartTable, under How it's worked out. */
+export interface Twin {
+	testid: string;
+	title: string;
+	label: string;
+	table: ChartTableData;
+}
+
+/** A "Look closer" disclosure (until v2/15 gives each its page). */
+export interface Closer {
+	/** data-testid closer-{key}. */
+	key: string;
+	title: string;
+	answer: string | null;
+	rows: FigureRow[];
+	lines: { text: string; testid?: string }[];
+	twins: Twin[];
+}
+
+/** A state's block: S1 to S3 (section 7). */
+export interface ScreenState {
+	kind: 'new' | 'first_week' | 'empty_period' | 'failed';
+	statement: string;
+	lead: string;
+	rows: FigureRow[];
+	/** S3's "Look back over 12 weeks": the next longer period. */
+	longer: { label: string; href: string } | null;
+	/** overview-intro, strength-intro … */
+	testid: string;
+}
+
+export interface ProgressScreen {
+	view: ProgressView;
+	stage: 'new' | 'first_week' | 'history';
+	/** "Strength"; on the home the lead's subject. */
+	label: string;
+	statement: string;
+	chart: ScreenChart | null;
+	/** At most five on a view (the home lists its views in ProgressList). */
+	rows: FigureRow[];
+	/** 110 px value column (paces). */
+	wide: boolean;
+	/** The home's desktop rows (section 8.3); empty on a view. */
+	recent: FigureRow[];
+	more: { heading: 'Look back' | 'Look closer'; links: FigureRow[]; closers: Closer[] } | null;
+	how: {
+		method: { term: string; text: string; testid?: string }[];
+		figures: FigureRow[];
+		lines: { text: string; testid?: string }[];
+		twins: Twin[];
+	};
+	/** S1, S2, S3; S5 is the page's `failed`. */
+	state: ScreenState | null;
+}
+
+/** The list beside a screen: the home's views, and Look back (section 4.3, 4.4). */
+export interface ProgressList {
+	period: Period;
+	/** The desktop subline (section 8.3). */
+	subline: string;
+	rows: FigureRow[];
+	reviews: { value: string | null; href: string };
+}
+
+export interface HomeData {
+	list: ProgressList;
+	screen: ProgressScreen;
+}

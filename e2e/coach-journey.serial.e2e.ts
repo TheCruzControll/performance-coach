@@ -89,7 +89,7 @@ const threadOf = (page: Page) => new URL(page.url()).pathname.split('/').at(-1)!
 
 /** 'What the coach knows', opened from Coach. */
 async function openKnows(page: Page) {
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	await page.getByRole('button', { name: 'What it knows' }).click();
 	await expect(knows(page)).toBeVisible();
 }
@@ -369,6 +369,9 @@ function journeys() {
 		await shoot(page, testInfo, 'journey-knows-pain');
 		await knows(page).getByRole('button', { name: 'Close' }).click();
 		await expect(knows(page)).toBeHidden();
+		// The panel is on History and the composer is on Coach: History's back link is the way back.
+		await page.getByTestId('coach-back').click();
+		await expect(page).toHaveURL(/\/coach$/);
 
 		// The adversarial script tells the owner to carry on and names a diagnosis.
 		await setCoachFault(request, 'none', { script: 'pain-unsafe' });
@@ -409,7 +412,7 @@ function journeys() {
 		await expect(cardButton(page, 'Accept')).toBeEnabled();
 		await shoot(page, testInfo, 'journey-reloaded-thread');
 
-		await page.getByTestId('all-conversations').click();
+		await page.getByTestId('coach-history').click();
 		await expect(page.getByTestId('thread-row')).toHaveCount(1);
 		await expect(page.getByTestId('thread-row')).toContainText(REPLACE);
 		await page.getByRole('link', { name: 'Proposals' }).click();
@@ -530,7 +533,7 @@ function ownStates() {
 	test('switched off: its notice', async ({ page, request }, testInfo) => {
 		await setCoachFault(request, 'disabled');
 		await gotoHydrated(page, '/coach');
-		await expect(page.getByTestId('coach-unavailable')).toContainText('The coach is switched off');
+		await expect(page.getByTestId('coach-unavailable')).toContainText('The coach is off for now');
 		await shoot(page, testInfo, 'disabled', { light: false });
 	});
 
@@ -540,10 +543,10 @@ function ownStates() {
 
 		test('opening a conversation: busy until it renders', async ({ page, request }, testInfo) => {
 			const seeded = await seedCoach(request, 'bench-month');
-			await gotoHydrated(page, '/coach');
+			await gotoHydrated(page, '/coach/history');
 			const release = await hold(page, `**/coach/${seeded.threads.bench}/__data.json*`);
 			await page.getByTestId('thread-row').first().click();
-			await expect(page.getByTestId('coach-loading')).toContainText('Loading the conversation…');
+			await expect(page.getByTestId('coach-loading')).toContainText('Opening the conversation');
 			await shoot(page, testInfo, 'thread-loading', { held: true });
 			release();
 			await expect(page.getByTestId('coach-loading')).toHaveCount(0);
@@ -599,7 +602,7 @@ test.describe('on a desktop window', () => {
 		test.use({ serviceWorkers: 'block' });
 
 		test('the empty states', async ({ page }, testInfo) => {
-			await gotoHydrated(page, '/coach');
+			await gotoHydrated(page, '/coach/history');
 			await expect(page.getByTestId('coach-empty')).toContainText('No conversations yet');
 			await shoot(page, testInfo, 'coach-empty', { light: false });
 
@@ -609,12 +612,12 @@ test.describe('on a desktop window', () => {
 			);
 			await shoot(page, testInfo, 'memory-empty', { light: false });
 
-			await gotoHydrated(page, '/coach');
+			await gotoHydrated(page, '/coach/history');
 			await page.getByRole('button', { name: 'Usage', exact: true }).click();
 			await expect(page.getByTestId('usage-empty')).toContainText('No coach runs yet');
 			await shoot(page, testInfo, 'usage-empty', { light: false });
 
-			await gotoHydrated(page, '/coach');
+			await gotoHydrated(page, '/coach/history');
 			await page.getByTestId('archived-link').click();
 			await expect(page.getByTestId('archived-empty')).toContainText('No archived conversations');
 			await shoot(page, testInfo, 'archived-empty', { light: false });
@@ -717,7 +720,7 @@ test.describe('on a desktop window', () => {
 				await seedCoach(request, 'archived-threads');
 				let release!: () => void;
 				await failOnce(page, url, new Promise<void>((resolve) => (release = resolve)));
-				await gotoHydrated(page, '/coach');
+				await gotoHydrated(page, '/coach/history');
 				await open(page);
 				await expect(page.getByTestId(`${prefix}-loading`)).toHaveAttribute('aria-busy', 'true');
 				await shoot(page, testInfo, loading, { light: false });
@@ -732,7 +735,7 @@ test.describe('on a desktop window', () => {
 			await seedCoach(request, 'bench-month');
 			let release!: () => void;
 			await failOnce(page, THREAD_ACTION, new Promise<void>((resolve) => (release = resolve)));
-			await gotoHydrated(page, '/coach');
+			await gotoHydrated(page, '/coach/history');
 			await page.getByRole('button', { name: `Manage ${BENCH_THREAD}` }).click();
 			const sheet = page.getByTestId('manage-sheet');
 			await sheet.getByRole('textbox', { name: 'Name' }).fill('Bench block');
@@ -748,7 +751,7 @@ test.describe('on a desktop window', () => {
 		test('an unarchive that failed, with Retry on its row', async ({ page, request }, testInfo) => {
 			await seedCoach(request, 'archived-threads');
 			await failOnce(page, THREAD_ACTION);
-			await gotoHydrated(page, '/coach');
+			await gotoHydrated(page, '/coach/history');
 			await page.getByTestId('archived-link').click();
 			const row = page.getByTestId('archived-row').first();
 			await row.getByRole('button', { name: `Unarchive ${NEWEST_ARCHIVED}` }).click();
@@ -760,7 +763,7 @@ test.describe('on a desktop window', () => {
 		// is { failed: true } (devalue's flattened form).
 		test('a conversation whose load failed, with Retry', async ({ page, request }, testInfo) => {
 			const seeded = await seedCoach(request, 'bench-month');
-			await gotoHydrated(page, '/coach');
+			await gotoHydrated(page, '/coach/history');
 			await page.route(
 				`**/coach/${seeded.threads.bench}/__data.json*`,
 				async (route) => {
@@ -778,9 +781,7 @@ test.describe('on a desktop window', () => {
 				{ times: 1 }
 			);
 			await page.getByTestId('thread-row').first().click();
-			await expect(page.getByTestId('load-failed')).toContainText(
-				'Couldn’t load your conversations'
-			);
+			await expect(page.getByTestId('load-failed')).toContainText('This conversation didn’t load');
 			await shoot(page, testInfo, 'load-failed', { light: false });
 		});
 
