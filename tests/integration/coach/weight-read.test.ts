@@ -13,6 +13,8 @@
  * - 'Am I losing faster than planned?' calls get_body_weight, and its answer is grounded
  * - on the target's eve there is no change per week to the target: the tool gives the day and the
  *   distance left, and the answer says them
+ * - a target the trend is already past, a month before its day, needs no change per week either:
+ *   the answer says it is reached, never a rate back toward it
  */
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
@@ -107,6 +109,28 @@ async function eveGoal(db: Executor, owner: string) {
 		startWeight: 88,
 		targetOn: EVE_TARGET,
 		targetWeight: 80,
+		source: 'log',
+		createdAt: new Date('2026-09-01T09:00:00Z'),
+		updatedAt: new Date('2026-09-01T09:00:00Z')
+	});
+	return active.id;
+}
+
+/** The target day of pastGoal: 30 days after TODAY. */
+const PAST_TARGET = addDays(TODAY, 30);
+
+/**
+ * A loss goal from 88 kg on 1 September to 84 kg on PAST_TARGET: the trend (about 82.5 kg) is
+ * already below the target a month before its day.
+ */
+async function pastGoal(db: Executor, owner: string) {
+	const active = await createWeightRepository(db).insertGoal({
+		ownerId: owner,
+		unit: 'kg',
+		startOn: '2026-09-01',
+		startWeight: 88,
+		targetOn: PAST_TARGET,
+		targetWeight: 84,
 		source: 'log',
 		createdAt: new Date('2026-09-01T09:00:00Z'),
 		updatedAt: new Date('2026-09-01T09:00:00Z')
@@ -370,6 +394,35 @@ describe('the coach reads the owner’s weight', () => {
 			expect(out.goal!.distanceLeft!.value).toBeGreaterThan(0);
 			// The trend's own change per week is measured, not needed: it is still given.
 			expect(out.goal!.actualRate).not.toBeNull();
+		});
+	});
+
+	it('answers a month before the target’s day, with the trend already below a loss target, that it is reached, and no rate back up', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await seed(db, owner);
+			await pastGoal(db, owner);
+			const out = await readWeight(db, owner);
+			expect(out.trend.value).toBeLessThan(84);
+			expect(out.goal).toMatchObject({ requiredRate: null, daysLeft: 30 });
+			expect(out.goal!.distanceLeft).toMatchObject({ value: 0, unit: 'kg' });
+
+			const turn = await runScripted(weightScripts[0]!, {
+				db,
+				owner,
+				text: 'Am I losing faster than planned?',
+				tools: TOOLS
+			});
+			expect(turn.done.status).toBe('completed');
+			const answer = turn.events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+
+			expect(answer).toMatch(/due in 30 days, and your trend has reached it/);
+			expect(answer).not.toMatch(/needs it/);
+			// The one rate a week in the answer is the trend's own over 28 days.
+			const rates = [...answer.matchAll(/(\d+(?:\.\d+)?) kg a week/g)].map((m) => Number(m[1]));
+			expect(rates).toEqual([out.weeklyRate!.value]);
+			const blocks = turn.events.flatMap((e) => (e.type === 'block_completed' ? [e] : []));
+			expect(blocks.every((block) => block.grounded)).toBe(true);
 		});
 	});
 

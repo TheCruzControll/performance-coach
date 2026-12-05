@@ -160,10 +160,8 @@ const known = <T>(value: T | null | undefined, words: (value: T) => string) =>
 	value === null || value === undefined ? null : words(value);
 
 function rowView(item: WorkoutListItem, { units, timeZone }: Context): WorkoutRowView {
-	const seconds =
-		item.durationSeconds ??
-		item.run?.durationSeconds ??
-		(item.other ? item.other.durationMinutes * 60 : null);
+	// The list's duration already falls back to the time logged (countedLoad).
+	const seconds = item.durationSeconds;
 	const distance = item.run?.distanceMetres ?? null;
 	const figure = item.strength
 		? count(item.strength.sets, 'set')

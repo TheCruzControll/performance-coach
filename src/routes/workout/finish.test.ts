@@ -22,6 +22,7 @@ import { runTable } from '#lib/domain/workout/reducers/run.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import {
 	durationHint,
+	fieldMinutes,
 	FINISH_SYNC_WAIT_MS,
 	finishMutation,
 	finishStart,
@@ -365,6 +366,19 @@ describe('the duration’s hint names the source of the figure the field holds',
 		expect(hintFor(start, { ...start.values, sessionRpe: 8, notes: 'Sparred' })).toBe(LOGGED);
 		expect(hintFor(start, { ...start.values, durationSeconds: 91 * 60 })).toBeUndefined();
 		expect(hintFor(start, { ...start.values, durationSeconds: 45 * 60 })).toBeUndefined();
+	});
+
+	it('compares the whole minutes the field shows, so a step up and back down keeps it', () => {
+		// The stopwatch's 3127 s: the field reads 52 min; +1 sends 53 min, −1 sends 52 min.
+		const start = finishStart(undefined, viewOf([]), T0 + 3127_000);
+		expect(start).toMatchObject({ values: { durationSeconds: 3127 }, hint: STOPWATCH });
+		expect(hintFor(start, { ...start.values, durationSeconds: 53 * 60 })).toBeUndefined();
+		expect(hintFor(start, { ...start.values, durationSeconds: 52 * 60 })).toBe(STOPWATCH);
+		// No figure is not a minute: a field given one has been edited.
+		const none = { values: { durationSeconds: null, sessionRpe: null, notes: null }, hint: LOGGED };
+		expect(hintFor(none, none.values)).toBe(LOGGED);
+		expect(hintFor(none, { ...none.values, durationSeconds: 60 })).toBeUndefined();
+		expect([3127, 20, null].map(fieldMinutes)).toEqual([52, 1, null]);
 	});
 
 	it('is gone on Fix when the refused change carries the duration the field shows', () => {
