@@ -9,9 +9,11 @@
  * - a change of prompt version rolls over however short the segment
  * - a summary that fails still rolls the segment over, with no summary and a failed chip
  * - the summary call's tokens and cost are recorded in a 'summary' run the daily cap counts
+ * - a summary run completes only with its note: one whose note cannot be stored fails, and the
+ *   next send summarises again
  */
 import { and, eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SEGMENT } from '../../../src/lib/domain/coach/budgets';
 import type { CoachEvent } from '../../../src/lib/domain/coach/events';
 import { MEMORY_HEADER } from '../../../src/lib/server/agent/prompt/context';
@@ -27,10 +29,17 @@ import {
 	coachThreads,
 	type Executor
 } from '../../../src/lib/server/db';
+import type * as Notes from '../../../src/lib/server/services/coach/notes';
+import { saveNote } from '../../../src/lib/server/services/coach/notes';
 import { spentToday } from '../../../src/lib/server/services/coach/runs';
 import { withRollback } from '../helpers';
 import { makeOwner } from '../profile/fixtures';
 import { recording, runScripted, segmentIssues, storedRows, TURN_NOW } from './harness';
+
+vi.mock('../../../src/lib/server/services/coach/notes', async (importOriginal) => {
+	const actual = await importOriginal<typeof Notes>();
+	return { ...actual, saveNote: vi.fn(actual.saveNote) };
+});
 
 const OLD_ANSWER = '[note] Keep going as planned.';
 const NEW_ANSWER = '[note] Here is where things stand.';
@@ -350,6 +359,47 @@ describe('thread summaries', () => {
 			expect(request.messages).toHaveLength(3);
 			expect(preambleData(request.messages[0]!.content).previousSummary).toBeNull();
 			expect(await segmentIssues(db, owner, threadId)).toEqual([]);
+		});
+	});
+
+	it('fails a summary run whose note cannot be stored, and the next send summarises again', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const { threadId } = await longThread(db, owner);
+			vi.mocked(saveNote).mockRejectedValueOnce(new Error('the note could not be stored'));
+			const provider = coach(NEW_ANSWER);
+			const failed = await runScripted(answering(NEW_ANSWER), {
+				db,
+				owner,
+				threadId,
+				tools: [],
+				provider: ready(provider)
+			});
+
+			// The send fails as before, and its summary run did not complete without its note.
+			expect(failed.events).toEqual([{ type: 'error', kind: 'provider' }, failed.done]);
+			expect(await summaryRuns(db, threadId)).toMatchObject([
+				{ status: 'failed', error: 'internal', modelCalls: 1 }
+			]);
+			expect(await db.select().from(coachNotes).where(eq(coachNotes.ownerId, owner))).toEqual([]);
+			expect(await threadOf(db, threadId)).toMatchObject({ segment: 1 });
+
+			// Nothing is left running, so the next send is not busy: it summarises and rolls over.
+			const turn = await runScripted(answering(NEW_ANSWER), {
+				db,
+				owner,
+				threadId,
+				tools: [],
+				provider: ready(provider)
+			});
+			expect(turn.done.status).toBe('completed');
+			expect(provider.structuredCalls()).toBe(2);
+			expect(chips(turn.events)).toMatchObject([{ id: 'summary_1', state: 'done' }]);
+			expect(await threadOf(db, threadId)).toMatchObject({ segment: 2 });
+			const [note] = await db.select().from(coachNotes).where(eq(coachNotes.ownerId, owner));
+			const runs = await summaryRuns(db, threadId);
+			expect(runs.map((run) => run.status).sort()).toEqual(['completed', 'failed']);
+			expect(note!.runId).toBe(runs.find((run) => run.status === 'completed')!.id);
 		});
 	});
 

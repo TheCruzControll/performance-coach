@@ -17,7 +17,8 @@
  *   cost (so the daily cap counts it) and how it ended; a live run on the thread makes the turn
  *   busy before any call
  * - one structured-output call at SUMMARY_EFFORT (prompt/summary.ts), within SUMMARY_TIMEOUT_MS
- * - the result is checked again with zod, then stored as a thread_summary note naming the run
+ * - the result is checked again with zod, then stored as a thread_summary note naming the run, in
+ *   one transaction with the run's completion: a summary run read as completed has its note
  * Inside the transaction, rollover() starts the segment (startSegment, on the current prompt
  * version and active program version) only if the thread is still on the segment summarised.
  * Stored rows are never edited or deleted: the old segment stays on screen and leaves the replay.
@@ -64,7 +65,7 @@ import {
 	spentToday,
 	startRun
 } from '../services/coach/runs.ts';
-import type { CoachDeps } from '../services/coach/shared.ts';
+import { inTransaction, type CoachDeps } from '../services/coach/shared.ts';
 import {
 	findOwnerMessage,
 	getTranscript,
@@ -152,12 +153,18 @@ async function dueReason(
 	return tokens !== null && tokens >= limits.inputTokens ? 'input_tokens' : null;
 }
 
-/** The summary call, recorded in its own run: the summary, or null when it failed. */
+/**
+ * The summary call, recorded in its own run, and stored as its note: the summary and the note, or
+ * null when the call failed. The run completes in the transaction that stores its note, so no
+ * reader finds a completed summary run without its note: settle stops waiting only once the note
+ * is there. When storing throws, the run fails (it is never left running, which would make the
+ * thread busy) and the error goes to the caller.
+ */
 async function summarise(
 	input: Pick<SummariseInput, 'ownerId' | 'signal' | 'deps'> & { provider: LlmProvider },
 	thread: CoachThread,
 	rows: readonly TranscriptRow[]
-): Promise<{ summary: ThreadSummary; runId: string } | null> {
+): Promise<{ summary: ThreadSummary; noteId: string } | null> {
 	const { ownerId, provider, deps } = input;
 	const trigger = rows.findLast((row) => row.kind === 'owner_message');
 	if (!trigger) return null;
@@ -227,8 +234,19 @@ async function summarise(
 		await finishRun(ownerId, run.id, { status, error }, deps);
 		return null;
 	}
-	await finishRun(ownerId, run.id, { status: 'completed' }, deps);
-	return { summary: checked.data, runId: run.id };
+	const made = { summary: checked.data, runId: run.id };
+	try {
+		const note = await inTransaction(deps, async (tx) => {
+			await finishRun(ownerId, run.id, { status: 'completed' }, tx);
+			return saveSummary(ownerId, thread, rows, made, tx);
+		});
+		return { summary: made.summary, noteId: note.id };
+	} catch (error) {
+		await finishRun(ownerId, run.id, { status: 'failed', error: 'internal' }, deps).catch(
+			() => undefined
+		);
+		throw error;
+	}
 }
 
 /** The stored summary of the thread's current segment that read every row of it, or null. */
@@ -320,8 +338,7 @@ export async function summariseSegment(input: SummariseInput): Promise<RolloverP
 	if ((await spentToday(ownerId, deps)) >= DAILY_LIMITS.costMicros) return later;
 	const made = await summarise({ ...input, provider }, thread, rows);
 	if (!made) return input.signal.aborted ? later : plan;
-	const note = await saveSummary(ownerId, thread, rows, made, deps);
-	return { ...plan, summary: summaryText(made.summary), noteId: note.id };
+	return { ...plan, summary: summaryText(made.summary), noteId: made.noteId };
 }
 
 /**
@@ -337,9 +354,7 @@ export async function summariseAhead(input: AheadInput): Promise<boolean> {
 	const ms = Math.min(SUMMARY_TIMEOUT_MS, input.deadlineAt - Date.now());
 	if (ms <= 0 || (await spentToday(ownerId, deps)) >= DAILY_LIMITS.costMicros) return false;
 	const made = await summarise({ ...input, signal: AbortSignal.timeout(ms) }, thread, rows);
-	if (!made) return false;
-	await saveSummary(ownerId, thread, rows, made, deps);
-	return true;
+	return made !== null;
 }
 
 export interface RolloverInput {
