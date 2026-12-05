@@ -2,8 +2,11 @@
   @component
   Figure rows (Instrument v2, spec v2/14 3.2): a name, a value and a change, in three columns, one
   row a link when it has an href. A row whose change is null keeps the change column when another
-  row of the list has one. A link's accessible name is its label, with the change in words. A null
-  value reads "—" with "No data yet" for a screen reader. Route-local to Progress.
+  row of the list has one. A link's accessible name is its label, which starts with the row's name
+  and says the value and the change in words; its value and change columns are hidden from
+  assistive technology, so the visible name is the label's start ("Running", WCAG 2.5.3) and
+  "+6" is never read as it is drawn. A null value reads "—" with "No data yet" for a screen
+  reader. Route-local to Progress.
 -->
 <script lang="ts">
 	import type { FigureRow } from './screen.ts';
@@ -25,21 +28,24 @@
 		Object.fromEntries(Object.entries(data ?? {}).map(([key, value]) => [`data-${key}`, value]));
 </script>
 
-{#snippet cells(row: FigureRow)}
+<!-- `labelled`: the row is a link whose label says its value and change in words. -->
+{#snippet cells(row: FigureRow, labelled: boolean)}
 	<span class="name">
 		{row.name}
 		{#each row.notes ?? [] as note, i (i)}
 			<span class="note" data-testid={note.testid}>{note.text}</span>
 		{/each}
 	</span>
-	<span class="value">
+	<span class="value" aria-hidden={labelled ? 'true' : undefined}>
 		{#if row.value === null}
 			<span aria-hidden="true">—</span><span class="visually-hidden">No data yet</span>
 		{:else}
 			{row.value}
 		{/if}
 	</span>
-	{#if hasChange}<span class="change">{row.change ?? ''}</span>{/if}
+	{#if hasChange}
+		<span class="change" aria-hidden={labelled ? 'true' : undefined}>{row.change ?? ''}</span>
+	{/if}
 {/snippet}
 
 <ul class="rows" class:wide data-testid={testId}>
@@ -55,7 +61,7 @@
 					data-value={row.dataValue ?? undefined}
 					{...dataset(row.data)}
 				>
-					{@render cells(row)}
+					{@render cells(row, true)}
 				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{:else}
@@ -65,7 +71,7 @@
 					data-value={row.dataValue ?? undefined}
 					{...dataset(row.data)}
 				>
-					{@render cells(row)}
+					{@render cells(row, false)}
 				</div>
 			{/if}
 		</li>

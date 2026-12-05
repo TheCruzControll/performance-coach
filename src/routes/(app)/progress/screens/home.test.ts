@@ -1074,3 +1074,24 @@ describe('every list the home draws keeps its keys apart (each_key_duplicate)', 
 		}
 	});
 });
+
+describe('a row that links names itself first (WCAG 2.5.3, label in name)', () => {
+	// FigureRows hides a link's value and change from assistive technology, since its label says
+	// them in words: the name it shows must then start the label, or a speech user's "Running"
+	// matches nothing (axe's label-content-name-mismatch).
+	const lifted = { complete: WEEK_LOAD, soFar: null, previous: null };
+	const scenarios: [string, ReturnType<typeof home>][] = [
+		['history', home(HISTORY)],
+		['history at 4 weeks', home({ ...HISTORY, period: '4w' })],
+		['history in lb and mi', home({ ...HISTORY, units: { weight: 'lb', distance: 'mi' } })],
+		['Muay Thai a week', home({ ...HISTORY, muayThai: { sessions: 18, minutes: 1620 } })],
+		['no lift to judge', home({ ...HISTORY, lifts: [], tonnage: lifted })],
+		['runs only', home(RUNS_ONLY)]
+	];
+
+	it.each(scenarios)('%s: every linked row’s label starts with its name', (_, { list }) => {
+		const linked = list.rows.filter((row) => row.href !== null);
+		expect(linked.length).toBeGreaterThan(0);
+		for (const row of linked) expect(row.label, row.key).toMatch(new RegExp(`^${row.name}\\b`));
+	});
+});
