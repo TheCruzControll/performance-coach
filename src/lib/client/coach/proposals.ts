@@ -80,23 +80,35 @@ const REVISE_WORDS = 'coach.revise.';
 /**
  * 'Ask for a new version' on a proposal's page opens its conversation with the Not now sheet
  * (`?revise=<id>`), where the coach can be asked: the words typed on the page go with it, kept for
- * this tab only until the conversation takes them. Storage that refuses them loses only the words.
+ * this tab only until the conversation takes them. Storage that refuses them, or that cannot even
+ * be read (the session's storage blocked), loses only the words: it is read inside the try.
  */
-export function carryReviseWords(id: string, words: string, storage: Storage = sessionStorage) {
+export function carryReviseWords(id: string, words: string, storage?: Storage) {
 	try {
-		storage.setItem(REVISE_WORDS + id, words);
+		(storage ?? sessionStorage).setItem(REVISE_WORDS + id, words);
 	} catch {
 		// Private browsing with no storage: the sheet opens empty.
 	}
 }
 
 /** The words carried for proposal `id`'s sheet, once: they are forgotten as they are taken. */
-export function takeReviseWords(id: string, storage: Storage = sessionStorage): string {
+export function takeReviseWords(id: string, storage?: Storage): string {
 	try {
-		const words = storage.getItem(REVISE_WORDS + id) ?? '';
-		storage.removeItem(REVISE_WORDS + id);
+		const kept = storage ?? sessionStorage;
+		const words = kept.getItem(REVISE_WORDS + id) ?? '';
+		kept.removeItem(REVISE_WORDS + id);
 		return words;
 	} catch {
 		return '';
 	}
+}
+
+/**
+ * Where the conversation reloads to after Not now's code failed to load twice, which opens the
+ * sheet for proposal `id` again: with the words it was opening with carried again (`?revise=`), so
+ * the reload does not lose them, else empty (`?reject=`).
+ */
+export function reopenSheet(id: string, words: string, storage?: Storage): string {
+	if (words) carryReviseWords(id, words, storage);
+	return `?${words ? 'revise' : 'reject'}=${encodeURIComponent(id)}`;
 }

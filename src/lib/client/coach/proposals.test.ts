@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { carryReviseWords, decideProposal, takeReviseWords } from './proposals.ts';
+import { carryReviseWords, decideProposal, reopenSheet, takeReviseWords } from './proposals.ts';
 
 const ID = '9b2f4d4e-5f0a-4d47-9a43-0c1d2b3a4e5f';
 
@@ -139,5 +139,32 @@ describe('the words Ask for a new version takes from a proposal’s page to its 
 		const refused = storage(true);
 		expect(() => carryReviseWords(ID, 'Only this week', refused)).not.toThrow();
 		expect(takeReviseWords(ID, refused)).toBe('');
+	});
+
+	it('are lost, not thrown, where the session’s storage cannot even be read (blocked)', () => {
+		const before = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+		Object.defineProperty(globalThis, 'sessionStorage', {
+			configurable: true,
+			get: () => {
+				throw new DOMException('The operation is insecure.', 'SecurityError');
+			}
+		});
+		try {
+			expect(() => carryReviseWords(ID, 'Only this week')).not.toThrow();
+			expect(takeReviseWords(ID)).toBe('');
+			expect(reopenSheet(ID, 'Only this week')).toBe(`?revise=${ID}`);
+		} finally {
+			if (before) Object.defineProperty(globalThis, 'sessionStorage', before);
+			else Reflect.deleteProperty(globalThis, 'sessionStorage');
+		}
+	});
+
+	it('go with the reload that opens the sheet again after its code failed twice', () => {
+		const kept = storage();
+		expect(reopenSheet(ID, 'Only this week', kept)).toBe(`?revise=${ID}`);
+		expect(takeReviseWords(ID, kept)).toBe('Only this week');
+		// No words: the sheet opens empty, and nothing is kept for a later visit.
+		expect(reopenSheet(ID, '', kept)).toBe(`?reject=${ID}`);
+		expect(kept.length).toBe(0);
 	});
 });

@@ -19,7 +19,8 @@
   over). `children` adds what a failure or a reply needs under its words (a rate limit's end
   time, read once). `live={false}` draws an ending from the conversation's history with no live
   role: it says what happened before, and drawing it again (the stored messages read anew, a
-  Retry in its place) must not announce it again.
+  Retry in its place) must not announce it again. `onshown` is told when a reply is in the page,
+  with its element, which focus can be put on (not a Tab stop): after a key it shows the ring.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -36,6 +37,11 @@
 		retry?: boolean;
 		/** It happened now: announced (a failure at once, the rest politely). Else history, read in place. */
 		live?: boolean;
+		/**
+		 * A reply (Shape R) is in the page, with its rows: called with its element once it is drawn,
+		 * so focus can be put on it then (the Coach screen does, when the reply shuts its composer).
+		 */
+		onshown?: (reply: HTMLElement) => void;
 		'data-testid'?: string;
 		children?: Snippet;
 	}
@@ -46,6 +52,7 @@
 		retrying = false,
 		retry,
 		live = true,
+		onshown,
 		'data-testid': testId,
 		children
 	}: Props = $props();
@@ -112,6 +119,7 @@
 		data-shape="reply"
 		data-voice={voice}
 		data-testid={testId}
+		{@attach onshown}
 	>
 		<p class="words">{copy.reply}</p>
 		{@render children?.()}
@@ -160,13 +168,14 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* Shape R: the coach's words, then its rows. Focus put on it is on its words: no ring. */
+	/* Shape R: the coach's words, then its rows. Focus put on it after a key shows the ring around
+	   them (base.css's :focus-visible); after a tap or a click it shows none. */
 	.reply {
 		display: grid;
 	}
 
-	.reply:focus {
-		outline: none;
+	.reply:focus-visible {
+		outline-offset: 2px;
 	}
 
 	.words {

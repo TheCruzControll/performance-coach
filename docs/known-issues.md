@@ -338,8 +338,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   the limit again (the server still refuses it).
 - **Focus on a shut composer's reply is unchecked on a device (`v2/19f`).** When the daily limit
   or a rate limit shuts the composer that had focus, focus moves to the reply's first row or link,
-  or to the reply itself while a rate limit waits with none. The reply is also a polite live
-  region, so whether VoiceOver reads it twice is unchecked on an iPhone.
+  or to the reply itself while a rate limit waits with none, once the reply is drawn (a first
+  question on /coach can be refused before the conversation's code has arrived). Only a reply
+  this visit saw arrive moves it, once; returning to that conversation does not. After a key the
+  reply shows the focus ring. The reply is also a polite live region, so whether VoiceOver reads
+  it twice is unchecked on an iPhone.
+- **Where focus goes after a proposal changes in the conversation is checked on Chromium only
+  (`v2/19f`).** A decision moves it to the card's sentence; a revision that replaces a card while
+  focus is on it does the same; an Accept that did not save keeps it on its button, which reads
+  Try again. Each happens only while focus is nowhere else. WebKit gives a tapped button no
+  focus, so on an iPhone VoiceOver's place after each is unchecked.
 - **The countdown is a placeholder (`v2/19d`, D14).** Section 11 asks for its changing seconds to be
   `aria-hidden`; a placeholder cannot hide part of itself. It is not a live region and the shut
   field takes no focus, so a screen reader does not hear it tick; the reply's hidden 'You can ask
@@ -385,9 +393,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Not now is one sheet for both answers (`v2/19f`, Q3).** Paper draws one field and 'Keep my
   plan', whose lead promises a new version; the app keeps both answers: Keep my plan rejects with
   the words as the reason, and a link, Ask for a new version, sends them to the coach as Ask for
-  changes. From a proposal's page that link opens the conversation with the sheet and the words in
-  it (kept in this tab's session storage), and a second press there sends them. Closes when the
-  owner answers Q3.
+  changes, only while the coach can answer (not while an answer runs, nor while the daily limit or
+  a rate limit's wait shuts the composer). From a proposal's page that link opens the conversation
+  with the sheet and the words in it (kept in this tab's session storage, and with a sheet whose
+  code failed to load until it opens, for that proposal only), and a second press there sends
+  them. Closes when the owner answers Q3.
 - **After Accept the card says the app's words, not the coach's (`v2/19f`, Q8).** Paper's 'Done.
   Reverse lunges replace split squats in every Lower body session from Monday.' is a sentence no
   one writes; the card says 'Done. Applied as version 4.' with 'See it in your plan'. Closes when

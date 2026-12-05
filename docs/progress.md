@@ -313,9 +313,11 @@ and updates milestones.md.
   Ask for a new version sends them to the coach (from a proposal's page, in its conversation, with
   the words carried). Decided, the card is one sentence ('Done. Applied as version 4.', 'Not now.
   Your plan stays as it is.', 'This no longer applies. …'), which takes focus, and a row to its
-  version or its page. An Accept that did not save is one red line, and its button reads Try again.
-  A proposal whose answer was cut short is still shown and decided. The daily limit or a rate limit
-  moves focus to the coach's reply as it shuts the composer, and the reply's Try again shows on the
+  version or its page; so does a card a revision replaces while focus is on it. An Accept that did
+  not save is one red line, and its button reads Try again, keeping focus. Ask for a new version
+  waits while an answer runs and while a limit shuts the composer. A proposal whose answer was cut
+  short is still shown and decided. The daily limit or a rate limit moves focus to the coach's
+  reply as it shuts the composer, once that reply is drawn, and the reply's Try again shows on the
   tick the composer opens. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short

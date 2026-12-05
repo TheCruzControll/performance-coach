@@ -5,12 +5,14 @@
  * - Keep my plan rejects it with the words in 'What should change?' as its reason; the card says
  *   'Not now. Your plan stays as it is.' and Postgres keeps the reason. The next turn's context
  *   names only the proposal's id, kind and status; the coach reads the reason with
- *   get_coach_proposals, as untrusted_text, and acknowledges it.
+ *   get_coach_proposals, as untrusted_text, and acknowledges it. With no words it goes with none.
  * - Ask for a new version sends the owner's words as Ask for changes, a turn about the proposal:
- *   the revision's card follows, and the original no longer applies, replaced by it.
+ *   the revision's card follows, and the original no longer applies, replaced by it; focus, which
+ *   was on its Not now, is on that sentence. It waits for words, for an answer still running and
+ *   for the daily limit, which shuts the composer.
  * - An Accept the server failed, or whose answer was cut off after the server applied it, says
- *   'That didn’t save' on one red line, and its button reads Try again, which sends the same id
- *   again: one version, one set of decisions.
+ *   'That didn’t save' on one red line, and its button reads Try again, keeping focus, which sends
+ *   the same id again: one version, one set of decisions.
  * - Offline, nothing can be decided; the sheet's code failing to load offers Try again.
  *
  * The split-squat-week fixture plans Bulgarian split squats; 'I hate Bulgarian split squats, so
@@ -28,6 +30,7 @@ import {
 	query,
 	resetCoach,
 	seedCoach,
+	setCoachFault,
 	type SeededCoach
 } from './coach-support';
 import { DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
@@ -36,6 +39,7 @@ import { captureScreen, SAME_ORIGIN, trackConsoleErrors } from './support';
 const CLIENT = path.resolve(import.meta.dirname, '../.svelte-kit/output/client');
 const SHEET_SOURCE = 'src/lib/ui/coach/RejectSheet.svelte';
 const DECIDE_API = '**/api/coach/proposals/*';
+const TURN_API = '**/api/coach/turns';
 const REPLACE = 'I hate Bulgarian split squats, so replace them';
 const REASON = 'Lunges hurt my knee, keep the split squats for now';
 const AFTER_REJECTING = 'I rejected that change';
@@ -275,6 +279,9 @@ test('Ask for changes sends the owner’s words to the coach: the revision’s c
 	await expect(state(page)).toContainText(
 		'This no longer applies. Replaced by a revised proposal.'
 	);
+	// Focus was on its Not now (the sheet gave it back), which the revision took away: it is on
+	// the sentence in its place, not lost to the page.
+	await expect(outcome(page)).toBeFocused();
 	// The revision is the newest open proposal: its Accept is the amber one.
 	await expect(cards(page).last().getByRole('button', { name: 'Accept' })).toBeEnabled();
 	await expect(cards(page).last().getByTestId('proposal-accept')).toHaveAttribute(
@@ -291,6 +298,69 @@ test('Ask for changes sends the owner’s words to the coach: the revision’s c
 	expect(second).toMatchObject({ status: 'proposed', revisionOf: original!.id });
 	await captureScreen(page, testInfo, 'coach-proposal-revised');
 	await auditThemes(page, 'revised');
+});
+
+test('Ask for a new version waits while an answer runs and while the daily limit shuts the composer; Keep my plan with no words rejects it with no reason', async ({
+	page,
+	request
+}) => {
+	await proposed(page, request);
+	const [stored] = await proposals();
+	const notNow = sheet(page, 'Not now');
+	const newVersion = notNow.getByRole('button', { name: 'Ask for a new version' });
+	const message = composer(page).getByRole('textbox', { name: 'Message' });
+
+	// An answer still running: its request is held on the way for as long as the check takes.
+	let release!: () => void;
+	const held = new Promise<void>((done) => (release = done));
+	await page.route(TURN_API, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await ask(page, 'Hello');
+	await expect(composer(page).getByRole('button', { name: 'Stop' })).toBeVisible();
+	await button(page, 'Not now').click();
+	await expect(notNow).toBeVisible();
+	await field(notNow).fill(ONLY_THIS_WEEK);
+	await expect(newVersion).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await expect(notNow).toBeHidden();
+	release();
+	await expect(composer(page).getByRole('button', { name: 'Send' })).toBeVisible({
+		timeout: 20_000
+	});
+	await page.unroute(TURN_API);
+
+	// The daily limit: the composer is shut until tomorrow, and the coach cannot be asked from the
+	// sheet either (spec 7.4).
+	await setCoachFault(request, 'budget');
+	await ask(page, 'Hello again');
+	await expect(page.getByTestId('turn-notice').last()).toContainText('I’ve reached today’s limit', {
+		timeout: 20_000
+	});
+	await expect(message).toHaveAttribute('placeholder', 'Back tomorrow');
+	await button(page, 'Not now').click();
+	await expect(notNow).toBeVisible();
+	await field(notNow).fill(ONLY_THIS_WEEK);
+	await expect(newVersion).toBeDisabled();
+
+	// Keeping the plan needs neither words nor the coach: with none, it goes with no reason.
+	await field(notNow).fill('');
+	const posted: unknown[] = [];
+	await page.route(DECIDE_API, async (route) => {
+		posted.push(JSON.parse(route.request().postData() ?? '{}'));
+		await route.continue();
+	});
+	await notNow.getByTestId('decision-submit').click();
+	await expect(notNow).toBeHidden();
+	await expect(state(page)).toContainText('Not now. Your plan stays as it is.');
+	expect(posted).toEqual([{ action: 'reject', reason: null }]);
+	expect((await proposals())[0]).toMatchObject({
+		id: stored!.id,
+		status: 'rejected',
+		decisionNote: null
+	});
+	await page.unroute(DECIDE_API);
 });
 
 test('an Accept the server failed shows Couldn’t save; Retry sends the same id and applies it once', async ({
@@ -316,6 +386,8 @@ test('an Accept the server failed shows Couldn’t save; Retry sends the same id
 	await expect(tryAgain).toHaveText('Try again');
 	await expect(tryAgain).toBeEnabled();
 	await expect(tryAgain).toHaveAttribute('data-variant', 'primary');
+	// It is the button that was pressed, so focus is still on it, not lost to the page.
+	await expect(tryAgain).toBeFocused();
 	await expect(button(page, 'Not now')).toBeEnabled();
 	expect(await versions()).toMatchObject({ versions: 1 });
 	expect((await proposals())[0]!.status).toBe('proposed');

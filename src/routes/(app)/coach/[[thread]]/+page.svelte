@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { onMount, tick, type Component } from 'svelte';
+	import { onMount, untrack, type Component } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import type { TurnRef } from '#lib/client/coach/stream.ts';
-	import type { CoachTurns } from '#lib/client/coach/turn.svelte.ts';
+	import type { CoachTurn, CoachTurns } from '#lib/client/coach/turn.svelte.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
 	import Composer from '#lib/ui/coach/Composer.svelte';
@@ -146,7 +146,11 @@
 		void turns.send(text, entry?.from, entry?.ref ?? null);
 	}
 
-	/** A turn about something on screen: 'Ask for changes' sends the proposal it revises. */
+	/**
+	 * A turn about something on screen: 'Ask for changes' sends the proposal it revises. Thread is
+	 * given it only while the coach can answer: not while the daily limit or a rate limit's wait
+	 * holds the composer (spec 7.4), when Not now's Ask for a new version waits too.
+	 */
 	async function ask(text: string, from: string, ref: TurnRef) {
 		const turns = await loadLive().catch(() => null);
 		void turns?.send(text, from, ref);
@@ -229,27 +233,32 @@
 
 	/**
 	 * The daily limit or a rate limit shuts the composer as the coach's reply arrives: the field or
-	 * its button had focus, and a disabled control drops it to the page. It moves to the reply, to
-	 * its first row or link ('Today’s workout'), or to the reply itself while a rate limit waits
-	 * with none. Focus the owner has put anywhere else stays there. The reply is drawn once the turn
-	 * has settled, a moment after its ending is known.
+	 * its button had focus, and a disabled control drops it to the page. It moves to the reply once
+	 * Thread has drawn it (`onreply`), however late the conversation's code arrives (a first
+	 * question on /coach can be refused before it has): to its first row or link ('Today’s
+	 * workout'), or to the reply itself while a rate limit waits with none. Only for a turn this
+	 * screen saw on its way (`awaited`), once: not for a limit read again on arriving, on switching
+	 * back to a conversation, as Thread mounts again or as the clock ticks. Focus the owner has put
+	 * anywhere else stays there.
 	 */
-	const shut = $derived(held && last?.settled === true);
-	$effect(() => {
-		if (!shut) return;
-		void tick().then(() => {
+	let awaited: CoachTurn | undefined;
+	$effect.pre(() => {
+		const turn = last;
+		if (turn && !turn.settled) awaited = turn;
+		else if (turn !== awaited) awaited = undefined;
+	});
+	function replied(turn: CoachTurn, reply: HTMLElement) {
+		// Called from the reply's attachment, an effect: nothing read here may run it again.
+		untrack(() => {
+			if (turn !== awaited) return;
+			awaited = undefined;
+			if (!held) return;
 			const at = document.activeElement;
 			const composer = document.querySelector('[data-testid="composer"]');
 			if (at && at !== document.body && !composer?.contains(at)) return;
-			const reply = [
-				...document.querySelectorAll<HTMLElement>(
-					'[data-testid="thread"] [data-testid="turn-notice"]'
-				)
-			].at(-1);
-			const target = reply?.querySelector<HTMLElement>('a[href], button:enabled') ?? reply;
-			target?.focus();
+			(reply.querySelector<HTMLElement>('a[href], button:enabled') ?? reply).focus();
 		});
-	});
+	}
 
 	/** The greeting and its questions wait while a prefilled question is in the composer (D18). */
 	const prefilling = $derived(Boolean(data.prefill) && draft !== '');
@@ -314,10 +323,11 @@
 				{#if code}<code.default
 						thread={ready?.thread ?? undefined}
 						{live}
-						onask={canAsk ? ask : undefined}
+						onask={canAsk && !held ? ask : undefined}
 						practice={data.coach.mockBadge}
 						onaskagain={canAsk ? pick : undefined}
 						{now}
+						onreply={replied}
 						bind:title={threadName}
 					/>{/if}
 			{:catch}

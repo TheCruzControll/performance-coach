@@ -19,7 +19,10 @@
   newest open one (`primary`); the others' is quiet. Decided, the card is one sentence ('Done.
   Applied as version 4.', 'Not now. Your plan stays as it is.', 'This no longer applies. …') and
   the row it leads to (See it in your plan, Open the review, or See why, its page, where its Why is
-  kept); after a decision made here focus moves to that sentence, as the button pressed is gone.
+  kept); after a decision made here focus moves to that sentence, as the button pressed is gone,
+  and so it does when a revision replaces the card while focus is on it. An Accept that did not
+  save keeps its button, which reads Try again, so focus stays on it. Focus the owner has put
+  anywhere else since is never taken.
 
   `layout="page"` is the body of a proposal's own page (v2/19e; Detail.svelte gives it its heading
   and the line under it), with the same decisions and rules:
@@ -155,6 +158,8 @@
 	const days = $derived(layout === 'page' ? rowDays(card.rows) : undefined);
 	/** The card's Accept, or the Try again in its place: amber for the newest open proposal only. */
 	const accent = $derived(primary ? 'primary' : 'secondary');
+	/** An Accept did not save and nothing is on its way: the same button reads Try again. */
+	const acceptFailed = $derived(failed && failedAccept && !busy);
 	/** The card's page, from the conversation, where Why and the impact are. */
 	const whyHref = $derived(proposalPage(card.id));
 	/** What a decided card in the conversation says. */
@@ -178,29 +183,55 @@
 		});
 	});
 
+	/** The card, whose controls focus may be on as it turns into its outcome. */
+	let root = $state<HTMLElement>();
 	/** The sentence a decided card in the conversation says, which takes focus after a decision. */
 	let outcomeEl = $state<HTMLElement>();
 	/** A decision from this card is on its way. */
 	let deciding = false;
+	/** Focus was on this card, or in the sheet closing over it, as it was decided elsewhere. */
+	let focusWas = false;
+
+	/** Focus is nowhere the owner has put it: the page's body, or a sheet that is closing. */
+	function nowhere() {
+		const at = document.activeElement;
+		return !at || at === document.body || at.closest('dialog') !== null;
+	}
+
+	// Read before the card redraws as its outcome (its buttons still in the page): a revision the
+	// coach made, read with the conversation, decides it with focus still on its Not now.
+	$effect.pre(() => {
+		if (!decided) return;
+		untrack(() => {
+			const at = document.activeElement;
+			focusWas = Boolean(root && at && (root.contains(at) || at.closest('dialog')));
+		});
+	});
 
 	// In the conversation the button that decided is gone once the decision lands (spec 7.3), so
-	// focus goes to the sentence that says where it left the proposal. Not now's sheet is still
-	// closing then and holds focus: it is tried again each frame until the sheet lets it go
-	// (focus-return.ts), and never taken from wherever the owner has put it since.
+	// focus goes to the sentence that says where it left the proposal; so it does when a revision
+	// replaces the card while focus is on it. Not now's sheet is still closing then and holds
+	// focus: it is tried again each frame until the sheet lets it go (focus-return.ts). An Accept
+	// that did not save leaves its button in place, reading Try again: focus stays on it, or goes
+	// back to it where the busy button lost it. Focus the owner has put anywhere else stays there.
 	$effect(() => {
 		const sending = busy;
 		const landed = decided;
+		const refused = failed && failedAccept;
 		untrack(() => {
 			if (sending) return void (deciding = true);
-			if (!deciding) return;
+			const mine = deciding;
+			const was = focusWas;
 			deciding = false;
-			if (!landed || layout !== 'thread') return;
+			focusWas = false;
+			if (!mine && !(landed && was)) return;
 			void tick().then(() => {
-				if (!outcomeEl) return;
-				returnFocus(outcomeEl, () => {
-					const at = document.activeElement;
-					return !at || at === document.body || at.closest('dialog') !== null;
-				});
+				if (!nowhere()) return;
+				if (landed) {
+					if (layout === 'thread' && outcomeEl) returnFocus(outcomeEl, nowhere);
+				} else if (refused) {
+					root?.querySelector<HTMLElement>('[data-testid="proposal-retry"]')?.focus();
+				}
 			});
 		});
 	});
@@ -275,29 +306,21 @@
 			aria-describedby="{id}-hint"
 			data-testid="proposal-choose-start">{CHOOSE_A_START}</Button
 		>
-	{:else if failed && failedAccept && !busy}
-		{@render footLine(NOTHING_CHANGES, false, inThread)}
-		<Button
-			size="lg"
-			block
-			variant={accent}
-			disabled={offline}
-			onclick={() => !offline && onretry?.()}
-			aria-describedby="{id}-hint"
-			data-testid="proposal-retry">Try again</Button
-		>
 	{:else}
-		<!-- A Not now that did not save keeps Accept: its own Try again is a link on the line. -->
-		{@render footLine(NOTHING_CHANGES, failed, inThread)}
+		<!-- One button: an Accept that did not save reads Try again and sends it again, so the
+		     button pressed keeps focus. A Not now that did not save keeps Accept: its own Try again
+		     is a link on the line. -->
+		{@render footLine(NOTHING_CHANGES, failed && !acceptFailed, inThread)}
 		<Button
 			size="lg"
 			block
 			variant={accent}
 			loading={accepting}
-			disabled={!onaccept || (!accepting && !open)}
-			onclick={() => open && onaccept?.()}
+			disabled={acceptFailed ? offline : !onaccept || (!accepting && !open)}
+			onclick={() => (acceptFailed ? !offline && onretry?.() : open && onaccept?.())}
 			aria-describedby="{id}-hint"
-			data-testid="proposal-accept">Accept</Button
+			data-testid={acceptFailed ? 'proposal-retry' : 'proposal-accept'}
+			>{acceptFailed ? 'Try again' : 'Accept'}</Button
 		>
 	{/if}
 	<span class="action not-now"
@@ -357,7 +380,7 @@
 {/snippet}
 
 {#snippet page()}
-	<div class="page" data-status={card.status} data-testid={testId}>
+	<div class="page" data-status={card.status} data-testid={testId} bind:this={root}>
 		{#if offersAgain}
 			<!-- Propose again's answer, under the page's line; not a live region of its own. -->
 			{#if askFailed}
@@ -454,6 +477,7 @@
 		aria-labelledby="{id}-title"
 		data-status={card.status}
 		data-testid={testId}
+		bind:this={root}
 	>
 		<!-- The coach's sentence before the card says what it is: the title names it, unseen. -->
 		<h3 id="{id}-title" class="visually-hidden">{card.title}</h3>
@@ -610,10 +634,10 @@
 		font: var(--type-secondary);
 	}
 
-	/* Focus lands on the words after an answer or a decision: the words are the focus, so no ring
-	   is drawn around them. */
-	.said:focus {
-		outline: none;
+	/* Focus lands on the words after an answer or a decision: after a key the ring is drawn around
+	   them (base.css's :focus-visible); after a tap or a click, none. */
+	.said:focus-visible {
+		outline-offset: 2px;
 	}
 
 	.danger {

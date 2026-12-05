@@ -45,21 +45,28 @@
   conversation. Accept goes by id; the card then shows the proposal as the server answered
   (applied as version N, or superseded). Not now opens RejectSheet, loaded on the first tap: Keep
   my plan rejects it by id with the owner's words as its reason, and Ask for a new version asks the
-  coach (`onask`) in a turn about the proposal, whose revision replaces it. A decision that failed
-  on the way (a server failure, no connection) says 'That didn’t save' on its card, whose Try again
-  sends the same decision again. While offline no card can be decided. RejectSheet failing to
-  load is the chunk-failed failure with Try again; failing again while online reloads the
-  conversation asking for the sheet (`?reject=<id>`). Arriving with `?reject=<id>` or
-  `?revise=<id>` (a proposal's page, with the words typed there) opens Not now for that proposal.
+  coach (`onask`, only while it can answer and no answer runs) in a turn about the proposal, whose
+  revision replaces it. A decision that failed on the way (a server failure, no connection) says
+  'That didn’t save' on its card, whose Try again sends the same decision again. While offline no
+  card can be decided. RejectSheet failing to load is the chunk-failed failure with Try again;
+  failing again while online reloads the conversation asking for the sheet (`?reject=<id>`, or
+  `?revise=<id>` with the words it was opening with carried again). Arriving with `?reject=<id>`
+  or `?revise=<id>` (a proposal's page, with the words typed there) opens Not now for that
+  proposal; the words wait with a sheet whose code failed, for that proposal only.
   A rate limit's Try again shows when the page's clock (`now`) passes its wait, the same tick the
-  composer opens.
+  composer opens. The newest question's reply tells the page when it is in place (`onreply`).
 -->
 <script lang="ts">
 	import { onMount, type Component } from 'svelte';
 	import { pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { decideProposal, takeReviseWords, type Decision } from '#lib/client/coach/proposals.ts';
+	import {
+		decideProposal,
+		reopenSheet,
+		takeReviseWords,
+		type Decision
+	} from '#lib/client/coach/proposals.ts';
 	import type { CoachTurn, CoachTurns, StoredQuestion } from '#lib/client/coach/turn.svelte.ts';
 	import type { TurnRef } from '#lib/client/coach/stream.ts';
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
@@ -94,7 +101,11 @@
 		thread?: ThreadView;
 		/** The screen's turns; null until the stream client has loaded. */
 		live?: CoachTurns | null;
-		/** Ask the coach in this conversation, from `from` and about `ref` ('Ask for changes'). */
+		/**
+		 * Ask the coach in this conversation, from `from` and about `ref` ('Ask for changes'). Absent
+		 * while the coach cannot answer (switched off, an archived conversation, the daily limit or a
+		 * rate limit's wait): Not now's Ask for a new version waits.
+		 */
 		onask?: (text: string, from: string, ref: TurnRef) => void;
 		/**
 		 * The conversation's name, as its top line shows it: the title it is given, or the newest
@@ -111,6 +122,12 @@
 		 * together. When absent, the time it rendered.
 		 */
 		now?: number;
+		/**
+		 * The coach's reply that ends the newest question (Shape R: the daily limit, a rate limit,
+		 * offline…) is in the page, as `reply`, however late this conversation's code arrived: the
+		 * page moves focus to it when it shut the composer.
+		 */
+		onreply?: (turn: CoachTurn, reply: HTMLElement) => void;
 	}
 
 	const NEW: ThreadView = { id: '', title: 'New conversation', archived: false, messages: [] };
@@ -123,7 +140,8 @@
 		title = $bindable(),
 		practice = false,
 		onaskagain,
-		now = Date.now()
+		now = Date.now(),
+		onreply
 	}: Props = $props();
 
 	const turns = $derived(live?.visible ?? []);
@@ -255,8 +273,11 @@
 	/** The proposal the sheet is open for, and the words it opens with (carried from its page). */
 	let sheetFor = $state.raw<{ id: string; words: string } | null>(null);
 	let sheetOpen = $state(false);
-	/** The card whose sheet failed to load, offered again by Try again. */
-	let sheetFailed = $state.raw<string | null>(null);
+	/**
+	 * The card whose sheet failed to load, offered again by Try again, with the words it was to
+	 * open with: words carried from the proposal's page wait here until the sheet has them.
+	 */
+	let sheetFailed = $state.raw<{ id: string; words: string } | null>(null);
 	let sheetFailures = 0;
 	let sheetLoading = false;
 	const loadDecisionSheet = (): Promise<{ default: DecisionSheet }> =>
@@ -264,8 +285,14 @@
 			? Promise.reject(new Error('client only'))
 			: import('#lib/ui/coach/RejectSheet.svelte');
 
-	function openSheet(id: string, words = '') {
+	/**
+	 * Opens Not now for proposal `id`, with `carried` (the words typed on its page) in its field.
+	 * Opened again after its code failed to load, it keeps the words that were waiting for it, for
+	 * that proposal only; failing again while online reloads with them carried again.
+	 */
+	function openSheet(id: string, carried?: string) {
 		if (sheetLoading) return;
+		const words = carried ?? (sheetFailed?.id === id ? sheetFailed.words : '');
 		sheetFailed = null;
 		if (DecisionSheetCode) {
 			sheetFor = { id, words };
@@ -284,8 +311,8 @@
 				sheetLoading = false;
 				// Chromium keeps a failed module fetch for the document's lifetime: start again.
 				if (++sheetFailures >= 2 && navigator.onLine)
-					return location.replace(`?reject=${encodeURIComponent(id)}`);
-				sheetFailed = id;
+					return location.replace(reopenSheet(id, words));
+				sheetFailed = { id, words };
 			}
 		);
 	}
@@ -450,7 +477,7 @@
 			onreject={() => openSheet(id)}
 			onretry={() => failures[id] && decide(id, failures[id])}
 		/>
-		{#if sheetFailed === id}
+		{#if sheetFailed?.id === id}
 			<CoachNotice
 				kind="chunk_failed"
 				onretry={() => openSheet(id)}
@@ -504,6 +531,7 @@
 			kind={end}
 			retry={again}
 			onretry={again ? () => live?.again(turn) : undefined}
+			onshown={acting && onreply ? (reply) => onreply?.(turn, reply) : undefined}
 			data-testid="turn-notice"
 		>
 			{#if end === 'rate_limited' && turn.retryAt !== null}

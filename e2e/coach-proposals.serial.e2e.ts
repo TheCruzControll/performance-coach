@@ -7,12 +7,16 @@
  * 2.' with 'See it in your plan', that version in Train, where the decision keeps the coach's why;
  * a reload keeps the applied card. A double tap applies it once, a modified request still applies
  * only what was stored, and a proposal the owner's own edit overtook no longer applies instead.
- * With two open proposals only the newest's Accept is amber. A proposal whose answer was stored as
- * failed is still shown, and still decided. The card's code loads with the first card; a failed
- * fetch is the chunk-failed failure, whose Try again shows the card. The conversation says things
- * once: titled by the proposal, the answer's note a footnote under the card, no recommendation
- * repeating it, and 'Nothing changes until you accept' only as Accept's description, not drawn. A
- * next cycle's pitch says what its card doesn't (the current program stays), so it stays.
+ * With two open proposals only the newest's Accept is amber. The card's code loads with the first
+ * card; a failed fetch is the chunk-failed failure, whose Try again shows the card. The
+ * conversation says things once: titled by the proposal, the answer's note a footnote under the
+ * card, no recommendation repeating it, and 'Nothing changes until you accept' only as Accept's
+ * description, not drawn. A next cycle's pitch says what its card doesn't (the current program
+ * stays), so it stays.
+ *
+ * Not here: a proposal whose answer was stored as failed is still shown, in its place after that
+ * answer's ending and counted for the amber Accept, which Thread's render.test.ts and
+ * thread-order.test.ts prove at unit level; no fault this spec can set stores such an answer.
  *
  * The split-squat-week fixture plans Bulgarian split squats; 'I hate Bulgarian split squats, so
  * replace them' records the dislike and proposes swapping them for their best alternative.
