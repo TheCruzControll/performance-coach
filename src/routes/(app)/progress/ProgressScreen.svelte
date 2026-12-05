@@ -1,10 +1,12 @@
 <!--
   @component
   A Progress screen (Instrument v2, spec v2/14 3 and 7): the finding in one sentence, one chart of
-  one series on the canvas with its two ends in words, then the state's block or the list (the
-  `list` snippet), then "How it’s worked out": the method, the technical figures and the chart's
-  table twins. The screen formats nothing: the words and numbers come from the server's object
-  (ProgressScreen, screen.ts). Route-local to Progress.
+  one series on the canvas with its two ends in words, then the state's block, the view's rows (at
+  most five) and its "Look closer" rows (DisclosureRow), or on the home the list (the `list`
+  snippet), then "How it’s worked out": the method, the technical figures and the chart's table
+  twins. On a view the sentence is named for it ("Strength: …", the name visually hidden). The
+  screen formats nothing: the words and numbers come from the server's object (ProgressScreen,
+  screen.ts). Route-local to Progress.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -12,6 +14,7 @@
 	import ChartFrame from '#lib/ui/charts/ChartFrame.svelte';
 	import ChartTable from '#lib/ui/charts/ChartTable.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
+	import DisclosureRow from './DisclosureRow.svelte';
 	import FigureRows from './FigureRows.svelte';
 	import type { ProgressScreen } from './screen.ts';
 
@@ -25,7 +28,10 @@
 </script>
 
 <div class="screen">
-	<h2 class="statement" data-testid="progress-statement">{screen.statement}</h2>
+	<h2 class="statement" data-testid="progress-statement">
+		{#if screen.view !== 'overview'}<span class="visually-hidden">{`${screen.label}: `}</span
+			>{/if}{screen.statement}
+	</h2>
 	{#if screen.window}<p class="window" data-testid="progress-window">{screen.window}</p>{/if}
 
 	{#if screen.chart?.body === 'line'}
@@ -73,6 +79,31 @@
 					data-testid="look-back-longer"
 				/>
 			{/if}
+		</section>
+	{/if}
+
+	{#if screen.rows.length > 0}
+		<div class="rows">
+			<FigureRows rows={screen.rows} wide={screen.wide} data-testid="progress-rows" />
+		</div>
+	{/if}
+
+	{#if screen.more}
+		<section class="more" aria-labelledby="progress-more-heading" data-testid="progress-more">
+			<p class="more-heading" id="progress-more-heading">{screen.more.heading}</p>
+			<!-- Keyed by position: the server's lists never reorder (each_key_duplicate). -->
+			{#each screen.more.links as link, i (i)}
+				<ListRow
+					title={link.name}
+					value={link.value ?? undefined}
+					href={link.href ?? undefined}
+					static={link.href === null}
+					data-testid={link.testid ?? `row-${link.key}`}
+				/>
+			{/each}
+			{#each screen.more.closers as closer, i (i)}
+				<DisclosureRow {closer} />
+			{/each}
 		</section>
 	{/if}
 
@@ -144,6 +175,22 @@
 		display: grid;
 		gap: var(--space-3);
 		padding-top: var(--space-9);
+	}
+
+	.rows {
+		padding-top: var(--space-8);
+	}
+
+	.more {
+		display: grid;
+		padding-top: var(--space-11);
+	}
+
+	.more-heading {
+		margin: 0;
+		padding-bottom: var(--space-2);
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
 	}
 
 	.lead {

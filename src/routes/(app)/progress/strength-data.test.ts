@@ -402,9 +402,9 @@ describe('loadProgress, the Strength view', () => {
 		});
 		expect(overview).not.toHaveBeenCalled();
 		expect(data).toMatchObject({ failed: false, view: 'strength', period: '12w' });
-		expect(data.failed === false && data.view === 'strength' && data.strength.lifts).toHaveLength(
-			1
-		);
+		// The dashboard's one key lift is the screen's one lift row (screens/strength.ts, v2/14e).
+		const screen = data.failed === false && data.view === 'strength' ? data.screen : null;
+		expect(screen?.rows.filter((row) => row.testid === 'key-lift')).toHaveLength(1);
 	});
 
 	it('records a failed read with its view and fails soft', async () => {

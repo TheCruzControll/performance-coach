@@ -31,6 +31,11 @@ export interface FigureRow {
 	dataValue: number | null;
 	/** A kept test id: key-lift, best-e1rm, pace-type, mt-count, kpi-*, tile-* … */
 	testid?: string;
+	/**
+	 * The value cell's kept test id (best-e1rm, pace, longest-run): the cell carries it with the
+	 * row's data-value, so an oracle reads the value where it is drawn.
+	 */
+	valueTestid?: string;
 	/** data-exercise, data-type, data-key, data-label, data-area … */
 	data?: Record<string, string>;
 	/** Secondary lines under the name (How's figures: change words, verdict, so far); each may be a kept test id. */
@@ -61,8 +66,14 @@ export interface Closer {
 	key: string;
 	title: string;
 	answer: string | null;
+	/** The kept test id of the section it replaces, on its body: strength-groups, running-hr … */
+	testid?: string;
 	rows: FigureRow[];
+	/** 110 px value column for its rows (paces). */
+	wide?: boolean;
 	lines: { text: string; testid?: string }[];
+	/** Rows that go to a page, drawn as ListRows: All lifts' other lifts. */
+	links: FigureRow[];
 	twins: Twin[];
 }
 
@@ -119,7 +130,7 @@ export interface HomeData {
 }
 
 /**
- * A view's component. Each view takes the data of its own view (the page passes it the one it has),
- * so the page reads the three as one type.
+ * A view still on its old markup (General, until v2/14f): it takes its own view's data, which the
+ * page passes it, so the page reads it as one type.
  */
 export type ViewComponent = Component<Record<string, unknown>>;

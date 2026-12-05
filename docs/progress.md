@@ -411,6 +411,16 @@ and updates milestones.md.
   chip row (`PeriodPicker`) left Progress and stays on the exercise page. `ChartTable` keys its
   rows by position, so a repeated month label no longer stops a page mounting. Body weight is
   still owed (`docs/known-issues.md`). The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Progress Strength and Running, in the home's shape (`v2/14e`).** `?view=strength`
+  and `?view=running` are `ProgressScreen`s built on the server (`screens/strength.ts`,
+  `screens/running.ts`, words in `progress-words.ts`): one sentence (Strength from the strength
+  verdict over the key lifts, Running from the distance and the first pace with a real trend), one
+  plain chart (the lead lift's estimated max, weekly distance), at most five rows (the key lifts;
+  the long run, the paces, runs a week), then Look closer (`DisclosureRow`: muscle groups, weekly
+  volume, effort, new records, all lifts; best efforts and races, heart rate, pace by run type) and
+  How it's worked out, every twin kept. `StrengthView`, `StrengthTrends`, `RunningView` and
+  `RunningTrends` are deleted; General keeps its markup until `v2/14f`, and both views are one
+  readable column until `v2/14g`. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

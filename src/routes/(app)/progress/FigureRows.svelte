@@ -7,7 +7,8 @@
   text, visually hidden, and the three drawn columns are hidden from assistive technology, so "+6"
   is never read as it is drawn. The link takes no aria-label: a name set that way must repeat the
   drawn words in order, which a sentence does not. A null value reads "—" with "No data yet" for a screen
-  reader. Route-local to Progress.
+  reader. A row with a `valueTestid` gives its value cell that kept test id and the row's
+  data-value (best-e1rm, pace, longest-run). Route-local to Progress.
 -->
 <script lang="ts">
 	import type { FigureRow } from './screen.ts';
@@ -37,7 +38,12 @@
 			<span class="note" data-testid={note.testid}>{note.text}</span>
 		{/each}
 	</span>
-	<span class="value" aria-hidden={labelled ? 'true' : undefined}>
+	<span
+		class="value"
+		aria-hidden={labelled ? 'true' : undefined}
+		data-testid={row.valueTestid}
+		data-value={row.valueTestid ? (row.dataValue ?? undefined) : undefined}
+	>
 		{#if row.value === null}
 			<span aria-hidden="true">—</span><span class="visually-hidden">No data yet</span>
 		{:else}

@@ -510,10 +510,24 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   spec are open owner questions, each with the default built (docs/decisions.md, 2026-12-05). Q14's
   two cited titles keep their names until the first full run after v2/14g; their bodies say what
   they check now.
-- **Progress is built in steps (`v2/14c`, `v2/14d`).** The home is one sentence, one chart and the
-  list of views, and the period is one line and a sheet on every screen; Strength, Running and
-  General keep their markup under the top line (v2/14e and v2/14f); the home is one column on
-  desktop (v2/14g). Closes with those rows.
+- **Progress is built in steps (`v2/14c`, `v2/14d`, `v2/14e`).** The home is one sentence, one
+  chart and the list of views, and the period is one line and a sheet on every screen; Strength
+  and Running are in the same shape (v2/14e); General keeps its markup under the top line
+  (v2/14f); the home, Strength and Running are one column on desktop, a view with no list beside
+  it (v2/14g). Closes with those rows.
+- **Progress's Strength and Running defaults, not yet confirmed (`v2/14e`).** Built from spec 6.1
+  and 6.2 with these choices (docs/decisions.md, 2026-12-05): a lift short of a trend says "Two
+  more weeks", not 6.1's "sessions", as its trend counts weekly estimates; the answer under Best
+  efforts and races names the app's distances ("10K in 48:12", not "10 km"); Heart rate answers
+  with the easy runs' average and, without one, the first run type's, named ("146 bpm, long
+  run"); Pace by run type lists every type, the kept hooks (`pace-type`, `pace`) on a type's first
+  row only, and repeats the pace twins How has; a pace row's change is per km or mile in the
+  owner's unit; a muscle group's status sits in the 64 px change column and wraps; a view says an
+  empty period of itself ("No runs in the last 4 weeks") only when its dashboard shows training
+  before the period (the key lifts, the weeks before), as no service says whether a view was ever
+  logged; and the Strength sentence reads the strength verdict over every key lift, without the
+  overview's check that a strength session falls in the trend's weeks. Closes when the owner
+  confirms them or asks for others.
 - **Progress shows its period line to a new owner (`v2/14d`).** Spec 7 (S1, "Nothing yet") draws
   no period line. The line stays in every state, as the chip row did, because `e2e/offline.e2e.ts`
   asserts it on an owner whose history that spec does not set. Closes when S1 drops it with that
@@ -840,8 +854,8 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   its own, reads whatever `backup_runs` holds. Closes when the a11y sweep or the gallery seeds a
   warning state, or the owner checks it on the phone.
   (`src/routes/(app)/profile/+page.svelte`)
-- **A ListRow with no action is a no-op button.** Progress's trend rows (`RunningTrends.svelte`,
-  `GeneralTrends.svelte`) pass neither `href` nor `onclick`, so `ListRow`
+- **A ListRow with no action is a no-op button.** Progress's General trend rows
+  (`GeneralTrends.svelte`; Running's went with v2/14e) pass neither `href` nor `onclick`, so `ListRow`
   (`src/lib/ui/components/ListRow.svelte`) renders a focusable button that does nothing, with a
   chevron. Found building m9/52, which added `static` for its own row. Closes when those rows pass
   `static`. Not fixed here: it changes Progress's roles and screenshots.

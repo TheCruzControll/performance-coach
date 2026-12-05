@@ -2843,13 +2843,13 @@ async function act7(page: Page, testInfo: TestInfo, story: Story) {
 		);
 
 		// Progress → Strength → Back squat, All time: the best week on its e1RM chart, the week so
-		// far included, since the coach's best is over every set logged.
+		// far included, since the coach's best is over every set logged. The lift's row is its link.
 		await openTab(page, 'Progress');
 		await page.getByTestId('row-strength').click();
 		await expect(page).toHaveURL(/\/progress\?view=strength$/);
 		await page
-			.getByTestId('strength-lifts')
-			.getByRole('link', { name: /^Back squat/ })
+			.getByTestId('key-lift')
+			.and(page.getByRole('link', { name: /^Back squat/ }))
 			.first()
 			.click();
 		await expect(page).toHaveURL(/\/progress\/exercises\/[0-9a-f-]{36}$/);

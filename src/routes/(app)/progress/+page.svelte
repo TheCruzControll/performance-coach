@@ -1,12 +1,13 @@
 <!--
-  Progress (Instrument v2, spec v2/14c, v2/14d). The home is one sentence, one chart and the list
-  of views (ProgressScreen, ProgressList), each built on the server (screens/home.ts). A view keeps
-  its own markup under the top line until v2/14e and v2/14f. The top line (PeriodLine) is the
-  period as one quiet line, which opens the period sheet (PeriodSheet, fetched on intent, as
-  Train's More); on a view the way back to the home is at its start. While another period loads,
-  the screen holds its frame, dimmed and busy. A failed load is the "Your progress didn’t load"
-  state with Try again, never the error page. Offline the line says what is still shown, and a
-  period or view switch is cancelled with the numbers left as they are.
+  Progress (Instrument v2, spec v2/14c, v2/14d, v2/14e). The home is one sentence, one chart and
+  the list of views (ProgressScreen, ProgressList), each built on the server (screens/home.ts).
+  Strength and Running are screens in the same shape (ProgressScreen, from screens/strength.ts and
+  screens/running.ts); General keeps its own markup under the top line until v2/14f. The top line
+  (PeriodLine) is the period as one quiet line, which opens the period sheet (PeriodSheet, fetched
+  on intent, as Train's More); on a view the way back to the home is at its start. While another
+  period loads, the screen holds its frame, dimmed and busy. A failed load is the "Your progress
+  didn’t load" state with Try again, never the error page. Offline the line says what is still
+  shown, and a period or view switch is cancelled with the numbers left as they are.
 -->
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
@@ -39,9 +40,8 @@
 			case 'overview':
 				return d.home.screen.stage;
 			case 'strength':
-				return d.strength.stage;
 			case 'running':
-				return d.running.stage;
+				return d.screen.stage;
 			case 'general':
 				return d.general.stage;
 		}
@@ -122,12 +122,12 @@
 
 <svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
 
-<!-- The home is the readable column until v2/14g. A view keeps its markup and so its width: wide
-     from 1024 px (docs/design-system.md, Responsive layout), which its tiles and sections need to
-     sit side by side. -->
+<!-- The home, Strength and Running are the readable column until v2/14g. General keeps its markup
+     and so its width: wide from 1024 px (docs/design-system.md, Responsive layout), which its tiles
+     and sections need to sit side by side. -->
 <div
 	class="progress pc-progress-screen"
-	data-layout={data.view === DEFAULT_VIEW ? undefined : 'wide'}
+	data-layout={data.view === 'general' ? 'wide' : undefined}
 	data-testid="progress-screen"
 	data-page={data.view === 'overview' ? 'home' : 'view'}
 	data-view={data.view}
@@ -163,6 +163,8 @@
 					<ProgressList list={data.home.list} views={!data.home.screen.state} />
 				{/snippet}
 			</ProgressScreen>
+		{:else if data.view === 'strength' || data.view === 'running'}
+			<ProgressScreen screen={data.screen} />
 		{:else}
 			{@const View = data.View as unknown as ViewComponent | null}
 			<div class="history">
@@ -180,13 +182,7 @@
 				/>
 			</div>
 			{#if View}
-				{#if data.view === 'strength'}
-					<View strength={data.strength} served={data.served} />
-				{:else if data.view === 'running'}
-					<View running={data.running} served={data.served} />
-				{:else if data.view === 'general'}
-					<View general={data.general} served={data.served} />
-				{/if}
+				<View general={data.general} served={data.served} />
 			{/if}
 		{/if}
 	</div>

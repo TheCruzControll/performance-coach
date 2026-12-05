@@ -18,9 +18,9 @@ import type {
 } from '#lib/server/services/analytics/running.ts';
 import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
 import { loadProgress, type ProgressRequest } from './load.ts';
+import ProgressScreen from './ProgressScreen.svelte';
 import { HR_HINT, runningData } from './running-data.ts';
-import RunningTrends from './RunningTrends.svelte';
-import RunningView from './RunningView.svelte';
+import { runningScreen } from './screens/running.ts';
 
 /** A Wednesday: Monday to Wednesday are the week in progress. */
 const TODAY = '2026-11-04';
@@ -319,23 +319,23 @@ describe('runningData', () => {
 	it('lists a reported race for a new owner with no run yet', () => {
 		const base = dashboard();
 		const { points } = build();
-		const r = runningData(
-			dashboard({
-				mileage: {
-					...base.mileage,
-					points: points(Array(13).fill(0)),
-					inProgress: { ...base.mileage.inProgress, runs: 0 }
-				},
-				efforts: base.efforts.map((x) => ({ ...x, best: null, efforts: [] }))
-			})
-		);
+		const board = dashboard({
+			mileage: {
+				...base.mileage,
+				points: points(Array(13).fill(0)),
+				inProgress: { ...base.mileage.inProgress, runs: 0 },
+				// No run before the period either: a new owner, not an empty period.
+				kpi: { ...base.mileage.kpi, value: null, previous: null, delta: null }
+			},
+			efforts: base.efforts.map((x) => ({ ...x, best: null, efforts: [] }))
+		});
+		const r = runningData(board);
 		expect(r.stage).toBe('new');
-		const served = render(RunningTrends, { props: { running: r } }).body;
-		expect(served).toContain('data-testid="running-efforts"');
-		expect(served).toContain('10K · Reported');
-		// The view keeps the intro in its own chunk, and the trends' markup the server sent.
-		const html = render(RunningView, { props: { running: r, served } }).body;
-		expect(html).toContain('Your running trends start with your first run');
+		// The screen (screens/running.ts, v2/14e) says there is no run yet and keeps the race under
+		// Look closer.
+		const html = render(ProgressScreen, { props: { screen: runningScreen(board) } }).body;
+		expect(html).toContain('No runs yet');
+		expect(html).toContain('data-testid="running-efforts"');
 		expect(html).toContain('10K · Reported');
 	});
 });
@@ -361,9 +361,14 @@ describe('loadProgress, the Running view', () => {
 		expect(overview).not.toHaveBeenCalled();
 		expect(strength).not.toHaveBeenCalled();
 		expect(data).toMatchObject({ failed: false, view: 'running', period: '12w' });
-		expect(
-			data.failed === false && data.view === 'running' && data.running.pace.types
-		).toHaveLength(2);
+		// Both run types' paces are on the screen, the tempo's as a row and the recovery run's under
+		// Pace by run type (screens/running.ts, v2/14e).
+		const screen = data.failed === false && data.view === 'running' ? data.screen : null;
+		const paces = [
+			...(screen?.rows ?? []),
+			...(screen?.more?.closers.flatMap((closer) => closer.rows) ?? [])
+		].filter((row) => row.testid === 'pace-type');
+		expect(paces.map((row) => row.data?.['type'])).toEqual(['tempo_run', 'recovery_run']);
 	});
 
 	it('records a failed read with its view and fails soft', async () => {

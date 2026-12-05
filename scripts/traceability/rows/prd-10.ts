@@ -16,9 +16,10 @@ const KPIS =
 	'the KPI tiles equal the oracles, the week so far set against the same days of last week';
 const VERDICTS = 'each verdict says its words and its window, at 12 weeks and at 4';
 
-const STRENGTH_VIEW = 'src/routes/(app)/progress/StrengthTrends.svelte';
+/** Strength and Running (v2/14e): one sentence, one chart and their rows, from their screens. */
+const STRENGTH_VIEW = 'src/routes/(app)/progress/screens/strength.ts';
 const EXERCISE_VIEW = 'src/routes/(app)/progress/exercises/[id]/ExerciseTrends.svelte';
-const RUNNING_VIEW = 'src/routes/(app)/progress/RunningTrends.svelte';
+const RUNNING_VIEW = 'src/routes/(app)/progress/screens/running.ts';
 const GENERAL_VIEW = 'src/routes/(app)/progress/GeneralTrends.svelte';
 /** The home (v2/14c): one sentence, one chart and the list, drawn from screens/home.ts. */
 const HOME_SCREEN = 'src/routes/(app)/progress/ProgressScreen.svelte';
@@ -137,7 +138,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Playwright checks each run type’s pace over the whole period, not its trend: the weekly pace chart drawn under each type (and its verdict) is asserted by no test.',
+			why: 'Playwright checks each run type’s pace over the whole period, not its trend: each type’s weekly paces (its table twin under How it’s worked out) and its verdict are asserted by no test.',
 			closes:
 				'A progress-running.serial.e2e.ts assertion that each run type’s pace chart table twin holds the oracle’s weekly pace, week by week.',
 			who: 'agent'
@@ -158,7 +159,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Playwright checks only the period’s single longest run; the long-run chart (chart-long-run) that shows the progression week by week, and its jump warning, are asserted by no test.',
+			why: 'Playwright checks only the period’s single longest run; the long run week by week (the chart-long-run twin under How it’s worked out) and its jump line are asserted by no test.',
 			closes:
 				'A progress-running.serial.e2e.ts assertion that the long-run chart’s table twin holds each week’s long run from the oracle.',
 			who: 'agent'
