@@ -6,7 +6,8 @@ import { applyLocal, applyMutation, replay, viewOf } from '#lib/domain/workout/p
 import type { WorkoutState } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import { DEFAULT_REST_SECONDS } from '#lib/domain/workout/timers.ts';
-import { logSet, skipSet, type RestOptions } from './log.ts';
+import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
+import { effortEdit, logSet, skipSet, type RestOptions } from './log.ts';
 
 const KIT = workoutDayKits({ date: '2026-11-06' }).strength;
 const W = '00000000-0000-4000-8000-0000000000f1';
@@ -188,5 +189,78 @@ describe('skipSet', () => {
 		const a1 = skip(state, 4, 1);
 		expect(a1.done.followUps).toEqual([goTo(5)]);
 		expect(a1.view.device.position).toBe(5);
+	});
+});
+
+describe('effortEdit', () => {
+	const SET = '00000000-0000-4000-8000-0000000000a1';
+	/** The logged set as the view holds it: its place, its values and its client id. */
+	const loggedSet = (values: Partial<CanonicalSet> = {}): CanonicalSet => ({
+		position: 1,
+		plannedLineage: KIT.exercises[0]!.plannedLineage,
+		setIndex: 1,
+		exerciseId: KIT.exercises[0]!.exercise.id,
+		...reps(5, 100),
+		id: SET,
+		isSkipped: false,
+		e1rmKg: null,
+		performedAt: AT,
+		deletedAt: null,
+		...values
+	});
+	const view = () => viewOf(strengthTable, started()) as WorkoutView;
+
+	it('sends a set.edit of the set, addressed to its client id, carrying the effort', () => {
+		const m = effortEdit(view(), loggedSet(), 8, AT);
+		expect(m.type).toBe('set.edit');
+		expect(m.entityId).toBe(SET);
+		expect(m.id).not.toBe(SET);
+		expect(m).toMatchObject({ workoutId: W, at: AT, v: 1 });
+		expect(m.payload).toEqual({
+			reps: 5,
+			seconds: null,
+			metres: null,
+			weight: 100,
+			assistance: null,
+			unit: 'kg',
+			rpe: 8,
+			missedReps: 0,
+			isWarmup: false,
+			isExtra: false
+		});
+	});
+
+	it('keeps the values SetEditor keeps, the edited weight and missed reps included', () => {
+		const edited = loggedSet({ weight: 102.5, missedReps: 2, isWarmup: true });
+		const m = effortEdit(view(), edited, 9.5, AT);
+		expect(m.payload).toEqual({
+			reps: 5,
+			seconds: null,
+			metres: null,
+			weight: 102.5,
+			assistance: null,
+			unit: 'kg',
+			rpe: 9.5,
+			missedReps: 2,
+			isWarmup: true,
+			isExtra: false
+		});
+	});
+
+	it('clears the effort with null, and a set already rated changes only its rpe', () => {
+		const rated = loggedSet({ rpe: 7 });
+		expect(effortEdit(view(), rated, null, AT).payload).toMatchObject({ rpe: null, weight: 100 });
+		expect(effortEdit(view(), rated, 10, AT).payload).toEqual({
+			reps: 5,
+			seconds: null,
+			metres: null,
+			weight: 100,
+			assistance: null,
+			unit: 'kg',
+			rpe: 10,
+			missedReps: 0,
+			isWarmup: false,
+			isExtra: false
+		});
 	});
 });
