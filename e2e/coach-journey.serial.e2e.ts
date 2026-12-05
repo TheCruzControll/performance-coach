@@ -689,7 +689,7 @@ test.describe('on a desktop window', () => {
 			await expect.poll(async () => (await lastRun())?.status).toBe('interrupted');
 			await setCoachFault(request, 'none');
 			await openThread(page, seeded.threads.bench!);
-			await expect(ended.last()).toHaveText('Interrupted');
+			await expect(ended.last()).toContainText('The answer was interrupted.');
 			await shoot(page, testInfo, 'interrupted', { light: false });
 		});
 

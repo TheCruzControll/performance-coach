@@ -294,12 +294,10 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await pressOn(page, 'Enter', 'strength');
 
 	await checkStep(page, testInfo, 'strength');
-	await tabTo(page, page.getByTestId('baselines-unknown'));
-	await page.keyboard.press('Enter');
-	await expect(page.getByTestId('baselines-explainer')).toBeVisible();
-	// The row that turns it round takes the focus.
-	await expect(page.getByTestId('baselines-known')).toBeFocused();
-	await tabTo(page, next(page));
+	// The four main lifts, then the skip link, which is the answer "I don't know my numbers": the
+	// keyboard reaches it after the lifts and Continue, and Enter stores it and goes on.
+	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
+	await tabTo(page, skip(page));
 	await pressOn(page, 'Enter', 'specifics');
 
 	await checkStep(page, testInfo, 'specifics');

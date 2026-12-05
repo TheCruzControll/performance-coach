@@ -3,7 +3,9 @@
  * run (COACH_UNAVAILABLE_REASONS), every error a turn can end with (COACH_ERROR_KINDS), and the
  * screen's own failures and empty state. A title is the vocabulary's label, so the stream, the
  * pages and the notice never word a state twice; the body says what to do next, and `retry`
- * marks the states a Retry can fix. CoachNotice.svelte renders them.
+ * marks the states a Retry can fix. In the conversation (v2/19d, section 5.5) each is drawn in
+ * one of three shapes, with `reply` as the words drawn: a failure as a red line and its body, a
+ * reply in the coach's voice, or a quiet line with a link. CoachNotice.svelte renders them.
  */
 import {
 	COACH_ERROR_KIND_LABEL,
@@ -11,7 +13,6 @@ import {
 	type CoachErrorKind,
 	type CoachUnavailableReason
 } from '#lib/domain/coach/vocabulary.ts';
-import type { IconName } from '../icons/icons';
 
 /** Failures of the screen itself, rather than of a turn. */
 export const SCREEN_FAILURE_LABEL = {
@@ -26,113 +27,117 @@ export type ScreenFailure = keyof typeof SCREEN_FAILURE_LABEL;
 
 export type CoachNoticeKind = CoachUnavailableReason | CoachErrorKind | ScreenFailure | 'empty';
 
+/**
+ * How a notice is drawn in the conversation (v2/19d, section 5.5): `failed`, a red line and what
+ * to do next, announced at once (role="alert"); `reply`, a paragraph in the coach's voice, with
+ * rows under it; `quiet`, one tertiary line with its link. Both of those are read politely
+ * (role="status"). The empty state is the list's own (EmptyState).
+ */
+export type NoticeShape = 'failed' | 'reply' | 'quiet';
+
+/** A row under a reply: somewhere in the app that keeps working, with its value. */
+export interface Elsewhere {
+	label: string;
+	href: string;
+	value?: string;
+}
+
 export interface NoticeCopy {
+	/** The vocabulary's label: the state's name wherever the app names it. */
 	title: string;
+	/** What to do next. */
 	body: string;
-	/** danger is announced at once (role="alert"); the rest politely. */
-	tone: 'danger' | 'warning' | 'neutral';
-	icon: IconName;
-	/** A Retry can fix it, so the notice offers one. */
+	shape: NoticeShape;
+	/**
+	 * The words the conversation draws: a failure's red line (its title, with a full stop) over
+	 * its body; a reply's or a quiet line's sentences, whole.
+	 */
+	reply: string;
+	/** Rows under a reply: where the rest of the app still works. */
+	elsewhere?: readonly Elsewhere[];
+	/**
+	 * Its action can work, so it is offered: Try again (the same question or load again), or, for
+	 * an answer the owner stopped, Ask again (the question back in the composer).
+	 */
 	retry: boolean;
 }
 
-/** One notice: its body, tone, icon and whether Retry is offered. */
-const notice = (
-	body: string,
-	tone: NoticeCopy['tone'],
-	icon: IconName,
-	retry: boolean
-): Omit<NoticeCopy, 'title'> => ({ body, tone, icon, retry });
+/**
+ * The quiet line under an answer the owner stopped, and its link, which puts the question back in
+ * the composer and sends nothing (v2/19c, section 5.4).
+ */
+export const STOPPED = { line: 'You stopped this answer', again: 'Ask again' };
 
-const BODY: Record<CoachNoticeKind, Omit<NoticeCopy, 'title'>> = {
+/** Every other notice's action: the same question, load or write again. */
+export const TRY_AGAIN = 'Try again';
+
+/** Today's workout and the week keep working when the coach cannot answer (section 5.5, S3). */
+export const ELSEWHERE: readonly Elsewhere[] = [
+	{ label: 'Today’s workout', href: '/today' },
+	{ label: 'The week', href: '/train' }
+];
+
+type Copy = Omit<NoticeCopy, 'title' | 'reply'> & { reply?: string };
+
+/** A failure: the red line is its title; Try again where it can work. */
+const failed = (body: string, retry: boolean): Copy => ({ shape: 'failed', body, retry });
+/** A reply in the coach's voice: its title and body as one paragraph, unless Paper words it. */
+const reply = (body: string, retry: boolean, more: Partial<Copy> = {}): Copy => ({
+	shape: 'reply',
+	body,
+	retry,
+	...more
+});
+
+const BODY: Record<CoachNoticeKind, Copy> = {
 	// Why the coach cannot run. Training, logging and history keep working in every case.
-	no_key: notice(
-		'Set its key and redeploy. Direct answers about your data still work.',
-		'warning',
-		'key',
-		false
-	),
-	mock_in_production: notice(
+	no_key: reply('Set its key and redeploy. Direct answers about your data still work.', false),
+	mock_in_production: reply(
 		'Choose the real coach and redeploy. Direct answers about your data still work.',
-		'warning',
-		'alert',
 		false
 	),
-	not_launched: notice(
+	not_launched: reply(
 		'Answers grounded in your own training data are on their way. Everything else works as usual.',
-		'neutral',
-		'sparkle',
 		false
 	),
-	disabled: notice(
+	disabled: reply(
 		'Your training, logging and history work as usual. Past conversations are in History.',
-		'neutral',
-		'info',
 		false
 	),
-	// How a turn ended.
-	unavailable: notice('Try again in a few minutes.', 'warning', 'alert', true),
-	rate_limited: notice('Wait a few minutes, then ask again.', 'warning', 'clock', false),
-	budget: notice(
-		'The coach can answer again tomorrow. Your training works as usual.',
-		'warning',
-		'clock',
-		false
-	),
-	refused: notice(
-		'Try asking about your own training in a different way.',
-		'neutral',
-		'info',
-		false
-	),
-	busy: notice('Wait for it to finish, or stop it, then ask again.', 'neutral', 'clock', true),
-	timeout: notice('Try again, perhaps with a shorter question.', 'warning', 'clock', true),
-	provider: notice(
-		'Something went wrong on the coach’s side. Try again in a moment.',
-		'danger',
-		'alert',
-		true
-	),
-	cancelled: notice('You stopped this answer before it finished.', 'neutral', 'info', true),
-	interrupted: notice(
-		'The connection dropped before the answer finished.',
-		'warning',
-		'alert',
-		true
-	),
-	invalid_request: notice('Check the message, then send it again.', 'danger', 'alert', true),
-	not_found: notice(
-		'It may have been archived. Find it again from Coach.',
-		'neutral',
-		'info',
-		false
-	),
-	offline: notice(
-		'The coach needs a connection. Try again once you’re back online.',
-		'warning',
-		'wifi-off',
-		true
-	),
+	// How a turn ended. Paper's own words for offline, the daily limit and a rate limit.
+	unavailable: reply('Try again in a few minutes.', false, { elsewhere: ELSEWHERE }),
+	rate_limited: reply('Wait a few minutes, then ask again.', false, {
+		reply:
+			'Give me a moment. That was a lot of questions in a short time. You can ask this again when the wait ends.'
+	}),
+	budget: reply('The coach can answer again tomorrow. Your training works as usual.', false, {
+		reply:
+			'I’ve reached today’s limit, so I can answer again tomorrow. Your training works as usual.',
+		elsewhere: ELSEWHERE
+	}),
+	refused: reply('Try asking about your own training in a different way.', false),
+	busy: {
+		shape: 'quiet',
+		body: 'Wait for it to finish, or stop it, then ask again.',
+		retry: true
+	},
+	timeout: failed('Try again, perhaps with a shorter question.', true),
+	provider: failed('Something went wrong on the coach’s side. Try again in a moment.', true),
+	cancelled: {
+		shape: 'quiet',
+		body: 'You stopped this answer before it finished.',
+		reply: STOPPED.line,
+		retry: true
+	},
+	interrupted: failed('The connection dropped before I finished. Your question is kept.', true),
+	invalid_request: failed('Check the message, then send it again.', false),
+	not_found: reply('It may have been archived. Find it again in History.', false),
+	offline: reply('I need a connection to answer. Logging your workout still works.', true),
 	// The screen’s own failures: Retry loads or sends the same thing again.
-	chunk_failed: notice(
-		'Check your connection, then try again. Nothing was lost.',
-		'danger',
-		'alert',
-		true
-	),
-	load_failed: notice(
-		'Check your connection, then try again. Nothing was lost.',
-		'danger',
-		'alert',
-		true
-	),
-	action_failed: notice('Nothing has changed. Try again.', 'danger', 'alert', true),
-	empty: notice(
-		'Ask about your training below, and your conversations will be kept here.',
-		'neutral',
-		'coach',
-		false
-	)
+	chunk_failed: failed('Check your connection, then try again. Nothing was lost.', true),
+	load_failed: failed('Check your connection, then try again. Nothing was lost.', true),
+	action_failed: failed('Nothing has changed. Try again.', true),
+	empty: reply('Ask about your training below, and your conversations will be kept here.', false)
 };
 
 const TITLE: Record<CoachNoticeKind, string> = {
@@ -142,25 +147,30 @@ const TITLE: Record<CoachNoticeKind, string> = {
 	empty: 'No conversations yet'
 };
 
+/** The words drawn: a failure's red line, else the title and body as one paragraph. */
+const replyOf = (title: string, copy: Copy): string =>
+	copy.reply ?? (copy.shape === 'failed' ? `${title}.` : `${title}. ${copy.body}`);
+
 /** Every notice's words, keyed by its kind. */
 export const COACH_NOTICES: Readonly<Record<CoachNoticeKind, NoticeCopy>> = Object.freeze(
 	Object.fromEntries(
 		(Object.keys(BODY) as CoachNoticeKind[]).map((kind) => [
 			kind,
-			{ title: TITLE[kind], ...BODY[kind] }
+			{ ...BODY[kind], title: TITLE[kind], reply: replyOf(TITLE[kind], BODY[kind]) }
 		])
 	) as Record<CoachNoticeKind, NoticeCopy>
 );
 
 /**
- * How long until a rate-limited turn may be asked again, counted down on its notice: seconds up
- * to a minute and a half, then whole minutes, rounded up so it never says 'now' early.
+ * How long until a rate-limited turn may be asked again, counted down in the composer's
+ * placeholder (v2/19d, D14): seconds up to a minute and a half, then whole minutes, rounded up so
+ * it never says 'now' early.
  */
 export function waitWords(ms: number): string {
 	const seconds = Math.ceil(ms / 1000);
-	if (seconds <= 0) return 'You can ask again now.';
-	if (seconds <= 90) return `You can ask again in ${seconds} second${seconds === 1 ? '' : 's'}.`;
-	return `You can ask again in ${Math.ceil(seconds / 60)} minutes.`;
+	if (seconds <= 0) return 'Ask again now';
+	if (seconds <= 90) return `Ask again in ${seconds} second${seconds === 1 ? '' : 's'}`;
+	return `Ask again in ${Math.ceil(seconds / 60)} minutes`;
 }
 
 /**
@@ -194,30 +204,68 @@ export const MOCK_BADGE = {
 /** The line under each answer the practice (mock) provider wrote (v2/19b, section 3.7). */
 export const MOCK_ANSWER = 'A scripted answer for testing, not from the real coach';
 
-/**
- * The quiet line under an answer the owner stopped, and its link, which puts the question back in
- * the composer and sends nothing (v2/19c, section 5.4).
- */
-export const STOPPED = { line: 'You stopped this answer', again: 'Ask again' };
-
-/** Why the composer cannot send, in its placeholder (v2/19c, section 6). */
+/** Why the composer cannot send, or what asking now would meet, in its placeholder (section 6). */
 export const COMPOSER_PLACEHOLDER = {
 	ready: 'Ask your coach',
 	disabled: 'Coach is off',
 	not_launched: 'Coach is getting ready',
-	archived: 'Archived'
+	archived: 'Archived',
+	/** The last answer ended on the daily limit (D13). */
+	budget: 'Back tomorrow',
+	/** No connection: the field stays open, and a question asked ends on the offline reply (D12). */
+	offline: 'Offline'
 };
+
+/** How the conversation's last turn left the composer, and the connection (v2/19d). */
+export interface ComposerHold {
+	/** The last turn ended on the daily limit. */
+	budget?: boolean;
+	/** How long a rate limit still waits, in milliseconds (D14). */
+	waitMs?: number;
+	offline?: boolean;
+}
+
+/** What the composer reads of the conversation's last turn on this visit (CoachTurn). */
+export interface LastTurn {
+	readonly error: CoachErrorKind | null;
+	/** When a rate-limited turn may be asked again, in epoch milliseconds. */
+	readonly retryAt: number | null;
+}
+
+/** When a rate limit on the last turn ends (epoch milliseconds), or 0 when nothing waits. */
+export const waitUntilOf = (last: LastTurn | undefined): number =>
+	last?.error === 'rate_limited' ? (last.retryAt ?? 0) : 0;
+
+/** How the last turn and the connection hold the composer at `now` (epoch milliseconds). */
+export const composerHold = (
+	last: LastTurn | undefined,
+	now: number,
+	online: boolean
+): ComposerHold => ({
+	budget: last?.error === 'budget',
+	waitMs: Math.max(0, waitUntilOf(last) - now),
+	offline: !online
+});
+
+/** The last turn holds the composer shut: the daily limit, or a rate limit still counting down. */
+export const composerHeld = (hold: ComposerHold): boolean =>
+	Boolean(hold.budget) || (hold.waitMs ?? 0) > 0;
 
 /**
  * The composer's placeholder: why it cannot send (switched off, not launched, an archived
- * conversation), else its usual words. A misconfigured coach still answers (`askable`), so its
- * composer reads as usual.
+ * conversation, the daily limit, a rate limit's wait, counted down), that it is offline, else its
+ * usual words. The coach's own state comes first. A misconfigured coach still answers
+ * (`askable`), so its composer reads as usual.
  */
 export function composerPlaceholder(
 	reason: CoachUnavailableReason | null,
-	archived: boolean
+	archived: boolean,
+	hold: ComposerHold = {}
 ): string {
 	if (reason === 'disabled' || reason === 'not_launched') return COMPOSER_PLACEHOLDER[reason];
 	if (archived) return COMPOSER_PLACEHOLDER.archived;
+	if (hold.budget) return COMPOSER_PLACEHOLDER.budget;
+	if ((hold.waitMs ?? 0) > 0) return waitWords(hold.waitMs!);
+	if (hold.offline) return COMPOSER_PLACEHOLDER.offline;
 	return COMPOSER_PLACEHOLDER.ready;
 }

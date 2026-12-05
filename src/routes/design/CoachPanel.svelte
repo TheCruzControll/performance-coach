@@ -8,8 +8,9 @@
   go: rejected, revised, 'Couldn’t save' with Retry, and offline. Then what every coach screen
   reuses around an answer: the composer's pill and its round control (nothing typed, running with
   Stop, something to send near its limit, and disabled while the coach is getting ready), the step
-  line's 'Thinking…', loading rows, every notice with its Retry, the empty state and the practice
-  coach's badge.
+  line's 'Thinking…', loading rows, every notice in its shape (v2/19d: a failure's red line with
+  its Try again row, a reply in the coach's voice with its rows, a quiet line with its link), the
+  empty state and the practice coach's badge.
 -->
 <script lang="ts">
 	import {

@@ -286,6 +286,18 @@ and updates milestones.md.
   answer' with Ask again, which puts the question back in the composer. A source's history that
   fails to load raises its toast once the sources sheet has closed, and the history it opens gives
   focus back to 'Where this comes from'. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Coach: every way an answer ends, said once (`v2/19d`).** `CoachNotice` draws
+  each ending in its shape: a failure (timed out, interrupted, the coach's side, a message that
+  could not be sent, a piece that did not load) is its name on one red line, what to do next and
+  a Try again row, announced at once; offline, the daily limit, a rate limit, a refusal, an
+  unavailable coach and a conversation not found are the coach's reply in Paper's words, the daily
+  limit and an unavailable coach with rows to Today's workout and The week; busy and a stopped
+  answer are a quiet line with its link. The composer says 'Offline' (still open), 'Back tomorrow'
+  after the daily limit and counts a rate limit's wait down ('Ask again in 40 seconds'), shut.
+  A timeout is said once, under its stored partial; a question asked again has one ending, its
+  newest Try again's; only the newest question's ending offers its action; this visit's answers
+  stay in the order asked above a later stopped one; a failure raised while a sheet is open is
+  said inside the sheet. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 a proposal's own page (`v2/19e`).** `/coach/proposals/<id>` on a phone is a page
   of its own: one back link ('‹ Coach' to the conversation that opened it, `?from=chat`, else
   '‹ History'), the title as its heading, one line that says where it stands, where it came from
@@ -338,6 +350,14 @@ and updates milestones.md.
   or Training, Improve, Measured by, By when), each a sheet over it, saved as Profile saves a goal.
   On a phone the welcome no longer jumps when its field arrives. Next: `v2/05c` to `v2/05g`. The
   e2e run is CI's to prove.
+- **Instrument v2 first run, experience and lifts (`v2/05c`).** Experience keeps its rows and
+  sheets, and adds a discipline from the list's last line, 'Add something else'. Strength lists
+  the four main lifts (back squat, bench press, deadlift, overhead press), each its answer or
+  'Add'; a tap adds one and opens Profile's sheet for it, and one left blank goes again. Other
+  lifts come from 'Add another lift'. The skip link, 'Skip, week one will find them', is the
+  answer 'I don't know my numbers': stored, the step completed, shown only until a lift is in.
+  Profile's Experience and Strength are unchanged, and edit what onboarding entered. Next:
+  `v2/05d` to `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with

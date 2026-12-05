@@ -11,11 +11,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Onboarding asks one question per step, and only the first of a multi-question step's (v2/05a).**
   Specifics asks running when running is in play and Muay Thai otherwise; equipment asks where you
   train; the schedule asks which days, above the whole schedule editor (days, session length, times,
-  classes). Every optional step's skip link reads "Skip" for the whole step. The owner's words for
-  the other questions, the review's gap states ("Pick your days", "Add a goal") and the question and
-  answer skips wait for v2/05c to v2/05g, each of which replaces one group of bodies. Found while
-  building the frame: `src/routes/onboarding/questions.ts` lists one question per step. Closed by:
-  the v2/05 sub-rows.
+  classes). Every optional step's skip link but strength's (v2/05c) reads "Skip" for the whole
+  step. The owner's words for the other questions, the review's gap states ("Pick your days", "Add
+  a goal") and the question skips wait for v2/05d to v2/05g, each of which replaces one group of
+  bodies. Found while building the frame: `src/routes/onboarding/questions.ts` lists one question
+  per step. Closed by: the v2/05 sub-rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
@@ -26,6 +26,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   goal moves only by "Make it the first goal" in its action sheet, so any order takes up to one
   move per goal (Profile keeps its arrows and handle). Both are rows in `docs/decisions.md`. Closed
   by: the owner's answer, or a change to the row.
+- **A v2/05c default the owner has not confirmed changes what strength's skip stores (spec Q8).**
+  Onboarding's strength skip link, "Skip, week one will find them", is the answer "I don't know my
+  numbers": it stores `baselines_unknown` and completes the step, where the old Skip stored nothing
+  and marked the step skipped. It shows only while no lift is in the step, and the "I don't know"
+  row is not shown in onboarding (Profile keeps it). A main lift opened and left without an answer
+  leaves the step, and one half-entered is dropped with it (§4.4: nothing half-filled is posted). A
+  row in `docs/decisions.md`. Closed by: the owner's answer, or a change to the row.
 
 - **At a desk, onboarding's column is anchored at its top, not centred both ways (v2/05a, spec
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
@@ -282,11 +289,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   screen says so, or the sheets are precached.
 - **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
   opens from Coach (`v2/20`). Found building `v2/21a`.
-- **A stopped answer can sit above an earlier one until the page is reloaded (older than v2/19c).**
-  Ask a question and read its answer, ask a second and stop it: the second question, its partial
-  answer and "You stopped this answer" are drawn above the first, because stored messages are
-  drawn before the answers of this visit (`src/routes/(app)/coach/[[thread]]/Thread.svelte`). A
-  reload puts them in order. Ask again is offered on it since v2/19c; no test covers that case.
 - **The composer on a phone (v2/19c).** About 60 px sits between the last message and the composer
   where the design draws 28; text still scrolls in view in the strips beside and under the pill;
   and a toast sits 10 px over the composer's band, which is 18 px over the pill. Whether Stop
@@ -306,14 +308,37 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Lists are rows, not columns (`v2/19b`, Q2).** Paper's 'Numbers as rows' has a date, a value and a
   detail per row; the answer grammar carries no table, so a list is a row of its own words. Closes
   when the answer grammar carries tables (a server change).
-- **An interrupted or failed answer keeps its warning badge until `v2/19d`.** `v2/19c` draws a
-  stopped answer as Paper's quiet line ('You stopped this answer' with Ask again); 'Interrupted' and
-  'Failed' are still the badge with Try again, and every other ending is still its old notice.
-  Closes with `v2/19d`.
-- **The composer reads 'Ask your coach' offline, after the daily limit and during a wait
-  (`v2/19c`).** Its placeholder says why only when the coach is off, getting ready or the
-  conversation is archived; 'Offline', 'Back tomorrow' and the 'Ask again in 40 seconds' countdown
-  come with the endings they belong to. Closes with `v2/19d`.
+- **A rate limit does not answer by itself when its wait ends (`v2/19d`, Q4).** Paper's 'Too fast'
+  says "I’ll answer this one when the wait ends"; nothing in the app asks again on its own, so the
+  reply says 'You can ask this again when the wait ends.', the composer counts down, shut, and the
+  reply then offers Try again. Closes when the owner answers Q4.
+- **The daily limit's reply has no Usage row yet (`v2/19d`, Q6).** Paper draws 'Usage · $5.00 of
+  $5.00' under 'Today’s workout' and 'The week'; the screen has no usage-against-limit figure.
+  `v2/20` adds the row to `ELSEWHERE`'s list in `coach-notices.ts`.
+- **A partial stored as failed says the coach's side failed, whatever the cause (`v2/19d`).** The
+  store keeps only 'Failed' for a timed-out answer, so after a reload, or once a later Retry has
+  ended, its line reads 'The coach service had a problem.' On the turn that timed out the screen
+  says 'The answer took too long.' under it instead. Closes if the store keeps the turn's error.
+- **A dropped stream can say 'The answer was interrupted.' for a moment (`v2/19d`).** When the
+  connection drops but the server finishes the answer, the turn ends interrupted, its red line is
+  announced, and once the stored messages are read (a moment later) the finished answer takes its
+  place with no ending. The badge it replaced showed the same moment, unannounced. Closes if the
+  turn waits for the stored answer before saying an interruption.
+- **'Back tomorrow' lasts only while that answer is on screen (`v2/19d`, D13).** The composer is
+  shut after the daily limit while the turn that met it is the conversation's last; another
+  conversation, or the Coach tab opened again, reads 'Ask your coach' and a question there meets
+  the limit again (the server still refuses it).
+- **A shut composer drops the focus (`v2/19d`).** A question sent with Enter keeps focus in the
+  field; when it ends on the daily limit or a rate limit the field is disabled and focus falls to
+  the page. The reply is read (role="status"), but the next Tab starts from the top.
+- **The countdown is a placeholder (`v2/19d`, D14).** Section 11 asks for its changing seconds to be
+  `aria-hidden`; a placeholder cannot hide part of itself. It is not a live region and the shut
+  field takes no focus, so a screen reader does not hear it tick; the reply's hidden 'You can ask
+  again at 14:05.' says when, once.
+- **An alert said inside a closing sheet is unchecked on a device (`v2/19d`).** A Not now that
+  does not save lands as its sheet closes; the sheet says the failure from inside (`sheet-alert.ts`)
+  and that copy goes when the sheet closes, a few hundred milliseconds later. Whether VoiceOver
+  finishes it is unchecked on an iPhone.
 - **A streaming answer's sheet cannot reload itself after two failures (`v2/19b`).** The `?sources=`
   reload names the answer's stored message id, which a live answer has only once it completes. Until
   then a failed sheet keeps the chunk-failed toast with Try again.

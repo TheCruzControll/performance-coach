@@ -52,6 +52,7 @@
 	import Icon from '../components/Icon.svelte';
 	import ListRow from '../components/ListRow.svelte';
 	import Notice from '../components/Notice.svelte';
+	import { sheetAlert } from '../sheet-alert.ts';
 	import DiffRows from './DiffRows.svelte';
 	import {
 		ASK_AGAIN,
@@ -187,7 +188,15 @@
 <!-- A line in the page's foot: a decision that did not go through, the offline reason, or `idle`. -->
 {#snippet footLine(idle: string, retry: boolean)}
 	{#if failed && !busy}
-		<p id="{id}-hint" class="hint danger" role="alert" data-testid="proposal-failure">
+		<!-- A Not now that did not save lands while its sheet is still open over the page: the
+		     sheet says it too (sheet-alert.ts). -->
+		<p
+			id="{id}-hint"
+			class="hint danger"
+			role="alert"
+			data-testid="proposal-failure"
+			{@attach sheetAlert(DID_NOT_SAVE)}
+		>
 			<span>{DID_NOT_SAVE}</span>
 			{#if retry}
 				<span class="action"
@@ -457,7 +466,12 @@
 			<!-- A decision that did not go through, or the offline hint; else `idle`. -->
 			{#snippet hint(idle: string)}
 				{#if failed && !busy}
-					<div class="failure">
+					<div
+						class="failure"
+						{@attach sheetAlert(
+							'Couldn’t save. Check your connection and try again. It’s never applied twice.'
+						)}
+					>
 						<Notice tone="danger" title="Couldn’t save" data-testid="proposal-failure">
 							<span id="{id}-hint"
 								>Check your connection and try again. It’s never applied twice.</span

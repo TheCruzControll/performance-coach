@@ -6,6 +6,7 @@
  *
  * v2/05a: each step asks one question, so a step has one segment and one question to show. The
  * specifics step asks its running question when running is in play, else its Muay Thai one.
+ * v2/05c: strength's skip link is an answer of its own, "I don't know my numbers" (§4.4, Q8).
  */
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 
@@ -30,6 +31,27 @@ export type QuestionId =
 /** Where the question's title sits: under the header, or with the room above it (Name). */
 export type QuestionLayout = 'top' | 'foot' | 'centre';
 
+/**
+ * A skip link that is an answer of the step's own (`does: 'answer'`), read and set on the step's
+ * section as it stands: the body's draft once it has loaded, what was saved until then.
+ */
+export interface SkipAnswer {
+	/** Whether the skip link is offered for the section as it stands. */
+	offered(section: unknown): boolean;
+	/** Whether the section holds the answer already: the question's `ledeAnswered` then shows. */
+	given(section: unknown): boolean;
+	/** Set the answer in the draft; the step's own save then stores it. */
+	give(draft: unknown): void;
+}
+
+/**
+ * What the skip link says and does: skip the whole step (`?/skip`), skip this question, or give an
+ * answer of the step's own and save the step.
+ */
+export type Skip =
+	| { label: string; does: 'step' | 'question' }
+	| { label: string; does: 'answer'; answer: SkipAnswer };
+
 export interface Question {
 	id: QuestionId;
 	step: OnboardingStep;
@@ -38,11 +60,12 @@ export interface Question {
 	lede?: string;
 	/** The lede while the owner has an open goal (goals only): the table's second line. */
 	ledeWithGoal?: string;
+	/** The lede once the skip link's answer is the step's (strength: derived, §4.4). */
+	ledeAnswered?: string;
 	layout: QuestionLayout;
 	/** The Continue label, when it is not "Continue". */
 	button?: string;
-	/** What the skip link says and does: the whole step (?/skip), this question, or an answer. */
-	skip?: { label: string; does: 'step' | 'question' | 'answer' };
+	skip?: Skip;
 	/** Dotted field-path prefixes this question holds: a save's error there opens it. */
 	fields: string[];
 }
@@ -53,8 +76,27 @@ export interface InPlay {
 	muayThai: boolean;
 }
 
-/** Optional steps' skip link, until the step's own sub-row words it (v2/05c to v2/05f). */
+/** Optional steps' skip link, until the step's own sub-row words it (v2/05d to v2/05f). */
 const SKIP = { label: 'Skip', does: 'step' } as const;
+
+/** Strength's section, as saved and as drafted: "I don't know my numbers", and the lifts. */
+interface Baselines {
+	unknown: boolean;
+	lifts: readonly unknown[];
+}
+
+/**
+ * Strength's skip link is the answer "I don't know my numbers" (§4.4, Q8): offered only with no
+ * lift (§3.10), it sets `unknown` in the draft, which then posts no lifts, and the step's save
+ * stores `baselines_unknown` and completes the step, as Profile's row of that name does.
+ */
+export const DONT_KNOW: SkipAnswer = {
+	offered: (section) => (section as Baselines).lifts.length === 0,
+	given: (section) => (section as Baselines).unknown,
+	give: (draft) => {
+		(draft as Baselines).unknown = true;
+	}
+};
 
 const NAME: Question = {
 	id: 'name',
@@ -88,8 +130,9 @@ const LIFTS: Question = {
 	step: 'strength',
 	title: 'Do you know your best lifts?',
 	lede: 'A recent heavy set is enough.',
+	ledeAnswered: 'Week one finds your numbers.',
 	layout: 'top',
-	skip: SKIP,
+	skip: { label: 'Skip, week one will find them', does: 'answer', answer: DONT_KNOW },
 	fields: ['unknown', 'lifts']
 };
 
