@@ -4,7 +4,7 @@
  *
  * - new-user: the profile's basics only. No program, no log.
  * - first-week: the hybrid profile and a program that starts this Monday, with every session
- *   dated before today logged as planned.
+ *   dated before today logged as planned; on a Monday, today's Strength A too, finished by now.
  * - twelve-weeks: the hybrid profile and a 14-week program from 12 weeks before this Monday, its
  *   input stored as the origin snapshot (as a build stores it). Weeks 1–12 are complete, week 13
  *   is this week (logged up to yesterday) and week 14 is ahead. Each week plans Strength A
@@ -380,13 +380,14 @@ async function finish(log: Logger, clientId: string, at: Date, { minutes: m, ...
 	await finishWorkout(log.ctx.ownerId, clientId, input, deps(log));
 }
 
-/** Log `specs` in order, five minutes apart; positions follow each exercise's first set. */
+/** Log `specs` in order, `step` minutes apart; positions follow each exercise's first set. */
 async function logSets(
 	log: Logger,
 	clientId: string,
 	from: Date,
 	specs: SetSpec[],
-	plan?: StoredSession
+	plan?: StoredSession,
+	step = 5
 ) {
 	const exercises = plan?.kind === 'strength' ? plan.exercises : [];
 	const lineageOf = (key: Key) =>
@@ -404,23 +405,24 @@ async function logSets(
 			...{ weight: spec.weight, unit: 'kg', reps: spec.reps, missedReps: 0, rpe: spec.rpe },
 			...{ seconds: null, metres: null, isExtra: false, isSkipped: false },
 			isWarmup: spec.warmup ?? false,
-			performedAt: minutes(from, 5 * (i + 1)).toISOString()
+			performedAt: minutes(from, step * (i + 1)).toISOString()
 		};
 		await logSet(log.ctx.ownerId, input, deps(log));
 	}
 }
 
-/** A strength workout: started, its sets logged, then finished as `done` says. */
+/** A strength workout: started, its sets logged `step` minutes apart, then finished as `done` says. */
 async function lifting(
 	log: Logger,
 	what: [SessionType, string],
 	planned: StoredSession | null,
 	at: Date,
 	specs: SetSpec[],
-	done: Done | null
+	done: Done | null,
+	step = 5
 ) {
 	const w = await start(log, 'strength', what, planned, at);
-	await logSets(log, w.clientId, at, specs, planned ?? undefined);
+	await logSets(log, w.clientId, at, specs, planned ?? undefined, step);
 	if (done) await finish(log, w.clientId, at, done);
 	return w;
 }
@@ -499,6 +501,9 @@ async function logRunWorkout(
 	return w;
 }
 
+/** A planned strength session's length as logged: started at 07:00, finished 65 minutes later. */
+const LIFT_MINUTES = 65;
+
 /** Log planned session `s` of week n as the fixture does, on its (possibly moved) date. */
 async function logPlanned(log: Logger, s: StoredSession, n: number) {
 	const tz = log.ctx.timeZone;
@@ -521,9 +526,33 @@ async function logPlanned(log: Logger, s: StoredSession, n: number) {
 		return w;
 	}
 	const which = s.title === 'Strength A' ? 'A' : 'B';
-	const done = { minutes: 65, durationSeconds: 3600, sessionRpe: which === 'A' ? 7.5 : 8 };
+	const done = {
+		minutes: LIFT_MINUTES,
+		durationSeconds: 3600,
+		sessionRpe: which === 'A' ? 7.5 : 8
+	};
 	const at = atLocal(s.date, '07:00', tz);
 	return lifting(log, ['strength', s.title], s, at, strengthSets(which, n), done);
+}
+
+/**
+ * Today's planned strength session `s` (week 1), finished by now, so nothing is logged after it:
+ * at 07:00 as planned once that and its 65 minutes have passed, else ending now. In the day's first
+ * 65 minutes it starts at midnight and its sets, its end and its duration are drawn closer together.
+ */
+async function liftToday(log: Logger, s: StoredSession) {
+	const { now, timeZone: tz } = log.ctx;
+	const midnight = atLocal(s.date, '00:00', tz).getTime();
+	const pace = Math.min(1, (now.getTime() - midnight) / 60_000 / LIFT_MINUTES);
+	const latest = minutes(now, -LIFT_MINUTES).getTime();
+	const at = new Date(Math.max(midnight, Math.min(atLocal(s.date, '07:00', tz).getTime(), latest)));
+	const which = s.title === 'Strength A' ? 'A' : 'B';
+	const done = {
+		minutes: LIFT_MINUTES * pace,
+		durationSeconds: Math.max(1, Math.round(3600 * pace)),
+		sessionRpe: which === 'A' ? 7.5 : 8
+	};
+	return lifting(log, ['strength', s.title], s, at, strengthSets(which, 1), done, 5 * pace);
 }
 
 const sessionsOf = (version: Awaited<ReturnType<typeof getProgramVersion>>) =>
@@ -544,13 +573,20 @@ const newUser: AnalyticsFixture = async () => ({
 	...none
 });
 
-/** This week's program, logged as planned up to yesterday. */
+/**
+ * This week's program, logged as planned up to yesterday. On a Monday, which has no yesterday in
+ * the week, today's Strength A is logged too (finished by now), so the first week has something
+ * logged on every day of the week.
+ */
 const firstWeek: AnalyticsFixture = async (ctx) => {
 	const { goal, commitment } = await hybridProfile(ctx, addDays(ctx.weekStart, -30));
 	const programId = await storeProgram(ctx, programPlan(ctx.weekStart, 2, commitment, goal));
 	const log = { ctx, ids: await exerciseIds(ctx) };
 	const stored = await getProgramVersion(ctx.ownerId, programId, 1, { db: ctx.db });
-	for (const s of sessionsOf(stored).filter((s) => s.date < ctx.today)) await logPlanned(log, s, 1);
+	const sessions = sessionsOf(stored);
+	for (const s of sessions.filter((s) => s.date < ctx.today)) await logPlanned(log, s, 1);
+	const monday = sessions.find((s) => s.date === ctx.today && s.kind === 'strength');
+	if (ctx.today === ctx.weekStart && monday) await liftToday(log, monday);
 	return { programId, historyStart: ctx.weekStart, exercises: log.ids, ...none };
 };
 

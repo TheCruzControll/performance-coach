@@ -430,6 +430,10 @@ test.describe('the rest timer (IndexedDB only)', () => {
 			await menuRest(page, 'menu-rest-pause');
 			await page.clock.fastForward(3 * 60_000);
 			await expect(pill(page)).toHaveAttribute('data-phase', 'over');
+			// Over, Start set n turns amber through a transition: axe reads its colours once it ends.
+			await startNext(page).evaluate((el) =>
+				Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished))
+			);
 			expect(await audit(page), 'over').toEqual([]);
 			if (theme === 'dark') await captureScreen(page, testInfo, 'workout-rest-over');
 		});

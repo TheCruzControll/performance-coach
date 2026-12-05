@@ -18,9 +18,11 @@ import { setFields, type SetFields } from '#lib/domain/workout/logging.ts';
 import { createMutation, type Mutation } from '#lib/domain/workout/mutations.ts';
 import { applyLocal, replay, viewOf } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
+import { plannedVsLogged } from '#lib/domain/workout/selectors.ts';
 import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
 import { loadHint } from '#lib/ui/workout/logger-words.ts';
-import type { ExerciseWords, SetRowWords } from '#lib/ui/workout/set-words.ts';
+import { setRows, type ExerciseWords, type SetRowWords } from '#lib/ui/workout/set-words.ts';
+import type { ExerciseItem, SetsRow } from '../workout/sheet-rows.ts';
 
 /** Every set row state, in the order a session meets them. */
 export const SET_ROWS: readonly SetRowWords[] = [
@@ -334,3 +336,44 @@ export function upNextView({ logged, at }: { logged: readonly number[]; at: numb
 		applyLocal(strengthTable, state, { type: 'goTo', workoutId: WORKOUT, position: at })
 	)!;
 }
+
+// ---- The set's sheets (v2/10c) -------------------------------------------------------------
+
+/** The set N1 changes and N2 logs with fewer reps: a barbell set, 102.5 kg × 5. */
+export const NUMBERS = {
+	title: 'Set 2 of 4',
+	setKey: '1:back_squat:2',
+	fields: setFields('reps', 'external'),
+	values: set({ reps: 5, weight: 102.5 }),
+	increment: 2.5
+};
+
+/** A bodyweight hold, whose numbers log the set at once (nothing was held). */
+export const HOLD = {
+	title: 'Set 1 of 3',
+	setKey: '3:plank:1',
+	fields: setFields('time', 'bodyweight'),
+	values: set({ seconds: 40 }),
+	increment: 2.5
+};
+
+/**
+ * Sets so far for the kit's Romanian deadlift with `logged` of its two sets done: its rows in the
+ * strength view's words, from the real projection, each logged one editable and each with its
+ * plate button (a barbell lift).
+ */
+export function setsSoFar(logged: 1 | 2): SetsRow[] {
+	const paired = plannedVsLogged(upNextView({ logged: logged === 1 ? [1] : [1, 1], at: 1 }), 1);
+	return setRows(paired).map((row, i) => {
+		const set = paired[i]!.logged ?? undefined;
+		const label = `Set ${row.setIndex} · Romanian deadlift`;
+		return { ...row, set, plates: { target: set?.weight ?? undefined, unit: 'kg', label } };
+	});
+}
+
+/** All exercises: the kit's session, one set of the superset done. */
+export const EXERCISE_ITEMS: readonly ExerciseItem[] = [
+	{ position: 1, label: null, name: 'Romanian deadlift', done: 2, total: 2 },
+	{ position: 2, label: 'A1', name: 'Pull-up', done: 1, total: 2 },
+	{ position: 3, label: 'A2', name: 'Plank', done: 0, total: 2 }
+];

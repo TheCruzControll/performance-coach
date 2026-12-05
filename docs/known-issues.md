@@ -31,6 +31,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Paper's frame. The decision is a row in `docs/decisions.md`. Closed by: 05g, whose short bodies
   let the frame be §3.6 as drawn, and the owner's answer to Q-A (centred both ways, or anchored at
   the top).
+- **At 200 % text, onboarding's bounded desk frame leaves its body little room (v2/05a).**
+  Everything in the column but the body is fixed: 32.25 rem on a step with a two-line title, a lede
+  and a skip link (518 px at 100 %; the welcome 24.125 rem). At 200 % zoom a 2560 × 1440 screen's
+  window is about 1280 × 650 CSS px, still a desk, so the body gets about 130 px: under two rows of
+  an editor, the rest scrolling inside it. The body's floor is 7.5 rem (120 px at 100 %, 240 at
+  200 % text size): in a window shorter than that and the rest (36 rem, 576 px at 100 %) the step
+  outgrows the window and the page scrolls, Continue below the fold, rather than the body shrinking
+  to nothing. Computed from the CSS, not measured. Found in the review of v2/05a's frame. Closed
+  by: 05g, whose short bodies let the frame be §3.6 as drawn.
 
 - **A browser without passkeys sends the owner to a recovery code it cannot finish.** The
   sign-in screen's "Not in this browser" state (v2/04a, Paper's "A browser without passkeys")
@@ -172,9 +181,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   app on a phone has no hover and precaches these parts. Two e2e specs fetch them ahead to avoid
   it.
 - **Start rest is not in the workout (Q5, the default built by v2/10b).** Pause, Resume and Start
-  the rest again are the × menu's rows while the resting screen shows a rest; with auto-start off, a
-  set starts no rest and the workout offers none (Train's More keeps its rest timer). Closes on the
-  owner's answer to Q5.
+  the rest again are the × menu's rows while a rest runs, on the resting screen or behind "Not
+  saved on this device"; with auto-start off, a set starts no rest and the workout offers none
+  (Train's More keeps its rest timer). Closes on the owner's answer to Q5.
 - **A set that goes straight on asks no effort (Q6, the default built by v2/10b).** A superset
   member before the round's end, a set with no rest and the last set show no resting screen, so
   their effort stays empty until the owner sets it in the editor. Closes on the owner's answer to Q6.
@@ -330,24 +339,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   page shows the inbox's skeleton lines (`Pending`), and a failed load the old 'Couldn’t load this
   proposal' card with Try again, not Paper's 'Opening' line and statement. Closes with `v2/20`,
   which draws them for History, a chat and a proposal.
-- **Progress's This week is Today's old section, moved as it was (`v2/06a`).** Its heading,
-  stat tiles and disclosure are the legacy `Section` and `Stat`, above the view nav in every view,
-  not anything Paper draws on Progress. On a 393 × 659 phone the Period links start under the tab
-  bar at first paint until `v2/14` redraws Progress. Closes when `v2/14` redraws Progress's home
-  (`src/routes/(app)/progress/WeekSoFar.svelte`).
 - **The home's rows are decided from the chosen period's weeks, not from the period or before it.**
   Design 4.3 shows a row when its view has something "in the period or before it". The home's
   Running, Muay Thai, Training load, Recovery and Body weight rows (`screens/home.ts`) are decided
   from what the period holds, because the overview has no "ever" flag and the home adds no query.
   A view with history only before a short period is left off the home until a longer period is
   chosen (v2/14b). Closes when the overview says whether a view was ever logged, or 4.3 is changed
-  to match. The Strength row says "None in these weeks" when no lift has a trend in the period, even
-  with strength sessions logged there (no estimate yet): the overview's tonnage shows the sets, but
-  4.3 gives no row words for that case (found in review of v2/14b; not fixed).
-- **The home's distance chart can start weeks before the owner's first run.** Its "from" end is the
-  period's first week, so a runner who started in September can read "0 km a week in August" (found
-  in review of v2/14b). Closes when the home is drawn (`v2/14c`) and its chart starts at the first
-  week with a run.
+  to match. The Strength row shows once a strength set was ever logged, and its words read the
+  period: "No max yet" when the period has lifting but no lift with an estimated max, and "None in
+  these weeks" when nothing was lifted in it, even for an owner whose maxes from before it stand;
+  4.3 gives no row words for either case (v2/14b, v2/14c).
 - **An off-plan line on Train names itself date first; plan lines lead with what they show.** The
   off-plan line (`src/routes/(app)/train/cards.server.ts`) is a group, not a link, so the label
   rule does not apply. Closes when both use one name shape.
@@ -360,9 +361,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   rethrows anything but an `AbortError` from the transition's `ready`, so a slow DOM update on a
   loaded device throws 'Transition was aborted because of timeout'. Closes when it is treated like
   an abort.
-- **The trends' desktop placeholder is about 8 px taller than its tile.** The phone's was
-  re-measured (`src/routes/(app)/progress/TrendsLoader.svelte`); the desktop's is inside the 5 %
-  the test allows. Closes when `v2/14` redraws Progress.
 - **A section's sub-screens (an injury, a class, a tick list) have no URL of their own.** Browser
   Back leaves the section, asking first if there are changes, and the sub-screen's back link is
   the way back within it (v2/22a, `src/lib/ui/profile/subscreens.svelte.ts`). Revisit with
@@ -448,6 +446,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   and the 'so far' outline follow it). Past bars take `--chart-muted`, 3.7:1 dark and 3.1:1 light
   on the canvas, not Paper's `#55555C` at 2.7:1 (Q13). Closes when the owner confirms both, or
   asks for others (docs/decisions.md, 2026-12-05).
+- **Progress's Body weight row is not on the home (`v2/14c`, item G).** Spec 10.3 asks the home to
+  read `getWeightView` beside the overview and show Body weight as a row. v2/14c leaves the read
+  out, to add no read to the home in this row, so the row is still owed. The read is windowed to
+  the period (`weightStats` takes the period's weigh-ins only), so when it is wired a weigh-in older
+  than the period hides the row, and a weigh-in in the period more than 7 days old shows its day.
+  The owner sees no weight on Progress, as before v2/14c. Closes when the home reads it, by
+  `v2/18` at the latest.
+- **`getWeekSoFar` has no screen (`v2/14c`).** Progress's This week left the page; the service stays
+  for Today to use later. Closes when a screen reads it, or the service is removed.
+- **Progress's v2/14 questions and contradictions (`v2/14c`).** Q1 to Q14 and C1 to C4 of the v2/14
+  spec are open owner questions, each with the default built (docs/decisions.md, 2026-12-05). Q14's
+  two cited titles keep their names until the first full run after v2/14g; their bodies say what
+  they check now.
+- **Progress is built in steps (`v2/14c`).** The home is one sentence, one chart and the list of
+  views; the period is still the chip row (v2/14d makes it a line and a sheet); Strength, Running
+  and General keep their markup under a back link (v2/14e and v2/14f); the home is one column on
+  desktop (v2/14g). Closes with those rows.
 
 ## Season journey defects
 

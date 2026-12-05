@@ -92,12 +92,9 @@ function upcoming(view: WorkoutView, from: number, unit: WeightUnit): NextSetInp
  * the newest set done was performed, so a rest that a set's Done started, or a reload found, is
  * the screen; with no set at hand after it (the last set), none. A rest held from before a newer
  * set (another device logged it) is stale: no screen. Null when the screen does not show.
- * `unsaved` counts the changes this device could not save (the store's notSaved): while one
- * waits, the logger's 'Not saved on this device' and its Try again come first, so no resting
- * screen covers them; the rest shows again once it is saved.
  */
-export function restingOf(view: WorkoutView, rest: RestState | null, unsaved = 0): Resting | null {
-	if (rest === null || unsaved > 0) return null;
+export function restingOf(view: WorkoutView, rest: RestState | null): Resting | null {
+	if (rest === null) return null;
 	const set = restedSet(view);
 	if (set === null || Date.parse(set.performedAt) > rest.startedAt) return null;
 	const unit: WeightUnit = view.kit?.units.weight ?? 'kg';
@@ -114,12 +111,13 @@ export interface RestFeedback {
 }
 
 /**
- * The feedback for the rest the resting screen shows (`shown`, restingOf's rest), at `now`: awake
- * while it runs or is paused, and the vibration and the tone when a running one ends. A rest with
- * no screen, a stale one another device's newer set left behind included, gets none: nothing on
- * screen would say what the buzz was for.
+ * The feedback for the rest that is running (`running`, restingOf's rest), at `now`: awake while
+ * it runs or is paused, and the vibration and the tone when a running one ends. That includes a
+ * rest behind the logger's 'Not saved on this device', which still runs there. A stale rest that
+ * another device's newer set left behind is not running (restingOf gives none) and gets none:
+ * nothing would say what the buzz was for.
  */
-export function restFeedback(shown: RestState | null, now: number): RestFeedback {
-	if (shown === null || restDone(shown, now)) return { awake: false, endsIn: null };
-	return { awake: true, endsIn: shown.pausedAt === null ? restRemaining(shown, now) : null };
+export function restFeedback(running: RestState | null, now: number): RestFeedback {
+	if (running === null || restDone(running, now)) return { awake: false, endsIn: null };
+	return { awake: true, endsIn: running.pausedAt === null ? restRemaining(running, now) : null };
 }

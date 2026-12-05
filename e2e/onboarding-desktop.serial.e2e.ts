@@ -5,6 +5,8 @@
  * window's corners, the segments 2 px tall and the button 260 px wide under the form. The column is
  * the window's height: its body takes the room that is left and scrolls inside the column when the
  * editor (or the review) is taller, while the page never scrolls and the actions stay in the window.
+ * The welcome's units sheet is the 480 px dialog, worked from the keyboard (expectUnitsSheet), and
+ * a sub-screen opened from a scrolled body opens at its top.
  * The designed states (no connection, no goal yet) keep that layout, their notice in the column above
  * the button. Serial, like onboarding.serial.e2e.ts: every test starts from a blank training profile,
  * and the last one leaves it blank again.
@@ -215,10 +217,9 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await gotoHydrated(page, '/onboarding');
 	await stepReady(page, 'welcome');
 	await checkStep(page, testInfo, 'welcome');
-	await tabTo(page, page.getByRole('textbox', { name: 'What should your coach call you?' }));
+	await tabTo(page, page.getByRole('textbox', { name: 'What’s your name?' }));
 	await page.keyboard.type('Niko');
-	const weights = page.getByRole('group', { name: 'Weights in' });
-	await arrowTo(page, weights, weights.getByRole('radio', { name: 'Kilograms' }));
+	await expectUnitsSheet(page, testInfo);
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'goals');
 
@@ -342,6 +343,49 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	expect(errors).toEqual([]);
 });
 
+/**
+ * The welcome's units from the keyboard: Change opens "Which units?" as the 480 px dialog centred
+ * in the window, the pair in use picked; an arrow moves the pick (both units, the line under the
+ * name following) and keeps the sheet open; Enter closes it on the focused pair and hands the focus
+ * back to Change. It ends on kilograms and kilometres, as it began.
+ */
+async function expectUnitsSheet(page: Page, testInfo: TestInfo) {
+	const change = page.getByTestId('units-change');
+	const line = page.getByText(/^I’ll use /);
+	await expect(line).toHaveText('I’ll use kilograms and kilometres');
+	await tabTo(page, change);
+	await page.keyboard.press('Enter');
+	const units = page.getByTestId('units-sheet');
+	await expect(units).toHaveClass(/\bvisible\b/);
+	const panel = units.locator('.sheet');
+	await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
+	const [box, dialog] = [await boxOf(panel), await boxOf(units)];
+	const width = 30 * (await remPx(page));
+	expect(Math.abs(box.width - width), `the units sheet is ${box.width}px wide`).toBeLessThanOrEqual(
+		1
+	);
+	expect(
+		Math.abs(box.x + box.width / 2 - (dialog.x + dialog.width / 2)),
+		'the units sheet is centred in the window'
+	).toBeLessThanOrEqual(2);
+	const pairs = units.getByRole('group', { name: 'Which units?' });
+	const metric = pairs.getByRole('radio', { name: 'Kilograms and kilometres' });
+	await arrowTo(page, pairs, metric);
+	await page.keyboard.press('ArrowDown');
+	await expect(pairs.getByRole('radio', { name: 'Pounds and miles' })).toBeChecked();
+	await expect(units).toHaveClass(/\bvisible\b/);
+	await expect(line).toHaveText('I’ll use pounds and miles');
+	await page.keyboard.press('ArrowUp');
+	await expect(metric).toBeChecked();
+	await expect(metric).toBeFocused();
+	await captureScreen(page, testInfo, 'onboarding-desktop-units');
+	await auditBothThemes(page, 'units sheet');
+	await page.keyboard.press('Enter');
+	await expect(units).toBeHidden();
+	await expect(change).toBeFocused();
+	await expect(line).toHaveText('I’ll use kilograms and kilometres');
+}
+
 /** The goals step asks its question once: in its title, not again over the empty state. */
 async function expectAskedOnce(page: Page) {
 	await expect(page.getByText('What are you training for?')).toHaveCount(1);
@@ -424,6 +468,53 @@ test('the review: in the desk column, and Edit has a hover state', async ({
 	await edit.hover();
 	await expect.poll(tint).not.toBe(resting);
 	await captureScreen(page, testInfo, 'onboarding-desktop-review-seeded');
+});
+
+test('a sub-screen opens at its top, though the body was scrolled down to the row that opens it', async ({
+	page,
+	request
+}) => {
+	// Twelve injuries: a list taller than the body's room at 1440 × 900.
+	const areas = [
+		'neck',
+		'shoulder',
+		'elbow',
+		'wrist_hand',
+		'upper_back',
+		'lower_back',
+		'hip',
+		'groin',
+		'hamstring',
+		'knee',
+		'shin_calf',
+		'ankle_foot'
+	];
+	await profileAction(request, '/profile/injuries?/save', {
+		injuries: areas.map((bodyArea) => ({
+			bodyArea,
+			side: null,
+			severity: 'mild',
+			avoid: [],
+			notes: null,
+			active: true
+		}))
+	});
+	await gotoHydrated(page, '/onboarding/injuries');
+	await stepReady(page, 'injuries');
+	const body = form(page);
+	const scrollTop = () => body.evaluate((el) => el.scrollTop);
+	const last = page.getByTestId('injury').last();
+	await last.scrollIntoViewIfNeeded();
+	expect(await scrollTop(), 'the body has scrolled down to the last injury').toBeGreaterThan(0);
+	await last.click();
+	await expect(page.locator('[data-subscreen-title]')).toBeFocused();
+	// The injury's screen is taller than the room too: a top of 0 is the reset, not a clamp.
+	expect(
+		await body.evaluate((el) => el.scrollHeight > el.clientHeight),
+		'the injury’s screen scrolls'
+	).toBe(true);
+	await expect.poll(scrollTop, 'the injury’s screen opens at its top').toBe(0);
+	await expectColumn(page);
 });
 
 test('Back and Finish later have hover states; a return visit’s resume line sits in the column', async ({

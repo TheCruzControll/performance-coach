@@ -236,7 +236,9 @@ section has no whole-section `save`.
   services, recorded as `onboarding` changes. Continue saves and marks the step done, Skip is
   refused by the services on a required step, Back and Finish later save without marking it
   done, and the review's Start coaching needs an open goal and a schedule. Loads have no side
-  effects: resuming means the furthest step advanced.
+  effects: resuming means the furthest step advanced. `src/routes/onboarding/[[step]]/bodies.ts`
+  is the lazy registry of what each step shows: a presentation of its own (the welcome's Name
+  step) or Profile's editor, with Profile's draft, schema and afterSave either way.
 - Today (`/(app)/today`) shows a "finish setting up" card until onboarding is complete, then
   the shape of the week and the program's state; the goals and schedule are Profile's (v2/06a).
 
@@ -626,13 +628,13 @@ function.
 
 ### Layers
 
-| Module                                        | Holds                                                                                                                                              |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/domain/analytics/`                   | Pure definitions: periods, series and statistics, the trend classifier, strength, prescribed against actual, running, adherence, workload, metrics |
-| `src/lib/server/db/queries/analytics.ts`      | The fact queries, each defined once, with `ANALYTICS_INDEXES` naming the index each is shaped for; `repositories/analytics.ts` runs them           |
-| `src/lib/server/services/analytics/`          | The facts loader, the dashboards, the overview, one exercise, records, targets, the week so far and the coach's analytics                          |
-| `src/lib/ui/analytics/`, `src/lib/ui/charts/` | Tiles, verdicts, context and the period picker; the chart kit, its frame and table twin, and the lazy chart bodies                                 |
-| `src/routes/(app)/progress/`                  | The overview and the Strength, Running and General views (`?view`, `?period`), exercise detail and the reviews                                     |
+| Module                                        | Holds                                                                                                                                                                                                          |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/domain/analytics/`                   | Pure definitions: periods, series and statistics, the trend classifier, strength, prescribed against actual, running, adherence, workload, metrics                                                             |
+| `src/lib/server/db/queries/analytics.ts`      | The fact queries, each defined once, with `ANALYTICS_INDEXES` naming the index each is shaped for; `repositories/analytics.ts` runs them                                                                       |
+| `src/lib/server/services/analytics/`          | The facts loader, the dashboards, the overview, one exercise, records, targets, the week so far and the coach's analytics                                                                                      |
+| `src/lib/ui/analytics/`, `src/lib/ui/charts/` | Tiles, verdicts, context and the period picker; the chart kit, its frame and table twin, and the lazy chart bodies                                                                                             |
+| `src/routes/(app)/progress/`                  | The home (`load.ts`, `screens/home.ts`, `ProgressScreen.svelte`, `ProgressList.svelte`, `FigureRows.svelte`) and the Strength, Running and General views (`?view`, `?period`), exercise detail and the reviews |
 
 Like the rest of the domain, `domain/analytics` is pure (today is always an argument), imported
 by path (there is no index file), with no zod and no runtime import of `domain/programming` or
@@ -695,7 +697,7 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
 - **Services**: `getProgressOverview` (verdicts per discipline, KPI tiles, headline series, and
   when each insight appears), `getStrengthDashboard`, `getRunningDashboard`,
   `getGeneralDashboard`, `getExerciseAnalytics`, `getStrengthRecords`, `getMuscleTargets`,
-  `getWeekSoFar` (Today), and the coach's `getWeeklyTrainingSummary`, `getTrainingLoad` and
+  `getWeekSoFar` (no screen reads it since `v2/14c`), and the coach's `getWeeklyTrainingSummary`, `getTrainingLoad` and
   `getPerformanceTrends`, which read the dashboards rather than computing anything again. Every
   figure carries its metric id, kind, method and caveat from the catalogue (`metrics.ts`), its
   availability, its comparison and its verdict with the weeks it read, plus display strings in the
@@ -721,12 +723,12 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
   server and in the browser alike, with no SSR guard: the server renders the verdicts and every
   number, so Progress reads without JavaScript, period links work as plain links, and nothing
   moves at hydration.
-- What is not the answer in words loads after hydration in a chunk of its own: Overview's tiles
-  and charts, each view's trends, the exercise page's trends and each review's body (the weekly
-  review's trends, sections and next week's card; the cycle review's sections) (`trends.ts`,
-  `review-body.ts`). The server sends that part as static markup, which the page keeps as sent
-  (`ServedInPlace`) until its code arrives and hydrates it in place; a failed chunk keeps the
-  markup readable, with a notice and Retry.
+- What is not the answer in words loads after hydration in a chunk of its own: each view's trends
+  (Strength, Running and General, until `v2/14e` and `v2/14f`), the exercise page's trends and each
+  review's body (the weekly review's trends, sections and next week's card; the cycle review's
+  sections) (`trends.ts`, `review-body.ts`). The server sends that part as static markup, which the
+  page keeps as sent (`ServedInPlace`) until its code arrives and hydrates it in place; a failed
+  chunk keeps the markup readable, with a notice and Retry.
 - Charts are hand-built (ADR 0016): `ChartFrame` server-renders the title, the context, the
   one-sentence summary and the table twin and reserves the plot box; the body (`CHART_BODIES` in
   `ui/charts/bodies.ts`, behind `import.meta.env.SSR`) draws into it after hydration, so no chart
@@ -777,7 +779,8 @@ flowchart TD
 - **When**: a week is reviewable once it has ended, or earlier once every planned session is
   completed or skipped (`EARLY_REVIEW`); a block once its last planned week has ended, or earlier
   on the same rule. Before that, creating it is a not-reviewable error with the day it will be.
-  Today and Progress lead with a prompt when one is due (`progress/review-prompt.server.ts`).
+  Today leads with a prompt when one is due (`progress/review-prompt.server.ts`); Progress shows the
+  Reviews row's answer instead (v2/14c).
 - **Create** runs in one transaction under the owner's review lock (an advisory lock), and is
   idempotent: the live review is returned as it is. It loads the facts (the week and its
   `TRAILING_WEEKS`, or the block and the weeks before it for the ACWR), the targets and the goals,

@@ -3,7 +3,9 @@
   of its states, from workout-fixture.ts, so each can be audited and screenshotted on its own.
   Components that hold a fixed id (ExerciseCard, SetLogger, UpNext: one per page) show one state
   at a time, picked above them. The timers run and their controls work; the history sheet asks
-  the real endpoint, so its specs answer it.
+  the real endpoint, so its specs answer it. The set's sheets (v2/10c), which the workout opens
+  from v2/10d, open from buttons, each code-split as the workout will load it, and say under them
+  what they handed back.
 -->
 <script lang="ts">
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
@@ -30,13 +32,23 @@
 	import Stopwatch from '#lib/ui/workout/Stopwatch.svelte';
 	import SyncPill from '#lib/ui/workout/SyncPill.svelte';
 	import UpNext from '#lib/ui/workout/UpNext.svelte';
+	import type { LoggedSet } from '#lib/domain/workout/index.ts';
+	import { targetWords } from '#lib/ui/workout/set-screen-words.ts';
+	import type ExercisesSheet from '../workout/ExercisesSheet.svelte';
 	import RestScreen from '../workout/RestScreen.svelte';
+	import type SetsSheet from '../workout/SetsSheet.svelte';
+	import type StepperSheet from '../workout/StepperSheet.svelte';
+	import type WhatHappenedSheet from '../workout/WhatHappenedSheet.svelte';
 	import {
 		CARDS,
 		type CardFixture,
+		EXERCISE_ITEMS,
 		HISTORY_FALLBACK,
+		HOLD,
 		LOGGERS,
+		NUMBERS,
 		SET_ROWS,
+		setsSoFar,
 		SYNC_STATES,
 		UP_NEXT,
 		upNextView
@@ -99,6 +111,72 @@
 	const logged = () => toast.show('Set logged', { tone: 'positive' });
 	/** The effort scale picks one value at a time; it starts unpicked, as a set just logged does. */
 	let effort = $state<number | null>(null);
+
+	// ---- The set's sheets (v2/10c), each fetched on its first opening ------------------------
+
+	type SheetSet = typeof NUMBERS;
+	let Stepper = $state.raw<typeof StepperSheet | null>(null);
+	let Happened = $state.raw<typeof WhatHappenedSheet | null>(null);
+	let Sets = $state.raw<typeof SetsSheet | null>(null);
+	let Exercises = $state.raw<typeof ExercisesSheet | null>(null);
+	let stepping = $state(false);
+	let happening = $state(false);
+	let listing = $state(false);
+	let going = $state(false);
+	/** The set N1 or N2 is open on, which of them, and the field tapped. */
+	let stepper = $state.raw<{
+		set: SheetSet;
+		mode: 'numbers' | 'fewer';
+		focus?: 'load' | 'amount';
+	}>({ set: NUMBERS, mode: 'numbers' });
+	/** The barbell set's numbers, as N1 last kept them for it. */
+	let kept = $state.raw<LoggedSet>(NUMBERS.values);
+	let sets = $state.raw(setsSoFar(1));
+	let current = $state(2);
+	/** What the last sheet handed back, in words. */
+	let handed = $state('nothing yet');
+
+	/** Safari never focuses a tapped button: a sheet gives the focus back to what has it. */
+	const focusOn = (event: MouseEvent) => (event.currentTarget as HTMLElement).focus();
+
+	async function openNumbers(
+		event: MouseEvent,
+		set: SheetSet,
+		mode: 'numbers' | 'fewer',
+		focus?: 'load' | 'amount'
+	) {
+		focusOn(event);
+		if (import.meta.env.SSR) return;
+		Stepper ??= (await import('../workout/StepperSheet.svelte')).default;
+		stepper = { set, mode, focus };
+		stepping = true;
+	}
+
+	async function openHappened(event: MouseEvent) {
+		focusOn(event);
+		if (import.meta.env.SSR) return;
+		Happened ??= (await import('../workout/WhatHappenedSheet.svelte')).default;
+		happening = true;
+	}
+
+	async function openSets(event: MouseEvent, logged: 1 | 2) {
+		focusOn(event);
+		if (import.meta.env.SSR) return;
+		Sets ??= (await import('../workout/SetsSheet.svelte')).default;
+		sets = setsSoFar(logged);
+		listing = true;
+	}
+
+	async function openExercises(event: MouseEvent) {
+		focusOn(event);
+		if (import.meta.env.SSR) return;
+		Exercises ??= (await import('../workout/ExercisesSheet.svelte')).default;
+		going = true;
+	}
+
+	/** A set's values in the words its Next row would say: `105 kg × 5`, `0:40`. */
+	const said = ({ fields, increment }: SheetSet, values: LoggedSet) =>
+		targetWords({ amount: fields.amount, load: fields.load, unit: values.unit, increment, values });
 </script>
 
 <div class="grid" data-testid="workout-panel">
@@ -159,6 +237,104 @@
 				/>
 			</div>
 		{/each}
+	</Section>
+
+	<Section title="The set’s sheets" gap="md">
+		<div class="inline" data-testid="sheet-openers">
+			<Button
+				variant="secondary"
+				onclick={(event) => openNumbers(event, NUMBERS, 'numbers', 'load')}
+				data-testid="open-numbers">Change the numbers</Button
+			>
+			<Button
+				variant="secondary"
+				onclick={(event) => openNumbers(event, HOLD, 'numbers', 'amount')}
+				data-testid="open-hold">A hold’s numbers</Button
+			>
+			<Button
+				variant="secondary"
+				onclick={(event) => openNumbers(event, NUMBERS, 'fewer')}
+				data-testid="open-fewer">Fewer reps</Button
+			>
+			<Button variant="secondary" onclick={openHappened} data-testid="open-happened"
+				>What happened</Button
+			>
+			<Button variant="secondary" onclick={(event) => openSets(event, 1)} data-testid="open-sets"
+				>Sets so far</Button
+			>
+			<Button
+				variant="secondary"
+				onclick={(event) => openSets(event, 2)}
+				data-testid="open-sets-done">Every set done</Button
+			>
+			<Button variant="secondary" onclick={openExercises} data-testid="open-exercises"
+				>All exercises</Button
+			>
+		</div>
+		<p class="caption" data-testid="sheet-handed">Handed back: {handed}</p>
+
+		{#if Stepper}
+			{@const set = stepper.set}
+			<Stepper
+				bind:open={stepping}
+				mode={stepper.mode}
+				title={set.title}
+				setKey={set.setKey}
+				fields={set.fields}
+				values={set === NUMBERS ? kept : set.values}
+				increment={set.increment}
+				focus={stepper.focus}
+				onuse={(values) => {
+					if (set === NUMBERS) kept = values;
+					handed = `kept for this set, ${said(set, values)}`;
+				}}
+				onlog={(values) => {
+					const missed = values.missedReps > 0 ? `, ${values.missedReps} missed` : '';
+					handed = `logged ${said(set, values)}${missed}`;
+					// The set is logged: What happened? under N2 closes with it.
+					happening = false;
+				}}
+			/>
+		{/if}
+		{#if Happened}
+			<Happened
+				bind:open={happening}
+				fewer
+				skipSet
+				skipExercise
+				onfewer={(event) => openNumbers(event, NUMBERS, 'fewer')}
+				onskipset={() => (handed = 'skipped this set')}
+				onskipexercise={() => (handed = 'skipped this exercise')}
+				onpain={() => {
+					handed = 'something hurts: the workout opens the pain sheet over this one';
+					happening = false;
+				}}
+			/>
+		{/if}
+		{#if Sets}
+			<Sets
+				bind:open={listing}
+				title="Romanian deadlift"
+				rows={sets}
+				adds={!sets.some((row) => row.state === 'current')}
+				onedit={(set) =>
+					(handed = `set ${set.setIndex}: the workout opens its editor over this sheet`)}
+				onplates={(request) =>
+					(handed = `${request.label}: the workout opens the plate calculator over this sheet`)}
+				onadd={() => (handed = 'a set added: the workout shows it')}
+			/>
+		{/if}
+		{#if Exercises}
+			<Exercises
+				bind:open={going}
+				items={EXERCISE_ITEMS}
+				{current}
+				ongo={(position) => {
+					current = position;
+					handed = `now ${EXERCISE_ITEMS.find((item) => item.position === position)?.name}`;
+				}}
+			/>
+		{/if}
 	</Section>
 
 	<Section title="Stopwatch" gap="md">

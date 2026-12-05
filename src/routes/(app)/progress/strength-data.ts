@@ -50,7 +50,8 @@ import {
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
-import { slotOf, tileVerdict, type OverviewChart } from './load.ts';
+import type { OverviewChart } from './load.ts';
+import { slotWords, tileVerdictOf } from './progress-words.ts';
 
 /**
  * The recent weeks whose range the muscle-group section lists, newest first. The page carries
@@ -204,7 +205,7 @@ export function strengthData(d: StrengthDashboard): StrengthData {
 							against: `the ${window.previous.count} weeks before`
 						}
 					: null,
-			verdict: tileVerdict(figure.trend.result, pointUnit),
+			verdict: tileVerdictOf(figure.trend.result, pointUnit),
 			window: verdictWindow,
 			sparkline: sparkline(figure.series)
 		};
@@ -219,7 +220,7 @@ export function strengthData(d: StrengthDashboard): StrengthData {
 		const data: LineChartData = {
 			title,
 			unit: d.units.weight,
-			slots: lift.series.map((p) => slotOf(p, window.bucket)),
+			slots: lift.series.map((p) => slotWords(p.at, window.bucket, p.inProgress)),
 			series: [
 				{
 					key: lift.exerciseId,
@@ -245,7 +246,7 @@ export function strengthData(d: StrengthDashboard): StrengthData {
 			id: lift.exerciseId,
 			name: lift.name,
 			best: lift.value,
-			verdict: tileVerdict(lift.trend.result, pointUnit),
+			verdict: tileVerdictOf(lift.trend.result, pointUnit),
 			chart: {
 				id: lift.exerciseId,
 				title,
@@ -271,7 +272,7 @@ export function strengthData(d: StrengthDashboard): StrengthData {
 		const data: BarChartData = {
 			title: `${label} by ${window.bucket}`,
 			unit,
-			slots: figure.series.map((p) => slotOf(p, window.bucket)),
+			slots: figure.series.map((p) => slotWords(p.at, window.bucket, p.inProgress)),
 			series: [
 				{
 					key: figure.metric,
@@ -315,7 +316,7 @@ export function strengthData(d: StrengthDashboard): StrengthData {
 			week.volumeFactor === 1 ? [] : [`${number(week.volumeFactor * 100, 0)} % volume`];
 		return {
 			weekStart: week.weekStart,
-			label: slotOf({ at: week.weekStart, value: null, inProgress: false }, 'week').label,
+			label: slotWords(week.weekStart, 'week', false).label,
 			range:
 				low === undefined || high === undefined
 					? null

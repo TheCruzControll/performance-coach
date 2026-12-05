@@ -4,7 +4,7 @@ import { currentExercise } from '#lib/domain/workout/selectors.ts';
 import { toDo } from '#lib/domain/workout/flow.ts';
 import { setFields } from '#lib/domain/workout/logging.ts';
 import { upNextWords } from '#lib/ui/workout/up-next-words.ts';
-import { LOGGERS, UP_NEXT, upNextView } from './workout-fixture';
+import { LOGGERS, setsSoFar, UP_NEXT, upNextView } from './workout-fixture';
 
 describe('/design → Workout fixtures', () => {
 	it('gives the logger every measure and every load type, with the fields each records', () => {
@@ -36,5 +36,15 @@ describe('/design → Workout fixtures', () => {
 		const view = upNextView(UP_NEXT.done);
 		expect(view.slots.every((slot) => slot.sets.length === 2)).toBe(true);
 		expect(upNextWords(view)).toBeNull();
+	});
+
+	it('gives Sets so far a set at hand, or every set done, each logged row editable (v2/10c)', () => {
+		const one = setsSoFar(1);
+		expect(one.map((row) => row.state)).toEqual(['done', 'current']);
+		expect(one.map((row) => row.set?.setIndex)).toEqual([1, undefined]);
+		expect(setsSoFar(2).map((row) => row.state)).toEqual(['done', 'done']);
+		expect(one.every((row) => row.plates && row.plates.label.endsWith('Romanian deadlift'))).toBe(
+			true
+		);
 	});
 });
