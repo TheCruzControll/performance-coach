@@ -67,6 +67,7 @@ import * as chromeLauncher from 'chrome-launcher';
 import lighthouse, { type RunnerResult } from 'lighthouse';
 import pg from 'pg';
 import { PREPAINT_KEY } from '../src/lib/client/workout/prepaint.ts';
+import { connectionConfig } from '../src/lib/server/db/connection.ts';
 import {
 	disposableTarget,
 	LOCAL_DATABASE_URLS,
@@ -191,7 +192,7 @@ async function waitForHealth(base: string, server: ChildProcess) {
  * ever issues sessions after a passkey or recovery-code sign-in).
  */
 async function mintSession(db: string): Promise<{ token: string; ownerId: string }> {
-	const client = new pg.Client({ connectionString: db });
+	const client = new pg.Client(connectionConfig(db));
 	await client.connect();
 	try {
 		const token = randomBytes(32).toString('base64url');
@@ -302,7 +303,7 @@ async function startServer(): Promise<{
 
 /** Run `fn` with a client on the server's database. */
 async function withClient<T>(db: string, fn: (client: pg.Client) => Promise<T>): Promise<T> {
-	const client = new pg.Client({ connectionString: db });
+	const client = new pg.Client(connectionConfig(db));
 	await client.connect();
 	try {
 		return await fn(client);

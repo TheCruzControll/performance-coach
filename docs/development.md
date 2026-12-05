@@ -64,7 +64,7 @@ one setup).
 | `pnpm lighthouse`       | Lighthouse mobile against a local production server                              |
 | `pnpm db:generate`      | generate a SQL migration from schema changes                                     |
 | `pnpm db:migrate`       | apply migrations (`DATABASE_URL_UNPOOLED` → `DATABASE_URL` → local dev)          |
-| `pnpm db:reset:test`    | drop + re-migrate `coach_test` (guarded: only `_test`/`_e2e` names)              |
+| `pnpm db:reset:test`    | drop + re-migrate `coach_test` (local `_test`/`_e2e`/`_explain` only)            |
 | `pnpm db:studio`        | Drizzle Studio                                                                   |
 | `pnpm db:explain`       | query plans on a two-year dataset in `coach_explain`, gated (see below)          |
 | `pnpm icons`            | re-render PNG icons from `static/icons/*.svg`                                    |
@@ -80,8 +80,9 @@ PRD §5's concurrent-training examples, plus two that record how soon the first 
 runs in CI. Prerequisites:
 
 1. A running local Postgres, and `pnpm db:setup` run once.
-2. It uses `TEST_DATABASE_URL` (default `coach_test`), which it drops and re-migrates; a name not
-   ending in `_test` is refused.
+2. It uses `TEST_DATABASE_URL` (default `coach_test`), which it drops and re-migrates; it refuses,
+   before connecting, a database whose name does not end in `_test`, `_e2e` or `_explain`, or that
+   is not on this machine (docs/testing.md, "Integration tests").
 3. A key of your own, never the production key:
 
 ```sh
@@ -144,8 +145,9 @@ Never hand-edit the journal or a snapshot.
 program queries use their indexes on realistic data. CI runs it after the integration tests. It:
 
 1. drops and re-migrates `EXPLAIN_DATABASE_URL` (default local `coach_explain`; the reset refuses
-   a name that does not end in `_test`, `_e2e` or `_explain`, so it would wipe a test database
-   too: give it its own), which seeds the exercise catalogue;
+   a name that does not end in `_test`, `_e2e` or `_explain`, or a database not on this machine,
+   so it would wipe a local test database too: give it its own), which seeds the exercise
+   catalogue;
 2. loads one owner's deterministic two-year dataset (`dataset.ts`, from a fixed seed): ~620
    strength workouts with ~16k sets over 40 exercises, ~400 runs with ~6k segments, Muay Thai and
    mobility, recovery notes, and eight 13-week programs with 4–26 copy-on-write versions each,

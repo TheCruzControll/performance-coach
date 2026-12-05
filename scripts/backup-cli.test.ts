@@ -363,6 +363,34 @@ describe('cli-support', () => {
 		}
 	});
 
+	it('names the database and host pg will connect to, not the URL text', () => {
+		expect(databaseTarget('postgres://[::1]:5432/restore_x', 'X')).toMatchObject({
+			host: '::1',
+			confirmation: 'restore_x@::1'
+		});
+		expect(databaseTarget('postgres://%2Fvar%2Frun%2Fpostgresql/restore_x', 'X')).toMatchObject({
+			host: '/var/run/postgresql',
+			confirmation: 'restore_x@/var/run/postgresql'
+		});
+		expect(databaseTarget('postgres://local%68ost/restore_x', 'X')).toMatchObject({
+			host: 'localhost',
+			confirmation: 'restore_x@localhost'
+		});
+	});
+
+	it('refuses a URL whose own host is not the one pg would connect to, naming both', () => {
+		const refuse = () =>
+			databaseTarget('postgres://u@localhost/restore_x?host=db.example.test', '--target');
+		expect(refuse).toThrow(Refusal);
+		expect(refuse).toThrow(
+			'Refusing to run: --target names host "localhost" but would connect to "db.example.test" (its host query parameter overrides the host in the URL). Name the one host in the URL itself.'
+		);
+		// The same host in both places is not ambiguous.
+		expect(databaseTarget('postgres://u@localhost/restore_x?host=localhost', '--target').host).toBe(
+			'localhost'
+		);
+	});
+
 	it('confirms only the exact text typed in a terminal', async () => {
 		const typed = async (answer: string, isTTY = true) => {
 			const input = Object.assign(new PassThrough(), { isTTY });

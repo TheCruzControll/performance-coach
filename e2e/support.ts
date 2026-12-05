@@ -12,6 +12,7 @@ import { getTableName, is } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import pg from 'pg';
 import { sessionCookie } from '../src/lib/server/auth/cookies';
+import { connectionConfig } from '../src/lib/server/db/connection';
 import { disposableTarget, LOCAL_DATABASE_URLS } from '../src/lib/server/db/migrate';
 import * as profileSchema from '../src/lib/server/db/schema/profile';
 import { DESKTOP } from './desktop';
@@ -89,7 +90,7 @@ export async function query<T extends pg.QueryResultRow>(
 	const url = process.env.E2E_DATABASE_URL || LOCAL_DATABASE_URLS.e2e;
 	const target = disposableTarget(url);
 	if (!target.ok) throw new Error(`query: refusing before connecting: ${target.reason}`);
-	const client = new pg.Client({ connectionString: url });
+	const client = new pg.Client(connectionConfig(url));
 	await client.connect();
 	try {
 		return (await client.query<T>(sql, params)).rows;

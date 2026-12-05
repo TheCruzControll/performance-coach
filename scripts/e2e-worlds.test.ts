@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { copyDatabase, deriveBuild } from '../e2e/world-copy.ts';
+import { copyDatabase, deriveBuild, ensureDatabase } from '../e2e/world-copy.ts';
 import { SERIAL_WORKERS } from '../e2e/serial-workers.ts';
 import { routeWorker, world, worldCount, worlds } from '../e2e/worlds.ts';
 
@@ -214,4 +214,37 @@ describe('copyDatabase', () => {
 		await expect(copyDatabase(env, DB, to)).rejects.toThrow(reason);
 		expect(connect).not.toHaveBeenCalled();
 	});
+});
+
+describe('ensureDatabase', () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		[
+			'an admin connection on a remote host',
+			{ PGADMIN_URL: 'postgres://postgres@ep-x.neon.tech/postgres' },
+			'postgres://coach@localhost:5432/coach_w1_e2e',
+			/on host "ep-x\.neon\.tech", not this machine/
+		],
+		[
+			'a world on a remote host',
+			{},
+			'postgres://coach@ep-x.neon.tech/coach_w1_e2e',
+			/on host "ep-x\.neon\.tech"/
+		],
+		['a world that is not disposable', {}, 'postgres://coach@localhost/coach_dev', /not disposable/]
+	])(
+		'refuses %s, where it would create a database, before connecting',
+		async (_, env, url, reason) => {
+			vi.stubEnv('PGHOST', '');
+			const connect = vi
+				.spyOn(pg.Client.prototype, 'connect')
+				.mockRejectedValue(new Error('a connection was attempted'));
+			await expect(ensureDatabase(env, url)).rejects.toThrow(reason);
+			expect(connect).not.toHaveBeenCalled();
+		}
+	);
 });
