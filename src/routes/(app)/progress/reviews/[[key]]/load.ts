@@ -61,7 +61,7 @@ import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
 import type { TileVerdict } from '#lib/ui/analytics/verdict-words.ts';
 import { ASK_QUESTIONS, askHref } from '#lib/ui/ask-link.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
-import { slotOf } from '../../load.ts';
+import { slotWords } from '../../progress-words.ts';
 import { cycleKey, cycleReviewData, cycleTitle, type CycleReviewData } from './cycle-data.ts';
 import { nextCycleView } from './next-cycle-data.ts';
 import { reviewSections, type SectionView } from './sections.ts';
@@ -273,8 +273,7 @@ export interface ReviewsDeps extends Pick<TrainingDeps, 'db'> {
 	narration?: typeof reviewNarration;
 }
 
-const titleOf = (weekStartsOn: IsoDate) =>
-	slotOf({ at: weekStartsOn, value: null, inProgress: false }, 'week').label;
+const titleOf = (weekStartsOn: IsoDate) => slotWords(weekStartsOn, 'week', false).label;
 
 const STATE_TEXT = {
 	due: 'Ready to review',

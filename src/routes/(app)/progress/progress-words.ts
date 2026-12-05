@@ -293,7 +293,7 @@ export function liftLead(
 			return `Your ${inSentence(name)} is ${trend.good ? 'up' : 'down'}${over}${said}`;
 		}
 		case 'normal_variation':
-			return `Your ${inSentence(name)} is holding at ${figures.last}`;
+			return `Your ${inSentence(name)} is holding at ${figures.last}${overWindow(window)}`;
 		case 'insufficient_data': {
 			const more = trend.needs.points;
 			return more > 0
@@ -322,7 +322,7 @@ export function weeklyLead(
 			return `You ${verb} ${shown} a week now, ${more ? 'less' : 'more'} than before${over ? `,${over}` : ''}`;
 		}
 		case 'normal_variation':
-			return `You ${verb} a steady ${shown} a week`;
+			return `You ${verb} a steady ${shown} a week${overWindow(window)}`;
 		case 'insufficient_data':
 			return `You ${verb} ${shown} a week so far`;
 	}
@@ -395,15 +395,26 @@ export function recentName(bucket: 'week' | 'month', at: IsoDate): string {
  * The Strength row's value, change and accessible name, from the strength verdict. With no lift
  * to judge in the window (`lifts` 0) it says so, and gives no change word: there is no verdict
  * coming for the row to promise. The change word is the verdict's, so the name says the verdict's
- * `window` when it is not the period's, as the change word's verdict reads those weeks.
+ * `window` when it is not the period's, as the change word's verdict reads those weeks. `lifted` is
+ * whether the period had lifting (its tonnage above 0).
  */
 export function strengthWords(
 	verdict: DisciplineVerdict,
 	lifts: number,
-	window?: VerdictWindow
+	window?: VerdictWindow,
+	lifted = false
 ): { value: string; change: string | null; label: string } {
 	if (lifts === 0)
-		return { value: 'None in these weeks', change: null, label: 'Strength, none in these weeks' };
+		// Lifting in the period with no lift that has an estimated max yet: the value says there is no
+		// max yet, not that nothing was lifted. With no lifting in the period it says just that, since
+		// an owner with maxes from before the period has them still.
+		return lifted
+			? {
+					value: 'No max yet',
+					change: null,
+					label: 'Strength, no estimated max yet in these weeks'
+				}
+			: { value: 'None in these weeks', change: null, label: 'Strength, none in these weeks' };
 	const { better, worse, judged } = verdict.counts;
 	const plural = (n: number) => (n === 1 ? 'main lift' : 'main lifts');
 	const change = verdictChange(verdict.verdict);
@@ -437,7 +448,7 @@ export function strengthWords(
 			return {
 				value: `${lifts} ${lifts === 1 ? 'lift' : 'lifts'}`,
 				change,
-				label: `Strength, ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, too soon${over}`
+				label: `Strength, ${lifts} ${lifts === 1 ? 'lift' : 'lifts'}, too soon${over && ' for a trend'}${over}`
 			};
 	}
 }

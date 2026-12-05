@@ -173,10 +173,8 @@ test.describe('twelve weeks', () => {
 		page
 	}) => {
 		await gotoHydrated(page, '/progress');
-		await page
-			.getByRole('navigation', { name: 'Progress views' })
-			.getByRole('link', { name: 'General' })
-			.click();
+		// The home's Consistency row opens General until v2/14f draws the four views (the split).
+		await page.getByTestId('row-consistency').click();
 		await expect(page).toHaveURL(/\/progress\?view=general$/);
 		await expect(page.getByTestId('general')).toHaveAttribute('data-stage', 'history');
 		await expectFigures(page, seeded, 12);
@@ -329,15 +327,11 @@ test.describe('before any history', () => {
 	});
 
 	test('in the first week: the week so far, and no chart', async ({ page, request }) => {
-		const seeded = await seedAnalytics(request, 'first-week');
+		// The fixture logs the week up to yesterday, and on a Monday today's first session too.
+		await seedAnalytics(request, 'first-week');
 		await gotoHydrated(page, GENERAL);
 		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
 		const view = page.getByTestId('general');
-		// The fixture logs up to yesterday: on a Monday nothing is logged yet.
-		if (seeded.today === seeded.weekStart) {
-			await expect(view).toHaveAttribute('data-stage', 'new');
-			return;
-		}
 		await expect(view).toHaveAttribute('data-stage', 'first_week');
 		await expect(
 			page.getByRole('heading', { name: 'Your first week of training is under way' })

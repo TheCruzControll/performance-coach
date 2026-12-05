@@ -123,6 +123,28 @@ describe('what each fixture holds', () => {
 		});
 	});
 
+	it('first-week on a Monday: today’s Strength A, finished by now, even in the day’s first hour', async () => {
+		for (const time of ['00:20', '12:00']) {
+			await withRollback(async (db) => {
+				const owner = await makeOwner(db);
+				const now = atLocal(MONDAY, time, TZ);
+				const seeded = await seedAnalyticsFixture(
+					owner,
+					'first-week',
+					{ timeZone: TZ, now },
+					{ db }
+				);
+				expect(seeded).toMatchObject({ today: MONDAY, weekStart: MONDAY });
+				const { rows } = await db.execute<{ title: string; day: string; ended: boolean }>(
+					sql`select w.title, to_char((w.started_at at time zone ${TZ})::date, 'YYYY-MM-DD') as day,
+							w.finished_at <= ${now} as ended
+						from workouts w where w.owner_id = ${owner} and w.status = 'completed'`
+				);
+				expect(rows, time).toEqual([{ title: 'Strength A', day: MONDAY, ended: true }]);
+			});
+		}
+	});
+
 	it('twelve-weeks: the history its header describes', async () => {
 		await withRollback(async (db) => {
 			const owner = await makeOwner(db);
@@ -221,9 +243,11 @@ describe('any weekday', () => {
 			const now = atLocal(today, '12:00', TZ);
 			const seeded = await seed(db, owner, fixture, today);
 			expect(seeded).toMatchObject({ today, weekStart: MONDAY });
-			// This week: only what was planned before today; nothing after now.
+			// This week: only what was planned before today (and first-week's Monday session, so its
+			// week is never empty); nothing after now.
 			const weeks = await completedByWeek(db, owner);
-			const done = fixture === 'new-user' ? 0 : DONE_BEFORE[today];
+			const monday = fixture === 'first-week' && today === MONDAY ? 1 : 0;
+			const done = fixture === 'new-user' ? 0 : DONE_BEFORE[today]! + monday;
 			expect(weeks[MONDAY] ?? 0).toBe(done);
 			const after = (table: string, column: string) =>
 				count(

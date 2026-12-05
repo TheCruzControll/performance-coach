@@ -100,7 +100,9 @@
 			<div class="state" data-testid="chart-failed">
 				{#if plain}
 					<Notice tone="danger">
-						Couldn’t load this chart. The numbers are under How it’s worked out.
+						Couldn’t load this chart. {table
+							? 'The numbers are in the table below.'
+							: 'The numbers are under How it’s worked out.'}
 					</Notice>
 					<Button variant="link" onclick={load}>Try again</Button>
 				{:else}
