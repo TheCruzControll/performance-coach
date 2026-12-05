@@ -396,11 +396,13 @@ over, before the turn's owner message is stored, when the prompt version changed
 chat call sent `SEGMENT.inputTokens` (60K, cache reads and writes included) or more, or when it
 holds `SEGMENT.messages` (40) owner and coach messages. The summary is one structured-output call
 at effort low (`prompt/summary.ts`, 8K output tokens, within `SUMMARY_TIMEOUT_MS`, which is
-`draftMs`) in its own `summary` run, stored as a `thread_summary` note. It is made after the
-answer that fills the segment when it can (`summariseAhead`), otherwise at the next turn, before
-its transaction. A failed summary still rolls over (`ROLL_WITHOUT_SUMMARY`); a spent cap or a
-client leaving keeps the segment. The next segment opens with a fresh snapshot, that summary, and
-the active program version (`coach_threads.segment_program_version_id`).
+`draftMs`) in its own `summary` run, stored as a `thread_summary` note in the transaction that
+completes the run, so a completed summary run always has its note. It is made after the answer
+that fills the segment when it can (`summariseAhead`), and a send that arrives meanwhile waits for
+it; otherwise at the next turn, before its transaction. A failed summary still rolls over
+(`ROLL_WITHOUT_SUMMARY`); a spent cap or a client leaving keeps the segment. The next segment opens
+with a fresh snapshot, that summary, and the active program version
+(`coach_threads.segment_program_version_id`).
 
 ## Proposals
 
