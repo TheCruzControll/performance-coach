@@ -1166,6 +1166,20 @@ Limits as above (one preloaded font each). The same run's `@simplewebauthn/brows
 loadable from Security, Recovery codes and Devices, never from Recent activity, and in no route's
 initial JS. The fix round after this run only removes CSS (the codes' two-column rule).
 
+## Security after recovery and naming a passkey (v2/23d) — measured 2026-12-05
+
+The budgets from the "Build (Vercel + Node) & budgets" job of run
+[47563623470](https://github.com/TheCruzControll/performance-coach/actions/runs/47563623470) on
+`v2/23d-security-states` at `2fca7bf1`: the "You're back in" screen, the naming sheet and the
+reload guard on the codes screen. `@simplewebauthn/browser` still loads on demand only.
+
+| Route                              | Initial JS (gzip) | Route CSS (gzip) | Status |
+| ---------------------------------- | ----------------: | ---------------: | :----: |
+| `/(app)/profile/security`          |           55.7 KB |          10.6 KB |  pass  |
+| `/(app)/profile/security/codes`    |           55.6 KB |          10.6 KB |  pass  |
+| `/(app)/profile/security/devices`  |           54.8 KB |          10.3 KB |  pass  |
+| `/(app)/profile/security/activity` |           52.6 KB |           6.5 KB |  pass  |
+
 ## Reviews' initial JS: next week's card and the cycle sections after hydration — measured 2026-12-05
 
 `/(app)/progress/reviews/[[key]]` was at 62.0 KB of initial JS against the 62 KB limit, so any

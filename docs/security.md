@@ -109,7 +109,9 @@ app path (`return-path.ts`).
   (`PasskeyError` kind `signed-out`). Both clear the stale cookie, as before. Expiry and revocation
   share that line (v2/04b, Q10).
 - Registering a passkey from that session rotates it into a full session (the recovery session is
-  revoked) and lands on Security with a prompt to remove the lost passkey. A recovery session
+  revoked) and lands on Security's "You’re back in" (`?recovered=1`), once: it asks the owner to
+  remove the lost passkey and sign out any device they don't recognise, and its one button opens
+  the list in that page's place in history, so a reload does not show it again. A recovery session
   revoked or expired while that request is in flight (e.g. by Sign out everywhere else) adds no
   passkey and gets no full session (see Passkey management). Sign out everywhere else that
   arrives while the new passkey is being stored waits for it and then ends the full session too.
@@ -129,8 +131,9 @@ app path (`return-path.ts`).
   The screen then asks for a passkey over the sheet that asked ("Confirm it’s you") and retries
   once; a cancelled or failed check says "Nothing was changed". When the owner has backed out of
   that sheet, or left the screen, while the request was on its way, no check opens and a toast
-  says "Nothing was changed". A sheet opened again meanwhile stays open, and a set made from it
-  is shown.
+  says "Nothing was changed". A sheet opened again meanwhile follows that first answer: after a
+  refusal it stays open and usable, and a set made from it is shown; if the first request makes a
+  set, the sheet closes and that set is shown.
 - **Replacement.** The server replaces every code, used or not, in one transaction, and audits one
   `recovery.regenerated` row for the session. The old codes stop working at that moment. A refused
   request leaves them as they were.
@@ -144,10 +147,10 @@ no-store`. The screen takes them out of the action's result into its own compone
   a danger toast says the new codes are active and that a set should be made again if they were
   not saved. It says so too when the owner leaves while a request for a new set is still on its
   way (after backing out of its sheet, say): the set it makes is never shown. **A reload or a
-  closed tab is not guarded here.** The page goes before a toast can
-  show, and this screen sets no `beforeunload` prompt, so the owner sees nothing and the codes are
-  lost with that page. (Setup's codes do set one, so a desktop browser asks before a reload there;
-  iOS Safari asks on neither.) If the owner loses them, see below.
+  closed tab** while the codes show asks first: the screen sets a `beforeunload` prompt then, as
+  setup's codes do, so a desktop browser asks before the page goes (v2/23d). iOS Safari shows no
+  such prompt, and a reload while a request is still on its way asks nothing, so there the codes
+  are lost with the page. If the owner loses them, see below.
 - **If the owner loses them.** They cannot be read again, only replaced: Security → Recovery codes
   → Make new codes (a passkey check first) makes a fresh set and voids the lost one. With no
   passkey and no code left, only `pnpm auth:reset-owner` gets the owner back in (see Recovery).
@@ -161,7 +164,9 @@ session that signed in with it. A new passkey is stored only if the session addi
 live, re-checked under a row lock: a session revoked after the guard let the request in adds
 nothing. The passkey and session ids these actions receive are checked by shape before any query
 (base64url, UUID): a malformed id is answered like an unknown one (`404`, `not_found`), never
-with a database error. Adding and removing need step-up (below); renaming does not.
+with a database error. Adding and removing need step-up (below); renaming does not. A passkey
+just added asks for its name at once (Security's "Name this passkey", the rename action); closing
+that keeps the name the server gave it.
 
 ### Step-up re-authentication (ASVS V3.7)
 
