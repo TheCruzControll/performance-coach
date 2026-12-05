@@ -11,7 +11,14 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { contrast } from '../src/lib/ui/charts/palette-check';
 import { COACH_A11Y } from './coach-a11y';
-import { answerHistory, openWorkoutPanel, pick } from './design-workout';
+import {
+	answerHistory,
+	openSheet,
+	openWorkoutPanel,
+	pick,
+	SET_SHEETS,
+	settled
+} from './design-workout';
 import { isDesktopPage } from './desktop';
 import { openMore } from './program-support';
 import { gotoHydrated, pick as pickFromSheet, SCREENS as APP_ROOTS, signedOut } from './support';
@@ -390,6 +397,30 @@ export function a11ySuite(theme: 'dark' | 'light'): void {
 					await pick(panel, 'card-kind', card);
 					await pick(panel, 'up-next-kind', upNext);
 					await page.waitForTimeout(300);
+					expect(await audit(page), name).toEqual([]);
+				});
+			}
+
+			// The set's sheets (v2/10c), one per test for WebKit's time: N2 is audited over What
+			// happened?, as the workout opens it.
+			const sheets: [string, keyof typeof SET_SHEETS, string | null][] = [
+				['the set’s numbers', 'open-numbers', null],
+				['a hold’s numbers', 'open-hold', null],
+				['fewer reps over what happened', 'open-happened', 'happened-fewer'],
+				['sets so far', 'open-sets', null],
+				['every set done', 'open-sets-done', null],
+				['all exercises', 'open-exercises', null]
+			];
+			for (const [name, opener, over] of sheets) {
+				test(`the workout panel's sheet, ${name}, has no violations`, async ({ page }) => {
+					const panel = await openWorkoutPanel(page);
+					await openSheet(panel, opener);
+					if (over) {
+						await page.getByTestId(over).click();
+						const top = page.getByRole('dialog', { name: SET_SHEETS['open-fewer'] });
+						await expect(top).toHaveClass(/(^|\s)visible(\s|$)/);
+						await settled(top);
+					}
 					expect(await audit(page), name).toEqual([]);
 				});
 			}

@@ -181,9 +181,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   app on a phone has no hover and precaches these parts. Two e2e specs fetch them ahead to avoid
   it.
 - **Start rest is not in the workout (Q5, the default built by v2/10b).** Pause, Resume and Start
-  the rest again are the × menu's rows while the resting screen shows a rest; with auto-start off, a
-  set starts no rest and the workout offers none (Train's More keeps its rest timer). Closes on the
-  owner's answer to Q5.
+  the rest again are the × menu's rows while a rest runs, on the resting screen or behind "Not
+  saved on this device"; with auto-start off, a set starts no rest and the workout offers none
+  (Train's More keeps its rest timer). Closes on the owner's answer to Q5.
 - **A set that goes straight on asks no effort (Q6, the default built by v2/10b).** A superset
   member before the round's end, a set with no rest and the last set show no resting screen, so
   their effort stays empty until the owner sets it in the editor. Closes on the owner's answer to Q6.
