@@ -235,7 +235,7 @@ the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by 
   review's next-block card lists each main lift's starting load from its `load_basis` decision
   (`basisFacts` in `src/lib/domain/programming/stages/loads.ts`). The results stage then moves a
   lift's shares by how its sessions went (`src/lib/domain/programming/stages/results.ts`), and a
-  move under `RESULT_RULES.significantPct` is not among the card's changes, so the card never
+  move under `SIGNIFICANT.loadPct` (`next-block/generate.ts`) is not among the card's changes, so the card never
   says it. In the season the card reads "Deadlift: your estimated 1RM of 139.9 kg … It starts at
   67.5 % for sets of 5", and week 7 stores the deadlift's top set at 65 % (`load_value` 0.65, its
   `results_progression` decision −3.7 %), while the back squat, which results left alone, starts
@@ -243,8 +243,7 @@ the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by 
   on loads the card did not show. Reproduce: run the season journey to act 6, read Starting loads
   on the block's review, Start next block, then read week 7's deadlift top set in
   `set_prescriptions`. Marked in act 6 (each moved lift's stored share is the one the card
-  states). Closes when the card states each lift's share after results, or shows the move beside
-  it.
+  states). Closes when the card states each lift's share after results.
 
 ## Stale documentation
 

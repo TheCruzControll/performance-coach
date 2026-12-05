@@ -1700,10 +1700,17 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 					DELOAD_TARGETS.rpeCap
 				);
 			expect(line.loadKind, `${what}: load kind`).toBe(was.loadKind);
-			if (was.loadValue !== null)
-				expect(line.loadValue ?? Infinity, `${what}: load not raised`).toBeLessThanOrEqual(
-					was.loadValue
-				);
+			if (was.loadValue !== null && was.loadKind !== 'rpe_based') {
+				// Lighter by the deload's own factor, give or take the step a load is rounded to;
+				// a share already at the floor a prescription allows cannot go lower.
+				const share = was.loadKind !== 'absolute';
+				const floor = share ? 0.3 : 0;
+				const step = share ? 0.0125 : 2.5;
+				const cap = Math.max(floor, was.loadValue * DELOAD_TARGETS.loadFactor + step);
+				expect(line.loadValue ?? Infinity, `${what}: load lighter`).toBeLessThanOrEqual(cap);
+				if (was.loadValue > floor)
+					expect(line.loadValue ?? Infinity, `${what}: load lowered`).toBeLessThan(was.loadValue);
+			}
 		}
 		await openTab(page, 'Train');
 		await nextWeekOnTrain(page, 3);
@@ -1959,7 +1966,18 @@ async function checkNextBlock(preview: Preview, week7: IsoDate) {
 		);
 		expect(top.repsMax, `${load.name}: the reps its top set starts at`).toBe(load.reps);
 		const share = (top.loadValue ?? NaN) * 100;
-		if (moved.get(load.name)) {
+		const pct = moved.get(load.name);
+		if (pct) {
+			// Whatever the card says, the stored load is the stated share moved by the results
+			// stage's own figure: a share, never null, never an absolute weight.
+			expect(['percent_1rm', 'from_e1rm'], `${load.name}: stored as a share`).toContain(
+				top.loadKind
+			);
+			expect(top.loadValue, `${load.name}: a share is stored`).not.toBeNull();
+			expect(share, `${load.name}: the stated share, moved by results`).toBeCloseTo(
+				load.pct * (1 + pct / 100),
+				1
+			);
 			await knownDefect(
 				'S8',
 				`the next block's preview states the starting load ${load.name} is planned at, after the results stage moved it`,
