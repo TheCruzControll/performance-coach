@@ -125,15 +125,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   description repeats the whole line under the title ('Saturday 21 November · Morning · moved
   from Mon · week 1 · about 60 min') after the exercise or session name. The page itself
   (`v2/08a3`) says it once. Closes when the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
-- **A lift's target RPE is not on its session's page (`v2/08a3`).** An exercise's row shows its
-  sets and its load (spec D3), and its step in Change its summary ('3 sets of 8–10') and detail
-  lines, which carry the other sets' RPE but not the main set's (`exerciseWords`, spec §8.3). So a
-  lift whose load is known or found in a baseline week shows its target RPE only in Adjust's
-  stepper, which a session that can no longer change does not offer; one set by feel outside a
-  baseline week still reads 'RPE 8' in its load column. The spec's D3 and its e2e plan
-  put the RPE in the step; §8.3 does not word it. PRD §7 lists target RPE per exercise. Found
-  building `v2/08a3`. Closes when the lead or the owner picks the words (the summary 'at RPE 8',
-  or a detail line) and `session-words.ts` adds them.
+- **A session's own target effort is not on its page (`v2/08a3`).** A strength session's "Target
+  RPE 7 · Moderate" and a one-part run's session RPE were on the old page and are on neither the
+  new page nor a step; each lift's own target RPE is in its step's summary ('3 sets of 5 at 70 kg,
+  RPE 7'). Also gone: the pace implied by a run part sized by both distance and time, and what an
+  extra set's computed load is a share of. Found by the review of `v2/08a3`.
 - **The session page's v2 defaults the owner has not confirmed (`v2/08a3`; spec D3, D4, Q4).**
   An exercise's row is its sets and load, everything else one tap away; a run part keeps its pace
   and its zone in bpm under its value, which Paper's interval rows do not draw; and a run's and a

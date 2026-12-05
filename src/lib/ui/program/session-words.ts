@@ -563,7 +563,9 @@ export function exerciseWords(
 	const count = plural(main.sets, 'set', 'sets');
 	return {
 		line: loadColumn(main, options),
-		summary: `${count} of ${prescriptionAmount(main)}${words.load ? ` at ${words.load}` : ''}`,
+		// The target RPE is the step's to say: the row has no room for it, and a baseline week's
+		// 'find it' is found by it.
+		summary: `${count} of ${prescriptionAmount(main)}${words.load ? ` at ${words.load}` : ''}${main.targetRpe !== null ? `, RPE ${main.targetRpe}` : ''}`,
 		detail: [...others, ...own, ...coach]
 	};
 }
