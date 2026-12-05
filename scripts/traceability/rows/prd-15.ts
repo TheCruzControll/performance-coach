@@ -357,9 +357,17 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'system',
 		meets: ['scripts/explain/plan-check.ts', 'drizzle'],
 		proof: [
-			PLAN_GATE,
-			{ kind: 'integration', file: SCREENS_CASES, title: '/train' },
-			EXPLAIN_RECORD
+			{ kind: 'integration', file: ANALYTICS_CASES, title: 'setFacts' },
+			{
+				kind: 'integration',
+				file: SCREENS_CASES,
+				title: '/today, with its streamed plan'
+			},
+			{
+				kind: 'measured',
+				file: PERF,
+				text: 'The report has 147 passing gates and none failing.'
+			}
 		]
 	},
 	{
@@ -511,7 +519,8 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'unit',
 				file: 'scripts/workout-boundaries.test.ts',
-				title: 'core workout logging cannot reach the agent or an LLM'
+				title:
+					'core workout logging cannot reach the agent or an LLM › importing the agent is an error in'
 			},
 			{
 				kind: 'unit',
@@ -551,7 +560,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '15.29',
-		quote: 'Web Vitals',
+		quote: 'Playwright perf, Web Vitals',
 		surface: 'system',
 		meets: [
 			'src/lib/client/vitals.ts',

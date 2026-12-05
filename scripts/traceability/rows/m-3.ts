@@ -98,8 +98,12 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'integration',
 				file: 'scripts/explain/history.explain.ts',
-				title:
-					'Runs EXPLAIN (ANALYZE, BUFFERS) on every builder of db/queries/{history,programs}.ts'
+				title: 'completedWorkoutsPage, first page (History)'
+			},
+			{
+				kind: 'integration',
+				file: 'scripts/explain/history.explain.ts',
+				title: 'exerciseHistory, first page'
 			},
 			{ kind: 'measured', file: 'docs/performance.md', text: 'All 38 plans pass the gate' }
 		]

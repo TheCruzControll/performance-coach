@@ -60,7 +60,13 @@ export const ROWS: readonly Requirement[] = [
 		quote: 'running ability and recent race times',
 		surface: 'screen',
 		meets: ['src/lib/ui/profile/SpecificsEditor.svelte', SECTIONS],
-		proof: [{ kind: 'e2e', file: SPECIFICS, title: SPECIFICS_SAVED }]
+		proof: [{ kind: 'e2e', file: SPECIFICS, title: SPECIFICS_SAVED }],
+		gap: {
+			why: "Its test 'times typed on the decimal keypad save in seconds, and read back written out' (e2e/profile-specifics.serial.e2e.ts) failed in the last full CI run (47404061725 on e66acfbd, 2026-12-04; docs/known-issues.md), so it proves nothing until a full run passes it.",
+			closes:
+				'A full CI run on main passes that test, recorded in scripts/traceability/full-run.ts with `node scripts/traceability/record-run.ts <runId>`',
+			who: 'agent'
+		}
 	},
 	{
 		id: '3.4',
@@ -71,7 +77,6 @@ export const ROWS: readonly Requirement[] = [
 			'src/lib/ui/profile/ExperienceEditor.svelte'
 		],
 		proof: [
-			{ kind: 'e2e', file: SPECIFICS, title: SPECIFICS_SAVED },
 			{
 				kind: 'e2e',
 				file: 'e2e/profile-experience.serial.e2e.ts',
@@ -135,7 +140,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '3.9',
-		quote: 'All 1RM fields may be left blank',
+		quote: '**1RM values are optional.** All 1RM fields may be left blank',
 		surface: 'screen',
 		meets: ['src/lib/ui/profile/BaselinesEditor.svelte', 'src/lib/domain/profile/schemas.ts'],
 		proof: [

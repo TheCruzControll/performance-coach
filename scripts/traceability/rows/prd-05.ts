@@ -75,7 +75,7 @@ export const ROWS: readonly Requirement[] = [
 	// Strength: what is read.
 	{
 		id: '5.2',
-		quote: '**Strength**: prescribed weight, completed reps, actual vs target RPE',
+		quote: '**Strength**: prescribed weight, completed reps, actual vs target RPE, missed reps',
 		surface: 'system',
 		meets: ['src/lib/domain/analytics/prescribed.ts', WEEKLY],
 		proof: [
@@ -115,7 +115,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '5.4',
-		quote: 'weekly volume',
+		quote: 'multi-session performance, weekly volume',
 		surface: 'system',
 		meets: ['src/lib/domain/training/metrics.ts', WEEKLY],
 		proof: [
@@ -812,7 +812,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '5.35',
-		quote: 'heavy squats right before hard Muay Thai',
+		quote: "Don't blindly schedule heavy squats right before hard Muay Thai",
 		surface: 'system',
 		meets: [INTERFERENCE, WEEK_EVAL, REPAIR],
 		proof: [

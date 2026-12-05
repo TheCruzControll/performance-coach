@@ -6,7 +6,8 @@ export const CONTEXT: readonly Context[] = [];
 export const ROWS: readonly Requirement[] = [
 	{
 		id: '20.1',
-		quote: 'feature branch → implement → tests → real-browser verification → fixes',
+		quote:
+			'Milestone-based: feature branch → implement → tests → real-browser verification → fixes',
 		surface: 'process',
 		meets: ['.claude/skills/feature-slice/SKILL.md', '.claude/skills/verify-coach/SKILL.md'],
 		proof: [
@@ -22,7 +23,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'CLAUDE.md and the feature-slice skill describe the sequence; nothing enforces it. Branch protection (read from GitHub on 2026-12-04) requires four status checks but no pull request and does not apply to administrators, and 9 of the 561 first-parent commits on main are direct pushes (plan, agent and docs files, the last on 2026-11-22). Real-browser verification is a skill step, not a check',
+			why: 'CLAUDE.md and the feature-slice skill describe the sequence; nothing enforces it. Branch protection (read from GitHub on 2026-12-04) requires four status checks but no pull request and does not apply to administrators, and 9 of the 561 first-parent commits on main are direct pushes (plan, agent and docs files, the last on 2026-11-22). Real-browser verification is a skill step, not a check. Work is planned by milestone (docs/milestones.md) and built as slices from plan/queue.md; row 21.11 covers why no milestone after M1 shipped as a PR of its own.',
 			closes:
 				'The owner requires pull requests on main in branch protection (recorded in docs/deployment.md), or accepts direct pushes of plan and docs files as the exception',
 			who: 'decision'
@@ -287,7 +288,8 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'unit',
 				file: 'scripts/workout-boundaries.test.ts',
-				title: 'core workout logging cannot reach the agent or an LLM'
+				title:
+					'core workout logging cannot reach the agent or an LLM › importing the agent is an error in'
 			}
 		]
 	}

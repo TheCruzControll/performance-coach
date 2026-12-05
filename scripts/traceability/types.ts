@@ -15,7 +15,11 @@ export type Surface =
 	/** How the project is run or documented: needs a record in the repository. */
 	| 'process';
 
-/** A test by its file and words of its title that appear in that file. */
+/**
+ * A test by its file and words of its title. The words must be in the title of a test the file
+ * declares (scripts/traceability/test-titles.ts), not a describe's and not a skipped test's. To
+ * name the describe too, write its words first: `describe words › test words`.
+ */
 export interface TestProof {
 	kind: 'e2e' | 'integration' | 'unit' | 'live';
 	file: string;
@@ -76,8 +80,27 @@ export const PROOF_FOR: Record<Surface, readonly Proof['kind'][]> = {
 	process: ['record', 'measured', 'unit']
 };
 
-/** PRD text that asks for nothing: a heading's blurb, an example list. Keyed by its first words. */
+/**
+ * PRD words that ask for nothing: a connector or a lead-in ("Example questions:", "e.g."), a note.
+ * Its quote, like a row's, occurs once in its section, and covers only the words it quotes.
+ */
 export interface Context {
-	starts: string;
+	/** The PRD section, `4`. */
+	section: string;
+	quote: string;
 	why: string;
+}
+
+/**
+ * The last full CI run (scripts/traceability/full-run.ts, written by record-run.ts): a test that
+ * failed in it proves nothing until a later full run passes it.
+ */
+export interface FullRun {
+	run: number;
+	/** The commit it ran on, abbreviated. */
+	head: string;
+	/** The day it started, `2026-12-04`. */
+	date: string;
+	/** Each failed test: its file, and its title path as the runner prints it (`describe › test`). */
+	failed: readonly { file: string; title: string }[];
 }

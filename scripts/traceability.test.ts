@@ -1,6 +1,7 @@
 /**
- * The traceability matrix holds (scripts/traceability.ts): every PRD block and every milestone
- * criterion has a row, every row's quote, targets and proof exist, and a row with no evidence
+ * The traceability matrix holds (scripts/traceability.ts): every word of the PRD and every
+ * milestone criterion has a row, every row's quote names one place, its targets exist, its test
+ * proofs name tests that run and did not fail in the last full run, and a row with no evidence
  * fails unless it carries a gap. `STRICT=1` allows no gap. The committed docs/traceability.md
  * equals a fresh render.
  *
@@ -23,8 +24,10 @@ import {
 	status,
 	TOOLS
 } from './traceability.ts';
+import { FULL_RUN } from './traceability/full-run.ts';
+import { failedTests } from './traceability/record-run.ts';
 import { CONTEXT, ROWS } from './traceability/rows/index.ts';
-import type { Requirement } from './traceability/types.ts';
+import type { Context, FullRun, Requirement } from './traceability/types.ts';
 
 const WRITE = process.env.TRACEABILITY_DOC === 'write';
 
@@ -32,12 +35,33 @@ const prd =
 	'# PRD\n\n> About.\n\n## 7. Workout\n\nLog a set fast,\nwith one hand.\n\n- Rest timer between sets\n';
 const milestones =
 	'# Milestones\n\n## M4 — Workout [§7]\n\nAcceptance criteria:\n\n1. Playwright: start a workout.\n';
+const spec = [
+	'// logs a set in a comment',
+	"test('logs a set with one hand', () => {});",
+	"test.describe('the rest timer', () => {",
+	'\ttest(',
+	"\t\t'counts down between sets',",
+	'\t\t() => {}',
+	'\t);',
+	"\ttest.skip('rings at zero', () => {});",
+	"\ttest.fixme('pauses with the screen locked', () => {});",
+	'\ttest(`${screen} keeps its place on a reload`, () => {});',
+	'});',
+	"const route = '/workout/history';"
+].join('\n');
 const files = {
 	[PRD]: prd,
 	[MILESTONES]: milestones,
 	[TOOLS]: '### `get_current_workout`\n',
 	'src/routes/workout/+page.svelte': '',
-	'e2e/workout.e2e.ts': "test('logs a set with one hand', () => {});",
+	'e2e/workout.e2e.ts': spec,
+	'e2e/auth.setup.ts':
+		"import { test as setup } from '@playwright/test';\nsetup('the owner signs up with a passkey', () => {});",
+	'scripts/explain/history.cases.ts': [
+		"const INDEXES = ['sets_by_week_idx', 'sets_by_exercise_idx'];",
+		"const CASES: Case[] = [['sets by week', INDEXES, () => q.sets]];",
+		"it.each(CASES)('%s', () => {});"
+	].join('\n'),
 	'docs/performance.md': 'INP p75 is 88 ms'
 };
 const proven: Requirement = {
@@ -49,11 +73,17 @@ const proven: Requirement = {
 };
 const timer: Requirement = { ...proven, id: '7.2', quote: 'Rest timer between sets' };
 const criterion: Requirement = { ...proven, id: 'M4.1', quote: 'Playwright: start a workout.' };
+const passed: FullRun = { run: 7, head: 'abc1234', date: '2026-12-04', failed: [] };
 const errors = (
 	rows: Requirement[],
 	strict = false,
-	context = [] as { starts: string; why: string }[]
-) => check(rows, context, memoryTree(files), strict);
+	context: Context[] = [],
+	{ tree = memoryTree(files), run = passed } = {}
+) => check(rows, context, tree, { strict, run });
+/** The fixture tree with §7 holding `body` in place of its blocks. */
+const section7 = (body: string) =>
+	memoryTree({ ...files, [PRD]: `# PRD\n\n## 7. Workout\n\n${body}\n` });
+const gap = { why: 'no test yet', closes: 'a journey logs a set', who: 'agent' } as const;
 
 describe('traceability check', () => {
 	it('passes when every block and criterion has a proven row', () => {
@@ -72,7 +102,6 @@ describe('traceability check', () => {
 	});
 
 	it('lets a gap stand in for evidence until strict, and calls the row unproven or missing', () => {
-		const gap = { why: 'no test yet', closes: 'a journey logs a set', who: 'agent' } as const;
 		const unproven = { ...proven, proof: [], gap };
 		expect(errors([unproven, timer, criterion])).toEqual([]);
 		expect(errors([unproven, timer, criterion], true)).toEqual([
@@ -86,7 +115,7 @@ describe('traceability check', () => {
 	it('fails a quote the source does not hold, a target or a proof that is gone, and an unknown tool', () => {
 		expect(errors([{ ...proven, quote: 'Log a set slowly' }, timer, criterion])).toEqual([
 			'7.1: quote is not in one block of PRD §7: "Log a set slowly"',
-			'PRD §7: no row quotes "Log a set fast, with one hand.…"'
+			'PRD §7: no row quotes "Log a set fast, with one hand"'
 		]);
 		expect(
 			errors([{ ...proven, meets: ['src/gone.ts', 'tool:get_gone'] }, timer, criterion])
@@ -96,7 +125,7 @@ describe('traceability check', () => {
 		]);
 		const renamed = { kind: 'e2e', file: 'e2e/workout.e2e.ts', title: 'logs a run' } as const;
 		expect(errors([{ ...proven, proof: [renamed] }, timer, criterion])).toEqual([
-			'7.1: e2e proof e2e/workout.e2e.ts does not contain "logs a run"'
+			'7.1: e2e proof e2e/workout.e2e.ts names no test: "logs a run"'
 		]);
 		expect(errors([{ ...criterion, id: 'M4.2' }, proven, timer])).toEqual([
 			`M4.2: ${MILESTONES} has no such criterion`,
@@ -104,20 +133,221 @@ describe('traceability check', () => {
 		]);
 	});
 
-	it('fails a PRD block or a criterion no row covers, unless the block is listed as context', () => {
+	it('fails a PRD block or a criterion no row covers, unless a context entry quotes it', () => {
 		expect(errors([proven, criterion])).toEqual([
-			'PRD §7: no row quotes "- Rest timer between sets…"'
+			'PRD §7: no row quotes "Rest timer between sets"'
 		]);
-		const context = [{ starts: '- Rest timer', why: 'an example' }];
+		const context = [{ section: '7', quote: '- Rest timer between sets', why: 'an example' }];
 		expect(errors([proven, criterion], false, context)).toEqual([]);
-		expect(errors([proven, timer, criterion], false, [{ starts: 'Nothing', why: 'x' }])).toEqual([
-			'context "Nothing" starts no PRD block'
-		]);
+		expect(
+			errors([proven, timer, criterion], false, [{ section: '7', quote: 'Nothing here', why: 'x' }])
+		).toEqual(['PRD §7: context "Nothing here" is not in one block of PRD §7']);
 		expect(errors([proven, timer])).toEqual([`${MILESTONES}: no row for criterion M4.1`]);
 	});
 
+	// R1: coverage was per block, so one row covered a whole block.
+	it('fails three or more words no row quotes, even in a block another row quotes', () => {
+		// A requirement appended to a bullet a row already quotes.
+		const appended = section7(
+			'Log a set fast, with one hand.\n\n- Rest timer between sets, and a stopwatch for the whole workout'
+		);
+		expect(errors([proven, timer, criterion], false, [], { tree: appended })).toEqual([
+			'PRD §7: no row quotes "and a stopwatch for the whole workout"'
+		]);
+		// Every row of a block but one deleted.
+		const two = section7('Log a set fast, and edit a set already logged, with one hand.');
+		const fast = { ...proven, quote: 'Log a set fast' };
+		const edit = { ...proven, id: '7.2', quote: 'edit a set already logged' };
+		const hand = { ...proven, id: '7.3', quote: 'with one hand' };
+		expect(errors([fast, edit, hand, criterion], false, [], { tree: two })).toEqual([]);
+		expect(errors([fast, hand, criterion], false, [], { tree: two })).toEqual([
+			'PRD §7: no row quotes "and edit a set already logged"'
+		]);
+		// Two loose words ("and", "e.g.") are a connector, not a requirement.
+		const joined = section7('Log a set fast, and with one hand.');
+		expect(errors([fast, hand, criterion], false, [], { tree: joined })).toEqual([]);
+		// A lead-in of three words passes only with a context entry and its why.
+		const lead = section7('Capabilities, for example: log a set fast.');
+		const log = { ...proven, quote: 'log a set fast.' };
+		expect(errors([log, criterion], false, [], { tree: lead })).toEqual([
+			'PRD §7: no row quotes "Capabilities, for example"'
+		]);
+		const leadIn = { section: '7', quote: 'Capabilities, for example:', why: 'a lead-in' };
+		expect(errors([log, criterion], false, [leadIn], { tree: lead })).toEqual([]);
+	});
+
+	// R2: the first block holding the quote took the row.
+	it('fails a quote that occurs more than once in its section', () => {
+		const twice = section7('Log a set fast, with one hand.\n\n- Log a set fast between rests');
+		const rest = { ...timer, quote: 'between rests' };
+		expect(
+			errors([{ ...proven, quote: 'Log a set fast' }, rest, criterion], false, [], { tree: twice })
+		).toEqual([
+			'7.1: quote occurs 2 times in PRD §7, so it names no one place: "Log a set fast"',
+			'PRD §7: no row quotes "Log a set fast, with one hand"',
+			'PRD §7: no row quotes "Log a set fast"'
+		]);
+		// Twice in one block, as "migrations" is in §14.
+		const one = section7('Database: indexed, migrations. Infra: secure hosting, migrations.');
+		const migrations = { ...proven, quote: 'migrations' };
+		expect(errors([migrations, criterion], false, [], { tree: one })[0]).toBe(
+			'7.1: quote occurs 2 times in PRD §7, so it names no one place: "migrations"'
+		);
+	});
+
+	// R3: a context entry matched any block of any section by prefix, and could be empty.
+	it('fails a context entry that is empty, short, in another section or in two places', () => {
+		expect(errors([criterion], false, [{ section: '7', quote: '', why: 'x' }])).toEqual([
+			'PRD §7: context "" is too short to name one place',
+			'PRD §7: no row quotes "Log a set fast, with one hand"',
+			'PRD §7: no row quotes "Rest timer between sets"'
+		]);
+		expect(
+			errors([proven, timer, criterion], false, [{ section: '7', quote: 'Rest', why: 'x' }])
+		).toEqual(['PRD §7: context "Rest" is too short to name one place']);
+		expect(
+			errors([proven, criterion], false, [
+				{ section: '8', quote: 'Rest timer between sets', why: 'x' }
+			])
+		).toEqual([
+			'PRD §8: context "Rest timer between sets" is not in one block of PRD §8',
+			'PRD §7: no row quotes "Rest timer between sets"'
+		]);
+		const twice = section7('Log a set fast, with one hand.\n\n- Log a set fast, with one hand.');
+		expect(
+			errors(
+				[criterion],
+				false,
+				[{ section: '7', quote: 'Log a set fast, with one hand.', why: 'x' }],
+				{
+					tree: twice
+				}
+			)[0]
+		).toBe(
+			'PRD §7: context "Log a set fast, with one hand." occurs 2 times in PRD §7, so it names no one place'
+		);
+		expect(
+			errors([proven, criterion], false, [
+				{ section: '7', quote: 'Rest timer between sets', why: ' ' }
+			])
+		).toEqual(['PRD §7: context "Rest timer between sets" needs a why']);
+	});
+
+	// R4: a proof's kind was not tied to its file, and its title matched anywhere in the file.
+	it('takes a test proof only from a file of its kind and the title of a test that runs', () => {
+		const proof = (title: string, file = 'e2e/workout.e2e.ts', kind = 'e2e' as const) => [
+			{ ...proven, proof: [{ kind, file, title }] },
+			timer,
+			criterion
+		];
+		const holds = [
+			'counts down between sets', // the title on the line after `test(`
+			'the rest timer › counts down between sets', // a describe's words, as a title path
+			'keeps its place on a reload' // a template literal's fixed part
+		];
+		for (const title of holds) expect(errors(proof(title)), title).toEqual([]);
+		expect(errors(proof('the owner signs up', 'e2e/auth.setup.ts'))).toEqual([]);
+		expect(
+			errors([
+				{
+					...proven,
+					surface: 'system',
+					proof: [
+						{ kind: 'integration', file: 'scripts/explain/history.cases.ts', title: 'sets by week' }
+					]
+				},
+				timer,
+				criterion
+			])
+		).toEqual([]);
+
+		const fails = (
+			title: string,
+			file = 'e2e/workout.e2e.ts',
+			kind: 'e2e' | 'unit' | 'integration' = 'e2e'
+		) => errors([{ ...proven, proof: [{ kind, file, title }] }, timer, criterion]);
+		expect(fails('logs a set in a comment')).toEqual([
+			'7.1: e2e proof e2e/workout.e2e.ts names no test: "logs a set in a comment"'
+		]);
+		expect(fails('/workout/history')).toEqual([
+			'7.1: e2e proof e2e/workout.e2e.ts names no test: "/workout/history"'
+		]);
+		// A template's fixed part can be one word: too little to say which test.
+		expect(fails('keeps')).toEqual([
+			'7.1: e2e proof e2e/workout.e2e.ts names too little of a title to find a test: "keeps"'
+		]);
+		expect(fails('the rest timer')).toEqual([
+			'7.1: e2e proof e2e/workout.e2e.ts names a describe, which asserts nothing, not a test: "the rest timer"'
+		]);
+		expect(fails('the stopwatch › counts down between sets')).toEqual([
+			'7.1: e2e proof e2e/workout.e2e.ts names no test: "the stopwatch › counts down between sets"'
+		]);
+		for (const title of ['rings at zero', 'pauses with the screen locked']) {
+			expect(fails(title)).toEqual([
+				`7.1: e2e proof e2e/workout.e2e.ts names a test that does not run (skip, fixme, todo, fail): "${title}"`
+			]);
+		}
+		expect(fails('logs a set with one hand', 'e2e/workout.e2e.ts', 'unit')[0]).toBe(
+			'7.1: unit proof e2e/workout.e2e.ts is not where unit tests live'
+		);
+		expect(fails('sets_by_week_idx', 'scripts/explain/history.cases.ts', 'integration')[0]).toBe(
+			'7.1: integration proof scripts/explain/history.cases.ts names no test: "sets_by_week_idx"'
+		);
+	});
+
+	// R5: a proof was a test that exists, not one that passes.
+	it('refuses a test the last full run failed as proof of a row with no gap', () => {
+		const failed: FullRun = {
+			...passed,
+			failed: [{ file: 'e2e/workout.e2e.ts', title: 'the rest timer › counts down between sets' }]
+		};
+		const row = {
+			...proven,
+			proof: [
+				{ kind: 'e2e', file: 'e2e/workout.e2e.ts', title: 'counts down between sets' }
+			] as const
+		};
+		expect(errors([row, timer, criterion], false, [], { run: failed })).toEqual([
+			'7.1: e2e proof e2e/workout.e2e.ts failed in run 7 (abc1234): "counts down between sets"'
+		]);
+		expect(errors([{ ...row, gap }, timer, criterion], false, [], { run: failed })).toEqual([]);
+		expect(errors([proven, timer, criterion], false, [], { run: failed })).toEqual([]);
+		const doc = render([proven], new Map(), failed);
+		expect(doc).toContain('The last full CI run recorded is run 7 on abc1234, 2026-12-04');
+		expect(doc).toContain('The 1 tests that failed in it prove nothing');
+	});
+
+	it('records the tests a run failed from Playwright’s summary, never a retry that passed', () => {
+		const job = (name: string, lines: string[]) =>
+			lines.map((line) => `${name}\tUNKNOWN STEP\t2026-12-04T19:10:53.7637633Z ${line}`);
+		const log = [
+			...job('E2E serial · chromium · 2/3', [
+				'  ✘  102 [serial-chromium] › e2e/profile-specifics.serial.e2e.ts:157:1 › times typed (13.2s)',
+				'  ✘  103 [serial-chromium] › e2e/flaky.serial.e2e.ts:9:1 › passes on retry (1.2s)',
+				'  2 failed',
+				'    [serial-chromium] › e2e/profile-specifics.serial.e2e.ts:157:1 › times typed ',
+				'    [serial-chromium] › e2e/today-plan.serial.e2e.ts:358:1 › a finished first block ',
+				'  1 flaky',
+				'    [serial-chromium] › e2e/flaky.serial.e2e.ts:9:1 › passes on retry ',
+				'  246 passed (7.7m)'
+			]),
+			...job('E2E main · chromium · 3/3', [
+				'  1 failed',
+				'    [desktop-chromium] › e2e/workout-prepaint.desktop.e2e.ts:13:2 › on a desktop › a reload paints ',
+				'  255 passed (4.6m)'
+			])
+		].join('\n');
+		expect(failedTests(log)).toEqual([
+			{ file: 'e2e/profile-specifics.serial.e2e.ts', title: 'times typed' },
+			{ file: 'e2e/today-plan.serial.e2e.ts', title: 'a finished first block' },
+			{ file: 'e2e/workout-prepaint.desktop.e2e.ts', title: 'on a desktop › a reload paints' }
+		]);
+		expect(() =>
+			failedTests(job('Unit tests', [' FAIL  src/a.test.ts > adds']).join('\n'))
+		).toThrow('Unit tests: failed, and its log has no Playwright "N failed" list');
+	});
+
 	it('fails a row with no gap that rests on a row with one', () => {
-		const gap = { why: 'no test yet', closes: 'a journey', who: 'agent' } as const;
 		const open = { ...timer, proof: [], gap };
 		expect(errors([{ ...proven, rests: ['7.2', '7.9'] }, open, criterion])).toEqual([
 			'7.1: has no gap, but rests on 7.2, which has one',
@@ -132,17 +362,48 @@ describe('traceability check', () => {
 			'- Rest timer between sets'
 		]);
 	});
+
+	// R6: any line starting `\d+.` began a new item, so §21's one wrapped list split in three.
+	it('starts a list item only where the list goes on, and ends a section at any other heading', () => {
+		const blocks = prdBlocks(
+			[
+				'## 21. Milestones',
+				'',
+				'1. Foundation · 2. Auth ·',
+				'4. Workout · 5. Coach.',
+				'',
+				'Build it.',
+				'',
+				'## 1. Overview',
+				'',
+				'1. **Coach** — plans',
+				'   and adapts.',
+				'2. **App** — logs.',
+				'',
+				'## Appendix',
+				'',
+				'Not a requirement.'
+			].join('\n')
+		);
+		expect(blocks.get('21')).toEqual([
+			'1. Foundation · 2. Auth · 4. Workout · 5. Coach.',
+			'Build it.'
+		]);
+		expect(blocks.get('1')).toEqual(['1. **Coach** — plans and adapts.', '2. **App** — logs.']);
+	});
 });
 
 describe('the traceability matrix', () => {
 	const tree = fsTree();
 
 	it('holds for the repository: no row without evidence or a gap, and none with a gap when strict', () => {
-		expect(check(ROWS, CONTEXT, tree, isStrict(process.env))).toEqual([]);
+		expect(check(ROWS, CONTEXT, tree, { strict: isStrict(process.env), run: FULL_RUN })).toEqual(
+			[]
+		);
 	});
 
 	it('is what docs/traceability.md shows', () => {
-		const fresh = render(ROWS, sectionTitles(tree.read(PRD)!, tree.read(MILESTONES)!));
+		const fresh = render(ROWS, sectionTitles(tree.read(PRD)!, tree.read(MILESTONES)!), FULL_RUN);
 		if (WRITE) writeFileSync(path.join(REPO_ROOT, MATRIX), fresh);
 		expect(fsTree().read(MATRIX)).toBe(fresh);
 	});

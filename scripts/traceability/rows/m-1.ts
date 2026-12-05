@@ -202,7 +202,13 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'unit',
 				file: 'scripts/server-only-imports.test.ts',
-				title: 'the layer boundaries on the same files still fire'
+				title: 'a domain file importing node:fs is still an error'
+			},
+			{
+				kind: 'unit',
+				file: 'scripts/server-only-imports.test.ts',
+				title:
+					'client code importing UI and a universal load importing the database are still errors'
 			},
 			{
 				kind: 'unit',

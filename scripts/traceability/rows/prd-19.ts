@@ -44,7 +44,11 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'system',
 		meets: ['e2e/perf.e2e.ts', 'e2e/load-budget.ts', 'scripts/check-budgets.ts'],
 		proof: [
-			{ kind: 'e2e', file: 'e2e/perf.e2e.ts', title: 'main-thread budget (4× CPU)' },
+			{
+				kind: 'e2e',
+				file: 'e2e/perf.e2e.ts',
+				title: 'main-thread budget (4× CPU) › blocks the main thread ≤'
+			},
 			{
 				kind: 'unit',
 				file: 'scripts/ci-workflow.test.ts',
@@ -145,7 +149,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '19.8',
-		quote: 'log sets',
+		quote: 'generate workout; log sets',
 		surface: 'system',
 		meets: ['src/lib/server/services/training/log.ts'],
 		proof: [
@@ -250,7 +254,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '19.13',
-		quote: 'weekly review',
+		quote: 'weekly review; new cycle',
 		surface: 'system',
 		meets: ['src/lib/server/services/reviews/weekly.ts'],
 		proof: [
@@ -569,7 +573,6 @@ export const ROWS: readonly Requirement[] = [
 				file: 'e2e/shell.desktop.e2e.ts',
 				title: 'at 1440 px a readable screen is 560 px of text starting 200 px right of the rail'
 			},
-			{ kind: 'e2e', file: 'e2e/screens.desktop.e2e.ts', title: 'signed in' },
 			{
 				kind: 'e2e',
 				file: 'e2e/main-screens.desktop.e2e.ts',

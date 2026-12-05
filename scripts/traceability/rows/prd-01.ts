@@ -13,7 +13,8 @@ const COACH_JOURNEY = 'e2e/coach-journey.serial.e2e.ts';
 
 export const CONTEXT: readonly Context[] = [
 	{
-		starts: 'Two interconnected components:',
+		section: '1',
+		quote: 'Two interconnected components:',
 		why: 'Introduces the two numbered components, which have their own rows.'
 	}
 ];
@@ -90,7 +91,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '1.5',
-		quote: 'an agent that creates programs',
+		quote: '**AI Performance Coach** — an agent that creates programs',
 		surface: 'coach',
 		meets: [
 			'tool:create_training_program',
@@ -168,7 +169,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '1.10',
-		quote: 'a mobile-first web app (iPhone first)',
+		quote: '**Training Application** — a mobile-first web app (iPhone first)',
 		surface: 'screen',
 		meets: ['src/routes/(app)/AppShell.svelte'],
 		proof: [
@@ -238,14 +239,20 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '1.15',
-		quote: 'every screen is laid out for a desktop window, not a stretched phone screen',
+		quote:
+			'It is also a first-class desktop browser app (owner request, 2026-11-06): every screen is laid out for a desktop window, not a stretched phone screen.',
 		surface: 'screen',
 		meets: ['src/routes/(app)/AppShell.svelte', 'src/lib/ui/styles/layout.css'],
 		proof: [
 			{
 				kind: 'e2e',
-				file: 'e2e/screens.desktop.e2e.ts',
-				title: 'Every main screen in a desktop window'
+				file: 'e2e/main-screens.desktop.e2e.ts',
+				title: 'every screen › scrolls nothing sideways from 1024 to 1920 px'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/shell.desktop.e2e.ts',
+				title: 'at 1440 px a readable screen is 560 px of text starting 200 px right of the rail'
 			},
 			{
 				kind: 'e2e',
@@ -276,6 +283,23 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '1.17',
+		quote: 'Three equal priorities, none sacrificed for another',
+		surface: 'process',
+		meets: [
+			'src/lib/server/agent/coach.ts',
+			'scripts/check-budgets.ts',
+			'src/lib/ui/styles/tokens.css'
+		],
+		proof: [],
+		rests: ['1.18', '1.19', '1.20'],
+		gap: {
+			why: 'Each of the three priorities is unproven: coaching rests on a live run of the real model (1.18), performance on Lighthouse and the perf project on the release head (1.19), design on the owner’s sign-off (1.20). Until all three hold, nothing shows that none was given up for another.',
+			closes: 'Rows 1.18, 1.19 and 1.20 proven',
+			who: 'owner'
+		}
+	},
+	{
+		id: '1.18',
 		quote: 'Intelligent, adaptive coaching.',
 		surface: 'coach',
 		meets: ['src/lib/server/agent/coach.ts', 'src/lib/domain/programming/generate.ts'],
@@ -301,7 +325,7 @@ export const ROWS: readonly Requirement[] = [
 		}
 	},
 	{
-		id: '1.18',
+		id: '1.19',
 		quote: 'Exceptional application performance.',
 		surface: 'system',
 		meets: ['scripts/check-budgets.ts', 'src/service-worker'],
@@ -314,7 +338,7 @@ export const ROWS: readonly Requirement[] = [
 		}
 	},
 	{
-		id: '1.19',
+		id: '1.20',
 		quote: 'Exceptional product design and UX.',
 		surface: 'screen',
 		meets: ['src/lib/ui/styles/tokens.css', 'src/routes/design'],

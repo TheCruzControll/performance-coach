@@ -43,7 +43,8 @@ const DISLIKE_RECORDED =
 
 export const CONTEXT: readonly Context[] = [
 	{
-		starts: 'Example tools (design real interfaces around the architecture):',
+		section: '4',
+		quote: 'Example tools (design real interfaces around the architecture):',
 		why: 'The heading of the tool list; each tool it names below is its own row.'
 	}
 ];

@@ -6,6 +6,7 @@
 import { readdirSync } from 'node:fs';
 import { fsTree } from '../lib/docs-tree.ts';
 import { check, counts } from '../traceability.ts';
+import { FULL_RUN } from './full-run.ts';
 import type { Context, Requirement } from './types.ts';
 
 const wanted = process.argv.slice(2);
@@ -26,8 +27,8 @@ const mine = (error: string) =>
 			error.startsWith(`${s}.`) ||
 			error.startsWith(`PRD §${s}:`) ||
 			error.includes(`criterion ${s}.`)
-	) || error.startsWith('context ');
-const errors = check(rows, context, fsTree(), false).filter(mine);
+	);
+const errors = check(rows, context, fsTree(), { strict: false, run: FULL_RUN }).filter(mine);
 const own = rows.filter((row) => wanted.includes(row.id.slice(0, row.id.indexOf('.'))));
 console.log(errors.join('\n') || 'no errors');
 console.log(`${own.length} rows in ${wanted.join(', ')}:`, counts(own));

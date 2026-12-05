@@ -204,7 +204,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '7.12',
-		quote: 'previous performance',
+		quote: 'previous performance, rest timer',
 		surface: 'screen',
 		meets: [...STRENGTH_VIEW, 'src/lib/client/workout/previous.ts'],
 		proof: [
@@ -427,7 +427,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '7.28',
-		quote: 'RPE, notes',
+		quote: 'HR (optional), RPE, notes',
 		surface: 'screen',
 		meets: ['src/routes/workout/run/RunView.svelte'],
 		proof: [

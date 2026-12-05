@@ -203,6 +203,31 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '2.12',
+		quote: 'e.g. Muay Thai fight + maintain strength + marathon + build muscle',
+		surface: 'system',
+		meets: ['src/lib/server/services/profile/goals.ts', 'src/lib/domain/programming/priority'],
+		proof: [
+			{
+				kind: 'integration',
+				file: 'tests/integration/profile/goals.test.ts',
+				title: 'supports several concurrent goals across disciplines'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/periodisation/road-view.test.ts',
+				title:
+					'an M7-built multiGoal program: the fight leads, the marathon trains alongside, the rest held'
+			},
+			{
+				kind: 'unit',
+				file: 'src/lib/domain/programming/priority/doses.test.ts',
+				title:
+					'in the fight window doses build muscle and keep strength, not the marathon or the fight'
+			}
+		]
+	},
+	{
+		id: '2.13',
 		quote: 'The coach reasons about **total training load across disciplines** and interference',
 		surface: 'coach',
 		meets: [INTERFERENCE, 'src/lib/server/agent/tools/periodisation.ts'],
@@ -223,7 +248,7 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '2.13',
+		id: '2.14',
 		quote: 'high running volume vs. lower-body lifting recovery',
 		surface: 'coach',
 		meets: [INTERFERENCE],
@@ -243,7 +268,7 @@ export const ROWS: readonly Requirement[] = [
 		}
 	},
 	{
-		id: '2.14',
+		id: '2.15',
 		quote: 'hard Muay Thai sessions add fatigue',
 		surface: 'coach',
 		meets: [INTERFERENCE, 'src/lib/domain/programming/demand.ts'],
@@ -268,7 +293,7 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '2.15',
+		id: '2.16',
 		quote: 'strength volume changes during marathon prep',
 		surface: 'system',
 		meets: ['src/lib/domain/programming/volume.ts', 'src/lib/domain/programming/periodisation'],
@@ -282,7 +307,7 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '2.16',
+		id: '2.17',
 		quote: 'hypertrophy phase ≠ competition prep',
 		surface: 'coach',
 		meets: ['src/lib/domain/programming/periodisation'],
@@ -307,14 +332,14 @@ export const ROWS: readonly Requirement[] = [
 		}
 	},
 	{
-		id: '2.17',
+		id: '2.18',
 		quote: 'Understands differences between training for strength, endurance',
 		surface: 'system',
 		meets: [CATALOG, 'src/lib/domain/programming/generate.ts'],
 		proof: [{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY }]
 	},
 	{
-		id: '2.18',
+		id: '2.19',
 		quote: 'skill, conditioning, hypertrophy',
 		surface: 'system',
 		meets: [CATALOG, 'src/lib/domain/programming/added.ts', 'src/lib/domain/programming/other.ts'],
@@ -334,8 +359,9 @@ export const ROWS: readonly Requirement[] = [
 		}
 	},
 	{
-		id: '2.19',
-		quote: '(a) a specific competition/event',
+		id: '2.20',
+		quote:
+			'**Goal onboarding** asks whether the owner is training for (a) a specific competition/event',
 		surface: 'screen',
 		meets: [
 			'src/lib/ui/profile/GoalsEditor.svelte',
@@ -345,7 +371,7 @@ export const ROWS: readonly Requirement[] = [
 		proof: [{ kind: 'e2e', file: ONBOARDING, title: ONBOARDING_JOURNEY }]
 	},
 	{
-		id: '2.20',
+		id: '2.21',
 		quote: '(b) a general performance goal',
 		surface: 'screen',
 		meets: ['src/lib/ui/profile/GoalsEditor.svelte', GOAL_SHEET],
@@ -360,7 +386,7 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '2.21',
+		id: '2.22',
 		quote: '(c) multiple goals simultaneously',
 		surface: 'screen',
 		meets: ['src/lib/ui/profile/GoalsEditor.svelte'],
@@ -374,7 +400,7 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '2.22',
+		id: '2.23',
 		quote: 'Event goals collect: event type, date',
 		surface: 'screen',
 		meets: [GOAL_SHEET, 'src/lib/domain/profile/schemas.ts'],
@@ -389,7 +415,7 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '2.23',
+		id: '2.24',
 		quote: 'weight class (if applicable)',
 		surface: 'screen',
 		meets: [GOAL_SHEET],
@@ -403,14 +429,14 @@ export const ROWS: readonly Requirement[] = [
 		]
 	},
 	{
-		id: '2.24',
+		id: '2.25',
 		quote: 'target performance',
 		surface: 'screen',
 		meets: [GOAL_SHEET],
 		proof: [{ kind: 'e2e', file: GOALS, title: EVENT_GOALS }]
 	},
 	{
-		id: '2.25',
+		id: '2.26',
 		quote: 'requirements/constraints',
 		surface: 'screen',
 		meets: [GOAL_SHEET],
@@ -434,14 +460,14 @@ export const ROWS: readonly Requirement[] = [
 		}
 	},
 	{
-		id: '2.26',
+		id: '2.27',
 		quote: 'General goals collect: what to improve and how progress is measured.',
 		surface: 'screen',
 		meets: [GOAL_SHEET],
 		proof: [{ kind: 'e2e', file: GOALS, title: GENERAL_GOAL }]
 	},
 	{
-		id: '2.27',
+		id: '2.28',
 		quote: 'Goals and priorities change over time',
 		surface: 'screen',
 		meets: ['src/lib/ui/profile/GoalsEditor.svelte', 'src/lib/server/services/profile/goals.ts'],
@@ -458,10 +484,16 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'a goal achieved leaves the ranking for Past goals, one row away, and the rest move up; made active again there, it goes last'
 			}
-		]
+		],
+		gap: {
+			why: "Its test 'a goal achieved leaves the ranking for Past goals' (e2e/profile-goals.serial.e2e.ts) failed in the last full CI run (47404061725 on e66acfbd, 2026-12-04; docs/known-issues.md), so it proves nothing until a full run passes it.",
+			closes:
+				'A full CI run on main passes that test, recorded in scripts/traceability/full-run.ts with `node scripts/traceability/record-run.ts <runId>`',
+			who: 'agent'
+		}
 	},
 	{
-		id: '2.28',
+		id: '2.29',
 		quote: 'the coach knows which goal wins when demands conflict',
 		surface: 'coach',
 		meets: ['src/lib/domain/programming/demand.ts', 'src/lib/domain/programming/priority'],

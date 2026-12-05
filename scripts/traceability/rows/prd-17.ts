@@ -20,7 +20,9 @@ const SKELETON = {
 
 export const CONTEXT: readonly Context[] = [
 	{
-		starts: '*Stopping criteria are held privately',
+		section: '17',
+		quote:
+			'*Stopping criteria are held privately by the orchestrator and intentionally not documented here.*',
 		why: 'A note that the councils’ stopping bar is deliberately not written down; it asks the product for nothing'
 	}
 ];
@@ -46,7 +48,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '17.3',
 		quote:
-			'**Performance council**: Frontend Performance Engineer; Backend Performance Engineer; Mobile Performance Specialist; Performance & Reliability Engineer; Independent Technical Reviewer',
+			'**Performance council**: Frontend Performance Engineer; Backend Performance Engineer; Mobile Performance Specialist; Performance & Reliability Engineer; Independent Technical Reviewer (challenges the others)',
 		surface: 'process',
 		meets: [],
 		proof: [],
@@ -57,7 +59,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '17.4',
 		quote:
-			'**Design council**: Senior Product Designer; Visual Design Specialist; Mobile UX Specialist; Interaction Designer; Independent Design Critic',
+			'**Design council**: Senior Product Designer; Visual Design Specialist; Mobile UX Specialist; Interaction Designer; Independent Design Critic (challenges the others)',
 		surface: 'process',
 		meets: [],
 		proof: [],
@@ -115,7 +117,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '17.10',
 		quote:
-			'a **Performance Report** (scores, measurements, optimizations, remaining bottlenecks, browser/device results)',
+			'Final deliverables: a **Performance Report** (scores, measurements, optimizations, remaining bottlenecks, browser/device results)',
 		surface: 'process',
 		meets: [],
 		proof: [SKELETON],
@@ -133,5 +135,18 @@ export const ROWS: readonly Requirement[] = [
 		gap: councilGap(
 			'docs/reports/design-report.md is a skeleton: every score, screen and finding reads `pending`.'
 		)
+	},
+	{
+		id: '17.12',
+		quote: 'with evidence and reasoning',
+		surface: 'process',
+		meets: [],
+		proof: [],
+		gap: {
+			why: 'On 2026-11-22 the owner removed the M8 councils from the plan (plan/queue.md, "M9: hardening and release"); no council round has run, so neither report gives evidence or reasoning: docs/reports/performance-report.md and docs/reports/design-report.md are skeletons whose cells read `pending`.',
+			closes:
+				'The owner either restores the councils (a council round recorded in docs/reports/ with each reviewer’s own output) or records the removal in docs/decisions.md as a change to §17',
+			who: 'decision'
+		}
 	}
 ];

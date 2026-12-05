@@ -21,11 +21,21 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'process',
 		meets: [ADR_APP, 'docs/adr/0004-layered-modules.md'],
 		proof: [
-			{ kind: 'record', file: ADR_APP, text: 'Alternatives considered' },
+			{
+				kind: 'record',
+				file: ADR_APP,
+				text: 'Alternatives considered'
+			},
 			{
 				kind: 'unit',
 				file: 'scripts/server-only-imports.test.ts',
-				title: 'the layer boundaries on the same files still fire'
+				title: 'a domain file importing node:fs is still an error'
+			},
+			{
+				kind: 'unit',
+				file: 'scripts/server-only-imports.test.ts',
+				title:
+					'a UI component importing #lib/server/… is still an error, beside the server-only one'
 			}
 		],
 		gap: {
@@ -240,7 +250,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '14.14',
-		quote: 'migrations',
+		quote: 'historical records, migrations',
 		surface: 'system',
 		meets: ['drizzle', 'scripts/db-migrate.ts'],
 		proof: [
@@ -503,7 +513,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '14.26',
 		// Migrations on deploy; the monitoring and backup words are 14.25 and 14.27.
-		quote: 'migrations',
+		quote: 'migrations, automated backups',
 		surface: 'system',
 		meets: ['scripts/vercel-build.sh', 'scripts/db-migrate.ts'],
 		proof: [

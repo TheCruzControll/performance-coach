@@ -309,7 +309,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '13.15',
 		quote:
-			"sends a one-time link only ever to the owner's address, which is configuration (`OWNER_EMAIL`), never taken from the request",
+			'"Email me a sign-in link" sends a one-time link only ever to the owner\'s address, which is configuration (`OWNER_EMAIL`), never taken from the request',
 		surface: 'system',
 		meets: [],
 		proof: [],
