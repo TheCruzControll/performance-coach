@@ -6,8 +6,13 @@
  * - It reads the week and the Sunday before it (a clash can cross the weekend) through M3's
  *   repository, one query at a time, and maps them as every program read does (toStoredSessions).
  *   The owner's own exercises supply their traits; skipped sessions are left out by the judge.
+ *   On the pool, the evaluation context's reads (one transaction, context.ts) run beside these, on
+ *   a connection of their own; on a transaction or one client, after them.
  * - Only what the owner can still act on is shown: a finding on days still ahead, on its sessions
  *   dated today or later that are not done yet, at most MAX_SHOWN of them, avoid first.
+ * - The scheduler's dry-run fix ('Moving Lower A to Friday clears this.', clearingMoves) is only
+ *   ever shown on a heads-up, so it is worked out only when a heads-up is among the findings: a
+ *   week whose clashes are all explained trade-offs runs no dry run.
  * - Owner-scoped: the version is read from the owner's active program by number, so another
  *   owner's version is not found and nothing of theirs is read.
  */
@@ -24,6 +29,7 @@ import type { FatigueDay } from '../../../domain/programming/load/fatigue';
 import type { FatigueLevel } from '../../../domain/programming/rules/fatigue';
 import { repairWeek, type RepairResult } from '../../../domain/programming/schedule/repair';
 import { WEEKDAY_INFO } from '../../../domain/profile/catalog';
+import { readsTogether } from '../../db';
 import { createProgramsRepository } from '../../db/repositories/programs';
 import { measure } from '../../observability/timing';
 import { getExercisesByIds } from '../exercises/index';
@@ -296,6 +302,12 @@ export async function getWeekFindings(
 		const repo = createProgramsRepository(db);
 		const found = await repo.currentProgram(ownerId, version);
 		if (!found) throw new TrainingNotFoundError('program version');
+		const at = { versionId: found.version.id, weekStartsOn, today };
+		// On the pool the context's reads start now, beside the week's, on their own connection;
+		// on a transaction or one client they wait for them. The default cache never rejects; a
+		// caller's own may, so a week read that throws first must not leave this one unhandled.
+		const reading = readsTogether(db) ? contexts.get(at) : null;
+		void reading?.catch(() => {});
 		const sunday = addDays(weekStartsOn, -1);
 		const weekEnd = addDays(weekStartsOn, 6);
 		const weeks = (await repo.versionWeeks(found.version.id)).filter(
@@ -314,7 +326,7 @@ export async function getWeekFindings(
 			(date) => date >= today
 		);
 		// Without a context (its reads failed, recorded), the week is judged by checkWeek alone.
-		const context = await contexts.get({ versionId: found.version.id, weekStartsOn, today });
+		const context = await (reading ?? contexts.get(at));
 		const traitsOf = await traitsFor(ownerId, sessions, { db });
 		const evaluation = evaluateWeek(sessions, {
 			traitsOf,
@@ -332,8 +344,11 @@ export async function getWeekFindings(
 		const shown = evaluation.findings
 			.filter((f) => actable(f).length > 0)
 			.sort((a, b) => Number(a.severity !== 'avoid') - Number(b.severity !== 'avoid'));
+		// Only a heads-up reads the fix (suggestionOf), so a week with none runs no dry run.
 		const suggestions =
-			context && shown.some((f) => f.severity === 'avoid')
+			context &&
+			shown.some((f) => f.severity === 'avoid') &&
+			shown.some((f) => labelOf(f).label === NOTE_LABEL.headsUp)
 				? suggestionsOf(sessions, context, { open: openDates, today, done, traitsOf }, weekStartsOn)
 				: new Map<Finding, string>();
 		// The scheduler judges the same week: its findings match ours by rule and message. A

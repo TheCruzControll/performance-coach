@@ -15,7 +15,7 @@ import { getEnv } from '../env';
 import { connectionConfig } from './connection.ts';
 import { logger } from '../observability/logger';
 import * as schema from './schema';
-import type { Database } from './types';
+import type { Database, Executor } from './types';
 
 export interface PoolOptions {
 	max?: number;
@@ -65,6 +65,17 @@ export function getDb(): Database {
 export function getPool(): pg.Pool {
 	getDb();
 	return instance!.pool;
+}
+
+/**
+ * Whether reads on `db` may run together: only on a pool, which gives each statement a connection
+ * of its own. A transaction, or a database on one client, is one connection, which runs one
+ * statement at a time (docs/architecture.md), so its reads are awaited in turn. No `db` is the
+ * app's database, which is the pool.
+ */
+export function readsTogether(db?: Executor): boolean {
+	// drizzle keeps the client it was made with on $client, which the Executor type leaves out.
+	return db === undefined || (db as { $client?: unknown }).$client instanceof pg.Pool;
 }
 
 /** Close the shared pool (graceful shutdown, tests). */
