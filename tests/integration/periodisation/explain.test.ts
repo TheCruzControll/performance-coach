@@ -421,6 +421,7 @@ describe('a priority trade-off', () => {
 				{ db }
 			);
 			expect(program(data).noteParts.findings[0]?.label).toBe('Heads-up');
+			expect(program(data).noteParts.findings[0]?.why).toMatch(/clears this\.$/);
 			expect(repairWeek).toHaveBeenCalledTimes(1);
 		});
 	});

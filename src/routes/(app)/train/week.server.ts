@@ -387,7 +387,9 @@ export async function loadTrainWeek(
 		// Together only when every executor they read is a pool: a transaction or one client runs
 		// one statement at a time, so there they are read in turn, in this order.
 		const read = [m7 && m7.db, m7 && periodisation.why?.db, m7 && periodisation.line?.db];
-		const together = [db, ...read, replanDeps?.db].every((on) => !on || readsTogether(on));
+		const together = [db, errorsDb, ...read, replanDeps?.db].every(
+			(on) => !on || readsTogether(on)
+		);
 		const [changes, { why, findings }, kinds, replan] = together
 			? await Promise.all([changesOf(), whyThenFindings(), goalsThenLine(), replanOf()])
 			: [await changesOf(), await whyThenFindings(), await goalsThenLine(), await replanOf()];

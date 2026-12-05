@@ -393,7 +393,9 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   which running reads together cannot shorten, so on Neon M7 still puts about 29 round trips on
   Train's path (simulated; Train has not been timed on Neon); a week with a heads-up still runs
   the dry run, whose load model takes about 2 ms a candidate week; and one load reads the
-  version's weeks five times, its blocks three times and the profile row three times. It is not
+  version's weeks five times, its blocks three times and the profile row three times. Reading
+  together has a cost of its own: one Train load can hold all 5 of an instance's pool connections
+  at once, so another request on that instance waits for one (up to the 5 s acquire timeout). It is not
   gated, since performance is not tested. Closes when Train is timed on Neon and the owner accepts
   the cost, or the evaluation context reads in fewer statements.
 

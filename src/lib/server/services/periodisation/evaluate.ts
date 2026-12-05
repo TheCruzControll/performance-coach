@@ -304,8 +304,10 @@ export async function getWeekFindings(
 		if (!found) throw new TrainingNotFoundError('program version');
 		const at = { versionId: found.version.id, weekStartsOn, today };
 		// On the pool the context's reads start now, beside the week's, on their own connection;
-		// on a transaction or one client they wait for them. contexts.get never rejects.
+		// on a transaction or one client they wait for them. The default cache never rejects; a
+		// caller's own may, so a week read that throws first must not leave this one unhandled.
 		const reading = readsTogether(db) ? contexts.get(at) : null;
+		void reading?.catch(() => {});
 		const sunday = addDays(weekStartsOn, -1);
 		const weekEnd = addDays(weekStartsOn, 6);
 		const weeks = (await repo.versionWeeks(found.version.id)).filter(

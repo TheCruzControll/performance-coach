@@ -890,6 +890,10 @@ of is measured below (docs/known-issues.md, "M7 still adds CPU and round trips t
 
 ### What Train's M7 time is made of — measured 2026-12-05
 
+Since this change Train's parts overlap, so its `Server-Timing` entries (`periodisation`, `db`) add
+up intervals that run at the same time: they can exceed the load's wall time, and are not
+comparable with the entries from before it.
+
 Unlike the rest of this section, these numbers were measured locally, on one machine: an Apple M2
 × 8 with 8 GB under macOS, Node 22.23.4 and Postgres 18.6 on localhost, shared with other work
 (load average 3 to 7). The database was a private copy of the explain database as
