@@ -10,12 +10,16 @@
  * - A `describe` (`describe(`, `test.describe(`, and their variants) is kept as the path around the
  *   tests inside it. It is not a test: it asserts nothing.
  * - `.skip`, `.fixme`, `.todo`, `.fail` and `.fails` (expected to fail) mark a test, and every
- *   test inside such a describe, as not run.
+ *   test inside such a describe, as not run. So does a bare `test.skip()`, `test.fixme()` or
+ *   `test.fail()` (no argument, or `true` first) that is a statement of the test's own body, of a
+ *   describe's body (every test in it) or of the file (every test in it). One with a condition, or
+ *   inside an `if`, a loop or another function, is the run's to decide, and the test runs.
  * - `cases`: scripts/explain declares its query and page-load cases as data, tuples
- *   `[name, …]` (its `Case` and `Load` types) that the file's `it.each(cases)('%s', …)` runs as
- *   tests titled by their names. So in a file that calls `.each(`, an array literal that starts
- *   with a string and holds something other than strings (a list of index names is not a case) is
- *   a test titled by that string.
+ *   `[name, …]` (its `Case` and `Load` types) that `it.each(table)('%s', …)` runs as tests titled
+ *   by their names. A case is a tuple of the array the table evaluates to, followed through the
+ *   `const` that holds it, a spread, a function's `return`, `.map` and `.flatMap`, and a
+ *   parameter to the arguments the file passes it (screens.cases.ts's `timed` runner). Any other
+ *   array, however much it looks like a case, is not one.
  */
 import ts from 'typescript';
 
@@ -31,6 +35,12 @@ export interface DeclaredTest {
 
 const NOT_RUN = new Set(['skip', 'fixme', 'todo', 'fail', 'fails']);
 const RUNS = new Set(['only', 'concurrent', 'sequential', 'each', 'skipIf', 'runIf']);
+/** The modifiers that, called bare in a body, switch off what the body declares. */
+const SWITCHES_OFF = new Set(['skip', 'fixme', 'fail']);
+
+type Fn = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;
+const isFn = (node: ts.Node): node is Fn =>
+	ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node);
 
 /** `test.describe.serial` as ['test', 'describe', 'serial']; `it.each(table)` as ['it', 'each']. */
 function chain(node: ts.Expression): string[] | null {
@@ -58,8 +68,54 @@ function literal(node: ts.Node | undefined, consts: Map<string, string[]>): stri
 	return null;
 }
 
+const unwrap = (node: ts.Expression): ts.Expression =>
+	ts.isParenthesizedExpression(node) ||
+	ts.isAsExpression(node) ||
+	ts.isSatisfiesExpression(node) ||
+	ts.isNonNullExpression(node)
+		? unwrap(node.expression)
+		: node;
+
+/** What a function returns: its expression body, or the value of each `return` of its own. */
+function returned(fn: Fn): ts.Expression[] {
+	if (!fn.body) return [];
+	if (!ts.isBlock(fn.body)) return [fn.body];
+	const out: ts.Expression[] = [];
+	const walk = (node: ts.Node): void => {
+		if (ts.isReturnStatement(node) && node.expression) out.push(node.expression);
+		else if (!ts.isFunctionLike(node)) ts.forEachChild(node, walk);
+	};
+	ts.forEachChild(fn.body, walk);
+	return out;
+}
+
+/** Whether a body's own statements hold a bare `test.skip()`, `test.fixme()` or `test.fail()`. */
+function switchedOff(statements: readonly ts.Statement[], roots: Set<string>): boolean {
+	return statements.some((statement) => {
+		if (!ts.isExpressionStatement(statement)) return false;
+		const call = ts.isAwaitExpression(statement.expression)
+			? statement.expression.expression
+			: statement.expression;
+		if (!ts.isCallExpression(call)) return false;
+		const names = chain(call.expression);
+		const first = call.arguments[0];
+		return (
+			names?.length === 2 &&
+			roots.has(names[0]!) &&
+			SWITCHES_OFF.has(names[1]!) &&
+			(first === undefined || first.kind === ts.SyntaxKind.TrueKeyword)
+		);
+	});
+}
+
+/** The statements of a test's or a describe's callback. */
+const callbackBody = (call: ts.CallExpression): readonly ts.Statement[] =>
+	call.arguments.flatMap((arg) =>
+		isFn(arg) && arg.body && ts.isBlock(arg.body) ? [...arg.body.statements] : []
+	);
+
 export function declaredTests(text: string, { cases = false } = {}): DeclaredTest[] {
-	const source = ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, false);
+	const source = ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, true);
 	const roots = new Set(['test', 'it']);
 	for (const statement of source.statements) {
 		const bindings = ts.isImportDeclaration(statement)
@@ -71,7 +127,14 @@ export function declaredTests(text: string, { cases = false } = {}): DeclaredTes
 				roots.add(element.name.text);
 		}
 	}
+	// By name across the file: each `const` string, each binding's value, each named function, and
+	// each call of a named function.
 	const consts = new Map<string, string[]>();
+	const values = new Map<string, ts.Expression[]>();
+	const functions = new Map<string, Fn[]>();
+	const calls = new Map<string, ts.CallExpression[]>();
+	const add = <T>(map: Map<string, T[]>, name: string, item: T) =>
+		map.set(name, [...(map.get(name) ?? []), item]);
 	const collect = (node: ts.Node): void => {
 		if (ts.isVariableDeclarationList(node) && node.flags & ts.NodeFlags.Const) {
 			for (const d of node.declarations) {
@@ -79,10 +142,106 @@ export function declaredTests(text: string, { cases = false } = {}): DeclaredTes
 				if (value) consts.set((d.name as ts.Identifier).text, value);
 			}
 		}
+		if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+			const value = unwrap(node.initializer);
+			if (isFn(value)) add(functions, node.name.text, value);
+			else add(values, node.name.text, value);
+		}
+		if (ts.isFunctionDeclaration(node) && node.name) add(functions, node.name.text, node);
+		if (ts.isCallExpression(node) && ts.isIdentifier(node.expression))
+			add(calls, node.expression.text, node);
 		ts.forEachChild(node, collect);
 	};
 	collect(source);
-	const asCases = cases && text.includes('.each(');
+
+	/** The arguments the file's calls pass for `id`, a parameter of the function around it. */
+	const argumentsFor = (id: ts.Identifier): ts.Expression[] => {
+		for (let node: ts.Node | undefined = id.parent; node; node = node.parent) {
+			if (!isFn(node)) continue;
+			const index = node.parameters.findIndex(
+				(p) => ts.isIdentifier(p.name) && p.name.text === id.text
+			);
+			if (index < 0) continue;
+			const name = ts.isFunctionDeclaration(node)
+				? node.name?.text
+				: ts.isVariableDeclaration(node.parent) && ts.isIdentifier(node.parent.name)
+					? node.parent.name.text
+					: undefined;
+			return (name ? (calls.get(name) ?? []) : []).flatMap((call) =>
+				call.arguments[index] ? [call.arguments[index]] : []
+			);
+		}
+		return [];
+	};
+
+	/**
+	 * The title of the tuple `element`, or none when it is not a `[title, …]` tuple. Inside a
+	 * `.map(([name, …]) => [title, …])`, a title that is or interpolates `name` keeps the titles of
+	 * the cases it maps (`sources`).
+	 */
+	const tupleTitles = (
+		element: ts.Expression,
+		own?: { name: string; sources: string[][] }
+	): string[][] => {
+		const tuple = unwrap(element);
+		if (!ts.isArrayLiteralExpression(tuple) || tuple.elements.length < 2) return [];
+		const first = tuple.elements[0]!;
+		const named = (node: ts.Node) => own && ts.isIdentifier(node) && node.text === own.name;
+		if (named(first)) return own!.sources;
+		const title = literal(first, consts);
+		if (!title) return [];
+		if (
+			own &&
+			ts.isTemplateExpression(first) &&
+			first.templateSpans.some((s) => named(s.expression))
+		)
+			return own.sources.map((parts) => [...parts, ...title]);
+		return [title];
+	};
+
+	/** The titles of the cases `table` evaluates to. `open` guards against a cycle. */
+	const caseTitles = (table: ts.Expression, open = new Set<ts.Node>()): string[][] => {
+		const node = unwrap(table);
+		if (open.has(node)) return [];
+		open.add(node);
+		const next = (n: ts.Expression) => caseTitles(n, open);
+		let titles: string[][] = [];
+		if (ts.isIdentifier(node)) {
+			titles = [...(values.get(node.text) ?? []), ...argumentsFor(node)].flatMap(next);
+		} else if (ts.isArrayLiteralExpression(node)) {
+			titles = node.elements.flatMap((e) =>
+				ts.isSpreadElement(e) ? next(e.expression) : tupleTitles(e)
+			);
+		} else if (ts.isCallExpression(node)) {
+			const callee = unwrap(node.expression);
+			const method = ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
+			const callback = node.arguments[0] && unwrap(node.arguments[0]);
+			if (ts.isPropertyAccessExpression(callee) && (method === 'map' || method === 'flatMap')) {
+				if (callback && isFn(callback) && method === 'flatMap')
+					titles = returned(callback).flatMap(next);
+				else if (callback && isFn(callback)) {
+					const pattern = callback.parameters[0]?.name;
+					const head =
+						pattern && ts.isArrayBindingPattern(pattern) ? pattern.elements[0] : undefined;
+					const own =
+						head && ts.isBindingElement(head) && ts.isIdentifier(head.name)
+							? { name: head.name.text, sources: next(callee.expression) }
+							: undefined;
+					titles = returned(callback).flatMap((r) => tupleTitles(r, own));
+				}
+			} else {
+				const fns = isFn(callee)
+					? [callee]
+					: ts.isIdentifier(callee)
+						? (functions.get(callee.text) ?? [])
+						: [];
+				titles = fns.flatMap((fn) => returned(fn).flatMap(next));
+			}
+		}
+		open.delete(node);
+		return titles;
+	};
+
 	const out: DeclaredTest[] = [];
 	const visit = (node: ts.Node, within: string[][], skipped: boolean): void => {
 		if (ts.isCallExpression(node)) {
@@ -90,24 +249,25 @@ export function declaredTests(text: string, { cases = false } = {}): DeclaredTes
 			const title = literal(node.arguments[0], consts);
 			if (names && title) {
 				const [root, ...members] = names as [string, ...string[]];
-				const off = skipped || members.some((m) => NOT_RUN.has(m));
+				const off =
+					skipped || members.some((m) => NOT_RUN.has(m)) || switchedOff(callbackBody(node), roots);
 				if (root === 'describe' || members.includes('describe')) {
 					out.push({ title, within, kind: 'describe', skipped: off });
 					for (const arg of node.arguments.slice(1)) visit(arg, [...within, title], off);
 					return;
 				}
-				if (roots.has(root) && members.every((m) => RUNS.has(m) || NOT_RUN.has(m)))
+				if (roots.has(root) && members.every((m) => RUNS.has(m) || NOT_RUN.has(m))) {
 					out.push({ title, within, kind: 'test', skipped: off });
+					const table = ts.isCallExpression(node.expression) && node.expression.arguments[0];
+					if (cases && members.at(-1) === 'each' && table) {
+						for (const parts of caseTitles(table))
+							out.push({ title: parts, within, kind: 'test', skipped: off });
+					}
+				}
 			}
-		}
-		if (asCases && ts.isArrayLiteralExpression(node)) {
-			const title = literal(node.elements[0], consts);
-			const data = node.elements.slice(1);
-			if (title && data.length > 0 && !data.every((e) => literal(e, new Map())))
-				out.push({ title, within, kind: 'test', skipped });
 		}
 		ts.forEachChild(node, (child) => visit(child, within, skipped));
 	};
-	visit(source, [], false);
+	visit(source, [], switchedOff(source.statements, roots));
 	return out;
 }

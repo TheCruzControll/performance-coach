@@ -295,6 +295,80 @@ describe('traceability check', () => {
 		);
 	});
 
+	// S2: a test switched off from inside its body, its describe or its file counted as running.
+	it('takes a test switched off by a bare skip, fixme or fail in its body, describe or file as not run', () => {
+		const title = 'logs a set with one hand';
+		const proofIn = (spec: string) =>
+			errors(
+				[{ ...proven, proof: [{ kind: 'e2e', file: 'e2e/off.e2e.ts', title }] }, timer, criterion],
+				false,
+				[],
+				{
+					tree: memoryTree({ ...files, 'e2e/off.e2e.ts': spec })
+				}
+			);
+		const off = [
+			`7.1: e2e proof e2e/off.e2e.ts names a test that does not run (skip, fixme, todo, fail): "${title}"`
+		];
+		expect(proofIn(`test('${title}', async () => {\n\ttest.fixme();\n});`)).toEqual(off);
+		// Every test of the describe, those above the call too.
+		expect(
+			proofIn(
+				`test.describe('the log', () => {\n\ttest('${title}', () => {});\n\ttest.skip();\n});`
+			)
+		).toEqual(off);
+		// Every test of the file, those above the call too, as Playwright applies it.
+		expect(proofIn(`test.fail(true, 'broken');\ntest('${title}', () => {});`)).toEqual(off);
+		expect(proofIn(`test('${title}', () => {});\ntest.skip();`)).toEqual(off);
+		// A condition, or a call inside an `if` or another function, is the run's to decide.
+		for (const runs of [
+			`test('${title}', ({ browserName }) => {\n\ttest.skip(browserName !== 'webkit', 'webkit only');\n});`,
+			`test('${title}', () => {\n\tif (process.env.CI) test.skip();\n});`,
+			`test.describe('the log', () => {\n\ttest.beforeEach(() => test.fixme());\n\ttest('${title}', () => {});\n});`
+		]) {
+			expect(proofIn(runs), runs).toEqual([]);
+		}
+	});
+
+	// N5: any `[string, non-string…]` array in an explain file was a case, so a report's line was.
+	it('takes an explain case only from the table an each or the file’s runner runs', () => {
+		const screens = [
+			"const ranges = [['12 weeks', { from: '2026-09-07' }]];",
+			'function casesFor(label) {',
+			"\tconst cases = [['setFacts', [], () => q.setFacts]];",
+			'\treturn cases.map(([name, expected]) => [`${name} (${label})`, expected]);',
+			'}',
+			"const LOADS = [...ranges.flatMap(([label]) => casesFor(label)), ['/today, with its plan', today]];",
+			'function timed(title, loads) {',
+			"\tdescribe(title, () => it.each(loads)('times %s', () => {}));",
+			'}',
+			"timed('main screens', LOADS);",
+			"const report = () => ['## Main screens', '', ...rows];"
+		].join('\n');
+		const cite = (title: string) =>
+			errors(
+				[
+					{
+						...proven,
+						surface: 'system',
+						proof: [{ kind: 'integration', file: 'scripts/explain/screens.cases.ts', title }]
+					},
+					timer,
+					criterion
+				],
+				false,
+				[],
+				{ tree: memoryTree({ ...files, 'scripts/explain/screens.cases.ts': screens }) }
+			);
+		for (const title of ['setFacts', '/today, with its plan'])
+			expect(cite(title), title).toEqual([]);
+		for (const title of ['## Main screens', '12 weeks']) {
+			expect(cite(title)).toEqual([
+				`7.1: integration proof scripts/explain/screens.cases.ts names no test: "${title}"`
+			]);
+		}
+	});
+
 	// R5: a proof was a test that exists, not one that passes.
 	it('refuses a test the last full run failed as proof of a row with no gap', () => {
 		const failed: FullRun = {
