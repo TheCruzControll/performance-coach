@@ -124,9 +124,9 @@ export const lineBody = (page: Page, id: string) => lineFrameOf(page, id).getByT
 export const lineArea = (page: Page, id: string) => lineBody(page, id).locator('.pc-area');
 export const lineTip = (page: Page, id: string) => lineBody(page, id).getByTestId('line-tooltip');
 
-/** Every line fixture's body has loaded. */
+/** Every line fixture's body has loaded, the plain line's included. */
 export async function expectLineCharts(page: Page): Promise<void> {
-	await expect(chartsSection(page).getByTestId('line-chart')).toHaveCount(LINE_FIXTURES.length);
+	await expect(chartsSection(page).getByTestId('line-chart')).toHaveCount(LINE_FIXTURES.length + 1);
 }
 
 /** Where slot `index` of a fixture sits in the window: its x, at mid-height of the plot. */
@@ -218,9 +218,9 @@ export const barBody = (page: Page, id: string) => barFrameOf(page, id).getByTes
 export const barMarks = (page: Page, id: string) => barBody(page, id).getByTestId('bar-mark');
 export const barTip = (page: Page, id: string) => barBody(page, id).getByTestId('bar-tooltip');
 
-/** Every bar fixture's body has loaded. */
+/** Every bar fixture's body has loaded, the plain columns' included. */
 export async function expectBarCharts(page: Page): Promise<void> {
-	await expect(chartsSection(page).getByTestId('bar-chart')).toHaveCount(BAR_FIXTURES.length);
+	await expect(chartsSection(page).getByTestId('bar-chart')).toHaveCount(BAR_FIXTURES.length + 1);
 }
 
 /**

@@ -94,6 +94,38 @@ export const barFrame = (fixture: BarFixture) => ({
 	table: barTable(fixture.data)
 });
 
+/**
+ * The plain columns (ChartFrame's plain mode, Progress's chart): one series on the canvas, the
+ * latest complete week in ink, the week in progress outlined, its ends in words. The zero week
+ * draws nothing; its table row says 0.
+ */
+export const PLAIN_BARS = {
+	id: 'bar-plain',
+	data: {
+		title: 'Runs a week',
+		unit: 'runs',
+		slots: weeks(8, true),
+		series: [part('running', 'Runs', [3, 4, 3, 0, 4, 4, 3, 1])],
+		plain: true
+	} satisfies BarChartData,
+	summary:
+		'You ran three or four times in most weeks and not at all in the week of 12 Oct. This week so far: 1.',
+	from: '3 runs a week in September',
+	to: '3 runs last week',
+	height: '7.5rem'
+};
+
+/** A plain frame's props: no context line, the table twin kept, its ends in words. */
+export const plainBarFrame = (fixture: typeof PLAIN_BARS) => ({
+	title: fixture.data.title,
+	context: [],
+	summary: fixture.summary,
+	table: barTable(fixture.data),
+	from: fixture.from,
+	to: fixture.to,
+	plain: true
+});
+
 const sets = (
 	label: string,
 	value: number,

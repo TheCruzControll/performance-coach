@@ -6,10 +6,11 @@
  * by keyboard, the stack order, totals that fit, its table twins and forced colours. The range and
  * diverging bars: statuses in words, the diverging tokens, tooltips by tap and keyboard, their
  * table twins and 44 px rows. The trend tiles: one sentence each, delta words, the so-far line, the
- * 4w verdict window, real period links with history, the busy frame and 44 px targets. The desktop
- * window is in
- * design-charts.desktop.e2e.ts; without JavaScript, the server render is checked by
- * src/routes/design/charts-no-js.test.ts (/design renders its panels in the browser only).
+ * 4w verdict window, real period links with history, the busy frame and 44 px targets. The plain
+ * line and columns (Progress's chart): on the canvas, their ends in words, one tab stop, no
+ * furniture. The desktop window is in design-charts.desktop.e2e.ts; without JavaScript, the server
+ * render is checked by src/routes/design/charts-no-js.test.ts (/design renders its panels in the
+ * browser only).
  */
 import { expect, test, type Route } from '@playwright/test';
 import {
@@ -64,7 +65,8 @@ import {
 	stepRow
 } from '../src/lib/ui/charts/bar-model';
 import { DIVERGING } from '../src/lib/ui/charts/palette';
-import { DIVERGING_FIXTURE, RANGE_FIXTURE } from '../src/routes/design/bar-fixture';
+import { DIVERGING_FIXTURE, PLAIN_BARS, RANGE_FIXTURE } from '../src/routes/design/bar-fixture';
+import { PLAIN_LINE } from '../src/routes/design/line-fixture';
 import { announce } from '../src/lib/ui/charts/line-model';
 import { STACK_ORDER } from '../src/lib/ui/charts/palette';
 import { PERIODS, type Period } from '../src/lib/domain/analytics/periods';
@@ -1014,5 +1016,114 @@ test.describe('/design → Charts: trend tiles on a phone', () => {
 		await tilesSection(page).scrollIntoViewIfNeeded();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'design-tiles-320');
+	});
+});
+
+test.describe('/design → Charts: the plain charts (Progress’s chart)', () => {
+	test('a plain chart sits on the canvas, its ends in words, and keeps its table twin', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/design');
+		await openCharts(page);
+		await expectLineCharts(page);
+		await expectBarCharts(page);
+		for (const { id, from, to } of [PLAIN_LINE, PLAIN_BARS]) {
+			const frame = page.getByTestId(id);
+			await frame.scrollIntoViewIfNeeded();
+			const style = await frame.evaluate((el) => {
+				const computed = getComputedStyle(el);
+				return {
+					background: computed.backgroundColor,
+					border: computed.borderTopWidth,
+					radius: computed.borderTopLeftRadius
+				};
+			});
+			expect(style, id).toEqual({ background: 'rgba(0, 0, 0, 0)', border: '0px', radius: '0px' });
+			await expect(frame.getByTestId('chart-ends')).toContainText(from);
+			await expect(frame.getByTestId('chart-ends')).toContainText(to);
+			await expect(frame.getByTestId('chart-table')).toBeAttached();
+		}
+	});
+
+	test('the plain line is one tab stop: the arrow keys read each week, Escape hides the tooltip', async ({
+		page
+	}) => {
+		const { data } = PLAIN_LINE;
+		const last = data.slots.length - 1;
+		await gotoHydrated(page, '/design');
+		await openCharts(page);
+		await expectLineCharts(page);
+		const body = lineFrameOf(page, PLAIN_LINE.id).getByTestId('line-chart');
+		await expect(body).toHaveAttribute('role', 'group');
+		await expect(body).toHaveAttribute('tabindex', '0');
+		await body.focus();
+		const live = body.getByTestId('line-live');
+		for (const [key, index] of [
+			['Home', 0],
+			['ArrowRight', 1],
+			['End', last],
+			['ArrowLeft', last - 1]
+		] as const) {
+			await page.keyboard.press(key);
+			await expect(live).toHaveText(announce(data, index));
+		}
+		await page.keyboard.press('Escape');
+		await expect(body.getByTestId('line-tooltip')).not.toHaveAttribute('data-shown', '');
+	});
+
+	test('a plain column is named by its week; the latest complete one is ink, the week so far outlined', async ({
+		page
+	}) => {
+		const frame = page.getByTestId(PLAIN_BARS.id);
+		const mark = (slot: number) => frame.locator(`[data-testid="bar-mark"][data-slot="${slot}"]`);
+		await gotoHydrated(page, '/design');
+		await openCharts(page);
+		await expectBarCharts(page);
+		await frame.scrollIntoViewIfNeeded();
+		// Eight weeks, one of them zero: the zero week draws no column.
+		await expect(frame.getByTestId('bar-mark')).toHaveCount(7);
+		await expect(mark(6)).toHaveAttribute('style', /--series: var\(--color-text\)/);
+		await expect(mark(0)).toHaveAttribute('style', /--series: var\(--chart-muted\)/);
+		await expect(mark(7)).toHaveAttribute('data-so-far', '');
+		await expect(mark(7)).toHaveAttribute('style', /--series: var\(--color-text\)/);
+		await mark(1).focus();
+		await expect(frame.getByTestId('bar-tooltip')).toHaveAttribute('data-shown', '');
+		await expect(frame.getByTestId('bar-tooltip')).toContainText('4 runs');
+		await page.keyboard.press('Escape');
+		await expect(frame.getByTestId('bar-tooltip')).not.toHaveAttribute('data-shown', '');
+	});
+
+	test('a plain chart draws no legend, totals, ticks, plan or target band', async ({ page }) => {
+		await gotoHydrated(page, '/design');
+		await openCharts(page);
+		await expectBarCharts(page);
+		for (const id of [PLAIN_LINE.id, PLAIN_BARS.id]) {
+			const frame = page.getByTestId(id);
+			await frame.scrollIntoViewIfNeeded();
+			await expect(
+				frame.locator('.pc-value-tick, .pc-time-tick, .pc-gridline, .legend, .cap, .plan')
+			).toHaveCount(0);
+		}
+		const dot = page.getByTestId(PLAIN_LINE.id).locator('.pc-marker[data-kind="end"]');
+		await expect(dot).toHaveCount(1);
+		const { width } = (await dot.boundingBox())!;
+		expect(width, 'the end dot is 10 px').toBeCloseTo(10, 0);
+	});
+
+	test('under reduced motion a plain chart animates nothing, and its tooltip snaps', async ({
+		page
+	}) => {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await gotoHydrated(page, '/design');
+		await openCharts(page);
+		await expectLineCharts(page);
+		const frame = page.getByTestId(PLAIN_LINE.id);
+		await frame.scrollIntoViewIfNeeded();
+		expect(await frame.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+		expect(
+			await frame
+				.getByTestId('line-tooltip')
+				.evaluate((el) => getComputedStyle(el).transitionProperty)
+		).toBe('none');
 	});
 });
