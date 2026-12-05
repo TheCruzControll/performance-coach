@@ -59,7 +59,8 @@ test.describe('app shell on an iPhone viewport', () => {
 		const signIn = await context.newPage();
 		const signInErrors = trackConsoleErrors(signIn);
 		await signIn.goto('/');
-		await expect(signIn.getByRole('heading', { level: 1, name: 'Is this you?' })).toBeVisible();
+		// The frame is there in every state; which question it asks depends on WebAuthn (below).
+		await expect(signIn.getByTestId('signin-screen')).toBeVisible();
 		// A button only: no passkey field for the browser's autofill (the owner's decision, v2/04).
 		await expect(signIn.getByRole('textbox')).toHaveCount(0);
 
@@ -80,6 +81,7 @@ test.describe('app shell on an iPhone viewport', () => {
 		if (webauthn) {
 			await expect(passkeySignIn).toBeEnabled();
 			await expect(passkeySignIn).toHaveText('Sign in with passkey');
+			await expect(signIn.getByRole('heading', { level: 1, name: 'Is this you?' })).toBeVisible();
 			await expect(signIn.getByRole('heading', { name: 'Not in this browser' })).toHaveCount(0);
 			await expect(recovery).toHaveText('Lost your passkey?');
 			await expect(signIn.getByRole('link', { name: 'Lost your passkey?' })).toHaveAttribute(
@@ -727,7 +729,7 @@ test.describe('app shell on an iPhone viewport', () => {
 		await signIn.goto('/');
 		for (const cta of [
 			signIn.getByRole('button', { name: /sign in with passkey/i }),
-			signIn.getByRole('link', { name: /use a recovery code/i })
+			signIn.getByTestId('use-recovery-code')
 		]) {
 			const box = await cta.boundingBox();
 			expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);

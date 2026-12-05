@@ -118,8 +118,11 @@
 			const { redirectTo } = await signInWithPasskey({ next: data.next });
 			await finish(redirectTo);
 		} catch (err) {
-			// Cancelled by the owner: back to the screen as it was, with no red line.
-			if (!cancelling) explain(err);
+			// Cancelled by the owner: back to the screen as it was, with no red line. Only the abort
+			// itself is silent: a Cancel pressed before the browser's prompt existed stops nothing, and
+			// what goes wrong after it (a refused passkey, the network) still gets its line.
+			const aborted = cancelling && err instanceof PasskeyError && err.kind === 'cancelled';
+			if (!aborted) explain(err);
 			busy = false;
 			await tick();
 			// The button was busy (disabled) and Cancel is gone, which drops keyboard focus: give it
