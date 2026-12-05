@@ -187,18 +187,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Verification gaps
 
-- **The scheduled e2e run fails five tests on `main`, and has every night since 2026-11-29.** Pull
-  requests run only the journeys, so these got through with the Instrument v2 train. Run
-  47404061725 on `e66acfbd`: `e2e/today-plan.serial.e2e.ts` and `e2e/today-desktop.serial.e2e.ts`
-  expect Today's `complete` state where Today now shows the block review to do (`block-end`), so
-  the specs are stale. `e2e/profile-specifics.serial.e2e.ts`: Recent races still reads 'Needs an
-  answer' after every field is corrected, until Save, which the spec does not expect and the
-  owner would see. `e2e/profile-goals.serial.e2e.ts` times out waiting for the Past goals data
-  to finish loading; whether the request hangs or the spec waits on the wrong thing is not known.
-  `e2e/workout-prepaint.desktop.e2e.ts`: on a desktop reload mid-workout the card moves 3.64 px
-  when the app replaces the prepainted one (`src/lib/client/workout/prepaint.ts`), a real jump.
-  Closes when a scheduled run passes on `main`.
-
 - The Add session sheet has no e2e or verify-coach coverage yet.
 
 - **A streamed data load the service worker serves is never reported finished on the page.** In

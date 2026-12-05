@@ -60,13 +60,7 @@ export const ROWS: readonly Requirement[] = [
 		quote: 'running ability and recent race times',
 		surface: 'screen',
 		meets: ['src/lib/ui/profile/SpecificsEditor.svelte', SECTIONS],
-		proof: [{ kind: 'e2e', file: SPECIFICS, title: SPECIFICS_SAVED }],
-		gap: {
-			why: "Its test 'times typed on the decimal keypad save in seconds, and read back written out' (e2e/profile-specifics.serial.e2e.ts) failed in the last full CI run (47404061725 on e66acfbd, 2026-12-04; docs/known-issues.md), so it proves nothing until a full run passes it.",
-			closes:
-				'A full CI run on main passes that test, recorded in scripts/traceability/full-run.ts with `node scripts/traceability/record-run.ts <runId>`',
-			who: 'agent'
-		}
+		proof: [{ kind: 'e2e', file: SPECIFICS, title: SPECIFICS_SAVED }]
 	},
 	{
 		id: '3.4',

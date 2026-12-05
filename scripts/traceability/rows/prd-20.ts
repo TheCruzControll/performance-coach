@@ -91,9 +91,9 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The aggregate checks and the skill’s gate describe green; what makes the merge wait is branch protection, which is a GitHub setting no file records. Read on 2026-12-04 it requires four checks, not the five docs/known-issues.md says, and does not apply to administrators. And a pull request runs only the journey specs, so a merge that waited for green was green on the journeys: main’s head passed that gate and its nightly fails five tests',
+			why: 'The aggregate checks and the skill’s gate describe green; what makes the merge wait is branch protection, which is a GitHub setting no file records. Read on 2026-12-04 it requires four checks, not the five docs/known-issues.md says, and does not apply to administrators. And a pull request runs only the journey specs, so a merge that waits for green is green on the journeys only; the full suite runs nightly and by hand',
 			closes:
-				'The required checks and administrator enforcement recorded in docs/deployment.md and compared with ci.yml by a script, and a green nightly on the head that merged',
+				'The required checks and administrator enforcement recorded in docs/deployment.md and compared with ci.yml by a script',
 			who: 'agent'
 		}
 	},
@@ -107,14 +107,9 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'record',
 				file: 'docs/deployment.md',
 				text: "it waits (up to 5 minutes) until `https://coach.nikocruz.com/api/health` reports that deployment's commit"
-			}
-		],
-		gap: {
-			why: 'Pull requests run only the journey specs, so `main` is not proven to work by its own suite: the last full CI run (47404061725 on e66acfbd, 2026-12-04) failed five e2e tests, and the nightly has failed every night since at least 2026-11-29 (docs/known-issues.md). Production is current: the 2026-11-29 production build failed on a dropped connection in `pnpm db:migrate`, which had no retry; #663 added one, and the post-deploy smoke passed on its merge, 1726fff2 (run 47449767718, 2026-12-04).',
-			closes:
-				'A full CI run on main’s head passes. Record the run with `node scripts/traceability/record-run.ts <runId>`.',
-			who: 'agent'
-		}
+			},
+			{ kind: 'record', file: 'scripts/traceability/full-run.ts', text: 'failed: []' }
+		]
 	},
 	{
 		id: '20.6',

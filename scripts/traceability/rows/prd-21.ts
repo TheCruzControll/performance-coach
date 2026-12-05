@@ -21,9 +21,9 @@ export const ROWS: readonly Requirement[] = [
 		proof: [{ kind: 'record', file: MILESTONES, text: '**Done** (PR #1, merged 2026-11-05)' }],
 		rests: criteria(1, 10),
 		gap: {
-			why: 'The Done cell is a self-report resting on PR #1’s run. Six of M1’s ten criteria rows carry a gap: M1.1 (no current record of the lint and type-check run), M1.4 (`pnpm test:e2e` does not pass on main’s head: the nightly has failed every night since 2026-11-29), M1.5 (the “premium” judgement), M1.8 (the backup skip is in a run log only), M1.9 (the docs are checked for existence, not truth) and M1.10 (two commits are not conventional)',
+			why: 'The Done cell is a self-report resting on PR #1’s run. Five of M1’s ten criteria rows carry a gap: M1.1 (no current record of the lint and type-check run), M1.5 (the “premium” judgement), M1.8 (the backup skip is in a run log only), M1.9 (the docs are checked for existence, not truth) and M1.10 (two commits are not conventional)',
 			closes:
-				'Rows M1.1, M1.4, M1.5, M1.8, M1.9 and M1.10 closed: a green nightly on main’s head, the owner’s design call, a guard for the backup skip and for the docs, and the owner accepting the two commits',
+				'Rows M1.1, M1.5, M1.8, M1.9 and M1.10 closed: a guard for the quality job, the owner’s design call, a guard for the backup skip and for the docs, and the owner accepting the two commits',
 			who: 'agent'
 		}
 	},
@@ -172,9 +172,9 @@ export const ROWS: readonly Requirement[] = [
 		],
 		rests: criteria(9, 3),
 		gap: {
-			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full suite is not green on the current head: the nightly (CI run 47404061725) has failed every night since 2026-11-29. Production serves main’s head again (the post-deploy smoke passed on 1726fff2 on 2026-12-04, after #663), but the restore drill has not been run and the owner has not signed off',
+			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full CI suite passed on main’s head (run 47454452441 on bf9cfbbe, 2026-12-05), but WebKit runs only the journeys there (row M9.1). Production serves main’s head again (the post-deploy smoke passed on 1726fff2 on 2026-12-04, after #663), but the restore drill has not been run and the owner has not signed off',
 			closes:
-				'A green nightly on main’s head, the restore drill’s times, and the owner’s sign-off, all recorded in docs/milestones.md',
+				'Rows M9.1 to M9.3 closed: the full suite on both engines, the restore drill’s times, and the owner’s sign-off, all recorded in docs/milestones.md',
 			who: 'owner'
 		}
 	},
@@ -185,7 +185,7 @@ export const ROWS: readonly Requirement[] = [
 		meets: ['docs/progress.md'],
 		proof: [],
 		gap: {
-			why: 'Completeness is what this matrix measures: it holds rows that are unproven or missing, M4 to M9 are not done, the M8 councils were dropped, and the nightly e2e run on main’s head fails five tests',
+			why: 'Completeness is what this matrix measures: it holds rows that are unproven or missing, M4 to M9 are not done, and the M8 councils were dropped',
 			closes: 'The matrix passes in strict mode (`STRICT=1`, no gap) and the owner signs off on it',
 			who: 'owner'
 		}

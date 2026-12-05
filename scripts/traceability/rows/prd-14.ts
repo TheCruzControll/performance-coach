@@ -488,14 +488,9 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'record',
 				file: 'docs/deployment.md',
 				text: 'A deployment only starts serving after its build succeeds'
-			}
-		],
-		gap: {
-			why: 'The tests read .github/workflows/ci.yml and vercel.json, and docs/deployment.md records the deploy path. CD works at main’s head: the 2026-11-29 production build failed on a dropped connection in `pnpm db:migrate`, which had no retry; #663 added one, and the post-deploy smoke passed on its merge, 1726fff2 (run 47449767718, 2026-12-04). CI does not: the last full CI run (47404061725 on e66acfbd, 2026-12-04) failed five e2e tests, while its build, unit, lint, integration and query-plan jobs passed.',
-			closes:
-				'A full CI run on main passes. Record the run with `node scripts/traceability/record-run.ts <runId>`.',
-			who: 'agent'
-		}
+			},
+			{ kind: 'record', file: 'scripts/traceability/full-run.ts', text: 'failed: []' }
+		]
 	},
 	{
 		id: '14.25',

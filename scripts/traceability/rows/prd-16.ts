@@ -179,9 +179,8 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "Two state specs fail in the last scheduled CI run (47404061725, 2026-12-04, on main's head): Today's finished-first-block 'Nothing yet' in e2e/today-plan.serial.e2e.ts and e2e/today-desktop.serial.e2e.ts. Three EmptyStates still offer two actions (docs/known-issues.md).",
-			closes:
-				'The two Today specs pass in a scheduled run on main, and the three EmptyStates are fixed by their v2 rows',
+			why: 'Three EmptyStates still offer two actions (docs/known-issues.md).',
+			closes: 'The three EmptyStates are fixed by their v2 rows',
 			who: 'agent'
 		}
 	},
@@ -406,12 +405,17 @@ export const ROWS: readonly Requirement[] = [
 				file: 'e2e/workout-shell.e2e.ts',
 				title:
 					'restores the strength workout with every /api request aborted; a reload is identical'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/workout-prepaint.desktop.e2e.ts',
+				title: 'a reload paints the card in the main column before any script'
 			}
 		],
 		gap: {
-			why: "The desktop reload of a workout in progress fails in the last scheduled CI run (47404061725, 2026-12-04, main's head): 'a reload paints the card in the main column before any script, and the app replaces it in place' in e2e/workout-prepaint.desktop.e2e.ts. Locking the phone mid-rest is the unrun real-device item 8.",
-			closes: 'e2e/workout-prepaint.desktop.e2e.ts passes in a scheduled run on main',
-			who: 'agent'
+			why: 'Locking the phone mid-rest, an interruption no Playwright test can make, is the unrun real-device item 8 (docs/testing.md).',
+			closes: 'The owner runs real-device item 8 on the iPhone and records it in docs/testing.md',
+			who: 'owner'
 		}
 	},
 	{

@@ -5,6 +5,7 @@ const SHELL = 'e2e/shell.e2e.ts';
 const PLATFORM = 'e2e/platform.e2e.ts';
 const CI_WORKFLOW = 'scripts/ci-workflow.test.ts';
 const PERF = 'docs/performance.md';
+const FULL_RUN = 'scripts/traceability/full-run.ts';
 
 export const CONTEXT: readonly Context[] = [];
 
@@ -17,7 +18,7 @@ export const ROWS: readonly Requirement[] = [
 		meets: ['.github/workflows/ci.yml', 'package.json'],
 		proof: [{ kind: 'record', file: 'docs/milestones.md', text: 'Evidence: PR #1 (its CI run' }],
 		gap: {
-			why: "CI's 'Lint & type-check' job runs the frozen install, `pnpm lint` and `pnpm check`, and it passed in the scheduled run 47404061725 on main's head e66acfbd (2026-12-04). But no file records a current run, and no guard asserts that the job runs those three commands: scripts/ci-workflow.test.ts checks the build, test and e2e jobs, not this one. The milestone's own evidence is PR #1's run.",
+			why: "CI's 'Lint & type-check' job runs the frozen install, `pnpm lint` and `pnpm check`, and it passed in the full run 47454452441 on main's head bf9cfbbe (2026-12-05). But no file records a current run, and no guard asserts that the job runs those three commands: scripts/ci-workflow.test.ts checks the build, test and e2e jobs, not this one. The milestone's own evidence is PR #1's run.",
 			closes:
 				'A scripts/ci-workflow.test.ts case asserting the quality job runs `pnpm install --frozen-lockfile`, `pnpm lint` and `pnpm check`, so the required check proves the criterion on every head',
 			who: 'agent'
@@ -67,13 +68,25 @@ export const ROWS: readonly Requirement[] = [
 				title: 'shell renders with the bottom navigation inside the safe viewport'
 			},
 			{ kind: 'e2e', file: SHELL, title: 'bottom navigation moves between all tabs' },
-			{ kind: 'e2e', file: PLATFORM, title: '/api/health reports the database up via a real query' }
-		],
-		gap: {
-			why: "Each item the criterion lists has a passing test (also 'no console errors on any screen, including interactive ones', 'serves a valid web app manifest with installable icons' and 'registers and activates the service worker'). But `pnpm test:e2e` as a whole does not pass on main's head: every scheduled CI run since 2026-11-23 has failed, the last (47404061725, 2026-12-04, e66acfbd) on five tests in profile-goals, profile-specifics, today-desktop, today-plan and workout-prepaint.desktop. Pull requests run only the journeys.",
-			closes: 'A scheduled or manual CI run on main in which every e2e leg passes',
-			who: 'agent'
-		}
+			{
+				kind: 'e2e',
+				file: PLATFORM,
+				title: '/api/health reports the database up via a real query'
+			},
+			{
+				kind: 'e2e',
+				file: SHELL,
+				title: 'no console errors on any screen, including interactive ones'
+			},
+			{
+				kind: 'e2e',
+				file: PLATFORM,
+				title: 'serves a valid web app manifest with installable icons'
+			},
+			{ kind: 'e2e', file: PLATFORM, title: 'registers and activates the service worker' },
+			// The whole suite: the last full CI run, every e2e leg against the production Node build.
+			{ kind: 'record', file: FULL_RUN, text: 'failed: []' }
+		]
 	},
 	{
 		id: 'M1.5',

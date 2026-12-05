@@ -1,9 +1,6 @@
 /** PRD §19, the testing philosophy: test kinds, integration examples, Playwright journeys. */
 import type { Context, Requirement } from '../types.ts';
 
-/** The nightly CI run on the current head (e66acfbd), the only run of the full Chromium suite. */
-const NIGHTLY = 'CI run 47404061725 (schedule, e66acfbd, 2026-12-04)';
-
 const STRENGTH = 'e2e/journey-strength.serial.e2e.ts';
 const J1 =
 	'journey 1: Today → log with weight, reps and RPE → rest → plates → a machine swap → a refresh restores exactly → finish → History, exercise history and Done';
@@ -72,13 +69,9 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'unit',
 				file: 'scripts/ci-workflow.test.ts',
 				title: 'runs main nightly, each run in a group of its own'
-			}
-		],
-		gap: {
-			why: `Pull requests run only the e2e/journey-* specs; the rest of the suite is a regression run only nightly, and the nightly on the current head (${NIGHTLY}) fails 5 tests: profile-goals, profile-specifics, today-plan, today-desktop and workout-prepaint.desktop. It has failed every night since at least 2026-11-29`,
-			closes: 'A green nightly CI run on the current head',
-			who: 'agent'
-		}
+			},
+			{ kind: 'record', file: 'scripts/traceability/full-run.ts', text: 'failed: []' }
+		]
 	},
 	{
 		id: '19.4',
@@ -577,13 +570,18 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/main-screens.desktop.e2e.ts',
 				title: 'scrolls nothing sideways from 1024 to 1920 px'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/today-desktop.serial.e2e.ts',
+				title: 'Nothing yet in the one column, with the way back to every week'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/workout-prepaint.desktop.e2e.ts',
+				title: 'a reload paints the card in the main column before any script'
 			}
-		],
-		gap: {
-			why: `The desktop project runs only in the nightly, and on the current head (${NIGHTLY}) two desktop tests fail: today-desktop’s 'the first block complete: Nothing yet in the one column' and workout-prepaint.desktop’s 'a reload paints the card in the main column before any script'. screens.desktop.e2e.ts opens each screen in the setup owner’s state only`,
-			closes: 'Both desktop tests green in a nightly run on the current head',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '19.36',
@@ -629,7 +627,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The doc states the rule and nothing enforces it: a milestone’s Done cell is a self-report. docs/milestones.md reads M2 Done while criteria M2.7 and M2.8 are unmet (rows M2.7, M2.8), and M1 Done while six of its ten criteria rows carry gaps. scripts/milestones.test.ts checks that each milestone has criteria, not that a Done one has them met',
+			why: 'The doc states the rule and nothing enforces it: a milestone’s Done cell is a self-report. docs/milestones.md reads M2 Done while criteria M2.7 and M2.8 are unmet (rows M2.7, M2.8), and M1 Done while five of its ten criteria rows carry gaps. scripts/milestones.test.ts checks that each milestone has criteria, not that a Done one has them met',
 			closes:
 				'A check that fails when docs/milestones.md marks a milestone Done while a row of the matrix for one of its criteria has a gap (the traceability check, with §21’s rests)',
 			who: 'agent'

@@ -5,33 +5,8 @@
 import type { FullRun } from './types.ts';
 
 export const FULL_RUN: FullRun = {
-	run: 47404061725,
-	head: 'e66acfbd',
-	date: '2026-12-04',
-	failed: [
-		{
-			file: 'e2e/profile-goals.serial.e2e.ts',
-			title:
-				'a goal achieved leaves the ranking for Past goals, one row away, and the rest move up; made active again there, it goes last'
-		},
-		{
-			file: 'e2e/profile-specifics.serial.e2e.ts',
-			title: 'times typed on the decimal keypad save in seconds, and read back written out'
-		},
-		{
-			file: 'e2e/today-desktop.serial.e2e.ts',
-			title:
-				'the first block complete: Nothing yet in the one column, with the way back to every week'
-		},
-		{
-			file: 'e2e/today-plan.serial.e2e.ts',
-			title:
-				'a finished first block shows ‘Nothing yet’, the way back to every week, and Log something'
-		},
-		{
-			file: 'e2e/workout-prepaint.desktop.e2e.ts',
-			title:
-				'the current exercise before the app starts, on a desktop › a reload paints the card in the main column before any script, and the app replaces it in place'
-		}
-	]
+	run: 47454452441,
+	head: 'bf9cfbbe',
+	date: '2026-12-05',
+	failed: []
 };

@@ -484,13 +484,7 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'a goal achieved leaves the ranking for Past goals, one row away, and the rest move up; made active again there, it goes last'
 			}
-		],
-		gap: {
-			why: "Its test 'a goal achieved leaves the ranking for Past goals' (e2e/profile-goals.serial.e2e.ts) failed in the last full CI run (47404061725 on e66acfbd, 2026-12-04; docs/known-issues.md), so it proves nothing until a full run passes it.",
-			closes:
-				'A full CI run on main passes that test, recorded in scripts/traceability/full-run.ts with `node scripts/traceability/record-run.ts <runId>`',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '2.29',
