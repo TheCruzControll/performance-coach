@@ -6,7 +6,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -405,4 +405,31 @@ describe('cli-support', () => {
 		expect(await typed('')).toBe('mismatch');
 		expect(await typed('neondb@ep-x', false)).toBe('not_interactive');
 	});
+
+	it(
+		'runs a command reached through a symlinked repo path (isEntry compares real paths)',
+		async () => {
+			const linked = path.join(scratch, 'repo');
+			await symlink(path.resolve(root), linked);
+			const run = (script: string, env: Record<string, string>) =>
+				spawnSync(process.execPath, [path.join(linked, script)], {
+					cwd: scratch,
+					env: { PATH: process.env.PATH ?? '', ...env },
+					input: '',
+					encoding: 'utf8',
+					timeout: TIMEOUT
+				});
+
+			const reset = run('scripts/auth-reset-owner.ts', {});
+			expect(reset.status, reset.stderr).toBe(2);
+			expect(reset.stderr).toContain('Refusing to run: set DATABASE_URL_UNPOOLED');
+
+			const target = run('scripts/backup/pg-restore-target.ts', {
+				RESTORE_TARGET_URL: ['postgres://', 'coach', ':pw@localhost:1/scratch_restore'].join('')
+			});
+			expect(target.status, target.stderr).toBe(0);
+			expect(target.stdout.split('\0')).toContain('scratch_restore@localhost');
+		},
+		TIMEOUT
+	);
 });
