@@ -25,7 +25,7 @@ import {
 	TOOLS
 } from './traceability.ts';
 import { FULL_RUN } from './traceability/full-run.ts';
-import { failedTests } from './traceability/record-run.ts';
+import { failedTests, recordRun, refusals, type RunView } from './traceability/record-run.ts';
 import { CONTEXT, ROWS } from './traceability/rows/index.ts';
 import type { Context, FullRun, Requirement } from './traceability/types.ts';
 
@@ -345,6 +345,112 @@ describe('traceability check', () => {
 		expect(() =>
 			failedTests(job('Unit tests', [' FAIL  src/a.test.ts > adds']).join('\n'))
 		).toThrow('Unit tests: failed, and its log has no Playwright "N failed" list');
+	});
+
+	// S3: any completed run was recorded, so a light run with no e2e leg recorded no failures.
+	it('records only a full run: CI, scheduled or manual, ended, with every e2e leg run', () => {
+		const jobs = (conclusion: string, names: string[]) =>
+			names.map((name) => ({ name, conclusion }));
+		const legs = ['E2E main · chromium · 1/3', 'E2E serial · webkit · 1/1'];
+		// The pull request gate, which every full run skips, as run 47404061725 did.
+		const gate = jobs('skipped', ['E2E (iPhone viewport · Chromium + WebKit)']);
+		const nightly: RunView = {
+			event: 'schedule',
+			workflowName: 'CI',
+			conclusion: 'success',
+			headSha: 'e66acfbdb02657c7e0551dc8ac9a3cc2ac25af57',
+			createdAt: '2026-12-04T10:17:00Z',
+			jobs: [...jobs('success', ['Unit tests', ...legs]), ...gate]
+		};
+		const noLog = () => {
+			throw new Error('a green run has no failed log to read');
+		};
+		expect(recordRun(1, nightly, noLog)).toEqual({
+			run: 1,
+			head: 'e66acfbd',
+			date: '2026-12-04',
+			failed: []
+		});
+		expect(refusals({ ...nightly, event: 'pull_request' })).toEqual([
+			"it was started by pull_request, and only a scheduled or manual run is always full (a pull request's or a push's can skip the e2e legs)"
+		]);
+		// The jobs of run 47449650362, a light push: its matrix of legs skipped, unexpanded. Its
+		// event is set to a manual run's so that the legs alone refuse it.
+		const light = {
+			...nightly,
+			event: 'workflow_dispatch',
+			jobs: [
+				...jobs('skipped', [
+					'E2E ${{ matrix.group }} · ${{ matrix.engine }} · ${{ matrix.shard }}/${{ matrix.of }}'
+				]),
+				...gate
+			]
+		};
+		expect(refusals(light)).toEqual([
+			'its leg "E2E ${{ matrix.group }} · ${{ matrix.engine }} · ${{ matrix.shard }}/${{ matrix.of }}" ended skipped, so not all its tests ran'
+		]);
+		expect(refusals({ ...nightly, jobs: gate })).toEqual([
+			'it has no e2e leg, no job named "E2E …"'
+		]);
+		expect(() =>
+			recordRun(
+				2,
+				{
+					...nightly,
+					conclusion: 'cancelled',
+					jobs: [...jobs('success', legs.slice(0, 1)), ...jobs('cancelled', legs.slice(1))]
+				},
+				noLog
+			)
+		).toThrow(
+			'run 2 is not a full run: it ended cancelled, not in success or failure; its leg "E2E serial · webkit · 1/1" ended cancelled, so not all its tests ran'
+		);
+		expect(refusals({ ...nightly, workflowName: 'Nightly backup', conclusion: '' })).toEqual([
+			'it is a run of "Nightly backup", not of CI',
+			'it ended not yet, not in success or failure'
+		]);
+
+		// Run 47404061725: four legs failed five tests between them.
+		const failing = [
+			'E2E serial · chromium · 1/3',
+			'E2E serial · chromium · 2/3',
+			'E2E serial · chromium · 3/3',
+			'E2E main · chromium · 3/3'
+		];
+		const run47404061725 = {
+			...nightly,
+			conclusion: 'failure',
+			jobs: [
+				...jobs('success', [
+					'E2E main · chromium · 1/3',
+					'E2E main · chromium · 2/3',
+					'E2E serial · webkit · 1/1',
+					'E2E exclusive · chromium · 1/1'
+				]),
+				...jobs('failure', failing),
+				...gate
+			]
+		};
+		const summary = (job: string, tests: string[]) =>
+			[`  ${tests.length} failed`, ...tests.map((t) => `    [chromium] › ${t} `), '  9 passed']
+				.map((line) => `${job}\tUNKNOWN STEP\t2026-12-04T19:10:53.7637633Z ${line}`)
+				.join('\n');
+		const log = [
+			summary(failing[0]!, ['e2e/profile-goals.serial.e2e.ts:12:1 › a goal achieved']),
+			summary(failing[1]!, ['e2e/profile-specifics.serial.e2e.ts:157:1 › times typed']),
+			summary(failing[2]!, [
+				'e2e/today-desktop.serial.e2e.ts:40:1 › the first block complete',
+				'e2e/today-plan.serial.e2e.ts:358:1 › a finished first block'
+			]),
+			summary(failing[3]!, ['e2e/workout-prepaint.desktop.e2e.ts:13:2 › on a desktop › a reload'])
+		].join('\n');
+		expect(recordRun(47404061725, run47404061725, () => log).failed).toEqual([
+			{ file: 'e2e/profile-goals.serial.e2e.ts', title: 'a goal achieved' },
+			{ file: 'e2e/profile-specifics.serial.e2e.ts', title: 'times typed' },
+			{ file: 'e2e/today-desktop.serial.e2e.ts', title: 'the first block complete' },
+			{ file: 'e2e/today-plan.serial.e2e.ts', title: 'a finished first block' },
+			{ file: 'e2e/workout-prepaint.desktop.e2e.ts', title: 'on a desktop › a reload' }
+		]);
 	});
 
 	it('fails a row with no gap that rests on a row with one', () => {
