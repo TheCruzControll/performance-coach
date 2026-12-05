@@ -98,8 +98,11 @@ export const STRENGTH = {
 
 /**
  * The fight's own day holds none of the plan's sessions, with or without a camp (a fight too close
- * for one included): a session that would have gone there takes another day of its week, or is
- * left out with a decision. A session the owner adds or moves there stays, and is flagged.
+ * for one included): a session that would have gone there takes another day of its week, and a
+ * slot the day costs the week leaves out its lowest-priority sessions first, with a decision. A
+ * session the owner adds or moves there stays; Add Session stores it as the plan's own (source
+ * 'generator'), so it is flagged as a generated one is, with a move suggested. Workouts logged on
+ * the day, the fight among them, are not judged by it.
  */
 export const FIGHT_DAY = {
 	sessions: 0,

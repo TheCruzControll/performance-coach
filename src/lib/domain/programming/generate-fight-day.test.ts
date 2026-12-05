@@ -10,12 +10,17 @@
  * days of Monday to Saturday and a class on Tuesday and Thursday evenings. The fight is swept over
  * every weekday of weeks 1, 2, 3, 4, 6 and 9, from a Monday and a Thursday start: a fight in week 1
  * or 2 is too close for a camp (CAMP_WEEKS.min), one from week 3 on gets one.
+ *
+ * A fight's day that costs its week a slot leaves out the week's lowest-priority session, as any
+ * week short of room does: a session's priority is its goal's place in the owner's order, the
+ * first goal whose disciplines train its stream (SESSIONS_WANTED), mobility past every goal.
  */
 import { describe, expect, it } from 'vitest';
 import { addDays, weekdayOf } from '../calendar';
 import type { IsoDate } from '../calendar';
 import { CATALOGUE } from '../exercises/index';
 import type { TrainingProfile } from '../profile/types';
+import type { Discipline } from '../profile/catalog';
 import type { ReplanDirective } from '../training/replan';
 import type { BlockPlan, ProgramPlan, SessionPlan } from '../training/types';
 import { evaluateWeek } from './evaluate/week';
@@ -27,6 +32,7 @@ import { nextBlockInput } from './next-block/input';
 import { generateReplan, replanSkeleton } from './periodisation/replan';
 import { eventKindOf } from './priority/weights';
 import type { CycleDirectives } from './review/directives';
+import { SESSIONS_WANTED } from './rules/days';
 import { RULE_BY_ID } from './rules/registry/index';
 import { SCENARIO_START, SCENARIOS, scenarioDay } from './scenarios';
 
@@ -66,6 +72,71 @@ const weeksCited = (plan: ProgramPlan, refs: readonly string[]) =>
 		return plan.blocks[b!]!.weeks[w!]!;
 	});
 
+const SEASON = sessionsOf(generateProgram(inputOf(story(9, 5)), MONDAY).blocks);
+
+/** The stream a session trains: a run the runs, a lift strength, mobility none. */
+const streamOf = (s: SessionPlan) =>
+	s.type === 'mobility'
+		? null
+		: s.kind === 'run'
+			? 'runs'
+			: s.kind === 'strength'
+				? 'strength'
+				: SESSIONS_WANTED[s.discipline as Discipline].stream;
+
+/** A session's priority: its goal's place in the owner's order, 0 the top. */
+function rankOf(profile: TrainingProfile, s: SessionPlan) {
+	const goals = [...profile.goals].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
+	const at = goals.findIndex((g) =>
+		g.disciplines.some((d) => SESSIONS_WANTED[d].stream === streamOf(s))
+	);
+	return at < 0 ? goals.length : at;
+}
+
+/**
+ * The sessions each week holding a fight left out that rank above one it kept: none, as
+ * 'Lower-priority sessions give way first' says. `except` names the drops not to count. A session
+ * left out is known by its title, from the plan or a season whose fight is in week 9 (a lift a
+ * part week 1 leaves out is in no other week of a first block that short).
+ */
+function outrankedDrops(
+	profile: TrainingProfile,
+	plan: ProgramPlan,
+	except: (reason: string) => boolean = () => false
+) {
+	const fights = profile.goals.flatMap((g) =>
+		eventKindOf(g) === 'fight' && g.eventDate ? [g.eventDate] : []
+	);
+	const all = [...sessionsOf(plan.blocks), ...SEASON];
+	return plan.blocks.flatMap((block, b) =>
+		block.weeks.flatMap((week, w) => {
+			if (!fights.some((f) => f >= week.startsOn && f <= week.endsOn)) return [];
+			const path = `blocks.${b}.weeks.${w}`;
+			return plan.decisions
+				.filter((d) => d.kind === 'session_dropped' && d.refs.includes(path))
+				.filter((d) => !except(String(d.evidence.reason)))
+				.flatMap((d) => {
+					const like = all.find((s) => s.title === d.evidence.session);
+					if (!like) return [`${week.startsOn}: ${String(d.evidence.session)} is in no week`];
+					const kept = week.sessions.filter(
+						(s) => s.source !== 'commitment' && rankOf(profile, s) > rankOf(profile, like)
+					);
+					return kept.length
+						? [
+								`${week.startsOn}: ${like.title} left out, ${kept.map((s) => s.title).join(', ')} kept`
+							]
+						: [];
+				});
+		})
+	);
+}
+
+/**
+ * A fight on the first day of its week leaves its Muay Thai no day before it, whatever else the
+ * week holds (docs/known-issues.md): that drop is the plan's before this rule, and not counted.
+ */
+const NO_DAY_BEFORE = (reason: string) => reason === 'no day before the fight is left this week';
+
 /** A priority re-plan from `from`, strength moved above the marathon (the story's act 4). */
 function replanned(profile: TrainingProfile, plan: ProgramPlan, from: IsoDate) {
 	const [fight, marathon, strength] = profile.goals;
@@ -101,11 +172,13 @@ describe.each(WEEKS)('a fight in week %i', (week) => {
 				// Each session it left out for the day is said, citing the week holding the fight.
 				for (const d of leftOut(plan)) {
 					expect(d.kind).toBe('session_dropped');
-					expect(String(d.evidence.reason)).toMatch(/^the fight’s day is kept free, and /);
+					expect(String(d.evidence.reason)).toMatch(/^the fight’s day is kept free, /);
 					for (const at of weeksCited(plan, d.refs)) {
 						expect(fightOn >= at.startsOn && fightOn <= at.endsOn, at.startsOn).toBe(true);
 					}
 				}
+				// What the week leaves out ranks below everything it keeps.
+				expect(outrankedDrops(profile, plan, NO_DAY_BEFORE), `${start} start`).toEqual([]);
 			}
 		});
 	});
@@ -115,26 +188,100 @@ describe('a Tuesday fight in week 3, on a class day', () => {
 	const profile = story(3, 1);
 	const fightOn = fightOf(profile);
 
-	it('leaves out the easy run the fight’s day held beside the class, and says why', () => {
+	it('leaves out a lift, the lowest-priority session, for the slot the fight’s day costs, and says why', () => {
 		const plan = generateProgram(inputOf(profile), MONDAY);
 		const week = plan.blocks.flatMap((b) => b.weeks).find((w) => w.startsOn === scenarioDay(3, 0))!;
 		// The class stays on its day: the owner's commitment, never moved by the plan.
 		expect(week.sessions.filter((s) => s.date === fightOn).map((s) => s.source)).toEqual([
 			'commitment'
 		]);
+		// The marathon, second in the owner's order, keeps every run; strength, third, gives way.
+		expect(
+			week.sessions.filter((s) => s.kind === 'run').map((s) => s.title),
+			'the marathon’s runs'
+		).toEqual(['Easy run', 'Easy run', 'Long run']);
 		expect(leftOut(plan).map((d) => [d.kind, d.refs, d.evidence, d.why])).toEqual([
 			[
 				'session_dropped',
 				['blocks.0.weeks.2'],
 				{
-					session: 'Easy run',
-					reason: 'the fight’s day is kept free, and no other day is left this week'
+					session: 'Strength B',
+					reason:
+						'the fight’s day is kept free, so the days left hold 4 sessions besides your commitments'
 				},
-				'The week has no room for Easy run: the fight’s day is kept free, and no other day is left this week. Lower-priority sessions give way first.'
+				'The week has no room for Strength B: the fight’s day is kept free, so the days left hold 4 sessions besides your commitments. Lower-priority sessions give way first.'
 			]
 		]);
+		// Four sessions besides the class: as many as the decision says the days left hold.
+		expect(week.sessions.filter((s) => s.source !== 'commitment')).toHaveLength(4);
 		expect(RULE_BY_ID.get('fight_camp.fight_day')?.area).toBe('fight-camp');
 	});
+});
+
+describe('a fight on a class day, which costs its week a slot', () => {
+	it.each([
+		['week 1, on a Tuesday, from a Monday start', story(1, 1), MONDAY],
+		['week 1, on a Thursday, from a Thursday start', story(1, 3), THURSDAY],
+		['week 3, on a Tuesday, from a Monday start', story(3, 1), MONDAY],
+		['week 3, on a Tuesday, from a Thursday start', story(3, 1), THURSDAY]
+	] as const)('drops no marathon session while a lift stays: %s', (_, owner, start) => {
+		const plan = generateProgram(inputOf(owner), start);
+		expect(leftOut(plan).length).toBeGreaterThan(0);
+		expect(outrankedDrops(owner, plan)).toEqual([]);
+	});
+});
+
+/**
+ * Two fights in one week, a Tuesday and a Saturday (week 6, the story's goals after them): the
+ * first fight's goal leads, so its Muay Thai technique, which only the Monday before the first
+ * fight can hold, takes the Monday an easy run would have had, and the run takes another day.
+ */
+describe('two fights in one week, on a Tuesday and a Saturday', () => {
+	function twoFights(): TrainingProfile {
+		const p = story(6, 1);
+		const [fight, marathon, strength] = p.goals;
+		p.goals = [
+			{ ...fight!, title: 'Fight 1' },
+			{
+				...fight!,
+				id: '00000000-0000-4000-8000-000000000191',
+				title: 'Fight 2',
+				priority: 2,
+				eventDate: scenarioDay(6, 5)
+			},
+			{ ...marathon!, priority: 3 },
+			{ ...strength!, priority: 4 }
+		];
+		return p;
+	}
+
+	it.each([
+		['Monday', MONDAY],
+		['Thursday', THURSDAY]
+	] as const)(
+		'keeps the fight’s technique before the first, and drops nothing above what stays (%s start)',
+		(_, start) => {
+			const profile = twoFights();
+			const plan = generateProgram(inputOf(profile), start);
+			const week = plan.blocks
+				.flatMap((b) => b.weeks)
+				.find((w) => w.startsOn === scenarioDay(6, 0))!;
+			for (const day of [scenarioDay(6, 1), scenarioDay(6, 5)]) {
+				expect(generatedOn(week.sessions, day), day).toEqual([]);
+			}
+			expect(
+				week.sessions.filter((s) => s.discipline === 'muay_thai' && s.source !== 'commitment'),
+				'the fight’s technique'
+			).toEqual([
+				expect.objectContaining({ title: 'Muay Thai technique', date: scenarioDay(6, 0) })
+			]);
+			expect(week.sessions.filter((s) => s.kind === 'run').map((s) => s.title)).toEqual([
+				'Easy run',
+				'Easy run'
+			]);
+			expect(outrankedDrops(profile, plan)).toEqual([]);
+		}
+	);
 });
 
 describe.each([2, 4, 9] as const)('a priority re-plan, the fight in week %i', (week) => {
@@ -224,5 +371,25 @@ describe('the evaluator on a plan from before the rule', () => {
 			`Too close to your event: ${run.title} on Saturday, the day of Fight; keep the fight’s day free.`
 		]);
 		expect(found[0]!.why).toBe(RULE_BY_ID.get('fight_camp.fight_day')!.rationale);
+	});
+
+	it('judges no logged workout by it: the week as performed may hold the fight itself', () => {
+		const profile = story(6, 5);
+		const fightOn = fightOf(profile);
+		// A Muay Thai session on the fight's day, as the review reads the fight once it is logged.
+		const technique = sessionsOf(generateProgram(inputOf(profile), MONDAY).blocks).find(
+			(s) => s.title === 'Muay Thai technique'
+		)!;
+		const fight = { ...technique, title: 'Fight night', date: fightOn };
+		const events = [{ date: fightOn, kind: 'fight' as const, title: 'Fight night' }];
+		const judge = (performed: boolean) =>
+			evaluateWeek([fight], { context: { events, performed } })
+				.findings.filter((f) => f.rule === 'concurrent.event_protection')
+				.map((f) => f.message);
+		// As a plan, the session is on the fight's day; as performed, it is the fight.
+		expect(judge(false)).toEqual([
+			'Too close to your event: Fight night on Saturday, the day of Fight night; keep the fight’s day free.'
+		]);
+		expect(judge(true)).toEqual([]);
 	});
 });

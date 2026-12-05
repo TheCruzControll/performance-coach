@@ -239,7 +239,8 @@ function judged(sessions: readonly EvaluatedSession[], options: EvaluateOptions)
 					priorities: sorted(context.priorities),
 					week: context.week,
 					events: sorted(context.events),
-					experience: context.experience
+					experience: context.experience,
+					performed: context.performed
 				}
 			: undefined
 	};

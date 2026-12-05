@@ -353,9 +353,12 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
 - **A fight less than 3 weeks out gets no camp, so no strength limit.** Strength can still be
   planned in the 4 days before it, though never on the fight's day, which every plan keeps free. The
   evaluator flags it as a finding to avoid; the generator does not prevent it.
-- **The fight camp is sized before the strength limit applies.** The camp's sessions are fitted
-  while both lifts still count in the fight week, and placement drops the lifts afterwards. A
-  technique session can be left out as having no room in a week that then has free days.
+- **The fight camp is sized before the strength limit applies.** The camp (`roomLeft` in
+  `src/lib/domain/programming/other.ts`) fits its sessions while both lifts still count in the
+  fight week, and counts the fight's day as room; the lifts are dropped later. A technique session
+  the camp leaves out (`generator.camp_left_out`) stays out in a week that then has free days.
+  Placement's own count no longer does this: the lifts the limit drops and the fight's day take no
+  room there, and a session it left out for room takes a day still free once the week is placed.
 - **Repair outside the generator does not see the fight week's strength limit.** The weekly
   review's evaluation, Train's findings and the coach's periodisation tool pass the week's kind
   without its targets, so a suggested move can put a fight-week lift after the fight (never in its
@@ -368,6 +371,26 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   inside its first block, plans the long run on race day; on other weekdays an easy run or
   strength lands there. Event protection only keeps heavy lower body 5 days away. Closes when the
   taper rules say what a race's day holds and placement keeps to it.
+- **The long run can land on the day after a fight.** The fight's day is kept free and the
+  weekend is the long run's, and no rule keeps the day after a fight light (event protection
+  judges only the days up to an event), so a Saturday fight's week plans the long run on the
+  Sunday: multiGoal's and longSeason's plans do
+  (`src/lib/domain/programming/periodisation/scenarios.ts`).
+- **The coach's periodisation tool in 'basic' mode does not keep a fight's day free.** When the
+  week's context cannot be read, the tool judges the week by checkWeek alone (`checked: 'basic'`
+  in `src/lib/server/agent/tools/periodisation.ts`), which knows no events, so a session on a
+  fight's day is not flagged.
+- **A fight logged as sparring is flagged on its own day.** The weekly review judges the week's
+  logged workouts with its events. The fight-day guard leaves them alone (`performed` in
+  `src/lib/domain/programming/evaluate/concurrent.ts`), but the sparring guard counts the event's
+  own day as 0 days before it, as it did before the fight-day rule, so a fight logged with the kind
+  sparring is listed as sparring too close to the fight. Logged as any other kind, it is not.
+- **A fight early in its week can leave its Muay Thai no day.** Generated Muay Thai goes on a day
+  before the week's first fight, so a Monday fight, or a Tuesday or Wednesday fight whose days
+  before it already hold Muay Thai, leaves the rest out with 'no day before the fight is left this
+  week' while lower goals' runs and lifts stay after it. That decision's closing 'Lower-priority
+  sessions give way first' does not hold there. The fight week's Muay Thai is planned without
+  counting the days before the fight.
 - **A dropped fight-week lift's reason can read wrongly.** With no day allowed at all it still
   says 'the days before them have room for no more', and the week's sets-per-group band is not
   lowered for a fight week that holds one lift or none.

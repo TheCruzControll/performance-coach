@@ -2012,7 +2012,7 @@ Strength is held at its maintenance dose in 2 sessions a week biased to power, w
 
 #### `fight_camp.fight_day`
 
-The fight’s day holds none of the plan’s sessions, with or without a camp: a session that would go there takes another day of its week, or is left out with a decision; a session you add or move there stays, and is flagged.
+The fight’s day holds none of the plan’s sessions, with or without a camp: a session that would go there takes another day of its week, and when the day costs the week a slot its lowest-priority sessions are left out first, with a decision. A session you add or move there stays, but the plan cannot tell it from its own: Train shows a heads-up suggesting a move, and the weekly review may propose moving it. A workout you log on the day, the fight included, is not flagged.
 
 - **Why:** Fight day is for the fight: any training on it, an easy run included, takes something from what you bring to the ring.
 - **Source:** `FIGHT_DAY` in `src/lib/domain/programming/rules/fight-camp.ts`

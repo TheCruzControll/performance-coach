@@ -1066,8 +1066,12 @@ Commitments, running, interference rules and placement across disciplines. Unit 
   the fight on every weekday of weeks 1, 2, 3, 4, 6 and 9 from a Monday and a Thursday start (no
   camp in weeks 1 and 2, a camp from week 3), plans none of its own sessions on the fight's day in
   the first build, a priority re-plan in full and from week 2, and the next block a cycle review
-  plans with a fight booked into it; a session left with no other day gets a
-  `fight_camp.fight_day` decision citing the fight's week, as the Tuesday fight's easy run does.
+  plans with a fight booked into it; a session left out for the day gets a `fight_camp.fight_day`
+  decision citing the fight's week, and nothing a fight week leaves out ranks above a session it
+  keeps: a Tuesday fight on a class day costs a lift, never a marathon run, and two fights in one
+  week keep the first fight's technique on the Monday before it. A workout logged on the fight's
+  day, judged as performed, is not flagged; the weekly review on Postgres lists no conflict for a
+  fight logged on its day (`tests/integration/reviews/weekly-conflicts.test.ts`).
 - **Other sessions** (`other.test.ts`): a custom-discipline goal gets sessions titled with its name
   at RPE 6 for the session length, with a `default_assumed` decision citing them; Muay Thai is
   technique at RPE 6 with no class or profile, alternates technique and pad work when the profile is
