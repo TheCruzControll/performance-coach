@@ -129,6 +129,11 @@ and updates milestones.md.
 
 ## In flight
 
+- **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
+  with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
+  still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
+  shortfall), and every Progress view's tile reads `required`. No verdict, threshold or stored value
+  changes.
 - **Backup status (m9/51, m9/52).** Every backup run is logged in `backup_runs`: the daily cron and
   `pnpm backup:run --blob` open a row, expire runs abandoned for 15 minutes, and finish once as
   succeeded, failed or skipped (`src/lib/server/services/backups/run.ts`). Profile streams a Backups
@@ -356,6 +361,19 @@ and updates milestones.md.
   sign-in are gone, the owner's decision (docs/decisions.md). The words are in
   `src/routes/auth-words.ts`. Recovery and setup keep `AuthScreenLegacy` until `v2/04b` and
   `v2/04c`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 plain charts (`v2/14a`), the first of seven for `v2/14` (Progress).** `ChartFrame`
+  takes `plain`, `from` and `to`, and `table` is optional: a plain chart sits on the canvas, with
+  its ends in words under it and no legend, ticks or box. `LineChart` and `BarChart` take
+  `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
+  the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
+  columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 set screen words and effort scale (`v2/10a`), the first of eight for `v2/10`.**
+  `src/lib/ui/workout/set-screen-words.ts` holds the set screen's words (the label line, the
+  dashes, the numerals and their hint, the rest's Next row and buttons, the effort scale, the last
+  set's count), and `EffortRow` is the 52 px effort scale. `effortEdit` in
+  `src/routes/workout/log.ts` is the `set.edit` of the set just logged with its `rpe`, the action
+  the editor sends. Nothing in the workout changes yet; `/design` → Workout shows the scale. The
+  e2e run and the budgets are CI's to prove.
 - **Instrument v2 recovery (`v2/04b`), the second of three for `v2/04`.** `/recover` (the code,
   the wrong-code line, "No codes left" on `/recover?no-codes`) and `/recover/passkey` (New passkey,
   Running low, the Cancel sheet with its two rows) are on `AuthScreen`, one 480 px column at a desk.

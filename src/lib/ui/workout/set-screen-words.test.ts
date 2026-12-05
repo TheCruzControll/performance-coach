@@ -1,0 +1,541 @@
+import { describe, expect, it } from 'vitest';
+import {
+	blankLoadHint,
+	dashesName,
+	dashesOf,
+	EFFORT_ENDS,
+	EFFORT_LEGEND,
+	EFFORT_SCALE,
+	historyWords,
+	lastSetWords,
+	lastTimeWord,
+	numberWord,
+	numeralsOf,
+	restButton,
+	restHint,
+	restNext,
+	restTimeName,
+	setHint,
+	setLabel,
+	slotStateLine,
+	targetWords,
+	weightText,
+	type NumeralInput
+} from './set-screen-words.ts';
+
+const reps = (
+	weight: number | null,
+	count: number | null,
+	extra: Partial<NumeralInput['values']> = {}
+): NumeralInput['values'] => ({
+	reps: count,
+	seconds: null,
+	metres: null,
+	weight,
+	assistance: null,
+	...extra
+});
+
+describe('setLabel (4.4)', () => {
+	it('names the set among the working sets of its exercise', () => {
+		expect(setLabel({ name: 'Back squat', label: null, kind: 'working', set: 2, of: 4 })).toBe(
+			'Back squat · set 2 of 4'
+		);
+	});
+
+	it('starts a superset member with its label', () => {
+		expect(setLabel({ name: 'Pull-up', label: 'A1', kind: 'working', set: 1, of: 3 })).toBe(
+			'A1 Pull-up · set 1 of 3'
+		);
+	});
+
+	it('reads a warm-up and an extra set as such, with the label first in a superset', () => {
+		expect(setLabel({ name: 'Back squat', label: null, kind: 'warm-up', set: 1, of: 4 })).toBe(
+			'Back squat · warm-up'
+		);
+		expect(setLabel({ name: 'Pull-up', label: 'A1', kind: 'extra', set: 4, of: 3 })).toBe(
+			'A1 Pull-up · extra set'
+		);
+	});
+
+	it('counts the exercises on the first set of an exercise, its name being the heading', () => {
+		expect(
+			setLabel({
+				name: 'Plank',
+				label: 'A2',
+				kind: 'working',
+				set: 1,
+				of: 3,
+				first: { exercise: 2, exercises: 5 }
+			})
+		).toBe('Exercise 2 of 5 · set 1 of 3');
+	});
+});
+
+describe('slotStateLine (4.4)', () => {
+	it('says a swapped exercise instead of the planned one', () => {
+		expect(slotStateLine('swapped', 'Leg press')).toBe(
+			'Swapped for this session, instead of Leg press'
+		);
+	});
+
+	it('says an exercise that will not be prescribed again, instead of the planned one', () => {
+		expect(slotStateLine('wont_prescribe', 'Romanian deadlift')).toBe(
+			"Won't be prescribed again, instead of Romanian deadlift"
+		);
+	});
+
+	it('says an added exercise, and says nothing for a planned, skipped or stopped one', () => {
+		expect(slotStateLine('added', 'Ignored')).toBe('Added');
+		expect(slotStateLine('planned', 'Ignored')).toBeNull();
+		expect(slotStateLine('skipped', 'Ignored')).toBeNull();
+		expect(slotStateLine('stopped', 'Ignored')).toBeNull();
+	});
+});
+
+describe('dashes (4.5)', () => {
+	it('marks the first open set as the one at hand and the rest as to do', () => {
+		expect(dashesOf(['done', 'open', 'open', 'open'])).toEqual(['done', 'now', 'todo', 'todo']);
+	});
+
+	it('keeps a skipped set skipped, and passes over it for the set at hand', () => {
+		expect(dashesOf(['done', 'skipped', 'open'])).toEqual(['done', 'skipped', 'now']);
+	});
+
+	it('has no set at hand once every set is done, and none with no sets', () => {
+		expect(dashesOf(['done', 'done'])).toEqual(['done', 'done']);
+		expect(dashesOf([])).toEqual([]);
+	});
+
+	it('names the dashes in words, the button’s name', () => {
+		expect(dashesName(['done', 'now', 'todo', 'todo'])).toBe(
+			'Sets so far: 1 done, set 2 now, 2 to do'
+		);
+		expect(dashesName(['skipped', 'now', 'todo'])).toBe(
+			'Sets so far: 1 skipped, set 2 now, 1 to do'
+		);
+		expect(dashesName(['done', 'done'])).toBe('Sets so far: 2 done');
+		expect(dashesName(['now'])).toBe('Sets so far: set 1 now');
+		expect(dashesName([])).toBe('Sets so far: none');
+	});
+});
+
+describe('weightText (4.3)', () => {
+	it('prints a weight to its increment’s decimals, never padded', () => {
+		expect(weightText(102.5, 2.5)).toBe('102.5');
+		expect(weightText(100, 2.5)).toBe('100');
+		expect(weightText(45, 5)).toBe('45');
+		expect(weightText(102.49999999999999, 2.5)).toBe('102.5');
+	});
+});
+
+describe('numeralsOf (4.3)', () => {
+	const weighted = (weight: number | null, count: number | null = 5, unit = 'kg' as const) =>
+		numeralsOf({
+			amount: 'reps',
+			load: 'weight',
+			unit,
+			increment: 2.5,
+			values: reps(weight, count)
+		});
+
+	it('shows a weighted set as its weight and its reps', () => {
+		expect(weighted(100)).toEqual({
+			xl: { value: '100', unit: 'kg' },
+			m: { value: '× 5', unit: 'reps' }
+		});
+		expect(weighted(102.5)).toEqual({
+			xl: { value: '102.5', unit: 'kg' },
+			m: { value: '× 5', unit: 'reps' }
+		});
+	});
+
+	it('shows a weight in pounds in pounds', () => {
+		expect(
+			numeralsOf({
+				amount: 'reps',
+				load: 'weight',
+				unit: 'lb',
+				increment: 5,
+				values: reps(45, 8)
+			})
+		).toEqual({ xl: { value: '45', unit: 'lb' }, m: { value: '× 8', unit: 'reps' } });
+	});
+
+	it('shows a dash for a weight not yet known, zero or blank', () => {
+		const dash = { value: '—', unit: 'kg', dash: true };
+		expect(weighted(null).xl).toEqual(dash);
+		expect(weighted(0).xl).toEqual(dash);
+		expect(weighted(0).m).toEqual({ value: '× 5', unit: 'reps' });
+	});
+
+	it('shows an em dash for reps not yet known', () => {
+		expect(weighted(100, null).m).toEqual({ value: '× —', unit: 'reps' });
+	});
+
+	it('shows a bodyweight set with nothing added as its reps, and Bodyweight', () => {
+		expect(
+			numeralsOf({ amount: 'reps', load: 'added', unit: 'kg', increment: 2.5, values: reps(0, 6) })
+		).toEqual({ xl: { value: '6', unit: 'reps' }, m: { value: 'Bodyweight', unit: null } });
+		expect(
+			numeralsOf({
+				amount: 'reps',
+				load: 'added',
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(null, 6)
+			}).m
+		).toEqual({ value: 'Bodyweight', unit: null });
+	});
+
+	it('shows a bodyweight set with weight added as the added weight, and its reps', () => {
+		expect(
+			numeralsOf({ amount: 'reps', load: 'added', unit: 'kg', increment: 2.5, values: reps(10, 5) })
+		).toEqual({ xl: { value: '+10', unit: 'kg' }, m: { value: '× 5', unit: 'reps' } });
+	});
+
+	it('shows an assisted set with no help as its reps, and No help', () => {
+		const values = reps(null, 8, { assistance: 0 });
+		expect(
+			numeralsOf({ amount: 'reps', load: 'assistance', unit: 'kg', increment: 2.5, values })
+		).toEqual({ xl: { value: '8', unit: 'reps' }, m: { value: 'No help', unit: null } });
+	});
+
+	it('shows an assisted set with help as the help with a true minus, and its reps', () => {
+		const values = reps(null, 8, { assistance: 20 });
+		expect(
+			numeralsOf({ amount: 'reps', load: 'assistance', unit: 'kg', increment: 2.5, values })
+		).toEqual({ xl: { value: '−20', unit: 'kg' }, m: { value: '× 8', unit: 'reps' } });
+	});
+
+	it('shows an unloaded set as its reps alone', () => {
+		expect(
+			numeralsOf({ amount: 'reps', load: null, unit: 'kg', increment: 2.5, values: reps(null, 12) })
+		).toEqual({ xl: { value: '12', unit: 'reps' }, m: null });
+	});
+
+	it('shows a timed set as its duration, and Hold', () => {
+		const values = reps(null, null, { seconds: 45 });
+		expect(
+			numeralsOf({ amount: 'seconds', load: null, unit: 'kg', increment: 2.5, values })
+		).toEqual({ xl: { value: '0:45', unit: null }, m: { value: 'Hold', unit: null } });
+	});
+
+	it('shows a timed set with an added weight as Hold with the weight', () => {
+		const values = reps(10, null, { seconds: 45 });
+		expect(
+			numeralsOf({ amount: 'seconds', load: 'added', unit: 'kg', increment: 2.5, values })
+		).toEqual({
+			xl: { value: '0:45', unit: null },
+			m: { value: 'Hold · +10 kg', unit: null }
+		});
+	});
+
+	it('shows a distance with no load as its metres', () => {
+		const values = reps(null, null, { metres: 400 });
+		expect(
+			numeralsOf({ amount: 'metres', load: null, unit: 'kg', increment: 2.5, values })
+		).toEqual({ xl: { value: '400', unit: 'm' }, m: null });
+	});
+
+	it('shows a distance with a load as the weight, and its metres', () => {
+		const values = reps(24, null, { metres: 40 });
+		expect(
+			numeralsOf({ amount: 'metres', load: 'weight', unit: 'kg', increment: 2.5, values })
+		).toEqual({ xl: { value: '24', unit: 'kg' }, m: { value: '× 40', unit: 'm' } });
+	});
+
+	it('shows a dash for the weight of a distance with a load not yet known', () => {
+		const values = reps(null, null, { metres: 40 });
+		expect(
+			numeralsOf({ amount: 'metres', load: 'weight', unit: 'kg', increment: 2.5, values })
+		).toEqual({
+			xl: { value: '—', unit: 'kg', dash: true },
+			m: { value: '× 40', unit: 'm' }
+		});
+	});
+});
+
+describe('lastTimeWord (Q13)', () => {
+	it('is Earlier today on the same day, Yesterday on the day before', () => {
+		expect(lastTimeWord('2026-12-01', '2026-12-01')).toBe('Earlier today');
+		expect(lastTimeWord('2026-11-30', '2026-12-01')).toBe('Yesterday');
+	});
+
+	it('is Last week for 6 to 13 days', () => {
+		expect(lastTimeWord('2026-11-25', '2026-12-01')).toBe('Last week');
+		expect(lastTimeWord('2026-11-18', '2026-12-01')).toBe('Last week');
+	});
+
+	it('is Last time from 14 days, and with no workout date', () => {
+		expect(lastTimeWord('2026-11-17', '2026-12-01')).toBe('Last time');
+		expect(lastTimeWord('2026-11-30', null)).toBe('Last time');
+	});
+});
+
+describe('historyWords (13)', () => {
+	it('says the previous session’s set with its day', () => {
+		expect(
+			historyWords({
+				kind: 'previous',
+				date: '2026-11-25',
+				workoutDate: '2026-12-01',
+				detail: '100 kg × 5'
+			})
+		).toBe('Last week 100 kg × 5');
+	});
+
+	it('says where a load came from when it came from this device', () => {
+		expect(historyWords({ kind: 'source', from: 'top_set_today' })).toBe('From today’s top set');
+		expect(historyWords({ kind: 'source', from: 'previous_set' })).toBe('Same as your last set');
+		expect(historyWords({ kind: 'source', from: 'last_top_set' })).toBe('From its last top set');
+	});
+
+	it('says the last time is being checked, or that there is none', () => {
+		expect(historyWords({ kind: 'checking' })).toBe('Checking last time…');
+		expect(historyWords({ kind: 'none', blankWeight: false })).toBe('No earlier sets');
+		expect(historyWords({ kind: 'none', blankWeight: true })).toBe(
+			'No earlier sets. Tap the weight to set yours.'
+		);
+		expect(historyWords({ kind: 'device' })).toBe('No earlier sets on this device');
+	});
+});
+
+describe('blankLoadHint (12)', () => {
+	it('leaves bodyweight alone for an added weight above 0, and says nothing at 0', () => {
+		expect(blankLoadHint('added', 10)).toBe('Leave it at nothing for bodyweight only');
+		expect(blankLoadHint('added', 0)).toBeNull();
+	});
+
+	it('says No help at 0 of assistance, and Less help is harder with some', () => {
+		expect(blankLoadHint('assistance', 0)).toBe('No help');
+		expect(blankLoadHint('assistance', 20)).toBe('Less help is harder');
+	});
+});
+
+describe('setHint (13)', () => {
+	const none = { rpe: null, reps: null };
+
+	it('says only that a warm-up does not count', () => {
+		expect(
+			setHint({ warmUp: true, estimated: true, target: { rpe: 8, reps: null }, history: 'x' })
+		).toBe('Warm-ups don’t count toward records');
+	});
+
+	it('says the estimate first, then the effort, then the history, in that order', () => {
+		expect(
+			setHint({
+				warmUp: false,
+				estimated: true,
+				target: { rpe: 8, reps: null },
+				history: 'Last week 100 kg × 5'
+			})
+		).toBe('About right, from your estimated max · effort 8 · last week 100 kg × 5');
+	});
+
+	it('reads a working set with a target and a last time as Effort 8 · last week 100 kg × 5', () => {
+		expect(
+			setHint({
+				warmUp: false,
+				estimated: false,
+				target: { rpe: 8, reps: null },
+				history: 'Last week 100 kg × 5'
+			})
+		).toBe('Effort 8 · last week 100 kg × 5');
+	});
+
+	it('gives a range of reps in place of the effort, and keeps the history after it', () => {
+		expect(
+			setHint({
+				warmUp: false,
+				estimated: false,
+				target: { rpe: 8, reps: { min: 6, max: 10 } },
+				history: 'From today’s top set'
+			})
+		).toBe('6–10 reps · from today’s top set');
+	});
+
+	it('shows a half effort as it is', () => {
+		expect(
+			setHint({ warmUp: false, estimated: false, target: { rpe: 8.5, reps: null }, history: null })
+		).toBe('Effort 8.5');
+	});
+
+	it('shows the history alone, capitalised, when nothing else applies', () => {
+		expect(
+			setHint({ warmUp: false, estimated: false, target: none, history: 'no earlier sets' })
+		).toBe('No earlier sets');
+	});
+
+	it('is empty with no part to say', () => {
+		expect(setHint({ warmUp: false, estimated: false, target: none, history: null })).toBe('');
+	});
+});
+
+describe('targetWords (6.3)', () => {
+	it('says a weighted target as its weight, unit and reps', () => {
+		expect(
+			targetWords({
+				amount: 'reps',
+				load: 'weight',
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(102.5, 5)
+			})
+		).toBe('102.5 kg × 5');
+	});
+
+	it('says a target with no weight as its reps alone, and a bodyweight one with its added weight', () => {
+		expect(
+			targetWords({
+				amount: 'reps',
+				load: 'weight',
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(null, 5)
+			})
+		).toBe('× 5');
+		expect(
+			targetWords({ amount: 'reps', load: 'added', unit: 'kg', increment: 2.5, values: reps(0, 6) })
+		).toBe('× 6');
+		expect(
+			targetWords({
+				amount: 'reps',
+				load: 'added',
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(10, 6)
+			})
+		).toBe('+10 kg × 6');
+	});
+
+	it('says a timed target as its duration and a distance as its metres', () => {
+		expect(
+			targetWords({
+				amount: 'seconds',
+				load: null,
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(null, null, { seconds: 45 })
+			})
+		).toBe('0:45');
+		expect(
+			targetWords({
+				amount: 'metres',
+				load: null,
+				unit: 'kg',
+				increment: 2.5,
+				values: reps(null, null, { metres: 400 })
+			})
+		).toBe('400 m');
+	});
+});
+
+describe('the resting screen (6.3)', () => {
+	it('gives the Next row the set at hand, with its set number, for the same exercise', () => {
+		expect(
+			restNext({
+				name: 'Back squat',
+				label: null,
+				sameExercise: true,
+				setNumber: 3,
+				of: 4,
+				target: '102.5 kg × 5'
+			})
+		).toEqual({ value: '102.5 kg × 5', trailing: 'Set 3 of 4' });
+	});
+
+	it('gives the Next row another exercise by name, with its superset label, and its target', () => {
+		expect(
+			restNext({
+				name: 'Bench press',
+				label: 'A2',
+				sameExercise: false,
+				setNumber: 1,
+				of: 3,
+				target: '70 kg × 8'
+			})
+		).toEqual({ value: 'A2 Bench press', trailing: '70 kg × 8' });
+		expect(
+			restNext({
+				name: 'Bench press',
+				label: null,
+				sameExercise: false,
+				setNumber: 1,
+				of: 3,
+				target: '70 kg × 8'
+			}).value
+		).toBe('Bench press');
+	});
+
+	it('hints the time by its phase', () => {
+		expect(restHint('running')).toBe('Tap the time to add 30 seconds');
+		expect(restHint('paused')).toBe('Paused. Tap the time to add 30 seconds');
+		expect(restHint('over')).toBe('Time since it ended. Tap it to add 30 seconds');
+	});
+
+	it('says Start next set while the rest runs or is paused', () => {
+		const next = { name: 'Back squat', sameExercise: true, setNumber: 3 };
+		expect(restButton('running', next)).toBe('Start next set');
+		expect(restButton('paused', next)).toBe('Start next set');
+	});
+
+	it('says Start set 3 once it is over for the same exercise, and the name for another', () => {
+		expect(restButton('over', { name: 'Back squat', sameExercise: true, setNumber: 3 })).toBe(
+			'Start set 3'
+		);
+		expect(restButton('over', { name: 'Bench press', sameExercise: false, setNumber: 1 })).toBe(
+			'Start Bench press'
+		);
+	});
+
+	it('names the time left, or the time since it ended', () => {
+		expect(restTimeName({ phase: 'running', time: '2:14' })).toBe(
+			'Rest left, 2:14. Add 30 seconds'
+		);
+		expect(restTimeName({ phase: 'paused', time: '1:20' })).toBe('Rest left, 1:20. Add 30 seconds');
+		expect(restTimeName({ phase: 'over', time: '0:42' })).toBe(
+			'Rest over 0:42 ago. Add 30 seconds'
+		);
+	});
+});
+
+describe('the effort scale (6.4)', () => {
+	it('is whole numbers 6 to 10, under the legend and the two ends', () => {
+		expect(EFFORT_SCALE).toEqual([6, 7, 8, 9, 10]);
+		expect(EFFORT_LEGEND).toBe('How hard was that set?');
+		expect(EFFORT_ENDS).toEqual(['Easy', 'All out']);
+	});
+});
+
+describe('the last set’s count (9.1)', () => {
+	it('says the sets when all are done', () => {
+		expect(lastSetWords({ planned: 16, done: 16, skipped: 0, extra: 0 })).toBe(
+			'Sixteen of sixteen sets.'
+		);
+	});
+
+	it('says how many were skipped', () => {
+		expect(lastSetWords({ planned: 16, done: 14, skipped: 2, extra: 0 })).toBe(
+			'Fourteen of sixteen sets, two skipped.'
+		);
+	});
+
+	it('says how many more than planned, with skips after', () => {
+		expect(lastSetWords({ planned: 16, done: 17, skipped: 0, extra: 1 })).toBe(
+			'Seventeen sets, one more than planned.'
+		);
+		expect(lastSetWords({ planned: 16, done: 15, skipped: 2, extra: 1 })).toBe(
+			'Fifteen sets, one more than planned, two skipped.'
+		);
+	});
+
+	it('spells numbers to twenty and writes larger ones in digits', () => {
+		expect(numberWord(0)).toBe('zero');
+		expect(numberWord(1)).toBe('one');
+		expect(numberWord(16)).toBe('sixteen');
+		expect(numberWord(20)).toBe('twenty');
+		expect(numberWord(21)).toBe('21');
+		expect(lastSetWords({ planned: 21, done: 21, skipped: 0, extra: 0 })).toBe('21 of 21 sets.');
+	});
+});

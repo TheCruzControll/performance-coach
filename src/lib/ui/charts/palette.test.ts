@@ -60,6 +60,21 @@ describe('tokens.css', () => {
 		expect(colourOf(TOKENS, FURNITURE.surface, 'dark')).toBe('#151517');
 	});
 
+	it('keeps a plain chart’s ink and its muted columns at 3:1 or better on the canvas', () => {
+		// Plain charts sit on the canvas, not on the chart surface (ChartFrame's plain mode).
+		for (const mode of ['light', 'dark'] as const) {
+			const canvas = colourOf(TOKENS, '--color-canvas', mode);
+			expect(
+				contrast(colourOf(TOKENS, '--color-text', mode), canvas),
+				`ink ${mode}`
+			).toBeGreaterThanOrEqual(3);
+			expect(
+				contrast(colourOf(TOKENS, FURNITURE.muted, mode), canvas),
+				`muted ${mode}`
+			).toBeGreaterThanOrEqual(3);
+		}
+	});
+
 	it('keeps the light series on M1’s discipline values and steps the dark ones into the band', () => {
 		for (const tone of STACK_ORDER) {
 			expect(colourOf(TOKENS, SERIES_TOKEN[tone], 'light')).toBe(

@@ -12,6 +12,9 @@
   HTML crosshair to the nearest week, with one tooltip listing every series, kept inside the plot.
   The chart is one tab stop: ←, →, Home and End move the week and a polite live region reads it.
   Every value it shows is a cell of the table twin (lineTable).
+
+  `data.plain` draws the one series as Paper's plain line (ChartFrame's plain mode): in ink, with
+  its end dot, and none of the furniture above; the crosshair, tooltip and live region stay.
 -->
 <script lang="ts">
 	import '../marks.css';
@@ -30,7 +33,8 @@
 	let message = $state('');
 	const current = $derived(readout(data, active ?? last));
 	const pct = (value: number) => `${value}%`;
-	const color = (series: number) => `var(${data.series[series]!.token})`;
+	const color = (series: number) =>
+		data.plain ? 'var(--color-text)' : `var(${data.series[series]!.token})`;
 	const kindWord = { estimated: 'Estimated', measured: 'Measured' } as const;
 
 	function scrub(event: PointerEvent | MouseEvent) {
@@ -81,6 +85,7 @@
 	onkeydown={move}
 	onfocus={focus}
 	onblur={() => (shown = false)}
+	data-plain={data.plain || undefined}
 	data-testid="line-chart"
 >
 	{#if model.legend || model.shapes.estimated || model.shapes.measured || model.shapes.soFar}
@@ -116,11 +121,13 @@
 			onclick={scrub}
 			role="presentation"
 		>
-			{#each model.scale.ticks as tick (tick)}
-				<div class="pc-gridline" style:--y={pct(model.scale.at(tick))}>
-					<span class="pc-value-tick">{formatTick(tick, model.scale.step)}</span>
-				</div>
-			{/each}
+			{#if !data.plain}
+				{#each model.scale.ticks as tick (tick)}
+					<div class="pc-gridline" style:--y={pct(model.scale.at(tick))}>
+						<span class="pc-value-tick">{formatTick(tick, model.scale.step)}</span>
+					</div>
+				{/each}
+			{/if}
 			{#if model.baseline !== null}
 				<div class="pc-gridline" data-zero style:--y={pct(model.baseline)}></div>
 			{/if}

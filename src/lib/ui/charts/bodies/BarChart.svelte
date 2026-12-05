@@ -9,6 +9,10 @@
   The SVG draws only the optional target band. A planned outline, dashed, stands around each
   column; the week in progress is outlined, not filled, and labelled 'so far'.
 
+  `data.plain` draws one series as Paper's plain columns (ChartFrame's plain mode): the complete
+  weeks in the muted colour, the latest complete one in ink, the week in progress outlined in ink,
+  and none of the legend, totals, ticks, plan or band. Its marks, tooltip and keys are the same.
+
   Every mark is a button (a hit area of at least 24 × 24 px) whose name says its week, part, total
   and plan; hover, a tap or focus shows the same words in a tooltip. One mark holds the tab stop
   (roving): ← and → move between weeks, ↑ and ↓ along a stack, Home and End to the ends, Escape
@@ -23,7 +27,8 @@
 		formatTotal,
 		markName,
 		stepMark,
-		type BarChartData
+		type BarChartData,
+		type BarMark
 	} from '../bar-model.ts';
 	import { formatTick } from '../scale.ts';
 
@@ -49,6 +54,9 @@
 	const pct = (value: number) => `${value}%`;
 	const color = (series: number) =>
 		series < 0 ? 'transparent' : `var(${model.series[series]!.token})`;
+	/** A plain column's ink: the latest complete week in text, the others muted; so far is text. */
+	const plainFill = (mark: BarMark) =>
+		mark.soFar || mark.slot === model.latest ? 'var(--color-text)' : 'var(--chart-muted)';
 	const targetText = $derived.by(() => {
 		if (!data.target) return null;
 		const [low, high] = data.target;
@@ -57,7 +65,8 @@
 		return `Target ${range}${data.unit ? ` ${data.unit}` : ''}`;
 	});
 	const legend = $derived(
-		model.stacked || model.plans.length > 0 || model.soFar !== null || targetText !== null
+		!data.plain &&
+			(model.stacked || model.plans.length > 0 || model.soFar !== null || targetText !== null)
 	);
 
 	function show(index: number) {
@@ -113,6 +122,7 @@
 	aria-label={`${data.title}: use the arrow keys to move between columns`}
 	onkeydown={key}
 	onfocusout={out}
+	data-plain={data.plain || undefined}
 	data-testid="bar-chart"
 >
 	{#if legend}
@@ -133,15 +143,17 @@
 	<div class="plot">
 		<div class="pc-area" style:--band={pct(model.band)}>
 			<div class="decor" aria-hidden="true">
-				{#each model.scale.ticks as tick (tick)}
-					<div
-						class="pc-gridline"
-						style:--y={pct(model.scale.at(tick))}
-						data-zero={tick === 0 || undefined}
-					>
-						<span class="pc-value-tick">{formatTick(tick, model.scale.step)}</span>
-					</div>
-				{/each}
+				{#if !data.plain}
+					{#each model.scale.ticks as tick (tick)}
+						<div
+							class="pc-gridline"
+							style:--y={pct(model.scale.at(tick))}
+							data-zero={tick === 0 || undefined}
+						>
+							<span class="pc-value-tick">{formatTick(tick, model.scale.step)}</span>
+						</div>
+					{/each}
+				{/if}
 				{#if model.targetPath}
 					<svg class="pc-lines" viewBox="0 0 100 100" preserveAspectRatio="none">
 						<path class="pc-fill" d={model.targetPath} style:fill="var(--chart-band)" />
@@ -201,7 +213,7 @@
 					style:--x={pct(mark.left)}
 					style:--b={pct(mark.bottom)}
 					style:--h={pct(mark.height)}
-					style:--series={color(mark.series)}
+					style:--series={data.plain ? plainFill(mark) : color(mark.series)}
 					onfocus={() => {
 						focused = i;
 						keyboard = true;
@@ -227,7 +239,7 @@
 					<p class="tip-heading">{current.heading}</p>
 					{#each current.rows as row, r (r)}
 						<p class="tip-row">
-							{#if row.series !== undefined}
+							{#if row.series !== undefined && !data.plain}
 								<span
 									class="key"
 									data-hatch={model.hatches[row.series]}
@@ -384,6 +396,13 @@
 	.bar .pc-bar {
 		translate: none;
 		margin-inline-start: calc(min(24px, calc(var(--band) * 0.6)) / -2);
+	}
+
+	/* A plain column is 44 px from 1024 px (marks.css), so its margin centres it at that width too. */
+	@media (width >= 64rem) {
+		.bar[data-plain] .pc-bar {
+			margin-inline-start: calc(min(44px, calc(var(--band) * 0.6)) / -2);
+		}
 	}
 
 	/* The hit area: at least 24 × 24 px, centred on the mark however thin it is. */
