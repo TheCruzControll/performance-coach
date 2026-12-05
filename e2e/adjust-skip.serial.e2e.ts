@@ -339,24 +339,6 @@ test.describe('a program that starts next week', () => {
 		const easy = titled('Easy run');
 		await skipThroughAction(request, easy.lineage);
 		const variants: [string, SeededSession, () => Promise<void>][] = [
-			['menu', titled('Full body'), () => openMenu(page)],
-			[
-				'pick step',
-				titled('Full body'),
-				async () => {
-					await openMenu(page);
-					await menuRow(page, 'pick-exercise').click();
-					await expect(menuRow(page, 'pick-row').first()).toBeVisible();
-				}
-			],
-			[
-				'exercise step',
-				titled('Full body'),
-				async () => {
-					await changeExercise(page, 'Bench press').click();
-					await expect(menuRow(page, 'adjust-exercise')).toBeVisible();
-				}
-			],
 			['strength', titled('Full body'), () => openAdjust(page, 'Back squat')],
 			['run', titled('Intervals'), () => openAdjust(page)],
 			['class', titled('Muay Thai class'), () => openAdjust(page)],
@@ -374,6 +356,31 @@ test.describe('a program that starts next week', () => {
 				await show();
 				await axe(page, `${name}, ${theme}`);
 			}
+		}
+	});
+
+	// A test of its own: beside the sheets' audits above, the menu's ran that test past its 30 s.
+	test('the Change menu’s three steps pass axe in dark and light', async ({ page }) => {
+		const full = open(titled('Full body'));
+		for (const theme of ['dark', 'light'] as const) {
+			await gotoHydrated(page, full);
+			await page.evaluate(
+				(t) => localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: t })),
+				theme
+			);
+			await gotoHydrated(page, full);
+			await openMenu(page);
+			await axe(page, `menu, ${theme}`);
+			// The pick step, in place in the same sheet.
+			await menuRow(page, 'pick-exercise').click();
+			await expect(menuRow(page, 'pick-row').first()).toBeVisible();
+			await axe(page, `pick step, ${theme}`);
+			// The exercise step, from the exercise's own Change.
+			await page.keyboard.press('Escape');
+			await expect(menu(page)).toBeHidden();
+			await changeExercise(page, 'Bench press').click();
+			await expect(menuRow(page, 'adjust-exercise')).toBeVisible();
+			await axe(page, `exercise step, ${theme}`);
 		}
 	});
 
