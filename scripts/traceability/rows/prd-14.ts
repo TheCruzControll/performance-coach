@@ -396,6 +396,14 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'screen',
 		meets: ['src/lib/client/workout/sync.ts', 'src/lib/server/services/workouts/sync.ts'],
 		proof: [
+			// #686: a workout started, logged set by set and finished with the network off, then
+			// synced once: Postgres holds exactly its sets, and a replay of the batch is all duplicates.
+			{
+				kind: 'e2e',
+				file: OFFLINE_JOURNEY,
+				title:
+					'a whole workout with the network off, from its start to Done: every set of two exercises, then synced once, and Postgres holds exactly those sets'
+			},
 			{
 				kind: 'e2e',
 				file: OFFLINE_JOURNEY,

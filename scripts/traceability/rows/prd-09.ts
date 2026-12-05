@@ -12,6 +12,9 @@ const NETWORK_FLAPS =
 const OFFLINE = 'e2e/journey-offline.serial.e2e.ts';
 const OFFLINE_JOURNEY =
 	'four sets logged offline, one edited and one deleted: they survive a reload, sync once with the final values, and every replay is a duplicate';
+/** #686: started, logged and finished offline (Chromium, the worker's precache), then synced once. */
+const WHOLE_OFFLINE =
+	'a whole workout with the network off, from its start to Done: every set of two exercises, then synced once, and Postgres holds exactly those sets';
 const TWO_TABS = 'two tabs logging alternately: one row per set, and both tabs show every set';
 const SHELL = 'e2e/workout-shell.e2e.ts';
 const RESTORED =
@@ -115,7 +118,8 @@ export const ROWS: readonly Requirement[] = [
 		meets: [STORE, 'src/lib/domain/workout/project.ts'],
 		proof: [
 			{ kind: 'e2e', file: STRENGTH_JOURNEY, title: J1 },
-			{ kind: 'e2e', file: OFFLINE, title: OFFLINE_JOURNEY }
+			{ kind: 'e2e', file: OFFLINE, title: OFFLINE_JOURNEY },
+			{ kind: 'e2e', file: OFFLINE, title: WHOLE_OFFLINE }
 		]
 	},
 	{
@@ -173,6 +177,7 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'system',
 		meets: [SYNC, 'src/lib/client/workout/online.ts'],
 		proof: [
+			{ kind: 'e2e', file: OFFLINE, title: WHOLE_OFFLINE },
 			{ kind: 'e2e', file: OFFLINE, title: OFFLINE_JOURNEY },
 			{
 				kind: 'e2e',

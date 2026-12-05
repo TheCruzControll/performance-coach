@@ -1,5 +1,6 @@
 /** PRD §11, weekly reviews and training cycles. */
 import type { Context, Requirement } from '../types.ts';
+import { SEASON, STORY } from './season.ts';
 
 const REVIEWS = 'e2e/reviews.serial.e2e.ts';
 const SECTIONS = 'e2e/reviews-sections.serial.e2e.ts';
@@ -33,6 +34,18 @@ const CYCLE_SCREEN = `${REVIEW_DIR}/CycleReview.svelte`;
 const CYCLE_DOMAIN = 'src/lib/domain/programming/review/cycle.ts';
 const NEXT_CYCLE_CARD = `${REVIEW_DIR}/NextCycleCard.svelte`;
 const NEXT_BLOCK = 'src/lib/domain/programming/next-block/generate.ts';
+
+/**
+ * S6 (docs/known-issues.md): a re-plan part-way through a block splits it, and the cycle review at
+ * its end reads only the weeks after the re-plan. Every section of that review is short of them.
+ */
+const S6 =
+	'After a re-plan part-way through a block, the cycle review reads only the weeks after the re-plan (S6 in docs/known-issues.md, marked in e2e/season-story.ts act 6: the season re-plans its fight camp in week 1, and its review covers weeks 2 to 6)';
+const S6_CLOSES =
+	'S6 fixed: a re-plan keeps the block whole, or its review reads the whole block, and act 6’s knownDefect(‘S6’) marker becomes a plain assertion.';
+/** The same, for a row whose gap is about something else first. */
+const S6_TOO =
+	' After a re-plan part-way through a block, it reads only the weeks after the re-plan (S6, row 11.12).';
 
 export const CONTEXT: readonly Context[] = [];
 
@@ -122,9 +135,9 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The weekly review’s Recovery and fatigue section (the fatigue level, its reasons and the ACWR) is drawn, but no Playwright test opens it or checks what it says; only the domain composer is unit-tested.',
+			why: 'The weekly review’s Recovery and fatigue section (the fatigue level, its reasons and the ACWR) is drawn, but no Playwright test opens it or checks what it says; only the domain composer is unit-tested. Its recovery half cannot come from the owner: no screen records a recovery note (S2 in docs/known-issues.md), so soreness and sleep never reach it.',
 			closes:
-				'A reviews-sections.serial.e2e.ts assertion that the recovery section’s fatigue item shows the stored level and each stored reason, on a seeded week with fatigue to watch.',
+				'A reviews-sections.serial.e2e.ts assertion that the recovery section’s fatigue item shows the stored level and each stored reason, on a seeded week with fatigue to watch; and S2 fixed, with a recovery note the owner records reaching the section.',
 			who: 'agent'
 		}
 	},
@@ -146,7 +159,12 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: NEXT_WEEK,
 				title: 'accept all: Train holds bench at the new load, History the version and its why'
-			}
+			},
+			// Act 3: week 1's runs, planned by time, are run at 60 % of plan; its review's card offers
+			// a change to one of week 2's runs, a time and not a distance, in whole minutes and shorter
+			// than planned (S3, closed by #680). The proposal's ops, the stored durations after Accept
+			// and week 3 untouched are tests/integration/reviews/time-planned-runs.test.ts's.
+			{ kind: 'e2e', file: SEASON, title: STORY }
 		]
 	},
 	{
@@ -182,7 +200,12 @@ export const ROWS: readonly Requirement[] = [
 			},
 			{ kind: 'e2e', file: CYCLE, title: 'a running block: Create says when it is ready, and why' },
 			{ kind: 'e2e', file: CYCLE_JOURNEY, title: CYCLE_LOOP }
-		]
+		],
+		gap: {
+			why: 'A block that was never re-planned gets its review at its end. One re-planned part-way does not get a review of itself: the re-plan splits it in two, and the review at its end covers only the weeks after the re-plan, so every section, adherence and goal progress among them, leaves the weeks before out (S6 in docs/known-issues.md: the season re-plans its fight camp in week 1, and act 6 marks a review of weeks 2 to 6).',
+			closes: S6_CLOSES,
+			who: 'agent'
+		}
 	},
 	{
 		id: '11.13',
@@ -198,7 +221,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Playwright checks only that the Goal progress section exists and its verdict line is not empty; no test reads what it says about any goal against the stored evaluation or an oracle.',
+			why: 'Playwright checks only that the Goal progress section exists and its verdict line is not empty (the season’s act 6 too); no test reads what it says about any goal against the stored evaluation or an oracle. After a re-plan part-way through a block, it reads the weeks after the re-plan only (S6, row 11.12).',
 			closes:
 				'A cycle-review.serial.e2e.ts assertion that each goals:* item shows the stored finding’s words and figures for a block-end fixture with a measurable goal (a lift or a race time).',
 			who: 'agent'
@@ -216,7 +239,12 @@ export const ROWS: readonly Requirement[] = [
 				file: CYCLE,
 				title: 'the server renders goal progress, the figures and each chart’s table twin'
 			}
-		]
+		],
+		gap: {
+			why: `Strength progression is proven on a block that was never re-planned: its figures equal the oracles. ${S6}, so its strength progression leaves the weeks before out.`,
+			closes: S6_CLOSES,
+			who: 'agent'
+		}
 	},
 	{
 		id: '11.15',
@@ -233,7 +261,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Endurance progression is checked on screen only as a visible section; its mileage verdict and weekly distance chart are compared with nothing in Playwright (the integration test reads the screen’s view, not the page).',
+			why: `Endurance progression is checked on screen only as a visible section; its mileage verdict and weekly distance chart are compared with nothing in Playwright (the integration test reads the screen’s view, not the page).${S6_TOO}`,
 			closes:
 				'A cycle-review.serial.e2e.ts assertion that the endurance section’s distance chart table twin holds the block’s weekly distance from the running oracle.',
 			who: 'agent'
@@ -253,7 +281,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Playwright shows the Accumulated fatigue section and its verdict line, and the ACWR caveat only when the fixture happens to have an ACWR; no test checks the fatigue level or reasons it states.',
+			why: `Playwright shows the Accumulated fatigue section and its verdict line, and the ACWR caveat only when the fixture happens to have an ACWR; no test checks the fatigue level or reasons it states.${S6_TOO}`,
 			closes:
 				'A cycle-review.serial.e2e.ts assertion that the fatigue item shows the stored level and reasons, on a block-end fixture with accumulated fatigue.',
 			who: 'agent'
@@ -266,7 +294,7 @@ export const ROWS: readonly Requirement[] = [
 		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
 		proof: [{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES }],
 		gap: {
-			why: 'Half the pair: planned against achieved hard sets per group equal the oracle and the snapshot, but the cycle review’s intensity is asserted by no test.',
+			why: `Half the pair: planned against achieved hard sets per group equal the oracle and the snapshot, but the cycle review’s intensity is asserted by no test.${S6_TOO}`,
 			closes:
 				'A cycle-review.serial.e2e.ts assertion of the volume section’s intensity figure against an oracle over the block’s dates.',
 			who: 'agent'
@@ -277,14 +305,24 @@ export const ROWS: readonly Requirement[] = [
 		quote: 'exercise effectiveness',
 		surface: 'screen',
 		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
-		proof: [{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES }]
+		proof: [{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES }],
+		gap: {
+			why: `Exercise effectiveness is proven on a block that was never re-planned: the effectiveness table equals the oracle and leads to Keep or Rotate. ${S6}, so its exercise effectiveness leaves the weeks before out.`,
+			closes: S6_CLOSES,
+			who: 'agent'
+		}
 	},
 	{
 		id: '11.19',
 		quote: 'effectiveness, adherence',
 		surface: 'screen',
 		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
-		proof: [{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES }]
+		proof: [{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES }],
+		gap: {
+			why: `Adherence is proven on a block that was never re-planned: planned against completed equals the oracle. ${S6}, so its adherence leaves the weeks before out.`,
+			closes: S6_CLOSES,
+			who: 'agent'
+		}
 	},
 	{
 		id: '11.20',
@@ -304,7 +342,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The deload verdict (fatigue:deload in Adherence and deload) and the next block’s deload choice (next-cycle-deload) appear in no Playwright test; the evaluation is proven only below the screen.',
+			why: `The deload verdict (fatigue:deload in Adherence and deload) and the next block’s deload choice (next-cycle-deload) appear in no Playwright test; the evaluation is proven only below the screen.${S6_TOO}`,
 			closes:
 				'A cycle-review.serial.e2e.ts or next-cycle.serial.e2e.ts case on a fatigued block-end fixture: the review says a deload is needed and the next block’s preview opens with it.',
 			who: 'agent'
@@ -341,6 +379,11 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'screen',
 		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK, 'src/lib/domain/programming/next-block/input.ts'],
 		proof: [
+			// Act 6 (checkNextBlock): each main lift of the preview's Starting loads reads "your
+			// estimated 1RM of <x> kg", and <x> is its latest camp session's best e1RM to 0.1 kg; week
+			// 7 stores it as from an estimate, at the share the preview states, moved by results or
+			// not (S8, closed by #676). next-cycle's own check is that the loads read Estimated.
+			{ kind: 'e2e', file: SEASON, title: STORY },
 			{ kind: 'e2e', file: NEXT_CYCLE, title: NEXT_CYCLE_START },
 			{
 				kind: 'unit',
@@ -356,6 +399,8 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'screen',
 		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK],
 		proof: [
+			// Act 6: each main lift's stored top set starts at the reps its preview states.
+			{ kind: 'e2e', file: SEASON, title: STORY },
 			{ kind: 'e2e', file: NEXT_CYCLE, title: NEXT_CYCLE_START },
 			{
 				kind: 'unit',
@@ -365,7 +410,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Playwright sees the next block’s week 1 hold sessions, but no test reads the sets and reps of any planned exercise, in the preview or on Train.',
+			why: 'Half the pair: the season (e2e/season-story.ts act 6) checks that each main lift’s top set in the next block’s week 1 starts at the reps the preview states (‘sets of 5’), but no test reads how many sets any exercise plans, or an accessory’s reps, in the preview or on Train.',
 			closes:
 				'A next-cycle.serial.e2e.ts assertion that a week 1 session’s exercises show the sets × reps stored in version 2 for that session.',
 			who: 'agent'
@@ -376,7 +421,20 @@ export const ROWS: readonly Requirement[] = [
 		quote: ', intensity',
 		surface: 'screen',
 		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK],
-		proof: [{ kind: 'e2e', file: CYCLE_JOURNEY, title: CYCLE_LOOP }]
+		proof: [
+			// Act 6 (checkNextBlock): each main lift's preview reads "It starts at <p> % for sets of
+			// <n>", and week 7 stores its top set at that share of the 1RM, to 6 places, whether the
+			// results stage moved it or not (S8, closed by #676); a moved lift stays a share. The cycle
+			// journey's own check is that week 1's loads read as a share of the estimated 1RM.
+			{ kind: 'e2e', file: SEASON, title: STORY },
+			{ kind: 'e2e', file: CYCLE_JOURNEY, title: CYCLE_LOOP },
+			{
+				kind: 'unit',
+				file: GENERATE,
+				title:
+					'results move a lift’s start under 5 %: its starting load states the share week 1 stores'
+			}
+		]
 	},
 	{
 		id: '11.26',
@@ -396,7 +454,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The next block’s runs, started from the block’s actual mileage, are proven only in unit tests; no Playwright test shows a run in the preview or in the new block on Train.',
+			why: 'The next block’s runs, started from the block’s actual mileage, are proven only in unit tests; no Playwright test asserts a run in the preview or in the new block on Train (the season’s act 6 compares the preview’s sessions with week 7 as stored, whatever they hold).',
 			closes:
 				'A next-cycle.serial.e2e.ts assertion that the preview’s week 1 (or Train’s week 1) holds the planned runs, their distance from the actual mileage.',
 			who: 'agent'

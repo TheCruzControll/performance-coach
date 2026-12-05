@@ -16,6 +16,9 @@ const OFFLINE_RELOAD =
 const OFFLINE = 'e2e/journey-offline.serial.e2e.ts';
 const OFFLINE_JOURNEY =
 	'four sets logged offline, one edited and one deleted: they survive a reload, sync once with the final values, and every replay is a duplicate';
+/** #686: started, logged and finished offline (Chromium, the worker's precache), then synced once. */
+const WHOLE_OFFLINE =
+	'a whole workout with the network off, from its start to Done: every set of two exercises, then synced once, and Postgres holds exactly those sets';
 const STORE = 'src/lib/client/workout/store.ts';
 const SYNC = 'src/lib/client/workout/sync.ts';
 const SERVER_SYNC = 'src/lib/server/services/workouts/sync.ts';
@@ -55,6 +58,7 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'system',
 		meets: [SYNC, 'src/lib/client/workout/outbox-rules.ts'],
 		proof: [
+			{ kind: 'e2e', file: OFFLINE, title: WHOLE_OFFLINE },
 			{ kind: 'e2e', file: OFFLINE, title: OFFLINE_JOURNEY },
 			{ kind: 'e2e', file: MATRIX, title: NETWORK_FLAPS }
 		]
@@ -80,6 +84,7 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'system',
 		meets: [SYNC, SERVER_SYNC],
 		proof: [
+			{ kind: 'e2e', file: OFFLINE, title: WHOLE_OFFLINE },
 			{ kind: 'e2e', file: OFFLINE, title: OFFLINE_JOURNEY },
 			{
 				kind: 'e2e',

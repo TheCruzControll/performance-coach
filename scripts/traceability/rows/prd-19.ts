@@ -1,5 +1,6 @@
 /** PRD §19, the testing philosophy: test kinds, integration examples, Playwright journeys. */
 import type { Context, Requirement } from '../types.ts';
+import { SEASON, SEASON_DESKTOP, SEASON_JOURNEY_GAP, STORY } from './season.ts';
 
 const STRENGTH = 'e2e/journey-strength.serial.e2e.ts';
 const J1 =
@@ -327,6 +328,20 @@ export const ROWS: readonly Requirement[] = [
 			'tests/integration/helpers.ts'
 		],
 		proof: [
+			// #681 and #682: disposableTarget allows only a database named *_test, *_e2e or *_explain
+			// on this machine, judged where pg will connect (a host parameter, PGHOST), and
+			// resetDatabase refuses any other before it opens a connection.
+			{
+				kind: 'unit',
+				file: 'src/lib/server/db/migrate.test.ts',
+				title: 'resetDatabase › before opening any connection'
+			},
+			{
+				kind: 'unit',
+				file: 'src/lib/server/db/migrate.test.ts',
+				title:
+					'disposableTarget › refuses a URL with no host when PGHOST, which pg then connects to, is remote'
+			},
 			{
 				kind: 'integration',
 				file: 'tests/integration/migrations.test.ts',
@@ -334,9 +349,9 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The one proof asserts that the migrations were applied to whichever database the tests connect to, not that it is a database of its own. The isolation is code: tests/integration/global-setup.ts resets TEST_DATABASE_URL (default coach_test) and resetDatabase refuses a name not ending in _test, _e2e or _explain. No test asserts that refusal or that the integration project never reaches the dev database',
+			why: 'The rule is proven: resetDatabase refuses the development database and a remote one named like a test database before any connection (migrate.test.ts). That the integration project goes through it is code, not a test: tests/integration/global-setup.ts resets TEST_DATABASE_URL (default coach_test) after disposableTarget, and no test runs that setup with a refused URL, so a setup that skipped the check would pass every test',
 			closes:
-				'An integration or unit test that resetDatabase refuses a database such as coach_dev, and that the integration project’s connection names a _test database',
+				'A unit test that runs tests/integration/global-setup.ts with TEST_DATABASE_URL set to coach_dev and to a remote host, and asserts it throws before any connection',
 			who: 'agent'
 		}
 	},
@@ -537,20 +552,30 @@ export const ROWS: readonly Requirement[] = [
 		id: '19.33',
 		quote: 'multiple concurrent disciplines',
 		surface: 'screen',
-		meets: ['src/lib/domain/programming/other.ts', 'src/lib/domain/programming/running.ts'],
+		meets: [
+			'src/lib/domain/programming/generate.ts',
+			'src/lib/domain/programming/other.ts',
+			'src/lib/domain/programming/running.ts'
+		],
 		proof: [
+			// The season, on an iPhone and in a desktop window. Act 1: onboarding with a Muay Thai
+			// fight, a marathon and a strength goal builds a plan that breaks no avoid rule in any
+			// week, and every week of the camp holds runs and Muay Thai, and strength in every week but
+			// fight week, whose strength the fight camp's rule limits (checkFightWeekStrength), in
+			// Postgres and on Train. Act 2: every week 1 session is logged through the screens, and
+			// Postgres holds a strength session set by set, each run by segment and each class with
+			// its minutes and RPE; History lists them. Act 3: the weekly review's tonnage, distance and
+			// Muay Thai load equal the oracles. Act 4: the re-plan moves hard sets and running minutes
+			// between the goals, and fight week keeps to the rule.
+			{ kind: 'e2e', file: SEASON, title: STORY },
+			{ kind: 'e2e', file: SEASON_DESKTOP, title: STORY },
 			{
 				kind: 'e2e',
 				file: 'e2e/journey-run-muay-thai.serial.e2e.ts',
 				title: 'a structured run and a Muay Thai class: logged from Today, synced, and in History'
 			}
 		],
-		gap: {
-			why: 'e2e/journeys.ts still marks this journey `pending: journey-concurrent-disciplines`, and M7’s criterion 2 says it was never built. The run and Muay Thai journey logs a run and a class from a seeded fixture program; no journey builds a program for concurrent goals and follows it across the disciplines',
-			closes:
-				'A journey-concurrent-disciplines spec (onboarding with strength, running and Muay Thai goals, the generated week, a session of each logged) mapped in e2e/journeys.ts',
-			who: 'agent'
-		}
+		gap: SEASON_JOURNEY_GAP
 	},
 	{
 		id: '19.34',

@@ -18,6 +18,7 @@
  *   scripts/explain.
  */
 import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { splitFences } from './lib/docs-scan.ts';
 import { REPO_ROOT, type DocsTree } from './lib/docs-tree.ts';
 import { criteriaBySection } from './lib/milestones.ts';
@@ -218,6 +219,22 @@ function proofError(
 	return error && `${proof.kind} proof ${proof.file} ${error}`;
 }
 
+/**
+ * The text of the module a relative import in `file` names: `./season-story` in
+ * e2e/season.serial.e2e.ts is e2e/season-story.ts. Only a module inside the repository: an import
+ * that climbs past its root names nothing.
+ */
+function moduleText(tree: DocsTree, file: string, specifier: string): string | undefined {
+	const base = path.posix.join(path.posix.dirname(file), specifier);
+	if (base === '..' || base.startsWith('../') || path.posix.isAbsolute(base)) return undefined;
+	const candidates = /\.[cm]?[jt]s$/.test(base) ? [base] : [`${base}.ts`, `${base}/index.ts`];
+	for (const candidate of candidates) {
+		const text = tree.read(candidate);
+		if (text !== undefined) return text;
+	}
+	return undefined;
+}
+
 /** Whether the last full run failed the test a proof names. */
 const failedIn = (run: FullRun, proof: TestProof) =>
 	run.failed.some(
@@ -278,8 +295,15 @@ export function check(
 	);
 	const parsed = new Map<string, readonly DeclaredTest[]>();
 	const testsIn = (file: string, text: string) => {
-		if (!parsed.has(file))
-			parsed.set(file, declaredTests(text, { cases: file.startsWith('scripts/explain/') }));
+		if (!parsed.has(file)) {
+			parsed.set(
+				file,
+				declaredTests(text, {
+					cases: file.startsWith('scripts/explain/'),
+					imported: (specifier) => moduleText(tree, file, specifier)
+				})
+			);
+		}
 		return parsed.get(file)!;
 	};
 	// Per PRD block, which of its characters a row or a context entry quotes.

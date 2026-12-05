@@ -413,12 +413,6 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   tested as domain rules only. Found writing M7's status. Closes when the coach's scripted turns
   cover those two as well.
 
-- **M7's e2e specs have not run on the current head.** `e2e/train-findings.serial.e2e.ts`,
-  `e2e/design-program.e2e.ts` and `e2e/reviews-sections.serial.e2e.ts` are not journeys, so only a
-  scheduled or manual CI run runs them. The last scheduled run, 45051537354 on `1ba0f61e`
-  (2026-11-22), predates the `m7r/` merges, and no manual run has run since. Found reading CI's
-  runs for M7's status. Closes when a scheduled or manual run passes on a head with every M7 slice.
-
 - **A deload's review still points at the stale proposal after Propose again.** The review keeps
   naming the proposal it was made from, so going back shows "This deload is out of date" for as long as
   the review names it. Propose again then answers with the open or applied proposal, so nothing is
@@ -492,6 +486,12 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   to 1.4 s on a 4-CPU machine, but CI ran at least twice as slow when the tests overran, which
   leaves too little room under 5 s. Closes when the slowest generator test stays under 2.5 s in
   CI's unit job across several runs and the timeout goes back to the default.
+- **The traceability recorder would take an evidence run as a full run.** `refusals` in
+  `scripts/traceability/record-run.ts` accepts any CI run started by hand whose `E2E …` legs ended,
+  and an evidence run (a manual run with the `evidence` input) is one: its legs run only the
+  failure-path files (`EVIDENCE_LEGS` in `scripts/ci-legs.ts`). Recorded, it would read as a full
+  run though most tests never ran in it. Found recording the full run for the matrix; nothing has
+  recorded one. Closes when the recorder refuses a run without every leg `legsFor` gives a full run.
 
 ## Coach trace and evals plan
 

@@ -256,7 +256,13 @@ export const ROWS: readonly Requirement[] = [
 		meets: [GENERAL_VIEW, 'src/lib/domain/analytics/workload.ts'],
 		proof: [
 			{ kind: 'e2e', file: GENERAL, title: 'a note with markup prints as text, never as markup' }
-		]
+		],
+		gap: {
+			why: 'Progress → General prints the recovery notes it is given, but only test fixtures write one: no route or component records a recovery note (S2 in docs/known-issues.md, marked in e2e/season-story.ts act 5), so the owner’s dashboard never holds one.',
+			closes:
+				'S2 fixed: the owner records a recovery note (sleep, soreness, energy) on a screen, act 5’s knownDefect(‘S2’) marker becomes a plain assertion, and an e2e finds the note on Progress → General.',
+			who: 'agent'
+		}
 	},
 	{
 		id: '10.19',
@@ -266,7 +272,13 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{ kind: 'e2e', file: OVERVIEW, title: VERDICTS },
 			{ kind: 'e2e', file: EXERCISE, title: EXERCISE_ORACLES }
-		]
+		],
+		gap: {
+			why: 'Progress shows whether strength, running and training in general improve (the verdicts at 12 weeks and at 4, the exercise page’s e1RM), but not body weight: weigh-ins and a weight target are recorded on Profile and read by the coach, and no screen shows the trend, its rate or the target (S1 in docs/known-issues.md, marked in e2e/season-story.ts act 6).',
+			closes:
+				'S1 fixed: Progress shows the weight trend against its target, act 6’s knownDefect(‘S1’) marker becomes a plain assertion, and an e2e compares the trend with the weigh-ins.',
+			who: 'agent'
+		}
 	},
 	{
 		id: '10.20',
