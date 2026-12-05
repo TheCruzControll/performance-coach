@@ -1,28 +1,34 @@
 <!--
   @component
-  The proposal the inbox opened: its kind, when it was proposed and decided, the conversation it
-  came from, the owner's reason for a rejection (their own words, shown as text), and the same
-  ProposalCard a conversation shows, with all its decisions:
+  A proposal's own page (Instrument v2, v2/19e): its title as the page's one heading, then one line
+  that says where it stands (its kind and the day it was proposed, or where its decision left it:
+  'Accepted on Tue 10 Nov. Your plan is now version 4.', 'Not now, on Tue 10 Nov. Your plan stayed
+  as it was.', 'This no longer applies. …', ending with the review that took it over), the owner's
+  reason for a rejection under 'Your reason' (their own words, shown as text), 'Open the
+  conversation' as a row, and the body of the same ProposalCard a conversation shows (its `page`
+  layout), with all its decisions. A decision that lands moves focus to that line, as the button
+  pressed is gone. 'Open the conversation' is not offered on an open proposal the conversation
+  opened (`fromChat`), whose back link leads there:
   - Accept goes by id; the card then shows the proposal as the server answered (applied as version
     N, waiting for the cycle review, or superseded), and the list is read again so it moves under
     Decided.
-  - Reject opens RejectSheet, loaded on the first tap; the rejection goes by id with its optional
+  - Not now opens RejectSheet, loaded on the first tap; the rejection goes by id with its optional
     reason.
   - 'Ask for changes' opens the conversation it came from with that sheet (`?revise=<id>`), where
     the coach drafts the revision; only while the coach can answer, and never for a review's.
-  - A decision that failed on the way shows 'Couldn’t save' on the card, whose Retry sends the
-    same decision again; while offline nothing can be decided.
+  - A decision that failed on the way says so on the card, whose Try again sends the same
+    decision again; while offline nothing can be decided.
   - A stale re-plan offers Propose again: the page's `?/proposeAgain` action asks for it again
     from today. Its answer is a fresh proposal (the page opens it), or a note on the card (a
     source that cannot be asked again says so), or Couldn’t prepare it with Try again, which sends
     the same request; a second tap while it runs is ignored, and an answer moves focus to the
     note or to Try again.
   This file is the inbox's code on demand (+page.svelte imports it once a proposal is open), so
-  the card comes with it; the sheet's code loads with the first Reject, and a failed fetch is a
+  the card comes with it; the sheet's code loads with the first Not now, and a failed fetch is a
   notice with Retry, failing again while online reloading the page.
 -->
 <script lang="ts">
-	import { onMount, type Component } from 'svelte';
+	import { onMount, tick, type Component } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
@@ -30,12 +36,14 @@
 		proposeAgainRequest,
 		type Decision
 	} from '#lib/client/coach/proposals.ts';
-	import type { ProposalCardView } from '#lib/domain/coach/cards.ts';
+	import { cardState, type ProposalCardView } from '#lib/domain/coach/cards.ts';
 	import type { ProposeAgainOutcome } from '#lib/domain/coach/propose-again.ts';
-	import Button from '#lib/ui/components/Button.svelte';
-	import Icon from '#lib/ui/components/Icon.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
 	import ProposalCard from '#lib/ui/coach/ProposalCard.svelte';
+	import { pageLine } from '#lib/ui/coach/proposal-page.ts';
+	import Button from '#lib/ui/components/Button.svelte';
+	import ListRow from '#lib/ui/components/ListRow.svelte';
+	import Notice from '#lib/ui/components/Notice.svelte';
+	import { returnFocus } from '#lib/ui/focus-return.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import type { InboxDetail } from './inbox.server';
 
@@ -43,9 +51,11 @@
 		detail: InboxDetail;
 		/** The coach can answer now: 'Ask for changes' is offered. */
 		canAsk: boolean;
+		/** Opened from its conversation (`?from=chat`): the page's back link leads there. */
+		fromChat: boolean;
 	}
 
-	let { detail, canAsk }: Props = $props();
+	let { detail, canAsk, fromChat }: Props = $props();
 
 	/** A refused decision, as the Coach screen words it (coach-notices.ts, not imported: its chunk). */
 	const ACTION_FAILED = 'That didn’t go through';
@@ -81,8 +91,34 @@
 		if (result.kind === 'decided') {
 			answered = result.card;
 			void invalidateAll(); // the list moves it under Decided
+			focusOutcome();
 		} else if (result.retry) failure = decision;
 		else toast.show(ACTION_FAILED, { tone: 'danger' });
+	}
+
+	// ---- The line under the title ---------------------------------------------------------------
+
+	const shown = $derived(cardState(card));
+	/** The day in one of the load's dates ('Proposed Mon 9 Nov': inbox.server.ts detailOf). */
+	const dayOf = (words: string | undefined) => words?.replace(/^\S+\s+/, '') ?? null;
+	const line = $derived(
+		pageLine(shown, detail.kind, dayOf(detail.dates[0]), dayOf(detail.dates[1]))
+	);
+	let lineEl = $state<HTMLElement>();
+
+	/**
+	 * The button that decided is gone once the decision lands, so focus goes to the line that says
+	 * where it left the proposal. Not Now's sheet is still closing then and holds focus: it is tried
+	 * again each frame until the sheet lets it go (focus-return.ts).
+	 */
+	function focusOutcome() {
+		void tick().then(() => {
+			if (!lineEl) return;
+			returnFocus(lineEl, () => {
+				const at = document.activeElement;
+				return !at || at === document.body || at.closest('dialog') !== null;
+			});
+		});
 	}
 
 	// ---- Reject's sheet, on demand ----------------------------------------------------------------
@@ -146,21 +182,58 @@
 	const conversation = $derived(
 		detail.threadId ? resolve('/(app)/coach/[[thread]]', { thread: detail.threadId }) : null
 	);
+	/** Every decided proposal leads back to its conversation; an open one unless it came from it. */
+	const showConversation = $derived(
+		conversation !== null && (!fromChat || (shown.kind !== 'proposed' && shown.kind !== 'choose'))
+	);
 </script>
 
 <svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
 
-<section class="detail" aria-labelledby="proposal-kind" data-testid="inbox-detail">
+{#snippet reason()}
+	<div class="note" data-testid="decision-note">
+		<p class="cue">Your reason</p>
+		<p class="words">{detail.note}</p>
+	</div>
+{/snippet}
+
+{#snippet conversationRow()}
+	<ListRow
+		title="Open the conversation"
+		href={conversation ?? undefined}
+		data-testid="open-conversation"
+	/>
+{/snippet}
+
+<section class="detail" aria-labelledby="proposal-title" data-testid="inbox-detail">
 	<header class="head">
-		<h2 id="proposal-kind" class="kind" tabindex="-1">{detail.kind}</h2>
-		<p class="dates">{detail.dates.join(' · ')}</p>
+		<h1 id="proposal-title" class="title" tabindex="-1">{card.title}</h1>
+		<p class="line" tabindex="-1" bind:this={lineEl} data-testid="proposal-state">
+			{#if shown.kind === 'superseded'}
+				<span data-testid="proposal-superseded-reason">{line.words}</span>
+				{#if line.link}
+					<span class="action"
+						><!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the review's app path, from the card -->
+						<a class="text-link" data-strong href={line.link.href} data-testid="proposal-review"
+							>{line.link.words}</a
+						></span
+					>
+				{/if}
+			{:else}
+				{line.words}
+			{/if}
+		</p>
 	</header>
 
 	<ProposalCard
+		layout="page"
+		reason={detail.note ? reason : undefined}
+		links={showConversation ? conversationRow : undefined}
 		{card}
 		accepting={pending === 'accept'}
 		rejecting={pending === 'reject'}
 		failed={failure !== null}
+		failedAccept={failure?.action === 'accept'}
 		offline={!online}
 		onaccept={() => decide({ action: 'accept' })}
 		onreject={reject}
@@ -178,20 +251,6 @@
 			<Button variant="secondary" size="sm" icon="refresh" onclick={reject}>Try again</Button>
 		</Notice>
 	{/if}
-
-	{#if detail.note}
-		<blockquote class="note" data-testid="decision-note">
-			<p class="label">Your reason</p>
-			<p class="words">{detail.note}</p>
-		</blockquote>
-	{/if}
-
-	{#if conversation}
-		<a class="source" href={conversation} data-testid="open-conversation">
-			<Icon name="coach" size={18} /> Open the conversation
-			<Icon name="chevron-right" size={16} />
-		</a>
-	{/if}
 </section>
 
 {#if Sheet}
@@ -208,69 +267,70 @@
 {/if}
 
 <style>
+	/* A column the page's foot can sit at the end of: on a phone it fills the screen (+page.svelte). */
 	.detail {
-		display: grid;
-		gap: var(--space-4);
+		display: flex;
+		flex: 1;
+		flex-direction: column;
 		min-width: 0;
 	}
 
 	.head {
 		display: grid;
-		gap: var(--space-1);
+		gap: var(--space-2);
+		padding-top: var(--space-7);
 	}
 
-	.kind {
+	/* Focus lands on the title on opening, and on the line after a decision: the words are the
+	   focus, so no ring is drawn around them. */
+	.title,
+	.line {
 		outline: none;
-		color: var(--color-text-secondary);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-semibold);
+		overflow-wrap: anywhere;
 	}
 
-	.dates {
+	.title {
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+	}
+
+	.line {
+		font: var(--type-body);
 		color: var(--color-text-secondary);
-		font-size: var(--text-sm);
 	}
 
 	.note {
 		display: grid;
 		gap: var(--space-1);
-		margin: 0;
-		padding: var(--space-3) var(--space-4);
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-border);
-		background: var(--color-surface-1);
+		padding-top: var(--space-8);
 	}
 
-	.label {
-		color: var(--color-text-secondary);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-semibold);
+	.cue {
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
 	}
 
 	.words {
+		font: var(--type-body);
+		color: var(--color-text);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
 
-	.source {
-		display: inline-flex;
-		align-items: center;
-		justify-self: start;
-		gap: var(--space-2);
-		min-height: var(--touch-target);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-medium);
-		color: var(--color-accent-text);
+	/* The review's link ends the line: a 44 px hit area through ::after, the line's height kept. */
+	.action {
+		position: relative;
+		display: inline-block;
 	}
 
-	.source:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.source:hover {
-			text-decoration: underline;
-		}
+	.action .text-link::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		right: -0.5rem;
+		left: -0.5rem;
+		height: var(--touch-target);
+		transform: translateY(-50%);
 	}
 </style>

@@ -4,9 +4,14 @@
   place. The ones waiting for the owner come first, then every decision, a page at a time ('Show
   more'), narrowed by a filter that lives in the URL, so a reload keeps it. From 1024 px it is a
   split screen (data-layout="split"): the list beside the proposal it opened, in the readable
-  column. Below, the list and a proposal are separate screens, with 'All proposals' back. Opening
-  a proposal keeps the one shown, dimmed and aria-busy, until the next renders. A failed load is
-  its own state with Retry; no proposal at all, or none in a filter, has its designed empty state.
+  column. Below, the list and a proposal are separate screens: an open proposal is its own page
+  (Instrument v2, v2/19e), with one back link and no list header, whose column fills the screen
+  so its Accept sits at the foot. Its back link is '‹ Coach', to the conversation, when the
+  conversation opened it (`?from=chat`), else '‹ History', to the list (until v2/20 draws
+  History); it is read from the URL, so the server and the browser draw the same one. From
+  1024 px the list's own '‹ Coach' stays, as before. Opening a proposal keeps the one shown,
+  dimmed and aria-busy, until the next renders. A failed load is its own state with Retry; no
+  proposal at all, or none in a filter, has its designed empty state.
 -->
 <script lang="ts">
 	import { tick, type Component } from 'svelte';
@@ -39,6 +44,14 @@
 	const ready = $derived(data.state === 'ready' ? data : null);
 	const detail = $derived(ready?.detail ?? null);
 	const search = $derived(queryOf(data.filter));
+	/** The conversation opened this proposal (its link adds `?from=chat`). */
+	const fromChat = $derived(page.url.searchParams.get('from') === 'chat');
+	/** Back to that conversation, when it did; else the list, as before. */
+	const backToChat = $derived(
+		fromChat && detail?.threadId
+			? resolve('/(app)/coach/[[thread]]', { thread: detail.threadId })
+			: null
+	);
 
 	let retrying = $state(false);
 	async function retry() {
@@ -89,7 +102,7 @@
 	 * every route's router. Loading rows hold its place meanwhile; a failed import offers Retry,
 	 * and failing again while online reloads the page, as Detail.svelte's sheet does.
 	 */
-	type DetailCode = Component<{ detail: InboxDetail; canAsk: boolean }>;
+	type DetailCode = Component<{ detail: InboxDetail; canAsk: boolean; fromChat: boolean }>;
 	const never = () => new Promise<never>(() => {});
 	// Kept apart from .catch(): Vite moves `import(…).then(…)` whole into its preloader.
 	const loadDetail = (): Promise<{ default: DetailCode }> => import('./Detail.svelte');
@@ -123,7 +136,7 @@
 		window.scrollTo(0, 0);
 		await detailCode?.catch(() => {}); // its heading renders once its code has arrived
 		await tick();
-		document.getElementById('proposal-kind')?.focus();
+		document.getElementById('proposal-title')?.focus();
 	});
 </script>
 
@@ -159,13 +172,19 @@
 	data-testid="inbox"
 >
 	<div class="top">
-		<a class="back-link to-coach" href={COACH} data-testid="back-to-coach">
-			<Icon name="chevron-left" size={16} /> Coach
-		</a>
-		<a class="back-link to-list" href="{LIST}{search}" data-testid="all-proposals">
-			<Icon name="chevron-left" size={16} /> All proposals
-		</a>
-		<PageHeader title="Proposals" eyebrow="Coach" />
+		{#if backToChat}
+			<a class="back-link" href={backToChat} data-testid="back-to-coach">
+				<Icon name="chevron-left" size={16} /> Coach
+			</a>
+		{:else}
+			<a class="back-link to-coach" href={COACH} data-testid="back-to-coach">
+				<Icon name="chevron-left" size={16} /> Coach
+			</a>
+			<a class="back-link to-list" href="{LIST}{search}" data-testid="all-proposals">
+				<Icon name="chevron-left" size={16} /> History
+			</a>
+		{/if}
+		<div class="list-head"><PageHeader title="Proposals" eyebrow="Coach" /></div>
 	</div>
 
 	{#if !ready}
@@ -246,7 +265,11 @@
 				{#await detailCode}
 					<Pending data-testid="detail-loading" />
 				{:then code}
-					{#if code}{#key detail.card.id}<code.default {detail} canAsk={data.canAsk} />{/key}{/if}
+					{#if code}{#key detail.card.id}<code.default
+								{detail}
+								canAsk={data.canAsk}
+								{fromChat}
+							/>{/key}{/if}
 				{:catch}
 					{@render failure('Couldn’t load this proposal', 'detail-failed', () => detailAttempt++)}
 				{/await}
@@ -314,12 +337,27 @@
 
 		.selected .list,
 		.selected .to-coach,
+		.selected .list-head,
 		.inbox:not(.selected) .pane {
 			display: none;
 		}
 
 		.selected .to-list {
 			display: inline-flex;
+		}
+
+		/* An open proposal is a page of its own: one back link, then the proposal in a column that
+		   fills the screen above the tab bar (and the shell's foot), so its Accept sits at the foot. */
+		.inbox.selected {
+			display: flex;
+			flex-direction: column;
+			min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-8));
+		}
+
+		.selected .pane {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
 		}
 	}
 

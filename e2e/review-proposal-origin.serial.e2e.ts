@@ -14,6 +14,9 @@
  *   reads 'Your next block is already planned · open' (that close is next-cycle-apply's, pinned by
  *   tests/integration/reviews/next-cycle.test.ts; here it is stored as the service stores it).
  * - axe in both themes on each card; screenshots at 393 × 659 and 1440 × 900.
+ * - Each is the proposal's own page (v2/19e): where it came from is a row, the line under its
+ *   title says where it stands ('This no longer applies. …', ending with the review's link), and
+ *   a review's next cycle reads 'Choose a start'.
  *
  * The coach's proposals are the review's, copied without their rules provenance (evidence.source)
  * under a title of their own: what the coach's propose tool stores for the same change.
@@ -42,8 +45,9 @@ const INBOX = '/coach/proposals';
 
 const detail = (page: Page) => page.getByTestId('inbox-detail');
 const card = (page: Page) => detail(page).getByTestId('proposal-card');
-const state = (page: Page) => card(page).getByTestId('proposal-state');
-const reviewLink = (page: Page) => card(page).getByTestId('proposal-review');
+/** The line under the page's title, and the review it ends with (v2/19e). */
+const state = (page: Page) => detail(page).getByTestId('proposal-state');
+const reviewLink = (page: Page) => detail(page).getByTestId('proposal-review');
 const row = (page: Page, id: string) =>
 	page.locator(`[data-testid="inbox-row"][href^="${INBOX}/${id}"]`);
 
@@ -97,14 +101,16 @@ test.describe('a weekly review’s proposal', () => {
 
 		await gotoHydrated(page, `${INBOX}/${proposal}`);
 		const origin = card(page).getByTestId('proposal-origin');
-		await expect(origin).toHaveText(/^From your weekly review · Week of \d{1,2} [A-Z][a-z]{2}$/);
+		await expect(origin).toHaveText(/^From your weekly review · Week of \d{1,2} [A-Z][a-z]{2}\s*$/);
 		await expect(origin).toHaveAttribute('href', `${LIST}/w-${week.weekStartsOn}`);
 		await expect(detail(page).getByTestId('open-conversation')).toHaveCount(0);
 		await auditBothThemes(page, 'a weekly review’s proposal');
 		await captureScreen(page, testInfo, 'review-proposal-origin');
 
 		await gotoHydrated(page, `${INBOX}/${coach}`);
-		await expect(card(page)).toContainText('Coach: bench a little heavier');
+		await expect(detail(page).getByRole('heading', { level: 1 })).toHaveText(
+			'Coach: bench a little heavier'
+		);
 		await expect(card(page).getByTestId('proposal-origin')).toHaveCount(0);
 
 		await gotoHydrated(page, `${INBOX}/${proposal}`);
@@ -135,10 +141,10 @@ test.describe('a weekly review’s proposal', () => {
 		expect(first!.proposalId).toBe(proposal);
 
 		await gotoHydrated(page, `${INBOX}/${proposal}`);
-		await expect(state(page)).toContainText('Superseded');
-		await expect(state(page).getByTestId('proposal-superseded-reason')).toContainText(
-			'Replaced by a refreshed review · open'
+		await expect(state(page).getByTestId('proposal-superseded-reason')).toHaveText(
+			'This no longer applies. Replaced by a refreshed review.'
 		);
+		await expect(reviewLink(page)).toHaveText('Open the review');
 		await expect(reviewLink(page)).toHaveAttribute('href', `${LIST}/w-${week.weekStartsOn}`);
 		await auditBothThemes(page, 'a refreshed review’s old proposal');
 		await reviewLink(page).click();
@@ -155,10 +161,10 @@ test('review-aged: Accept in the inbox reads ‘Some sessions have passed · Fin
 
 	await gotoHydrated(page, `${INBOX}/${proposal}`);
 	await card(page).getByTestId('proposal-accept').click();
-	await expect(state(page)).toContainText('Superseded');
-	await expect(state(page).getByTestId('proposal-superseded-reason')).toContainText(
-		'Some sessions have passed · Finish in your weekly review'
+	await expect(state(page).getByTestId('proposal-superseded-reason')).toHaveText(
+		'This no longer applies. Some sessions have passed.'
 	);
+	await expect(reviewLink(page)).toHaveText('Finish in your weekly review');
 	await expect(reviewLink(page)).toHaveAttribute('href', `${LIST}/w-${week.weekStartsOn}`);
 	const [stored] = await query<{ status: string; reason: string | null }>(
 		'select status, superseded_reason as reason from coach_proposals where id = $1::uuid',
@@ -208,7 +214,10 @@ test.describe('a cycle review’s next cycle', () => {
 		await gotoHydrated(page, `${INBOX}/${own}`);
 		await expect(card(page).getByTestId('proposal-origin')).toHaveText('From your cycle review');
 		const choose = card(page).getByTestId('proposal-choose-start');
-		await expect(choose).toHaveText('Choose when it starts in your cycle review');
+		await expect(choose).toHaveText('Choose a start');
+		await expect(card(page)).toContainText(
+			'You pick its start in the review. Nothing changes before that.'
+		);
 		await expect(choose).toHaveAttribute('href', `${LIST}/c-${reviewId}`);
 		await expect(card(page).getByTestId('proposal-accept')).toHaveCount(0);
 		await expect(card(page).getByRole('button', { name: 'Accept' })).toHaveCount(0);
@@ -225,8 +234,8 @@ test.describe('a cycle review’s next cycle', () => {
 		await gotoHydrated(page, `${INBOX}/${folded}`);
 		await expect(card(page).getByTestId('proposal-origin')).toHaveCount(0);
 		await card(page).getByTestId('proposal-accept').click();
-		await expect(state(page).getByTestId('proposal-superseded-reason')).toContainText(
-			'Folded into your cycle review · open'
+		await expect(state(page).getByTestId('proposal-superseded-reason')).toHaveText(
+			'This no longer applies. Folded into your cycle review.'
 		);
 		await expect(reviewLink(page)).toHaveAttribute('href', `${LIST}/c-${reviewId}`);
 		await auditBothThemes(page, 'folded into the review');
@@ -242,8 +251,8 @@ test.describe('a cycle review’s next cycle', () => {
 			[planned]
 		);
 		await gotoHydrated(page, `${INBOX}/${planned}`);
-		await expect(state(page).getByTestId('proposal-superseded-reason')).toContainText(
-			'Your next block is already planned · open'
+		await expect(state(page).getByTestId('proposal-superseded-reason')).toHaveText(
+			'This no longer applies. Your next block is already planned.'
 		);
 		await expect(reviewLink(page)).toHaveAttribute('href', `${LIST}/c-${reviewId}`);
 		await reviewLink(page).click();

@@ -276,6 +276,14 @@ and updates milestones.md.
   bubble and the answer's widths are Paper's from 1024 px, the practice coach's line sits under each
   answer it wrote, and a weigh-in the coach logged is one line with Undo. The reviews' write-up
   reads the same plain answer. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 a proposal's own page (`v2/19e`).** `/coach/proposals/<id>` on a phone is a page
+  of its own: one back link ('‹ Coach' to the conversation that opened it, `?from=chat`, else
+  '‹ History'), the title as its heading, one line that says where it stands, where it came from
+  as a row, what changes as one Now/After table (`DiffRows`, also on the weekly review's deload card
+  and the conversation's card), Why, What it does to your weeks, then one amber Accept and Not now
+  at the foot. A decided proposal shows its rows (Ask for a new one, See it in your plan, Open the
+  review, what it changed in a native `<details>`, Open the conversation). The conversation's card
+  keeps its look until `v2/19f`. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
