@@ -385,6 +385,8 @@ test.describe('a program that starts next week', () => {
 		await expect(page.getByTestId('change-session')).toHaveCount(0);
 		await expect(page.getByTestId('start-workout')).toHaveCount(0);
 		await expect(page.getByTestId('baseline-callout')).toHaveCount(0);
+		// The skipped page is the only state with the tertiary title.
+		await auditThemes(page, open(strength));
 	});
 
 	test.describe('with the network in the test’s hands', () => {
