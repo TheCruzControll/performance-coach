@@ -1,7 +1,7 @@
 /**
  * The input primitives on /design → Inputs. NumberField, TextArea and the date TextField: phone
  * keypads, sanitising, blank-stays-blank, labels, descriptions and errors. NumberStepper: its
- * error. ChoiceGroup and
+ * error, and a value off its step kept through a focus that types nothing. ChoiceGroup and
  * DayPicker: keyboard, value order, selection marks, errors and hit areas. Toggle: a switch
  * the whole row flips. TagInput: adding, refusing, removing, suggestions, limits and what it
  * announces.
@@ -208,6 +208,71 @@ test.describe('/design → Inputs: text and numbers', () => {
 		await expect(page.getByRole('spinbutton', { name: 'Reps' })).not.toHaveAttribute(
 			'aria-describedby'
 		);
+	});
+
+	test('NumberStepper keeps a value off its step through a focus that types nothing, and steps and stores a typed one as before', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		await openInputs(page);
+		const longRun = page.getByRole('spinbutton', { name: 'Long run', exact: true });
+		const stored = page.getByTestId('long-run-value');
+		// 24.5 km on a whole-km step: shown on the step, as 25, and held as it is.
+		await expect(longRun).toHaveValue('25');
+		await expect(longRun).toHaveAttribute('aria-valuenow', '24.5');
+		await expect(longRun).toHaveAttribute('aria-valuetext', '25 km');
+		await expect(stored).toHaveText('value: 24.5');
+
+		// Focus passes through the field with nothing typed: nothing is stored.
+		await longRun.focus();
+		await expect(longRun).toBeFocused();
+		await longRun.blur();
+		await expect(longRun).not.toBeFocused();
+		await expect(longRun).toHaveValue('25');
+		await expect(longRun).toHaveAttribute('aria-valuenow', '24.5');
+		await expect(stored).toHaveText('value: 24.5');
+
+		// + from 24.5 is 25.5, on the step 26.
+		await page.getByRole('button', { name: 'Increase Long run', exact: true }).click();
+		await expect(longRun).toHaveValue('26');
+		await expect(stored).toHaveText('value: 26');
+
+		// A number typed is stored on the step.
+		await longRun.focus();
+		await longRun.fill('21.3');
+		await longRun.blur();
+		await expect(longRun).toHaveValue('21');
+		await expect(longRun).toHaveAttribute('aria-valuenow', '21');
+		await expect(stored).toHaveText('value: 21');
+		expect(errors).toEqual([]);
+	});
+
+	test('NumberStepper stores the digits typed back over a value off its step, one key at a time', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		await openInputs(page);
+		const longRun = page.getByRole('spinbutton', { name: 'Long run', exact: true });
+		const stored = page.getByTestId('long-run-value');
+		await expect(stored).toHaveText('value: 24.5');
+
+		// Focus selects the 25 on show a frame later; wait for it, so no key lands before it.
+		await longRun.focus();
+		await page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
+		await expect(longRun).toHaveJSProperty('selectionStart', 0);
+		await expect(longRun).toHaveJSProperty('selectionEnd', 2);
+		// 2 then 5 over it: typed, so leaving stores 25, as before.
+		await page.keyboard.press('2');
+		await expect(longRun).toHaveValue('2');
+		await page.keyboard.press('5');
+		await expect(longRun).toHaveValue('25');
+		await longRun.blur();
+		await expect(longRun).toHaveValue('25');
+		await expect(longRun).toHaveAttribute('aria-valuenow', '25');
+		await expect(stored).toHaveText('value: 25');
+		expect(errors).toEqual([]);
 	});
 });
 

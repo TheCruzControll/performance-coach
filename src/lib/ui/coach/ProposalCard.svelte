@@ -1,57 +1,58 @@
 <!--
   @component
-  A proposal in the conversation (M5 plan, coach-proposal-cards): its title, what changes (its
-  rows), why, and the impact on each week it touches, or that the week's totals stay as they
-  were. Nothing changes until Accept; then it says where it went: 'Applied as version N' with a
-  link to that version in Train, 'Waits for your cycle review' for an accepted next cycle, or why
-  it was superseded. A proposal the rules made for one of M6's reviews names it under the title
-  ('From your weekly review · Week of 2 Nov', a link to the review); M6's superseded reasons, and
-  'Waits for your cycle review', link to the review that took it over, and the review's own next
-  cycle leads to the review to choose its start instead of offering Accept. A re-plan's rows that
-  were capped say how many more there are under them, and a deload says which week it makes a
-  deload. A stale re-plan (superseded as profile_changed, plan_changed, start_passed,
-  sessions_passed or program_changed) offers Propose again (`onproposeagain`), which asks for it
-  again from today: its answer is `proposeOutcome`, a note on a neutral line, or Couldn’t prepare
-  it with Try again, which sends the same request again. While it runs the block is aria-busy.
-  Once an answer other than a fresh proposal lands, focus moves to what it left: Try again after a
-  failure, else the note. While the failure shows, Try again is the only button. Loaded on demand
-  with the first card a conversation shows. Accept, Reject and 'Ask for changes' are the screen's
-  (`onaccept`, `onreject`, `onrevise`); while a decision is on its way its button is busy and
-  nothing else can be pressed. A decision that did not go through (`failed`) says so in place with
-  Retry (`onretry`), which sends the same decision again: the server never applies it twice.
-  Offline, nothing can be decided, and the card says why. The outcome is announced through the
-  card's one status line, which is always in the page and only its text changes.
+  A coach proposal, with every decision on it (M5 plan, coach-proposal-cards). Nothing changes
+  until Accept, which goes by id; the server checks it again, so a proposal the program moved on
+  from comes back superseded, never applied. A decision on its way makes its button busy and
+  nothing else can be pressed; one that did not go through (`failed`) says so on one red line and
+  Try again (`onretry`) sends the same decision again, which the server never applies twice: after
+  an Accept the button itself reads Try again, after a Not now the line ends with it. Offline,
+  nothing can be decided and the card says why. Not now (`onreject`) opens the screen's sheet,
+  where the owner keeps their plan or asks for a new version. A review's own next cycle leads to
+  the review to choose its start instead of offering Accept. The outcome is announced through the
+  card's one status line, always in the page, of which only the text changes. Loaded on demand.
 
-  `layout="page"` is the body of a proposal's own page (Instrument v2, v2/19e; Detail.svelte gives
-  it its heading and the line under it), with the same decisions and rules:
-  - Open: where it came from as a row, what changes as one table (DiffRows), Why, What it does to
-    your weeks and the heads-ups, then a foot with 'Nothing changes until you accept.', one amber
-    Accept and Not now as a text button (it opens the screen's sheet). Accept that did not go
-    through says so on one red line, and its button reads Try again. A review's next cycle reads
-    'Choose a start', to the review, over Not now.
-  - Decided: rows only. 'Ask for a new one' (Propose again, on a stale re-plan), 'See it in your
-    plan' (the version), 'Open the review' (a next cycle waiting for it), and what it changes,
-    changed or would have changed in a native <details>, with its impact and why.
-  - Propose again's note, or its failure with Try again, sits first, under the page's line.
+  `layout="thread"` (the default) is the card in the conversation (Instrument v2, v2/19f, spec
+  7.1–7.3): its title is the article's name, hidden (the coach's sentence before it says it); where
+  it came from as a row; what changes as one table (DiffRows); the heads-ups; 'Why, and what stays
+  the same', a row to its page; then Accept and Not now. 'Nothing changes until you accept.' is
+  Accept's description, not drawn. Only one card of a conversation has the amber Accept, the
+  newest open one (`primary`); the others' is quiet. Decided, the card is one sentence ('Done.
+  Applied as version 4.', 'Not now. Your plan stays as it is.', 'This no longer applies. …') and
+  the row it leads to (See it in your plan, Open the review, or See why, its page, where its Why is
+  kept); after a decision made here focus moves to that sentence, as the button pressed is gone,
+  and so it does when a revision replaces the card while focus is on it. An Accept that did not
+  save keeps its button, which reads Try again, so focus stays on it. Focus the owner has put
+  anywhere else since is never taken.
+
+  `layout="page"` is the body of a proposal's own page (v2/19e; Detail.svelte gives it its heading
+  and the line under it), with the same decisions and rules:
+  - Open: where it came from as a row, what changes as one table, Why, What it does to your weeks
+    and the heads-ups, then a foot with 'Nothing changes until you accept.', one amber Accept and
+    Not now. A review's next cycle reads 'Choose a start', to the review, over Not now.
+  - Decided: rows only. 'Ask for a new one' (Propose again, on a stale re-plan, `onproposeagain`),
+    'See it in your plan' (the version), 'Open the review' (a next cycle waiting for it), and what
+    it changes, changed or would have changed in a native <details>, with its impact and why.
+  - Propose again asks for a stale re-plan again from today: its answer is `proposeOutcome`, a
+    note on a neutral line, or Couldn’t prepare it with Try again, which sends the same request
+    again; while it runs the row is aria-busy. Once an answer other than a fresh proposal lands,
+    focus moves to what it left: Try again after a failure, else the note. Both sit first, under
+    the page's line.
   The page's own parts go in through `reason` (the owner's reason, over the rows) and `links`
   (its rows after the card's).
 -->
 <script lang="ts">
 	import { tick, untrack, type Snippet } from 'svelte';
-	import { cardState, OPEN_REVIEW, type ProposalCardView } from '#lib/domain/coach/cards.ts';
+	import { cardState, type ProposalCardView } from '#lib/domain/coach/cards.ts';
 	import {
 		COULDNT_PREPARE,
-		PROPOSE_AGAIN,
 		PROPOSE_AGAIN_FAILED,
-		PROPOSE_AGAIN_OFFLINE,
 		proposeNote,
 		type ProposeAgainOutcome
 	} from '#lib/domain/coach/propose-again.ts';
-	import Badge from '../components/Badge.svelte';
 	import Button from '../components/Button.svelte';
 	import Icon from '../components/Icon.svelte';
 	import ListRow from '../components/ListRow.svelte';
-	import Notice from '../components/Notice.svelte';
+	import { returnFocus } from '../focus-return.ts';
 	import { sheetAlert } from '../sheet-alert.ts';
 	import DiffRows from './DiffRows.svelte';
 	import {
@@ -63,8 +64,12 @@
 		NOTHING_CHANGES,
 		OPEN_THE_REVIEW,
 		PREPARING_AGAIN,
+		proposalPage,
 		rowDays,
-		SEE_IN_PLAN
+		SEE_IN_PLAN,
+		SEE_WHY,
+		threadLine,
+		WHY_ROW
 	} from './proposal-page.ts';
 
 	interface Props {
@@ -74,28 +79,31 @@
 		 * own page, whose heading and the line under it are the page's.
 		 */
 		layout?: 'thread' | 'page';
+		/**
+		 * Its Accept is the screen's one amber button: the conversation's newest open proposal
+		 * (spec 7.2). The others' is quiet, and can still accept.
+		 */
+		primary?: boolean;
 		/** The page's: the owner's reason for a rejection, over the rows a decision leads to. */
 		reason?: Snippet;
 		/** The page's own rows, after the card's ('Open the conversation'). */
 		links?: Snippet;
 		/** Accept, by id only; absent while the card cannot be decided here. */
 		onaccept?: () => void;
-		/** Opens the rejection's sheet (a reason is optional). */
+		/** Not now: opens the screen's sheet (keep the plan, or ask for a new version). */
 		onreject?: () => void;
-		/** Opens 'Ask for changes': the coach drafts a revision that replaces this proposal. */
-		onrevise?: () => void;
 		/** An Accept is on its way. */
 		accepting?: boolean;
 		/** A rejection is on its way. */
 		rejecting?: boolean;
-		/** The last decision did not go through, and sending it again may: Retry offers that. */
+		/** The last decision did not go through, and sending it again may: Try again offers that. */
 		failed?: boolean;
-		/** The decision that did not go through was an Accept: the page's one button retries it. */
+		/** The decision that did not go through was an Accept: the card's one button retries it. */
 		failedAccept?: boolean;
 		onretry?: () => void;
 		/** No connection: nothing can be decided until it is back. */
 		offline?: boolean;
-		/** Propose again on a stale re-plan: sends the same request (the card's own and Try again). */
+		/** Propose again on a stale re-plan (the page's 'Ask for a new one'). */
 		onproposeagain?: () => void;
 		/** A Propose again is on its way. */
 		proposing?: boolean;
@@ -107,11 +115,11 @@
 	let {
 		card,
 		layout = 'thread',
+		primary = true,
 		reason,
 		links,
 		onaccept,
 		onreject,
-		onrevise,
 		accepting = false,
 		rejecting = false,
 		failed = false,
@@ -148,6 +156,14 @@
 	);
 	/** The page's table puts each row's weekday under its label when the rows span days. */
 	const days = $derived(layout === 'page' ? rowDays(card.rows) : undefined);
+	/** The card's Accept, or the Try again in its place: amber for the newest open proposal only. */
+	const accent = $derived(primary ? 'primary' : 'secondary');
+	/** An Accept did not save and nothing is on its way: the same button reads Try again. */
+	const acceptFailed = $derived(failed && failedAccept && !busy);
+	/** The card's page, from the conversation, where Why and the impact are. */
+	const whyHref = $derived(proposalPage(card.id));
+	/** What a decided card in the conversation says. */
+	const outcome = $derived(threadLine(shown));
 
 	/** Focus goes where a Propose again answer leaves the owner: its Try again, or its note. */
 	let retryWrap = $state<HTMLElement>();
@@ -163,6 +179,59 @@
 			void tick().then(() => {
 				if (status === 'failed') retryWrap?.querySelector('button')?.focus();
 				else noteEl?.focus();
+			});
+		});
+	});
+
+	/** The card, whose controls focus may be on as it turns into its outcome. */
+	let root = $state<HTMLElement>();
+	/** The sentence a decided card in the conversation says, which takes focus after a decision. */
+	let outcomeEl = $state<HTMLElement>();
+	/** A decision from this card is on its way. */
+	let deciding = false;
+	/** Focus was on this card, or in the sheet closing over it, as it was decided elsewhere. */
+	let focusWas = false;
+
+	/** Focus is nowhere the owner has put it: the page's body, or a sheet that is closing. */
+	function nowhere() {
+		const at = document.activeElement;
+		return !at || at === document.body || at.closest('dialog') !== null;
+	}
+
+	// Read before the card redraws as its outcome (its buttons still in the page): a revision the
+	// coach made, read with the conversation, decides it with focus still on its Not now.
+	$effect.pre(() => {
+		if (!decided) return;
+		untrack(() => {
+			const at = document.activeElement;
+			focusWas = Boolean(root && at && (root.contains(at) || at.closest('dialog')));
+		});
+	});
+
+	// In the conversation the button that decided is gone once the decision lands (spec 7.3), so
+	// focus goes to the sentence that says where it left the proposal; so it does when a revision
+	// replaces the card while focus is on it. Not now's sheet is still closing then and holds
+	// focus: it is tried again each frame until the sheet lets it go (focus-return.ts). An Accept
+	// that did not save leaves its button in place, reading Try again: focus stays on it, or goes
+	// back to it where the busy button lost it. Focus the owner has put anywhere else stays there.
+	$effect(() => {
+		const sending = busy;
+		const landed = decided;
+		const refused = failed && failedAccept;
+		untrack(() => {
+			if (sending) return void (deciding = true);
+			const mine = deciding;
+			const was = focusWas;
+			deciding = false;
+			focusWas = false;
+			if (!mine && !(landed && was)) return;
+			void tick().then(() => {
+				if (!nowhere()) return;
+				if (landed) {
+					if (layout === 'thread' && outcomeEl) returnFocus(outcomeEl, nowhere);
+				} else if (refused) {
+					root?.querySelector<HTMLElement>('[data-testid="proposal-retry"]')?.focus();
+				}
 			});
 		});
 	});
@@ -185,8 +254,12 @@
 	</p>
 {/snippet}
 
-<!-- A line in the page's foot: a decision that did not go through, the offline reason, or `idle`. -->
-{#snippet footLine(idle: string, retry: boolean)}
+<!--
+  The line over Accept, which describes it: a decision that did not go through, the offline
+  reason, or `idle` (drawn, or only read where Paper draws none: the conversation's 'Nothing
+  changes until you accept.').
+-->
+{#snippet footLine(idle: string, retry: boolean, hidden: boolean)}
 	{#if failed && !busy}
 		<!-- A Not now that did not save lands while its sheet is still open over the page: the
 		     sheet says it too (sheet-alert.ts). -->
@@ -215,20 +288,71 @@
 		<p id="{id}-hint" class="hint" data-testid="proposal-offline">
 			You’re offline. Decide once you’re back online.
 		</p>
+	{:else if hidden}
+		<p id="{id}-hint" class="visually-hidden">{idle}</p>
 	{:else}
 		<p id="{id}-hint" class="hint">{idle}</p>
 	{/if}
 {/snippet}
 
+<!-- Accept (or Try again, or a review's Choose a start) and Not now: an open card's decisions. -->
+{#snippet decide(inThread: boolean)}
+	{#if shown.kind === 'choose'}
+		{@render footLine(CHOOSE_HINT, true, false)}
+		<Button
+			size="lg"
+			block
+			href={shown.href}
+			aria-describedby="{id}-hint"
+			data-testid="proposal-choose-start">{CHOOSE_A_START}</Button
+		>
+	{:else}
+		<!-- One button: an Accept that did not save reads Try again and sends it again, so the
+		     button pressed keeps focus. A Not now that did not save keeps Accept: its own Try again
+		     is a link on the line. -->
+		{@render footLine(NOTHING_CHANGES, failed && !acceptFailed, inThread)}
+		<Button
+			size="lg"
+			block
+			variant={accent}
+			loading={accepting}
+			disabled={acceptFailed ? offline : !onaccept || (!accepting && !open)}
+			onclick={() => (acceptFailed ? !offline && onretry?.() : open && onaccept?.())}
+			aria-describedby="{id}-hint"
+			data-testid={acceptFailed ? 'proposal-retry' : 'proposal-accept'}
+			>{acceptFailed ? 'Try again' : 'Accept'}</Button
+		>
+	{/if}
+	<span class="action not-now"
+		><button
+			type="button"
+			class="text-link"
+			aria-haspopup="dialog"
+			aria-busy={rejecting || undefined}
+			disabled={!onreject || !open}
+			onclick={() => open && onreject?.()}
+			data-testid="proposal-reject">Not now</button
+		></span
+	>
+{/snippet}
+
 <!-- What changes: the table, or that nothing moves, and how many more there are. -->
 {#snippet table()}
 	{#if card.rows.length}
-		<DiffRows rows={card.rows} layout="page" {days} />
+		<DiffRows rows={card.rows} {layout} {days} />
 	{:else}
 		<p class="aside">Nothing in your plan moves.</p>
 	{/if}
 	{#if card.moreRows}
 		<p class="aside more" data-testid="proposal-more">{card.moreRows}</p>
+	{/if}
+{/snippet}
+
+{#snippet origin()}
+	{#if card.origin}
+		<div class="from">
+			<ListRow title={card.origin.words} href={card.origin.href} data-testid="proposal-origin" />
+		</div>
 	{/if}
 {/snippet}
 
@@ -256,7 +380,7 @@
 {/snippet}
 
 {#snippet page()}
-	<div class="page" data-status={card.status} data-testid={testId}>
+	<div class="page" data-status={card.status} data-testid={testId} bind:this={root}>
 		{#if offersAgain}
 			<!-- Propose again's answer, under the page's line; not a live region of its own. -->
 			{#if askFailed}
@@ -280,11 +404,7 @@
 			{/if}
 		{/if}
 
-		{#if card.origin}
-			<div class="from">
-				<ListRow title={card.origin.words} href={card.origin.href} data-testid="proposal-origin" />
-			</div>
-		{/if}
+		{@render origin()}
 
 		{#if decided}
 			{@render reason?.()}
@@ -342,458 +462,155 @@
 					</div>
 				{/if}
 			{/if}
-			{#if (shown.kind === 'proposed' && onrevise) || links}
-				<div class="rows">
-					{#if shown.kind === 'proposed' && onrevise}
-						<!-- Until the Not now sheet takes it (v2/19f): the coach drafts a revision. -->
-						{#if open}
-							<ListRow title="Ask for changes" onclick={onrevise} data-testid="proposal-revise" />
-						{:else}
-							<ListRow title="Ask for changes" disabled data-testid="proposal-revise" />
-						{/if}
-					{/if}
-					{@render links?.()}
-				</div>
+			{#if links}
+				<div class="rows">{@render links()}</div>
 			{/if}
-			<footer class="end">
-				{#if shown.kind === 'choose'}
-					{@render footLine(CHOOSE_HINT, true)}
-					<Button
-						size="lg"
-						block
-						href={shown.href}
-						aria-describedby="{id}-hint"
-						data-testid="proposal-choose-start">{CHOOSE_A_START}</Button
-					>
-				{:else if failed && failedAccept && !busy}
-					{@render footLine(NOTHING_CHANGES, false)}
-					<Button
-						size="lg"
-						block
-						disabled={offline}
-						onclick={() => !offline && onretry?.()}
-						aria-describedby="{id}-hint"
-						data-testid="proposal-retry">Try again</Button
-					>
-				{:else}
-					<!-- A Not now that did not save keeps Accept: its own Try again is a link on the line. -->
-					{@render footLine(NOTHING_CHANGES, failed)}
-					<Button
-						size="lg"
-						block
-						loading={accepting}
-						disabled={!onaccept || (!accepting && !open)}
-						onclick={() => open && onaccept?.()}
-						aria-describedby="{id}-hint"
-						data-testid="proposal-accept">Accept</Button
-					>
-				{/if}
-				<span class="action not-now"
-					><button
-						type="button"
-						class="text-link"
-						aria-haspopup="dialog"
-						aria-busy={rejecting || undefined}
-						disabled={!onreject || !open}
-						onclick={() => open && onreject?.()}
-						data-testid="proposal-reject">Not now</button
-					></span
-				>
-			</footer>
+			<footer class="end">{@render decide(false)}</footer>
 		{/if}
 		{@render status()}
 	</div>
 {/snippet}
 
-{#if layout === 'page'}
-	{@render page()}
-{:else}
+{#snippet thread()}
 	<article
 		class="proposal"
 		aria-labelledby="{id}-title"
 		data-status={card.status}
 		data-testid={testId}
+		bind:this={root}
 	>
-		<header class="head">
-			<span class="eyebrow"><Icon name="sparkle" size={14} /> Proposed change</span>
-			<h3 id="{id}-title" class="title">{card.title}</h3>
-			{#if card.origin}
-				<a class="view origin" href={card.origin.href} data-testid="proposal-origin"
-					>{card.origin.words}<Icon name="chevron-right" size={14} /></a
+		<!-- The coach's sentence before the card says what it is: the title names it, unseen. -->
+		<h3 id="{id}-title" class="visually-hidden">{card.title}</h3>
+		{#if decided}
+			<div class="outcome" data-testid="proposal-state">
+				<p class="said" data-quiet={outcome.quiet || undefined} tabindex="-1" bind:this={outcomeEl}>
+					{#if shown.kind === 'superseded'}
+						<!-- The words, the space and the link are siblings, so the space between them stays. -->
+						<span data-testid="proposal-superseded-reason">{outcome.words}</span>
+						{#if outcome.link}
+							<span class="action"
+								><a
+									class="text-link"
+									data-strong
+									href={outcome.link.href}
+									data-testid="proposal-review">{outcome.link.words}</a
+								></span
+							>
+						{/if}
+					{:else}
+						{outcome.words}
+					{/if}
+				</p>
+				<!-- Where it led: Train's version, which says why; else its page, which keeps its Why. -->
+				<div class="rows led">
+					{#if versionHref}
+						<ListRow title={SEE_IN_PLAN} href={versionHref} data-testid="proposal-version" />
+					{:else}
+						{#if shown.kind === 'waiting' && shown.href}
+							<ListRow title={OPEN_THE_REVIEW} href={shown.href} data-testid="proposal-review" />
+						{/if}
+						<ListRow title={SEE_WHY} href={whyHref} data-testid="proposal-see-why" />
+					{/if}
+				</div>
+			</div>
+		{:else}
+			{@render origin()}
+			{@render table()}
+			{#if shown.kind === 'proposed'}
+				{#each card.warnings as warning, i (i)}<p class="warning">{warning}</p>{/each}
+				<a class="why-row" href={whyHref} data-testid="proposal-why-link"
+					><span>{WHY_ROW}</span><span class="chevron"><Icon name="chevron-right" size={14} /></span
+					></a
 				>
 			{/if}
-		</header>
-
-		<section class="part" aria-labelledby="{id}-what">
-			<h4 id="{id}-what" class="label">What changes</h4>
-			{#if card.rows.length}
-				<DiffRows rows={card.rows} />
-			{:else}
-				<p class="quiet">Nothing in your plan moves.</p>
-			{/if}
-			{#if card.moreRows}
-				<p class="quiet" data-testid="proposal-more">{card.moreRows}</p>
-			{/if}
-		</section>
-
-		<section class="part" aria-labelledby="{id}-why">
-			<h4 id="{id}-why" class="label">Why</h4>
-			<p class="why" data-testid="proposal-why">{card.rationale}</p>
-		</section>
-
-		<section class="part" aria-labelledby="{id}-impact">
-			<h4 id="{id}-impact" class="label">Impact</h4>
-			{#if card.deloadLine}
-				<p class="why" data-testid="proposal-deload">{card.deloadLine}</p>
-			{/if}
-			{#if card.impactLines.length}
-				<ul class="impact" data-testid="proposal-impact">
-					{#each card.impactLines as line, i (i)}<li>{line}</li>{/each}
-				</ul>
-			{:else if !card.deloadLine}
-				<p class="quiet" data-testid="proposal-impact">
-					Your weekly sets, minutes and load stay as they are.
-				</p>
-			{/if}
-			{#each card.warnings as warning, i (i)}
-				<p class="warning">
-					<span class="mark" aria-hidden="true"><Icon name="alert" size={14} /></span>{warning}
-				</p>
-			{/each}
-		</section>
-
-		<footer class="foot" data-testid="proposal-state">
-			<!-- A decision that did not go through, or the offline hint; else `idle`. -->
-			{#snippet hint(idle: string)}
-				{#if failed && !busy}
-					<div
-						class="failure"
-						{@attach sheetAlert(
-							'Couldn’t save. Check your connection and try again. It’s never applied twice.'
-						)}
-					>
-						<Notice tone="danger" title="Couldn’t save" data-testid="proposal-failure">
-							<span id="{id}-hint"
-								>Check your connection and try again. It’s never applied twice.</span
-							>
-							<span class="retry">
-								<Button
-									variant="secondary"
-									size="sm"
-									icon="refresh"
-									disabled={offline}
-									onclick={() => !offline && onretry?.()}
-									data-testid="proposal-retry">Try again</Button
-								>
-							</span>
-						</Notice>
-					</div>
-				{:else if offline}
-					<p id="{id}-hint" class="quiet offline" data-testid="proposal-offline">
-						<Icon name="wifi-off" size={14} /> You’re offline. Decide once you’re back online.
-					</p>
-				{:else}
-					<p id="{id}-hint" class="quiet">{idle}</p>
-				{/if}
-			{/snippet}
-			{#if shown.kind === 'choose'}
-				<div class="actions choose">
-					<Button href={shown.href} iconEnd="chevron-right" data-testid="proposal-choose-start"
-						>{shown.words}</Button
-					>
-					<Button
-						variant="secondary"
-						loading={rejecting}
-						disabled={!onreject || (!rejecting && !open)}
-						onclick={() => open && onreject?.()}
-						data-testid="proposal-reject">Reject</Button
-					>
-				</div>
-				{@render hint('Its start and a fresh preview are chosen in the review.')}
-			{:else if shown.kind === 'proposed'}
-				<div class="actions">
-					<Button
-						icon="check"
-						loading={accepting}
-						disabled={!onaccept || (!accepting && !open)}
-						onclick={() => open && onaccept?.()}
-						aria-describedby="{id}-hint"
-						data-testid="proposal-accept">Accept</Button
-					>
-					<Button
-						variant="secondary"
-						loading={rejecting}
-						disabled={!onreject || (!rejecting && !open)}
-						onclick={() => open && onreject?.()}
-						data-testid="proposal-reject">Reject</Button
-					>
-					<Button
-						variant="ghost"
-						icon="pencil"
-						disabled={!onrevise || !open}
-						onclick={() => open && onrevise?.()}
-						data-testid="proposal-revise">Ask for changes</Button
-					>
-				</div>
-				{@render hint('Nothing changes until you accept.')}
-			{:else if shown.kind === 'applied'}
-				<p class="outcome">
-					<Badge tone="positive" icon="check">{shown.words}</Badge>
-					{#if versionHref}
-						<span class="dot" aria-hidden="true">·</span>
-						<a class="view" href={versionHref} data-testid="proposal-version"
-							>View in Train <Icon name="chevron-right" size={14} /></a
-						>
-					{/if}
-				</p>
-			{:else if shown.kind === 'waiting'}
-				{#if shown.href}
-					<a class="view" href={shown.href} data-testid="proposal-review"
-						><Badge tone="accent" icon="clock">{shown.words}</Badge>
-						<Icon name="chevron-right" size={14} /></a
-					>
-				{:else}
-					<Badge tone="accent" icon="clock">{shown.words}</Badge>
-				{/if}
-			{:else if shown.kind === 'superseded'}
-				<Badge tone="warning" icon="alert">Superseded</Badge>
-				<p class="quiet" data-testid="proposal-superseded-reason">
-					<!-- The words, the dot and the link are siblings, so the spaces between them stay. -->
-					{#if shown.link}
-						{shown.words}
-						<span class="dot" aria-hidden="true">·</span>
-						<a class="view" href={shown.link.href} data-testid="proposal-review"
-							>{#if shown.link.words === OPEN_REVIEW}{shown.link.words}
-								<span class="visually-hidden">the review</span>{:else}{shown.link.words}{/if}</a
-						>
-					{:else}
-						{shown.words}
-					{/if}
-				</p>
-				{#if card.proposeAgain && onproposeagain}
-					<div class="again" aria-busy={proposing || undefined} data-testid="proposal-again">
-						{#if askFailed}
-							<div class="failure">
-								<Notice
-									tone="danger"
-									title={COULDNT_PREPARE}
-									data-testid="proposal-propose-failure"
-								>
-									<span>{PROPOSE_AGAIN_FAILED}</span>
-									<span class="retry" bind:this={retryWrap}>
-										<Button
-											variant="secondary"
-											size="sm"
-											icon="refresh"
-											disabled={!askable}
-											onclick={() => askable && onproposeagain?.()}
-											data-testid="proposal-propose-retry">Try again</Button
-										>
-									</span>
-								</Notice>
-							</div>
-						{:else if note && !proposing}
-							<!-- Not a live region of its own: the card's status line announces it. -->
-							<p
-								class="quiet note"
-								tabindex="-1"
-								bind:this={noteEl}
-								data-testid="proposal-propose-note"
-							>
-								{note}
-							</p>
-						{/if}
-						{#if offline}
-							<p class="quiet offline" data-testid="proposal-propose-offline">
-								<Icon name="wifi-off" size={14} />
-								{PROPOSE_AGAIN_OFFLINE}
-							</p>
-						{/if}
-						{#if !askFailed}
-							<div class="actions">
-								<Button
-									variant="secondary"
-									icon="refresh"
-									loading={proposing}
-									disabled={!askable}
-									onclick={() => askable && onproposeagain?.()}
-									data-testid="proposal-propose-again">{PROPOSE_AGAIN}</Button
-								>
-							</div>
-						{/if}
-					</div>
-				{/if}
-			{:else}
-				<Badge tone="neutral">{shown.words}</Badge>
-			{/if}
-		</footer>
+			<footer class="foot" data-testid="proposal-state">{@render decide(true)}</footer>
+		{/if}
 		{@render status()}
 	</article>
+{/snippet}
+
+{#if layout === 'page'}
+	{@render page()}
+{:else}
+	{@render thread()}
 {/if}
 
 <style>
+	/* ---- The conversation's card (layout="thread", spec 7.1–7.3): flat on the canvas ---- */
+
 	.proposal {
-		display: grid;
-		gap: var(--space-4);
-		min-width: 0;
-		padding: var(--space-4);
-		border-radius: var(--radius-lg);
-		border: 1px solid var(--color-border);
-		border-left: 3px solid var(--color-accent);
-		background: var(--color-surface-1);
-	}
-
-	.proposal:not([data-status='proposed']) {
-		border-left-color: var(--color-border-strong);
-	}
-
-	.head,
-	.part {
-		display: grid;
-		gap: var(--space-1-5);
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
 	}
 
-	.eyebrow,
-	.label {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1-5);
-		color: var(--color-text-secondary);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-semibold);
-	}
-
-	.title {
-		font-size: var(--text-lg);
-		font-weight: var(--weight-semibold);
-		letter-spacing: var(--tracking-tight);
-		line-height: var(--leading-snug);
-		overflow-wrap: anywhere;
-	}
-
-	.why,
-	.impact {
-		color: var(--color-text);
-		font-size: var(--text-sm);
-		line-height: var(--leading-normal);
-		overflow-wrap: anywhere;
-	}
-
-	.impact {
-		display: grid;
-		gap: var(--space-1);
-		margin: 0;
-		padding-left: var(--space-4);
-	}
-
-	.quiet {
-		color: var(--color-text-secondary);
-		font-size: var(--text-sm);
-	}
-
-	/* Focus lands here after an answer: the words are the focus, so no ring is drawn around them. */
-	.note {
-		outline: none;
-	}
-
+	/* A heads-up the change newly breaks: plain words in the text colour (D16). */
 	.warning {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-1-5);
-		color: var(--color-text);
-		font-size: var(--text-sm);
-	}
-
-	.mark {
-		display: inline-flex;
-		align-self: center;
-		color: var(--color-warning);
-	}
-
-	.foot {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-3);
 		padding-top: var(--space-3);
-		border-top: 1px solid var(--color-border);
+		font: var(--type-secondary);
+		color: var(--color-text);
+		overflow-wrap: anywhere;
 	}
 
-	.actions {
+	/* 'Why, and what stays the same': a 56 px row, 15/18 secondary, its chevron at the end. */
+	.why-row {
 		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-
-	/* The review link's label is long: on a phone it wraps inside the card, not past its edge. */
-	.actions.choose > :global(.btn) {
-		max-width: 100%;
-		white-space: normal;
-		text-align: center;
-	}
-
-	/* Propose again's block: its note, a failure and the button stack under the reason. */
-	.again {
-		display: grid;
-		gap: var(--space-2);
-		width: 100%;
-		min-width: 0;
-		justify-items: start;
-	}
-
-	.failure {
-		width: 100%;
-	}
-
-	.retry {
-		display: block;
-		margin-top: var(--space-2);
-	}
-
-	.offline {
-		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1-5);
+		justify-content: space-between;
+		gap: var(--space-3-5);
+		min-height: 3.5rem; /* 56, Paper: no token */
+		border-radius: var(--radius-sm);
+		font: var(--type-secondary);
+		line-height: 1.2; /* 15/18, Paper: no token */
+		color: var(--color-text-secondary);
+		overflow-wrap: anywhere;
 	}
 
-	.outcome {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-	}
-
-	.dot {
-		color: var(--color-text-tertiary);
-	}
-
-	.origin {
-		justify-self: start;
-		font-weight: var(--weight-medium);
-	}
-
-	.view {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-0-5);
-		min-height: var(--touch-target);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-semibold);
-		color: var(--color-accent-text);
-	}
-
-	.view:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
-		border-radius: var(--radius-xs);
+	.why-row:focus-visible {
+		outline-offset: -2px;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.view:hover {
-			text-decoration: underline;
-			text-underline-offset: 3px;
+		.why-row:hover {
+			color: var(--color-text);
 		}
+	}
+
+	.chevron {
+		display: grid;
+		flex: none;
+		color: var(--color-text-tertiary);
+	}
+
+	/* Accept 12 px under the rows, Not now 20 px under Accept. */
+	.foot {
+		display: flex;
+		flex-direction: column;
+		padding-top: var(--space-3);
+	}
+
+	/* A decided card: one sentence, then the row it leads to, 8 px under it. */
+	.outcome {
+		display: grid;
+		min-width: 0;
+	}
+
+	.outcome .said {
+		padding-top: 0;
+		color: var(--color-text);
+	}
+
+	.outcome .said[data-quiet] {
+		color: var(--color-text-secondary);
+	}
+
+	.led {
+		padding-top: var(--space-2);
+	}
+
+	/* Its last row keeps its hairline: a footnote or the next message follows it. */
+	.led > :global(.row:last-child) {
+		border-bottom-color: var(--color-hairline);
 	}
 
 	/* ---- The page (layout="page", spec 8): flat on the canvas, the foot at the column's end ---- */
@@ -805,7 +622,7 @@
 		min-width: 0;
 	}
 
-	/* Propose again's note or its failure, under the page's line. */
+	/* Propose again's note or its failure, under the page's line; a decided card's sentence. */
 	.said {
 		padding-top: var(--space-5);
 		font: var(--type-body);
@@ -817,22 +634,23 @@
 		font: var(--type-secondary);
 	}
 
-	/* Focus lands on the note after an answer: the words are the focus, so no ring is drawn. */
-	.said:focus {
-		outline: none;
+	/* Focus lands on the words after an answer or a decision: after a key the ring is drawn around
+	   them (base.css's :focus-visible); after a tap or a click, none. */
+	.said:focus-visible {
+		outline-offset: 2px;
 	}
 
 	.danger {
 		color: var(--color-danger);
 	}
 
-	.from {
+	.page .from {
 		padding-top: var(--space-5);
 	}
 
 	.what,
 	.why-block,
-	.rows {
+	.page .rows {
 		padding-top: var(--space-7);
 	}
 
@@ -943,6 +761,8 @@
 		padding-bottom: var(--space-11);
 	}
 
+	/* ---- Both: the line over Accept, and the text actions ---- */
+
 	.hint {
 		padding-bottom: var(--space-5);
 		font: var(--type-secondary);
@@ -979,6 +799,11 @@
 		color: var(--color-text-disabled);
 		text-decoration: none;
 		cursor: not-allowed;
+	}
+
+	/* The superseded sentence's review link reads at the sentence's own size. */
+	.outcome .action .text-link {
+		font: inherit;
 	}
 
 	.not-now {

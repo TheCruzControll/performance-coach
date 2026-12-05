@@ -16,7 +16,9 @@
  *   before the next turn's that is, or last.
  * - Only the newest question's ending offers its action (Ask again, Try again): the newest turn's
  *   when it shows, else the last stored answer's.
+ * - Only the newest open proposal's Accept is amber (v2/19f, spec 7.2): `newestOpen`.
  */
+import { cardState, type ProposalCardView } from '#lib/domain/coach/cards.ts';
 import type { CoachErrorKind } from '#lib/domain/coach/index.ts';
 import { weighInKey } from '#lib/domain/coach/recorded.ts';
 import type { ShownMessage } from './words.ts';
@@ -161,4 +163,20 @@ export function conversation<T extends AskedTurn>(
 				: null;
 
 	return { modes, hidden, entries, endedAt, acting };
+}
+
+/** The proposals an entry shows, by id, in order: a stored card, or a whole turn's. */
+export function proposalsOf<T extends AskedTurn>(entry: Entry<T>): string[] {
+	if ('turn' in entry) return entry.mode === 'whole' ? entry.turn.proposals.map((p) => p.id) : [];
+	return entry.message.from === 'proposal' ? [entry.message.id] : [];
+}
+
+/**
+ * The newest open proposal of the cards in view, oldest first, whose Accept is the screen's one
+ * amber button (D15); null when none is open. Each older open one's Accept is quiet, and takes the
+ * amber one when every newer one is decided. A card not read yet (undefined) shows no Accept, and
+ * a review's next cycle chooses its start in the review: neither counts.
+ */
+export function newestOpen(cards: readonly (ProposalCardView | undefined)[]): string | null {
+	return cards.findLast((card) => card && cardState(card).kind === 'proposed')?.id ?? null;
 }

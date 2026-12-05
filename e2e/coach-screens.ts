@@ -190,7 +190,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'proposal-offline',
 		OUT,
-		'Offline: a proposal’s Accept and Reject wait for a connection',
+		'Offline: a proposal’s Accept and Not now wait for a connection',
 		'coach-proposal-decisions.serial.e2e.ts',
 		'coach-proposal-offline'
 	),
@@ -260,7 +260,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'decision-failed',
 		FAIL,
-		'An Accept that failed: Couldn’t save, with Retry',
+		'An Accept that failed: That didn’t save, with Try again',
 		'coach-proposal-decisions.serial.e2e.ts',
 		'coach-proposal-save-failed'
 	),

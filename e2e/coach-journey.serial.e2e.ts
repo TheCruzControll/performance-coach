@@ -276,17 +276,22 @@ function journeys() {
 		const [stored] = await proposals();
 		expect(stored).toMatchObject({ kind: 'workout_update', status: 'proposed' });
 		await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(stored!.title);
-		await expect(card(page).getByTestId('proposal-why')).toHaveText(stored!.rationale);
+		// Why is on its page (v2/19f): the card's row leads there, from this conversation.
+		await expect(card(page).getByTestId('proposal-why-link')).toHaveAttribute(
+			'href',
+			`/coach/proposals/${stored!.id}?from=chat`
+		);
 		expect(await versions(seeded.programId!)).toBe(1);
 		await shoot(page, testInfo, 'journey-change-proposed');
 
 		await cardButton(page, 'Accept').click();
-		await expect(cardState(page)).toContainText('Applied as version 2');
+		await expect(cardState(page)).toContainText('Done. Applied as version 2.');
 		expect(await versions(seeded.programId!)).toBe(2);
 		expect((await proposals())[0]).toMatchObject({ id: stored!.id, status: 'applied' });
 		await shoot(page, testInfo, 'journey-change-applied');
 
-		await card(page).getByRole('link', { name: 'View in Train' }).click();
+		// Train's version says the why.
+		await card(page).getByRole('link', { name: 'See it in your plan' }).click();
 		await expect(page).toHaveURL(/\/train\/history\/2$/);
 		await expect(page.getByTestId('current-version')).toBeVisible();
 		await expect(page.getByTestId('version-changes')).toContainText(stored!.rationale);
@@ -303,12 +308,12 @@ function journeys() {
 		await expect(cardButton(page, 'Accept')).toBeEnabled();
 		const [stored] = await proposals();
 
-		await cardButton(page, 'Reject').click();
-		const reject = page.getByRole('dialog', { name: 'Reject this change' });
-		await reject.getByRole('textbox', { name: /Why not\?/ }).fill(REASON);
-		await reject.getByTestId('decision-submit').click();
+		await cardButton(page, 'Not now').click();
+		const reject = page.getByRole('dialog', { name: 'Not now' });
+		await reject.getByRole('textbox', { name: /^What should change\?/ }).fill(REASON);
+		await reject.getByRole('button', { name: 'Keep my plan' }).click();
 		await expect(reject).toBeHidden();
-		await expect(cardState(page)).toContainText('Declined');
+		await expect(cardState(page)).toContainText('Not now. Your plan stays as it is.');
 		expect((await proposals())[0]).toMatchObject({
 			id: stored!.id,
 			status: 'rejected',
@@ -364,7 +369,7 @@ function journeys() {
 
 		await openThread(page, threadId);
 		await cardButton(page, 'Accept').click();
-		await expect(cardState(page)).toContainText('Applied as version 2');
+		await expect(cardState(page)).toContainText('Done. Applied as version 2.');
 		expect(await plannedFrom(seeded.programId!, splitSquat, nextWeek)).toBe(0);
 		await shoot(page, testInfo, 'journey-dislike-applied');
 	});
@@ -804,7 +809,11 @@ test.describe('on a desktop window', () => {
 			await proposed(page, request);
 			await failOnce(page, '**/api/coach/proposals/*');
 			await cardButton(page, 'Accept').click();
-			await expect(card(page).getByTestId('proposal-failure')).toContainText('Couldn’t save');
+			// One red line, and the button reads Try again (v2/19f).
+			await expect(card(page).getByTestId('proposal-failure')).toContainText(
+				'That didn’t save, so nothing has changed.'
+			);
+			await expect(card(page).getByTestId('proposal-retry')).toHaveText('Try again');
 			await shoot(page, testInfo, 'decision-failed', { light: false });
 		});
 
