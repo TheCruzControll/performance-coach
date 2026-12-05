@@ -1,13 +1,16 @@
 /**
  * Every fight week of a wide, seeded set of owners (the rule fight_camp.fight_day, and the
  * session_dropped decisions placement writes for any week): what each decision says of a session
- * left out is true of the week as placement finished it, whatever was decided first.
+ * left out is true of the week as placement finished it, whatever was decided first, and no session
+ * is left out while a lower goal's session holds a day it could take.
  *
  * The owners: the season story's goals (a Muay Thai fight, a marathon, a strength goal) and
  * hybrid's with its Muay Thai made a fight, in every order and with one goal dropped, 2 to 6 days
- * a week on varied days, with the base's classes, classes on other days or none, the fight on any
- * weekday of weeks 1, 2, 3 or 6, sometimes a second fight in its week, from a Monday, a Thursday or
- * any day of week 1. The second review's three owners are pinned among them.
+ * a week on varied days, with the base's classes, classes on other days or none, for a share of
+ * them the classes hard and a hard run club or strength class besides, the fight on any weekday
+ * of weeks 1, 2, 3 or 6, sometimes a second fight in its week, from a Monday, a Thursday or any
+ * day of week 1. The second review's three owners and the third review's two are pinned among
+ * them.
  *
  * For each week holding a fight:
  * 1. No session of the plan's own is on a fight's day.
@@ -16,30 +19,35 @@
  *    - a count of sessions the days left hold is what the week holds as placement left it (a
  *      later stage that drops one says so in its own decision, schedule.drop);
  *    - a room reason ('… hold N sessions …', 'room for no more', 'no day before the fight is
- *      left') leaves the session no day it may take, every session ranked below it giving way
- *      first; and a room reason that counts sessions keeps none ranked below it
- *      ('Lower-priority sessions give way first');
+ *      left') leaves the session no day it may take; and a room reason that counts sessions
+ *      keeps none ranked below it ('Lower-priority sessions give way first');
  *    - 'no day before the fight' is said of the fight's Muay Thai only;
- *    - a clash reason names a rule its session breaks on every day left to it, and it has one;
+ *    - a clash reason has a day left and names a rule broken on one: every day left breaks a
+ *      rule ('… such as R'), or R itself ('… breaks a rule: R');
  *    - 'the fight's day is kept free' is said of a session the fight's day could have taken.
  *    The days left to a session are those it may take once every session ranked below it gives
- *    way; where one of those holds a day it could take, the days left as the week stands (a
- *    session placed while every day left broke a rule takes no lower goal's day:
- *    docs/known-issues.md).
+ *    way.
  * 3. Every session the week was planned with and left out has a decision, and no more than one
  *    for each.
  * 4. No strength past the week's strength limit.
+ * 5. Whatever any decision says, no session is left out while a lower goal's session holds a day
+ *    it could take cleanly: once that session gives way, a day the rules for a day allow it, on
+ *    which it breaks no 'avoid' rule against a session ranked at or above it.
  * A session's rank is its goal's place in the generator's order (the owner's, as the season
  * makes it), the first goal whose disciplines train its stream, mobility past every goal. The
- * rules a decision names are judged as placement judges them: strength at its planned intensity.
+ * rules a session breaks are judged by this file's own rules for a day and checkWeek, as
+ * placement judges them: strength at its planned intensity, at the time the day leaves it.
  *
- * And the weeks with no fight stay byte for byte main's, each decision citing them included.
+ * And the weeks with no fight of every scenario stay byte for byte main's, each decision citing
+ * them included. Not every owner's do: a block whose hardest building week holds a fight shares
+ * that week's repair moves (docs/known-issues.md).
  */
 import { describe, expect, it } from 'vitest';
 import { addDays, weekdayOf } from '../calendar';
 import type { IsoDate } from '../calendar';
 import { CATALOGUE } from '../exercises/index';
-import type { Discipline, Weekday } from '../profile/catalog';
+import { TIMES_OF_DAY } from '../profile/catalog';
+import type { Discipline, TimeOfDay, Weekday } from '../profile/catalog';
 import type { TrainingProfile } from '../profile/types';
 import type { BlockPlan, ProgramPlan, SessionPlan, WeekPlan } from '../training/types';
 import { SESSION_INTENSITIES } from '../training/vocabulary';
@@ -61,6 +69,7 @@ import { prepare } from './stages/prepare';
 
 const DAYS: readonly Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const SECOND_FIGHT = '00000000-0000-4000-8000-000000000199';
+const CLUB = '00000000-0000-4000-8000-000000000201';
 
 interface Owner {
 	base: 'story' | 'hybrid';
@@ -70,6 +79,15 @@ interface Owner {
 	available: readonly Weekday[];
 	/** The base's classes, classes on these days, or none. */
 	classes: 'base' | readonly Weekday[] | null;
+	/**
+	 * The classes hard (hybrid's already are), and a hard run club or strength class once a week;
+	 * null for the classes as the base has them and no club.
+	 */
+	hard: {
+		club: 'running' | 'strength' | null;
+		day: Weekday;
+		timeOfDay: 'morning' | 'evening';
+	} | null;
 	fights: readonly IsoDate[];
 	start: IsoDate;
 }
@@ -77,7 +95,7 @@ interface Owner {
 const nameOf = (o: Owner) =>
 	`${o.base} ${o.order} ${o.days}d ${o.available.join('')} classes ${
 		o.classes === 'base' ? 'base' : (o.classes?.join('') ?? 'none')
-	} fight ${o.fights.join('+')} from ${o.start}`;
+	}${o.hard ? ` hard${o.hard.club ? ` ${o.hard.club} ${o.hard.day} ${o.hard.timeOfDay}` : ''}` : ''} fight ${o.fights.join('+')} from ${o.start}`;
 
 function profileOf(o: Owner): TrainingProfile {
 	const p = o.base === 'story' ? SCENARIOS.journey() : SCENARIOS.hybrid();
@@ -116,19 +134,39 @@ function profileOf(o: Owner): TrainingProfile {
 	const [own] = p.schedule.commitments.length
 		? p.schedule.commitments
 		: SCENARIOS.journey().schedule.commitments;
+	const classes =
+		o.classes === 'base'
+			? p.schedule.commitments
+			: o.classes
+				? [{ ...own!, days: [...o.classes] }]
+				: [];
+	const club = o.hard?.club
+		? [
+				{
+					...own!,
+					id: CLUB,
+					discipline: o.hard.club,
+					label: o.hard.club === 'running' ? 'Run club' : 'Strength class',
+					days: [o.hard.day],
+					timeOfDay: o.hard.timeOfDay,
+					intensity: 'hard' as const
+				}
+			]
+		: [];
 	p.schedule = {
 		...p.schedule,
 		daysPerWeek: o.days,
 		availableDays: [...o.available],
-		commitments:
-			o.classes === 'base'
-				? p.schedule.commitments
-				: o.classes
-					? [{ ...own!, days: [...o.classes] }]
-					: []
+		commitments: [
+			...classes.map((c) => (o.hard ? { ...c, intensity: 'hard' as const } : c)),
+			...club
+		]
 	};
 	return p;
 }
+
+/** The share of owners whose classes are hard, with a hard club besides most of them. */
+const HARD_SHARE = 0.6;
 
 /** `count` owners from `seed`, the same every run. */
 function owners(count: number, seed: number): Owner[] {
@@ -153,6 +191,14 @@ function owners(count: number, seed: number): Owner[] {
 			['fri'],
 			['tue', 'thu', 'sat']
 		] as const);
+		const hard =
+			next() < HARD_SHARE
+				? {
+						club: pick([null, 'running', 'strength'] as const),
+						day: pick(DAYS),
+						timeOfDay: pick(['morning', 'evening'] as const)
+					}
+				: null;
 		const week = pick([1, 1, 2, 3, 6]);
 		const fight = scenarioDay(week, Math.floor(next() * 7));
 		const second = next() < 0.15 ? scenarioDay(week, Math.floor(next() * 7)) : null;
@@ -163,6 +209,7 @@ function owners(count: number, seed: number): Owner[] {
 			days,
 			available,
 			classes,
+			hard,
 			fights: second && second !== fight ? [fight, second] : [fight],
 			start
 		});
@@ -172,43 +219,116 @@ function owners(count: number, seed: number): Owner[] {
 
 const MON_TO_SAT = DAYS.slice(0, 6);
 
-/** The second review's owners: each fails the checks below on the head it reviewed. */
-const REVIEWED: readonly [string, Owner][] = [
+/**
+ * The third review's owners: the story's goals as SCENARIOS.journey() has them, in `order`, its
+ * class hard on `classes` and a hard run club, from a Monday start.
+ */
+function thirdReview(
+	order: readonly ('fight' | 'marathon' | 'strength' | 'second fight')[],
+	fight: IsoDate,
+	days: number,
+	available: readonly Weekday[],
+	classes: { days: readonly Weekday[]; timeOfDay: 'morning' | 'evening' },
+	club: { day: Weekday; timeOfDay: 'morning' | 'evening' }
+): TrainingProfile {
+	const p = SCENARIOS.journey();
+	const [f, marathon, strength] = p.goals;
+	const [own] = p.schedule.commitments;
+	const goals = {
+		fight: { ...f!, eventDate: fight },
+		marathon: marathon!,
+		strength: strength!,
+		'second fight': { ...f!, id: SECOND_FIGHT, title: 'Second fight', eventDate: addDays(fight, 1) }
+	};
+	p.goals = order.map((k, i) => ({ ...goals[k], priority: i + 1 }));
+	p.schedule = {
+		...p.schedule,
+		daysPerWeek: days,
+		availableDays: [...available],
+		commitments: [
+			{ ...own!, days: [...classes.days], timeOfDay: classes.timeOfDay, intensity: 'hard' },
+			{
+				...own!,
+				id: CLUB,
+				discipline: 'running',
+				label: 'Run club',
+				days: [club.day],
+				timeOfDay: club.timeOfDay,
+				intensity: 'hard'
+			}
+		]
+	};
+	return p;
+}
+
+/** The reviews' owners, each with its start: each fails the checks below on the head it reviewed. */
+const REVIEWED: readonly [string, TrainingProfile, IsoDate][] = [
+	...(
+		[
+			[
+				'R1, a Tuesday fight in week 6, four days: the easy run takes the Thursday',
+				{
+					base: 'story',
+					order: 'FMS',
+					days: 4,
+					available: ['mon', 'tue', 'thu', 'sat'],
+					classes: null,
+					hard: null,
+					fights: [scenarioDay(6, 1)],
+					start: SCENARIO_START
+				}
+			],
+			[
+				'R2, hybrid led by its fight on the Tuesday of week 2, six days: strength cannot take Friday',
+				{
+					base: 'hybrid',
+					order: 'FMS',
+					days: 6,
+					available: MON_TO_SAT,
+					classes: null,
+					hard: null,
+					fights: [scenarioDay(2, 1)],
+					start: SCENARIO_START
+				}
+			],
+			[
+				'R2, a Friday fight from a Friday start, three days: Muay Thai has no day before it',
+				{
+					base: 'story',
+					order: 'FMS',
+					days: 3,
+					available: MON_TO_SAT,
+					classes: null,
+					hard: null,
+					fights: [scenarioDay(1, 4)],
+					start: scenarioDay(1, 4)
+				}
+			]
+		] as const satisfies readonly [string, Owner][]
+	).map(([name, o]): [string, TrainingProfile, IsoDate] => [name, profileOf(o), o.start]),
 	[
-		'R1, a Tuesday fight in week 6, four days: the easy run takes the Thursday',
-		{
-			base: 'story',
-			order: 'FMS',
-			days: 4,
-			available: ['mon', 'tue', 'thu', 'sat'],
-			classes: null,
-			fights: [scenarioDay(6, 1)],
-			start: SCENARIO_START
-		}
+		'third review A, strength first, fights on the Thursday and Friday of week 3, four days: Strength A takes the long run’s Saturday',
+		thirdReview(
+			['strength', 'fight', 'marathon', 'second fight'],
+			scenarioDay(3, 3),
+			4,
+			['tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+			{ days: ['tue', 'thu'], timeOfDay: 'evening' },
+			{ day: 'wed', timeOfDay: 'morning' }
+		),
+		SCENARIO_START
 	],
 	[
-		'R2, hybrid led by its fight on the Tuesday of week 2, six days: strength cannot take Friday',
-		{
-			base: 'hybrid',
-			order: 'FMS',
-			days: 6,
-			available: MON_TO_SAT,
-			classes: null,
-			fights: [scenarioDay(2, 1)],
-			start: SCENARIO_START
-		}
-	],
-	[
-		'R2, a Friday fight from a Friday start, three days: Muay Thai has no day before it',
-		{
-			base: 'story',
-			order: 'FMS',
-			days: 3,
-			available: MON_TO_SAT,
-			classes: null,
-			fights: [scenarioDay(1, 4)],
-			start: scenarioDay(1, 4)
-		}
+		'third review B, strength, the marathon, then a Monday fight in week 3, six days: Full body B keeps the Tuesday',
+		thirdReview(
+			['strength', 'marathon', 'fight'],
+			scenarioDay(3, 0),
+			6,
+			MON_TO_SAT,
+			{ days: ['thu', 'sun'], timeOfDay: 'morning' },
+			{ day: 'sun', timeOfDay: 'morning' }
+		),
+		SCENARIO_START
 	]
 ];
 
@@ -248,6 +368,9 @@ const judged = (s: SessionPlan): SessionPlan =>
 		? { ...s, intensity: PLACEMENT.planStrengthAs }
 		: s;
 const lowered = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+/** A time of day's place in the day: a session with none, or one that varies, last. */
+const timeRank = (time: TimeOfDay | null) =>
+	time === null || time === 'varies' ? TIMES_OF_DAY.length : TIMES_OF_DAY.indexOf(time);
 const ownOf = (w: WeekPlan) => w.sessions.filter((s) => s.source !== 'commitment');
 
 /** What is untrue in `profile`'s plan from `start`, one line each. */
@@ -351,14 +474,26 @@ function untrue(profile: TrainingProfile, start: IsoDate): string[] {
 					);
 				});
 			};
-			/** The 'avoid' rules `x` breaks on `date` with a session it does not outrank. */
+			/**
+			 * The 'avoid' rules `x` breaks on `date` with a session it does not outrank: at the time
+			 * the day leaves it, the day's sessions in order of their times, a commitment first at
+			 * its own.
+			 */
 			const clashes = (x: SessionPlan, date: IsoDate, sessions: readonly SessionPlan[]) => {
 				const fixed = fixedOn(sessions, date);
 				const timeOfDay = fixed.length
 					? doubleTime(fixed[0]!.timeOfDay, input.preferredTimes)
 					: (input.preferredTimes[0] ?? null);
-				const there = { ...x, date, timeOfDay, orderInDay: 9 } as SessionPlan;
-				const of = new Map([...around, ...sessions, there].map((s) => [judged(s), s]));
+				const day = [...fixed, { ...x, date, timeOfDay }].sort(
+					(a, b) =>
+						timeRank(a.timeOfDay) - timeRank(b.timeOfDay) ||
+						Number(a.source !== 'commitment') - Number(b.source !== 'commitment')
+				);
+				const ordered = new Map(day.map((s, n) => [s, { ...s, orderInDay: n + 1 }]));
+				const there = ordered.get(day.find((s) => !fixed.includes(s))!)!;
+				const of = new Map(
+					[...around, ...sessions.map((s) => ordered.get(s) ?? s), there].map((s) => [judged(s), s])
+				);
 				return checkWeek([...of.keys()], { openDates: open }).filter(
 					(v) =>
 						v.severity === 'avoid' &&
@@ -366,6 +501,21 @@ function untrue(profile: TrainingProfile, start: IsoDate): string[] {
 						v.sessions.some((s) => of.get(s) !== there && rankOf(of.get(s)!) <= rankOf(x))
 				);
 			};
+			// 5. Whatever any decision says, no session is left out while a lower goal's session holds
+			// a day it could take cleanly: once that session gives way, a day the rules for a day
+			// allow it, on which it breaks no 'avoid' rule against a session ranked at or above it.
+			for (const title of new Set(ownOf(before).map((s) => s.title))) {
+				if (count(before, title) <= count(after, title)) continue;
+				const x = ownOf(before).find((s) => s.title === title)!;
+				for (const y of ownOf(after).filter((s) => rankOf(s) > rankOf(x))) {
+					const without = after.sessions.filter((s) => s !== y);
+					const clean = daysFor(x, without).filter((day) => !clashes(x, day, without).length);
+					if (clean.length)
+						out.push(
+							`${at}: ${title} left out while ${y.title}, ranked below it, holds ${y.date}; ${clean.join(', ')} free to it once that gives way`
+						);
+				}
+			}
 			// 2. Each decision placement wrote is true of the week.
 			for (const d of dropped.filter((d) => PLACEMENT_DROPS.includes(d.ruleKey))) {
 				const title = String(d.evidence.session);
@@ -388,12 +538,8 @@ function untrue(profile: TrainingProfile, start: IsoDate): string[] {
 				const higher = after.sessions.filter(
 					(s) => s.source === 'commitment' || rankOf(s) <= rankOf(x)
 				);
-				const could = daysFor(x, higher).some((day) => !clashes(x, day, higher).length);
-				const on = could ? after.sessions : higher;
-				const left = daysFor(x, on);
+				const left = daysFor(x, higher);
 				const clash = /breaks a rule/.test(reason);
-				if (could && !clash)
-					out.push(`${say}: a session ranked below it holds a day it could take`);
 				if (!clash && left.length) out.push(`${say}: ${left.join(', ')} left to it`);
 				if (/no day before the fight/.test(reason) && x.discipline !== 'muay_thai')
 					out.push(`${say}: not a session held before the fight`);
@@ -402,13 +548,18 @@ function untrue(profile: TrainingProfile, start: IsoDate): string[] {
 					const says = (text: string) =>
 						claim.endsWith('…') ? text.startsWith(claim.slice(0, -1)) : text === claim;
 					const named = left
-						.flatMap((day) => clashes(x, day, on))
+						.flatMap((day) => clashes(x, day, higher))
 						.find((v) => says(lowered(v.message.replace(/\.$/, ''))));
 					if (!left.length) out.push(`${say}: no day is left to it`);
 					else if (!named) out.push(`${say}: no day left to it breaks that rule`);
-					for (const day of named ? left : [])
-						if (!clashes(x, day, on).some((v) => v.rule === named!.rule))
-							out.push(`${say}: ${day} does not break ${named!.rule}`);
+					// '… such as R' gives the best day's rule as an example, each other day breaking a
+					// rule of its own; '… breaks a rule: R' says each day breaks R.
+					const example = /such as /.test(reason);
+					for (const day of named ? left : []) {
+						const broken = clashes(x, day, higher);
+						if (example ? !broken.length : !broken.some((v) => v.rule === named!.rule))
+							out.push(`${say}: ${day} does not break ${example ? 'a rule' : named!.rule}`);
+					}
 				}
 				if (d.ruleKey === 'fight_camp.fight_day') {
 					const fightDays = daysFor(x, higher, true).filter((f) => inWeek.includes(f));
@@ -427,8 +578,8 @@ const OWNERS = owners(360, 689);
 const CHUNK = 30;
 
 describe('every fight week of a seeded sweep of owners', () => {
-	it.each(REVIEWED)('%s', (_, owner) => {
-		expect(untrue(profileOf(owner), owner.start)).toEqual([]);
+	it.each(REVIEWED)('%s', (_, profile, start) => {
+		expect(untrue(profile, start)).toEqual([]);
 	});
 
 	it.each(Array.from({ length: OWNERS.length / CHUNK }, (_, k) => k))(
