@@ -95,7 +95,7 @@ jobs:
           [ "$status" = 200 ] \
             && grep -q 'data-testid="signin-screen"' "$dir/signin.body" \
             && grep -q 'data-testid="passkey-signin"' "$dir/signin.body" \
-            && ! grep -q 'available on this address' "$dir/signin.body"
+            && ! grep -q 'Wrong address' "$dir/signin.body"
           check "GET / → 200 sign-in screen with passkey sign-in (got $status)" $?
 
           # 3. Security headers on that page (set by hooks.server.ts; CSP by SvelteKit).

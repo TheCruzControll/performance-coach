@@ -108,6 +108,21 @@ export function sessionLine(session: CardSession): string {
 		.join(' · ');
 }
 
+/** Minutes in words: '58 min', '1 h', '1 h 28 min'. Today's done line and a done session's page. */
+export function minutesWords(minutes: number): string {
+	const h = Math.floor(minutes / 60);
+	const m = minutes % 60;
+	if (!h) return `${m} min`;
+	return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+/**
+ * A session's length: 'about 60 min' for a planned estimate, '90 min' for a class with a set
+ * length (a commitment). Today's when line and the session page's line say it the same way.
+ */
+export const lengthWords = (s: Pick<SessionView, 'estMinutes' | 'source'>) =>
+	s.source === 'commitment' ? `${s.estMinutes} min` : `about ${s.estMinutes} min`;
+
 /** The status badge's words: none while planned; 'Moved from Mon' names the day it left. */
 export function statusWords(session: Pick<SessionView, 'status' | 'movedFrom'>): string | null {
 	switch (session.status) {

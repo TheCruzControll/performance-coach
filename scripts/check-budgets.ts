@@ -371,7 +371,14 @@ if (shellNode && !shellSheet) shellProblems.push(`no AppShell stylesheet in ${SH
  * src/lib/client/passkeys.ts). Chunks are identified by string literals the library ships, and
  * "may load" follows every static and dynamic import reachable from a route's initial chunks.
  */
-const WEBAUTHN_ROUTES = new Set(['/', '/setup', '/recover/passkey', '/(app)/profile/security']);
+const WEBAUTHN_ROUTES = new Set([
+	'/',
+	'/setup',
+	'/recover/passkey',
+	'/(app)/profile/security',
+	// Devices can ask for a passkey before signing a device out (step-up, on demand).
+	'/(app)/profile/security/devices'
+]);
 // String literals only the library ships (our own code mentions its error *codes*, not these).
 const WEBAUTHN_SIGNATURES = [
 	'Authentication ceremony was sent an abort signal',

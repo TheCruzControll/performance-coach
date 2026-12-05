@@ -15,7 +15,7 @@
  *   one not completed or deleted) reads as null.
  * - completedWorkouts: the History detail a planned session that reads 'Done' opens, by lineage
  *   (queries/history.ts completedWorkoutsFor): its newest completed workout's client id, and how
- *   long it took (Today's done day). completedWorkoutIds is the ids alone (the session screen).
+ *   long it took (Today's done day).
  * - getExerciseHistory: an exercise's sets page by page and its records (services/training/
  *   history.ts, never redefined; the best e1RM is labelled estimated), with its previous session:
  *   the last completed workout that did it, planned or ad-hoc (the plan's open question on
@@ -365,17 +365,6 @@ export async function completedWorkouts(
 		createHistoryRepository(db).completedWorkoutsFor(ownerId, asked)
 	);
 	return Object.fromEntries(found);
-}
-
-/** completedWorkouts' client ids alone, by lineage. */
-export async function completedWorkoutIds(
-	ownerId: string,
-	lineages: readonly string[],
-	deps: TrainingDeps = {}
-): Promise<Record<string, string>> {
-	return Object.fromEntries(
-		Object.entries(await completedWorkouts(ownerId, lineages, deps)).map(([l, w]) => [l, w.id])
-	);
 }
 
 /** One completed workout as History shows it; null for anything else. */

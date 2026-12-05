@@ -49,11 +49,6 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: AUTH,
 				title: 'sign-in with a passkey returns to the page that asked for it'
-			},
-			{
-				kind: 'e2e',
-				file: AUTH,
-				title: 'conditional UI: the passkey offered in autofill signs in without a tap'
 			}
 		]
 	},

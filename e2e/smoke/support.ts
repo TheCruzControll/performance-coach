@@ -95,8 +95,9 @@ export const test = base.extend({
 		await use(readOnlyRequest(request));
 	},
 	page: async ({ page, baseURL }, use) => {
-		// No conditional UI: the sign-in screen's passkey autofill would ask the server for a
-		// challenge, and storing one is a write.
+		// No conditional UI: a passkey autofill request on the sign-in screen would ask the server
+		// for a challenge, and storing one is a write. The screen starts none since v2/04a; this
+		// keeps a deployment that still did from failing the check for the wrong reason.
 		await page.addInitScript(() => {
 			if (typeof PublicKeyCredential === 'undefined') return;
 			Object.defineProperty(PublicKeyCredential, 'isConditionalMediationAvailable', {
