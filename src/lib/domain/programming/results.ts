@@ -9,7 +9,8 @@
  *   (analytics/trend.ts). Loads round with M1's roundToIncrement; a share of a 1RM never passes
  *   M1's table (percentOfOneRepMax) for its reps at its RPE; an rpe_based line's suggested load is
  *   M1's loadForTarget. Bodyweight lines progress reps, then sets; seconds lines, seconds.
- * - adaptRunning(week, longRun): the week's distance and its long run.
+ * - adaptRunning(week, longRun): the week's running and its long run, in the week's unit: metres
+ *   for runs planned by distance, seconds for runs planned by time (RunUnit).
  * - fatigueLevel(signals): none, watch or high, with a reason per signal met; high recommends a
  *   deload.
  *
@@ -419,19 +420,27 @@ export function decideFromResults(
 
 // ---- Running ---------------------------------------------------------------------------------
 
+/**
+ * The unit a week's running is judged in: a run's own planning unit, metres for a run planned by
+ * distance and seconds for one planned by time. One is never converted into the other.
+ */
+export type RunUnit = 'metres' | 'seconds';
+
 export interface RunWeekResults {
-	/** Next week's planned metres. */
+	/** Next week's planned amount, in `unit`. */
 	planned: number;
-	/** The reviewed week's planned metres. */
+	/** The reviewed week's planned amount. */
 	previousPlanned: number;
-	/** Metres run in the last completed week. */
+	/** The amount run in the last completed week. */
 	actual: number;
 	/** That week's adherence (analytics/adherence.ts pct); null when nothing was due. */
 	adherencePct: number | null;
+	/** What the amounts are: metres unless given. */
+	unit?: RunUnit;
 }
 
 export interface LongRunResults {
-	/** Next week's long run, in metres. */
+	/** Next week's long run, in the week's unit. */
 	planned: number;
 	/** The last long run: what it prescribed, whether it was done and how hard it felt. */
 	last: {
@@ -461,16 +470,26 @@ type RunRule =
 	| 'long_run.hold'
 	| 'long_run.planned';
 
-const km = (metres: number) => `${cleanFloat(metres / 1000, 1)} km`;
+const kilometres = (metres: number) => `${cleanFloat(metres / 1000, 1)} km`;
+const minutes = (seconds: number) => `${Math.round(seconds / 60)} min`;
 
-/** Next week's distance and long run from the last completed week's. */
+/**
+ * Next week's running and long run from the last completed week's, in the week's unit: its
+ * distance (km) or its time (minutes), each rounded down to its own step.
+ */
 export function adaptRunning(
 	week: RunWeekResults,
 	longRun: LongRunResults | null,
 	rules = RUN_RESULT_RULES
 ) {
-	const { planned, previousPlanned, actual, adherencePct } = week;
-	const evidence = { planned, previousPlanned, actual, adherence: adherencePct ?? 'none' };
+	const { planned, previousPlanned, actual, adherencePct, unit = 'metres' } = week;
+	const timed = unit === 'seconds';
+	const amount = timed ? minutes : kilometres;
+	const step = timed ? rules.roundSeconds : rules.roundMetres;
+	const evidence = {
+		...{ planned, previousPlanned, actual, adherence: adherencePct ?? 'none' },
+		...(timed && { unit })
+	};
 	const run = (
 		action: RunOutcome['action'],
 		from: number,
@@ -480,12 +499,10 @@ export function adaptRunning(
 		facts: Evidence
 	): RunOutcome => ({ action, from, to, ruleKey: `results.${key}`, why, evidence: facts });
 	const low = adherencePct !== null && adherencePct < rules.holdBelowAdherence;
-	// No distance last week (a first running week, or nothing due) is no base to cap against, on
+	// Nothing run last week (a first running week, or nothing due) is no base to cap against, on
 	// purpose: the plan's own ramp decides. Sessions due and none run is low adherence, which holds.
 	const cap =
-		actual > 0
-			? roundToIncrement(actual * (1 + rules.maxWeeklyRise), rules.roundMetres, 'down')
-			: Infinity;
+		actual > 0 ? roundToIncrement(actual * (1 + rules.maxWeeklyRise), step, 'down') : Infinity;
 	const held = low ? Math.min(planned, previousPlanned) : planned;
 	const to = Math.min(held, cap);
 	const weekly =
@@ -495,7 +512,7 @@ export function adaptRunning(
 					planned,
 					planned,
 					'run.planned',
-					`Next week's ${km(planned)} stays as planned.`,
+					`Next week's ${amount(planned)} stays as planned.`,
 					evidence
 				)
 			: to < held
@@ -504,7 +521,7 @@ export function adaptRunning(
 						planned,
 						to,
 						'run.weekly_cap',
-						`You ran ${km(actual)} last week, so next week rises at most ${rules.maxWeeklyRise * 100} %: ${km(to)} instead of ${km(planned)}.`,
+						`You ran ${amount(actual)} last week, so next week rises at most ${rules.maxWeeklyRise * 100} %: ${amount(to)} instead of ${amount(planned)}.`,
 						evidence
 					)
 				: run(
@@ -512,7 +529,7 @@ export function adaptRunning(
 						planned,
 						to,
 						'run.adherence_hold',
-						`You completed ${adherencePct} % of last week's sessions, under ${rules.holdBelowAdherence} %, so the volume holds at ${km(to)}.`,
+						`You completed ${adherencePct} % of last week's sessions, under ${rules.holdBelowAdherence} %, so the volume holds at ${amount(to)}.`,
 						evidence
 					);
 	if (longRun === null) return { weekly, longRun: null };
@@ -531,7 +548,7 @@ export function adaptRunning(
 					longRun.planned,
 					last.prescribed,
 					'long_run.repeat',
-					`The last long run of ${km(last.prescribed)} was missed, so it is repeated before it steps up.`,
+					`The last long run of ${amount(last.prescribed)} was missed, so it is repeated before it steps up.`,
 					facts
 				)
 			: last && longRun.planned > last.prescribed && !easyEnough
@@ -540,7 +557,7 @@ export function adaptRunning(
 						longRun.planned,
 						last.prescribed,
 						unrated ? 'long_run.no_rpe' : 'long_run.hold',
-						`The last long run of ${km(last.prescribed)} ${unrated ? 'has no RPE to check against its target' : 'was not done at or under its target RPE'}, so it stays there before it steps up.`,
+						`The last long run of ${amount(last.prescribed)} ${unrated ? 'has no RPE to check against its target' : 'was not done at or under its target RPE'}, so it stays there before it steps up.`,
 						facts
 					)
 				: run(
@@ -548,7 +565,7 @@ export function adaptRunning(
 						longRun.planned,
 						longRun.planned,
 						'long_run.planned',
-						`The long run follows the plan: ${km(longRun.planned)}.`,
+						`The long run follows the plan: ${amount(longRun.planned)}.`,
 						facts
 					);
 	return { weekly, longRun: long };

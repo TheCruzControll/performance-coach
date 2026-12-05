@@ -573,11 +573,13 @@ RPE, and an RPE-based line's suggested load is `loadForTarget`.
     lines 5 s; RPE-based lines ±0.5 RPE within `PRESCRIPTION_LIMITS` and the week's cap.
 - `rpeCreep(exposures)` → how much harder the latest session felt than the earliest at the same
   top-set load, in RPE.
-- `adaptRunning(week, longRun)` → the week's distance at most +10 % over the last completed week
+- `adaptRunning(week, longRun)` → the week's running at most +10 % over the last completed week
   (`results.run.weekly_cap`), held at the reviewed week's plan when adherence is under 70 %; the
   long run steps up only after a completed long run at or under its target RPE (one with no RPE
-  holds, `results.long_run.no_rpe`), and a missed one is repeated. No distance last week is no
-  base to cap against: the plan decides.
+  holds, `results.long_run.no_rpe`), and a missed one is repeated. Nothing run last week is no
+  base to cap against: the plan decides. `week.unit` (`RunUnit`) says what the amounts are:
+  metres (the default), rounded down to 100 m and worded in km, or seconds for runs planned by
+  time, rounded down to whole minutes and worded in minutes.
 - `fatigueLevel(signals)` → `none`, `watch` (one signal) or `high` (2 or more, `deload: true`),
   each signal met with its reason: ACWR > 1.5, monotony > 2.0, soreness ≥ 4, sleep < 6.5 h, RPE
   creep ≥ 0.5, missed reps on 2 or more lifts, a declining lift.
@@ -674,8 +676,14 @@ given (`ReviewEvaluation`, `review/evaluation.ts`), and with `checkWeek` alone w
 - Lines: `decideFromResults` per working line, the op in the line's own load kind. Fatigue `high`
   deloads the main lifts (`DELOAD`: sets × 0.6, RPE ≤ 6) with no progression; in a week already
   light (`LIGHT_WEEK_KINDS`: deload, taper, event, recovery) it only caps RPE and sets `cycleFlag`.
-- Running: `adaptRunning`. A missed long run is repeated on its longest segment; the week is held
-  to +10 % by shortening easy, steady and long segments (`CAPPED_SEGMENTS`) in proportion.
+- Running: `adaptRunning`, in each run's own unit and never converted. The runs planned by
+  distance in metres, as before (`ctx.running`'s own fields); then the runs planned by time
+  (`timedSeconds`) in seconds (`ctx.running.seconds`, `timedTally`: each such run's planned time
+  against the time logged on it, 0 when not run, left out when its log has no time; plus runs no
+  session planned), only when next week plans its easy running by time. A missed long run is
+  repeated on its longest segment; the week is held to +10 % by shortening easy, steady and long
+  segments (`CAPPED_SEGMENTS`) planned in the unit, in proportion: `distance` changes in metres,
+  `duration` changes in whole minutes.
 - Conflicts: with `ctx.evaluation`, an `avoid` finding of M7's `evaluateWeek` is resolved by
   `repairWeek`'s moves, and each change is kept only when `nextWeekJudge` adds no `avoid` finding
   to the week as changed so far. Without it, an `avoid` rule of `checkWeek` is resolved by moving

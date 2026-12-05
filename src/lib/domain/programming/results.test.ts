@@ -534,6 +534,32 @@ describe('Running: progressive mileage', () => {
 		});
 	});
 
+	it('judges runs planned by time in minutes: the same rule, rounded down to whole minutes', () => {
+		// 105 minutes planned, 63 run; next week plans 105 again.
+		const timed = { planned: 6300, previousPlanned: 6300, actual: 3780, adherencePct: 100 };
+		const out = adaptRunning({ ...timed, unit: 'seconds' }, null).weekly;
+		expect(out).toMatchObject({
+			action: 'reduce_volume',
+			from: 6300,
+			to: 4140,
+			ruleKey: 'results.run.weekly_cap',
+			evidence: { unit: 'seconds' }
+		});
+		expect(out.why).toBe(
+			'You ran 63 min last week, so next week rises at most 10 %: 69 min instead of 105 min.'
+		);
+		// The same numbers in metres are a distance, rounded to 100 m, as always.
+		expect(adaptRunning(timed, null).weekly).toMatchObject({ to: 4100 });
+		const long = adaptRunning(
+			{ ...timed, actual: 6300, unit: 'seconds' },
+			{ planned: 3000, last: { prescribed: 2700, completed: false, rpe: null, targetRpe: 5 } }
+		).longRun;
+		expect(long).toMatchObject({ action: 'hold', to: 2700, ruleKey: 'results.long_run.repeat' });
+		expect(long?.why).toBe(
+			'The last long run of 45 min was missed, so it is repeated before it steps up.'
+		);
+	});
+
 	it('a missed long run never overrides a shorter planned one (a deload or taper)', () => {
 		const last = { prescribed: 20_000, completed: false, rpe: null, targetRpe: 6 };
 		expect(adaptRunning(week, { planned: 10_000, last }).longRun).toMatchObject({

@@ -45,6 +45,7 @@ import type { Finding } from '../../../domain/programming/review/brief';
 import { inputsDigest, type DigestFacts } from '../../../domain/programming/review/digest';
 import {
 	proposeNextWeek,
+	timedTally,
 	type NextSession,
 	type NextWeekExercise,
 	type NextWeekProposal
@@ -488,6 +489,8 @@ async function nextWeekOf(
 	);
 	const longDone = long && input.workouts.find((w) => w.plannedLineage === long.lineage);
 	const longRun = longDone && ran.find((r) => r.workout === longDone.id);
+	const completed = input.completedLineages;
+	// In metres as M6 read them, and the runs planned by time in seconds: neither converted.
 	const running = reviewedRuns.length
 		? {
 				previousPlanned: reviewedRuns.reduce((sum, s) => sum + (s.plannedMetres ?? 0), 0),
@@ -495,11 +498,17 @@ async function nextWeekOf(
 				lastLongRun: long
 					? {
 							prescribed: long.plannedMetres ?? 0,
-							completed: input.completedLineages.has(long.lineage),
+							completed: completed.has(long.lineage),
 							rpe: longRun?.rpe ?? null,
 							targetRpe: long.session.targetRpe
 						}
-					: null
+					: null,
+				seconds: timedTally({
+					runs: reviewedRuns.flatMap((s) => (s.session.kind === 'run' ? [s.session] : [])),
+					workouts: input.workouts,
+					ran,
+					completed
+				})
 			}
 		: null;
 	// A session with a workout of any status is never touched: its status says so.
