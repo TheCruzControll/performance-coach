@@ -117,7 +117,8 @@ const todayTab = (page: Page) =>
 /** Skip a session from its own page, as the owner does. */
 async function skipFromItsPage(page: Page, lineage: string, toast: string) {
 	await gotoHydrated(page, `/train/session/${lineage}`);
-	await page.getByTestId('skip-session').click();
+	await page.getByTestId('change-session').click();
+	await page.getByTestId('change-sheet').getByTestId('skip-session').click();
 	const sheet = page.getByRole('dialog', { name: 'Skip session' });
 	await expect(sheet.getByLabel(/^Reason/)).toBeVisible();
 	await sheet.getByTestId('edit-save').click();

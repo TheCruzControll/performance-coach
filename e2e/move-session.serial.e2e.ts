@@ -5,7 +5,8 @@
  * saving; Save is busy while it posts, then a toast names the day and the new version, and Train
  * shows the session moved. Every version stays as it was, and the decision keeps the reason and
  * the warnings. A page left on an older version, an offline save and a sheet whose code fails to
- * load each have their designed state; Close and Escape return focus to Move.
+ * load each have their designed state. Move is opened from Change (ChangeSheet, v2/08a2): Close and
+ * Escape return focus to Move's row in the menu, and a second Escape to Change.
  *
  * The program is seeded next week (PROGRAM_TZ), so every one of its days is ahead on any weekday.
  * Serial: programs are the one owner's (e2e/program-support.ts).
@@ -56,9 +57,12 @@ function chunkFile(source: string): string {
 }
 
 const MOVE_SHEET = 'src/lib/ui/program/MoveSheet.svelte';
-const EDIT_HOST = 'src/lib/ui/program/EditSheetHost.svelte';
+const CHANGE_SHEET = 'src/lib/ui/program/ChangeSheet.svelte';
 
-const moveButton = (page: Page) => page.getByTestId('move-session');
+/** Change, the session's one menu (ChangeSheet), and Move's row in it. */
+const changeButton = (page: Page) => page.getByTestId('change-session');
+const menu = (page: Page) => page.getByTestId('change-sheet');
+const moveButton = (page: Page) => menu(page).getByTestId('move-session');
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Move session' });
 const day = (page: Page, date: string) =>
 	sheet(page).getByRole('radio', { name: new RegExp(`^${shortDate(date)}\\b`) });
@@ -66,6 +70,7 @@ const save = (page: Page) => sheet(page).getByTestId('edit-save');
 
 /** Open the Move sheet and wait for its days. */
 async function openMove(page: Page) {
+	await changeButton(page).click();
 	await moveButton(page).click();
 	await expect(sheet(page).getByRole('radio').first()).toBeVisible();
 }
@@ -173,7 +178,7 @@ test.describe('a program that starts next week', () => {
 		await save(page).click();
 		await expect(toastWith(page, 'Moved to Saturday · version 2')).toBeVisible();
 		await expect(sheet(page)).toBeHidden();
-		await expect(moveButton(page)).toBeFocused();
+		await expect(changeButton(page)).toBeFocused();
 		await expect(page.locator('header.page-header .eyebrow')).toHaveText(
 			`${longDate(saturday)} · Morning · moved from Mon · week 1 · about 60 min`
 		);
@@ -268,12 +273,19 @@ test.describe('a program that starts next week', () => {
 		await openMove(page);
 		await sheet(page).getByRole('button', { name: 'Close' }).click();
 		await expect(sheet(page)).toBeHidden();
+		// The menu's Move row, which the menu is still open on; Escape closes the menu, to Change.
 		await expect(moveButton(page)).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(menu(page)).toBeHidden();
+		await expect(changeButton(page)).toBeFocused();
 
 		await openMove(page);
 		await page.keyboard.press('Escape');
 		await expect(sheet(page)).toBeHidden();
 		await expect(moveButton(page)).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(menu(page)).toBeHidden();
+		await expect(changeButton(page)).toBeFocused();
 		expect(await versionsOf(titled('Intervals').lineage)).toHaveLength(1);
 	});
 
@@ -384,6 +396,7 @@ test.describe('a program that starts next week', () => {
 				page.locator(`link[rel="modulepreload"][href$="/${chunkFile(MOVE_SHEET)}"]`)
 			).toHaveCount(0);
 
+			await changeButton(page).click();
 			await moveButton(page).click();
 			const failed = sheet(page).getByTestId('edit-sheet-error');
 			await expect(failed).toContainText('Couldn’t load this editor');
@@ -396,32 +409,41 @@ test.describe('a program that starts next week', () => {
 			await expect(day(page, addDays(seeded.weekStart, 2))).toBeVisible();
 			await expect(save(page)).toHaveText('Move');
 
-			// Closed, focus is on Move, whichever way the sheet opened, and the URL is the screen's.
+			// Closed, focus is on the menu's Move row, and on Change once the menu closes too; the URL is
+			// the screen's.
 			await page.keyboard.press('Escape');
 			await expect(sheet(page)).toBeHidden();
 			await expect(moveButton(page)).toBeFocused();
+			await page.keyboard.press('Escape');
+			await expect(menu(page)).toBeHidden();
+			await expect(changeButton(page)).toBeFocused();
 			await expect(page).toHaveURL(new RegExp(`${open(full)}$`));
 		});
 
 		test('an editor whose code fails to load is a toast with Retry, which opens the sheet', async ({
 			page
 		}) => {
-			const chunk = `**/${chunkFile(EDIT_HOST)}`;
+			const chunk = `**/${chunkFile(CHANGE_SHEET)}`;
 			await page.route(chunk, (route) => route.abort());
 			const full = titled('Full body');
 			await gotoHydrated(page, open(full));
-			await moveButton(page).click();
+			await changeButton(page).click();
 			const failed = toastWith(page, 'Couldn’t open the editor. Check your connection.');
 			await expect(failed).toBeVisible();
+			await expect(menu(page)).toHaveCount(0);
 			await expect(sheet(page)).toHaveCount(0);
-			await expect(moveButton(page)).not.toHaveAttribute('aria-busy', 'true');
+			await expect(changeButton(page)).not.toHaveAttribute('aria-busy', 'true');
 
-			// In place on WebKit; on Chromium, through a reload that opens the sheet.
+			// In place on WebKit; on Chromium, through a reload that opens the menu.
 			await page.unroute(chunk);
 			await failed.getByRole('button', { name: 'Try again' }).click();
+			await expect(menu(page)).toBeVisible();
+			await moveButton(page).click();
 			await expect(day(page, addDays(seeded.weekStart, 2))).toBeVisible();
 			await page.keyboard.press('Escape');
 			await expect(moveButton(page)).toBeFocused();
+			await page.keyboard.press('Escape');
+			await expect(changeButton(page)).toBeFocused();
 			await expect(page).toHaveURL(new RegExp(`${open(full)}$`));
 		});
 	});
@@ -433,26 +455,28 @@ test.describe('a program that starts next week', () => {
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, open(titled('Full body')));
-			const move = moveButton(page);
-			const background = () => move.evaluate((el) => getComputedStyle(el).backgroundColor);
+			const change = changeButton(page);
+			const background = () => change.evaluate((el) => getComputedStyle(el).backgroundColor);
 			const resting = await background();
-			await move.hover();
+			await change.hover();
 			await expect.poll(background).not.toBe(resting);
 			await page.mouse.move(720, 880);
 
 			// From the keyboard: Tab reaches it after the rail and Back, with a focus ring.
 			for (
 				let i = 0;
-				i < 12 && !(await move.evaluate((el) => el === document.activeElement));
+				i < 12 && !(await change.evaluate((el) => el === document.activeElement));
 				i++
 			) {
 				await page.keyboard.press('Tab');
 			}
-			await expect(move).toBeFocused();
-			expect(await move.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
-			expect(await move.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+			await expect(change).toBeFocused();
+			expect(await change.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+			expect(await change.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 
 			await page.keyboard.press('Enter');
+			await expect(menu(page)).toBeVisible();
+			await moveButton(page).click();
 			await expect(sheet(page).getByRole('radio').first()).toBeVisible();
 			await expectNoSideScroll(page);
 			await captureScreen(page, testInfo, 'session-move-desktop');
