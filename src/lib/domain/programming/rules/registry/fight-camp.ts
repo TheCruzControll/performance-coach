@@ -66,7 +66,7 @@ export const rules: readonly RuleDefinition[] = [
 		'strength',
 		'STRENGTH',
 		STRENGTH,
-		'Strength is held at its maintenance dose in 2 sessions a week biased to power, with none in the last 4 days before the fight.'
+		'Strength is held at its maintenance dose in 2 sessions a week biased to power, with none in the last 4 days before the fight: the fight week holds only the sessions that fit before them, a day apart, each on a day on or before the last one, and leaves the rest out with a decision.'
 	),
 	constant(
 		'fight_week',

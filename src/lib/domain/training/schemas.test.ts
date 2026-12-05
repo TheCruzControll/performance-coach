@@ -777,7 +777,8 @@ describe("programPlanSchema with M7's block types", () => {
 		setsPerGroup: { min: 10, max: 12, step: 2 },
 		running: { longRunMetres: 18_000, raceSpecific: 'marathon_pace', cutback: false },
 		combat: { sessions: 3, hardSparring: 2, sparringRounds: 8, conditioningRounds: 12 },
-		maintenance: ['hypertrophy', 'runs']
+		maintenance: ['hypertrophy', 'runs'],
+		strengthLimit: { sessions: 1, lastOn: '2026-11-09' }
 	};
 	/** The hybrid plan as a half base block of four weeks, every new week kind, then fight camp. */
 	function m7Plan(): ProgramPlan {
@@ -858,6 +859,21 @@ describe("programPlanSchema with M7's block types", () => {
 			'an unknown maintenance stream',
 			(p) => void ((at(p).maintenance as string[])[0] = 'yoga'),
 			[`${T}.maintenance.0`]
+		],
+		[
+			'a strength limit with a session to fit and no last day',
+			(p) => void (at(p).strengthLimit = { sessions: 1, lastOn: null }),
+			[`${T}.strengthLimit.lastOn`]
+		],
+		[
+			'a strength limit with a last day and no session to fit',
+			(p) => void (at(p).strengthLimit = { sessions: 0, lastOn: '2026-11-09' }),
+			[`${T}.strengthLimit.lastOn`]
+		],
+		[
+			'a strength limit of more sessions than a week has days',
+			(p) => void (at(p).strengthLimit!.sessions = 8),
+			[`${T}.strengthLimit.sessions`]
 		]
 	];
 	function at(plan: ProgramPlan) {

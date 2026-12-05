@@ -433,9 +433,10 @@ the tests in docs/testing.md ("Advanced coaching (M7)") and the numbers in docs/
   week of the camp is checked on Train and in Postgres: its training days, the class on its days
   and time, nothing on Sunday, strength, runs and Muay Thai, no avoid finding, and no heavy
   lower-body session right before a class without a stated trade-off. Week 1 is logged in all
-  three, and its weekly review's strength, running and Muay Thai figures equal the oracles. Two
-  of those checks fail and are marked: S10 is an open defect, and S9 is an open product question
-  for the owner (known-issues.md). The re-plan
+  three, and its weekly review's strength, running and Muay Thai figures equal the oracles. One
+  of those checks fails and is marked: S9 is an open product question for the owner
+  (known-issues.md). Fight week's strength (S10) is asserted plainly: none after the fight's day
+  less five, in the first build and in the re-plan's version. The re-plan
   from a priority change is also tested on real Postgres
   (`tests/integration/periodisation/priority-replan.test.ts`, #568).
 
@@ -443,8 +444,8 @@ Still open:
 
 - Criterion 2: the season's path differs by weekday, and it has run only on a Saturday in London
   so far, locally on the production build: the other six weekdays, WebKit and a CI run are
-  unproven. Its defect S10 (strength the day before the fight) is open, and S9 (heavy
-  lower-body work the day before a class of unknown intensity) waits on the owner.
+  unproven. S9 (heavy lower-body work the day before a class of unknown intensity) waits on the
+  owner.
 - Criterion 1: the long-run and intervals examples through the MockProvider.
 - The M7 items of the real-device checklist (docs/testing.md, items 18 to 22) have not been run on
   a device.

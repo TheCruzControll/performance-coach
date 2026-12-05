@@ -2,7 +2,8 @@
  * The concurrent-training rules beyond M3's (m7/20 concurrent-load-rules; PRD §2 and §5): residual
  * fatigue, hard-day and nervous-system caps, running volume against leg lifting, same-day order and
  * spacing, events and light weeks. evaluateWeek runs them beside M3's checkWeek when it is given a
- * context, and turns each into a Finding the same way; rules/concurrent.ts holds every threshold.
+ * context, and turns each into a Finding the same way; rules/concurrent.ts holds every threshold,
+ * but for event protection's fight-camp strength, rules/fight-camp.ts STRENGTH's, with its why.
  *
  * Each rule runs only when the context carries what it reads: the load model for residual fatigue,
  * priorities for the same-day order, an experience level for the hard-day cap, a week kind for the
@@ -49,6 +50,7 @@ import {
 } from '../rules/concurrent.ts';
 import type { ConcurrentRule, HardDemand } from '../rules/concurrent.ts';
 import { HALF_LIVES } from '../rules/fatigue.ts';
+import { STRENGTH as FIGHT_STRENGTH } from '../rules/fight-camp.ts';
 import type { EventKind } from '../rules/priority.ts';
 import type { RuleSeverity } from '../rules/registry/types.ts';
 import { SYSTEM_LABEL, SYSTEMS } from './types.ts';
@@ -374,51 +376,80 @@ const sameDaySeparation: Rule = (rows, _, weight) =>
 		];
 	});
 
-/** What an event's lead days keep away from it, and whether a session is that. */
-const EVENT_GUARDS = {
-	race: { what: 'heavy lower body', breaks: (r: Row) => r.demand.heavyLower },
-	fight: { what: 'sparring', breaks: isSparring },
-	meet: {
-		what: 'anything heavier than openers',
-		breaks: ({ session }: Row) =>
-			session.kind === 'strength' &&
-			session.exercises.some((e) =>
-				e.sets.some(
-					(l) =>
-						(l.targetRpe ?? 0) > EVENT_LEAD_DAYS.meet.openerRpe ||
-						((l.loadKind === 'percent_1rm' || l.loadKind === 'from_e1rm') &&
-							(l.loadValue ?? 0) > EVENT_LEAD_DAYS.meet.openerFraction)
+interface EventGuard {
+	/** What it keeps away, in words. */
+	what: string;
+	/** Its lead: a session it guards fewer days than this before the event breaks it. */
+	lead: number;
+	breaks: (row: Row) => boolean;
+	/** Its own reason, when it is another rule's: event_protection's otherwise. */
+	why?: string;
+}
+
+/**
+ * What an event's lead days keep away from it, and whether a session is that: EVENT_LEAD_DAYS',
+ * and a fight camp's strength (rules/fight-camp.ts STRENGTH), none in the last noneInLastDays
+ * days before the fight, so the last is a day more out, as fightCampWeeks plans it.
+ */
+const EVENT_GUARDS: Record<keyof typeof EVENT_LEAD_DAYS, readonly EventGuard[]> = {
+	race: [
+		{
+			what: 'heavy lower body',
+			lead: EVENT_LEAD_DAYS.race.days,
+			breaks: (r: Row) => r.demand.heavyLower
+		}
+	],
+	fight: [
+		{ what: 'sparring', lead: EVENT_LEAD_DAYS.fight.days, breaks: isSparring },
+		{
+			what: 'strength',
+			lead: FIGHT_STRENGTH.noneInLastDays + 1,
+			breaks: ({ session }: Row) => session.kind === 'strength',
+			why: FIGHT_STRENGTH.why
+		}
+	],
+	meet: [
+		{
+			what: 'anything heavier than openers',
+			lead: EVENT_LEAD_DAYS.meet.days,
+			breaks: ({ session }: Row) =>
+				session.kind === 'strength' &&
+				session.exercises.some((e) =>
+					e.sets.some(
+						(l) =>
+							(l.targetRpe ?? 0) > EVENT_LEAD_DAYS.meet.openerRpe ||
+							((l.loadKind === 'percent_1rm' || l.loadKind === 'from_e1rm') &&
+								(l.loadValue ?? 0) > EVENT_LEAD_DAYS.meet.openerFraction)
+					)
 				)
-			)
-	}
-} as const;
+		}
+	]
+};
 
 const eventProtection: Rule = (rows, { events, priorities }) =>
 	// Events in one canonical order, so same-day findings never follow the caller's order.
 	(events ?? [])
 		.toSorted((a, b) => compareText(canonicalJson(a), canonicalJson(b)))
 		.flatMap((event) => {
-			const [guard, { days: lead }] = (
-				Object.entries(EVENT_LEAD_DAYS) as [
-					keyof typeof EVENT_LEAD_DAYS,
-					(typeof EVENT_LEAD_DAYS)[keyof typeof EVENT_LEAD_DAYS]
-				][]
-			).find(([, rule]) => (rule.kinds as readonly EventKind[]).includes(event.kind))!;
+			const kind = (Object.keys(EVENT_LEAD_DAYS) as (keyof typeof EVENT_LEAD_DAYS)[]).find((k) =>
+				(EVENT_LEAD_DAYS[k].kinds as readonly EventKind[]).includes(event.kind)
+			)!;
 			const goalWeight = priorities?.find((p) => p.goalId === event.goalId)?.weight ?? 1;
 			return rows.flatMap((row) => {
 				const days = daysBetween(row.session.date, event.date);
-				if (days < 0 || days >= lead || !EVENT_GUARDS[guard].breaks(row)) return [];
-				const message = `${row.session.title} on ${dayName(row.session.date)}, ${days} day${days === 1 ? '' : 's'} before ${event.title} on ${dayName(event.date)}; keep ${EVENT_GUARDS[guard].what} at least ${lead} days out.`;
-				return [
-					finding(
+				return EVENT_GUARDS[kind].flatMap((guard) => {
+					if (days < 0 || days >= guard.lead || !guard.breaks(row)) return [];
+					const message = `${row.session.title} on ${dayName(row.session.date)}, ${days} day${days === 1 ? '' : 's'} before ${event.title} on ${dayName(event.date)}; keep ${guard.what} at least ${guard.lead} days out.`;
+					const found = finding(
 						'event_protection',
 						[row.session],
 						message,
 						goalWeight,
 						CONCURRENT_RULES.event_protection.severity,
 						event.goalId
-					)
-				];
+					);
+					return [guard.why ? { ...found, why: guard.why } : found];
+				});
 			});
 		});
 
