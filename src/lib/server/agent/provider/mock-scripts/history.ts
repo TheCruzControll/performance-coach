@@ -14,7 +14,7 @@ import { addDays } from '../../../../domain/calendar.ts';
 import { DEFAULT_LOAD_INCREMENT } from '../../../../domain/units.ts';
 import type { MockContext, MockScript } from '../mock.ts';
 
-const BENCH = /\bbench\b.*\bprogress/i;
+const BENCH = /\bbench\b.*\b(?:progress|moved)/i;
 const SQUAT = /\b(increase|raise|add|go up)\b.*\bsquat\b|\bsquat\b.*\b(heavier|increase)\b/i;
 /** The window 'the last month' reads, today included. */
 const MONTH_DAYS = 28;

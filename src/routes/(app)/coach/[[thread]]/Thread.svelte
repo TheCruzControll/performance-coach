@@ -78,10 +78,17 @@
 		live?: CoachTurns | null;
 		/** Ask the coach in this conversation, from `from` and about `ref` ('Ask for changes'). */
 		onask?: (text: string, from: string, ref: TurnRef) => void;
+		/**
+		 * The conversation's name, as its top line shows it: the title it is given, or the newest
+		 * proposal's that was not declined. Written here; the page reads it.
+		 */
+		title?: string;
 	}
 
 	const NEW: ThreadView = { id: '', title: 'New conversation', archived: false, messages: [] };
-	let { thread = NEW, live = null, onask }: Props = $props();
+	// No fallback: the page binds it, and a bound prop with a fallback that starts undefined throws
+	// props_invalid_value. Thread only writes it ($effect.pre below), so the page's fallback shows.
+	let { thread = NEW, live = null, onask, title = $bindable() }: Props = $props();
 
 	const turns = $derived(live?.visible ?? []);
 	const ownerOf = (turn: CoachTurn) =>
@@ -197,7 +204,7 @@
 
 	/** The stored answers that made proposals, as shown, and the footnotes under their cards. */
 	const runs = $derived(proposalRuns(thread.messages));
-	const title = $derived(
+	const outcome = $derived(
 		outcomeTitle(thread.title, [
 			...thread.messages.flatMap((m) =>
 				m.from === 'proposal' && !hidden.has(m.id) ? [cardFor(m.id) ?? m.card] : []
@@ -211,6 +218,9 @@
 			)
 		])
 	);
+	$effect.pre(() => {
+		title = outcome;
+	});
 	const without = <T,>(record: Record<string, T>, id: string) =>
 		Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
 
@@ -467,7 +477,6 @@
 	onclickcapture={focusSource}
 	data-testid="thread"
 >
-	<h2 id="thread-title" class="title">{title}</h2>
 	{#if thread.archived}<ArchivedBanner id={thread.id} />{/if}
 	<ol class="messages">
 		{#each thread.messages as message (message.id)}
@@ -600,8 +609,11 @@
 {/if}
 
 <style>
+	/* The column's free height is the space above the conversation, so it sits at the foot. */
 	.thread {
-		display: grid;
+		display: flex;
+		flex: 1 0 auto;
+		flex-direction: column;
 		gap: var(--space-4);
 	}
 
@@ -610,17 +622,10 @@
 		cursor: progress;
 	}
 
-	.title {
-		font-size: var(--text-lg);
-		font-weight: var(--weight-semibold);
-		line-height: var(--leading-snug);
-		overflow-wrap: anywhere;
-	}
-
 	.messages {
 		display: grid;
 		gap: var(--space-5);
-		margin: 0;
+		margin: auto 0 0;
 		padding: 0;
 		list-style: none;
 	}

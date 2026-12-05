@@ -429,7 +429,9 @@ export const SIX_GROUP_CODE = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){5}
 
 /**
  * The recovery codes on screen fit at the narrowest phone (320 px) and in a 1440 × 900 window:
- * every code on two lines of three groups, each inside its row and the row inside the window.
+ * each code on one line where it fits, or else on two lines broken after its third group, and
+ * every part inside its row and the row inside the window. The parts are the setup list's halves
+ * (`.value > .half`, one line or two) or Security's two line spans (`.value > .line`, two lines).
  * `wholePage` also requires that the page itself never scrolls sideways. The viewport is restored
  * afterwards.
  */
@@ -443,22 +445,29 @@ export async function expectRecoveryCodesFit(page: Page, { wholePage = false } =
 				const found: string[] = [];
 				const { scrollWidth } = document.documentElement;
 				if (wholePage && scrollWidth > innerWidth) found.push(`the page is ${scrollWidth}px wide`);
-				const rows = [...document.querySelectorAll('[data-testid="recovery-code"]')];
+				const rows = [...document.querySelectorAll<HTMLElement>('[data-testid="recovery-code"]')];
 				if (rows.length !== 10) found.push(`${rows.length} codes`);
 				for (const row of rows) {
 					const box = row.getBoundingClientRect();
 					if (box.left < 0 || box.right > innerWidth)
 						found.push(`${row.textContent} leaves the window`);
-					const lines = [...row.querySelectorAll<HTMLElement>('.value > .line')];
-					const text = lines.map((line) => line.textContent).join(' / ');
-					if (lines.length !== 2 || !/^([0-9A-Z]{4}-){3}$/.test(lines[0]!.textContent ?? '')) {
-						found.push(`${text}: not two lines of three groups`);
+					const value = row.querySelector<HTMLElement>('.value');
+					const parts = [...row.querySelectorAll<HTMLElement>('.value > .line, .value > .half')];
+					const text = parts.map((part) => part.textContent).join(' / ');
+					const lines = new Set(parts.map((part) => Math.round(part.getBoundingClientRect().top)));
+					// Setup's halves may share a line at a desk; Security's two lines always break.
+					const halves = parts.every((part) => part.classList.contains('half'));
+					const oneLine = halves && lines.size === 1;
+					const twoLines =
+						lines.size === 2 && /^([0-9A-Z]{4}-){3}$/.test(parts[0]?.textContent ?? '');
+					if (parts.length !== 2 || !(oneLine || twoLines)) {
+						found.push(`${text}: not two lines of three groups (or, on setup, one line)`);
 					}
-					for (const line of lines) {
-						const rect = line.getBoundingClientRect();
-						const clipped = line.scrollWidth > line.clientWidth;
-						if (clipped || rect.left < box.left || rect.right > box.right) {
-							found.push(`${line.textContent} overflows its row`);
+					if (value && value.scrollWidth > value.clientWidth) found.push(`${text} is clipped`);
+					for (const part of parts) {
+						const rect = part.getBoundingClientRect();
+						if (rect.left < box.left || rect.right > box.right) {
+							found.push(`${part.textContent} overflows its row`);
 						}
 					}
 				}

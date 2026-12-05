@@ -39,7 +39,7 @@ describe('COACH_NOTICES', () => {
 			expect(COACH_NOTICES[kind].title).toBe(COACH_ERROR_KIND_LABEL[kind]);
 		}
 		expect(COACH_NOTICES.not_launched.title).toBe('Your coach is getting ready');
-		expect(COACH_NOTICES.disabled.title).toBe('The coach is switched off');
+		expect(COACH_NOTICES.disabled.title).toBe('The coach is off for now');
 		expect(COACH_NOTICES.empty.title).toBe('No conversations yet');
 	});
 

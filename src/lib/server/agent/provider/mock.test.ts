@@ -187,6 +187,19 @@ describe('MockProvider', () => {
 		);
 	});
 
+	it('answers “How has my bench moved this month?” with the bench history script', async () => {
+		const provider = mock(MOCK_SCRIPTS);
+		const result = await provider
+			.stream(request([ask('How has my bench moved this month?')]), open())
+			.final();
+		expect(result.message.content).toContainEqual(
+			expect.objectContaining({
+				type: 'tool_use',
+				name: 'get_exercise_history'
+			})
+		);
+	});
+
 	it('starts each owner message at the script’s first step', async () => {
 		const messages = [ask('How is my bench?')];
 		await play(mock([bench]), messages, BENCH_OUTPUTS);

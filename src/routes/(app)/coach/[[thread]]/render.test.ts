@@ -1,9 +1,9 @@
 /**
- * The Coach header and a proposal conversation as the server renders them (svelte/server), which
- * is what paints first; e2e/coach-screen.serial.e2e.ts and e2e/coach-proposals.serial.e2e.ts cover the
+ * The top line and a proposal conversation as the server renders them (svelte/server), which is
+ * what paints first; e2e/coach-screen.serial.e2e.ts and e2e/coach-proposals.serial.e2e.ts cover the
  * browser.
- * - The header: the practice coach's badge sits on the eyebrow line, not beside the large title
- *   it ran into; the icon buttons are named 'What it knows' and 'Usage', each with its caption.
+ * - The top line: the screen's name is its one heading, the practice coach's words sit beside it
+ *   and not inside it, and History is at the right.
  * - A proposal conversation says things once: titled by its proposal, no recommendation block
  *   repeating the card's 'Nothing changes until you accept', the note a footnote under the card.
  */
@@ -11,8 +11,9 @@ import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProposalCardView } from '#lib/domain/coach/cards.ts';
 import type { CompletedBlock } from '#lib/domain/coach/index.ts';
-import CoachHeader from './CoachHeader.svelte';
+import { outcomeTitle } from './proposal-thread.ts';
 import Thread from './Thread.svelte';
+import TopLine from './TopLine.svelte';
 
 vi.mock('$app/state', () => ({
 	page: { url: new URL('http://app/coach/t1'), state: {} },
@@ -43,33 +44,20 @@ function element(html: string, open: RegExp): string {
 	throw new Error(`unclosed ${tag}`);
 }
 
-describe('CoachHeader', () => {
-	const html = render(CoachHeader, { props: { mockBadge: true } }).body;
-
-	it('puts the practice coach’s badge on the eyebrow line, apart from the title', () => {
-		const titles = element(html, /<div class="titles/);
-		const eyebrowLine = element(titles, /<div class="eyebrow-row/);
-		expect(text(eyebrowLine)).toMatch(/^Ask anything Practice coach/);
-		expect(eyebrowLine).toContain('data-testid="mock-badge"');
-		expect(text(element(html, /<div class="trailing/))).not.toMatch(/Practice coach/);
+describe('TopLine', () => {
+	it('names the screen in its one heading, with History at the right', () => {
+		const html = render(TopLine, { props: { name: 'Coach' } }).body;
+		expect(text(element(html, /<h1/))).toBe('Coach');
+		expect(html).toContain('href="/coach/history"');
+		expect(html).toContain('data-testid="coach-history"');
+		expect(html).not.toContain('mock-badge');
 	});
 
-	it('names the icon buttons ‘What it knows’ and ‘Usage’, each captioned with its name', () => {
-		const buttons = [
-			...html.matchAll(/<button\b[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)
-		];
-		expect(buttons.map((b) => b[1])).toEqual(['What it knows', 'Usage']);
-		for (const [, name, inner] of buttons)
-			expect(inner).toMatch(
-				new RegExp(`<span class="tip[^"]*" aria-hidden="true"[^>]*>${name}</span>`)
-			);
-	});
-
-	it('draws no badge and no eyebrow row for the real coach', () => {
-		const real = render(CoachHeader, { props: { mockBadge: false } }).body;
-		expect(real).not.toContain('mock-badge');
-		expect(real).not.toContain('eyebrow-row');
-		expect(real).toContain('<p class="eyebrow');
+	it('puts the practice coach’s two words beside the heading, not inside it', () => {
+		const html = render(TopLine, { props: { name: 'Coach', practice: true } }).body;
+		expect(text(element(html, /<h1/))).toBe('Coach');
+		expect(text(element(html, /<span class="practice/))).toMatch(/^· Practice coach/);
+		expect(html).toContain('data-testid="mock-badge"');
 	});
 });
 
@@ -120,7 +108,11 @@ describe('Thread with a proposal', () => {
 	}).body;
 
 	it('is titled by its outcome, the proposal, not the question', () => {
-		expect(text(element(html, /<h2 id="thread-title"/))).toBe('Replace Bulgarian split squat');
+		// The name is the top line's: Thread writes its outcome to its bound title, and the
+		// article is labelled by the top line's heading, which holds no heading of its own here.
+		expect(outcomeTitle(question, [card])).toBe('Replace Bulgarian split squat');
+		expect(html).toContain('aria-labelledby="thread-title"');
+		expect(html).not.toContain('<h2');
 	});
 
 	it('leaves out the recommendation and its second ‘nothing changes’', () => {

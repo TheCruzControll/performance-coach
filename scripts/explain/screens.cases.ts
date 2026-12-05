@@ -36,6 +36,7 @@ import { getTodayPlan } from '../../src/lib/server/services/programs/index';
 import { kitForLineage } from '../../src/lib/server/services/workouts/kit';
 import { applySyncBatch } from '../../src/lib/server/services/workouts/sync';
 import { loadCoachScreen } from '../../src/routes/(app)/coach/[[thread]]/coach.server';
+import { loadHistory } from '../../src/routes/(app)/coach/history/history.server';
 import { loadWorkoutHistory } from '../../src/routes/(app)/progress/workouts/[[id]]/history.server';
 import { loadToday } from '../../src/routes/(app)/today/load.server';
 import { loadSessionDetail } from '../../src/routes/(app)/train/session/[key]/detail.server';
@@ -194,6 +195,20 @@ export function screensExplain({ url, owner }: { url: string; owner: string }) {
 
 	const COACH_LOADS: Load[] = [
 		[
+			'/coach/history',
+			async (db) =>
+				ready(
+					'/coach/history',
+					await loadHistory(
+						owner,
+						{ search: new URLSearchParams(), origin: origin('/coach/history') },
+						{ db, now: () => NOW }
+					),
+					(d) => !d.failed && d.threads.length > 0
+				),
+			false
+		],
+		[
 			'/coach',
 			async (db) =>
 				ready(
@@ -203,7 +218,7 @@ export function screensExplain({ url, owner }: { url: string; owner: string }) {
 						{ thread: undefined, search: new URLSearchParams(), origin: origin('/coach') },
 						{ db, now: () => NOW }
 					),
-					(d) => !d.failed && d.threads.length > 0
+					(d) => !d.failed && d.thread === null
 				),
 			false
 		],

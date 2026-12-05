@@ -375,16 +375,17 @@ const GROUPS: Group[] = [
 				await expect(page.getByTestId('proposal-card')).toBeVisible();
 			});
 			await shot('coach', 'memory', async () => {
+				await visit(page, '/coach/history', 'History');
 				await page.getByRole('button', { name: 'What it knows' }).click();
 				await expect(page.getByTestId('knows-sheet')).toBeVisible();
 				await expect(page.getByTestId('knows-loading')).toHaveCount(0);
 			});
 			await shot('coach', 'proposals-inbox', async () => {
-				await visit(page, '/coach', 'Coach');
-				// CoachHeader's ProposalsLink renders nothing until the proposals inbox lands.
+				await visit(page, '/coach/history', 'History');
+				// History's header holds ProposalsLink, which renders nothing until the inbox lands.
 				const inbox = page.getByRole('link', { name: /proposals/i });
 				if ((await inbox.count()) === 0) {
-					throw new NotOnMainYet('Coach has no link to the proposals inbox yet.');
+					throw new NotOnMainYet('History has no link to the proposals inbox yet.');
 				}
 				await inbox.first().click();
 				await page.waitForLoadState('networkidle');
