@@ -134,7 +134,7 @@ export async function signOutIfSynced(): Promise<number> {
 }
 
 /**
- * "Sign out and delete", after the screen asked about `asked` unsynced changes. When more are
+ * "Sign out and delete them", after the screen asked about `asked` unsynced changes. When more are
  * pending now (one arrived while it asked), it signs nothing out and answers the new count, for the
  * screen to ask again. Otherwise it calls `leaving` (the screen closes its sheet), signs out, and
  * answers 0. Throws, as signOut does, when the server cannot be reached.

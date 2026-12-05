@@ -131,7 +131,7 @@
 		}
 	}
 
-	/** "Sign out and delete", unless more changes arrived since it asked: then it asks again. */
+	/** The sheet's red row ("Sign out and delete them"), unless more changes arrived since it asked: then it asks again. */
 	async function deleteAndLeave() {
 		if (signingOut) return;
 		signingOut = true;
@@ -228,8 +228,11 @@
 								value={passkeyValue(passkey, now)}
 								aria-haspopup="dialog"
 								onpointerdown={loadSheets}
-								onclick={() =>
-									open({ kind: 'passkey', passkey: detail(passkey), only: onlyPasskey })}
+								onclick={() => {
+									// Not while a passkey is being added: its name is asked next, over nothing else.
+									if (!adding)
+										open({ kind: 'passkey', passkey: detail(passkey), only: onlyPasskey });
+								}}
 							/>
 						</li>
 					{/each}
