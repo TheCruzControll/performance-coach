@@ -289,6 +289,35 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   row opens it), but no link on History goes back to it. The spec does not give 19a a link to the
   last conversation, so the owner's answer and History's redesign (`v2/20`) decide it. Closes with
   `v2/20`, or sooner if the owner asks for the link.
+- **What changes is one table, not Paper's four shapes (`v2/19e`, Q7).** Paper draws 'Wed · Full
+  body · 3 sets, not 4', 'Distance · was 8 km · 6 km' and 'Lifting · 4 days, heavier'; a row
+  carries a label, before and after in the server's words, so every row is Now and After, with its
+  weekday under the label on the proposal's page when the rows fall on more than one day. Closes
+  when the owner answers Q7 (the phrases need server words).
+- **A declined proposal reads 'Not now' on its page and 'Declined' in the list (`v2/19e`, Q10).**
+  The list's words stay the card's until `v2/20` draws History; a rejection is still final in the
+  data. Closes with `v2/20`, or the owner's answer to Q10.
+- **'Ask for a new one' is offered only on a stale re-plan (`v2/19e`, Q13).** Paper draws it on any
+  superseded proposal; Propose again exists only for a stale re-plan. Closes when the owner
+  answers Q13.
+- **A decided proposal keeps its Why behind 'What it would have changed' (`v2/19e`).** Paper's
+  decided pages draw no Why; the closed row holds it after the table and the impact, so a decided
+  proposal still says why it was made, as the page did before. Closes when the owner says whether
+  it goes.
+- **The proposal's page keeps the old reject sheet and Ask for changes as a row until `v2/19f`.**
+  Not now opens 'Reject this change' (a reason, Reject), and an open proposal the coach can revise
+  offers 'Ask for changes' as a row over the foot. Paper's one Not now sheet (Keep my plan, Ask for
+  a new version) comes with `v2/19f`.
+- **The conversation's proposal card keeps its old look, with the new table (`v2/19e`).** Its
+  'What changes' label sits over the table's own Now and After, 24 px down, as on the weekly
+  review's deload card. Closes with `v2/19f` for the card; the deload card is `v2/17`'s.
+- **At a desk the proposal's page has two level-one headings (`v2/19e`).** From 1024 px the list's
+  'Proposals' stays beside the open proposal, whose title is now the page's heading; on a phone the
+  list's header is hidden. Closes when `v2/20` draws the list beside it.
+- **The proposal's page loads and fails in its old shapes (`v2/19e`).** While its code loads the
+  page shows the inbox's skeleton lines (`Pending`), and a failed load the old 'Couldn’t load this
+  proposal' card with Try again, not Paper's 'Opening' line and statement. Closes with `v2/20`,
+  which draws them for History, a chat and a proposal.
 - **Progress's This week is Today's old section, moved as it was (`v2/06a`).** Its heading,
   stat tiles and disclosure are the legacy `Section` and `Stat`, above the view nav in every view,
   not anything Paper draws on Progress. On a 393 × 659 phone the Period links start under the tab

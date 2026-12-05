@@ -202,7 +202,10 @@ async function onTime(page: Page, seeded: SeededReview, testInfo: TestInfo) {
 	await row.click();
 	const proposal = page.getByTestId('inbox-detail').getByTestId('proposal-card');
 	await expect(proposal.getByTestId('proposal-origin')).toHaveText('From your cycle review');
-	await expect(proposal).toContainText('Applied as version 2');
+	// The line under the proposal's title says where it stands (its own page, v2/19e).
+	await expect(page.getByTestId('inbox-detail').getByTestId('proposal-state')).toContainText(
+		'Your plan is now version 2.'
+	);
 	await auditBothThemes(page, 'the inbox, a cycle review’s next block applied');
 	await capture(page, testInfo, '6-inbox-applied');
 }

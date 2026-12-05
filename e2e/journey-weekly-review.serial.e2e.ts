@@ -296,7 +296,10 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		await shoot(page, testInfo, 'inbox');
 		await gotoHydrated(page, `${INBOX}/${head.id}`);
 		const proposal = page.getByTestId('inbox-detail').getByTestId('proposal-card');
-		await expect(proposal.getByTestId('proposal-state')).toContainText('Applied as version 2');
+		// The line under the proposal's title says where it stands (its own page, v2/19e).
+		await expect(page.getByTestId('inbox-detail').getByTestId('proposal-state')).toContainText(
+			'Your plan is now version 2.'
+		);
 		await expect(proposal.getByTestId('proposal-origin')).toHaveAttribute('href', pageOf(s));
 		await shoot(page, testInfo, 'inbox-applied');
 	});
