@@ -1,8 +1,9 @@
 <!--
   @component
-  One conversation, oldest first: the owner's messages on the right in a filled bubble, the
-  coach's answers through AnswerBlocks, each labelled for screen readers, and an answer that did
-  not complete marked with how it ended ('Stopped'), in words.
+  One conversation, oldest first: the owner's messages in a bubble, the coach's answers through
+  AnswerBlocks as plain text (each block opens with its kind word; 'Where this comes from' opens
+  its sources in SourcesSheet), and an answer that did not complete marked with how it ended
+  ('Stopped'), in words.
   An exercise source opens M4's exercise history sheet by exercise id alone, shallow-routed
   (pushState) so Back closes it; a reload shows the conversation without it. Its code is fetched
   on the first tap, so the conversation's chunk ships without it, and the thread is busy until it
@@ -65,7 +66,12 @@
 	import RecordedCard from '#lib/ui/coach/RecordedCard.svelte';
 	import RichText from '#lib/ui/coach/RichText.svelte';
 	import ThinkingIndicator from '#lib/ui/coach/ThinkingIndicator.svelte';
-	import { SCREEN_FAILURE_LABEL, waitUntilWords, waitWords } from '#lib/ui/coach/coach-notices.ts';
+	import {
+		MOCK_ANSWER,
+		SCREEN_FAILURE_LABEL,
+		waitUntilWords,
+		waitWords
+	} from '#lib/ui/coach/coach-notices.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import ArchivedBanner from './ArchivedBanner.svelte';
 	import type { ThreadView } from './coach.server';
@@ -83,12 +89,14 @@
 		 * proposal's that was not declined. Written here; the page reads it.
 		 */
 		title?: string;
+		/** A test build's provider is the mock: each answer it wrote says so (v2/19b, section 3.7). */
+		practice?: boolean;
 	}
 
 	const NEW: ThreadView = { id: '', title: 'New conversation', archived: false, messages: [] };
 	// No fallback: the page binds it, and a bound prop with a fallback that starts undefined throws
 	// props_invalid_value. Thread only writes it ($effect.pre below), so the page's fallback shows.
-	let { thread = NEW, live = null, onask, title = $bindable() }: Props = $props();
+	let { thread = NEW, live = null, onask, title = $bindable(), practice = false }: Props = $props();
 
 	const turns = $derived(live?.visible ?? []);
 	const ownerOf = (turn: CoachTurn) =>
@@ -375,11 +383,6 @@
 		);
 	}
 
-	/** WebKit does not focus a clicked button: focus the source, so closing the sheet returns here. */
-	function focusSource(event: MouseEvent) {
-		(event.target as Element).closest<HTMLElement>('[aria-label="Sources"] button')?.focus();
-	}
-
 	onMount(async () => {
 		online = navigator.onLine;
 		const asked = page.url.searchParams.get(REOPEN);
@@ -474,7 +477,6 @@
 	class="thread"
 	aria-labelledby="thread-title"
 	aria-busy={opening ? 'true' : undefined}
-	onclickcapture={focusSource}
 	data-testid="thread"
 >
 	{#if thread.archived}<ArchivedBanner id={thread.id} />{/if}
@@ -501,7 +503,10 @@
 				{#if blocks.length || message.ended}
 					<li class="coach" data-testid="coach-message">
 						<span class="visually-hidden">Coach:</span>
-						<AnswerBlocks {blocks} onopenexercise={openExercise} />
+						<AnswerBlocks {blocks} onopenexercise={openExercise} sourcesId={message.id} />
+						{#if practice && blocks.length}
+							<p class="practice" data-testid="mock-answer">{MOCK_ANSWER}</p>
+						{/if}
 						{#if message.ended}
 							{@render ended(message.ended, message === lastShown ? retryable : null)}
 						{/if}
@@ -552,7 +557,14 @@
 						{/if}
 						{#if turn.thinking}<ThinkingIndicator data-testid="thinking" />{/if}
 						{#if blocks.length}
-							<AnswerBlocks {blocks} onopenexercise={openExercise} />
+							<AnswerBlocks
+								{blocks}
+								onopenexercise={openExercise}
+								sourcesId={turn.answerMessageId}
+							/>
+							{#if practice}
+								<p class="practice" data-testid="mock-answer">{MOCK_ANSWER}</p>
+							{/if}
 						{/if}
 						{#each drafts as draft (draft.block)}
 							<div class="draft" data-testid="answer-draft">
@@ -623,8 +635,9 @@
 	}
 
 	.messages {
-		display: grid;
-		gap: var(--space-5);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-9);
 		margin: auto 0 0;
 		padding: 0;
 		list-style: none;
@@ -635,13 +648,14 @@
 		justify-content: flex-end;
 	}
 
+	/* Your words in a bubble (v2/19b, section 4.2): no border, one corner shape, 270 px wide. */
 	.bubble {
-		max-width: 85%;
-		padding: var(--space-3) var(--space-4);
-		border-radius: var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-xl);
+		max-width: 16.875rem; /* 270, Paper */
+		padding: var(--space-3-5) var(--space-4-5);
+		border-radius: var(--radius-lg);
 		background: var(--color-surface-2);
-		border: 1px solid var(--color-border);
 		color: var(--color-text);
+		font: var(--type-body);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
@@ -649,6 +663,24 @@
 	.coach {
 		display: grid;
 		gap: var(--space-2);
+	}
+
+	/* From 1024 px the bubble is 400 px and the coach's words 500 px at most (section 9.1). */
+	@media (width >= 64rem) {
+		.bubble {
+			max-width: 25rem; /* 400, board 14 */
+		}
+
+		.coach > :global(.answer) {
+			max-width: 31.25rem; /* 500, board 14 */
+		}
+	}
+
+	/* The line under an answer the practice (mock) coach wrote (section 3.7). */
+	.practice {
+		margin-top: var(--space-3);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
 	}
 
 	/* A note the proposal card makes no room for: small, quiet, under the card. */
