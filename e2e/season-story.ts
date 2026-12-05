@@ -2047,7 +2047,10 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 
 	await test.step('4. the re-plan says what changes, week by week, none in week 1; Accept makes a new version', async () => {
 		const card = page.getByTestId('inbox-detail').getByTestId('proposal-card');
-		await expect(card).toContainText('Re-plan for your new priorities');
+		// The proposal's own page (v2/19e): its title is the heading, over the card's table.
+		await expect(page.getByTestId('inbox-detail').getByRole('heading', { level: 1 })).toHaveText(
+			'Re-plan for your new priorities'
+		);
 		const rows = card.getByTestId('diff-row');
 		await expect(rows.first()).toBeVisible();
 		const labels = await rows.locator('.label').allTextContents();
@@ -2088,8 +2091,8 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 		balanceBefore = await weekBalance(week2, week6);
 		expect(balanceBefore.length, 'weeks 2 to 6 before the re-plan').toBe(5);
 		await card.getByTestId('proposal-accept').click();
-		await expect(card.getByTestId('proposal-state')).toContainText(
-			`Applied as version ${before + 1}`,
+		await expect(page.getByTestId('inbox-detail').getByTestId('proposal-state')).toContainText(
+			`Your plan is now version ${before + 1}.`,
 			{ timeout: 30_000 }
 		);
 		await shoot(page, testInfo, '4-replan-applied');

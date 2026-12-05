@@ -1,0 +1,118 @@
+/**
+ * The words of a proposal's own page (proposal-page.ts, v2/19e): the line under its title in every
+ * state of spec 8.2, the summary of a decided proposal's changes, and each row's weekday when the
+ * rows fall on more than one day.
+ */
+import { describe, expect, it } from 'vitest';
+import { cardState, NEXT_CYCLE_WAITS, type ProposalCardView } from '#lib/domain/coach/cards.ts';
+import { changesWords, OPEN_THE_REVIEW, pageLine, rowDays } from './proposal-page.ts';
+
+const card = (over: Partial<ProposalCardView> = {}): ProposalCardView => ({
+	id: 'p1',
+	kind: 'program_adjustment',
+	status: 'proposed',
+	title: 'Reverse lunges instead of split squats',
+	rationale: 'You said you dislike split squats.',
+	rows: [],
+	impactLines: [],
+	warnings: [],
+	appliedVersion: null,
+	supersededReason: null,
+	...over
+});
+
+const lineOf = (over: Partial<ProposalCardView>, decidedOn: string | null = 'Tue 10 Nov') =>
+	pageLine(cardState(card(over)), 'Program change', 'Mon 9 Nov', decidedOn);
+
+describe('the line under the title', () => {
+	it('open, or a next cycle to start: its kind and the day it was proposed', () => {
+		expect(lineOf({}).words).toBe('Program change · proposed Mon 9 Nov');
+		const choose = { chooseStart: true as const, reviewHref: '/progress/reviews/c-1' };
+		expect(lineOf(choose).words).toBe('Program change · proposed Mon 9 Nov');
+		expect(pageLine(cardState(card()), 'Re-plan', null, null).words).toBe('Re-plan');
+	});
+
+	it('applied: the day and the version, or the day alone for a change with no version', () => {
+		expect(lineOf({ status: 'applied', appliedVersion: 4 }).words).toBe(
+			'Accepted on Tue 10 Nov. Your plan is now version 4.'
+		);
+		expect(lineOf({ status: 'applied' }).words).toBe('Accepted on Tue 10 Nov.');
+	});
+
+	it('accepted: a next cycle waits for its review', () => {
+		const waiting = { kind: 'next_cycle', status: 'accepted' as const };
+		expect(cardState(card(waiting))).toMatchObject({ words: NEXT_CYCLE_WAITS });
+		expect(lineOf(waiting).words).toBe('Accepted on Tue 10 Nov. It waits for your cycle review.');
+		expect(lineOf({ status: 'accepted' }).words).toBe('Accepted on Tue 10 Nov.');
+	});
+
+	it('declined, in the words of Not now', () => {
+		expect(lineOf({ status: 'rejected' }).words).toBe(
+			'Not now, on Tue 10 Nov. Your plan stayed as it was.'
+		);
+	});
+
+	it('decided on the page, before its day is read again: no day', () => {
+		expect(lineOf({ status: 'applied', appliedVersion: 2 }, null).words).toBe(
+			'Accepted. Your plan is now version 2.'
+		);
+		expect(lineOf({ status: 'rejected' }, null).words).toBe('Not now. Your plan stayed as it was.');
+	});
+
+	it('superseded: that it no longer applies and why, ending with the review that took it over', () => {
+		expect(lineOf({ status: 'superseded', supersededReason: 'program_changed' })).toEqual({
+			words: 'This no longer applies. The program changed since it was proposed.'
+		});
+		// The card's own label stops at 'since', to go on; the page finishes the sentence.
+		expect(lineOf({ status: 'superseded', supersededReason: 'profile_changed' })).toEqual({
+			words: 'This no longer applies. Your profile changed since it was proposed.'
+		});
+		const refreshed = lineOf({
+			status: 'superseded',
+			supersededReason: 'review_refreshed',
+			reviewHref: '/progress/reviews/w-2026-11-02'
+		});
+		expect(refreshed).toEqual({
+			words: 'This no longer applies. Replaced by a refreshed review.',
+			link: { words: OPEN_THE_REVIEW, href: '/progress/reviews/w-2026-11-02' }
+		});
+		const passed = lineOf({
+			status: 'superseded',
+			supersededReason: 'sessions_passed',
+			reviewHref: '/progress/reviews/w-2026-11-02'
+		});
+		expect(passed.link?.words).toBe('Finish in your weekly review');
+	});
+});
+
+describe('the summary of a decided proposal’s changes', () => {
+	it('says what it changed, changes, or would have changed', () => {
+		expect(changesWords('applied')).toBe('What it changed');
+		expect(changesWords('waiting')).toBe('What it changes');
+		expect(changesWords('rejected')).toBe('What it would have changed');
+		expect(changesWords('superseded')).toBe('What it would have changed');
+	});
+});
+
+describe('each row’s weekday', () => {
+	const row = (date: string | null) => ({ date });
+
+	it('under each label when the rows fall on two or more days', () => {
+		// 2026-11-11 is a Wednesday, 2026-11-13 a Friday.
+		expect(rowDays([row('2026-11-11'), row('2026-11-13'), row(null)])).toEqual([
+			'Wed',
+			'Fri',
+			null
+		]);
+	});
+
+	it('none when every row is on one day, or none has a day', () => {
+		expect(rowDays([row('2026-11-11'), row('2026-11-11')])).toBeUndefined();
+		expect(rowDays([row(null), row(null)])).toBeUndefined();
+		expect(rowDays([])).toBeUndefined();
+	});
+
+	it('none for a date that is not a calendar day, which never throws', () => {
+		expect(rowDays([row('2026-02-30'), row('soon'), row('2026-11-11')])).toBeUndefined();
+	});
+});
