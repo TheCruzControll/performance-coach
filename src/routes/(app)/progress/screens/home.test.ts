@@ -578,19 +578,34 @@ describe('the home of an owner with history', () => {
 	it('words each KPI figure’s change against the period before, its verdict and its so far', () => {
 		const { screen } = home(HISTORY);
 		const mileage = screen.how.figures.find((f) => f.testid === 'kpi-mileage')!;
-		// 20.8 km a week against 16 km: 4.8 km more, a real trend with the 12 weeks it reads.
+		// 20.8 km a week against 16 km: 4.8 km more, a real trend over the period's own 12 weeks.
 		expect(mileage).toMatchObject({ value: `20.8${N}km`, change: `+4.8${N}km` });
 		expect(mileage.notes!.map((n) => n.text)).toEqual([
 			`4.8${N}km more than the 12 weeks before`,
-			'Real improvement over the last 12 weeks',
+			'Real improvement',
 			expect.stringContaining('This week so far:')
 		]);
 		expect(mileage.notes!.find((n) => n.testid === 'so-far')!.text).toContain('This week so far:');
+		expect(mileage.notes!.find((n) => n.testid === 'verdict')!.text).toBe('Real improvement');
+		const sessions = screen.how.figures.find((f) => f.testid === 'kpi-sessions')!;
+		expect(sessions.notes![0]!.text).toContain('the 12 weeks before');
+	});
+
+	it('says a KPI figure’s verdict window only when it is not the period’s, as the tiles did', () => {
+		// Over 4 weeks the trend still reads 12 (trendWindow), as the service reads it: the verdict
+		// says so (spec 15.2, L215).
+		const o = overviewOf({ ...HISTORY, period: '4w' });
+		const w12 = periodWindow(TODAY, '12w', null);
+		o.kpis = o.kpis.map((k) =>
+			k.metric === 'mileage'
+				? { ...k, trend: trendOf('mileage', points(w12, WEEK_KM, null), o.window) }
+				: k
+		);
+		const { screen } = homeData({ overview: o, weight: null, review: null });
+		const mileage = screen.how.figures.find((f) => f.testid === 'kpi-mileage')!;
 		expect(mileage.notes!.find((n) => n.testid === 'verdict')!.text).toBe(
 			'Real improvement over the last 12 weeks'
 		);
-		const sessions = screen.how.figures.find((f) => f.testid === 'kpi-sessions')!;
-		expect(sessions.notes![0]!.text).toContain('the 12 weeks before');
 	});
 
 	it('gives each area’s verdict as a row, with its window, and each measure’s beneath', () => {

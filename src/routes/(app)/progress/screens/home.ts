@@ -608,10 +608,6 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	};
 
 	// ---- How it's worked out (4.5, 3.5).
-	const windowOf =
-		period === 'all'
-			? undefined
-			: { sameAsPeriod: false, weeks: o.trendWindow.weeks?.count ?? null };
 	const comparedWith = win.previous ? `the ${win.previous.count} weeks before` : null;
 	const figureNotes = (k: OverviewKpi): FigureNote[] => {
 		const delta = k.comparison.delta;
@@ -621,7 +617,9 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				: delta === 0
 					? `The same as ${comparedWith}`
 					: `${fmt(METRICS[k.metric], Math.abs(delta), 'delta')} ${delta > 0 ? 'more' : 'less'} than ${comparedWith}`;
-		const verdictLine = k.trend.result ? words.measureWords(k.trend.result, windowOf) : null;
+		// The weeks the verdict reads, said only when they are not the period's (overWindow), as the
+		// old tiles said them: 'Real improvement' over 12 weeks, '… over the last 12 weeks' over 4.
+		const verdictLine = k.trend.result ? words.measureWords(k.trend.result, verdictWindow) : null;
 		return [
 			{ text: comparison },
 			verdictLine ? { text: verdictLine, testid: 'verdict' } : null,
