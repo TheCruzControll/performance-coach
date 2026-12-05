@@ -57,19 +57,26 @@ test('sign out everywhere else ends every other session, not this one', async ({
 
 test('the last passkey can never be removed', async ({ page, context }, testInfo) => {
 	await signInAsOwner(context, testInfo);
-	await page.goto('/profile/security');
+	// Hydrated first: a passkey's row opens its sheet only once the page has started.
+	await gotoHydrated(page, '/profile/security');
 	const rows = page.getByTestId('passkey-row');
-	// Remove passkeys until one is left (other specs added several).
+	const sheet = page.getByTestId('passkey-sheet');
+	// Remove passkeys until one is left (other specs added several), each from its own sheet.
 	while ((await rows.count()) > 1) {
 		const before = await rows.count();
-		await rows.last().getByTestId('remove-passkey').click();
-		await page.getByTestId('confirm-remove').click();
+		await rows.last().getByRole('button').click();
+		await sheet.getByTestId('remove-passkey').click();
+		await page.getByTestId('remove-sheet').getByTestId('confirm-remove').click();
 		await expect(rows).toHaveCount(before - 1);
 	}
-	const last = rows.first().getByTestId('remove-passkey');
-	await expect(last).toBeDisabled();
-	await expect(last).toHaveAccessibleName(/is your only passkey/);
-	await expect(page.getByText('Your only passkey can’t be removed.')).toBeVisible();
+	// The only passkey's sheet has no Remove, and says why.
+	await rows.first().getByRole('button').click();
+	await expect(sheet).toBeVisible();
+	await expect(sheet.getByTestId('rename-passkey')).toBeVisible();
+	await expect(sheet.getByTestId('remove-passkey')).toHaveCount(0);
+	await expect(sheet.getByTestId('only-passkey')).toContainText(
+		'Your only passkey can’t be removed.'
+	);
 	await captureScreen(page, testInfo, 'security-single-passkey');
 
 	// The server refuses too, whatever the client does.

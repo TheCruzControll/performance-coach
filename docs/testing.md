@@ -2051,7 +2051,7 @@ Authentication guards it):
    sheet down to close.
 6. Step-up (Profile → Security, more than 5 minutes after signing in): removing a passkey and
    signing out a device each ask "Confirm it's you" once; Face ID passes and the action
-   completes; cancelling Face ID says nothing was changed. Add passkey after the check opens the
+   completes; cancelling Face ID says nothing was changed. Add a passkey after the check opens the
    passkey prompt (if the browser wants a fresh tap for that second prompt, the next tap works).
 7. Desktop, in Chrome on the owner's Mac against the same deployment: every tab beside the rail at
    full window width and at about 1024 px; hover and Tab focus visible on the rail, rows and

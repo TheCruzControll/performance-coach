@@ -1,8 +1,10 @@
 <!--
-  Profile → Security. Recovery codes, Signed-in devices and Recent activity are screens of their own
-  (./codes, ./devices, ./activity), one row each here; the passkeys are still this screen's own
-  section until their row lands (v2/23c). From 1024 px Profile's list sits beside it with Security
-  open, and Back is hidden.
+  Profile → Security (Paper, 9 · Phones › Security; 14 · Profile, security): one short list. The
+  passkeys, each a row with when it was last used that opens its sheet (Rename it, Remove it), and
+  Add a passkey under them; then Recovery codes, Signed-in devices and Recent activity, each a row
+  with its answer that opens a screen of its own (./codes, ./devices, ./activity); then Sign out,
+  one red row at the foot. From 1024 px Profile's list sits beside it with Security open, Back is
+  hidden and Sign out sits in flow under the rows.
 -->
 <script lang="ts">
 	import { onMount, type Component } from 'svelte';
@@ -11,19 +13,14 @@
 	import { preferences } from '#lib/client/preferences.svelte.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import IconButton from '#lib/ui/components/IconButton.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
-	import PageHeader from '#lib/ui/components/PageHeader.svelte';
-	import Section from '#lib/ui/components/Section.svelte';
-	import Surface from '#lib/ui/components/Surface.svelte';
 	import type { ProfileAnswers } from '#lib/ui/profile/answers.ts';
 	import { themeLabel } from '#lib/ui/profile/appearance.ts';
 	import ProfileList from '#lib/ui/profile/ProfileList.svelte';
-	import { shortDate } from '#lib/ui/time.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import type { SheetRequest } from './SecuritySheets.svelte';
-	import { codesValue, devicesValue } from './words.ts';
+	import { codesValue, devicesValue, passkeySentence, passkeyValue } from './words.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -78,7 +75,7 @@
 		}
 	}
 
-	// ---- sheets (rename, remove): code-split, fetched on first intent -----------------------
+	// ---- a passkey's sheet (rename, remove): code-split, fetched on first intent ------------
 	let sheets = $state<Promise<{ default: Component<{ request: SheetRequest | null }> }> | null>(
 		null
 	);
@@ -93,7 +90,11 @@
 		request = next;
 	}
 
-	const target = (p: Passkey) => ({ id: p.id, nickname: p.nickname });
+	const detail = (p: Passkey) => ({
+		id: p.id,
+		nickname: p.nickname,
+		sentence: passkeySentence(p, now)
+	});
 
 	// ---- sign out --------------------------------------------------------------------------
 	// Workout changes not synced yet are flushed first, and the owner is asked before signing out
@@ -172,114 +173,80 @@
 		<a class="back-link" href={resolve('/(app)/profile')} data-testid="back-to-profile">
 			<Icon name="chevron-left" size={16} /> Profile
 		</a>
-		<PageHeader title="Security" eyebrow="Passkeys & devices" />
+		<h1 class="title">Security</h1>
 
-		<div class="stack">
-			{#if data.recovered}
+		{#if data.recovered}
+			<!-- Until Back in after recovery is a screen of its own (v2/23d). -->
+			<div class="recovered">
 				<Notice tone="positive" title="You’re back in" data-testid="recovered-notice">
 					Remove the passkey you lost and sign out any device you don’t recognise.
 				</Notice>
-			{/if}
+			</div>
+		{/if}
 
-			<Section title="Passkeys" gap="md">
-				{#snippet action()}
-					<Button
-						size="sm"
-						variant="secondary"
-						icon="plus"
-						loading={adding}
-						onpointerdown={() => void passkeys()}
-						onclick={add}
-						data-testid="add-passkey"
-					>
-						Add passkey
-					</Button>
-				{/snippet}
-				<Surface padding="none" radius="xl">
-					<ul class="rows" data-testid="passkeys">
-						{#each data.passkeys as passkey (passkey.id)}
-							<li class="row" data-testid="passkey-row" data-passkey-id={passkey.id}>
-								<span class="glyph" aria-hidden="true"><Icon name="passkey" size={22} /></span>
-								<div class="main">
-									<p class="title" data-testid="passkey-name">{passkey.nickname}</p>
-									<p class="meta">
-										{passkey.provider ?? (passkey.synced ? 'Synced passkey' : 'This device only')}
-										· Added {shortDate(passkey.createdAt, now)}
-									</p>
-									<p class="meta">
-										{passkey.lastUsedAt
-											? `Last used ${passkey.lastUsedAgo ?? shortDate(passkey.lastUsedAt, now)}`
-											: 'Not used to sign in yet'}
-									</p>
-								</div>
-								<div class="actions">
-									<IconButton
-										icon="pencil"
-										label="Rename {passkey.nickname}"
-										size="sm"
-										onpointerdown={loadSheets}
-										onclick={() => open({ kind: 'rename', passkey: target(passkey) })}
-										data-testid="rename-passkey"
-									/>
-									<IconButton
-										icon="trash"
-										label={onlyPasskey
-											? `${passkey.nickname} is your only passkey`
-											: `Remove ${passkey.nickname}`}
-										size="sm"
-										disabled={onlyPasskey}
-										onpointerdown={loadSheets}
-										onclick={() => open({ kind: 'remove', passkey: target(passkey) })}
-										data-testid="remove-passkey"
-									/>
-								</div>
-							</li>
-						{/each}
-					</ul>
-				</Surface>
+		<section class="group passkeys" aria-labelledby="security-passkeys">
+			<h2 class="label" id="security-passkeys">Passkeys</h2>
+			<ul class="rows" data-testid="passkeys">
+				{#each data.passkeys as passkey (passkey.id)}
+					<li data-testid="passkey-row" data-passkey-id={passkey.id}>
+						<ListRow
+							title={passkey.nickname}
+							value={passkeyValue(passkey, now)}
+							aria-haspopup="dialog"
+							onpointerdown={loadSheets}
+							onclick={() => open({ kind: 'passkey', passkey: detail(passkey), only: onlyPasskey })}
+						/>
+					</li>
+				{/each}
+			</ul>
+			<div class="add">
+				<Button
+					variant="link"
+					loading={adding}
+					onpointerdown={() => void passkeys()}
+					onclick={add}
+					data-testid="add-passkey"
+				>
+					Add a passkey
+				</Button>
 				{#if addError}
 					<Notice tone="danger" data-testid="add-passkey-error">{addError}</Notice>
-				{:else if onlyPasskey}
-					<p class="note">
-						Add a second passkey — on your Mac, or a security key — so losing one device never locks
-						you out. Your only passkey can’t be removed.
-					</p>
 				{/if}
-			</Section>
-
-			<!-- Recovery codes, Signed-in devices and Recent activity, each a screen of its own. -->
-			<div class="links" data-testid="recovery-and-devices">
-				<ListRow
-					title="Recovery codes"
-					value={codes.value}
-					valueTone={codes.tone}
-					href={resolve('/(app)/profile/security/codes')}
-					data-testid="codes-link"
-				/>
-				<ListRow
-					title="Signed-in devices"
-					value={devices.value}
-					valueTone={devices.tone}
-					href={resolve('/(app)/profile/security/devices')}
-					data-testid="devices-link"
-				/>
-				<ListRow
-					title="Recent activity"
-					href={resolve('/(app)/profile/security/activity')}
-					data-testid="activity-link"
-				/>
 			</div>
+		</section>
 
-			<Button
-				variant="danger"
-				block
-				icon="sign-out"
-				loading={signingOut}
+		<!-- Recovery codes, Signed-in devices and Recent activity, each a screen of its own. -->
+		<section class="group recovery" aria-labelledby="security-recovery">
+			<h2 class="label" id="security-recovery">Recovery and devices</h2>
+			<ListRow
+				title="Recovery codes"
+				value={codes.value}
+				valueTone={codes.tone}
+				href={resolve('/(app)/profile/security/codes')}
+				data-testid="codes-link"
+			/>
+			<ListRow
+				title="Signed-in devices"
+				value={devices.value}
+				valueTone={devices.tone}
+				href={resolve('/(app)/profile/security/devices')}
+				data-testid="devices-link"
+			/>
+			<ListRow
+				title="Recent activity"
+				href={resolve('/(app)/profile/security/activity')}
+				data-testid="activity-link"
+			/>
+		</section>
+
+		<div class="foot">
+			<ListRow
+				title="Sign out"
+				danger
+				aria-busy={signingOut}
 				onclick={leave}
 				data-testid="sign-out"
-			>
-				Sign out of this device
-			</Button>
+			/>
 		</div>
 	</div>
 </div>
@@ -297,9 +264,34 @@
 {/if}
 
 <style>
-	.stack {
+	/* The screen's title (as About's): Hubot 40/44, 40 px under the back link. */
+	.title {
+		padding-top: var(--space-10);
+		font: var(--type-title);
+		letter-spacing: var(--tracking-display);
+	}
+
+	.recovered {
+		padding-top: var(--space-6);
+	}
+
+	/* A group's label sits right above its first row (ProfileList's). */
+	.group {
 		display: grid;
-		gap: var(--space-6);
+	}
+
+	.label {
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+	}
+
+	/* Passkeys 32 px under the title, Recovery and devices 36 px under Add a passkey. */
+	.passkeys {
+		padding-top: var(--space-8);
+	}
+
+	.recovery {
+		padding-top: var(--space-9);
 	}
 
 	.rows {
@@ -308,70 +300,44 @@
 		list-style: none;
 	}
 
-	.row {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		min-height: 4.5rem;
-		padding: var(--space-3) var(--space-4);
-		border-top: 1px solid var(--color-hairline);
-	}
-
-	.row:first-child {
-		border-top: 0;
-	}
-
-	.glyph {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 2.5rem;
-		height: 2.5rem;
-		border-radius: var(--radius-md);
-		background: var(--color-surface-2);
-		border: 1px solid var(--color-border);
-		color: var(--color-accent-text);
-	}
-
-	.main {
-		flex: 1;
-		min-width: 0;
-		display: grid;
-		gap: 2px;
-	}
-
-	.title {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		font-weight: var(--weight-semibold);
+	/* A name of 64 letters with no space still wraps inside its row. */
+	.rows :global(.title) {
 		overflow-wrap: anywhere;
 	}
 
-	.meta {
-		font-size: var(--text-xs);
-		color: var(--color-text-tertiary);
-	}
-
-	.actions {
-		display: flex;
-		flex: none;
-	}
-
-	.note {
-		font-size: var(--text-sm);
-		line-height: var(--leading-normal);
-		color: var(--color-text-secondary);
-	}
-
-	/* Recovery codes, Devices and Recent activity: plain rows (ListRow), no card. */
-	.links {
+	/* Add a passkey 8 px under the last passkey, its failure one red line under it. */
+	.add {
 		display: grid;
+		justify-items: start;
+		padding-top: var(--space-2);
+	}
+
+	/* Sign out at least 32 px under the rows. */
+	.foot {
+		padding-top: var(--space-8);
 	}
 
 	.sections {
 		display: none;
+	}
+
+	/* A phone's foot screen (Today's precedent): Sign out at the foot of the window, above the tab
+	   bar, 40 px over it with the shell's own 32. */
+	@media (width < 64rem) {
+		.column {
+			display: flex;
+			flex-direction: column;
+			min-height: calc(100svh - var(--safe-top) - var(--nav-inset-bottom) - var(--space-8));
+		}
+
+		.back-link {
+			align-self: flex-start;
+		}
+
+		.foot {
+			margin-top: auto;
+			padding-bottom: var(--space-2);
+		}
 	}
 
 	@media (width >= 64rem) {
@@ -384,6 +350,40 @@
 		/* The list says where you are, and the rail is the way out. */
 		.back-link {
 			display: none;
+		}
+
+		/* Paper, 14 · Profile, security: the title 32/38 with 24 px under it, Add a passkey 12 px
+		   under the rows, Recovery and devices 32 px under it, and Sign out in flow 32 px under the
+		   last row. */
+		.title {
+			font: var(--type-statement);
+			letter-spacing: var(--tracking-statement);
+		}
+
+		.passkeys {
+			padding-top: var(--space-6);
+		}
+
+		.add {
+			padding-top: var(--space-3);
+		}
+
+		.recovery {
+			padding-top: var(--space-8);
+		}
+
+		/* Each value 16 px before its chevron, in tertiary; a warning stays one. Through .group, so
+		   these beat ListRow's own rules whatever order the stylesheets load in. */
+		.column .group :global(.row) {
+			gap: var(--space-4);
+		}
+
+		.column .group :global(.row .value) {
+			color: var(--color-text-tertiary);
+		}
+
+		.column .group :global(.row .value[data-tone='warning']) {
+			color: var(--color-warning);
 		}
 	}
 </style>

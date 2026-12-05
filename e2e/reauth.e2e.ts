@@ -2,8 +2,9 @@
  * Step-up re-authentication (docs/security.md): a session that has not used a passkey for
  * 5 minutes — a copied cookie, say — cannot add or remove passkeys, create recovery codes or
  * sign devices out until the owner confirms with one of their passkeys. The server refuses; the
- * Security screens (Security, and Devices for a device) ask, then retry the action. Chromium runs
- * the real assertion (virtual authenticator); WebKit has none, so there it proves the prompt.
+ * Security screens (Security for a passkey, from its sheet, and Devices for a device) ask, then
+ * retry the action. Chromium runs the real assertion (virtual authenticator); WebKit has none, so
+ * there it proves the prompt.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -79,12 +80,16 @@ test('a stale session must confirm with a passkey before removing one, then it g
 	expect(direct.status()).toBe(403);
 	expect(await passkeyStored(passkeyId)).toBe(true);
 
-	// The screen asks for a passkey over the sheet that was refused.
-	await row.getByTestId('remove-passkey').click();
-	await page.getByTestId('confirm-remove').click();
+	// The screen asks for a passkey over the sheet that was refused (Remove, from the passkey's own).
+	await row.getByRole('button').click();
+	await page.getByTestId('passkey-sheet').getByTestId('remove-passkey').click();
+	const remove = page.getByTestId('remove-sheet');
+	await remove.getByTestId('confirm-remove').click();
 	const sheet = page.getByTestId('reauth-sheet');
 	await expect(sheet).toBeVisible();
 	await expect(sheet.getByRole('heading', { name: 'Confirm it’s you' })).toBeVisible();
+	await expect(remove).toBeVisible();
+	expect(await passkeyStored(passkeyId)).toBe(true);
 	await captureScreen(page, testInfo, 'security-reauth');
 	await audit(page, 'step-up prompt');
 
@@ -103,6 +108,9 @@ test('a stale session must confirm with a passkey before removing one, then it g
 	await expect(sheet).toBeHidden();
 	await expect(toastWith(page, 'Nothing was changed')).toHaveCount(0);
 	await expect(row).toHaveCount(0);
+	await expect(remove).toBeHidden();
+	// Its row has gone with it: the focus lands on Add a passkey.
+	await expect(page.getByTestId('add-passkey')).toBeFocused();
 	expect(await passkeyStored(passkeyId)).toBe(false);
 	expect(
 		await query(

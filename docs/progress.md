@@ -337,6 +337,14 @@ and updates milestones.md.
   with them showing gets a toast, not a block. The server's rules are unchanged. The e2e run
   (a step-up test that proves the codes in Postgres, and the already-ended device path) and the
   budgets are CI's to prove.
+- **Instrument v2 Security, the list and the passkey sheets (`v2/23c`).** Security is one list:
+  each passkey a row with when it last signed in, opening its sheet (what it is, Rename it, Remove
+  it; the only passkey's says why it has none), Add a passkey as a link, the Recovery and devices
+  rows, and Sign out as one red row. Naming and removing are sheets of their own, and the focus
+  comes back to the passkey's row. Backing out of Make new codes while it is on its way no longer
+  opens a passkey check over nothing, and leaving then gets the codes' toast. The server's rules
+  are unchanged. Back in after recovery and naming a new passkey are `v2/23d`. The e2e run and the
+  budgets are CI's to prove.
 - **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
   most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
   lift is a row with what you know of it, its sheet taking the set or the max, when and how you
