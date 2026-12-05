@@ -1,12 +1,23 @@
 /**
  * The CI e2e legs (scripts/ci-legs.ts): each leg's shape and shards, the journeys' file filter,
- * the legs each event runs, and what scripts/ci-scope.ts writes for them (.github/workflows/ci.yml).
+ * the failure paths an evidence run drives, the legs each event runs, and what scripts/ci-scope.ts
+ * writes for them (.github/workflows/ci.yml).
  */
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CHROMIUM_LEGS, type Leg, JOURNEYS_CHROMIUM, JOURNEYS_WEBKIT, legsFor } from './ci-legs.ts';
+import {
+	CHROMIUM_LEGS,
+	EVIDENCE_LEGS,
+	FAILURE_PATHS,
+	fileFilter,
+	type Leg,
+	JOURNEYS_CHROMIUM,
+	JOURNEYS_WEBKIT,
+	legsFor
+} from './ci-legs.ts';
 import { CEILING_MINUTES } from './e2e-timing.ts';
 
 const legKey = (leg: Leg) => `${leg.group}/${leg.engine}`;
@@ -72,6 +83,94 @@ describe('the PRD journeys', () => {
 	});
 });
 
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+/**
+ * The spec files under e2e/ (repo-relative) a leg's file filter selects, read as Playwright reads
+ * it: a regular expression with flags `gi`, tested against each spec's absolute path.
+ */
+function selected(only: string): string[] {
+	const re = new RegExp(only, 'gi');
+	return readdirSync(path.join(ROOT, 'e2e'), { recursive: true, encoding: 'utf8' })
+		.map((file) => `e2e/${file.split(path.sep).join('/')}`)
+		.filter((file) => /\.e2e\.ts$/.test(file))
+		.filter((file) => {
+			re.lastIndex = 0;
+			return re.test(path.join(ROOT, file));
+		})
+		.sort();
+}
+
+const failureFiles = [...new Set(FAILURE_PATHS.flatMap((p) => p.files))].sort();
+const isSerial = (file: string) => file.endsWith('.serial.e2e.ts');
+
+describe('FAILURE_PATHS', () => {
+	it('names each failure once, with spec files that exist', () => {
+		const failures = FAILURE_PATHS.map((p) => p.failure);
+		expect(new Set(failures).size).toBe(failures.length);
+		for (const { failure, files } of FAILURE_PATHS) {
+			expect(files.length, failure).toBeGreaterThan(0);
+			for (const file of files) {
+				expect(file, failure).toMatch(/^e2e\/[a-z0-9-]+(?:\.[a-z]+)?\.e2e\.ts$/);
+				expect(existsSync(path.join(ROOT, file)), `${failure}: ${file} exists`).toBe(true);
+			}
+		}
+	});
+
+	it('lists only files a main or serial leg runs: no perf, exclusive or sweep spec', () => {
+		for (const file of failureFiles) {
+			expect(file).not.toMatch(/(?:^e2e\/perf[.-]|\.exclusive\.e2e\.ts$|\.sweep\.e2e\.ts$)/);
+		}
+	});
+});
+
+describe('fileFilter', () => {
+	it('selects exactly its files, never one whose name only ends like one', () => {
+		expect(selected(fileFilter(['e2e/offline.e2e.ts']))).toEqual(['e2e/offline.e2e.ts']);
+		expect(selected(fileFilter(['e2e/auth.e2e.ts', 'e2e/offline.e2e.ts']))).toEqual([
+			'e2e/auth.e2e.ts',
+			'e2e/offline.e2e.ts'
+		]);
+		expect(() => fileFilter([])).toThrow();
+	});
+});
+
+describe('EVIDENCE_LEGS', () => {
+	it('are whole, unsharded evidence legs with a file filter, within the ceiling', () => {
+		expect(EVIDENCE_LEGS.length).toBeGreaterThan(0);
+		for (const leg of EVIDENCE_LEGS) {
+			expect(leg, JSON.stringify(leg)).toMatchObject({ shard: 1, of: 1, evidence: true });
+			expect(['main', 'serial'], JSON.stringify(leg)).toContain(leg.group);
+			expect(Number.isInteger(leg.minutes), JSON.stringify(leg)).toBe(true);
+			expect(leg.minutes, JSON.stringify(leg)).toBeGreaterThanOrEqual(5);
+			expect(leg.minutes, JSON.stringify(leg)).toBeLessThanOrEqual(
+				Math.ceil(1.5 * CEILING_MINUTES)
+			);
+			expect(leg.only, JSON.stringify(leg)).toBeTruthy();
+		}
+		// One leg per group and engine: their artifact names stay unique within the run.
+		const keys = EVIDENCE_LEGS.map(legKey);
+		expect(new Set(keys).size).toBe(keys.length);
+	});
+
+	it('run every failure-path file on Chromium, each in the leg of its group, and nothing else', () => {
+		const chromium = EVIDENCE_LEGS.filter((leg) => leg.engine === 'chromium');
+		const main = chromium.find((leg) => leg.group === 'main')!;
+		const serial = chromium.find((leg) => leg.group === 'serial')!;
+		expect(chromium).toEqual([main, serial]);
+		expect(selected(main.only!)).toEqual(failureFiles.filter((file) => !isSerial(file)));
+		expect(selected(serial.only!)).toEqual(failureFiles.filter(isSerial));
+	});
+
+	it('run on WebKit only the failure-path files CI already runs there, the PRD journeys', () => {
+		const webkit = EVIDENCE_LEGS.filter((leg) => leg.engine === 'webkit');
+		const already = failureFiles.filter((file) => file.includes(JOURNEYS_WEBKIT.only!));
+		expect(already.length).toBeGreaterThan(0);
+		expect(webkit.map((leg) => leg.group)).toEqual(['serial']);
+		expect(selected(webkit[0]!.only!)).toEqual(already);
+	});
+});
+
 describe('legsFor', () => {
 	it('runs every Chromium leg and the journeys on WebKit on a scheduled or manual run', () => {
 		expect(legsFor('schedule')).toEqual([...CHROMIUM_LEGS, JOURNEYS_WEBKIT]);
@@ -82,6 +181,19 @@ describe('legsFor', () => {
 	it('runs only the journeys on Chromium on a pull request or a push', () => {
 		expect(legsFor('pull_request')).toEqual([JOURNEYS_CHROMIUM]);
 		expect(legsFor('push')).toEqual([JOURNEYS_CHROMIUM]);
+	});
+
+	it('runs only the evidence legs on a manual run with evidence, and ignores it on other events', () => {
+		expect(legsFor('workflow_dispatch', true)).toEqual([...EVIDENCE_LEGS]);
+		expect(legsFor('workflow_dispatch', false)).toEqual([...CHROMIUM_LEGS, JOURNEYS_WEBKIT]);
+		expect(legsFor('schedule', true)).toEqual([...CHROMIUM_LEGS, JOURNEYS_WEBKIT]);
+		expect(legsFor('pull_request', true)).toEqual([JOURNEYS_CHROMIUM]);
+		for (const event of ['schedule', 'workflow_dispatch', 'pull_request', 'push']) {
+			expect(
+				legsFor(event).filter((leg) => leg.evidence),
+				event
+			).toEqual([]);
+		}
 	});
 });
 
@@ -95,5 +207,25 @@ describe('scripts/ci-scope.ts legs output', () => {
 		expect(result.status, result.stderr).toBe(0);
 		const legs = JSON.stringify({ include: [...CHROMIUM_LEGS, JOURNEYS_WEBKIT] });
 		expect(result.stdout.split('\n')).toEqual(['scope=full', `legs=${legs}`, '']);
+	});
+
+	it('writes the evidence legs for a manual run whose evidence input is true', () => {
+		const script = fileURLToPath(new URL('./ci-scope.ts', import.meta.url));
+		const run = (evidence: string) =>
+			spawnSync(process.execPath, [script], {
+				encoding: 'utf8',
+				env: { ...process.env, EVENT_NAME: 'workflow_dispatch', EVIDENCE: evidence }
+			});
+		const evidence = run('true');
+		expect(evidence.status, evidence.stderr).toBe(0);
+		expect(evidence.stdout.split('\n')).toEqual([
+			'scope=full',
+			`legs=${JSON.stringify({ include: EVIDENCE_LEGS })}`,
+			''
+		]);
+		const plain = run('false');
+		expect(plain.stdout).toContain(
+			`legs=${JSON.stringify({ include: [...CHROMIUM_LEGS, JOURNEYS_WEBKIT] })}`
+		);
 	});
 });
