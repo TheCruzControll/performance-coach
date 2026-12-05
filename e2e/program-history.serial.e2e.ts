@@ -210,7 +210,7 @@ test.describe('a program that starts next week', () => {
 			await gotoHydrated(page, '/train/history/2?week');
 			await sessionLine(page, 'Full body', seeded.weekStart).click();
 			await expect(page.getByTestId('older-version')).toContainText('Version 1 of your plan');
-			await expect(page.getByTestId('move-session')).toHaveCount(0);
+			await expect(page.getByTestId('change-session')).toHaveCount(0);
 
 			// Back to the change it was before, by its summary.
 			await gotoHydrated(page, '/train/history/2?week');
@@ -395,7 +395,8 @@ test.describe('a program that starts next week', () => {
 
 	test('a move’s toast links to Changes, which lists the new change first', async ({ page }) => {
 		await gotoHydrated(page, `/train/session/${titled('Full body').lineage}`);
-		await page.getByTestId('move-session').click();
+		await page.getByTestId('change-session').click();
+		await page.getByTestId('change-sheet').getByTestId('move-session').click();
 		const sheet = page.getByRole('dialog', { name: 'Move session' });
 		await sheet.getByRole('radio').nth(1).check(); // Wednesday
 		await sheet.getByTestId('edit-save').click();

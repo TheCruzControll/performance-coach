@@ -1,16 +1,19 @@
 /**
  * The cycle review as the server renders it (what a browser without JavaScript shows): the hero
  * with each count's value in data-value, every section a disclosure with its verdict line, each
- * progression chart's room holding its table twin, the effectiveness table with Keep or Rotate,
- * the out-of-date notice, the History link, the earlier cycles the page passes in, and the
- * coach's write-up: absent before M6, being written, why there is none, or the stored text with
- * 'Discuss with your coach'. The e2e spec covers the browser.
+ * progression chart's room holding its table twin, the effectiveness table with Keep or Rotate
+ * (the sections are CycleBody, sent as the markup the load rendered), the out-of-date notice, the
+ * History link, the earlier cycles the page passes in, and the coach's write-up: absent before
+ * M6, being written, why there is none, or the stored text with 'Discuss with your coach'. The
+ * e2e spec covers the browser.
  */
 import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { CycleReviewData } from './cycle-data.ts';
 import type { NextCycleView } from './next-cycle-data.ts';
+import { servedBody } from './review-body.ts';
+import CycleBody from './CycleBody.svelte';
 import CycleReview from './CycleReview.svelte';
 import type { ReviewRow } from './load.ts';
 import { linesOf } from './write-up.ts';
@@ -76,8 +79,11 @@ const review = (parts: Partial<CycleReviewData> = {}): CycleReviewData => ({
 	...parts
 });
 
+/** The page as the server sends it: the view, with the sections the load rendered (+page.ts). */
 const html = (data: CycleReviewData, props = {}) =>
-	render(CycleReview, { props: { review: data, ...props } }).body;
+	render(CycleReview, {
+		props: { review: data, served: render(CycleBody, { props: { review: data } }).body, ...props }
+	}).body;
 const text = (fragment: string) =>
 	fragment
 		.replace(/<!--[\s\S]*?-->/g, '')
@@ -122,6 +128,31 @@ describe('the cycle review on the server', () => {
 			'Exercise How it did Next block Curl Held. Stalled Rotate · a fresh stimulus'
 		);
 		expect(found).toMatch(/<th scope="row"[^>]*>Curl<\/th>/);
+	});
+
+	it('sends the sections as the markup the load rendered, after the notice and before the next block', async () => {
+		const next = {
+			...{ state: 'applied', title: 'Next block planned · version 2', words: 'In your plan.' },
+			...{ folded: false, previews: [], rotated: [], deload: null, link: null }
+		} as NextCycleView;
+		const data = review({
+			stale: { words: 'Computed before 2 later changes', detail: 'Since.' },
+			next
+		});
+		const served = await servedBody({ review: data });
+		expect(served).toContain('data-section="strength"');
+		expect(served).toContain('data-testid="section-table"');
+		const sent = render(CycleReview, { props: { review: data, served } }).body;
+		expect(sent).toMatch(
+			/<div data-served(="")? style="display: contents">(<!--[^>]*-->)*<div class="sections/
+		);
+		const at = sent.indexOf('data-served');
+		expect(at).toBeGreaterThan(sent.indexOf('data-testid="review-stale"'));
+		expect(at).toBeLessThan(sent.indexOf('data-testid="next-cycle-slot"'));
+		// The view's own markup has no sections: their code is the body's, loaded after hydration.
+		const view = render(CycleReview, { props: { review: data } }).body;
+		expect(view).not.toContain('review-section');
+		expect(view).not.toContain('data-served');
 	});
 
 	it('out of date: the notice; nothing earlier: no earlier cycles; no write-up before M6', () => {

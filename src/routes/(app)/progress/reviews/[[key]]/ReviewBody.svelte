@@ -9,16 +9,20 @@
     variation) and its MetricContext (what counts as good, and how it is worked out).
   - RPE, volume and intensity, running, Muay Thai, recovery and fatigue, conflicts and PRs
     (ReviewSections), each collapsing to its verdict line on a phone.
+  - Next week's changes to take, change or skip, or what was decided (NextWeekCard). Until its
+    code has taken the markup over, its forms post as sent, as they do without JavaScript.
 
   Its parts are rows of the review's grid, as if WeeklyReview rendered them itself.
 -->
 <script lang="ts">
 	import MetricContext from '#lib/ui/analytics/MetricContext.svelte';
 	import VerdictBadge from '#lib/ui/analytics/VerdictBadge.svelte';
+	import type { WeeklyReviewData } from './load';
+	import NextWeekCard from './NextWeekCard.svelte';
 	import type { BodyProps } from './review-body';
 	import ReviewSections from './ReviewSections.svelte';
 
-	let { review }: BodyProps = $props();
+	let { review, online = true }: BodyProps<WeeklyReviewData> = $props();
 </script>
 
 {#if review.trends.length || review.notes.length}
@@ -51,6 +55,8 @@
 {/if}
 
 <div class="sections"><ReviewSections sections={review.sections} /></div>
+
+{#if review.nextWeek}<NextWeekCard next={review.nextWeek} reviewId={review.id} {online} />{/if}
 
 <style>
 	.section {
