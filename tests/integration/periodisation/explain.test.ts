@@ -8,10 +8,13 @@
  * (getWeekEvaluation), and one that keeps none (a long run's length) leaves it a heads-up. Train's
  * load carries the disclosures, and when the decisions cannot be read it records the failure and
  * renders the findings without them. Every read runs one query at a time on one client (the
- * setup's busy-client guard fails the test otherwise).
+ * setup's busy-client guard fails the test otherwise); on the pool, Train reads them together and
+ * shows the same week. A week whose clashes are all explained trade-offs runs no scheduler dry run.
  */
 import { and, eq, sql } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type * as Repair from '../../../src/lib/domain/programming/schedule/repair';
+import { repairWeek } from '../../../src/lib/domain/programming/schedule/repair';
 import type { Executor } from '../../../src/lib/server/db';
 import { PERIODISATION_INDEXES } from '../../../src/lib/server/db/queries/periodisation';
 import { programmingDecisions, programVersions } from '../../../src/lib/server/db/schema';
@@ -37,8 +40,14 @@ import {
 } from '../../../src/lib/server/test-support/analytics-fixtures/periodisation-week';
 import { programFixture } from '../../../src/lib/server/test-support/program-fixtures';
 import { loadTrainWeek, type TrainWeekData } from '../../../src/routes/(app)/train/week.server';
-import { unreachableDb, withRollback } from '../helpers';
+import { unreachableDb, watchPool, withCommitted, withRollback } from '../helpers';
 import { makeOwner, makeSecondOwner } from '../profile/fixtures';
+
+// The scheduler as it is, watched: whether the week's findings run its dry run.
+vi.mock('../../../src/lib/domain/programming/schedule/repair', async (importOriginal) => {
+	const actual = await importOriginal<typeof Repair>();
+	return { ...actual, repairWeek: vi.fn(actual.repairWeek) };
+});
 
 /** Wednesday 11 November 2026, noon, on UTC: this week starts Monday 9 November. */
 const NOW = new Date('2026-11-11T12:00:00Z');
@@ -89,9 +98,14 @@ function program(data: TrainWeekData) {
 
 /**
  * Week 1 of the one-week fixture: Monday's heavy squats the day before Tuesday's class. The owner
- * gets a priority trade-off under `ruleKey` (none when null).
+ * gets a priority trade-off under `ruleKey` (none when null), on Monday's session, or on every
+ * session of the week with `everySession`.
  */
-async function tradeoffWeek(db: Executor, ruleKey: string | null = 'placement.priority_kept') {
+async function tradeoffWeek(
+	db: Executor,
+	ruleKey: string | null = 'placement.priority_kept',
+	everySession = false
+) {
 	const owner = await makeOwner(db);
 	// The profile row a program's owner has (ownerWithProfile in context.test.ts): the context reads it.
 	await getAthleteProfile(owner, { db });
@@ -108,7 +122,9 @@ async function tradeoffWeek(db: Executor, ruleKey: string | null = 'placement.pr
 			summary: 'Strength over Muay Thai',
 			why: 'Your strength goal ranks above Muay Thai, so its Full body keeps Monday.',
 			decidedBy: 'rules',
-			refs: ['blocks.0.weeks.0.sessions.0'],
+			refs: everySession
+				? plan.blocks[0]!.weeks[0]!.sessions.map((_, i) => `blocks.0.weeks.0.sessions.${i}`)
+				: ['blocks.0.weeks.0.sessions.0'],
 			evidence: {}
 		});
 	}
@@ -379,6 +395,36 @@ describe('a priority trade-off', () => {
 			expect(noteParts.summary).not.toMatch(/trade-off/);
 		});
 	});
+
+	it('runs no scheduler dry run when every clash is explained: only a heads-up shows its fix', async () => {
+		await withRollback(async (db) => {
+			const owner = await tradeoffWeek(db, 'placement.priority_kept', true);
+			vi.mocked(repairWeek).mockClear();
+			const data = await loadTrainWeek(
+				owner,
+				{ now: monday, week: null, origin: origin() },
+				{ db }
+			);
+			// Its three clashes are all kept for the trade-off: none is a heads-up.
+			expect(program(data).noteParts.summary).toBe('3 trade-offs, explained');
+			expect(repairWeek).not.toHaveBeenCalled();
+		});
+	});
+
+	it('still works out the fix of a week with a heads-up', async () => {
+		await withRollback(async (db) => {
+			const owner = await tradeoffWeek(db, null);
+			vi.mocked(repairWeek).mockClear();
+			const data = await loadTrainWeek(
+				owner,
+				{ now: monday, week: null, origin: origin() },
+				{ db }
+			);
+			expect(program(data).noteParts.findings[0]?.label).toBe('Heads-up');
+			expect(program(data).noteParts.findings[0]?.why).toMatch(/clears this\.$/);
+			expect(repairWeek).toHaveBeenCalledTimes(1);
+		});
+	});
 });
 
 describe('Train’s load with the why', () => {
@@ -468,6 +514,24 @@ describe('Train’s load with the why', () => {
 				);
 				expect(data.week.planned && data.week.days.length).toBe(7);
 			}
+		});
+	});
+
+	it('on the pool, reads them together, each on its own connection, and shows the same week', async () => {
+		await withCommitted(async (db) => {
+			const { owner } = await seed(db);
+			const read = (on: Executor) =>
+				loadTrainWeek(
+					owner,
+					{ now: NOW, week: String(FIXTURE_WEEKS.moved), origin: origin() },
+					{ db: on }
+				);
+			const inTurn = program(await withRollback(read));
+			const pool = watchPool();
+			const together = program(await read(db).finally(pool.stop));
+			expect(pool.peak()).toBeGreaterThan(1);
+			expect(together.noteParts.summary).toBe('1 heads-up this week');
+			expect(together).toEqual(inTurn);
 		});
 	});
 });

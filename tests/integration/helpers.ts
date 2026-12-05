@@ -131,6 +131,28 @@ export function watchPool(): { peak: () => number; stop: () => void } {
 	return { peak: () => most, stop: () => void (pool.query = query) };
 }
 
+/**
+ * Count the connections the shared pool has handed out at once, from now until `stop()`, a
+ * transaction's included (watchPool sees only single statements): `peak()` is the most at any
+ * moment, so above 1 when a transaction's reads ran beside others.
+ */
+export function watchConnections(): { peak: () => number; stop: () => void } {
+	const pool = (getDb() as unknown as { $client: pg.Pool }).$client;
+	let out = 0;
+	let most = 0;
+	const acquire = () => void (most = Math.max(most, ++out));
+	const release = () => void out--;
+	pool.on('acquire', acquire);
+	pool.on('release', release);
+	return {
+		peak: () => most,
+		stop: () => {
+			pool.off('acquire', acquire);
+			pool.off('release', release);
+		}
+	};
+}
+
 /** `url` with the local runtime login (coach_app, created by `pnpm db:setup`) in place of its user. */
 export function runtimeUrl(url: string): string {
 	const u = new URL(url);
