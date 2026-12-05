@@ -7,26 +7,13 @@
 import { addDays, daysBetween, mondayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { WEEKDAY_INFO, type Weekday } from '#lib/domain/weekdays.ts';
 import type { SessionStatus } from '#lib/domain/training/vocabulary.ts';
+import { inWords } from '#lib/ui/count-words.ts';
 import { longDate } from './words.ts';
 
-const NUMBER_WORDS = [
-	'none',
-	'one',
-	'two',
-	'three',
-	'four',
-	'five',
-	'six',
-	'seven',
-	'eight',
-	'nine',
-	'ten',
-	'eleven',
-	'twelve'
-];
+/** 0 to 12 in words, larger as digits: 'four', '14'. Its home is count-words.ts (no imports);
+ * re-exported here for the screens that already read it from the week's words. */
+export { inWords };
 
-/** 0 to 12 in words, larger as digits: 'four', '14'. */
-export const inWords = (n: number) => NUMBER_WORDS[n] ?? String(n);
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** A session as a line reads it: a SessionView fits. */

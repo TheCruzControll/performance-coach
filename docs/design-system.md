@@ -240,8 +240,10 @@ uppercases what is typed.
 | Unit beside a numeral         | Mona Sans  | 24 / 32                     | 400              | 0        |
 
 Two Mona Sans sizes sit beside the roles: a run segment's name ("Intervals") is 40 / 44, 600,
-−0.03em, and plate counts ("25 · 15") are 32 / 38, 600, −0.025em. The sign-in screen's display line
-is Mona Sans too, as drawn in Paper, not Hubot.
+−0.03em, and plate counts ("25 · 15") are 32 / 38, 600, −0.025em. The sign-in question ("Is this
+you?") is Mona Sans too, 56 / 60, 600, −0.035em, and 72 / 76 from 1024 px, as drawn in Paper, not
+Hubot; its other states' titles ("Not in this browser", "Wrong address") are the Hubot display
+line, 72 / 76 from 1024 px as well.
 
 Numerals that update in place or line up in columns use `.tabular` (`tabular-nums`). Mona Sans is
 proportional by default, so `.numeric` (a standalone value) sets `proportional-nums`. Paper cannot
@@ -606,13 +608,17 @@ type scale is the same at every width, because a 1024–1366 px window can be a 
 One line per screen as its desktop layout lands (the auth screens, the main screens, then each
 later-pass screen).
 
-- **Auth screens** (`AuthScreen`: `/`, `/setup`, `/recover`, `/recover/passkey`): from 1024 px
-  `<main>` itself is a two-column grid (never `display: contents`: the skip link's target keeps
-  its box). The brand, the headline and the footer sit at the left; the body and the panel sit at
-  the right as one `--color-surface-1` card, 28 rem wide and vertically centred, with every notice
-  and error inside it. The frame is at most `--content-wide`, and the watermark is larger and stays
-  inside it. Tablets keep the phone's column, pinned to the thumb zone, at `--content-readable`,
-  the watermark fading out before the frame's edge. CSS only: no route gains initial JS.
+- **Auth screens**: sign-in (`/`) is Instrument v2's `AuthScreen` (v2/04a). One column with no
+  brand, watermark, card or footer; from 1024 px `<main>` is a 480 px column centred in the
+  window, text left, the question 72 / 76 with a 420 px lede, and the actions a 260 px group (the
+  button filling it, the link centred under it). Tablets keep the phone's column, pinned to the
+  thumb zone, at `--content-readable`. The device words swap in CSS at 1024 px (`DeviceWords`:
+  "this phone", Face ID; "this computer", Touch ID). CSS only: no route gains initial JS.
+  `/setup`, `/recover` and `/recover/passkey` keep `AuthScreenLegacy` until v2/04b and v2/04c:
+  from 1024 px `<main>` itself is a two-column grid (never `display: contents`: the skip link's
+  target keeps its box), the brand, the headline and the footer at the left, the body and the
+  panel at the right as one `--color-surface-1` card, 28 rem wide and vertically centred, the
+  frame at most `--content-wide`.
 - **Session** (`/train/session/[key]`): wide. From 1024 px the title and chips span the content;
   a side column (the edits, the details, the baseline callout; at least `--content-list`) sits
   left of the main column (the exercises, the run, a class's metrics; at most
@@ -767,7 +773,7 @@ later-pass screen).
 | `EmptyState`        | One sentence (Hubot 26/32; 17 px 600 when `compact`), a 17/26 line on what to do (15/22 compact), at most one action; lined up with the text above it, `align="center"` when alone. No glyph: `icon` and `tone` are deprecated, accepted and not drawn.                                                                                                                                                                                                                                                                                                                  |
 | `Toaster` + `toast` | Polite live region; `neutral · positive · danger`; optional action, a strong text link (Undo); auto-dismiss. One surface-2 line at a time, a new one taking the place of the one on screen: 10 px over the tab bar and the resume line, plus `--toast-lift`; 52 px, 16 px corners, as wide as the column; from 1024 px in the shell 48 px, 14 px corners, at the column's text edge 40 px over the window's foot, as wide as its words. Only `danger` has a leading alert icon; a 44 px × only on a toast that stays (`duration: 0`).                                    |
 | `PageHeader`        | Eyebrow + large title + trailing slot; a `badge` sits on the eyebrow line, clear of the title.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `BrandMark`         | The performance-gauge mark (also the PWA icon).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `BrandMark`         | The performance-gauge mark (also the PWA icon). Sign-in no longer shows it (v2/04a); `AuthScreenLegacy` does until v2/04c.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `Stat`              | Legacy in v2: the one metric tile, with no fill or outline and its padding kept: label, big value + inline unit, optional rating (word + dot), caption. `level 1` on the canvas (26 px value), `level 2` nested in a card (24 px). No value → a dash announced as "No data yet", never a made-up number.                                                                                                                                                                                                                                                                 |
 | `Badge`             | Legacy in v2: a status word on its line, with no pill, tint or outline: `neutral` (default; the only tone for "Soon"), `accent` (the next step, sparingly), `positive · warning · danger`; optional icon. Words carry the meaning.                                                                                                                                                                                                                                                                                                                                       |
 | `Chip`              | Legacy in v2: plain secondary label (e.g. a discipline, no outline or pill) with an optional discipline-colour dot; static, not a control.                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -842,11 +848,15 @@ program components on a fixture week, their pending and status states included, 
 `WeekLines` on Paper's week. Its Workout section
 shows every `src/lib/ui/workout` component in each state (loaded when it opens).
 
-Auth screens (`/`, `/setup`, `/recover`, `/recover/passkey`) share `src/routes/AuthScreen.svelte`:
-brand row, an editorial display headline, the brand mark as a quiet watermark, and the one action
-panel pinned to the thumb zone (a card beside the headline from 1024 px: Responsive layout →
-Screens). Security (`/profile/security`) uses grouped rows on `Surface`s, destructive actions
-behind a confirming `BottomSheet`, and toasts for outcomes.
+Sign-in (`/`) uses `src/routes/AuthScreen.svelte`, Instrument v2's frame for the screens outside
+the shell (v2/04a): one question per screen, an empty room above it, the title and its lede, then
+one 60 px button and at most one quiet link, in the thumb zone; an error is the lede turned into
+one red line (`role="alert"`), never a box (Responsive layout → Screens). Its words live in
+`src/routes/auth-words.ts`. `/setup`, `/recover` and `/recover/passkey` keep
+`src/routes/AuthScreenLegacy.svelte` (the brand row, an editorial display headline, the brand mark
+as a quiet watermark, and the action panel, a card beside the headline from 1024 px) until v2/04b
+and v2/04c move them to `AuthScreen`. Security (`/profile/security`) uses grouped rows on
+`Surface`s, destructive actions behind a confirming `BottomSheet`, and toasts for outcomes.
 
 ## The workout screen (M4)
 
