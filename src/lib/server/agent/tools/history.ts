@@ -24,6 +24,11 @@
  * none does. Workouts are cited and looked up by the id History opens (the client id).
  *
  * Stored free text (titles, notes, the owner's exercise names) travels as untrusted_text.
+ *
+ * Every estimated 1RM (a best e1RM, the e1RM trend's value, an e1RM PR and the record it beat, a
+ * workout's best-set e1RM) is rounded as Progress shows an estimate (units.ts roundEstimate, to
+ * 0.5 kg or 1 lb), so the model quotes the figure the owner sees and grounding matches it. Logged
+ * loads (sets, rep maxes) stay as logged.
  */
 import * as z from 'zod/mini';
 import { addDays, daysBetween, mondayOf, type IsoDate } from '../../../domain/calendar.ts';
@@ -34,6 +39,7 @@ import { DEFAULT_PERIOD, PERIODS } from '../../../domain/analytics/periods.ts';
 import { STRENGTH_PR_LABEL, type StrengthPr } from '../../../domain/analytics/strength.ts';
 import { PR_KIND_LABEL } from '../../../domain/workout/logging.ts';
 import { OTHER_SESSION_KINDS, SESSION_STATUSES } from '../../../domain/training/vocabulary.ts';
+import { roundEstimate } from '../../../domain/units.ts';
 import { getExerciseAnalytics } from '../../services/analytics/exercise.ts';
 import { metricAbout, trendCall } from '../../services/analytics/index.ts';
 import { getStrengthRecords, type LiftRecords } from '../../services/analytics/records.ts';
@@ -158,7 +164,7 @@ function recordsOut(
 	return {
 		bestE1rm: best && {
 			...metric({
-				value: best.value,
+				value: roundEstimate(best.value, 'kg'),
 				unit: 'kg',
 				method: `estimated 1RM from one set (${best.method})`,
 				sources: [setRef(best.set, timeZone)]
@@ -188,7 +194,10 @@ const setSchema = z.object({
 
 /** The lift's e1RM over a period, as Progress's exercise detail gives it, with its verdict. */
 const e1rmTrendSchema = z.object({
-	/** The period's best e1RM in kg (an estimate); null until the lift has enough sessions. */
+	/**
+	 * The period's best e1RM in kg (an estimate, rounded as Progress shows it); null until the lift
+	 * has enough sessions.
+	 */
 	value: z.nullable(z.number()),
 	shown: z.nullable(z.string()),
 	unit: z.literal('kg'),
@@ -202,20 +211,24 @@ const prSummarySchema = z.object({
 	kind: z.enum(Object.keys(STRENGTH_PR_LABEL) as [keyof typeof STRENGTH_PR_LABEL]),
 	label: z.string(),
 	reps: z.nullable(z.int()),
-	/** kg, or reps for most_reps; an e1RM is an estimate. */
+	/** kg, or reps for most_reps; an e1RM is an estimate, rounded as Progress shows it. */
 	value: z.number(),
 	estimated: z.boolean(),
 	previous: z.object({ value: z.number(), date: isoDate }),
 	source: sourceRefSchema
 });
 
+/** A PR's value as Progress shows it: an e1RM rounded as an estimate, anything else as it is. */
+const prValue = (pr: Pick<StrengthPr, 'estimated'>, value: number) =>
+	pr.estimated ? roundEstimate(value, 'kg') : value;
+
 const prOut = (pr: StrengthPr): z.input<typeof prSummarySchema> => ({
 	kind: pr.kind,
 	label: pr.label,
 	reps: pr.reps,
-	value: pr.value,
+	value: prValue(pr, pr.value),
 	estimated: pr.estimated,
-	previous: { value: pr.previous.value, date: pr.previous.on },
+	previous: { value: prValue(pr, pr.previous.value), date: pr.previous.on },
 	source:
 		pr.setId === null ? workoutRef(pr.workoutId, pr.on) : { type: 'set', id: pr.setId, date: pr.on }
 });
@@ -251,7 +264,7 @@ const getExerciseHistoryTool = defineTool({
 			exercise: { source: exerciseRef(found), name: untrusted(found.name) },
 			records: recordsOut(records ?? NO_RECORDS, ctx.timeZone),
 			e1rmTrend: {
-				value: e1rm.value?.value ?? null,
+				value: e1rm.value === null ? null : roundEstimate(e1rm.value.value, 'kg'),
 				shown: e1rm.value?.text ?? null,
 				unit: 'kg' as const,
 				comparison: e1rm.comparison.words,
@@ -425,6 +438,8 @@ async function workoutDetail(ctx: Ctx, id: string): Promise<z.input<typeof detai
 	const { workout: w } = detail.workout;
 	const { summary, planned } = detail;
 	const date = localDay(new Date(w.startedAt), ctx.timeZone);
+	// The summary's loads are in its unit; an e1RM among them is rounded as an estimate.
+	const estimate = (value: number) => roundEstimate(value, summary.units.weight);
 	const item = workoutOut({
 		id: w.id,
 		date,
@@ -466,7 +481,7 @@ async function workoutDetail(ctx: Ctx, id: string): Promise<z.input<typeof detai
 				unit: e.best.unit,
 				reps: e.best.reps,
 				rpe: e.best.rpe,
-				e1rm: e.best.e1rm?.value ?? null
+				e1rm: e.best.e1rm ? estimate(e.best.e1rm.value) : null
 			},
 			firstTime: e.firstTime
 		})),
@@ -474,8 +489,8 @@ async function workoutDetail(ctx: Ctx, id: string): Promise<z.input<typeof detai
 			exercise: exerciseRef({ id: pr.exerciseId }),
 			kind: pr.kind,
 			reps: pr.reps,
-			value: pr.value,
-			previous: pr.previous,
+			value: pr.estimated ? estimate(pr.value) : pr.value,
+			previous: pr.estimated ? estimate(pr.previous) : pr.previous,
 			estimated: pr.estimated
 		})),
 		plannedSession: planned && {

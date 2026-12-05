@@ -15,6 +15,7 @@ import * as z from 'zod/mini';
 import type { Period } from '../../../src/lib/domain/analytics/periods';
 import type { SeriesPoint } from '../../../src/lib/domain/analytics/types';
 import { addDays } from '../../../src/lib/domain/calendar';
+import { roundEstimate } from '../../../src/lib/domain/units';
 import { ANALYTICS_TOOLS } from '../../../src/lib/server/agent/tools/analytics';
 import { toolContext } from '../../../src/lib/server/agent/tools/context';
 import type { CoachTool } from '../../../src/lib/server/agent/tools/define';
@@ -310,7 +311,8 @@ describe('the coach reads the dashboards’ engine', () => {
 						period
 					});
 					expect(out.e1rmTrend, `${key} ${period}`).toMatchObject({
-						value: detail.e1rm.value?.value ?? null,
+						// An estimate, rounded as the exercise detail shows it.
+						value: detail.e1rm.value ? roundEstimate(detail.e1rm.value.value, 'kg') : null,
 						comparison: detail.e1rm.comparison.words,
 						verdict: detail.e1rm.trend.result.verdict,
 						realTrend: callOf(detail.e1rm.trend),
