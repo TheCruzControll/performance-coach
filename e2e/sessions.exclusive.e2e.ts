@@ -5,7 +5,7 @@
  * test signs in for itself, so its session is fresh and needs no step-up prompt.
  */
 import { expect, test, type Browser, type TestInfo } from '@playwright/test';
-import { captureScreen, ORIGIN, query, toastWith } from './support';
+import { captureScreen, gotoHydrated, ORIGIN, query, toastWith } from './support';
 import { chromiumOnly, signInAsOwner } from './webauthn';
 
 test.skip(...chromiumOnly);
@@ -26,9 +26,13 @@ test('sign out everywhere else ends every other session, not this one', async ({
 	const laptop = await otherDevice(browser, testInfo);
 
 	await signInAsOwner(context, testInfo);
-	await page.goto('/profile/security');
+	// Hydrated first: the red row submits its form only once the page has started.
+	await gotoHydrated(page, '/profile/security/devices');
 	const rows = page.getByTestId('session-row');
 	expect(await rows.count()).toBeGreaterThanOrEqual(3);
+	await expect(page.getByTestId('revoke-others')).toHaveText(
+		`Sign out the ${(await rows.count()) - 1} other devices`
+	);
 	await page.getByTestId('revoke-others').click();
 	await expect(toastWith(page, /Signed out \d+ other devices?/)).toBeVisible();
 	await expect(rows).toHaveCount(1);

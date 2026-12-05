@@ -2,21 +2,25 @@
  * Step-up re-authentication (docs/security.md): a session that has not used a passkey for
  * 5 minutes — a copied cookie, say — cannot add or remove passkeys, create recovery codes or
  * sign devices out until the owner confirms with one of their passkeys. The server refuses; the
- * Security screen asks, then retries the action. Chromium runs the real assertion (virtual
- * authenticator); WebKit has none, so there it proves the prompt.
+ * Security screens (Security, and Devices for a device) ask, then retry the action. Chromium runs
+ * the real assertion (virtual authenticator); WebKit has none, so there it proves the prompt.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { parse } from 'devalue';
 import {
 	captureScreen,
+	gotoHydrated,
 	ORIGIN,
 	query,
 	SAME_ORIGIN,
+	signedOut,
 	toastWith,
 	trackConsoleErrors
 } from './support';
 import {
 	addVirtualAuthenticator,
+	ownerPasskey,
 	signInAsOwner,
 	skipUnlessChromium,
 	toBase64Url
@@ -110,6 +114,100 @@ test('a stale session must confirm with a passkey before removing one, then it g
 	expect(errors.filter((e) => !/\b40[13]\b/.test(e))).toEqual([]);
 });
 
+const sessionRevoked = (id: string) =>
+	query<{ revoked_at: Date | null }>('select revoked_at from auth_sessions where id = $1', [id]);
+
+test('a stale session must confirm with a passkey before signing a device out, over its sheet, then it goes through', async ({
+	page,
+	context,
+	browser,
+	browserName
+}, testInfo) => {
+	skipUnlessChromium(testInfo, browserName);
+	const errors = trackConsoleErrors(page);
+	// Another device of this test's own, signed in with a passkey ceremony, then this one.
+	const other = await browser.newContext({ storageState: signedOut });
+	const otherId = await signInAsOwner(other, testInfo);
+	const thisId = await signInAsOwner(context, testInfo);
+	// As if this cookie had been copied: its last passkey use is more than 5 minutes old.
+	await query(
+		`update auth_sessions set reauthenticated_at = now() - interval '6 minutes' where id = $1`,
+		[thisId]
+	);
+
+	// The server is the boundary, whatever the client does.
+	const direct = await page.request.post('/profile/security?/revoke', {
+		headers: { ...SAME_ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' },
+		form: { id: otherId }
+	});
+	expect(direct.status()).toBe(403);
+	const refused = (await direct.json()) as { type: string; status: number; data: string };
+	expect(refused).toMatchObject({ type: 'failure', status: 403 });
+	expect(parse(refused.data)).toMatchObject({ action: 'revoke', code: 'reauth_required' });
+	expect(await sessionRevoked(otherId)).toEqual([{ revoked_at: null }]);
+
+	// This worker's owner passkey, for the check (after both sign-ins: its counter is current).
+	await ownerPasskey(page, testInfo);
+	await gotoHydrated(page, '/profile/security/devices');
+	const row = page.locator(`[data-session-id="${otherId}"]`);
+	await row.getByTestId('open-session').click();
+	const device = page.getByTestId('device-sheet');
+	await expect(device).toBeVisible();
+	const signItOut = device.getByTestId('revoke-session');
+	const sheet = page.getByTestId('reauth-sheet');
+
+	// The check opens over the device's sheet; Cancel goes back to it, and nothing was changed.
+	await signItOut.click();
+	await expect(sheet).toBeVisible();
+	await expect(sheet.getByRole('heading', { name: 'Confirm it’s you' })).toBeVisible();
+	await expect(device).toBeVisible();
+	await sheet.getByRole('button', { name: 'Cancel' }).click();
+	await expect(sheet).toBeHidden();
+	await expect(device).toBeVisible();
+	await expect(toastWith(page, 'Nothing was changed')).toBeVisible();
+	expect(await sessionRevoked(otherId)).toEqual([{ revoked_at: null }]);
+
+	// With both open, Escape closes the check alone.
+	await signItOut.click();
+	await expect(sheet).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
+	await expect(device).toBeVisible();
+	expect(await sessionRevoked(otherId)).toEqual([{ revoked_at: null }]);
+
+	// The passkey works: the sign-out goes through without another tap, once.
+	await signItOut.click();
+	await expect(sheet).toBeVisible();
+	await sheet.getByTestId('reauth-continue').click();
+	await expect(toastWith(page, /Signed out /)).toBeVisible();
+	await expect(sheet).toBeHidden();
+	await expect(device).toBeHidden();
+	await expect(row).toHaveCount(0);
+	// Its row, the sheet's opener, has gone: the focus lands on the screen's title.
+	await expect(page.getByRole('heading', { level: 1, name: 'Devices' })).toBeFocused();
+	expect(
+		await query(
+			'select id, revoked_at is not null as revoked, revoked_reason from auth_sessions where id = any($1::uuid[])',
+			[[otherId, thisId]]
+		)
+	).toEqual(
+		expect.arrayContaining([
+			{ id: otherId, revoked: true, revoked_reason: 'revoked' },
+			{ id: thisId, revoked: false, revoked_reason: null }
+		])
+	);
+	// One audit row for that device, from this session: the retry ran once.
+	expect(
+		await query(
+			`select session_id from auth_events where type = 'session.revoked' and detail->>'revoked' = $1`,
+			[otherId]
+		)
+	).toEqual([{ session_id: thisId }]);
+	// The refusals above are expected responses, not errors.
+	expect(errors.filter((e) => !/\b40[13]\b/.test(e))).toEqual([]);
+	await other.close();
+});
+
 test('without a passkey check, signing out a device shows the prompt and changes nothing', async ({
 	page,
 	playwright,
@@ -130,13 +228,20 @@ test('without a passkey check, signing out a device shows the prompt and changes
 	};
 	await api.dispose();
 
-	await page.goto('/profile/security');
-	// Hydrated first: before then the form would post without the screen's handling.
+	await page.goto('/profile/security/devices');
+	// Hydrated first: before then the row opens no sheet.
 	await page.waitForLoadState('networkidle');
 	const row = page.locator(`[data-session-id="${sessionId}"]`);
-	await row.getByTestId('revoke-session').click();
+	await row.getByTestId('open-session').click();
+	const device = page.getByTestId('device-sheet');
+	await device.getByTestId('revoke-session').click();
+	// The check opens over the device's sheet.
 	const sheet = page.getByTestId('reauth-sheet');
 	await expect(sheet).toBeVisible();
+	await expect(sheet.getByRole('heading', { name: 'Confirm it’s you' })).toBeVisible();
+	await expect(sheet).toContainText(
+		'Changes to passkeys, codes and devices need one of your passkeys. I won’t ask again for 5 minutes.'
+	);
 	await expect(sheet.getByTestId('reauth-continue')).toBeVisible();
 	await captureScreen(page, testInfo, 'security-reauth');
 	await audit(page, 'step-up prompt');
@@ -144,6 +249,9 @@ test('without a passkey check, signing out a device shows the prompt and changes
 	await sheet.getByRole('button', { name: 'Cancel' }).click();
 	await expect(sheet).toBeHidden();
 	await expect(toastWith(page, 'Nothing was changed')).toBeVisible();
+	await expect(device).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(device).toBeHidden();
 	await expect(row).toBeVisible();
 	expect(await query('select revoked_at from auth_sessions where id = $1', [sessionId])).toEqual([
 		{ revoked_at: null }
