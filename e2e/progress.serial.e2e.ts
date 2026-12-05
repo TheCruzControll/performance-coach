@@ -25,6 +25,7 @@ import {
 import { DESKTOP, boxOf, expectNoShift, expectNoSideScroll } from './desktop';
 import { figuresBetween, type OverviewFigures } from './oracles/overview';
 import { e1rmChange } from './oracles/strength';
+import { settled } from './design-workout';
 import { captureScreen, gotoHydrated, ORIGIN } from './support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
@@ -289,7 +290,10 @@ test.describe('twelve weeks', () => {
 		await expect(links.nth(1).locator('svg')).toHaveCount(1);
 		await expect(links.nth(0).locator('svg')).toHaveCount(0);
 
-		// The sheet has risen and its colours settled before the audit reads them.
+		// The sheet has risen and its colours settled before the audit reads them: BottomSheet starts
+		// its rise a frame after it opens, with the class `visible`.
+		await expect(sheet).toHaveClass(/(^|\s)visible(\s|$)/);
+		await settled(sheet);
 		await expect
 			.poll(() =>
 				page.evaluate(() =>
@@ -395,10 +399,61 @@ test.describe('twelve weeks', () => {
 			await periodSheet(page).getByRole('button', { name: 'Close' }).click();
 			await expect(periodSheet(page)).toBeHidden();
 			await expect(page).toHaveURL(/\/progress$/);
+			// The line held the focus as the sheet was asked for, so the sheet gives it back there.
+			await expect(periodLine(page)).toBeFocused();
+		});
+
+		test('the period shown, picked while another loads, goes back to it: the late one never lands', async ({
+			page
+		}) => {
+			await gotoHydrated(page, '/progress');
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			await page.route('**/__data.json*', async (route) => {
+				if (route.request().url().includes('period=4w')) await held;
+				await route.continue();
+			});
+			await (await periodLink(page, 'Last 4 weeks')).click();
+			await expect(content(page)).toHaveAttribute('aria-busy', 'true');
+			await expect(periodSheet(page)).toBeHidden();
+
+			// Reopened while 4 weeks loads, the sheet still marks 12 weeks; tapped, it is the way back.
+			const shown = await periodLink(page, 'Last 12 weeks');
+			await expect(shown).toHaveAttribute('aria-current', 'page');
+			await shown.click();
+			await expect(periodSheet(page)).toBeHidden();
+			await expect(page).toHaveURL(/\/progress\?period=12w$/);
+			await expect(content(page)).toHaveAttribute('aria-busy', 'false');
+
+			const late = page.waitForEvent('requestfinished', (request) =>
+				request.url().includes('period=4w')
+			);
+			release();
+			await late;
+			await expect(page).toHaveURL(/\/progress\?period=12w$/);
+			await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
+			await expectKpis(page, seeded, 12);
 		});
 	});
 
-	test('offline, the period line says so and a view tap is cancelled: the URL and numbers stay', async ({
+	test('arriving with ?tool=period opens the sheet, and a pick leaves no ?tool=period for Back', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/progress?tool=period');
+		await expect(periodSheet(page)).toBeVisible();
+		await (await periodLink(page, 'Last 4 weeks')).click();
+		await expect(page).toHaveURL(/\/progress\?period=4w$/);
+		await expect(periodSheet(page)).toBeHidden();
+		await expect(periodLine(page)).toBeFocused();
+		await expect(content(page)).toHaveAttribute('aria-busy', 'false');
+
+		await page.goBack();
+		await expect(page).toHaveURL(/\/progress$/);
+		await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
+		await expect(periodSheet(page)).toBeHidden();
+	});
+
+	test('offline, the period line says so, and a pick in the open sheet and a view tap are cancelled: the URL and numbers stay', async ({
 		page,
 		context,
 		browserName
@@ -407,12 +462,19 @@ test.describe('twelve weeks', () => {
 		await gotoHydrated(page, '/progress');
 		await openHow(page);
 		const before = await valueOf(tile(page, 'tonnage'));
+		// The sheet open as the connection goes.
+		const link = await periodLink(page, 'Last 4 weeks');
 		await context.setOffline(true);
 		// The line is words, not a control: nothing to open.
 		await expect(page.getByTestId('progress-offline')).toHaveText(
 			'Offline. Showing the last 12 weeks as loaded'
 		);
 		await expect(periodLine(page)).toHaveCount(0);
+		// A pick is cancelled; the sheet closes, and its button gone, the words take the focus.
+		await link.click();
+		await expect(periodSheet(page)).toBeHidden();
+		await expect(page.getByTestId('progress-offline')).toBeFocused();
+		await expect(page).toHaveURL(/\/progress$/);
 		await page.getByTestId('row-strength').click();
 		await expect(page).toHaveURL(/\/progress$/);
 		expect(await valueOf(tile(page, 'tonnage'))).toBe(before);

@@ -7,9 +7,11 @@
   60 px, a hairline between, the current one in 600 with the check at its end) and named by the
   period line ("Last 6 months", params.ts `periodName`). A tap closes the sheet as the navigation
   starts, and the focus goes back to the period line (BottomSheet's return); the current period
-  closes it and goes nowhere. From 1024 px it is the centred dialog, as a pick-one is.
+  closes it and goes nowhere, or back to itself while another loads. From 1024 px it is the
+  centred dialog, as a pick-one is.
 -->
 <script lang="ts">
+	import { navigating } from '$app/state';
 	import { PERIODS, type Period } from '#lib/domain/analytics/period-names.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -26,12 +28,14 @@
 
 	let { open = $bindable(), period, keep, onclose }: Props = $props();
 
-	/** A period tapped: the sheet goes as its navigation starts; the one shown goes nowhere. */
+	/**
+	 * A period tapped: the sheet goes as its navigation starts. The one shown goes nowhere, unless
+	 * another is on its way, which the tap then supersedes. Every pick tells the page, which drops an
+	 * arrival's `?tool=period` from the entry being left.
+	 */
 	function pick(event: MouseEvent, picked: Period) {
-		if (picked === period) {
-			event.preventDefault();
-			onclose?.();
-		}
+		if (picked === period && !navigating.to) event.preventDefault();
+		onclose?.();
 		open = false;
 	}
 </script>

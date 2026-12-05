@@ -1,8 +1,8 @@
 <!--
   Progress (Instrument v2, spec v2/14c, v2/14d). The home is one sentence, one chart and the list
   of views (ProgressScreen, ProgressList), each built on the server (screens/home.ts). A view keeps
-  its own markup under the top line until v2/14e and v2/14f. The top line (ProgressList's head) is
-  the period as one quiet line, which opens the period sheet (PeriodSheet, fetched on intent, as
+  its own markup under the top line until v2/14e and v2/14f. The top line (PeriodLine) is the
+  period as one quiet line, which opens the period sheet (PeriodSheet, fetched on intent, as
   Train's More); on a view the way back to the home is at its start. While another period loads,
   the screen holds its frame, dimmed and busy. A failed load is the "Your progress didn’t load"
   state with Try again, never the error page. Offline the line says what is still shown, and a
@@ -21,6 +21,7 @@
 	import type PeriodSheetType from './PeriodSheet.svelte';
 	import type { ViewComponent } from './screen.ts';
 	import { DEFAULT_VIEW, progressQuery } from './params';
+	import PeriodLine from './PeriodLine.svelte';
 	import ProgressList from './ProgressList.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
 
@@ -28,6 +29,8 @@
 
 	let offline = $state(false);
 	let retrying = $state(false);
+	/** The top line: it opens the sheet, and takes the focus back from it offline. */
+	let line: ReturnType<typeof PeriodLine> | undefined;
 
 	/** The stage the page's data is in: the home's, or the view's (its markup says it too). */
 	function stageOf(d: PageProps['data']): string | undefined {
@@ -72,11 +75,29 @@
 		if (!navigator.onLine) offline = true;
 		// The sheet asked for on arrival: a Try again whose code failed again reloads Progress with
 		// ?tool=period (lazy-sheet.svelte.ts), and the sheet opens once its code has arrived.
-		if (page.url.searchParams.get('tool') === 'period' && !offline) sheet.show();
+		if (page.url.searchParams.get('tool') === 'period' && !offline) line?.open();
 		return () => sheet.leave();
 	});
 
-	/** The sheet closed: an arrival's ?tool=period goes from the address, which stays this screen. */
+	// The sheet closed with the line gone to words (offline, a pick in it cancelled or the
+	// connection lost while it was open): BottomSheet's return finds the button it opened from gone,
+	// so the words take the focus. Its dialog is there from the moment its code has arrived.
+	$effect(() => {
+		if (!sheet.component) return;
+		const dialog = document.querySelector('[data-testid="period-sheet"]');
+		const closed = () => {
+			if (offline) line?.focusOffline();
+		};
+		dialog?.addEventListener('close', closed);
+		return () => dialog?.removeEventListener('close', closed);
+	});
+
+	/**
+	 * The sheet closed, or a period picked in it: an arrival's ?tool=period goes from this entry, so
+	 * Back lands on the screen, not on a request for the sheet. A pick calls this from the link's
+	 * own click handler, before SvelteKit's starts the navigation; the entry is rewritten once the
+	 * route is matched, before the navigation has the period's data and pushes its own entry.
+	 */
 	function closeSheet() {
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `here` is resolved above
 		if (page.url.searchParams.has('tool')) replaceState(here, {});
@@ -117,7 +138,7 @@
 	data-stage={stageOf(data)}
 >
 	<header class="head">
-		<ProgressList part="head" view={data.view} period={data.period} {offline} {sheet} />
+		<PeriodLine bind:this={line} view={data.view} period={data.period} {offline} {sheet} />
 		<h1 class="visually-hidden">Progress</h1>
 		<p class="visually-hidden" role="status">{busy ? 'Loading the period…' : ''}</p>
 	</header>
@@ -143,7 +164,7 @@
 		{:else if data.view === 'overview'}
 			<ProgressScreen screen={data.home.screen}>
 				{#snippet list()}
-					<ProgressList part="body" list={data.home.list} views={!data.home.screen.state} />
+					<ProgressList list={data.home.list} views={!data.home.screen.state} />
 				{/snippet}
 			</ProgressScreen>
 		{:else}

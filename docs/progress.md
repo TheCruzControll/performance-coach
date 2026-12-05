@@ -350,10 +350,10 @@ and updates milestones.md.
   (`v2/14e`), Muay Thai, Training load, Consistency and Recovery (`v2/14f`), the desktop list (`v2/14g`),
   and Body weight, whose read is not wired (`docs/known-issues.md`).
 - **Instrument v2 Progress period, one line and a sheet (`v2/14d`).** On the home and every view
-  the period is one quiet line at the top ("Last 12 weeks", on a view after the way back), which
-  opens `PeriodSheet` ("Look back over", five links, the one shown checked), code-split and
-  fetched on intent through Train's `LazySheet`; a failed fetch says "Couldn’t open the periods"
-  with Try again. While another period loads the screen holds its frame, dimmed, inert and busy.
+  the period is one quiet line at the top (`PeriodLine`: "Last 12 weeks", on a view after the way
+  back), which opens `PeriodSheet` ("Look back over", five links, the one shown checked),
+  code-split and fetched on intent through Train's `LazySheet`; a failed fetch says "Couldn’t open
+  the periods" with Try again. While another period loads the screen holds its frame, dimmed, inert and busy.
   Offline the line says what is still shown; without JavaScript the five links sit under it. The
   chip row (`PeriodPicker`) left Progress and stays on the exercise page. `ChartTable` keys its
   rows by position, so a repeated month label no longer stops a page mounting. Body weight is

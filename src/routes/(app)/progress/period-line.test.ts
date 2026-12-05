@@ -1,20 +1,20 @@
 /**
- * ProgressList's top line as the server renders it (spec v2/14 3.1, 5): the period as one line, a
- * button named by its words and ", change" that opens the period sheet; offline those words say
- * what is still shown and open nothing; on a view the way back to the home comes first; without
- * JavaScript the five periods are links under it, keeping the view; a sheet whose code failed to
- * load says so under the line, with Try again.
+ * PeriodLine, Progress's top line, as the server renders it (spec v2/14 3.1, 5): the period as one
+ * line, a button named by its words and ", change" that opens the period sheet; offline those
+ * words say what is still shown and open nothing; on a view the way back to the home comes first;
+ * without JavaScript the five periods are links under it, keeping the view; a sheet whose code
+ * failed to load says so under the line, with Try again.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Period } from '#lib/domain/analytics/period-names.ts';
-import ProgressList from './ProgressList.svelte';
+import PeriodLine from './PeriodLine.svelte';
 import type { ProgressView } from './params.ts';
 
-/** The head of `view` over `period`, its sheet loaded or `failed`. */
+/** The line of `view` over `period`, its sheet loaded or `failed`. */
 function head(view: ProgressView, period: Period, { offline = false, failed = false } = {}) {
 	const sheet = { failed, show: () => {}, prefetch: () => {} };
-	const html = render(ProgressList, { props: { part: 'head', view, period, offline, sheet } }).body;
+	const html = render(PeriodLine, { props: { view, period, offline, sheet } }).body;
 	// Without Svelte's hydration comments.
 	return html.replace(/<!--[\s\S]*?-->/g, '');
 }
@@ -36,7 +36,7 @@ function noscriptLinks(html: string) {
 	}));
 }
 
-describe('ProgressList head', () => {
+describe('PeriodLine', () => {
 	it('on the home, is the period alone: a button named by its words, that opens a dialog', () => {
 		const html = head('overview', '12w');
 		const button = /<button\b([^>]*)>([\s\S]*?)<\/button>/.exec(html)!;
@@ -63,6 +63,8 @@ describe('ProgressList head', () => {
 		const html = head('overview', period, { offline: true });
 		const line = /<p\b[^>]*data-testid="progress-offline"[^>]*>([\s\S]*?)<\/p>/.exec(html)!;
 		expect(text(line[1]!)).toBe(words);
+		// Out of the tab order, but it can hold the focus a closing sheet gives back.
+		expect(line[0]).toContain('tabindex="-1"');
 		expect(html).not.toContain('<button');
 	});
 
