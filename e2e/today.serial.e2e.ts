@@ -141,15 +141,14 @@ test('from a blank profile Today starts setup, and after two steps resumes where
 	await cta(page).click();
 	await expect(page).toHaveURL('/onboarding');
 	await stepReady(page, 'welcome');
-	await page.getByRole('textbox', { name: 'What should your coach call you?' }).fill('Niko');
-	await page
-		.getByRole('group', { name: 'Weights in' })
-		.getByRole('radio', { name: 'Kilograms' })
-		.check();
-	await page
-		.getByRole('group', { name: 'Distances in' })
-		.getByRole('radio', { name: 'Kilometres' })
-		.check();
+	await page.getByRole('textbox', { name: 'What’s your name?' }).fill('Niko');
+	// Kilograms and kilometres: picked already, a tap on them closes the units sheet.
+	await page.getByTestId('units-change').click();
+	const unitsSheet = page.getByTestId('units-sheet');
+	const metric = unitsSheet.getByRole('radio', { name: 'Kilograms and kilometres' });
+	await expect(metric).toBeChecked();
+	await metric.click();
+	await expect(unitsSheet).toBeHidden();
 	await continueTo(page, 'goals');
 
 	await page.getByTestId('goal-path-event').click();

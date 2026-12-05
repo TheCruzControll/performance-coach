@@ -1,6 +1,6 @@
 /**
- * Profile → Name & units (and onboarding's welcome step, which uses the same editor): what the
- * coach calls the athlete and the units it plans in. The editing state is exactly what the
+ * Profile → Name & units (and onboarding's welcome, whose Name step edits the same draft): what
+ * the coach calls the athlete and the units it plans in. The editing state is exactly what the
  * basics schema validates. It leaves the time zone out, so a save keeps the saved one.
  */
 import { preferences } from '#lib/client/preferences.svelte.ts';

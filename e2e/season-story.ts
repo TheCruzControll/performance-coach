@@ -402,16 +402,14 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	await page.getByTestId('today-setup').getByTestId('today-setup-continue').click();
 	await expect(page).toHaveURL(/\/onboarding(\/welcome)?$/);
 	await stepReady(page, 'welcome');
-	await page.getByRole('textbox', { name: 'What should your coach call you?' }).fill('Niko');
-	for (const [group, unit] of [
-		['Weights in', 'Kilograms'],
-		['Distances in', 'Kilometres']
-	]) {
-		await page
-			.getByRole('group', { name: group })
-			.getByRole('radio', { name: unit, exact: true })
-			.check();
-	}
+	await page.getByRole('textbox', { name: 'What’s your name?' }).fill('Niko');
+	// Kilograms and kilometres: picked already, a tap on them closes the units sheet.
+	await page.getByTestId('units-change').click();
+	const unitsSheet = page.getByTestId('units-sheet');
+	const metric = unitsSheet.getByRole('radio', { name: 'Kilograms and kilometres', exact: true });
+	await expect(metric).toBeChecked();
+	await metric.click();
+	await expect(unitsSheet).toBeHidden();
 	await moveOn(page, 'continue', 'goals');
 
 	// The fight first, six weeks out; the marathon in the spring; strength last.
