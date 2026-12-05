@@ -51,7 +51,7 @@ const NOTICES: Record<string, [title: string, detail: string, action: string | n
 		`${COMPLETE} Its write-up comes once it’s ready.`,
 		null
 	],
-	disabled: ['The coach is switched off', COMPLETE, null],
+	disabled: ['The coach is off for now', COMPLETE, null],
 	unavailable: ['The coach is unavailable', COMPLETE, null],
 	budget: [
 		'Today’s coach budget is used up',

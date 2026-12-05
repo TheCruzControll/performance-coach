@@ -179,7 +179,7 @@ with an empty database and no owner, so after the cutover deploy (or an owner re
    `https://coach.nikocruz.com/setup?token=<token>`, enter the name and create the passkey
    (Face ID).
 4. Store the 10 recovery codes shown next (copy them into the password manager, or download them)
-   and confirm. They are never shown again. The app opens on Today.
+   and tap "I’ve saved them". They are never shown again. The app opens on Today.
 5. Remove `OWNER_SETUP_TOKEN_HASH` from Vercel. No redeploy is needed: `/setup` already answers
    404 for good, even with the right token, and the next deploy starts without the variable.
    Vercel's request logs keep the setup URL with the token; it is useless once setup has
@@ -189,11 +189,11 @@ with an empty database and no owner, so after the cutover deploy (or an owner re
 7. Run the real-device checklist in docs/testing.md on the iPhone (deferred from M1 to this
    moment) and record device, iOS version, date and screenshots.
 
-If the link answers 404: the running deployment does not have the hash yet (redeploy after
-setting it), the link is incomplete, the token was already used, or there were too many setup
-attempts from that network in the last 15 minutes (wait, then retry). Every request counts, right
-token or wrong: each load of the link, and each passkey options and verify call (10 per 15 minutes
-per IP).
+If the link answers 404 (the page says "This coach has an owner", for every refused link): the
+running deployment does not have the hash yet (redeploy after setting it), the link is incomplete,
+the token was already used, or there were too many setup attempts from that network in the last 15
+minutes (wait, then retry). Every request counts, right token or wrong: each load of the link, and
+each passkey options and verify call (10 per 15 minutes per IP).
 
 A preview deployment can be set up the same way with
 `pnpm auth:setup-token --origin https://<preview-host>` and a **Preview**-scoped hash; previews

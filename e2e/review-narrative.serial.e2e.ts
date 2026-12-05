@@ -12,7 +12,7 @@
  *   failure: Retry, which writes it up
  * - refreshed out of date: the same page key, the live revision written up in its place
  * - Discuss opens a new conversation whose entry is weekly_review with the review's ref (SQL),
- *   listed in Recent conversations
+ *   listed in History
  * - axe in both themes, and the screens at 393 × 659 and 1440 × 900
  *
  * Serial: the history and the coach rows are the one owner's, which every browser shares.
@@ -170,7 +170,8 @@ test.describe('a weekly review', () => {
 			`select id::text, entry from coach_threads order by created_at desc limit 1`
 		);
 		expect(thread!.entry).toEqual({ from: 'weekly_review', ref: { type: 'review', id: key } });
-		await gotoHydrated(page, '/coach');
+		// Conversations are listed in History.
+		await gotoHydrated(page, '/coach/history');
 		await expect(page.locator(`a[href="/coach/${thread!.id}"]`)).toBeVisible();
 	});
 
@@ -252,7 +253,7 @@ test.describe('a weekly review', () => {
 	});
 
 	for (const [fault, words] of [
-		['disabled', 'The coach is switched off'],
+		['disabled', 'The coach is off for now'],
 		['not_launched', 'Your coach is getting ready'],
 		['budget', 'Today’s coach budget is used up']
 	] as const) {

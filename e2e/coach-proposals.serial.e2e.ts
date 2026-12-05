@@ -123,10 +123,17 @@ async function ownerMove(request: APIRequestContext) {
 	expect(await response.json()).toMatchObject({ type: 'success' });
 }
 
+/**
+ * The name of the conversation is the screen's one heading (TopLine's h1, the top line that the
+ * thread's article is labelled by), not an h2 in the thread: 19a removed the thread's own heading.
+ */
+const conversationName = (page: Page) =>
+	page.getByTestId('coach-screen').getByRole('heading', { level: 1 });
+
 /** The thread says things once: by its outcome, the note as a footnote, one 'nothing changes'. */
 async function expectSaidOnce(page: Page, title: string) {
 	const thread = page.getByTestId('thread');
-	await expect(thread.getByRole('heading', { level: 2 })).toHaveText(title);
+	await expect(conversationName(page)).toHaveText(title);
 	await expect(thread.getByTestId('answer-footnote')).toHaveText(
 		/Noted that you dislike Bulgarian split squats\./
 	);
@@ -198,9 +205,7 @@ test('a proposed change shows inline with what changes, why and its impact; Acce
 
 	await page.reload();
 	await expect(card(page).getByTestId('proposal-state')).toContainText('Applied as version 2');
-	await expect(page.getByTestId('thread').getByRole('heading', { level: 2 })).toHaveText(
-		stored!.title
-	);
+	await expect(conversationName(page)).toHaveText(stored!.title);
 	await expect(page.getByTestId('answer-footnote')).toHaveCount(1);
 	await expect(page.getByTestId('answer-block')).toHaveCount(0);
 
