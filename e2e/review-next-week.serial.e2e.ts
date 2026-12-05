@@ -7,8 +7,8 @@
  *   load and History the version with its why; one left out and one at its half step applies
  *   exactly those; keep as planned stores the reason and makes no version; a second tap posts
  *   nothing (one version); offline disables the actions and keeps the choices; a plan changed
- *   since reads superseded; a failed post's Retry resends it; accepted untouched in M5's inbox,
- *   the review reads applied.
+ *   since reads superseded (on the phone, and in a desktop window beside the reviews list); a
+ *   failed post's Retry resends it; accepted untouched in M5's inbox, the review reads applied.
  * - review-aged (stored on Monday): the changes whose sessions have passed are struck through,
  *   Generate applies only the rest and the toast says how many had passed; accepted in M5's
  *   inbox, the review offers the rest, and applying it makes one version. From Friday every
@@ -22,7 +22,7 @@
  */
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { seedAnalytics } from './analytics-support';
-import { DESKTOP, expectNoSideScroll } from './desktop';
+import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { programVersions, proposalChain, weeklyReviews } from './oracles/reviews';
 import {
 	ANALYTICS_TZ,
@@ -95,6 +95,24 @@ async function skipThroughAction(request: APIRequestContext, lineage: string) {
 		multipart: { payload: JSON.stringify({ sessionLineage: lineage, version: 1 }) }
 	});
 	expect(await response.json()).toMatchObject({ type: 'success' });
+}
+
+/**
+ * The review open, the plan moved on by a skip in another tab, then Generate: the card reads
+ * superseded and says why, only the skip made a version, and the proposal is superseded as
+ * program_changed.
+ */
+async function generateOnAChangedPlan(page: Page, request: APIRequestContext, s: Seeded) {
+	await gotoHydrated(page, pageOf(s));
+	await skipThroughAction(request, s.lineages.benchThursday);
+	await generate(page).click();
+	await expect(card(page)).toHaveAttribute('data-state', 'superseded');
+	await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(
+		'Your plan changed since this review'
+	);
+	// Only the skip made a version.
+	expect((await programVersions(s.programId)).map((v) => v.createdBy)).toEqual(['rules', 'owner']);
+	expect((await head(s)).supersededReason).toBe('program_changed');
 }
 
 test.describe('review-ahead: every change still ahead', () => {
@@ -218,19 +236,7 @@ test.describe('review-ahead: every change still ahead', () => {
 		page,
 		request
 	}) => {
-		await gotoHydrated(page, pageOf(seeded));
-		await skipThroughAction(request, seeded.lineages.benchThursday);
-		await generate(page).click();
-		await expect(card(page)).toHaveAttribute('data-state', 'superseded');
-		await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(
-			'Your plan changed since this review'
-		);
-		// Only the skip made a version.
-		expect((await programVersions(seeded.programId)).map((v) => v.createdBy)).toEqual([
-			'rules',
-			'owner'
-		]);
-		expect((await head(seeded)).supersededReason).toBe('program_changed');
+		await generateOnAChangedPlan(page, request, seeded);
 	});
 
 	test('accepted untouched in M5’s inbox: the review reads applied', async ({ page, request }) => {
@@ -312,6 +318,27 @@ test.describe('review-ahead: every change still ahead', () => {
 			await expectNoSideScroll(page);
 			await generate(page).hover();
 			await captureScreen(page, testInfo, 'review-next-week-desktop');
+		});
+
+		test('a plan changed since the review, decided beside the reviews list: Generate applies nothing, and the superseded card stays in the review’s column', async ({
+			page,
+			request
+		}, testInfo) => {
+			await generateOnAChangedPlan(page, request, seeded);
+			// From 1024 px the list stays beside the review, this one current, and the card that
+			// says why sits in the review's column (docs/design-system.md, Screens → Reviews).
+			const list = await boxOf(page.getByRole('region', { name: 'Reviews' }));
+			const review = await boxOf(page.getByTestId('weekly-review'));
+			const box = await boxOf(card(page));
+			expect(Math.abs(list.y - review.y), 'one row').toBeLessThan(2);
+			expect(review.x, 'the review beside the list').toBeGreaterThan(list.x + list.width);
+			expect(box.x).toBeGreaterThanOrEqual(review.x - 1);
+			expect(box.x + box.width).toBeLessThanOrEqual(review.x + review.width + 1);
+			const current = page.locator('[data-testid="review-row"][aria-current="page"]');
+			await expect(current).toHaveCount(1);
+			await expect(current).toHaveAttribute('href', pageOf(seeded));
+			await expectNoSideScroll(page);
+			await captureScreen(page, testInfo, 'review-next-week-superseded-desktop');
 		});
 	});
 });
