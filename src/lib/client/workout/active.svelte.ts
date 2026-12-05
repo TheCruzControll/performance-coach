@@ -54,8 +54,9 @@ export class ActiveWorkout {
 	/** Finish was asked for (the menu, or the strength view's after the last exercise): it opens. */
 	finishing = $state.raw(false);
 	/**
-	 * The rest the strength view's resting screen shows (StrengthView.svelte), null for none: the
-	 * menu's rest rows follow it, never a stale rest the device still holds.
+	 * The rest that is running in the strength view (StrengthView.svelte), on its resting screen or
+	 * behind the 'Not saved' notice, null for none: the menu's rest rows follow it, never a stale
+	 * rest the device still holds.
 	 */
 	resting = $state.raw<RestState | null>(null);
 	readonly #loadTable: () => Promise<AnyTable>;

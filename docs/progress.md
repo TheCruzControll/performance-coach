@@ -405,6 +405,15 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 set sheets (`v2/10c`), the third of eight for `v2/10`.** Four sheets in
+  `src/routes/workout`, each taking its data and callbacks as props: `StepperSheet` (N1, the set's
+  numbers in a dialog named by the set with no title drawn, `BottomSheet`'s new `hideTitle`; N2, I
+  got fewer reps), `WhatHappenedSheet`, `SetsSheet` and the interim `ExercisesSheet`, with
+  `MenuRow` for their rows. None has an opener in the workout until `v2/10d`: `/design` → Workout
+  opens each from a button, code-split as the workout will load it, and the a11y suite audits
+  them. The workout itself is unchanged, but for 10b's review: `restingOf` lost its unused
+  `unsaved`, and the rest's comments say the feedback and the menu's rows follow the rest that
+  runs. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 resting screen and effort (`v2/10b`), the second of eight for `v2/10`.** While
   a rest that a set's Done started is held, `RestScreen.svelte` (`src/routes/workout`) is the
   whole strength screen in place of the card, the navigation and the logger: the time in 112 px

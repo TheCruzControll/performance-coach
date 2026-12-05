@@ -8,18 +8,9 @@
   exercise current, focus staying on it), so /workout's first paint carries none of it. Rows have
   hover and focus states. After the last exercise, Add exercise (`onadd`) opens the picker.
 -->
-<script lang="ts" module>
-	export interface ExerciseItem {
-		position: number;
-		/** 'A1' in a superset; none for a straight exercise, which shows its number. */
-		label?: string | null;
-		name: string;
-		done: number;
-		total: number;
-	}
-</script>
-
 <script lang="ts">
+	import type { ExerciseItem } from './sheet-rows.ts';
+
 	interface Props {
 		items: ExerciseItem[];
 		/** The current exercise's position. */

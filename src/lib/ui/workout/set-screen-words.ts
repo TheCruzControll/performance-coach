@@ -1,7 +1,7 @@
 /**
  * The words of the set screen (v2/10, the live workout one set at a time): the label line, the
- * dashes, the numerals, the hint under them, the resting screen's rest and Next words, the effort
- * scale, and the last set's count. Each function takes plain data and returns strings; nothing
+ * dashes, the numerals, the hint under them, the set's sheets' buttons, the resting screen's rest
+ * and Next words, the effort scale, and the last set's count. Each function takes plain data and returns strings; nothing
  * here reads the store or the DOM. Pure and Intl-free, so it loads with the set screen's first
  * render. Change the words here, and the test beside it says each one.
  */
@@ -327,6 +327,53 @@ export function targetWords({ amount, load, unit, increment, values }: TargetInp
 	if (help > 0) return `${MINUS}${weightText(help, increment)} ${unit} ${count}`;
 	if (weighted <= 0) return count;
 	return `${sign}${weightText(weighted, increment)} ${unit} ${count}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The set's sheets (5.1, 5.2): the button that takes the numbers, and N2's line
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The load as a sheet's button says it, with no unit: `102.5`, `+10`, `−20`. A weighted set's
+ * weight is said even at 0, as its stepper shows it until one is set; an optional load left at
+ * nothing (bodyweight only, no help) is not said. Null for none.
+ */
+function loadFigure({ load, increment, values }: TargetInput): string | null {
+	if (load === 'weight') return weightText(values.weight ?? 0, increment);
+	const amount = load === 'added' ? values.weight : load === 'assistance' ? values.assistance : 0;
+	if (!amount || amount <= 0) return null;
+	return `${load === 'added' ? '+' : MINUS}${weightText(amount, increment)}`;
+}
+
+/** The amount as a sheet's button says it: `5`, `0:40`, `400 m`. */
+function amountFigure({ amount, values }: TargetInput): string {
+	if (amount === 'seconds') return formatDuration(values.seconds ?? 0);
+	if (amount === 'metres') return `${values.metres ?? 0} m`;
+	return String(values.reps ?? 0);
+}
+
+/**
+ * N1's button (5.1), the numbers it keeps for this set: `Use 102.5 × 5`, `Use 6` (no load),
+ * `Use +10 × 5`, `Use 0:40`, `Use 400 m`. A timed set's button logs instead, since nothing was
+ * held: `verb` 'Log', `Log 0:40`.
+ */
+export function useLabel(input: TargetInput, verb: 'Use' | 'Log' = 'Use'): string {
+	const load = loadFigure(input);
+	const amount = amountFigure(input);
+	return `${verb} ${load === null ? amount : `${load} × ${amount}`}`;
+}
+
+/** N2's button (5.2), which logs the set with the reps got: `Log 100 × 3`, `Log 3`. */
+export const fewerLabel = (input: TargetInput): string => useLabel(input, 'Log');
+
+/**
+ * N2's line under its stepper (5.2): `Of 5 planned at 100 kg`, `Of 8 planned at +10 kg`; with
+ * no load to say (none, nothing added, or a weight not set yet), `Of 5 planned`.
+ */
+export function ofPlanned(planned: number, input: TargetInput): string {
+	const unset = input.load === 'weight' && !((input.values.weight ?? 0) > 0);
+	const load = unset ? null : loadFigure(input);
+	return load === null ? `Of ${planned} planned` : `Of ${planned} planned at ${load} ${input.unit}`;
 }
 
 // ---------------------------------------------------------------------------------------------
