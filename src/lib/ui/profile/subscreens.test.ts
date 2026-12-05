@@ -8,18 +8,25 @@ class FakeElement {
 	isConnected = true;
 }
 
-/** The page's elements by selector, and what has the focus. */
-let page: { activeElement: FakeElement | null; elements: Record<string, FakeElement> };
+/** The page's elements by selector, its body, and what has the focus. */
+let page: {
+	activeElement: FakeElement | null;
+	body: FakeElement;
+	elements: Record<string, FakeElement>;
+};
 
 // No DOM here: what opened a sub-screen, the elements to focus and the scroll are stubbed. That
 // the right element is there to be found is the e2e's to prove.
 beforeEach(() => {
-	page = { activeElement: null, elements: {} };
+	page = { activeElement: null, body: new FakeElement(), elements: {} };
 	vi.stubGlobal('HTMLElement', FakeElement);
 	vi.stubGlobal('CSS', { escape: (id: string) => id.replace(/:/g, '\\:') });
 	vi.stubGlobal('document', {
 		get activeElement() {
 			return page.activeElement;
+		},
+		get body() {
+			return page.body;
 		},
 		querySelector: (selector: string) => page.elements[selector] ?? null
 	});
@@ -88,6 +95,30 @@ describe('SubScreens', () => {
 		const fallback = new FakeElement();
 		subs.close(() => fallback as unknown as HTMLElement);
 		await tick();
+		expect(fallback.focus).toHaveBeenCalled();
+	});
+
+	it('does not give it back to the page when a tap focused nothing (Safari)', async () => {
+		const subs = new SubScreens();
+		page.activeElement = page.body;
+		subs.open(injury);
+		const row = (page.elements['[data-opens="injury\\:a"]'] = new FakeElement());
+		const fallback = new FakeElement();
+		subs.close(() => fallback as unknown as HTMLElement);
+		await tick();
+		expect(page.body.focus).not.toHaveBeenCalled();
+		expect(row.focus).toHaveBeenCalled();
+		expect(fallback.focus).not.toHaveBeenCalled();
+	});
+
+	it('gives it to the fallback when a tap focused nothing and nothing opens the screen', async () => {
+		const subs = new SubScreens();
+		page.activeElement = page.body;
+		subs.open(injury);
+		const fallback = new FakeElement();
+		subs.close(() => fallback as unknown as HTMLElement);
+		await tick();
+		expect(page.body.focus).not.toHaveBeenCalled();
 		expect(fallback.focus).toHaveBeenCalled();
 	});
 

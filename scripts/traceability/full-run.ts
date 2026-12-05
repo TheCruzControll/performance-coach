@@ -6,8 +6,8 @@
 import type { FullRun } from './types.ts';
 
 export const FULL_RUN: FullRun = {
-	run: 47514807490,
-	head: 'e3f7b74d',
+	run: 47519716960,
+	head: '10649f38',
 	date: '2026-12-05',
 	failed: [],
 	e2e: {
@@ -258,11 +258,11 @@ export const FULL_RUN: FullRun = {
 		'e2e/profile-schedule.serial.e2e.ts': {
 			'4 days on Tue, Thu, Sat and Sun, evenings, 75 minutes: stored, and still there after a reload':
 				'passed',
-			'5 days a week with only Mon, Wed and Fri free: the stepper’s error is announced and nothing saves':
+			'5 days a week with only Mon, Wed and Fri free: the field’s error is announced and nothing saves':
 				'passed',
 			'a Muay Thai class on Tue and Thu evenings, 90 minutes, hard: stored, reloaded, removed':
 				'passed',
-			'saved twice without a reload, a new commitment stays the same row and the suggestion is kept':
+			'saved twice without a reload, a new class stays the same row and the suggestion is kept':
 				'passed'
 		},
 		'e2e/profile-specifics.serial.e2e.ts': {
