@@ -7,8 +7,9 @@
  * - Skip takes an optional reason; the session then shows its designed skipped state, and Train
  *   shows it Skipped on its day.
  * Each saves the next version with its decision; a reload keeps it. Save is busy while it posts;
- * Close and Escape return focus to what opened the sheet. Both are opened from Change (ChangeSheet,
- * v2/08a2): a session's Change, or an exercise's Change pill, which opens the menu on that exercise.
+ * Close and Escape return focus to what opened the sheet, and after a skip, which takes Change
+ * away, to Back. Both are opened from Change (ChangeSheet, v2/08a2): a session's Change, or an
+ * exercise's Change pill, which opens the menu on that exercise.
  *
  * The program is seeded next week (PROGRAM_TZ), so every one of its days is ahead on any weekday.
  * Serial: programs are the one owner's (e2e/program-support.ts).
@@ -97,6 +98,20 @@ function ownerDecisions() {
 		  where d.decided_by = 'owner'
 		  order by d.id`
 	);
+}
+
+/** The lineage of the exercise named `name` in the session `session` (what `?exercise=` carries). */
+async function exerciseLineage(session: string, name: string) {
+	const [row] = await query<{ lineage: string }>(
+		`select pe.lineage_id::text as lineage
+		   from planned_sessions s
+		   join planned_exercises pe on pe.session_id = s.id
+		   join exercises x on x.id = pe.exercise_id
+		  where s.lineage_id = $1 and x.name = $2
+		  limit 1`,
+		[session, name]
+	);
+	return row!.lineage;
 }
 
 /** Skip a session through the screen's own action, as another tab of the app would. */
@@ -329,6 +344,21 @@ test.describe('a program that starts next week', () => {
 		await expect(menuRow(page, 'adjust-session')).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(changeButton(page)).toBeFocused();
+
+		// Arriving with ?edit= (the reload after a chunk failed twice), the same: Adjust opens over
+		// the exercise's step, and closing returns focus to its row, then to the exercise's Change.
+		const full = titled('Full body');
+		const bench = await exerciseLineage(full.lineage, 'Bench press');
+		await gotoHydrated(page, `${open(full)}?edit=adjust&exercise=${bench}`);
+		await expect(adjustSheet(page).getByRole('spinbutton').first()).toBeVisible();
+		await expect(adjustSheet(page)).toContainText('Bench press');
+		await page.keyboard.press('Escape');
+		await expect(adjustSheet(page)).toBeHidden();
+		await expect(menuRow(page, 'adjust-exercise')).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(menu(page)).toBeHidden();
+		await expect(changeExercise(page, 'Bench press')).toBeFocused();
+		await expect(page).toHaveURL(new RegExp(`${open(full)}$`));
 		expect(await versionCount()).toBe(1);
 	});
 
@@ -453,6 +483,36 @@ test.describe('a program that starts next week', () => {
 			await page.unrouteAll({ behavior: 'ignoreErrors' });
 			expect(posts).toBe(2);
 			expect(await versionCount()).toBe(3);
+		});
+
+		test('after a skip, focus stays on Change while the reload is slow, then goes to Back when Change goes', async ({
+			page
+		}) => {
+			const easy = titled('Easy run');
+			await gotoHydrated(page, open(easy));
+			await openSkip(page);
+			// The reload after the save (invalidateAll), held well past the menu's closing.
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			await page.route(`**/train/session/${easy.lineage}/__data.json*`, async (route) => {
+				await held;
+				await route.continue();
+			});
+			await saveIn(skipSheet(page)).click();
+			await expect(toastWith(page, 'Skipped Easy run · version 2')).toBeVisible();
+			await expect(menu(page)).toBeHidden();
+			// The menu hands the focus back to Change, which the held reload has not yet taken away;
+			// held on past the look the page takes 500 ms after the menu closes, so only Change
+			// leaving the page can move the focus on.
+			await expect(changeButton(page)).toBeFocused();
+			await page.waitForTimeout(1000);
+			await expect(changeButton(page)).toBeFocused();
+
+			release();
+			await expect(page.getByTestId('session-skipped')).toBeVisible();
+			await expect(changeButton(page)).toHaveCount(0);
+			await expect(page.getByTestId('back-to-train')).toBeFocused();
+			await page.unrouteAll({ behavior: 'ignoreErrors' });
 		});
 	});
 

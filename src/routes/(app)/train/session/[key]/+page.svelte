@@ -106,6 +106,9 @@
 	let menuAsked = $state<EditKind | null>(null);
 	/** What opened the menu: focus goes back to it. */
 	let menuOpener: HTMLElement | undefined;
+	/** The menu's openers, for an arrival's `?edit=`: Change, and each exercise's pill by lineage. */
+	let changeButton = $state<HTMLButtonElement>();
+	const pills: Record<string, HTMLButtonElement> = {};
 	/** The tap waiting on the menu's code: 'change', or 'exercise:' and the exercise's lineage. */
 	let asking = $state<string | null>(null);
 	let retried = false;
@@ -170,19 +173,41 @@
 		else loadMenu();
 	}
 
+	/** The menu has closed since it opened: its opener may yet leave the page. */
+	let menuWasClosed = false;
+
 	/**
-	 * The menu closed: a `?edit=` URL goes back to the screen's own, and focus goes to Back when
-	 * its opener is gone (a skipped session has no Change), once the sheet has handed it back.
+	 * Focus is on the body, with no sheet open, because the menu's opener has left the page (a
+	 * skipped session has no Change): Back takes it. While a sheet is still closing, its own focus
+	 * return comes first.
+	 */
+	function backIfLost() {
+		const at = document.activeElement;
+		const nowhere = !at || at === document.body;
+		if (nowhere && !menuOpener?.isConnected && !document.querySelector('dialog[open]')) {
+			backLink?.focus();
+		}
+	}
+
+	/**
+	 * The menu closed: a `?edit=` URL goes back to the screen's own, and focus goes to Back if its
+	 * opener is gone once the sheet has handed the focus back (BottomSheet's 420 ms at most): the
+	 * opener left first, as a fast reload after a skip takes Change away.
 	 */
 	function menuClosed() {
 		if (session && page.url.searchParams.has('edit')) {
 			replaceState(resolve('/(app)/train/session/[key]', { key: session.lineage }), {});
 		}
-		setTimeout(() => {
-			const at = document.activeElement;
-			if ((!at || at === document.body) && !menuOpener?.isConnected) backLink?.focus();
-		}, 500);
+		menuWasClosed = true;
+		setTimeout(backIfLost, 500);
 	}
+
+	// The screen's data reloaded (a save invalidates it): the menu's opener may leave with it after
+	// the sheet has handed it the focus, as a slow reload after a skip takes Change away, and the
+	// focus drops to the body.
+	$effect(() => {
+		if (session && menuWasClosed) backIfLost();
+	});
 
 	onMount(() => {
 		const asked = page.url.searchParams.get('edit');
@@ -190,14 +215,17 @@
 		// Only a lineage the screen has: an exercise's Change is there.
 		const lineage = page.url.searchParams.get('exercise');
 		const exercise = session.exercises.some((e) => e.lineage === lineage) ? lineage : null;
+		// The opener a tap would have been, so focus goes back to it: the exercise's pill, or Change.
+		const pill = (exercise && pills[exercise]) || changeButton;
 		if (asked === 'change') {
-			openMenu('change', null, undefined);
+			openMenu('change', null, changeButton);
 		} else if (asked === 'exercise') {
-			if (exercise) openMenu('exercise', exercise, undefined);
+			if (exercise) openMenu('exercise', exercise, pill);
 		} else if (isEdit(asked)) {
 			// An edit of one exercise opens on its step; the session's own edits on the menu's first.
 			const onExercise = (asked === 'adjust' || asked === 'swap') && exercise !== null;
-			openMenu(onExercise ? 'exercise' : 'change', onExercise ? exercise : null, undefined, asked);
+			if (onExercise) openMenu('exercise', exercise, pill, asked);
+			else openMenu('change', null, changeButton, asked);
 		}
 	});
 </script>
@@ -274,6 +302,7 @@
 						onpointerdown={loadMenu}
 						onpointerenter={loadMenu}
 						onclick={(event) => openMenu('change', null, event.currentTarget)}
+						bind:this={changeButton}
 						data-testid="change-session"
 					>
 						<Icon name="pencil" size={20} />
@@ -322,6 +351,7 @@
 											onpointerenter={loadMenu}
 											onclick={(event) =>
 												openMenu('exercise', exercise.lineage, event.currentTarget)}
+											bind:this={pills[exercise.lineage]}
 											data-testid="change-exercise"
 										>
 											<Icon name="pencil" size={18} />

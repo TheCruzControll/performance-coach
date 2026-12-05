@@ -10,8 +10,8 @@
   An edit opens over the menu: EditSheetHost, which this file imports, holds it, so the page holds
   no sheet code. The row that asked is the edit's trigger, so closing the edit returns focus to
   that row inside the still-open menu. Saving closes the edit and then the menu. The page's
-  `?edit=` arrival passes `asked`: once the menu is open, that edit opens over it, if the menu
-  offers it there.
+  `?edit=` arrival passes `asked`: once the menu is open, that edit opens over it from its row, if
+  the menu offers it there.
 -->
 <script module lang="ts">
 	import type { ChangeWords, EditTarget, SessionExerciseView, SwapOptions } from './session-words';
@@ -155,14 +155,24 @@
 
 	const rowOf = (event: MouseEvent) => event.currentTarget as HTMLElement;
 
+	/** The menu's row for an edit (its `data-testid`): of one exercise, or of the session. */
+	const rowFor = (kind: EditKind, lineage: string | null) =>
+		kind === 'swap' || (kind === 'adjust' && lineage) ? `${kind}-exercise` : `${kind}-session`;
+
 	// An arrival's edit (`?edit=`) opens over the menu once the menu is open (BottomSheet's effect
-	// has run), so the edit's sheet is the one on top, and only if the menu offers it.
+	// has run), so the edit's sheet is the one on top, and only if the menu offers it. Its row is
+	// the edit's opener, as a tap on it would be: focused first, so closing the edit hands the focus
+	// back to it.
 	onMount(() => {
 		if (!asked) return;
 		const kind = asked;
 		const lineage = kind === 'adjust' || kind === 'swap' ? about : null;
 		void tick().then(() => {
-			if (open && offers(kind, lineage)) openEdit(kind, lineage, undefined);
+			if (!open || !offers(kind, lineage)) return;
+			const row =
+				anchor?.querySelector<HTMLElement>(`[data-testid="${rowFor(kind, lineage)}"]`) ?? undefined;
+			row?.focus({ preventScroll: true });
+			openEdit(kind, lineage, row);
 		});
 	});
 </script>
