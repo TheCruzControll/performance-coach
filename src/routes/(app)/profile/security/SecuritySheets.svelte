@@ -1,16 +1,23 @@
 <!--
   @component
-  The Security screens' sheets — rename or remove a passkey, make new recovery codes (the codes
-  are handed to the screen that shows them once, never kept here), sign another device out
-  (Devices), and confirm it's the owner with a passkey when the server asks for it (step-up)
-  before retrying the action. Interaction-only UI: each screen imports this on first intent
-  (pointerdown) or tap, so it never weighs on its initial JavaScript. Every form posts to
-  Security's own actions, whichever screen it is open on.
+  The Security screens' sheets — a passkey's (what it is, Rename it, Remove it), naming or removing
+  it, make new recovery codes (the codes are handed to the screen that shows them once, never kept
+  here), sign another device out (Devices), and confirm it's the owner with a passkey when the
+  server asks for it (step-up) before retrying the action. One sheet at a time: a passkey's sheet
+  closes as Rename or Remove opens, and the step-up alone opens over the sheet the server refused.
+  Interaction-only UI: each screen imports this on first intent (pointerdown) or tap, so it never
+  weighs on its initial JavaScript. Every form posts to Security's own actions, whichever screen
+  it is open on.
 -->
 <script lang="ts" module>
 	export interface PasskeyTarget {
 		id: string;
 		nickname: string;
+	}
+
+	/** A passkey on Security's list, with its sheet's sentence (./words.ts, passkeySentence). */
+	export interface PasskeyDetail extends PasskeyTarget {
+		sentence: string;
 	}
 
 	/** Another signed-in device (Devices), with its sheet's sentence (./words.ts). */
@@ -22,16 +29,27 @@
 	}
 
 	export type SheetRequest =
+		/** A passkey's own sheet; `only` while it is the account's one passkey, which stays. */
+		| { kind: 'passkey'; passkey: PasskeyDetail; only: boolean }
 		| { kind: 'rename'; passkey: PasskeyTarget }
 		| { kind: 'remove'; passkey: PasskeyTarget }
-		/** New codes replace the old set; `onCodes` takes the new codes, once, and keeps none. */
-		| { kind: 'regenerate'; onCodes: (codes: string[]) => void }
+		/**
+		 * New codes replace the old set; `onCodes` takes the new codes, once, and keeps none.
+		 * `onSending` says when a request for them is on its way and when its answer is in, so the
+		 * screen can tell an owner who leaves meanwhile that a new set may have been made.
+		 */
+		| {
+				kind: 'regenerate';
+				onCodes: (codes: string[]) => void;
+				onSending: (sending: boolean) => void;
+		  }
 		| { kind: 'device'; session: DeviceTarget }
 		/** The server answered `reauth_required`: confirm with a passkey, then `retry`. */
 		| { kind: 'reauth'; retry: () => void };
 </script>
 
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -52,13 +70,19 @@
 
 	// Each sheet keeps its target while it animates out after `request` is cleared.
 	let target = $state<PasskeyTarget | null>(null);
+	let detail = $state<PasskeyDetail | null>(null);
+	let only = $state(false);
+	let passkeyOpen = $state(false);
 	let nickname = $state('');
 	let renameOpen = $state(false);
 	let removeOpen = $state(false);
+	let removeForm = $state<HTMLFormElement>();
 	let regenerateOpen = $state(false);
 	let regenerateForm = $state<HTMLFormElement>();
 	/** Where the new codes go when the server makes them: the screen that shows them, once. */
 	let regenerateTo: ((codes: string[]) => void) | null = null;
+	/** Tells the screen that asked when a request for new codes is on its way, and when it is back. */
+	let regenerateSending: ((sending: boolean) => void) | null = null;
 	let pending = $state(false);
 	let device = $state<DeviceTarget | null>(null);
 	let deviceOpen = $state(false);
@@ -71,13 +95,20 @@
 	$effect(() => {
 		const next = request;
 		if (!next) return;
-		if (next.kind === 'rename' || next.kind === 'remove') target = next.passkey;
-		if (next.kind === 'rename') {
+		if (next.kind === 'passkey' || next.kind === 'rename' || next.kind === 'remove') {
+			target = { id: next.passkey.id, nickname: next.passkey.nickname };
+		}
+		if (next.kind === 'passkey') {
+			detail = next.passkey;
+			only = next.only;
+			passkeyOpen = true;
+		} else if (next.kind === 'rename') {
 			nickname = next.passkey.nickname;
 			renameOpen = true;
 		} else if (next.kind === 'remove') removeOpen = true;
 		else if (next.kind === 'regenerate') {
 			regenerateTo = next.onCodes;
+			regenerateSending = next.onSending;
 			regenerateOpen = true;
 		} else if (next.kind === 'device') {
 			device = next.session;
@@ -128,13 +159,39 @@
 	const needsPasskey = (result: ActionResult) =>
 		result.type === 'failure' && result.data?.code === 'reauth_required';
 
-	/** Shared `use:enhance` handler: toast the outcome, refresh the screen, close the sheet. */
+	/** The focus is nowhere the owner put it: on the page's body, or in a sheet that is closing. */
+	function nowhere() {
+		const at = document.activeElement;
+		return !at || at === document.body || !!at.closest('dialog');
+	}
+
+	/**
+	 * Naming and removing a passkey open from its sheet, which has closed by then, so their opener
+	 * is gone: once they close, the focus lands on the passkey's row in Security's list, or on Add
+	 * a passkey when that passkey has just been removed.
+	 */
+	function landOnPasskey() {
+		const id = target?.id;
+		void tick().then(() => {
+			const row = id
+				? document.querySelector<HTMLElement>(`[data-passkey-id="${CSS.escape(id)}"] .row`)
+				: null;
+			const to = row ?? document.querySelector<HTMLElement>('[data-testid="add-passkey"]');
+			if (to && nowhere()) returnFocus(to, nowhere);
+		});
+	}
+
+	/**
+	 * Shared `use:enhance` handler for a passkey's name and its removal: toast the outcome, refresh
+	 * the screen, close the sheet, and then land the focus (landOnPasskey).
+	 */
 	function submit(message: string, close: () => void): SubmitFunction {
 		return ({ formElement }) => {
 			pending = true;
 			return async ({ result, update }) => {
 				pending = false;
-				if (result.type === 'success') {
+				const done = result.type === 'success';
+				if (done) {
 					toast.show(message, { tone: 'positive' });
 					close();
 				} else if (needsPasskey(result)) {
@@ -145,17 +202,55 @@
 					});
 				}
 				await update({ reset: false });
+				// After the refresh: a removed passkey's row has gone by then.
+				if (done) landOnPasskey();
 			};
 		};
+	}
+
+	// ---- a passkey's sheet: Rename it and Remove it each hand over to a sheet of their own ----
+	function renameIt() {
+		if (!target) return;
+		passkeyOpen = false;
+		request = { kind: 'rename', passkey: { id: target.id, nickname: target.nickname } };
+	}
+
+	function removeIt() {
+		if (!target) return;
+		passkeyOpen = false;
+		request = { kind: 'remove', passkey: { id: target.id, nickname: target.nickname } };
+	}
+
+	/** Naming or removing closed without a change (Escape, the scrim, Close, Keep it). */
+	function passkeyClosed() {
+		closed();
+		landOnPasskey();
+	}
+
+	/** The row is a button (ListRow), so it submits the form itself, once. */
+	function removePasskey() {
+		if (!pending) removeForm?.requestSubmit();
+	}
+
+	function keepPasskey() {
+		removeOpen = false;
+		passkeyClosed();
 	}
 
 	/**
 	 * Make new codes. The new set goes to the screen that shows it, once, and nowhere else: not
 	 * through `update()`, which would leave it in SvelteKit's page form data, so the screen's count
-	 * is refreshed by `invalidateAll()` alone. A refusal asks for a passkey first, as everywhere.
+	 * is refreshed by `invalidateAll()` alone. A refusal asks for a passkey first, as everywhere,
+	 * unless the owner has backed out of the sheet (or left the screen) while the request was on its
+	 * way: then the form that sent it is gone, so nothing is asked over it and the owner is told
+	 * nothing was made. If the sheet has been opened again meanwhile, it stays open and usable, and
+	 * keeps where its codes go; the screen forgets that only once no sheet is open to use it.
 	 */
 	const regenerate: SubmitFunction = ({ formElement }) => {
 		pending = true;
+		// The screen that asked hears when this request is back, whatever has opened since.
+		const sending = regenerateSending;
+		sending?.(true);
 		return async ({ result, update }) => {
 			pending = false;
 			if (result.type === 'success' && Array.isArray(result.data?.codes)) {
@@ -164,11 +259,19 @@
 				regenerateOpen = false;
 				closed();
 				onCodes?.(result.data.codes as string[]);
+				sending?.(false);
 				await invalidateAll();
 				return;
 			}
-			if (needsPasskey(result)) confirm(() => formElement.requestSubmit());
-			else toast.show('Couldn’t make new codes. Try again.', { tone: 'danger' });
+			sending?.(false);
+			// The form that sent this is still open: a sheet opened again since holds a new form.
+			const asking = regenerateOpen && formElement.isConnected;
+			// A sheet opened again since this was sent has set where its own codes go: keep that.
+			if (!regenerateOpen) regenerateTo = null;
+			if (needsPasskey(result)) {
+				if (asking) confirm(() => formElement.requestSubmit());
+				else toast.show('Nothing was changed.', { tone: 'neutral' });
+			} else toast.show('Couldn’t make new codes. Try again.', { tone: 'danger' });
 			// A failure's result names the action's own page; stay on the screen that asked.
 			await update({ reset: false, navigate: false });
 		};
@@ -192,10 +295,6 @@
 	 */
 	function landOnDevices() {
 		const title = document.querySelector<HTMLElement>('[data-devices-title]');
-		const nowhere = () => {
-			const at = document.activeElement;
-			return !at || at === document.body || !!at.closest('dialog');
-		};
 		if (title && nowhere()) returnFocus(title, nowhere);
 	}
 
@@ -234,16 +333,52 @@
 	}
 </script>
 
+<!-- A row with no chevron that is not red: an empty trailing snippet (DiscardSheet's trick). -->
+{#snippet plain()}{/snippet}
+
+<!-- A passkey (Paper, "A passkey"): what it is and when it was used, then what can be done with
+     it. The only passkey has no Remove, and says why; the server refuses its removal anyway. -->
+<BottomSheet
+	bind:open={passkeyOpen}
+	title={detail?.nickname ?? ''}
+	description={detail?.sentence}
+	onclose={closed}
+	data-testid="passkey-sheet"
+>
+	<ListRow
+		title="Rename it"
+		aria-haspopup="dialog"
+		onclick={renameIt}
+		data-testid="rename-passkey"
+	/>
+	{#if only}
+		<p class="only" data-testid="only-passkey">
+			Your only passkey can’t be removed. Add another first, so losing one device never locks you
+			out.
+		</p>
+	{:else}
+		<ListRow
+			title="Remove it"
+			danger
+			aria-haspopup="dialog"
+			onclick={removeIt}
+			data-testid="remove-passkey"
+		/>
+	{/if}
+</BottomSheet>
+
+<!-- Name this passkey (Paper, "Rename passkey"): the title asks, so the field's label is for
+     assistive tech only; one filled button. -->
 <BottomSheet
 	bind:open={renameOpen}
-	title="Rename passkey"
-	onclose={closed}
+	title="Name this passkey"
+	onclose={passkeyClosed}
 	data-testid="rename-sheet"
 >
 	<form
 		method="POST"
-		action="?/rename"
-		class="sheet-form"
+		action="{resolve('/(app)/profile/security')}?/rename"
+		class="name-form"
 		use:enhance={submit('Passkey renamed', () => {
 			renameOpen = false;
 			closed();
@@ -252,59 +387,48 @@
 		<input type="hidden" name="id" value={target?.id ?? ''} />
 		<TextField
 			label="Name"
+			hideLabel
 			name="nickname"
 			bind:value={nickname}
 			maxlength={64}
 			required
-			hint="For example “iPhone 15 Pro” or “YubiKey”."
+			hint="Something you’ll recognise, like the device it lives on."
 			data-testid="passkey-nickname"
 		/>
-		<Button type="submit" block loading={pending} data-testid="save-nickname">Save</Button>
+		<Button type="submit" size="lg" block loading={pending} data-testid="save-nickname">
+			Save
+		</Button>
 	</form>
 </BottomSheet>
 
+<!-- Remove {name}? (Paper, "Remove passkey"): the red row removes it, the plain one keeps it. -->
 <BottomSheet
 	bind:open={removeOpen}
 	title="Remove {target?.nickname ?? 'passkey'}?"
 	description="You won’t be able to sign in with it any more. Devices that signed in with it are signed out."
-	onclose={closed}
+	onclose={passkeyClosed}
 	data-testid="remove-sheet"
 >
 	<form
 		method="POST"
-		action="?/remove"
-		class="sheet-form"
+		action="{resolve('/(app)/profile/security')}?/remove"
+		bind:this={removeForm}
 		use:enhance={submit('Passkey removed', () => {
 			removeOpen = false;
 			closed();
 		})}
 	>
 		<input type="hidden" name="id" value={target?.id ?? ''} />
-		<Button
-			type="submit"
-			variant="danger"
-			block
-			icon="trash"
-			loading={pending}
+		<ListRow
+			title="Remove passkey"
+			danger
+			aria-busy={pending}
+			onclick={removePasskey}
 			data-testid="confirm-remove"
-		>
-			Remove passkey
-		</Button>
-		<Button
-			variant="ghost"
-			block
-			onclick={() => {
-				removeOpen = false;
-				closed();
-			}}
-		>
-			Keep it
-		</Button>
+		/>
+		<ListRow title="Keep it" trailing={plain} onclick={keepPasskey} data-testid="keep-passkey" />
 	</form>
 </BottomSheet>
-
-<!-- A row with no chevron that is not red: an empty trailing snippet (DiscardSheet's trick). -->
-{#snippet plain()}{/snippet}
 
 <BottomSheet
 	bind:open={regenerateOpen}
@@ -400,6 +524,19 @@
 		display: grid;
 		gap: var(--space-3);
 		padding-bottom: var(--space-2);
+	}
+
+	/* Why the only passkey has no Remove, 12 px under Rename it. */
+	.only {
+		padding-top: var(--space-3);
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+	}
+
+	/* The name's field, its hint 8 px under it (TextField's), and Save 28 px under the hint. */
+	.name-form {
+		display: grid;
+		gap: var(--space-7);
 	}
 
 	/* The red line 12 px over Continue; Cancel centred 20 px under it (Paper, "Confirm it's you"). */

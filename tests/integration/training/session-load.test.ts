@@ -90,6 +90,7 @@ describe('the session screen’s load', () => {
 			const data = shown(await load(db, owner, lineageOf(stored, 0, 'Full body')));
 			expect(data).toMatchObject({
 				title: 'Full body',
+				date: MONDAY,
 				today: MONDAY,
 				when: 'Today · Morning · week 1 · about 60 min',
 				whenParts: [
@@ -165,10 +166,10 @@ describe('the session screen’s load', () => {
 				{ sets: '3 × 8–10', load: 'find it', loadQuiet: true }
 			]);
 			expect(data.exercises.map((e) => e.summary)).toEqual([
-				'4 sets of 3',
-				'1 set of 5',
-				'3 sets of 5 at 70 kg',
-				'3 sets of 8–10'
+				'4 sets of 3, RPE 7',
+				'1 set of 5, RPE 7',
+				'3 sets of 5 at 70 kg, RPE 7',
+				'3 sets of 8–10, RPE 7'
 			]);
 			expect(squat!.detail).toEqual([
 				'Back-off · 2 × 5 @ RPE 7 · 72 % of your week-1 estimate · Rest 2:00',
@@ -188,6 +189,8 @@ describe('the session screen’s load', () => {
 			await saveBasics(owner, { name, weightUnit: 'lb', distanceUnit: 'km', timeZone }, { db });
 			const data = shown(await load(db, owner, lineageOf(stored, 1, 'Full body')));
 			expect(data).toMatchObject({
+				date: '2026-11-16',
+				today: MONDAY,
 				when: 'Monday 16 November · Morning · four exercises · about 60 min',
 				baseline: null,
 				change: { title: 'Change Monday’s session' }
@@ -201,7 +204,7 @@ describe('the session screen’s load', () => {
 			expect(data.exercises[2]!.sets[0]).toMatchObject({ load: '160 lb' });
 			// No week-1 estimate yet: the squat's row says its fraction; an RPE-set lift, its RPE.
 			expect(data.exercises.map((e) => e.line.load)).toEqual(['RPE 7', '82.5%', '160 lb', 'RPE 7']);
-			expect(data.exercises[2]!.summary).toBe('3 sets of 5 at 160 lb');
+			expect(data.exercises[2]!.summary).toBe('3 sets of 5 at 160 lb, RPE 7.5');
 		});
 	});
 

@@ -97,3 +97,38 @@ describe('an answer as plain text', () => {
 		expect(markup).not.toContain('<details');
 	});
 });
+
+describe('blocks still arriving (v2/19c, section 5.3)', () => {
+	const live = (
+		blocks: CompletedBlock[],
+		drafts: { block: number; kind: CompletedBlock['kind']; text: string }[]
+	) => render(AnswerBlocks, { props: { blocks, drafts } }).body;
+
+	it('draws a draft as a finished block’s paragraph: its kind word, then its words so far', () => {
+		const markup = live([], [{ block: 0, kind: 'fact', text: 'Your top set went' }]);
+		expect(markup).toMatch(
+			/<div class="body draft[^"]*" data-testid="answer-draft"><p[^>]*>(?:<!--[^>]*-->)*<span class="kind[^"]*">Fact<\/span>(?:\s|<!--[^>]*-->)*Your top set went<\/p>/
+		);
+		// No box, label line or edge of its own, and no empty list before it.
+		expect(markup).not.toContain('<ol');
+		expect(markup).not.toContain('surface-1');
+	});
+
+	it('gives a note’s draft no kind word, and a metric’s draft its tabular figures', () => {
+		expect(live([], [{ block: 0, kind: 'note', text: 'Noted' }])).not.toContain('class="kind');
+		expect(live([], [{ block: 0, kind: 'metric', text: '3 × 5' }])).toMatch(
+			/class="body draft tabular[^"]*" data-testid="answer-draft"/
+		);
+	});
+
+	it('puts the drafts after the finished blocks and before Where this comes from', () => {
+		const markup = live(
+			[block({ block: 0, kind: 'fact', sources: [squat] })],
+			[{ block: 1, kind: 'recommendation', text: 'Keep the' }]
+		);
+		const at = (needle: string) => markup.indexOf(needle);
+		expect(at('data-testid="answer-block"')).toBeGreaterThan(-1);
+		expect(at('data-testid="answer-draft"')).toBeGreaterThan(at('data-testid="answer-block"'));
+		expect(at('data-testid="answer-sources"')).toBeGreaterThan(at('data-testid="answer-draft"'));
+	});
+});

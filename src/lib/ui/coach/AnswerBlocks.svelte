@@ -7,14 +7,25 @@
   'Where this comes from'. A block the policy could not check (`grounded` false) carries
   'Not checked against your data' on a line of its own. Lists are rows. Over ANSWER_BLOCKS_SHOWN
   blocks, the rest wait behind 'Show all'.
+  `drafts` are the blocks still arriving (v2/19c, section 5.3): each is drawn as a finished block's
+  first paragraph, its kind word then its words so far, after the finished blocks and before 'Show
+  all' and 'Where this comes from', so the swap when it completes moves no text.
   `sourcesId` is the answer's stored message id. A sheet whose code fails twice reloads the page
-  with `?sources=<id>`, and the answer that id names opens its sheet once the code arrives.
+  with `?sources=<id>`, and the answer that id names opens its sheet once the code arrives. Its
+  'Where this comes from' row takes focus first, so closing the sheet, or a history opened from
+  a toast's Try again, returns focus there.
 -->
+<script lang="ts" module>
+	/** The DOM id of the 'Where this comes from' row of answer `id` (its stored message id). */
+	export const sourcesRowId = (id: string): string => `sources-${id}`;
+</script>
+
 <script lang="ts">
 	import { onMount, tick, type Component } from 'svelte';
 	import { page } from '$app/state';
 	import {
 		ANSWER_BLOCK_KIND_LABEL,
+		type AnswerBlockKind,
 		type CompletedBlock,
 		type SourceRef
 	} from '#lib/domain/coach/index.ts';
@@ -30,23 +41,37 @@
 		answerSources
 	} from './answer-words.ts';
 
+	/** A block still arriving: its kind and its words so far (the turn's draft). */
+	interface Draft {
+		block: number;
+		kind: AnswerBlockKind;
+		text: string;
+	}
+
 	interface Props {
 		blocks: readonly CompletedBlock[];
-		/** An exercise source was chosen: the page opens that exercise's history, over the sheet. */
-		/** May resolve false: the exercise's history did not open, and a toast says so. */
-		onopenexercise?: (exerciseId: string) => unknown;
+		/** The blocks still arriving, after the finished ones (a live answer). */
+		drafts?: readonly Draft[];
+		/**
+		 * An exercise source was chosen: the page opens that exercise's history over the sheet,
+		 * given the answer's id (`sourcesId`). It may resolve to a function when the history's code
+		 * did not arrive: the sheet closes, then the function raises the toast that says so, whose
+		 * Try again a modal sheet would keep out of reach.
+		 */
+		onopenexercise?: (exerciseId: string, answerId: string | null) => unknown;
 		/** The answer's stored message id: the `?sources=` reload names it. */
 		sourcesId?: string | null;
 		'data-testid'?: string;
 	}
 
-	let { blocks, onopenexercise, sourcesId = null, ...rest }: Props = $props();
+	let { blocks, drafts = [], onopenexercise, sourcesId = null, ...rest }: Props = $props();
 
 	type SourcesSheetComponent = Component<{
 		open: boolean;
 		sources: readonly SourceRef[];
 		methods: readonly string[];
 		onopenexercise?: (exerciseId: string) => void;
+		onclosed?: () => void;
 	}>;
 
 	let expanded = $state(false);
@@ -70,6 +95,10 @@
 	let sheetOpen = $state(false);
 	let loading = false;
 	let failures = 0;
+	/** The 'Where this comes from' row: the sheet opens from it, and gives focus back to it. */
+	let row = $state<HTMLButtonElement>();
+	/** What waits for the sheet to have closed: the toast a history that did not open raises. */
+	let afterClose: (() => void) | null = null;
 
 	// Left out of the server build and kept apart from .then(), as Thread's loaders are.
 	const loadSheet = (): Promise<{ default: SourcesSheetComponent }> =>
@@ -79,10 +108,23 @@
 
 	/**
 	 * A source's exercise, opened over the sheet. When its code does not arrive the failure is a
-	 * toast with Try again, which a modal sheet would keep out of reach: the sheet closes for it.
+	 * toast with Try again, which a modal sheet would keep out of reach, and which on a phone would
+	 * sit at the top until the sheet goes: the sheet closes first, then the toast is raised.
 	 */
 	async function openExerciseFromSheet(exerciseId: string) {
-		if ((await onopenexercise?.(exerciseId)) === false) sheetOpen = false;
+		const raise = await onopenexercise?.(exerciseId, sourcesId);
+		if (!isRaise(raise)) return;
+		if (!sheetOpen) return raise();
+		afterClose = raise;
+		sheetOpen = false;
+	}
+
+	const isRaise = (value: unknown): value is () => void => typeof value === 'function';
+
+	function closed() {
+		const then = afterClose;
+		afterClose = null;
+		then?.();
 	}
 
 	/** Opens the sheet; `from` is the row pressed, which takes focus so closing returns to it. */
@@ -108,40 +150,52 @@
 				toast.show(SCREEN_FAILURE_LABEL.chunk_failed, {
 					tone: 'danger',
 					duration: 0,
-					action: { label: 'Try again', onclick: () => openSources() }
+					action: { label: 'Try again', onclick: () => openSources(row) }
 				});
 			}
 		);
 	}
 
 	onMount(() => {
-		if (sourcesId && page.url.searchParams.get('sources') === sourcesId) openSources();
+		if (sourcesId && page.url.searchParams.get('sources') === sourcesId) openSources(row);
 	});
 </script>
 
 <div class="answer" {...rest}>
-	<ol class="blocks">
-		{#each shown as block, i (block.block)}
-			<li
-				bind:this={items[i]}
-				class="block"
-				data-kind={block.kind}
-				data-testid="answer-block"
-				tabindex="-1"
-			>
-				<div class={['body', block.kind === 'metric' && 'tabular']}>
-					<RichText
-						nodes={block.ast}
-						lead={block.kind === 'note' ? undefined : ANSWER_BLOCK_KIND_LABEL[block.kind]}
-						rows
-					/>
-				</div>
-				{#if !block.grounded}
-					<p class="unchecked" data-testid="unchecked">{UNCHECKED_LABEL}</p>
-				{/if}
-			</li>
-		{/each}
-	</ol>
+	{#if shown.length}
+		<ol class="blocks">
+			{#each shown as block, i (block.block)}
+				<li
+					bind:this={items[i]}
+					class="block"
+					data-kind={block.kind}
+					data-testid="answer-block"
+					tabindex="-1"
+				>
+					<div class={['body', block.kind === 'metric' && 'tabular']}>
+						<RichText
+							nodes={block.ast}
+							lead={block.kind === 'note' ? undefined : ANSWER_BLOCK_KIND_LABEL[block.kind]}
+							rows
+						/>
+					</div>
+					{#if !block.grounded}
+						<p class="unchecked" data-testid="unchecked">{UNCHECKED_LABEL}</p>
+					{/if}
+				</li>
+			{/each}
+		</ol>
+	{/if}
+	{#each drafts as draft (draft.block)}
+		<div class={['body', 'draft', draft.kind === 'metric' && 'tabular']} data-testid="answer-draft">
+			<!-- The kind word, a space, then the words: a finished block's first paragraph. -->
+			<p>
+				{#if draft.kind !== 'note'}<span class="kind">{ANSWER_BLOCK_KIND_LABEL[draft.kind]}</span
+					>{/if}
+				{draft.text}
+			</p>
+		</div>
+	{/each}
 	{#if hidden > 0}
 		<div class="more">
 			<Button variant="link" onclick={showAll} data-testid="show-all-blocks"
@@ -151,8 +205,10 @@
 	{/if}
 	{#if sources.length > 0 || methods.length > 0}
 		<button
+			bind:this={row}
 			type="button"
 			class="sources-row"
+			id={sourcesId ? sourcesRowId(sourcesId) : undefined}
 			aria-haspopup="dialog"
 			data-testid="answer-sources"
 			onclick={(event) => openSources(event.currentTarget)}
@@ -163,7 +219,13 @@
 	{/if}
 </div>
 {#if Sheet}
-	<Sheet bind:open={sheetOpen} {sources} {methods} onopenexercise={openExerciseFromSheet} />
+	<Sheet
+		bind:open={sheetOpen}
+		{sources}
+		{methods}
+		onopenexercise={openExerciseFromSheet}
+		onclosed={closed}
+	/>
 {/if}
 
 <style>
@@ -206,6 +268,17 @@
 	.body :global(.rich) {
 		gap: var(--space-3-5);
 		line-height: inherit;
+	}
+
+	/* A block still arriving: drawn as the finished block's first paragraph will be. */
+	.draft p {
+		margin: 0;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+
+	.draft .kind {
+		color: var(--color-text-tertiary);
 	}
 
 	.unchecked {

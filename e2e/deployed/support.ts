@@ -245,16 +245,17 @@ export async function openSession(page: Page, line: SessionLine): Promise<void> 
 
 /** The exercises the open session's page lists, in order (none for a run or a class). */
 export async function plannedExercises(page: Page): Promise<PlannedExercise[]> {
-	await expect(page.getByTestId('session-main')).toBeVisible();
+	await expect(page.getByTestId('session-detail')).toBeVisible();
 	return page
-		.getByTestId('exercises')
+		.getByTestId('session-detail')
 		.getByTestId('exercise')
-		.evaluateAll((cards) =>
-			cards.map((card) => {
-				const heading = card.querySelector('h3.name')!.cloneNode(true) as HTMLElement;
-				const label = heading.querySelector('.label');
-				label?.remove();
-				return { name: heading.textContent!.trim(), superset: label !== null };
+		.evaluateAll((rows) =>
+			rows.map((row) => {
+				const name = row.querySelector('.name')!;
+				return {
+					name: name.querySelector('[data-testid="exercise-name"]')!.textContent!.trim(),
+					superset: name.querySelector('.label') !== null
+				};
 			})
 		);
 }
@@ -308,7 +309,7 @@ export async function showExercise(page: Page, names: string[], name: string): P
 
 /** Starts the open session from its page (Start workout), landing on the strength workout. */
 export async function startWorkout(page: Page): Promise<void> {
-	await page.getByTestId('session-side').getByTestId('start-workout').click();
+	await page.getByTestId('session-detail').getByTestId('start-workout').click();
 	await page.waitForURL(/\/workout$/);
 	await expect(page.locator('main#main[data-ready]')).toBeAttached();
 	await expect(exerciseHeading(page)).toBeVisible();

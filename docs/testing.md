@@ -583,9 +583,10 @@ The desktop specs (most also run axe and take screenshots in both themes):
   Every designed state at the column's top: a week loading (`expectNoShift`), a failed load and
   Try again, offline, no program, rest day, not started, beyond the plan, block complete, and the
   plate calculator's chunk failing with Retry under its row in More.
-- `train-detail-desktop.serial.e2e.ts`: the session detail (wide: the side column beside the main
-  one, centred edit sheets) and Changes (split: the list in its column, the change in the URL
-  beside it behind a hairline, closed with ×), with every designed state.
+- `train-detail-desktop.serial.e2e.ts`: the session detail (one readable column until v2/08c,
+  Change at its top right, nothing moving as Swap's alternatives stream in, centred edit sheets)
+  and Changes (split: the list in its column, the change in the URL beside it behind a hairline,
+  closed with ×), with every designed state.
 - `today-desktop.serial.e2e.ts`: Today in every state (setup, ready, the program's session day,
   rest day, starts Monday and block complete, a failed read, offline, a panel's chunk failing) and
   Build my program's pending, generator-failure, profile, library, new-day and offline states;
@@ -1244,15 +1245,18 @@ The Train week, the whole plan, session detail and the edit sheets.
   serves has its event in the week it falls in, and another goal's, a dropped goal's
   (`EVENTS_LEFT_OUT`) and one outside the plan are left out.
 - **Session detail** (`e2e/session-detail.serial.e2e.ts`, hybrid fixture seeded `next_week`,
-  `PROGRAM_TZ`): a week-1 strength session's 'Work up to a set of 5 @ RPE 7', its back-offs and the
-  recording instruction, and accessories with sets × reps @ RPE, rest and tempo; a run's warm-up,
-  grouped repeats and cool-down in miles (`distance_unit` set by SQL); the Muay Thai class's
-  evening, duration, target RPE and metrics; the tapped Train card held busy while its `__data.json`
-  is delayed, the others not, and Back (the browser's and the screen's) returning to the same week
-  and day; 404 for a random uuid, `sample`, `?v=abc` and `?v=9`; `?v=1` read-only after a skip; a
-  500 from `__data.json` showing the shell's error view with Try again, and offline showing the
-  designed offline state; axe in dark and light per discipline, no layout shift, and the desktop
-  column centred beside the rail. The load's words, 404s and fail-soft error are covered on real
+  `PROGRAM_TZ`): a week-1 strength session's line and its rows (each exercise's sets and load,
+  'find it' while it is found, 70 kg from a measured 1RM), 60 px rows, a 44 px Back and Change,
+  nothing sideways at 320 px, and each exercise's step in Change: the squat's back-off and the
+  recording instruction, the bench's share of the 1RM, an accessory's rest and tempo; a run's
+  parts in miles ('6 × 400 m' in 600, then 'Between', each part's pace and effort under its
+  value); the Muay Thai class's evening, length, effort and metrics; the tapped Train card held
+  busy while its `__data.json` is delayed, the others not, and Back (the browser's and the
+  screen's) returning to the same week and day; 404 for a random uuid, `sample`, `?v=abc` and
+  `?v=9`; `?v=1` read-only after a skip, its exercise's step open read-only; a 500 from
+  `__data.json` showing the shell's error view with Try again, and offline showing the designed
+  offline state; axe in dark and light per discipline, no layout shift, and the desktop column
+  centred beside the rail at the readable width. The load's words, 404s and fail-soft error are covered on real
   Postgres in `tests/integration/training/session-load.test.ts`;
   `src/lib/ui/program/session-words.test.ts` covers the composed words, the zones in bpm included
   (`effortWords`, `stepsInZones`); `src/lib/domain/programming/hr-zones.test.ts` covers the plan's
@@ -1803,8 +1807,8 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 - `design-coach.e2e.ts`, `design-coach.desktop.e2e.ts`: every answer state on /design → Coach.
 - `coach-screen.serial.e2e.ts`: the top line and the greeting's questions, History's list and empty
   state, each unavailable statement, the 404, opening and the load-failed statement.
-- `coach-stream.serial.e2e.ts`: 'Thinking…', activity chips, streamed blocks, Stop, a dropped
-  stream, leaving mid-answer; the stream client loads on demand.
+- `coach-stream.serial.e2e.ts`: the step line ('Thinking…', then the step), streamed blocks, Stop
+  and Ask again, a dropped stream, leaving mid-answer; the stream client loads on demand.
 - `coach-states.serial.e2e.ts`: every failed-turn state (provider, rate-limit countdown, budget,
   unavailable with a direct answer, refused, timeout, busy, offline), Retry leaving one owner
   message; the stream client failing once and twice.
@@ -2050,7 +2054,7 @@ Authentication guards it):
    sheet down to close.
 6. Step-up (Profile → Security, more than 5 minutes after signing in): removing a passkey and
    signing out a device each ask "Confirm it's you" once; Face ID passes and the action
-   completes; cancelling Face ID says nothing was changed. Add passkey after the check opens the
+   completes; cancelling Face ID says nothing was changed. Add a passkey after the check opens the
    passkey prompt (if the browser wants a fresh tap for that second prompt, the next tap works).
 7. Desktop, in Chrome on the owner's Mac against the same deployment: every tab beside the rail at
    full window width and at about 1024 px; hover and Tab focus visible on the rail, rows and
@@ -2063,12 +2067,14 @@ Authentication guards it):
    screen (Safari), the workout header sits under the status bar and the logger and the rest
    pill above the home indicator.
 9. Coach (M5), a streamed answer and Stop, on the iPhone: on the Coach tab, ask a question about
-   your training. The question appears at once with 'Thinking…'; activity chips name the tools as
-   they run, and the words arrive block by block while the page follows them down until you scroll
-   up. Tap Stop (the square that replaces Send while an answer runs): the answer ends with the words
-   already shown, marked 'Stopped' with Try again, and a reload keeps that mark. Then lock the phone
-   during a streamed answer for about 30 seconds and unlock: the answer has either finished, or it
-   reads 'Interrupted' with Try again. Either way the answer is not drawn twice.
+   your training. The question appears at once with 'Thinking…' under it; that one quiet line names
+   each step as it runs, and gives way to the words, which arrive block by block while the page
+   follows them down until you scroll up. Tap Stop (the square that replaces the arrow while an
+   answer runs): the answer ends with the words already shown and the line 'You stopped this
+   answer' with Ask again, which puts the question back in the message box, and a reload keeps
+   that line. Then lock the phone during a streamed answer for about 30 seconds and unlock: the
+   answer has either finished, or it reads 'Interrupted' with Try again. Either way the answer is
+   not drawn twice.
 10. Coach (M5), the keyboard and the safe areas: installed to the home screen as in item 2, open the
     Coach tab and tap the message box. The keyboard rises, the box stays above it, and the thread
     scrolls above the box, not under it. On the phone Return adds a new line and does not send; Send

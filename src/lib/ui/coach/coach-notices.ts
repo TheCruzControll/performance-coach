@@ -193,3 +193,31 @@ export const MOCK_BADGE = {
 
 /** The line under each answer the practice (mock) provider wrote (v2/19b, section 3.7). */
 export const MOCK_ANSWER = 'A scripted answer for testing, not from the real coach';
+
+/**
+ * The quiet line under an answer the owner stopped, and its link, which puts the question back in
+ * the composer and sends nothing (v2/19c, section 5.4).
+ */
+export const STOPPED = { line: 'You stopped this answer', again: 'Ask again' };
+
+/** Why the composer cannot send, in its placeholder (v2/19c, section 6). */
+export const COMPOSER_PLACEHOLDER = {
+	ready: 'Ask your coach',
+	disabled: 'Coach is off',
+	not_launched: 'Coach is getting ready',
+	archived: 'Archived'
+};
+
+/**
+ * The composer's placeholder: why it cannot send (switched off, not launched, an archived
+ * conversation), else its usual words. A misconfigured coach still answers (`askable`), so its
+ * composer reads as usual.
+ */
+export function composerPlaceholder(
+	reason: CoachUnavailableReason | null,
+	archived: boolean
+): string {
+	if (reason === 'disabled' || reason === 'not_launched') return COMPOSER_PLACEHOLDER[reason];
+	if (archived) return COMPOSER_PLACEHOLDER.archived;
+	return COMPOSER_PLACEHOLDER.ready;
+}

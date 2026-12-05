@@ -7,7 +7,12 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
 	import Composer from '#lib/ui/coach/Composer.svelte';
-	import { COACH_NOTICES, CONVERSATION_FAILED, openingWords } from '#lib/ui/coach/coach-notices.ts';
+	import {
+		COACH_NOTICES,
+		CONVERSATION_FAILED,
+		composerPlaceholder,
+		openingWords
+	} from '#lib/ui/coach/coach-notices.ts';
 	import ServedInPlace from '../../today/panels/ServedInPlace.svelte';
 	import ServedMarkup from '../../today/panels/ServedMarkup.svelte';
 	import ContextChip from './ContextChip.svelte';
@@ -66,6 +71,13 @@
 	// A misconfigured coach still answers lookups (askable); an archived conversation is
 	// read-only until unarchived (its banner, ArchivedBanner).
 	const canAsk = $derived(data.askable && !ready?.thread?.archived);
+	/** Why the composer cannot send, in its placeholder: off, getting ready or archived (section 6). */
+	const placeholder = $derived(
+		composerPlaceholder(
+			data.coach.status === 'ready' ? null : data.coach.reason,
+			Boolean(ready?.thread?.archived)
+		)
+	);
 
 	/**
 	 * The stream client failing to load on a Send is the chunk-failed notice, whose Retry sends
@@ -181,7 +193,10 @@
 	/** The greeting and its questions wait while a prefilled question is in the composer (D18). */
 	const prefilling = $derived(Boolean(data.prefill) && draft !== '');
 
-	/** A question fills the composer and sends nothing; focus moves to the composer's field. */
+	/**
+	 * A question fills the composer and sends nothing; focus moves to the composer's field. So does
+	 * Ask again under a stopped answer, with its question.
+	 */
 	function pick(text: string) {
 		draft = text;
 		document.querySelector<HTMLTextAreaElement>('[data-testid="composer"] textarea')?.focus();
@@ -238,6 +253,7 @@
 						{live}
 						onask={canAsk ? ask : undefined}
 						practice={data.coach.mockBadge}
+						onaskagain={canAsk ? pick : undefined}
 						bind:title={threadName}
 					/>{/if}
 			{:catch}
@@ -264,6 +280,7 @@
 
 <Composer
 	bind:value={draft}
+	{placeholder}
 	disabled={!canAsk}
 	running={live?.running}
 	onsend={send}

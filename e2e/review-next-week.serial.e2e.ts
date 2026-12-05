@@ -148,7 +148,13 @@ test.describe('review-ahead: every change still ahead', () => {
 		expect((await head(seeded)).appliedVersionNumber).toBe(2);
 
 		await gotoHydrated(page, `/train/session/${seeded.lineages.benchThursday}`);
-		await expect(page.getByTestId('exercises')).toContainText('87.5 kg');
+		// The fixed bench line is the bench's second set: its words are in the bench's step.
+		await page
+			.getByTestId('exercise')
+			.filter({ has: page.getByText('Bench press', { exact: true }) })
+			.click();
+		await expect(page.getByTestId('change-sheet')).toContainText('87.5 kg');
+		await page.keyboard.press('Escape');
 
 		const why = versions[1]!.decisions.find((d) => d.why.includes('Bench press'))!.why;
 		// The change's page (version 2) says why: both bench sessions carry this why.
