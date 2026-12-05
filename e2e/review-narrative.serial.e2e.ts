@@ -3,7 +3,8 @@
  * POST and GET /api/reviews/narrate), with the MockProvider:
  * - a weekly and a cycle review are written up once, on opening; the write-up's numbers equal the
  *   SQL oracle; the box it arrives in never moves or grows
- * - 'review-ungrounded': the policy's replacement shows, never the fact as the model stated it
+ * - 'review-ungrounded': the policy's replacement shows, never the fact as the model stated it,
+ *   on the phone and in a desktop window beside the reviews list
  * - the 'slow' fault: closing the page mid-run and reopening the review shows the stored
  *   write-up, with one run in the database; a second tab during the run shows the writing state,
  *   then the write-up, without a second run
@@ -85,6 +86,21 @@ async function completedOfPlanned(page: Page, period: string): Promise<[number, 
 	return [Number(match![1]), Number(match![2])];
 }
 
+/**
+ * The review opened with the 'review-ungrounded' script: the write-up shows the policy's
+ * replacement, no fact block, never the fact as the model stated it, on screen or stored.
+ */
+async function ungroundedWriteUp(page: Page, request: APIRequestContext, url: string) {
+	await setCoachFault(request, 'none', { script: 'review-ungrounded' });
+	await gotoHydrated(page, url);
+	await written(page);
+	const blocks = writeUp(page).getByTestId('answer-block');
+	await expect(blocks.filter({ hasText: UNCHECKED })).toHaveCount(1);
+	await expect(writeUp(page).locator('[data-kind="fact"]')).toHaveCount(0);
+	await expect(page.locator('main')).not.toContainText(`Fact: ${UNGROUNDED_FACT}`);
+	expect(await narrative('weekly')).not.toContain(`Fact: ${UNGROUNDED_FACT}`);
+}
+
 test.afterAll(async ({ request }) => {
 	await resetReviews(request);
 });
@@ -162,14 +178,33 @@ test.describe('a weekly review', () => {
 		page,
 		request
 	}) => {
-		await setCoachFault(request, 'none', { script: 'review-ungrounded' });
-		await gotoHydrated(page, url);
-		await written(page);
-		const blocks = writeUp(page).getByTestId('answer-block');
-		await expect(blocks.filter({ hasText: UNCHECKED })).toHaveCount(1);
-		await expect(writeUp(page).locator('[data-kind="fact"]')).toHaveCount(0);
-		await expect(page.locator('main')).not.toContainText(`Fact: ${UNGROUNDED_FACT}`);
-		expect(await narrative('weekly')).not.toContain(`Fact: ${UNGROUNDED_FACT}`);
+		await ungroundedWriteUp(page, request, url);
+	});
+
+	test.describe('in a desktop window', () => {
+		test.use({ ...DESKTOP });
+
+		test('an ungrounded fact beside the reviews list: the policy’s replacement shows in the review’s column, never the fact as stated', async ({
+			page,
+			request
+		}, testInfo) => {
+			await ungroundedWriteUp(page, request, url);
+			// From 1024 px the list stays beside the review, this one current, and the write-up
+			// with the replacement sits in the review's column (docs/design-system.md, Screens →
+			// Reviews).
+			const list = await boxOf(page.getByRole('region', { name: 'Reviews' }));
+			const review = await boxOf(page.getByTestId('weekly-review'));
+			const box = await boxOf(writeUp(page));
+			expect(Math.abs(list.y - review.y), 'one row').toBeLessThan(2);
+			expect(review.x, 'the review beside the list').toBeGreaterThan(list.x + list.width);
+			expect(box.x).toBeGreaterThanOrEqual(review.x - 1);
+			expect(box.x + box.width).toBeLessThanOrEqual(review.x + review.width + 1);
+			const current = page.locator('[data-testid="review-row"][aria-current="page"]');
+			await expect(current).toHaveCount(1);
+			await expect(current).toHaveAttribute('href', url);
+			await expectNoSideScroll(page);
+			await captureScreen(page, testInfo, 'review-write-up-ungrounded-desktop');
+		});
 	});
 
 	test('closed mid-run, the write-up is stored all the same, and reopening shows it', async ({
