@@ -76,7 +76,8 @@ shared component costs every route, Security included.
 - **`@simplewebauthn/browser` (≈5 KB gzip) is never in initial JS.** It is imported on demand by
   `src/lib/client/passkeys.ts`; `pnpm budgets` fails if it appears in any route's initial JS or
   is reachable (static or dynamic imports) from any route other than `/`, `/setup`,
-  `/recover/passkey` and `/(app)/profile/security`.
+  `/recover/passkey`, `/(app)/profile/security` and `/(app)/profile/security/devices` (whose
+  step-up loads it on demand); `/(app)/profile/security/activity` must not reach it.
 - **Validation (zod and the profile schemas: one 12.5 KB gzip chunk) is never in initial JS.**
   `src/lib/client/profile-form.ts` imports `src/lib/domain/profile/schemas.ts` on demand (on
   idle, once a form is on screen); `pnpm budgets` fails if zod or the schemas are in any route's

@@ -446,7 +446,7 @@ that specs verify the rest with.
 
 A screen declares its width with `data-layout` on its root element:
 
-- **readable**, the default: forms, text, settings (Security), conversations (Coach). The column
+- **readable**, the default: forms, text, conversations (Coach). The column
   is `--content-readable` from 640 px; the phone column stays `--content-max`.
 - **wide**: dashboards and grids, up to `--content-wide`.
 - **split**: a list and its editor, `--content-list` beside a readable detail. Profile's screens
@@ -647,8 +647,18 @@ later-pass screen).
   picker keeps 24 rem.
 - **Coach** (`/coach`): readable, as a conversation should be. From 1024 px the suggestions sit in
   two columns; the composer is screen chrome, centred over the column.
-- **Security** (`/profile/security`): readable, a settings screen, and left as it is (its route
-  has the least initial-JS headroom). Its four sections and Sign out read, and Tab, in order.
+- **Security** (`/profile/security`): its passkeys and recovery codes as before, then a row each
+  for Signed-in devices (how many, or 'Recovery sign-in' in the warning colour while one is live)
+  and Recent activity, then Sign out (the passkeys and codes become rows in `v2/23b` and
+  `v2/23c`). From 1024 px Profile's columns, with Security open.
+- **Devices** (`/profile/security/devices`): a 40/44 title and one lede, this device first ('This
+  device' in 600, 'Active now', not a link), then each other device as a row with when it was last
+  active or 'Recovery sign-in', opening a sheet that says how and when it signed in, with one red
+  row, Sign it out; one red row signs out every other device. Its forms post to Security's
+  actions. From 1024 px Profile's columns, with Security open.
+- **Recent activity** (`/profile/security/activity`): a 40/44 title, then one static row per event,
+  where and when as its value, a warning's title in red (no dots). From 1024 px Profile's columns,
+  with Security open.
 - **Design gallery** (`/design`, outside the shell): from 1024 px up to `--content-wide`, its
   groups in pairs (Color beside Type, Components beside Legacy: cards, Charts beside Workout), each
   about a phone column wide so no specimen stretches; the header and the icon grid span both, with
@@ -845,8 +855,10 @@ shows every `src/lib/ui/workout` component in each state (loaded when it opens).
 Auth screens (`/`, `/setup`, `/recover`, `/recover/passkey`) share `src/routes/AuthScreen.svelte`:
 brand row, an editorial display headline, the brand mark as a quiet watermark, and the one action
 panel pinned to the thumb zone (a card beside the headline from 1024 px: Responsive layout →
-Screens). Security (`/profile/security`) uses grouped rows on `Surface`s, destructive actions
-behind a confirming `BottomSheet`, and toasts for outcomes.
+Screens). Security (`/profile/security`) and its Devices and Recent activity open in Profile's
+frame; a device opens a `BottomSheet` with one red row, the step-up 'Confirm it’s you' opens over
+the sheet the server refused, and outcomes are toasts. Its passkeys and recovery codes keep their
+grouped rows on `Surface`s until `v2/23b` and `v2/23c`.
 
 ## The workout screen (M4)
 

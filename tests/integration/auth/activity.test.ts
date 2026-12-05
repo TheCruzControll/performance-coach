@@ -47,10 +47,10 @@ describe('recent security activity', () => {
 
 			const feed = await recentAuthActivity(session, 8, { db: tx });
 			expect(labels(feed)).toEqual([
-				'25 failed sign-in attempts',
-				'New recovery codes created',
+				'25 failed sign-ins',
+				'New recovery codes',
 				'Recovery code used',
-				'3 failed sign-in attempts',
+				'3 failed sign-ins',
 				'Account set up'
 			]);
 			expect(feed[0]).toMatchObject({ tone: 'warning', device: 'Safari on iPhone' });
@@ -63,7 +63,7 @@ describe('recent security activity', () => {
 			const session = (await validateSessionToken(owner.token, { db: tx }))!.session;
 			await failSignIns(tx, 60);
 			expect(labels(await recentAuthActivity(session, 8, { db: tx }))).toEqual([
-				'50+ failed sign-in attempts',
+				'50+ failed sign-ins',
 				'Account set up'
 			]);
 		});
@@ -84,7 +84,7 @@ describe('recent security activity', () => {
 			}
 
 			expect(labels(await recentAuthActivity(session, 8, { db: tx }))).toEqual([
-				...Array(6).fill('Signed in with a passkey'),
+				...Array(6).fill('Signed in'),
 				'Passkey added',
 				'Account set up'
 			]);
@@ -103,7 +103,7 @@ describe('recent security activity', () => {
 
 			const feed = await recentAuthActivity(session, 8, { db: tx });
 			expect(labels(feed)).toEqual([
-				'50+ failed sign-in attempts',
+				'50+ failed sign-ins',
 				'Signed in with an email link',
 				'Account set up'
 			]);
@@ -121,7 +121,7 @@ describe('recent security activity', () => {
 				await record(tx, owner.ownerId, 'email_link.requested', 'email_link.sent');
 			}
 			expect(labels(await recentAuthActivity(session, 8, { db: tx }))).toEqual([
-				'3 failed sign-in attempts',
+				'3 failed sign-ins',
 				'Account set up'
 			]);
 		});

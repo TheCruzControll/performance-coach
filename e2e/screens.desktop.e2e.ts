@@ -49,6 +49,18 @@ const SIGNED_IN: Screen[] = [
 	{ name: 'profile', path: '/profile', heading: 'Profile', shell: true },
 	{ name: 'profile-equipment', path: '/profile/equipment', heading: 'Equipment', shell: true },
 	{ name: 'profile-security', path: '/profile/security', heading: 'Security', shell: true },
+	{
+		name: 'profile-security-devices',
+		path: '/profile/security/devices',
+		heading: 'Devices',
+		shell: true
+	},
+	{
+		name: 'profile-security-activity',
+		path: '/profile/security/activity',
+		heading: 'Recent activity',
+		shell: true
+	},
 	{ name: 'design', path: '/design', heading: 'Design system', shell: false },
 	{ name: 'offline', path: '/offline', heading: /offline/i, shell: true },
 	{

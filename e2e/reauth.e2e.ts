@@ -2,8 +2,8 @@
  * Step-up re-authentication (docs/security.md): a session that has not used a passkey for
  * 5 minutes — a copied cookie, say — cannot add or remove passkeys, create recovery codes or
  * sign devices out until the owner confirms with one of their passkeys. The server refuses; the
- * Security screen asks, then retries the action. Chromium runs the real assertion (virtual
- * authenticator); WebKit has none, so there it proves the prompt.
+ * Security screens (Security, and Devices for a device) ask, then retry the action. Chromium runs
+ * the real assertion (virtual authenticator); WebKit has none, so there it proves the prompt.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -130,13 +130,20 @@ test('without a passkey check, signing out a device shows the prompt and changes
 	};
 	await api.dispose();
 
-	await page.goto('/profile/security');
-	// Hydrated first: before then the form would post without the screen's handling.
+	await page.goto('/profile/security/devices');
+	// Hydrated first: before then the row opens no sheet.
 	await page.waitForLoadState('networkidle');
 	const row = page.locator(`[data-session-id="${sessionId}"]`);
-	await row.getByTestId('revoke-session').click();
+	await row.getByTestId('open-session').click();
+	const device = page.getByTestId('device-sheet');
+	await device.getByTestId('revoke-session').click();
+	// The check opens over the device's sheet.
 	const sheet = page.getByTestId('reauth-sheet');
 	await expect(sheet).toBeVisible();
+	await expect(sheet.getByRole('heading', { name: 'Confirm it’s you' })).toBeVisible();
+	await expect(sheet).toContainText(
+		'Changes to passkeys, codes and devices need one of your passkeys. I won’t ask again for 5 minutes.'
+	);
 	await expect(sheet.getByTestId('reauth-continue')).toBeVisible();
 	await captureScreen(page, testInfo, 'security-reauth');
 	await audit(page, 'step-up prompt');
@@ -144,6 +151,9 @@ test('without a passkey check, signing out a device shows the prompt and changes
 	await sheet.getByRole('button', { name: 'Cancel' }).click();
 	await expect(sheet).toBeHidden();
 	await expect(toastWith(page, 'Nothing was changed')).toBeVisible();
+	await expect(device).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(device).toBeHidden();
 	await expect(row).toBeVisible();
 	expect(await query('select revoked_at from auth_sessions where id = $1', [sessionId])).toEqual([
 		{ revoked_at: null }

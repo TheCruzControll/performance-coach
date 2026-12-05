@@ -403,6 +403,8 @@ test.describe('app shell on an iPhone viewport', () => {
 		for (const path of [
 			...SCREENS.map((t) => t.path),
 			'/profile/security',
+			'/profile/security/devices',
+			'/profile/security/activity',
 			'/design',
 			'/offline'
 		]) {
@@ -687,6 +689,8 @@ test.describe('app shell on an iPhone viewport', () => {
 		for (const path of [
 			...SCREENS.map((t) => t.path),
 			'/profile/security',
+			'/profile/security/devices',
+			'/profile/security/activity',
 			'/design',
 			'/offline'
 		]) {

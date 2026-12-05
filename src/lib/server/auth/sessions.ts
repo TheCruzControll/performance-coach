@@ -152,6 +152,11 @@ export interface SessionSummary {
 	method: SessionMethod;
 	/** How it signed in, as Security says it: "Signed in 5 Nov with {signedInWith}". */
 	signedInWith: string;
+	/**
+	 * The passkey it signed in with, while that passkey is still on the account (null once it is
+	 * removed, and for setup, recovery and test sessions): Devices names it ("the Laptop passkey").
+	 */
+	credentialId: string | null;
 	device: string;
 	createdAt: Date;
 	lastSeenAt: Date;
@@ -163,11 +168,11 @@ export interface SessionSummary {
  * method does not type-check without it), and the words cost Security's initial JS nothing.
  */
 const SIGNED_IN_WITH: Record<SessionMethod, string> = {
-	setup: 'set up',
-	passkey: 'passkey',
-	recovery: 'recovery code',
-	test: 'test session',
-	email_link: 'email link'
+	setup: 'the passkey made at setup',
+	passkey: 'a passkey',
+	recovery: 'a recovery code',
+	test: 'a test session',
+	email_link: 'an email link'
 };
 
 /**
@@ -188,6 +193,7 @@ export async function listSessions(
 			kind: row.kind,
 			method: row.method,
 			signedInWith: SIGNED_IN_WITH[row.method],
+			credentialId: row.credentialId,
 			device: row.userAgent ?? 'Unknown device',
 			createdAt: row.createdAt,
 			lastSeenAt: row.lastSeenAt,
