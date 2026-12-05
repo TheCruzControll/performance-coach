@@ -724,17 +724,14 @@
 	}
 
 	/*
-	 * From 1024 px the timer docks above the card, in a place of its own height (RestTimer's
-	 * padding, border, eyebrow and time, gap and bar), held by Start rest and, before a set is
+	 * From 1024 px the timer docks above the card, in a place of its own height (--rest-place,
+	 * Shell.svelte, which a painted card leaves too), held by Start rest and, before a set is
 	 * done, by a quiet line: the timer coming, going or ending never moves the card.
 	 */
 	@media (width >= 64rem) {
 		.rest,
 		.rest-slot {
-			min-height: calc(
-				2 * var(--space-3) + 2px + var(--text-sm) * 1.4667 + var(--text-3xl) *
-					var(--leading-tight) + var(--space-2) + 4px
-			);
+			min-height: var(--rest-place);
 		}
 
 		.start {

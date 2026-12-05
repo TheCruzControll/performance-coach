@@ -347,6 +347,13 @@
 		--gutter: 1.25rem;
 		/* The two columns from 1024 px: the side list beside a readable column. */
 		--workout-width: calc(var(--content-list) + var(--space-8) + var(--content-readable));
+		/* From 1024 px the rest timer's place above the card, which the strength view keeps and a
+		   painted card leaves (StrengthView.svelte, Prepaint.svelte): RestTimer's padding, border,
+		   eyebrow (15/22) and time, gap and bar. */
+		--rest-place: calc(
+			2 * var(--space-3) + 2px + var(--text-sm) * 1.4667 + var(--text-3xl) * var(--leading-tight) +
+				var(--space-2) + 4px
+		);
 		display: grid;
 		grid-template-rows: auto 1fr auto;
 		min-height: 100dvh;
