@@ -11,7 +11,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } 
 import path from 'node:path';
 import pg from 'pg';
 import { connectionConfig } from '../src/lib/server/db/connection';
-import { databaseName } from '../src/lib/server/db/migrate';
+import { databaseName, disposableTarget } from '../src/lib/server/db/migrate';
 import { onDatabase, world, worldCount, worlds, type World } from './worlds';
 import type { E2EEnv } from './projects';
 
@@ -101,11 +101,15 @@ async function digests(client: pg.Client, tables: readonly TableInfo[]): Promise
  * same migrations (global setup resets each). Rows travel as JSON, which keeps every type this
  * schema uses exactly (timestamps to the microsecond, numerics digit for digit, bytea as hex).
  * The target connection is the admin's, with session_replication_role = replica, so foreign keys
- * and triggers (the program tables refuse updates and deletes) stay out of a copy.
+ * and triggers (the program tables refuse updates and deletes) stay out of a copy. The copy
+ * empties its target, so it refuses, before connecting, one disposableTarget refuses.
  */
 export async function copyDatabase(env: E2EEnv, from: string, to: string): Promise<void> {
+	const admin = adminUrl(env, to);
+	const disposable = disposableTarget(admin);
+	if (!disposable.ok) throw new Error(`[e2e] refusing to copy a world: ${disposable.reason}`);
 	await withClient(from, (source) =>
-		withClient(adminUrl(env, to), async (target) => {
+		withClient(admin, async (target) => {
 			await source.query('begin isolation level repeatable read read only');
 			const tables = (await source.query<TableInfo>(TABLES)).rows;
 			const targetTables = (await target.query<TableInfo>(TABLES)).rows;

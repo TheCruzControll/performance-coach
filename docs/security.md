@@ -375,6 +375,14 @@ built for Vercel (`pnpm build`; `__VERCEL_BUILD__`, defined in `vite.config.ts`)
 routes whatever its runtime environment says. Only Node builds (`pnpm build:node`, used by e2e and
 Lighthouse) can enable them.
 
+## Test database resets
+
+The test tooling drops, truncates and rewrites only a database that is both named as disposable
+(`*_test`, `*_e2e`, `*_explain`) and on this machine (`localhost`, `127.0.0.1`, `::1` or a Unix
+socket), read as `pg` resolves the URL, so a `host` parameter or `PGHOST` cannot point it elsewhere
+(`disposableTarget` in `src/lib/server/db/migrate.ts`). A Neon branch named `coach_e2e` is refused
+before any connection, and there is no override: no test run resets a hosted database.
+
 ## Secrets
 
 - Server-only configuration is validated by `src/lib/server/env.ts` and never bundled for the
