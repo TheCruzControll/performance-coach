@@ -166,10 +166,10 @@ test.describe('the strength view (IndexedDB only)', () => {
 
 		const { rows, close } = await rowTexts(page);
 		await expect(rows).toHaveText([
-			/^Set\s1\s*5 reps · RPE 7\s*Now$/,
-			/^Set\s2\s*5 reps · ≈ 97\.5 kg\s*To do$/,
-			/^Set\s3\s*5 reps · ≈ 97\.5 kg\s*To do$/,
-			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*To do$/
+			/^Set\s1\s*5 reps · RPE 7\s*Now\s*$/,
+			/^Set\s2\s*5 reps · ≈ 97\.5 kg\s*To do\s*$/,
+			/^Set\s3\s*5 reps · ≈ 97\.5 kg\s*To do\s*$/,
+			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*To do\s*$/
 		]);
 		await expect(rows.first()).toHaveAttribute('aria-current', 'step');
 		await close();
@@ -213,7 +213,7 @@ test.describe('the strength view (IndexedDB only)', () => {
 		await expect(m(page)).toHaveText('Hold');
 		await expect(hint(page)).toHaveText(/^Effort 7\b/);
 		const { rows, close } = await rowTexts(page);
-		await expect(rows.first()).toHaveText(/^Set\s1\s*0:45 · RPE 7\s*Now$/);
+		await expect(rows.first()).toHaveText(/^Set\s1\s*0:45 · RPE 7\s*Now\s*$/);
 		await close();
 	});
 
@@ -284,14 +284,15 @@ test.describe('the strength view (IndexedDB only)', () => {
 		// hidden from assistive tech); the set at hand is not.
 		const { rows, close } = await rowTexts(page);
 		await expect(rows).toHaveText([
-			/^Edit set\sSet\s1\s*100 kg × 5 reps · RPE 8\s*Done$/,
-			/^Edit set\sSet\s2\s*100 kg × 3 reps · RPE 10\s*2 missed$/,
-			/^Edit set\sSet\s3\s*5 reps · ≈ 97\.5 kg\s*Skipped$/,
-			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*Now$/,
-			/^Edit set\sSet\s5\s*60 kg × 8 reps · RPE 6\s*Extra set$/
+			/^Edit set\sSet\s1\s*100 kg × 5 reps · RPE 8\s*Done\s*$/,
+			/^Edit set\sSet\s2\s*100 kg × 3 reps · RPE 10\s*2 missed\s*$/,
+			/^Edit set\sSet\s3\s*5 reps · ≈ 97\.5 kg\s*Skipped\s*$/,
+			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*Now\s*$/,
+			/^Edit set\sSet\s5\s*60 kg × 8 reps · RPE 6\s*Extra set\s*$/
 		]);
 		await expect(rows.first().getByRole('button', { name: /^Edit set/ })).toHaveAccessibleName(
-			/^Edit set\s1\s*100 kg × 5 reps · RPE 8\s*Done$/
+			// The hidden 'Edit set ' is placed apart, so the name may space it twice.
+			/^Edit set\s+1\s*100 kg × 5 reps · RPE 8\s*Done\s*$/
 		);
 		expect(await audit(page)).toEqual([]);
 		await close();

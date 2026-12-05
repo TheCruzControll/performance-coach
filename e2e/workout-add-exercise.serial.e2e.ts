@@ -241,7 +241,8 @@ test.describe('ad hoc', () => {
 		await expect(heading(page)).toHaveText('Goblet squat');
 		await expect(hint(page)).toHaveText('No earlier sets on this device');
 
-		await enterNumbers(page, { load: '24', amount: '10' });
+		// A weight on the exercise's 2.5 kg step: a typed weight snaps to it (NumberStepper).
+		await enterNumbers(page, { load: '25', amount: '10' });
 		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
 		await expect(line(page)).toHaveText(/^Goblet squat · set 2/);
@@ -250,7 +251,7 @@ test.describe('ad hoc', () => {
 		await openSets(page);
 		// An added exercise's rows are its logged sets alone.
 		await expect(setRows(page)).toHaveCount(2);
-		await expect(setRows(page).filter({ hasText: '24 kg × 10 reps' })).toHaveCount(2);
+		await expect(setRows(page).filter({ hasText: '25 kg × 10 reps' })).toHaveCount(2);
 		await expect
 			.poll(async () => (await readOutbox(page)).map((e) => e.envelope.type))
 			.toEqual(expect.arrayContaining(['set.log', 'set.log']));

@@ -162,7 +162,8 @@ test.describe('/design → Workout on a desktop', () => {
 		// The set rows, the set screen (its label line, its numerals, Done and its link, 3.3), the
 		// timers, the pills and the history's button, in reading order.
 		const order = [
-			/^Edit set\s1/,
+			// Its drawn 'Set' is in its text (only its name drops it): 'Edit set Set 1 …'.
+			/^Edit set\sSet\s1/,
 			/^Barbell/,
 			/^Back squat · set 2 of 4/,
 			/^102\.5/,

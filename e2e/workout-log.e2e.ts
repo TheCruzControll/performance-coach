@@ -218,9 +218,9 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await goToExercise(page, 'Leg press');
 		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
 		expect(await rowsOf(page)).toEqual([
-			expect.stringMatching(/120 kg × 10 reps · RPE 8\s*Done$/),
-			expect.stringMatching(/120 kg × 9 reps · RPE 9\s*Done$/),
-			expect.stringMatching(/120 kg × 10 reps\s*Done$/)
+			expect.stringMatching(/120 kg × 10 reps · RPE 8\s*Done\s*$/),
+			expect.stringMatching(/120 kg × 9 reps · RPE 9\s*Done\s*$/),
+			expect.stringMatching(/120 kg × 10 reps\s*Done\s*$/)
 		]);
 
 		const press = kit.exercises[LEG_PRESS - 1]!;
@@ -404,7 +404,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		const time = numbers(page).getByTestId('edit-m').getByRole('spinbutton');
 		await time.press('Home');
 		await expect(time).toHaveValue('0:01');
-		await expect(numbers(page).getByTestId('use-numbers')).toHaveText(/^Log 0:01/);
+		await expect(numbers(page).getByTestId('use-numbers')).toHaveText(/^\s*Log 0:01\b/);
 		await numbers(page).getByTestId('use-numbers').click();
 		await afterDone(page);
 		await expect.poll(async () => (await setLogs(page)).map((m) => m.payload.seconds)).toEqual([1]);
@@ -477,22 +477,28 @@ test.describe('logging a set (IndexedDB only)', () => {
 				Object.assign(window, { __shifts: shifts });
 			});
 		}
-		// Done, the XL and M rows and the hint keep their boxes from set to set (15.2): between
-		// them each set's rest takes the screen (v2/10b), and the next set's screen comes back to
-		// the same place once Start next set ends it. The hint's cell keeps the exercise's tallest.
-		const parts = [
-			done(page),
+		// Done keeps its box from set to set, and the XL and M rows and the hint their place and
+		// height (4.8, 15.2): their widths follow their words (100 kg, then a back-off's 97.5; the
+		// hint each set's own). Between them each set's rest takes the screen (v2/10b), and the next
+		// set's screen comes back to the same place once Start next set ends it. The hint's cell
+		// keeps the exercise's tallest.
+		const words = [
 			logger(page).getByTestId('set-xl'),
 			logger(page).getByTestId('set-m'),
 			hint(page)
 		];
 		// Real taps, as the owner's: what they move counts as caused by input, as CLS reads it.
 		for (let set = 0; set < 3; set += 1) {
-			await expectStableBoxes(page, parts, async () => {
-				await done(page).click();
-				await expect(resting(page)).toBeVisible();
-				await afterDone(page);
-			});
+			await expectStableBoxes(
+				page,
+				[done(page), ...words],
+				async () => {
+					await done(page).click();
+					await expect(resting(page)).toBeVisible();
+					await afterDone(page);
+				},
+				{ sizedByWords: words }
+			);
 		}
 		await expect(line(page)).toHaveText(/^Back squat · set 4 of 4/);
 		if (chromium) {
@@ -600,9 +606,11 @@ test.describe('logging a set (IndexedDB only)', () => {
 				);
 		}
 		await logger(page).getByTestId('set-xl').click();
+		await expect(numbers(page)).toBeVisible();
 		const steps = numbers(page).getByRole('button', { name: /^(Increase|Decrease) / });
+		// The added weight's and the reps' − and +, once the sheet has drawn them.
+		await expect(steps).toHaveCount(4);
 		const count = await steps.count();
-		expect(count).toBe(4);
 		for (let i = 0; i < count; i += 1) {
 			const step = await steps.nth(i).boundingBox();
 			expect(step!.width, `step ${i} width`).toBeCloseTo(60, 0);
@@ -658,9 +666,9 @@ test.describe('logging offline (service worker)', () => {
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
 		await openSets(page);
 		await expect(setRows(page)).toHaveText([
-			/110 kg × 10 reps\s*Done$/,
-			/110 kg × 10 reps\s*Done$/,
-			/Now$/
+			/110 kg × 10 reps\s*Done\s*$/,
+			/110 kg × 10 reps\s*Done\s*$/,
+			/Now\s*$/
 		]);
 		await closeSheet(page, 'sets-sheet');
 		expect((await setLogs(page)).map((m) => m.payload.setIndex)).toEqual([1, 2]);

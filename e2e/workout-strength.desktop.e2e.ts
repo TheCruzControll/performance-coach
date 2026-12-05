@@ -69,11 +69,11 @@ test.describe('the strength view on a desktop', () => {
 		await openExercises(page);
 		const rows = side(page).getByRole('listitem');
 		await expect(rows).toHaveText([
-			/^Back squat\s*0 of 4 sets$/,
-			/^Leg press\s*0 of 3 sets$/,
-			/^Romanian deadlift\s*0 of 3 sets$/,
-			/^A1 Pull-up\s*0 of 3 sets$/,
-			/^A2 Plank\s*0 of 3 sets$/
+			/^Back squat\s*0 of 4 sets\s*$/,
+			/^Leg press\s*0 of 3 sets\s*$/,
+			/^Romanian deadlift\s*0 of 3 sets\s*$/,
+			/^A1 Pull-up\s*0 of 3 sets\s*$/,
+			/^A2 Plank\s*0 of 3 sets\s*$/
 		]);
 		await expect(side(page).locator('[aria-current="step"]')).toHaveText(/Back squat/);
 		await closeSheet(page, 'workout-side');

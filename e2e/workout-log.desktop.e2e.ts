@@ -105,8 +105,10 @@ test.describe('logging a set on a desktop', () => {
 			done(page),
 			logger(page).getByTestId('set-more')
 		];
-		// The sync status sits between the × and the clock while it shows.
-		const pill = page.getByTestId('workout-header').getByTestId('sync-pill');
+		// The sync status sits between the × and the clock (3.3) while it is a button (it opens the
+		// sync sheet; Saved is quiet text). It loads before the menu, so once the × is there it is.
+		await expect(order[0]!).toBeVisible();
+		const pill = page.getByTestId('workout-header').locator('button[data-testid="sync-pill"]');
 		if (await pill.isVisible()) order.splice(1, 0, pill);
 		await tabTo(page, order[0]!);
 		for (const target of order.slice(1)) {
@@ -174,12 +176,13 @@ test.describe('logging a set on a desktop', () => {
 		await captureScreen(page, testInfo, 'workout-logging-hover');
 		await page.mouse.move(0, 0);
 
-		// Each control a mouse can point at changes its paint under it.
+		// Each control a mouse can point at changes its paint under it: a numeral's unit (4.2),
+		// the label line's and the link's words.
 		for (const id of ['exercise-line', 'set-xl', 'set-m', 'set-more']) {
 			const control = logger(page).getByTestId(id);
 			const paint = () =>
 				control.evaluate((el) => {
-					const s = getComputedStyle(el);
+					const s = getComputedStyle(el.querySelector('.unit') ?? el);
 					return `${s.backgroundColor} ${s.color}`;
 				});
 			const before = await paint();

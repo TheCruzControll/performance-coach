@@ -295,9 +295,11 @@ test.describe('machine unavailable', () => {
 		await openSets(page);
 		await expect(setRows(page).nth(1)).toContainText('≈ 97.5 kg');
 		await closeSheet(page, 'sets-sheet');
-		// The numeral cannot say "about": the hint does (v2/10d, B6).
-		await expect(xl(page)).toHaveText('97.5');
-		await expect(hint(page)).toContainText('About right, from your estimated max');
+		// The back-off's load is worked out from today's top set (prefill.ts); the hint reads last
+		// time, which says more than where the load comes from (12, 13). The plan's estimate stays
+		// in Sets so far.
+		await expect(hint(page)).toContainText('100 kg × 5');
+		const backOff = (await xl(page).textContent())!.trim();
 
 		await act(page, 'machine_unavailable');
 		await sheet(page).getByTestId('alternative').first().click();
@@ -307,7 +309,9 @@ test.describe('machine unavailable', () => {
 		await expect(setRows(page).first()).toContainText('100 kg ×');
 		await expect(setRows(page).filter({ hasText: '≈' })).toHaveCount(0);
 		await closeSheet(page, 'sets-sheet');
+		// The substitute's own load: neither the plan's estimate nor the squat's back-off.
 		await expect(xl(page)).not.toHaveText('97.5');
+		await expect(xl(page)).not.toHaveText(backOff);
 		await expect(setScreen(page)).not.toContainText('estimated max');
 	});
 
@@ -352,10 +356,12 @@ test.describe('machine unavailable', () => {
 		await sheet(page).getByTestId('action-machine_unavailable').click();
 		await option(page, 'Hack squat').click();
 		await expect(heading(page)).toHaveText('Hack squat');
-		// No weight yet, the hint asks for one (W5); with one, it says why there is no last time.
-		await expect(hint(page)).toHaveText(/^Find a weight that feels like \d+ of 10\./);
-		await enterNumbers(page, { load: '120' });
-		await expect(hint(page)).toContainText(/no earlier sets on this device$/i);
+		// Its last session cannot be fetched offline, but the kit holds its last top set, which
+		// gives the load: the hint says where it comes from, which says more than that this device
+		// holds no earlier sets of it (12, 13's order), and never the leg press's 200 kg.
+		await expect(hint(page)).toHaveText(/^Effort \d+ · from its last top set\s*$/);
+		await expect(hint(page)).not.toContainText('140 kg × 8');
+		await expect(xl(page)).not.toHaveText('200');
 		await expect
 			.poll(async () => (await readOutbox(page)).map((e) => e.envelope.type))
 			.toEqual(['exercise.substitute']);
@@ -440,7 +446,8 @@ test.describe('other cases', () => {
 		await option(page, 'Assisted pull-up').click();
 		// The page behind the sheet stays inert until it has closed.
 		await expect(sheet(page)).toBeHidden();
-		await expect(heading(page)).toHaveText('Assisted pull-up');
+		// The superset's label comes first (4.4).
+		await expect(heading(page)).toHaveText('A1 Assisted pull-up');
 
 		// The set's numbers (N1) ask for the assistance, and no weight.
 		await setScreen(page).getByTestId('set-xl').click();

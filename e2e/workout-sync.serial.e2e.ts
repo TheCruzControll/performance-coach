@@ -664,7 +664,7 @@ test.describe('losing the session', () => {
 test.describe('on a desktop window', () => {
 	test.use({ ...DESKTOP, serviceWorkers: 'block' });
 
-	test('Saved is quiet caption text with its check beside the title, not an empty field', async ({
+	test('Saved is quiet caption text with its check beside the clock, not an empty field', async ({
 		page
 	}) => {
 		await syncedWorkout(page);
@@ -678,12 +678,13 @@ test.describe('on a desktop window', () => {
 			})
 		).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', `${caption}px`]);
 		await expect(face.locator('svg')).toBeVisible();
-		// The words sit at the end of the reserved box, so beside the title, not across a gap.
+		// The words sit at the end of the reserved box, so beside the clock at the top line's right
+		// (v2/10d, 3.2: the strength route draws no title), not across a gap.
 		const words = await boxOf(face.locator('.words'));
-		const title = await boxOf(
-			page.getByTestId('workout-header').getByRole('heading', { level: 1 })
+		const clock = await boxOf(
+			page.getByTestId('workout-header').getByRole('timer', { name: /^Workout time/ })
 		);
-		const gap = title.x - (words.x + words.width);
+		const gap = clock.x - (words.x + words.width);
 		expect(gap).toBeGreaterThanOrEqual(0);
 		expect(gap).toBeLessThanOrEqual(40);
 	});
