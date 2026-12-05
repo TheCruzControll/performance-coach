@@ -108,22 +108,25 @@ test.describe('Coach', () => {
 		await gotoHydrated(page, '/coach');
 		await page.evaluate(() => document.fonts.ready);
 		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+		// One column of three questions, under the greeting, which sits over them all.
 		const prompts = await page.locator('.prompt').all();
-		expect(prompts).toHaveLength(4);
+		expect(prompts).toHaveLength(3);
 		const boxes = [];
 		for (const prompt of prompts) boxes.push(await boxOf(prompt));
-		const [a, b, c, d] = boxes as [
-			(typeof boxes)[0],
-			(typeof boxes)[0],
-			(typeof boxes)[0],
-			(typeof boxes)[0]
-		];
-		expect(Math.abs(a.y - b.y), 'the first two share a row').toBeLessThanOrEqual(1);
-		expect(Math.abs(c.y - d.y), 'the last two share a row').toBeLessThanOrEqual(1);
-		expect(c.y, 'the second row is below the first').toBeGreaterThanOrEqual(a.y + a.height);
-		expect(b.x, 'the second column is right of the first').toBeGreaterThan(a.x + a.width);
-		expect(Math.abs(a.x - c.x) + Math.abs(b.x - d.x), 'two aligned columns').toBeLessThanOrEqual(2);
-		expect(Math.abs(a.width - b.width), 'columns of equal width').toBeLessThanOrEqual(1);
+		for (const [i, box] of boxes.entries()) {
+			expect(
+				Math.abs(box.x - boxes[0]!.x),
+				`question ${i + 1} starts the one column`
+			).toBeLessThanOrEqual(1);
+			if (i > 0) expect(box.y).toBeGreaterThanOrEqual(boxes[i - 1]!.y + boxes[i - 1]!.height);
+		}
+		const greeting = await boxOf(
+			page.getByRole('heading', { level: 2, name: 'Ask me about your training' })
+		);
+		expect(
+			greeting.y + greeting.height,
+			'the greeting sits above the questions'
+		).toBeLessThanOrEqual(boxes[0]!.y);
 
 		const composer = page.getByRole('form', { name: 'Message your coach' });
 		await expectCentredOver(page, composer, mainOf(page));
@@ -136,7 +139,7 @@ test.describe('Coach', () => {
 		await gotoHydrated(page, '/coach');
 		const boxes = [];
 		for (const prompt of await page.locator('.prompt').all()) boxes.push(await boxOf(prompt));
-		expect(boxes).toHaveLength(4);
+		expect(boxes).toHaveLength(3);
 		for (const [i, box] of boxes.entries()) {
 			expect(
 				Math.abs(box.x - boxes[0]!.x),

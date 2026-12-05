@@ -36,7 +36,7 @@ const SPLIT_SQUAT = /Bulgarian split squat/i;
 const sheet = (page: Page) => page.getByTestId('knows-sheet');
 const composer = (page: Page) => page.getByRole('form', { name: 'Message your coach' });
 
-async function openKnows(page: Page, path = '/coach') {
+async function openKnows(page: Page, path = '/coach/history') {
 	await gotoHydrated(page, path);
 	await page.getByRole('button', { name: 'What it knows' }).click();
 	await expect(sheet(page)).toBeVisible();
@@ -57,7 +57,7 @@ const threadOf = (page: Page) => new URL(page.url()).pathname.split('/').at(-1)!
 
 /** axe on the open sheet in the dark and the light theme. */
 async function auditSheet(page: Page) {
-	await gotoHydrated(page, '/coach');
+	await gotoHydrated(page, '/coach/history');
 	for (const theme of ['dark', 'light'] as const) {
 		await page.evaluate(
 			(t) => localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: t })),
