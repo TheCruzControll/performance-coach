@@ -154,6 +154,20 @@ describe('availability', () => {
 		});
 	});
 
+	it('says the total it requires beside what is still missing, never the one for the other', () => {
+		// Four weekly points over 21 days: 2 points short, the days met, 6 points required in all.
+		expect(classifyTrend(weekly([100, 101, 102, 103]), E1RM)).toMatchObject({
+			verdict: 'insufficient_data',
+			n: 4,
+			required: { points: 6, days: 21 },
+			needs: { points: 2, days: 0 }
+		});
+		expect(classifyTrend([], E1RM)).toMatchObject({
+			required: { points: 6, days: 21 },
+			needs: { points: 6, days: 21 }
+		});
+	});
+
 	const days = [0, 4, 8, 13, 17, 21];
 	/** Exactly linear in days, so the change along the line is `change` and the noise is 0. */
 	const rising = (change: number, on = days) =>

@@ -129,6 +129,11 @@ and updates milestones.md.
 
 ## In flight
 
+- **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
+  with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
+  still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
+  shortfall), and every Progress view's tile reads `required`. No verdict, threshold or stored value
+  changes.
 - **Backup status (m9/51, m9/52).** Every backup run is logged in `backup_runs`: the daily cron and
   `pnpm backup:run --blob` open a row, expire runs abandoned for 15 minutes, and finish once as
   succeeded, failed or skipped (`src/lib/server/services/backups/run.ts`). Profile streams a Backups

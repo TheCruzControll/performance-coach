@@ -202,6 +202,26 @@ describe('runningData', () => {
 		expect(r.mileage.chart.context).toContain('Planned outlined');
 	});
 
+	it("says the mileage tile as 'have of need': 4 weeks of the 6 required, not of the 2 missing", () => {
+		const d = dashboard();
+		const short = {
+			verdict: 'insufficient_data',
+			n: 4,
+			required: { points: 6, days: 21 },
+			needs: { points: 2, days: 0 }
+		} as unknown as TrendResult;
+		const r = runningData({
+			...d,
+			mileage: { ...d.mileage, trend: { ...d.mileage.trend, result: short } }
+		});
+		expect(r.mileage.tile.verdict).toEqual({
+			verdict: 'insufficient_data',
+			have: 4,
+			need: 6,
+			unit: 'weeks'
+		});
+	});
+
 	it('names the weeks before over mileage only when its tile shows a change against them', () => {
 		expect(runningData(dashboard()).mileage.context.comparison).toBe(
 			'Compared with the 12 weeks before'

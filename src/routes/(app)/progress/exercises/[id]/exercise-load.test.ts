@@ -214,6 +214,25 @@ describe('exerciseDetail', () => {
 		expect(detail.waiting).toBeNull();
 	});
 
+	it("says the e1RM verdict as 'have of need': 4 weeks of the 6 required, not of the 2 missing", () => {
+		const short = {
+			verdict: 'insufficient_data',
+			n: 4,
+			required: { points: 6, days: 21 },
+			needs: { points: 2, days: 0 }
+		} as unknown as TrendResult;
+		const { e1rm } = analytics();
+		const detail = exerciseDetail(
+			analytics({ e1rm: { ...e1rm, trend: { ...e1rm.trend, result: short } } })
+		);
+		expect(detail.verdict).toEqual({
+			verdict: 'insufficient_data',
+			have: 4,
+			need: 6,
+			unit: 'weeks'
+		});
+	});
+
 	it('names the earlier period only when the tile has a change against it', () => {
 		const a = analytics();
 		expect(exerciseDetail(a).context.comparison).toBe('Compared with the 12 weeks before');
