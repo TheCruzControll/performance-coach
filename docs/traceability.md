@@ -18,13 +18,13 @@ project, failed or not run), and a row citing one is unproven, as is a row that 
 unit and integration jobs passed whole; they keep no per-test report, so a vitest test that skips
 itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 
-569 rows: 387 proven, 159 unproven, 23 missing.
+569 rows: 385 proven, 161 unproven, 23 missing.
 
 | Source | Rows | Proven | Unproven | Missing |
 | --- | --- | --- | --- | --- |
 | §1 Product overview | 20 | 14 | 6 | 0 |
 | §2 Training disciplines & goals | 29 | 21 | 8 | 0 |
-| §3 Onboarding & training profile (everything editable later) | 32 | 32 | 0 | 0 |
+| §3 Onboarding & training profile (everything editable later) | 32 | 30 | 2 | 0 |
 | §4 AI coach architecture | 49 | 47 | 2 | 0 |
 | §5 Adaptive programming & progression | 42 | 31 | 11 | 0 |
 | §6 Exercise substitutions & feedback | 11 | 10 | 1 | 0 |
@@ -54,7 +54,7 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | M8 Performance & design refinement | 2 | 0 | 1 | 1 |
 | M9 Final QA & production release | 3 | 0 | 2 | 1 |
 
-## An agent can close (90)
+## An agent can close (92)
 
 | Row | Status | Why | Closes when |
 | --- | --- | --- | --- |
@@ -67,6 +67,8 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | 2.17 | unproven | The meet-prep phases are only unit-tested, and the hypertrophy integration test reads one block alone: no test stores a competition-prep plan and a hypertrophy plan and asserts they differ in reps, intensity and volume. | An integration test that stores the meetPrep and hypertrophyBlock scenarios through the build service and compares their main-lift reps, top RPE and weekly hard sets. |
 | 2.19 | unproven | Hypertrophy is proven through a stored plan, and skill only as Muay Thai classes; conditioning (fight conditioning, athletic conditioning) and weightlifting as a skill are planned in code that only unit tests reach. | An integration test that stores a fight-camp plan and an athletic plan and asserts their conditioning sessions (rounds, RPE) differ from strength and endurance work. |
 | 2.26 | unproven | The sheet has a "Requirements or constraints" field, but no e2e types into it and reads it back: the one e2e that stores requirements posts them to the form action and only checks they are cleared. | profile-goals.serial.e2e.ts fills "Requirements or constraints" in the event sheet, saves, and finds it in Postgres and in the sheet after a reload. |
+| 3.25 | unproven | e2e proof e2e/profile-schedule.serial.e2e.ts ("5 days a week with only Mon, Wed and Fri free: the field’s error is announced and nothing saves") is not in the record of full run 47514807490, which predates its citation | record a full run (node scripts/traceability/record-run.ts <runId>) that passes it in some project |
+| 3.32 | unproven | e2e proof e2e/profile-schedule.serial.e2e.ts ("saved twice without a reload, a new class stays the same row and the suggestion is kept") is not in the record of full run 47514807490, which predates its citation | record a full run (node scripts/traceability/record-run.ts <runId>) that passes it in some project |
 | 5.7 | unproven | Proven in the domain only. No integration or browser test asserts a cut for a lift logged above its target RPE: the review tests on real Postgres and the weekly-review journey cover the below-target increase alone, and the season (e2e/season-story.ts act 6) logs week 4 harder than prescribed and generates week 5 from its review, but asserts only that each kept change is made as it says, not that it lowers a set or a load. The deload of the season’s act 5 comes from fatigue (row 5.9), not from this rule. | An assertion in e2e/season-story.ts act 6 that each change week 4’s review offers for a lift logged above its target RPE takes off a set or lowers the load, or a weekly-review fixture with that lift in tests/integration/reviews/weekly.test.ts and the next-week card of e2e/review-next-week.serial.e2e.ts. |
 | 5.18 | unproven | The marathon blocks are proven in the domain. On a screen, the season (e2e/season-story.ts act 1) builds a plan with a marathon from onboarding and finds on the plan one phase per stored block, one of them ‘Marathon taper’, but no assertion names the base, build or peak blocks or their weeks; train-plan.serial.e2e.ts checks the hybrid fixture’s baseline and accumulation only. | An assertion in e2e/season-story.ts act 1, or an e2e on a seeded marathon program, that the plan names base, build, peak and taper with their weeks and the race day, as Postgres stores them. |
 | 5.22 | unproven | Muay Thai is proven: the journey logs a class with its minutes and RPE, and the review reads sessions, minutes and rounds. No test logs an athletic session with its minutes and RPE and reads them back: the one athletic e2e saves a conditioning session with a custom metric and no RPE, and the review sections read Muay Thai alone. | An e2e in workout-other.serial.e2e.ts that logs an athletic session with minutes and RPE and finds both in Postgres and in Progress → General. |
@@ -338,14 +340,14 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | 3.22 | body composition / nutrition phase (bulk, cut, maintenance, recomp) | `src/lib/ui/profile/BodyEditor.svelte`<br>`src/lib/domain/profile/catalog.ts` | e2e: `e2e/profile-body.serial.e2e.ts` (the nutrition phase is a row that opens a sheet of five, and a pick closes it)<br>e2e: `e2e/profile-body.serial.e2e.ts` (a cut to 78 kg by a date, with a birth year, is stored on the profile) | proven |
 | 3.23 | weight targets | `src/lib/ui/profile/BodyEditor.svelte`<br>`src/lib/server/services/profile/profile.ts` | e2e: `e2e/profile-body.serial.e2e.ts` (a cut to 78 kg by a date, with a birth year, is stored on the profile) | proven |
 | 3.24 | Informs training without overriding performance or recovery. | `src/lib/domain/programming/volume.ts` | unit: `src/lib/domain/programming/volume.test.ts` (a strength cut takes about a fifth off too, back-off sets among them, never a top set)<br>unit: `src/lib/domain/programming/volume.test.ts` (a cut takes about a fifth of the sets off, at the same intensity, with decisions) | proven |
-| 3.25 | **Schedule & availability**: days/week | `src/lib/ui/profile/ScheduleEditor.svelte`<br>`src/lib/server/services/profile/sections.ts` | e2e: `e2e/profile-schedule.serial.e2e.ts` (4 days on Tue, Thu, Sat and Sun, evenings, 75 minutes: stored, and still there after a reload)<br>e2e: `e2e/profile-schedule.serial.e2e.ts` (5 days a week with only Mon, Wed and Fri free: the stepper’s error is announced and nothing saves) | proven |
+| 3.25 | **Schedule & availability**: days/week | `src/lib/ui/profile/ScheduleEditor.svelte`<br>`src/lib/server/services/profile/sections.ts` | e2e: `e2e/profile-schedule.serial.e2e.ts` (4 days on Tue, Thu, Sat and Sun, evenings, 75 minutes: stored, and still there after a reload)<br>e2e: `e2e/profile-schedule.serial.e2e.ts` (5 days a week with only Mon, Wed and Fri free: the field’s error is announced and nothing saves) | unproven |
 | 3.26 | available days | `src/lib/ui/profile/ScheduleEditor.svelte` | e2e: `e2e/profile-schedule.serial.e2e.ts` (4 days on Tue, Thu, Sat and Sun, evenings, 75 minutes: stored, and still there after a reload) | proven |
 | 3.27 | preferred times | `src/lib/ui/profile/ScheduleEditor.svelte` | e2e: `e2e/profile-schedule.serial.e2e.ts` (4 days on Tue, Thu, Sat and Sun, evenings, 75 minutes: stored, and still there after a reload) | proven |
 | 3.28 | session length | `src/lib/ui/profile/ScheduleEditor.svelte` | e2e: `e2e/profile-schedule.serial.e2e.ts` (4 days on Tue, Thu, Sat and Sun, evenings, 75 minutes: stored, and still there after a reload) | proven |
 | 3.29 | ; constraints | `src/lib/ui/profile/ScheduleEditor.svelte` | e2e: `e2e/profile-schedule.serial.e2e.ts` (4 days on Tue, Thu, Sat and Sun, evenings, 75 minutes: stored, and still there after a reload) | proven |
 | 3.30 | current commitments per discipline | `src/lib/ui/profile/ScheduleEditor.svelte`<br>`src/lib/domain/programming/commitments.ts` | e2e: `e2e/profile-schedule.serial.e2e.ts` (a Muay Thai class on Tue and Thu evenings, 90 minutes, hard: stored, reloaded, removed) | proven |
 | 3.31 | Realistic schedule around availability | `src/lib/domain/programming/demand.ts`<br>`src/lib/domain/programming/placement.ts` | e2e: `e2e/program-journey.serial.e2e.ts` (blank 1RMs: onboarding, a week-1 baseline program built from Today, a move and a one-off swap, all in History and persisted)<br>unit: `src/lib/domain/programming/demand.test.ts` (caps training days at the available days, a commitment day counting as one) | proven |
-| 3.32 | editable any time | `src/routes/(app)/profile/[section]`<br>`src/lib/ui/profile/ScheduleEditor.svelte` | e2e: `e2e/profile-schedule.serial.e2e.ts` (saved twice without a reload, a new commitment stays the same row and the suggestion is kept)<br>e2e: `e2e/profile-desktop.serial.e2e.ts` (a section opens beside the list, saves from its column, and is still there after a reload and in Postgres) | proven |
+| 3.32 | editable any time | `src/routes/(app)/profile/[section]`<br>`src/lib/ui/profile/ScheduleEditor.svelte` | e2e: `e2e/profile-schedule.serial.e2e.ts` (saved twice without a reload, a new class stays the same row and the suggestion is kept)<br>e2e: `e2e/profile-desktop.serial.e2e.ts` (a section opens beside the list, saves from its column, and is still there after a reload and in Postgres) | unproven |
 
 ## §4 AI coach architecture
 
