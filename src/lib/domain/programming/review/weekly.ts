@@ -300,8 +300,9 @@ type Judged = Exclude<GoalStatus, { verdict: 'no_data' }>;
  * no goal for it. With no weigh-ins up to the Sunday and no goal for the week there is nothing to
  * read, so there is no finding (null). A trend whose last weigh-in is more than a week before the
  * Sunday is stale: no change is read and the call says so, the trend keeps its last value. Ahead or
- * behind, the call gives the rate a week the target needs, or in the goal's final week the days and
- * the distance left. `goal` says whether there is one, and `summary` is the part the review's
+ * behind, the call gives the rate a week the target needs, or, in the goal's final week or once the
+ * trend has reached the target (goalStatus gives no rate then), the target's date and the distance
+ * left or 'reached'. `goal` says whether there is one, and `summary` is the part the review's
  * summary names it by.
  */
 function bodyWeightReading(bw: BodyWeightInput, sunday: IsoDate) {
@@ -326,8 +327,8 @@ function bodyWeightReading(bw: BodyWeightInput, sunday: IsoDate) {
 	const moved = change === null ? 'No change measured' : `${signed(change)} this week`;
 	const passed = goal !== null && goal.targetOn < sunday;
 	/**
-	 * What the target takes: the rate a week it needs, or in its final week (no rate then) its date
-	 * and the distance left; nothing once its day has passed.
+	 * What the target takes: the rate a week it needs, or in its final week or once reached (no rate
+	 * then) its date and the distance left, or 'reached'; nothing once its day has passed.
 	 */
 	const toTarget = (s: Judged) => {
 		if (s.requiredRate !== null) return ` · needs ${signed(s.requiredRate)}/week`;

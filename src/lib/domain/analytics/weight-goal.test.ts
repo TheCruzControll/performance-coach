@@ -382,6 +382,54 @@ describe('the goal status: on track, ahead or behind', () => {
 		}
 	);
 
+	it.each([
+		// Below a loss target of 80 kg, above a gain target of 80 kg: 1 kg past it either way.
+		{ goal: 'loss', trend: 79, left: 30 },
+		{ goal: 'loss', trend: 79, left: 8 },
+		{ goal: 'loss', trend: 79, left: 7 },
+		{ goal: 'gain', trend: 81, left: 30 },
+		{ goal: 'gain', trend: 81, left: 8 },
+		{ goal: 'gain', trend: 81, left: 7 },
+		// At the target itself.
+		{ goal: 'loss', trend: 80, left: 30 },
+		{ goal: 'gain', trend: 80, left: 30 }
+	] as const)(
+		'a $goal goal whose trend is $trend kg with $left days left has reached its target: no rate back toward it',
+		({ goal, trend, left }) => {
+			const today = 100 - left;
+			const status = goalStatus(
+				goal === 'loss' ? LOSS : GAIN,
+				flat(trend, range(0, today)),
+				at(today),
+				'kg',
+				[]
+			);
+			expect(status).toMatchObject({
+				requiredRate: null,
+				distanceLeft: 0,
+				percentDone: 100,
+				daysLeft: left
+			});
+		}
+	);
+
+	it.each([
+		// 1 kg under a maintain goal's 80 kg: 1 kg back up, over 30, 8 and 7 days.
+		{ left: 30, requiredRate: 0.23 },
+		{ left: 8, requiredRate: 0.88 },
+		{ left: 7, requiredRate: 1 }
+	])(
+		'a maintain goal 1 kg off its weight with $left days left still needs $requiredRate kg a week',
+		({ left, requiredRate }) => {
+			const today = 100 - left;
+			expect(goalStatus(MAINTAIN, flat(79, range(0, today)), at(today), 'kg', [])).toMatchObject({
+				requiredRate,
+				distanceLeft: 1,
+				daysLeft: left
+			});
+		}
+	);
+
 	it('gives no rate a week on the target’s eve, only the day and the 1.76 kg left', () => {
 		// The season's S7: one day left and 1.76 kg to go was read as 12.32 kg a week.
 		const status = goalStatus(LOSS, flat(81.76, range(0, 99)), at(99), 'kg', []);

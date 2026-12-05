@@ -17,7 +17,10 @@
  *    the milestones moves the verdict.
  * 4. The required rate is the change a week from today's trend that reaches the target on its day.
  *    A rate a week needs a week to run over, so with fewer than REQUIRED_RATE_DAYS left (the target
- *    day included) and after it there is none: distanceLeft and daysLeft say what is left.
+ *    day included) and after it there is none: distanceLeft and daysLeft say what is left. A target
+ *    the trend has reached (at it, or past it in the goal's direction: distanceLeft 0) needs no
+ *    rate either, never one back toward it. A maintain goal has no far side, so it is never
+ *    reached and keeps its rate.
  *
  * Milestones are in the goal's unit (the unit it was entered in). The figures read against the trend
  * are in the unit asked for: the goal and the milestones are converted into it first. Outputs are
@@ -96,8 +99,8 @@ export type GoalStatus =
 			gap: number;
 			/**
 			 * The weekly change needed from the trend to reach the target by target_on; null with
-			 * fewer than REQUIRED_RATE_DAYS left and once it has passed (distanceLeft and daysLeft
-			 * say what is left).
+			 * fewer than REQUIRED_RATE_DAYS left, once it has passed (distanceLeft and daysLeft say
+			 * what is left), and once a loss or gain goal's target is reached (distanceLeft 0).
 			 */
 			requiredRate: number | null;
 			/** The trend's weekly rate over ACTUAL_RATE_DAYS; null when the window has too little data. */
@@ -353,6 +356,8 @@ export function goalStatus(
 				? Math.max(0, g.targetWeight - trend)
 				: Math.abs(trend - g.targetWeight)
 	);
+	// At the target or past it in the goal's direction; a maintain goal has no far side.
+	const reached = direction !== 'maintain' && distanceLeft === 0;
 	const listed = milestonesAs(milestones, goal.unit, unit).sort(byDay);
 	// Negative once the target day has passed.
 	const toTarget = daysBetween(today, g.targetOn);
@@ -362,7 +367,9 @@ export function goalStatus(
 		line,
 		gap: round(Math.abs(trend - line)),
 		requiredRate:
-			toTarget < REQUIRED_RATE_DAYS ? null : round(((g.targetWeight - trend) / toTarget) * 7),
+			reached || toTarget < REQUIRED_RATE_DAYS
+				? null
+				: round(((g.targetWeight - trend) / toTarget) * 7),
 		actualRate: weeklyRate(series, addDays(today, 1 - ACTUAL_RATE_DAYS), today),
 		percentDone,
 		distanceLeft,

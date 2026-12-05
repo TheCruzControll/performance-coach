@@ -721,6 +721,33 @@ describe('composeWeeklyReview with body weight (the goals finding)', () => {
 		expect(verdict(day(5))).toEqual({ level: 'watch', words: '6 kg behind' });
 	});
 
+	it('says a target the trend is already past is reached, never a rate back toward it', () => {
+		const verdict = (goal: WeightGoal, value: number) =>
+			bodyFinding(composeWeeklyReview(weighed(weighIns(value, '2026-10-01', day(6)), goal)))
+				?.verdict;
+		/** A gain from 72 kg to the same 78 kg. */
+		const gain: WeightGoal = { ...LOSS, startWeight: 72 };
+		// 30, 8 and 7 days from the Sunday to the target day: a week or more, when a rate is given.
+		for (const [left, date] of [
+			[30, 'Tue 8 Dec'],
+			[8, 'Mon 16 Nov'],
+			[7, 'Sun 15 Nov']
+		] as const) {
+			const targetOn = addDays(day(6), left);
+			// 1 kg below a loss target, 1 kg above a gain target.
+			for (const [goal, value] of [
+				[{ ...LOSS, targetOn }, 77],
+				[{ ...gain, targetOn }, 79]
+			] as const) {
+				const said = verdict(goal, value);
+				expect(said?.level, `${left} days`).toBe('good');
+				expect(said?.words, `${left} days`).toMatch(
+					new RegExp(`^[\\d.]+ kg ahead · target on ${date}, reached$`)
+				);
+			}
+		}
+	});
+
 	it('reads the change as the trend on this Sunday less the trend on the Sunday before', () => {
 		// The trend holds 84 to 1 November, then moves a tenth of each day's gap to 82: 82 + 2 × 0.9^7.
 		const entries = [...weighIns(84, '2026-10-01', day(-1)), ...weighIns(82, day(0), day(6))];
