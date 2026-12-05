@@ -280,7 +280,10 @@ const GOLDEN: Record<ScenarioKey, readonly [monday: string, thursday: string]> =
  * keeps both strength sessions for their weekly sets and says which camp sessions, its sparring
  * among them, it left out. The schedule stage's own weeks against the week before as repaired
  * ('perfo-programming/9') changed hybrid's Thursday start: its deload keeps no clash of the shared
- * week's loads. A later GENERATOR_ID bump changes them, and its PR lists each.
+ * week's loads. The fight week's strength limit ('perfo-programming/10') changed journey's fight
+ * week alone: Strength B leaves Friday, the day before the fight, with a fight_camp.strength
+ * decision, and with Friday free its technique joins Tuesday's class and its second easy run keeps
+ * Saturday. A later GENERATOR_ID bump changes them, and its PR lists each.
  */
 const GOLDEN_SEASON: Record<ScenarioKey, readonly [monday: string, thursday: string]> = {
 	beginner: ['40ac8a97f8ac8304', 'afbafd92042977bf'],
@@ -288,7 +291,7 @@ const GOLDEN_SEASON: Record<ScenarioKey, readonly [monday: string, thursday: str
 	hybrid: ['344b9f0adb2d9183', 'cf0ce29014fa4a19'],
 	injuredShoulder: ['a8f751370762b759', '1133ba47aeda08ec'],
 	dumbbellsOnly: ['4bb8ea19bb964a13', '6573125a5c871f5e'],
-	journey: ['2e987dd6a87c43af', 'e5a6be9ff2f68d30'],
+	journey: ['28f3efed8f311e3a', 'af1682ad1e1fdb49'],
 	minimal: ['c3bdcaad1afbb3e1', 'f9b8b4af0749399a']
 };
 

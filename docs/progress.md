@@ -65,6 +65,10 @@ and updates milestones.md.
   muscle group keeps its weekly sets, never a run. Sparring and
   conditioning share what is left by turns, and a session no day holds is left out with a decision
   that says so. A Muay Thai goal that does not lead keeps technique and pads, with no sparring.
+- The fight week plans strength only before the fight's last 4 days (S10): it holds the sessions
+  that fit before them, on days up to the last one, and leaves the rest out with a decision, in the
+  first build, a re-plan and the next block alike. Train's week note flags strength the owner moves
+  into those days, saying it was their move.
 - Marathon and half blocks are built to their race plan: the long run takes its planned length and
   grows at most 1.5 km a week, a cutback week holds at most 80 % of the biggest week, the race week
   has no long run, and each week's quality sessions are its phase's race work up to its hooks' count

@@ -9,6 +9,9 @@
  *   takes the first change that lowers the cost, reads the week's findings again after each one
  *   (each finding is tried once a pass), and stops after a pass with none, or at BOUNDS.
  *   Run again on its own result it changes nothing.
+ * - A generated strength session never moves past its week's strength limit, when the week's
+ *   targets carry one (WeekTargets.strengthLimit, a fight week's): placement honours it, so repair
+ *   keeps to it too.
  * - What it cannot fix is kept with its trade-off: the evaluation's reason when it gives one.
  * - It repairs the owner's week as well as a generated one; only an owner-facing suggestion passes
  *   keepOwnerMoves false. Its moves come out as M3 moveSession inputs, and none when an ease, a
@@ -389,6 +392,18 @@ export function repairWeek<S extends EvaluatedSession>(
 
 	// ---- The neighbours of a week -----------------------------------------------------------
 
+	/**
+	 * Whether `date` is past the week's strength limit (WeekTargets.strengthLimit, a fight week's)
+	 * for `s`, a generated strength session: placement put it on a day the limit leaves, and no
+	 * move takes it past one.
+	 */
+	const limit = ctx.week?.targets?.strengthLimit;
+	const pastLimit = (s: S, date: IsoDate) =>
+		limit !== undefined &&
+		s.kind === 'strength' &&
+		s.source === 'generator' &&
+		(limit.lastOn === null || date > limit.lastOn);
+
 	/** The week with each of `moves` on its date, or null when that breaks what KEPT keeps. */
 	const relocate = (state: State<S>, moves: readonly { id: number; date: IsoDate }[]) => {
 		const to = new Map(moves.map((m) => [m.id, m.date]));
@@ -401,6 +416,7 @@ export function repairWeek<S extends EvaluatedSession>(
 			if (demand(orig).longRun && onWeekend(orig.date) && !onWeekend(i.now.date)) {
 				return null;
 			}
+			if (pastLimit(orig, i.now.date)) return null;
 			const others = next.filter((o) => o !== i && !o.dropped && o.now.date === i.now.date);
 			// Last in its new day's order; the sessions already there keep theirs.
 			const now = { ...i.now, orderInDay: 1 + Math.max(0, ...others.map((o) => o.now.orderInDay)) };

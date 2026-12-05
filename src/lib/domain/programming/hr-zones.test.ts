@@ -28,21 +28,23 @@ function runnerWith(heartRate: Partial<HeartRate>): TrainingProfile {
 }
 
 /**
- * Each M7 scenario's plan from SCENARIO_START (perfo-programming/9; m7r/09's camp moved multiGoal
- * and longSeason, m7r/03b's deload against the week before as repaired moved journeyHybrid):
- * none has a heart rate, so none may change. To re-pin, hash each key's planOf(M7_SCENARIOS[key]())
- * with fnv1a64(JSON.stringify(plan)) and copy the hashes here.
+ * Each M7 scenario's plan from SCENARIO_START (perfo-programming/10; m7r/09's camp moved multiGoal
+ * and longSeason, m7r/03b's deload against the week before as repaired moved journeyHybrid, and
+ * the fight week's strength limit moved multiGoal's and longSeason's fight weeks alone: their
+ * Tuesday and Sunday strength leave them, with fight_camp.strength decisions): none has a heart
+ * rate, so none may change. To re-pin, hash each key's planOf(M7_SCENARIOS[key]()) with
+ * fnv1a64(JSON.stringify(plan)) and copy the hashes here.
  * M3's scenarios are pinned the same way by generate.test.ts's GOLDEN_SEASON, which this slice
  * leaves as it was.
  */
 const BEFORE: Record<M7ScenarioKey, string> = {
-	multiGoal: 'f4370f482d5fe3ad',
+	multiGoal: '3dc99c82619c3fe7',
 	hybridSwap: '63ce7fc2297dfaa5',
 	marathonTaper: '0ac3ba5bf47e5388',
 	hypertrophyBlock: '63aea257046b74af',
 	meetPrep: '09ffad7e8c05d4f6',
 	runnerLifter: '140001ac09d767c3',
-	longSeason: '2bc1602a57db69e9',
+	longSeason: 'bc581db31e7f9843',
 	offSeason: 'f5213695bfbbe5e0',
 	allPaused: '0e9ae04c90af6ebc',
 	journeyHybrid: '40e824f10ce28f26'
