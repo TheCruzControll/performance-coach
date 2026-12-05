@@ -8,9 +8,10 @@ import type { ResolutionHint, WeekEvaluation } from '../evaluate/types.ts';
 /**
  * The evaluation's version, part of every fingerprint. Bump it whenever the same week could be
  * judged differently: a weight, a grade, a resolution's words. 2 since event protection keeps a
- * fight camp's strength out of the fight's last days.
+ * fight camp's strength out of the fight's last days, 3 since it keeps every session off the
+ * fight's day.
  */
-export const EVALUATION_ID = 'week-evaluation/2';
+export const EVALUATION_ID = 'week-evaluation/3';
 
 /**
  * What each finding costs the week's 0–100 score (m7-plan open question on the coaching numbers;

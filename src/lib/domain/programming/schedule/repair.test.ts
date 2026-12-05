@@ -48,6 +48,8 @@ const easyRun = (day: number, over?: Over) => at(PRD_WEEKS.squat_before_sparring
 /** 11 hard lower-body sets at RPE 7: heavy by volume, so easing leaves it heavy. */
 const legVolume = (day: number) => at(PRD_WEEKS.legs_before_long_run()[1]!, day);
 const longRun = (day: number) => at(PRD_WEEKS.legs_before_long_run()[2]!, day);
+/** Intervals: a hard run. */
+const intervals = (day: number) => at(PRD_WEEKS.intervals_after_demanding()[1]!, day);
 
 const WEEK = Array.from({ length: 7 }, (_, n) => weekDay(n));
 const CTX: RepairContext = { open: WEEK, preferredTimes: ['morning'] };
@@ -318,6 +320,55 @@ describe('repairWeek: a fight week’s strength limit', () => {
 		// The evaluator alone would take it to Sunday, the day after the fight: the nearest day
 		// without a finding, but past the last day the fight week leaves for strength.
 		expect(dayOf(repairWeek(week, { ...CTX, events: [fight] }), 'Lower A')).toBe(weekDay(6));
+	});
+});
+
+describe('repairWeek: a fight’s day', () => {
+	// Intervals the day after hard sparring, with Saturday the one other open day. The marathon leads
+	// and the fight ranks third, so the clash with the sparring costs more than a finding on the
+	// fight's day would: only the rule keeps the intervals off it.
+	const week = () => stored([sparring(1), intervals(2)]);
+	const priorities = [
+		goal('Marathon', ['running'], 0),
+		goal('Muay Thai', ['muay_thai'], 1),
+		goal('Fight', ['muay_thai'], 2)
+	];
+	const ctx = { ...CTX, open: [weekDay(2), weekDay(5)], priorities };
+	const fightOn = (day: number) => ({
+		date: weekDay(day),
+		kind: 'fight' as const,
+		title: 'Fight night',
+		goalId: 'fight'
+	});
+
+	it('takes the intervals to Saturday when the fight is on Sunday', () => {
+		const r = repairWeek(week(), { ...ctx, events: [fightOn(6)] });
+		expect(r.actions.map((a) => [a.kind, a.session.title, a.to?.date])).toEqual([
+			['move', 'Intervals', weekDay(5)]
+		]);
+	});
+
+	it('never moves a session onto the fight’s day, which placement keeps free', () => {
+		const r = repairWeek(week(), { ...ctx, events: [fightOn(5)] });
+		expect(r.sessions.filter((s) => s.date === weekDay(5))).toEqual([]);
+		expect(r.actions.filter((a) => a.to?.date === weekDay(5))).toEqual([]);
+		expect(r.ops.filter((op) => op.toDate === weekDay(5))).toEqual([]);
+	});
+
+	it('moves a generated session off the fight’s day, and keeps one the owner moved there', () => {
+		const fight = fightOn(5);
+		const generated = repairWeek(stored([easyRun(5)]), { ...CTX, events: [fight] });
+		expect(generated.actions.map((a) => [a.kind, a.rule])).toEqual([
+			['move', 'concurrent.event_protection']
+		]);
+		expect(dayOf(generated, 'Easy run')).not.toBe(weekDay(5));
+		expect(avoids(generated)).toEqual([]);
+		const moved = stored([easyRun(5, { status: 'moved', movedFrom: weekDay(3) })]);
+		const kept = repairWeek(moved, { ...CTX, events: [fight] });
+		expect(kept.actions).toEqual([]);
+		expect(kept.kept.map((k) => [k.finding.rule, k.finding.resolution?.kind])).toEqual([
+			['concurrent.event_protection', 'owner_moved']
+		]);
 	});
 });
 

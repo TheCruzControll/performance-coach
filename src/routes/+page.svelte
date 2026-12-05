@@ -15,6 +15,7 @@
 		deleteKeptLabel,
 		keptLede,
 		openAddressLabel,
+		RECOVERY_ENDED,
 		SIGN_IN,
 		SIGNED_OUT,
 		signInError,
@@ -45,7 +46,14 @@
 	let signInButton: HTMLElement | null = null;
 
 	type Screen =
-		'unavailable' | 'unsupported' | 'waiting' | 'error' | 'kept' | 'signed-out' | 'sign-in';
+		| 'unavailable'
+		| 'unsupported'
+		| 'waiting'
+		| 'error'
+		| 'recovery-ended'
+		| 'kept'
+		| 'signed-out'
+		| 'sign-in';
 
 	/**
 	 * The state the screen shows, first match wins: the wrong address (S6), a browser without
@@ -61,11 +69,13 @@
 					? 'waiting'
 					: failure
 						? 'error'
-						: data.signedOut && kept > 0
-							? 'kept'
-							: data.signedOut && !clearFailed
-								? 'signed-out'
-								: 'sign-in'
+						: data.recoveryEnded
+							? 'recovery-ended'
+							: data.signedOut && kept > 0
+								? 'kept'
+								: data.signedOut && !clearFailed
+									? 'signed-out'
+									: 'sign-in'
 	);
 
 	const ledeLine: Line = $derived.by(() => {
@@ -78,6 +88,8 @@
 				return WAITING;
 			case 'error':
 				return failure ?? SIGN_IN.lede;
+			case 'recovery-ended':
+				return RECOVERY_ENDED.lede;
 			case 'kept':
 				return keptLede(kept);
 			case 'signed-out':
@@ -89,6 +101,7 @@
 
 	const LEDE_TEST_IDS: Partial<Record<Screen, string>> = {
 		error: 'signin-error',
+		'recovery-ended': 'recovery-ended',
 		kept: 'signed-out-kept',
 		'signed-out': 'signed-out-notice'
 	};
@@ -119,8 +132,10 @@
 			await finish(redirectTo);
 		} catch (err) {
 			// Cancelled by the owner: back to the screen as it was, with no red line. Only the abort
-			// itself is silent: a Cancel pressed before the browser's prompt existed stops nothing, and
-			// what goes wrong after it (a refused passkey, the network) still gets its line.
+			// itself is silent: a Cancel pressed before the browser's prompt existed stops nothing. A
+			// failure the server reports after it (a passkey it does not accept, the network) still gets
+			// its line. A user verification the browser refuses (NotAllowedError) is kind 'cancelled', so
+			// after a Cancel it is silent too; without a Cancel it gets the cancelled line.
 			const aborted = cancelling && err instanceof PasskeyError && err.kind === 'cancelled';
 			if (!aborted) explain(err);
 			busy = false;
@@ -198,7 +213,7 @@
 			? UNSUPPORTED.title
 			: SIGN_IN.title}
 	size={screen === 'unavailable' || screen === 'unsupported' ? 'display' : 'question'}
-	alert={screen === 'error'}
+	alert={screen === 'error' || screen === 'recovery-ended'}
 	ledeTestId={LEDE_TEST_IDS[screen]}
 	data-testid="signin-screen"
 >
@@ -213,6 +228,14 @@
 				<!-- The link's line, kept empty, so the button sits where it does on the other states. -->
 				<span class="no-link" aria-hidden="true"></span>
 			{/if}
+		{:else if screen === 'recovery-ended'}
+			<!-- The code is spent: start again with another one, or sign in with a passkey. -->
+			<Button size="lg" block href={resolve('/recover')} data-testid="use-recovery-code">
+				{RECOVERY_ENDED.useAnother}
+			</Button>
+			<Button variant="ghost" size="sm" onclick={signIn} data-testid="passkey-signin">
+				{SIGN_IN.signIn}
+			</Button>
 		{:else if screen === 'unsupported'}
 			<!-- No dead amber button: the way through is the quiet one. -->
 			<Button

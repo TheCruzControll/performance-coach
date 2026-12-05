@@ -216,7 +216,7 @@ describe('deciding the next cycle', () => {
 				id: decided.outcome === 'applied' ? decided.versionId : null,
 				created_by: 'rules',
 				summary: `Next block: ${shown.block.name}`,
-				generator: 'next-block/3+perfo-programming/10',
+				generator: 'next-block/3+perfo-programming/11',
 				input_fingerprint: shown.fingerprint
 			});
 			expect(v2row!.catalogue_digest).toMatch(/^[0-9a-f]{16}$/);

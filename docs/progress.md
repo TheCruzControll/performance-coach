@@ -75,7 +75,10 @@ and updates milestones.md.
 - The fight week plans strength only before the fight's last 4 days (S10): it holds the sessions
   that fit before them, on days up to the last one, and leaves the rest out with a decision, in the
   first build, a re-plan and the next block alike. Train's week note flags strength the owner moves
-  into those days, saying it was their move.
+  into those days, saying it was their move. The fight's own day holds none of the plan's sessions,
+  with or without a camp: a slot it costs the week leaves out the lowest-priority sessions, each
+  with a reason read from the week as it ends, and event protection flags any session put there in
+  the plan, never a workout logged on the day.
 - Marathon and half blocks are built to their race plan: the long run takes its planned length and
   grows at most 1.5 km a week, a cutback week holds at most 80 % of the biggest week, the race week
   has no long run, and each week's quality sessions are its phase's race work up to its hooks' count
@@ -353,6 +356,13 @@ and updates milestones.md.
   sign-in are gone, the owner's decision (docs/decisions.md). The words are in
   `src/routes/auth-words.ts`. Recovery and setup keep `AuthScreenLegacy` until `v2/04b` and
   `v2/04c`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 recovery (`v2/04b`), the second of three for `v2/04`.** `/recover` (the code,
+  the wrong-code line, "No codes left" on `/recover?no-codes`) and `/recover/passkey` (New passkey,
+  Running low, the Cancel sheet with its two rows) are on `AuthScreen`, one 480 px column at a desk.
+  A recovery session that runs out sends its page to sign-in's "Recovery ran out" (`?recovery=ended`,
+  the guard's one redirect, and the `signed-out` error kind). `SignOutPendingSheet` is two rows, as
+  on Security. The sign-in screen's Cancel gets a regression test for a failure after it. Setup
+  keeps `AuthScreenLegacy` until `v2/04c`. The e2e run and the budgets are CI's to prove.
 - **Adding a session to a program.** The builder, the storage
   (`src/lib/server/services/programs/add.ts`), Train's Add session sheet and the coach's proposal
   are built: `propose_program_adjustment` takes an `add_session` op, and accepting it is one new

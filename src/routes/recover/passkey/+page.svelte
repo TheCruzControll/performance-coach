@@ -3,14 +3,23 @@
 	import { resolve } from '$app/paths';
 	import { addPasskey, PasskeyError } from '#lib/client/passkeys.ts';
 	import Button from '#lib/ui/components/Button.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
-	import AuthScreenLegacy from '../../AuthScreenLegacy.svelte';
+	import AuthScreen from '../../AuthScreen.svelte';
+	import DeviceWords from '../../DeviceWords.svelte';
+	import {
+		codesLeftLede,
+		type Line,
+		NEW_PASSKEY,
+		SIGN_IN,
+		SOMETHING_WRONG,
+		WRONG_ADDRESS
+	} from '../../auth-words.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	let busy = $state(false);
+	/** The red line of the last attempt that failed: the lede becomes it, and the button says Try again. */
 	let error = $state<string | null>(null);
 
 	async function create() {
@@ -25,7 +34,14 @@
 				invalidateAll: true
 			});
 		} catch (err) {
-			error = err instanceof PasskeyError ? err.message : 'Something went wrong. Try again.';
+			if (err instanceof PasskeyError && err.kind === 'signed-out') {
+				// The recovery session ran out while the owner was here: sign-in says so (S9).
+				busy = false;
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() + a query
+				await goto(`${resolve('/')}?recovery=ended`, { replaceState: true });
+				return;
+			}
+			error = err instanceof PasskeyError ? err.message : SOMETHING_WRONG;
 			busy = false;
 		}
 	}
@@ -85,68 +101,59 @@
 		leaving = false;
 		toast.show('Can’t reach the server to sign out.', { tone: 'danger' });
 	}
+
+	/** The lede: the wrong address's reason, the red line, or the codes left (P1, P2). */
+	const ledeLine: Line = $derived(
+		data.unavailable ? data.unavailable : error ? error : codesLeftLede(data.remaining)
+	);
 </script>
 
 <svelte:head>
 	<title>New passkey · Performance Coach</title>
 </svelte:head>
 
-<AuthScreenLegacy
-	eyebrow="Recovery · One step left"
-	title="New passkey, {data.name.split(' ')[0]}."
-	lede="You’re in with a recovery code. Create a passkey for this device to unlock the app — until then everything else stays locked."
+{#snippet say(line: Line)}
+	{#if typeof line === 'string'}
+		{line}
+	{:else}
+		<DeviceWords phone={line.phone} desk={line.desk} />
+	{/if}
+{/snippet}
+
+<AuthScreen
+	title={data.unavailable ? WRONG_ADDRESS : NEW_PASSKEY.title}
+	size={data.unavailable ? 'display' : 'page'}
+	alert={Boolean(error) && !data.unavailable}
+	ledeTestId={data.unavailable ? undefined : error ? 'recover-error' : 'codes-left'}
 	data-testid="recover-passkey-screen"
 >
-	{#snippet body()}
-		<Notice
-			tone={data.remaining <= 3 ? 'warning' : 'neutral'}
-			icon="shield"
-			data-testid="codes-left"
+	{#snippet lede()}{@render say(ledeLine)}{/snippet}
+
+	{#snippet actions()}
+		{#if !data.unavailable}
+			<Button size="lg" block loading={busy} onclick={create} data-testid="create-recovery-passkey">
+				{busy ? SIGN_IN.waiting : error ? SIGN_IN.tryAgain : NEW_PASSKEY.create}
+			</Button>
+		{/if}
+		<Button
+			variant="ghost"
+			size="sm"
+			loading={leaving}
+			onclick={cancel}
+			data-testid="recover-cancel"
 		>
-			{data.remaining}
-			{data.remaining === 1 ? 'recovery code' : 'recovery codes'} left.
-			{#if data.remaining <= 3}Create a fresh set in Security once you’re back in.{/if}
-		</Notice>
+			{NEW_PASSKEY.cancel}
+		</Button>
 	{/snippet}
-
-	{#if data.unavailable}
-		<Notice tone="warning" title="Passkeys aren’t available on this address">
-			{data.unavailable}
-		</Notice>
-	{:else if error}
-		<Notice tone="danger" data-testid="recover-error">{error}</Notice>
-	{/if}
-
-	<Button
-		size="lg"
-		block
-		icon="passkey"
-		loading={busy}
-		disabled={Boolean(data.unavailable)}
-		onclick={create}
-		data-testid="create-recovery-passkey"
-	>
-		{busy ? 'Waiting for your passkey…' : 'Create passkey'}
-	</Button>
-	<Button
-		size="md"
-		block
-		variant="ghost"
-		icon="sign-out"
-		loading={leaving}
-		onclick={cancel}
-		data-testid="recover-cancel"
-	>
-		Cancel and sign out
-	</Button>
-
-	{#snippet footer()}
-		<p>This recovery session ends 15 minutes after the code was used.</p>
-	{/snippet}
-</AuthScreenLegacy>
+</AuthScreen>
 
 {#if sheet}
 	{#await sheet then { default: SignOutPendingSheet }}
-		<SignOutPendingSheet bind:open={asking} count={unsynced} onconfirm={deleteAndLeave} />
+		<SignOutPendingSheet
+			bind:open={asking}
+			count={unsynced}
+			onconfirm={deleteAndLeave}
+			stay="Stay and make a passkey"
+		/>
 	{/await}
 {/if}

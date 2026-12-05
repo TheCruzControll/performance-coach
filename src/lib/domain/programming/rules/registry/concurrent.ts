@@ -35,7 +35,7 @@ const STATEMENTS: Readonly<Record<ConcurrentRule, string>> = {
 	same_day_separation:
 		'Two hard sessions on one day sit at least six hours apart; a hard and a moderate one should too.',
 	event_protection:
-		'No heavy lower body within 5 days of a race, no sparring within 7 of a fight and no strength in its last 4 (the fight camp’s, with its why), and nothing above openers within 4 of a meet.',
+		'No heavy lower body within 5 days of a race; no sparring within 7 of a fight, no strength in its last 4 and no session on its day (the fight camp’s, each with its why); and nothing above openers within 4 of a meet.',
 	recovery_week_limits:
 		'A deload, taper, recovery or maintenance week holds every session to its RPE cap; a cutback week holds only its running minutes.',
 	sparring_cap: 'At most two hard sparring sessions a week.'

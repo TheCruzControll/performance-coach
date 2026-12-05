@@ -103,7 +103,7 @@ test.describe('app shell on an iPhone viewport', () => {
 			await recovery.click();
 			await expect(signIn).toHaveURL(/\/recover$/);
 			await expect(
-				signIn.getByRole('heading', { level: 1, name: 'Lost your passkey?' })
+				signIn.getByRole('heading', { level: 1, name: 'Enter a recovery code' })
 			).toBeVisible();
 		}
 		expect(signInErrors).toEqual([]);

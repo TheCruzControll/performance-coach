@@ -17,6 +17,7 @@ import {
 	type Browser,
 	type BrowserContext,
 	type Page,
+	type Route,
 	type TestInfo
 } from '@playwright/test';
 import {
@@ -235,6 +236,26 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await expect(button).toBeFocused();
 	});
 
+	test('a Cancel pressed before the browser asks: a failure the server reports after it still gets its line', async ({
+		page
+	}) => {
+		// The sign-in options request is held: the screen waits, and no browser prompt has started.
+		let arrived!: (route: Route) => void;
+		const held = new Promise<Route>((resolve) => (arrived = resolve));
+		await page.route('**/api/auth/signin/options', (route) => arrived(route));
+		await gotoHydrated(page, '/');
+		await page.getByTestId('passkey-signin').click();
+		await expect(page.getByTestId('passkey-cancel')).toBeVisible();
+		await page.getByTestId('passkey-cancel').click();
+
+		// The request then fails: that failure is not the owner's Cancel, so its line is shown.
+		await (await held).abort('failed');
+		const error = page.getByTestId('signin-error');
+		await expect(error).toBeVisible();
+		await expect(error).toHaveAttribute('role', 'alert');
+		await expect(error).toHaveText('Can’t reach the server. Check your connection and try again.');
+	});
+
 	test('a refused passkey shows a designed, accessible error', async ({ page }, testInfo) => {
 		const authenticator = await ownerPasskey(page, testInfo);
 		await withoutPasskeyAutofill(page);
@@ -378,16 +399,23 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await captureScreen(other, testInfo, 'recover');
 		await audit(other, 'recover');
 
+		// No codes left: the link opens the screen that says so, and its way back is the code form.
+		await other.getByTestId('no-codes-link').click();
+		await expect(other).toHaveURL(/\/recover\?no-codes$/);
+		await expect(other.getByRole('heading', { level: 1, name: 'No codes left' })).toBeVisible();
+		await other.getByTestId('back-to-recover').click();
+		await expect(other).toHaveURL(/\/recover$/);
+
 		await other.getByTestId('recovery-code-input').fill('AAAA-BBBB-CCCC-DDDD');
 		await other.getByTestId('recovery-submit').click();
-		await expect(other.getByRole('alert')).toContainText("That code didn't work");
+		await expect(other.getByRole('alert')).toContainText('That code didn’t work');
 		await captureScreen(other, testInfo, 'recover-error');
 
 		// Forgiving input: lower case, no dashes.
 		await other.getByTestId('recovery-code-input').fill(codes[0]!.toLowerCase().replace(/-/g, ''));
 		await other.getByTestId('recovery-submit').click();
 		await expect(other).toHaveURL(/\/recover\/passkey$/);
-		await expect(other.getByTestId('codes-left')).toContainText('9 recovery codes left');
+		await expect(other.getByTestId('codes-left')).toContainText('Nine recovery codes left');
 		await captureScreen(other, testInfo, 'recover-passkey');
 		await audit(other, 'recover passkey');
 
@@ -416,7 +444,7 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await third.goto('/recover');
 		await third.getByTestId('recovery-code-input').fill(codes[0]!);
 		await third.getByTestId('recovery-submit').click();
-		await expect(third.getByRole('alert')).toContainText("That code didn't work");
+		await expect(third.getByRole('alert')).toContainText('That code didn’t work');
 
 		// A code in someone else's hands: the owner sees that recovery sign-in, flagged, and ends it.
 		await third.getByTestId('recovery-code-input').fill(codes[1]!);
@@ -449,7 +477,10 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		expect(
 			await query('select revoked_reason from auth_sessions where id = $1', [recovery!.id])
 		).toEqual([{ revoked_reason: 'revoked' }]);
+		// The revoked session's cookie is stale: the new-passkey page sends the owner to sign-in (S9).
 		await third.goto('/recover/passkey');
+		await expect(third).toHaveURL(/\/\?recovery=ended$/);
+		await expect(third.getByTestId('recovery-ended')).toBeVisible();
 		await expect(third.getByTestId('signin-screen')).toBeVisible();
 		await again.close();
 		await device.close();
