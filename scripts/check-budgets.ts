@@ -30,6 +30,7 @@ import {
 	scanForServerOnly,
 	UNSCANNED_FILE
 } from './client-secret-scan.ts';
+import { BODY_REGISTRIES, registryBodies } from './lib/body-registries.ts';
 import { PRELOADED_FONT_PATTERN } from '../src/lib/ui/fonts.ts';
 import { icons } from '../src/lib/ui/icons/icons.ts';
 import { precacheList } from '../src/lib/client/sw-precache.ts';
@@ -475,18 +476,18 @@ if (schemasChunk) {
 }
 
 /**
- * Profile sections: a section page renders with the CSS of what it imports up front (the screen,
- * its skeleton and Save bar), never with an editor's, its own or another section's. Each editor
- * loads on demand from the registry and its styles arrive with it, before it mounts, so adding a
- * section costs no section page anything. SvelteKit links into a page the CSS of every dynamic
- * import its server build can reach (`eager_css` in @sveltejs/kit's build_server.js), so the
- * server build leaves the registry out (SectionScreen.svelte). The editors are the registry's
- * `import('./….svelte')` specifiers; a section page is any route whose page can load one.
+ * Profile sections and onboarding steps: a page renders with the CSS of what it imports up front
+ * (the screen, its frame and Save bar), never with a body's: a section's editor, or a step's own
+ * presentation. Each body loads on demand from its registry and its styles arrive with it, before
+ * it mounts, so adding a section or a step's presentation costs no page anything. SvelteKit links
+ * into a page the CSS of every dynamic import its server build can reach (`eager_css` in
+ * @sveltejs/kit's build_server.js), so the server build leaves each registry out
+ * (SectionScreen.svelte, onboarding's Step.svelte). The bodies are the registries' component
+ * imports (scripts/lib/body-registries.ts: Profile's editors.ts and onboarding's bodies.ts); a
+ * section page is any route whose page can load one.
  */
-const EDITOR_REGISTRY = 'src/lib/ui/profile/editors.ts';
-const EDITOR_IMPORT = /import\(\s*['"`](\.\/[^'"`]+\.svelte)['"`]\s*\)/g;
-const editorKeys = [...readFileSync(EDITOR_REGISTRY, 'utf8').matchAll(EDITOR_IMPORT)].map(
-	([, spec]) => path.posix.join(path.posix.dirname(EDITOR_REGISTRY), spec!)
+const editorKeys = BODY_REGISTRIES.flatMap((file) =>
+	registryBodies(file, readFileSync(file, 'utf8'))
 );
 /** Manifest keys reachable from `keys` through static and dynamic imports (inclusive). */
 function loadable(keys: Iterable<string>): Set<string> {
@@ -503,9 +504,12 @@ function loadable(keys: Iterable<string>): Set<string> {
 const keysOf = (files: Iterable<string>) =>
 	[...files].map((file) => keyOf.get(file)).filter((key): key is string => key !== undefined);
 const cssOf = (keys: Iterable<string>) => new Set([...keys].flatMap((key) => vite[key]?.css ?? []));
-const sectionProblems: string[] = editorKeys.length
-	? editorKeys.filter((key) => !vite[key]).map((key) => `${key} is not in the build`)
-	: [`no editor found in ${EDITOR_REGISTRY}: update this guard`];
+const sectionProblems: string[] = [
+	...BODY_REGISTRIES.filter((file) => !registryBodies(file, readFileSync(file, 'utf8')).length).map(
+		(file) => `no body found in ${file}: update this guard`
+	),
+	...editorKeys.filter((key) => !vite[key]).map((key) => `${key} is not in the build`)
+];
 const editorCss = cssOf(loadable(editorKeys));
 const sectionRoutes: string[] = [];
 /** The stylesheets only an editor brings to some section page: none of them may be linked. */
@@ -718,7 +722,7 @@ const lines = [
 		.map((r) => `\`${r}\``)
 		.join(', ')}: ${webauthnProblems.length ? 'FAIL' : 'pass'}`,
 	`Validation (zod, profile schemas): on demand only, never in initial JS: ${validationProblems.length ? 'FAIL' : 'pass'}`,
-	`Profile sections: no editor's CSS on a section page (${sectionRoutes.map((r) => `\`${r}\``).join(', ')}; ${editorKeys.length} editors, ${keptOut.size} of their stylesheets left to load with them): ${sectionProblems.length ? 'FAIL' : 'pass'}`,
+	`Profile sections and onboarding steps: no editor's or step body's CSS on a page that loads one (${sectionRoutes.map((r) => `\`${r}\``).join(', ')}; ${editorKeys.length} bodies, ${keptOut.size} of their stylesheets left to load with them): ${sectionProblems.length ? 'FAIL' : 'pass'}`,
 	`Exercise catalogue (server-only): in no client chunk: ${catalogueChunks.length ? 'FAIL' : 'pass'}`,
 	`Icon paths in JS (every icon draws from the SVG sprite): ${iconProblems.length ? 'FAIL' : 'pass'}`,
 	`Client secrets (Anthropic SDK, provider-format keys, the build-time key, server-only code) in ${scannedFiles} files of ${CLIENT_OUTPUTS.map((d) => `\`${d}\``).join(', ')}: ${secretProblems.length ? 'FAIL' : 'pass'}; positive control (every SDK signature in the server build): ${control}`,

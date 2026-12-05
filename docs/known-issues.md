@@ -13,13 +13,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   train; the schedule asks which days, above the whole schedule editor (days, session length, times,
   classes). Every optional step's skip link reads "Skip" for the whole step. The owner's words for
   the other questions, the review's gap states ("Pick your days", "Add a goal") and the question and
-  answer skips wait for v2/05b to v2/05g, each of which replaces one group of bodies. Found while
+  answer skips wait for v2/05c to v2/05g, each of which replaces one group of bodies. Found while
   building the frame: `src/routes/onboarding/questions.ts` lists one question per step. Closed by:
   the v2/05 sub-rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
   answer, or a change to the row.
+- **Two v2/05b defaults the owner has not confirmed change how goals are entered in onboarding
+  (spec Q4, Q5).** "Several goals at once" is gone: goals are added one by one through "Add another
+  goal", each ranked below the ones before. Onboarding's goals have no arrows and no drag handle: a
+  goal moves only by "Make it the first goal" in its action sheet, so any order takes up to one
+  move per goal (Profile keeps its arrows and handle). Both are rows in `docs/decisions.md`. Closed
+  by: the owner's answer, or a change to the row.
 
 - **At a desk, onboarding's column is anchored at its top, not centred both ways (v2/05a, spec
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
@@ -138,7 +144,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   RPE 7 · Moderate" and a one-part run's session RPE were on the old page and are on neither the
   new page nor a step; each lift's own target RPE is in its step's summary ('3 sets of 5 at 70 kg,
   RPE 7'). Also gone: the pace implied by a run part sized by both distance and time, and what an
-  extra set's computed load is a share of. Found by the review of `v2/08a3`.
+  extra set's computed load is a share of. Found by the review of `v2/08a3`. Whether the page
+  should carry a session-level target effort again is the owner's question: Paper draws none, and
+  `v2/08a4` adds none. Closes on the owner's answer.
+- **A skipped session does not say why, and a done one has no verdict (`v2/08a4`; spec D6, D8).**
+  Paper's skipped session draws a 'Why' row ('Sore calf'), but a skip's reason is stored only in
+  its decision's why sentence, so the page's 'See it in Changes' row leads to it. Paper's done
+  session draws the coach's verdict ('Squat moved well, so I'll plan 105'), for which the app has
+  no data. Closes when a skip keeps its reason on its own and a done session has a verdict to
+  show.
 - **The session page's v2 defaults the owner has not confirmed (`v2/08a3`; spec D3, D4, Q4).**
   An exercise's row is its sets and load, everything else one tap away; a run part keeps its pace
   and its zone in bpm under its value, which Paper's interval rows do not draw; and a run's and a

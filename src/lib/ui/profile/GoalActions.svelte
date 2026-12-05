@@ -9,6 +9,12 @@
   the same sheet, before `?/deleteGoal`. Change the details closes this sheet, then the goal's
   form opens (GoalSheet), once the focus is back on the goal's row, so closing the form returns
   it there. GoalsEditor and Past goals load it on first intent, with the form.
+
+  In onboarding (`mode="setup"`, Paper, 2 · First run, "Edit goal sheet"), where a new owner's
+  goals are all open: Make it the first goal (not on the first), Change the details (onboarding's
+  form, GoalSetupSheet) and Delete this goal, which asks the same way. Make it the first goal posts
+  `?/reorderGoals` with this goal at the front of `order`, the way Profile's arrows store an order,
+  and hands the ranking back once the sheet has closed.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -23,19 +29,33 @@
 	interface Props {
 		open: boolean;
 		goal: Goal;
-		/** 'open' on Goals, 'past' on Past goals. */
-		mode: 'open' | 'past';
+		/** 'open' on Goals, 'past' on Past goals, 'setup' in onboarding. */
+		mode: 'open' | 'past' | 'setup';
 		/** The words under the title (goalLine, or "Done." / "Dropped."). */
 		line: string;
+		/** Setup: the open goals' ids, top priority first. */
+		order?: string[];
 		/** Change the details: called once this sheet has closed, to open the goal's form. */
 		onedit: () => void;
 		/** A status saved: the goals as the services rank them, the re-plan, and the toast's words. */
 		onsaved: (goals: Goal[], replan?: ReplanResult, message?: string) => void;
 		/** Deleted: the goals left, as the services rank them, and the re-plan. */
 		ondeleted: (goals: Goal[], replan?: ReplanResult) => void;
+		/** Setup: made the first goal, as the services rank them, once this sheet has closed. */
+		onmoved?: (goals: Goal[], replan?: ReplanResult) => void;
 	}
 
-	let { open = $bindable(), goal, mode, line, onedit, onsaved, ondeleted }: Props = $props();
+	let {
+		open = $bindable(),
+		goal,
+		mode,
+		line,
+		order = [],
+		onedit,
+		onsaved,
+		ondeleted,
+		onmoved
+	}: Props = $props();
 
 	/** Delete it was tapped: the sheet asks once, in place of its rows. */
 	let confirming = $state(false);
@@ -97,14 +117,45 @@
 	}
 
 	/**
+	 * Close this sheet (the one `row` is in), then `then()` once it has gone, when the focus is
+	 * back on the goal's row.
+	 */
+	function closeThen(row: HTMLElement, then: () => void) {
+		const dialog = row.closest('dialog');
+		open = false;
+		if (dialog?.open) dialog.addEventListener('close', then, { once: true });
+		else then();
+	}
+
+	/**
 	 * The form opens once this sheet has gone: by then the focus is back on the goal's row, which
 	 * the form then gives it back to.
 	 */
-	function details(event: MouseEvent) {
-		const dialog = (event.currentTarget as HTMLElement).closest('dialog');
-		open = false;
-		if (dialog?.open) dialog.addEventListener('close', () => onedit(), { once: true });
-		else onedit();
+	const details = (event: MouseEvent) =>
+		closeThen(event.currentTarget as HTMLElement, () => onedit());
+
+	/**
+	 * Setup's Make it the first goal: the open goals in their order, this one moved to the front,
+	 * stored as a reorder. The ranking comes back once the sheet has closed, so the list moves and
+	 * the move is announced on the page, not behind the sheet.
+	 */
+	async function makeFirst(event: MouseEvent) {
+		if (busy) return;
+		const row = event.currentTarget as HTMLElement;
+		busy = 'goal-make-first';
+		failed = null;
+		const ids = [goal.id, ...order.filter((id) => id !== goal.id)];
+		const outcome = await save<{ goals: Goal[]; replan?: ReplanResult }>('?/reorderGoals', {
+			ids
+		});
+		busy = null;
+		if (outcome.ok) {
+			const data = outcome.data;
+			if (data) closeThen(row, () => onmoved?.(data.goals, data.replan));
+			return;
+		}
+		// A list the services refuse (a goal added or gone elsewhere meanwhile) is no field here.
+		failed = outcome.failed ?? 'The new order didn’t save. Try again.';
 	}
 
 	/** Disabled while another row's change is posted. */
@@ -152,6 +203,16 @@
 					data-testid="goal-bring-back"
 				/>
 			{/if}
+			{#if mode === 'setup' && order[0] !== goal.id}
+				<ListRow
+					title="Make it the first goal"
+					trailing={plain}
+					disabled={waits('goal-make-first')}
+					aria-busy={busy === 'goal-make-first'}
+					onclick={makeFirst}
+					data-testid="goal-make-first"
+				/>
+			{/if}
 			<ListRow
 				title="Change the details"
 				disabled={waits('goal-details')}
@@ -188,7 +249,7 @@
 				/>
 			{/if}
 			<ListRow
-				title="Delete it"
+				title={mode === 'setup' ? 'Delete this goal' : 'Delete it'}
 				danger
 				disabled={waits('goal-delete')}
 				onclick={ask}
