@@ -682,7 +682,8 @@ later-pass screen).
   Archived conversations, as they were.
 - **Security** (`/profile/security`): one list. Passkeys: a row each with when it last signed in,
   opening its sheet (what it is, Rename it, Remove it; the only passkey's says why it has no
-  Remove), and an 'Add a passkey' link under them. Recovery and devices: a row each for Recovery
+  Remove), and an 'Add a passkey' link under them, which asks for the new passkey's name at once
+  ('Name this passkey'; closing keeps the server's). Recovery and devices: a row each for Recovery
   codes (how many left, or 'Only 3 left' and 'None left' in the warning colour), Signed-in devices
   (how many, or 'Recovery sign-in' in the warning colour while one is live) and Recent activity.
   Then Sign out, one red row at the foot of a phone's window. From 1024 px Profile's columns, with
@@ -701,6 +702,11 @@ later-pass screen).
 - **Recent activity** (`/profile/security/activity`): a 40/44 title, then one static row per event,
   where and when as its value, a warning's title in red (no dots). From 1024 px Profile's columns,
   with Security open.
+- **You’re back in** (`/profile/security?recovered=1`, once, after a recovery): the whole screen in
+  the list's place, with no back link: 'You’re back in' (32/38) and one sentence at the foot of a
+  phone's window, then one amber button, 'Review passkeys and devices', which opens the list in
+  its place in history, so a reload does not show it again. From 1024 px Profile's columns, with
+  Security open, in flow: the button 260 px wide, 40 px under the sentence.
 - **Design gallery** (`/design`, outside the shell): from 1024 px up to `--content-wide`, its
   groups in pairs (Color beside Type, Components beside Legacy: cards, Charts beside Workout), each
   about a phone column wide so no specimen stretches; the header and the icon grid span both, with
@@ -830,7 +836,7 @@ later-pass screen).
 | `Icon`              | Inline SVG set (`src/lib/ui/icons/icons.ts`, 24 px grid, 1.75 px round strokes); decorative unless `label`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `Surface` / `Card`  | Legacy in v2: padding kept; a hairline outline, no fill, tint or shadow; every radius is 20 px; `level` and `tone` are accepted and draw nothing; `interactive`/`href` take the list-row tint (surface-2) on hover and press, with no scale. `Card` adds eyebrow/title/action header (`aria-labelledby`); its title is 17 px semibold.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `NumberStepper`     | One-handed −/+: round 60 px surface-3 controls (`IconButton` lg) around a 64 px Mona numeral, tabular; the label sits left above it at 15 px. Press-and-hold accelerating repeat, tap-to-type (`inputmode=decimal`), `role=spinbutton` with ArrowUp/Down, PageUp/Down, Home/End; `error` replaces `hint` (`aria-invalid`, `role=alert`). The workout logger and the set edit sheet keep their pre-v2 text and 56 px controls until v2/10. `size="md"`: 52 px ± and a 56 px numeral (40 px under 19 rem); `hideLabel` for assistive tech only.                                                                                                                                                                                           |
-| `BottomSheet`       | Native `<dialog>` + `showModal()` (focus trap, inert page), Escape/backdrop close, focus returns to opener, then `onclosed`, a far or fast swipe down dismisses, content mounted while open. The title (Hubot 26/32) and the quiet ghost × at every width; on a phone a 36 × 4 handle with 28 px under it and a bottom of the home inset + 10 px. From 1024 px a 480 px dialog (surface-1, 28 px corners, 40 px in), or with `desktop="panel"` a full-height 496 px right panel over a clear backdrop. Fields: surface-3 (`--field-fill`), placeholder, unit secondary (`--field-quiet`). `hideTitle` (v2/10c) keeps the title as the dialog's name only; the × takes no room.                                                          |
+| `BottomSheet`       | Native `<dialog>` + `showModal()` (focus trap, inert page), Escape/backdrop close, focus returns to opener, then `onclosed`, a far or fast swipe down dismisses, content mounted while open. The title (Hubot 26/32) and the quiet ghost × at every width; on a phone a 36 × 4 handle with 28 px under it and a bottom of the home inset + 10 px. From 1024 px a 480 px dialog (surface-1, 28 px corners, 40 px in), or with `desktop="panel"` a full-height 496 px right panel over a clear backdrop. Fields: surface-3 (`--field-fill`), placeholder, unit secondary (`--field-quiet`). `hideTitle` (v2/10c) keeps the title as the dialog's name only; the × takes no room. A word too wide for the sheet breaks inside it.          |
 | `SegmentedControl`  | Legacy in v2: `radiogroup` with roving tabindex and arrow keys; an inverse thumb on a surface-2 track, no outline; `sm` (36 px track) options extend their hit area to 44 px.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `Tabs`              | Legacy in v2: WAI-ARIA tabs (automatic activation, arrows/Home/End), an animated text-coloured indicator (never amber), renders active panel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `AppNav`            | Primary navigation (real links, preload on tap): four tabs, 24 px icons and 12 px labels, current in text colour and 600 with no pill, on a canvas bar with a hairline; from 1024 px a left rail on the canvas with a hairline at its right and no brand mark, the tabs 28 px apart and the avatar link to Profile at its foot; one `<nav>`, so the links, their order and `aria-current` match at every width (Responsive layout → Shell).                                                                                                                                                                                                                                                                                             |
@@ -920,15 +926,19 @@ Its words, and the recovery and setup words (v2/04b, v2/04c), live in `src/route
 The recovery screens (v2/04b) add a back link row above the room and, on a desk, the back link at
 the window's top left. Setup (v2/04c) adds the codes' top layout and the 440 px lede; the 404 page
 is `src/routes/setup/+error.svelte`. The pending-changes sheet (`SignOutPendingSheet`, on Security
-and the recovery screen) is two `ListRow`s: the stay row `strong`, the delete row `danger`. The
-leave sheet for unsaved codes (`src/routes/setup/LeaveCodesSheet.svelte`) has the same two rows.
+and the recovery screen) is two `ListRow`s: the stay row `strong`, the delete row `danger`, in
+Paper's Security words on both ('Sign out and lose 3 changes?', 'Sign out and delete them';
+`src/lib/ui/sign-out-words.ts`, v2/23d). The leave sheet for unsaved codes
+(`src/routes/setup/LeaveCodesSheet.svelte`) has the same two rows.
 
 Security (`/profile/security`) and its Recovery codes, Devices and Recent activity open in
 Profile's frame, as `ListRow`s with no `Surface`. A passkey or a device opens a `BottomSheet` whose
 actions are rows (a red row for the one that removes or signs out); a passkey's sheet closes as
 Rename or Remove opens, and once that one closes the focus lands on the passkey's row (or on Add a
-passkey, when it was removed). The step-up 'Confirm it’s you' opens over the sheet the server
+passkey, when it was removed). A passkey just added opens 'Name this passkey' at once, and the
+focus goes back to Add a passkey. The step-up 'Confirm it’s you' opens over the sheet the server
 refused, and outcomes are toasts. The codes screen's new set is shown in place, not in a sheet.
+After a recovery, 'You’re back in' takes the list's place once (Responsive layout → Screens).
 
 ## The workout screen (M4)
 

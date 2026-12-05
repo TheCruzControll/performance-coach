@@ -1,10 +1,11 @@
 <!--
   @component
   The Security screens' sheets — a passkey's (what it is, Rename it, Remove it), naming or removing
-  it, make new recovery codes (the codes are handed to the screen that shows them once, never kept
-  here), sign another device out (Devices), and confirm it's the owner with a passkey when the
-  server asks for it (step-up) before retrying the action. One sheet at a time: a passkey's sheet
-  closes as Rename or Remove opens, and the step-up alone opens over the sheet the server refused.
+  it (naming also right after Add a passkey), make new recovery codes (the codes are handed to the
+  screen that shows them once, never kept here), sign another device out (Devices), and confirm
+  it's the owner with a passkey when the server asks for it (step-up) before retrying the action.
+  One sheet at a time: a passkey's sheet closes as Rename or Remove opens, and the step-up alone
+  opens over the sheet the server refused.
   Interaction-only UI: each screen imports this on first intent (pointerdown) or tap, so it never
   weighs on its initial JavaScript. Every form posts to Security's own actions, whichever screen
   it is open on.
@@ -32,6 +33,11 @@
 		/** A passkey's own sheet; `only` while it is the account's one passkey, which stays. */
 		| { kind: 'passkey'; passkey: PasskeyDetail; only: boolean }
 		| { kind: 'rename'; passkey: PasskeyTarget }
+		/**
+		 * The same sheet, right after Add a passkey: closing it keeps the name the server gave, and
+		 * the focus goes back to Add a passkey, which opened it.
+		 */
+		| { kind: 'name'; passkey: PasskeyTarget }
 		| { kind: 'remove'; passkey: PasskeyTarget }
 		/**
 		 * New codes replace the old set; `onCodes` takes the new codes, once, and keeps none.
@@ -75,6 +81,8 @@
 	let passkeyOpen = $state(false);
 	let nickname = $state('');
 	let renameOpen = $state(false);
+	/** The name's sheet is a new passkey's, opened by Add a passkey (kind `name`). */
+	let naming = false;
 	let removeOpen = $state(false);
 	let removeForm = $state<HTMLFormElement>();
 	let regenerateOpen = $state(false);
@@ -95,14 +103,20 @@
 	$effect(() => {
 		const next = request;
 		if (!next) return;
-		if (next.kind === 'passkey' || next.kind === 'rename' || next.kind === 'remove') {
+		if (
+			next.kind === 'passkey' ||
+			next.kind === 'rename' ||
+			next.kind === 'name' ||
+			next.kind === 'remove'
+		) {
 			target = { id: next.passkey.id, nickname: next.passkey.nickname };
+			naming = next.kind === 'name';
 		}
 		if (next.kind === 'passkey') {
 			detail = next.passkey;
 			only = next.only;
 			passkeyOpen = true;
-		} else if (next.kind === 'rename') {
+		} else if (next.kind === 'rename' || next.kind === 'name') {
 			nickname = next.passkey.nickname;
 			renameOpen = true;
 		} else if (next.kind === 'remove') removeOpen = true;
@@ -168,10 +182,12 @@
 	/**
 	 * Naming and removing a passkey open from its sheet, which has closed by then, so their opener
 	 * is gone: once they close, the focus lands on the passkey's row in Security's list, or on Add
-	 * a passkey when that passkey has just been removed.
+	 * a passkey when that passkey has just been removed. A new passkey's name was asked by Add a
+	 * passkey, so the focus goes back there (its button was busy as it opened, so the sheet holds
+	 * no opener to return to).
 	 */
 	function landOnPasskey() {
-		const id = target?.id;
+		const id = naming ? undefined : target?.id;
 		void tick().then(() => {
 			const row = id
 				? document.querySelector<HTMLElement>(`[data-passkey-id="${CSS.escape(id)}"] .row`)
@@ -520,9 +536,9 @@
 </BottomSheet>
 
 <style>
+	/* Make new codes? Its two rows touch, a hairline between them, as Remove's and a device's do. */
 	.sheet-form {
 		display: grid;
-		gap: var(--space-3);
 		padding-bottom: var(--space-2);
 	}
 

@@ -345,6 +345,13 @@ and updates milestones.md.
   opens a passkey check over nothing, and leaving then gets the codes' toast. The server's rules
   are unchanged. Back in after recovery and naming a new passkey are `v2/23d`. The e2e run and the
   budgets are CI's to prove.
+- **Instrument v2 Security, back in after recovery and the last sheets (`v2/23d`).** After a
+  recovery Security is "You’re back in" once, the whole screen, whose one button opens the list in
+  its place; a passkey just added asks for its name at once; the unsent-changes sheet says Paper's
+  Security words on Security and the recovery screen. From the reviews of `v2/23b` and `v2/23c`: a
+  sheet's title or sentence breaks a word too wide for it, Make new codes' rows touch, the codes
+  screen's back link is as wide as its words, and a reload while new codes show asks first on a
+  desktop browser. The server's rules are unchanged. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
   most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
   lift is a row with what you know of it, its sheet taking the set or the max, when and how you
