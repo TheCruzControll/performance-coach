@@ -260,78 +260,99 @@ export async function gotoWorkout(
 	await expect(page.locator('main#main[data-ready]')).toBeAttached();
 }
 
-/** Where Next (or Previous) was before a tap on it, in the first frame after, and once settled. */
-export interface WatchedMove {
-	before: number;
-	first: number;
-	after: number;
-	/** The slides running on its block (the strength view's navigation) in that first frame. */
-	sliding: number;
+/** Escapes `text` for a RegExp. */
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The set screen's exercise heading (drawn on its first set, visually hidden after it). */
+export const exerciseName = (page: Page) =>
+	page.getByTestId('workout-main').getByTestId('set-name');
+
+/**
+ * Opens Sets so far from the set screen's dashes (v2/10d, M2): the exercise's set rows exist only
+ * while it is open.
+ */
+export async function openSets(page: Page) {
+	const sheet = page.getByTestId('sets-sheet');
+	if (await sheet.isVisible()) return sheet;
+	await page.getByTestId('workout-main').getByTestId('set-dashes').click();
+	await expect(sheet).toBeVisible();
+	return sheet;
+}
+
+/** The exercise's set rows, in Sets so far. */
+export const setRows = (page: Page) => page.getByTestId('sets-sheet').getByTestId('set');
+
+/** Closes the sheet `testId` with Escape, and waits for it to go. */
+export async function closeSheet(page: Page, testId: string) {
+	const sheet = page.getByTestId(testId);
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
 }
 
 /**
- * Taps Previous or Next in the page and reads where the button is (its top as seen, a slide
- * included): before, in the first frame the change paints, and once its block's slides have ended.
- * The first frame is read after the strength view's own (flip.ts), as the browser paints it.
+ * Changes the set's numbers (v2/10d, N1): taps the XL numeral, types `load` into the load's
+ * stepper and `amount` into the amount's, each as given, and takes them with Use (a timed set's
+ * Log, which logs it).
  */
-export function watchMove(page: Page, testId: 'exercise-next' | 'exercise-prev') {
-	return page.evaluate(async (id): Promise<WatchedMove> => {
-		const button = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
-		const block = button.closest<HTMLElement>('.navigation')!;
-		const top = () => button.getBoundingClientRect().top;
-		const frame = () => new Promise((done) => requestAnimationFrame(done));
-		await frame();
-		const before = top();
-		// The change's DOM written (its effects have run, each frame request made), then a frame.
-		const changed = new Promise<void>((done) => {
-			const observer = new MutationObserver(() => {
-				observer.disconnect();
-				done();
-			});
-			observer.observe(document.getElementById('main')!, {
-				subtree: true,
-				childList: true,
-				characterData: true
-			});
-		});
-		button.click();
-		await changed;
-		await frame();
-		const first = top();
-		const sliding = block.getAnimations().length;
-		// A slide a later change starts again from where it is seen cancels the one before it.
-		while (block.getAnimations().length > 0)
-			await Promise.allSettled(block.getAnimations().map((animation) => animation.finished));
-		return { before, first, after: top(), sliding };
-	}, testId);
+export async function enterNumbers(
+	page: Page,
+	{ load, amount }: { load?: string; amount?: string }
+): Promise<void> {
+	await page.getByTestId('workout-main').getByTestId('set-xl').click();
+	const sheet = page.getByTestId('stepper-sheet');
+	await expect(sheet).toBeVisible();
+	for (const [testId, value] of [
+		['edit-xl', load],
+		['edit-m', amount]
+	] as const) {
+		if (value === undefined) continue;
+		const field = sheet.getByTestId(testId).getByRole('spinbutton');
+		await field.click();
+		await field.fill(value);
+		await field.press('Enter');
+	}
+	await sheet.getByTestId('use-numbers').click();
+	await expect(sheet).toBeHidden();
+}
+
+/** The × menu's sheet, opened. */
+export async function openMenu(page: Page) {
+	await page.getByTestId('workout-menu-button').click();
+	const menu = page.getByTestId('workout-menu');
+	await expect(menu).toBeVisible();
+	return menu;
 }
 
 /**
- * Waits until the strength view's blocks (the card, its navigation, the logger, or the resting
- * screen) have ended their slides (flip.ts), so what is read or pressed next is where it rests.
+ * Goes to exercise `name` (v2/10d): the × menu's All exercises, then its row. Its set screen (or
+ * its state, when it has no set at hand) is then the screen.
  */
-export async function slidesEnded(page: Page) {
-	await expect
-		.poll(
-			() =>
-				page.evaluate(() =>
-					[...document.querySelectorAll<HTMLElement>('[data-testid="workout-main"] > *')].some(
-						(block) => block.getAnimations().length > 0
-					)
-				),
-			{ timeout: 10_000, message: 'the strength view’s slides end within 10 s' }
-		)
-		.toBe(false);
+export async function goToExercise(page: Page, name: string) {
+	const current = exerciseName(page);
+	const shown = (await current.count()) > 0 ? (await current.textContent())?.trim() : null;
+	if (shown?.endsWith(name)) return;
+	const menu = await openMenu(page);
+	await menu.getByTestId('menu-exercises').click();
+	const list = page.getByTestId('workout-side');
+	await expect(list).toBeVisible();
+	await list
+		.getByRole('button')
+		.filter({
+			hasText: new RegExp(`^\\s*(?:[A-Z]\\d )?${literal(name)}\\s*\\d+ of \\d+ sets\\s*$`)
+		})
+		.click();
+	await expect(list).toBeHidden();
+	await expect(current).toHaveText(new RegExp(`${literal(name)}\\s*$`));
 }
 
 /**
  * After a set's Done (v2/10b): when the resting screen shows, it checks the effort the set gets
  * (`effort`, when given) and taps Start next set, then waits for the resting screen to go, so the
- * next set's logger is there. With no rest (auto-start off, a superset's partner, or the last set),
+ * next set's screen is there. With no rest (auto-start off, a superset's partner, or the last set),
  * it does nothing.
  * It reads the screen the Done leads to, never the one before it: a Done tapped before the store
  * opened is written as it opens (ActiveWorkout.write), so it waits for the store first; once it is
- * open a Done is written in its tap, and the screen it leads to (the resting screen, the logger,
+ * open a Done is written in its tap, and the screen it leads to (the resting screen, the next set,
  * or the exercise's 'All sets logged') is waited for.
  */
 export async function afterDone(page: Page, { effort }: { effort?: number } = {}) {

@@ -1,11 +1,11 @@
 /**
  * The workout store opens right after the first paint on every engine (WebKit has no idle
  * callback, so it used to wait a fixed 500 ms), and a tap that comes before it is kept: the
- * resting screen's and the stopwatch's controls with the time of the tap, Complete set once per
- * set. The × menu (and its rest rows, v2/10b) loads with the store, so before it opens there is
- * no × to tap. The logger shows as soon as its chunk has loaded, its space reserved from the
- * view's first render. performance marks pc:store-open and pc:logger-ready time both; each test
- * reports them.
+ * resting screen's and the stopwatch's controls with the time of the tap, Done once per set. The
+ * × menu (and its rest rows, v2/10b) loads with the store, so before it opens there is no × to
+ * tap. Done is in the set screen's first render (v2/10d); its handlers (set-actions.ts) load after
+ * that paint, and a Done tapped before them waits, busy, and logs once as they arrive.
+ * performance marks pc:store-open and pc:logger-ready time both; each test reports them.
  *
  * From the shared kit fixture seeded in IndexedDB; sync is held ('hold'), so nothing here writes
  * Postgres. Where time matters it is Playwright's clock, paused, which holds the page's frames
@@ -13,7 +13,15 @@
  */
 import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test';
 import type { StrengthKit } from '../src/lib/domain/workout';
-import { afterDone, gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
+import {
+	afterDone,
+	enterNumbers,
+	gotoWorkout,
+	goToExercise,
+	readOutbox,
+	seedWorkout,
+	workoutDay
+} from './workout-support';
 
 // gotoWorkout and the held chunks use page.route, which WebKit applies only without a worker.
 test.use({ serviceWorkers: 'block' });
@@ -24,37 +32,30 @@ test.beforeAll(async () => {
 });
 
 const opened = (page: Page) => page.locator('main#main[data-store]');
-const card = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
-const rows = (page: Page) => page.getByTestId('workout-main').getByTestId('set');
+/** The set screen (v2/10d): its label line and its dashes, which say which set is at hand. */
 const logger = (page: Page) => page.getByTestId('set-logger');
+const line = (page: Page) => logger(page).getByTestId('exercise-line');
+const dashes = (page: Page) => logger(page).getByTestId('set-dashes').locator('.dash');
 const pill = (page: Page) => page.getByTestId('rest-timer');
 const time = (page: Page) => pill(page).getByTestId('rest-time');
 const stopwatch = (page: Page) => page.getByTestId('stopwatch');
 const outboxTypes = async (page: Page) =>
 	(await readOutbox(page)).map((entry) => entry.envelope.type);
 
-/** Goes on to exercise `name` with Next. */
-async function goTo(page: Page, name: string) {
-	while ((await heading(page).textContent())?.trim() !== name)
-		await page.getByTestId('exercise-next').click();
-	await expect(heading(page)).toHaveText(name);
-}
-
-/** Completes the leg press's set at hand at 120 kg. */
-async function logLegPress(page: Page) {
-	const load = logger(page).getByTestId('logger-load').getByRole('spinbutton');
-	if ((await load.inputValue()) !== '120') {
-		await load.click();
-		await load.fill('120');
-		await load.press('Enter');
-	}
-	await logger(page).getByTestId('complete-set').click();
+/**
+ * Goes to exercise `name` (All exercises) and, given `load`, sets its weight (N1): both through
+ * sheets, which need the page's frames, so before the clock is paused.
+ */
+async function goTo(page: Page, name: string, load?: string) {
+	await goToExercise(page, name);
+	if (load && (await logger(page).getByTestId('set-xl-value').textContent())?.trim() !== load)
+		await enterNumbers(page, { load });
 }
 
 /**
  * Holds every JS chunk whose code matches `marker` until `release()`; the others pass. The store's
- * chunk (online.ts) is the one that exports goOnline; the logger's records pc:set-confirmed.
+ * chunk (online.ts) is the one that exports goOnline; the set's handlers' (set-actions.ts) records
+ * pc:set-confirmed.
  */
 async function holdChunk(page: Page, marker: RegExp) {
 	let release = () => {};
@@ -72,11 +73,7 @@ async function holdChunk(page: Page, marker: RegExp) {
 	return { release, seen: () => seen };
 }
 const STORE_CHUNK = /as goOnline[,}]/;
-const LOGGER_CHUNK = /pc:set-confirmed/;
-
-/** Within a pixel: layout rounds differently from one paint to the next. */
-const expectNear = (actual: number, expected: number, what: string) =>
-	expect(Math.abs(actual - expected), `${what}: ${actual} vs ${expected}`).toBeLessThanOrEqual(1);
+const ACTIONS_CHUNK = /pc:set-confirmed/;
 
 /** When the store opened and the logger was ready, in ms from navigation start, reported. */
 async function reportMarks(page: Page, testInfo: TestInfo) {
@@ -99,26 +96,27 @@ test('Complete set tapped before the store opens logs that set once, as the stor
 	const store = await holdChunk(page, STORE_CHUNK);
 	await seedWorkout(page, kit);
 	await gotoWorkout(page);
-	// The logger shows from its own chunk, the store still shut.
+	// The set screen shows with the view, the store still shut.
 	await expect(logger(page)).toBeVisible();
 	await expect.poll(store.seen).toBe(true);
 	await expect(opened(page)).toHaveCount(0);
-	await expect(rows(page).first()).toHaveAttribute('data-state', 'current');
+	await expect(dashes(page).first()).toHaveAttribute('data-state', 'now');
 
 	const complete = logger(page).getByTestId('complete-set');
 	await complete.click();
 	await complete.click(); // the same set on screen: still one set
-	await expect(rows(page).first()).toHaveAttribute('data-state', 'current');
+	await expect(dashes(page).first()).toHaveAttribute('data-state', 'now');
 	store.release();
 
 	await expect(opened(page)).toBeAttached();
-	// Written once as the store opens, and its rest begins: the resting screen takes the card's
-	// place (v2/10b). Start next set ends it, and the rows say the set is done, once.
+	// Written once as the store opens, and its rest begins: the resting screen is the screen
+	// (v2/10b). Start next set ends it, and the next set is at hand, the first done, once.
 	await expect(pill(page)).toBeVisible();
 	await expect.poll(() => outboxTypes(page)).toEqual(['workout.start', 'set.log']);
 	await afterDone(page);
-	await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
-	await expect(rows(page).nth(1)).toHaveAttribute('data-state', 'current');
+	await expect(line(page)).toHaveText(/^Back squat · set 2 of 4/);
+	await expect(dashes(page).first()).toHaveAttribute('data-state', 'done');
+	await expect(dashes(page).nth(1)).toHaveAttribute('data-state', 'now');
 	expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log']);
 
 	const marks = await reportMarks(page, testInfo);
@@ -128,15 +126,15 @@ test('Complete set tapped before the store opens logs that set once, as the stor
 });
 
 test.describe('with the clock paused', () => {
-	/** Seeds the workout and opens /workout at `name`, then stops time there. */
-	async function open(page: Page, name = 'Back squat') {
+	/** Seeds the workout and opens /workout at `name` (its weight `load`), then stops time there. */
+	async function open(page: Page, name = 'Back squat', load?: string) {
 		await page.clock.install();
 		await seedWorkout(page, kit);
 		await gotoWorkout(page);
 		await expect(opened(page)).toBeAttached();
 		await expect(logger(page)).toBeVisible();
+		await goTo(page, name, load);
 		await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
-		await goTo(page, name);
 	}
 
 	/** A reload, back to a restored page whose store stays shut while the clock is paused. */
@@ -159,8 +157,8 @@ test.describe('with the clock paused', () => {
 	test('rest and stopwatch taps before the store opens are kept, at the time of the tap', async ({
 		page
 	}) => {
-		await open(page, 'Leg press');
-		await logLegPress(page);
+		await open(page, 'Leg press', '120');
+		await logger(page).getByTestId('complete-set').click();
 		await expect(time(page)).toHaveText('2:00');
 		await page.clock.fastForward(30_000);
 		await reload(page);
@@ -215,35 +213,34 @@ test.describe('with the clock paused', () => {
 	});
 });
 
-test('the logger’s space is kept from the first render: neither it nor the rest pill moves as it arrives', async ({
+test('Done tapped before its handlers load is kept, busy, and logs that set once as they arrive', async ({
 	page
-}) => {
-	test.skip(
-		(page.viewportSize()?.width ?? 0) >= 1024,
-		'from 1024 px the logger sits under the rows, after everything'
-	);
+}, testInfo) => {
+	// The handlers' chunk (it measures pc:set-confirmed) is held; Done is in the set screen's
+	// first render all the same (v2/10d), and the store opens without it.
+	const actions = await holdChunk(page, ACTIONS_CHUNK);
 	await seedWorkout(page, kit);
 	await gotoWorkout(page);
 	await expect(opened(page)).toBeAttached();
-	await goTo(page, 'Leg press');
-	await logLegPress(page);
-	await expect(time(page)).toHaveText(/^[12]:\d\d$/);
+	await expect.poll(actions.seen).toBe(true);
+	const done = logger(page).getByTestId('complete-set');
+	await expect(done).toBeVisible();
+	await expect(done).toHaveText('Done');
+
+	await done.click();
+	await expect(done).toHaveAttribute('aria-busy', 'true');
+	await done.click(); // the same set on screen: still one set
+	await expect(dashes(page).first()).toHaveAttribute('data-state', 'now');
+	expect(await outboxTypes(page)).toEqual(['workout.start']);
+	actions.release();
+
+	// Written once as they arrive, and its rest begins; Start next set ends it.
+	await expect(pill(page)).toBeVisible();
+	await expect.poll(() => outboxTypes(page)).toEqual(['workout.start', 'set.log']);
 	await afterDone(page);
-	const box = (await logger(page).boundingBox())!;
+	await expect(line(page)).toHaveText(/^Back squat · set 2 of 4/);
+	expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log']);
 
-	const chunk = await holdChunk(page, LOGGER_CHUNK);
-	await page.reload();
-	await expect(page.locator('main#main[data-ready]')).toBeAttached();
-	await expect.poll(chunk.seen).toBe(true);
-	const space = page.getByTestId('logger-space');
-	await expect(space).toBeVisible();
-	await expect(logger(page)).toHaveCount(0);
-	const spaceBox = (await space.boundingBox())!;
-	expectNear(spaceBox.y, box.y, 'the space starts where the logger did');
-	expectNear(spaceBox.height, box.height, 'the space is the logger’s height');
-
-	chunk.release();
-	await expect(logger(page)).toBeVisible();
-	await expect(space).toHaveCount(0);
-	expectNear((await logger(page).boundingBox())!.y, box.y, 'the logger takes the space');
+	const marks = await reportMarks(page, testInfo);
+	expect(marks['pc:logger-ready']).toHaveLength(1);
 });

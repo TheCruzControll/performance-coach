@@ -274,7 +274,7 @@ line height from their role token.
 Weights: `--weight-regular 400`, `--weight-medium 500` (numeral M and pace), `--weight-semibold 600`
 (every display, title, statement and sheet title; button labels; numerals XL and L; the active tab
 and today). `black 800` is unused. `bold 700` stays on a few titles and numerals (`PageHeader`,
-`WorkoutHeader`, `NumberStepper`, `ExerciseCard`) until their screen rows move them to 600.
+`WorkoutHeader`, `NumberStepper`) until their screen rows move them to 600.
 
 Tracking: `--tracking-hero -0.04em` (numerals XL and L), `--tracking-display-lg -0.035em` (the 56 px
 display line and numeral M), `--tracking-display -0.03em` (40 px titles and pace),
@@ -349,8 +349,8 @@ brighten the text and the underline to `--color-text`, on a fine pointer only.
 
 - **Spacing** (4 px grid): `--space-0-5` 2 · `1` 4 · `1-5` 6 · `2` 8 · `2-5` 10 · `3` 12 · `3-5` 14 ·
   `4` 16 · `4-5` 18 · `5` 20 · `6` 24 · `7` 28 · `8` 32 · `9` 36 · `10` 40 · `11` 44 · `12` 48 ·
-  `14` 56 · `16` 64 · `20` 80 px. Page gutter `--gutter` 28 px (`--space-7`). The workout keeps
-  20 px until `v2/10`: its logger's one-row steppers need 22 rem, which a 393 px phone loses at 28 px.
+  `14` 56 · `16` 64 · `20` 80 px. Page gutter `--gutter` 28 px (`--space-7`), the strength workout's
+  too since v2/10d. The run and class pages keep 20 px until `v2/13`.
 - **Radii:** 2 handle and segments · 14 fields · 16 buttons and toasts · 18 the workout's Done ·
   20 bubbles and legacy cards (`Surface`/`Card`, until their screen rows) · 28 sheets and the
   composer · full avatar and dots.
@@ -431,7 +431,8 @@ that specs verify the rest with.
 - Tokens (`tokens.css`):
   - `--content-max` 34 rem: the phone column.
   - `--content-readable` 40 rem: the readable column from 640 px; 38.5 rem from 1024 px (560 px
-    of text inside the 28 px gutters). The workout keeps 40 rem until `v2/10` (`workout/Shell.svelte`).
+    of text inside the 28 px gutters). The run and class pages keep 40 rem until `v2/13`
+    (`workout/Shell.svelte`).
   - `--content-wide` 72 rem: a wide screen's content.
   - `--content-list` 20 rem: the list beside its editor on a split screen.
   - `--content-profile` 68 rem, from 1024 px: Profile's split (`data-measure="profile"`), its list
@@ -779,14 +780,14 @@ later-pass screen).
   Build my program still spans the wide content (week 1 in the main column with Start week 1 as
   its column chrome, the block timeline beside it). This week is on Progress and the goals and
   schedule in Profile (v2/06a).
-- **Workout pages** (`/workout`, `/workout/run`, `/workout/session`; outside the shell): from
-  1024 px the header spans the page in one row, and below it the Shell's two columns are centred:
-  the side column (`--content-list`: `ExerciseList` for strength, the segments for a run, sticky)
-  beside the main column (at most `--content-readable`: the current exercise, its sets and the
-  logger as a card under them). The rest timer docks at the top of the main column under the
-  header, over nothing, first in the DOM. A session, the start flow and every state screen keep one
-  readable column, centred. Below 1024 px one column, the logger and the rest pill in the thumb
-  zone (The workout screen). With no workout, `/workout` has no header: 'What did you do' sits at
+- **Workout pages** (`/workout`, `/workout/run`, `/workout/session`; outside the shell): the
+  strength workout is focus mode (The workout screen (v2), v2/10d): the top line spans the page,
+  and the set, the resting screen or the exercise's state is alone in one readable column, centred,
+  at every width. A run, from 1024 px, has the header spanning the page in one row, and below it
+  the Shell's two columns centred: its segments (`--content-list`, sticky) beside the main column
+  (at most `--content-readable`). A session, the start flow and every state screen keep one
+  readable column, centred. Below 1024 px one column, a run's logger in the thumb zone. With no
+  workout, `/workout` has no header: 'What did you do' sits at
   the foot of the window with its × at the top, the sync pill beside it once a change has waited
   (a discard not yet synced), in the readable column from 1024 px.
 - **Workout history** (`/progress/workouts/[[id]]`): split. From 1024 px the list (waiting to sync,
@@ -823,7 +824,7 @@ later-pass screen).
 | `IconButton`        | Round. `ghost · filled · accent`, `sm · md · lg` 36/44/60; filled is surface-3, the stepper's ±; `pressed` shows the inverse fill; required `label` (accessible name); `tooltip` captions it with the label on hover and keyboard focus (fine pointers only).                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `Icon`              | Inline SVG set (`src/lib/ui/icons/icons.ts`, 24 px grid, 1.75 px round strokes); decorative unless `label`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `Surface` / `Card`  | Legacy in v2: padding kept; a hairline outline, no fill, tint or shadow; every radius is 20 px; `level` and `tone` are accepted and draw nothing; `interactive`/`href` take the list-row tint (surface-2) on hover and press, with no scale. `Card` adds eyebrow/title/action header (`aria-labelledby`); its title is 17 px semibold.                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `NumberStepper`     | One-handed −/+: round 60 px surface-3 controls (`IconButton` lg) around a 64 px Mona numeral, tabular; the label sits left above it at 15 px. Press-and-hold accelerating repeat, tap-to-type (`inputmode=decimal`), `role=spinbutton` with ArrowUp/Down, PageUp/Down, Home/End; `error` replaces `hint` (`aria-invalid`, `role=alert`). The workout logger and the set edit sheet keep their pre-v2 text and 56 px controls until v2/10. `size="md"`: 52 px ± and a 56 px numeral (40 px under 19 rem); `hideLabel` for assistive tech only.                                                                                                                                                                                           |
+| `NumberStepper`     | One-handed −/+: round 60 px surface-3 controls (`IconButton` lg) around a 64 px Mona numeral, tabular; the label sits left above it at 15 px. Press-and-hold accelerating repeat, tap-to-type (`inputmode=decimal`), `role=spinbutton` with ArrowUp/Down, PageUp/Down, Home/End; `error` replaces `hint` (`aria-invalid`, `role=alert`). The set edit sheet keeps its pre-v2 text and 56 px controls until v2/11. `size="md"`: 52 px ± and a 56 px numeral (40 px under 19 rem); `hideLabel` for assistive tech only.                                                                                                                                                                                                                   |
 | `BottomSheet`       | Native `<dialog>` + `showModal()` (focus trap, inert page), Escape/backdrop close, focus returns to opener, a far or fast swipe down dismisses, content mounted while open. The title (Hubot 26/32) and the quiet ghost × at every width; on a phone a 36 × 4 handle with 28 px under it and a bottom of the home inset + 10 px. From 1024 px a 480 px dialog (surface-1, 28 px corners, 40 px in), or with `desktop="panel"` a full-height 496 px right panel over a clear backdrop. Fields: surface-3 (`--field-fill`), placeholder, unit secondary (`--field-quiet`). `hideTitle` (v2/10c) keeps the title as the dialog's name only; the × takes no room.                                                                           |
 | `SegmentedControl`  | Legacy in v2: `radiogroup` with roving tabindex and arrow keys; an inverse thumb on a surface-2 track, no outline; `sm` (36 px track) options extend their hit area to 44 px.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `Tabs`              | Legacy in v2: WAI-ARIA tabs (automatic activation, arrows/Home/End), an animated text-coloured indicator (never amber), renders active panel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -908,7 +909,10 @@ headings, so the same pattern cannot drift between screens (PRD §16). `/design`
 primitive (the Inputs, Data and Feedback groups load when their tab opens), and the Plan tab the
 program components on a fixture week, their pending and status states included, and Train's
 `WeekLines` on Paper's week. Its Workout section
-shows every `src/lib/ui/workout` component in each state (loaded when it opens).
+shows every `src/lib/ui/workout` component in each state (loaded when it opens), with the set
+screen in every kind of set (barbell, first set, bodyweight, added, assisted, timed, distance,
+warm-up, no weight, an extra set, not saved), the resting screen running, paused and over, and
+buttons that open the set's sheets (v2/10d).
 
 Every screen outside the shell uses `src/routes/AuthScreen.svelte`, Instrument v2's frame (v2/04a
 to v2/04c): one question per screen, an empty room above it, the title and its lede, then one 60 px
@@ -926,69 +930,86 @@ frame; a device opens a `BottomSheet` with one red row, the step-up 'Confirm it�
 the sheet the server refused, and outcomes are toasts. Its passkeys keep their grouped rows on
 `Surface`s until `v2/23c`; the codes screen's new set is shown in place, not in a sheet.
 
-## The workout screen (M4)
+## The workout screen (v2)
 
-The screen used mid-set, sweaty and one-handed (PRD §7–§8). Every rule here holds on the three
-workout pages and is audited on `/design` → Workout, one state at a time.
+The screen used mid-set, sweaty and one-handed (PRD §7–§8). Every rule here holds on the strength
+workout (`/workout`) and is audited on `/design` → Workout, one state at a time. The run and class
+pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px gutter until
+`v2/13`.
 
-- **Focus mode.** The workout pages live outside the shell: no tab bar and no rail, so the thumb
-  zone belongs to logging. Minimise (top left) returns to Today, where the resume bar waits.
-- **Safe areas.** No shell applies them here, so the workout Shell does: the header
-  `--safe-top`, the content `--safe-left` and `--safe-right`, the foot `--safe-bottom`; the
-  logger pads its own foot above the home indicator.
-- **The thumb zone.** Below 1024 px the logger (`SetLogger`) is stuck to the foot, full-bleed; what
-  is read (the card, the set rows) sits above, what is tapped sits within reach. While a rest is
-  held the resting screen (`RestScreen`, v2/10b) is the whole screen: its time, the effort, the
-  Next row and Start next set, with no logger until the rest is cleared. From 1024 px the logger
-  moves into the main column.
-- **Density mid-set.** The card says only what the next set needs: its place, the prescription
-  lines, the load, the rest and last time inline. Big tabular numerals for the steppers and the
-  rest; small quiet type for status. The load and the rest keep the room of the exercise's
-  tallest, and the logger keeps its fields from set to set, so logging a set moves nothing.
-- **One loud accent.** Complete set is the only primary button while a set is at hand; between
-  exercises Up next's Start (or Finish workout) takes its place. Everything else is secondary or
-  ghost; the accent also marks the current set's ring, the chosen RPE and 'Rest over'.
+- **Focus mode** (v2/10d). The workout lives outside the shell: no tab bar, no rail and no header.
+  The top line (`TopLine`) has the × at the left, the workout menu's trigger until `v2/11`'s
+  Leaving, and the sync status and the plain clock at the right; the workout's title is the page's
+  heading for assistive tech only. Each place is kept while its piece loads, so the line never
+  moves.
+- **Safe areas.** No shell applies them here, so the workout does: the top line `--safe-top` and
+  the side insets; each screen pads its own foot above the home indicator.
+- **The set is the screen** (`SetScreen`). What to lift now in 112 px numerals, anchored at the
+  foot: the label line ('Back squat · set 2 of 4', the exercise's options), the dashes (Sets so
+  far), the XL and M numerals (each opens Changing a number on its field), the hint (last time
+  opens the exercise's history), Done and one link, 'Something went differently' (What
+  happened?). The room above grows, so the numerals and Done keep their place from set to set
+  and from one exercise to the next. A set this device could not save keeps the screen with its
+  own values, one red line and Try again.
+- **One Done.** Done is the screen's one filled button: 72 px, radius 18, the full column. It logs
+  the set as shown; every other change goes through a sheet first (N1, N2, M1, M2). Tapped before
+  its handlers load, it is kept and busy, and the set logs once as they arrive.
+- **Resting** (`RestScreen`, v2/10b) is the whole screen: the time, the effort after the set, the
+  Next row and Start next set, in Done's band at the foot. The effort is asked after the set,
+  never before it.
+- **Between exercises.** Done on an exercise's last set moves the workout on by itself after its
+  rest, and a polite status says where it went ('Next: Romanian deadlift, 3 × 8 at RPE 7'); inside
+  a superset a set of A1 announces A2. An exercise reached again once its sets are done says so
+  ('All sets logged', 'Skipped', 'Stopped') and offers the next one, Finish workout or Add a set,
+  until `v2/10g` draws L1.
+- **The menus.** The × menu: Come back to it later (Today, where the resume bar waits), All
+  exercises (`ExercisesSheet`), Add an exercise, the rest's Pause, Resume and Start again, Finish
+  workout, Settings and Discard. The label line's menu is the exercise's options
+  (`ExerciseActionsSheet`).
 - **Never colour alone.** Set states are words ('Now', 'Done', '2 missed', 'Not saved on this
-  device'), the sync pill is an icon and words, a chosen chip shows a tick beside its ring, and an
-  exercise's state ('Swapped for this session', 'Stopped') is written on the card.
-- **Targets.** At least 44 × 44 px at every width (the steppers' ± are 56 px); sheets are dialogs
-  that take focus, close on Escape and return it; RPE is one radio group.
+  device'), the sync status is an icon and words, a picked effort is the inverse fill with its
+  numeral, and a changed slot says so in a quiet line ('Swapped for this session, instead of Leg
+  press').
+- **Targets.** At least 44 × 44 px at every width (the numbers sheet's ± are 60 px, Done 72 px
+  tall); sheets are dialogs that take focus, close on Escape and return it; the effort is one
+  radio group. Screen changes are instant, with no slide; on the set screen the only motion is
+  Done's press, none with reduced motion.
 
 ### Desktop layout
 
-- **Columns.** From 1024 px the header spans the page; under it the side column
-  (`--content-list`) holds the session's list (exercises with sets done and A1/A2 labels, or a
-  run's segments) beside the main column at the readable width (Responsive layout → Screens),
-  which stays 40 rem here (the shell's is 38.5 rem) until `v2/10`.
-- **The resting screen.** While a rest is held it takes the main column under the header, as wide
-  as the column and over nothing; the logger is a card under the set rows, not stuck to the window.
+- **Focus mode at a desk.** From 1024 px the top line spans the page and the set, the resting
+  screen and the exercise's state sit alone in one readable column, centred, with no side list
+  and no docked timer; `v2/10e` narrows it to the 390 px column and centres it both ways. All
+  exercises is the × menu's sheet, a 480 px dialog.
+- **Run and class pages.** The header spans the page; under it the side column
+  (`--content-list`) holds a run's segments beside the main column at the readable width
+  (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13`.
 - **History.** The list beside the picked workout's detail, 'Pick a workout' when none is picked.
 - **The resume line.** On the rail layout it docks at the bottom of the content column, inset by
   the rail, and the content's bottom padding grows with it (`--resume-inset`), so it covers nothing.
-- Every control has a hover state for fine pointers and a `:focus-visible` ring; the side list and
-  the steppers answer the arrow keys. No shortcut overrides a browser one (Alt+Arrow is Back).
+- Every control has a hover state for fine pointers and a `:focus-visible` ring; the steppers
+  answer the arrow keys. No shortcut overrides a browser one (Alt+Arrow is Back).
 
 ### Workout components
 
 | Component                        | Highlights                                                                                                                                                                                                                                                                                                  |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SetRow`                         | `src/lib/ui/workout`, like the next eight. One set: number, target or what was done, its state in words (to do, now, done, missed, skipped, extra, not saved); a logged one is a button to its editor.                                                                                                      |
-| `SetLogger`                      | The set at hand: big steppers for exactly the fields its exercise records (weight, added weight, assistance; reps, time, distance), Missed reps, Skip set, Complete set (the one accent), which logs with no RPE (v2/10b).                                                                                  |
-| `RpeChips`                       | RPE 6–10 in halves and 'No RPE', two rows of native radios in a fieldset: one Tab stop, arrows move the choice, a tick beside the ring.                                                                                                                                                                     |
+| `SetRow`                         | `src/lib/ui/workout`, like the next five. One set, a row of Sets so far (v2/10d): number, target or what was done, its state in words (to do, now, done, missed, skipped, extra, not saved); a logged one is a button to its editor.                                                                        |
+| `RpeChips`                       | RPE 6–10 in halves and 'No RPE', two rows of native radios in a fieldset: one Tab stop, arrows move the choice, a tick beside the ring. Since v2/10d the set editor, a run's and a class's `Summary` and Fix only.                                                                                          |
 | `EffortRow`                      | The effort after a set (v2/10a): 6 to 10 in five 52 px native radios, each named by its numeral in a fieldset; Easy and All out under the ends. Picked, the inverse fill.                                                                                                                                   |
-| `RestScreen`                     | The resting screen (v2/10b, `src/routes/workout`): the time left in 112 px numerals over a 3 px bar, exact after a reload; Paused and Rest over; the effort's five radios; the Next row; Start next set (Start set n once over). Tapping the time adds 30 s. Pause, Resume and Reset are the × menu's rows. |
-| `Stopwatch`                      | The workout's running time (a `timer`, not announced each second); the time is the Pause button; paused, it dims and opens Resume and Reset.                                                                                                                                                                |
+| `Stopwatch`                      | The workout's running time (a `timer`, not announced each second); the time is the Pause button; paused, it dims and opens Resume and Reset. `variant="plain"` (v2/10d) is the top line's clock: the time alone in its 44 × 44 button.                                                                      |
 | `SyncPill`                       | Saved, Saving…, Offline · N pending, Retrying in n s, N need attention, Sign in to sync, Finish adding your passkey: icon and words, a fixed box, a 44 px button to the sync sheet.                                                                                                                         |
-| `UpNext`                         | The next exercise and its first target, the superset partner inside a round; between exercises Start, once all is done Finish workout; Add exercise. Where the flow went is said by the strength view, which outlasts a rest.                                                                               |
-| `ExerciseCard`                   | The current exercise: place, A1/A2, name (a button to its history), prescription lines, load, rest, last time (or why there is none), its slot's state and what it replaced, Options, the set rows.                                                                                                         |
 | `ExerciseHistorySheet`           | An exercise's best e1RM (estimated), rep PRs and last performances a page at a time; offline the session this device holds; failed: Retry. Code-split, a centred dialog from 1024 px.                                                                                                                       |
-| `ExerciseList`                   | `src/routes/workout`, like the rest. The side column from 1024 px: each exercise with its label and sets done, `aria-current`, one Tab stop moved by the arrows, Add exercise after the last.                                                                                                               |
+| `SetScreen`                      | `src/routes/workout`, like the rest. The set as the whole screen (v2/10d): the label line (its options), the dashes (Sets so far), the XL and M numerals (each opens N1), the hint (last time opens the history), Done and one link. A set not saved keeps its values, a red line and Try again.            |
+| `TopLine`                        | Focus mode's top line (v2/10d): the × (the workout menu's trigger), then the sync status and the plain clock at the right, each place kept while its piece loads; the workout's title for assistive tech only; applies `--safe-top` and the side insets.                                                    |
+| `RestScreen`                     | The resting screen (v2/10b, `src/routes/workout`): the time left in 112 px numerals over a 3 px bar, exact after a reload; Paused and Rest over; the effort's five radios; the Next row; Start next set (Start set n once over). Tapping the time adds 30 s. Pause, Resume and Reset are the × menu's rows. |
 | `StepperSheet`                   | Changing a number (v2/10c): N1, the set's load and amount as 60 px steppers in a dialog named by the set with no title drawn, and Use 102.5 × 5 (a hold's Log 0:40); N2, How many did you get?, the reps alone and Log 100 × 3.                                                                             |
 | `WhatHappenedSheet`              | What happened? (v2/10c): I got fewer reps (N2 over it), Skip this set, Skip this exercise and Something hurts (the pain sheet over it), each only where it applies; 60 px rows, a chevron on a row that opens a sheet.                                                                                      |
 | `SetsSheet`                      | Sets so far (v2/10c), titled by the exercise: its `SetRow`s, a logged one opening its editor over the sheet, a plate button where the lift takes plates; Add a set once every planned set is done or skipped.                                                                                               |
-| `ExercisesSheet`                 | All exercises (v2/10c, until v2/11): each exercise with its A1 label and `1 of 2 sets`, the current one in 600 (`aria-current="step"`); a tap makes it current. Its test id is the side list's, `workout-side`.                                                                                             |
+| `ExercisesSheet`                 | All exercises (v2/10c, until v2/11), the × menu's row since v2/10d: each exercise with its A1 label and `1 of 2 sets`, the current one in 600 (`aria-current="step"`); a tap makes it current, kept on the device. Its test id is the old side list's, `workout-side`.                                      |
 | `MenuRow`                        | The sheets' 60 px row button (v2/10c): `ListRow`'s look, with a chevron only on a row that opens a sheet, quiet words at its end, and `current`.                                                                                                                                                            |
-| `WorkoutHeader`                  | Minimise with the sync pill, the title, the stopwatch and More: two rows on a phone, one row spanning the page from 1024 px; applies `--safe-top`.                                                                                                                                                          |
+| `ExerciseList`                   | Each exercise with its label and sets done, `aria-current`, Add exercise after the last: the side column from 1024 px until v2/10d. Nothing draws it since: focus mode has no side column, and All exercises is `ExercisesSheet`.                                                                           |
+| `WorkoutHeader`                  | The run and class pages' header (the strength workout has `TopLine` since v2/10d): Minimise with the sync pill, the title, the stopwatch and More; two rows on a phone, one row spanning the page from 1024 px; applies `--safe-top`.                                                                       |
 | `ExerciseActionsSheet`           | Machine unavailable, Suggest an alternative, I don't like this exercise (confirmed first), This hurts, Skip exercise; alternatives as `AlternativeList` buttons with why each fits.                                                                                                                         |
 | `PainSheet`                      | Where, how bad and a note, all optional; then Stop this exercise, gentler options, or End the workout here; Profile → Injuries and a professional pointed to, never a diagnosis. In a run or a class, End the workout here alone.                                                                           |
 | `SessionActionsSheet`            | A run's or a class's Options: This hurts (the pain sheet, ending the session); Swap (in a run, a zone 2 bike that ends it; in a Muay Thai class, a lighter type); in a run, Skip this segment; Ask the coach.                                                                                               |
@@ -996,7 +1017,7 @@ workout pages and is audited on `/design` → Workout, one state at a time.
 | `CustomExerciseSheet`            | The owner's own exercise: name, measure, load, pattern, then muscles and equipment behind a disclosure; a name clash shows before anything is sent.                                                                                                                                                         |
 | `PlateSheet`                     | The plate calculator from a set row, titled 'Plates per side' with the set named under it, at that set's weight and unit, with this device's bar and plates; focus returns to the row's plate button.                                                                                                       |
 | `SetEditSheet`                   | A logged set's fields, missed reps, RPE and warm-up; Save sends every value, Delete asks first; reused as the Fix editor for set changes.                                                                                                                                                                   |
-| `WorkoutMenu`                    | More: Finish workout, Settings (`SettingsSheet`: rest per exercise type, rest on completion, tone, vibration, screen awake, kept on the device at once) and Discard, which says what it does first.                                                                                                         |
+| `WorkoutMenu`                    | More, or the top line's × in focus mode (v2/10d), which adds Come back to it later, All exercises and Add an exercise: Finish workout, the rest's rows, Settings (`SettingsSheet`: rest per type, rest on completion, tone, vibration, screen awake) and Discard, which says what it does first.            |
 | `FinishSheet`                    | Open planned sets asked about first; then the `Summary` with the duration, session RPE and notes; Done finishes, and the page shows the completed state, offline too.                                                                                                                                       |
 | `StartConflictSheet`             | Another workout in progress: Resume it, or Discard it (what that does said first) and start the new one.                                                                                                                                                                                                    |
 | `SyncIssuesSheet`                | Every change still on the device, in words: Needs attention with why, Fix (the registry's editors and Fix sheets), Try again and Discard (counted first); then Waiting to sync.                                                                                                                             |

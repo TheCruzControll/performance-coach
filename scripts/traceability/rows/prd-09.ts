@@ -130,8 +130,8 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{
 				kind: 'e2e',
-				file: 'e2e/workout-navigation.e2e.ts',
-				title: 'the current exercise survives a reload'
+				file: 'e2e/workout-flow.e2e.ts',
+				title: 'All exercises goes to an exercise, and it survives a reload'
 			},
 			{
 				kind: 'e2e',

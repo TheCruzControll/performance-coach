@@ -46,6 +46,11 @@
     waiting to sync, offline or not), and stays, so the sync sheet stays reachable.
   - Layout: one column below 1024 px; from there the header spans the page, and the view's side
     and main columns sit side by side, centred, at --content-list beside --content-readable.
+  - focus (the strength route, v2/10d, spec 3.1): the top line (TopLine.svelte: the menu's ghost ×,
+    the sync status, the plain clock; no title drawn, no Minimise, no visible Finish) in the
+    header's place, the 28 px gutter, and a body that is one full-height column with no padding of
+    its own, so the view's screens pad themselves and anchor at the foot. The run and class pages
+    keep the header, the 20 px gutter and their columns until v2/13.
 -->
 <script module lang="ts">
 	// The header's stopwatch, which the first paint waits for: asked as the module is evaluated,
@@ -76,11 +81,14 @@
 	import type Summary from './Summary.svelte';
 	import { afterPaint, chunkLoader } from './lazy.ts';
 	import type * as SyncUi from './sync-ui.ts';
+	import TopLine from './TopLine.svelte';
 	import type WorkoutClock from './WorkoutClock.svelte';
 	import WorkoutHeader from './WorkoutHeader.svelte';
 	import type WorkoutMenu from './WorkoutMenu.svelte';
 
 	interface Props {
+		/** The strength route's focus mode (v2/10d): the top line and the view's own full screen. */
+		focus?: boolean;
 		/** Loads the route's reducer table (reducers/tables.ts): it decides the kind this page shows. */
 		table: () => Promise<AnyTable>;
 		/** The view: its side column (if any), then its main column, as siblings. */
@@ -93,7 +101,7 @@
 		prepaint?: Snippet;
 	}
 
-	let { table, children, ready, start, prepaint }: Props = $props();
+	let { focus = false, table, children, ready, start, prepaint }: Props = $props();
 
 	// A route's table never changes: read once.
 	const active = new ActiveWorkout(untrack(() => table));
@@ -172,7 +180,7 @@
 		afterPaint(async () => {
 			if (start) return;
 			const opened = await active.connect(load);
-			// Once per page, as pc:logger-ready (Logger.svelte): the first load's figure.
+			// Once per page, as pc:logger-ready (set-actions.ts): the first load's figure.
 			if (opened && performance.getEntriesByName('pc:store-open', 'mark').length === 0)
 				performance.mark('pc:store-open');
 			const shownId = 'snapshot' in active.current ? active.current.snapshot.workoutId : null;
@@ -242,8 +250,34 @@
 	data-ready={waiting ? undefined : ''}
 	data-store={active.store ? '' : undefined}
 	data-bare={bare ? '' : undefined}
+	data-focus={focus ? '' : undefined}
 >
-	{#if !bare}
+	<!-- The empty page (bare) draws its own ×. -->
+	{#if !bare && focus}
+		<TopLine title={waiting ? null : (shown?.workout.title ?? 'Workout')}>
+			{#snippet close()}
+				{#if shown && restore.phase === 'active' && Menu && active.store}
+					<Menu
+						view={shown}
+						store={active.store}
+						rest={active.resting}
+						onfinish={() => (active.finishing = true)}
+						trigger="close"
+						strength={active.strength}
+					/>
+				{/if}
+			{/snippet}
+			{#snippet status()}{@render syncStatus()}{/snippet}
+			{#snippet time()}
+				{#if shown && Clock && restore.phase === 'active'}<Clock
+						view={shown}
+						write={active.write}
+						{load}
+						variant="plain"
+					/>{/if}
+			{/snippet}
+		</TopLine>
+	{:else if !bare}
 		<WorkoutHeader title={waiting ? null : (shown?.workout.title ?? 'Workout')}>
 			{#snippet time()}
 				{#if shown && Clock && restore.phase === 'active'}<Clock
@@ -346,10 +380,6 @@
 
 <style>
 	.workout {
-		/* v2/03: the workout keeps the 20 px gutter until v2/10 redesigns the set. At 28 px a 393 px
-		   phone gives the logger 337 px, under SetLogger's 22 rem one-row steppers, and the logger
-		   grows over the exercise header (docs/known-issues.md). */
-		--gutter: 1.25rem;
 		/* The two columns from 1024 px: the side list beside a readable column. */
 		--workout-width: calc(var(--content-list) + var(--space-8) + var(--content-readable));
 		display: grid;
@@ -358,15 +388,21 @@
 		outline: none;
 	}
 
+	/* v2/03: the run and class pages keep the 20 px gutter until v2/13 redesigns them
+	   (docs/known-issues.md). The strength route's focus mode has the app's 28 px (v2/10d). */
+	.workout:not([data-focus]) {
+		--gutter: 1.25rem;
+	}
+
 	/* No header on the empty page: the body takes the room. */
 	.workout[data-bare] {
 		grid-template-rows: 1fr auto;
 	}
 
-	/* v2/03c: the workout keeps the 640 px readable column from 1024 px (the shell's is 616) until
-	   v2/10 designs its focus mode on a desk. On the root, so --content-column, the header and a
-	   spec's token probe all read the width the workout lays out. */
-	:global(:root:has(main.workout)) {
+	/* v2/03c: the run and class pages keep the 640 px readable column from 1024 px (the shell's is
+	   616) until v2/13. On the root, so --content-column, the header and a spec's token probe all
+	   read the width the workout lays out. */
+	:global(:root:has(main.workout:not([data-focus]))) {
 		--content-readable: 40rem;
 	}
 
@@ -412,6 +448,33 @@
 		padding-bottom: var(--safe-bottom);
 	}
 
+	/* Focus mode: one full-height column with no padding of its own. Each screen's blocks pad
+	   themselves by the gutter and keep the home indicator's inset, anchored at the foot. */
+	.workout[data-focus] .body {
+		padding: 0;
+	}
+
+	.workout[data-focus] .replanned {
+		margin: var(--space-2) max(var(--gutter), var(--safe-right)) 0
+			max(var(--gutter), var(--safe-left));
+	}
+
+	.workout[data-focus] .restoring {
+		padding: var(--space-2) max(var(--gutter), var(--safe-right)) var(--space-8)
+			max(var(--gutter), var(--safe-left));
+	}
+
+	.workout[data-focus] .restoring:has(> :global(.prepaint:not([hidden]))) {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		padding: 0;
+	}
+
+	.workout[data-focus] .foot {
+		padding-bottom: 0;
+	}
+
 	@media (width >= 64rem) {
 		.body {
 			max-width: calc(var(--workout-width) + 2 * var(--gutter));
@@ -445,6 +508,21 @@
 		/* A prepainted card takes the view's columns (Prepaint.svelte). */
 		.restoring:has(> :global(.prepaint:not([hidden], [data-rest]))) {
 			max-width: none;
+		}
+
+		/* Focus mode keeps one column at every width (3.1): the readable one, centred, until v2/10e
+		   draws the desk's 390 px column. */
+		.workout[data-focus] .body {
+			max-width: var(--content-readable);
+		}
+
+		.workout[data-focus] .columns {
+			display: flex;
+		}
+
+		.workout[data-focus] .restoring {
+			max-width: none;
+			margin: 0;
 		}
 	}
 </style>

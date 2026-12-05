@@ -1,10 +1,9 @@
 /**
- * /design → Workout's fixtures: one state of each src/lib/ui/workout component per entry, in the
- * words the strength view would give them (set-words.ts, sync-words.ts, logger-words.ts), so each
- * can be audited and screenshotted on its own. Up next's views are real projections of a small
+ * /design → Workout's fixtures: one state of each workout component per entry, in the words the
+ * strength view would give them (set-screen-words.ts, set-words.ts, sync-words.ts), so each can
+ * be audited and screenshotted on its own. Sets so far's rows are real projections of a small
  * strength kit (a straight exercise, then a superset), replayed as the workout page does.
  */
-import { BASELINE_INSTRUCTION } from '#lib/domain/training/describe.ts';
 import type { LoadType, Measure } from '#lib/domain/training/vocabulary.ts';
 import type {
 	KitExercise,
@@ -14,14 +13,21 @@ import type {
 	StrengthKit,
 	WorkoutView
 } from '#lib/domain/workout/index.ts';
-import { setFields, type SetFields } from '#lib/domain/workout/logging.ts';
+import { setFields } from '#lib/domain/workout/logging.ts';
 import { createMutation, type Mutation } from '#lib/domain/workout/mutations.ts';
 import { applyLocal, replay, viewOf } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import { plannedVsLogged } from '#lib/domain/workout/selectors.ts';
 import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
-import { loadHint } from '#lib/ui/workout/logger-words.ts';
-import { setRows, type ExerciseWords, type SetRowWords } from '#lib/ui/workout/set-words.ts';
+import {
+	dashesName,
+	findWeightHint,
+	notSavedLine,
+	numeralsOf,
+	type DashState
+} from '#lib/ui/workout/set-screen-words.ts';
+import { setRows, type SetRowWords } from '#lib/ui/workout/set-words.ts';
+import type { SetScreen } from '../workout/set-screen.ts';
 import type { ExerciseItem, SetsRow } from '../workout/sheet-rows.ts';
 
 /** Every set row state, in the order a session meets them. */
@@ -67,142 +73,191 @@ export const HISTORY_FALLBACK: PreviousPerformance = {
 	sets: [set({ reps: 5, weight: 100, rpe: 8 }), set({ reps: 5, weight: 85, rpe: 7 })]
 };
 
-export interface LoggerFixture {
+export interface SetScreenFixture {
 	label: string;
-	heading: string;
-	fields: SetFields;
-	values: LoggedSet;
-	increment: number;
-	loadHint: string | null;
+	screen: SetScreen;
 }
 
-const logger = (
+/** A set screen as the strength view gives it (set-screen.ts), for one kind of set. */
+const screenOf = (
 	label: string,
-	heading: string,
 	[measure, loadType]: [Measure, LoadType],
 	values: Partial<LoggedSet>,
-	fromLastTime = true
-): LoggerFixture => {
+	more: Partial<SetScreen> & Pick<SetScreen, 'line' | 'hint'>
+): SetScreenFixture => {
 	const fields = setFields(measure, loadType);
-	const loadFrom = fromLastTime ? ('last_session' as const) : null;
+	const all = set(values);
+	const dashes: DashState[] = more.dashes ?? ['done', 'now', 'todo', 'todo'];
+	const numerals = numeralsOf({
+		amount: fields.amount,
+		load: fields.load,
+		unit: 'kg',
+		increment: 2.5,
+		values: all
+	});
 	return {
 		label,
-		heading,
-		fields,
-		values: set(values),
-		increment: 2.5,
-		loadHint: loadHint({ loadFrom, instruction: null, fields })
+		screen: {
+			key: `design:${label}`,
+			position: 1,
+			exerciseId: 'design',
+			setIndex: 2,
+			name: 'Back squat',
+			first: false,
+			state: null,
+			dashes,
+			dashesName: dashesName(dashes),
+			fields,
+			values: all,
+			increment: 2.5,
+			numerals,
+			hints: [more.hint],
+			history: false,
+			title: 'Set 2 of 4',
+			extra: false,
+			planned: true,
+			plannedReps: all.reps,
+			unsaved: false,
+			...more
+		}
 	};
 };
 
-/** The logger for each measure and each load type. */
-export const LOGGERS = {
-	weight: logger('Barbell', 'Set 2 of 4 · 5 reps · ≈ 97.5 kg', ['reps', 'external'], {
-		reps: 5,
-		weight: 97.5,
-		rpe: 8
-	}),
-	added: logger('Bodyweight', 'Set 1 of 3 · 6–10 reps · RPE 8', ['reps', 'bodyweight'], {
-		reps: 8
-	}),
-	assisted: logger('Assisted', 'Set 1 of 3 · 8 reps', ['reps', 'assisted'], {
-		reps: 8,
-		assistance: 20
-	}),
-	none: logger('Unloaded', 'Set 1 of 3 · 5 reps', ['reps', 'none'], { reps: 5 }, false),
-	time: logger('Time', 'Set 1 of 3 · 0:45 · RPE 7', ['time', 'bodyweight'], { seconds: 45 }, false),
-	distance: logger('Distance', 'Set 1 of 2 · 40 m', ['distance', 'external'], {
-		metres: 40,
-		weight: 32
-	})
-} satisfies Record<string, LoggerFixture>;
+/** The set screen for each kind of set (4.3), its first set, an extra set and one not saved. */
+export const SET_SCREENS = {
+	barbell: screenOf(
+		'Barbell',
+		['reps', 'external'],
+		{ reps: 5, weight: 102.5 },
+		{
+			line: 'Back squat · set 2 of 4',
+			hint: 'Effort 8 · last week 100 kg × 5',
+			hints: ['Effort 8 · last week 100 kg × 5', 'Last week 85 kg × 5'],
+			history: true
+		}
+	),
+	first: screenOf(
+		'First set',
+		['reps', 'external'],
+		{ reps: 5, weight: 100 },
+		{
+			first: true,
+			line: 'Exercise 1 of 5 · set 1 of 4',
+			title: 'Set 1 of 4',
+			dashes: ['now', 'todo', 'todo', 'todo'],
+			hint: 'Effort 7 · last week 100 kg × 5',
+			history: true
+		}
+	),
+	bodyweight: screenOf(
+		'Bodyweight',
+		['reps', 'bodyweight'],
+		{ reps: 6 },
+		{
+			name: 'A1 Pull-up',
+			line: 'A1 Pull-up · set 2 of 3',
+			title: 'Set 2 of 3',
+			dashes: ['done', 'now', 'todo'],
+			hint: '6–10 reps · last week 6, 6, 5'
+		}
+	),
+	added: screenOf(
+		'Added',
+		['reps', 'bodyweight'],
+		{ reps: 5, weight: 10 },
+		{
+			name: 'Dip',
+			line: 'Dip · set 2 of 3',
+			dashes: ['done', 'now', 'todo'],
+			hint: 'Leave it at nothing for bodyweight only'
+		}
+	),
+	assisted: screenOf(
+		'Assisted',
+		['reps', 'assisted'],
+		{ reps: 8, assistance: 20 },
+		{
+			name: 'Assisted pull-up',
+			line: 'Assisted pull-up · set 2 of 3',
+			dashes: ['done', 'now', 'todo'],
+			hint: 'Less help is harder'
+		}
+	),
+	timed: screenOf(
+		'Timed',
+		['time', 'bodyweight'],
+		{ seconds: 45 },
+		{
+			name: 'A2 Plank',
+			line: 'A2 Plank · set 2 of 3',
+			dashes: ['done', 'now', 'todo'],
+			hint: 'Effort 7 · last week 0:45, 0:45, 0:38',
+			plannedReps: null
+		}
+	),
+	distance: screenOf(
+		'Distance',
+		['distance', 'external'],
+		{ metres: 40, weight: 24 },
+		{
+			name: 'Farmer’s carry',
+			line: 'Farmer’s carry · set 2 of 2',
+			dashes: ['done', 'now'],
+			hint: 'No earlier sets',
+			plannedReps: null
+		}
+	),
+	warmUp: screenOf(
+		'Warm-up',
+		['reps', 'external'],
+		{ reps: 5, weight: 60, isWarmup: true },
+		{
+			line: 'Back squat · warm-up',
+			title: 'Warm-up set',
+			dashes: ['todo', 'todo', 'todo', 'todo'],
+			hint: 'Warm-ups don’t count toward records'
+		}
+	),
+	noWeight: screenOf(
+		'No weight',
+		['reps', 'external'],
+		{ reps: 10 },
+		{
+			name: 'Leg press',
+			line: 'Leg press · set 1 of 3',
+			title: 'Set 1 of 3',
+			dashes: ['now', 'todo', 'todo'],
+			hint: findWeightHint(7)
+		}
+	),
+	extra: screenOf(
+		'Extra set',
+		['reps', 'external'],
+		{ reps: 5, weight: 97.5, isExtra: true },
+		{
+			line: 'Back squat · extra set',
+			title: 'Set 5',
+			dashes: ['done', 'done', 'done', 'done'],
+			hint: 'From today’s top set',
+			extra: true,
+			planned: false
+		}
+	),
+	unsaved: screenOf(
+		'Not saved',
+		['reps', 'external'],
+		{ reps: 5, weight: 100 },
+		{
+			line: 'Back squat · set 1 of 4',
+			dashes: ['now', 'todo', 'todo', 'todo'],
+			hint: notSavedLine('quota'),
+			unsaved: true,
+			planned: false
+		}
+	)
+} satisfies Record<string, SetScreenFixture>;
 
-const words = (more: Partial<ExerciseWords>): ExerciseWords => ({
-	name: 'Back squat',
-	place: 'Exercise 1 of 4',
-	lines: ['Work up to a set of 5 @ RPE 7', '3 × 5'],
-	load: { kind: 'weight', text: '≈ 97.5 kg' },
-	rest: 'Rest 3:00',
-	loads: [
-		{ kind: 'instruction', text: BASELINE_INSTRUCTION },
-		{ kind: 'weight', text: '≈ 97.5 kg' }
-	],
-	rests: ['Rest 3:00'],
-	previous: {
-		heading: 'Last time · 7 days ago',
-		sets: ['100 kg × 5 reps · RPE 8', '85 kg × 5 reps · RPE 7', '85 kg × 5 reps · RPE 7']
-	},
-	...more
-});
-
-export interface CardFixture {
-	label: string;
-	exercise: ExerciseWords;
-	status: { text: string; instead: string | null } | null;
-	noPrevious?: string;
-	rows: SetRowWords[];
-}
-
-const SWAPPED = { text: 'Swapped for this session', instead: 'Back squat' };
-const ahead = SET_ROWS.slice(3, 5);
-
-/** The exercise card's states: what it says, its slot's state and the rows under it. */
-export const CARDS = {
-	baseline: {
-		label: 'Baseline',
-		exercise: words({
-			lines: ['Work up to a set of 5 @ RPE 7'],
-			load: { kind: 'instruction', text: BASELINE_INSTRUCTION },
-			previous: null
-		}),
-		status: null,
-		rows: [{ ...SET_ROWS[3]!, setIndex: 1, text: '5 reps · RPE 7' }]
-	},
-	superset: {
-		label: 'A1 / A2',
-		exercise: words({
-			name: 'Pull-up',
-			label: 'A1',
-			place: 'Exercise 3 of 4',
-			lines: ['3 × 6–10 @ RPE 8'],
-			load: { kind: 'note', text: 'Bodyweight · add weight if you like' },
-			loads: [],
-			rest: 'No rest',
-			rests: [],
-			previous: { heading: 'Last time · 4 days ago', sets: ['9 reps', '8 reps', '7 reps · RPE 9'] }
-		}),
-		status: null,
-		rows: [
-			{ setIndex: 1, state: 'done', text: '9 reps · RPE 8', word: 'Done' },
-			{ setIndex: 2, state: 'current', text: '6–10 reps · RPE 8', word: 'Now' }
-		]
-	},
-	swapped: {
-		label: 'Swapped',
-		exercise: words({ name: 'Leg press', lines: ['3 × 10 @ RPE 7'], load: null, previous: null }),
-		status: SWAPPED,
-		noPrevious: 'No previous sets on this device',
-		rows: ahead
-	},
-	stopped: {
-		label: 'Stopped',
-		exercise: words({}),
-		status: { text: 'Stopped', instead: null },
-		rows: [
-			...SET_ROWS.slice(0, 2),
-			...ahead.map((row) => ({ ...row, state: 'todo' as const, word: 'To do' }))
-		]
-	},
-	checking: {
-		label: 'Checking',
-		exercise: words({ name: 'Hack squat', previous: null }),
-		status: SWAPPED,
-		noPrevious: 'Last time · checking',
-		rows: ahead
-	}
-} satisfies Record<string, CardFixture>;
-
-// ---- Up next: a real projection ------------------------------------------------------------
+// ---- A real projection, for Sets so far ------------------------------------------------------
 
 const WORKOUT = '00000000-0000-4000-8000-0000000d0001';
 /** An ad-hoc session's: no plan behind it. */
@@ -294,13 +349,6 @@ export const UP_NEXT_KIT: StrengthKit = {
 		),
 		slot(3, ['plank', 'Plank', 'time', 'bodyweight'], { seconds: 45, line: '2 × 0:45 @ RPE 7' }, 1)
 	]
-};
-
-/** Up next's moments: inside a superset round, between exercises, and once all is done. */
-export const UP_NEXT = {
-	partner: { label: 'Superset partner', logged: [] as number[], at: 2 },
-	between: { label: 'Between exercises', logged: [1, 1], at: 1 },
-	done: { label: 'All done', logged: [1, 1, 2, 3, 2, 3], at: 3 }
 };
 
 /** The kit's workout with one set logged at each position given, in order, then at `at`. */

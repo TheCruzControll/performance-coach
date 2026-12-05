@@ -1,6 +1,7 @@
 /**
  * /design → Workout at the iPhone size (393 × 659): every src/lib/ui/workout component in each of
- * its states, each said in words and screenshotted on its own; every control at least 44 × 44 px;
+ * its states, the set screen (v2/10d) one kind of set at a time, each said in words and
+ * screenshotted on its own; the set's sheets taking no tap as they close; every control at least 44 × 44 px;
  * nothing scrolls sideways; and at 200 % text every control can still be reached and is not cut
  * off. Runs on Chromium and WebKit; axe for both themes lives in a11y-suite.ts, the desktop window
  * in design-workout.desktop.e2e.ts.
@@ -117,36 +118,74 @@ test.describe('/design → Workout', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('the logger takes every measure and load type, and asks no RPE (v2/10b)', async ({
+	test('the set screen draws every kind of set, its numerals and hint in words, with one Done (v2/10d)', async ({
 		page
 	}) => {
 		const panel = await openWorkoutPanel(page);
-		const logger = panel.getByTestId('set-logger');
-		const kinds: [string, string | null, string][] = [
-			['Barbell', 'Weight', 'Reps'],
-			['Bodyweight', 'Added weight', 'Reps'],
-			['Assisted', 'Assistance', 'Reps'],
-			['Unloaded', null, 'Reps'],
-			['Time', 'Added weight', 'Time'],
-			['Distance', 'Weight', 'Distance']
+		const specimen = panel.getByTestId('set-screen-specimen');
+		const screen = specimen.getByTestId('set-logger');
+		const kinds: [string, string, RegExp | string, string | null][] = [
+			['Barbell', 'Back squat · set 2 of 4', '102.5', 'Effort 8 · last week 100 kg × 5'],
+			['First set', 'Exercise 1 of 5 · set 1 of 4', '100', 'Effort 7 · last week 100 kg × 5'],
+			['Bodyweight', 'A1 Pull-up · set 2 of 3', '6', '6–10 reps · last week 6, 6, 5'],
+			['Added', 'Dip · set 2 of 3', '+10', 'Leave it at nothing for bodyweight only'],
+			['Assisted', 'Assisted pull-up · set 2 of 3', /\S/, 'Less help is harder'],
+			['Timed', 'A2 Plank · set 2 of 3', '0:45', 'Effort 7 · last week 0:45, 0:45, 0:38'],
+			['Distance', 'Farmer’s carry · set 2 of 2', '24', 'No earlier sets'],
+			['Warm-up', 'Back squat · warm-up', '60', 'Warm-ups don’t count toward records'],
+			[
+				'No weight',
+				'Leg press · set 1 of 3',
+				'—',
+				'Find a weight that feels like 7 of 10. Tap it to set it.'
+			],
+			['Extra set', 'Back squat · extra set', '97.5', 'From today’s top set'],
+			['Not saved', 'Back squat · set 1 of 4', '100', null]
 		];
-		for (const [kind, load, amount] of kinds) {
-			await pick(panel, 'logger-kind', kind);
-			const field = (name: string) => logger.getByRole('spinbutton', { name, exact: true });
-			if (load) await expect(field(load)).toBeVisible();
-			else await expect(logger.getByTestId('logger-load')).toHaveCount(0);
-			await expect(field(amount)).toBeVisible();
-			await expect(logger.getByRole('group', { name: 'RPE' })).toHaveCount(0);
-			await expect(logger.getByTestId('missed-toggle')).toHaveCount(amount === 'Reps' ? 1 : 0);
+		for (const [kind, line, xl, hint] of kinds) {
+			await pick(panel, 'set-kind', kind);
+			await expect(screen.getByTestId('exercise-line')).toHaveText(new RegExp(`^${line}`));
+			await expect(screen.getByTestId('set-xl-value')).toHaveText(xl);
+			if (hint) await expect(screen.getByTestId('set-hint')).toHaveText(hint);
+			// Effort is asked after the set (v2/10b): the set screen has no RPE.
+			await expect(screen.getByRole('radio')).toHaveCount(0);
 			await expectNoSideScroll(page);
-			await shoot(page, logger, `logger-${kind.toLowerCase()}`);
+			await shoot(page, specimen, `set-${kind.toLowerCase().replace(/\W+/g, '-')}`);
 		}
-		await pick(panel, 'logger-kind', 'Barbell');
-		await logger.getByTestId('missed-toggle').click();
-		await expect(
-			logger.getByRole('spinbutton', { name: 'Missed reps', exact: true })
-		).toBeVisible();
-		await shoot(page, logger, 'logger-missed');
+		// The first set draws its name; the others keep it for assistive tech.
+		await pick(panel, 'set-kind', 'First set');
+		expect(await drawn(screen.getByTestId('set-name'))).toBe(true);
+		await pick(panel, 'set-kind', 'Barbell');
+		expect(await drawn(screen.getByTestId('set-name'))).toBe(false);
+		await expect(screen).toHaveAccessibleName('Back squat');
+		// The words of a bodyweight and a timed set, never a numeral.
+		await pick(panel, 'set-kind', 'Bodyweight');
+		await expect(screen.getByTestId('set-m')).toHaveText('Bodyweight');
+		await pick(panel, 'set-kind', 'Timed');
+		await expect(screen.getByTestId('set-m')).toHaveText('Hold');
+		// W7's link is Not now; W8's line is red and its button Try again.
+		await pick(panel, 'set-kind', 'Extra set');
+		await expect(screen.getByTestId('set-more')).toHaveText('Not now');
+		await pick(panel, 'set-kind', 'Not saved');
+		await expect(screen.getByTestId('not-saved')).toHaveText(
+			'This device is out of space, so that set wasn’t saved.'
+		);
+		await expect(screen.getByTestId('not-saved')).toHaveAttribute('role', 'alert');
+		await expect(screen.getByTestId('complete-set')).toHaveText('Try again');
+
+		// Every control says what it asks for (the panel says so under it).
+		await pick(panel, 'set-kind', 'Barbell');
+		await expect(screen.getByTestId('complete-set')).toHaveText('Done');
+		for (const [id, words] of [
+			['set-xl', 'change the load'],
+			['set-m', 'change the amount'],
+			['exercise-line', 'the exercise’s options'],
+			['set-dashes', 'sets so far'],
+			['set-more', 'what happened']
+		] as const) {
+			await screen.getByTestId(id).click();
+			await expect(panel.getByTestId('set-tapped')).toHaveText(`Tapped: ${words}`);
+		}
 	});
 
 	test('the effort scale: five radios named 6 to 10, one picked at a time', async ({ page }) => {
@@ -354,64 +393,45 @@ test.describe('/design → Workout', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('the exercise card: baseline, A1, swapped, stopped and still checking last time', async ({
+	test('a sheet closing takes no tap that lands as it goes: Use, Skip this set, Add a set or an exercise (v2/10d)', async ({
 		page
 	}) => {
 		const panel = await openWorkoutPanel(page);
-		const card = panel.getByTestId('exercise');
-		const cases: [string, string | null, string][] = [
-			['Baseline', null, 'Last time · none yet'],
-			['A1 / A2', null, 'Last time · 4 days ago'],
-			['Swapped', 'Swapped for this session', 'No previous sets on this device'],
-			['Stopped', 'Stopped', 'Last time · 7 days ago'],
-			['Checking', 'Swapped for this session', 'Last time · checking']
-		];
-		for (const [kind, state, previous] of cases) {
-			await pick(panel, 'card-kind', kind);
-			if (state) await expect(card.getByTestId('slot-state')).toContainText(state);
-			else await expect(card.getByTestId('slot-state')).toHaveCount(0);
-			await expect(card.getByTestId('exercise-previous')).toContainText(previous);
-			await expectNoSideScroll(page);
-			await shoot(page, card, `card-${kind.split(' ')[0]!.toLowerCase()}`);
+		// The × closes each sheet, then its action is tapped in the same task, while its content is
+		// still on the page for the closing motion: it must hand nothing back.
+		const cases = [
+			['open-numbers', 'stepper-sheet', '[data-testid="use-numbers"]'],
+			['open-happened', 'what-happened', '[data-testid="logger-secondary"]'],
+			['open-sets-done', 'sets-sheet', '[data-testid="add-set"]'],
+			['open-exercises', 'workout-side', 'li button']
+		] as const;
+		for (const [opener, testId, action] of cases) {
+			const sheet = await openSheet(panel, opener);
+			await page.evaluate(
+				({ testId, action }) => {
+					const at = document.querySelector(`[data-testid="${testId}"]`)!;
+					at.querySelector<HTMLElement>('button[aria-label="Close"]')!.click();
+					at.querySelector<HTMLElement>(action)!.click();
+				},
+				{ testId, action }
+			);
+			await expect(sheet).toBeHidden();
+			await expect(handed(panel), opener).toHaveText('Handed back: nothing yet');
 		}
-		await pick(panel, 'card-kind', 'A1 / A2');
-		await expect(card.locator('.badge')).toHaveText('A1');
-		await pick(panel, 'card-kind', 'Stopped');
-		await expect(card.getByRole('button', { name: 'Exercise options' })).toHaveCount(0);
-		await expect(card.locator('[aria-current]')).toHaveCount(0);
-	});
-
-	test('Up next: the superset partner, between exercises, and every exercise done', async ({
-		page
-	}) => {
-		const panel = await openWorkoutPanel(page);
-		const upNext = panel.getByTestId('up-next');
-		await expect(upNext).toContainText('A2');
-		await expect(upNext).toContainText('Plank');
-		await expect(upNext).toContainText('45 s at RPE 7');
-		await shoot(page, upNext, 'up-next-partner');
-
-		await pick(panel, 'up-next-kind', 'Between exercises');
-		await expect(upNext.getByRole('button', { name: 'Start Pull-up' })).toBeVisible();
-		await shoot(page, upNext, 'up-next-between');
-
-		await pick(panel, 'up-next-kind', 'All done');
-		await expect(upNext).toContainText('Every exercise done');
-		await expect(upNext.getByTestId('up-next-finish')).toBeVisible();
-		await shoot(page, upNext, 'up-next-done');
-		await expectNoSideScroll(page);
 	});
 
 	test.describe('the exercise history sheet', () => {
 		test.use({ serviceWorkers: 'block' });
 
-		test('opens from the card and from its button, answered and offline', async ({
+		test('opens from the set’s hint and from its button, answered and offline', async ({
 			page,
 			context
 		}) => {
 			await answerHistory(page);
 			const panel = await openWorkoutPanel(page);
-			await panel.getByTestId('exercise-history-open').click();
+			// The hint reads last time: it opens the exercise's history (v2/10d).
+			await pick(panel, 'set-kind', 'Barbell');
+			await panel.getByTestId('set-screen-specimen').getByTestId('set-hint').click();
 			const sheet = page.getByTestId('exercise-history-sheet');
 			await expect(sheet.getByTestId('history-best')).toContainText('Estimated 1RM · 123.5 kg');
 			await expect(sheet.getByTestId('history-session')).toHaveCount(2);
@@ -430,16 +450,17 @@ test.describe('/design → Workout', () => {
 
 	test('every control is at least 44 × 44 px', async ({ page }) => {
 		const panel = await openWorkoutPanel(page);
-		await panel.getByTestId('missed-toggle').click();
 		await expectHitAreas(targetsOf(panel));
-		await pick(panel, 'up-next-kind', 'Between exercises');
-		await expectHitAreas(panel.getByTestId('up-next').getByRole('button'));
+		// The set screen's controls, for a set whose hint opens the history and one with words.
+		for (const kind of ['First set', 'Bodyweight', 'Not saved']) {
+			await pick(panel, 'set-kind', kind);
+			await expectHitAreas(panel.getByTestId('set-screen-specimen').getByRole('button'));
+		}
 	});
 
 	test('at 200 % text every control can be reached and is not cut off', async ({ page }) => {
 		const panel = await openWorkoutPanel(page);
 		await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
-		await panel.getByTestId('missed-toggle').click();
 		for (const control of await controlsOf(panel).all()) {
 			if (!(await control.isVisible())) continue;
 			const name = (await control.getAttribute('aria-label')) ?? (await control.textContent());

@@ -18,7 +18,7 @@ export async function openWorkoutPanel(page: Page): Promise<Locator> {
 	return panel;
 }
 
-/** Picks one state of a one-at-a-time component: 'logger-kind', 'card-kind' or 'up-next-kind'. */
+/** Picks one state of a one-at-a-time component: the set screen's kind of set, 'set-kind'. */
 export async function pick(panel: Locator, group: string, label: string): Promise<void> {
 	const radio = panel.getByTestId(group).getByRole('radio', { name: label, exact: true });
 	await radio.check();

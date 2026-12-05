@@ -50,6 +50,8 @@
 
 	/** A row that does what it says and closes the sheet. */
 	const closes = (act: () => void) => () => {
+		// A tap landing while the sheet closes does nothing: it was closed without a choice.
+		if (!open) return;
 		open = false;
 		act();
 	};

@@ -123,151 +123,136 @@ function expectNothing(root: FakeElement) {
 const WORKOUT = '00000000-0000-4000-8000-0000000000a1';
 
 const words: CardWords = {
-	name: 'Back squat',
-	label: 'A1',
-	place: 'Exercise 1 of 5',
-	lines: ['Work up to a set of 5 @ RPE 7.5', '3 × 5 @ RPE 6.5'],
-	load: { kind: 'weight', text: '≈ 100 kg' },
-	loads: [{ kind: 'weight', text: '≈ 100 kg' }, null, { kind: 'instruction', text: 'Heavy' }],
-	rest: 'Rest 2:00',
-	rests: ['Rest 2:00', null, 'Rest 3:00'],
-	previous: { heading: 'Last time · 7 days ago', sets: ['100 kg × 5 reps · RPE 8'] },
-	status: { text: 'Swapped for this session', instead: 'Front squat' },
-	ended: false,
-	rows: [
-		{
-			setIndex: 1,
-			state: 'done',
-			text: '100 kg × 5 reps · RPE 8',
-			word: 'Done',
-			set: { id: 's1' },
-			plates: { target: 100 }
-		},
-		{ setIndex: 2, state: 'current', text: '5 reps · ≈ 100 kg', word: 'Now', plates: false },
-		{ setIndex: 3, state: 'not-saved', text: '5 reps', word: 'Not saved on this device' }
-	]
+	name: 'A1 Back squat',
+	first: false,
+	line: 'A1 Back squat · set 2 of 4',
+	state: 'Swapped for this session, instead of Front squat',
+	dashes: ['done', 'now', 'todo', 'skipped'],
+	numerals: { xl: { value: '102.5', unit: 'kg' }, m: { value: '× 5', unit: 'reps' } },
+	hint: 'Effort 8 · last week 100 kg × 5',
+	hints: [
+		'Effort 8 · last week 100 kg × 5',
+		'Effort 8 · last week 100 kg × 5',
+		'Last week 85 kg × 5'
+	],
+	history: true,
+	extra: false
 };
 
 const write = (storage: PrepaintStorage, card = prepaintCard(words), rest = false) =>
 	writePrepaint({ workoutId: WORKOUT, rest, card }, storage);
 
+/** The painted elements with class `name`, by their text. */
+const texts = (root: FakeElement, name: string) => root.find(name).map((el) => el.text());
+
 describe('prepaintCard', () => {
-	it('keeps what the card draws: words, which rows edit or weigh, and Options while not ended', () => {
-		const card = prepaintCard(words);
-		expect(card).toMatchObject({
-			label: 'A1',
-			name: 'Back squat',
-			options: true,
-			lines: 'Work up to a set of 5 @ RPE 7.5 · 3 × 5 @ RPE 6.5',
-			last: 'Last time · 7 days ago',
-			chips: ['100 kg × 5 reps · RPE 8'],
-			status: { text: 'Swapped for this session', instead: 'Front squat' }
+	it('keeps what the set screen draws: its words, its dashes, its numerals and its hints', () => {
+		expect(prepaintCard(words)).toEqual({
+			name: 'A1 Back squat',
+			first: false,
+			line: 'A1 Back squat · set 2 of 4',
+			state: 'Swapped for this session, instead of Front squat',
+			dashes: ['done', 'now', 'todo', 'skipped'],
+			xl: { value: '102.5', unit: 'kg', dash: false },
+			m: { value: '× 5', unit: 'reps', word: null },
+			hint: 'Effort 8 · last week 100 kg × 5',
+			ghosts: ['Effort 8 · last week 100 kg × 5', 'Last week 85 kg × 5'],
+			history: true,
+			link: 'Something went differently'
 		});
-		expect(card.rows).toEqual([
-			{
-				index: 1,
-				state: 'done',
-				text: '100 kg × 5 reps · RPE 8',
-				word: 'Done',
-				edit: true,
-				plates: true
-			},
-			{
-				index: 2,
-				state: 'current',
-				text: '5 reps · ≈ 100 kg',
-				word: 'Now',
-				edit: false,
-				plates: false
-			},
-			{
-				index: 3,
-				state: 'not-saved',
-				text: '5 reps',
-				word: 'Not saved on this device',
-				edit: false,
-				plates: false
-			}
-		]);
-		// Nothing of the set itself: only its words.
-		expect(JSON.stringify(card)).not.toContain('s1');
 	});
 
-	it("says Last time's first-render words without previous sets, and no Options once ended", () => {
-		const card = prepaintCard({ ...words, label: undefined, previous: null, ended: true });
-		expect(card).toMatchObject({ label: null, last: 'Last time · none yet', chips: null });
-		expect(card.options).toBe(false);
+	it('says which word an M row is, a weight not set yet, and an extra set’s Not now', () => {
+		const card = prepaintCard({
+			...words,
+			numerals: {
+				xl: { value: '—', unit: 'kg', dash: true },
+				m: { value: 'Bodyweight', unit: null }
+			},
+			extra: true
+		});
+		expect(card.xl).toEqual({ value: '—', unit: 'kg', dash: true });
+		expect(card.m).toEqual({ value: 'Bodyweight', unit: null, word: 'load' });
+		expect(card.link).toBe('Not now');
+		const hold = prepaintCard({
+			...words,
+			numerals: { xl: { value: '0:45', unit: null }, m: { value: 'Hold', unit: null } }
+		});
+		expect(hold.m?.word).toBe('hold');
+		expect(prepaintCard({ ...words, numerals: { ...words.numerals, m: null } }).m).toBeNull();
 	});
 });
 
 describe('the inline script', () => {
-	it('paints the card the view kept, with its structure and classes, and shows it', () => {
+	it('paints the set screen the view kept, with its structure and classes, and shows it', () => {
 		const storage = memoryStorage();
 		write(storage);
 		const root = paint(storage);
 
 		expect(root.hidden).toBe(false);
-		const [card] = root.children;
-		expect(card!.tag).toBe('section');
-		expect(card!.className).toBe('card');
-		expect(root.find('badge')[0]!.text()).toBe('A1');
-		expect(root.find('place')[0]!.text()).toBe('A1Exercise 1 of 5');
-		expect(
-			root
-				.all()
-				.find((el) => el.tag === 'h2')!
-				.text()
-		).toBe('Back squat');
-		expect(root.find('lines')[0]!.text()).toBe('Work up to a set of 5 @ RPE 7.5 · 3 × 5 @ RPE 6.5');
-		expect(root.find('state')[0]!.text()).toBe('Swapped for this sessionInstead of Front squat');
-		expect(root.find('btn')[0]!.text()).toBe('Options');
+		const [set] = root.children;
+		expect(set!.tag).toBe('section');
+		expect(set!.className).toBe('set');
+		expect(set!.getAttribute('data-first')).toBeNull();
+		expect(set!.children.map((el) => el.className)).toEqual(['room', 'block', 'action']);
+		const [, block, action] = set!.children;
+		expect(block!.children.map((el) => [el.tag, el.className])).toEqual([
+			['h2', 'name visually-hidden'],
+			['span', 'label'],
+			['p', 'state'],
+			['span', 'dashes'],
+			['p', 'xl'],
+			['p', 'm'],
+			['div', 'hints']
+		]);
+		expect(texts(root, 'name')).toEqual(['A1 Back squat']);
+		expect(texts(root, 'label')).toEqual(['A1 Back squat · set 2 of 4']);
+		expect(texts(root, 'state')).toEqual(['Swapped for this session, instead of Front squat']);
+		expect(root.find('dash').map((el) => el.getAttribute('data-state'))).toEqual([
+			'done',
+			'now',
+			'todo',
+			'skipped'
+		]);
+		expect(texts(root, 'numeral')).toEqual(['102.5', '× 5']);
+		expect(texts(root, 'unit')).toEqual(['kg', 'reps']);
+		// The hint over its ghosts, so the cell keeps the tallest; it reads last time, a button there.
+		const hints = root.find('hints')[0]!.children;
+		expect(hints.map((el) => [el.tag, el.className, el.text()])).toEqual([
+			['p', 'ghost', 'Effort 8 · last week 100 kg × 5'],
+			['p', 'ghost', 'Last week 85 kg × 5'],
+			['span', 'hint', 'Effort 8 · last week 100 kg × 5']
+		]);
+		expect(action!.children.map((el) => [el.className, el.text()])).toEqual([
+			['done', 'Done'],
+			['link', 'Something went differently']
+		]);
+	});
 
-		// The load and rest over their ghosts, so the card keeps the tallest's room.
-		const load = root.find('load');
-		expect(load.map((el) => [el.className, el.getAttribute('data-kind'), el.text()])).toEqual([
-			['load', 'weight', '≈ 100 kg'],
-			['load ghost', 'weight', ''],
-			['load ghost', 'instruction', '']
+	it('draws an exercise’s first set with its heading, and a word M row', () => {
+		const storage = memoryStorage();
+		write(
+			storage,
+			prepaintCard({
+				...words,
+				first: true,
+				state: null,
+				history: false,
+				numerals: { xl: { value: '6', unit: 'reps' }, m: { value: 'Bodyweight', unit: null } }
+			})
+		);
+		const root = paint(storage);
+		const [set] = root.children;
+		expect(set!.getAttribute('data-first')).toBe('');
+		expect(root.find('name')[0]!.className).toBe('name');
+		expect(root.find('state')).toEqual([]);
+		const m = root.find('m')[0]!;
+		expect([m.className, m.getAttribute('data-word'), m.text()]).toEqual([
+			'm word',
+			'load',
+			'Bodyweight'
 		]);
-		expect(load.map((el) => el.getAttribute('data-text'))).toEqual([null, '≈ 100 kg', 'Heavy']);
-		expect(root.find('rest').map((el) => el.text() || el.getAttribute('data-text'))).toEqual([
-			'Rest 2:00',
-			'Rest 2:00',
-			'Rest 3:00'
-		]);
-		expect(
-			root
-				.all()
-				.find((el) => el.tag === 'h3')!
-				.text()
-		).toBe('Last time · 7 days ago');
-		expect(root.find('chips')[0]!.children.map((li) => li.text())).toEqual([
-			'100 kg × 5 reps · RPE 8'
-		]);
-
-		const rows = root.find('sets')[0]!.children;
-		expect(rows.map((li) => [li.getAttribute('data-state'), li.className])).toEqual([
-			['done', 'plated'],
-			['current', ''],
-			['not-saved', '']
-		]);
-		expect(rows.map((li) => li.children[0]!.className)).toEqual(['set edit', 'set', 'set']);
-		expect(rows.map((li) => li.children[0]!.text())).toEqual([
-			'1100 kg × 5 reps · RPE 8Done',
-			'25 reps · ≈ 100 kgNow',
-			'35 repsNot saved on this device'
-		]);
-
-		// Icons from the sprite, at the hydrated card's sizes.
-		const icons = root.all().filter((el) => el.tag === 'svg');
-		expect(
-			icons.map((svg) => [svg.children[0]!.getAttribute('href'), svg.getAttribute('width')])
-		).toEqual([
-			[`${SPRITE}#chevron-right`, '20'],
-			[`${SPRITE}#refresh`, '20'],
-			[`${SPRITE}#plate`, '22']
-		]);
-		expect(icons.every((svg) => svg.namespace === 'http://www.w3.org/2000/svg')).toBe(true);
+		expect(root.find('hint')[0]!.tag).toBe('p');
 	});
 
 	it('draws the words as text, never as markup', () => {
@@ -293,11 +278,13 @@ describe('the inline script', () => {
 		expectNothing(paint(storage));
 	});
 
-	it('ignores another version, or a snapshot under an older key', () => {
+	it('ignores another version (the card of v1, before the set screen), or another key', () => {
 		const storage = memoryStorage();
 		write(storage);
 		const kept = JSON.parse(storage.map.get(PREPAINT_KEY)!) as Record<string, unknown>;
-		expectNothing(paint(memoryStorage({ [PREPAINT_KEY]: JSON.stringify({ ...kept, v: 2 }) })));
+		expect(kept.v).toBe(2);
+		expectNothing(paint(memoryStorage({ [PREPAINT_KEY]: JSON.stringify({ ...kept, v: 1 }) })));
+		expectNothing(paint(memoryStorage({ [PREPAINT_KEY]: JSON.stringify({ ...kept, v: 3 }) })));
 		expectNothing(paint(memoryStorage({ 'pc:workout-prepaint:v0': JSON.stringify(kept) })));
 	});
 
@@ -305,28 +292,29 @@ describe('the inline script', () => {
 		const storage = memoryStorage();
 		write(storage);
 		const kept = JSON.parse(storage.map.get(PREPAINT_KEY)!) as {
-			card: Record<string, unknown> & { rows: Record<string, unknown>[] };
+			card: Record<string, unknown> & { m: Record<string, unknown> };
 		};
-		const row = kept.card.rows[0]!;
+		const card = kept.card;
 		const broken: unknown[] = [
-			'{"v":1,',
+			'{"v":2,',
 			'null',
 			'[]',
 			{ ...kept, workoutId: 7 },
 			{ ...kept, card: null },
-			{ ...kept, card: { ...kept.card, name: 42 } },
-			{ ...kept, card: { ...kept.card, place: null } },
-			{ ...kept, card: { ...kept.card, place: undefined } },
-			{ ...kept, card: { ...kept.card, last: undefined } },
-			{ ...kept, card: { ...kept.card, lines: ['a', 'b'] } },
-			{ ...kept, card: { ...kept.card, loads: 'none' } },
-			{ ...kept, card: { ...kept.card, load: { kind: 'bogus', text: 'x' } } },
-			{ ...kept, card: { ...kept.card, rests: [3] } },
-			{ ...kept, card: { ...kept.card, chips: [{}] } },
-			{ ...kept, card: { ...kept.card, rows: {} } },
-			{ ...kept, card: { ...kept.card, rows: [...kept.card.rows, { ...row, state: 'gone' }] } },
-			{ ...kept, card: { ...kept.card, rows: [...kept.card.rows, { ...row, index: '4' }] } },
-			{ ...kept, card: { ...kept.card, rows: [...kept.card.rows, { ...row, word: null }] } }
+			{ ...kept, card: { ...card, name: 42 } },
+			{ ...kept, card: { ...card, line: null } },
+			{ ...kept, card: { ...card, line: undefined } },
+			{ ...kept, card: { ...card, state: 3 } },
+			{ ...kept, card: { ...card, dashes: 'now' } },
+			{ ...kept, card: { ...card, dashes: ['now', 'gone'] } },
+			{ ...kept, card: { ...card, xl: null } },
+			{ ...kept, card: { ...card, xl: { value: 100, unit: 'kg' } } },
+			{ ...kept, card: { ...card, m: { ...card.m, unit: 5 } } },
+			{ ...kept, card: { ...card, m: { value: 'Bodyweight', unit: null, word: 'bogus' } } },
+			{ ...kept, card: { ...card, hint: null } },
+			{ ...kept, card: { ...card, ghosts: [{}] } },
+			{ ...kept, card: { ...card, ghosts: 'x' } },
+			{ ...kept, card: { ...card, link: undefined } }
 		];
 		for (const value of broken) {
 			const raw = typeof value === 'string' ? value : JSON.stringify(value);
@@ -342,14 +330,14 @@ describe('the inline script', () => {
 		expect(paint(storage, { search: '?restart=1' }).hidden).toBe(false);
 	});
 
-	it('marks a card kept with a rest shown, which the page shows below 1024 px only', () => {
+	it('paints nothing with a rest shown, the skeleton waiting for the resting screen, and still starts the GET', () => {
 		const storage = memoryStorage();
 		write(storage, prepaintCard(words), true);
-		const resting = paint(storage);
-		expect(resting.hidden).toBe(false);
-		expect(resting.getAttribute('data-rest')).toBe('');
+		const net = network();
+		expectNothing(paint(storage, { net }));
+		expect(net.fetch).toHaveBeenCalledTimes(1);
 		write(storage);
-		expect(paint(storage).getAttribute('data-rest')).toBeNull();
+		expect(paint(storage).hidden).toBe(false);
 	});
 
 	it('paints nothing where storage refuses to be read', () => {
@@ -434,10 +422,10 @@ describe('keeping the snapshot', () => {
 		const storage = memoryStorage();
 		write(storage);
 		expect(JSON.parse(storage.map.get(PREPAINT_KEY)!)).toMatchObject({
-			v: 1,
+			v: 2,
 			workoutId: WORKOUT,
 			rest: false,
-			card: { name: 'Back squat' }
+			card: { name: 'A1 Back squat' }
 		});
 	});
 

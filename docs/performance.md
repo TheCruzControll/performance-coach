@@ -448,14 +448,17 @@ Of `/(app)/progress`'s initial JS, 3.8 KB is a chunk its `load` awaits; of
   projection, the route's reducer table, the strength view and the header stopwatch moved into
   chunks fetched while the Shell restores (#249). The store's write path and the sync engine load
   on idle (`online.ts`); the outbox order (`order.ts`, about 0.25 KB) stays out of
-  `mutations.ts`; the logger and the prefill rules load right after first render; the set
-  editor, every sheet, `CustomExerciseSheet` and each Fix module load on intent. New workout UI that
+  `mutations.ts`; the set screen, its words and the prefill rules come with the strength view's
+  chunk, and Done's handlers (`src/routes/workout/set-actions.ts`, v2/10d) right after first
+  render; the set editor, every sheet, `CustomExerciseSheet` and each Fix module load on intent. New workout UI that
   is not on the restoring skeleton belongs in a lazy chunk too. The resume bar is one idle import
   from AppShell (at most 0.15 KB on every app route).
-- **Prepaint.** /workout paints the current exercise before the app starts, from the card it
-  keeps in localStorage (`src/lib/client/workout/prepaint.ts`, `pc:workout-prepaint:v1`, #410).
-  The inline script is allowed by its CSP hash and is 1.34 KB gzipped (a unit test caps it at
-  1.5 KB). The store drops the copy on every change; a 401 blocks it; sign-out deletes it.
+- **Prepaint.** /workout paints the set at hand before the app starts, from the set screen it
+  keeps in localStorage (`src/lib/client/workout/prepaint.ts`, `pc:workout-prepaint:v1`, #410;
+  its `v` is 2 since v2/10d, so a kept v1 card is ignored). With a rest shown it paints nothing
+  and the restoring skeleton waits for the app. The inline script is allowed by its CSP hash and
+  is 1,062 B gzipped since v2/10d (1.34 KB as the card; a unit test caps it at 1.5 KB). The store
+  drops the copy on every change; a 401 blocks it; sign-out deletes it.
 - **Svelte runtime rules.** A runtime feature the app does not already use joins the runtime
   chunk every route loads, so none goes onto a workout page without a measured reason (one
   `$state.snapshot` measured 230 B). In a component that calls `$state()`, a prop named `state`
@@ -464,7 +467,11 @@ Of `/(app)/progress`'s initial JS, 3.8 KB is a chunk its `load` awaits; of
   fixture with real taps over five fresh loads of `/workout`, with swipes, sheets and the rest
   timer between them): a set shows as done in a median of **36.5 ms, p95 42.4 ms** (gate: p95
   under 100 ms), with no layout shift while logging. Run 42802588785, before #370's fixes,
-  measured a median of 22.9 ms and p95 32.5 ms.
+  measured a median of 22.9 ms and p95 32.5 ms. Since v2/10d the spec logs each set through the
+  numbers sheet and Done, with What happened? and the resting screen between sets and no swipe;
+  the set screen's figures (`pc:set-confirmed` median and p95, INP p75, the blocking and usable
+  medians) are still to record from a local run of `e2e/perf-workout.e2e.ts`,
+  `e2e/perf-workout-load.e2e.ts` and `e2e/perf-launch.e2e.ts`, one at a time.
 - **INP p75** on `/workout`: **88 ms** from Event Timing (loads 80, 88, 96, 88, 56) and 88 ms
   from web-vitals, the library RUM beacons with `route_id` `/workout` (gate: 200 ms or less);
   `/workout/run` 80 ms and `/workout/session` 56 ms. Run 42802588785 measured 56 ms on

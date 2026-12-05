@@ -37,7 +37,7 @@ export function restedSet(view: WorkoutView): CanonicalSet | null {
 	return newest;
 }
 
-/** The logger's prefill for a slot's next set, as Logger.svelte reads it (nextSet, the same inputs). */
+/** The prefill for a slot's next set, as the set screen reads it (nextSet, the same inputs). */
 function prefillOf(view: WorkoutView, slot: SlotView, unit: WeightUnit) {
 	const exercise = view.exercises[slot.exerciseId];
 	const performed: PerformedExercise = {
@@ -113,8 +113,8 @@ export interface RestFeedback {
 /**
  * The feedback for the rest that is running (`running`, restingOf's rest), at `now`: awake while
  * it runs or is paused, and the vibration and the tone when a running one ends. That includes a
- * rest behind the logger's 'Not saved on this device', which still runs there. A stale rest that
- * another device's newer set left behind is not running (restingOf gives none) and gets none:
+ * rest whose set was not saved, which still runs on the resting screen that says so. A stale rest
+ * that another device's newer set left behind is not running (restingOf gives none) and gets none:
  * nothing would say what the buzz was for.
  */
 export function restFeedback(running: RestState | null, now: number): RestFeedback {

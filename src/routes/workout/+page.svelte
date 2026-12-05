@@ -21,8 +21,8 @@
 	let StrengthView = $state.raw<typeof StrengthViewComponent | null>(null);
 	const ready = () => view!.then((module) => (StrengthView = module.default));
 
-	// The Shell's prepaint (Prepaint.svelte): the current exercise this device kept, painted
-	// before the app starts, in the skeleton's place (prepaint.ts).
+	// The Shell's prepaint (Prepaint.svelte): the set screen this device kept, painted before the
+	// app starts, in the skeleton's place (prepaint.ts).
 
 	// ?start=<lineage> or ?new=run|other starts a workout (StartFlow.svelte, lazy). Read once
 	// mounted, never while prerendering: SvelteKit refuses the query there.
@@ -36,7 +36,8 @@
 	<title>Workout · Performance Coach</title>
 </svelte:head>
 
-<Shell {table} {ready} {start}>
+<!-- Focus mode (v2/10d): the top line, and the set as the whole screen. -->
+<Shell focus {table} {ready} {start}>
 	{#snippet prepaint()}<Prepaint />{/snippet}
 	{#snippet children(snapshot, load, active)}
 		{#if StrengthView}

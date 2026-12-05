@@ -7,7 +7,15 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { expectNoShift, expectNoSideScroll } from './desktop';
 import { captureScreen, signedOut } from './support';
-import { forceSafeArea, gotoWorkout, seedWorkout, workoutDay } from './workout-support';
+import {
+	closeSheet,
+	forceSafeArea,
+	gotoWorkout,
+	openSets,
+	seedWorkout,
+	setRows,
+	workoutDay
+} from './workout-support';
 
 type Kits = Awaited<ReturnType<typeof workoutDay>>;
 let kits: Kits;
@@ -80,31 +88,28 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		await seedWorkout(page, kits.strength);
 		await gotoWorkout(page);
 
+		// The workout's title is the page's h1, there for assistive tech only (the top line, v2/10d).
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lower body & pull');
-		// The current exercise (the strength view's details: workout-strength.e2e.ts).
+		// The set at hand (the strength view's details: workout-strength.e2e.ts).
 		await expect(page.getByRole('heading', { level: 2 })).toHaveText('Back squat');
 		const main = page.getByTestId('workout-main');
-		const squat = main.getByTestId('exercise');
-		await expect(squat.getByTestId('exercise-target')).toContainText(
-			'Work up to a set of 5 @ RPE 7'
-		);
-		await expect(squat.getByTestId('set')).toHaveText([
-			/^1\s*5 reps · RPE 7\s*Now$/,
-			/^2\s*5 reps · ≈ 97\.5 kg\s*To do$/,
-			/^3\s*5 reps · ≈ 97\.5 kg\s*To do$/,
-			/^4\s*5 reps · ≈ 97\.5 kg\s*To do$/
+		const logger = main.getByTestId('set-logger');
+		await expect(logger.getByTestId('set-hint')).toHaveText(/^Effort 7\b/);
+		await openSets(page);
+		await expect(setRows(page)).toHaveText([
+			/^Set\s1\s*5 reps · RPE 7\s*Now$/,
+			/^Set\s2\s*5 reps · ≈ 97\.5 kg\s*To do$/,
+			/^Set\s3\s*5 reps · ≈ 97\.5 kg\s*To do$/,
+			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*To do$/
 		]);
+		await closeSheet(page, 'sets-sheet');
 		// The stopwatch runs from the start, 12 minutes ago.
 		await expect(page.getByRole('timer', { name: 'Workout time' })).toHaveText(/^\s*12:\d\d\s*$/);
-		// The set logger shows once its chunk has loaded, after the first render, and the navigation
-		// once the store is open too (data-store): compare the view with both on each side of the
-		// reload.
-		const logger = main.getByTestId('set-logger');
-		const pager = main.getByRole('navigation', { name: 'Previous and next exercise' });
+		// The set screen is in the view's first render: compare the view with the store open
+		// (data-store) on each side of the reload.
 		const open = page.locator('main#main[data-store]');
 		await expect(open).toBeAttached();
 		await expect(logger).toBeVisible();
-		await expect(pager).toBeVisible();
 		const restored = await main.innerText();
 
 		await page.reload();
@@ -112,7 +117,6 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lower body & pull');
 		await expect(open).toBeAttached();
 		await expect(logger).toBeVisible();
-		await expect(pager).toBeVisible();
 		expect(await main.innerText()).toBe(restored);
 		// Nothing is read from the server; the sync engine's POSTs are workout-sync-wiring's.
 		expect(api.filter((r) => r.includes('/api/workouts') && !r.startsWith('POST '))).toEqual([]);
@@ -220,9 +224,10 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		await page.goto('/workout');
 		await expect(page.getByTestId('workout-restoring')).toBeVisible();
 		await page.waitForFunction(() => document.fonts.status === 'loaded');
+		// The top line (v2/10d): its × and clock come with the store, in places kept for them.
 		const header = page.getByTestId('workout-header');
 		await expectNoShift(page, {
-			boxes: [header, page.getByRole('link', { name: 'Minimise' })],
+			boxes: [header],
 			action: async () => {
 				await page.evaluate(() =>
 					(window as unknown as { __releaseRestore: () => void }).__releaseRestore()
@@ -243,8 +248,14 @@ test.describe('the workout screen (IndexedDB only)', () => {
 					(el, s) => parseFloat(getComputedStyle(el).getPropertyValue(`padding-${s}`)),
 					side
 				);
+		// The top line clears the top; the set screen's action block clears the home indicator
+		// itself (v2/10d), so the strength route's foot adds nothing.
+		const action = page.getByTestId('complete-set').locator('xpath=..');
+		const actionBottom = () =>
+			action.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
 		expect(await padding('workout-header', 'top')).toBeGreaterThanOrEqual(47);
-		expect(await padding('workout-foot', 'bottom')).toBeGreaterThanOrEqual(34);
+		expect(await actionBottom()).toBeGreaterThanOrEqual(34);
+		expect(await padding('workout-foot', 'bottom')).toBe(0);
 		await forceSafeArea(page, { top: 0, bottom: 0 });
 		expect(await padding('workout-header', 'top')).toBeLessThan(47);
 		expect(await padding('workout-foot', 'bottom')).toBe(0);
@@ -288,8 +299,13 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		await gotoWorkout(page);
 		await expectNoSideScroll(page);
 		await expectTargets(page);
-		// The workout keeps the 20 px gutter (workout/Shell.svelte) until v2/10 redesigns the set.
-		await expect(page.locator('.workout > .body')).toHaveCSS('padding-left', '20px');
+		// The strength route's focus mode (v2/10d): the body has no gutter of its own, and the set's
+		// block takes the app's 28 px.
+		await expect(page.locator('.workout > .body')).toHaveCSS('padding-left', '0px');
+		await expect(page.getByTestId('set-logger').locator('.block')).toHaveCSS(
+			'padding-left',
+			'28px'
+		);
 		await captureScreen(page, testInfo, 'workout-active');
 
 		await page.evaluate(() => (document.documentElement.style.fontSize = '150%'));
@@ -304,8 +320,8 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		await gotoWorkout(page);
 		await page.evaluate(() => (document.documentElement.style.fontSize = '150%'));
 		await page.waitForFunction(() => document.fonts.status === 'loaded');
-		// The sync status loads on idle after the store, and at 150 % takes a row of its own under
-		// Minimise: the header is measured once it is there, so only the pause can move it.
+		// The sync status loads on idle after the store: the top line is measured once it is there,
+		// so only the pause can move it.
 		await expect(page.getByTestId('sync-status')).toBeVisible();
 		const header = page.getByTestId('workout-header');
 		const title = page.getByRole('heading', { level: 1 });
@@ -369,9 +385,7 @@ test.describe('the workout screen offline (service worker)', () => {
 			await page.goto(path);
 			await expect(ready(page)).toBeAttached();
 			await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lower body & pull');
-			await expect(page.getByTestId('exercise').getByRole('heading', { level: 2 })).toHaveText(
-				'Back squat'
-			);
+			await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 		}
 		await context.setOffline(false);
 	});

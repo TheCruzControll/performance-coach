@@ -16,12 +16,19 @@
   Once a set is logged, a visible Finish (HeaderFinish.svelte, exported from here so it loads with
   the menu) sits at the end of the title's line too, so finishing never means hunting through the
   menu; the menu keeps Finish workout.
+  In the strength workout's focus mode (v2/10d, 7.3) its trigger is the top line's ghost × (`trigger
+  ="close"`, still 'Workout options' until v2/11's Leaving), and the sheet gains, first, the rows
+  that carry what the header's Minimise, Previous and Next, the side list and Up next's Add exercise
+  did: Come back to it later (a link to Today), and, from the strength view (`strength`), All
+  exercises and Add an exercise, each closing the menu as its sheet opens.
 -->
 <script module lang="ts">
 	export { default as HeaderFinish } from './HeaderFinish.svelte';
 </script>
 
 <script lang="ts">
+	import { resolve } from '$app/paths';
+	import type { StrengthMenu } from '#lib/client/workout/active.svelte.ts';
 	import type { InProgress } from '#lib/client/workout/start.ts';
 	import type { WorkoutStore } from '#lib/client/workout/store.ts';
 	import type { RestState, WorkoutView } from '#lib/domain/workout/index.ts';
@@ -36,14 +43,18 @@
 		view: WorkoutView;
 		store: WorkoutStore;
 		/**
-		 * The rest that is running (ActiveWorkout.resting), shown or behind the 'Not saved' notice,
-		 * null for none: its rows are offered for it alone, never for a stale rest the device holds.
+		 * The rest that is running (ActiveWorkout.resting), on the resting screen, null for none: its
+		 * rows are offered for it alone, never for a stale rest the device holds.
 		 */
 		rest: RestState | null;
 		onfinish: () => void;
+		/** The header's More button, or the strength top line's ghost × (focus mode). */
+		trigger?: 'more' | 'close';
+		/** The strength view's rows (ActiveWorkout.strength): All exercises, Add an exercise. */
+		strength?: StrengthMenu | null;
 	}
 
-	let { view, store, rest: held, onfinish }: Props = $props();
+	let { view, store, rest: held, onfinish, trigger = 'more', strength = null }: Props = $props();
 
 	let open = $state(false);
 
@@ -86,6 +97,13 @@
 		onfinish();
 	}
 
+	/** A strength row: the menu closes as the sheet it asks for opens over it. */
+	const opens = (act: (event: MouseEvent) => void) => (event: MouseEvent) => {
+		if (!open) return;
+		open = false;
+		act(event);
+	};
+
 	/** A rest's row: Pause or Resume, or Start the rest again, at the time of the tap (7.3). */
 	function rest(type: 'rest.pause' | 'rest.resume' | 'rest.reset') {
 		store.dispatch({ type, workoutId: view.workout.id, at: Date.now() });
@@ -113,16 +131,18 @@
 	}
 </script>
 
-<IconButton
-	icon="more"
-	label="Workout options"
-	onclick={(event) => {
-		// Safari never focuses a tapped button: the sheet returns focus to what has it.
-		(event.currentTarget as HTMLElement).focus();
-		open = true;
-	}}
-	data-testid="workout-menu-button"
-/>
+<span class="trigger" data-trigger={trigger}>
+	<IconButton
+		icon={trigger === 'close' ? 'close' : 'more'}
+		label="Workout options"
+		onclick={(event) => {
+			// Safari never focuses a tapped button: the sheet returns focus to what has it.
+			(event.currentTarget as HTMLElement).focus();
+			open = true;
+		}}
+		data-testid="workout-menu-button"
+	/>
+</span>
 
 <BottomSheet
 	bind:open
@@ -165,6 +185,34 @@
 					data-testid="confirm-discard">Discard workout</Button
 				>
 			{:else}
+				{#if trigger === 'close'}
+					<Button
+						block
+						variant="secondary"
+						icon="chevron-down"
+						href={resolve('/(app)/today')}
+						data-testid="menu-minimise">Come back to it later</Button
+					>
+				{/if}
+				{#if strength?.exercises}
+					<Button
+						block
+						variant="secondary"
+						icon="train"
+						onclick={opens(strength.onexercises)}
+						data-testid="menu-exercises">All exercises</Button
+					>
+				{/if}
+				{#if strength}
+					<Button
+						block
+						variant="secondary"
+						icon="plus"
+						onpointerdown={strength.onaddintent}
+						onclick={opens(strength.onadd)}
+						data-testid="menu-add-exercise">Add an exercise</Button
+					>
+				{/if}
 				{#if held}
 					{#if !restDone(held, Date.now())}
 						<Button
@@ -205,6 +253,16 @@
 {#if Settings}<Settings bind:open={settingsOpen} />{/if}
 
 <style>
+	.trigger {
+		display: contents;
+	}
+
+	/* The top line's ghost ×: a 16 px glyph in its 44 px target (Paper "Top"). */
+	.trigger[data-trigger='close'] :global(.icon-btn svg) {
+		width: 1rem;
+		height: 1rem;
+	}
+
 	.consequence {
 		font-size: var(--text-sm);
 		line-height: var(--leading-normal);

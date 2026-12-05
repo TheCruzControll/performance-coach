@@ -3,33 +3,33 @@
  * logged in one tap and shows as done in under 100 ms, and every interaction answers within INP's
  * "good" 200 ms, even on a slow phone. Under DevTools 4× CPU throttling, over FIVE fresh loads of
  * /workout (a new page each, the device's workout carried over in IndexedDB), 20 sets of the
- * shared kit fixture (the superset included) are logged with real taps on the steppers, the RPE
- * chips and Complete set, and each load also swipes the exercise card away and back, opens and
- * closes the exercise's options sheet and works the rest timer (+30 s, Pause, Resume, Skip). Sync
- * runs against the real endpoint, so every number includes the flusher's work. Gates:
- * - pc:set-confirmed (Logger.svelte: from the tap to the frame that shows the row done), over the
- *   20 sets: p95 < 100 ms, with the median and every sample annotated;
+ * shared kit fixture (the superset included) are logged with real taps on the set screen (v2/10d):
+ * its numbers (N1: the XL numeral, a stepper, Use), Done and the effort on the resting screen, and
+ * each load also opens and closes What happened? and works the rest timer (+30 s, Pause, Resume,
+ * Start next set). The flow moves on by itself at Done. Sync runs against the real endpoint, so
+ * every number includes the flusher's work. Gates:
+ * - pc:set-confirmed (set-actions.ts: from the tap to the frame that shows the next screen), over
+ *   the 20 sets: p95 < 100 ms, with the median and every sample annotated;
  * - INP p75 over the loads ≤ 200 ms (M4 criterion 4, read as CrUX reads a page: one INP per load,
  *   then its 75th percentile), from both sources: Event Timing over every interaction of the load,
  *   and the web-vitals INP the app beaconed for route_id '/workout' (read from Postgres once the
  *   page is hidden, idle first, so web-vitals has every interaction when it reports);
- * - layout shift 0 while logging: every shift from the steppers, the chips, Complete set and what
- *   they change (the rows, the logger's next set, Up next after an exercise's last set), input or
- *   not, each one's sources in the message. Starting the next exercise, the swipes, the sheet and
- *   the rest timer change the screen by design: measured apart and annotated, in sum and kind by
- *   kind with what moved;
+ * - layout shift 0 while logging: every shift from the numbers, the effort, Done and what they
+ *   change (the next set, the next exercise), input or not, each one's sources in the message. A
+ *   first weight typed in (its numeral grows from a dash), the sheet and the rest timer change the
+ *   screen by design: measured apart and annotated, in sum and kind by kind with what moved;
  * - /workout/run and /workout/session, a shorter run each (steppers, chips or switches, and their
  *   log or save): INP ≤ 200 ms from Event Timing and from web-vitals' row for the route;
  * - /workout's main-thread blocking on a reload the service worker controls, with the workout
  *   active: median of 5 ≤ 250 ms (target 200), measured as perf.e2e.ts measures every screen;
  * - every interaction named by what was tapped (tagged on pointerdown, since Event Timing's target
- *   is null once a sheet's Close, Up next's Start or a swiped card has left the page), none left
+ *   is null once a sheet's Close or a set's screen has left the page), none left
  *   unattributed, and the slowest of each load ≤ 200 ms: INP's "good" for every tap, not just
  *   p75 (CI measured 56 ms at worst, run 42977173433, all of it then unattributed);
- * - dropped frames: no frame over 32 ms (two 60 Hz frames: one dropped) while the options sheet
- *   opens and closes, the card is swiped and comes back, and the rest bar runs and is worked,
- *   leaving out the frames a tap was answered in, which the INP gates above hold (e2e/frames.ts).
- *   A tapped motion is watched from its first tap, the rest bar as it runs. The Options tap is
+ * - dropped frames: no frame over 32 ms (two 60 Hz frames: one dropped) while What happened?
+ *   opens and closes and the rest bar runs and is worked, leaving out the frames a tap was answered
+ *   in, which the INP gates above hold (e2e/frames.ts). A tapped motion is watched from its first
+ *   tap, the rest bar as it runs. The sheet's tap is
  *   answered until its sheet starts to move: on a page's first tap the sheet's chunk loads first,
  *   so it mounts after the tap's first paint, where Event Timing has stopped; that wait is
  *   annotated. Only the page's own work is measured: the sheet's motion is awaited by
@@ -46,7 +46,7 @@ import { framesFrom, longFrames } from './frames';
 import { attribute, inp, percentile, type Tag } from './inp';
 import { resetPrograms } from './program-support';
 import { query } from './support';
-import { afterDone, gotoWorkout, seedWorkout, slidesEnded, workoutDay } from './workout-support';
+import { afterDone, gotoWorkout, seedWorkout, workoutDay } from './workout-support';
 
 /** Tap to the frame that shows the set done (M4 criterion 3). */
 const CONFIRM_P95_MS = 100;
@@ -62,8 +62,6 @@ const LOADS = 5;
 const SETS_EACH = 4;
 const SETS = 5 * SETS_EACH;
 const SETS_PER_LOAD = SETS / LOADS;
-/** How far a swipe drags the card: well past swipe.ts's distance threshold. */
-const SWIPE_PX = 200;
 /** Two 60 Hz frames: a frame longer than this dropped at least one. */
 const FRAME_MS = 32;
 /** How long the rest bar is watched running, untouched, before its controls: one 1 Hz tick at least. */
@@ -71,10 +69,10 @@ const REST_WATCH_MS = 1_100;
 
 /** The interactions logging a set is: layout shift is gated on them. */
 const LOGGING_KINDS = ['stepper', 'chip', 'complete-set'] as const;
-/** What else a load does: the next exercise, the rest timer, the options sheet and the swipes. */
-const OTHER_KINDS = ['start', 'rest', 'sheet', 'swipe', 'other'] as const;
+/** What else a load does: a first weight, the rest timer and What happened?. */
+const OTHER_KINDS = ['start', 'rest', 'sheet', 'other'] as const;
 /** The motion the dropped-frame gate watches. */
-const MOTION_KINDS = ['sheet', 'swipe', 'rest'] as const;
+const MOTION_KINDS = ['sheet', 'rest'] as const;
 
 type Kind = (typeof LOGGING_KINDS)[number] | (typeof OTHER_KINDS)[number];
 type Motion = (typeof MOTION_KINDS)[number];
@@ -119,19 +117,16 @@ test.use({ trace: { mode: 'retain-on-failure', snapshots: false } });
 test.beforeEach(() => resetPrograms());
 test.afterAll(() => resetPrograms());
 
+/** The set screen (v2/10d), its exercise, its numbers (N1) and What happened? (M1). */
 const logger = (page: Page) => page.getByTestId('set-logger');
-const card = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
+const heading = (page: Page) => logger(page).getByTestId('set-name');
 const pill = (page: Page) => page.getByTestId('rest-timer');
-const sheet = (page: Page) => page.getByTestId('exercise-actions-sheet');
-const increase = (page: Page, field: 'logger-load' | 'logger-amount') =>
-	logger(page)
+const numbers = (page: Page) => page.getByTestId('stepper-sheet');
+const sheet = (page: Page) => page.getByTestId('what-happened');
+const increase = (page: Page, field: 'edit-xl' | 'edit-m') =>
+	numbers(page)
 		.getByTestId(field)
 		.getByRole('button', { name: /^Increase / });
-const decrease = (page: Page, field: 'logger-amount') =>
-	logger(page)
-		.getByTestId(field)
-		.getByRole('button', { name: /^Decrease / });
 
 /**
  * Records Event Timing interactions (by what their target is), pointerdown tags (what was tapped,
@@ -139,11 +134,11 @@ const decrease = (page: Page, field: 'logger-amount') =>
  * __frames.start() is on, until __frames.stop() returns them.
  */
 function observe() {
-	/** A transition of the options sheet itself (BottomSheet's panel, a child of the dialog). */
+	/** A transition of What happened? itself (BottomSheet's panel, a child of the dialog). */
 	const sheetMotion = (event: TransitionEvent) =>
 		event.propertyName === 'transform' &&
 		event.target instanceof Element &&
-		event.target.parentElement?.getAttribute('data-testid') === 'exercise-actions-sheet';
+		event.target.parentElement?.getAttribute('data-testid') === 'what-happened';
 	const interactions: Interaction[] = [];
 	const tags: Tag<Kind>[] = [];
 	const shifts: Shift[] = [];
@@ -152,12 +147,13 @@ function observe() {
 		if (el?.closest('[data-testid="complete-set"]')) return 'complete-set';
 		// The effort picked on the resting screen (v2/10b): a logging tap, before the rest's own.
 		if (el?.closest('[data-testid="effort"]')) return 'chip';
-		if (el?.closest('[data-testid="logger-load"], [data-testid="logger-amount"]')) return 'stepper';
-		if (el?.closest('[data-testid="up-next"]')) return 'start';
+		// The set's numbers (v2/10d): the numeral that opens N1, its steppers and its Use.
+		if (el?.closest('[data-testid="set-xl"], [data-testid="stepper-sheet"]')) return 'stepper';
 		if (el?.closest('[data-testid="rest-timer"]')) return 'rest';
-		if (el?.closest('[data-testid="exercise-actions"], [data-testid="exercise-actions-sheet"]'))
-			return 'sheet';
-		if (el?.closest('[data-testid="exercise"]')) return 'swipe';
+		// The rest's Pause and Resume are the × menu's rows (v2/10b).
+		if (el?.closest('[data-testid="workout-menu-button"], [data-testid="workout-menu"]'))
+			return 'rest';
+		if (el?.closest('[data-testid="set-more"], [data-testid="what-happened"]')) return 'sheet';
 		return 'other';
 	};
 	new PerformanceObserver((list) => {
@@ -192,14 +188,14 @@ function observe() {
 			passive: true
 		}
 	);
-	// The Options tap's answer: from its pointerdown to the sheet's first transition (its motion).
+	// The sheet's tap's answer: from its pointerdown to the sheet's first transition (its motion).
 	const answers: [number, number][] = [];
 	let asked: number | null = null;
 	addEventListener(
 		'pointerdown',
 		(event) => {
 			const el = event.target instanceof Element ? event.target : null;
-			if (el?.closest('[data-testid="exercise-actions"]')) asked = event.timeStamp;
+			if (el?.closest('[data-testid="set-more"]')) asked = event.timeStamp;
 		},
 		{ capture: true, passive: true }
 	);
@@ -253,32 +249,54 @@ const painted = (page: Page) =>
 		() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
 	);
 
-/** Waits until `count` sets have been confirmed on screen (Logger's pc:set-confirmed). */
+/** Waits until `count` sets have been confirmed on screen (set-actions.ts's pc:set-confirmed). */
 const confirmed = (page: Page, count: number) =>
 	page.waitForFunction((n) => performance.getEntriesByName('pc:set-confirmed').length >= n, count);
 
 /**
- * One set, with real taps: the amount stepper up and back down, then Complete set, then the effort
- * on the resting screen when the set starts a rest (v2/10b; the loop below works the rest, or
- * clears it). `weigh` first taps the load up once, for an RPE-picked load the logger leaves at 0.
+ * One set, with real taps (v2/10d): its numbers (N1) opened from the XL numeral, the amount
+ * stepped up once (a numeral of the same width: nothing beside it moves) and Use, then Done, then
+ * the effort on the resting screen when the set starts a rest (v2/10b; the loop below works the
+ * rest, or clears it). A timed set's numbers log it (N1's Log 0:50): it has no Done to tap.
  * Returns the taps, every one a logging interaction.
  */
-async function logOne(page: Page, done: number, { weigh = false } = {}): Promise<number> {
-	if (weigh) await increase(page, 'logger-load').click();
-	await increase(page, 'logger-amount').click();
-	await decrease(page, 'logger-amount').click();
-	await logger(page).getByTestId('complete-set').click();
+async function logOne(page: Page, done: number): Promise<number> {
+	await logger(page).getByTestId('set-xl').click();
+	await expect(numbers(page)).toBeVisible();
+	await increase(page, 'edit-m').click();
+	const use = numbers(page).getByTestId('use-numbers');
+	const logs = /^Log\b/.test(((await use.textContent()) ?? '').trim());
+	await use.click();
+	let taps = 3;
+	if (!logs) {
+		await expect(numbers(page)).toBeHidden();
+		await logger(page).getByTestId('complete-set').click();
+		taps += 1;
+	}
 	// The set confirmed on screen first, so the resting screen it starts is there to be read.
 	await confirmed(page, done + 1);
-	const taps = weigh ? 4 : 3;
 	if (!(await pill(page).isVisible())) return taps;
 	await pill(page).getByRole('radio', { name: '9', exact: true }).check();
 	return taps + 1;
 }
 
-/** A set to log, in workout order: the exercise to start first (from Up next), if any. */
+/**
+ * A first weight for an RPE-picked load the set screen shows as a dash (W5): N1's load stepped up
+ * once, and Use. Its numeral grows from the dash, so it is measured apart, as the start of the
+ * exercise. Returns the taps.
+ */
+async function weigh(page: Page): Promise<number> {
+	await logger(page).getByTestId('set-xl').click();
+	await expect(numbers(page)).toBeVisible();
+	await increase(page, 'edit-xl').click();
+	await numbers(page).getByTestId('use-numbers').click();
+	await expect(numbers(page)).toBeHidden();
+	await expect(logger(page).getByTestId('set-xl-value')).not.toHaveText('—');
+	return 3;
+}
+
+/** A set to log, in workout order: whether its weight is typed in first. */
 interface PlannedSet {
-	start: string | null;
 	weigh: boolean;
 }
 
@@ -291,9 +309,8 @@ function setsInOrder(kit: StrengthKit): PlannedSet[] {
 		const rounds = slot.superset === null ? 1 : 2;
 		for (let set = 0; set < SETS_EACH * rounds; set += 1) {
 			order.push({
-				start: position > 0 && set === 0 ? slot.exercise.name : null,
-				// A weighted exercise with no history starts at 0 (the leg press and the Romanian
-				// deadlift): its first set taps a weight in; the next ones keep it.
+				// A weighted exercise with no history starts at a dash (the leg press and the
+				// Romanian deadlift): its first set taps a weight in; the next ones keep it.
 				weigh: set === 0 && slot.exercise.loadType === 'external' && slot.previous === null
 			});
 		}
@@ -353,7 +370,7 @@ async function apart(
 }
 
 /**
- * Arms a wait for the options sheet's next motion to end, for `sheetSettled`: by event, since a
+ * Arms a wait for What happened?'s next motion to end, for `sheetSettled`: by event, since a
  * poll would read the moving sheet every frame. Opening ends with its panel's transform
  * transition; closing with the dialog's close event (BottomSheet closes it at the transition's
  * end, or 420 ms on, whichever comes first, which can cancel the transition). Armed before the tap
@@ -364,7 +381,7 @@ const armSheetSettled = (page: Page, motion: 'open' | 'close') =>
 		const inSheet = (target: EventTarget | null, depth: number) => {
 			let el = target instanceof Element ? target : null;
 			for (let i = 0; i < depth; i++) el = el?.parentElement ?? null;
-			return el?.getAttribute('data-testid') === 'exercise-actions-sheet';
+			return el?.getAttribute('data-testid') === 'what-happened';
 		};
 		(window as unknown as { __sheetSettled: Promise<void> }).__sheetSettled = new Promise(
 			(done) => {
@@ -385,22 +402,6 @@ const armSheetSettled = (page: Page, motion: 'open' | 'close') =>
 
 const sheetSettled = (page: Page) =>
 	page.evaluate(() => (window as unknown as { __sheetSettled: Promise<void> }).__sheetSettled);
-
-/**
- * A mouse drag across the card's name, in steps, as a hand would (workout-navigation.e2e.ts),
- * once the blocks a change moved have slid to their place (flip.ts): the rest pill rising with a
- * taller logger passes over the name on a short screen.
- */
-async function swipe(page: Page, dx: number) {
-	await slidesEnded(page);
-	const box = (await heading(page).boundingBox())!;
-	const x = box.x + box.width / 2;
-	const y = box.y + box.height / 2;
-	await page.mouse.move(x, y);
-	await page.mouse.down();
-	await page.mouse.move(x + dx, y, { steps: 8 });
-	await page.mouse.up();
-}
 
 /** Two idle periods on, web-vitals has read every interaction: then the page is hidden. */
 async function hide(page: Page) {
@@ -442,7 +443,7 @@ async function beaconedInp(route: string, since: Date, longest: number) {
 
 /**
  * What the page observed: its Event Timing interactions, pointerdown tags, layout shifts and the
- * Options taps' answers ([pointerdown, the sheet's first transition], observe()).
+ * sheet taps' answers ([pointerdown, the sheet's first transition], observe()).
  */
 const observed = (page: Page) =>
 	page.evaluate(() => {
@@ -477,7 +478,7 @@ async function openThrottled(page: Page, kind: StartKit['kind']) {
 test.describe('workout screen at 4× CPU', () => {
 	test.skip(({ browserName }) => browserName !== 'chromium', 'CPU throttling uses CDP');
 
-	test(`20 sets over ${LOADS} fresh loads, with swipes, sheets and rest controls: confirmed p95 < ${CONFIRM_P95_MS} ms, INP p75 ≤ ${INP_MS} ms and every tap attributed and ≤ ${INP_MS} ms, no layout shift while logging, no dropped frame in the motion`, async ({
+	test(`20 sets over ${LOADS} fresh loads, with sheets and rest controls: confirmed p95 < ${CONFIRM_P95_MS} ms, INP p75 ≤ ${INP_MS} ms and every tap attributed and ≤ ${INP_MS} ms, no layout shift while logging, no dropped frame in the motion`, async ({
 		page,
 		context
 	}, testInfo) => {
@@ -503,7 +504,7 @@ test.describe('workout screen at 4× CPU', () => {
 		const motion = new Map(
 			MOTION_KINDS.map((kind) => [kind, { frames: 0, longest: 0, dropped: [] as string[] }])
 		);
-		/** Per load: the Options tap to the frame its sheet starts to move in. */
+		/** Per load: What happened?'s tap to the frame its sheet starts to move in. */
 		const sheetWaits: string[] = [];
 		let restTaps = 0;
 		let done = 0;
@@ -513,59 +514,36 @@ test.describe('workout screen at 4× CPU', () => {
 			if (load > 0) current = await context.newPage();
 			const since = await dbNow();
 			await openThrottled(current, 'strength');
-			await expect(logger(current).or(current.getByTestId('up-next')).first()).toBeVisible();
+			await expect(logger(current)).toBeVisible();
 			// From here on: what this load's taps shift, not what loading did.
 			await current.evaluate(() => {
 				(window as unknown as { __shifts: unknown[] }).__shifts.length = 0;
 			});
 			// Every tap: the INP denominator, since the observer omits the fast ones.
 			let taps = 0;
-			// What changes the screen by design: navigation, a sheet, the rest timer.
+			// What changes the screen by design: a first weight, a sheet, the rest timer.
 			const windows: ApartWindow[] = [];
-			// The sheet's, the swipes' and the rest bar's animation frames.
+			// The sheet's and the rest bar's animation frames.
 			const frames: MotionFrames[] = [];
-
-			// The card swiped to a neighbour and back: the next one, or the previous at the end.
-			const name = (await heading(current).textContent())!.trim();
-			const last = await current.getByTestId('exercise-next').isDisabled();
-			await apart(
-				current,
-				windows,
-				'swipe',
-				async () => {
-					await swipe(current, last ? SWIPE_PX : -SWIPE_PX);
-					await expect(heading(current)).not.toHaveText(name);
-					await swipe(current, last ? -SWIPE_PX : SWIPE_PX);
-					await expect(heading(current)).toHaveText(name);
-				},
-				{ kind: 'swipe', frames }
-			);
-			taps += 2;
 
 			for (const [i, set] of order
 				.slice(load * SETS_PER_LOAD, (load + 1) * SETS_PER_LOAD)
 				.entries()) {
-				if (set.start) {
-					const next = set.start;
+				// The flow moved on by itself at the last Done (v2/10d); a first weight is typed in.
+				if (set.weigh) {
 					await apart(current, windows, 'start', async () => {
-						await current
-							.getByTestId('up-next')
-							.getByRole('button', { name: `Start ${next}` })
-							.click();
-						await expect(heading(current)).toHaveText(next);
-						await expect(logger(current).getByTestId('complete-set')).toBeVisible();
+						taps += await weigh(current);
 					});
-					taps += 1;
 				}
 				if (i === 0) {
-					// The exercise's options, opened and closed.
+					// What happened?, opened and closed.
 					await apart(
 						current,
 						windows,
 						'sheet',
 						async () => {
 							await armSheetSettled(current, 'open');
-							await card(current).getByTestId('exercise-actions').click();
+							await logger(current).getByTestId('set-more').click();
 							await sheetSettled(current);
 							await expect(sheet(current)).toBeVisible();
 							await armSheetSettled(current, 'close');
@@ -578,7 +556,7 @@ test.describe('workout screen at 4× CPU', () => {
 					taps += 2;
 				}
 				// pc:set-confirmed counts this page's sets only.
-				taps += await logOne(current, done - load * SETS_PER_LOAD, { weigh: set.weigh });
+				taps += await logOne(current, done - load * SETS_PER_LOAD);
 				done += 1;
 				// The rest the set started, watched running, then worked once a load: +30 s, Pause,
 				// Resume, Skip.
@@ -599,7 +577,7 @@ test.describe('workout screen at 4× CPU', () => {
 						},
 						{ kind: 'rest', frames, watchMs: REST_WATCH_MS }
 					);
-					taps += 4;
+					taps += 6;
 					restTaps += 4;
 				} else {
 					await afterDone(current);
@@ -634,7 +612,7 @@ test.describe('workout screen at 4× CPU', () => {
 				of.frames += Math.max(0, times.length - 1);
 				for (let f = 1; f < times.length; f++)
 					of.longest = Math.max(of.longest, round(times[f]! - times[f - 1]!));
-				// The Options tap is answered until the frame its sheet starts to move in: the last
+				// The sheet's tap is answered until the frame its sheet starts to move in: the last
 				// frame begun by its first transition's event (frames begin before their events).
 				const answered =
 					kind === 'sheet'
@@ -724,16 +702,16 @@ test.describe('workout screen at 4× CPU', () => {
 				.join(' | ')
 		});
 		testInfo.annotations.push({
-			type: 'options sheet: tap to motion (ms)',
+			type: 'What happened?: tap to motion (ms)',
 			description: sheetWaits.join(' · ')
 		});
 		const shifted = loggingShifts.reduce((sum, s) => sum + s.value, 0);
 		const what = loggingShifts.flatMap((s) => s.sources).join(' · ');
 		testInfo.annotations.push({
 			type: 'layout shift',
-			description: `${shifted} while logging${what && ` (${what})`} · ${apartShift} starting exercises, swiping, the sheet and the rest timer`
+			description: `${shifted} while logging${what && ` (${what})`} · ${apartShift} first weights, the sheet and the rest timer`
 		});
-		// What starting exercises, the swipes, the sheet and the rest timer moved, kind by kind.
+		// What first weights, the sheet and the rest timer moved, kind by kind.
 		testInfo.annotations.push({
 			type: 'layout shift apart',
 			description:

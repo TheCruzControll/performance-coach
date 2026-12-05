@@ -34,6 +34,8 @@ import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, query, resetTrainingProfile, SAME_ORIGIN } from './support';
 import {
+	afterDone,
+	enterNumbers,
 	gotoWorkout,
 	historyAfterDone,
 	injectMutation,
@@ -56,7 +58,6 @@ const menu = (page: Page) => page.getByTestId('workout-menu');
 const sheet = (page: Page) => page.getByTestId('finish-sheet');
 const summary = (page: Page) => page.getByTestId('workout-summary');
 const pill = (page: Page) => page.getByTestId('sync-pill');
-const headerFinish = (page: Page) => page.getByTestId('header-finish');
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
 
 const SET: LoggedSet = {
@@ -316,49 +317,40 @@ test.describe('finishing a workout', () => {
 		).toHaveAttribute('href', `/progress/workouts/${workoutId}`);
 	});
 
-	test('a visible Finish once a set is logged, beside the menu that keeps it', async ({
+	test('Finish is the menu’s once a set is logged, and the top line never moves for it', async ({
 		page,
 		request
 	}) => {
 		await startFromKit(page, request);
 		await expect(menuButton(page)).toBeVisible();
-		await expect(headerFinish(page)).toHaveCount(0);
 		const header = page.getByTestId('workout-header');
-		const title = header.getByRole('heading', { level: 1 });
 		const stopwatch = header.getByTestId('stopwatch');
-		const [headerBefore, titleBefore] = [await boxOf(header), await boxOf(title)];
-		const [clockBefore, moreBefore] = [await boxOf(stopwatch), await boxOf(menuButton(page))];
+		const [headerBefore, clockBefore, closeBefore] = [
+			await boxOf(header),
+			await boxOf(stopwatch),
+			await boxOf(menuButton(page))
+		];
 
 		// The first set works up to a weight with none suggested: it logs once a weight is in.
-		const logger = page.getByTestId('set-logger');
-		await logger
-			.getByTestId('logger-load')
-			.getByRole('button', { name: /^Increase / })
-			.click();
-		await logger.getByTestId('complete-set').click();
-		await expect(headerFinish(page)).toBeVisible();
-		await expect(headerFinish(page)).toHaveText('Finish');
-		await expect(headerFinish(page)).toBeInViewport();
+		await enterNumbers(page, { load: '100' });
+		await page.getByTestId('set-logger').getByTestId('complete-set').click();
+		await afterDone(page);
+		// The top line gains no Finish (v2/10d): it keeps its ×, its status and its clock, unmoved.
+		await expect(page.getByTestId('header-finish')).toHaveCount(0);
 		await expectNoSideScroll(page);
-		// The title keeps to its one line, so the header (and the page under it) never moves.
-		const [headerAfter, titleAfter] = [await boxOf(header), await boxOf(title)];
+		const [headerAfter, clockAfter, closeAfter] = [
+			await boxOf(header),
+			await boxOf(stopwatch),
+			await boxOf(menuButton(page))
+		];
 		expect(Math.abs(headerAfter.height - headerBefore.height)).toBeLessThanOrEqual(1);
-		expect(Math.abs(titleAfter.height - titleBefore.height)).toBeLessThanOrEqual(1);
-		// It takes the title's room, never the stopwatch's: the stopwatch and More stay put.
-		const [clockAfter, moreAfter] = [await boxOf(stopwatch), await boxOf(menuButton(page))];
 		expect(Math.abs(clockAfter.x - clockBefore.x)).toBeLessThanOrEqual(1);
-		expect(Math.abs(moreAfter.x - moreBefore.x)).toBeLessThanOrEqual(1);
-		// Apart, so Finish's widened hit area never reaches over the stopwatch's.
-		const own = await boxOf(headerFinish(page));
-		expect(clockAfter.x - (own.x + own.width)).toBeGreaterThanOrEqual(8);
+		expect(Math.abs(closeAfter.x - closeBefore.x)).toBeLessThanOrEqual(1);
 
 		// The menu keeps Finish workout.
 		await menuButton(page).click();
 		await expect(menu(page).getByTestId('menu-finish')).toBeVisible();
-		await page.keyboard.press('Escape');
-		await expect(menu(page)).toBeHidden();
-
-		await headerFinish(page).click();
+		await menu(page).getByTestId('menu-finish').click();
 		await expect(sheet(page)).toBeVisible();
 		await expect(sheet(page).getByRole('heading', { name: 'Finish workout?' })).toBeVisible();
 	});
@@ -598,33 +590,48 @@ test.describe('discarding a workout', () => {
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
-	test('the visible Finish sits beside the More button, with hover and focus states', async ({
+	test('with nothing left, the exercise’s Finish workout opens the finish, from the keyboard too', async ({
 		page,
 		request
 	}) => {
 		const { kit, workoutId } = await startFromKit(page, request);
-		await injectMutation(
-			page,
-			setOf(kit as StrengthKit, workoutId, 'back_squat', 1, { weight: 100, reps: 5, rpe: 8 })
-		);
-		const finish = headerFinish(page);
+		// Every exercise but the back squat skipped: its last set leaves nothing to do.
+		const strength = kit as StrengthKit;
+		for (const slot of strength.exercises.slice(1))
+			for (const [i] of slot.sets.entries())
+				await injectMutation(
+					page,
+					createMutation('set.skip', {
+						workoutId,
+						at: new Date().toISOString(),
+						payload: {
+							position: slot.position,
+							plannedLineage: slot.plannedLineage,
+							setIndex: i + 1,
+							exerciseId: slot.exercise.id,
+							unit: 'kg'
+						}
+					})
+				);
+		for (const [i] of strength.exercises[0]!.sets.entries())
+			await injectMutation(
+				page,
+				setOf(strength, workoutId, 'back_squat', i + 1, { weight: 100, reps: 5, rpe: 8 })
+			);
+		await page.reload();
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		// The exercise's state (until v2/10g's L1): its Finish workout, filled.
+		const finish = page.getByTestId('exercise-state').getByTestId('up-next-finish');
 		await expect(finish).toBeVisible();
-		const [own, more] = [await boxOf(finish), await boxOf(menuButton(page))];
-		expect(own.x + own.width).toBeLessThanOrEqual(more.x);
-		expect(Math.abs(own.y + own.height / 2 - (more.y + more.height / 2))).toBeLessThanOrEqual(2);
-
 		const background = () => finish.evaluate((el) => getComputedStyle(el).backgroundColor);
 		const resting = await background();
 		await finish.hover();
 		await expect.poll(background).not.toBe(resting);
 		await page.mouse.move(0, 0);
 
-		// In the tab order as on screen: Finish, then the stopwatch, then More.
-		const stopwatch = page.getByRole('button', { name: 'Pause workout time' });
-		await menuButton(page).focus();
+		await finish.focus();
 		await page.keyboard.press('Shift+Tab');
-		await expect(stopwatch).toBeFocused();
-		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Tab');
 		await expect(finish).toBeFocused();
 		expect(await finish.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
 		await page.keyboard.press('Enter');

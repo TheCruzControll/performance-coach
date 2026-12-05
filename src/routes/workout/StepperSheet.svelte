@@ -123,6 +123,8 @@
 	}
 
 	function take(event: MouseEvent) {
+		// A tap landing while the sheet closes does nothing: it was closed without taking.
+		if (!open) return;
 		const lacking = missingInput(fields, set);
 		if (lacking) {
 			missing = lacking;

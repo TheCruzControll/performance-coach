@@ -16,11 +16,14 @@ import { syncWords } from '../src/lib/ui/workout/sync-words';
 import { boxOf, DESKTOP, tokenPx } from './desktop';
 import { captureScreen, query, SAME_ORIGIN, signedOut } from './support';
 import {
+	closeSheet,
 	gotoWorkout,
 	injectMutation,
+	openSets,
 	readOutbox,
 	readWorkout,
 	seedWorkout,
+	setRows,
 	workoutDay
 } from './workout-support';
 
@@ -326,9 +329,11 @@ test.describe('the workout sync status', () => {
 		await expect(issue(page)).toHaveCount(0);
 		await synced(page);
 		await expect(pill(page)).toHaveText('Saved');
-		await expect(page.getByTestId('workout-main').getByTestId('set').first()).not.toContainText(
-			'1,001'
-		);
+		// The set's row, in Sets so far (v2/10d), once the sync sheet is closed.
+		if (await page.getByTestId('sync-sheet').isVisible()) await closeSheet(page, 'sync-sheet');
+		await openSets(page);
+		await expect(setRows(page).first()).not.toContainText('1,001');
+		await closeSheet(page, 'sets-sheet');
 		// The discarded id reached the server, so no request still carrying it can land it.
 		await expect
 			.poll(() => query('select type from sync_mutations where mutation_id = $1', [bad.id]))

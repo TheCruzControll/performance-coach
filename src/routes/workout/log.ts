@@ -1,14 +1,19 @@
 /**
- * Complete set and Skip set, each as one dispatch (the M4 plan's decisions on the store and the
- * flow): the set.log or set.skip of the set at hand and, in a superset, the move to the partner
- * that workout-flow names next, so the store writes both in one IndexedDB transaction or neither.
- * A skipped set advances like a logged one. Pure: the view is the one on screen, and the flow
- * reads it with the new set already in place.
+ * Done and Skip this set, each as one dispatch (the M4 plan's decisions on the store and the
+ * flow): the set.log or set.skip of the set at hand and the move the flow names next, so the
+ * store writes both in one IndexedDB transaction or neither. In a superset the move is to the
+ * partner; once an exercise's planned sets are done it is to the exercise Up next names (v2/10,
+ * 4.6: the set screen moves on by itself, no list in between). An extra set, or a set of an
+ * exercise added to the session (no plan to finish), never moves on by itself. A skipped set
+ * advances like a logged one. Pure: the view is the one on screen, and the flow reads it with the
+ * new set already in place.
  * A completed set also starts the rest the flow names (after a straight set, and after a
  * superset round's last member), when the device's settings start it by itself; a skipped set
- * starts none, since nothing was done to rest from.
+ * starts none, since nothing was done to rest from, and the workout's last set starts none,
+ * since nothing is left to rest for (flow.ts).
  */
 import { afterSet } from '#lib/domain/workout/flow.ts';
+import { upNext } from '#lib/domain/workout/up-next.ts';
 import type { RestDefaults } from '#lib/domain/workout/timers.ts';
 import type {
 	LocalAction,
@@ -76,6 +81,14 @@ function withFollowUp(
 	const followUps: LocalAction[] = [];
 	if (typeof next === 'object' && next.position !== position) {
 		followUps.push({ type: 'goTo', workoutId, position: next.position });
+	}
+	// The exercise is done: on to the one Up next names, from this exercise.
+	if (next === 'exercise-done' && slot.kit !== null && !set.isExtra) {
+		const from: WorkoutView = { ...after, device: { ...after.device, position } };
+		const following = upNext(from);
+		if (following && following.position !== position) {
+			followUps.push({ type: 'goTo', workoutId, position: following.position });
+		}
 	}
 	if (rest?.autoStart && starts) {
 		const at = Date.parse(mutation.at);

@@ -1,7 +1,8 @@
 /**
- * How a set's values are entered, the same in the logger (SetLogger) and the set editor
- * (SetEditSheet): each amount's stepper, the m:ss a time is typed as, and what a set must have
- * before it is saved. Loaded with them, never in /workout's initial JavaScript. Pure.
+ * How a set's values are entered, the same on the set screen (set-screen.ts), in its numbers sheet
+ * (StepperSheet) and in the set editor (SetEditSheet): each amount's stepper, the m:ss a time is
+ * typed as, and what a set must have before it is saved. Loaded with them, never in /workout's
+ * initial JavaScript. Pure.
  */
 import type { SetFields } from '#lib/domain/workout/logging.ts';
 import type { LoggedSet } from '#lib/domain/workout/index.ts';

@@ -6,8 +6,8 @@
  *    every process carrying that directory is killed with SIGKILL (persistence-support.ts crash),
  *    so no pagehide, unload or shutdown runs; context.close() would fire pagehide, so it is never
  *    the crash. Relaunched on the same profile, the workout resumes and syncs exactly once. A
- *    second case does the same in a 1440 × 900 Desktop Chrome window (Chromium only), where the
- *    side list and the docked rest timer resume too.
+ *    second case does the same in a 1440 × 900 Desktop Chrome window (Chromium only), where All
+ *    exercises (the side list's interim home, v2/10d) and the resting screen resume too.
  * 2. A page closed while its sync request is held: reopened, the outbox replays.
  * 3. The network flapping while a backlog flushes, at counted requests, never on timers.
  * 4. An app update: a byte-different service worker installs mid-workout and takes over once the
@@ -43,11 +43,17 @@ import {
 } from './persistence-support';
 import {
 	afterDone,
+	closeSheet,
+	exerciseName,
 	gotoWorkout,
+	goToExercise,
 	injectMutation,
+	openMenu,
+	openSets,
 	readOutbox,
 	readWorkout,
 	seedWorkout,
+	setRows,
 	workoutDay
 } from './workout-support';
 
@@ -59,10 +65,10 @@ test.beforeAll(async () => {
 	planned = kit.exercises[0]!.sets.length;
 });
 
-const rows = (page: Page) => page.getByTestId('workout-main').getByTestId('set');
-const logger = (page: Page) => page.getByTestId('set-logger');
-const heading = (page: Page) =>
-	page.getByTestId('workout-main').getByTestId('exercise').getByRole('heading', { level: 2 });
+const rows = setRows;
+const heading = exerciseName;
+/** The first exercise's name: its extra sets are added there. */
+const first = () => kit.exercises[0]!.exercise.name;
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
 
 /** The outbox's set.log mutations, in order. */
@@ -87,38 +93,59 @@ async function syncedWorkout(page: Page) {
 }
 
 /**
- * Logs sets `from` to `from + count - 1` of the first exercise with Complete set (Add a set first
- * for an extra one), each rest ended with Start next set. With `keepRest`, the last set's rest is
- * kept: its resting screen stays, in the card's place (v2/10b), for a crash to interrupt.
+ * Logs sets `from` to `from + count - 1` of the first exercise with Done, each rest ended with
+ * Start next set. Its planned sets done, the flow moves on (v2/10d): an extra set is asked for on
+ * the first exercise again, from its state's Add a set. With `keepRest`, the last set's rest is
+ * kept: its resting screen stays, the whole screen (v2/10b), for a crash to interrupt.
  */
 async function logSets(page: Page, count: number, from = 1, { keepRest = false } = {}) {
 	for (let set = from; set < from + count; set += 1) {
 		const extra = set > planned;
-		if (extra) await page.getByTestId('add-set').click();
-		await logger(page).getByTestId('complete-set').click();
+		if (extra) {
+			await goToExercise(page, first());
+			await page.getByTestId('exercise-state').getByTestId('add-set').click();
+			await expect(page.getByTestId('exercise-line')).toContainText('extra set');
+		}
+		await page.getByTestId('workout-main').getByTestId('complete-set').click();
 		if (keepRest && set === from + count - 1) {
 			await expect(page.getByTestId('rest-timer')).toBeVisible();
 			return;
 		}
 		await afterDone(page);
-		await expect(rows(page).nth(set - 1)).toHaveAttribute('data-state', extra ? 'extra' : 'done');
 	}
+	await expectStates(page, from + count - 1);
 }
 
 /**
- * A logged row's hover fetches the set editor, and the exercise name's the history sheet
+ * The first exercise's first `count` rows, in Sets so far: done, then extra; `total` rows in all
+ * when given.
+ */
+async function expectStates(page: Page, count: number, total?: number) {
+	await goToExercise(page, first());
+	await openSets(page);
+	if (total !== undefined) await expect(rows(page)).toHaveCount(total);
+	for (const [i, state] of statesAfter(count).entries()) {
+		await expect(rows(page).nth(i)).toHaveAttribute('data-state', state);
+	}
+	await closeSheet(page, 'sets-sheet');
+}
+
+/**
+ * Sets so far, a logged row's editor (on its hover) and All exercises are each fetched on intent
  * (StrengthView.svelte). The worker is blocked here, so nothing is precached: they are fetched
- * online, by hovering them as the owner would, before the sets logged offline. Offline, a row
- * that Start next set's screen change brings under the pointer (v2/10b) would fail to load the
- * editor, and the page would read 'App updated' (journey-offline.serial.e2e.ts loads the editor
- * ahead for the same reason).
+ * online, by opening them as the owner would, before the sets logged offline. Offline, a sheet
+ * not fetched yet would fail to load, and the page would read 'App updated'
+ * (journey-offline.serial.e2e.ts loads them ahead for the same reason).
  */
 async function fetchHoverChunks(page: Page) {
+	await openSets(page);
 	await rows(page)
 		.first()
 		.getByRole('button', { name: /^Edit set/ })
 		.hover();
-	await page.getByTestId('exercise-history-open').hover();
+	await closeSheet(page, 'sets-sheet');
+	await (await openMenu(page)).getByTestId('menu-exercises').click();
+	await closeSheet(page, 'workout-side');
 	await page.mouse.move(0, 0);
 	await page.waitForLoadState('networkidle');
 }
@@ -216,10 +243,7 @@ async function crashMidWorkout(
 		await page.getByTestId('start-next').click();
 		await expect(page.getByTestId('rest-timer')).toHaveCount(0);
 		await expect(heading(page)).toHaveText(exercise);
-		await expect(rows(page)).toHaveCount(6);
-		for (const [i, state] of statesAfter(6).entries()) {
-			await expect(rows(page).nth(i)).toHaveAttribute('data-state', state);
-		}
+		await expectStates(page, 6, 6);
 
 		await synced(page);
 		const sets = await setsOf(workoutId);
@@ -265,7 +289,7 @@ test.describe('a browser crash and reopen', () => {
 		// The desktop-chromium project's window: Desktop Chrome at 1440 × 900, a mouse and no touch.
 		test.use({ ...DESKTOP, userAgent: devices['Desktop Chrome'].userAgent });
 
-		test('killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the side list marks the exercise with its planned sets done, the rest timer docks atop the main column, and it syncs exactly 6 rows', async ({
+		test('killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the resting screen heads the main column, All exercises marks the exercise with its planned sets done, and it syncs exactly 6 rows', async ({
 			playwright,
 			browserName,
 			launchOptions,
@@ -298,24 +322,20 @@ test.describe('a browser crash and reopen', () => {
 				},
 				testInfo,
 				async (page, exercise) => {
-					// From 1024 px the exercise list sits beside the card, the resumed exercise current
-					// with its planned sets done (extra sets never count), and the rest timer docks at the
-					// top of the main column (workout-strength.desktop.e2e.ts, workout-rest.desktop.e2e.ts).
-					const side = page.getByTestId('workout-side');
-					const current = side.locator('[aria-current="step"]');
-					await expect(current).toContainText(exercise);
-					await expect(current).toContainText(`${planned}/${planned} sets`);
-					const list = await boxOf(side);
-					// The rest the kill interrupted is the resting screen (v2/10b), which takes the card's place.
+					// The rest the kill interrupted is the resting screen (v2/10b), the whole column.
 					const rest = await boxOf(page.getByTestId('rest-timer'));
-					expect(list.x + list.width, 'the list ends before the resting screen').toBeLessThan(
-						rest.x
-					);
 					const main = await boxOf(page.getByTestId('workout-main'));
 					expect(
 						Math.abs(rest.y - main.y),
 						'the resting screen first in the main column'
 					).toBeLessThanOrEqual(1);
+					// All exercises (the × menu's, the side list's home since v2/10d) marks the resumed
+					// exercise current, with its planned sets done (extra sets never count).
+					await (await openMenu(page)).getByTestId('menu-exercises').click();
+					const current = page.getByTestId('workout-side').locator('[aria-current="step"]');
+					await expect(current).toContainText(exercise);
+					await expect(current).toContainText(`${planned} of ${planned} sets`);
+					await closeSheet(page, 'workout-side');
 				}
 			);
 		});
@@ -488,9 +508,7 @@ test.describe('an app update mid-workout', () => {
 			.toBe('installed');
 
 		// Mid-workout the page keeps its worker, and the workout goes on.
-		for (const [i, state] of statesAfter(2).entries()) {
-			await expect(rows(page).nth(i)).toHaveAttribute('data-state', state);
-		}
+		await expectStates(page, 2);
 		await logSets(page, 1, 3);
 		await synced(page);
 
@@ -507,9 +525,7 @@ test.describe('an app update mid-workout', () => {
 			.poll(() => workers(page), { timeout: 15_000 })
 			.toEqual({ installing: null, waiting: null, active: 'activated' });
 		await expect(heading(page)).toHaveText(exercise);
-		for (const [i, state] of statesAfter(3).entries()) {
-			await expect(rows(page).nth(i)).toHaveAttribute('data-state', state);
-		}
+		await expectStates(page, 3);
 		await logSets(page, 1, 4);
 		await synced(page);
 		const sets = await setsOf(workoutId);
@@ -562,9 +578,7 @@ test.describe('an offline reload', () => {
 		await page.reload();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 		await expect(heading(page)).toHaveText(exercise);
-		for (const [i, state] of statesAfter(3).entries()) {
-			await expect(rows(page).nth(i)).toHaveAttribute('data-state', state);
-		}
+		await expectStates(page, 3);
 		expect(await queuedSets(page)).toHaveLength(1);
 		expect(await setsOf(workoutId), 'the offline set stayed on the device').toHaveLength(2);
 

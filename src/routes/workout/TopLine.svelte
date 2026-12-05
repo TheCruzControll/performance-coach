@@ -1,0 +1,67 @@
+<!--
+  @component
+  The workout's top line in focus mode (v2/10d, spec 3.2): the × at the left (the `close` snippet:
+  the workout menu's trigger until v2/11's Leaving), and at the right the sync status (`status`,
+  the pill until v2/12 makes it a word) before the clock (`time`, the stopwatch, plain). No title:
+  the exercise is the screen; the workout's title stays the page's heading for assistive tech,
+  visually hidden (`title`; 'Workout' while restoring). Each place is kept while its piece loads,
+  the × a 44 × 44 box, so the line never moves when they arrive. It applies --safe-top and the
+  side safe areas itself, as the workout's header did. Kind-agnostic, so the run and class pages
+  can take it in v2/13. Keeps `data-testid="workout-header"`, which the safe-area checks read.
+-->
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	interface Props {
+		/** The workout's title, the page's heading for assistive tech; null while restoring. */
+		title: string | null;
+		/** The ×: the workout menu's trigger. */
+		close?: Snippet;
+		/** The sync status, once it has loaded. */
+		status?: Snippet;
+		/** The clock, when there is a workout to time and it has loaded. */
+		time?: Snippet;
+	}
+
+	let { title, close, status, time }: Props = $props();
+</script>
+
+<header class="top" data-testid="workout-header">
+	<h1 class="visually-hidden">{title ?? 'Workout'}</h1>
+	<!-- The ×'s place, kept while the menu loads. -->
+	<div class="close">{@render close?.()}</div>
+	<div class="right">
+		{@render status?.()}
+		{@render time?.()}
+	</div>
+</header>
+
+<style>
+	/* Paper "Top": 44 tall, 12 under the status bar, the gutter at the sides. */
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		min-height: calc(var(--safe-top) + var(--space-3) + var(--touch-target));
+		padding: calc(var(--safe-top) + var(--space-3)) max(var(--gutter), var(--safe-right)) 0
+			max(var(--gutter), var(--safe-left));
+	}
+
+	/* The ghost ×'s 16 px glyph lines up with the gutter, its 44 px target overhanging it. */
+	.close {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: var(--touch-target);
+		height: var(--touch-target);
+		margin-left: calc((var(--touch-target) - 1rem) / -2);
+	}
+
+	.right {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--touch-target);
+	}
+</style>

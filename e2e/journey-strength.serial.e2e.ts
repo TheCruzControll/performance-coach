@@ -27,7 +27,6 @@
  */
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { DB_NAME, STORES } from '../src/lib/client/workout/names';
-import { BASELINE_INSTRUCTION } from '../src/lib/domain/training/describe';
 import type { RestState, StopwatchState } from '../src/lib/domain/workout';
 import { restRemaining } from '../src/lib/domain/workout/timers';
 import { DESKTOP, expectNoSideScroll, isDesktopPage } from './desktop';
@@ -40,7 +39,18 @@ import {
 	resetTrainingProfile,
 	SAME_ORIGIN
 } from './support';
-import { afterDone, historyAfterDone, readOutbox } from './workout-support';
+import {
+	afterDone,
+	closeSheet,
+	enterNumbers,
+	exerciseName,
+	goToExercise,
+	historyAfterDone,
+	openMenu,
+	openSets,
+	readOutbox,
+	setRows
+} from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ, serviceWorkers: 'block' });
 // Whole journeys through several screens and the real server: well past the default 30 s.
@@ -68,13 +78,12 @@ const todayDay = (page: Page) => page.getByTestId('today-day');
 const doneLine = (page: Page, title: string) =>
 	page.getByTestId('today-done').filter({ hasText: title }).getByTestId('done-workout');
 const main = (page: Page) => page.getByTestId('workout-main');
-const card = (page: Page) => main(page).getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
-const rows = (page: Page) => card(page).getByTestId('set');
-const logger = (page: Page) => page.getByTestId('set-logger');
-const loadField = (page: Page) => logger(page).getByTestId('logger-load').getByRole('spinbutton');
-const amountField = (page: Page) =>
-	logger(page).getByTestId('logger-amount').getByRole('spinbutton');
+/** The set at hand's screen (v2/10d): the set is the whole screen, with one Done. */
+const setScreen = (page: Page) => page.getByTestId('set-logger');
+const heading = exerciseName;
+const hint = (page: Page) => setScreen(page).getByTestId('set-hint');
+const xl = (page: Page) => setScreen(page).getByTestId('set-xl-value');
+const doneButton = (page: Page) => setScreen(page).getByTestId('complete-set');
 /** The effort radio on the resting screen, asked after a set (v2/10b). */
 const effortRadio = (page: Page, label: string) =>
 	pill(page).getByRole('radio', { name: label, exact: true });
@@ -149,34 +158,19 @@ async function startFromToday(page: Page, testInfo: TestInfo, shot: string): Pro
 	return (await activeWorkout(page))!.id;
 }
 
-/** Next until the card shows `name`. */
-async function goTo(page: Page, name: string) {
-	for (let i = 0; i < 10 && (await heading(page).textContent())?.trim() !== name; i++) {
-		await main(page).getByTestId('exercise-next').click();
-	}
-	await expect(heading(page)).toHaveText(name);
+/** Sets so far's rows, read with the sheet open, then closed again. */
+async function rowsOf(page: Page): Promise<string[]> {
+	await openSets(page);
+	const texts = await setRows(page).allTextContents();
+	await closeSheet(page, 'sets-sheet');
+	return texts;
 }
 
-/** Previous until the card shows `name`. */
-async function backTo(page: Page, name: string) {
-	for (let i = 0; i < 10 && (await heading(page).textContent())?.trim() !== name; i++) {
-		await main(page).getByTestId('exercise-prev').click();
-	}
-	await expect(heading(page)).toHaveText(name);
-}
-
-/** Opens the card's quick actions and picks one of them. */
+/** Opens the exercise's quick actions from the set screen's label line and picks one of them. */
 async function act(page: Page, action: string) {
-	await card(page).getByTestId('exercise-actions').click();
+	await main(page).getByTestId('exercise-line').click();
 	await expect(actionsSheet(page)).toBeVisible();
 	await actionsSheet(page).getByTestId(`action-${action}`).click();
-}
-
-/** Types a value into a stepper, as the owner does by tapping it. */
-async function enter(page: Page, field: ReturnType<typeof loadField>, value: string) {
-	await field.click();
-	await field.fill(value);
-	await field.press('Enter');
 }
 
 /** Every change has reached the server: the outbox is empty. */
@@ -277,45 +271,62 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 	});
 
 	await test.step('2. the top set: no invented weight, logged with weight, reps and RPE; the rest runs', async () => {
-		await expect(logger(page)).toContainText('RPE 7');
-		await expect(loadField(page)).toHaveAttribute('aria-valuenow', '0');
-		await expect(logger(page).getByTestId('logger-load')).toContainText(BASELINE_INSTRUCTION);
-		await expect(amountField(page)).toHaveAttribute('aria-valuenow', '5');
+		// No weight yet (v2/10d, W5): a dash, and the hint asks for one that feels like the target.
+		await expect(xl(page)).toHaveText('—');
+		await expect(hint(page)).toHaveText('Find a weight that feels like 7 of 10. Tap it to set it.');
+		await expect(setScreen(page).getByTestId('set-m')).toHaveText(/^× 5\s*reps$/);
 		await shoot(page, testInfo, 'top-set');
 
-		await enter(page, loadField(page), '100');
-		await logger(page).getByTestId('complete-set').click();
+		// Done with no weight asks for one, never logging 0.
+		await doneButton(page).click();
+		const numbers = page.getByTestId('stepper-sheet');
+		await expect(numbers).toBeVisible();
+		await expect(numbers).toContainText('Enter the weight you used');
+		await closeSheet(page, 'stepper-sheet');
+		await enterNumbers(page, { load: '100' });
+		await expect(xl(page)).toHaveText('100');
+		await doneButton(page).click();
 		// The top set's 3:00 rest starts at once, and its screen asks how hard the set was.
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(restTime(page)).toHaveText(/^(3:00|2:5\d)$/);
 		await effortRadio(page, '8').check();
 		await shoot(page, testInfo, 'resting');
 		await page.getByTestId('start-next').click();
-		await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
-		await expect(rows(page).first()).toContainText('100 kg × 5 reps · RPE 8');
+		await expect(setScreen(page).getByTestId('exercise-line')).toHaveText(
+			/^Back squat · set 2 of 4/
+		);
+		const [first] = await rowsOf(page);
+		expect(first).toContain('100 kg × 5 reps · RPE 8');
 	});
 
 	await test.step('2. the back-offs: worked out from today’s top set, each with its reps and RPE', async () => {
 		for (const reps of ['5', '5', '4']) {
-			await expect(logger(page).getByTestId('logger-load')).toContainText("From today's top set");
-			await expect(loadField(page)).not.toHaveAttribute('aria-valuenow', '0');
-			if (reps !== '5') await enter(page, amountField(page), reps);
-			await logger(page).getByTestId('complete-set').click();
+			await expect(hint(page)).toHaveText('From today’s top set');
+			await expect(xl(page)).not.toHaveText('—');
+			if (reps !== '5') await enterNumbers(page, { amount: reps });
+			await doneButton(page).click();
 			await afterDone(page, { effort: 7 });
 		}
+		// The squat's sets are done: the flow moves on to the leg press by itself (v2/10d), whose
+		// first set draws its name.
+		await expect(setScreen(page).getByTestId('set-name')).toBeVisible();
+		await expect(heading(page)).toHaveText('Leg press');
+		await goToExercise(page, 'Back squat');
 		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
-		await expect(rows(page)).toHaveText([
+		await openSets(page);
+		await expect(setRows(page)).toHaveText([
 			/100 kg × 5 reps · RPE 8/,
 			/[\d.]+ kg × 5 reps · RPE 7/,
 			/[\d.]+ kg × 5 reps · RPE 7/,
 			/[\d.]+ kg × 4 reps · RPE 7/
 		]);
-		done['Back squat'] = await rows(page).allTextContents();
+		done['Back squat'] = await setRows(page).allTextContents();
 		await shoot(page, testInfo, 'exercise-done');
 	});
 
 	await test.step('4. the plate calculator opens from a set, at its weight', async () => {
-		const first = rows(page).first().getByTestId('set-plates');
+		// In Sets so far, still open on the squat's rows.
+		const first = setRows(page).first().getByTestId('set-plates');
 		await first.click();
 		await expect(plates(page)).toBeVisible();
 		await expect(plates(page)).toContainText('Set 1 · Back squat');
@@ -331,10 +342,11 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await plates(page).getByRole('button', { name: 'Close' }).click();
 		await expect(plates(page)).toBeHidden();
 		await expect(first).toBeFocused();
+		await closeSheet(page, 'sets-sheet');
 	});
 
 	await test.step('5. the leg press swapped as machine unavailable: today only, no preference, no new version', async () => {
-		await goTo(page, 'Leg press');
+		await goToExercise(page, 'Leg press');
 		await act(page, 'machine_unavailable');
 		await expect(
 			actionsSheet(page).getByRole('heading', { name: 'Swap for this session' })
@@ -343,14 +355,15 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await option(page, 'Hack squat').click();
 		await expect(actionsSheet(page)).toBeHidden();
 		await expect(heading(page)).toHaveText('Hack squat');
-		await expect(card(page).getByTestId('slot-state')).toHaveText(
-			/Swapped for this session\s*Instead of Leg press/
+		await expect(setScreen(page).getByTestId('slot-state')).toHaveText(
+			'Swapped for this session, instead of Leg press'
 		);
-		await enter(page, loadField(page), '120');
-		await logger(page).getByTestId('complete-set').click();
+		await enterNumbers(page, { load: '120' });
+		await doneButton(page).click();
 		await afterDone(page);
-		await expect(rows(page).first()).toContainText('120 kg × 10 reps');
-		done['Hack squat'] = await rows(page).allTextContents();
+		await goToExercise(page, 'Hack squat');
+		done['Hack squat'] = await rowsOf(page);
+		expect(done['Hack squat'][0]).toContain('120 kg × 10 reps');
 		await shoot(page, testInfo, 'substituted');
 		await synced(page);
 
@@ -368,14 +381,20 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 	});
 
 	await test.step('2. the A1/A2 superset: pull-up, then the plank, then the round’s rest', async () => {
-		await goTo(page, 'Pull-up');
-		await expect(logger(page).getByTestId('logger-load')).toContainText('Added weight');
-		await logger(page).getByTestId('complete-set').click();
-		// No rest inside a round: the partner is current at once.
-		await expect(heading(page)).toHaveText('Plank');
-		await expect(amountField(page)).toHaveValue('0:45');
+		await goToExercise(page, 'Pull-up');
+		// A bodyweight set's load is an added weight, changed in its numbers' sheet.
+		await setScreen(page).getByTestId('set-xl').click();
+		await expect(
+			page.getByTestId('stepper-sheet').getByRole('spinbutton', { name: 'Added weight' })
+		).toBeVisible();
+		await closeSheet(page, 'stepper-sheet');
+		await doneButton(page).click();
+		// No rest inside a round: the partner is current at once, its name drawn (its first set).
+		await expect(heading(page)).toHaveText('A2 Plank');
+		await expect(setScreen(page).getByTestId('set-name')).toBeVisible();
+		await expect(xl(page)).toHaveText('0:45');
 		await shoot(page, testInfo, 'superset-a2');
-		await logger(page).getByTestId('complete-set').click();
+		await doneButton(page).click();
 		// The round's rest is the resting screen: it asks how hard the round was, and waits.
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(restTime(page)).toHaveText(/^1:[2-3]\d$/);
@@ -402,19 +421,24 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		expect(clockMs(after.restShown)).toBeLessThanOrEqual(clockMs(before.restShown));
 		expect(clockMs(after.stopwatchShown)).toBeGreaterThanOrEqual(clockMs(before.stopwatchShown));
 		await shoot(page, testInfo, 'restored');
-		// Start next set ends the round's rest: Pull-up's card is back, its first set logged.
+		// Start next set ends the round's rest: Pull-up's second set, its first logged.
 		await page.getByTestId('start-next').click();
-		await expect(heading(page)).toHaveText('Pull-up');
-		await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
+		await expect(heading(page)).toHaveText('A1 Pull-up');
+		await openSets(page);
+		await expect(setRows(page).first()).toHaveAttribute('data-state', 'done');
+		await closeSheet(page, 'sets-sheet');
 
 		for (const name of ['Hack squat', 'Back squat']) {
-			await backTo(page, name);
-			await expect(rows(page), name).toHaveText(done[name]!);
+			await goToExercise(page, name);
+			await openSets(page);
+			await expect(setRows(page), name).toHaveText(done[name]!);
+			await closeSheet(page, 'sets-sheet');
 		}
 	});
 
 	await test.step('Minimise to Today: the day is the workout in progress, and Resume returns to it', async () => {
-		await page.getByRole('link', { name: 'Minimise' }).click();
+		// Come back to it later, the × menu's first row (v2/10d).
+		await (await openMenu(page)).getByTestId('menu-minimise').click();
 		await landed(page, /\/today$/);
 		// The resume line has looked (on idle), and Today has claimed what it found.
 		await looked(page);
@@ -526,7 +550,7 @@ async function preferenceJourney(page: Page, request: APIRequestContext, testInf
 	const workoutId = await startFromToday(page, testInfo, 'pain-today-start');
 
 	await test.step('This hurts: Stop first, gentler options for the knee, never push-through', async () => {
-		await goTo(page, 'Leg press');
+		await goToExercise(page, 'Leg press');
 		await act(page, 'pain');
 		await expect(painSheet(page)).toBeVisible();
 		// Where it hurts is folded under Add details (optional).
@@ -546,8 +570,8 @@ async function preferenceJourney(page: Page, request: APIRequestContext, testInf
 
 		await painSheet(page).getByTestId('pain-stop').click();
 		await expect(painSheet(page)).toBeHidden();
-		await backTo(page, 'Leg press');
-		await expect(card(page).getByTestId('slot-state')).toHaveText('Stopped');
+		await goToExercise(page, 'Leg press');
+		await expect(page.getByTestId('exercise-done')).toHaveText('Stopped');
 		expect((await main(page).innerText()).match(PUSH_THROUGH)).toBeNull();
 		await shoot(page, testInfo, 'pain-stopped');
 		await synced(page);
@@ -562,7 +586,7 @@ async function preferenceJourney(page: Page, request: APIRequestContext, testInf
 
 	let instead = '';
 	await test.step("I don't like this exercise on the Romanian deadlift: asked, then a lasting dislike", async () => {
-		await goTo(page, 'Romanian deadlift');
+		await goToExercise(page, 'Romanian deadlift');
 		await act(page, 'dislike');
 		const first = actionsSheet(page).getByTestId('alternative').first();
 		await expect(first).toBeVisible();
@@ -575,8 +599,8 @@ async function preferenceJourney(page: Page, request: APIRequestContext, testInf
 		await expect(actionsSheet(page)).toBeHidden();
 		await expect(heading(page)).not.toHaveText('Romanian deadlift');
 		instead = (await heading(page).textContent())!.trim();
-		await expect(card(page).getByTestId('slot-state')).toHaveText(
-			/Won't be prescribed again\s*Instead of Romanian deadlift/
+		await expect(setScreen(page).getByTestId('slot-state')).toHaveText(
+			"Won't be prescribed again, instead of Romanian deadlift"
 		);
 		await shoot(page, testInfo, 'disliked');
 		await synced(page);
@@ -799,20 +823,24 @@ test('a week 1 the generator built: its first strength session asks for a load b
 		await page.goto(`/workout?start=${lineage}`);
 		await expect(page).toHaveURL(/\/workout$/);
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
-		await expect(heading(page)).toBeVisible();
-		await goTo(page, lift.name);
-		await expect(logger(page)).toContainText(/RPE \d/);
-		await expect(logger(page).getByTestId('logger-load')).toContainText(BASELINE_INSTRUCTION);
-		await expect(loadField(page)).toHaveAttribute('aria-valuenow', '0');
-		await expect(rows(page).filter({ hasText: / (kg|lb)\b/ })).toHaveCount(0);
+		await expect(setScreen(page)).toBeVisible();
+		await goToExercise(page, lift.name);
+		// A load by RPE (v2/10d, W5): the weight a dash, the hint asking for one that feels right.
+		await expect(hint(page)).toHaveText(/^Find a weight that feels like [\d.]+ of 10\./);
+		await expect(xl(page)).toHaveText('—');
+		await openSets(page);
+		await expect(setRows(page).filter({ hasText: / (kg|lb)\b/ })).toHaveCount(0);
+		await closeSheet(page, 'sets-sheet');
 		await shoot(page, testInfo, 'generated-top-set');
 	});
 
 	await test.step('one logged set reaches Postgres', async () => {
-		await enter(page, loadField(page), '60');
-		await logger(page).getByTestId('complete-set').click();
+		await enterNumbers(page, { load: '60' });
+		await doneButton(page).click();
 		await afterDone(page, { effort: 8 });
-		await expect(rows(page).first()).toContainText('60 kg');
+		await goToExercise(page, lift.name);
+		const [first] = await rowsOf(page);
+		expect(first).toContain('60 kg');
 		await synced(page);
 		const sets = await query<{ name: string; weight: number; rpe: number }>(
 			`select x.name, r.weight::float8 as weight, r.rpe::float8 as rpe

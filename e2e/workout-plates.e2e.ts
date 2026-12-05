@@ -15,7 +15,15 @@ import type { StrengthKit } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
 import { openMore } from './program-support';
 import { captureScreen } from './support';
-import { gotoWorkout, injectMutation, seedWorkout, workoutDay } from './workout-support';
+import {
+	exerciseName,
+	gotoWorkout,
+	injectMutation,
+	openSets,
+	seedWorkout,
+	setRows,
+	workoutDay
+} from './workout-support';
 
 let kit: StrengthKit;
 test.beforeAll(async () => {
@@ -76,12 +84,14 @@ async function open(page: Page): Promise<string> {
 	);
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
+	await openSets(page);
 	await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
 	return workoutId;
 }
 
-const card = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise');
-const rows = (page: Page) => page.getByTestId('workout-main').getByTestId('set');
+/** Sets so far (v2/10d): the exercise's rows, each with its plate button. */
+const card = (page: Page) => page.getByTestId('sets-sheet');
+const rows = setRows;
 const platesOf = (page: Page, index: number) => rows(page).nth(index).getByTestId('set-plates');
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Plates per side' });
 const result = (page: Page) => dialog(page).getByTestId('plates-result');
@@ -188,6 +198,7 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 		// After a reload, the planned ≈ 97.5 kg set loads on the same bar and plates.
 		await page.reload();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await openSets(page);
 		await platesOf(page, 1).click();
 		await expect(dialog(page)).toContainText('Set 2 · Back squat');
 		await expect(target(page)).toHaveAttribute('aria-valuenow', '97.5');
@@ -240,6 +251,7 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 
 		await page.reload();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await openSets(page);
 		await platesOf(page, 1).click();
 		await pickUnits(page, 'Pounds');
 		await expect(result(page)).toHaveText('35 · 25 · 25');
@@ -256,7 +268,8 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 		] as const) {
 			await setPosition(page, workoutId, position);
 			await page.reload();
-			await expect(card(page).getByRole('heading', { level: 2 })).toHaveText(name);
+			await expect(exerciseName(page)).toHaveText(new RegExp(`${name}$`));
+			await openSets(page);
 			await expect(rows(page)).toHaveCount(3);
 			await expect(card(page).getByTestId('set-plates')).toHaveCount(count);
 		}

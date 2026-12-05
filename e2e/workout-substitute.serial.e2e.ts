@@ -2,8 +2,10 @@
  * The exercise quick actions on /workout (ExerciseActionsSheet, AlternativeList and Fix in
  * fix/structure.ts), against the real server and the server's own kit (startFromKit):
  * - Machine unavailable swaps for this session only: the substitute logs as itself, never with
- *   the planned exercise's load, shows its own last session inline (fetched and attached), or
- *   'No previous sets on this device' offline; SQL holds today's substitution only.
+ *   the planned exercise's load, shows its own last session in the set's hint (fetched and
+ *   attached), or 'No earlier sets on this device' offline; SQL holds today's substitution only.
+ * The options open from the set screen's label line, and All exercises moves between exercises
+ * (v2/10d).
  * - I don't like this exercise asks first: Cancel changes nothing; confirmed, the dislike is a
  *   preference, the plan swaps from today, and Profile → Exercises lists it.
  * - An assisted alternative logs assistance; with nothing that fits, the sheet says why and offers
@@ -29,7 +31,17 @@ import {
 	resetTrainingProfile,
 	SAME_ORIGIN
 } from './support';
-import { afterDone, injectMutation, readOutbox } from './workout-support';
+import {
+	afterDone,
+	closeSheet,
+	enterNumbers,
+	exerciseName,
+	goToExercise,
+	injectMutation,
+	openSets,
+	readOutbox,
+	setRows
+} from './workout-support';
 import { startFromKit } from './workout-start-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
@@ -41,12 +53,13 @@ test.beforeEach(async () => {
 const DAY = 24 * 60 * 60 * 1000;
 
 const main = (page: Page) => page.getByTestId('workout-main');
-const heading = (page: Page) =>
-	main(page).getByTestId('exercise').getByRole('heading', { level: 2 });
-const card = (page: Page) => main(page).getByTestId('exercise');
+const heading = exerciseName;
+/** The set screen (v2/10d): its numerals, its hint, its quiet slot line, and Done. */
+const setScreen = (page: Page) => main(page).getByTestId('set-logger');
+const xl = (page: Page) => setScreen(page).getByTestId('set-xl-value');
+const hint = (page: Page) => setScreen(page).getByTestId('set-hint');
+const slotState = (page: Page) => setScreen(page).getByTestId('slot-state');
 const sheet = (page: Page) => page.getByTestId('exercise-actions-sheet');
-const logger = (page: Page) => page.getByTestId('set-logger');
-const loadField = (page: Page) => logger(page).getByTestId('logger-load');
 const option = (page: Page, name: string) =>
 	sheet(page)
 		.getByTestId('alternative')
@@ -62,17 +75,11 @@ async function exerciseId(key: string): Promise<string> {
 	return row.id;
 }
 
-/** Next until the card shows `name`. */
-async function goTo(page: Page, name: string) {
-	for (let i = 0; i < 6 && (await heading(page).textContent())?.trim() !== name; i++) {
-		await main(page).getByTestId('exercise-next').click();
-	}
-	await expect(heading(page)).toHaveText(name);
-}
+const goTo = goToExercise;
 
-/** Opens the card's quick actions and picks one of them. */
+/** Opens the exercise's quick actions from the set's label line and picks one of them. */
 async function act(page: Page, action: string) {
-	await card(page).getByTestId('exercise-actions').click();
+	await setScreen(page).getByTestId('exercise-line').click();
 	await expect(sheet(page)).toBeVisible();
 	await sheet(page).getByTestId(`action-${action}`).click();
 }
@@ -212,8 +219,8 @@ test.describe('machine unavailable', () => {
 			before: legPressHistory(page)
 		});
 		await goTo(page, 'Leg press');
-		await expect(card(page).getByTestId('exercise-previous')).toContainText('200 kg × 10');
-		await expect(loadField(page).getByRole('spinbutton')).toHaveValue(/^200/);
+		await expect(hint(page)).toContainText('200 kg × 10');
+		await expect(xl(page)).toHaveText('200');
 
 		await act(page, 'machine_unavailable');
 		await expect(sheet(page).getByRole('heading', { name: 'Swap for this session' })).toBeVisible();
@@ -223,18 +230,14 @@ test.describe('machine unavailable', () => {
 		await expect(sheet(page)).toBeHidden();
 
 		await expect(heading(page)).toHaveText('Hack squat');
-		await expect(card(page).getByTestId('slot-state')).toHaveText(
-			/Swapped for this session\s*Instead of Leg press/
-		);
-		// Its own last session: none, so nothing to start from but the RPE.
-		await expect(card(page).getByTestId('exercise-previous')).toHaveText('Last time · none yet');
-		await expect(card(page)).not.toContainText('200 kg');
-		await expect(loadField(page).getByRole('spinbutton')).not.toHaveValue(/^200/);
-		await expect(loadField(page)).toContainText(/Pick a load that feels like RPE|Enter the weight/);
+		await expect(slotState(page)).toHaveText('Swapped for this session, instead of Leg press');
+		// Its own last session: none, so nothing to start from but the effort (W5).
+		await expect(hint(page)).toHaveText(/^Find a weight that feels like \d+ of 10\./);
+		await expect(setScreen(page)).not.toContainText('200 kg');
+		await expect(xl(page)).toHaveText('—');
 
-		await loadField(page).getByRole('spinbutton').fill('120');
-		await loadField(page).getByRole('spinbutton').press('Enter');
-		await logger(page).getByTestId('complete-set').click();
+		await enterNumbers(page, { load: '120' });
+		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
 		await synced(page);
 
@@ -270,14 +273,13 @@ test.describe('machine unavailable', () => {
 	}) => {
 		await startFromKit(page, request, { before: legPressHistory(page) });
 		await goTo(page, 'Leg press');
-		await loadField(page).getByRole('spinbutton').fill('230');
-		await loadField(page).getByRole('spinbutton').press('Enter');
-		await expect(loadField(page).getByRole('spinbutton')).toHaveValue(/^230/);
+		await enterNumbers(page, { load: '230' });
+		await expect(xl(page)).toHaveText('230');
 
 		await act(page, 'machine_unavailable');
 		await option(page, 'Hack squat').click();
 		await expect(heading(page)).toHaveText('Hack squat');
-		await expect(loadField(page).getByRole('spinbutton')).not.toHaveValue(/^230/);
+		await expect(xl(page)).not.toHaveText('230');
 	});
 
 	test('a substitute’s set rows and logger never show the planned load; logged sets stay', async ({
@@ -287,20 +289,26 @@ test.describe('machine unavailable', () => {
 		// Last session's 100 kg × 5 at RPE 8 is the estimate the back-offs' ≈ 97.5 kg comes from.
 		await startFromKit(page, request, { before: () => history(page, 'back_squat', 100, 5) });
 		await expect(heading(page)).toHaveText('Back squat');
-		await loadField(page).getByRole('spinbutton').fill('100');
-		await loadField(page).getByRole('spinbutton').press('Enter');
-		await logger(page).getByTestId('complete-set').click();
+		await enterNumbers(page, { load: '100' });
+		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
-		await expect(card(page).getByTestId('set').nth(1)).toContainText('≈ 97.5 kg');
-		await expect(logger(page)).toContainText('≈ 97.5 kg');
+		await openSets(page);
+		await expect(setRows(page).nth(1)).toContainText('≈ 97.5 kg');
+		await closeSheet(page, 'sets-sheet');
+		// The numeral cannot say "about": the hint does (v2/10d, B6).
+		await expect(xl(page)).toHaveText('97.5');
+		await expect(hint(page)).toContainText('About right, from your estimated max');
 
 		await act(page, 'machine_unavailable');
 		await sheet(page).getByTestId('alternative').first().click();
 		await expect(sheet(page)).toBeHidden();
 		await expect(heading(page)).not.toHaveText('Back squat');
-		await expect(card(page).getByTestId('set').first()).toContainText('100 kg ×');
-		await expect(card(page).getByTestId('set').filter({ hasText: '≈' })).toHaveCount(0);
-		await expect(logger(page)).not.toContainText('≈');
+		await openSets(page);
+		await expect(setRows(page).first()).toContainText('100 kg ×');
+		await expect(setRows(page).filter({ hasText: '≈' })).toHaveCount(0);
+		await closeSheet(page, 'sets-sheet');
+		await expect(xl(page)).not.toHaveText('97.5');
+		await expect(setScreen(page)).not.toContainText('estimated max');
 	});
 
 	test('shows the substitute’s own last session inline, attached so a reload keeps it', async ({
@@ -317,16 +325,14 @@ test.describe('machine unavailable', () => {
 		await act(page, 'machine_unavailable');
 		await option(page, 'Hack squat').click();
 
-		const previous = card(page).getByTestId('exercise-previous');
-		await expect(previous).toContainText(/Last time · (yesterday|today|\d+ days ago)/);
-		await expect(previous).toContainText('140 kg × 8');
-		await expect(previous).not.toContainText('200 kg');
-		await expect(loadField(page).getByRole('spinbutton')).toHaveValue(/^140/);
+		await expect(hint(page)).toContainText(/(yesterday|earlier today|last time) 140 kg × 8/i);
+		await expect(hint(page)).not.toContainText('200 kg');
+		await expect(xl(page)).toHaveText('140');
 
 		await page.reload();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 		await expect(heading(page)).toHaveText('Hack squat');
-		await expect(card(page).getByTestId('exercise-previous')).toContainText('140 kg × 8');
+		await expect(hint(page)).toContainText('140 kg × 8');
 	});
 
 	test('offline, says there are no previous sets here, and the swap syncs once back online', async ({
@@ -338,16 +344,18 @@ test.describe('machine unavailable', () => {
 			before: () => history(page, 'hack_squat', 140, 8)
 		});
 		await goTo(page, 'Leg press');
-		// The sheet's code is loaded online; a device offline from the start has it precached.
-		await card(page).getByTestId('exercise-actions').click();
+		// The sheets' code is loaded online; a device offline from the start has it precached.
+		await enterNumbers(page, { load: '200' });
+		await setScreen(page).getByTestId('exercise-line').click();
 		await expect(sheet(page)).toBeVisible();
 		await context.setOffline(true);
 		await sheet(page).getByTestId('action-machine_unavailable').click();
 		await option(page, 'Hack squat').click();
 		await expect(heading(page)).toHaveText('Hack squat');
-		await expect(card(page).getByTestId('exercise-previous')).toHaveText(
-			'No previous sets on this device'
-		);
+		// No weight yet, the hint asks for one (W5); with one, it says why there is no last time.
+		await expect(hint(page)).toHaveText(/^Find a weight that feels like \d+ of 10\./);
+		await enterNumbers(page, { load: '120' });
+		await expect(hint(page)).toContainText(/no earlier sets on this device$/i);
 		await expect
 			.poll(async () => (await readOutbox(page)).map((e) => e.envelope.type))
 			.toEqual(['exercise.substitute']);
@@ -378,7 +386,7 @@ test.describe("I don't like this exercise", () => {
 		await expect(sheet(page)).toBeHidden();
 
 		await expect(heading(page)).toHaveText('Leg press');
-		await expect(card(page).getByTestId('slot-state')).toHaveCount(0);
+		await expect(slotState(page)).toHaveCount(0);
 		expect(await readOutbox(page)).toEqual([]);
 		expect(await substitutions(workoutId)).toEqual([]);
 		expect(await preferences()).toEqual([]);
@@ -395,9 +403,7 @@ test.describe("I don't like this exercise", () => {
 		await sheet(page).getByTestId('dislike-confirm').click();
 		await expect(sheet(page)).toBeHidden();
 		await expect(heading(page)).toHaveText('Hack squat');
-		await expect(card(page).getByTestId('slot-state')).toHaveText(
-			/Won't be prescribed again\s*Instead of Leg press/
-		);
+		await expect(slotState(page)).toHaveText("Won't be prescribed again, instead of Leg press");
 		await synced(page);
 
 		expect(await preferences()).toEqual([
@@ -433,12 +439,17 @@ test.describe('other cases', () => {
 		await expect(sheet(page)).toBeHidden();
 		await expect(heading(page)).toHaveText('Assisted pull-up');
 
-		const assistance = logger(page).getByRole('spinbutton', { name: /Assistance/ });
+		// The set's numbers (N1) ask for the assistance, and no weight.
+		await setScreen(page).getByTestId('set-xl').click();
+		const numbers = page.getByTestId('stepper-sheet');
+		const assistance = numbers.getByRole('spinbutton', { name: /Assistance/ });
 		await expect(assistance).toBeVisible();
-		await expect(logger(page).getByRole('spinbutton', { name: /^Weight/ })).toHaveCount(0);
+		await expect(numbers.getByRole('spinbutton', { name: /^Weight/ })).toHaveCount(0);
 		await assistance.fill('20');
 		await assistance.press('Enter');
-		await logger(page).getByTestId('complete-set').click();
+		await numbers.getByTestId('use-numbers').click();
+		await expect(numbers).toBeHidden();
+		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
 		await synced(page);
 
@@ -497,9 +508,10 @@ test.describe('other cases', () => {
 		);
 		expect(rows.length).toBeGreaterThan(0);
 		expect(rows.every((r) => r.skipped)).toBe(true);
-		await main(page).getByTestId('exercise-prev').click();
-		await expect(card(page).getByTestId('slot-state')).toHaveText('Skipped');
-		await expect(card(page).getByTestId('exercise-actions')).toHaveCount(0);
+		await goTo(page, 'Back squat');
+		const state = main(page).getByTestId('exercise-state');
+		await expect(state.getByTestId('exercise-done')).toHaveText('Skipped');
+		await expect(main(page).getByTestId('exercise-line')).toHaveCount(0);
 	});
 
 	test('a refused swap: Fix reopens the alternatives with why, and the choice lands once', async ({
@@ -571,7 +583,7 @@ test.describe('other cases', () => {
 	}) => {
 		await startFromKit(page, request);
 		await goTo(page, 'Leg press');
-		await card(page).getByTestId('exercise-actions').click();
+		await setScreen(page).getByTestId('exercise-line').click();
 		await expect(sheet(page)).toBeVisible();
 		await audit(page, 'the quick actions');
 		await sheet(page).getByTestId('action-suggest_alternative').click();

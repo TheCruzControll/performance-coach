@@ -270,7 +270,7 @@ test.describe('offline behaviour (service worker)', () => {
 	async function expectLogger(page: Page) {
 		await expect(page).toHaveURL(/\/workout$/);
 		await expect(page.getByTestId('complete-set')).toBeEnabled();
-		// The current exercise's card (the side list holding its name too is hidden on a phone).
+		// The set screen, a region named by its exercise (its h2, visually hidden after the first set).
 		await expect(page.getByRole('region', { name: 'Back squat' })).toBeVisible();
 		await expect(page.getByTestId('offline-state')).toHaveCount(0);
 	}
