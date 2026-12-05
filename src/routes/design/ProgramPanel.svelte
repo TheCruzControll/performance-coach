@@ -336,6 +336,14 @@
 	let menu = $state(false);
 	let menuStep = $state<MenuStep>('change');
 	let menuAbout = $state<string | null>(null);
+
+	/** Opened as a session's Change opens it: at its first step, its button focused for the return. */
+	function openMenu(event: MouseEvent) {
+		(event.currentTarget as HTMLElement).focus({ preventScroll: true });
+		menuStep = 'change';
+		menuAbout = null;
+		menu = true;
+	}
 </script>
 
 <div class="grid">
@@ -400,9 +408,7 @@
 
 	<Section title="Change menu">
 		<Surface padding="md">
-			<Button variant="secondary" onclick={() => (menu = true)} data-testid="change-fixture"
-				>Change</Button
-			>
+			<Button variant="secondary" onclick={openMenu} data-testid="change-fixture">Change</Button>
 		</Surface>
 	</Section>
 
@@ -422,10 +428,16 @@
 	</Section>
 </div>
 
-<!-- Change's menu opens over the panel, as it does over a session: its edits open over it. -->
-{#if menu}
-	<ChangeSheet bind:open={menu} bind:step={menuStep} bind:about={menuAbout} session={CHANGE} />
-{/if}
+<!-- Change's menu opens over the panel, as it does over a session. Always mounted (closed, it draws
+     nothing), so closing it hands the focus back to its button. A specimen: /design has no edit
+     actions to post to, so its edit rows open nothing. -->
+<ChangeSheet
+	bind:open={menu}
+	bind:step={menuStep}
+	bind:about={menuAbout}
+	session={CHANGE}
+	specimen
+/>
 
 <style>
 	/* Train's note and why (train/+page.svelte), copied for the reference: keep them in step. */

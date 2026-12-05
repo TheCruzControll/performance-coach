@@ -11,7 +11,7 @@
   no sheet code. The row that asked is the edit's trigger, so closing the edit returns focus to
   that row inside the still-open menu. Saving closes the edit and then the menu. The page's
   `?edit=` arrival passes `asked`: once the menu is open, that edit opens over it from its row, if
-  the menu offers it there.
+  the menu offers it there. `/design` shows it as a `specimen`, whose edit rows open nothing.
 -->
 <script module lang="ts">
 	import type { ChangeWords, EditTarget, SessionExerciseView, SwapOptions } from './session-words';
@@ -45,6 +45,11 @@
 		session: ChangeTarget;
 		/** An edit to open over the menu once it is open: an arrival's `?edit=`. */
 		asked?: EditKind | null;
+		/**
+		 * A specimen (`/design` → Plan): every row is drawn, but a row that opens an edit opens
+		 * nothing, since that page has no edit actions to post to.
+		 */
+		specimen?: boolean;
 		/** Closed, by its ×, Escape, the backdrop, a swipe, or a save: the page's cleanup. */
 		onclose?: () => void;
 	}
@@ -55,6 +60,7 @@
 		about = $bindable(null),
 		session,
 		asked = null,
+		specimen = false,
 		onclose
 	}: Props = $props();
 
@@ -112,6 +118,7 @@
 	}
 
 	function openEdit(next: EditKind, lineage: string | null, row: HTMLElement | undefined) {
+		if (specimen) return;
 		edit = next;
 		editAbout = lineage;
 		opener = row;

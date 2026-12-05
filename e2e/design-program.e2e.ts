@@ -349,6 +349,25 @@ test.describe('/design → Plan', () => {
 			await audit(page, `one exercise, ${theme}`);
 		}
 
+		// Closed, focus is back on its button; opened again, it starts at its first step; an edit's
+		// row opens nothing here, where there is no edit action to post to.
+		const actions: string[] = [];
+		page.on(
+			'request',
+			(r) => r.method() === 'POST' && r.url().includes('?/') && actions.push(r.url())
+		);
+		const opener = page.getByTestId('change-fixture');
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeHidden();
+		await expect(opener).toBeFocused();
+		await opener.click();
+		await expect(menu.getByTestId('move-session')).toBeVisible();
+		await menu.getByTestId('move-session').click();
+		await menu.getByTestId('skip-session').click();
+		await expect(page.getByTestId('edit-sheet')).toBeHidden();
+		await expect(menu).toBeVisible();
+		expect(actions).toEqual([]);
+
 		/** axe on the open menu, once its rise has settled: contrast on the final colours. */
 		async function audit(page: Page, label: string) {
 			await page.waitForTimeout(400);
@@ -365,9 +384,10 @@ test.describe('/design → Plan', () => {
 
 	test('every target is at least 44 × 44 px', async ({ page }) => {
 		await openProgram(page);
-		const targets = page.getByRole('tabpanel').locator('a, button');
+		// The ones on screen: a closed sheet (the Change menu's, and the edit host's in it) is hidden.
+		const targets = page.getByRole('tabpanel').locator('a, button').filter({ visible: true });
 		// Seven days, six card links, six week lines, the timeline's four planned weeks and the Change
-		// menu's opener (its sheet is mounted only while open).
+		// menu's opener.
 		await expect(targets).toHaveCount(24);
 		const summaries = page.getByRole('tabpanel').locator('summary');
 		await expect(summaries).toHaveCount(3);
