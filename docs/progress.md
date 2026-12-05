@@ -307,7 +307,15 @@ and updates milestones.md.
   sentence, one chart, the rows, How it's worked out) in `screens/home.ts`, tested from fixtures in
   `screens/home.test.ts`. `PERIOD_WORDS` is in `params.ts`. The overview passes four general
   figures through (`general`, no query, `ANALYTICS_VERSION` stays 1). Nothing renders these yet:
-  `/progress` is unchanged until `v2/14c`, which draws the home and the views from them.
+  `/progress` draws the home from them from `v2/14c` (below).
+- **Instrument v2 Progress home, one sentence and a list (`v2/14c`).** `/progress` is the home:
+  `ProgressScreen` (the sentence, one plain chart with its ends in words, the How section and its
+  table twins), `ProgressList` (the views as `FigureRows`, Look back) and `FigureRows`, all
+  route-local; `load.ts` composes the home from the overview, and the views keep their markup under
+  a back link. This week (`WeekSoFar`), the overview's files and the v1 Progress trends are
+  deleted. Not in this row: the period sheet (`v2/14d`), Strength and Running in the new shape
+  (`v2/14e`), Muay Thai, Training load, Consistency and Recovery (`v2/14f`), the desktop list (`v2/14g`),
+  and Body weight, whose read is not wired (`docs/known-issues.md`).
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
