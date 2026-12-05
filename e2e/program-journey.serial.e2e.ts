@@ -440,7 +440,14 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 		await expect(page).toHaveURL(`/train/session/${strength.lineage}`);
 		await page.waitForLoadState('networkidle');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(strength.title);
-		await expect(page.getByTestId('baseline-callout')).toContainText(BASELINE_CALLOUT.title);
+		// One sentence says how the loads are found, and the week's why opens in place under it.
+		await expect(page.getByTestId('session-lead')).toHaveText(
+			'No weights yet. Work up to each lift’s target effort, and log it.'
+		);
+		const why = page.getByTestId('baseline-callout');
+		await why.getByText('What a baseline week is for').click();
+		await expect(why.getByText(BASELINE_CALLOUT.lead)).toBeVisible();
+		await expect(why).toContainText(BASELINE_INSTRUCTION);
 		// No load yet: the main lift's row says to find it, and its step how to.
 		await expect(exercise(page, main).getByTestId('exercise-load')).toHaveText('find it');
 		await expect(
