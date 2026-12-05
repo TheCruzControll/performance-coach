@@ -389,13 +389,24 @@ it connects to any of them.
 one reading of where a URL connects). `--yes` skips the typed `<database>@<host>` only for a target
 on this machine; the phrase names the database and host `pg` will connect to; and a target URL
 whose own host is not that host (a `host` query parameter overriding it) is refused outright, as is
-one that names no host. `pnpm backup:run` refuses the same URLs and asks for the same phrase.
+one that names no host. `pnpm backup:run` and `pnpm auth:reset-owner` refuse the same URLs and ask
+for the same phrase.
+
+`scripts/restore-backup.sh` (the `pg_dump` restore, `pg_restore --clean`) reads its target through
+the same resolver (`scripts/backup/pg-restore-target.ts`) before anything else, and applies the
+same rules: `--yes` only for a target on this machine, and only for a scratch name (`scratch_*`,
+`restore_*`, `drill_*` or `*_test`); otherwise a typed `<database>@<host>`, or
+`overwrite <database>@<host>` for any other name, `neondb` included. `pg_restore` is libpq, which
+reads what `pg` ignores (`hostaddr`, `service`, several hosts, `PGHOSTADDR`, `PGSERVICE`, a
+service file), so the script refuses a URL carrying any query parameter but `sslmode` and
+`channel_binding`, clears every `PG*` variable for `pg_restore`, and passes it the confirmed host,
+port, user and database as flags.
 
 What the host rule cannot see: a tunnel, port forward or proxy that listens on `localhost` (an SSH
 `-L`, a database proxy) carries a "local" connection to a remote server, and a Unix socket can be
 forwarded the same way. Nothing here can tell those apart from a local Postgres, so never open one
 to a hosted database while running the tests, `pnpm db:reset:test`, `pnpm db:reset:e2e`,
-`pnpm db:explain` or `pnpm backup:restore --yes`.
+`pnpm db:explain`, `pnpm backup:restore --yes` or `scripts/restore-backup.sh --yes`.
 
 ## Secrets
 

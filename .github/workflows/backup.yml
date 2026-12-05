@@ -1,6 +1,8 @@
 # Nightly encrypted logical backup of the production database.
 #   pg_dump (custom format, direct connection) → gpg AES-256 (symmetric, BACKUP_PASSPHRASE)
-#   → retained workflow artifact. Restore with scripts/restore-backup.sh (docs/deployment.md).
+#   → retained workflow artifact. Restore with scripts/restore-backup.sh (docs/deployment.md):
+#   it asks for <database>@<host> (overwrite <database>@<host> for a name not scratch_*,
+#   restore_*, drill_* or *_test), and takes --yes only for a scratch database on this machine.
 # Complements Neon's own point-in-time restore; skips gracefully without secrets.
 name: Backup
 
