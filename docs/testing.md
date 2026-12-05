@@ -1062,6 +1062,12 @@ Commitments, running, interference rules and placement across disciplines. Unit 
   generator plans from the season's weeks; a Sunday and a Wednesday fight prove the day arithmetic,
   the Wednesday's last day falling in the week before its own; no week keeps an `event_protection`
   finding.
+- **The fight's day** (`src/lib/domain/programming/generate-fight-day.test.ts`): the same owner,
+  the fight on every weekday of weeks 1, 2, 3, 4, 6 and 9 from a Monday and a Thursday start (no
+  camp in weeks 1 and 2, a camp from week 3), plans none of its own sessions on the fight's day in
+  the first build, a priority re-plan in full and from week 2, and the next block a cycle review
+  plans with a fight booked into it; a session left with no other day gets a
+  `fight_camp.fight_day` decision citing the fight's week, as the Tuesday fight's easy run does.
 - **Other sessions** (`other.test.ts`): a custom-discipline goal gets sessions titled with its name
   at RPE 6 for the session length, with a `default_assumed` decision citing them; Muay Thai is
   technique at RPE 6 with no class or profile, alternates technique and pad work when the profile is
@@ -1514,10 +1520,12 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
   conflicts, each finding with its why and resolution (an owner's move, a commitment, a priority
   kept, no room), its score and grade, and the concurrent rules: hard Muay Thai adds fatigue (S10),
   high running volume against leg recovery (S9), hard-day spacing, event protection (strength in a
-  fight's last 4 days among it, an owner's move kept with its reason) and the sparring cap.
+  fight's last 4 days and any session on its day among it, an owner's move kept with its reason)
+  and the sparring cap.
 - `src/lib/domain/programming/schedule/*.test.ts` (2 files): `repairWeek` clears the PRD §5
   conflicts, keeps the owner's moves, never moves a commitment or a past session, never moves a
-  generated lift past its fight week's strength limit, never raises the cost, and is idempotent.
+  generated lift past its fight week's strength limit or any session onto a fight's day, never
+  raises the cost, and is idempotent.
 - `src/lib/domain/programming/load/*.test.ts` (3 files) and `priority/*.test.ts` (2 files): the
   five-system load split, which sums by day as M6's `dailyLoads` does; the fatigue model on the
   PRD histories; which goal leads, by rank and event proximity (S1 in fight camp: the fight leads,
@@ -1529,12 +1537,12 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
   `docs/programming-rules.md` equal to a fresh render of the registry (`pnpm docs:rules` rewrites
   it), with every export of `src/lib/domain/programming/rules/` a registered rule or a listed
   non-rule and every cited key an active rule.
-- `src/lib/domain/programming/generate-{season,schedule,phasing,running,combat,fight-week}.test.ts`
-  (6 files): the season-aware generator. multiGoal (S1) leads its blocks to each event; every avoid
+- `src/lib/domain/programming/generate-{season,schedule,phasing,running,combat,fight-week,fight-day}.test.ts`
+  (7 files): the season-aware generator. multiGoal (S1) leads its blocks to each event; every avoid
   finding a generated week keeps is explained by a priority trade-off or a kept schedule;
   hypertrophy volume rises week on week until the deload (S6); runs are paced from current
-  fitness; a fight camp caps its sparring; and its fight week plans no strength in the fight's last
-  4 days (S10).
+  fitness; a fight camp caps its sparring; its fight week plans no strength in the fight's last 4
+  days (S10); and no plan puts a session of its own on the fight's day.
 - `hr-zones.test.ts`, `planned-targets.test.ts` and `next-block/periodised.test.ts` in
   `src/lib/domain/programming/`: heart-rate zones in the plan (threshold, then heart-rate reserve,
   then max), each M7 week judged by the targets its plan set, and the next block from the season.
@@ -1566,8 +1574,9 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
   `preview`), a change of priorities on Profile → Goals (`priority-replan`), the reactive deload
   (S7, `reactive-deload`), the road (`road-view`), Train's re-plan line
   (`train-replan-note`), Train's page data (`train-page-data`, docs/performance.md, "M7
-  (advanced coaching)"), and the stored fight week's strength, in the built program and the version
-  an accepted priority re-plan makes (S10, `fight-week-strength`).
+  (advanced coaching)"), and the stored fight week's strength and the fight's day free of the plan's
+  sessions, in the built program and the version an accepted priority re-plan makes (S10,
+  `fight-week-strength`).
 - `tests/integration/coach/tools-periodisation.test.ts`: `evaluate_week_interference`,
   `explain_schedule_tradeoffs`, `propose_program_adjustment` with ops, and `plan_block`,
   `schedule_deload` and `plan_taper`, on the periodisation-week fixture, where the owner moved

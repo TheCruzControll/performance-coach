@@ -3,7 +3,8 @@
  * fatigue, hard-day and nervous-system caps, running volume against leg lifting, same-day order and
  * spacing, events and light weeks. evaluateWeek runs them beside M3's checkWeek when it is given a
  * context, and turns each into a Finding the same way; rules/concurrent.ts holds every threshold,
- * but for event protection's fight-camp strength, rules/fight-camp.ts STRENGTH's, with its why.
+ * but for event protection's fight-camp strength and the fight's day, rules/fight-camp.ts STRENGTH's
+ * and FIGHT_DAY's, each with its why.
  *
  * Each rule runs only when the context carries what it reads: the load model for residual fatigue,
  * priorities for the same-day order, an experience level for the hard-day cap, a week kind for the
@@ -50,7 +51,7 @@ import {
 } from '../rules/concurrent.ts';
 import type { ConcurrentRule, HardDemand } from '../rules/concurrent.ts';
 import { HALF_LIVES } from '../rules/fatigue.ts';
-import { STRENGTH as FIGHT_STRENGTH } from '../rules/fight-camp.ts';
+import { FIGHT_DAY, STRENGTH as FIGHT_STRENGTH } from '../rules/fight-camp.ts';
 import type { EventKind } from '../rules/priority.ts';
 import type { RuleSeverity } from '../rules/registry/types.ts';
 import { SYSTEM_LABEL, SYSTEMS } from './types.ts';
@@ -384,12 +385,16 @@ interface EventGuard {
 	breaks: (row: Row) => boolean;
 	/** Its own reason, when it is another rule's: event_protection's otherwise. */
 	why?: string;
+	/** Its own words for a session that breaks it, when the lead's would not read. */
+	message?: (row: Row, event: ContextEvent) => string;
 }
 
 /**
  * What an event's lead days keep away from it, and whether a session is that: EVENT_LEAD_DAYS',
- * and a fight camp's strength (rules/fight-camp.ts STRENGTH), none in the last noneInLastDays
- * days before the fight, so the last is a day more out, as fightCampWeeks plans it.
+ * a fight camp's strength (rules/fight-camp.ts STRENGTH), none in the last noneInLastDays days
+ * before the fight, so the last is a day more out, as fightCampWeeks plans it, and any session on
+ * the fight's own day (FIGHT_DAY), with or without a camp. A session breaks an event's first guard
+ * it breaks, so one on the fight's day that is sparring or strength is named by that guard alone.
  */
 const EVENT_GUARDS: Record<keyof typeof EVENT_LEAD_DAYS, readonly EventGuard[]> = {
 	race: [
@@ -406,6 +411,14 @@ const EVENT_GUARDS: Record<keyof typeof EVENT_LEAD_DAYS, readonly EventGuard[]> 
 			lead: FIGHT_STRENGTH.noneInLastDays + 1,
 			breaks: ({ session }: Row) => session.kind === 'strength',
 			why: FIGHT_STRENGTH.why
+		},
+		{
+			what: 'every session',
+			lead: 1,
+			breaks: () => true,
+			why: FIGHT_DAY.why,
+			message: ({ session }, event) =>
+				`${session.title} on ${dayName(session.date)}, the day of ${event.title}; keep the fight’s day free.`
 		}
 	],
 	meet: [
@@ -437,19 +450,20 @@ const eventProtection: Rule = (rows, { events, priorities }) =>
 			const goalWeight = priorities?.find((p) => p.goalId === event.goalId)?.weight ?? 1;
 			return rows.flatMap((row) => {
 				const days = daysBetween(row.session.date, event.date);
-				return EVENT_GUARDS[kind].flatMap((guard) => {
-					if (days < 0 || days >= guard.lead || !guard.breaks(row)) return [];
-					const message = `${row.session.title} on ${dayName(row.session.date)}, ${days} day${days === 1 ? '' : 's'} before ${event.title} on ${dayName(event.date)}; keep ${guard.what} at least ${guard.lead} days out.`;
-					const found = finding(
-						'event_protection',
-						[row.session],
-						message,
-						goalWeight,
-						CONCURRENT_RULES.event_protection.severity,
-						event.goalId
-					);
-					return [guard.why ? { ...found, why: guard.why } : found];
-				});
+				const guard = EVENT_GUARDS[kind].find((g) => days >= 0 && days < g.lead && g.breaks(row));
+				if (!guard) return [];
+				const message =
+					guard.message?.(row, event) ??
+					`${row.session.title} on ${dayName(row.session.date)}, ${days} day${days === 1 ? '' : 's'} before ${event.title} on ${dayName(event.date)}; keep ${guard.what} at least ${guard.lead} days out.`;
+				const found = finding(
+					'event_protection',
+					[row.session],
+					message,
+					goalWeight,
+					CONCURRENT_RULES.event_protection.severity,
+					event.goalId
+				);
+				return [guard.why ? { ...found, why: guard.why } : found];
 			});
 		});
 

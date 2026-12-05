@@ -12,6 +12,11 @@
  *   take anyway, a hard session away from other hard days, and then the day the stage before gave
  *   it. Strength is judged as its hardest week makes it (PLACEMENT.planStrengthAs), so a session
  *   keeps its day all block. In a week with a fight, generated Muay Thai takes a day before it.
+ * - A fight's day holds no generated session (the fight camp's FIGHT_DAY, with or without a camp):
+ *   no session is offered it, so each takes another day of its week. One the fight's day would
+ *   have taken that is left with no day, or with only days that break an 'avoid' rule its goal
+ *   does not outrank, is left out with a session_dropped decision under fight_camp.fight_day.
+ *   The owner's own sessions are never placed here: one added or moved there stays.
  * - A week whose targets carry a strength limit (a fight week: the fight camp's STRENGTH, none in
  *   the last days before the fight) holds at most its sessions of generated strength, each on a
  *   day on or before its last day: one that fits moves there, and the rest are left out, with a
@@ -48,7 +53,7 @@ import { checkWeek, demandOf } from './interference.ts';
 import { doubleTime } from './rules/days.ts';
 import { STRENGTH } from './rules/fight-camp.ts';
 import type { Violation } from './interference.ts';
-import { fightFrom } from './other.ts';
+import { fightFrom, fightsIn } from './other.ts';
 import { compareText } from './random.ts';
 import { openDates } from './running.ts';
 import type { GenerateOptions } from './stage.ts';
@@ -87,6 +92,18 @@ const STRENGTH_LEFT_OUT = {
 	clear: `strength stays out of the fight’s last ${STRENGTH.noneInLastDays} days`,
 	noRoom: 'the days before them have room for no more',
 	clashes: (rule: string) => `every day before them breaks a rule: ${rule}`
+} as const;
+
+/**
+ * Why a session the fight's day would have taken is left out: the day is kept free (the fight
+ * camp's FIGHT_DAY, the rule fight_camp.fight_day), and no other day is left for it, or each one
+ * left breaks an 'avoid' rule its goal does not outrank.
+ */
+const FIGHT_DAY_LEFT_OUT = {
+	key: 'fight_camp.fight_day',
+	clear: 'the fight’s day is kept free',
+	noDay: 'no other day is left this week',
+	clashes: (rule: string) => `every other day left breaks a rule, such as ${rule}`
 } as const;
 
 /** A decision names at most this many plan paths (programPlanSchema). */
@@ -137,6 +154,8 @@ interface Week {
 	open: IsoDate[];
 	/** The week's first fight: its generated Muay Thai goes on a day before it. */
 	fight: IsoDate | null;
+	/** The days of the week's fights: no generated session goes on one (FIGHT_DAY). */
+	fights: readonly IsoDate[];
 	/** The week's strength limit (WeekTargets.strengthLimit); null when nothing limits it. */
 	strength: NonNullable<WeekTargets['strengthLimit']> | null;
 	path: (index: number) => PlanPath;
@@ -298,11 +317,12 @@ const byRules = (a: Candidate, b: Candidate) =>
 const limitOf = (x: Item, w: Week) => (x.session.kind === 'strength' ? w.strength : null);
 
 /**
- * The days `x` may take: a free day while the week has free days left, or a double. A strength
- * session under its week's limit takes a day on or before its last day, while the week holds fewer
- * generated strength sessions than the limit's.
+ * The days `x` may take: a free day while the week has free days left, or a double, never a
+ * fight's day. A strength session under its week's limit takes a day on or before its last day,
+ * while the week holds fewer generated strength sessions than the limit's. `fightDays` offers the
+ * fight's days too, only to tell whether keeping them free is what leaves `x` without a day.
  */
-function candidates(x: Item, placed: readonly Item[], w: Week): Candidate[] {
+function candidates(x: Item, placed: readonly Item[], w: Week, fightDays = false): Candidate[] {
 	const { budget, allocation } = w.demand;
 	const generated = placed.filter((i) => !i.fixed);
 	const freeUsed = generated.filter((i) => !i.double).length;
@@ -312,6 +332,7 @@ function candidates(x: Item, placed: readonly Item[], w: Week): Candidate[] {
 	if (limit && (limit.lastOn === null || strength >= limit.sessions)) return [];
 	return w.open.flatMap((date) => {
 		if (w.fight !== null && date >= w.fight && x.session.discipline === 'muay_thai') return [];
+		if (!fightDays && w.fights.includes(date)) return [];
 		if (limit && date > limit.lastOn!) return [];
 		const here = placed.filter((i) => i.session.date === date);
 		const fixed = here.filter((i) => i.fixed).length;
@@ -414,18 +435,27 @@ function placeWeek(
 		const all = candidates(x, placed, w).sort(byRules);
 		const limited = limitOf(x, w) !== null;
 		const { clear, noRoom, clashes } = STRENGTH_LEFT_OUT;
+		const fightDay = FIGHT_DAY_LEFT_OUT;
+		const rivalsOf = (c: Candidate) =>
+			unique(c.clashes.filter((k) => k.violation.severity === 'avoid').flatMap((k) => k.others));
+		const takes = (c: Candidate) => rivalsOf(c).every((r) => r.rank > x.rank);
+		// Whether a fight's day, were it offered, is a day `x` would take: keeping it free left `x` out.
+		const fightDayWouldTake = () =>
+			!limited && candidates(x, placed, w, true).some((c) => w.fights.includes(c.date) && takes(c));
 		if (!all.length) {
 			if (limited) drop(x, 'fight_camp.strength', `${clear}, and ${noRoom}`);
+			else if (fightDayWouldTake())
+				drop(x, fightDay.key, `${fightDay.clear}, and ${fightDay.noDay}`);
 			else drop(x, 'placement.no_room', 'no day before the fight is left this week');
 			continue;
 		}
-		const rivalsOf = (c: Candidate) =>
-			unique(c.clashes.filter((k) => k.violation.severity === 'avoid').flatMap((k) => k.others));
-		const best = all.find((c) => rivalsOf(c).every((r) => r.rank > x.rank));
+		const best = all.find(takes);
 		if (!best) {
 			const avoid = all[0]!.clashes.filter((c) => c.violation.severity === 'avoid');
 			const rule = lowered(sentence(avoid[0]!.violation));
 			if (limited) drop(x, 'fight_camp.strength', clip(`${clear}, and ${clashes(rule)}`, 200));
+			else if (fightDayWouldTake())
+				drop(x, fightDay.key, clip(`${fightDay.clear}, and ${fightDay.clashes(rule)}`, 200));
 			else
 				drop(
 					x,
@@ -502,6 +532,7 @@ export function placeSessions(
 			demand,
 			open,
 			fight: inWeek,
+			fights: fightsIn(input, week.startsOn, week.endsOn),
 			strength: week.targets.strengthLimit ?? null,
 			path,
 			weekPath: `blocks.${b}.weeks.${n}`,

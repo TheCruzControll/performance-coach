@@ -350,14 +350,9 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   is lost; start a session by hand.
 - **A bike taken over on a second device has no planned minutes.** It is pinned to the run's
   planned session, so the other device loads the run's kit.
-- **A run can be planned on fight day.** Placement keeps only generated Muay Thai off the fight's
-  day, so an easy run can land on it: on a Saturday fight in most weeks since the fight week's
-  strength limit freed its Friday, and on Tuesday and Wednesday fights before that. Closes when
-  `candidates` in `src/lib/domain/programming/placement.ts` offers no generated session the fight's
-  day.
 - **A fight less than 3 weeks out gets no camp, so no strength limit.** Strength can still be
-  planned in its last 4 days, the fight's day included. The evaluator flags it as a finding to
-  avoid; the generator does not prevent it.
+  planned in the 4 days before it, though never on the fight's day, which every plan keeps free. The
+  evaluator flags it as a finding to avoid; the generator does not prevent it.
 - **The fight camp is sized before the strength limit applies.** The camp's sessions are fitted
   while both lifts still count in the fight week, and placement drops the lifts afterwards. A
   technique session can be left out as having no room in a week that then has free days.
@@ -365,7 +360,14 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   review's evaluation, Train's findings and the coach's periodisation tool pass the week's kind
   without its targets, so a suggested move can put a fight-week lift after the fight (never in its
   last 4 days, which the evaluator refuses). The next-week review's fallback, used when the
-  context cannot be read, knows nothing of events.
+  context cannot be read, knows nothing of events, so it neither judges a fight's last days nor
+  keeps its day free.
+- **A session can be planned on a race's day.** Only a fight's day is kept free
+  (`fight_camp.fight_day`): no rule keeps a race's day clear, and a race the plan's blocks reach
+  can share its day with a generated session. Moving hybrid's marathon to the Saturday of week 3,
+  inside its first block, plans the long run on race day; on other weekdays an easy run or
+  strength lands there. Event protection only keeps heavy lower body 5 days away. Closes when the
+  taper rules say what a race's day holds and placement keeps to it.
 - **A dropped fight-week lift's reason can read wrongly.** With no day allowed at all it still
   says 'the days before them have room for no more', and the week's sets-per-group band is not
   lowered for a fight week that holds one lift or none.
