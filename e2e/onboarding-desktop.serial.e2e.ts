@@ -24,6 +24,7 @@ import {
 	pick,
 	profileAction,
 	resetTrainingProfile,
+	scheduleDays,
 	trackConsoleErrors
 } from './support';
 
@@ -285,10 +286,12 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	}
 
 	await checkStep(page, testInfo, 'schedule');
-	const days = page.getByRole('spinbutton', { name: 'Training days a week' });
+	// From the keyboard: Tab to the days field, and type over its suggestion.
+	const days = scheduleDays(page);
 	await tabTo(page, days);
-	await page.keyboard.press('ArrowUp');
-	await expect(days).toHaveAttribute('aria-valuenow', '5');
+	await page.keyboard.press('ControlOrMeta+A');
+	await page.keyboard.type('5');
+	await expect(days).toHaveValue('5');
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'body');
 

@@ -1,8 +1,9 @@
 <!--
-  Profile → Goals → Past goals (Paper, 9 · Profile, "Past goals"): the goals achieved or dropped,
-  one row each saying how it ended. A goal opens the same sheet as on Goals, code-split and
-  fetched on first intent, so one can be made active again (it goes back to Goals, last) or
-  deleted; what the re-plan made of it shows under the list. From 1024 px Profile's list sits
+  Profile → Goals → Past goals (Paper, 9 · Profile, "Past goals", "Bring back a goal"): the goals
+  achieved or dropped, one row each saying how it ended. A goal opens its action sheet
+  (GoalActions), code-split with the goal's form and fetched on first intent: Bring it back (it
+  goes back to Goals, last), Change the details (the same form as on Goals), or Delete it, which
+  asks once; what the re-plan made of it shows under the list. From 1024 px Profile's list sits
   beside it, Goals open, and Back is hidden.
 -->
 <script lang="ts">
@@ -20,6 +21,7 @@
 	import PageHeader from '#lib/ui/components/PageHeader.svelte';
 	import type { ProfileAnswers } from '#lib/ui/profile/answers.ts';
 	import { themeLabel } from '#lib/ui/profile/appearance.ts';
+	import type GoalActions from '#lib/ui/profile/GoalActions.svelte';
 	import { goalDraft, pastWhen, type GoalDraft } from '#lib/ui/profile/goals.ts';
 	import type GoalSheet from '#lib/ui/profile/GoalSheet.svelte';
 	import ProfileList from '#lib/ui/profile/ProfileList.svelte';
@@ -51,18 +53,34 @@
 		});
 	});
 
-	// ---- the goal sheet, loaded on first intent, as on Goals -------------------------------------
+	// ---- a goal's action sheet and its form, loaded on first intent, as on Goals -----------------
 	let Sheet = $state<typeof GoalSheet | null>(null);
+	let Actions = $state<typeof GoalActions | null>(null);
 	let loading: Promise<unknown> | null = null;
 	let unavailable = $state(false);
 	let open = $state(false);
 	let draft = $state.raw<GoalDraft | null>(null);
+	/** The goal whose action sheet is open: a new holder for each opening, so each starts afresh. */
+	let acting = $state.raw<{ goal: Goal } | null>(null);
+	let actionsOpen = $state(false);
 
 	function preload() {
-		loading ??= import('#lib/ui/profile/GoalSheet.svelte').then(
-			(module) => (Sheet = module.default),
+		loading ??= Promise.all([
+			import('#lib/ui/profile/GoalSheet.svelte'),
+			import('#lib/ui/profile/GoalActions.svelte')
+		]).then(
+			([sheet, actions]) => {
+				Sheet = sheet.default;
+				Actions = actions.default;
+			},
 			() => (unavailable = true)
 		);
+	}
+
+	function act(goal: Goal) {
+		preload();
+		acting = { goal };
+		actionsOpen = true;
 	}
 
 	function edit(goal: Goal) {
@@ -80,6 +98,7 @@
 		goals = all.filter((g) => g.priority === null);
 		if (next) replan = next;
 		open = false;
+		actionsOpen = false;
 		toast.show(message, { tone: 'positive' });
 		void invalidate('app:profile-answers');
 	}
@@ -131,7 +150,7 @@
 						title={goal.title}
 						value={pastWhen(goal)}
 						onpointerdown={preload}
-						onclick={() => edit(goal)}
+						onclick={() => act(goal)}
 						data-testid="past-goal-row"
 					/>
 				{:else}
@@ -153,6 +172,21 @@
 				</div>
 			{/if}
 		</div>
+
+		{#if Actions && acting}
+			<!-- One action sheet per opening, as the form is one per draft. -->
+			{#each [acting] as current (current)}
+				<Actions
+					bind:open={actionsOpen}
+					goal={current.goal}
+					mode="past"
+					line="{pastWhen(current.goal)}."
+					onedit={() => edit(current.goal)}
+					onsaved={(all, next, message) => changed(all, message ?? 'Goal saved', next)}
+					ondeleted={(all, next) => changed(all, 'Goal deleted', next)}
+				/>
+			{/each}
+		{/if}
 
 		{#if Sheet && draft}
 			<!-- One sheet per draft: a keyed block of one mounts it afresh for each goal opened. -->
