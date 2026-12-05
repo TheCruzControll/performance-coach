@@ -581,6 +581,9 @@ Vercel CLI (`vercel deploy` from the branch); it builds against the `preview` Ne
 (migrated by the build). Previews are behind Vercel Authentication. `ANTHROPIC_API_KEY` is production-only; previews use the deterministic mock
 coach provider unless a key is added for Preview.
 
+The signed-in golden path runs against such a preview, on a throwaway database of its own rather
+than `preview`, with the owner's steps in docs/testing.md, "Deployed runs".
+
 ### Resetting the preview database
 
 **Never copy production data into `preview`:** no Neon **Reset from parent** (it replaces
