@@ -18,6 +18,7 @@ import type {
 	WorkoutView
 } from '#lib/domain/workout/index.ts';
 import { createMutation } from '#lib/domain/workout/mutations.ts';
+import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
 import { NOT_DONE } from '#lib/domain/workout/reducers/sets.ts';
 import { slotAt } from '#lib/domain/workout/selectors.ts';
 import type { WeightUnit } from '#lib/domain/units.ts';
@@ -118,4 +119,42 @@ export function skipSet(
 		payload: { ...place, unit }
 	});
 	return withFollowUp(view, slot, mutation, place, { ...NOT_DONE, unit, isSkipped: true });
+}
+
+/**
+ * The values a set edit carries, picked as SetEditor's sheet is handed them (SetEditor.svelte,
+ * `values`): every logged value of the set, its rpe included.
+ */
+function valuesOf({
+	reps,
+	seconds,
+	metres,
+	weight,
+	assistance,
+	unit,
+	rpe,
+	missedReps,
+	isWarmup,
+	isExtra
+}: CanonicalSet): LoggedSet {
+	return { reps, seconds, metres, weight, assistance, unit, rpe, missedReps, isWarmup, isExtra };
+}
+
+/**
+ * The set.edit that records the effort the owner picks for a set the rest follows (v2/10, 6.4):
+ * the set's values as SetEditor saves them, with `rpe` changed. An ordinary edit of the set just
+ * logged, so it needs no action or protocol of its own.
+ */
+export function effortEdit(
+	view: WorkoutView,
+	set: CanonicalSet,
+	rpe: number | null,
+	at: string
+): Mutation {
+	return createMutation('set.edit', {
+		workoutId: view.workout.id,
+		entityId: set.id,
+		at,
+		payload: { ...valuesOf(set), rpe }
+	});
 }
