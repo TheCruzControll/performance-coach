@@ -591,6 +591,8 @@ interface Scheduled {
 	commitment: string | null;
 	/** An other session's format ('class', 'sparring'); null for strength and runs. */
 	format: string | null;
+	/** The session's planned length in minutes: a class's as set, else its default. */
+	minutes: number;
 }
 
 /** Every session of the current version's stored weeks, in day order. */
@@ -599,7 +601,7 @@ const scheduled = () =>
 		`select w.starts_on::text as week, w.kind, s.lineage_id::text as lineage,
 		        s.scheduled_on::text as date, s.time_of_day as time, s.order_in_day as "order",
 		        s.discipline, s.title, s.intensity, s.source, s.commitment_ref::text as commitment,
-		        d.kind as format
+		        d.kind as format, s.est_minutes as minutes
 		   from programs p
 		   join program_version_weeks vw on vw.version_id = p.current_version_id
 		   join program_weeks w on w.id = vw.week_id
@@ -668,6 +670,22 @@ async function checkFightWeekStrength(story: Story, version: string) {
 	console.log(
 		`[season] ${version} fight week strength: ${JSON.stringify({ kept: kept.map((s) => `${s.title} on ${s.date}`), leftOut: leftOut.map((d) => d.session), week })}`
 	);
+}
+
+/**
+ * The fight's day (rules/fight-camp.ts FIGHT_DAY, the registered rule fight_camp.fight_day): the
+ * current version stores none of the plan's own sessions on it, only the owner's commitments
+ * could stand there, and the story's class is on Tuesday and Thursday. Read from the current
+ * version: the first build in act 1, and the version act 4's re-plan makes.
+ */
+async function checkFightDayFree(story: Story, version: string) {
+	const planned = (await scheduled()).filter(
+		(s) => s.date === story.fightOn && s.source !== 'commitment'
+	);
+	expect(
+		planned.map((s) => `${s.title} (${s.source})`),
+		`${version}: no session of the plan’s own on the fight’s day, ${story.fightOn}`
+	).toEqual([]);
 }
 
 /** Each strength line of the current version, with its lift's movement pattern as stored. */
@@ -878,8 +896,9 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 				}))
 			);
 		}
-		// Fight week's one rule on them: the fight camp's strength rule (S10).
+		// Fight week's rules on them: the fight camp's strength rule (S10), and its day kept free.
 		await checkFightWeekStrength(story, 'the first build');
+		await checkFightDayFree(story, 'the first build');
 	});
 
 	await test.step('1. Train shows each week of the camp as stored, and the class’s day and time', async () => {
@@ -903,7 +922,8 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 			).toEqual(planned.map((s) => [s.date, s.title]));
 		}
 		await shoot(page, testInfo, '1-train-fight-week');
-		// A class's page says its day and time.
+		// A class's page says its day, time and length: Today, a weekday of this week, or its date,
+		// then the length the plan stored (the class's own, or its default when none was set).
 		for (const session of sessions.filter(
 			(s) => s.week === story.week1 && s.source === 'commitment'
 		)) {
@@ -911,9 +931,15 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 			await page.locator(`a[href="/train/session/${session.lineage}"]`).first().click();
 			await expect(page).toHaveURL(`/train/session/${session.lineage}`);
 			await expect(page.getByTestId('session-detail')).toBeVisible();
+			const day =
+				session.date === today()
+					? 'Today'
+					: mondayOf(session.date) === mondayOf(today())
+						? WEEKDAY_INFO[weekdayOf(session.date)].label
+						: longDate(session.date);
 			await expect(
 				page
-					.getByText(`${longDate(session.date)} · ${TIME_OF_DAY_LABEL[CLASS.time]}`, {
+					.getByText(`${day} · ${TIME_OF_DAY_LABEL[CLASS.time]} · ${session.minutes} min`, {
 						exact: true
 					})
 					.first()
@@ -2114,7 +2140,7 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 		);
 		expect(await loggedWorkouts(), 'the log is untouched by the re-plan').toEqual(logged);
 		// The fight camp holds: the re-plan changed sessions, not the season's weeks, and its fight
-		// week keeps the fight camp's strength rule as the first build did (S10).
+		// week keeps the fight camp's strength rule and its free fight day as the first build did (S10).
 		expect((await seasonWeeks()).map((w) => w.kind)).toEqual([
 			'baseline',
 			'build',
@@ -2124,6 +2150,7 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 			'event'
 		]);
 		await checkFightWeekStrength(story, 'the re-plan');
+		await checkFightDayFree(story, 'the re-plan');
 		await openTab(page, 'Train');
 		await openVersions(page);
 		await expect(page.getByTestId('version-link').first()).toHaveAttribute(

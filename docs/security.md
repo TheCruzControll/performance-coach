@@ -91,6 +91,12 @@ app path (`return-path.ts`).
   session and grants a **recovery session**: 15 minutes, no sliding expiry, and the guard lets it
   reach only `/recover/passkey`, the add-passkey endpoints and sign-out. Pages redirect there;
   `/api/*` answers `403 passkey_required`.
+- A recovery session that runs out (15 minutes, or revoked from Security) is not left on a bare
+  sign-in redirect. A stale cookie on `/recover/passkey` redirects to `/?recovery=ended` (the
+  guard in `src/lib/server/auth/guard.ts`), and the sign-in screen says so. A new-passkey request that finds
+  the session gone answers `401 unauthenticated`, which the screen turns into the same redirect
+  (`PasskeyError` kind `signed-out`). Both clear the stale cookie, as before. Expiry and revocation
+  share that line (v2/04b, Q10).
 - Registering a passkey from that session rotates it into a full session (the recovery session is
   revoked) and lands on Security with a prompt to remove the lost passkey. A recovery session
   revoked or expired while that request is in flight (e.g. by Sign out everywhere else) adds no

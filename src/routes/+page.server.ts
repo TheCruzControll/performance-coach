@@ -12,6 +12,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
 	return {
 		next,
 		signedOut: url.searchParams.has('signedOut'),
+		/** A recovery session ran out before a new passkey was made (the guard's redirect, §6.4). */
+		recoveryEnded: url.searchParams.get('recovery') === 'ended',
 		unavailable: rp.ok ? null : { reason: rp.reason, signInUrl: rp.signInUrl ?? null }
 	};
 };

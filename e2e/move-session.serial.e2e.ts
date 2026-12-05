@@ -175,7 +175,7 @@ test.describe('a program that starts next week', () => {
 		await expect(sheet(page)).toBeHidden();
 		await expect(moveButton(page)).toBeFocused();
 		await expect(page.locator('header.page-header .eyebrow')).toHaveText(
-			`${longDate(saturday)} · Morning`
+			`${longDate(saturday)} · Morning · moved from Mon · week 1 · about 60 min`
 		);
 		await expect(page.getByTestId('session-status')).toHaveText('Moved from Mon');
 

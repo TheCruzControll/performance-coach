@@ -169,6 +169,17 @@ export function fightFrom(input: ProgrammingInput, from: IsoDate): IsoDate | nul
 	return dates.sort()[0] ?? null;
 }
 
+/** The fights among the goals' events from `from` to `to`, both included, in date order. */
+export function fightsIn(input: ProgrammingInput, from: IsoDate, to: IsoDate): IsoDate[] {
+	return input.goals
+		.flatMap((g) =>
+			eventKindOf(g) === 'fight' && g.eventDate !== null && g.eventDate >= from && g.eventDate <= to
+				? [g.eventDate]
+				: []
+		)
+		.sort();
+}
+
 const roundsOf = (rounds: number, roundMinutes: number): CustomMetric[] => [
 	{ key: 'rounds', label: 'Rounds', unit: null, value: rounds },
 	{ key: 'round_length', label: 'Round length', unit: 'min', value: roundMinutes }

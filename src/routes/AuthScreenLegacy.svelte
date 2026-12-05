@@ -1,7 +1,7 @@
 <!--
   @component
-  Legacy: the pre-v2 frame of first-run setup and recovery, until their Instrument v2 rows
-  (v2/04b, v2/04c) move them to AuthScreen; then it is deleted. Sign-in uses AuthScreen. The brand
+  Legacy: the pre-v2 frame of first-run setup, until its Instrument v2 row (v2/04c) moves it to
+  AuthScreen; then it is deleted. Sign-in and recovery use AuthScreen. The brand
   row, a large editorial headline and, pinned to the thumb zone at the bottom, the panel that
   holds the one thing to do next. The brand mark sits behind as a quiet watermark.
 -->

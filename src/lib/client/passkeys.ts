@@ -24,7 +24,8 @@ export type PasskeyErrorKind =
 	| 'expired'
 	| 'unavailable'
 	| 'network'
-	| 'reauth';
+	| 'reauth'
+	| 'signed-out';
 
 /**
  * A failure worth explaining to the owner, in plain words. `stage` says where it happened: in the
@@ -50,7 +51,8 @@ const MESSAGES: Record<PasskeyErrorKind, string> = {
 	expired: 'That request expired. Try again.',
 	unavailable: 'Passkeys aren’t available on this address.',
 	network: 'Can’t reach the server. Check your connection and try again.',
-	reauth: 'Confirm it’s you with one of your passkeys.'
+	reauth: 'Confirm it’s you with one of your passkeys.',
+	'signed-out': 'Sign in to continue.'
 };
 
 const fail = (kind: PasskeyErrorKind, message = MESSAGES[kind]) => new PasskeyError(kind, message);
@@ -85,6 +87,9 @@ async function post<T>(url: string, body: unknown = {}): Promise<T> {
 			throw fail('already-registered');
 		case 'reauth_required':
 			throw fail('reauth');
+		case 'unauthenticated':
+			// The session ran out (a recovery session's 15 minutes): the server's words, as before.
+			throw fail('signed-out', data.message ?? MESSAGES['signed-out']);
 		default:
 			throw fail('rejected', data.message ?? MESSAGES.rejected);
 	}
