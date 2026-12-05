@@ -200,13 +200,19 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/cron.e2e.ts',
 				title: 'the bearer runs one verified backup whose file matches Postgres'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/first-words.test.ts',
+				title:
+					'summarises after the answer that fills the segment, so the next turn starts with no summary call'
 			}
 		],
 		gap: {
-			why: 'The only background job that runs is the backup cron, and production has it switched off: it answers 503 until BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY are set, and the nightly Backup workflow (run 47267898178, 2026-12-04) passes but skips its dump, encrypt and upload steps for the same reason. The other background work, a coach summary made after the answer in work the turn endpoint hands to waitUntil (TurnOptions.after in src/lib/server/agent/turn.ts), has no test: tests/integration/coach/summaries.test.ts runs its summaries inside the turn, and no test passes `after`.',
+			why: 'The coach’s summary made after an answer, in work the turn endpoint hands to waitUntil (TurnOptions.after in src/lib/server/agent/turn.ts), is proven on real Postgres: tests/integration/coach/first-words.test.ts makes it in that work, and the next turn rolls over with no summary call (its open faults are on row 14.17). The backup cron is not: production has it switched off, answering 503 until BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY are set, and the nightly Backup workflow (run 47267898178, 2026-12-04) passes but skips its dump, encrypt and upload steps for the same reason.',
 			closes:
-				"An integration test that runs a turn with `after` set and asserts the summary is made in that work, not in the turn; and the backup cron's gap closed (14.27)",
-			who: 'agent'
+				"The backup cron's gap closed (row 14.27): the secrets set in production and a backup it took recorded",
+			who: 'owner'
 		}
 	},
 	{
@@ -328,8 +334,22 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'integration',
 				file: 'tests/integration/coach/summaries.test.ts',
 				title: 'summarises a segment at its message limit and opens the next with the summary alone'
+			},
+			// #692: the summary made ahead completes with its note in one transaction, so a send that
+			// meets it mid-save waits for it, uses its note and makes no second summary.
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/first-words.test.ts',
+				title:
+					'a send never finds the summary ahead finished before its note is stored, so makes no second summary'
 			}
-		]
+		],
+		gap: {
+			why: 'The context carries over a long conversation through a summary per segment, and the race between a send and the summary made ahead is proven (first-words.test.ts). Two faults of that rollover are open (docs/known-issues.md): a send can be refused as busy behind a summary made ahead, when a run started since on another conversation, or a review’s write-up, ends its wait, or after a crash mid-summary leaves its run `running` (the next send waits 75 s, and is busy until that run is 210 s old); and a summary whose note fails to save fails the send, though a summary is meant never to fail a turn (summaries.test.ts asserts that failure as it stands: the send ends in an error, and the next one summarises again).',
+			closes:
+				'The wait in `settle` (src/lib/server/agent/rollover.ts) reads this conversation’s summary run and honours the stale limit, with first-words.test.ts cases for a run on another conversation and a stale running summary; and a note that fails to save leaves the turn answering without the summary, asserted in summaries.test.ts.',
+			who: 'agent'
+		}
 	},
 	{
 		id: '14.18',

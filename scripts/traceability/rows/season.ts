@@ -6,8 +6,8 @@
  * the requirement breaks. It proves nothing of the cycle review's sections beyond their presence
  * and their counts, the weight trend or the e1RM against an oracle of its own, WebKit, or a weekday
  * other than the one it has passed on (docs/known-issues.md: a Saturday in London). What it meets
- * only through a knownDefect marker is a gap: S1, S2 and S6 in docs/known-issues.md, and S9, an
- * open question for the owner. S3, S8 and S10 are fixed, and the story asserts them plainly.
+ * only through a knownDefect marker is a gap: S1 and S2 in docs/known-issues.md, and S9, an open
+ * question for the owner. S3, S6, S8 and S10 are fixed, and the story asserts them plainly.
  */
 export const SEASON = 'e2e/season.serial.e2e.ts';
 export const SEASON_DESKTOP = 'e2e/season-desktop.serial.e2e.ts';

@@ -345,9 +345,9 @@ export const ROWS: readonly Requirement[] = [
 			EXPLAIN_RECORD
 		],
 		gap: {
-			why: "Every load stays under the explain run's 300 ms gate, but the project's own 150 ms target is missed by /progress overview at 'all' (median 192.0 ms), M7 adds 134.7 ms to Train's load against a +10 ms target, and nothing is measured on Neon, where each sequential read is a round trip (docs/known-issues.md).",
+			why: "Every load stays under the explain run's 300 ms gate, but the project's own 150 ms target is missed by /progress overview at 'all' (median 192.0 ms); M7 still adds +33.5 ms to Train's load on CI (41.8 ms with the findings, 8.4 ms without, run 47504256339, one run on one client), over its +10 ms target; and nothing is timed on Neon, where M7's evaluation context still puts about 29 round trips on Train's path (docs/known-issues.md, 'M7 still adds CPU and round trips to Train's load').",
 			closes:
-				"Train's M7 reads run together and /progress overview at 'all' has a median under 150 ms in `pnpm db:explain`, or the owner accepts those costs; plus one timing of Train on the preview Neon branch",
+				"Train timed on Neon and the owner accepting M7's cost, or the evaluation context read in fewer statements (docs/known-issues.md); and /progress overview at 'all' with a median under 150 ms in `pnpm db:explain`, or the owner moving that target",
 			who: 'agent'
 		}
 	},
@@ -418,6 +418,14 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'integration',
 				file: 'tests/integration/reviews/narrate.test.ts',
 				title: 'returns the stored write-up on a second call, with no new run'
+			},
+			// #692: a send that meets the summary made ahead before its note is stored waits for it,
+			// and the two make one summary call between them, not two.
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/first-words.test.ts',
+				title:
+					'a send never finds the summary ahead finished before its note is stored, so makes no second summary'
 			}
 		]
 	},
@@ -457,13 +465,19 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/cron.e2e.ts',
 				title: 'the bearer runs one verified backup whose file matches Postgres'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/first-words.test.ts',
+				title:
+					'summarises after the answer that fills the segment, so the next turn starts with no summary call'
 			}
 		],
 		gap: {
-			why: "The expensive work that runs in the background is the backup cron, which production has switched off (it answers 503 until BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY are set). The coach's summary after an answer is handed to waitUntil (TurnOptions.after) and no test passes `after`: tests/integration/coach/summaries.test.ts makes its summaries inside the turn, so the post-answer path is unproven.",
+			why: "The coach's summary after an answer, handed to waitUntil (TurnOptions.after), is proven made in that work on real Postgres (tests/integration/coach/first-words.test.ts: the next turn's first words come before the summary call would end, with no summary call of its own; its open faults are on row 14.17). The backup cron is not: production has it switched off (it answers 503 until BLOB_READ_WRITE_TOKEN, CRON_SECRET and BACKUP_ENCRYPTION_KEY are set).",
 			closes:
-				"An integration test that runs a turn with `after` set and asserts the summary is made in that work, not in the turn; and the backup cron's gap closed (14.27)",
-			who: 'agent'
+				"The backup cron's gap closed (row 14.27): the secrets set in production and a backup it took recorded",
+			who: 'owner'
 		}
 	},
 	{
