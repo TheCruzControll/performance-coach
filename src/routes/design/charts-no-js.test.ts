@@ -199,3 +199,37 @@ describe('the trend tiles without JavaScript', () => {
 		expect(picker.inner).toMatch(/href="\?period=12w"[^>]*aria-current="page"/);
 	});
 });
+
+describe('the plain charts without JavaScript', () => {
+	const figure = (testId: string) => {
+		const found = all(html, 'figure').find(({ whole }) =>
+			whole.includes(`data-testid="${testId}"`)
+		);
+		expect(found, testId).toBeDefined();
+		return found!;
+	};
+
+	it('draw on the canvas: no box, the title and summary kept for the reader, no context line', () => {
+		for (const id of ['line-plain', 'bar-plain']) {
+			const frame = figure(id);
+			// Svelte adds a scoping class to each element, so the classes are matched as words.
+			expect(frame.whole).toMatch(/^<figure class="[^"]*\bplain\b/);
+			expect(frame.inner).toMatch(/<figcaption class="[^"]*\bvisually-hidden\b/);
+			expect(frame.inner).not.toContain('class="context"');
+			expect(frame.inner).toContain('data-testid="chart-plot"');
+			expect(all(frame.inner, 'noscript').map((n) => text(n.inner))).toEqual([
+				'Chart needs JavaScript'
+			]);
+		}
+	});
+
+	it('name their ends in words under the plot, and keep the table twin', () => {
+		const line = figure('line-plain');
+		const ends = all(line.inner, 'p').find(({ whole }) => whole.includes('chart-ends'))!;
+		expect(text(ends.inner)).toContain('132.5 kg in September');
+		expect(text(ends.inner)).toContain('145.0 kg now');
+		expect(line.inner).toContain('data-testid="chart-table"');
+		expect(line.inner).toMatch(/style="block-size: 7\.5rem;"/);
+		expect(figure('bar-plain').inner).toContain('3 runs last week');
+	});
+});

@@ -64,6 +64,13 @@ export interface BarChartData {
 	planned?: readonly (BarValue | null)[];
 	/** A target range behind the columns, low and high; a null high is 'at least low'. */
 	target?: readonly [number, number | null];
+	/**
+	 * Drawn plain (Progress, Instrument v2): one series, every complete week a column in the muted
+	 * colour and the latest complete one in ink, the week in progress (with a value) an ink outline.
+	 * No legend, totals, value or time ticks, plan outline or target band: `planned` and `target`
+	 * are not drawn, and the tooltip leaves the plan out. The frame carries the ends in words.
+	 */
+	plain?: boolean;
 }
 
 export interface BarMark extends Column {
@@ -99,6 +106,8 @@ export interface BarModel {
 	/** A stack's total on its cap: the highest complete stack's and the latest complete one's. */
 	caps: (BarLabel & { text: string; beforeSoFar: boolean })[];
 	soFar: BarLabel | null;
+	/** The latest complete slot that has a value: a plain chart's ink column; null without one. */
+	latest: number | null;
 	/** The labelled slots; a minor one hides in a narrow chart. */
 	ticks: { index: number; minor: boolean }[];
 	/** The target band's SVG path, '' without one. */
@@ -130,13 +139,15 @@ function totalAt(series: readonly BarSeries[], slot: number): number | null {
 export function barModel(data: BarChartData): BarModel {
 	const series = orderSeries(data.series);
 	const stacked = series.length > 1;
+	const plain = data.plain === true;
+	if (plain && stacked) throw new RangeError('a plain bar chart takes one series');
 	const n = data.slots.length;
 	const tops = data.slots.map((_, i) =>
 		stacked ? totalAt(series, i) : (series[0]?.values[i]?.value ?? null)
 	);
-	const planned = data.slots.map((_, i) => data.planned?.[i]?.value ?? null);
+	const planned = data.slots.map((_, i) => (plain ? null : (data.planned?.[i]?.value ?? null)));
 	const finite = [...tops, ...planned].filter((v): v is number => v !== null);
-	const [low, high] = data.target ?? [];
+	const [low, high] = plain ? [] : (data.target ?? []);
 	const scale = linearScale(
 		[
 			...finite,
@@ -213,6 +224,7 @@ export function barModel(data: BarChartData): BarModel {
 
 	const picked = timeTicks(n);
 	const targetTop = high ?? scale.max;
+	const withValue = data.slots.findLastIndex((slot, i) => tops[i] !== null && !slot.inProgress);
 	return {
 		series,
 		stacked,
@@ -223,7 +235,10 @@ export function barModel(data: BarChartData): BarModel {
 		plans,
 		caps,
 		soFar: inProgress < 0 ? null : labelAt(inProgress),
-		ticks: picked.map((index, k) => ({ index, minor: (picked.length - 1 - k) % 2 === 1 })),
+		latest: withValue < 0 ? null : withValue,
+		ticks: plain
+			? []
+			: picked.map((index, k) => ({ index, minor: (picked.length - 1 - k) % 2 === 1 })),
 		targetPath:
 			low === undefined
 				? ''
@@ -308,7 +323,7 @@ export function barReadout(data: BarChartData, model: BarModel, index: number): 
 	else if (!model.stacked)
 		rows.push({ label: s[0]?.label ?? '', value: withUnit(data, table.values[0]), series: 0 });
 	if (model.stacked) rows.push({ label: 'Total', value: withUnit(data, table.values[s.length]) });
-	if (data.planned?.[mark.slot])
+	if (data.planned?.[mark.slot] && !data.plain)
 		rows.push({ label: 'Planned', value: withUnit(data, data.planned[mark.slot]!.text) });
 	return { heading: `${slot.label}${slot.inProgress ? ' so far' : ''}`, rows };
 }

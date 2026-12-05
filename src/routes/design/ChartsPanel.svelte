@@ -4,9 +4,11 @@
   hydration as every chart body is, and a frame with nothing to draw yet showing its availability;
   then the line chart (CHART_BODIES.line) on each of its fixtures and an empty one, the bar
   chart (CHART_BODIES.bar) on each of its fixtures, the range bars (CHART_BODIES.range) and the
-  diverging bars (CHART_BODIES.diverging); then the trend tiles (src/lib/ui/analytics) under a
-  period picker that reads ?period, the context line of the first, and the loading frame.
-  Loaded only in the browser, like the component groups, so none of its CSS blocks /design.
+  diverging bars (CHART_BODIES.diverging); then the plain line and the plain bars (Progress's
+  chart: on the canvas, its ends in words, the table twin under them); then the trend tiles
+  (src/lib/ui/analytics) under a period picker that reads ?period, the context line of the first,
+  and the loading frame. Loaded only in the browser, like the component groups, so none of its CSS
+  blocks /design.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
@@ -16,9 +18,22 @@
 	import TrendTile from '#lib/ui/analytics/TrendTile.svelte';
 	import { CHART_BODIES } from '#lib/ui/charts/bodies.ts';
 	import ChartFrame from '#lib/ui/charts/ChartFrame.svelte';
-	import { BAR_FIXTURES, barFrame, DIVERGING_FIXTURE, RANGE_FIXTURE } from './bar-fixture.ts';
+	import {
+		BAR_FIXTURES,
+		barFrame,
+		DIVERGING_FIXTURE,
+		PLAIN_BARS,
+		plainBarFrame,
+		RANGE_FIXTURE
+	} from './bar-fixture.ts';
 	import { CHART_FIXTURE, FIXTURE_FRAME, UNAVAILABLE_FRAME } from './chart-fixture.ts';
-	import { EMPTY_LINE, LINE_FIXTURES, lineFrame } from './line-fixture.ts';
+	import {
+		EMPTY_LINE,
+		LINE_FIXTURES,
+		PLAIN_LINE,
+		lineFrame,
+		plainLineFrame
+	} from './line-fixture.ts';
 
 	import { tileFixtures } from './tile-fixture.ts';
 
@@ -83,6 +98,26 @@
 		height={DIVERGING_FIXTURE.height}
 		data-testid={DIVERGING_FIXTURE.id}
 	/>
+	<section class="plain-section" aria-labelledby="design-plain-title" data-testid="design-plain">
+		<h3 class="plain-title" id="design-plain-title">Plain</h3>
+		<p class="plain-note">
+			On the canvas, one series in ink, its ends in words. The table twin sits under each.
+		</p>
+		<ChartFrame
+			{...plainLineFrame(PLAIN_LINE)}
+			body={CHART_BODIES.line}
+			props={{ data: PLAIN_LINE.data }}
+			height={PLAIN_LINE.height}
+			data-testid={PLAIN_LINE.id}
+		/>
+		<ChartFrame
+			{...plainBarFrame(PLAIN_BARS)}
+			body={CHART_BODIES.bar}
+			props={{ data: PLAIN_BARS.data }}
+			height={PLAIN_BARS.height}
+			data-testid={PLAIN_BARS.id}
+		/>
+	</section>
 	<section class="tiles-section" aria-labelledby="design-tiles-title" data-testid="design-tiles">
 		<h3 class="tiles-title" id="design-tiles-title">Trend tiles</h3>
 		<PeriodPicker current={period} data-testid="tiles-period">
@@ -107,6 +142,21 @@
 	.charts {
 		display: grid;
 		gap: var(--space-4);
+	}
+
+	.plain-section {
+		display: grid;
+		gap: var(--space-4);
+	}
+
+	.plain-title {
+		font-size: var(--text-base);
+		font-weight: var(--weight-semibold);
+	}
+
+	.plain-note {
+		color: var(--color-text-secondary);
+		font-size: var(--text-sm);
 	}
 
 	.tiles-section {

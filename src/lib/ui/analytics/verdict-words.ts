@@ -8,7 +8,11 @@ import type { IconName } from '../icons/icons.ts';
 
 export type Tone = 'neutral' | 'positive' | 'warning';
 
-/** A trend verdict as a tile shows it (trend.ts's TrendResult, reduced to what is said). */
+/**
+ * A trend verdict as a tile shows it (trend.ts's TrendResult, reduced to what is said). For
+ * insufficient_data, `have` is the points held and `need` the total required, shown as 'have of
+ * need' (never how many are still missing: that is trend.ts's `needs`).
+ */
 export type TileVerdict =
 	| { verdict: 'real_trend'; direction: 'up' | 'down'; good: boolean | null }
 	| { verdict: 'normal_variation' }

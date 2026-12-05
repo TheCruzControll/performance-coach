@@ -581,3 +581,47 @@ describe('stepRow and rowsHeight', () => {
 		expect(rowsHeight(5)).toBe('18.25rem');
 	});
 });
+
+describe('barModel plain (the frame’s plain mode)', () => {
+	const plain = (values: (number | null)[], extra: Partial<BarChartData> = {}) =>
+		chart([series('running', values)], { plain: true, ...extra });
+
+	it('draws a column a complete week, its ink on the latest complete one and its so-far outline', () => {
+		const model = barModel(plain([3, 0, 4, 2], { slots: slots(4, true) }));
+		expect(model.marks.map((m) => [m.slot, m.soFar])).toEqual([
+			[0, false],
+			[2, false],
+			[3, true]
+		]);
+		expect(model.latest).toBe(2);
+		expect(model.soFar).not.toBeNull();
+	});
+
+	it('takes the latest complete week that has a value as its ink, and none without one', () => {
+		expect(barModel(plain([3, 4, null])).latest).toBe(1);
+		expect(barModel(plain([null, null])).latest).toBeNull();
+	});
+
+	it('has no plan, caps, ticks or target band, and does not scale to them', () => {
+		const planned = [v(12), v(16)];
+		const bare = barModel(plain([6, 3]));
+		const model = barModel(plain([6, 3], { planned, target: [10, 20] }));
+		expect(model.plans).toEqual([]);
+		expect(model.caps).toEqual([]);
+		expect(model.ticks).toEqual([]);
+		expect(model.targetPath).toBe('');
+		expect(model.scale.max).toBe(bare.scale.max);
+		expect(model.marks.every((m) => m.series === 0)).toBe(true);
+	});
+
+	it('says the tooltip’s words without a plan row, as the table keeps it', () => {
+		const data = plain([6, 3], { planned: [v(12), v(16)] });
+		expect(barReadout(data, barModel(data), 0).rows.map((row) => row.label)).toEqual(['Running']);
+	});
+
+	it('takes one series only', () => {
+		expect(() =>
+			barModel(chart([series('running', [1]), series('combat', [2])], { plain: true }))
+		).toThrow(RangeError);
+	});
+});

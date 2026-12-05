@@ -102,10 +102,28 @@ export interface TrendFigures {
 	outliers: TrendOutlier[];
 }
 
+/** Points and days of a verdict's availability: see TrendResult's `required` and `needs`. */
+export interface TrendAmount {
+	points: number;
+	days: number;
+}
+
 export type TrendResult =
 	| ({ verdict: 'real_trend'; direction: 'up' | 'down'; good: boolean | null } & TrendFigures)
 	| ({ verdict: 'normal_variation' } & TrendFigures)
-	| ({ verdict: 'insufficient_data'; needs: { points: number; days: number } } & TrendFigures);
+	| ({
+			verdict: 'insufficient_data';
+			/**
+			 * The total a verdict needs: TREND_MIN_POINTS points over TREND_MIN_SPAN_DAYS days (or the
+			 * options' minimums). Wording that says 'of N' shows this number.
+			 */
+			required: TrendAmount;
+			/**
+			 * What is still missing of `required`, 0 once a part is met. Wording that says 'N more'
+			 * shows this number, never the total: 4 points of 6 required leave `needs.points` at 2.
+			 */
+			needs: TrendAmount;
+	  } & TrendFigures);
 
 export type TrendVerdict = TrendResult['verdict'];
 
@@ -165,8 +183,9 @@ export function classifyTrend(points: readonly SeriesPoint[], options: TrendOpti
 		outliers: used.filter((_, i) => wild(i))
 	};
 	if (n < minPoints || spanDays < minSpanDays) {
+		const required = { points: minPoints, days: minSpanDays };
 		const needs = { points: Math.max(0, minPoints - n), days: Math.max(0, minSpanDays - spanDays) };
-		return { verdict: 'insufficient_data', needs, ...figures };
+		return { verdict: 'insufficient_data', required, needs, ...figures };
 	}
 	const moving = all?.moving ?? null;
 	// The Mann–Kendall S weighs a point at either end of the window most, so test each flagged one.
