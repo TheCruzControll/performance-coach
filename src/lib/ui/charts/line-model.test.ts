@@ -250,3 +250,55 @@ describe('the readout, the live region and the table twin', () => {
 		expect(pointText(null)).toBeNull();
 	});
 });
+
+describe('lineModel plain (the frame’s plain mode)', () => {
+	const plain = (s: LineSeries[], extra: Partial<LineChartData> = {}) =>
+		chart(s, { plain: true, ...extra });
+
+	it('draws the line and one end dot, with no legend, labels, ticks, shapes or reference line', () => {
+		const model = lineModel(
+			plain([series('strength', [p(100, 'estimated'), null, p(120, 'measured'), p(130)])], {
+				target: [90, 110],
+				baseline: 80
+			})
+		);
+		expect(model.marks.map(({ index, kind }) => [index, kind])).toEqual([[3, 'end']]);
+		expect(model.legend).toBe(false);
+		expect(model.endLabels).toEqual([]);
+		expect(model.ticks).toEqual([]);
+		expect(model.shapes).toEqual({ estimated: false, measured: false, soFar: false });
+		expect(model.baseline).toBeNull();
+		expect(model.band).not.toBe('');
+	});
+
+	it('names no series at its end, even when it draws several', () => {
+		const model = lineModel(plain([series('a', [p(1), p(2)]), series('b', [p(3), p(4)])]));
+		expect(model.legend).toBe(false);
+		expect(model.endLabels).toEqual([]);
+		expect(model.marks.map(({ series, kind }) => [series, kind])).toEqual([
+			[0, 'end'],
+			[1, 'end']
+		]);
+	});
+
+	it('leaves the week in progress out of the line, its link and its marks', () => {
+		const model = lineModel(
+			chart([series('strength', [p(100), p(110), p(90)])], {
+				slots: slots(3, true),
+				plain: true
+			})
+		);
+		expect(model.paths[0]!.link).toBe('');
+		expect(model.paths[0]!.line.match(/[ML]/g)).toHaveLength(2);
+		expect(model.marks.map(({ index, kind }) => [index, kind])).toEqual([[1, 'end']]);
+		expect(model.soFar).toBeNull();
+	});
+
+	it('fits its axis to the series alone, not to a target or a baseline it does not draw', () => {
+		const bare = lineModel(plain([series('strength', [p(100), p(110)])]));
+		const framed = lineModel(
+			plain([series('strength', [p(100), p(110)])], { target: [150, 160], baseline: 50 })
+		);
+		expect([framed.scale.min, framed.scale.max]).toEqual([bare.scale.min, bare.scale.max]);
+	});
+});

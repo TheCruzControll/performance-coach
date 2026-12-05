@@ -1,6 +1,6 @@
 <!--
   @component
-  CoachHeader's usage button: opens the usage sheet (UsageSheet.svelte), whose code is fetched on
+  History's header usage button: opens the usage sheet (UsageSheet.svelte), whose code is fetched on
   the first press so the Coach screen ships without it; the sheet opens when it arrives. A failed
   fetch says so in a toast whose Retry (or the button) fetches again; failing again while online
   reloads the page, as Chromium keeps a failed module fetch for the document's lifetime and a

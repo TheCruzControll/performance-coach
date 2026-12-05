@@ -159,7 +159,11 @@ export interface ProgressDeps extends Pick<TrainingDeps, 'db'> {
 
 const capitalise = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
-/** A trend as a tile says it, without the figures behind it. */
+/**
+ * A trend as a tile says it, without the figures behind it. A tile reads 'have of need' ('4 of 6
+ * weeks'), so `need` is the total the verdict requires (`required`), never what is still missing
+ * (`needs`, which reads 'N more' in the reviews).
+ */
 export function tileVerdict(result: TrendResult, unit = 'weeks'): TileVerdict {
 	switch (result.verdict) {
 		case 'real_trend':
@@ -167,7 +171,12 @@ export function tileVerdict(result: TrendResult, unit = 'weeks'): TileVerdict {
 		case 'normal_variation':
 			return { verdict: 'normal_variation' };
 		case 'insufficient_data':
-			return { verdict: 'insufficient_data', have: result.n, need: result.needs.points, unit };
+			return {
+				verdict: 'insufficient_data',
+				have: result.n,
+				need: result.required.points,
+				unit
+			};
 	}
 }
 

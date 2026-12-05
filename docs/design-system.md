@@ -101,8 +101,8 @@ Discipline colours (signals only — never large fills):
 | `--color-hypertrophy`  | `#b28dff` | `#7a4bd6` |
 | `--color-conditioning` | `#3fd6b5` | `#0e9b7c` |
 
-v2 shows no discipline colours: every chart is one series in `--color-text`, and `v2/14` decides
-the charts' future.
+v2 shows no discipline colours on its screens: a plain chart (Progress, `v2/14a`) is one series in
+`--color-text` (its latest week) and `--chart-muted` (its other weeks), on the canvas.
 
 Status: `--color-positive`, `--color-warning`, `--color-danger` (+ `-subtle`), `--color-info`.
 All four are text-safe: ≥ 4.5:1 on canvas, surface-1 and surface-2 in both themes. Dark is
@@ -190,8 +190,18 @@ as data.
 - **Text never wears a series colour.** Values, labels, legends and tick labels use the text
   tokens; a coloured mark beside them carries identity.
 - **Surfaces.** Charts sit on surface-1 (`--chart-surface`: `#151517` dark, `#ffffff` light), never
-  surface-2: light conditioning is 2.95:1 on surface-2. v2 draws its charts on the canvas; moving
-  them is open (`v2/14`, which re-runs the palette checks).
+  surface-2: light conditioning is 2.95:1 on surface-2. v2 draws its charts on the canvas, which is
+  decided: a plain chart (`ChartFrame` `plain`, `v2/14a`) has no box and sits on `--color-canvas`.
+  The palette checks cover the plain chart's ink and muted columns on the canvas in both themes
+  (`palette.test.ts`); the charts still on the surface keep their box until their rows move them.
+- **Plain charts** (Instrument v2, `v2/14a`). One series, drawn for the eye with its two ends in
+  words under it (`from`, `to`), and its table twin wherever the screen puts it (the frame draws
+  the twin only when it is given one). A line is `--color-text` with an
+  end dot (10 px, ringed in the canvas); no legend, labels, ticks, markers or reference line; the
+  week in progress is left to the table. Bars are `--chart-muted`, the latest complete week
+  `--color-text`, the week in progress an outline in `--color-text`; no legend, totals, ticks, plan
+  or target band. Columns are 24 px on a phone and 44 px from 1024 px, with 3 px rounded ends. A
+  plain chart keeps its tooltip, arrow keys and live region.
 - **Motion.** Marks do not animate in. Hover and scrub feedback uses `--duration-fast`, a
   refetch keeps the previous frame at reduced opacity with `aria-busy`, and under
   `prefers-reduced-motion` nothing moves.
@@ -615,11 +625,12 @@ later-pass screen).
   button filling it, the link centred under it). Tablets keep the phone's column, pinned to the
   thumb zone, at `--content-readable`. The device words swap in CSS at 1024 px (`DeviceWords`:
   "this phone", Face ID; "this computer", Touch ID). CSS only: no route gains initial JS.
-  `/setup` keeps `AuthScreenLegacy` until v2/04c:
-  from 1024 px `<main>` itself is a two-column grid (never `display: contents`: the skip link's
-  target keeps its box), the brand, the headline and the footer at the left, the body and the
-  panel at the right as one `--color-surface-1` card, 28 rem wide and vertically centred, the
-  frame at most `--content-wide`.
+  Setup (`/setup`, v2/04c) is the same frame: "Make it yours" with one name field and one button,
+  the ten recovery codes in the top layout (the question 40 px under the top, the codes, an empty
+  room, then the one button and two quiet links), and the designed 404 for every refused link
+  ("This coach has an owner", `setup/+error.svelte`). From 1024 px all of it is the one 480 px
+  column, with the lede at 440 px. Leaving with the codes unsaved asks in a `BottomSheet` of two
+  `ListRow`s, loaded on intent. No brand, watermark, card or footer.
 - **Session** (`/train/session/[key]`): wide. From 1024 px the title and chips span the content;
   a side column (the edits, the details, the baseline callout; at least `--content-list`) sits
   left of the main column (the exercises, the run, a class's metrics; at most
@@ -652,8 +663,14 @@ later-pass screen).
   query) the e1RM tile sits beside its context, the e1RM chart beside the rep-max table, and the
   PRs beside the top sets and RPE; the recent sessions fill rows of cards. From 1024 px the period
   picker keeps 24 rem.
-- **Coach** (`/coach`): readable, as a conversation should be. From 1024 px the suggestions sit in
-  two columns; the composer is screen chrome, centred over the column.
+- **Coach** (`/coach`): readable, as a conversation should be (Instrument v2, v2/19a). The top line
+  is the name (`Coach`, or the conversation's) with History at the right; the greeting and its three
+  questions sit at the foot of the column over the composer, one column at every width, and a
+  statement replaces them while the coach cannot answer. The composer is screen chrome, centred
+  over the column.
+- **History** (`/coach/history`): readable, the holding page until v2/20. Its title, the header's
+  three actions (Proposals, What it knows, Usage), then the conversations, 'Show older' and
+  Archived conversations, as they were.
 - **Security** (`/profile/security`): its passkeys and recovery codes as before, then a row each
   for Signed-in devices (how many, or 'Recovery sign-in' in the warning colour while one is live)
   and Recent activity, then Sign out (the passkeys and codes become rows in `v2/23b` and
@@ -797,7 +814,7 @@ later-pass screen).
 | `EmptyState`        | One sentence (Hubot 26/32; 17 px 600 when `compact`), a 17/26 line on what to do (15/22 compact), at most one action; lined up with the text above it, `align="center"` when alone. No glyph: `icon` and `tone` are deprecated, accepted and not drawn.                                                                                                                                                                                                                                                                                                                                                                       |
 | `Toaster` + `toast` | Polite live region; `neutral · positive · danger`; optional action, a strong text link (Undo); auto-dismiss. One surface-2 line at a time, a new one taking the place of the one on screen: 10 px over the tab bar and the resume line, plus `--toast-lift`; 52 px, 16 px corners, as wide as the column; from 1024 px in the shell 48 px, 14 px corners, at the column's text edge 40 px over the window's foot, as wide as its words. Only `danger` has a leading alert icon; a 44 px × only on a toast that stays (`duration: 0`).                                                                                         |
 | `PageHeader`        | Eyebrow + large title + trailing slot; a `badge` sits on the eyebrow line, clear of the title.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `BrandMark`         | The performance-gauge mark (also the PWA icon). Sign-in no longer shows it (v2/04a); `AuthScreenLegacy` does until v2/04c.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `BrandMark`         | The performance-gauge mark (also the PWA icon). Sign-in no longer shows it (v2/04a), and no auth screen does (v2/04c): `/design` and the icons only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Stat`              | Legacy in v2: the one metric tile, with no fill or outline and its padding kept: label, big value + inline unit, optional rating (word + dot), caption. `level 1` on the canvas (26 px value), `level 2` nested in a card (24 px). No value → a dash announced as "No data yet", never a made-up number.                                                                                                                                                                                                                                                                                                                      |
 | `Badge`             | Legacy in v2: a status word on its line, with no pill, tint or outline: `neutral` (default; the only tone for "Soon"), `accent` (the next step, sparingly), `positive · warning · danger`; optional icon. Words carry the meaning.                                                                                                                                                                                                                                                                                                                                                                                            |
 | `Chip`              | Legacy in v2: plain secondary label (e.g. a discipline, no outline or pill) with an optional discipline-colour dot; static, not a control.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -847,11 +864,11 @@ later-pass screen).
 | `Toggle`            | On/off row: a native checkbox with `role="switch"` covering the whole row (the hit area, ≥ 44 px), the title as its name and the description as `aria-describedby`; Space flips it. On is the inverse fill, never amber; the thumb's side says on or off.                                                                                                                                                                                                                                                                                                                                                                     |
 | `TagInput`          | Short free-text list: Add or Return adds the trimmed text, a repeat in any case is refused, `maxlength` and `max` hold; its field is a v2 field; removable quiet surface-2 pills (44 px remove buttons), one-tap suggestions, every change and refusal announced politely.                                                                                                                                                                                                                                                                                                                                                    |
 | `Notice`            | Inline line: `danger` is one red line (`role="alert"`); `positive`, `warning`, `neutral` plain words (`role="status"`). No box, no glyph (`icon` deprecated).                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `RecoveryCodes`     | One-time display of recovery codes: numbered list (one per row on a phone, two columns when the container allows), copy and download, required acknowledgement checkbox.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `ChartFrame`        | `ui/charts`. A chart's `<figure>`: title, context and summary server-rendered; the plot box reserved with a hairline grid; the body from a `CHART_BODIES` loader after hydration; a failed chunk: `Notice` and Retry; no JS: 'Chart needs JavaScript'; an `availability` slot.                                                                                                                                                                                                                                                                                                                                                |
-| `ChartTable`        | `ui/charts`. The table twin: `<details>` 'Show as table' (≥ 44 px), a keyboard-scrollable table with scoped headers, units, every value ('No data' when missing), the week in progress marked 'so far'.                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `LineChart`         | `ui/charts/bodies`, `CHART_BODIES.line`. Up to 4 series: 2 px lines with gaps, legend from 2, end labels with leaders (numbers < 18rem); 8 px end dot, hollow ring (estimated), diamond (measured), dashed ring 'so far'; crosshair and tooltip by pointer, touch or ←/→/Home/End.                                                                                                                                                                                                                                                                                                                                            |
-| `BarChart`          | `ui/charts/bodies`, `CHART_BODIES.bar`. Columns ≤ 24 px, rounded data end; stacks in `STACK_ORDER`, 2 px gaps, rect keys, totals that fit; dashed plan outline, target band, outlined 'so far' week; each mark a button, tooltip by hover, tap or arrows; forced colours: hatches.                                                                                                                                                                                                                                                                                                                                            |
+| `RecoveryCodes`     | Security's one-time display until v2/23: numbered list (one per row on a phone, two columns when the container allows), copy and download, required acknowledgement checkbox. Setup (v2/04c) draws its own list (`setup/+page.svelte`, unnumbered, one line where it fits); both copy and download through `src/lib/ui/recovery-codes.ts`.                                                                                                                                                                                                                                                                                    |
+| `ChartFrame`        | `ui/charts`. A chart's `<figure>`: title, context and summary server-rendered; the plot box reserved with a hairline grid; the body from a `CHART_BODIES` loader after hydration; a failed chunk: `Notice` and Retry; no JS: 'Chart needs JavaScript'; an `availability` slot. `plain` (v2/14a): on the canvas with no box or grid, its title and summary visually hidden, `from` and `to` as the ends in words, the table twin only when given (`table` is optional).                                                                                                                                                        |
+| `ChartTable`        | `ui/charts`. The table twin: `<details>` 'Show as table' (≥ 44 px; `label` names it otherwise), a keyboard-scrollable table with scoped headers, units, every value ('No data' when missing), the week in progress marked 'so far'.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `LineChart`         | `ui/charts/bodies`, `CHART_BODIES.line`. Up to 4 series: 2 px lines with gaps, legend from 2, end labels with leaders (numbers < 18rem); 8 px end dot, hollow ring (estimated), diamond (measured), dashed ring 'so far'; crosshair and tooltip by pointer, touch or ←/→/Home/End. `plain` (v2/14a): one series in ink, its 10 px end dot and nothing else.                                                                                                                                                                                                                                                                   |
+| `BarChart`          | `ui/charts/bodies`, `CHART_BODIES.bar`. Columns ≤ 24 px, rounded data end; stacks in `STACK_ORDER`, 2 px gaps, rect keys, totals that fit; dashed plan outline, target band, outlined 'so far' week; each mark a button, tooltip by hover, tap or arrows; forced colours: hatches. `plain` (v2/14a): one series, muted columns with the latest complete week in ink, 3 px ends, 44 px from 1024 px, nothing around them but the 'so far' outline.                                                                                                                                                                             |
 | `RangeBars`         | `ui/charts/bodies`, `CHART_BODIES.range`. A horizontal bar a group in one hue, largest first (ties by name); range bracket (open past the axis), plan tick; status as icon and words (Below, Within, Above range); each row a ≥ 44 px button, tooltip by tap, hover or arrows.                                                                                                                                                                                                                                                                                                                                                |
 | `DivergingBars`     | `ui/charts/bodies`, `CHART_BODIES.diverging`. Actual − target RPE a row, bars from a centred zero: `--chart-diverge-cool` below, `-warm` above, `-mid` within ±0.5; signed value and Easier, On target or Harder in words; rows and tooltips as `RangeBars`.                                                                                                                                                                                                                                                                                                                                                                  |
 | `TrendTile`         | `ui/analytics`. A metric at a glance: label, value + unit, kind `Badge`, delta in words + icon toned by direction × good (normal variation neutral), the so-far line, a server-computed sparkline (one 2 px polyline), verdict; read as one sentence; `Stat`’s no-data contract.                                                                                                                                                                                                                                                                                                                                              |
@@ -873,16 +890,18 @@ program components on a fixture week, their pending and status states included, 
 `WeekLines` on Paper's week. Its Workout section
 shows every `src/lib/ui/workout` component in each state (loaded when it opens).
 
-Sign-in (`/`) uses `src/routes/AuthScreen.svelte`, Instrument v2's frame for the screens outside
-the shell (v2/04a): one question per screen, an empty room above it, the title and its lede, then
-one 60 px button and at most one quiet link, in the thumb zone; an error is the lede turned into
-one red line (`role="alert"`), never a box (Responsive layout → Screens). Its words live in
-`src/routes/auth-words.ts`. The recovery screens (v2/04b) use the same frame, with a back link row
-above the room and, on a desk, the back link at the window's top left. `/setup` keeps
-`src/routes/AuthScreenLegacy.svelte` (the brand row, an editorial display headline, the brand mark
-as a quiet watermark, and the action panel, a card beside the headline from 1024 px) until v2/04c
-moves it to `AuthScreen`. The pending-changes sheet (`SignOutPendingSheet`, on Security and the
-recovery screen) is two `ListRow`s: the stay row `strong`, the delete row `danger`. Security (`/profile/security`) and its Devices and Recent activity open in Profile's
+Every screen outside the shell uses `src/routes/AuthScreen.svelte`, Instrument v2's frame (v2/04a
+to v2/04c): one question per screen, an empty room above it, the title and its lede, then one 60 px
+button and at most one quiet link, in the thumb zone; an error is the lede turned into one red line
+(`role="alert"`), never a box (Responsive layout → Screens). Sign-in (`/`) is the first of them.
+Its words, and the recovery and setup words (v2/04b, v2/04c), live in `src/routes/auth-words.ts`.
+The recovery screens (v2/04b) add a back link row above the room and, on a desk, the back link at
+the window's top left. Setup (v2/04c) adds the codes' top layout and the 440 px lede; the 404 page
+is `src/routes/setup/+error.svelte`. The pending-changes sheet (`SignOutPendingSheet`, on Security
+and the recovery screen) is two `ListRow`s: the stay row `strong`, the delete row `danger`. The
+leave sheet for unsaved codes (`src/routes/setup/LeaveCodesSheet.svelte`) has the same two rows.
+
+Security (`/profile/security`) and its Devices and Recent activity open in Profile's
 frame; a device opens a `BottomSheet` with one red row, the step-up 'Confirm it’s you' opens over
 the sheet the server refused, and outcomes are toasts. Its passkeys and recovery codes keep their
 grouped rows on `Surface`s until `v2/23b` and `v2/23c`.
@@ -985,14 +1004,15 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `Composer`                        | 'Message your coach', up to 4,000 characters over eight lines; Send becomes Stop; Enter sends on a fine pointer, Return adds a line on a phone; disabled, it says why in its placeholder.                                                   |
 | `CoachNotice`                     | Every state the coach cannot answer in: not launched, switched off, misconfigured, each way a turn ends, chunk-failed, load-failed, action-failed and empty; Retry where it can work; a rate limit counts down.                             |
 | `LoadingRows`                     | Skeleton rows the shape of conversations or messages, `aria-busy` with words for screen readers.                                                                                                                                            |
-| `MockBadge`                       | 'Practice coach' on every answer the mock wrote.                                                                                                                                                                                            |
+| `MockBadge`                       | 'Practice coach' on every answer the mock wrote; from v2/19a the top line says it (`TopLine`), the answer's line in v2/19b.                                                                                                                 |
 | `ProposalCard`, `DiffRows`        | What changes (from … to …, 'Added', 'Removed'), why and the impact; Accept, Reject, 'Ask for changes'; busy while deciding; 'Couldn’t save' with Retry; offline says why; then 'Applied as version N'. Loaded with the first card.          |
 | `RejectSheet`                     | Lazy: an optional reason (reject) or what should change (revise).                                                                                                                                                                           |
 | `Thread`                          | `src/routes/(app)/coach/[[thread]]`, like the rest. The conversation, oldest first, with live turns, notices in place of a failed answer, and cards after the answer that made them.                                                        |
 | `ThreadList`, `ManageSheet`       | Recent conversations with 'Show older'; rename, and archive with an Undo toast.                                                                                                                                                             |
 | `ArchivedSheet`, `ArchivedBanner` | Archived conversations, a page at a time, with Unarchive; an archived conversation opens read-only under 'Archived · Unarchive to continue'.                                                                                                |
 | `KnowsSheet`, `UsageSheet`        | 'What the coach knows' from structured memory, section by section; usage as cards on a phone and a table in a `wide` dialog (`BottomSheet`'s `wide`: 56rem, centred, from 1024 px). Both loaded on the first press.                         |
-| `Suggestions`, `ContextChip`      | PRD §12's questions, two columns from 1024 px, disabled and dashed while the coach cannot answer; where a prefilled question came from.                                                                                                     |
+| `Suggestions`, `ContextChip`      | The greeting and three questions (Paper's), one column; hidden while a prefilled question waits and while the coach cannot answer. `ContextChip`: its one line.                                                                             |
+| `TopLine`                         | The name, the screen's one heading ('Coach' or the conversation's), the practice coach's words beside it, History at the right. Not a control (Manage: v2/20).                                                                              |
 | `InboxList`, `Detail`             | `src/routes/(app)/coach/proposals/[[id]]`. Waiting for you, then Decided; the opened proposal beside the list from 1024 px, with the same card and decisions.                                                                               |
 
 Designed states, by name: Thinking (`ThinkingIndicator`), loading (`LoadingRows`, the inbox's

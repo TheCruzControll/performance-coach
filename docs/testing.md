@@ -175,7 +175,7 @@ the machine. `exclusive` is a leg of its own in CI, Chromium only, and runs with
   presence answered automatically). No Chromium test uses an auth bypass.
 - `global-setup.ts` mints each run's setup token and gives the server only its SHA-256, as in
   production. The `setup` project opens `/setup?token=…`, creates the passkey, checks the
-  recovery codes (copy, download, acknowledgement) and saves `e2e/.auth/chromium.json`
+  recovery codes (copy, download, "I’ve saved them") and saves `e2e/.auth/chromium.json`
   (git-ignored) — the state every Chromium spec starts from.
 - That shared session is fresh only for 5 minutes after setup (step-up, docs/security.md), so
   specs that change passkeys, codes or devices sign in for themselves: right after setup the
@@ -199,11 +199,17 @@ the machine. `exclusive` is a leg of its own in CI, Chromium only, and runs with
 Specs:
 
 - `auth.setup.ts` — first-run setup with a real passkey: 404 without the token, and still a 404
-  (even with the token, no `app_errors` row) once the setup rate limit is spent; axe in both themes
-  on the setup and recovery-code screens; name required; 10 codes in the expected format;
-  download and copy contain them; Continue only after acknowledgement; the authenticator holds a
+  (even with the token, no `app_errors` row) once the setup rate limit is spent; the designed 404
+  page ("This coach has an owner", "Go to sign in" to `/`) for it; axe in both themes on the setup
+  and recovery-code screens; name required ("Enter your name first."); 10 codes in the expected
+  format; download and copy contain them; "I’ve saved them" enabled at once; Back before saving
+  opens the leave sheet, and "Go back and save them" keeps the codes; the authenticator holds a
   discoverable credential; only hashes in Postgres; `/setup` is a 404 afterwards, even with the
-  token; then the per-worker owner passkeys are added.
+  token; then the per-worker owner passkeys are added. Before it, a throwaway page (its verify call
+  stubbed, so no owner is made) checks that "Leave anyway" from the codes goes on, and another
+  checks a browser without passkeys: "Not in this browser", and "Copy the link for Safari".
+  Setup is reached by a click inside the app (`openSetupInApp`), so Back is a step SvelteKit can
+  stop; a Back across two page loads is the browser's own.
 - `auth.e2e.ts` (Chromium) — passkey sign-in from a denied page back to it (`?next=`); the session
   cookie is opaque, HttpOnly, SameSite=Lax and stored only as a hash; the sign-in screen has no
   field and makes no passkey request (conditional or not) until its button is pressed; while the
@@ -526,10 +532,13 @@ The desktop specs (most also run axe and take screenshots in both themes):
   in, Use a recovery code, Copy the link for Safari, which copies the page's address); an address
   passkeys cannot use, with only the reason (the refusal `relyingPartyFor` gives 127.0.0.1,
   passed as route data because the e2e server pins ORIGIN, with the service worker blocked) and
-  with an address to open. Recovery is one column too (v2/04b): its page title, Sign in at the window's top left, a recovery session that ran out (`?recovery=ended`, by a page load and by Create passkey after its expiry), and a
-  wrong recovery code (the spec then deletes the `recovery:ip:` counter) and a recovery session
-  minted through the test route and switched to `recovery` in SQL, so no code is burned. `auth.setup.ts` checks setup and its recovery codes at that size by
-  resizing the same page, then asserts the iPhone viewport is back.
+  with an address to open. Recovery is one column too (v2/04b): its page title, Sign in at the
+  window's top left, a recovery session that ran out (`?recovery=ended`, by a page load and by
+  Create passkey after its expiry), a wrong recovery code (the spec then deletes the `recovery:ip:`
+  counter) and a recovery session minted through the test route and switched to `recovery` in SQL,
+  so no code is burned. `auth.setup.ts` checks setup and its recovery codes at that size, in the
+  same column (`expectAuthColumn`, `e2e/desktop.ts`), by resizing the same page, then asserts the
+  iPhone viewport is back.
 - `primitives.desktop.e2e.ts`: `BottomSheet` as a centred dialog from 1024 px (Escape, backdrop,
   focus return, no mouse drag, 1024 × 700); a `desktop="panel"` sheet as a 496 px full-height
   right panel over a clear backdrop, closed by Escape or a click beside it, focus returned; Tab
@@ -537,8 +546,8 @@ The desktop specs (most also run axe and take screenshots in both themes):
   and forced colours; hover on every primitive; no hover and 44 px targets on a 1180 × 820 touch
   screen; a phone swipe; and Security's stacked step-up over Remove passkey.
 - `main-screens.desktop.e2e.ts`: Progress wide, its view nav and period picker in one row over
-  the view (whose own layout `progress.serial.e2e.ts` checks); Coach's suggestions in two columns under a composer centred over the readable
-  column (one column at 1023 px); Security in the readable column beside the rail, its four
+  the view (whose own layout `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
+  readable column (the same at 1023 px); Security in the readable column beside the rail, its four
   sections and Sign out read and Tab in order; /design up to `--content-wide` with Color beside
   Type (one column at 1023 px); a 404 inside the shell, a 404 outside it and /offline centred.
 - `profile-desktop.serial.e2e.ts` (`resetTrainingProfile()` before each test): Profile in two
@@ -1776,8 +1785,8 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 1440 × 900 window and runs axe in both themes (`e2e/coach-a11y.ts`).
 
 - `design-coach.e2e.ts`, `design-coach.desktop.e2e.ts`: every answer state on /design → Coach.
-- `coach-screen.serial.e2e.ts`: suggestions, Recent conversations, the empty state, each
-  unavailable notice, the 404, loading and load-failed states.
+- `coach-screen.serial.e2e.ts`: the top line and the greeting's questions, History's list and empty
+  state, each unavailable statement, the 404, opening and the load-failed statement.
 - `coach-stream.serial.e2e.ts`: 'Thinking…', activity chips, streamed blocks, Stop, a dropped
   stream, leaving mid-answer; the stream client loads on demand.
 - `coach-states.serial.e2e.ts`: every failed-turn state (provider, rate-limit countdown, budget,

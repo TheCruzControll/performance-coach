@@ -326,7 +326,7 @@ test.describe('/design → Coach', () => {
 		await expect(page.getByTestId('notice-not_launched')).toContainText(
 			'Your coach is getting ready'
 		);
-		await expect(page.getByTestId('notice-disabled')).toContainText('The coach is switched off');
+		await expect(page.getByTestId('notice-disabled')).toContainText('The coach is off for now');
 		// A failure to act on is announced at once; an outage or a limit is read politely.
 		await expect(page.getByTestId('notice-provider')).toHaveAttribute('role', 'alert');
 		await expect(page.getByTestId('notice-chunk_failed')).toHaveAttribute('role', 'alert');

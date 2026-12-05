@@ -38,7 +38,7 @@ test.use({ timezoneId: COACH_TZ });
 // page.route never sees a request from a page the service worker controls on WebKit.
 test.use({ serviceWorkers: 'block' });
 
-const BENCH = 'How has my bench progressed this month?';
+const BENCH = 'How has my bench moved this month?';
 
 let seeded: SeededCoach;
 test.beforeEach(async ({ request }) => {
@@ -466,12 +466,13 @@ test.describe('on a desktop window', () => {
 		await page.evaluate(() => document.fonts.ready);
 		const readable = await tokenPx(page, '--content-readable');
 
+		// A question's hover changes its words' colour, not a border (the greeting is quiet).
 		const suggestion = page.getByRole('button', { name: BENCH });
-		const edge = await suggestion.evaluate((el) => getComputedStyle(el).borderColor);
+		const words = await suggestion.evaluate((el) => getComputedStyle(el).color);
 		await suggestion.hover();
 		await expect
-			.poll(() => suggestion.evaluate((el) => getComputedStyle(el).borderColor))
-			.not.toBe(edge);
+			.poll(() => suggestion.evaluate((el) => getComputedStyle(el).color))
+			.not.toBe(words);
 		await suggestion.focus();
 		await expect
 			.poll(() => suggestion.evaluate((el) => getComputedStyle(el).outlineStyle))

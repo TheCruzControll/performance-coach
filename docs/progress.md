@@ -129,6 +129,11 @@ and updates milestones.md.
 
 ## In flight
 
+- **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
+  with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
+  still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
+  shortfall), and every Progress view's tile reads `required`. No verdict, threshold or stored value
+  changes.
 - **Backup status (m9/51, m9/52).** Every backup run is logged in `backup_runs`: the daily cron and
   `pnpm backup:run --blob` open a row, expire runs abandoned for 15 minutes, and finish once as
   succeeded, failed or skipped (`src/lib/server/services/backups/run.ts`). Profile streams a Backups
@@ -256,6 +261,13 @@ and updates milestones.md.
   you do", then "What kind", and an own session starts titled by its type; the session page is the
   duration stepper and rows for What kind, Effort (1 to 10), Notes, More to keep and Session
   options, each opening its sheet. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Coach opens on a new conversation (`v2/19a`).** `/coach` is a top line (the name,
+  and History at the right), the greeting 'Ask me about your training' and three questions at the
+  foot over the composer, one column, and no list. The conversations, Show older, Archived
+  conversations and the header's Proposals, What it knows and Usage move to History
+  (`/coach/history`), a holding page as it was until `v2/20`. A conversation's name is its heading;
+  the coach-off statement and 'This conversation didn’t load' are Paper's words. The e2e run and the
+  budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
@@ -301,6 +313,13 @@ and updates milestones.md.
   statement; a discipline is a row with its level, its sheet holding the level, years and
   sessions. In Profile and in onboarding. The e2e run is CI's to prove.
 - **Instrument v2 Today, in progress and reviews (`v2/06b2`):** the workout in progress and a block's review are the day; a week's review is its line.
+- **Instrument v2 Progress words and home, built and not drawn (`v2/14b`).** The sentences of
+  Progress are in `src/routes/(app)/progress/progress-words.ts` (pure, tested per branch in
+  `progress-words.test.ts`), the screen's types in `screen.ts`, and the home's one object (its
+  sentence, one chart, the rows, How it's worked out) in `screens/home.ts`, tested from fixtures in
+  `screens/home.test.ts`. `PERIOD_WORDS` is in `params.ts`. The overview passes four general
+  figures through (`general`, no query, `ANALYTICS_VERSION` stays 1). Nothing renders these yet:
+  `/progress` is unchanged until `v2/14c`, which draws the home and the views from them.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
@@ -361,6 +380,12 @@ and updates milestones.md.
   sign-in are gone, the owner's decision (docs/decisions.md). The words are in
   `src/routes/auth-words.ts`. Recovery and setup keep `AuthScreenLegacy` until `v2/04b` and
   `v2/04c`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 plain charts (`v2/14a`), the first of seven for `v2/14` (Progress).** `ChartFrame`
+  takes `plain`, `from` and `to`, and `table` is optional: a plain chart sits on the canvas, with
+  its ends in words under it and no legend, ticks or box. `LineChart` and `BarChart` take
+  `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
+  the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
+  columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 set screen words and effort scale (`v2/10a`), the first of eight for `v2/10`.**
   `src/lib/ui/workout/set-screen-words.ts` holds the set screen's words (the label line, the
   dashes, the numerals and their hint, the rest's Next row and buttons, the effort scale, the last
@@ -375,6 +400,13 @@ and updates milestones.md.
   the guard's one redirect, and the `signed-out` error kind). `SignOutPendingSheet` is two rows, as
   on Security. The sign-in screen's Cancel gets a regression test for a failure after it. Setup
   keeps `AuthScreenLegacy` until `v2/04c`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 setup (`v2/04c`), the last of three for `v2/04`.** `/setup` is on `AuthScreen`:
+  "Make it yours" with one name field and Create passkey; the ten codes on "Keep these safe" (the
+  top layout, "I’ve saved them" as the acknowledgement, Copy all ten, Download them); leaving with
+  the codes unsaved asks in a sheet, in place of `confirm()`; and the designed 404 "This coach has
+  an owner" for every refused link (`src/routes/setup/+error.svelte`, still a 404). `AuthScreenLegacy`
+  is deleted. The copy and download helpers are in `src/lib/ui/recovery-codes.ts`, shared with
+  Security. The e2e run and the budgets are CI's to prove.
 - **Adding a session to a program.** The builder, the storage
   (`src/lib/server/services/programs/add.ts`), Train's Add session sheet and the coach's proposal
   are built: `propose_program_adjustment` takes an `add_session` op, and accepting it is one new

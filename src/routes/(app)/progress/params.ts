@@ -9,6 +9,19 @@
  */
 import { DEFAULT_PERIOD, parsePeriod, type Period } from '#lib/domain/analytics/period-names.ts';
 
+/**
+ * A period's words in Progress: `sheet` is the period sheet's word, `line` the period line's
+ * (the top line of every screen). PERIOD_LABEL (period-names.ts) keeps the coach's and the
+ * reviews' wording.
+ */
+export const PERIOD_WORDS: Readonly<Record<Period, { sheet: string; line: string }>> = {
+	'4w': { sheet: '4 weeks', line: 'Last 4 weeks' },
+	'12w': { sheet: '12 weeks', line: 'Last 12 weeks' },
+	'26w': { sheet: '6 months', line: 'Last 6 months' },
+	'52w': { sheet: 'A year', line: 'Last 12 months' },
+	all: { sheet: 'Everything', line: 'Everything' }
+};
+
 export const PROGRESS_VIEWS = ['overview', 'strength', 'running', 'general'] as const;
 export type ProgressView = (typeof PROGRESS_VIEWS)[number];
 
