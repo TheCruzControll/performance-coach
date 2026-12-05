@@ -15,6 +15,7 @@
 	import Shell from './Shell.svelte';
 	import type * as StartFlow from './StartFlow.svelte';
 	import type StrengthViewComponent from './StrengthView.svelte';
+	import TopLine from './TopLine.svelte';
 
 	// The route's reducer table: loaded while the Shell restores, with the projection.
 	const table = () => import('#lib/domain/workout/reducers/tables.ts').then((m) => m.strengthTable);
@@ -37,7 +38,7 @@
 </svelte:head>
 
 <!-- Focus mode (v2/10d): the top line, and the set as the whole screen. -->
-<Shell focus {table} {ready} {start}>
+<Shell focus={TopLine} {table} {ready} {start}>
 	{#snippet prepaint()}<Prepaint />{/snippet}
 	{#snippet children(snapshot, load, active)}
 		{#if StrengthView}
@@ -45,3 +46,61 @@
 		{/if}
 	{/snippet}
 </Shell>
+
+<style>
+	/* Focus mode's layout (Shell.svelte, spec 3.1), here because only this route has it: in the
+	   Shell it would be inlined into the run and class pages too. Qualified by data-focus, as a
+	   stylesheet stays in the document after the app navigates to another workout page. */
+	:global {
+		/* While the view (or the set prepainted for it) is on screen: one full-height column with no
+		   padding of its own. Each screen's blocks pad themselves by the gutter and keep the home
+		   indicator's inset, anchored at the foot. Every other state (the start flow, the empty
+		   page, the completed summary, signed out, App updated, no storage, the skeleton) keeps the
+		   body's gutter and the foot's inset, as without focus. */
+		main.workout[data-focus] > .body[data-view],
+		main.workout[data-focus] > .body:has(> .restoring > .prepaint:not([hidden])) {
+			padding: 0;
+		}
+
+		main.workout[data-focus]:has(> .body[data-view]) > .foot,
+		main.workout[data-focus]:has(> .body > .restoring > .prepaint:not([hidden])) > .foot {
+			padding-bottom: 0;
+		}
+
+		main.workout[data-focus] > .body > .replanned {
+			margin: var(--space-2) max(var(--gutter), var(--safe-right)) 0
+				max(var(--gutter), var(--safe-left));
+		}
+
+		main.workout[data-focus] > .body > .restoring:has(> .prepaint:not([hidden])) {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+		}
+	}
+
+	/* One column at every width: the readable one, centred, until v2/10e draws the desk's 390 px
+	   column. The view and its prepainted set fill it and pad themselves; every other state has it
+	   inside the body's gutters. */
+	@media (width >= 64rem) {
+		:global {
+			main.workout[data-focus] > .body {
+				max-width: calc(var(--content-readable) + 2 * var(--gutter));
+			}
+
+			main.workout[data-focus] > .body[data-view],
+			main.workout[data-focus] > .body:has(> .restoring > .prepaint:not([hidden])) {
+				max-width: var(--content-readable);
+			}
+
+			main.workout[data-focus] > .body > .columns {
+				display: flex;
+			}
+
+			main.workout[data-focus] > .body > .restoring:has(> .prepaint:not([hidden])) {
+				max-width: none;
+				margin: 0;
+			}
+		}
+	}
+</style>
