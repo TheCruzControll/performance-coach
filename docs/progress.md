@@ -349,6 +349,13 @@ and updates milestones.md.
   sign-in are gone, the owner's decision (docs/decisions.md). The words are in
   `src/routes/auth-words.ts`. Recovery and setup keep `AuthScreenLegacy` until `v2/04b` and
   `v2/04c`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 set screen words and effort scale (`v2/10a`), the first of eight for `v2/10`.**
+  `src/lib/ui/workout/set-screen-words.ts` holds the set screen's words (the label line, the
+  dashes, the numerals and their hint, the rest's Next row and buttons, the effort scale, the last
+  set's count), and `EffortRow` is the 52 px effort scale. `effortEdit` in
+  `src/routes/workout/log.ts` is the `set.edit` of the set just logged with its `rpe`, the action
+  the editor sends. Nothing in the workout changes yet; `/design` → Workout shows the scale. The
+  e2e run and the budgets are CI's to prove.
 - **Instrument v2 recovery (`v2/04b`), the second of three for `v2/04`.** `/recover` (the code,
   the wrong-code line, "No codes left" on `/recover?no-codes`) and `/recover/passkey` (New passkey,
   Running low, the Cancel sheet with its two rows) are on `AuthScreen`, one 480 px column at a desk.

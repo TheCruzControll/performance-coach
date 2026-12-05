@@ -25,6 +25,7 @@
 	import Section from '#lib/ui/components/Section.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import ExerciseCard from '#lib/ui/workout/ExerciseCard.svelte';
+	import EffortRow from '#lib/ui/workout/EffortRow.svelte';
 	import ExerciseHistorySheet from '#lib/ui/workout/ExerciseHistorySheet.svelte';
 	import RestTimer from '#lib/ui/workout/RestTimer.svelte';
 	import SetLogger from '#lib/ui/workout/SetLogger.svelte';
@@ -87,6 +88,8 @@
 	/** As a coach answer's exercise source opens it: by exercise id alone. */
 	const openHistoryById = () => (history = { exerciseId: '00000000-0000-4000-8000-0000000d0101' });
 	const logged = () => toast.show('Set logged', { tone: 'positive' });
+	/** The effort scale picks one value at a time; it starts unpicked, as a set just logged does. */
+	let effort = $state<number | null>(null);
 </script>
 
 <div class="grid" data-testid="workout-panel">
@@ -124,6 +127,13 @@
 				missedFor={(reps) => defaultMissedReps({ repsMin: logger.values.reps }, reps)}
 				secondary={{ label: 'Skip set', icon: 'arrow-right', onclick: () => {} }}
 			/>
+		</div>
+	</Section>
+
+	<Section title="Effort scale" gap="md">
+		<div class="state" data-testid="effort-state">
+			<p class="caption">Picked: {effort ?? 'none'}</p>
+			<EffortRow value={effort} onpick={(value) => (effort = value)} />
 		</div>
 	</Section>
 

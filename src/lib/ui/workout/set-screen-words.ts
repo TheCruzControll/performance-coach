@@ -1,0 +1,432 @@
+/**
+ * The words of the set screen (v2/10, the live workout one set at a time): the label line, the
+ * dashes, the numerals, the hint under them, the resting screen's rest and Next words, the effort
+ * scale, and the last set's count. Each function takes plain data and returns strings; nothing
+ * here reads the store or the DOM. Pure and Intl-free, so it loads with the set screen's first
+ * render. Change the words here, and the test beside it says each one.
+ */
+import { cleanFloat, formatDuration, type WeightUnit } from '#lib/domain/units.ts';
+import { daysBetween, type IsoDate } from '#lib/domain/calendar.ts';
+import { SLOT_STATE_COPY } from '#lib/domain/workout/copy.ts';
+import type { LoadField } from '#lib/domain/workout/logging.ts';
+import type { SlotState } from '#lib/domain/workout/types.ts';
+import type { RestPhase, RestReading } from './rest-words.ts';
+
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** The superset label in front of a name, as `A1 ` (empty for a straight exercise). */
+const prefixOf = (label: string | null) => (label ? `${label} ` : '');
+
+// ---------------------------------------------------------------------------------------------
+// The label line (4.4) and the slot's state (4.4)
+// ---------------------------------------------------------------------------------------------
+
+export interface LabelInput {
+	name: string;
+	/** The superset label ('A1', 'B2'), or null for a straight exercise. */
+	label: string | null;
+	/** A working set, a warm-up, or an extra set added after the planned ones. */
+	kind: 'working' | 'warm-up' | 'extra';
+	/** 1-based number of this set among the exercise's working sets, and how many there are. */
+	set: number;
+	of: number;
+	/**
+	 * Set on the first working set of an exercise with nothing logged in its slot: the name is
+	 * the screen's heading, so the line counts the exercises instead.
+	 */
+	first?: { exercise: number; exercises: number } | null;
+}
+
+/**
+ * The label line under the set's name: `Back squat · set 2 of 4`, `A1 Pull-up · set 1 of 3`,
+ * `Back squat · warm-up`, `Back squat · extra set`; the first set of an exercise reads
+ * `Exercise 2 of 5 · set 1 of 3` (its name is the heading).
+ */
+export function setLabel({ name, label, kind, set, of, first }: LabelInput): string {
+	if (kind === 'warm-up') return `${prefixOf(label)}${name} · warm-up`;
+	if (kind === 'extra') return `${prefixOf(label)}${name} · extra set`;
+	if (first) return `Exercise ${first.exercise} of ${first.exercises} · set ${set} of ${of}`;
+	return `${prefixOf(label)}${name} · set ${set} of ${of}`;
+}
+
+/**
+ * A changed slot's quiet line under the label (4.4): `Swapped for this session, instead of Leg
+ * press`, `Won't be prescribed again, instead of Romanian deadlift`, `Added`. Null for every
+ * other state, which says nothing. The copy is SLOT_STATE_COPY's, as the card writes it today.
+ */
+export function slotStateLine(state: SlotState, plannedName: string): string | null {
+	if (state === 'added') return SLOT_STATE_COPY.added;
+	if (state === 'swapped' || state === 'wont_prescribe')
+		return `${SLOT_STATE_COPY[state]}, instead of ${plannedName}`;
+	return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The dashes (4.5)
+// ---------------------------------------------------------------------------------------------
+
+/** A working set's status as the dashes read it: logged (missed reps counts as logged), skipped, or open. */
+export type SetStatus = 'done' | 'skipped' | 'open';
+/** A dash: a logged set, a skipped one, the set at hand (the first open one), or one to do. */
+export type DashState = 'done' | 'skipped' | 'now' | 'todo';
+
+/**
+ * One dash per working set, in order (4.5): the first open set is the one at hand, the open sets
+ * after it are to do, and a skipped set stays skipped.
+ */
+export function dashesOf(sets: readonly SetStatus[]): DashState[] {
+	let now = false;
+	return sets.map((status) => {
+		if (status === 'done') return 'done';
+		if (status === 'skipped') return 'skipped';
+		if (now) return 'todo';
+		now = true;
+		return 'now';
+	});
+}
+
+/**
+ * The dashes in words, the button's accessible name (4.5): `Sets so far: 1 done, set 2 now, 2 to
+ * do`; a skipped set reads `1 skipped`; with no set at all, `Sets so far: none`.
+ */
+export function dashesName(dashes: readonly DashState[]): string {
+	const count = (state: DashState) => dashes.filter((dash) => dash === state).length;
+	const at = dashes.indexOf('now');
+	const parts = [
+		count('done') > 0 ? `${count('done')} done` : null,
+		count('skipped') > 0 ? `${count('skipped')} skipped` : null,
+		at >= 0 ? `set ${at + 1} now` : null,
+		count('todo') > 0 ? `${count('todo')} to do` : null
+	].filter((part): part is string => part !== null);
+	return parts.length > 0 ? `Sets so far: ${parts.join(', ')}` : 'Sets so far: none';
+}
+
+// ---------------------------------------------------------------------------------------------
+// The numerals (4.3)
+// ---------------------------------------------------------------------------------------------
+
+/** One figure on the screen: its value and its unit (none for a duration or a word). */
+export interface Figure {
+	value: string;
+	unit: string | null;
+	/** An em dash for a load not yet known: the figure is tertiary (B6). */
+	dash?: boolean;
+}
+
+export interface NumeralInput {
+	/** The amount the set records (setFields' amount). */
+	amount: 'reps' | 'seconds' | 'metres';
+	/** The load it asks for (setFields' load), or null for none. */
+	load: LoadField | null;
+	/** The owner's unit, for every load. */
+	unit: WeightUnit;
+	/** The exercise's load increment: its decimals print the weights. */
+	increment: number;
+	values: {
+		reps: number | null;
+		seconds: number | null;
+		metres: number | null;
+		/** The weight lifted, or a bodyweight exercise's added weight. */
+		weight: number | null;
+		assistance: number | null;
+	};
+}
+
+export interface Numerals {
+	/** The large numeral (112 px on the screen). */
+	xl: Figure;
+	/** The line under it (56 px), or null when the kind has none. */
+	m: Figure | null;
+}
+
+/** A weight as it prints: `cleanFloat` to the increment's decimals, never `102.50`. */
+export function weightText(value: number, increment: number): string {
+	const decimals = String(increment).split('.')[1]?.length ?? 0;
+	return String(cleanFloat(value, decimals));
+}
+
+const MINUS = '−';
+
+/**
+ * The XL and M figures of a set (4.3): a weight, a count of reps, a duration or a distance, each
+ * with the line that says what its load is (`Bodyweight`, `No help`, `Hold · +10 kg`).
+ */
+export function numeralsOf(input: NumeralInput): Numerals {
+	const { amount, load, unit, increment, values } = input;
+	const kg = (value: number) => weightText(value, increment);
+	const reps = values.reps ?? null;
+	const repsM = (count: number | null): Figure => ({
+		value: `× ${count ?? '—'}`,
+		unit: 'reps'
+	});
+	if (amount === 'seconds') {
+		const added = load === 'added' ? (values.weight ?? 0) : 0;
+		return {
+			xl: { value: formatDuration(values.seconds ?? 0), unit: null },
+			m: {
+				value: added > 0 ? `Hold · +${kg(added)} ${unit}` : 'Hold',
+				unit: null
+			}
+		};
+	}
+	if (amount === 'metres') {
+		const metres = values.metres ?? 0;
+		if (load !== 'weight') return { xl: { value: String(metres), unit: 'm' }, m: null };
+		const weight = values.weight ?? 0;
+		return {
+			xl: weight > 0 ? { value: kg(weight), unit } : { value: '—', unit, dash: true },
+			m: { value: `× ${metres}`, unit: 'm' }
+		};
+	}
+	if (load === 'weight') {
+		const weight = values.weight ?? 0;
+		return {
+			xl: weight > 0 ? { value: kg(weight), unit } : { value: '—', unit, dash: true },
+			m: repsM(reps)
+		};
+	}
+	if (load === 'added') {
+		const added = values.weight ?? 0;
+		return added > 0
+			? { xl: { value: `+${kg(added)}`, unit }, m: repsM(reps) }
+			: {
+					xl: { value: String(reps ?? '—'), unit: 'reps' },
+					m: { value: 'Bodyweight', unit: null }
+				};
+	}
+	if (load === 'assistance') {
+		const help = values.assistance ?? 0;
+		return help > 0
+			? { xl: { value: `${MINUS}${kg(help)}`, unit }, m: repsM(reps) }
+			: { xl: { value: String(reps ?? '—'), unit: 'reps' }, m: { value: 'No help', unit: null } };
+	}
+	return { xl: { value: String(reps ?? '—'), unit: 'reps' }, m: null };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The hint (13), its history line, and the last time's word (Q13)
+// ---------------------------------------------------------------------------------------------
+
+/** The day a previous session was, counted from the workout's day, in words (Q13). */
+export function lastTimeWord(date: IsoDate, workoutDate: IsoDate | null): string {
+	if (!workoutDate) return 'Last time';
+	const days = daysBetween(date, workoutDate);
+	if (days === 0) return 'Earlier today';
+	if (days === 1) return 'Yesterday';
+	if (days >= 6 && days <= 13) return 'Last week';
+	return 'Last time';
+}
+
+/** The history part of a hint: the first that applies, as the prefill found it (13). */
+export type HistoryLine =
+	/** The previous session's set, or every working set of a no-load exercise: `Last week 100 kg × 5`. */
+	| { kind: 'previous'; date: IsoDate; workoutDate: IsoDate | null; detail: string }
+	/** The load came from this device's own sets: `From today’s top set`, `Same as your last set`. */
+	| { kind: 'source'; from: 'top_set_today' | 'previous_set' | 'last_top_set' }
+	| { kind: 'checking' }
+	/** No earlier set; with the weight blank, the line also says where to type it. */
+	| { kind: 'none'; blankWeight: boolean }
+	| { kind: 'device' };
+
+const SOURCE_WORDS: Readonly<Record<'top_set_today' | 'previous_set' | 'last_top_set', string>> = {
+	top_set_today: 'From today’s top set',
+	previous_set: 'Same as your last set',
+	last_top_set: 'From its last top set'
+};
+
+/** A history line in words (13); the part of the hint that says where the load comes from. */
+export function historyWords(line: HistoryLine): string {
+	switch (line.kind) {
+		case 'previous':
+			return `${lastTimeWord(line.date, line.workoutDate)} ${line.detail}`;
+		case 'source':
+			return SOURCE_WORDS[line.from];
+		case 'checking':
+			return 'Checking last time…';
+		case 'none':
+			return line.blankWeight ? 'No earlier sets. Tap the weight to set yours.' : 'No earlier sets';
+		case 'device':
+			return 'No earlier sets on this device';
+	}
+}
+
+/**
+ * What an optional load left blank means, as the hint says it (12): an added weight above 0
+ * leaves bodyweight alone; assistance at 0 is `No help`, and with help `Less help is harder`.
+ * Null when the hint is the previous session's line instead (added weight at 0).
+ */
+export function blankLoadHint(load: 'added' | 'assistance', amount: number): string | null {
+	if (load === 'added') return amount > 0 ? 'Leave it at nothing for bodyweight only' : null;
+	return amount > 0 ? 'Less help is harder' : 'No help';
+}
+
+export interface HintInput {
+	/** A warm-up says only that it does not count (B5). */
+	warmUp: boolean;
+	/** The weight shown is the kit's estimate (B6, D5). */
+	estimated: boolean;
+	/** The target: a range of reps, or the RPE the plan asks (Q4 reads it as `Effort 8`). */
+	target: { rpe: number | null; reps: { min: number; max: number } | null };
+	/** The history part, from historyWords, or null when there is none to say. */
+	history: string | null;
+}
+
+/**
+ * The hint under the numerals (13): warm-up alone, else the parts that apply in their fixed
+ * order (estimate, target, history), joined by ` · `. The first part starts with a capital, the
+ * rest in lower case: `Effort 8 · last week 100 kg × 5`.
+ */
+export function setHint({ warmUp, estimated, target, history }: HintInput): string {
+	if (warmUp) return 'Warm-ups don’t count toward records';
+	const range = target.reps ? `${target.reps.min}–${target.reps.max} reps` : null;
+	const effort = target.rpe !== null ? `Effort ${target.rpe}` : null;
+	const parts = [
+		estimated ? 'About right, from your estimated max' : null,
+		range ?? effort,
+		history
+	].filter((part): part is string => part !== null);
+	return parts.map((part, i) => (i === 0 ? upperFirst(part) : lowerFirst(part))).join(' · ');
+}
+
+// ---------------------------------------------------------------------------------------------
+// The target of a set, in words (the Next row, 6.3)
+// ---------------------------------------------------------------------------------------------
+
+export interface TargetInput {
+	amount: 'reps' | 'seconds' | 'metres';
+	load: LoadField | null;
+	unit: WeightUnit;
+	increment: number;
+	values: Pick<NumeralInput['values'], 'reps' | 'seconds' | 'metres' | 'weight'>;
+}
+
+/** A set's target as the Next row says it: `102.5 kg × 5`, `× 6`, `+10 kg × 6`, `0:45`, `400 m`. */
+export function targetWords({ amount, load, unit, increment, values }: TargetInput): string {
+	if (amount === 'seconds') return formatDuration(values.seconds ?? 0);
+	if (amount === 'metres') return `${values.metres ?? 0} m`;
+	const weight = load === 'weight' || load === 'added' ? (values.weight ?? 0) : 0;
+	const count = `× ${values.reps ?? '—'}`;
+	if (weight <= 0) return count;
+	const sign = load === 'added' ? '+' : '';
+	return `${sign}${weightText(weight, increment)} ${unit} ${count}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The resting screen (6.3)
+// ---------------------------------------------------------------------------------------------
+
+/** The set a rest leads to: the same exercise's next set, or another exercise's first. */
+export interface NextSetInput {
+	name: string;
+	/** The superset label of the exercise, or null. */
+	label: string | null;
+	sameExercise: boolean;
+	/** 1-based number of the set among the exercise's working sets, and how many there are. */
+	setNumber: number;
+	of: number;
+	/** The set's target in words (targetWords). */
+	target: string;
+}
+
+/**
+ * The Next row (6.3): for the same exercise, its target with `Set 3 of 4`; for another, the name
+ * (with its superset label first) with its first target at the end.
+ */
+export function restNext(next: NextSetInput): { value: string; trailing: string } {
+	if (next.sameExercise)
+		return { value: next.target, trailing: `Set ${next.setNumber} of ${next.of}` };
+	return { value: `${prefixOf(next.label)}${next.name}`, trailing: next.target };
+}
+
+/** The hint under a rest's time, by its phase (6.2). */
+export function restHint(phase: RestPhase): string {
+	if (phase === 'over') return 'Time since it ended. Tap it to add 30 seconds';
+	if (phase === 'paused') return 'Paused. Tap the time to add 30 seconds';
+	return 'Tap the time to add 30 seconds';
+}
+
+/**
+ * The rest's main button (6.3): `Start next set` while the rest runs or is paused, and once it is
+ * over `Start set 3` for the same exercise, or `Start Bench press` for another.
+ */
+export function restButton(
+	phase: RestPhase,
+	next: Pick<NextSetInput, 'name' | 'sameExercise' | 'setNumber'>
+): string {
+	if (phase !== 'over') return 'Start next set';
+	return next.sameExercise ? `Start set ${next.setNumber}` : `Start ${next.name}`;
+}
+
+/** The rest time's accessible name (6.2): `Rest left, 2:14. Add 30 seconds` or `Rest over 0:42 ago…`. */
+export function restTimeName(reading: Pick<RestReading, 'phase' | 'time'>): string {
+	if (reading.phase === 'over') return `Rest over ${reading.time} ago. Add 30 seconds`;
+	return `Rest left, ${reading.time}. Add 30 seconds`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The effort scale (6.4)
+// ---------------------------------------------------------------------------------------------
+
+/** Whole numbers 6 to 10 only (the owner's decision). RPE_CHIPS stays for the editor. */
+export const EFFORT_SCALE: readonly number[] = [6, 7, 8, 9, 10];
+export const EFFORT_LEGEND = 'How hard was that set?';
+export const EFFORT_ENDS: readonly [string, string] = ['Easy', 'All out'];
+
+// ---------------------------------------------------------------------------------------------
+// The last set's count (9.1)
+// ---------------------------------------------------------------------------------------------
+
+const NUMBER_WORDS = [
+	'zero',
+	'one',
+	'two',
+	'three',
+	'four',
+	'five',
+	'six',
+	'seven',
+	'eight',
+	'nine',
+	'ten',
+	'eleven',
+	'twelve',
+	'thirteen',
+	'fourteen',
+	'fifteen',
+	'sixteen',
+	'seventeen',
+	'eighteen',
+	'nineteen',
+	'twenty'
+];
+
+/** A count in words to twenty, digits above (9.1). Lower case: the sentence capitalises it. */
+export function numberWord(n: number): string {
+	return Number.isInteger(n) && n >= 0 && n < NUMBER_WORDS.length ? NUMBER_WORDS[n]! : String(n);
+}
+
+export interface LastSetCounts {
+	/** The working sets in the plan. */
+	planned: number;
+	/** The sets logged, extra sets included (not the skipped ones). */
+	done: number;
+	skipped: number;
+	/** Extra sets added past the plan. */
+	extra: number;
+}
+
+/**
+ * The count on L1 (9.1): `Sixteen of sixteen sets.`, `Fourteen of sixteen sets, two skipped.`,
+ * `Seventeen sets, one more than planned.`
+ */
+export function lastSetWords({ planned, done, skipped, extra }: LastSetCounts): string {
+	if (extra > 0) {
+		const more = `${numberWord(extra)} more than planned`;
+		const left = skipped > 0 ? `, ${numberWord(skipped)} skipped` : '';
+		return `${upperFirst(numberWord(done))} sets, ${more}${left}.`;
+	}
+	if (skipped > 0)
+		return `${upperFirst(numberWord(done))} of ${numberWord(planned)} sets, ${numberWord(skipped)} skipped.`;
+	return `${upperFirst(numberWord(planned))} of ${numberWord(planned)} sets.`;
+}
