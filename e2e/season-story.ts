@@ -25,14 +25,19 @@
  *    history agree with Postgres.
  * 3. Today offers week 1's review: planned against completed equals the oracle.
  * 4. Profile → Goals: strength moves above the marathon. The re-plan notice on Profile and on
- *    Train's week note; the proposal lists its changes week by week, none in week 1; Accept makes
- *    a new version, the old one stays viewable and the log is untouched.
+ *    Train's week note; the proposal lists its changes week by week, none in week 1, and its impact
+ *    leans toward strength; Accept makes a new version whose weeks ahead have no fewer hard sets
+ *    and no more running, one of them strictly; the old one stays viewable and the log is
+ *    untouched.
  * 5. Week 2, a hard week: week 1's loads at RPE 9 to 10, reps missed on two lifts. Its review
- *    proposes a deload with the signals behind it; accepted, week 3 is the deload.
+ *    proposes a deload with the signals behind it; accepted, week 3 is the deload: every line's
+ *    sets cut by the deload's factor, RPE capped, no load raised. Week 1's review, a week on, is
+ *    not out of date.
  * 6. Weeks 3 to 6: a session and a weigh-in each week, week 4 whole with its review's changes and
- *    Generate next week, fight week whole; Today offers the block's review, its figures equal the
- *    oracle and the log, and it plans the next block. The first block's history holds, and
- *    Progress equals the oracle over the story.
+ *    Generate next week (week 5 changes as each kept change says, and in nothing else), fight week
+ *    whole; Today offers the block's review, its figures equal the oracle and the log, and it
+ *    plans the next block. The first block's history holds, and Progress equals the oracle over
+ *    the story.
  * 7. The Coach tab: the latest weigh-in, when the weight target is due and how far off it is, the
  *    last squat session as logged with its best estimated 1RM as Progress shows it, and a question
  *    the log cannot ground, answered with a note and no fact.
@@ -82,6 +87,9 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { addDays, daysBetween, mondayOf, type IsoDate } from '../src/lib/domain/calendar';
 import { localDay } from '../src/lib/domain/dates';
+import { RUNNING_DISCIPLINES } from '../src/lib/domain/profile/catalog';
+import { TARGETS as DELOAD_TARGETS } from '../src/lib/domain/programming/rules/deload';
+import { HARD_SET_MIN_RPE, NON_WORKING_ROLES } from '../src/lib/domain/training/metrics';
 import { roundEstimate } from '../src/lib/domain/units';
 import { expectNoSideScroll, isDesktopPage } from './desktop';
 import { knownDefect } from './known-defect';
@@ -590,6 +598,52 @@ const weekSessions = (monday: string) =>
 		   join planned_sessions s on s.week_id = w.id
 		  where w.starts_on = $1
 		  order by s.scheduled_on, s.order_in_day`,
+		[monday]
+	);
+
+/** A set prescription line of the current version, with its session and exercise. */
+interface Line {
+	session: string;
+	/** Its planned exercise's lineage. */
+	exercise: string;
+	/** Its place among its exercise's lines, from 1, as a next-week change names it (position). */
+	line: number;
+	name: string;
+	role: string;
+	sets: number;
+	repsMin: number | null;
+	repsMax: number | null;
+	seconds: number | null;
+	metres: number | null;
+	targetRpe: number | null;
+	loadKind: string;
+	loadValue: number | null;
+	loadUnit: string | null;
+	loadBasis: string | null;
+	restSeconds: number | null;
+}
+
+/** A line's key: its planned exercise and place, the same in every version. */
+const lineKey = (line: Pick<Line, 'exercise' | 'line'>) => `${line.exercise}:${line.line}`;
+
+/** The current version's strength lines in the week from `monday`, in session and line order. */
+const strengthLines = (monday: IsoDate) =>
+	query<Line>(
+		`select s.lineage_id::text as session, pe.lineage_id::text as exercise,
+		        (row_number() over (partition by pe.id order by sp.position))::int as line,
+		        x.name, sp.role, sp.sets, sp.reps_min as "repsMin", sp.reps_max as "repsMax",
+		        sp.seconds, sp.metres, sp.target_rpe::float8 as "targetRpe",
+		        sp.load_kind as "loadKind", sp.load_value::float8 as "loadValue",
+		        sp.load_unit as "loadUnit", sp.load_basis as "loadBasis",
+		        sp.rest_seconds as "restSeconds"
+		   from programs p
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join program_weeks w on w.id = vw.week_id and w.starts_on = $1::date
+		   join planned_sessions s on s.week_id = w.id
+		   join planned_exercises pe on pe.session_id = s.id
+		   join exercises x on x.id = pe.exercise_id
+		   join set_prescriptions sp on sp.planned_exercise_id = pe.id
+		  order by s.scheduled_on, s.order_in_day, pe.position, sp.position`,
 		[monday]
 	);
 
@@ -1115,22 +1169,155 @@ async function openReviewNotice(page: Page) {
 	await expect(reviewNotice(page)).toBeVisible();
 }
 
+/** A week of the current version as a next-week change reads it. */
+interface WeekShape {
+	/** By lineage. */
+	sessions: Record<string, Record<string, unknown>>;
+	/** By lineKey. */
+	lines: Record<string, Record<string, unknown>>;
+	/** By session lineage and place, from 1, as a change names a segment (position). */
+	segments: Record<string, Record<string, unknown>>;
+}
+
+/** The current version's week from `monday`: its sessions, strength lines and run segments. */
+async function weekShape(monday: IsoDate): Promise<WeekShape> {
+	const from = `from programs p
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join program_weeks w on w.id = vw.week_id and w.starts_on = $1::date
+		   join planned_sessions s on s.week_id = w.id`;
+	const sessions = await query<{ lineage: string }>(
+		`select s.lineage_id::text as lineage, s.scheduled_on::text as date, s.order_in_day as "order",
+		        s.time_of_day as "timeOfDay", s.title, s.session_type as type, s.status,
+		        s.est_minutes as minutes
+		   ${from}`,
+		[monday]
+	);
+	const segments = await query<{ key: string }>(
+		`select s.lineage_id::text || ':' || row_number() over (partition by s.id order by g.position)
+		          as key,
+		        g.kind, g.repeat_group as "repeatGroup", g.repeats, g.distance_m as "distanceMetres",
+		        g.duration_s as "durationSeconds", g.pace_min_s_per_km as "paceMin",
+		        g.pace_max_s_per_km as "paceMax", g.hr_zone as "hrZone", g.target_rpe::float8 as rpe
+		   ${from}
+		   join planned_run_segments g on g.session_id = s.id`,
+		[monday]
+	);
+	const lines = await strengthLines(monday);
+	return {
+		sessions: Object.fromEntries(sessions.map(({ lineage, ...rest }) => [lineage, rest])),
+		lines: Object.fromEntries(
+			lines.map(({ exercise, line, ...rest }) => [`${exercise}:${line}`, rest])
+		),
+		segments: Object.fromEntries(segments.map(({ key, ...rest }) => [key, rest]))
+	};
+}
+
+/** A change a weekly review offers for next week: its op, and the fields it changes. */
+interface Offered {
+	/** The card's item: `<kind>:<lineage>[:<place>]` (review/next-week.ts). */
+	id: string;
+	op: { op: string; sessionLineage: string; plannedExerciseLineage?: string; position?: number };
+	before: Record<string, unknown>;
+	after: Record<string, unknown>;
+}
+
+/** The changes the live review of the week from `monday` offers, its proposal's ops in order. */
+async function offeredChanges(monday: IsoDate): Promise<Offered[]> {
+	const [row] = await query<{
+		payload: { ops: Offered['op'][] };
+		evidence: { adjustments: Omit<Offered, 'op'>[] };
+	}>(
+		`select p.payload, p.evidence from weekly_reviews r
+		   join coach_proposals p on p.id = r.proposal_id
+		  where r.week_starts_on = $1::date and r.superseded_at is null`,
+		[monday]
+	);
+	const { ops } = row!.payload;
+	const { adjustments } = row!.evidence;
+	expect(adjustments.length, 'each change has its before and after').toBe(ops.length);
+	return ops.map((op, i) => {
+		const { id, before, after } = adjustments[i]!;
+		return { id, op, before, after };
+	});
+}
+
+/** Where `change` lands in `shape`: its line, its run segment, or its session for a move. */
+function placeOf(shape: WeekShape, { op }: Offered): Record<string, unknown> | undefined {
+	if (op.op === 'adjust_set') return shape.lines[`${op.plannedExerciseLineage}:${op.position}`];
+	if (op.op === 'adjust_run_segment') return shape.segments[`${op.sessionLineage}:${op.position}`];
+	if (op.op === 'move') return shape.sessions[op.sessionLineage];
+	return undefined;
+}
+
+const pick = (from: Record<string, unknown>, keys: readonly string[]) =>
+	Object.fromEntries(keys.map((key) => [key, from[key]]));
+
 /**
- * The open next-week card: every change but the last kept, Generate next week, then Train's next
- * week with its notice and every why, and History's new version beside the one before it.
+ * The open next-week card of the review of the week from `reviewed`: every change but the last
+ * kept, Generate next week, then next week in Postgres changed as each kept change says and in
+ * nothing else, the one left out as it was; Train's next week with its notice and every why, and
+ * History's new version beside the one before it.
  */
-async function generateNextWeek(page: Page, testInfo: TestInfo, week: number, shot: string) {
+async function generateNextWeek(
+	page: Page,
+	testInfo: TestInfo,
+	reviewed: IsoDate,
+	week: number,
+	shot: string
+) {
 	const before = (await versions()).length;
 	const card = nextWeekCard(page);
 	await card.scrollIntoViewIfNeeded();
 	await expect(card).toHaveAttribute('data-state', 'open');
 	const total = await nextWeekItems(page).count();
-	expect(total, 'the review proposes changes for next week').toBeGreaterThan(0);
-	if (total > 1) await nextWeekItems(page).last().locator('input[name="item"]').uncheck();
+	expect(total, 'the review proposes changes for next week').toBeGreaterThan(1);
+	const boxes = nextWeekItems(page).locator('input[name="item"]');
+	await boxes.last().uncheck();
+	const chosen = await boxes.evaluateAll((inputs) =>
+		(inputs as HTMLInputElement[]).map((input) => ({ id: input.value, kept: input.checked }))
+	);
+	const offered = new Map((await offeredChanges(reviewed)).map((change) => [change.id, change]));
+	expect(chosen.map((c) => c.id).sort(), 'the card lists the changes the review offers').toEqual(
+		[...offered.keys()].sort()
+	);
+	for (const { id } of chosen) {
+		const { op } = offered.get(id)!;
+		const lineage = op.op === 'adjust_set' ? op.plannedExerciseLineage : op.sessionLineage;
+		expect(id.split(':')[1], `${id} names what it changes`).toBe(lineage);
+	}
+	const kept = chosen.filter((c) => c.kept).map((c) => offered.get(c.id)!);
+	const left = chosen.filter((c) => !c.kept).map((c) => offered.get(c.id)!);
+	expect(kept.length, 'every change but one kept').toBe(total - 1);
+	// Next week as it stands, and as the kept changes say it will be.
+	const next = addDays(reviewed, 7);
+	const was = await weekShape(next);
+	const expected = structuredClone(was);
+	for (const change of kept) {
+		const place = placeOf(expected, change);
+		expect(place, `${change.id}: what it changes is in next week`).toBeDefined();
+		const keys = Object.keys(change.before);
+		expect(pick(place!, keys), `${change.id}: its before, as planned`).toEqual(change.before);
+		Object.assign(place!, change.after);
+	}
 	await shoot(page, testInfo, `${shot}-choices`);
 	await page.getByTestId('review-next-generate').click();
 	await expect(page).toHaveURL(new RegExp(`/train\\?week=${week}$`));
 	await expect(toastWith(page, `Next week updated · version ${before + 1}`)).toBeVisible();
+
+	const now = await weekShape(next);
+	// A session a kept change touched is timed again from its new lines, and a moved one takes its
+	// place in its new day: those are the app's figures, not the change's.
+	for (const { op } of kept) {
+		const session = expected.sessions[op.sessionLineage]!;
+		session.minutes = now.sessions[op.sessionLineage]?.minutes;
+		if (op.op === 'move') session.order = now.sessions[op.sessionLineage]?.order;
+	}
+	expect(now, `week ${week}: each kept change made as it says, and nothing else`).toEqual(expected);
+	for (const change of left) {
+		const place = placeOf(now, change);
+		const keys = Object.keys(change.before);
+		expect(pick(place!, keys), `${change.id}, left out: as it was`).toEqual(change.before);
+	}
 
 	const all = await versions();
 	expect(all.map((v) => [v.number, v.current]).at(-1)).toEqual([before + 1, true]);
@@ -1216,11 +1403,49 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const dayMonth = (date: IsoDate) =>
 	`${Number(date.slice(8))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
 
+/** A week's balance between the two goals the re-plan reorders. */
+interface Balance {
+	week: string;
+	/** Planned hard sets: working lines at RPE HARD_SET_MIN_RPE or more, or none set (metrics.ts). */
+	hardSets: number;
+	/** The planned minutes of its runs. */
+	runMinutes: number;
+}
+
+/** The current version's weeks from `from` to `to`, each with its Balance. */
+const weekBalance = (from: IsoDate, to: IsoDate) =>
+	query<Balance>(
+		`select w.starts_on::text as week,
+		        (select coalesce(sum(sp.sets), 0)::int
+		           from planned_sessions s
+		           join planned_exercises pe on pe.session_id = s.id
+		           join set_prescriptions sp on sp.planned_exercise_id = pe.id
+		          where s.week_id = w.id and sp.role <> all($3::text[])
+		            and (sp.target_rpe is null or sp.target_rpe >= $4)) as "hardSets",
+		        (select coalesce(sum(s.est_minutes), 0)::int from planned_sessions s
+		          where s.week_id = w.id and s.discipline = any($5::text[])) as "runMinutes"
+		   from programs p
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join program_weeks w on w.id = vw.week_id
+		  where w.starts_on between $1::date and $2::date
+		  order by w.starts_on`,
+		[from, to, NON_WORKING_ROLES, HARD_SET_MIN_RPE, RUNNING_DISCIPLINES]
+	);
+
+/** A re-plan's impact as its proposal stores it (replan/changes.ts WeekImpact), week by week. */
+interface Impact {
+	weeks: { weekStart: string; hardSets: Record<string, number>; runMetres: number }[];
+}
+
 async function act4(page: Page, testInfo: TestInfo, story: Story) {
 	sameDay(story);
 	const before = (await versions()).length;
 	const logged = await loggedWorkouts();
 	const week1Planned = await weekSessions(story.week1);
+	// The weeks the re-plan may change: week 2 to fight week.
+	const week2 = addDays(story.week1, 7);
+	const week6 = addDays(story.week1, 35);
+	let balanceBefore: Balance[] = [];
 	let proposalId = '';
 
 	await test.step('4. Profile → Goals: strength moves above the marathon, and the re-plan is offered', async () => {
@@ -1281,12 +1506,61 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 			`no change in week 1, the week of ${dayMonth(story.week1)}`
 		).toEqual([]);
 		await shoot(page, testInfo, '4-replan-proposal', true);
+		// Its impact, as stored: no week ahead loses hard sets or gains running, and one week moves.
+		const [stored] = await query<{ impact: Impact }>(
+			`select impact from coach_proposals where id = $1::uuid`,
+			[proposalId]
+		);
+		const impact = stored!.impact;
+		console.log(`[season] re-plan impact: ${JSON.stringify(impact.weeks)}`);
+		expect(impact.weeks.length, 'the re-plan states its impact').toBeGreaterThan(0);
+		const credit = (w: Impact['weeks'][number]) =>
+			Object.values(w.hardSets).reduce((sum, n) => sum + n, 0);
+		for (const w of impact.weeks) {
+			expect(w.weekStart >= week2 && w.weekStart <= week6, `${w.weekStart}: weeks 2 to 6`).toBe(
+				true
+			);
+			expect(credit(w), `${w.weekStart}: no hard sets lost`).toBeGreaterThanOrEqual(0);
+			expect(w.runMetres, `${w.weekStart}: no running added`).toBeLessThanOrEqual(0);
+		}
+		expect(
+			impact.weeks.filter((w) => credit(w) > 0 || w.runMetres < 0).length,
+			'the impact moves a week toward strength'
+		).toBeGreaterThan(0);
+		balanceBefore = await weekBalance(week2, week6);
+		expect(balanceBefore.length, 'weeks 2 to 6 before the re-plan').toBe(5);
 		await card.getByTestId('proposal-accept').click();
 		await expect(card.getByTestId('proposal-state')).toContainText(
 			`Applied as version ${before + 1}`,
 			{ timeout: 30_000 }
 		);
 		await shoot(page, testInfo, '4-replan-applied');
+	});
+
+	await test.step('4. the weeks ahead follow the new priority: more strength, no more running', async () => {
+		// Strength now ranks above the marathon. Against the version before, no week from week 2 to
+		// fight week loses hard sets or gains running minutes, and at least one moves strictly.
+		const balance = await weekBalance(week2, week6);
+		console.log(
+			`[season] re-plan balance: ${JSON.stringify({ was: balanceBefore, now: balance })}`
+		);
+		expect(balance.map((w) => w.week)).toEqual(balanceBefore.map((w) => w.week));
+		for (const [i, now] of balance.entries()) {
+			const was = balanceBefore[i]!;
+			expect(now.hardSets, `week of ${now.week}: no fewer hard sets`).toBeGreaterThanOrEqual(
+				was.hardSets
+			);
+			expect(now.runMinutes, `week of ${now.week}: no more running`).toBeLessThanOrEqual(
+				was.runMinutes
+			);
+		}
+		expect(
+			balance.filter(
+				(now, i) =>
+					now.hardSets > balanceBefore[i]!.hardSets || now.runMinutes < balanceBefore[i]!.runMinutes
+			).length,
+			'a week ahead moves toward strength'
+		).toBeGreaterThan(0);
 	});
 
 	await test.step('4. a new version, the old one still viewable, week 1 and the log untouched', async () => {
@@ -1331,6 +1605,17 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 		await nextWeek(page, story);
 		await openTab(page, 'Train');
 		await expect(page.getByTestId('program-position')).toContainText('Week 2 of');
+	});
+
+	await test.step('5. week 1’s review, a week on, is not out of date: nothing in it was edited', async () => {
+		await openTab(page, 'Progress');
+		await page.getByTestId('reviews-row').click();
+		await expect(page).toHaveURL(new RegExp(`${REVIEWS}$`));
+		await page.locator(`[data-testid="review-row"][href$="/w-${story.week1}"]`).click();
+		await expect(page).toHaveURL(new RegExp(`${REVIEWS}/w-${story.week1}$`));
+		await expect(page.getByTestId('weekly-review')).toBeVisible();
+		await expect(page.getByTestId('review-stale'), 'no “out of date” notice').toHaveCount(0);
+		await shoot(page, testInfo, '5-week-1-review');
 	});
 	const week2 = addDays(story.week1, 7);
 	const sessions = await weekSessions(week2);
@@ -1385,25 +1670,40 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 
 	await test.step('5. Accept the deload: next week is the deload, in Postgres and on Train', async () => {
 		const before = (await versions()).length;
+		const week3 = addDays(week2, 7);
+		const planned = await strengthLines(week3);
 		await page.getByTestId('review-next-accept').click();
 		await expect(nextWeekCard(page).or(page.getByTestId('train-week')).first()).toBeVisible();
 		await expect.poll(async () => (await versions()).length, { timeout: 30_000 }).toBe(before + 1);
-		const week3 = addDays(week2, 7);
 		const kinds = await seasonWeeks();
 		expect(kinds.find((w) => w.starts === week3)?.kind, 'week 3 is the deload').toBe('deload');
 		await shoot(page, testInfo, '5-deload-accepted');
-		// Every set of week 3 eased to RPE 6 or under.
-		const [eased] = await query<{ rpe: number }>(
-			`select max(sp.target_rpe)::float8 as rpe
-			   from programs p
-			   join program_version_weeks vw on vw.version_id = p.current_version_id
-			   join program_weeks w on w.id = vw.week_id and w.starts_on = $1
-			   join planned_sessions s on s.week_id = w.id
-			   join planned_exercises pe on pe.session_id = s.id
-			   join set_prescriptions sp on sp.planned_exercise_id = pe.id`,
-			[week3]
-		);
-		expect(eased?.rpe, 'week 3’s hardest set').toBeLessThanOrEqual(6);
+		// The deload's own targets (rules/deload.ts TARGETS, which deloadSessions applies to a week
+		// still ahead): every line, the main lifts' top and back-off sets among them, keeps its place
+		// with max(1, round(sets × setsFactor)) sets (fewerSets), RPE at most rpeCap, and no load
+		// raised.
+		const eased = await strengthLines(week3);
+		expect(
+			planned.filter((line) => line.role === 'top').map((line) => line.name),
+			'week 3 holds main lifts'
+		).not.toEqual([]);
+		expect(eased.map(lineKey), 'the same lines, in place').toEqual(planned.map(lineKey));
+		for (const [i, line] of eased.entries()) {
+			const was = planned[i]!;
+			const what = `week 3, ${line.name} line ${line.line} (${line.role})`;
+			expect(line.sets, `${what}: sets`).toBe(
+				Math.max(1, Math.round(was.sets * DELOAD_TARGETS.setsFactor))
+			);
+			if (was.targetRpe !== null)
+				expect(line.targetRpe ?? Infinity, `${what}: RPE`).toBeLessThanOrEqual(
+					DELOAD_TARGETS.rpeCap
+				);
+			expect(line.loadKind, `${what}: load kind`).toBe(was.loadKind);
+			if (was.loadValue !== null)
+				expect(line.loadValue ?? Infinity, `${what}: load not raised`).toBeLessThanOrEqual(
+					was.loadValue
+				);
+		}
 		await openTab(page, 'Train');
 		await nextWeekOnTrain(page, 3);
 		await expect(page.getByTestId('week-title')).toHaveText('Next week');
@@ -1512,7 +1812,7 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		await createWeeklyReview(page, testInfo, week4, '6-week-4');
 		// Each lift now has its exposures: those logged harder than prescribed keep their load with a
 		// set fewer. One change left out, the rest generated.
-		await generateNextWeek(page, testInfo, 5, '6-week-4-next-week');
+		await generateNextWeek(page, testInfo, week4, 5, '6-week-4-next-week');
 	});
 
 	await test.step('6. week 5: one session and a weigh-in', async () => {
