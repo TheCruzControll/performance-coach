@@ -217,7 +217,7 @@
 	}
 
 	.frame.plain .plot {
-		--chart-axis-band: 0;
+		--chart-axis-band: 0px;
 		--chart-value-gutter: 0;
 		border-bottom: 1px solid var(--color-track);
 	}

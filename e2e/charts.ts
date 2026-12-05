@@ -164,8 +164,9 @@ export async function expectTipInside(page: Page, id: string): Promise<void> {
  */
 export async function expectLineMarkSizes(page: Page): Promise<void> {
 	await expectLineCharts(page);
+	// The plain specimen's one end dot is 10 px and has its own test; these are the boxed charts'.
 	const marks = await chartsSection(page)
-		.getByTestId('line-mark')
+		.locator('[data-testid="line-mark"]:not([data-plain] *)')
 		.evaluateAll((els) =>
 			els.map((el) => {
 				const r = el.getBoundingClientRect();
@@ -187,7 +188,7 @@ export async function expectLineMarkSizes(page: Page): Promise<void> {
 		expect(w).toBeCloseTo(mark.kind === 'measured' ? 8 * Math.SQRT2 : 8, 1);
 	}
 	const strokes = await chartsSection(page)
-		.getByTestId('line-path')
+		.locator('[data-testid="line-path"]:not([data-plain] *)')
 		.evaluateAll((els) =>
 			els.map((el) => [getComputedStyle(el).strokeWidth, getComputedStyle(el).vectorEffect])
 		);

@@ -1084,7 +1084,7 @@ test.describe('/design → Charts: the plain charts (Progress’s chart)', () =>
 		await expect(frame.getByTestId('bar-mark')).toHaveCount(7);
 		await expect(mark(6)).toHaveAttribute('style', /--series: var\(--color-text\)/);
 		await expect(mark(0)).toHaveAttribute('style', /--series: var\(--chart-muted\)/);
-		await expect(mark(7)).toHaveAttribute('data-so-far', '');
+		await expect(mark(7)).toHaveAttribute('data-so-far', 'true');
 		await expect(mark(7)).toHaveAttribute('style', /--series: var\(--color-text\)/);
 		await mark(1).focus();
 		await expect(frame.getByTestId('bar-tooltip')).toHaveAttribute('data-shown', '');
