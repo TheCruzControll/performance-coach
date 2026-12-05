@@ -302,6 +302,13 @@ and updates milestones.md.
   The step-up sheet is restyled, and Security and its screens open in Profile's columns at a desk.
   Recovery codes, the passkey list and Back in after recovery are `v2/23b` to `v2/23d`. The e2e
   run and the budgets are CI's to prove.
+- **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
+  of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
+  new codes' asks for a passkey first, and the new set replaces the count in place, once, with
+  Copy, Download and 'I’ve saved them'. The codes live in the screen's memory only, and a leave
+  with them showing gets a toast, not a block. The server's rules are unchanged. The e2e run
+  (a step-up test that proves the codes in Postgres, and the already-ended device path) and the
+  budgets are CI's to prove.
 - **Instrument v2 first-run frame (`v2/05a`), the frame half of `v2/05a`.** Every onboarding step
   is one question in the new frame: Back and Finish later in its header (no Finish later on the
   review), segments above the question (one per step that applies, not the review), the title in

@@ -459,7 +459,10 @@ export function toastWith(page: Page, text: string | RegExp) {
 	return page.locator('.toaster .toast').filter({ hasText: text });
 }
 
-/** A new recovery code as RecoveryCodes shows it: six groups of four Crockford symbols. */
+/**
+ * A new recovery code as the setup list and Security's new codes show it: six groups of four
+ * Crockford symbols.
+ */
 export const SIX_GROUP_CODE = /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){5}$/;
 
 /**

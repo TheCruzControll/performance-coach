@@ -1,15 +1,14 @@
 <!--
-  Profile → Security. Signed-in devices and Recent activity are screens of their own (./devices,
-  ./activity), one row each here; the passkeys and recovery codes are still this screen's own
-  sections until their rows land (v2/23b, v2/23c). From 1024 px Profile's list sits beside it
-  with Security open, and Back is hidden.
+  Profile → Security. Recovery codes, Signed-in devices and Recent activity are screens of their own
+  (./codes, ./devices, ./activity), one row each here; the passkeys are still this screen's own
+  section until their row lands (v2/23c). From 1024 px Profile's list sits beside it with Security
+  open, and Back is hidden.
 -->
 <script lang="ts">
 	import { onMount, type Component } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { preferences } from '#lib/client/preferences.svelte.ts';
-	import Badge from '#lib/ui/components/Badge.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import IconButton from '#lib/ui/components/IconButton.svelte';
@@ -24,7 +23,7 @@
 	import { shortDate } from '#lib/ui/time.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import type { SheetRequest } from './SecuritySheets.svelte';
-	import { devicesValue } from './words.ts';
+	import { codesValue, devicesValue } from './words.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -50,6 +49,7 @@
 	const now = $derived(new Date(data.now));
 	const onlyPasskey = $derived(data.passkeys.length <= 1);
 	const devices = $derived(devicesValue(data.devices));
+	const codes = $derived(codesValue(data.codes));
 
 	// ---- add ------------------------------------------------------------------------------
 	// The passkey and sign-out helpers are fetched on intent too: this screen's initial JS
@@ -78,7 +78,7 @@
 		}
 	}
 
-	// ---- sheets (rename, remove, new codes): code-split, fetched on first intent -----------
+	// ---- sheets (rename, remove): code-split, fetched on first intent -----------------------
 	let sheets = $state<Promise<{ default: Component<{ request: SheetRequest | null }> }> | null>(
 		null
 	);
@@ -247,49 +247,15 @@
 				{/if}
 			</Section>
 
-			<Section title="Recovery codes" gap="md">
-				<Surface padding="md" radius="xl">
-					<div class="codes">
-						<div class="codes-head">
-							<p class="codes-count" data-testid="codes-remaining">
-								<span class="numeric">{data.codes.unused}</span>
-								<span class="of">of {data.codes.total} left</span>
-							</p>
-							{#if data.codes.unused <= 3}
-								<Badge tone="warning" icon="alert">Running low</Badge>
-							{/if}
-						</div>
-						<div
-							class="meter"
-							role="meter"
-							aria-label="Recovery codes left"
-							aria-valuemin={0}
-							aria-valuemax={data.codes.total || 10}
-							aria-valuenow={data.codes.unused}
-						>
-							{#each Array.from({ length: data.codes.total || 10 }, (_, i) => i) as i (i)}
-								<span class="pip" class:on={i < data.codes.unused}></span>
-							{/each}
-						</div>
-						<p class="note">
-							Each code signs you in once if you lose every passkey. New codes replace all of these.
-						</p>
-						<Button
-							variant="secondary"
-							size="sm"
-							icon="refresh"
-							onpointerdown={loadSheets}
-							onclick={() => open({ kind: 'regenerate' })}
-							data-testid="regenerate-codes"
-						>
-							Create new codes
-						</Button>
-					</div>
-				</Surface>
-			</Section>
-
-			<!-- Devices and Recent activity, each a screen of its own. -->
-			<div class="links" data-testid="devices-and-activity">
+			<!-- Recovery codes, Signed-in devices and Recent activity, each a screen of its own. -->
+			<div class="links" data-testid="recovery-and-devices">
+				<ListRow
+					title="Recovery codes"
+					value={codes.value}
+					valueTone={codes.tone}
+					href={resolve('/(app)/profile/security/codes')}
+					data-testid="codes-link"
+				/>
 				<ListRow
 					title="Signed-in devices"
 					value={devices.value}
@@ -399,55 +365,7 @@
 		color: var(--color-text-secondary);
 	}
 
-	.codes {
-		display: grid;
-		justify-items: start;
-		gap: var(--space-3);
-	}
-
-	.codes-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		width: 100%;
-	}
-
-	.codes-count {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-2);
-	}
-
-	.codes-count .numeric {
-		font-family: var(--font-display);
-		font-size: var(--text-3xl);
-		font-weight: var(--weight-black);
-		line-height: 1;
-	}
-
-	.of {
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
-	}
-
-	.meter {
-		display: grid;
-		grid-template-columns: repeat(10, 1fr);
-		gap: 4px;
-		width: 100%;
-	}
-
-	.pip {
-		height: 6px;
-		border-radius: var(--radius-full);
-		background: var(--color-surface-3);
-	}
-
-	.pip.on {
-		background: var(--color-accent);
-	}
-
-	/* Devices and Recent activity: two plain rows (ListRow), no card. */
+	/* Recovery codes, Devices and Recent activity: plain rows (ListRow), no card. */
 	.links {
 		display: grid;
 	}

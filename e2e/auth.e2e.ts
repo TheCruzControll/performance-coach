@@ -371,23 +371,23 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		context,
 		browser
 	}, testInfo) => {
-		// Fresh codes from Security (shown once), as the owner would after setup.
+		// Fresh codes from Security's Recovery codes screen (shown once), as the owner would after setup.
 		await signInAsOwner(context, testInfo);
-		await page.goto('/profile/security');
+		await gotoHydrated(page, '/profile/security/codes');
 		await page.getByTestId('regenerate-codes').click();
 		await page.getByTestId('confirm-regenerate').click();
-		const sheet = page.getByTestId('codes-sheet');
-		await expect(sheet).toBeVisible();
-		const codes = await sheet.getByTestId('recovery-code').locator('.value').allTextContents();
+		const fresh = page.getByTestId('new-codes');
+		await expect(fresh).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Your new codes' })).toBeFocused();
+		const codes = await fresh.getByTestId('recovery-code').locator('.value').allTextContents();
 		expect(codes).toHaveLength(10);
 		for (const code of codes) expect(code).toMatch(SIX_GROUP_CODE);
-		await expect(sheet.getByTestId('codes-done')).toBeDisabled();
 		await captureScreen(page, testInfo, 'security-new-codes');
 		await expectRecoveryCodesFit(page);
 		await audit(page, 'new recovery codes');
-		await sheet.getByTestId('ack-codes').check();
-		await sheet.getByTestId('codes-done').click();
+		await fresh.getByTestId('codes-done').click();
 		await expect(page.getByTestId('codes-remaining')).toContainText('10');
+		await expect(page.getByTestId('codes-remaining')).toBeFocused();
 
 		// Another device, signed out, with no passkey for this account.
 		const device = await browser.newContext({ storageState: signedOut });
