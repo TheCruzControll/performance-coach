@@ -253,6 +253,13 @@ and updates milestones.md.
   you do", then "What kind", and an own session starts titled by its type; the session page is the
   duration stepper and rows for What kind, Effort (1 to 10), Notes, More to keep and Session
   options, each opening its sheet. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Coach opens on a new conversation (`v2/19a`).** `/coach` is a top line (the name,
+  and History at the right), the greeting 'Ask me about your training' and three questions at the
+  foot over the composer, one column, and no list. The conversations, Show older, Archived
+  conversations and the header's Proposals, What it knows and Usage move to History
+  (`/coach/history`), a holding page as it was until `v2/20`. A conversation's name is its heading;
+  the coach-off statement and 'This conversation didn’t load' are Paper's words. The e2e run and the
+  budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and

@@ -159,6 +159,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   screen says so, or the sheets are precached.
 - **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
   opens from Coach (`v2/20`). Found building `v2/21a`.
+- **The greeting asks Paper's three questions, not the app's four (`v2/19a`, Q14).** `Suggestions.svelte`
+  shows 'How has my bench moved this month?', 'Should I add weight to my squat?' and 'What should I
+  focus on next week?'. PRD §12's examples were four, and the owner's answer decides whether the four
+  return. Closes when the owner answers Q14.
+- **History is the old conversation list, moved as it was (`v2/19a`).** `/coach/history` holds the
+  list, Show older, Archived conversations and the header's three actions, unrestyled, until
+  `v2/20` draws History. Closes with `v2/20`.
+- **A conversation's name is not a control yet (`v2/19a`).** Paper's chevron and Manage come with
+  `v2/20`; until then a conversation is renamed and archived from its row on History.
+  Closes with `v2/20`.
 - **Progress's This week is Today's old section, moved as it was (`v2/06a`).** Its heading,
   stat tiles and disclosure are the legacy `Section` and `Stat`, above the view nav in every view,
   not anything Paper draws on Progress. On a 393 × 659 phone the Period links start under the tab
