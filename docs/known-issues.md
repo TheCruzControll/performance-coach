@@ -399,6 +399,9 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   took the explain pair (one client) locally from +87–93 ms to +29–31 ms, and on the pool Train
   reads its parts together: in a harness that times Train alone, M7's share went from +85 to
   +42 ms on a pool of 5, and from +88 to +53 ms on one client.
+  On CI the explain pair read +33.5 ms (41.8 ms with the findings, 8.4 ms without) on run
+  47504256339, the first full run of main after the change: one run, on one client, so it shows the
+  dry run skipped and not the reads together.
   What is left: the evaluation context's 27 statements run in turn in one read-only transaction,
   which running reads together cannot shorten, so on Neon M7 still puts about 29 round trips on
   Train's path (simulated; Train has not been timed on Neon); a week with a heads-up still runs
