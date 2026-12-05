@@ -35,25 +35,31 @@
   banner (ArchivedBanner) offers Unarchive. While an answer streams the page follows it down,
   unless the owner has scrolled up.
   A proposal shows as a card after the answer of the run that made it (a turn's, once the stored
-  proposal is read). Such an answer says things once (proposal-thread.ts): its plain
-  recommendation, a program adjustment card's pitch, is left out, its plain notes are footnotes
-  under the card, and the conversation is titled by its newest proposal not declined. The card's code loads with the first card; a failed fetch is the chunk-failed
-  notice with Retry, and failing again while online reloads the conversation. Accept goes by id;
-  the card then shows the proposal as the server answered (applied as version N, or superseded).
-  Reject and 'Ask for changes' open RejectSheet, loaded on the first tap: a rejection goes by id
-  with its optional reason, and 'Ask for changes' asks the coach (`onask`) in a turn about the
-  proposal, whose revision replaces it. A decision that failed on the way (a server failure, no
-  connection) shows 'Couldn’t save' on its card, whose Retry sends the same decision again. While
-  offline no card can be decided. RejectSheet failing to load is the chunk-failed notice with
-  Retry; failing again while online reloads the conversation asking for the sheet
-  (`?reject=<id>` or `?revise=<id>`).
+  proposal is read), whether that answer completed or was cut short. Such an answer says things
+  once (proposal-thread.ts): its plain recommendation, a program adjustment card's pitch, is left
+  out, its plain notes are footnotes under the card, and the conversation is titled by its newest
+  proposal not declined. The card (v2/19f) is the coach's sentence, its rows and one Accept: only
+  the newest open proposal's Accept is amber, every older open one's quiet. Its code loads with
+  the first card, a quiet line ('Opening the proposal “…”') in its place meanwhile; a failed fetch
+  is the chunk-failed failure with Try again, and failing again while online reloads the
+  conversation. Accept goes by id; the card then shows the proposal as the server answered
+  (applied as version N, or superseded). Not now opens RejectSheet, loaded on the first tap: Keep
+  my plan rejects it by id with the owner's words as its reason, and Ask for a new version asks the
+  coach (`onask`) in a turn about the proposal, whose revision replaces it. A decision that failed
+  on the way (a server failure, no connection) says 'That didn’t save' on its card, whose Try again
+  sends the same decision again. While offline no card can be decided. RejectSheet failing to
+  load is the chunk-failed failure with Try again; failing again while online reloads the
+  conversation asking for the sheet (`?reject=<id>`). Arriving with `?reject=<id>` or
+  `?revise=<id>` (a proposal's page, with the words typed there) opens Not now for that proposal.
+  A rate limit's Try again shows when the page's clock (`now`) passes its wait, the same tick the
+  composer opens.
 -->
 <script lang="ts">
 	import { onMount, type Component } from 'svelte';
 	import { pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { decideProposal, type Decision } from '#lib/client/coach/proposals.ts';
+	import { decideProposal, takeReviseWords, type Decision } from '#lib/client/coach/proposals.ts';
 	import type { CoachTurn, CoachTurns, StoredQuestion } from '#lib/client/coach/turn.svelte.ts';
 	import type { TurnRef } from '#lib/client/coach/stream.ts';
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
@@ -64,10 +70,8 @@
 		type CoachErrorKind,
 		type CompletedBlock
 	} from '#lib/domain/coach/index.ts';
-	import Icon from '#lib/ui/components/Icon.svelte';
 	import AnswerBlocks, { sourcesRowId } from '#lib/ui/coach/AnswerBlocks.svelte';
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
-	import LoadingRows from '#lib/ui/coach/LoadingRows.svelte';
 	import LiveAnnouncer from '#lib/ui/coach/LiveAnnouncer.svelte';
 	import RecordedCard from '#lib/ui/coach/RecordedCard.svelte';
 	import RichText from '#lib/ui/coach/RichText.svelte';
@@ -82,7 +86,7 @@
 	import ArchivedBanner from './ArchivedBanner.svelte';
 	import type { ThreadView } from './coach.server';
 	import { outcomeTitle, pitchFolded, proposalAnswer, proposalRuns } from './proposal-thread.ts';
-	import { conversation, type Entry } from './thread-order.ts';
+	import { conversation, newestOpen, proposalsOf, type Entry } from './thread-order.ts';
 	import type { ShownMessage } from './words.ts';
 
 	interface Props {
@@ -101,6 +105,12 @@
 		practice?: boolean;
 		/** Ask again under a stopped answer: its question goes back in the composer, unsent. */
 		onaskagain?: (text: string) => void;
+		/**
+		 * The page's clock (epoch milliseconds), a second at a time while a rate limit waits: the
+		 * composer reads the same one, so the reply's Try again and the open composer arrive
+		 * together. When absent, the time it rendered.
+		 */
+		now?: number;
 	}
 
 	const NEW: ThreadView = { id: '', title: 'New conversation', archived: false, messages: [] };
@@ -112,7 +122,8 @@
 		onask,
 		title = $bindable(),
 		practice = false,
-		onaskagain
+		onaskagain,
+		now = Date.now()
 	}: Props = $props();
 
 	const turns = $derived(live?.visible ?? []);
@@ -145,19 +156,6 @@
 		return owner?.from === 'owner' ? owner.text : null;
 	});
 
-	/** Now, a second at a time while a rate-limited turn counts down, from when it starts. */
-	let now = $state(Date.now());
-	$effect(() => {
-		const until = Math.max(0, ...turns.map((turn) => turn.retryAt ?? 0));
-		if (until <= Date.now()) return;
-		now = Date.now();
-		const tick = setInterval(() => {
-			now = Date.now();
-			if (now >= until) clearInterval(tick);
-		}, 1000);
-		return () => clearInterval(tick);
-	});
-
 	// ---- Following the answer down -----------------------------------------------------------
 
 	let pinned = true;
@@ -178,12 +176,13 @@
 
 	type CardComponent = Component<{
 		card: ProposalCardView;
+		primary?: boolean;
 		onaccept?: () => void;
 		onreject?: () => void;
-		onrevise?: () => void;
 		accepting?: boolean;
 		rejecting?: boolean;
 		failed?: boolean;
+		failedAccept?: boolean;
 		onretry?: () => void;
 		offline?: boolean;
 	}>;
@@ -218,6 +217,12 @@
 	$effect.pre(() => {
 		title = outcome;
 	});
+
+	/**
+	 * The newest open proposal in view, whose Accept is the screen's one amber button (spec 7.2,
+	 * D15): when it is decided, the next newest open one takes it.
+	 */
+	const amber = $derived(newestOpen(order.entries.flatMap(proposalsOf).map(cardFor)));
 	const without = <T,>(record: Record<string, T>, id: string) =>
 		Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
 
@@ -235,23 +240,23 @@
 		else toast.show(SCREEN_FAILURE_LABEL.action_failed, { tone: 'danger' });
 	}
 
-	// ---- Reject and 'Ask for changes' ----------------------------------------------------------
+	// ---- Not now: keep the plan, or ask for a new version ------------------------------------
 
 	type DecisionSheet = Component<{
 		open: boolean;
-		mode: 'reject' | 'revise';
-		title: string;
 		pending?: boolean;
-		onsubmit: (words: string | null) => void;
-		onclose?: () => void;
+		words?: string;
+		onreject: (words: string | null) => void;
+		onrevise?: (words: string) => void;
+		revisable?: boolean;
 	}>;
-	type SheetMode = 'reject' | 'revise';
 
 	let DecisionSheetCode = $state.raw<DecisionSheet | null>(null);
-	let sheetFor = $state.raw<{ id: string; mode: SheetMode } | null>(null);
+	/** The proposal the sheet is open for, and the words it opens with (carried from its page). */
+	let sheetFor = $state.raw<{ id: string; words: string } | null>(null);
 	let sheetOpen = $state(false);
-	/** The card whose sheet failed to load, offered again by Retry. */
-	let sheetFailed = $state.raw<{ id: string; mode: SheetMode } | null>(null);
+	/** The card whose sheet failed to load, offered again by Try again. */
+	let sheetFailed = $state.raw<string | null>(null);
 	let sheetFailures = 0;
 	let sheetLoading = false;
 	const loadDecisionSheet = (): Promise<{ default: DecisionSheet }> =>
@@ -259,11 +264,11 @@
 			? Promise.reject(new Error('client only'))
 			: import('#lib/ui/coach/RejectSheet.svelte');
 
-	function openSheet(id: string, mode: SheetMode) {
+	function openSheet(id: string, words = '') {
 		if (sheetLoading) return;
 		sheetFailed = null;
 		if (DecisionSheetCode) {
-			sheetFor = { id, mode };
+			sheetFor = { id, words };
 			sheetOpen = true;
 			return;
 		}
@@ -272,31 +277,33 @@
 			(module) => {
 				sheetLoading = false;
 				DecisionSheetCode = module.default;
-				sheetFor = { id, mode };
+				sheetFor = { id, words };
 				sheetOpen = true;
 			},
 			() => {
 				sheetLoading = false;
 				// Chromium keeps a failed module fetch for the document's lifetime: start again.
 				if (++sheetFailures >= 2 && navigator.onLine)
-					return location.replace(`?${mode}=${encodeURIComponent(id)}`);
-				sheetFailed = { id, mode };
+					return location.replace(`?reject=${encodeURIComponent(id)}`);
+				sheetFailed = id;
 			}
 		);
 	}
 
-	async function submitSheet(words: string | null) {
+	/** Keep my plan: the rejection goes by id, with the owner's words as its reason. */
+	async function keepPlan(words: string | null) {
 		const target = sheetFor;
-		const card = target && cardFor(target.id);
-		if (!target || !card) return;
-		if (target.mode === 'revise') {
-			sheetOpen = false;
-			if (words)
-				onask?.(words, ASK_FOR_CHANGES, { type: 'proposal', id: card.id, label: card.title });
-			return;
-		}
+		if (!target || !cardFor(target.id)) return;
 		await decide(target.id, { action: 'reject', reason: words });
 		sheetOpen = false;
+	}
+
+	/** Ask for a new version: the coach drafts a revision of the proposal from the owner's words. */
+	function askNewVersion(words: string) {
+		const card = sheetFor && cardFor(sheetFor.id);
+		if (!card || !onask || live?.running) return;
+		sheetOpen = false;
+		onask(words, ASK_FOR_CHANGES, { type: 'proposal', id: card.id, label: card.title });
 	}
 
 	let Card = $state.raw<CardComponent | null>(null);
@@ -419,7 +426,10 @@
 			focusSourcesRow(answer);
 			void openExercise(asked, answer).then((raise) => raise?.());
 		}
-		if (reject ?? revise) openSheet((reject ?? revise)!, reject ? 'reject' : 'revise');
+		// A reload after the sheet failed to load, or a proposal's page's Ask for a new version with
+		// the words typed there: both open Not now.
+		if (reject) openSheet(reject);
+		else if (revise) openSheet(revise, takeReviseWords(revise));
 	});
 </script>
 
@@ -430,34 +440,37 @@
 	{#if Card && card}
 		<Card
 			{card}
+			primary={id === amber}
 			accepting={pending[id] === 'accept'}
 			rejecting={pending[id] === 'reject'}
 			failed={id in failures}
+			failedAccept={failures[id]?.action === 'accept'}
 			offline={!online}
 			onaccept={() => decide(id, { action: 'accept' })}
-			onreject={() => openSheet(id, 'reject')}
-			onrevise={onask && !live?.running ? () => openSheet(id, 'revise') : undefined}
+			onreject={() => openSheet(id)}
 			onretry={() => failures[id] && decide(id, failures[id])}
 		/>
-		{#if sheetFailed?.id === id}
+		{#if sheetFailed === id}
 			<CoachNotice
 				kind="chunk_failed"
-				onretry={() => openSheet(id, sheetFailed!.mode)}
+				onretry={() => openSheet(id)}
 				data-testid="decision-sheet-failed"
 			/>
 		{/if}
 	{:else if cardFailed}
 		<CoachNotice kind="chunk_failed" onretry={fetchCard} data-testid="proposal-failed" />
 	{:else}
-		<LoadingRows label="Loading the proposal “{title}”…" rows={2} data-testid="proposal-loading" />
+		<!-- Where the card will be, until its code arrives: one quiet line, no skeleton. -->
+		<p class="opening" role="status" data-testid="proposal-loading">
+			Opening the proposal “{title}”
+		</p>
 	{/if}
 {/snippet}
 
 {#snippet footnotes(blocks: readonly CompletedBlock[] | undefined)}
 	{#each blocks ?? [] as block (block.block)}
 		<div class="footnote" data-testid="answer-footnote">
-			<Icon name="info" size={14} strokeWidth={2} />
-			<div><span class="visually-hidden">Coach’s note:</span><RichText nodes={block.ast} /></div>
+			<span class="visually-hidden">Coach’s note:</span><RichText nodes={block.ast} />
 		</div>
 	{/each}
 {/snippet}
@@ -652,10 +665,11 @@
 {#if DecisionSheetCode && sheetFor}
 	<DecisionSheetCode
 		bind:open={sheetOpen}
-		mode={sheetFor.mode}
-		title={cardFor(sheetFor.id)?.title ?? ''}
 		pending={pending[sheetFor.id] === 'reject'}
-		onsubmit={submitSheet}
+		words={sheetFor.words}
+		onreject={keepPlan}
+		onrevise={askNewVersion}
+		revisable={Boolean(onask) && !live?.running}
 	/>
 {/if}
 
@@ -722,20 +736,18 @@
 		color: var(--color-text-tertiary);
 	}
 
-	/* A note the proposal card makes no room for: small, quiet, under the card. */
+	/* A note the proposal card makes no room for: one quiet line under the card (spec 7.6). */
 	.footnote {
-		display: flex;
-		gap: var(--space-1-5);
-		align-items: flex-start;
-		color: var(--color-text-secondary);
-		font-size: var(--text-sm);
-		line-height: var(--leading-snug);
+		padding-top: var(--space-2);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
 		overflow-wrap: anywhere;
 	}
 
-	.footnote :global(svg) {
-		flex: none;
-		margin-top: 0.2em;
+	/* The card's code on its way: one quiet line where it will be. */
+	.opening {
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
 	}
 
 	/* How an answer ended sits 16 px under the words it ends (section 5.4). */

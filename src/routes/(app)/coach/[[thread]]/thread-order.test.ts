@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import type { ProposalCardView } from '#lib/domain/coach/cards.ts';
 import type { CoachErrorKind } from '#lib/domain/coach/index.ts';
-import { conversation, type AskedTurn, type Entry } from './thread-order.ts';
+import {
+	conversation,
+	newestOpen,
+	proposalsOf,
+	type AskedTurn,
+	type Entry
+} from './thread-order.ts';
 import type { ShownMessage } from './words.ts';
 
 const asked = (id: string, clientId: string, text = id): ShownMessage => ({
@@ -247,5 +254,89 @@ describe('each ending is said once', () => {
 		expect(endedAt.get('p1')).toBe(timedOut);
 		expect(read(entries)).toEqual(['q1', 'p1', 'turn:c1', 'turn:c2']);
 		expect(acting).toEqual({ turn: later });
+	});
+});
+
+describe('only the newest open proposal’s Accept is amber (v2/19f, spec 7.2)', () => {
+	const card = (id: string, over: Partial<ProposalCardView> = {}): ProposalCardView => ({
+		id,
+		kind: 'program_adjustment',
+		status: 'proposed',
+		title: id,
+		rationale: '',
+		rows: [],
+		impactLines: [],
+		warnings: [],
+		appliedVersion: null,
+		supersededReason: null,
+		...over
+	});
+
+	it('is the newest open one; when it is decided, the next newest open one', () => {
+		expect(newestOpen([card('p1'), card('p2')])).toBe('p2');
+		expect(newestOpen([card('p1'), card('p2', { status: 'applied', appliedVersion: 2 })])).toBe(
+			'p1'
+		);
+		expect(
+			newestOpen([card('p1', { status: 'rejected' }), card('p2', { status: 'rejected' })])
+		).toBe(null);
+	});
+
+	it('leaves out a card not read yet, and a review’s next cycle, whose start is chosen there', () => {
+		const choose = card('p2', { chooseStart: true, reviewHref: '/progress/reviews/c-1' });
+		expect(newestOpen([card('p1'), choose, undefined])).toBe('p1');
+		expect(newestOpen([])).toBe(null);
+	});
+
+	it('reads the cards in the conversation’s order: stored ones and this visit’s turns', () => {
+		const messages: ShownMessage[] = [
+			asked('q1', 'c1'),
+			answer('a1'),
+			{ id: 'p1', from: 'proposal', card: card('p1') },
+			asked('q2', 'c2')
+		];
+		const asking = turn('c2', { settled: false, proposals: [{ id: 'p2' }] });
+		const { entries } = conversation(messages, [asking]);
+		expect(entries.flatMap(proposalsOf)).toEqual(['p1', 'p2']);
+		// A turn that shows only how it ended shows no card of its own: the stored one does.
+		const cut = turn('c1', { error: 'timeout', proposals: [{ id: 'p1' }] });
+		const partial = [asked('q1', 'c1'), answer('a1', 'Failed'), messages[2]!];
+		expect(conversation(partial, [cut]).entries.flatMap(proposalsOf)).toEqual(['p1']);
+	});
+});
+
+describe('a proposal that arrived in an answer cut short', () => {
+	const proposal: ShownMessage = {
+		id: 'p1',
+		from: 'proposal',
+		card: {
+			id: 'p1',
+			kind: 'program_adjustment',
+			status: 'proposed',
+			title: 'Reverse lunges',
+			rationale: '',
+			rows: [],
+			impactLines: [],
+			warnings: [],
+			appliedVersion: null,
+			supersededReason: null
+		}
+	};
+
+	it('is shown after the stored partial, whatever the partial’s ending says', () => {
+		for (const end of ['Failed', 'Interrupted', 'Stopped'] as const) {
+			const messages = [asked('q1', 'c1'), answer('a1', end), proposal];
+			expect(read(conversation(messages, []).entries), end).toEqual(['q1', 'a1', 'p1']);
+		}
+	});
+
+	it('is shown when this visit’s turn timed out: the turn’s ending follows the card', () => {
+		const messages = [asked('q1', 'c1'), answer('a1', 'Failed'), proposal];
+		const cut = ended('c1', 'timeout');
+		const { entries, hidden, endedAt } = conversation(messages, [cut]);
+		expect(hidden.has('p1')).toBe(false);
+		expect(read(entries)).toEqual(['q1', 'a1', 'p1', 'turn:c1']);
+		// The stored partial says no ending of its own: the turn says it, once.
+		expect(endedAt.get('a1')).toBe(cut);
 	});
 });

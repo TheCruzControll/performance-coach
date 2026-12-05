@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decideProposal } from './proposals.ts';
+import { carryReviseWords, decideProposal, takeReviseWords } from './proposals.ts';
 
 const ID = '9b2f4d4e-5f0a-4d47-9a43-0c1d2b3a4e5f';
 
@@ -104,5 +104,40 @@ describe('decideProposal', () => {
 		['a conflict with no proposal', answering(409, { error: 'conflict', reason: 'choose_start' })]
 	])('offers no Retry for %s', async (_, fetch) => {
 		expect(await decideProposal(ID, ACCEPT, fetch)).toEqual({ kind: 'failed', retry: false });
+	});
+});
+
+describe('the words Ask for a new version takes from a proposal’s page to its conversation', () => {
+	/** A Storage that keeps its items in a map, or refuses every write and read. */
+	function storage(refuses = false): Storage {
+		const items = new Map<string, string>();
+		const no = () => {
+			throw new DOMException('denied', 'SecurityError');
+		};
+		return {
+			get length() {
+				return items.size;
+			},
+			clear: () => items.clear(),
+			key: (i) => [...items.keys()][i] ?? null,
+			getItem: (key) => (refuses ? no() : (items.get(key) ?? null)),
+			setItem: (key, value) => (refuses ? no() : void items.set(key, value)),
+			removeItem: (key) => (refuses ? no() : void items.delete(key))
+		};
+	}
+
+	it('are taken once, by the proposal they were typed for', () => {
+		const kept = storage();
+		carryReviseWords(ID, 'Only this week', kept);
+		expect(takeReviseWords('another-proposal', kept)).toBe('');
+		expect(takeReviseWords(ID, kept)).toBe('Only this week');
+		expect(takeReviseWords(ID, kept)).toBe('');
+		expect(kept.length).toBe(0);
+	});
+
+	it('are lost, not thrown, where storage refuses them', () => {
+		const refused = storage(true);
+		expect(() => carryReviseWords(ID, 'Only this week', refused)).not.toThrow();
+		expect(takeReviseWords(ID, refused)).toBe('');
 	});
 });

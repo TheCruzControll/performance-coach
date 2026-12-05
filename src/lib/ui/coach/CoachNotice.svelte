@@ -104,8 +104,10 @@
 		{#if offers}{@render row()}{/if}
 	</div>
 {:else if copy.shape === 'reply'}
+	<!-- Focus can be put here (the Coach screen does, when the reply shuts its composer), not Tab. -->
 	<div
 		class="ending reply"
+		tabindex="-1"
 		role={live ? 'status' : undefined}
 		data-shape="reply"
 		data-voice={voice}
@@ -158,9 +160,13 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* Shape R: the coach's words, then its rows. */
+	/* Shape R: the coach's words, then its rows. Focus put on it is on its words: no ring. */
 	.reply {
 		display: grid;
+	}
+
+	.reply:focus {
+		outline: none;
 	}
 
 	.words {

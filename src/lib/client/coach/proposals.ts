@@ -73,3 +73,30 @@ export async function proposeAgainRequest(
 		return { status: 'failed' };
 	}
 }
+
+/** Where the words of a Not now on a proposal's page wait for its conversation, by proposal. */
+const REVISE_WORDS = 'coach.revise.';
+
+/**
+ * 'Ask for a new version' on a proposal's page opens its conversation with the Not now sheet
+ * (`?revise=<id>`), where the coach can be asked: the words typed on the page go with it, kept for
+ * this tab only until the conversation takes them. Storage that refuses them loses only the words.
+ */
+export function carryReviseWords(id: string, words: string, storage: Storage = sessionStorage) {
+	try {
+		storage.setItem(REVISE_WORDS + id, words);
+	} catch {
+		// Private browsing with no storage: the sheet opens empty.
+	}
+}
+
+/** The words carried for proposal `id`'s sheet, once: they are forgotten as they are taken. */
+export function takeReviseWords(id: string, storage: Storage = sessionStorage): string {
+	try {
+		const words = storage.getItem(REVISE_WORDS + id) ?? '';
+		storage.removeItem(REVISE_WORDS + id);
+		return words;
+	} catch {
+		return '';
+	}
+}
