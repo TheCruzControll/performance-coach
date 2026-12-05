@@ -894,6 +894,15 @@ Since this change Train's parts overlap, so its `Server-Timing` entries (`period
 up intervals that run at the same time: they can exceed the load's wall time, and are not
 comparable with the entries from before it.
 
+On CI's runner, after the change: run 47504256339 on `2818d6d0`, the first full run of main with
+it, job 145624912489's log:
+
+> Train's load, median of 15: 41.8 ms with the findings, 8.4 ms without: +33.5 ms (over the +10 ms
+> target; not gated)
+
+That is one run of the pair that read +134.7 ms before (and from +126.7 to +187.2 ms across four
+runs that day), on one client: it shows the dry run skipped, and cannot show the reads together.
+
 Unlike the rest of this section, these numbers were measured locally, on one machine: an Apple M2
 × 8 with 8 GB under macOS, Node 22.23.4 and Postgres 18.6 on localhost, shared with other work
 (load average 3 to 7). The database was a private copy of the explain database as
