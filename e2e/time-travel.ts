@@ -33,6 +33,7 @@
  * does not end in `_e2e`.
  */
 import pg from 'pg';
+import { connectionConfig } from '../src/lib/server/db/connection';
 import { disposableTarget, LOCAL_DATABASE_URLS } from '../src/lib/server/db/migrate';
 
 /** Tables whose times belong to the real clock: sign-in, sessions, limits, telemetry, the catalogue. */
@@ -144,7 +145,7 @@ export async function travel(days: number): Promise<Travelled> {
 	const url = process.env.E2E_DATABASE_URL || LOCAL_DATABASE_URLS.e2e;
 	const target = disposableTarget(url);
 	if (!target.ok) throw new Error(`travel: refusing before connecting: ${target.reason}`);
-	const client = new pg.Client({ connectionString: url });
+	const client = new pg.Client(connectionConfig(url));
 	await client.connect();
 	try {
 		const { rows: named } = await client.query<{ name: string }>(

@@ -8,9 +8,11 @@
  *
  * In order, refusing at the first problem (EXIT names each code):
  * 1. Without reading anything: the arguments; the source (scripts/backup/source.ts: a file, or
- *    https on the token's private host only); the target URL; --yes only for a localhost target;
- *    a terminal to confirm in otherwise; --force only on a scratch database (FORCE_DATABASE); the
- *    key, from BACKUP_ENCRYPTION_KEY or --key-file only.
+ *    https on the token's private host only); the target URL, read where pg will connect
+ *    (connection-target.ts), refusing one whose own host is not that host (a `host` query
+ *    parameter); --yes only for a target on this machine; a terminal to confirm in otherwise;
+ *    --force only on a scratch database (FORCE_DATABASE); the key, from BACKUP_ENCRYPTION_KEY or
+ *    --key-file only.
  * 2. Download, decrypt and verify: the key id, the GCM tag, every section and the trailer's
  *    digests, then that the backup's migrations are a prefix of this checkout's journal. The
  *    backup's summary is printed; the key never is, only its id.
@@ -44,6 +46,7 @@ import { parseBackupKey, type BackupKey } from '../src/lib/server/backup/key.ts'
 import { readCatalog } from '../src/lib/server/db/backup/catalog.ts';
 import { ident } from '../src/lib/server/db/backup/sql.ts';
 import { connectionConfig } from '../src/lib/server/db/connection.ts';
+import { isLocalHost } from '../src/lib/server/db/connection-target.ts';
 import {
 	MIGRATIONS_SCHEMA,
 	journalMigrations,
@@ -79,9 +82,6 @@ export const EXIT = { ok: 0, refused: 2, backup: 3, target: 4, failed: 5 } as co
 export const FORCE_DATABASE = /^(?:(?:scratch|restore|drill)_[a-z0-9_]{1,40}|[a-z0-9_]+_test)$/;
 export const NEVER_FORCED = ['neondb', 'postgres'];
 
-/** The hosts --yes may skip the typed confirmation for. */
-export const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
-
 export function forceAllowed(database: string): boolean {
 	return !NEVER_FORCED.includes(database) && FORCE_DATABASE.test(database);
 }
@@ -91,7 +91,7 @@ const USAGE = `Usage: BACKUP_ENCRYPTION_KEY=… pnpm backup:restore <file | http
   <https-url>             a backup in the private Blob store (needs BLOB_READ_WRITE_TOKEN)
   --target <url>          the database to restore into, empty: pass "$DATABASE_URL_UNPOOLED"
   --key-file <file>       read the key from a file instead of BACKUP_ENCRYPTION_KEY
-  --yes                   skip typing <database>@<host> (a localhost target only)
+  --yes                   skip typing <database>@<host> (a target on this machine only)
   --force                 reset a scratch database first (scratch_*, restore_*, drill_*, *_test)
   --no-forward-migrate    stop at the backup's schema instead of migrating to this checkout's
   --label <text>          a caption for the timing table, such as the drill's date`;
@@ -221,14 +221,16 @@ export async function main(
 	const url = flags.target;
 	const source = parseSource(positionals[0]!, variable(env, 'BLOB_READ_WRITE_TOKEN'));
 	const target = databaseTarget(url, '--target');
-	if (flags.yes && !LOCAL_HOSTS.includes(target.host)) {
+	// The host pg will connect to (databaseTarget refuses a URL that shows another), so a remote
+	// database is never reset without its name and host typed back.
+	if (flags.yes && !isLocalHost(target.host)) {
 		throw new Refusal(
-			`Refusing --yes for ${target.host}: it works for a localhost target only. Type the confirmation in a terminal.`
+			`Refusing --yes for ${target.host}: it works only for a target on this machine (localhost, 127.0.0.1, ::1 or a Unix socket). Type the confirmation in a terminal.`
 		);
 	}
 	if (!flags.yes && !io.input.isTTY) {
 		throw new Refusal(
-			'Refusing to run non-interactively: type the confirmation in a terminal (--yes works for a localhost target only).'
+			'Refusing to run non-interactively: type the confirmation in a terminal (--yes works only for a target on this machine).'
 		);
 	}
 	if (flags.force && !forceAllowed(target.name)) {

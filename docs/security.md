@@ -381,7 +381,21 @@ The test tooling drops, truncates and rewrites only a database that is both name
 (`*_test`, `*_e2e`, `*_explain`) and on this machine (`localhost`, `127.0.0.1`, `::1` or a Unix
 socket), read as `pg` resolves the URL, so a `host` parameter or `PGHOST` cannot point it elsewhere
 (`disposableTarget` in `src/lib/server/db/migrate.ts`). A Neon branch named `coach_e2e` is refused
-before any connection, and there is no override: no test run resets a hosted database.
+before any connection, and there is no override: no test run resets a hosted database. The e2e
+global setup checks every owner world's database, and the admin server that creates them, before
+it connects to any of them.
+
+`pnpm backup:restore` reads its target the same way (`src/lib/server/db/connection-target.ts`, the
+one reading of where a URL connects). `--yes` skips the typed `<database>@<host>` only for a target
+on this machine; the phrase names the database and host `pg` will connect to; and a target URL
+whose own host is not that host (a `host` query parameter overriding it) is refused outright, as is
+one that names no host. `pnpm backup:run` refuses the same URLs and asks for the same phrase.
+
+What the host rule cannot see: a tunnel, port forward or proxy that listens on `localhost` (an SSH
+`-L`, a database proxy) carries a "local" connection to a remote server, and a Unix socket can be
+forwarded the same way. Nothing here can tell those apart from a local Postgres, so never open one
+to a hosted database while running the tests, `pnpm db:reset:test`, `pnpm db:reset:e2e`,
+`pnpm db:explain` or `pnpm backup:restore --yes`.
 
 ## Secrets
 
