@@ -276,6 +276,16 @@ and updates milestones.md.
   bubble and the answer's widths are Paper's from 1024 px, the practice coach's line sits under each
   answer it wrote, and a weigh-in the coach logged is one line with Undo. The reviews' write-up
   reads the same plain answer. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Coach composer and the line while it answers (`v2/19c`).** The composer is one
+  surface-2 pill on an opaque canvas band, no glass, with one round control: Send, quiet until
+  there is something to send and then amber, which becomes Stop while an answer runs; at a desk
+  it is the column's 560 px, 40 px over the foot, with 14 px corners. Disabled, its placeholder
+  says why ('Coach is off', 'Coach is getting ready', 'Archived'). While the coach works one quiet
+  step line says 'Thinking…' or the newest step and gives way to the words, which arrive in the
+  answer's own type; a step that failed stays as a line. A stopped answer says 'You stopped this
+  answer' with Ask again, which puts the question back in the composer. A source's history that
+  fails to load raises its toast once the sources sheet has closed, and the history it opens gives
+  focus back to 'Where this comes from'. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 a proposal's own page (`v2/19e`).** `/coach/proposals/<id>` on a phone is a page
   of its own: one back link ('‹ Coach' to the conversation that opened it, `?from=chat`, else
   '‹ History'), the title as its heading, one line that says where it stands, where it came from

@@ -31,7 +31,13 @@
 		desktop?: 'dialog' | 'panel';
 		/** The title for assistive tech only: it still names the dialog. */
 		hideTitle?: boolean;
+		/** The owner asked it to close (Escape, the scrim, ×, a swipe); `open` is already false. */
 		onclose?: () => void;
+		/**
+		 * It has closed, by any means, its dialog is gone and focus is back: what must not happen
+		 * under a modal sheet (a toast with an action) can happen now.
+		 */
+		onclosed?: () => void;
 		footer?: Snippet;
 		'data-testid'?: string;
 		children: Snippet;
@@ -45,6 +51,7 @@
 		desktop = 'dialog',
 		hideTitle = false,
 		onclose,
+		onclosed,
 		footer,
 		'data-testid': testId,
 		children
@@ -143,6 +150,7 @@
 				return !dialog?.open && (!at || at === document.body || !!dialog?.contains(at));
 			});
 		}
+		onclosed?.();
 	}
 
 	/** The browser closed the dialog itself, not through `open`: tell the parent, which then hides. */

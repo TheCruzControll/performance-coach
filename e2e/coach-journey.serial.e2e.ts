@@ -678,7 +678,7 @@ test.describe('on a desktop window', () => {
 			};
 			await begin();
 			await composer(page).getByRole('button', { name: 'Stop' }).click();
-			await expect(ended.last()).toHaveText('Stopped');
+			await expect(ended.last()).toContainText('You stopped this answer');
 			await shoot(page, testInfo, 'stopped', { light: false });
 
 			await begin();

@@ -150,12 +150,36 @@ test('the composer is ready while the coach can answer, and a suggestion fills i
 	const message = composer(page).getByRole('textbox', { name: 'Message' });
 	await expect(message).toBeEnabled();
 	await expect(message).toHaveAttribute('placeholder', 'Ask your coach');
-	await expect(composer(page).getByRole('button', { name: 'Send' })).toBeDisabled();
+	const send = composer(page).getByRole('button', { name: 'Send' });
+	await expect(send).toBeDisabled();
 	await expect(page.locator('.prompt').getByRole('link')).toHaveCount(0);
+
+	// One pill, 28 px round and 14 px over the tab bar, 20 px in from each side, on an opaque band
+	// of the canvas with 8 px above it: no glass (v2/19c, section 6).
+	const pill = composer(page).locator('.pill');
+	const [band, box, nav] = [
+		(await composer(page).boundingBox())!,
+		(await pill.boundingBox())!,
+		(await page.getByRole('navigation', { name: 'Primary' }).boundingBox())!
+	];
+	expect(Math.abs(nav.y - (box.y + box.height) - 14)).toBeLessThanOrEqual(1);
+	expect(Math.abs(box.y - band.y - 8)).toBeLessThanOrEqual(1);
+	expect(Math.abs(box.x - 20)).toBeLessThanOrEqual(1);
+	expect(Math.abs(page.viewportSize()!.width - (box.x + box.width) - 20)).toBeLessThanOrEqual(1);
+	await expect(pill).toHaveCSS('border-top-left-radius', '28px');
+	expect(await composer(page).evaluate((el) => getComputedStyle(el).backdropFilter)).toBe('none');
+	const canvas = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+	await expect(composer(page)).toHaveCSS('background-color', canvas);
+	const quiet = await send.evaluate((el) => getComputedStyle(el).backgroundColor);
 
 	await page.getByRole('button', { name: 'Should I add weight to my squat?' }).click();
 	await expect(message).toHaveValue('Should I add weight to my squat?');
-	await expect(composer(page).getByRole('button', { name: 'Send' })).toBeEnabled();
+	await expect(message).toBeFocused();
+	await expect(send).toBeEnabled();
+	// Something to send: the round control turns amber.
+	await expect
+		.poll(() => send.evaluate((el) => getComputedStyle(el).backgroundColor))
+		.not.toBe(quiet);
 });
 
 test('History with no conversation shows the empty state, and its header’s captions stay hidden', async ({
@@ -262,6 +286,10 @@ test.describe('when the coach cannot answer', () => {
 		await expect(notice.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 		await expect(page.getByTestId('mock-badge')).toHaveCount(0);
 		await expect(composer(page).getByRole('textbox', { name: 'Message' })).toBeDisabled();
+		await expect(composer(page).getByRole('textbox', { name: 'Message' })).toHaveAttribute(
+			'placeholder',
+			'Coach is getting ready'
+		);
 		// The greeting and its questions are replaced by the statement.
 		await expect(page.locator('.prompt')).toHaveCount(0);
 		await expectNoSideScroll(page);
@@ -279,6 +307,10 @@ test.describe('when the coach cannot answer', () => {
 		await gotoHydrated(page, '/coach');
 		await expect(page.getByTestId('coach-unavailable')).toContainText('The coach is off for now');
 		await expect(composer(page).getByRole('textbox', { name: 'Message' })).toBeDisabled();
+		await expect(composer(page).getByRole('textbox', { name: 'Message' })).toHaveAttribute(
+			'placeholder',
+			'Coach is off'
+		);
 	});
 
 	test('unavailable: the unavailable notice, on a conversation too, and Today and Train work', async ({
