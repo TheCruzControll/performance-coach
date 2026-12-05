@@ -530,6 +530,31 @@ describe('the history tools', () => {
 		});
 	});
 
+	it('get_recent_workouts gives a class rated only in its own record the same load in its list and its detail', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			// No session RPE: the class record's RPE 7 rates it, as Progress counts it.
+			await logOther(db, owner, {
+				startedAt: utc(TODAY, '19:00'),
+				title: 'Muay Thai class',
+				durationSeconds: 3600,
+				sessionRpe: null
+			});
+			const [item] = (await output<RecentOut>(db, owner, 'get_recent_workouts')).items;
+			const { workout } = await output<RecentOut>(db, owner, 'get_recent_workouts', {
+				id: item!.source.id
+			});
+			const rated = { durationSeconds: 3600, sessionLoad: sessionLoad(60, 7) };
+			expect({ durationSeconds: item!.durationSeconds, sessionLoad: item!.sessionLoad }).toEqual(
+				rated
+			);
+			expect({
+				durationSeconds: workout!.durationSeconds,
+				sessionLoad: workout!.sessionLoad
+			}).toEqual(rated);
+		});
+	});
+
 	it('get_training_history and get_running_history equal the plan, History and the mileage', async () => {
 		await withRollback(async (db) => {
 			const { owner, clientId } = await seed(db);

@@ -13,16 +13,26 @@
  * - Every lift judged gets a results_progression decision with results.ts's why, its change and pct
  *   read from the first week's top set as applied (a change the step rounds away holds); a directed
  *   deload gets a deload_scheduled one.
+ * - A lift whose start it moves has its load_basis decision restated (stages/loads.ts basisFacts)
+ *   with the share that top set holds, so the cycle review's starting loads say what the block
+ *   starts at, however small the move (SIGNIFICANT lists only the larger ones).
  */
 import type { Exposure } from '../../analytics/prescribed.ts';
 import type { TrendResult } from '../../analytics/trend.ts';
 import { percentOfOneRepMax } from '../../rpe.ts';
-import type { SetPrescription, WeekPlan } from '../../training/types.ts';
+import type {
+	DecisionPlan,
+	PlannedExercisePlan,
+	SetPrescription,
+	WeekPlan
+} from '../../training/types.ts';
 import { cleanFloat } from '../../units.ts';
 import type { WeightUnit } from '../../units.ts';
+import type { DecisionLog } from '../decisions.ts';
 import { toExerciseKey } from '../input.ts';
 import type { ExerciseKey } from '../input.ts';
 import { eachMain, roundShare } from '../loads.ts';
+import type { MainLift } from '../loads.ts';
 import type { DeloadPlacement } from '../review/directives.ts';
 import { decideFromResults } from '../results.ts';
 import type { ResultOutcome } from '../results.ts';
@@ -30,6 +40,7 @@ import { LOAD_RULES } from '../rules/loads.ts';
 import { RESULT_RULES } from '../rules/results.ts';
 import { exerciseOf } from '../selection.ts';
 import type { Stage } from '../stage.ts';
+import { basisFacts } from './loads.ts';
 
 /** What one lift's sessions in the reviewed block showed: analytics/prescribed.ts and trend.ts. */
 export interface LiftResults {
@@ -86,13 +97,38 @@ function changeOf(outcome: ResultOutcome, before: SetPrescription, after: SetPre
 	return { change: outcome.action === 'planned' ? 'as planned' : 'holds', pct: 0 };
 }
 
+/**
+ * `exercise`'s load_basis decision said again with `facts` (basisFacts with the share its top set
+ * now starts at), so the starting load the cycle review shows is the one the block holds.
+ */
+function restateBasis(log: DecisionLog, exercise: string, facts: ReturnType<typeof basisFacts>) {
+	if (!facts) return;
+	const basis = log
+		.list()
+		.find(
+			(d): d is DecisionPlan & { kind: 'load_basis' } =>
+				d.kind === 'load_basis' &&
+				d.evidence.lift === facts.lift &&
+				d.evidence.exercise === exercise
+		);
+	// Its other facts (the phase it names) stay.
+	if (basis) log.restate(basis, { ...basis.evidence, ...facts });
+}
+
 export function results({ results: lifts, unit, hold, deload }: ResultsStage): Stage {
 	const byKey = new Map(lifts.map((r) => [r.exercise, r]));
 	return (draft, { input, log }) => {
 		const block = draft.blocks[0];
 		if (!block) return draft;
 		// Each judged lift's outcome, from the first week that holds it, and what it changes.
-		const told: { key: ExerciseKey; w: number; name: string; outcome: ResultOutcome }[] = [];
+		const told: {
+			key: ExerciseKey;
+			w: number;
+			name: string;
+			outcome: ResultOutcome;
+			planned: PlannedExercisePlan;
+			main: MainLift;
+		}[] = [];
 		const ratios = new Map<ExerciseKey, number>();
 		const judged = new Set<ExerciseKey>();
 		block.weeks.forEach((week, w) =>
@@ -115,7 +151,7 @@ export function results({ results: lifts, unit, hold, deload }: ResultsStage): S
 					result.trend,
 					{ unit, e1rmKg: input.baselines[main.lift]?.kg ?? null, rpeCap: week.targets.rpeCap }
 				);
-				told.push({ key, w, name: exercise.name, outcome });
+				told.push({ key, w, name: exercise.name, outcome, planned, main });
 				const up = (outcome.to ?? 0) > (outcome.from ?? 0);
 				if (outcome.field === 'load' && !(hold && up)) ratios.set(key, outcome.to! / outcome.from!);
 				return planned;
@@ -133,13 +169,14 @@ export function results({ results: lifts, unit, hold, deload }: ResultsStage): S
 				return { ...planned, sets };
 			})
 		);
-		for (const { key, w, name, outcome } of told) {
+		for (const { key, w, name, outcome, planned, main } of told) {
 			const up = (outcome.to ?? 0) > (outcome.from ?? 0);
-			const { change, pct } = changeOf(
-				outcome,
-				topOf(block.weeks[w]!, key)!,
-				topOf(weeks[w]!, key)!
-			);
+			const after = topOf(weeks[w]!, key)!;
+			const { change, pct } = changeOf(outcome, topOf(block.weeks[w]!, key)!, after);
+			if (pct !== 0 && after.loadValue !== null) {
+				const targets = block.weeks.slice(0, w + 1).map((x) => x.targets);
+				restateBasis(log, name, basisFacts(planned, main, targets, input, after.loadValue));
+			}
 			const reason =
 				hold && up
 					? `${outcome.why}${HELD_WHY}`

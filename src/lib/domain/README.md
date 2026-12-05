@@ -853,12 +853,14 @@ and `schedule` are inherited, with three changes (a renamed M3 stage throws):
   back-off shares in every week (on the loads step, under M1's table). A held block applies no
   increase (`HELD_WHY`); a change the plan does not make holds (`ROUNDED_WHY`); an RPE-based lift
   keeps its baseline set. `results_progression` per lift judged, its change read from week 1 as
-  applied, `deload_scheduled` for a directed deload (`DELOAD_REASON`).
+  applied, `deload_scheduled` for a directed deload (`DELOAD_REASON`). A lift it moves has its
+  `load_basis` decision restated (`DecisionLog.restate`, `basisFacts` given the share week 1 now
+  holds), so the cycle review's starting loads state that share, however small the move.
 
 The block is checked by `programPlanSchema` as a plan of its own (no session before
 `firstPlannedDay`; decision refs name it `blocks.0`), the bridge and block as whole, contiguous
 weeks first. `next_block_planned` states the block, its start, the bridge and any `lostWeeks`.
-`GENERATOR_ID` is `next-block/2+` M3's `GENERATOR_ID` (2 since the season plans the block), so an M3 or M7 bump refuses a preview made
+`GENERATOR_ID` is `next-block/3+` M3's `GENERATOR_ID` (2 since the season plans the block, 3 since results restate a moved lift's starting load), so an M3 or M7 bump refuses a preview made
 before it (`ConflictError` reason `profile`, then the review previews again); the fingerprint is
 M3's over the input, with a digest of the
 directives, the owner's part, the dates, the outline and the previous block with its results.
