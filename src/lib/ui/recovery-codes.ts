@@ -1,6 +1,6 @@
 /**
  * The one-time recovery codes as text: copied to the clipboard or downloaded as a file. Shared by
- * the setup screen's codes (v2/04c) and Security's RecoveryCodes sheet, which show the same codes
+ * the setup screen's codes (v2/04c) and Security's Recovery codes screen, which show the same codes
  * (the same file text, file name and toasts from either). Browser only: it reads the location and
  * makes the download.
  */
