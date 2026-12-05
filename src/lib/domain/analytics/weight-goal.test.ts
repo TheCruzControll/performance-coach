@@ -537,8 +537,9 @@ describe('the nutrition phase suggestion', () => {
 	});
 
 	it('is 100 percent done once reached, though the trend is a hair short of the target', () => {
-		const goal = { ...LOSS, startWeight: 88, targetWeight: 80 };
-		const status = goalStatus(goal, flat(80.004, range(0, 50)), at(50), 'kg', []);
+		// A stored trend has two decimals, so the hair is in the target, as for an lb goal read in kg.
+		const goal = { ...LOSS, startWeight: 88, targetWeight: 79.996 };
+		const status = goalStatus(goal, flat(80, range(0, 50)), at(50), 'kg', []);
 		expect(status).toMatchObject({ distanceLeft: 0, requiredRate: null, percentDone: 100 });
 	});
 });
