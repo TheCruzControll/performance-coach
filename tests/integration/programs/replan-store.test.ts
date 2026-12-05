@@ -487,6 +487,143 @@ describe('storeReplan: regenerate', () => {
 	});
 });
 
+describe('storeReplan: a regenerate that keeps the block across from (season defect S6)', () => {
+	/** B carried on from Monday 23 November: its second week on, re-planned in its phase. */
+	const carry = (weeks: number, over: Partial<ReplanStorage> = {}) =>
+		regenerate({
+			keeps: true,
+			blocks: [plannedBlock('Block B', day(21), weeks)],
+			outline: [outline('Block O', day(21 + 7 * weeks), 2)],
+			...over
+		});
+	const indexes = async (db: Executor, block: StoredBlock) => {
+		const { rows } = await db.execute<{ n: number }>(
+			sql`select index_in_block as n from program_weeks where block_id = ${block.id}
+				order by starts_on`
+		);
+		return rows.map((r) => r.n);
+	};
+
+	it('stores B as one block: its lineage and first Monday, its week before from kept, the new ones after', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const { programId, v1 } = await store(db, owner);
+			const [a, b] = v1.blocks as [StoredBlock, StoredBlock];
+			await log(db, owner, programId, b.weeks[0]!.sessions[0]!);
+			const refs = ['blocks.1.weeks.0', 'blocks.1.weeks.1.sessions.0', 'blocks.2'];
+			const decisions = [
+				replanned(['blocks.1']),
+				{ ...replanned(refs), kind: 'block_type_chosen' as const }
+			];
+			await storeReplan(owner, carry(3, { decisions }), { db });
+
+			const v2 = await getProgramVersion(owner, programId, 2, { db });
+			expect(blocksOf(v2)).toEqual([
+				['Block A', false, MONDAY, day(13), 2],
+				['Block B', false, day(14), day(41), 4],
+				['Block O', true, day(42), day(55), 0]
+			]);
+			const [a2, b2, o2] = v2.blocks as StoredBlock[];
+			expect(a2).toEqual(a);
+			// One block: B's lineage on a new row, its first week copied whole, then three new weeks.
+			expect([b2!.lineage, b2!.id === b.id]).toEqual([b.lineage, false]);
+			expect(values(b2!.weeks[0]!)).toEqual(values(b.weeks[0]!));
+			const old = new Set(lineages(v1));
+			expect(b2!.weeks.slice(1).filter((w) => old.has(w.lineage))).toEqual([]);
+			expect(await indexes(db, b2!)).toEqual([1, 2, 3, 4]);
+			expect(v2.decisions.map((d) => [d.kind, d.affected])).toEqual([
+				['replanned', [b.lineage]],
+				[
+					'block_type_chosen',
+					[b.weeks[0]!.lineage, b2!.weeks[1]!.sessions[0]!.lineage, o2!.lineage]
+				]
+			]);
+			// The workout logged in B's first week still reads as completed.
+			expect(await statusOn(owner, day(14), db)).toEqual(['completed']);
+
+			// Each part of B is judged by the input that planned it, under B's lineage.
+			const split = chooseSplit(INPUT, 1);
+			const [full, cut] = [hardSetBand(split, null), hardSetBand(split, 'cut')];
+			const weeks = await getMuscleTargets(owner, { from: day(14), to: day(27) }, { db });
+			expect(weeks.map((w) => [w.weekStart, w.label, w.band, w.blockLineage])).toEqual([
+				[day(14), STORED_TARGET, full.band, b.lineage],
+				[day(21), STORED_TARGET, cut.band, b.lineage]
+			]);
+			// On Monday 14 December B has ended, whole: it is the block to review.
+			expect(await reviewableBlock(owner, day(42), { db })).toEqual({
+				programId,
+				blockLineage: b.lineage,
+				reason: 'ended'
+			});
+		});
+	});
+
+	it('a block carried on that now ends sooner is not cut short: it is still reviewed', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const { programId, v1 } = await store(db, owner);
+			// B was planned to 6 December; carried on for one more week, it ends on 29 November.
+			await storeReplan(owner, carry(1), { db });
+			const v2 = await getProgramVersion(owner, programId, 2, { db });
+			expect(blocksOf(v2).slice(1, 2)).toEqual([['Block B', false, day(14), day(27), 2]]);
+			expect(await reviewableBlock(owner, day(28), { db })).toEqual({
+				programId,
+				blockLineage: v1.blocks[1]!.lineage,
+				reason: 'ended'
+			});
+		});
+	});
+
+	it('carries an outline on as one outline, under its lineage, with no weeks', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const { programId, v1 } = await store(db, owner);
+			// C is outlined from 7 December; re-planned from 14 December, it runs a week longer.
+			const inC = regenerate({
+				keeps: true,
+				today: day(37),
+				from: day(42),
+				blocks: [],
+				outline: [outline('Block C', day(42), 3)],
+				decisions: [replanned(['blocks.2'])]
+			});
+			await storeReplan(owner, inC, { db });
+			const v2 = await getProgramVersion(owner, programId, 2, { db });
+			expect(blocksOf(v2)).toEqual([
+				['Block A', false, MONDAY, day(13), 2],
+				['Block B', false, day(14), day(34), 3],
+				['Block C', true, day(35), day(62), 0]
+			]);
+			const c = v1.blocks[2]!;
+			expect(v2.blocks[2]!.lineage).toBe(c.lineage);
+			expect(v2.decisions.map((d) => d.affected)).toEqual([[c.lineage]]);
+		});
+	});
+
+	it('refuses to keep a block in another phase, or with none across from, and writes nothing', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await store(db, owner);
+			const before = await writes(db);
+			const other = { ...plannedBlock('Block N', day(21), 3), phase: 'intensification' as const };
+			expect(await errorsOf(storeReplan(owner, carry(3, { blocks: [other] }), { db }))).toEqual({
+				keeps: `Carry on only the block running across ${day(21)}, in its phase`
+			});
+			// From B's own first Monday no block runs across from: B is replaced, never kept.
+			const atB = carry(3, {
+				today: day(9),
+				from: day(14),
+				blocks: [plannedBlock('Block B', day(14), 3)],
+				outline: [outline('Block O', day(35), 2)]
+			});
+			expect(await errorsOf(storeReplan(owner, atB, { db }))).toEqual({
+				keeps: `Carry on only the block running across ${day(14)}, in its phase`
+			});
+			expect(await writes(db)).toEqual(before);
+		});
+	});
+});
+
 describe('storeReplan: splice', () => {
 	it('shares every block after the taper, its weeks unchanged, and cuts B both sides', async () => {
 		await withRollback(async (db) => {

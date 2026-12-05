@@ -111,21 +111,33 @@ describe('regenerate: new priorities (S8, hybridSwap at week 3)', () => {
 	const r = replan(swap, PRIORITIES, { today: from, from, current: CURRENT });
 	const strong = goalId(swap, /strong/i);
 	const marathon = goalId(swap, /marathon/i);
-	const newBlock = r.plan.blocks[1]!;
+	const carried = r.plan.blocks[0]!;
+	/** The weeks the re-plan planned: the carried block's from `from` on. */
+	const newBlock = { ...carried, weeks: carried.weeks.filter((w) => w.startsOn >= from) };
 
-	it('keeps every week before from, cuts the block across it, and dates every new session from it', () => {
-		expect(r.plan.blocks[0]).toEqual({
-			...CURRENT.blocks[0],
-			endsOn: addDays(from, -1),
-			weeks: CURRENT.blocks[0]!.weeks.filter((w) => w.startsOn < from)
-		});
-		expect(newBlock.startsOn).toBe(from);
+	it('keeps every week before from, carries the block across it on, and dates every new session from it', () => {
+		// The season still starts with marathon base: new priorities change the weeks ahead, not
+		// the block the owner is in (season defect S6), so it stays one block.
+		expect(r.keeps).toBe(true);
+		const own = (b: BlockPlan) => ({ ...b, endsOn: null, weeks: null });
+		expect(own(carried)).toEqual(own(CURRENT.blocks[0]!));
+		const kept = CURRENT.blocks[0]!.weeks.filter((w) => w.startsOn < from);
+		expect(carried.weeks.slice(0, kept.length)).toEqual(kept);
+		expect(newBlock.weeks[0]!.startsOn).toBe(from);
 		expect(newBlock.weeks.flatMap((w) => w.sessions).every((s) => s.date >= from)).toBe(true);
+		expect(r.plan.blocks[1]!.startsOn).toBe(addDays(carried.endsOn, 1));
 		expect(r.decisions[0]).toMatchObject({
 			kind: 'replanned',
 			ruleKey: 'replan.regenerate',
-			refs: ['blocks.1']
+			refs: ['blocks.0']
 		});
+		// The new block's decisions name its weeks after the kept ones, never one before from.
+		const named = r.decisions
+			.flatMap((d) => d.refs)
+			.flatMap((ref) => /^blocks\.0\.weeks\.(\d+)/.exec(ref)?.[1] ?? [])
+			.map(Number);
+		expect(named.length).toBeGreaterThan(0);
+		expect(named.filter((w) => w < kept.length)).toEqual([]);
 	});
 
 	it('plans a new leader with the doses swapped, no baseline week, and the race’s taper on its dates', () => {
@@ -202,6 +214,79 @@ describe('regenerate: new priorities (S8, hybridSwap at week 3)', () => {
 		expect(refusal(swap, PRIORITIES, { today: at, from: at, current: long })).toBe(
 			'too_many_blocks'
 		);
+	});
+});
+
+describe('regenerate: the block across from, carried on or cut (season defect S6)', () => {
+	const from = m7Day(3, 0);
+	const cutAt = (block: BlockPlan) => ({
+		...block,
+		endsOn: addDays(from, -1),
+		weeks: block.weeks.filter((w) => w.startsOn < from)
+	});
+
+	it('new priorities that start another phase cut it on the Sunday before: a new block', () => {
+		const r = replan(paused(HYBRID, /marathon/i), PRIORITIES, {
+			today: from,
+			from,
+			current: CURRENT
+		});
+		expect(r.keeps).toBe(false);
+		expect(r.plan.blocks[0]).toEqual(cutAt(CURRENT.blocks[0]!));
+		expect(r.plan.blocks[1]).toMatchObject({ startsOn: from, outline: false });
+		expect(r.plan.blocks[1]!.phase).not.toBe(CURRENT.blocks[0]!.phase);
+		expect(r.decisions[0]!.refs).toEqual(['blocks.1']);
+	});
+
+	it('a chosen block starts a new block, even in the phase under way', () => {
+		const phase = 'marathon_base';
+		expect(CURRENT.blocks[0]!.phase).toBe(phase);
+		const r = replan(
+			HYBRID,
+			{ kind: 'block', phase, weeks: 4 },
+			{ today: from, from, current: CURRENT }
+		);
+		expect(r.keeps).toBe(false);
+		expect(r.plan.blocks[0]).toEqual(cutAt(CURRENT.blocks[0]!));
+		expect(r.plan.blocks[1]).toMatchObject({ phase, startsOn: from, endsOn: addDays(from, 27) });
+	});
+
+	it('a second re-plan in the same phase carries the same block on again, its weeks before kept', () => {
+		const first = replan(M7_SCENARIOS.hybridSwap(), PRIORITIES, {
+			today: from,
+			from,
+			current: CURRENT
+		});
+		const later = m7Day(5, 0);
+		const second = replan(HYBRID, PRIORITIES, {
+			today: later,
+			from: later,
+			current: first.plan,
+			baseVersionNumber: 2
+		});
+		expect(second.keeps).toBe(true);
+		const [was, now] = [first.plan.blocks[0]!, second.plan.blocks[0]!];
+		expect([now.phase, now.startsOn]).toEqual([was.phase, SCENARIO_START]);
+		expect(now.weeks.filter((w) => w.startsOn < later)).toEqual(
+			was.weeks.filter((w) => w.startsOn < later)
+		);
+	});
+
+	it('an outline across from, its phase going on, is carried on as one outline', () => {
+		// The block after week 5 outlined as more marathon base, which the season goes on with.
+		const base = { phase: 'marathon_base' as const, name: 'Marathon base' };
+		const current = {
+			...CURRENT,
+			blocks: CURRENT.blocks.map((b, i) => (i === 1 ? { ...b, ...base } : b))
+		};
+		const at = m7Day(7, 0);
+		const r = replan(HYBRID, PRIORITIES, { today: at, from: at, current });
+		expect(r.keeps).toBe(true);
+		const now = r.plan.blocks[1]!;
+		expect({ ...now, endsOn: null }).toEqual({ ...current.blocks[1], endsOn: null });
+		expect(now.endsOn > at).toBe(true);
+		expect(r.plan.blocks[0]).toEqual(CURRENT.blocks[0]);
+		expect(r.plan.blocks[2]!.startsOn).toBe(addDays(now.endsOn, 1));
 	});
 });
 

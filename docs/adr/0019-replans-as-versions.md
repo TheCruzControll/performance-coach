@@ -8,6 +8,8 @@
   `src/lib/server/services/periodisation/preview.ts`, and the proposal and its accept in
   `src/lib/server/services/periodisation/propose.ts` and
   `src/lib/server/services/coach/apply/replan.ts` (m7r/25 to m7r/34, `plan/m7-reslice.md`).
+  Amended 2026-12-05 (season defect S6): new priorities that go on in the phase under way carry
+  the block across `from` on as one block instead of cutting it (`perfo-replan/2`).
 - **Context:** M7's goals change while a program runs: a reorder or a paused goal, a block the
   owner or coach picks, an event that needs its taper, fatigue that needs a deload now (PRD §2,
   §5). Rewriting the stored plan would lose what judged the weeks already trained (ADR 0010), and
@@ -23,6 +25,10 @@
 - **Three mechanisms** (`periodisation/replan.ts`, rules in `rules/replan.ts`):
   - _regenerate_ (priorities, block) from `from`, the next clean Monday: a block running across it
     is cut on the Sunday before, one starting on or after it is replaced, never cut to zero weeks.
+    New priorities whose season goes on in that block's phase change the weeks ahead, not the
+    block the owner is in: it is carried on as one block, its lineage, name and first Monday kept,
+    its weeks before `from` as they were and the new weeks after them. A chosen block, or a season
+    that starts another phase, starts a new block.
     New priorities from the program's own start: `generateProgram` plans it all. Otherwise (a
     chosen block too, even from the start, since `generateProgram` cannot take a chosen phase) M6's
     `generateNextBlock` plans the new block (no bridge, every still-eligible exercise kept, none
@@ -57,4 +63,5 @@
 - Each re-plan adds blocks to the version, so the plan budget (10 of the 12 blocks a plan holds)
   eventually asks the owner to start a new program.
 - A block a re-plan cut short gets no cycle review of its own; the block replacing it is reviewed
-  at its end (replan-store).
+  at its end (replan-store). A block a re-plan carried on is reviewed whole at its end, even when
+  it now ends sooner, and each part of it is judged by the input of the version that planned it.
