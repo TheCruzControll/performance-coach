@@ -107,6 +107,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   'Swap it for something else' (an easy bike ride, a rowing machine, a hill walk). No service swaps a
   planned session for another kind, so Change offers Move, Make it shorter or easier and Skip
   (`v2/08a2`, spec Q2). Closes when the owner answers Q2 and a service exists for it.
+- **Change's right-hand panel ships before its desktop checks.** From 1024 px the menu
+  (`src/lib/ui/program/ChangeSheet.svelte`) opens as BottomSheet's right-hand panel from `v2/08a2`,
+  as the spec's §4 asks, and each edit as a centred dialog over it. Today
+  `e2e/train-detail-desktop.serial.e2e.ts` checks only that each edit is a centred dialog. The
+  panel's own checks (it sits at the window's right edge; axe on a dialog over the panel, dark and
+  light) arrive with `v2/08c`. Closes when `v2/08c` adds them.
+- **Change's menu closes whenever its session cannot change.** `ChangeSheet` closes itself when
+  the session is locked, so the read-only exercise step the spec's §4.3 draws for done, passed,
+  skipped and older sessions cannot open; `v2/08a3` relaxes that rule for the step. No page
+  reaches it today: those sessions draw no Change and no exercise pill.
 - **Train on desktop shows the week alone.** Paper's board 11 puts the picked session in a column
   at the right of the week; `v2/07a1` leaves that column out, so a session opens on its own page.
   Closes when v2/08 builds the session's page and its desktop column.

@@ -1195,8 +1195,9 @@ The Train week, the whole plan, session detail and the edit sheets.
   × 44 px; nothing scrolls sideways at 393 px; at 1440 × 900: a readable width, three-letter day
   names, hover and focus states. The Move fixtures list the days left with what is planned; the
   no-day-left fixture says 'No other day left this week' and offers Skip (coming soon,
-  aria-disabled); both pass axe in dark and light. `e2e/a11y-suite.ts` audits the Plan tab in both
-  themes.
+  aria-disabled); both pass axe in dark and light. The Change menu fixture's three steps pass axe in
+  dark and light; closed, it returns focus to its button, opens again at its first step, and its
+  edit rows open nothing and post nothing. `e2e/a11y-suite.ts` audits the Plan tab in both themes.
 - **Train week** (`e2e/train-week.serial.e2e.ts`, Chromium + WebKit, `PROGRAM_TZ`, hybrid and
   one-week fixtures): one line per session on its day, Rest lines, week 1's brief in the sheet the
   week's one line opens, the tools in More's sheet, week navigation with ?week and focus kept (arrows, Back
@@ -1252,8 +1253,8 @@ The Train week, the whole plan, session detail and the edit sheets.
   - Moving heavy lower body to the day before hard Muay Thai warns before saving, and the decision
     keeps the warning.
   - A page left on an older version says 'Your plan changed' and moves nothing; Reload lets the
-    owner move again. Close returns focus to Move's row in the menu, and Escape to Change. axe
-    passes in dark and light with a warning showing.
+    owner move again. Close and Escape return focus to Move's row in the menu, and a second Escape
+    closes the menu to Change. axe passes in dark and light with a warning showing.
   - With the service worker blocked (page.route): Save is busy while the move posts, and a second
     tap posts nothing; offline, the sheet stays open with the error; two warnings in the same words
     are both listed; an aborted MoveSheet chunk (never a modulepreload) shows Retry, which loads it;
@@ -1276,8 +1277,11 @@ The Train week, the whole plan, session detail and the edit sheets.
   interval's repeats and a Muay Thai class's length, and skip with a reason. Each is a new version
   with its decision in the database and survives a reload. RPE 11 is shown on its stepper,
   announced, and nothing is posted (service worker blocked). Save is busy and posts once; Close and
-  Escape return focus to the trigger. Adjust left open while another tab skips the session closes
-  onto the skipped state. axe in dark and light on every sheet variant and on the skipped state.
+  Escape return focus to the trigger, from a tap or from an `?edit=` arrival. After a skip, focus
+  stays on Change while the reload is held, and goes to Back when the reload takes Change away.
+  Adjust left open while another tab skips the session closes onto the skipped state. axe in dark
+  and light on every sheet variant and on the skipped state, and in a test of its own on the
+  Change menu's three steps.
   `tests/integration/training/session-adjust.test.ts`: the session load's `adjust` values (none when
   locked or on an older version), and the `adjust`, `adjustSegment`, `adjustDetails` and `skip`
   actions on real Postgres; each saves the next version with its decision; a 400 is a field error,
