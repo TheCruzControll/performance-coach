@@ -73,8 +73,12 @@
 
 <svelte:window ononline={() => (offline = false)} />
 
+<!-- The home is the readable column until v2/14g. A view keeps its markup and so its width: wide
+     from 1024 px (docs/design-system.md, Responsive layout), which its tiles and sections need to
+     sit side by side. -->
 <div
 	class="progress pc-progress-screen"
+	data-layout={data.view === DEFAULT_VIEW ? undefined : 'wide'}
 	data-testid="progress-screen"
 	data-page={data.view === 'overview' ? 'home' : 'view'}
 	data-view={data.view}
@@ -187,5 +191,13 @@
 		margin: 0;
 		font: var(--type-body);
 		color: var(--color-text-secondary);
+	}
+
+	/* A view at a desk: the period picker keeps the 24 rem it had beside the view nav, not the
+	   wide column's whole width. */
+	@media (width >= 64rem) {
+		.progress[data-layout='wide'] :global(.period-view > .picker) {
+			width: 24rem;
+		}
 	}
 </style>
