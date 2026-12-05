@@ -430,8 +430,27 @@ test.describe('twelve weeks', () => {
 			);
 			release();
 			await late;
-			await expect(page).toHaveURL(/\/progress\?period=12w$/);
-			await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
+			// The late response has had its chance to land: for half a second after it, the address and
+			// the line stay on 12 weeks. A state seen once that is not theirs is kept, so the poll fails
+			// on a landing even if something put the 12 weeks back.
+			const kept = '/progress?period=12w · Last 12 weeks, change';
+			const until = Date.now() + 500;
+			let landed: string | undefined;
+			await expect
+				.poll(
+					async () => {
+						const now = await page.evaluate(
+							() =>
+								`${location.pathname}${location.search} · ${document
+									.querySelector('[data-testid="progress-period"]')
+									?.getAttribute('aria-label')}`
+						);
+						if (now !== kept) landed ??= now;
+						return landed ?? (Date.now() >= until ? now : 'holding');
+					},
+					{ message: 'the late 4 weeks never land', intervals: [50], timeout: 5_000 }
+				)
+				.toBe(kept);
 			await expectKpis(page, seeded, 12);
 		});
 	});

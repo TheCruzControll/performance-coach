@@ -24,9 +24,11 @@
 		/** What each link keeps before its period: 'view=strength&' on a view, nothing on the home. */
 		keep: string;
 		onclose?: () => void;
+		/** It has closed, by any means, and given the focus back (BottomSheet's `onclosed`). */
+		onclosed?: () => void;
 	}
 
-	let { open = $bindable(), period, keep, onclose }: Props = $props();
+	let { open = $bindable(), period, keep, onclose, onclosed }: Props = $props();
 
 	/**
 	 * A period tapped: the sheet goes as its navigation starts. The one shown goes nowhere, unless
@@ -40,7 +42,14 @@
 	}
 </script>
 
-<BottomSheet bind:open title="Look back over" desktop="dialog" {onclose} data-testid="period-sheet">
+<BottomSheet
+	bind:open
+	title="Look back over"
+	desktop="dialog"
+	{onclose}
+	{onclosed}
+	data-testid="period-sheet"
+>
 	<nav aria-label="Period" data-sveltekit-reset="false">
 		<ul class="periods" role="list">
 			{#each PERIODS as option (option)}

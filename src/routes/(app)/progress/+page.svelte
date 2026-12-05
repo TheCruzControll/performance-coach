@@ -29,7 +29,7 @@
 
 	let offline = $state(false);
 	let retrying = $state(false);
-	/** The top line: it opens the sheet, and takes the focus back from it offline. */
+	/** The top line: it opens the sheet, and takes the focus back from it when its button is gone. */
 	let line: ReturnType<typeof PeriodLine> | undefined;
 
 	/** The stage the page's data is in: the home's, or the view's (its markup says it too). */
@@ -79,18 +79,14 @@
 		return () => sheet.leave();
 	});
 
-	// The sheet closed with the line gone to words (offline, a pick in it cancelled or the
-	// connection lost while it was open): BottomSheet's return finds the button it opened from gone,
-	// so the words take the focus. Its dialog is there from the moment its code has arrived.
-	$effect(() => {
-		if (!sheet.component) return;
-		const dialog = document.querySelector('[data-testid="period-sheet"]');
-		const closed = () => {
-			if (offline) line?.focusOffline();
-		};
-		dialog?.addEventListener('close', closed);
-		return () => dialog?.removeEventListener('close', closed);
-	});
+	/**
+	 * The sheet has closed and given the focus back. When the button it opened from is gone (the
+	 * line went to words offline while it was open, or came back as a new button with the
+	 * connection), the line's current control takes the focus.
+	 */
+	function sheetClosed() {
+		line?.focusLine();
+	}
 
 	/**
 	 * The sheet closed, or a period picked in it: an arrival's ?tool=period goes from this entry, so
@@ -201,6 +197,7 @@
 		period={data.period}
 		keep={data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`}
 		onclose={closeSheet}
+		onclosed={sheetClosed}
 	/>
 </div>
 

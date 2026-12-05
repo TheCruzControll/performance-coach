@@ -2,9 +2,10 @@
   @component
   The top line of every Progress screen (Instrument v2, spec v2/14 3.1, 5): on a view the way back
   to the home, then the period as one quiet line that opens the period sheet (PeriodSheet, loaded
-  on intent). Offline the line is words, not a control, which take the focus when the sheet closes
-  over them (`focusOffline`); without JavaScript the five periods are links under it. A sheet whose
-  code fails to load says so under the line, with Try again. Route-local to Progress.
+  on intent). Offline the line is words, not a control. When the sheet closes with the control it
+  opened from gone, the line's current one takes the focus (`focusLine`); without JavaScript the
+  five periods are links under it. A sheet whose code fails to load says so under the line, with
+  Try again. Route-local to Progress.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -42,24 +43,29 @@
 
 	/**
 	 * Open the sheet with the focus on the line first: BottomSheet gives the focus back to what held
-	 * it as the sheet opened, which after Try again (gone as the sheet is asked for) or an arrival
-	 * with `?tool=period` would otherwise be the page's body.
+	 * it as the sheet opened, which after Try again (gone as the sheet is asked for), an arrival
+	 * with `?tool=period`, or a tap in Safari (which does not focus a clicked button) would
+	 * otherwise be the page's body.
 	 */
 	export function open() {
 		button?.focus({ preventScroll: true });
 		sheet.show();
 	}
 
+	/** The focus is nowhere: on the page's body, or still inside a sheet that has closed. */
+	function nowhere() {
+		const at = document.activeElement;
+		return !at || at === document.body || !!at.closest('dialog:not([open])');
+	}
+
 	/**
-	 * The sheet closed with the line gone to words (offline): BottomSheet's return finds the button
-	 * it opened from gone, so the words take the focus, while it is nowhere else.
+	 * The sheet has closed: when the focus is nowhere, the line's current control takes it.
+	 * BottomSheet gives it back to the button the sheet opened from, which is gone when the line went
+	 * to words as the sheet was open (offline), or was drawn anew as the connection came back.
 	 */
-	export function focusOffline() {
-		if (!words) return;
-		returnFocus(words, () => {
-			const at = document.activeElement;
-			return !at || at === document.body;
-		});
+	export function focusLine() {
+		const control = offline ? words : button;
+		if (control?.isConnected && nowhere()) returnFocus(control, nowhere);
 	}
 
 	/** The notice can appear under the bottom navigation: bring it into view. */
@@ -86,7 +92,7 @@
 			aria-haspopup="dialog"
 			onpointerdown={sheet.prefetch}
 			onpointerenter={sheet.prefetch}
-			onclick={sheet.show}
+			onclick={open}
 			aria-label="{PERIOD_WORDS[period].line}, change"
 			data-testid="progress-period">{PERIOD_WORDS[period].line}</button
 		>
