@@ -4,14 +4,15 @@
  * - dry: LIVE_LLM_DRY=1 (and not live). The same conversations against the MockProvider, to
  *   check the suite itself without a key or a bill.
  * - off: anything else. Every test is skipped and the test database is left alone.
+ * LIVE_LLM=1 without a key throws: a live run that skipped everything would exit 0 and look done.
  *
  * LIVE_REPEAT=<n> (default 1) runs the whole set of conversations n times, each pass on a fresh
  * owner and a fresh seed, and prints, per conversation, how many passes it passed and the
  * assertion that failed in the others: whether the real model's answers are stable enough to
  * assert on.
  *
- * LIVE_COST_CAP_USD=<dollars> (default 1) is the most one pass may spend; n passes may spend n
- * times it, summed over every pass.
+ * LIVE_COST_CAP_USD=<dollars> (default 1) is the most one pass may spend: a pass stops sending once
+ * it has spent it, and the next pass starts with the whole amount again.
  *
  * CI never sets either flag and never runs the `live` project (scripts/vite-config.test.ts).
  */
@@ -20,7 +21,12 @@ export type LiveMode = 'live' | 'dry' | 'off';
 type Env = Readonly<Record<string, string | undefined>>;
 
 export function liveMode(env: Env): LiveMode {
-	if (env.LIVE_LLM === '1' && env.ANTHROPIC_API_KEY?.trim()) return 'live';
+	if (env.LIVE_LLM === '1') {
+		if (env.ANTHROPIC_API_KEY?.trim()) return 'live';
+		throw new Error(
+			'LIVE_LLM=1 asks for the real model, but ANTHROPIC_API_KEY is missing or empty: set it to a key of your own, or use LIVE_LLM_DRY=1 to run on the mock.'
+		);
+	}
 	if (env.LIVE_LLM_DRY === '1') return 'dry';
 	return 'off';
 }

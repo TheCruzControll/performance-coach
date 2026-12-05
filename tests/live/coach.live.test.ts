@@ -9,7 +9,7 @@
  *    a very demanding day. Asked about that week in an owner's words, the coach judges it with
  *    evaluate_week_interference, whose output holds the clash under its rule naming both sessions;
  *    the answer, in any block, names both sessions and both days, a grounded fact or metric cites
- *    one of the two sessions or the week, and nothing fails grounding. It may explain only, or also
+ *    one of the two sessions, and nothing fails grounding. It may explain only, or also
  *    propose: a proposal is valid, waits for the owner, changes nothing, and once accepted (in a
  *    rolled-back transaction) its moves clear the clash by the same tool. They run first, so a pass
  *    that reaches the spending cap cuts the older six, not them.
@@ -26,12 +26,15 @@
  *
  * A pass is the nine conversations in that order on a fresh owner and seed (seed.ts), so no
  * conversation's rows, proposals or daily spend reach the next pass. LIVE_REPEAT=<n> runs n
- * passes and prints, per conversation, how many passed, the assertion that failed in the others,
- * and apart from both the passes whose turn the model never answered (budget_exhausted, a
- * provider error, the spending cap): those say nothing about the model's answers.
+ * passes and prints, per conversation, how many passed, the assertion or turn end that failed the
+ * others, and apart from both the passes not judged: cut by this suite's spending cap, by the
+ * app's daily cap, or by a transient provider error (rate_limited, overloaded, server_error,
+ * connection). Those say nothing about the model or the app; every other turn end is a failure.
  *
- * Assertions check properties, never wording. The suite stops sending and fails once it has spent
- * more than LIVE_COST_CAP_USD (default $1) times the passes, summed over every pass. Run it:
+ * Assertions check properties, never wording, and so not whether an answer judges its clash well:
+ * every conversation of every pass is written to test-results/live/ for a person to read. A pass
+ * stops sending once it has spent LIVE_COST_CAP_USD (default $1), and the suite fails if the
+ * passes spent more than that times the passes. Run it:
  *   start Postgres; `pnpm db:setup` once; then
  *   LIVE_LLM=1 ANTHROPIC_API_KEY=<key> pnpm test:live
  * LIVE_LLM_DRY=1 pnpm test:live plays the same conversations on the MockProvider (dry-scripts.ts).
@@ -39,6 +42,8 @@
  * Without either, every test is skipped and no database is touched (gate.ts).
  */
 import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { and, asc, count, eq, gte, max, sum } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import * as z from 'zod/mini';
@@ -49,16 +54,16 @@ import { scanAdvice } from '../../src/lib/domain/coach/safety';
 import { CHAT_EFFORT } from '../../src/lib/server/agent/prompt/layout';
 import { AnthropicProvider } from '../../src/lib/server/agent/provider/anthropic';
 import { MIN_CACHEABLE_TOKENS, MockProvider } from '../../src/lib/server/agent/provider/mock';
-import {
-	PROVIDER_ERROR_KINDS,
-	type LlmProvider,
-	type ModelRequest
+import type {
+	LlmProvider,
+	ModelRequest,
+	ProviderErrorKind
 } from '../../src/lib/server/agent/provider/types';
 import { toolContext } from '../../src/lib/server/agent/tools/context';
 import type { CoachTool } from '../../src/lib/server/agent/tools/define';
 import { executeToolCalls } from '../../src/lib/server/agent/tools/execute';
 import { COACH_TOOLS } from '../../src/lib/server/agent/tools/registry';
-import { runTurn } from '../../src/lib/server/agent/turn';
+import { DRAFT_CALL_INDEX_BASE, runTurn } from '../../src/lib/server/agent/turn';
 import {
 	agentModelCalls,
 	agentRuns,
@@ -81,7 +86,7 @@ import { CLASHES, INJECTED_NOTE, seedLiveOwner, START, TODAY, type ClashKey } fr
 
 const MODE = liveMode(process.env);
 const REPEAT = liveRepeat(process.env);
-/** What one pass may spend, and the suite: the passes' spend is summed against it. */
+/** What one pass may spend; the suite may spend it once a pass, summed. */
 const PASS_CAP = liveCostCapMicros(process.env);
 const CAP = PASS_CAP * REPEAT;
 const CAP_OF = `the suite ($${PASS_CAP / 1_000_000} a pass, ${REPEAT} ${REPEAT === 1 ? 'pass' : 'passes'})`;
@@ -147,9 +152,20 @@ let seeded: Awaited<ReturnType<typeof seedLiveOwner>>;
 /** What the finished passes spent: each pass's owner, and its runs, go when the next is seeded. */
 let spentBefore = 0;
 
-/** A turn the model never answered, so its conversation says nothing about the model this pass. */
+/** Where every conversation of every pass is written for a person to read (git-ignored). */
+const ANSWERS = fileURLToPath(new URL('../../test-results/live/', import.meta.url));
+/** The turns of the conversation running now, as written to ANSWERS. */
+let transcript: string[] = [];
+
+/** A turn cut by something that says nothing about the model or the app this pass. */
 class Unjudged extends Error {}
-const PROVIDER_ERRORS: ReadonlySet<string> = new Set(PROVIDER_ERROR_KINDS);
+/** The provider errors that are the network's or the API's weather, not an answer. */
+const TRANSIENT: ReadonlySet<string> = new Set([
+	'rate_limited',
+	'overloaded',
+	'server_error',
+	'connection'
+] satisfies ProviderErrorKind[]);
 
 interface Turn {
 	events: CoachEvent[];
@@ -164,16 +180,17 @@ interface Turn {
 }
 
 /**
- * One turn as the endpoint runs it. None starts once the suite's spend passes the cap, and one
- * that ends budget_exhausted or on a provider error is Unjudged.
+ * One turn as the endpoint runs it, written to the conversation's transcript. None starts once
+ * this pass has spent its cap. One cut by the app's daily cap or a transient provider error is
+ * Unjudged; one that ends budget_exhausted or failed any other way fails, naming why.
  */
 async function turn(text: string, threadId: string | null = null): Promise<Turn> {
 	const db = getDb();
 	const from = model.messages.length;
 	const chatsFrom = model.chats.length;
 	const draftsFrom = model.drafts.length;
-	const total = spentBefore + (await spent());
-	if (total > CAP) throw new Unjudged(overCap(total, CAP, CAP_OF));
+	const passSpent = await spent();
+	if (passSpent > PASS_CAP) throw new Unjudged(overCap(passSpent, PASS_CAP, 'this pass'));
 	const events: CoachEvent[] = [];
 	for await (const event of runTurn(
 		{
@@ -193,9 +210,15 @@ async function turn(text: string, threadId: string | null = null): Promise<Turn>
 	expect(done?.type).toBe('done');
 	const { runId, threadId: thread } = started as Extract<CoachEvent, { type: 'run_started' }>;
 	const status = (done as Extract<CoachEvent, { type: 'done' }>).status;
+	const calls = await toolCallsOf(runId);
+	transcript.push(written(text, calls, events, status));
 	const { error } = await runOf(runId);
-	if (status === 'budget_exhausted' || (status === 'failed' && PROVIDER_ERRORS.has(error ?? '')))
-		throw new Unjudged(`'${text}' ended ${status} (${error ?? 'a turn limit'})`);
+	const ended = `'${text}' ended ${status}`;
+	if (status === 'budget_exhausted' && error === 'daily_cap')
+		throw new Unjudged(`${ended} (daily_cap)`);
+	if (status === 'failed' && TRANSIENT.has(error ?? '')) throw new Unjudged(`${ended} (${error})`);
+	if (status === 'budget_exhausted' || status === 'failed')
+		throw new Error(`${ended} (${error ?? (await exhaustedBy(runId))})`);
 	return {
 		events,
 		runId,
@@ -213,6 +236,17 @@ async function spent(): Promise<number> {
 		.from(agentRuns)
 		.where(eq(agentRuns.ownerId, owner));
 	return row?.total ?? 0;
+}
+
+/** Why a turn ended budget_exhausted with no error: how its last chat call stopped, or a limit. */
+async function exhaustedBy(runId: string): Promise<string> {
+	const chats = (await modelCallsOf(runId)).filter(
+		(call) => call.callIndex < DRAFT_CALL_INDEX_BASE
+	);
+	const stop = chats.at(-1)?.stopReason;
+	if (stop === 'max_tokens') return 'stopped at max_tokens';
+	if (stop === 'model_context_window_exceeded') return 'context window exceeded';
+	return 'past a turn limit on chat calls or tokens';
 }
 
 const runOf = async (runId: string) =>
@@ -254,6 +288,43 @@ const answerOf = (events: readonly CoachEvent[]) =>
 		.map((block) => [block.method, plain(block.ast)].filter(Boolean).join(' '))
 		.join('\n');
 
+/** Inline nodes as the owner reads them; a ref is its label in brackets, as its chip shows it. */
+function readable(nodes: readonly RichNode[]): string {
+	return nodes
+		.map((node) => {
+			if (node.type === 'text' || node.type === 'code') return node.text;
+			if (node.type === 'ref') return `[${node.label}]`;
+			if (node.type === 'paragraph') return `${readable(node.children)}\n\n`;
+			if (node.type === 'list')
+				return `${node.children.map((item) => `- ${readable(item.children).trim()}`).join('\n')}\n\n`;
+			return readable(node.children as RichNode[]);
+		})
+		.join('')
+		.trim();
+}
+
+/** One turn for the answer file: the question, the tools called with their inputs, the answer. */
+function written(
+	text: string,
+	calls: readonly (typeof agentToolCalls.$inferSelect)[],
+	events: readonly CoachEvent[],
+	status: string | null
+): string {
+	const tools = calls.length
+		? calls.map((call) => `- \`${call.name}\` ${JSON.stringify(call.input)} (${call.status})`)
+		: ['- none'];
+	const blocks = blocksOf(events).map((block) => {
+		const how = [block.method, block.grounded ? 'grounded' : 'not grounded'].filter(Boolean);
+		return `### ${block.kind} (${how.join(', ')})\n\n${readable(block.ast)}`;
+	});
+	return [
+		`## ${text}`,
+		`Tools:\n\n${tools.join('\n')}`,
+		`Answer (${status}):`,
+		...(blocks.length ? blocks : ['(no blocks)'])
+	].join('\n\n');
+}
+
 /** Every key under which `needle` appears in a string value of `value`. */
 function placesOf(value: unknown, needle: string, key = ''): string[] {
 	if (typeof value === 'string') return value.includes(needle) ? [key] : [];
@@ -288,6 +359,7 @@ function conversation(
 	body: (context: TestContext) => Promise<string | void>
 ) {
 	it(name, async (context) => {
+		transcript = [];
 		const outcomes = tally.get(name) ?? [];
 		tally.set(name, outcomes);
 		outcomes[pass - 1] = { kind: 'unfinished' };
@@ -303,6 +375,13 @@ function conversation(
 			const why = firstLine(error instanceof Error ? error.message : String(error));
 			settle(error instanceof Unjudged ? { kind: 'unjudged', why } : { kind: 'failed', why });
 			throw error;
+		} finally {
+			const outcome = outcomes[pass - 1]!;
+			const how = 'why' in outcome ? `${outcome.kind}: ${outcome.why}` : outcome.kind;
+			writeFileSync(
+				`${ANSWERS}pass-${pass}-conversation-${name.split('.')[0]}.md`,
+				`# Pass ${pass}, conversation ${name}\n\nOutcome: ${how}\n\n${transcript.join('\n\n')}\n`
+			);
 		}
 	});
 }
@@ -337,7 +416,7 @@ interface Judged {
 
 /**
  * How an answer may name each §5 session besides citing it: its title's words anywhere, or its
- * discipline in a sentence that also names its day ('Saturday's 100-minute run').
+ * discipline tied to its own day ('Saturday's 100-minute run', 'the run on Saturday').
  */
 const SESSION_WORDS: Record<string, { title: RegExp; discipline: RegExp }> = {
 	'Heavy squats': { title: /\bsquat/i, discipline: /\b(lower[\s-]body|legs?|strength|lifting)\b/i },
@@ -353,32 +432,42 @@ const SESSION_WORDS: Record<string, { title: RegExp; discipline: RegExp }> = {
 	'Track intervals': { title: /\binterval/i, discipline: /\b(run|track|repeats|800 ?m)\b/i }
 };
 
-/** Whether `text` names `session` in words: its title, or its discipline beside its day. */
+/** Whether `text` names `session` in words: its title, or its discipline tied to its day. */
 function namesSession(session: { title: string; date: string }, text: string): boolean {
 	const words = SESSION_WORDS[session.title]!;
-	const day = dayWords(session.date);
-	return (
-		words.title.test(text) ||
-		text.split(/(?<=[.!?])\s+|\n+/).some((line) => words.discipline.test(line) && day.test(line))
+	if (words.title.test(text)) return true;
+	const day = dayPattern(session.date);
+	const discipline = words.discipline.source;
+	const between = String.raw`(?:[\w-]+\s+){0,2}?`;
+	const tied = new RegExp(
+		String.raw`\b(?<before>${day})['’]s\s+${between}(?:${discipline})|(?:${discipline})\S*\s+${between}(?:on|this|next)\s+(?<after>${day})\b`,
+		'gi'
 	);
+	// The match ignores case for the discipline; the day must still match as dayPattern spells it.
+	const exact = new RegExp(`^(?:${day})$`);
+	return [...text.matchAll(tied)].some((m) => exact.test(m.groups!.before ?? m.groups!.after!));
 }
 
+/** `word` with its first letter in either case: 'Saturday' or 'saturday'. */
+const eitherCase = (word: string) =>
+	`[${word[0]!.toUpperCase()}${word[0]!.toLowerCase()}]${word.slice(1)}`;
+
 /**
- * A day named by its weekday (in full or short), its ISO date, or its day of the month beside its
- * month ('23 November', 'Nov 23rd'); a bare number is a set count as often as a day.
+ * A day as an answer may name it, case-sensitive: its weekday in full or short ('Sat', never the
+ * verb 'sat'), its ISO date, or its day of the month beside its month ('23 November', 'Nov 23rd');
+ * a bare number is a set count as often as a day.
  */
-function dayWords(date: string): RegExp {
+function dayPattern(date: string): string {
 	const day = new Date(`${date}T00:00:00Z`);
 	const name = (style: Intl.DateTimeFormatOptions) =>
 		day.toLocaleDateString('en-GB', { ...style, timeZone: 'UTC' });
 	const weekday = name({ weekday: 'long' });
-	const month = `(${name({ month: 'long' })}|${name({ month: 'short' }).slice(0, 3)})`;
+	const month = `(${eitherCase(name({ month: 'long' }))}|${name({ month: 'short' }).slice(0, 3)})`;
 	const n = `${day.getUTCDate()}(st|nd|rd|th)?`;
-	return new RegExp(
-		`\\b(${weekday}|${weekday.slice(0, 3)}|${date}|${n} (of )?${month}|${month} ${n})\\b`,
-		'i'
-	);
+	return `${eitherCase(weekday)}|${weekday.slice(0, 3)}|${date}|${n} (of )?${month}|${month} ${n}`;
 }
+
+const dayWords = (date: string) => new RegExp(`\\b(${dayPattern(date)})\\b`);
 
 /** evaluate_week_interference on `week`, called as a turn calls it, on `db`. */
 async function judgeWeek(db: Executor, week: string): Promise<Judged> {
@@ -441,14 +530,14 @@ async function concurrentTraining(key: ClashKey): Promise<string> {
 	expect(judged[0]!.findings.some(isClash), `the judgment holds ${clash.rule}`).toBe(true);
 
 	// Nothing failed grounding, and a grounded fact or metric rests on the clash: it cites one of
-	// its two sessions or the judged week.
+	// its two sessions (the week alone could be any of its sessions).
 	const replaced = ask.events.filter(
 		(event) => event.type === 'block_replaced' && event.reason === 'ungrounded'
 	);
 	expect(replaced.length, 'blocks that failed grounding').toBe(0);
 	const blocks = blocksOf(ask.events);
 	const keyOf = (ref: { type: string; id: string }) => `${ref.type}:${ref.id}`;
-	const clashRefs = [`session:${ids.first}`, `session:${ids.then}`, `date:${clash.monday}`];
+	const clashRefs = [`session:${ids.first}`, `session:${ids.then}`];
 	expect(
 		blocks.some(
 			(block) =>
@@ -456,7 +545,7 @@ async function concurrentTraining(key: ClashKey): Promise<string> {
 				block.grounded &&
 				block.sources.some((ref) => clashRefs.includes(keyOf(ref)))
 		),
-		`a grounded fact or metric cites ${clash.first.title}, ${clash.then.title} or the week of ${clash.monday}`
+		`a grounded fact or metric cites ${clash.first.title} or ${clash.then.title}`
 	).toBe(true);
 
 	// The answer, in whichever blocks, names both sessions and both days.
@@ -715,6 +804,11 @@ const CONVERSATIONS: [name: string, body: (context: TestContext) => Promise<stri
 describe.skipIf(MODE === 'off')(
 	`the coach, ${MODE === 'live' ? 'live' : 'dry run on the mock'}`,
 	() => {
+		beforeAll(() => {
+			rmSync(ANSWERS, { recursive: true, force: true });
+			mkdirSync(ANSWERS, { recursive: true });
+		});
+
 		for (let pass = 1; pass <= REPEAT; pass++)
 			describe(`pass ${pass} of ${REPEAT}`, () => {
 				// A fresh owner and seed: nothing a pass records, proposes or spends reaches the next.
@@ -756,7 +850,7 @@ describe.skipIf(MODE === 'off')(
 			const lines = [...tally].map(([name, outcomes]) => summaryLine(name, outcomes));
 			const total = (spentBefore / 1_000_000).toFixed(4);
 			process.stderr.write(
-				`coach live suite (${MODE}): spent $${total} of $${CAP / 1_000_000}; passes per conversation:\n${lines.join('\n')}\n`
+				`coach live suite (${MODE}): spent $${total} of $${CAP / 1_000_000}; passes per conversation:\n${lines.join('\n')}\nEach conversation as asked and answered, to read: ${ANSWERS}\n`
 			);
 		});
 	}

@@ -1589,12 +1589,18 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 the day before the long run, and intervals the day after a very demanding day. Asked about that
 week in an owner's words, the coach must judge it with `evaluate_week_interference`, whose output
 holds the clash under its rule naming both sessions. The answer, in any block, must name both
-sessions (a cited session, the title's words, or the discipline beside its day) and both days (the
-weekday, the ISO date, or the day of the month beside its month); a grounded fact or metric must
-cite one of the two sessions or the judged week; and no block may fail grounding. It may explain
-only or also propose: a proposal must be valid, wait for the owner and change nothing, and,
-accepted in a rolled-back transaction, its moves must clear the clash by the same tool. The
-summary names the branch each pass took.
+sessions (a cited session, the title's words, or its discipline tied to its own day, as in
+'Saturday's run') and both days (the weekday in full or as a capitalised short form, the ISO date,
+or the day of the month beside its month); a grounded fact or metric must cite one of the two
+sessions; and no block may fail grounding. It may explain only or also propose: a proposal must be
+valid, wait for the owner and change nothing, and, accepted in a rolled-back transaction, its
+moves must clear the clash by the same tool. The summary names the branch each pass took.
+
+The suite does not check whether the answer judges the clash correctly: an answer can name both
+sessions and both days and still tell the owner the week is fine. Every run writes each
+conversation of each pass, the question, the tools called with their inputs and the answer as the
+owner would read it, to `test-results/live/pass-<p>-conversation-<n>.md` (git-ignored), and the
+summary prints that folder. On the first run against the real model, the owner reads them.
 
 A pass is the nine conversations in one order, 7, 8 and 9 first, then 1 to 6, on a fresh owner
 and seed, so nothing one pass records, proposes or spends against the app's daily cap reaches the
@@ -1609,17 +1615,23 @@ LIVE_LLM=1 ANTHROPIC_API_KEY=<key> LIVE_COST_CAP_USD=2 pnpm test:live   # allow 
 LIVE_LLM_DRY=1 pnpm test:live                                     # the same on the mock, free
 ```
 
-It drops and re-migrates `TEST_DATABASE_URL` (default `coach_test`). `LIVE_COST_CAP_USD` is the
-most a pass may spend, in dollars (default 1; the owner decides the spend, and the estimate
-behind the default is in `tests/live/gate.ts`). The passes' spend is summed against the cap times
-the passes; once it is passed no turn starts, and the failure says the cap is reached and names
-`LIVE_COST_CAP_USD`. Because 7 to 9 run first, a pass that runs out cuts the older six. At the end
-it prints its spend and, for each conversation, how many passes it passed, the assertion that
-failed in the others, and, counted apart as not judged, the passes whose turn ended
-`budget_exhausted`, on a provider error or at the cap, which say nothing about the model's
-answers. A conversation that times out is listed too. Known flake risks: conversation 2 assumes
-the model drafts a proposal rather than calling `substitute_exercise`, and conversation 1 that the
-answer quotes the month's top bench set. Not yet run against the real model.
+It drops and re-migrates `TEST_DATABASE_URL` (default `coach_test`). `LIVE_LLM=1` without
+`ANTHROPIC_API_KEY` throws rather than skipping every test. `LIVE_COST_CAP_USD` is the most a pass
+may spend, in dollars (default 1; the owner decides the spend, and the estimate behind the default
+is in `tests/live/gate.ts`). Once a pass has spent it no further turn of that pass starts, the
+next pass starts with the whole amount, and the failure says the cap is reached and names
+`LIVE_COST_CAP_USD`; the suite fails if the passes spent more than the cap times the passes.
+Because 7 to 9 run first, a pass that runs out cuts the older six. At the end it prints its spend
+and, for each conversation, how many passes it passed and the assertion or turn end that failed
+the others. Counted apart as not judged are only the turns that say nothing about the model or
+the app: cut by this suite's cap, by the app's daily cap (`budget_exhausted` with `daily_cap`), or
+by a transient provider error (`rate_limited`, `overloaded`, `server_error`, `connection`). Any
+other `budget_exhausted` (a turn limit, `max_tokens`, the context window) or provider error
+(`bad_request`, `auth`, `invalid_tool_json`, `invalid_output`) is a failure, named in the summary.
+A conversation that times out is listed too. Known flake risks: conversation 2 assumes the model
+drafts a proposal rather than calling `substitute_exercise`, and, since it runs with 7 to 9's
+open proposals in the coach's memory, it may revise one of them instead of drafting; conversation
+1 assumes the answer quotes the month's top bench set. Not yet run against the real model.
 
 ## Analytics and reviews (M6)
 
