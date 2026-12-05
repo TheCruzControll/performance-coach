@@ -137,25 +137,46 @@ describe('the session screen’s edits, as loaded', () => {
 			expect(edits).toEqual({
 				version: 1,
 				locked: null,
+				// Each day's row: its weekday, with what is planned there and its warning beside it (v2/08b1).
 				moveTo: [
-					{ date: TUE, label: 'Tue 10 Nov', day: 'Tuesday', planned: 'Muay Thai class' },
+					{
+						date: TUE,
+						label: 'Tue 10 Nov',
+						day: 'Tuesday',
+						planned: 'Muay Thai class',
+						hint: 'with Muay Thai class'
+					},
 					{
 						date: WED,
 						label: 'Wed 11 Nov',
 						day: 'Wednesday',
 						planned: 'Intervals',
 						// M7's rule: both in the morning (move-evaluation).
-						warning: { headline: 'Two sessions too close together', why: SEPARATION_WHY }
+						warning: { headline: 'Two sessions too close together', why: SEPARATION_WHY },
+						hint: 'with Intervals · Two sessions too close together'
 					},
 					{
 						date: THU,
 						label: 'Thu 12 Nov',
 						day: 'Thursday',
-						planned: 'Easy run · Muay Thai class'
+						planned: 'Easy run · Muay Thai class',
+						hint: 'with Easy run and Muay Thai class'
 					},
-					{ date: FRI, label: 'Fri 13 Nov', day: 'Friday', planned: 'Rest day' },
-					{ date: SAT, label: 'Sat 14 Nov', day: 'Saturday', planned: 'Rest day' },
-					{ date: SUN, label: 'Sun 15 Nov', day: 'Sunday', planned: 'Rest day' }
+					{
+						date: FRI,
+						label: 'Fri 13 Nov',
+						day: 'Friday',
+						planned: 'Rest day',
+						hint: 'a rest day'
+					},
+					{
+						date: SAT,
+						label: 'Sat 14 Nov',
+						day: 'Saturday',
+						planned: 'Rest day',
+						hint: 'a rest day'
+					},
+					{ date: SUN, label: 'Sun 15 Nov', day: 'Sunday', planned: 'Rest day', hint: 'a rest day' }
 				]
 			});
 		});

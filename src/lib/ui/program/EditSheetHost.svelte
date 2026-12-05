@@ -3,18 +3,27 @@
   The sheet every session edit opens in (Move, Swap, Adjust and Skip, each in SHEETS). It opens
   over the Change menu (ChangeSheet, which imports it), so a row of the menu is its trigger, and
   it holds its BottomSheet. It loads that edit's sheet when it opens, and owns what every edit
-  shares:
-  - Save in the footer, disabled and aria-busy while the edit is posted, so a second tap posts
-    nothing. The sheet's `submit()` validates and posts, and answers the toast's words once
-    saved; then the sheet closes, the toast says what changed and the screen's data reloads.
+  shares (Instrument v2, v2/08b1):
+  - The footer's one button, worded by the sheet (`action()`: 'Move to Sunday', a quiet 'Skip it'),
+    disabled and aria-busy while the edit is posted, so a second tap posts nothing. The sheet's
+    `submit(reason)` validates and posts, and answers the toast's words once saved; then the sheet
+    closes, the toast says what changed and the screen's data reloads.
+  - Add a reason, under the button of an edit whose entry has a placeholder (Move): a step titled
+    'Why' with one field, 'Kept with the change'. The sheet's own body stays mounted, hidden, so
+    its choice is kept, and the reason goes with the save. A save the sheet refuses (a day to pick,
+    no connection) shows its body again, with what went wrong; the reason is kept.
+  - The plan changed meanwhile (the sheet's `onconflict`, on a 409 'version'): 'Your plan changed',
+    one sentence that nothing was saved, and Load the latest, which reloads the screen's data and
+    returns to the edit, its choice cleared and its reason kept. Adjust and Swap say it in their
+    own bodies until v2/08b2.
   - Focus: the trigger is focused before the sheet opens, so every way of closing it (Save,
     Close, Escape, a swipe) returns focus there, on Safari too, which does not focus a tapped
-    button.
-  - Loading: a skeleton until the sheet's code arrives. If it fails, the sheet stays open with
-    'Couldn’t load this editor' and Retry, which loads it again in place (WebKit fetches anew);
-    if that fails too while online, the screen reloads asking for the sheet (`?edit=<kind>`),
-    because Chromium keeps a failed module fetch for the document's lifetime. An edit of one
-    exercise (Swap, Adjust on an exercise) names it too (`&exercise=<lineage>`).
+    button. A button disabled while it worked hands the focus back to the footer's button.
+  - Loading: 'Getting it ready…' until the sheet's code arrives. If it fails, the sheet stays open
+    with 'Couldn’t load this editor' and Try again, which loads it again in place (WebKit fetches
+    anew); if that fails too while online, the screen reloads asking for the sheet
+    (`?edit=<kind>`), because Chromium keeps a failed module fetch for the document's lifetime. An
+    edit of one exercise (Swap, Adjust on an exercise) names it too (`&exercise=<lineage>`).
   The toast links to History, where the new version and its why are listed. Once saved, the
   host calls `onsaved` before the toast, so the menu it opened over closes too.
 -->
@@ -22,52 +31,85 @@
 	import type { Component } from 'svelte';
 	import type { EditTarget, SessionEdits, SwapTarget } from './session-words';
 
+	/** The footer's one button, as the sheet words it. */
+	export interface EditAction {
+		label: string;
+		variant: 'primary' | 'secondary';
+	}
+
 	/** What the host asks of the sheet it holds. */
 	export interface EditSheetExports {
 		/**
-		 * Validate and save the edit: the toast's words once saved ('Moved to Wednesday · version
-		 * 2'), or null to stay open, with what went wrong shown in the sheet.
+		 * Validate and save the edit, with the reason Add a reason took ('' for none; a sheet that
+		 * keeps its own reason field ignores it): the toast's words once saved ('Moved to Wednesday ·
+		 * version 2'), or null to stay open, with what went wrong shown in the sheet.
 		 */
-		submit(): Promise<string | null>;
+		submit(reason: string): Promise<string | null>;
+		/** The footer's button for the sheet's state; null hides the footer (nothing to save). */
+		action(): EditAction | null;
+	}
+
+	/** What the host hands a sheet beyond the session. */
+	interface Hooks {
+		/** Skip the session instead: Move offers it when no day is left. */
+		onskip: (() => void) | undefined;
+		/** The plan changed since the screen loaded (a 409, 'version'): the host says so. */
+		onconflict: () => void;
 	}
 
 	/** An edit, as the host opens it on a session. */
 	interface SheetEntry<P extends object> {
-		title: string;
-		/**
-		 * Save's label for these edits (and the exercise, for an edit of one); null hides Save,
-		 * when there is nothing to save.
-		 */
-		action: (edits: SessionEdits, exercise: SwapTarget | undefined) => string | null;
+		/** The sheet's title, from the session's words: the same while its code loads. */
+		title: (session: EditTarget, exercise: SwapTarget | undefined) => string;
+		/** The line under the title; none where Paper draws none (Move, Skip). */
+		description: (session: EditTarget, exercise: SwapTarget | undefined) => string | undefined;
+		/** What nothing was, said when the plan changed meanwhile: 'moved'. */
+		done: string;
+		/** Add a reason's placeholder; null for a sheet with its own reason field. */
+		reason: string | null;
 		/** The sheet, code-split: fetched when the host first opens it. */
 		load: () => Promise<{ default: Component<P, EditSheetExports> }>;
 		props: (
 			session: EditTarget,
 			edits: SessionEdits,
 			exercise: SwapTarget | undefined,
-			onskip: (() => void) | undefined
+			hooks: Hooks
 		) => P;
 	}
 
 	/** An entry checked against its sheet's props, then stored without their type. */
 	const entry = <P extends object>(sheet: SheetEntry<P>) => sheet as unknown as SheetEntry<object>;
 
+	/** Move's title with no day of its week left (Paper, 4 · Train "No day left"). */
+	export const NO_DAY_LEFT = 'No day left this week';
+
+	/** The line Adjust and Swap keep under their titles: what they change, and when. */
+	const named = ({ title, when }: EditTarget, exercise: SwapTarget | undefined) =>
+		`${exercise?.name ?? title} · ${when}`;
+
 	/** Every edit the session screen offers, by kind. */
 	const SHEETS = {
 		move: entry({
-			title: 'Move session',
-			action: (edits) => (edits.moveTo.length ? 'Move' : null),
+			title: ({ edits, change }) =>
+				edits?.moveTo.length ? (change?.moveTitle ?? 'Move it to another day') : NO_DAY_LEFT,
+			description: () => undefined,
+			done: 'moved',
+			reason: 'A work trip, a late shift…',
 			load: () => import('./MoveSheet.svelte'),
-			props: ({ lineage }, { version, moveTo }, _exercise, onskip) => ({
+			props: ({ lineage, change }, { version, moveTo }, _exercise, { onskip, onconflict }) => ({
 				lineage,
 				version,
 				targets: moveTo,
-				onskip
+				noDayLeft: change?.noDayLeft ?? '',
+				onskip,
+				onconflict
 			})
 		}),
 		swap: entry({
-			title: 'Swap exercise',
-			action: (_edits, exercise) => (exercise?.choices?.alternatives.length ? 'Swap' : null),
+			title: () => 'Swap exercise',
+			description: named,
+			done: 'swapped',
+			reason: null,
 			load: () => import('./SwapSheet.svelte'),
 			props: ({ lineage }, { version }, exercise) => ({
 				sessionLineage: lineage,
@@ -76,8 +118,10 @@
 			})
 		}),
 		adjust: entry({
-			title: 'Adjust',
-			action: () => 'Save',
+			title: () => 'Adjust',
+			description: named,
+			done: 'adjusted',
+			reason: null,
 			load: () => import('./AdjustSheet.svelte'),
 			props: ({ lineage, title, adjust }, { version }, exercise) => ({
 				sessionLineage: lineage,
@@ -88,10 +132,17 @@
 			})
 		}),
 		skip: entry({
-			title: 'Skip session',
-			action: () => 'Skip',
+			title: ({ change }) => change?.skipTitle ?? 'Skip it this week',
+			description: () => undefined,
+			done: 'skipped',
+			reason: null,
 			load: () => import('./SkipSheet.svelte'),
-			props: ({ lineage, title }, { version }) => ({ lineage, title, version })
+			props: ({ lineage, title }, { version }, _exercise, { onconflict }) => ({
+				lineage,
+				title,
+				version,
+				onconflict
+			})
 		})
 	};
 
@@ -105,8 +156,8 @@
 	import { page } from '$app/state';
 	import BottomSheet from '../components/BottomSheet.svelte';
 	import Button from '../components/Button.svelte';
-	import EmptyState from '../components/EmptyState.svelte';
-	import Skeleton from '../components/Skeleton.svelte';
+	import Notice from '../components/Notice.svelte';
+	import TextArea from '../components/TextArea.svelte';
 	import { toast } from '../toast.svelte';
 
 	interface Props {
@@ -137,7 +188,7 @@
 	let sheet = $state<EditSheetExports>();
 	let failed = $state(false);
 	let fetching = false;
-	/** A Retry after a reported failure: failing again online reloads the screen. */
+	/** A Try again after a reported failure: failing again online reloads the screen. */
 	let retrying = false;
 
 	function fetchSheet() {
@@ -162,12 +213,23 @@
 		fetchSheet();
 	}
 
+	/** Add a reason's step, and the reason it took. */
+	let reasoning = $state(false);
+	let reason = $state<string | null>('');
+	/** The plan changed since the screen loaded: nothing was saved, until Load the latest. */
+	let conflict = $state(false);
+	let reloading = $state(false);
+
 	// The BottomSheet's own `open`, which follows the host's once the trigger has focus: the
-	// sheet returns focus to whatever held it when it opened.
+	// sheet returns focus to whatever held it when it opened. Each opening starts afresh: closing
+	// discards the edit, its reason too.
 	let shown = $state(false);
 	$effect(() => {
 		if (open && !shown) {
 			trigger?.focus({ preventScroll: true });
+			reasoning = false;
+			reason = '';
+			conflict = false;
 			shown = true;
 			fetchSheet();
 		} else if (!open) shown = false;
@@ -183,21 +245,35 @@
 
 	let busy = $state(false);
 	let footer = $state<HTMLElement>();
+	/** The sheet's own body, hidden under the reason's step and the conflict. */
+	let body = $state<HTMLElement>();
+	let why = $state<HTMLElement>();
+
+	/**
+	 * The focus is on nothing (a button disabled while it worked) or on what is now hidden, or
+	 * `always`: it goes to the footer's button, unless it is there already.
+	 */
+	async function refocus(always = false) {
+		await tick();
+		const at = document.activeElement;
+		const lost = !at || at === document.body || !!body?.contains(at);
+		if ((always || lost) && !footer?.contains(at)) footer?.querySelector('button')?.focus();
+	}
 
 	async function save() {
 		if (busy || !sheet) return;
 		busy = true;
 		let saved: string | null;
 		try {
-			saved = await sheet.submit();
+			saved = await sheet.submit(reason?.trim() ?? '');
 		} finally {
 			busy = false;
 		}
 		if (saved === null) {
-			// Save was disabled while it posted, which drops keyboard focus: give it back, unless
-			// the sheet moved it to what needs fixing.
-			await tick();
-			if (document.activeElement === document.body) footer?.querySelector('button')?.focus();
+			// What needs fixing is in the sheet's body (a day to pick, a save that failed): it shows
+			// again, the reason kept. The sheet may move the focus there; otherwise the button has it.
+			reasoning = false;
+			await refocus();
 			return;
 		}
 		close();
@@ -212,60 +288,162 @@
 		await invalidateAll();
 	}
 
-	// A reload after a conflict can find the session skipped or done elsewhere: Adjust then has
-	// nothing to step (`adjust` is null), so the sheet closes onto the session's new state.
-	const offered = $derived(!!session.edits && (kind !== 'adjust' || !!session.adjust));
+	/**
+	 * The sheet found the plan changed: say so, in place of its body and the reason's step, and
+	 * hand the focus to the one thing left to do, Load the latest.
+	 */
+	function conflicted() {
+		conflict = true;
+		reasoning = false;
+		void refocus(true);
+	}
+
+	/** Load the latest: the screen's data again, and the edit with it. */
+	async function reload() {
+		if (reloading) return;
+		reloading = true;
+		try {
+			await invalidateAll();
+			conflict = false;
+		} finally {
+			reloading = false;
+		}
+		await refocus();
+	}
+
+	async function addReason() {
+		reasoning = true;
+		await tick();
+		why?.querySelector('textarea')?.focus();
+	}
+
+	// A reload (after a conflict, or the sheet's own) can find the session skipped or done
+	// elsewhere, so it takes no edit (Adjust has nothing to step, `adjust` is null): the sheet
+	// closes onto the session's new state.
+	const offered = $derived(
+		!!session.edits && !session.edits.locked && (kind !== 'adjust' || !!session.adjust)
+	);
 	$effect(() => {
 		if (open && !offered) close();
 	});
 
-	const action = $derived(session.edits && spec.action(session.edits, exercise));
+	/** The footer's one button: the sheet's, or Load the latest once the plan has changed. */
+	const action = $derived<EditAction | null>(
+		conflict ? { label: 'Load the latest', variant: 'secondary' } : (sheet?.action() ?? null)
+	);
+	const title = $derived(
+		conflict ? 'Your plan changed' : reasoning ? 'Why' : spec.title(session, exercise)
+	);
+	const description = $derived(
+		conflict || reasoning ? undefined : spec.description(session, exercise)
+	);
 </script>
 
 <BottomSheet
 	bind:open={shown}
-	title={spec.title}
-	description={`${exercise?.name ?? session.title} · ${session.when}`}
-	footer={Sheet && action ? saveBar : undefined}
+	{title}
+	{description}
+	footer={Sheet && action ? footerBar : undefined}
 	onclose={close}
 	data-testid="edit-sheet"
 >
 	{#if Sheet && session.edits && offered}
-		<Sheet bind:this={sheet} {...spec.props(session, session.edits, exercise, onskip)} />
-	{:else if failed}
-		<EmptyState
-			compact
-			icon="alert"
-			tone="combat"
-			title="Couldn’t load this editor"
-			description="Check your connection, then try again. Nothing has changed."
-			data-testid="edit-sheet-error"
-		>
-			{#snippet actions()}
-				<Button variant="secondary" icon="refresh" onclick={retry}>Try again</Button>
-			{/snippet}
-		</EmptyState>
-	{:else}
-		<div class="loading" role="status" aria-busy="true" data-testid="edit-sheet-loading">
-			<span class="visually-hidden">Loading the editor…</span>
-			<Skeleton height="1rem" width="40%" />
-			<Skeleton height="3.5rem" radius="var(--radius-md)" />
-			<Skeleton height="3.5rem" radius="var(--radius-md)" />
-			<Skeleton height="3.5rem" radius="var(--radius-md)" />
+		<div bind:this={body} hidden={reasoning || conflict}>
+			<Sheet
+				bind:this={sheet}
+				{...spec.props(session, session.edits, exercise, { onskip, onconflict: conflicted })}
+			/>
 		</div>
+		{#if conflict}
+			<p class="conflict" role="status" data-testid={`${kind}-conflict`}>
+				It changed after you opened this session, so nothing was {spec.done}. Load the latest and
+				try again.
+			</p>
+		{:else if reasoning && spec.reason !== null}
+			<div class="why" bind:this={why}>
+				<TextArea
+					label="Kept with the change"
+					optional
+					bind:value={reason}
+					placeholder={spec.reason}
+					maxlength={200}
+					rows={2}
+					data-testid="edit-reason"
+				/>
+			</div>
+		{/if}
+	{:else if failed}
+		<div class="failed" data-testid="edit-sheet-error">
+			<Notice tone="danger" title="Couldn’t load this editor">
+				Check your connection, then try again. Nothing has changed.
+			</Notice>
+			<!-- The strong text link (an error line's Try again), with a 44 px target. -->
+			<button type="button" class="text-link again" data-strong onclick={retry}>Try again</button>
+		</div>
+	{:else}
+		<p class="loading" role="status" aria-busy="true" data-testid="edit-sheet-loading">
+			Getting it ready…
+		</p>
 	{/if}
 </BottomSheet>
 
-{#snippet saveBar()}
+{#snippet footerBar()}
 	<div bind:this={footer}>
-		<Button block loading={busy} onclick={save} data-testid="edit-save">{action}</Button>
+		{#if action}
+			<Button
+				size="lg"
+				block
+				variant={action.variant}
+				loading={conflict ? reloading : busy}
+				onclick={conflict ? reload : save}
+				data-testid="edit-save">{action.label}</Button
+			>
+		{/if}
+		{#if spec.reason !== null && !reasoning && !conflict}
+			<div class="add">
+				<Button variant="link" onclick={addReason}>Add a reason</Button>
+			</div>
+		{/if}
 	</div>
 {/snippet}
 
 <style>
+	/* One secondary line while the edit's code is on its way. */
 	.loading {
+		padding-bottom: var(--space-2);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* The red line, what to do, and Try again as the strong text link. */
+	.failed {
 		display: grid;
+		justify-items: start;
 		gap: var(--space-3);
 		padding-bottom: var(--space-2);
+	}
+
+	.again {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--touch-target);
+		font: var(--type-button);
+	}
+
+	.conflict {
+		padding-bottom: var(--space-2);
+		font: var(--type-body);
+		color: var(--color-text);
+	}
+
+	.why {
+		padding-bottom: var(--space-2);
+	}
+
+	/* Add a reason, centred under the button. */
+	.add {
+		display: flex;
+		justify-content: center;
+		padding-top: var(--space-5);
 	}
 </style>

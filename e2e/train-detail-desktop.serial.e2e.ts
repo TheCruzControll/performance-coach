@@ -10,7 +10,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { addDays } from '../src/lib/domain/calendar';
-import { shortDate } from '../src/lib/ui/program/words';
 import {
 	BELOW_DESKTOP_WIDTH,
 	DESKTOP,
@@ -259,13 +258,12 @@ test.describe('a program that starts next week', () => {
 		const full = titled('Full body');
 		await gotoHydrated(page, open(full));
 
-		const move = page.getByRole('dialog', { name: 'Move session' });
+		const move = page.getByRole('dialog', { name: 'Move the session to' });
 		await page.getByTestId('change-session').click();
 		await page.getByTestId('change-sheet').getByTestId('move-session').click();
 		await expectCentredDialog(page, move);
-		await move
-			.getByRole('radio', { name: new RegExp(`^${shortDate(addDays(seeded.weekStart, 2))}\\b`) })
-			.check();
+		// Wednesday (the week's third day), by its weekday.
+		await move.getByRole('radio', { name: /^Wednesday\b/ }).check();
 		await save(move).click();
 		await expect(toastWith(page, 'Moved to Wednesday · version 2')).toBeVisible();
 		await expect(move).toBeHidden();
@@ -289,7 +287,8 @@ test.describe('a program that starts next week', () => {
 		await expect(toastWith(page, 'Adjusted Intervals · version 4')).toBeVisible();
 		await expect(facts(page).nth(1)).toContainText('5 × 400 m');
 
-		const skip = page.getByRole('dialog', { name: 'Skip session' });
+		// Skip's sheet, titled by its day and kind ('Skip {weekday}’s run'): the one edit sheet open.
+		const skip = page.getByTestId('edit-sheet');
 		await gotoHydrated(page, open(titled('Easy run')));
 		await page.getByTestId('change-session').click();
 		await page.getByTestId('change-sheet').getByTestId('skip-session').click();

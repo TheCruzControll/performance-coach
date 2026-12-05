@@ -28,6 +28,7 @@
 	import Skeleton from '../components/Skeleton.svelte';
 	import TextArea from '../components/TextArea.svelte';
 	import Toggle from '../components/Toggle.svelte';
+	import type { EditAction } from './EditSheetHost.svelte';
 	import type { SwapTarget } from './session-words';
 
 	interface Props {
@@ -81,6 +82,11 @@
 			failure = found.sessionLineage ?? found.plannedExerciseLineage ?? found[''] ?? null;
 			focusFirstError(fields);
 		} else failure = typeof data?.message === 'string' ? data.message : NOT_SAVED;
+	}
+
+	/** EditSheetHost's button: none while the alternatives stream, or when none fits. */
+	export function action(): EditAction | null {
+		return choices?.alternatives.length ? { label: 'Swap', variant: 'primary' } : null;
 	}
 
 	/** EditSheetHost's Save: validate, then post the swap with the version shown. */

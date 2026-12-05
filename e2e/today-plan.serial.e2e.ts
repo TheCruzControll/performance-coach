@@ -119,8 +119,9 @@ async function skipFromItsPage(page: Page, lineage: string, toast: string) {
 	await gotoHydrated(page, `/train/session/${lineage}`);
 	await page.getByTestId('change-session').click();
 	await page.getByTestId('change-sheet').getByTestId('skip-session').click();
-	const sheet = page.getByRole('dialog', { name: 'Skip session' });
-	await expect(sheet.getByLabel(/^Reason/)).toBeVisible();
+	// Skip's sheet, titled by its day and kind ('Skip today’s run'): the one edit sheet open.
+	const sheet = page.getByTestId('edit-sheet');
+	await expect(sheet.getByLabel(/^Why, if you want to say/)).toBeVisible();
 	await sheet.getByTestId('edit-save').click();
 	await expect(toastWith(page, toast)).toBeVisible();
 }
