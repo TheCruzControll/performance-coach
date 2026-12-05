@@ -5,7 +5,8 @@
  * and then done, and gives way to the words; each block's words as they arrive, in the answer's
  * own type, and then the checked block, labelled, with the sources it cites. Stop ends on 'You
  * stopped this answer' with Ask again, which puts the question back in the composer; a dropped
- * stream ends on the stored final; leaving mid-answer ends on 'Interrupted' with Retry. Nothing in
+ * stream ends on the stored final; leaving mid-answer ends on the red line 'The answer was
+ * interrupted.' with Try again; a timeout is said once, under its partial. Nothing in
  * the browser talks to the model's API. The stream client is loaded on demand, never in the
  * route's initial JavaScript.
  *
@@ -411,15 +412,23 @@ test('an answer that fails while it streams ends on its stored partial with Retr
 	await ask(page, BENCH);
 
 	await expect(answers).toHaveCount(before + 1, { timeout: 20_000 });
-	await expect(answers.last().getByTestId('answer-ended')).toHaveText('Failed');
+	// How it ended is said once, under the partial, by the turn that knows it timed out (v2/19d).
+	const why = page.getByTestId('live-ended').getByTestId('turn-notice');
+	await expect(why).toContainText('The answer took too long.');
+	await expect(answers.last().getByTestId('answer-ended')).toHaveCount(0);
 	await expect(page.getByTestId('live-answer')).toHaveCount(0);
 	const retry = page.getByRole('button', { name: 'Try again' });
 	await expect(retry).toBeVisible();
 
-	// Retry fails too: its own partial follows the first, and Retry still shows.
+	// Retry fails too: its own partial follows the first, which now says its own stored ending
+	// (failed: the coach's side), with no Try again; Retry still shows once, under the newest.
 	await retry.click();
 	await expect(answers).toHaveCount(before + 2, { timeout: 20_000 });
-	await expect(answers.last().getByTestId('answer-ended')).toHaveText('Failed');
+	await expect(answers.nth(-2).getByTestId('answer-ended')).toContainText(
+		'The coach service had a problem.'
+	);
+	await expect(answers.last().getByTestId('answer-ended')).toHaveCount(0);
+	await expect(why).toContainText('The answer took too long.');
 	await expect(page.getByTestId('live-answer')).toHaveCount(0);
 	await expect(retry).toBeVisible();
 
@@ -447,7 +456,10 @@ test('leaving mid-answer interrupts it; back on the conversation, Retry asks the
 
 	await setCoachFault(request, 'none');
 	await openThread(page, seeded.threads.bench!);
-	await expect(ended(page).last()).toHaveText('Interrupted');
+	// One red line and what happened under it (v2/19d); stored, it is read in place, not announced.
+	await expect(ended(page).last()).toContainText('The answer was interrupted.');
+	await expect(ended(page).last()).toContainText('Your question is kept.');
+	await expect(ended(page).last()).not.toHaveAttribute('role', /./);
 	const retry = page.getByRole('button', { name: 'Try again' });
 	await expect(retry).toBeVisible();
 	await expectNoSideScroll(page);

@@ -3,6 +3,7 @@ import {
 	COMPOSER_COUNT_FROM,
 	composerCount,
 	pointerOf,
+	repeatsPress,
 	sendsOnKey,
 	type ComposerKey
 } from './composer-keys.ts';
@@ -41,6 +42,20 @@ describe('sendsOnKey', () => {
 		expect(sendsOnKey(key('Enter', { altKey: true }), 'fine')).toBe(false);
 		expect(sendsOnKey(key('a'), 'fine')).toBe(false);
 		expect(sendsOnKey(key(' '), 'fine')).toBe(false);
+	});
+});
+
+describe('repeatsPress', () => {
+	it('stops Enter or Space held on the control from pressing it again', () => {
+		expect(repeatsPress({ key: 'Enter', repeat: true })).toBe(true);
+		expect(repeatsPress({ key: ' ', repeat: true })).toBe(true);
+	});
+
+	it('lets the first press through, and every other key repeat', () => {
+		expect(repeatsPress({ key: 'Enter', repeat: false })).toBe(false);
+		expect(repeatsPress({ key: ' ', repeat: false })).toBe(false);
+		expect(repeatsPress({ key: 'Tab', repeat: true })).toBe(false);
+		expect(repeatsPress({ key: 'ArrowDown', repeat: true })).toBe(false);
 	});
 });
 

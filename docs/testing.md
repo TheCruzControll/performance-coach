@@ -1813,10 +1813,12 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 - `coach-screen.serial.e2e.ts`: the top line and the greeting's questions, History's list and empty
   state, each unavailable statement, the 404, opening and the load-failed statement.
 - `coach-stream.serial.e2e.ts`: the step line ('Thinking…', then the step), streamed blocks, Stop
-  and Ask again, a dropped stream, leaving mid-answer; the stream client loads on demand.
-- `coach-states.serial.e2e.ts`: every failed-turn state (provider, rate-limit countdown, budget,
-  unavailable with a direct answer, refused, timeout, busy, offline), Retry leaving one owner
-  message; the stream client failing once and twice.
+  and Ask again, a dropped stream, a failed answer and its Retry, leaving mid-answer ('The answer
+  was interrupted.'); the stream client loads on demand.
+- `coach-states.serial.e2e.ts`: every failed-turn state in its shape (provider, a rate limit
+  counting down in the message box, the daily limit's 'Back tomorrow', unavailable with a direct
+  answer, refused, a timeout said once under its partial, busy, offline), Retry leaving one owner
+  message; a failure said from inside an open sheet; the stream client failing once and twice.
 - `coach-proposals.serial.e2e.ts` and `coach-proposal-decisions.serial.e2e.ts`: cards inline,
   Accept → version N in Train, a double tap → one version, a tampered request ignored, an owner
   edit → superseded; reject with a reason, Ask for changes, 500 then Retry, offline, chunk
@@ -2078,8 +2080,8 @@ Authentication guards it):
    answer runs): the answer ends with the words already shown and the line 'You stopped this
    answer' with Ask again, which puts the question back in the message box, and a reload keeps
    that line. Then lock the phone during a streamed answer for about 30 seconds and unlock: the
-   answer has either finished, or it reads 'Interrupted' with Try again. Either way the answer is
-   not drawn twice.
+   answer has either finished, or it ends on the red line 'The answer was interrupted.' with Try
+   again. Either way the answer, and how it ended, is not drawn twice.
 10. Coach (M5), the keyboard and the safe areas: installed to the home screen as in item 2, open the
     Coach tab and tap the message box. The keyboard rises, the box stays above it, and the thread
     scrolls above the box, not under it. On the phone Return adds a new line and does not send; Send
@@ -2090,11 +2092,12 @@ Authentication guards it):
     and Ask for changes. Nothing changes until Accept. Tap Accept: the card reads 'Applied as version
     N' with 'View in Train', and that link opens the version in Train. Reject opens a sheet with an
     optional reason, for a proposal you do not want.
-12. Coach (M5), the offline notice: turn on airplane mode and ask the coach a question. The turn ends
-    in the notice 'You’re offline' with 'The coach needs a connection. Try again once you’re back
-    online.' and Try again. With a proposal card on screen, Accept, Reject and Ask for changes are
-    disabled, and the card says 'You’re offline. Decide once you’re back online.' Turn airplane mode
-    off and tap Try again: the answer streams.
+12. Coach (M5), the offline notice: turn on airplane mode and ask the coach a question. The message
+    box reads 'Offline' and still sends; the turn ends on the coach's reply 'You’re offline. I need a
+    connection to answer. Logging your workout still works.' with a Try again row. With a proposal
+    card on screen, Accept, Reject and Ask for changes are disabled, and the card says 'You’re
+    offline. Decide once you’re back online.' Turn airplane mode off and tap Try again: the answer
+    streams.
 13. Coach (M5), a logged weigh-in and Undo: ask "I weighed 82.4 kg this morning". The answer says it
     logged the weight, and a card after it reads 'Logged 82.4 kg for today' with an Undo button. Tap
     Undo: the button is busy, then the card reads 'Undone'. After a reload the card is gone, because
