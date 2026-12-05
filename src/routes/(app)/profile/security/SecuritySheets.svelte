@@ -38,6 +38,7 @@
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import RecoveryCodes from '#lib/ui/components/RecoveryCodes.svelte';
 	import TextField from '#lib/ui/components/TextField.svelte';
+	import { returnFocus } from '#lib/ui/focus-return.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 
 	interface Props {
@@ -168,6 +169,20 @@
 		if (!pending) deviceForm?.requestSubmit();
 	}
 
+	/**
+	 * A device signed out takes its row, the sheet's opener, with it: the focus lands on Devices'
+	 * title instead (as a removed class's lands on Add a class, ScheduleEditor), once the sheet
+	 * has closed, and only while it is nowhere else (the page's body, or a sheet closing).
+	 */
+	function landOnDevices() {
+		const title = document.querySelector<HTMLElement>('[data-devices-title]');
+		const nowhere = () => {
+			const at = document.activeElement;
+			return !at || at === document.body || !!at.closest('dialog');
+		};
+		if (title && nowhere()) returnFocus(title, nowhere);
+	}
+
 	const revoke: SubmitFunction = ({ formElement }) => {
 		pending = true;
 		const name = device?.device ?? 'that device';
@@ -176,6 +191,7 @@
 			if (result.type === 'success') {
 				toast.show(`Signed out ${name}`, { tone: 'positive' });
 				deviceOpen = false;
+				closed();
 			} else if (needsPasskey(result)) {
 				confirm(() => formElement.requestSubmit());
 			} else if (result.type === 'failure') {
@@ -187,6 +203,7 @@
 			}
 			// The action is Security's: stay on Devices and refresh it, never go to Security.
 			await update({ reset: false, navigate: false });
+			if (result.type === 'success') landOnDevices();
 		};
 	};
 

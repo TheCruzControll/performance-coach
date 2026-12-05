@@ -105,7 +105,9 @@
 		<a class="back-link" href={resolve('/(app)/profile/security')} data-testid="back-to-security">
 			<Icon name="chevron-left" size={16} /> Security
 		</a>
-		<h1 class="title">Devices</h1>
+		<!-- Focusable from script only: where the focus lands once a device signed out has taken its
+		     row away (SecuritySheets). -->
+		<h1 class="title" tabindex="-1" data-devices-title>Devices</h1>
 		<p class="lede">Where you’re signed in right now.</p>
 
 		<!-- This device first, then recovery sign-ins, then the rest by last activity (listSessions). -->
