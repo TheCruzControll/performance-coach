@@ -179,10 +179,10 @@ test.describe('a program that starts next week', () => {
 		await expect(toastWith(page, 'Moved to Saturday · version 2')).toBeVisible();
 		await expect(sheet(page)).toBeHidden();
 		await expect(changeButton(page)).toBeFocused();
-		await expect(page.locator('header.page-header .eyebrow')).toHaveText(
+		await expect(page.getByTestId('session-when')).toHaveText(
 			`${longDate(saturday)} · Morning · moved from Mon · week 1 · about 60 min`
 		);
-		await expect(page.getByTestId('session-status')).toHaveText('Moved from Mon');
+		await expect(page.getByTestId('session-status')).toHaveText('moved from Mon');
 
 		// Every version as it was: version 1 still plans it on Monday.
 		expect(await versionsOf(full.lineage)).toEqual([
@@ -207,7 +207,7 @@ test.describe('a program that starts next week', () => {
 			lineName(saturday, [lineDay(saturday, seeded.today), 'Full body', '60 min'])
 		);
 		await gotoHydrated(page, open(full));
-		await expect(page.getByTestId('session-status')).toHaveText('Moved from Mon');
+		await expect(page.getByTestId('session-status')).toHaveText('moved from Mon');
 		expect(errors).toEqual([]);
 	});
 
@@ -456,10 +456,10 @@ test.describe('a program that starts next week', () => {
 		}, testInfo) => {
 			await gotoHydrated(page, open(titled('Full body')));
 			const change = changeButton(page);
-			const background = () => change.evaluate((el) => getComputedStyle(el).backgroundColor);
-			const resting = await background();
+			const colour = () => change.evaluate((el) => getComputedStyle(el).color);
+			const resting = await colour();
 			await change.hover();
-			await expect.poll(background).not.toBe(resting);
+			await expect.poll(colour).not.toBe(resting);
 			await page.mouse.move(720, 880);
 
 			// From the keyboard: Tab reaches it after the rail and Back, with a focus ring.

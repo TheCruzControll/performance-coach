@@ -6,7 +6,7 @@
  * (source 'swap') is saved, Profile → Exercises lists it, and every later session swaps too.
  * With bodyweight only, the power clean has nothing that fits: the sheet says why, links to
  * Profile → Equipment, and nothing can be saved. Save is busy while it posts; Close and Escape
- * return focus to the menu's Swap row, and then to the exercise's Change pill.
+ * return focus to the menu's Swap row, and then to the exercise's row on the page.
  *
  * The program is seeded next week (PROGRAM_TZ), so every one of its days is ahead on any weekday.
  * Serial: programs and the profile are the one owner's (e2e/program-support.ts).
@@ -33,19 +33,17 @@ test.beforeEach(async () => {
 
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Swap exercise' });
 const save = (page: Page) => sheet(page).getByTestId('edit-save');
-/** An exercise's Change pill opens the session's menu on that exercise; Swap is one of its rows. */
-const changeExercise = (page: Page, name: string) =>
-	page.getByRole('button', { name: `Change ${name}`, exact: true });
+/** An exercise's row opens the session's menu on that exercise; Swap is one of its rows. */
+const exercise = (page: Page, name: string) =>
+	page.getByTestId('exercise').filter({ has: page.getByText(name, { exact: true }) });
 const menu = (page: Page) => page.getByTestId('change-sheet');
 const swapRow = (page: Page) => menu(page).getByTestId('swap-exercise');
-const exercise = (page: Page, name: string) =>
-	page.getByTestId('exercise').filter({ has: page.getByRole('heading', { name, exact: true }) });
 const alternatives = (page: Page) => sheet(page).getByRole('radio');
 const never = (page: Page) => sheet(page).getByRole('switch', { name: /^Never prescribe/ });
 
-/** Open Swap on `name` (its Change, then Swap) and wait for its alternatives. */
+/** Open Swap on `name` (its row, then Swap) and wait for its alternatives. */
 async function openSwap(page: Page, name: string) {
-	await changeExercise(page, name).click();
+	await exercise(page, name).click();
 	await swapRow(page).click();
 	await expect(alternatives(page).first()).toBeVisible();
 }
@@ -207,7 +205,7 @@ test.describe('a program that starts next week', () => {
 			notes: null
 		});
 		await gotoHydrated(page, open(fullBody(0)));
-		await changeExercise(page, 'Power clean').click();
+		await exercise(page, 'Power clean').click();
 		await swapRow(page).click();
 		const empty = sheet(page).getByTestId('swap-empty');
 		await expect(empty).toContainText('Nothing fits your equipment and injuries');
@@ -226,11 +224,11 @@ test.describe('a program that starts next week', () => {
 		await openSwap(page, 'Bench press');
 		await sheet(page).getByRole('button', { name: 'Close' }).click();
 		await expect(sheet(page)).toBeHidden();
-		// The menu's Swap row, which the menu still shows; Escape closes the menu, to the exercise's Change.
+		// The menu's Swap row, which the menu still shows; Escape closes the menu, to the exercise's row.
 		await expect(swapRow(page)).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(menu(page)).toBeHidden();
-		await expect(changeExercise(page, 'Bench press')).toBeFocused();
+		await expect(exercise(page, 'Bench press')).toBeFocused();
 
 		await openSwap(page, 'Barbell row');
 		await page.keyboard.press('Escape');
@@ -238,7 +236,7 @@ test.describe('a program that starts next week', () => {
 		await expect(swapRow(page)).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(menu(page)).toBeHidden();
-		await expect(changeExercise(page, 'Barbell row')).toBeFocused();
+		await expect(exercise(page, 'Barbell row')).toBeFocused();
 		expect(await exercisesIn(fullBody(0).lineage)).toHaveLength(1);
 	});
 
@@ -256,7 +254,7 @@ test.describe('a program that starts next week', () => {
 			notes: null
 		});
 		await auditThemes(page, async () => {
-			await changeExercise(page, 'Power clean').click();
+			await exercise(page, 'Power clean').click();
 			await swapRow(page).click();
 			await expect(sheet(page).getByTestId('swap-empty')).toBeVisible();
 		});
@@ -301,11 +299,13 @@ test.describe('a program that starts next week', () => {
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, open(fullBody(0)));
-			const swap = changeExercise(page, 'Back squat');
-			const background = () => swap.evaluate((el) => getComputedStyle(el).backgroundColor);
-			const resting = await background();
+			// The exercise's row: its name dims under the pointer.
+			const swap = exercise(page, 'Back squat');
+			const name = swap.getByTestId('exercise-name');
+			const colour = () => name.evaluate((el) => getComputedStyle(el).color);
+			const resting = await colour();
 			await swap.hover();
-			await expect.poll(background).not.toBe(resting);
+			await expect.poll(colour).not.toBe(resting);
 			await page.mouse.move(720, 880);
 
 			await swap.focus();

@@ -649,11 +649,11 @@ describe('exerciseWords', () => {
 		const bench = [set({ sets: 4, loadKind: 'absolute', loadValue: 72.5, loadUnit: 'kg' })];
 		expect(words(bench)).toMatchObject({
 			line: { sets: '4 × 5', load: '72.5 kg', loadQuiet: false },
-			summary: '4 sets of 5 at 72.5 kg'
+			summary: '4 sets of 5 at 72.5 kg, RPE 7'
 		});
 		// 72.5 kg in pounds, to the nearest 5 lb.
 		expect(words(bench, lb).line.load).toBe('160 lb');
-		expect(words(bench, lb).summary).toBe('4 sets of 5 at 160 lb');
+		expect(words(bench, lb).summary).toBe('4 sets of 5 at 160 lb, RPE 7');
 	});
 
 	it('a fraction of a known 1RM reads as its load; with no 1RM yet, as its fraction', () => {
@@ -668,7 +668,7 @@ describe('exerciseWords', () => {
 		expect(words([ofMeasured], lb).line.load).toBe('155 lb');
 		const unknown = set({ loadKind: 'percent_1rm', loadValue: 0.725, loadBasis: 'estimated' });
 		expect(words([unknown]).line.load).toBe('72.5%');
-		expect(words([unknown]).summary).toBe('3 sets of 5');
+		expect(words([unknown]).summary).toBe('3 sets of 5, RPE 7');
 	});
 
 	it('a load from the week-1 estimate reads as a load once there is one, else as its fraction', () => {
@@ -677,7 +677,7 @@ describe('exerciseWords', () => {
 		// 72 % of 140 kg is 100.8 kg, to the nearest 2.5 kg.
 		expect(words(backOff, { ...kg, oneRepMaxKg: 140 })).toMatchObject({
 			line: { load: '100 kg' },
-			summary: '3 sets of 5 at 100 kg'
+			summary: '3 sets of 5 at 100 kg, RPE 7'
 		});
 	});
 
@@ -764,7 +764,10 @@ describe('exerciseWords', () => {
 
 	it('counts a held time, a distance and a range, one set or several', () => {
 		const plank = set({ repsMin: null, repsMax: null, seconds: 45 });
-		expect(words([plank])).toMatchObject({ line: { sets: '3 × 0:45' }, summary: '3 sets of 0:45' });
+		expect(words([plank])).toMatchObject({
+			line: { sets: '3 × 0:45' },
+			summary: '3 sets of 0:45, RPE 7'
+		});
 		const carry = set({ sets: 2, repsMin: null, repsMax: null, metres: 400, targetRpe: null });
 		expect(words([carry])).toMatchObject({
 			line: { sets: '2 × 400 m' },
@@ -797,7 +800,7 @@ describe('exerciseWords', () => {
 		);
 		expect(squat).toEqual({
 			line: { sets: '1 × 5', load: 'RPE 7', loadQuiet: false },
-			summary: '1 set of 5',
+			summary: '1 set of 5, RPE 7',
 			detail: [
 				'Warm-up · 2 × 5 · Rest 1:00',
 				// 72 % of 150 kg is 108 kg, to the nearest 2.5 kg.
