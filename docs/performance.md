@@ -885,8 +885,117 @@ prints the two medians and is not gated. Job 137946423098's log:
 
 M7 adds 134.7 ms to the median of Train's load on CI's runner, against the plan's +10 ms target.
 The same line read from +126.7 ms to +187.2 ms on three other pull request runs that day:
-45242115229 (#630), 45238420370 (#629) and 45244242897 (the train of #633). The reads run one
-after another (docs/known-issues.md, "M7 adds sequential reads to Train's load").
+45242115229 (#630), 45238420370 (#629) and 45244242897 (the train of #633). What that time is made
+of is measured below (docs/known-issues.md, "M7 still adds CPU and round trips to Train's load").
+
+### What Train's M7 time is made of — measured 2026-12-05
+
+Unlike the rest of this section, these numbers were measured locally, on one machine: an Apple M2
+× 8 with 8 GB under macOS, Node 22.23.4 and Postgres 18.6 on localhost, shared with other work
+(load average 3 to 7). The database was a private copy of the explain database as
+`scripts/explain/history.explain.ts` loads it, saved twice: as the M7 pair reads it (state A, after
+M6's loads), and after the main screens' onboarding (state B: two goals and a schedule). Both show
+the same week: the last week of the two years, a deload week whose one avoid finding is an
+explained trade-off. Every median below is of 15 loads after warm-ups, with its min and max.
+
+**The documented pair, reproduced.** `pnpm db:explain` printed the M7 line four times on the
+commit before this change: +87.1, +88.5, +90.7 and +92.7 ms (96.3 to 103.6 ms with M7, 9.3 to
+11.0 ms without), against CI's +134.7 ms. After it, twice on the same machine: +30.7 and +28.7 ms
+(40.3 and 36.3 ms with M7, 9.6 and 7.6 ms without). The pair runs on one client, so this is the
+dry run's skip alone (below). In the same runs `/train` on the main screens, which reads on a pool
+of 5, went from 78.8 to 60.2 ms (one run each; its p95 from 176.7 to 139.9 ms).
+
+**Where the time goes.** A harness kept out of the repository timed `loadTrainWeek` as
+`scripts/explain/periodisation.cases.ts` does (the same owner and clock, 3 warm-up pairs, then 15
+runs of each, interleaved, on one client), with each awaited part timed and each statement timed
+from its send to its rows parsed. State A, median of 15 probed loads (93.5 ms, 56 statements):
+
+| M7's part                                                   | Statements | In statements | Outside them (CPU) |
+| ----------------------------------------------------------- | ---------: | ------------: | -----------------: |
+| The why (explain.ts)                                        |          1 |        0.8 ms |             0.1 ms |
+| The findings' program, weeks, week's sessions and done ones |          8 |        3.9 ms |             0.8 ms |
+| The evaluation context, one read-only transaction           |         27 |       23.5 ms |             7.3 ms |
+| · of which the training profile, a section at a time        |         13 |        2.8 ms |             0.6 ms |
+| · of which 49 days of facts                                 |          4 |       12.9 ms |             1.4 ms |
+| · of which the 49 days' plan                                |          5 |        6.0 ms |             1.8 ms |
+| · of which the load model                                   |          0 |             – |             2.5 ms |
+| evaluateWeek                                                |          0 |             – |             2.5 ms |
+| The scheduler's dry run for 'Moving … clears this.'         |          0 |             – |            39.5 ms |
+| The week's kind line (week-line.ts)                         |          4 |        2.2 ms |             0.4 ms |
+| M7 in all                                                   |         40 |       30.7 ms |            50.6 ms |
+
+- The largest part is CPU: the dry run (`repairWeek`) tried 12 candidate weeks, each with the
+  49-day load model (about 2.2 ms each, 26.7 ms in all), and evaluated the week twice. Its only
+  output on Train is the sentence 'Moving X to Y clears this.', which only a heads-up shows, and
+  this week's avoid finding is an explained trade-off: the sentence was never shown. In state B
+  the dry run tried 2 weeks (15.9 ms), and M7 added 64.0 ms in all.
+- Within the load model, a session's Monday is worked out again for every day and body system
+  (`typicalOf`), which a CPU profile put at about 60 % of its time.
+- The statements' 30.7 ms include the round trip to localhost and node-postgres's parsing; the
+  slowest is the 49 days of sets (7.9 ms). The same statement, with the same parameters, is sent
+  more than once in one load: the version's weeks 5 times, its blocks 3 times, the profile row 3
+  times, the active program and the goals twice each.
+
+**One change at a time**, each against the same baseline, its page data compared byte for byte
+with the baseline's (identical every time). State A, ms:
+
+| Change                                                        | Statements | One client        | Pool of 5         | Pool, about 6.2 ms a statement | Pool, 21.8 ms a statement |
+| ------------------------------------------------------------- | ---------: | ----------------- | ----------------- | ------------------------------ | ------------------------- |
+| None                                                          |         56 | 97.5 (89.8–107.7) | 96.9 (92.4–101.6) | 550.8 (517.9–575.7)            | 1459.8 (1440.4–1484.8)    |
+| a1: the parts after the week read together                    |         56 | 90.4 (86.5–97.9)  | 92.4 (83.5–107.4) | 493.1 (436.3–548.7)            | 1296.8 (1271.0–1330.7)    |
+| a2: a1, and the context beside the week's own reads           |         56 | 94.9 (87.5–210.4) | 89.8 (83.9–103.6) | 467.3 (368.4–519.4)            | 1126.0 (1065.7–1237.2)    |
+| b: the week's sessions from the context, its week kind passed |         50 | 95.7 (86.5–113.8) | 90.9 (84.8–99.0)  | 509.3 (485.0–532.2)            | 1318.7 (1297.2–1352.2)    |
+| c1: no dry run unless a heads-up can show its sentence        |         56 | 72.9 (56.6–89.2)  | 67.6 (54.6–80.1)  | 498.1 (460.4–539.5)            | –                         |
+| c2: the load model's Mondays and typical sessions worked once |         56 | 80.4 (72.2–88.9)  | 81.7 (73.6–163.7) | –                              | –                         |
+
+- Without M7 the load stayed at 9.6 to 11.6 ms on one client or the pool.
+- The last two columns are a simulation, not Neon: the harness waited before each statement, as
+  `scripts/explain/screens.cases.ts` does for Today. 5 and 20 ms were asked for; the timers
+  overshot, and the waits measured are in the headings.
+- On one client nothing runs together, so a1 and a2 change nothing there. Locally they gain 4 to
+  7 ms on the pool, within the spread, because the time is CPU. On a network they gain the most:
+  a2 takes the wait of about 14 statements off the load.
+- b sends 6 statements fewer but, once a2 reads the week beside the context, most of them are off
+  the path. c2 helps most where the dry run runs.
+
+**Kept: c1, a1 and a2.** The dry run now runs only when a heads-up is among the week's findings
+(`src/lib/server/services/periodisation/evaluate.ts`), which gives the same page by construction:
+only a heads-up reads its sentence. On the pool, Train reads the review's changes, the why and the
+findings, the goals and the kind line, and the re-plan note together, and the findings read their
+context beside the week. On a transaction, and on the one client of the explain pair, they are
+read in turn, as before (`readsTogether` in `src/lib/server/db/client.ts`). Before and after,
+interleaved, ms:
+
+| Load                                                | Before                 | After                  | M7 added, before → after |
+| --------------------------------------------------- | ---------------------- | ---------------------- | ------------------------ |
+| State A, one client (the pair's method)             | 98.0 (91.2–107.8)      | 63.5 (54.6–81.9)       | +88.4 → +53.4            |
+| State A, pool of 5                                  | 95.6 (90.3–104.9)      | 52.0 (44.1–63.2)       | +85.4 → +41.7            |
+| State B, pool of 5                                  | 71.1 (65.9–77.1)       | 50.6 (42.2–63.8)       | +61.9 → +40.8            |
+| State A, pool of 5, 6.2 ms a statement (simulated)  | 557.8 (547.5–596.5)    | 385.4 (339.9–414.1)    | +441.5 → +272.3          |
+| State B, pool of 5, 6.2 ms a statement (simulated)  | 519.1 (494.2–556.2)    | 380.1 (361.5–411.1)    | +399.4 → +268.4          |
+| State A, pool of 5, 21.8 ms a statement (simulated) | 1465.4 (1418.9–1485.9) | 1057.0 (1041.9–1130.5) | +1079.6 → +716.7         |
+
+**What "together" means in production.** The app's database is a node-postgres pool over TCP to
+Neon's pooler, `DB_POOL_MAX` (5) connections an instance (`src/lib/server/db/client.ts`). Reads
+together each take a connection of their own and overlap on Neon; the statements of one
+transaction share a connection and run in turn. 27 of M7's 40 statements are the evaluation
+context's, in one read-only transaction with its statement timeout
+(`src/lib/server/services/periodisation/context.ts`), so reading together cannot shorten them: the
+statements on Train's path after the week went from 43 to about 29, and those 27 are the floor.
+One Train load now holds up to 5 connections at once, the pool's size. With M7 off, reading the
+review's changes, the goals and the re-plan note together took the load at 21.8 ms a statement
+from 385.8 to 340.3 ms.
+
+**What limits these numbers.** One machine, shared and loaded, and one run of 15 loads a cell, so
+a difference under about 10 ms is within the spread. The harness ran Train's loads in a process of
+their own, while the explain pair runs late in a long one: after the change the pair read about
+20 ms lower than the harness on the same code, so compare numbers within one harness only.
+Postgres was on localhost, with no network: CI's runner took about 45 % longer on the same pair
+(142.3 ms with M7, against 96.3 to 103.6 ms here), and its pair read from +126.7 to +187.2 ms on
+other runs. The simulated round trip is a timer before each statement: it leaves out Neon's own
+server time, TLS, the pooler and a cold connection, and it is an estimate, not a measurement of
+production. The week measured has no heads-up, which is the case c1 removes; a week with one still
+runs the dry run (about 40 ms in state A).
 
 ### Page loads on the main screens
 
@@ -925,7 +1034,8 @@ analytics queries, in "M6 (analytics and reviews)" above and in the same artifac
   findings, the season timeline, the Move sheet, the re-plan and deload cards, and the heart-rate
   fields. The perf project and Lighthouse run locally only, and the M7 performance slice (m7/56)
   was never built.
-- Train's server time on Neon, where each of the sequential reads is a round trip.
+- Train's server time on Neon, where each statement is a round trip: the round trips in "What
+  Train's M7 time is made of" are simulated.
 - The plan's same-run timing pairs for the coach's periodisation tools and the re-plan preview
   (m7/55 and m7/56 in the M7 plan): no M7 explain case other than Train's exists.
 - Real-user numbers for the M7 routes: none is recorded in this section.
