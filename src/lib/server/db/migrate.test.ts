@@ -1,6 +1,6 @@
 /**
  * migrate.ts disposableTarget, the one rule for which databases the test tooling may drop,
- * truncate or rewrite: a disposable name AND a host on this machine, read as pg reads the URL.
+ * empty or rewrite: a disposable name AND a host on this machine, read as pg reads the URL.
  * And resetDatabase, which refuses any other before it opens a connection.
  */
 import pg from 'pg';

@@ -175,7 +175,7 @@ export const LOCAL_DATABASE_HOSTS: readonly string[] = ['localhost', '127.0.0.1'
 export type DisposableTarget = { ok: true } | { ok: false; reason: string };
 
 /**
- * Whether the database at `url` is one the test tooling may drop, truncate or rewrite: its name
+ * Whether the database at `url` is one the test tooling may drop, empty or rewrite: its name
  * ends in `_test`, `_e2e` or `_explain`, and it is on this machine (LOCAL_DATABASE_HOSTS, or a
  * Unix socket: a host that is a path). A hosted database with such a name (a Neon branch named
  * `coach_e2e`) is refused, and there is no switch that allows one.
