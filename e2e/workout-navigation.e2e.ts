@@ -12,14 +12,15 @@ import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import {
+	afterDone,
 	gotoWorkout,
 	readOutbox,
 	readWorkout,
 	seedWorkout,
 	slidesEnded,
+	type WatchedMove,
 	watchMove,
-	workoutDay,
-	type WatchedMove
+	workoutDay
 } from './workout-support';
 
 let kit: StrengthKit;
@@ -104,8 +105,11 @@ async function audit(page: Page): Promise<string[]> {
 	);
 }
 
-/** Logs the leg press's three sets at 120 kg: the first asks for the weight, the rest keep it. */
-async function finishLegPress(page: Page) {
+/**
+ * Logs the leg press's three sets at 120 kg: the first asks for the weight, the rest keep it. Each
+ * rest is ended with Start next set; with `keepLastRest`, the last set's rest is left on screen.
+ */
+async function finishLegPress(page: Page, { keepLastRest = false } = {}) {
 	const load = logger(page).getByTestId('logger-load').getByRole('spinbutton');
 	await load.click();
 	await load.fill('120');
@@ -113,6 +117,11 @@ async function finishLegPress(page: Page) {
 	for (let set = 1; set <= 3; set += 1) {
 		await expect(logger(page)).toContainText(`Set ${set} of 3`);
 		await logger(page).getByTestId('complete-set').click();
+		if (keepLastRest && set === 3) {
+			await expect(page.getByTestId('rest-timer')).toBeVisible();
+			return;
+		}
+		await afterDone(page);
 	}
 	await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
 }
@@ -256,8 +265,11 @@ test.describe('moving between exercises (IndexedDB only)', () => {
 		// row is a logged set's button, so a click the swipe let through would open the plank's.
 		await open(page, PULL_UP);
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(heading(page)).toHaveText('Plank');
 		await logger(page).getByTestId('complete-set').click();
+		// The round's rest (v2/10b) ends by hand, so the card it moves is back.
+		await afterDone(page);
 		await expect(heading(page)).toHaveText('Pull-up');
 		// The card slid to its place (flip.ts): the row is pressed where it rests.
 		await slidesEnded(page);
@@ -299,7 +311,14 @@ test.describe('moving between exercises (IndexedDB only)', () => {
 		await expect(upNext(page)).toContainText('3 × 8 at RPE 7');
 		await expect(upNext(page)).not.toHaveAttribute('data-between');
 
-		await finishLegPress(page);
+		await finishLegPress(page, { keepLastRest: true });
+		// The rest after the last set takes the screen, its Next row naming what follows, and nothing
+		// is said yet (v2/10b). Start next set ends it: the announcement is said as the next step
+		// shows.
+		await expect(page.getByTestId('rest-next')).toContainText('Romanian deadlift');
+		await expect(said(page)).toHaveText('');
+		await afterDone(page);
+		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
 		await expect(said(page)).toHaveText('Next: Romanian deadlift, 3 × 8 at RPE 7');
 		await expect(said(page)).toHaveAttribute('role', 'status');
 		await expect(upNext(page)).toHaveAttribute('data-between', '');
@@ -324,6 +343,7 @@ test.describe('moving between exercises (IndexedDB only)', () => {
 		await expect(upNext(page)).toContainText(/A2\s*Plank/);
 		await expect(upNext(page)).toContainText('45 s');
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(heading(page)).toHaveText('Plank');
 		await expect(said(page)).toHaveText('Next: A2 Plank, 45 s at RPE 7');
 		// From A2, Up next is A1 again.

@@ -21,7 +21,7 @@ import { resetCoach, setCoachFault, type CoachFault } from './coach-support';
 import { DESKTOP, expectNoSideScroll, isDesktopPage } from './desktop';
 import { PROGRAM_TZ, seedProgram } from './program-support';
 import { captureScreen, gotoHydrated, query } from './support';
-import { readOutbox } from './workout-support';
+import { afterDone, readOutbox } from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ, serviceWorkers: 'block' });
 // A whole workout through several screens and the real server: well past the default 30 s.
@@ -118,12 +118,12 @@ async function logWorkout(page: Page, testInfo: TestInfo, fault: CoachFault): Pr
 	await expect(heading(page)).toHaveText('Back squat');
 
 	await enter(page, '100');
-	await logger(page).getByRole('radio', { name: '8', exact: true }).check();
 	await logger(page).getByTestId('complete-set').click();
+	await afterDone(page, { effort: 8 });
 	for (let set = 2; set <= 3; set++) {
 		await expect(rows(page).nth(set - 2)).toHaveAttribute('data-state', 'done');
-		await logger(page).getByRole('radio', { name: '7', exact: true }).check();
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page, { effort: 7 });
 	}
 	await expect(rows(page).nth(2)).toHaveAttribute('data-state', 'done');
 	await expect(rows(page).first()).toContainText('100 kg × 5 reps · RPE 8');

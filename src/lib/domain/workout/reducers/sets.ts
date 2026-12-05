@@ -14,26 +14,13 @@ import type { MutationOf, SetPlace } from '../mutations.ts';
 import { onRows } from '../project.ts';
 import type { MutationReducers } from '../project.ts';
 import type { CanonicalSet, CanonicalWorkout } from '../protocol.ts';
-import type { LoggedSet } from '../types.ts';
+import { valuesOf } from '../set-values.ts';
 
 const placeOf = ({ position, plannedLineage, setIndex, exerciseId }: SetPlace): SetPlace => ({
 	position,
 	plannedLineage,
 	setIndex,
 	exerciseId
-});
-
-const valuesOf = (set: LoggedSet): LoggedSet => ({
-	reps: set.reps,
-	seconds: set.seconds,
-	metres: set.metres,
-	weight: set.weight,
-	assistance: set.assistance,
-	unit: set.unit,
-	rpe: set.rpe,
-	missedReps: set.missedReps,
-	isWarmup: set.isWarmup,
-	isExtra: set.isExtra
 });
 
 /** A set not done carries no amount, load or effort (set.skip, and structure's exercise.skip). */

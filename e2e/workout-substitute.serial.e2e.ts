@@ -29,7 +29,7 @@ import {
 	resetTrainingProfile,
 	SAME_ORIGIN
 } from './support';
-import { injectMutation, readOutbox } from './workout-support';
+import { afterDone, injectMutation, readOutbox } from './workout-support';
 import { startFromKit } from './workout-start-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
@@ -235,6 +235,7 @@ test.describe('machine unavailable', () => {
 		await loadField(page).getByRole('spinbutton').fill('120');
 		await loadField(page).getByRole('spinbutton').press('Enter');
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await synced(page);
 
 		const hack = await exerciseId('hack_squat');
@@ -289,6 +290,7 @@ test.describe('machine unavailable', () => {
 		await loadField(page).getByRole('spinbutton').fill('100');
 		await loadField(page).getByRole('spinbutton').press('Enter');
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect(card(page).getByTestId('set').nth(1)).toContainText('≈ 97.5 kg');
 		await expect(logger(page)).toContainText('≈ 97.5 kg');
 
@@ -437,6 +439,7 @@ test.describe('other cases', () => {
 		await assistance.fill('20');
 		await assistance.press('Enter');
 		await logger(page).getByTestId('complete-set').click();
+		await afterDone(page);
 		await synced(page);
 
 		const rows = await query<{ assistance: number; weight: number | null; e1rm: number | null }>(
