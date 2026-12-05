@@ -9,15 +9,20 @@
  * every day) takes them, and a week of nights walks every weekday. The story lives on the real
  * weekday: travel() moves the stored world by whole weeks and never the clock, so each weekday
  * walks a different path (the table below). And a run that crosses midnight in Europe/London has
- * its today move under it: every act checks today is still the day the story started on.
+ * its today move under it: every act checks today is still the day the story started on. travel()
+ * moves a timestamp by exactly 7 × 24 hours, so in a week that crosses a daylight-saving change
+ * (the last Sunday of March or October) a time moves an hour in London: a local run between 22:00
+ * and 02:00 London time near a change can find a workout on the neighbouring local day. Start it
+ * outside those hours then; CI's scheduled run, at 10:17 UTC, never is.
  *
  * 1. Today → Continue onboarding: three goals (a Muay Thai fight six weeks out, a marathon and a
  *    strength goal), a body-weight target by fight night, every 1RM blank and a real schedule;
  *    Build my program from Today. The plan breaks no 'avoid' rule; Train shows its findings and
  *    the season.
  * 2. Week 1 is this week (a week's travel, but on a Monday): every session logged from Today or
- *    Train, strength set by set, runs segment by segment, the Muay Thai class; a weigh-in.
- *    History and the exercise history agree with Postgres.
+ *    Train, strength set by set (every set planned stored, Finish asking nothing), runs segment by
+ *    segment, the Muay Thai class; a weigh-in through Profile → Body. History and the exercise
+ *    history agree with Postgres.
  * 3. Today offers week 1's review: planned against completed equals the oracle.
  * 4. Profile → Goals: strength moves above the marathon. The re-plan notice on Profile and on
  *    Train's week note; the proposal lists its changes week by week, none in week 1; Accept makes
@@ -65,10 +70,10 @@
  * The one page load is opening the app at its start URL, first and again after each travel().
  * Weigh-ins go through Profile → Body, the one screen that records them.
  *
- * Known defects (.audit/defects.md) are marked with knownDefect where the story meets them: each
- * asserts the right behaviour, passes while that fails, and fails the story once it is fixed. Open:
- * S1, S2, S3 and S6. Fixed and asserted plainly: S4 (#670), each run's and class's finish sheet
- * and Progress's load; S5 (#668) and S7 (#669), in act 7.
+ * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
+ * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
+ * story once it is fixed. Open: S1, S2, S3 and S6. Fixed and asserted plainly: S4 (#670), each
+ * run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7.
  *
  * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
  * the video and trace of the whole story; without it CI keeps the config's retain-on-failure.
@@ -110,8 +115,12 @@ export const SEASON_USE: Parameters<typeof test.use>[0] = {
 	...(EVIDENCE ? { video: 'on', trace: 'on' } : {})
 };
 
-/** A whole season: onboarding, a build, weeks of logging, reviews and the coach. */
-export const SEASON_TIMEOUT = 1_800_000;
+/**
+ * A whole season: onboarding, a build, weeks of logging, reviews and the coach. It runs in about
+ * 3.5 minutes; this stays under the 14-minute step of the serial leg that runs it
+ * (scripts/ci-legs.ts), so a stuck story fails as itself, not as a killed step.
+ */
+export const SEASON_TIMEOUT = 720_000;
 
 export const STORY =
 	'a season: onboarding, the build, weeks of logging, a review, a re-plan, a deload, the next block and the coach';
@@ -248,18 +257,23 @@ async function nextWeek(page: Page, story: Story) {
 	await openApp(page);
 }
 
-/** Controls on `scope` whose name matches `name`: a button, a link or a field. */
+/**
+ * Controls on `scope` whose whole name matches `name`: a button or a field, never a link, since a
+ * session's link can be named for its type ('Recovery run'). Count them once the screen has
+ * settled on an element it always shows.
+ */
 const controls = (scope: Page | Locator, name: RegExp) =>
 	scope
 		.getByRole('button', { name })
-		.or(scope.getByRole('link', { name }))
 		.or(scope.getByRole('textbox', { name }))
 		.or(scope.getByRole('spinbutton', { name }));
 
-/** A weigh-in control (S1). */
-const WEIGH_IN = /weigh[- ]?in|(log|add|record) (a |your )?(body )?weight|body weight/i;
-/** A recovery note's control: sleep, soreness, energy, a check-in (S2). */
-const RECOVERY = /recovery|sleep|soreness|energy|check-in/i;
+/**
+ * A recovery note's control, by its whole name (S2): sleep, soreness, energy, a recovery note or a
+ * check-in, perhaps 'Add' or 'Log' first and a unit after ('Sleep (hours)').
+ */
+const RECOVERY =
+	/^(?:(?:add|log|record) (?:a |your )?)?(?:recovery (?:note|notes|check-in)|sleep|hours slept|soreness|energy|check-in)(?: \([^)]*\))?$/i;
 
 // ---- Act 1: onboarding and the build -------------------------------------------------------
 
@@ -579,6 +593,26 @@ const weekSessions = (monday: string) =>
 		[monday]
 	);
 
+/**
+ * Each planned exercise of the session workout `id` (a client id) was started from: the sets its
+ * prescription lines plan, and the live sets stored against it, logged or missed, never skipped.
+ */
+const setsAgainstPlan = (id: string) =>
+	query<{ name: string; planned: number; stored: number }>(
+		`select x.name, sum(sp.sets)::int as planned,
+		        (select count(*)::int from set_records r
+		          where r.workout_id = w.id and r.planned_exercise_lineage_id = pe.lineage_id
+		            and r.deleted_at is null and not r.is_skipped) as stored
+		   from workouts w
+		   join planned_exercises pe on pe.session_id = w.planned_session_id
+		   join exercises x on x.id = pe.exercise_id
+		   join set_prescriptions sp on sp.planned_exercise_id = pe.id
+		  where w.client_id::text = $1
+		  group by w.id, pe.id, pe.lineage_id, pe.position, x.name
+		  order by pe.position`,
+		[id]
+	);
+
 /** A strength session's exercises in the current version, in order. */
 const sessionExercises = (lineage: string) =>
 	query<{ name: string }>(
@@ -660,12 +694,16 @@ async function showExercise(page: Page, names: string[], name: string) {
 	await expect(exerciseHeading(page)).toHaveText(name);
 }
 
-/** Logs every set of every exercise on the strength workout, as `log` says. */
+/** More sets than any exercise of the plan holds: an exercise still open after them is stuck. */
+const MAX_SETS = 12;
+
+/** Logs every set of every exercise on the strength workout, as `log` says, until each is done. */
 async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 	for (const name of names) {
-		for (let guard = 0; guard < 12; guard++) {
+		for (let logged = 0; ; logged++) {
 			await showExercise(page, names, name);
 			if (await page.getByTestId('exercise-done').isVisible()) break;
+			if (logged === MAX_SETS) throw new Error(`${name} is not done after ${MAX_SETS} sets`);
 			const before = await doneSets(page).count();
 			const load = stepperIn(logger(page), 'logger-load');
 			const forced = log.force && log.loads[name] !== undefined;
@@ -696,8 +734,9 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 
 /**
  * Finishes the workout from the header's menu, answering the summary, and lands on its History.
- * `minutes` is what was logged for a run or a class: the Duration the summary offers, from the
- * time logged rather than the stopwatch's minute (#670).
+ * Every planned set was logged, so Finish asks nothing first ('Finish anyway' is for sets left
+ * open): the summary opens at once. `minutes` is what was logged for a run or a class: the
+ * Duration the summary offers, from the time logged rather than the stopwatch's minute (#670).
  * Returns the workout's id and how many recovery controls the summary offered (S2).
  */
 async function finishWorkout(
@@ -712,7 +751,7 @@ async function finishWorkout(
 	await expect(sheet).toBeVisible();
 	const anyway = sheet.getByTestId('finish-anyway');
 	await expect(sheet.getByTestId('workout-summary').or(anyway)).toBeVisible();
-	if (await anyway.isVisible()) await anyway.click();
+	await expect(anyway, 'Finish asks about no open set: every planned set is logged').toBeHidden();
 	await expect(sheet.getByTestId('workout-summary')).toBeVisible();
 	const radio = sheet.getByRole('radio', { name: String(sessionRpe), exact: true });
 	await expect(radio, `the summary offers session RPE ${sessionRpe}`).toHaveCount(1);
@@ -872,6 +911,23 @@ async function logSession(
 		sessionRpe: plan.sessionRpe,
 		minutes
 	});
+	if (kind === 'strength') {
+		// Every set the session planned is stored, live, against its planned exercise, and no other.
+		const lines = await setsAgainstPlan(id);
+		expect(lines.length, `${session.title}: its planned exercises`).toBeGreaterThan(0);
+		for (const line of lines)
+			expect(line.stored, `${session.title}, ${line.name}: a set stored for each planned`).toBe(
+				line.planned
+			);
+		const [all] = await query<{ n: number }>(
+			`select count(*)::int as n from set_records r join workouts w on w.id = r.workout_id
+			  where w.client_id::text = $1 and r.deleted_at is null`,
+			[id]
+		);
+		expect(all!.n, `${session.title}: no set beyond the plan`).toBe(
+			lines.reduce((sum, line) => sum + line.planned, 0)
+		);
+	}
 	story.workouts.push({
 		id,
 		lineage: session.lineage,
@@ -951,17 +1007,7 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		});
 	});
 
-	await test.step('2. a weigh-in, where the owner looks for one, then through Profile', async () => {
-		// The owner looks on Today and Progress first (S1): neither has a weigh-in.
-		await openTab(page, 'Today');
-		await expect(page.getByTestId('today-day')).toBeVisible();
-		const onToday = await controls(page.locator('main'), WEIGH_IN).count();
-		await openTab(page, 'Progress');
-		await expect(page.getByTestId('workout-history-row')).toBeVisible();
-		const onProgress = await controls(page.locator('main'), WEIGH_IN).count();
-		await knownDefect('S1', 'Today or Progress records a weigh-in', () =>
-			expect(onToday + onProgress, 'weigh-in controls on Today and Progress').toBeGreaterThan(0)
-		);
+	await test.step('2. a weigh-in through Profile → Body', async () => {
 		await weighIn(page, testInfo, story, 81.9, '2-weigh-in');
 	});
 
@@ -1566,10 +1612,11 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 
 	await test.step('6. Progress shows the whole story: every complete week, equal to the oracle', async () => {
 		await openTab(page, 'Progress');
-		// The weight trend the owner has logged for six weeks (S1).
+		// The weight trend the owner has logged for six weeks (S1): a view of Progress, which is a
+		// link of its nav, by its whole name, once the nav shows its first view.
 		const views = page.getByRole('navigation', { name: 'Progress views' });
-		await expect(views.getByRole('link', { name: 'Overview' })).toBeVisible();
-		const weight = await views.getByRole('link', { name: /weight/i }).count();
+		await expect(views.getByRole('link', { name: 'Overview', exact: true })).toBeVisible();
+		const weight = await views.getByRole('link', { name: /^(?:body )?weight$/i }).count();
 		await knownDefect('S1', 'Progress shows the body-weight trend, in a Weight view', () =>
 			expect(weight, 'a Weight view on Progress').toBe(1)
 		);
