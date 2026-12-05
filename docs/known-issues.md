@@ -250,6 +250,33 @@ short of its runs planned by time shortens next week's runs, in whole minutes.
   accept the re-plan, train to fight night and open the block's review. Marked in act 6 (the
   review starts on week 1's Monday and counts every session the camp completed). Closes when a
   re-plan keeps the block whole, or its review reads the whole camp.
+- **S9. Heavy lower-body work the day before each Muay Thai class, with no trade-off shown.**
+  PRD §5: "Don't blindly schedule heavy squats right before hard Muay Thai". The season's owner
+  enters a Muay Thai class on Tuesday and Thursday evenings and leaves its intensity at "Not
+  sure". The app assumes moderate (`DEFAULTS.commitment_intensity` in
+  `src/lib/domain/programming/rules/defaults.ts`, target RPE 6), and its rule guards only hard
+  Muay Thai (`heavy_lower_before_hard` in `src/lib/domain/programming/interference.ts`). So the
+  camp's build and peak weeks (2 to 5) put Strength A, a back squat top set at RPE 8 and 81 % of
+  the estimated 1RM, on the Monday before Tuesday's class, and Strength B, deadlifts at RPE 8, on
+  the Wednesday before Thursday's: eight pairs. The weeks' evaluations, which Train's week notes
+  list, hold no finding on them. Whether a 90-minute class the owner was not sure about counts as hard is the
+  product question; the owner never said it was moderate. Reproduce: onboard with a strength goal
+  and a Tuesday and Thursday evening Muay Thai class, intensity "Not sure", build, and open week 2
+  on Train. Marked in act 1 (no heavy lower-body session the day before or earlier the same day as
+  a class, unless its week states the trade-off). Closes when the plan keeps heavy lower-body work
+  off the day before a class of unknown intensity, or Train states the trade-off.
+- **S10. Fight week plans strength the day before the fight.** The fight camp's rule is no
+  strength in the last 4 days before the fight (`STRENGTH` in
+  `src/lib/domain/programming/rules/fight-camp.ts`, the registered rule `fight_camp.strength`), and
+  `fightCampWeeks` (`src/lib/domain/programming/periodisation/fight-camp.ts`) works out the last day
+  a strength session may fall on. But the season planner keeps only each camp week's kind and
+  targets (`datedWeeks` in `src/lib/domain/programming/periodisation/season.ts`), so nothing
+  applies that day: the season's fight week, with the fight on Saturday, plans Strength B
+  (deadlifts and Bulgarian split squats) on the Friday, and the version its re-plan makes keeps a
+  strength session there (act 6 logs it). PRD §5 (Muay Thai, concurrent training).
+  Reproduce: onboard with a Muay Thai fight on a Saturday six weeks out and a strength goal, build,
+  and open week 6 on Train. Marked in act 1 (no strength in the fight week after the fight's day
+  less five). Closes when the fight week plans strength only on the days the rule leaves.
 
 ## Stale documentation
 

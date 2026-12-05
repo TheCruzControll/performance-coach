@@ -1451,7 +1451,7 @@ training history in `periodisation/scenarios.ts` and `histories.ts`. Performance
 "CI"), so M7 has no performance test on `main`; the numbers in docs/performance.md come from the
 runs it names. Since the re-slice (`plan/m7-reslice.md`), the owner's rule allows no e2e spec
 beyond the PRD journeys, so M7's only new spec is m7/04's `train-findings`; its screens are covered
-by integration tests and the three e2e specs below.
+by integration tests, the three e2e specs below and the season journey, a PRD journey.
 
 ### Domain and components (unit)
 
@@ -1549,10 +1549,22 @@ by integration tests and the three e2e specs below.
 - `e2e/design-program.e2e.ts`: the week finding and 'Why Saturday?' on `/design` → Plan.
 - `e2e/reviews-sections.serial.e2e.ts`: the hard sparring's conflict in a weekly review shows its
   why, judged by M7's evaluator.
-- No e2e covers the season timeline, the re-plan notice or proposal, the deload card or the
-  heart-rate fields, and no journey runs the multi-discipline chain from onboarding to an accepted
-  re-plan (milestones.md, M7). These specs are not journeys, so pull requests and pushes do not run
-  them; only a scheduled or manual run does ("CI").
+- The season journey, `e2e/season-story.ts`, run by `e2e/season.serial.e2e.ts` on an iPhone and
+  `e2e/season-desktop.serial.e2e.ts` in a desktop window, runs the multi-discipline chain
+  (milestones.md, M7). Onboarding enters a fight, a marathon and a strength goal around a Muay
+  Thai class on Tuesday and Thursday evenings. Every week of the camp it builds is checked on Train
+  and in Postgres against that schedule: its training days, the class on its days and time,
+  nothing on Sunday, strength, runs and Muay Thai each week, and no heavy lower-body session right
+  before a class without a stated trade-off. Week 1 is logged in all three disciplines, and its
+  weekly review's strength, running and Muay Thai figures equal the oracles. A priority change
+  shows the re-plan notice on Profile and on Train's week note, and the proposal is accepted as a
+  new version. A hard week's review offers the deload card, and it is accepted. The defects it
+  meets are marked (known-issues.md, "Season journey defects"). Its path differs by weekday (the
+  table in its header), and it has run only on a Saturday in London so far, locally on the
+  production build: the other six weekdays and WebKit are unproven.
+- No e2e covers the season timeline or the heart-rate fields. None of these specs, the season's
+  included, is among the journeys pull requests and pushes run, so only a scheduled or manual run
+  takes them ("CI").
 
 ### Query plans and budgets
 
