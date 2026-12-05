@@ -78,8 +78,9 @@
  *
  * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
  * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
- * story once it is fixed. Open: S1, S2, S3, S6 and S8. Fixed and asserted plainly: S4 (#670), each
- * run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7.
+ * story once it is fixed. Open: S1, S2, S3 and S6. Fixed and asserted plainly: S4 (#670), each
+ * run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7; S8, in
+ * act 6, each main lift's stored share the one the next block's preview states.
  *
  * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
  * the video and trace of the whole story; without it CI keeps the config's retain-on-failure.
@@ -1919,8 +1920,8 @@ const weekMinutes = (monday: IsoDate) =>
  * Week 7, the next block's first week, as stored, against the preview its cycle review showed:
  * each day's sessions, every exercise, and each main lift's starting load. A main lift is loaded
  * from the best e1RM of its latest session in the camp, to 0.1 kg (latestE1rm), at the share its
- * load_basis decision states (stages/loads.ts basisFacts), unless the results stage moved it
- * (stages/results.ts): the preview still states the share before that move (S8).
+ * load_basis decision states (stages/loads.ts basisFacts), which the results stage restates when
+ * it moves the lift (stages/results.ts), however small the move.
  */
 async function checkNextBlock(preview: Preview, week7: IsoDate) {
 	const sessions = await weekMinutes(week7);
@@ -1966,29 +1967,15 @@ async function checkNextBlock(preview: Preview, week7: IsoDate) {
 		);
 		expect(top.repsMax, `${load.name}: the reps its top set starts at`).toBe(load.reps);
 		const share = (top.loadValue ?? NaN) * 100;
-		const pct = moved.get(load.name);
-		if (pct) {
-			// Whatever the card says, the stored load is the stated share moved by the results
-			// stage's own figure: a share, never null, never an absolute weight.
+		if (moved.get(load.name)) {
+			// The results stage moved it: still a share, never null, never an absolute weight.
 			expect(['percent_1rm', 'from_e1rm'], `${load.name}: stored as a share`).toContain(
 				top.loadKind
 			);
 			expect(top.loadValue, `${load.name}: a share is stored`).not.toBeNull();
-			expect(share, `${load.name}: the stated share, moved by results`).toBeCloseTo(
-				load.pct * (1 + pct / 100),
-				1
-			);
-			await knownDefect(
-				'S8',
-				`the next block's preview states the starting load ${load.name} is planned at, after the results stage moved it`,
-				() => expect(share, `${load.name}: the share stored`).toBeCloseTo(load.pct, 6)
-			);
-		} else {
-			expect(share, `${load.name}: the share stored, as the preview states`).toBeCloseTo(
-				load.pct,
-				6
-			);
 		}
+		// Moved by results or not, the share stored is the one the preview states (S8).
+		expect(share, `${load.name}: the share stored, as the preview states`).toBeCloseTo(load.pct, 6);
 	}
 }
 
