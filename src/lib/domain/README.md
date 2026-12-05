@@ -860,7 +860,7 @@ and `schedule` are inherited, with three changes (a renamed M3 stage throws):
 The block is checked by `programPlanSchema` as a plan of its own (no session before
 `firstPlannedDay`; decision refs name it `blocks.0`), the bridge and block as whole, contiguous
 weeks first. `next_block_planned` states the block, its start, the bridge and any `lostWeeks`.
-`GENERATOR_ID` is `next-block/2+` M3's `GENERATOR_ID` (2 since the season plans the block), so an M3 or M7 bump refuses a preview made
+`GENERATOR_ID` is `next-block/3+` M3's `GENERATOR_ID` (2 since the season plans the block, 3 since results restate a moved lift's starting load), so an M3 or M7 bump refuses a preview made
 before it (`ConflictError` reason `profile`, then the review previews again); the fingerprint is
 M3's over the input, with a digest of the
 directives, the owner's part, the dates, the outline and the previous block with its results.

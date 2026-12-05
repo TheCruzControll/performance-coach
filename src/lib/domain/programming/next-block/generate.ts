@@ -58,9 +58,11 @@ import type { NextBlockInput } from './input.ts';
  * The generator a version planned by this module stores (next-block-store): its own part, then
  * M3's GENERATOR_ID (m7-stage-list), since fingerprint() hashes only the id it is given, so every
  * M3 and M7 bump also refuses a next_cycle previewed before it. Its own part is 2 since the cycle
- * review plans the block from the season (next-cycle-periodised).
+ * review plans the block from the season (next-cycle-periodised), and 3 since the results stage
+ * restates the starting load of a lift it moves, so a preview that stated the share before the
+ * move is refused and previewed again.
  */
-export const GENERATOR_ID = `next-block/2+${M3_GENERATOR_ID}`;
+export const GENERATOR_ID = `next-block/3+${M3_GENERATOR_ID}`;
 
 /** The M3 stage carryover follows: the last that fills strength days with exercises. */
 export const CARRYOVER_AFTER = 'volume';
