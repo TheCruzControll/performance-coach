@@ -756,16 +756,22 @@ test.describe('stacked dialogs', () => {
 		await expect(toastWith(page, /Passkey added: /)).toBeVisible();
 		const passkeyId = toBase64Url((await authenticator.credentials())[0]!.credentialId);
 		const row = page.locator(`[data-passkey-id="${passkeyId}"]`);
-		const removeButton = row.getByTestId('remove-passkey');
+		const opener = row.getByRole('button');
+		const passkey = page.getByTestId('passkey-sheet');
 		// Its last passkey use is more than 5 minutes old: removing one asks for a passkey first.
 		await query(
 			`update auth_sessions set reauthenticated_at = now() - interval '6 minutes' where id = $1`,
 			[sessionId]
 		);
 
-		await removeButton.click();
+		// The passkey's own dialog hands over to Remove: one closes as the other opens.
+		await opener.click();
+		await settled(passkey);
+		await expectCentred(passkey);
+		await passkey.getByTestId('remove-passkey').click();
 		const remove = page.getByTestId('remove-sheet');
 		await settled(remove);
+		await expect(passkey).toBeHidden();
 		await remove.getByTestId('confirm-remove').click();
 		const reauth = page.getByTestId('reauth-sheet');
 		await settled(reauth);
@@ -797,15 +803,18 @@ test.describe('stacked dialogs', () => {
 			.toBe('remove-sheet');
 		expect(await scrollLock(page), 'the page stays locked under Remove').toBe('hidden');
 
-		// The second closes Remove, focus returns to the row's button and the page scrolls again.
+		// The second closes Remove. Its opener went with the passkey's dialog, so the focus lands on
+		// the passkey's row, and the page scrolls again.
 		await page.keyboard.press('Escape');
 		await expect(remove).toBeHidden();
-		await expect(removeButton).toBeFocused();
+		await expect(opener).toBeFocused();
 		await expect.poll(() => scrollLock(page), { message: 'the page scrolls again' }).toBe('');
 		expect(await passkeyStored(passkeyId)).toBe(true);
 
 		// Confirming with the passkey then removes it, and leaves the other passkeys alone.
-		await removeButton.click();
+		await opener.click();
+		await settled(passkey);
+		await passkey.getByTestId('remove-passkey').click();
 		await settled(remove);
 		await remove.getByTestId('confirm-remove').click();
 		await settled(reauth);

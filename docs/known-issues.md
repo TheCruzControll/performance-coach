@@ -229,30 +229,28 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   progress.** Sessions store a time of day, not a clock time, so the day and its line say 'This
   evening' and the length only; a workout in progress reads 'In progress on this device' or 'on
   another device', as neither its exercise nor its set is on the summary Today reads.
-- **Security is half Instrument v2 until `v2/23c`.** Recovery codes, Signed-in devices and Recent
-  activity are their own screens (`v2/23b`, `v2/23a`), but Security itself keeps its old Passkeys
-  section (cards, icon tiles, badges, the 'Passkeys & devices' eyebrow and a full-width red Sign out
-  button), with the three new rows under it and over Sign out
-  (`src/routes/(app)/profile/security/+page.svelte`). Closes when `v2/23c` makes Security the one
-  list.
 - **A reload or a closed tab loses the new recovery codes with no prompt.** `v2/23b` shows the new
   set once, in place on Recovery codes, and an in-app move only raises a toast. Setup's codes
   set a `beforeunload` prompt; Security's do not, because the spec leaves a leave unblocked. The
   owner who loses them makes another set (docs/security.md, Making new codes). Closes if the owner
   asks for the prompt.
-- **`RecoveryCodes.svelte` has no user since `v2/23b`.** Security's new codes draw their own list,
-  and setup drew its own in `v2/04c`. The file is kept unchanged; delete it when v2/04 or v2/25
-  next touches the shared codes components.
-- **Security's Recovery codes budget is not in the docs yet.** `docs/performance.md` lists the
-  WebAuthn route, but the initial-JS and CSS figures for `/(app)/profile/security/codes` come from
-  CI's budgets run, which this change did not read. Record them from that run.
+- **Security's new codes never reach two columns.** The list takes two columns from a 40 rem
+  container (spec 10.6a, `v2/23c`), but in the shell it never gets one: 36.5 rem at most below
+  1024 px (the 40 rem column less its gutters) and 32.5 rem at a desk, so the codes are one column
+  at every width. Closes when the owner picks a narrower threshold (each column must still hold
+  three groups of the widest letters, which `expectRecoveryCodesFit` checks) or settles on one
+  column.
 - **Devices' red rows do nothing before the page has started.** A row (`ListRow`) is a button
   that submits its form from script, so Sign out the other devices, unlike the old submit
   button, needs the page's JavaScript; a device's own Sign it out sits in a sheet, which always
   did. Closes if `ListRow` can render a submit button.
-- **Security's sheets differ from Paper in two small ways (`v2/23a`).** Their sentences are
-  `BottomSheet`'s 15/22 where Paper draws 17/26, and at a desk Profile's list has no owner line
-  or 'Profile' title above it, as on Appearance and About. Closes with `v2/25`.
+- **Security's sheets differ from Paper in four small ways (`v2/23a`, `v2/23c`).** Their sentences
+  are `BottomSheet`'s 15/22 where Paper draws 17/26; at a desk Profile's list has no owner line or
+  'Profile' title above it, as on Appearance and About; at a desk Remove keeps the phone's words
+  and two rows where Paper draws 'Remove the Laptop passkey?', a quiet red button and a 'Keep it'
+  link (spec Q8: the phone's words say the devices that used it are signed out); and Name this
+  passkey's hint is `TextField`'s 15/22 secondary where Paper draws 13/18 tertiary. Closes with
+  `v2/25`.
 - **A Security sheet does not open when its code cannot load (offline).** The sheets are fetched
   on first intent (`import('./SecuritySheets.svelte')`) and cached on first use, not precached;
   offline before that, the tap does nothing and says nothing (as before `v2/23a`). Closes when the

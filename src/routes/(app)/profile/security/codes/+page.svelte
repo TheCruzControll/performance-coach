@@ -50,6 +50,8 @@
 	 * cleared by "I've saved them", and gone with the page. Never written anywhere else.
 	 */
 	let shown = $state<string[] | null>(null);
+	/** A request for a new set is on its way (the sheet says so), even after backing out of it. */
+	let sending = false;
 	let newTitle = $state<HTMLElement>();
 	let countTitle = $state<HTMLElement>();
 
@@ -86,10 +88,11 @@
 	}
 
 	// Leaving with the codes still showing (a tab, a link, the browser's Back) is not blocked: the
-	// owner is told they are active and that a set can be made again. A reload or a closed tab
+	// owner is told they are active and that a set can be made again. The same goes while a request
+	// for them is on its way: the set it makes would never be shown. A reload or a closed tab
 	// leaves the page before a toast could show (docs/security.md, "Making new codes").
 	beforeNavigate(({ willUnload }) => {
-		if (shown && !willUnload) {
+		if ((shown || sending) && !willUnload) {
 			toast.show('Your new codes are active. If you didn’t save them, make another set.', {
 				tone: 'danger',
 				duration: 6000
@@ -180,7 +183,12 @@
 				<ListRow
 					title="Make new codes"
 					onpointerdown={loadSheets}
-					onclick={() => open({ kind: 'regenerate', onCodes: showCodes })}
+					onclick={() =>
+						open({
+							kind: 'regenerate',
+							onCodes: showCodes,
+							onSending: (on) => (sending = on)
+						})}
 					data-testid="regenerate-codes"
 				/>
 			</div>
@@ -241,6 +249,7 @@
 	.new {
 		display: grid;
 		align-content: start;
+		container-type: inline-size;
 	}
 
 	.new-title {
@@ -256,13 +265,21 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* One code per row, two lines each: no box, no grid, no index. */
+	/* One code per row, two lines each: no box, no hairlines, no index. */
 	.codes {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
 		margin: 0;
 		padding: var(--space-7) 0 0;
 		list-style: none;
+	}
+
+	/* Two columns from 40 rem, where a column holds three groups of even the widest letters. */
+	@container (min-width: 40rem) {
+		.codes {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 
 	.value {

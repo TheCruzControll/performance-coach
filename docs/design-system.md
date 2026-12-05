@@ -674,16 +674,19 @@ later-pass screen).
 - **History** (`/coach/history`): readable, the holding page until v2/20. Its title, the header's
   three actions (Proposals, What it knows, Usage), then the conversations, 'Show older' and
   Archived conversations, as they were.
-- **Security** (`/profile/security`): its passkeys as before, then a row each for Recovery codes
-  (how many left, or 'Only 3 left' and 'None left' in the warning colour), Signed-in devices (how
-  many, or 'Recovery sign-in' in the warning colour while one is live) and Recent activity, then
-  Sign out (the passkeys become a screen's list in `v2/23c`). From 1024 px Profile's columns, with
-  Security open.
+- **Security** (`/profile/security`): one list. Passkeys: a row each with when it last signed in,
+  opening its sheet (what it is, Rename it, Remove it; the only passkey's says why it has no
+  Remove), and an 'Add a passkey' link under them. Recovery and devices: a row each for Recovery
+  codes (how many left, or 'Only 3 left' and 'None left' in the warning colour), Signed-in devices
+  (how many, or 'Recovery sign-in' in the warning colour while one is live) and Recent activity.
+  Then Sign out, one red row at the foot of a phone's window. From 1024 px Profile's columns, with
+  Security open, the values in tertiary and Sign out in flow 32 px under the rows.
 - **Recovery codes** (`/profile/security/codes`): the count as the answer, a 112 px numeral with
   'codes left' beside it, and a sentence under it (a red line at three or fewer, saying what to
   do); 'Make new codes' is a row that asks for a passkey first. The new set replaces the count in
-  place, once: a title, one line of copy, the codes two lines each (three groups a line), 'Copy
-  them' and 'Download them as a file' rows, and one button, 'I’ve saved them'. From 1024 px
+  place, once: a title, one line of copy, the codes two lines each (three groups a line, two
+  columns from a 40 rem container), 'Copy them' and 'Download them as a file' rows, and one
+  button, 'I’ve saved them'. From 1024 px
   Profile's columns, with Security open.
 - **Devices** (`/profile/security/devices`): a 40/44 title and one lede, this device first ('This
   device' in 600, 'Active now', not a link), then each other device as a row with when it was last
@@ -882,7 +885,6 @@ later-pass screen).
 | `Toggle`            | On/off row: a native checkbox with `role="switch"` covering the whole row (the hit area, ≥ 44 px), the title as its name and the description as `aria-describedby`; Space flips it. On is the inverse fill, never amber; the thumb's side says on or off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `TagInput`          | Short free-text list: Add or Return adds the trimmed text, a repeat in any case is refused, `maxlength` and `max` hold; its field is a v2 field; removable quiet surface-2 pills (44 px remove buttons), one-tap suggestions, every change and refusal announced politely.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `Notice`            | Inline line: `danger` is one red line (`role="alert"`); `positive`, `warning`, `neutral` plain words (`role="status"`). No box, no glyph (`icon` deprecated).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `RecoveryCodes`     | Unused since v2/23b: it was Security's one-time display (numbered list, copy and download, acknowledgement checkbox). Security's new codes draw their own list (`security/codes/+page.svelte`, shown in place), as setup does (v2/04c, `setup/+page.svelte`, unnumbered, one line where it fits). Both copy and download through `src/lib/ui/recovery-codes.ts`. The file is kept, unchanged, until someone removes it.                                                                                                                                                                                                                                                                                                                 |
 | `ChartFrame`        | `ui/charts`. A chart's `<figure>`: title, context and summary server-rendered; the plot box reserved with a hairline grid; the body from a `CHART_BODIES` loader after hydration; a failed chunk: `Notice` and Retry; no JS: 'Chart needs JavaScript'; an `availability` slot. `plain` (v2/14a): on the canvas with no box or grid, its title and summary visually hidden, `from` and `to` as the ends in words, the table twin only when given (`table` is optional).                                                                                                                                                                                                                                                                  |
 | `ChartTable`        | `ui/charts`. The table twin: `<details>` 'Show as table' (≥ 44 px; `label` names it otherwise), a keyboard-scrollable table with scoped headers, units, every value ('No data' when missing), the week in progress marked 'so far'.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `LineChart`         | `ui/charts/bodies`, `CHART_BODIES.line`. Up to 4 series: 2 px lines with gaps, legend from 2, end labels with leaders (numbers < 18rem); 8 px end dot, hollow ring (estimated), diamond (measured), dashed ring 'so far'; crosshair and tooltip by pointer, touch or ←/→/Home/End. `plain` (v2/14a): one series in ink, its 10 px end dot and nothing else.                                                                                                                                                                                                                                                                                                                                                                             |
@@ -919,10 +921,12 @@ is `src/routes/setup/+error.svelte`. The pending-changes sheet (`SignOutPendingS
 and the recovery screen) is two `ListRow`s: the stay row `strong`, the delete row `danger`. The
 leave sheet for unsaved codes (`src/routes/setup/LeaveCodesSheet.svelte`) has the same two rows.
 
-Security (`/profile/security`) and its Devices and Recent activity open in Profile's
-frame; a device opens a `BottomSheet` with one red row, the step-up 'Confirm it’s you' opens over
-the sheet the server refused, and outcomes are toasts. Its passkeys keep their grouped rows on
-`Surface`s until `v2/23c`; the codes screen's new set is shown in place, not in a sheet.
+Security (`/profile/security`) and its Recovery codes, Devices and Recent activity open in
+Profile's frame, as `ListRow`s with no `Surface`. A passkey or a device opens a `BottomSheet` whose
+actions are rows (a red row for the one that removes or signs out); a passkey's sheet closes as
+Rename or Remove opens, and once that one closes the focus lands on the passkey's row (or on Add a
+passkey, when it was removed). The step-up 'Confirm it’s you' opens over the sheet the server
+refused, and outcomes are toasts. The codes screen's new set is shown in place, not in a sheet.
 
 ## The workout screen (M4)
 

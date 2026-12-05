@@ -162,7 +162,7 @@ test.describe('Security', () => {
 			page.getByRole('navigation', { name: 'Profile' }).getByTestId('security-link')
 		).toHaveAttribute('aria-current', 'page');
 
-		const groups = ['Passkeys'];
+		const groups = ['Passkeys', 'Recovery and devices'];
 		await expect(columnOf(page).getByRole('heading', { level: 2 })).toHaveText(groups);
 		let bottom = 0;
 		for (const title of groups) {
@@ -170,11 +170,9 @@ test.describe('Security', () => {
 			expect(box.y, `${title} starts below what comes before it`).toBeGreaterThanOrEqual(bottom);
 			bottom = box.y + box.height;
 		}
-		// Recovery codes, Devices and Recent activity: a row each, leading to their own screens.
-		const rows = await boxOf(page.getByTestId('recovery-and-devices'));
-		expect(rows.y, 'the recovery and devices rows come next').toBeGreaterThanOrEqual(bottom);
+		// Sign out last, in flow 32 px under the last row (Paper, 14), not at the window's foot.
 		const signOut = await boxOf(page.getByTestId('sign-out'));
-		expect(signOut.y, 'Sign out comes last').toBeGreaterThanOrEqual(rows.y + rows.height);
+		expect(Math.abs(signOut.y - bottom - 32), 'Sign out sits 32 px under the rows').toBeLessThan(1);
 	});
 
 	test("Tab runs through Profile's list, then passkeys, then recovery and devices, then Sign out", async ({
@@ -190,9 +188,7 @@ test.describe('Security', () => {
 						.map((el) =>
 							el.dataset.testid === 'sign-out'
 								? 'Sign out'
-								: el.closest('[data-testid="recovery-and-devices"]')
-									? 'Recovery and devices'
-									: (el.closest('section')?.querySelector('h2')?.textContent?.trim() ?? 'header')
+								: (el.closest('section')?.querySelector('h2')?.textContent?.trim() ?? 'header')
 						),
 				selector
 			);
@@ -216,7 +212,6 @@ test.describe('Security', () => {
 				await page.evaluate(() => {
 					const el = document.activeElement as HTMLElement;
 					if (el.dataset.testid === 'sign-out') return 'Sign out';
-					if (el.closest('[data-testid="recovery-and-devices"]')) return 'Recovery and devices';
 					return el.closest('section')?.querySelector('h2')?.textContent?.trim() ?? 'header';
 				})
 			);
