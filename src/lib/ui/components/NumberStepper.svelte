@@ -6,10 +6,12 @@
   assistive tech as a spinbutton; an error marks it invalid and is announced in place of the hint.
   `format` and `parse` show and read the value another way (seconds as m:ss). `size="md"` is
   Paper's 52 px stepper (the plate calculator's), and `hideLabel` keeps the label for assistive
-  tech only, where a sheet's title already says it.
+  tech only, where a sheet's title already says it. Leaving the field stores nothing unless the
+  owner edited its text since focus (number-stepper.ts).
 -->
 <script lang="ts">
 	import IconButton from './IconButton.svelte';
+	import { clampRound, committed, readTyped, type StepperScale } from './number-stepper.ts';
 
 	interface Props {
 		value: number;
@@ -76,19 +78,21 @@
 
 	let editing = $state(false);
 	let draft = $state('');
+	/** Whether the owner edited the text since focus; until then leaving the field stores nothing. */
+	let edited = false;
 
-	function clampRound(next: number): number {
-		const snapped = Math.round(next / step) * step;
-		const fixed = Number(snapped.toFixed(Math.max(places, 6)));
-		return Math.min(max, Math.max(min, Number(fixed.toFixed(places))));
-	}
+	/** The bounds and step as they are now: read after `parse`, which can change the step. */
+	const scale = (): StepperScale => ({ min, max, step, places });
 
-	function set(next: number) {
-		const v = clampRound(next);
+	function store(v: number) {
 		if (v !== value) {
 			value = v;
 			onchange?.(v);
 		}
+	}
+
+	function set(next: number) {
+		store(clampRound(next, scale()));
 	}
 
 	// ---- press-and-hold repeat -------------------------------------------------------
@@ -160,6 +164,7 @@
 	function onfocus(event: FocusEvent) {
 		editing = true;
 		draft = display;
+		edited = false;
 		const input = event.currentTarget as HTMLInputElement;
 		// Select after the browser has placed the caret. Only while still editing this field:
 		// select() also focuses the input, so a frame that lands after Enter/Escape/blur (slow
@@ -169,24 +174,19 @@
 		});
 	}
 
-	/** The draft as a number to commit; null when it keeps the value. */
-	function read(text: string): number | null {
-		const parsed = parse ? parse(text) : Number(text.replace(',', '.'));
-		return text.trim() !== '' && parsed !== null && Number.isFinite(parsed) ? parsed : null;
-	}
-
 	function commit() {
 		if (!editing) return;
 		editing = false;
-		const parsed = read(draft);
-		if (parsed !== null) set(parsed);
+		const typed = committed(draft, edited, scale, parse);
+		if (typed !== null) store(typed);
 	}
 
 	function oninput(event: Event & { currentTarget: HTMLInputElement }) {
 		draft = event.currentTarget.value;
+		edited = true;
 		if (!ondraft) return;
-		const parsed = read(draft);
-		ondraft(parsed === null ? null : clampRound(parsed));
+		const parsed = readTyped(draft, parse);
+		ondraft(parsed === null ? null : clampRound(parsed, scale()));
 	}
 </script>
 

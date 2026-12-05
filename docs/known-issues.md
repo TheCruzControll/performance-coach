@@ -518,6 +518,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   no period line. The line stays in every state, as the chip row did, because `e2e/offline.e2e.ts`
   asserts it on an owner whose history that spec does not set. Closes when S1 drops it with that
   assertion moved to a seeded owner, or the owner keeps it.
+- **A stepper shows a value off its step rounded to the step (`NumberStepper`).** It is stored
+  exactly and kept through a focus that types nothing, but 24.5 km on a whole-km step shows 25,
+  and − and + land where rounding puts them: 24.5 goes up to 26 and down to 24. Found in the
+  review of PR 758, which kept only the commit rule. Closes with a decision on how such a value
+  is shown and stepped.
+- **A key step while typing in a stepper drops what is typed next (`NumberStepper`).** An arrow,
+  Page, Home or End key pressed while editing ends editing, but the input keeps focus, so digits
+  typed after it are never stored (focus Weight, press ArrowUp, type 90, Tab: 90 is lost). On
+  `main` before PR 758 too. Closes when a key step leaves the field editing.
 
 ## Season journey defects
 
