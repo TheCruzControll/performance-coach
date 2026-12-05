@@ -87,12 +87,42 @@ export const ROWS: readonly Requirement[] = [
 		meets: SHELL,
 		proof: [
 			{ kind: 'e2e', file: MAIN_DESKTOP, title: 'scrolls nothing sideways from 1024 to 1920 px' },
-			{ kind: 'e2e', file: STRENGTH_JOURNEY, title: J1 }
+			{ kind: 'e2e', file: STRENGTH_JOURNEY, title: J1 },
+			{
+				kind: 'e2e',
+				file: 'e2e/journey-offline.serial.e2e.ts',
+				title:
+					'a whole workout with the network off in a 1440 × 900 window, moved through from the side list: every set synced once, and Postgres holds exactly those sets'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/persistence-matrix.serial.e2e.ts',
+				title:
+					'killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the side list marks the exercise with its planned sets done, the rest timer docks atop the main column, and it syncs exactly 6 rows'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/review-next-week.serial.e2e.ts',
+				title:
+					'a plan changed since the review, decided beside the reviews list: Generate applies nothing, and the superseded card stays in the review’s column'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/next-cycle.serial.e2e.ts',
+				title:
+					'a profile changed since the preview, beside the reviews list: the refreshed notice sits in the review’s column, and Try again starts the fresh one'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/review-narrative.serial.e2e.ts',
+				title:
+					'an ungrounded fact beside the reviews list: the policy’s replacement shows in the review’s column, never the fact as stated'
+			}
 		],
 		gap: {
-			why: 'The main screens are laid out and the strength journey runs in a 1440 × 900 window, but four of the failure paths the evidence run drives (scripts/ci-legs.ts FAILURE_PATHS) are driven on the phone alone (evidence run 47500213276 on 902a9a5a, 2026-12-05, green, keeps each one’s trace and video): no desktop test logs a whole workout offline, kills the browser mid-set, decides a stale proposal or shows a fact the coach cannot ground (found building #686).',
+			why: 'The main screens are laid out and the strength journey runs in a 1440 × 900 window, and each failure path the evidence run drives (scripts/ci-legs.ts FAILURE_PATHS) now has a desktop case beside its phone one, in the same spec: a whole workout logged offline and synced, the browser killed mid-set and relaunched, a stale next-week and next-block proposal, and an ungrounded fact shown as the policy’s replacement. The recorded full run (47504256339 on 2818d6d0) predates those five cases, so it shows none of them passing.',
 			closes:
-				'Desktop cases (`test.use(DESKTOP)` in the same specs) for a whole workout logged offline and synced, the kill mid-set and relaunch, a stale next-week or next-block proposal refused, and an ungrounded fact shown as the policy’s replacement.',
+				'A full run recorded with `node scripts/traceability/record-run.ts <runId>` that passes the five desktop cases in serial-chromium; then this gap is deleted.',
 			who: 'agent'
 		}
 	},
