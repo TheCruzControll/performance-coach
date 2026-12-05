@@ -12,6 +12,8 @@
  *   day, one review a week) never meets a row the same statement has not moved yet.
  * - The sign-in, rate limits, telemetry and the exercise catalogue keep the real clock.
  * - The browser's IndexedDB is not moved: travel when no workout is in progress, then reload.
+ * - A column of a time type it does not move (a time without a zone, an interval, a range, an
+ *   array of dates) fails it, unless its table keeps the real clock (unmovedColumns).
  * For a disposable database only: it refuses any database whose name does not end in `_e2e`.
  */
 import pg from 'pg';
@@ -78,10 +80,37 @@ export function shiftJson(value: unknown, days: number): { value: unknown; count
 	return { value, count: 0 };
 }
 
-interface Column {
+export interface Column {
 	table_name: string;
 	column_name: string;
 	data_type: string;
+	/** The type's own name: an array's is its element's with a leading `_` (`_date`). */
+	udt_name: string;
+}
+
+/** The column types the shift moves, or reads for dates it leaves alone (text). */
+const SHIFTED = ['date', 'timestamp with time zone', 'jsonb', 'json', 'text'];
+/** Types that hold a day, a time or a span of them, which the shift does not move. */
+const UNMOVED = /^(timestamp without time zone|interval|(date|ts|tstz)(multi)?range)$/;
+/** The same as an array's element (`_date`, `_timestamptz`, …). */
+const UNMOVED_ELEMENT = /^_(date|timestamp|timestamptz|interval|(date|ts|tstz)(multi)?range)$/;
+
+/**
+ * The owner-time columns travel() would leave behind, as `table.column (type)`: a time without
+ * a zone, an interval, a range or an array of dates. A new one fails travel() instead of
+ * keeping last week's value while every other date moves.
+ */
+export function unmovedColumns(columns: readonly Column[]): string[] {
+	return columns
+		.filter((c) => !REAL_TIME.test(c.table_name))
+		.filter(
+			(c) =>
+				UNMOVED.test(c.data_type) || (c.data_type === 'ARRAY' && UNMOVED_ELEMENT.test(c.udt_name))
+		)
+		.map(
+			(c) =>
+				`${c.table_name}.${c.column_name} (${c.data_type === 'ARRAY' ? c.udt_name : c.data_type})`
+		);
 }
 
 /** `column` moved by `days` (negative: back), as a SET clause. */
@@ -122,17 +151,25 @@ export async function travel(days: number): Promise<Travelled> {
 /** Every owner-time column and JSON value moved `days` back, inside the caller's transaction. */
 async function shiftAll(client: pg.Client, days: number): Promise<Travelled> {
 	await client.query(`set local time zone 'UTC'`);
-	const columns = (
+	const all = (
 		await client.query<Column>(
-			`select c.table_name, c.column_name, c.data_type
+			`select c.table_name, c.column_name, c.data_type, c.udt_name
 			   from information_schema.columns c
 			   join information_schema.tables t using (table_schema, table_name)
 			  where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
 			    and c.is_generated = 'NEVER'
-			    and c.data_type in ('date', 'timestamp with time zone', 'jsonb', 'json', 'text')
 			  order by c.table_name, c.ordinal_position`
 		)
-	).rows.filter((column) => !REAL_TIME.test(column.table_name));
+	).rows;
+	const unmoved = unmovedColumns(all);
+	if (unmoved.length > 0) {
+		throw new Error(
+			`travel: ${unmoved.join(', ')} would keep last week's time: move it in shiftAll, or name its table in REAL_TIME`
+		);
+	}
+	const columns = all.filter(
+		(column) => SHIFTED.includes(column.data_type) && !REAL_TIME.test(column.table_name)
+	);
 	const result: Travelled = { days, tables: 0, columns: 0, rows: 0, jsonValues: 0, textDates: {} };
 
 	for (const table of [...new Set(columns.map((column) => column.table_name))]) {

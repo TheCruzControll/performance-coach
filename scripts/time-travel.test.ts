@@ -1,6 +1,48 @@
-/** e2e/time-travel.ts: the JSON half of travel(), which moves a journey's stored world back in time. */
+/**
+ * e2e/time-travel.ts: the JSON half of travel(), which moves a journey's stored world back in
+ * time, and the columns it refuses to leave behind.
+ */
 import { describe, expect, it } from 'vitest';
-import { shiftJson, shiftString } from '../e2e/time-travel.ts';
+import { shiftJson, shiftString, unmovedColumns, type Column } from '../e2e/time-travel.ts';
+
+const column = (table_name: string, column_name: string, data_type: string, udt_name = '') =>
+	({ table_name, column_name, data_type, udt_name }) satisfies Column;
+
+describe('unmovedColumns', () => {
+	it('names an owner column of a time type the shift does not move', () => {
+		expect(
+			unmovedColumns([
+				column('workouts', 'logged_at', 'timestamp without time zone', 'timestamp'),
+				column('workouts', 'rest', 'interval', 'interval'),
+				column('programs', 'span', 'daterange', 'daterange'),
+				column('programs', 'spans', 'datemultirange', 'datemultirange'),
+				column('schedules', 'days_off', 'ARRAY', '_date'),
+				column('schedules', 'seen_at', 'ARRAY', '_timestamptz')
+			])
+		).toEqual([
+			'workouts.logged_at (timestamp without time zone)',
+			'workouts.rest (interval)',
+			'programs.span (daterange)',
+			'programs.spans (datemultirange)',
+			'schedules.days_off (_date)',
+			'schedules.seen_at (_timestamptz)'
+		]);
+	});
+
+	it('passes the types it moves or reads, other arrays, and tables on the real clock', () => {
+		expect(
+			unmovedColumns([
+				column('workouts', 'performed_on', 'date', 'date'),
+				column('workouts', 'started_at', 'timestamp with time zone', 'timestamptz'),
+				column('weekly_reviews', 'snapshot', 'jsonb', 'jsonb'),
+				column('training_goals', 'disciplines', 'ARRAY', '_text'),
+				column('program_blocks', 'goal_refs', 'ARRAY', '_uuid'),
+				column('auth_sessions', 'expires', 'timestamp without time zone', 'timestamp'),
+				column('app_errors', 'window', 'interval', 'interval')
+			])
+		).toEqual([]);
+	});
+});
 
 describe('shiftString', () => {
 	it('moves a date, and a timestamp in UTC or at an offset, by whole days, keeping its form', () => {
