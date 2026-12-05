@@ -6,8 +6,9 @@
  * - 'Am I losing faster than planned?' (or any question about body weight, a weigh-in or the weight
  *   goal) reads the trend, the change per week and the goal, and states whether the trend is ahead
  *   of the goal line, behind it or on track, with the gap, as the tool gave the verdict. With a
- *   week or more to the target it gives the change per week the target needs; in its final week
- *   the tool gives none, so it says when the target is due and how far the trend is from it.
+ *   week or more to the target it gives the change per week the target needs; in its final week,
+ *   and once the trend has reached the target, the tool gives none, so it says when the target is
+ *   due and how far the trend is from it, or that it has reached it.
  * With no weigh-in logged, it says so and gives no figure.
  */
 import type { MockContext, MockScript } from '../mock.ts';
@@ -39,7 +40,7 @@ interface Goal {
 	verdict: 'ahead' | 'behind' | 'on_track' | 'no_data';
 	targetOn: string;
 	gap: Figure | null;
-	/** Null with fewer than 7 days to the target day, and after it. */
+	/** Null with fewer than 7 days to the target day, after it, and once the target is reached. */
 	requiredRate: Movement | null;
 	actualRate: Movement | null;
 	distanceLeft: Figure | null;
@@ -74,8 +75,9 @@ const due = (days: number) => (days === 0 ? 'today' : days === 1 ? 'tomorrow' : 
 
 /**
  * What the target takes. With a week or more left, the change per week it needs beside the
- * trend's own; in its final week, when the tool gives no rate, when it is due and how far the trend
- * is from it; nothing once its day has passed.
+ * trend's own; when the tool gives no rate (its final week, or a target the trend has reached),
+ * when it is due and how far the trend is from it, or that it has reached it; nothing once its day
+ * has passed.
  */
 function targetLine(goal: Goal, unit: string, today: string): string[] {
 	if (goal.actualRate && goal.requiredRate)

@@ -41,6 +41,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `src/lib/server/services/analytics/index.ts`, over `getSessionsInRange`) count the workout's own
   duration and RPE only. Closes when the rule sits in a module the browser may load and all three
   call it.
+
+- **Stored weekly reviews keep a weight goal's old rate words.** A weight goal now has no weekly
+  rate in its final week, nor once the trend has reached its target (`goalStatus` in
+  `src/lib/domain/analytics/weight-goal.ts`), where the review used to say "needs −14 kg/week" or,
+  to a loss goal's owner already under the target, "needs +0.3 kg/week". Neither change bumped
+  `ANALYTICS_VERSION` (`src/lib/domain/analytics/version.ts`), though docs/architecture.md asks for
+  a bump with any definition change, so a review stored before them keeps those words until a new
+  fact makes it stale. Found fixing S9. Closes when `ANALYTICS_VERSION` is bumped in its own change.
 - **The coach cannot ground a negative figure, so a signed change may be flagged.** The grounding check (`src/lib/domain/coach/grounding.ts`, the number pattern) reads a figure as written and has no minus sign, so `get_performance_trends`' signed delta and percentage can be flagged as ungrounded when the model quotes them with the sign. `get_body_weight` avoids this: it returns each change as an unsigned size with a direction (up, down or flat), and the answer says "down 0.4 kg a week".
 - During a run, This hurts on segment 51 or later is refused, because a pain report's position is
   capped at 50 (`src/lib/domain/workout/schemas.ts`); the owner can only discard it. Runs plan up
