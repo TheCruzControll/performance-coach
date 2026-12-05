@@ -454,15 +454,29 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 			'select id from auth_sessions where token_hash = $1',
 			[sha256((await sessionCookie(again))!.value)]
 		);
+		// Security's devices row says so in words while it is live, and leads to it.
 		await page.goto('/profile/security');
+		await expect(page.getByTestId('devices-link')).toContainText('Recovery sign-in');
+		await gotoHydrated(page, '/profile/security/devices');
 		const row = page.locator(`[data-session-id="${recovery!.id}"]`);
 		await expect(row).toContainText('Recovery sign-in');
 		await row.scrollIntoViewIfNeeded();
 		await captureScreen(page, testInfo, 'security-recovery-session');
-		await audit(page, 'security with a recovery sign-in');
-		await row.getByTestId('revoke-session').click();
+		await audit(page, 'devices with a recovery sign-in');
+		await row.getByTestId('open-session').click();
+		const deviceSheet = page.getByTestId('device-sheet');
+		await expect(deviceSheet).toContainText('with a recovery code');
+		await expect(deviceSheet).toContainText(
+			'It can only add a passkey, for 15 minutes. Not you? Sign it out and make new codes.'
+		);
+		await audit(page, 'a recovery sign-in’s sheet');
+		await deviceSheet.getByTestId('revoke-session').click();
 		await expect(toastWith(page, /Signed out /)).toBeVisible();
 		await expect(row).toHaveCount(0);
+		await expect(page).toHaveURL(/\/profile\/security\/devices$/);
+		expect(
+			await query('select revoked_reason from auth_sessions where id = $1', [recovery!.id])
+		).toEqual([{ revoked_reason: 'revoked' }]);
 		// The revoked session's cookie is stale: the new-passkey page sends the owner to sign-in (S9).
 		await third.goto('/recover/passkey');
 		await expect(third).toHaveURL(/\/\?recovery=ended$/);
@@ -478,18 +492,28 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		const a = await ownDevice(browser, testInfo);
 		const b = await ownDevice(browser, testInfo);
 
+		// Security's row leads to Devices: this device first, marked in words, with no way to
+		// sign it out there (Sign out does that).
 		await a.page.goto('/profile/security');
-		await expect(a.page.locator(`[data-session-id="${a.sessionId}"]`)).toHaveAttribute(
-			'data-current',
-			'true'
+		await a.page.getByTestId('devices-link').click();
+		await expect(a.page).toHaveURL(/\/profile\/security\/devices$/);
+		await expect(a.page.getByRole('heading', { level: 1, name: 'Devices' })).toBeVisible();
+		// Hydrated first: a row opens its sheet only once the page has started.
+		await a.page.waitForLoadState('networkidle');
+		const aRow = a.page.locator(`[data-session-id="${a.sessionId}"]`);
+		await expect(a.page.getByTestId('session-row').first()).toHaveAttribute(
+			'data-session-id',
+			a.sessionId
 		);
-		await expect(
-			a.page.locator(`[data-session-id="${a.sessionId}"]`).getByTestId('revoke-session')
-		).toHaveCount(0);
+		await expect(aRow).toHaveAttribute('data-current', 'true');
+		await expect(aRow).toContainText('This device');
+		await expect(aRow).toContainText('Active now');
+		await expect(aRow.getByRole('button')).toHaveCount(0);
 		const bRow = a.page.locator(`[data-session-id="${b.sessionId}"]`);
 		await expect(bRow).toHaveAttribute('data-current', 'false');
-		// The server words the method and "how long ago"; the date is the browser's, in this
-		// device's time zone ("6 Nov").
+		// The server words "how long ago"; the date is the browser's, in this device's time zone
+		// ("6 Nov").
+		await expect(bRow.getByTestId('open-session')).toContainText('just now');
 		const signedInOn = async (sessionId: string) => {
 			const [row] = await query<{ created_at: Date }>(
 				'select created_at from auth_sessions where id = $1',
@@ -501,19 +525,44 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 				return `${d.getDate()} ${month}`;
 			}, row!.created_at.toISOString());
 		};
-		await expect(a.page.locator(`[data-session-id="${a.sessionId}"]`)).toContainText(
-			`Active now · Signed in ${await signedInOn(a.sessionId)} with passkey`
+		// B signed in with this worker's owner passkey: its sheet names it.
+		const [passkey] = await query<{ nickname: string }>(
+			`select p.nickname from auth_sessions s join passkey_credentials p on p.id = s.credential_id
+			 where s.id = $1`,
+			[b.sessionId]
 		);
-		await expect(bRow).toContainText(
-			`Active just now · Signed in ${await signedInOn(b.sessionId)} with passkey`
+		const named = /\bpasskey$/i.test(passkey!.nickname)
+			? `the ${passkey!.nickname}`
+			: `the ${passkey!.nickname} passkey`;
+		await captureScreen(a.page, testInfo, 'security-devices');
+		await audit(a.page, 'devices');
+		await bRow.getByTestId('open-session').click();
+		const sheet = a.page.getByTestId('device-sheet');
+		await expect(sheet).toBeVisible();
+		await expect(sheet).toContainText(
+			`Signed in ${await signedInOn(b.sessionId)} with ${named}. Last active just now.`
 		);
+		await captureScreen(a.page, testInfo, 'security-device');
+		await audit(a.page, 'a device’s sheet');
+		await sheet.getByTestId('revoke-session').click();
+		await expect(toastWith(a.page, /Signed out /)).toBeVisible();
+		await expect(sheet).toBeHidden();
+		await expect(bRow).toHaveCount(0);
+		await expect(a.page).toHaveURL(/\/profile\/security\/devices$/);
+		expect(
+			await query('select revoked_reason from auth_sessions where id = $1', [b.sessionId])
+		).toEqual([{ revoked_reason: 'revoked' }]);
+
+		// Recent activity is a screen of its own too, newest first.
+		await a.page.goto('/profile/security');
+		await a.page.getByTestId('activity-link').click();
+		await expect(a.page).toHaveURL(/\/profile\/security\/activity$/);
+		await expect(a.page.getByRole('heading', { level: 1, name: 'Recent activity' })).toBeVisible();
 		await expect(a.page.getByTestId('activity').getByRole('listitem').first()).toHaveText(
 			/\bjust now\s*$/
 		);
-		await captureScreen(a.page, testInfo, 'security-sessions');
-		await bRow.getByTestId('revoke-session').click();
-		await expect(toastWith(a.page, /Signed out /)).toBeVisible();
-		await expect(bRow).toHaveCount(0);
+		await captureScreen(a.page, testInfo, 'security-activity');
+		await audit(a.page, 'recent activity');
 
 		// B is signed out on its next request; A is not.
 		await b.page.goto('/today');

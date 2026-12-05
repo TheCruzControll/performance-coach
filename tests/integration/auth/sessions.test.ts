@@ -199,11 +199,37 @@ describe('sessions', () => {
 
 			const listed = await listSessions(current, { db: tx });
 			expect(Object.fromEntries(listed.map((s) => [s.id, [s.method, s.signedInWith]]))).toEqual({
-				[current.id]: ['setup', 'set up'],
-				[passkey]: ['passkey', 'passkey'],
-				[recovery]: ['recovery', 'recovery code'],
-				[test]: ['test', 'test session'],
-				[emailLink]: ['email_link', 'email link']
+				[current.id]: ['setup', 'the passkey made at setup'],
+				[passkey]: ['passkey', 'a passkey'],
+				[recovery]: ['recovery', 'a recovery code'],
+				[test]: ['test', 'a test session'],
+				[emailLink]: ['email_link', 'an email link']
+			});
+		});
+	});
+
+	it('carry the passkey each one signed in with, so Devices can name it', async () => {
+		await withRollback(async (tx) => {
+			const owner = await setUpOwner(tx);
+			const current = (await validateSessionToken(owner.token, { db: tx }))!.session;
+			const phone = await issueSession(
+				{
+					ownerId: owner.ownerId,
+					method: 'passkey',
+					credentialId: owner.authenticator.id,
+					userAgent: UA
+				},
+				{ db: tx }
+			);
+			const test = await issueSession(
+				{ ownerId: owner.ownerId, method: 'test', userAgent: UA },
+				{ db: tx }
+			);
+			const listed = await listSessions(current, { db: tx });
+			expect(Object.fromEntries(listed.map((s) => [s.id, s.credentialId]))).toEqual({
+				[current.id]: owner.authenticator.id,
+				[phone.session.id]: owner.authenticator.id,
+				[test.session.id]: null
 			});
 		});
 	});

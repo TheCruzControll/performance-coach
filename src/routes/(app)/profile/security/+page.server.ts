@@ -4,7 +4,6 @@ import {
 	isAuthError,
 	listPasskeys,
 	listSessions,
-	recentAuthActivity,
 	recoveryCodeStatus,
 	regenerateRecoveryCodes,
 	removePasskey,
@@ -21,13 +20,16 @@ function requireSession(locals: App.Locals): AuthSession {
 	return locals.session;
 }
 
+/**
+ * Security, the list. Every Security action lives here, Devices (./devices) posting to them too,
+ * so each is in one place; Devices and Recent activity (./activity) read what they show.
+ */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const session = requireSession(locals);
-	const [passkeys, sessions, codes, activity] = await Promise.all([
+	const [passkeys, sessions, codes] = await Promise.all([
 		listPasskeys(session),
 		listSessions(session),
-		recoveryCodeStatus(session),
-		recentAuthActivity(session)
+		recoveryCodeStatus(session)
 	]);
 	const now = new Date();
 	// Relative times ("3 h ago") are labelled here, with the `now` the page gets, so their
@@ -37,9 +39,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	return {
 		now,
 		passkeys: passkeys.map((p) => ({ ...p, lastUsedAgo: ago(p.lastUsedAt) })),
-		sessions: sessions.map((s) => ({ ...s, lastSeenAgo: ago(s.lastSeenAt) })),
+		// The Signed-in devices row's answer: how many, or that a recovery sign-in is live.
+		devices: {
+			count: sessions.length,
+			recovery: sessions.some((s) => s.kind === 'recovery')
+		},
 		codes,
-		activity: activity.map((e) => ({ ...e, ago: ago(e.at) })),
 		recovered: url.searchParams.has('recovered')
 	};
 };

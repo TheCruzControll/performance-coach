@@ -271,6 +271,14 @@ and updates milestones.md.
   plain questions in place of the five vitals tiles, Profile's list says "All working" or what
   needs a look, "Finish setting up" leads the list until onboarding is done, and at a desk Profile
   opens About beside the list. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Security, Devices and Recent activity (`v2/23a`).** Signed-in devices and Recent
+  activity are screens of their own under Security, each a row there; Devices lists this device
+  first and each other device with when it was last active or 'Recovery sign-in', a device's
+  sheet saying how and when it signed in with Sign it out, and one red row for the others, all
+  posting to Security's own actions; Recent activity is a plain row per event, a warning in red.
+  The step-up sheet is restyled, and Security and its screens open in Profile's columns at a desk.
+  Recovery codes, the passkey list and Back in after recovery are `v2/23b` to `v2/23d`. The e2e
+  run and the budgets are CI's to prove.
 - **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
   most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
   lift is a row with what you know of it, its sheet taking the set or the max, when and how you

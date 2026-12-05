@@ -6,8 +6,8 @@
 import type { FullRun } from './types.ts';
 
 export const FULL_RUN: FullRun = {
-	run: 47519716960,
-	head: '10649f38',
+	run: 47524297516,
+	head: 'b447bb95',
 	date: '2026-12-05',
 	failed: [],
 	e2e: {
@@ -154,7 +154,7 @@ export const FULL_RUN: FullRun = {
 			'every screen › scrolls nothing sideways from 1024 to 1920 px': 'passed',
 			'has no WCAG A/AA violations in the': 'passed',
 			'is wide: the view nav and the period picker share one row over the view': 'passed',
-			'keeps the readable column, its four sections and Sign out reading in order': 'passed',
+			"keeps Profile's columns, two groups and Sign out in order": 'passed',
 			'scrolls nothing sideways from 1024 to 1920 px': 'passed'
 		},
 		'e2e/next-cycle.serial.e2e.ts': {
@@ -343,7 +343,7 @@ export const FULL_RUN: FullRun = {
 		},
 		'e2e/shell.desktop.e2e.ts': {
 			'at 1440 px a readable screen is 560 px of text starting 200 px right of the rail': 'passed',
-			'Coach and Security keep the readable column, centred beside the rail': 'passed',
+			'Coach keeps the readable column, centred beside the rail': 'passed',
 			'is a full-height rail on the canvas at the left': 'passed',
 			'is a full-height rail on the canvas at the left, a hairline at its right and no brand mark, and nothing is fixed to the bottom edge':
 				'passed',

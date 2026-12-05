@@ -78,7 +78,7 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'e2e',
 				file: 'e2e/main-screens.desktop.e2e.ts',
-				title: 'keeps the readable column, its four sections and Sign out reading in order'
+				title: "keeps Profile's columns, two groups and Sign out in order"
 			},
 			{ kind: 'unit', file: 'scripts/layout-rules.test.ts', title: 'holds on the tree' }
 		],
