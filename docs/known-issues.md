@@ -230,6 +230,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   later re-plan in the same phase carries the second on, not the first. Closes when a check of
   production finds no such version, or the program holding one ends.
 
+- **A goal's action sheet, four small faults.** A status change the goal schema refuses says only
+  'That didn’t save. Try again.' and not which field (`GoalActions.svelte`; Change the details
+  shows it). A screen reader hears 'Keep it' and not the question when Delete it asks. A change
+  that fails after the sheet is closed says nothing. And 'It varies' picked with other times reads
+  'Morning, it varies' in Schedule's When answer. Found reviewing v2/22e; none loses data.
+
 ## Season journey defects
 
 Found by the season journey (`e2e/season-story.ts`, run by `e2e/season.serial.e2e.ts` and
