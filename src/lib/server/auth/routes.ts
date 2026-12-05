@@ -71,6 +71,8 @@ export const ROUTE_ACCESS = {
 	'/(app)/coach/proposals/[[id]]': 'owner',
 	'/(app)/profile': 'owner',
 	'/(app)/profile/security': 'owner',
+	'/(app)/profile/security/devices': 'owner',
+	'/(app)/profile/security/activity': 'owner',
 	'/(app)/profile/appearance': 'owner',
 	'/(app)/profile/about': 'owner',
 	'/(app)/profile/about/speed': 'owner',
