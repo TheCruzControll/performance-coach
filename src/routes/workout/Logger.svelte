@@ -8,8 +8,9 @@
   follow-ups (log.ts: the move, and the rest the device's settings start) at once, as Skip set does the set.skip, and records performance.measure('pc:set-confirmed') from the tap
   to the presented frame that shows the row changed (presented.ts). On an iPhone, Complete set
   also taps the haptic engine (feedback.ts's haptic) in the tap itself, even one that waits for
-  the store, as the vibration setting allows. At its top, what this device could not save, with
-  Retry: the sets stay on screen meanwhile, marked 'Not saved on this device'.
+  the store, as the vibration setting allows. Done by keyboard, the resting screen that takes the
+  logger's place gets the focus on its Start next set (v2/10b). At its top, what this device could
+  not save, with Retry: the sets stay on screen meanwhile, marked 'Not saved on this device'.
   The prefill's rules (logging, M3's e1RM and load arithmetic, the vocabulary's labels) and the
   mutation builder stay out of /workout's initial JavaScript. The view shows it as soon as it has
   loaded (performance.mark('pc:logger-ready'), once per page); a write is synchronous once the
@@ -60,6 +61,10 @@
 		const { position } = slot;
 		const at = new Date().toISOString();
 		const extra = logger.extra;
+		// Done by keyboard (Complete set itself focused from the keys, then Enter or Space), read at
+		// the tap: a tap leaves it unfocused (Safari) or focused without the keyboard's ring.
+		const keyboard =
+			document.activeElement?.matches('[data-testid="complete-set"]:focus-visible') ?? false;
 		write((store) => {
 			// Read at each set, so a change in the settings applies to the next rest.
 			const settings = readWorkoutSettings();
@@ -71,8 +76,18 @@
 			// The row changes in this task; the frame that shows it comes next. From the tap, so a
 			// write that waited for the store counts the wait.
 			measureToPresented('pc:set-confirmed', start);
-			// An extra set closes its logger: focus goes to Add a set, for another.
-			if (extra) void tick().then(() => focusOn('[data-testid="add-set"]'));
+			if (!keyboard && !extra) return;
+			void tick().then(() => {
+				// A rest started: the resting screen takes the logger's place, and a keyboard's focus
+				// goes to its Start next set rather than falling to the page (v2/10b).
+				const next = document.querySelector<HTMLElement>('[data-testid="start-next"]');
+				if (next) {
+					if (keyboard) next.focus();
+					return;
+				}
+				// An extra set closes its logger: focus goes to Add a set, for another.
+				if (extra) focusOn('[data-testid="add-set"]');
+			});
 		}, `set:${logger.key}`);
 		// Here, in the tap's user activation, which the iPhone's haptic needs, not in the write: one
 		// that waits for the store runs later, with no activation left.

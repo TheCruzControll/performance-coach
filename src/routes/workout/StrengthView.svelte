@@ -24,12 +24,17 @@
     the rest is the whole screen. A completed set starts it (log.ts, through workout-flow). It
     shows how hard that set was (EffortRow, asked once: a pick is a set.edit of that set through
     the store), the set at hand after the rest (its Next row) and one button, Start next set (Start
-    set n once the rest is over), which clears the rest. Its time adds 30 seconds when tapped;
-    Pause, Resume and Reset are the × menu's rows while a rest is held. Its controls are device
-    actions, and a tap before the store is open waits for it, with the time of the tap. A rest
-    whose set is not the newest one done (or with no set at hand after it) shows no screen. At
-    zero (feedback.ts, loaded after the first paint): a vibration and a tone as the device's
-    settings allow; the screen is kept awake during rest when they ask for it.
+    set n once the rest is over), which clears the rest; by keyboard, the focus goes on to
+    Complete set (Add a set once the planned sets are done). Its time adds 30 seconds when tapped;
+    Pause, Resume and Reset are the × menu's rows while it shows (ActiveWorkout.resting). Its
+    controls are device actions, and a tap before the store is open waits for it, with the time of
+    the tap. A rest whose set is not the newest one done (another device logged a newer set), or
+    with no set at hand after it, shows no screen, and none shows while a change waits unsaved, so
+    the logger's 'Not saved on this device' is in view. At zero (feedback.ts, loaded after the
+    first paint): a vibration and a tone as the device's settings allow; the screen is kept awake
+    during rest when they ask for it. Only for the rest the screen shows: a stale one gets none.
+  - Once a set is logged, a polite status says where the workout went (the partner, or Up next
+    once the exercise is done), as the next set shows: after a rest, when Start next set ends it.
   - The card's Options button opens the exercise's quick actions (ExerciseActionsSheet.svelte,
     loaded on intent): Machine unavailable, Suggest an alternative, I don't like this exercise,
     This hurts and Skip exercise. The card then says what became of the slot, and a substitute never shows
@@ -62,7 +67,7 @@
 	import { SLOT_STATE_COPY } from '#lib/domain/workout/copy.ts';
 	import { groups } from '#lib/domain/workout/groups.ts';
 	import type { SlotView } from '#lib/domain/workout/index.ts';
-	import { REST_STEP_MS, restDone, restRemaining } from '#lib/domain/workout/timers.ts';
+	import { REST_STEP_MS } from '#lib/domain/workout/timers.ts';
 	import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
 	import { currentExercise, plannedVsLogged, previousFor } from '#lib/domain/workout/selectors.ts';
 	import Button from '#lib/ui/components/Button.svelte';
@@ -77,6 +82,7 @@
 		SET_STATE_WORDS,
 		setRows
 	} from '#lib/ui/workout/set-words.ts';
+	import { announcement } from '#lib/ui/workout/up-next-words.ts';
 	import { flushSync, onMount, tick, untrack, type ComponentProps } from 'svelte';
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
 	import type ExerciseHistorySheet from '#lib/ui/workout/ExerciseHistorySheet.svelte';
@@ -88,7 +94,7 @@
 	import { effortEdit } from './log.ts';
 	import { keepLoggerSpace, readLoggerSpace } from './logger-space.ts';
 	import RestScreen from './RestScreen.svelte';
-	import { restingOf } from './resting.ts';
+	import { restFeedback, restingOf } from './resting.ts';
 	import type LoggerView from './Logger.svelte';
 	import type NavigationView from './Navigation.svelte';
 	import type PlateSheet from './PlateSheet.svelte';
@@ -214,7 +220,8 @@
 	// a reload.
 	$effect(() => {
 		if (current && snapshot.pending === 0 && view.workout.status === 'in_progress') {
-			const rest = view.device.rest !== null;
+			// The resting screen, not the card, is what the next load restores while it shows.
+			const rest = resting !== null;
 			writePrepaint({ workoutId: view.workout.id, rest, card: prepaintCard(current) });
 		} else {
 			clearPrepaint();
@@ -314,9 +321,18 @@
 
 	/**
 	 * The resting screen, when the rest is the one a set's Done started and a set comes after it
-	 * (resting.ts): then it is the whole screen, and the card and the logger wait behind it.
+	 * (resting.ts): then it is the whole screen, and the card and the logger wait behind it. Never
+	 * while a change waits unsaved: the logger's 'Not saved on this device' and Try again first.
 	 */
-	const resting = $derived(restingOf(view, rest));
+	const resting = $derived(restingOf(view, rest, snapshot.notSaved.length));
+	/** The rest the resting screen shows: a stale one the device still holds is not it. */
+	const shownRest = $derived(resting?.rest ?? null);
+
+	// The × menu's rest rows (WorkoutMenu.svelte, in the Shell) follow the rest this screen shows.
+	$effect(() => {
+		active.resting = shownRest;
+	});
+	onMount(() => () => (active.resting = null));
 
 	/** Add 30 seconds, or Start next set (clears the rest), at the time of the tap. */
 	function restAction(type: 'rest.add' | 'rest.clear') {
@@ -326,7 +342,8 @@
 			active.write((store) => store.dispatch({ type, workoutId, at, ms: REST_STEP_MS }));
 			return;
 		}
-		// The timer goes with the button a keyboard focused: the focus moves on to logging, or the page.
+		// The timer goes with the button a keyboard focused: the focus moves on to logging (Add a
+		// set once the exercise's planned sets are done), or the page.
 		const focused = document.activeElement;
 		const keyboard =
 			focused?.closest('[data-testid="rest-timer"]') && focused.matches(':focus-visible');
@@ -334,11 +351,32 @@
 			store.dispatch({ type, workoutId });
 			if (!keyboard) return;
 			void tick().then(() => {
-				const next = document.querySelector<HTMLElement>('[data-testid="complete-set"]');
+				const next = document.querySelector<HTMLElement>(
+					'[data-testid="complete-set"], [data-testid="add-set"]'
+				);
 				(next ?? document.getElementById('main'))?.focus();
 			});
 		});
 	}
+
+	// Where the workout went once a set is logged, said politely (up-next-words.ts's announcement:
+	// the partner a superset moved to, or Up next once the exercise is done). Said as the set's next
+	// screen shows: at once, or after a rest when Start next set ends it, since the resting screen
+	// replaces Up next meanwhile (its Next row shows what follows). Nothing on restore. The region
+	// stays while the screens change, so what it says is heard.
+	let said = $state('');
+	let seen: { sets: number; position: number } | null = null;
+	let owed: { moved: boolean } | null = null;
+	$effect(() => {
+		const sets = view.slots.reduce((n, slot) => n + slot.sets.length, 0);
+		const position = currentExercise(view)?.position ?? 0;
+		if (seen && sets > seen.sets) owed = { moved: position !== seen.position || !!owed?.moved };
+		seen = { sets, position };
+		if (owed === null || resting !== null) return;
+		const line = announcement(view, owed.moved);
+		owed = null;
+		if (line) said = line;
+	});
 
 	/**
 	 * An effort picked for the set the rest follows (6.4): one set.edit of that set with its rpe, at
@@ -383,24 +421,21 @@
 
 	// Awake during rest when the settings ask; at zero, the vibration and the tone they allow. Only
 	// a rest that ends while the page is open: one that ended while it was closed says so on screen.
+	// Only the rest the resting screen shows (restFeedback): a stale one, which another device's
+	// newer set left behind, buzzes for nothing on screen.
 	$effect(() => {
-		const current = rest;
+		const plan = restFeedback(shownRest, Date.now());
 		const fx = feedback;
 		if (!fx) return;
-		const now = Date.now();
-		const resting = current !== null && !restDone(current, now);
-		if (resting && readWorkoutSettings().keepAwake) void fx.wakeLock.acquire();
+		if (plan.awake && readWorkoutSettings().keepAwake) void fx.wakeLock.acquire();
 		else void fx.wakeLock.release();
-		if (!resting || current.pausedAt !== null) return;
-		const timer = setTimeout(
-			() => {
-				const settings = readWorkoutSettings();
-				if (settings.vibration) fx.vibrate();
-				if (settings.sound) fx.tone.play();
-				void fx.wakeLock.release();
-			},
-			restRemaining(current, now)
-		);
+		if (plan.endsIn === null) return;
+		const timer = setTimeout(() => {
+			const settings = readWorkoutSettings();
+			if (settings.vibration) fx.vibrate();
+			if (settings.sound) fx.tone.play();
+			void fx.wakeLock.release();
+		}, plan.endsIn);
 		return () => clearTimeout(timer);
 	});
 
@@ -634,6 +669,7 @@
 		<Picker {view} request={picking} store={active.store} {load} />
 	{/if}
 	{#if History && viewing}<History request={viewing} />{/if}
+	<p class="visually-hidden" role="status" data-testid="up-next-said">{said}</p>
 </div>
 
 <style>

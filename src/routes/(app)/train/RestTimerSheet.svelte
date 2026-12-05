@@ -12,7 +12,7 @@
   it vibrates and sounds as the settings allow, and keeps the screen awake during rest when they
   ask for it (feedback.ts), while Train is open. Train imports this on first intent, or as it
   mounts when a rest is stored, so a running rest shows again after a reload or a return to Train.
-  The workout's own rest is RestTimer.svelte, until v2/10.
+  The workout's own rest is its resting screen (src/routes/workout/RestScreen.svelte, v2/10b).
 -->
 <script lang="ts">
 	import { tick } from 'svelte';

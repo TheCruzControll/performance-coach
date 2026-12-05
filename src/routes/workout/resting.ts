@@ -1,14 +1,16 @@
 /**
  * The resting screen's facts, read from the view (v2/10b, 6.1 and 6.3): the set a rest follows (its
- * effort is asked for), whether the rest screen shows, and the set at hand after it (the Next row).
- * Pure: the rest's clock and its words are RestScreen's, and the target's words are
- * set-screen-words.ts's. Loads with the strength view, so it stays out of /workout's first render.
+ * effort is asked for), whether the rest screen shows, the set at hand after it (the Next row), and
+ * what the rest's feedback does. Pure: the rest's clock and its words are RestScreen's, and the
+ * target's words are set-screen-words.ts's. Loads with the strength view, so it stays out of
+ * /workout's first render.
  */
 import { DEFAULT_LOAD_INCREMENT, type WeightUnit } from '#lib/domain/units.ts';
 import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
 import { groups } from '#lib/domain/workout/groups.ts';
 import { nextSet, type PerformedExercise } from '#lib/domain/workout/prefill.ts';
 import { currentExercise, slotAt } from '#lib/domain/workout/selectors.ts';
+import { restDone, restRemaining } from '#lib/domain/workout/timers.ts';
 import { upNext } from '#lib/domain/workout/up-next.ts';
 import type { RestState, SlotView, WorkoutView } from '#lib/domain/workout/types.ts';
 import { targetWords, type NextSetInput } from '#lib/ui/workout/set-screen-words.ts';
@@ -88,13 +90,36 @@ function upcoming(view: WorkoutView, from: number, unit: WeightUnit): NextSetInp
 /**
  * The resting screen for `rest` (6.1): shown while the device holds a rest and it began at or after
  * the newest set done was performed, so a rest that a set's Done started, or a reload found, is
- * the screen; with no set at hand after it (the last set), none. Null when the screen does not show.
+ * the screen; with no set at hand after it (the last set), none. A rest held from before a newer
+ * set (another device logged it) is stale: no screen. Null when the screen does not show.
+ * `unsaved` counts the changes this device could not save (the store's notSaved): while one
+ * waits, the logger's 'Not saved on this device' and its Try again come first, so no resting
+ * screen covers them; the rest shows again once it is saved.
  */
-export function restingOf(view: WorkoutView, rest: RestState | null): Resting | null {
-	if (rest === null) return null;
+export function restingOf(view: WorkoutView, rest: RestState | null, unsaved = 0): Resting | null {
+	if (rest === null || unsaved > 0) return null;
 	const set = restedSet(view);
 	if (set === null || Date.parse(set.performedAt) > rest.startedAt) return null;
 	const unit: WeightUnit = view.kit?.units.weight ?? 'kg';
 	const next = upcoming(view, set.position, unit);
 	return next === null ? null : { set, rest, next };
+}
+
+/** What the rest's feedback does now (feedback.ts, from the strength view's effect). */
+export interface RestFeedback {
+	/** The rest runs, or is paused: the screen is kept awake, as the settings allow. */
+	awake: boolean;
+	/** In how many ms the rest ends, when the vibration and the tone are due; null for none. */
+	endsIn: number | null;
+}
+
+/**
+ * The feedback for the rest the resting screen shows (`shown`, restingOf's rest), at `now`: awake
+ * while it runs or is paused, and the vibration and the tone when a running one ends. A rest with
+ * no screen, a stale one another device's newer set left behind included, gets none: nothing on
+ * screen would say what the buzz was for.
+ */
+export function restFeedback(shown: RestState | null, now: number): RestFeedback {
+	if (shown === null || restDone(shown, now)) return { awake: false, endsIn: null };
+	return { awake: true, endsIn: shown.pausedAt === null ? restRemaining(shown, now) : null };
 }

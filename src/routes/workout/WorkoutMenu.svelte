@@ -10,7 +10,9 @@
   discardInProgress, the start conflict's Discard). A BottomSheet: a centred dialog from 1024 px,
   Escape closes it and focus returns. Every action is a primitive Button (44 px, hover and
   :focus-visible states).
-  While a rest is held, the menu's rows Pause or Resume it and Start the rest again (v2/10b).
+  While the resting screen shows a rest, the menu's rows Pause or Resume it and Start the rest
+  again (v2/10b); a stale rest the device still holds (another device logged a newer set) gets
+  none.
   Once a set is logged, a visible Finish (HeaderFinish.svelte, exported from here so it loads with
   the menu) sits at the end of the title's line too, so finishing never means hunting through the
   menu; the menu keeps Finish workout.
@@ -22,7 +24,7 @@
 <script lang="ts">
 	import type { InProgress } from '#lib/client/workout/start.ts';
 	import type { WorkoutStore } from '#lib/client/workout/store.ts';
-	import type { WorkoutView } from '#lib/domain/workout/index.ts';
+	import type { RestState, WorkoutView } from '#lib/domain/workout/index.ts';
 	import { restDone } from '#lib/domain/workout/timers.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
@@ -33,10 +35,15 @@
 	interface Props {
 		view: WorkoutView;
 		store: WorkoutStore;
+		/**
+		 * The rest the strength view's resting screen shows (ActiveWorkout.resting), null for none:
+		 * its rows are offered for it alone, never for a stale rest the device still holds.
+		 */
+		rest: RestState | null;
 		onfinish: () => void;
 	}
 
-	let { view, store, onfinish }: Props = $props();
+	let { view, store, rest: held, onfinish }: Props = $props();
 
 	let open = $state(false);
 
@@ -158,8 +165,7 @@
 					data-testid="confirm-discard">Discard workout</Button
 				>
 			{:else}
-				{#if view.device.rest}
-					{@const held = view.device.rest}
+				{#if held}
 					{#if !restDone(held, Date.now())}
 						<Button
 							block

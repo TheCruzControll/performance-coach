@@ -473,8 +473,10 @@ describe('targetWords (6.3)', () => {
 		).toBe('24 kg × 40 m');
 	});
 
-	// F1: a timed set with a load keeps it, and F2: with an added weight, its plus sign.
-	it('says a timed target with a weight as the hold it is: Hold · 12 kg, and Hold · +10 kg added', () => {
+	// F1: a timed set with a load keeps it, and F2: with an added weight, its plus sign. The Next
+	// row also says how long to hold: on the resting screen the large numeral is the rest's time,
+	// so the hold's 0:45 is said nowhere else (6.3 names the time for a timed set).
+	it('says a timed target with a weight as its load and how long to hold: 12 kg × 0:45, and +10 kg × 0:45 added', () => {
 		expect(
 			targetWords({
 				amount: 'seconds',
@@ -483,7 +485,7 @@ describe('targetWords (6.3)', () => {
 				increment: 2.5,
 				values: reps(12, null, { seconds: 45 })
 			})
-		).toBe('Hold · 12 kg');
+		).toBe('12 kg × 0:45');
 		expect(
 			targetWords({
 				amount: 'seconds',
@@ -492,7 +494,7 @@ describe('targetWords (6.3)', () => {
 				increment: 2.5,
 				values: reps(10, null, { seconds: 45 })
 			})
-		).toBe('Hold · +10 kg');
+		).toBe('+10 kg × 0:45');
 	});
 });
 

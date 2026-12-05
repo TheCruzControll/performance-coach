@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { startRest } from '#lib/domain/workout/timers.ts';
+import type { WorkoutView } from '#lib/domain/workout/types.ts';
 import { upNextView } from '../design/workout-fixture.ts';
-import { restedSet, restingOf } from './resting.ts';
+import { restedSet, restFeedback, restingOf } from './resting.ts';
 
 // The design fixture's workout: Romanian deadlift (position 1, two planned sets), then a superset
 // of Pull-up and Plank (positions 2 and 3, two planned sets each). Every set logged at 18:00.
@@ -52,7 +53,62 @@ describe('restingOf (6.1, 6.3)', () => {
 		const view = upNextView({ logged: [1, 1, 2, 3, 2, 3], at: 3 });
 		expect(restingOf(view, startRest(DONE_AT, 120_000))).toBeNull();
 	});
+
+	it('shows no resting screen for a stale rest: another device logged a newer set after it began', () => {
+		const rest = startRest(DONE_AT, 120_000);
+		// Set 1 here started the rest; set 2 came from another device a minute later.
+		const view = performedLater(upNextView({ logged: [1, 1], at: 1 }), 2, DONE_AT + 60_000);
+		expect(restingOf(view, rest)).toBeNull();
+	});
+
+	it('shows no resting screen while a change waits unsaved, and shows it again once saved', () => {
+		const view = upNextView({ logged: [1], at: 1 });
+		const rest = startRest(DONE_AT, 120_000);
+		expect(restingOf(view, rest, 1)).toBeNull();
+		expect(restingOf(view, rest, 0)?.rest).toBe(rest);
+	});
 });
+
+describe('restFeedback (6.3): only the rest the screen shows', () => {
+	const rest = startRest(DONE_AT, 120_000);
+
+	it('keeps the screen awake while it runs, and is due when it ends', () => {
+		expect(restFeedback(rest, DONE_AT + 30_000)).toEqual({ awake: true, endsIn: 90_000 });
+	});
+
+	it('keeps the screen awake while paused, with nothing due', () => {
+		const paused = { ...rest, pausedAt: DONE_AT + 30_000 };
+		expect(restFeedback(paused, DONE_AT + 60_000)).toEqual({ awake: true, endsIn: null });
+	});
+
+	it('does nothing once the rest is over, or with no rest shown', () => {
+		expect(restFeedback(rest, DONE_AT + 120_000)).toEqual({ awake: false, endsIn: null });
+		expect(restFeedback(null, DONE_AT)).toEqual({ awake: false, endsIn: null });
+	});
+
+	it('does nothing for a stale rest the device still holds: no screen shows it', () => {
+		const view = performedLater(upNextView({ logged: [1, 1], at: 1 }), 2, DONE_AT + 60_000);
+		const shown = restingOf(view, rest)?.rest ?? null;
+		expect(restFeedback(shown, DONE_AT + 90_000)).toEqual({ awake: false, endsIn: null });
+	});
+});
+
+/** The view with set `setIndex` of the first exercise performed at `at` instead. */
+function performedLater(view: WorkoutView, setIndex: number, at: number): WorkoutView {
+	return {
+		...view,
+		slots: view.slots.map((slot) =>
+			slot.position !== 1
+				? slot
+				: {
+						...slot,
+						sets: slot.sets.map((set) =>
+							set.setIndex === setIndex ? { ...set, performedAt: new Date(at).toISOString() } : set
+						)
+					}
+		)
+	};
+}
 
 describe('restedSet', () => {
 	it('is the newest set done, and none when no set is done', () => {

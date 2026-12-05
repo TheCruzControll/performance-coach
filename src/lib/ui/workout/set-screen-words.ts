@@ -305,16 +305,16 @@ export interface TargetInput {
 
 /**
  * A set's target as the Next row says it, the words its own screen shows (F2): `102.5 kg × 5`,
- * `× 6`, `+10 kg × 6`, `−20 kg × 8` (assisted), `0:45`, `Hold · 12 kg` or `Hold · +10 kg` (a hold
- * with a load), `400 m`, `24 kg × 40 m` (a distance with a load).
+ * `× 6`, `+10 kg × 6`, `−20 kg × 8` (assisted), `0:45`, `12 kg × 0:45` or `+10 kg × 0:45` (a hold
+ * with a load: its load and how long to hold, since the resting screen's large numeral is the
+ * rest's time, not the hold's), `400 m`, `24 kg × 40 m` (a distance with a load).
  */
 export function targetWords({ amount, load, unit, increment, values }: TargetInput): string {
 	const weighted = load === 'weight' || load === 'added' ? (values.weight ?? 0) : 0;
 	const sign = load === 'added' ? '+' : '';
 	if (amount === 'seconds') {
-		return weighted > 0
-			? `Hold · ${sign}${weightText(weighted, increment)} ${unit}`
-			: formatDuration(values.seconds ?? 0);
+		const time = formatDuration(values.seconds ?? 0);
+		return weighted > 0 ? `${sign}${weightText(weighted, increment)} ${unit} × ${time}` : time;
 	}
 	if (amount === 'metres') {
 		const metres = `${values.metres ?? 0} m`;
