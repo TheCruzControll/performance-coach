@@ -206,7 +206,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '11.14',
-		quote: 'strength & endurance progression',
+		quote: 'strength &',
 		surface: 'screen',
 		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
 		proof: [
@@ -322,7 +322,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '11.22',
-		quote: '(exercises, weights',
+		quote: '(exercises,',
 		surface: 'screen',
 		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK],
 		proof: [
@@ -337,7 +337,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '11.23',
-		quote: 'weights, sets/reps',
+		quote: 'weights,',
 		surface: 'screen',
 		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK, 'src/lib/domain/programming/next-block/input.ts'],
 		proof: [
@@ -373,7 +373,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '11.25',
-		quote: 'sets/reps, intensity',
+		quote: ', intensity',
 		surface: 'screen',
 		meets: [NEXT_CYCLE_CARD, NEXT_BLOCK],
 		proof: [{ kind: 'e2e', file: CYCLE_JOURNEY, title: CYCLE_LOOP }]

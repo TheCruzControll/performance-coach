@@ -115,7 +115,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '5.4',
-		quote: 'multi-session performance, weekly volume',
+		quote: 'performance, weekly volume',
 		surface: 'system',
 		meets: ['src/lib/domain/training/metrics.ts', WEEKLY],
 		proof: [
@@ -412,7 +412,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '5.17',
-		quote: 'race goals; recovery',
+		quote: '; recovery',
 		surface: 'system',
 		meets: [ENDURANCE, `${P}/periodisation/season.ts`, RESULTS],
 		proof: [
@@ -482,7 +482,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '5.20',
-		quote: 'progressive mileage, taper',
+		quote: ', taper,',
 		surface: 'system',
 		meets: [`${P}/periodisation/taper.ts`, ENDURANCE],
 		proof: [
@@ -679,7 +679,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '5.29',
-		quote: 'rep ranges, RPE',
+		quote: 'ranges, RPE',
 		surface: 'system',
 		meets: [HYPERTROPHY, `${P}/rules/hypertrophy.ts`],
 		proof: [
@@ -925,7 +925,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '5.40',
-		quote: 'recovery, goal priority',
+		quote: ', goal priority',
 		surface: 'system',
 		meets: [
 			`${P}/priority/weights.ts`,

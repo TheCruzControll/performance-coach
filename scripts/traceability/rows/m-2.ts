@@ -3,6 +3,7 @@ import type { Context, Requirement } from '../types.ts';
 
 const ACCESS = 'e2e/access.e2e.ts';
 const AUTH = 'e2e/auth.e2e.ts';
+const VERCEL = 'scripts/vercel-build.test.ts';
 
 export const CONTEXT: readonly Context[] = [];
 
@@ -142,7 +143,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: 'M2.6',
 		quote:
-			'Sign-out clears everything the device holds for the account (Cache Storage entries other than the versioned app shell, and any IndexedDB data once it exists); `/api/vitals` and `/api/client-errors` require a session',
+			'Sign-out clears everything the device holds for the account (Cache Storage entries other than the versioned app shell, and any IndexedDB data once it exists); `/api/vitals` and `/api/client-errors` require a session; then, and only then, the same PR removes the production guards in `vercel.json` (docs/deployment.md) and adds a post-deploy smoke check.',
 		surface: 'system',
 		meets: [
 			'src/routes/api/auth/signout',
@@ -165,12 +166,31 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: ACCESS,
 				title: '/api/vitals and /api/client-errors refuse telemetry without a session'
+			},
+			{ kind: 'unit', file: VERCEL, title: 'deploys main from Git, and no other branch' },
+			{
+				kind: 'unit',
+				file: VERCEL,
+				title: 'has no ignored build step that could skip a production build'
+			},
+			{
+				kind: 'unit',
+				file: VERCEL,
+				title: 'runs on a deployment status only for a deployment Vercel created'
+			},
+			// PR #50 (merge b708ab3a) removed the guards, added the smoke workflow and the WebKit
+			// sign-out spec together, after the routes' session rule (04ce90f8).
+			{
+				kind: 'record',
+				file: 'docs/milestones.md',
+				text: 'Done: production cutover (criterion 6), PR #50, merged 2026-11-06 as `b708ab3`. It removes the `vercel.json` guards'
 			}
 		]
 	},
 	{
 		id: 'M2.7',
-		quote: 'Email sign-in link: Playwright requests a link from the sign-in screen',
+		quote:
+			'Email sign-in link: Playwright requests a link from the sign-in screen, reads it from the test mail adapter, taps to sign in and lands on Today; integration tests on real Postgres refuse a used, expired, concurrently used or merely prefetched link; the request never carries an address and only `OWNER_EMAIL` is ever mailed; requests are rate-limited; adding a passkey after a link sign-in still asks for a passkey; without `RESEND_API_KEY` or `OWNER_EMAIL` the option is hidden and the endpoint answers 404.',
 		surface: 'screen',
 		meets: [],
 		proof: [],
@@ -184,7 +204,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: 'M2.8',
 		quote:
-			'Desktop: at 1440 × 900 the shell (a navigation rail) and every M2 screen are laid out for the width, with Playwright desktop specs and screenshots in CI on Chromium and WebKit',
+			"Desktop: at 1440 × 900 the shell (a navigation rail) and every M2 screen are laid out for the width, with Playwright desktop specs and screenshots in CI on Chromium and WebKit; the iPhone viewport and its specs are unchanged; no route's initial JS grows past its budget.",
 		surface: 'screen',
 		meets: ['src/routes/(app)/AppShell.svelte', 'src/lib/ui/styles/layout.css'],
 		proof: [
@@ -204,10 +224,15 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'welcome to review with the keyboard alone, each step a card with its actions in view'
 			},
-			{ kind: 'measured', file: 'docs/performance.md', text: 'budgets: all within budget' }
+			{ kind: 'measured', file: 'docs/performance.md', text: 'budgets: all within budget' },
+			{
+				kind: 'unit',
+				file: 'scripts/playwright-config.test.ts',
+				title: 'local: the config’s projects, as CI loads them'
+			}
 		],
 		gap: {
-			why: 'The desktop specs run on Chromium only: the owner dropped the desktop WebKit project on 2026-11-07 (#190) because their desktop browser is Chrome, but the criterion still asks for WebKit. The desktop real-device item (docs/testing.md, item 7) last passed on 2026-11-06, before most desktop screens merged.',
+			why: "The desktop specs run on Chromium only: the owner dropped the desktop WebKit project on 2026-11-07 (#190) because their desktop browser is Chrome, but the criterion still asks for WebKit. The desktop real-device item (docs/testing.md, item 7) last passed on 2026-11-06, before most desktop screens merged. 'The iPhone viewport and its specs are unchanged' is half pinned: scripts/playwright-config.test.ts fixes which specs each iPhone project runs (desktop specs kept out), not the viewport the projects use.",
 			closes:
 				'docs/milestones.md drops WebKit from criterion 8 as the owner decided, and the owner reruns real-device item 7 on the current deployment and records it.',
 			who: 'decision'

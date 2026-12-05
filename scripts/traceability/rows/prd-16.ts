@@ -21,7 +21,13 @@ function signoff(what: string): RowGap {
 	};
 }
 
-export const CONTEXT: readonly Context[] = [];
+export const CONTEXT: readonly Context[] = [
+	{
+		section: '16',
+		quote: 'Workout-specific:',
+		why: 'The lead-in to the workout qualities; each quality it names is its own row.'
+	}
+];
 
 export const ROWS: readonly Requirement[] = [
 	{

@@ -399,7 +399,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '3.29',
-		quote: 'session length; constraints',
+		quote: '; constraints',
 		surface: 'screen',
 		meets: ['src/lib/ui/profile/ScheduleEditor.svelte'],
 		proof: [{ kind: 'e2e', file: SCHEDULE, title: SCHEDULE_SAVED }]

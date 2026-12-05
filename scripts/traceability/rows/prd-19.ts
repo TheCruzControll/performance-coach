@@ -13,7 +13,18 @@ const WEEKLY = 'e2e/journey-weekly-review.serial.e2e.ts';
 const WEEKLY_JOURNEY =
 	'journey: log today’s last session → review the week from Today → a half step and one left out → next week in Train, History and the inbox';
 
-export const CONTEXT: readonly Context[] = [];
+export const CONTEXT: readonly Context[] = [
+	{
+		section: '19',
+		quote: 'Integration examples:',
+		why: 'The lead-in to the integration examples; each example it names is its own row.'
+	},
+	{
+		section: '19',
+		quote: 'Playwright journeys:',
+		why: 'The lead-in to the Playwright journeys; each journey it names is its own row.'
+	}
+];
 
 export const ROWS: readonly Requirement[] = [
 	{
@@ -142,7 +153,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '19.8',
-		quote: 'generate workout; log sets',
+		quote: '; log sets; persist',
 		surface: 'system',
 		meets: ['src/lib/server/services/training/log.ts'],
 		proof: [
@@ -247,7 +258,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '19.13',
-		quote: 'weekly review; new cycle',
+		quote: 'weekly review; new',
 		surface: 'system',
 		meets: ['src/lib/server/services/reviews/weekly.ts'],
 		proof: [
@@ -502,7 +513,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '19.31',
-		quote: 'weekly review; generate next week',
+		quote: 'weekly review; generate',
 		surface: 'screen',
 		meets: ['src/routes/(app)/progress/reviews', 'src/lib/server/services/reviews/weekly.ts'],
 		proof: [{ kind: 'e2e', file: WEEKLY, title: WEEKLY_JOURNEY }]

@@ -560,7 +560,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '15.29',
-		quote: 'Playwright perf, Web Vitals',
+		quote: ', Web Vitals',
 		surface: 'system',
 		meets: [
 			'src/lib/client/vitals.ts',

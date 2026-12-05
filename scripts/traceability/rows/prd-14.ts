@@ -80,7 +80,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '14.5',
-		quote: 'mobile-first, PWA',
+		quote: ', PWA, iPhone',
 		surface: 'screen',
 		meets: ['src/service-worker/index.ts', 'static/manifest.webmanifest'],
 		proof: [
@@ -250,7 +250,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '14.14',
-		quote: 'historical records, migrations',
+		quote: 'records, migrations',
 		surface: 'system',
 		meets: ['drizzle', 'scripts/db-migrate.ts'],
 		proof: [
@@ -516,8 +516,8 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '14.26',
-		// Migrations on deploy; the monitoring and backup words are 14.25 and 14.27.
-		quote: 'migrations, automated backups',
+		// Migrations on deploy; the monitoring words are 14.25's, and backups 14.27's.
+		quote: 'migrations, automated',
 		surface: 'system',
 		meets: ['scripts/vercel-build.sh', 'scripts/db-migrate.ts'],
 		proof: [

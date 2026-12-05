@@ -6,7 +6,8 @@ export const CONTEXT: readonly Context[] = [];
 export const ROWS: readonly Requirement[] = [
 	{
 		id: 'M8.1',
-		quote: 'Council reports with scores, evidence and resolved issues',
+		quote:
+			'Council reports with scores, evidence and resolved issues (criteria held by the orchestrator).',
 		surface: 'process',
 		meets: [],
 		proof: [

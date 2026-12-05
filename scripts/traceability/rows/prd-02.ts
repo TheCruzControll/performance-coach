@@ -23,7 +23,13 @@ const GOAL_SHEET = 'src/lib/ui/profile/GoalSheet.svelte';
 const SPLITS = 'src/lib/domain/programming/splits.ts';
 const INTERFERENCE = 'src/lib/domain/programming/interference.ts';
 
-export const CONTEXT: readonly Context[] = [];
+export const CONTEXT: readonly Context[] = [
+	{
+		section: '2',
+		quote: 'Supported disciplines',
+		why: 'The lead-in to the list of disciplines; each discipline it names is its own row.'
+	}
+];
 
 export const ROWS: readonly Requirement[] = [
 	{
@@ -108,7 +114,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '2.6',
-		quote: 'running, half-marathon/marathon prep',
+		quote: 'running,',
 		surface: 'system',
 		meets: ['src/lib/domain/programming/running.ts'],
 		proof: [
@@ -142,7 +148,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '2.8',
-		quote: 'marathon prep, Muay Thai',
+		quote: ', Muay Thai',
 		surface: 'system',
 		meets: ['src/lib/domain/programming/other.ts', 'src/lib/domain/programming/commitments.ts'],
 		proof: [{ kind: 'e2e', file: PROGRAM_JOURNEY, title: BLANK_1RM_JOURNEY }]

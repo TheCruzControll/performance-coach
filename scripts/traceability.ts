@@ -4,19 +4,22 @@
  *
  * - A row quotes its source exactly, and a PRD row's quote occurs once in its section, so it names
  *   one requirement, and a reworded requirement fails until its row follows.
- * - Every word of the PRD is quoted by a row or by a context entry (a connector or a lead-in that
- *   asks for nothing): three or more words in a row, or a whole block, that nothing quotes fail. A
- *   new requirement fails until it is mapped, even one added to a block a row already quotes.
- *   Every numbered acceptance criterion has a row.
+ * - Every word of the PRD, all of its characters, is quoted by a row or by a context entry (a
+ *   lead-in that asks for nothing, of at most 15 words), the few connectors in CONNECTORS aside. A
+ *   new requirement fails until it is mapped, even one word added to a block a row already quotes.
+ *   Every numbered acceptance criterion has a row, which quotes the whole criterion.
  * - A row without a gap is proven: each proof holds, and one is of a kind its surface accepts (a
  *   screen needs a Playwright test). A proof holds when its file is where its kind of test lives,
  *   a test proof names a test the file declares and runs (scripts/traceability/test-titles.ts),
  *   the last full CI run did not fail that test (scripts/traceability/full-run.ts), and a record
  *   holds the words it cites. A row with a gap is unproven, or missing when nothing meets it.
- *   Strict mode (`STRICT=1`, the release) allows no gap.
+ *   Strict mode (`STRICT=1`, the release) allows no gap, and needs the last full run to have run
+ *   on HEAD's code: an ancestor of HEAD with no change since under src, e2e, tests or
+ *   scripts/explain.
  */
+import { spawnSync } from 'node:child_process';
 import { splitFences } from './lib/docs-scan.ts';
-import type { DocsTree } from './lib/docs-tree.ts';
+import { REPO_ROOT, type DocsTree } from './lib/docs-tree.ts';
 import { criteriaBySection } from './lib/milestones.ts';
 import { declaredTests, type DeclaredTest } from './traceability/test-titles.ts';
 import {
@@ -33,6 +36,7 @@ export const PRD = 'docs/product-requirements.md';
 export const MILESTONES = 'docs/milestones.md';
 export const TOOLS = 'docs/coach-tools.md';
 export const MATRIX = 'docs/traceability.md';
+const FULL_RUN = 'scripts/traceability/full-run.ts';
 
 /** The shortest quote, a row's or a context entry's, that can name one place in the PRD. */
 const MIN_QUOTE = 8;
@@ -97,11 +101,16 @@ export function prdBlocks(prd: string): Map<string, string[]> {
 	return sections;
 }
 
-/** Each milestone criterion's text by its row id, `M4.2`. */
+/**
+ * Each milestone criterion's whole text by its row id, `M4.2`, without its `2. `: a criterion row
+ * quotes all of it, so the row shows everything its proofs must meet.
+ */
 export function criteria(milestones: string): Map<string, string> {
 	const byId = new Map<string, string>();
 	for (const [milestone, list] of criteriaBySection(milestones)) {
-		list.forEach((text, index) => byId.set(`${milestone}.${index + 1}`, squash(text)));
+		list.forEach((text, index) =>
+			byId.set(`${milestone}.${index + 1}`, squash(text).replace(/^\d+\.\s+/, ''))
+		);
 	}
 	return byId;
 }
@@ -120,24 +129,44 @@ function offsets(text: string, quote: string): number[] {
 	return found;
 }
 
-/** The runs of words in a block that nothing quotes: three words or more, or the whole block. */
+/**
+ * The only PRD words no row or context entry quotes, as patterns over a block: the connectors
+ * "and", "or" and "with", the e and g of "e.g.", and a numbered list item's own number. Every other
+ * word asks for something or leads into what does, so a row quotes it, or a context entry says why
+ * it asks for nothing. Do not add to this list to make a row pass.
+ */
+export const CONNECTORS: readonly RegExp[] = [
+	/(?<![\p{L}\p{N}])(?:and|or|with)(?![\p{L}\p{N}])/gu,
+	/(?<![\p{L}\p{N}])e\.g\./gu,
+	/^\d+(?=\.\s)/gu
+];
+
+/** A context entry's most words: a lead-in, not a place to hide a requirement. */
+const CONTEXT_WORDS = 15;
+const words = (text: string) => [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+
+/**
+ * The runs of words in a block that nothing quotes, connectors aside. A word is quoted only when
+ * every one of its characters is: a quote that ends inside a word leaves the word open.
+ */
 function uncovered(block: string, covered: readonly boolean[]): string[] {
-	const words = [...block.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({
-		from: m.index,
-		to: m.index + m[0].length
-	}));
-	const runs: { from: number; to: number; count: number }[] = [];
-	let run: (typeof runs)[number] | null = null;
-	for (const word of words) {
-		if (covered.slice(word.from, word.to).some(Boolean)) run = null;
-		else if (run) {
-			run.to = word.to;
-			run.count += 1;
-		} else runs.push((run = { ...word, count: 1 }));
+	const free = new Array<boolean>(block.length).fill(false);
+	for (const pattern of CONNECTORS) {
+		for (const m of block.matchAll(pattern)) free.fill(true, m.index, m.index + m[0].length);
 	}
-	return runs
-		.filter((r) => r.count >= 3 || r.count === words.length)
-		.map((r) => block.slice(r.from, r.to));
+	const runs: { from: number; to: number; open: boolean }[] = [];
+	let run: (typeof runs)[number] | null = null;
+	for (const m of words(block)) {
+		const [from, to] = [m.index, m.index + m[0].length];
+		if (covered.slice(from, to).every(Boolean)) {
+			run = null;
+			continue;
+		}
+		const open = !free.slice(from, to).every(Boolean);
+		if (run) Object.assign(run, { to, open: run.open || open });
+		else runs.push((run = { from, to, open }));
+	}
+	return runs.filter((r) => r.open).map((r) => block.slice(r.from, r.to));
 }
 
 const ownTitle = (title: string) => squash(title.split(' › ').at(-1)!);
@@ -195,10 +224,40 @@ const failedIn = (run: FullRun, proof: TestProof) =>
 		(f) => f.file === proof.file && ownTitle(f.title).includes(ownTitle(proof.title))
 	);
 
+/** What the tests and the code they test live in: a full run on a head speaks for these. */
+const TESTED = ['src', 'e2e', 'tests', 'scripts/explain'];
+
+/**
+ * Whether HEAD's code is the code a full run ran on `head`: `tested` when `head` is an ancestor of
+ * HEAD and nothing under TESTED changed since; `absent` when this clone does not have `head` (CI
+ * checks out one commit).
+ */
+export type CodeSince = 'tested' | 'changed' | 'not an ancestor' | 'absent';
+export function codeSince(head: string): CodeSince {
+	const git = (...args: string[]) =>
+		spawnSync('git', args, { cwd: REPO_ROOT, stdio: 'ignore' }).status;
+	if (git('cat-file', '-e', `${head}^{commit}`) !== 0) return 'absent';
+	if (git('merge-base', '--is-ancestor', head, 'HEAD') !== 0) return 'not an ancestor';
+	return git('diff', '--quiet', head, 'HEAD', '--', ...TESTED) === 0 ? 'tested' : 'changed';
+}
+
 export interface CheckOptions {
-	/** No gap is allowed (`STRICT=1`, the release). */
+	/** No gap is allowed, and the recorded full run must have run this code (`STRICT=1`, the release). */
 	strict: boolean;
 	run: FullRun;
+	/** How HEAD stands to the run's head; git by default, replaced in a fixture. */
+	codeSince?: (head: string) => CodeSince;
+}
+
+/** Why the recorded full run does not speak for HEAD, or null when it does. */
+function staleRun(run: FullRun, since: CodeSince): string | null {
+	const record = `run a full CI run on this head and record it (node scripts/traceability/record-run.ts <runId>)`;
+	const at = `${FULL_RUN}: full run ${run.run} ran on ${run.head}`;
+	if (since === 'absent')
+		return `${at}, which this clone does not have (a shallow checkout?): fetch it, or ${record}`;
+	if (since === 'not an ancestor') return `${at}, which is not an ancestor of HEAD: ${record}`;
+	if (since === 'changed') return `${at}, and ${TESTED.join(', ')} changed since: ${record}`;
+	return null;
 }
 
 /** Everything wrong with the rows. Empty means the matrix holds. */
@@ -206,9 +265,11 @@ export function check(
 	rows: readonly Requirement[],
 	context: readonly Context[],
 	tree: DocsTree,
-	{ strict, run }: CheckOptions
+	{ strict, run, codeSince: since = codeSince }: CheckOptions
 ): string[] {
 	const errors: string[] = [];
+	const stale = strict && staleRun(run, since(run.head));
+	if (stale) errors.push(stale);
 	const blocks = prdBlocks(tree.read(PRD) ?? '');
 	const criterion = criteria(tree.read(MILESTONES) ?? '');
 	// The generated catalogue heads each tool with its name, plain or in backticks.
@@ -253,7 +314,7 @@ export function check(
 		else if (row.id.startsWith('M')) {
 			const text = criterion.get(row.id);
 			if (text === undefined) fail(`${MILESTONES} has no such criterion`);
-			else if (!text.includes(quote)) fail(`quote is not in the criterion: "${quote}"`);
+			else if (quote !== text) fail(`quote is not the whole criterion, which reads: "${text}"`);
 		} else {
 			const miss = place(sectionOf(row.id), quote);
 			if (miss) fail(`quote ${miss}: "${quote}"`);
@@ -305,6 +366,12 @@ export function check(
 		const quote = squash(entry.quote);
 		const at = `PRD §${entry.section}: context "${quote}"`;
 		if (entry.why.trim() === '') errors.push(`${at} needs a why`);
+		const count = words(quote).length;
+		if (count > CONTEXT_WORDS) {
+			errors.push(
+				`${at} is ${count} words: a context entry holds at most ${CONTEXT_WORDS}, so no requirement hides in one`
+			);
+		}
 		if (quote.length < MIN_QUOTE) errors.push(`${at} is too short to name one place`);
 		else {
 			const miss = place(entry.section, quote);

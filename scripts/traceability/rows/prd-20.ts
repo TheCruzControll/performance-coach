@@ -169,14 +169,14 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '20.10',
-		quote: 'env docs, setup, testing',
+		quote: ', setup,',
 		surface: 'process',
 		meets: ['docs/development.md'],
 		proof: [{ kind: 'record', file: 'docs/development.md', text: '## First run' }]
 	},
 	{
 		id: '20.11',
-		quote: 'setup, testing, deployment',
+		quote: ', testing,',
 		surface: 'process',
 		meets: ['docs/testing.md'],
 		proof: [
@@ -189,7 +189,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '20.12',
-		quote: 'testing, deployment, agent architecture',
+		quote: ', deployment,',
 		surface: 'process',
 		meets: ['docs/deployment.md'],
 		proof: [

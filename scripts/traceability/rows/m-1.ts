@@ -58,7 +58,8 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: 'M1.4',
-		quote: '`pnpm test:e2e` passes on an iPhone-sized viewport against the production Node server',
+		quote:
+			'`pnpm test:e2e` passes on an iPhone-sized viewport against the production Node server: shell renders with bottom nav, navigation between all tabs works, `/api/health` reports `db: up` via a real query, no console errors, the manifest is served and the service worker registers.',
 		surface: 'system',
 		meets: ['playwright.config.ts', 'e2e/global-setup.ts', 'src/routes/(app)/AppShell.svelte'],
 		proof: [

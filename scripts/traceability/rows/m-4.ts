@@ -19,10 +19,44 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: 'M4.1',
 		quote:
-			'Playwright: start workout, log sets/reps/RPE, rest timer, plate calculator, substitute an unavailable exercise, **refresh mid-workout and restore**, complete workout, view history',
+			'Playwright: start workout, log sets/reps/RPE, rest timer, plate calculator, substitute an unavailable exercise, **refresh mid-workout and restore**, complete workout, view history (iPhone viewport; the same screens laid out for desktop too).',
 		surface: 'screen',
 		meets: ['src/routes/workout', 'src/routes/(app)/progress/workouts'],
-		proof: [{ kind: 'e2e', file: STRENGTH_JOURNEY, title: J1 }]
+		proof: [
+			{ kind: 'e2e', file: STRENGTH_JOURNEY, title: J1 },
+			{
+				kind: 'e2e',
+				file: 'e2e/workout-shell.desktop.e2e.ts',
+				title: 'the side and main columns sit side by side, centred, with no sideways scroll'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/workout-log.desktop.e2e.ts',
+				title: 'the logger sits in the main column under the set rows, not fixed'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/workout-rest.desktop.e2e.ts',
+				title: 'docks at the top of the main column under the header, over nothing'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/workout-plates.desktop.e2e.ts',
+				title:
+					'a centred dialog, by keyboard from the row to the plates, with hover and focus states'
+			},
+			{
+				kind: 'e2e',
+				file: 'e2e/workout-prepaint.desktop.e2e.ts',
+				title: 'a reload paints the card in the main column before any script'
+			}
+		],
+		gap: {
+			why: "The journey runs on an iPhone only (a serial spec). For 'the same screens laid out for desktop too', desktop specs lay out the workout screen, the logger, the rest timer, the plate calculator and a reload, but none substitutes an exercise mid-workout, completes a workout or opens History (screens.desktop.e2e.ts opens /progress, not /progress/workouts).",
+			closes:
+				'A desktop spec (or the journey in a desktop window) that substitutes an unavailable exercise, completes the workout and opens it in History at 1440 × 900',
+			who: 'agent'
+		}
 	},
 	{
 		id: 'M4.2',

@@ -46,6 +46,36 @@ export const CONTEXT: readonly Context[] = [
 		section: '4',
 		quote: 'Example tools (design real interfaces around the architecture):',
 		why: 'The heading of the tool list; each tool it names below is its own row.'
+	},
+	{
+		section: '4',
+		quote: 'Capabilities:',
+		why: 'The lead-in to the list of capabilities; each one it names is its own row.'
+	},
+	{
+		section: '4',
+		quote: '- History:',
+		why: 'The label of a group of example tools; each tool in the group is its own row.'
+	},
+	{
+		section: '4',
+		quote: '- Programming:',
+		why: 'The label of a group of example tools; each tool in the group is its own row.'
+	},
+	{
+		section: '4',
+		quote: '- Workout:',
+		why: 'The label of a group of example tools; each tool in the group is its own row.'
+	},
+	{
+		section: '4',
+		quote: '- Preferences:',
+		why: 'The label of a group of example tools; each tool in the group is its own row.'
+	},
+	{
+		section: '4',
+		quote: '- Analytics:',
+		why: 'The label of a group of example tools; each tool in the group is its own row.'
 	}
 ];
 
@@ -590,7 +620,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '4.39',
-		quote: 'history, strength estimates',
+		quote: 'history,',
 		surface: 'system',
 		meets: MEMORY,
 		proof: [

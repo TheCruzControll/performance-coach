@@ -14,6 +14,7 @@ import { isStrict } from './lib/docs-scan.ts';
 import { fsTree, memoryTree, REPO_ROOT } from './lib/docs-tree.ts';
 import {
 	check,
+	codeSince,
 	counts,
 	MATRIX,
 	MILESTONES,
@@ -22,7 +23,8 @@ import {
 	render,
 	sectionTitles,
 	status,
-	TOOLS
+	TOOLS,
+	type CodeSince
 } from './traceability.ts';
 import { FULL_RUN } from './traceability/full-run.ts';
 import { failedTests, recordRun, refusals, type RunView } from './traceability/record-run.ts';
@@ -78,8 +80,8 @@ const errors = (
 	rows: Requirement[],
 	strict = false,
 	context: Context[] = [],
-	{ tree = memoryTree(files), run = passed } = {}
-) => check(rows, context, tree, { strict, run });
+	{ tree = memoryTree(files), run = passed, since = 'tested' as CodeSince } = {}
+) => check(rows, context, tree, { strict, run, codeSince: () => since });
 /** The fixture tree with §7 holding `body` in place of its blocks. */
 const section7 = (body: string) =>
 	memoryTree({ ...files, [PRD]: `# PRD\n\n## 7. Workout\n\n${body}\n` });
@@ -133,6 +135,13 @@ describe('traceability check', () => {
 		]);
 	});
 
+	// N7: a criterion row could quote part of its criterion, and show less than its proofs must meet.
+	it('fails a criterion row that quotes less than the whole criterion', () => {
+		expect(errors([proven, timer, { ...criterion, quote: 'Playwright: start' }])).toEqual([
+			'M4.1: quote is not the whole criterion, which reads: "Playwright: start a workout."'
+		]);
+	});
+
 	it('fails a PRD block or a criterion no row covers, unless a context entry quotes it', () => {
 		expect(errors([proven, criterion])).toEqual([
 			'PRD §7: no row quotes "Rest timer between sets"'
@@ -146,7 +155,7 @@ describe('traceability check', () => {
 	});
 
 	// R1: coverage was per block, so one row covered a whole block.
-	it('fails three or more words no row quotes, even in a block another row quotes', () => {
+	it('fails words no row quotes, even in a block another row quotes', () => {
 		// A requirement appended to a bullet a row already quotes.
 		const appended = section7(
 			'Log a set fast, with one hand.\n\n- Rest timer between sets, and a stopwatch for the whole workout'
@@ -174,6 +183,70 @@ describe('traceability check', () => {
 		]);
 		const leadIn = { section: '7', quote: 'Capabilities, for example:', why: 'a lead-in' };
 		expect(errors([log, criterion], false, [leadIn], { tree: lead })).toEqual([]);
+	});
+
+	// B1: one or two words no row quoted passed, and so did a word a quote reached only part of.
+	it('fails a single word no row quotes, and a word a quote ends inside', () => {
+		const section10 = (body: string) =>
+			memoryTree({ ...files, [PRD]: `# PRD\n\n## 10. Analytics\n\n${body}\n` });
+		const row = (id: string, quote: string): Requirement => ({
+			...proven,
+			id,
+			quote,
+			proof: [],
+			gap
+		});
+		const strength = section10('Strength: weight/rep progression, PRs, weekly volume, avg RPE.');
+		const rows = [
+			row('10.1', 'Strength: weight/rep progression,'),
+			row('10.3', 'weekly volume, avg RPE.')
+		];
+		expect(errors([...rows, criterion], false, [], { tree: strength })).toEqual([
+			'PRD §10: no row quotes "PRs"'
+		]);
+		expect(
+			errors([...rows, row('10.2', 'progression, PRs'), criterion], false, [], { tree: strength })
+		).toEqual([]);
+		const stopwatch = section10('Log a set fast, and a stopwatch for workouts, with one hand.');
+		const hand = row('10.2', 'with one hand.');
+		expect(
+			errors([row('10.1', 'Log a set fast, and a s'), hand, criterion], false, [], {
+				tree: stopwatch
+			})
+		).toEqual(['PRD §10: no row quotes "stopwatch for workouts"']);
+		expect(
+			errors(
+				[row('10.1', 'Log a set fast, and a stopwatch for workouts'), hand, criterion],
+				false,
+				[],
+				{
+					tree: stopwatch
+				}
+			)
+		).toEqual([]);
+	});
+
+	it('leaves only the connectors unquoted: and, or, with, the e and g of e.g., and an item’s number', () => {
+		const free = section7(
+			'1. Log a set fast (e.g. a squat), or a long run and a bike ride with one hand.'
+		);
+		const rows = [
+			{ ...proven, quote: 'Log a set fast (' },
+			{ ...proven, id: '7.2', quote: 'a squat)' },
+			{ ...proven, id: '7.3', quote: 'a long run' },
+			{ ...proven, id: '7.4', quote: 'a bike ride' },
+			{ ...proven, id: '7.5', quote: 'one hand.' }
+		].map((r) => ({ ...r, proof: [], gap }));
+		expect(errors([...rows, criterion], false, [], { tree: free })).toEqual([]);
+		// Capitalised, or another word, it is not a connector.
+		const other = section7('Log a set fast. With one hand, then a ride.');
+		const log = [
+			{ ...proven, quote: 'Log a set fast.' },
+			{ ...proven, id: '7.2', quote: 'one hand, then a ride.' }
+		];
+		expect(errors([...log, criterion], false, [], { tree: other })).toEqual([
+			'PRD §7: no row quotes "With"'
+		]);
 	});
 
 	// R2: the first block holding the quote took the row.
@@ -231,6 +304,17 @@ describe('traceability check', () => {
 				{ section: '7', quote: 'Rest timer between sets', why: ' ' }
 			])
 		).toEqual(['PRD §7: context "Rest timer between sets" needs a why']);
+		// B1: a context entry is a lead-in of 15 words at most, not a requirement's hiding place.
+		const long = section7(
+			'Example tools: log a set fast with one hand, rest between sets, and swap a machine that is taken.'
+		);
+		const all =
+			'Example tools: log a set fast with one hand, rest between sets, and swap a machine that is taken.';
+		expect(
+			errors([criterion], false, [{ section: '7', quote: all, why: 'x' }], { tree: long })
+		).toEqual([
+			`PRD §7: context "${all}" is 19 words: a context entry holds at most 15, so no requirement hides in one`
+		]);
 	});
 
 	// R4: a proof's kind was not tied to its file, and its title matched anywhere in the file.
@@ -389,6 +473,28 @@ describe('traceability check', () => {
 		const doc = render([proven], new Map(), failed);
 		expect(doc).toContain('The last full CI run recorded is run 7 on abc1234, 2026-12-04');
 		expect(doc).toContain('The 1 tests that failed in it prove nothing');
+	});
+
+	// S4: the recorded run was not tied to the code, so a run on an older head proved a newer one.
+	it('in strict mode, needs the recorded full run to have run on HEAD’s code', () => {
+		const record =
+			'run a full CI run on this head and record it (node scripts/traceability/record-run.ts <runId>)';
+		const at = (since: CodeSince, strict = true) =>
+			errors([proven, timer, criterion], strict, [], { since });
+		expect(at('tested')).toEqual([]);
+		expect(at('changed')).toEqual([
+			`scripts/traceability/full-run.ts: full run 7 ran on abc1234, and src, e2e, tests, scripts/explain changed since: ${record}`
+		]);
+		expect(at('not an ancestor')).toEqual([
+			`scripts/traceability/full-run.ts: full run 7 ran on abc1234, which is not an ancestor of HEAD: ${record}`
+		]);
+		expect(at('absent')).toEqual([
+			`scripts/traceability/full-run.ts: full run 7 ran on abc1234, which this clone does not have (a shallow checkout?): fetch it, or ${record}`
+		]);
+		expect(at('changed', false)).toEqual([]);
+		// The git behind it, on this repository.
+		expect(codeSince('HEAD')).toBe('tested');
+		expect(codeSince('0'.repeat(40))).toBe('absent');
 	});
 
 	it('records the tests a run failed from Playwright’s summary, never a retry that passed', () => {

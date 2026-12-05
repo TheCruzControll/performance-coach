@@ -17,7 +17,13 @@ const ANALYTICS = 'tests/integration/coach/tools-analytics.test.ts';
 const SCREEN = 'src/routes/(app)/coach/[[thread]]/+page.svelte';
 const GATE = ['src/lib/server/agent/policy.ts', 'src/lib/domain/coach/grounding.ts'];
 
-export const CONTEXT: readonly Context[] = [];
+export const CONTEXT: readonly Context[] = [
+	{
+		section: '12',
+		quote: 'Example questions:',
+		why: 'The lead-in to the example questions; each question it names is its own row.'
+	}
+];
 
 export const ROWS: readonly Requirement[] = [
 	{

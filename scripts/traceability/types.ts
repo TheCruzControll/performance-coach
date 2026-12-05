@@ -81,8 +81,9 @@ export const PROOF_FOR: Record<Surface, readonly Proof['kind'][]> = {
 };
 
 /**
- * PRD words that ask for nothing: a connector or a lead-in ("Example questions:", "e.g."), a note.
- * Its quote, like a row's, occurs once in its section, and covers only the words it quotes.
+ * PRD words that ask for nothing: a lead-in ("Example questions:") or a note, of at most 15 words.
+ * Its quote, like a row's, occurs once in its section, and covers only the words it quotes. The
+ * connectors ("and", "e.g.") need no entry: scripts/traceability.ts's CONNECTORS.
  */
 export interface Context {
 	/** The PRD section, `4`. */
