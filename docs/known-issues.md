@@ -8,6 +8,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **Onboarding asks one question per step, and only the first of a multi-question step's (v2/05a).**
+  Specifics asks running when running is in play and Muay Thai otherwise; equipment asks where you
+  train; the schedule asks which days, above the whole schedule editor (days, session length, times,
+  classes). Every optional step's skip link reads "Skip" for the whole step. The owner's words for
+  the other questions, the review's gap states ("Pick your days", "Add a goal") and the question and
+  answer skips wait for v2/05b to v2/05g, each of which replaces one group of bodies. Found while
+  building the frame: `src/routes/onboarding/questions.ts` lists one question per step. Closed by:
+  the v2/05 sub-rows.
+- **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
+  The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
+  there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
+  answer, or a change to the row.
+
 - **A browser without passkeys sends the owner to a recovery code it cannot finish.** The
   sign-in screen's "Not in this browser" state (v2/04a, Paper's "A browser without passkeys")
   offers "Use a recovery code", but a recovery session can only make a new passkey, which that
@@ -325,6 +338,11 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   to hard Muay Thai (then the check and its marker are removed).
 
 ## Stale documentation
+
+- **A desktop test's title says "a card" (v2/05a).** `e2e/onboarding-desktop.serial.e2e.ts`'s
+  welcome test is still titled "each step a card with its actions in view", because
+  `scripts/traceability/rows/m-2.ts`, `prd-01.ts` and `prd-02.ts` cite that title. The step is a
+  480 px column now, with no card. Closed by: renaming the test and those three rows together.
 
 - **milestones.md lists M8 and M9 as Planned.** M6's and M7's rows and criteria are updated. The
   git history holds merged slices for M9; the current counts are in [progress.md](progress.md). No

@@ -700,14 +700,22 @@ later-pass screen).
   the editor, in Profile's columns; Back is hidden. From 1024 px the form is 440 px wide with Save
   260 px wide 40 px under it, not pinned. Below 1024 px: list → editor → Back, and the fixed Save
   bar once the editor has loaded.
-- **Onboarding** (`/onboarding/[[step]]`): outside the shell. From 1024 px each step is a
-  `--color-surface-1` card centred in the window, `--content-readable` wide and as tall as the
-  window allows (capped at 52 rem), so moving on moves neither the card nor its actions. The
-  progress bar runs across its top edge, with Finish later above the form; the form scrolls
-  inside the card when it is taller than the room; Back, Skip and Continue close the card in a
-  row under the form (after it in the focus order too), never pinned to the window, and the offline or no-goal notice sits in that row above them, taking focus. The
-  review declares `wide` and `ProfileSummary` pairs its blocks (a container query). Phones and
-  tablets keep one column with the actions sticky at its foot.
+- **Onboarding** (`/onboarding/[[step]]`, v2/05a): outside the shell, one question per screen
+  (`src/routes/onboarding/questions.ts`; `src/routes/onboarding/[[step]]/Step.svelte`). The header
+  holds Back (the global `.back-link`, the chevron) and Finish later, which the review does not
+  draw. Thin segments run above the question, one per step that applies and none for the review:
+  28 by 3 px at most on a phone, done in `--color-text-tertiary`, the current one in `--color-text`,
+  the rest `--color-surface-3`. The title is `--type-title` (Hubot), its lede `--type-body` in
+  secondary, and the body is the question's editor (Profile's, until its sub-row replaces it). The
+  actions are an error line in danger, the one primary Continue at `lg` with no arrow, and the skip
+  link (`ghost sm`, Skip on the optional steps). On a phone the actions stay sticky at the foot over
+  the canvas fade. A body loading is empty and busy; an editor that cannot load says "This step
+  didn’t load" with Try again. A return visit to `/onboarding` shows the resume line and Pick up
+  there under the welcome's question. From 64 rem the step is a 480 px column (30 rem) centred in
+  the window, with no card and no glow: Back and Finish later at the window's corners (48 px in, 40
+  px down), the segments 2 px tall, Continue 260 px wide under the form, the actions in the flow.
+  Tablets (40 to 64 rem) take the phone's layout in a `--content-readable` column. The review's
+  two-column blocks are v2/05g's to change; in v2/05a it is one column.
 - **Train** (`/train`): readable (Instrument v2, v2/07a1). On a phone and from 1024 px alike,
   one column: the week's place and its arrows, its title and what is done, `WeekLines`, the
   week's one line and More. The line opens `WeekNoteSheet` and More opens `MoreSheet` (v2/07a2),
