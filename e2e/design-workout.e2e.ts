@@ -143,6 +143,24 @@ test.describe('/design → Workout', () => {
 		await shoot(page, logger, 'logger-missed');
 	});
 
+	test('the effort scale: five radios named 6 to 10, one picked at a time', async ({ page }) => {
+		const panel = await openWorkoutPanel(page);
+		const effort = panel.getByTestId('effort');
+		await expect(effort.getByRole('group', { name: 'How hard was that set?' })).toBeVisible();
+		const radios = effort.getByRole('radio');
+		await expect(radios).toHaveCount(5);
+		await expect(radios.nth(0)).toHaveAccessibleName('6');
+		await expect(radios.nth(4)).toHaveAccessibleName('10');
+		await expect(panel.getByTestId('effort-state')).toContainText('Picked: none');
+
+		await effort.getByRole('radio', { name: '8', exact: true }).check();
+		await expect(effort.getByRole('radio', { name: '8', exact: true })).toBeChecked();
+		await expect(radios.nth(0)).not.toBeChecked();
+		await expect(panel.getByTestId('effort-state')).toContainText('Picked: 8');
+		await expectNoSideScroll(page);
+		await shoot(page, effort, 'effort');
+	});
+
 	test('the exercise card: baseline, A1, swapped, stopped and still checking last time', async ({
 		page
 	}) => {
