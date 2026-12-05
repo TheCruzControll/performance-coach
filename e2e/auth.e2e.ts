@@ -106,7 +106,12 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await page.goto('/profile');
 		await expect(page).toHaveURL(/\/\?next=%2Fprofile$/);
 		const errors = trackConsoleErrors(page);
-		await expect(page.getByRole('heading', { level: 1, name: 'Train with intent.' })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Is this you?' })).toBeVisible();
+		await expect(page.getByTestId('passkey-signin')).toHaveText('Sign in with passkey');
+		await expect(page.getByRole('link', { name: 'Lost your passkey?' })).toHaveAttribute(
+			'href',
+			'/recover'
+		);
 		await page.evaluate(() => document.fonts.ready);
 		await captureScreen(page, testInfo, 'sign-in');
 
@@ -135,21 +140,53 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('conditional UI: the passkey offered in autofill signs in without a tap', async ({
+	test('the sign-in screen asks for the passkey only when its button is pressed', async ({
 		page,
 		context
 	}, testInfo) => {
+		// A button only, no passkey field (the owner's decision, v2/04): the screen starts no
+		// conditional (autofill) request, which Chromium's virtual authenticator would answer at
+		// once, signing in without a tap. So this page keeps conditional mediation, and the
+		// authenticator holds the owner's passkey: nothing may sign in until the button is pressed.
 		const errors = trackConsoleErrors(page);
-		await page.goto('/recover'); // a signed-out screen that starts no passkey request
-		const supported = await page.evaluate(() =>
-			PublicKeyCredential.isConditionalMediationAvailable?.()
-		);
-		test.skip(!supported, 'this browser build has no conditional mediation');
 		await ownerPasskey(page, testInfo);
-		await page.goto('/?next=%2Fprogress');
-		// The sign-in screen starts a conditional request; the authenticator answers it.
+		// Every WebAuthn request the page makes, by its mediation, kept across navigations.
+		const passkeyRequests: string[] = [];
+		await page.exposeFunction('notePasskeyRequest', (mediation: string) => {
+			passkeyRequests.push(mediation);
+		});
+		await page.addInitScript(() => {
+			const get = navigator.credentials.get.bind(navigator.credentials);
+			navigator.credentials.get = (options?: CredentialRequestOptions) => {
+				const page = window as unknown as { notePasskeyRequest: (mediation: string) => void };
+				void page.notePasskeyRequest(options?.mediation ?? 'optional');
+				return get(options);
+			};
+		});
+		const challenges: string[] = [];
+		page.on('request', (request) => {
+			if (new URL(request.url()).pathname === '/api/auth/signin/options') {
+				challenges.push(request.method());
+			}
+		});
+
+		await gotoHydrated(page, '/?next=%2Fprogress');
+		await expect(page.getByRole('heading', { level: 1, name: 'Is this you?' })).toBeVisible();
+		// No field for the browser to offer a passkey in.
+		await expect(page.locator('input')).toHaveCount(0);
+		await expect(page.locator('[autocomplete*="webauthn"]')).toHaveCount(0);
+		await page.waitForTimeout(1000);
+		expect(passkeyRequests, 'no passkey request before the button').toEqual([]);
+		expect(challenges, 'no sign-in challenge before the button').toEqual([]);
+		await expect(page).toHaveURL(/\/\?next=%2Fprogress$/);
+
+		// The button asks once, modally, and signs in to where the owner was going.
+		await page.getByTestId('passkey-signin').click();
 		await expect(page).toHaveURL(/\/progress$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible();
+		expect(passkeyRequests, 'one request, and never a conditional one').toHaveLength(1);
+		expect(passkeyRequests).not.toContain('conditional');
+		expect(challenges).toEqual(['POST']);
 		const cookie = await sessionCookie(context);
 		expect(
 			await query('select method, kind from auth_sessions where token_hash = $1', [
@@ -159,21 +196,108 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('while the passkey is asked for: the screen waits, and Cancel stops it with no error', async ({
+		page
+	}, testInfo) => {
+		// Every spec signs in from the same address: start from a fresh sign-in budget.
+		await query(`delete from auth_rate_limits where key like 'signin.%'`);
+		// A browser whose passkey prompt stays open (Face ID waiting), until the request is aborted.
+		await page.addInitScript(() => {
+			navigator.credentials.get = (options?: CredentialRequestOptions) =>
+				new Promise<Credential | null>((_, reject) => {
+					options?.signal?.addEventListener('abort', () =>
+						reject(new DOMException('The request was aborted.', 'AbortError'))
+					);
+				});
+		});
+		await gotoHydrated(page, '/');
+		const button = page.getByTestId('passkey-signin');
+		await button.click();
+		await expect(button).toHaveText('Waiting for your passkey');
+		await expect(button).toHaveAttribute('aria-busy', 'true');
+		await expect(page.getByTestId('signin-screen').locator('p')).toHaveText(
+			'Look at your phone. Face ID is asking.',
+			{ useInnerText: true }
+		);
+		const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+		await expect(cancel).toHaveAttribute('data-testid', 'passkey-cancel');
+		await expect(page.getByTestId('use-recovery-code')).toHaveCount(0);
+		await captureScreen(page, testInfo, 'sign-in-waiting');
+		await audit(page, 'sign-in waiting');
+
+		await cancel.click();
+		await expect(button).toHaveText('Sign in with passkey');
+		await expect(button).toBeEnabled();
+		await expect(page.getByTestId('signin-error')).toHaveCount(0);
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Lost your passkey?' })).toBeVisible();
+		// Cancel is gone: the focus is back on the button, so the next press tries again.
+		await expect(button).toBeFocused();
+	});
+
 	test('a refused passkey shows a designed, accessible error', async ({ page }, testInfo) => {
 		const authenticator = await ownerPasskey(page, testInfo);
 		await withoutPasskeyAutofill(page);
 		await authenticator.setUserVerified(false); // Face ID fails: user verification is required
-		// Hydrated first, or the tap submits the sign-in form as a plain GET (`/?username=`).
+		// Hydrated first: a tap before then does nothing.
 		await gotoHydrated(page, '/');
-		await page.getByTestId('passkey-signin').click();
-		await expect(page.getByTestId('signin-error')).toBeVisible();
+		const button = page.getByTestId('passkey-signin');
+		await button.click();
+		// One red line in the lede's place, announced, and the way on is Try again.
+		const error = page.getByTestId('signin-error');
+		await expect(error).toBeVisible();
+		await expect(error).toHaveAttribute('role', 'alert');
+		await expect(page.getByRole('alert')).toHaveCount(1);
+		await expect(button).toHaveText('Try again');
+		await expect(button).toBeFocused();
+		await expect(page.getByRole('link', { name: 'Use a recovery code instead' })).toHaveAttribute(
+			'href',
+			'/recover'
+		);
 		await expect(page).toHaveURL(/\/$/);
 		await captureScreen(page, testInfo, 'sign-in-error');
 		await audit(page, 'sign-in error');
 
 		// Face ID works again: the same screen signs in.
 		await authenticator.setUserVerified(true);
-		await page.getByTestId('passkey-signin').click();
+		await button.click();
+		await expect(page).toHaveURL(/\/today$/);
+	});
+
+	test('a sign-in that has to wait says why in one red line, and works again', async ({
+		page
+	}, testInfo) => {
+		// Every spec signs in from the same address: start from a fresh sign-in budget.
+		await query(`delete from auth_rate_limits where key like 'signin.%'`);
+		await ownerPasskey(page, testInfo);
+		await withoutPasskeyAutofill(page);
+		await gotoHydrated(page, '/');
+		const button = page.getByTestId('passkey-signin');
+		const error = page.getByTestId('signin-error');
+
+		// The server's sign-in limit (per minute).
+		await page.route('**/api/auth/signin/options', (route) =>
+			route.fulfill({ status: 429, json: { error: 'rate_limited' } })
+		);
+		await button.click();
+		await expect(error).toHaveText('Too many tries. Wait a minute, then try again.');
+		await expect(error).toHaveAttribute('role', 'alert');
+		await expect(button).toHaveText('Try again');
+		await expect(button).toBeFocused();
+		await expect(page.getByTestId('use-recovery-code')).toHaveText('Use a recovery code instead');
+		await captureScreen(page, testInfo, 'sign-in-rate-limited');
+		await audit(page, 'sign-in rate limited');
+
+		// No signal.
+		await page.unroute('**/api/auth/signin/options');
+		await page.route('**/api/auth/signin/options', (route) => route.abort());
+		await button.click();
+		await expect(error).toHaveText('Can’t reach the server. Check your connection and try again.');
+		await expect(page.getByRole('alert')).toHaveCount(1);
+
+		// A server that answers: the same button signs in.
+		await page.unroute('**/api/auth/signin/options');
+		await button.click();
 		await expect(page).toHaveURL(/\/today$/);
 	});
 
@@ -214,7 +338,10 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await withoutPasskeyAutofill(page);
 		await gotoHydrated(page, '/');
 		await page.getByTestId('passkey-signin').click();
-		await expect(page.getByTestId('signin-error')).toContainText('not registered');
+		await expect(page.getByTestId('signin-error')).toContainText(
+			'That passkey doesn’t open this coach. Try the one saved on this phone.',
+			{ useInnerText: true }
+		);
 		expect(errors.filter((e) => !/401/.test(e))).toEqual([]);
 	});
 
@@ -465,6 +592,10 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		expect((await response.allHeaders())['clear-site-data']).toBe('"cache"');
 		await expect(page).toHaveURL(/\/\?signedOut=1$/);
 		await expect(page.getByTestId('signed-out-notice')).toBeVisible();
+		await expect(page.getByTestId('signed-out-notice')).toHaveText(
+			'Signed out · Nothing of yours is left on this phone. Your passkey opens it again.',
+			{ useInnerText: true }
+		);
 		await captureScreen(page, testInfo, 'signed-out');
 
 		expect(await sessionCookie(context)).toBeUndefined();

@@ -397,7 +397,8 @@ const GROUPS: Group[] = [
 		async run({ shot }, { page }) {
 			await shot('sign-in', 'main', async () => {
 				await visit(page, '/');
-				await expect(page.getByTestId('passkey-signin')).toBeVisible();
+				// Sign in, or recovery on a browser without passkeys: a way in either way.
+				await expect(page.getByTestId('use-recovery-code')).toBeVisible();
 			});
 			await shot('sign-in', 'recover', () => visit(page, '/recover'));
 		}

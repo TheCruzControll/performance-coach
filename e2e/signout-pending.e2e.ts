@@ -10,13 +10,24 @@
  * The service worker is blocked: on WebKit a routed request needs it (e2e/workout-support.ts).
  */
 import { expect, test, type Page } from '@playwright/test';
+import { auditBothThemes } from './analytics-support';
 import { gotoHydrated, query, SAME_ORIGIN, signedOut } from './support';
 import { readOutbox, seedWorkout, workoutDay } from './workout-support';
 
 test.use({ storageState: signedOut, serviceWorkers: 'block' });
 
-test.beforeEach(({ browserName }) => {
+test.beforeEach(async ({ browserName, page }) => {
 	test.skip(browserName !== 'webkit', 'the owner signs out on iOS Safari; WebKit covers it');
+	// iOS Safari has passkeys, but some of CI's Linux WebKit builds expose no WebAuthn, where the
+	// sign-in screen says this browser can't use passkeys in place of its signed-out lines. The
+	// screen asks what @simplewebauthn/browser asks: is PublicKeyCredential a function.
+	await page.addInitScript(() => {
+		if (typeof globalThis.PublicKeyCredential === 'function') return;
+		Object.defineProperty(globalThis, 'PublicKeyCredential', {
+			value: function PublicKeyCredential() {},
+			configurable: true
+		});
+	});
 });
 
 const databases = (page: Page) =>
@@ -71,7 +82,13 @@ test('keeps unsynced changes on a signed-out URL without the marker', async ({ p
 
 	await page.goto('/?signedOut=1');
 	await expect(page.getByTestId('signed-out-kept')).toBeVisible();
+	await expect(page.getByTestId('signed-out-kept')).toContainText(
+		'One workout change is still on this phone',
+		{ useInnerText: true }
+	);
+	await expect(page.getByTestId('delete-kept')).toHaveText('Delete it instead');
 	await expect(page.getByTestId('signed-out-notice')).toHaveCount(0);
+	await auditBothThemes(page, 'signed out with a change kept');
 	expect(await databases(page)).toContain('pc-offline');
 	expect(await readOutbox(page)).toHaveLength(1);
 

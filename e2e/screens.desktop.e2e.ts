@@ -37,7 +37,7 @@ interface Screen {
 }
 
 const SIGNED_OUT: Screen[] = [
-	{ name: 'sign-in', path: '/', heading: /train with intent/i, shell: false, light: true },
+	{ name: 'sign-in', path: '/', heading: 'Is this you?', shell: false, light: true },
 	{ name: 'recover', path: '/recover', heading: 'Lost your passkey?', shell: false }
 ];
 

@@ -329,6 +329,15 @@ and updates milestones.md.
   one sentence, a line and one action, and `Notice` a plain line (an error's in red), neither with
   a glyph or a box. The held screen dims its last copy and shows short bars, not cards. The
   sign-out confirm asks with the count in its question. The e2e run is CI's to prove.
+- **Instrument v2 sign-in (`v2/04a`), the first of three for `v2/04`.** `/` asks "Is this you?"
+  with one Sign in with passkey button and one quiet link, on the new `AuthScreen` (an empty room,
+  the question, its lede, the actions; at a desk one 480 px column in the middle of the window).
+  Waiting (with Cancel), a refused passkey, a sign-in that has to wait, no passkeys (a recovery
+  code or the link for Safari), a wrong address, signed out and changes kept are the same screen
+  with their own line, an error one red line. The passkey field and the conditional UI (autofill)
+  sign-in are gone, the owner's decision (docs/decisions.md). The words are in
+  `src/routes/auth-words.ts`. Recovery and setup keep `AuthScreenLegacy` until `v2/04b` and
+  `v2/04c`. The e2e run and the budgets are CI's to prove.
 - **Adding a session to a program.** The builder, the storage
   (`src/lib/server/services/programs/add.ts`), Train's Add session sheet and the coach's proposal
   are built: `propose_program_adjustment` takes an `add_session` op, and accepting it is one new

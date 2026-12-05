@@ -9,7 +9,7 @@
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import RecoveryCodes from '#lib/ui/components/RecoveryCodes.svelte';
 	import TextField from '#lib/ui/components/TextField.svelte';
-	import AuthScreen from '../AuthScreen.svelte';
+	import AuthScreenLegacy from '../AuthScreenLegacy.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -66,7 +66,7 @@
 </svelte:head>
 
 {#if codes}
-	<AuthScreen
+	<AuthScreenLegacy
 		eyebrow="Step 2 of 2 · Recovery"
 		title="Keep these safe."
 		lede="If you ever lose every passkey, one of these codes signs you in once. This is the only time they’re shown."
@@ -83,9 +83,9 @@
 		>
 			Continue to the app
 		</Button>
-	</AuthScreen>
+	</AuthScreenLegacy>
 {:else}
-	<AuthScreen
+	<AuthScreenLegacy
 		eyebrow="Step 1 of 2 · First-run setup"
 		title="Make it yours."
 		lede="Create the passkey that unlocks your coach. It stays on your devices — no password to remember, nothing to phish."
@@ -142,7 +142,7 @@
 				{busy ? 'Waiting for your passkey…' : 'Create passkey'}
 			</Button>
 		</form>
-	</AuthScreen>
+	</AuthScreenLegacy>
 {/if}
 
 <style>

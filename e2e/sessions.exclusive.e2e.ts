@@ -41,8 +41,8 @@ test('sign out everywhere else ends every other session, not this one', async ({
 	await captureScreen(page, testInfo, 'security-signed-out-elsewhere');
 
 	for (const device of [phone, laptop]) {
-		// No authenticator on this page (signInAsOwner signed in on a page of its own), so the
-		// sign-in screen's autofill request cannot sign it straight back in.
+		// No authenticator on this page (signInAsOwner signed in on a page of its own), so nothing
+		// can sign it straight back in.
 		await device.page.goto('/today');
 		await expect(device.page).toHaveURL(/\/\?next=%2Ftoday$/);
 		await expect(device.page.getByTestId('signin-screen')).toBeVisible();

@@ -1,158 +1,117 @@
 <!--
   @component
-  Frame for the screens outside the app shell (sign-in, first-run setup, recovery): the brand
-  row, a large editorial headline and, pinned to the thumb zone at the bottom, the panel that
-  holds the one thing to do next. The brand mark sits behind as a quiet watermark.
+  Frame for the screens outside the app shell, Instrument v2 (Paper, 1 · Get in and board 12).
+  One question per screen: an empty room above, then the title and its lede, then the one button
+  and at most one quiet link under it, in the thumb zone on a phone. From 1024 px one 480 px
+  column, centred in the window, with a 72/76 title and a 260 px button. No brand, watermark,
+  eyebrow, card or footer. The lede becomes the error's one red line (`alert`), a new element so
+  it is announced once.
+
+  Sign-in uses it (v2/04a). Recovery and first-run setup keep AuthScreenLegacy until v2/04b and
+  v2/04c, which add the back link row, the field and the page-size title they need.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import BrandMark from '#lib/ui/components/BrandMark.svelte';
 
 	interface Props {
-		eyebrow: string;
 		title: string;
-		lede?: string;
-		/** Extra content between the headline and the action panel. */
-		body?: Snippet;
-		/** The action panel (forms, buttons). */
-		children: Snippet;
-		footer?: Snippet;
+		/**
+		 * `question`: the sign-in question, Mona Sans 56/60. `display`: the display line, Hubot Sans
+		 * 56/60. Both are 72/76 from 1024 px.
+		 */
+		size?: 'question' | 'display';
+		/** The lede's words. */
+		lede: Snippet;
+		/** The lede is the error's red line (`role="alert"`). */
+		alert?: boolean;
+		/** The lede's test id. */
+		ledeTestId?: string;
+		/** The one button and at most one link under it; nothing when there is nothing to do. */
+		actions: Snippet;
 		'data-testid'?: string;
 	}
 
-	let { eyebrow, title, lede, body, children, footer, 'data-testid': testId }: Props = $props();
+	let {
+		title,
+		size = 'question',
+		lede,
+		alert = false,
+		ledeTestId,
+		actions,
+		'data-testid': testId
+	}: Props = $props();
 </script>
 
 <div class="screen" data-testid={testId}>
-	<div class="backdrop" aria-hidden="true">
-		<BrandMark size={520} />
-	</div>
-
-	<header class="brand">
-		<BrandMark size={28} />
-		<span class="wordmark">Performance Coach</span>
-	</header>
-
-	<main id="main" class="content" tabindex="-1">
-		<div class="hero">
-			<p class="eyebrow">{eyebrow}</p>
-			<h1 class="headline">{title}</h1>
-			{#if lede}<p class="lede">{lede}</p>{/if}
+	<main id="main" tabindex="-1">
+		<div class="question">
+			<h1 class="title" class:display={size === 'display'}>{title}</h1>
+			{#if alert}
+				<p class="lede error" role="alert" data-testid={ledeTestId}>{@render lede()}</p>
+			{:else}
+				<p class="lede" data-testid={ledeTestId}>{@render lede()}</p>
+			{/if}
 		</div>
-		{#if body}<div class="body">{@render body()}</div>{/if}
-		<div class="panel">{@render children()}</div>
+		<div class="actions">{@render actions()}</div>
 	</main>
-
-	{#if footer}<footer class="footer">{@render footer()}</footer>{/if}
 </div>
 
 <style>
 	.screen {
-		position: relative;
 		display: flex;
 		flex-direction: column;
 		min-height: 100dvh;
 		max-width: var(--content-max);
 		margin: 0 auto;
-		padding: calc(var(--safe-top) + var(--space-4)) max(var(--gutter), var(--safe-right))
-			calc(var(--safe-bottom) + var(--space-4)) max(var(--gutter), var(--safe-left));
-		overflow: hidden;
-		isolation: isolate;
+		padding: var(--safe-top) max(var(--gutter), var(--safe-right)) 0
+			max(var(--gutter), var(--safe-left));
+		background: var(--color-canvas);
 	}
 
-	.backdrop {
-		position: absolute;
-		z-index: -1;
-		top: -6rem;
-		right: -15rem;
-		color: var(--color-text);
-		opacity: 0.09;
-		pointer-events: none;
-	}
-
-	.backdrop::after {
-		content: '';
-		position: absolute;
-		inset: 20%;
-		border-radius: 50%;
-		background: radial-gradient(
-			circle,
-			color-mix(in srgb, var(--color-accent) 50%, transparent),
-			transparent 65%
-		);
-		filter: blur(60px);
-	}
-
-	.brand {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		color: var(--color-text);
-	}
-
-	.wordmark {
-		font-family: var(--font-display);
-		font-size: var(--text-base);
-		font-weight: var(--weight-bold);
-		letter-spacing: var(--tracking-tight);
-	}
-
-	.content {
+	/* <main> keeps its box: it is the skip link's target. */
+	main {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-6);
-		padding-top: var(--space-6);
+		/* The sheet rule: the home inset plus 10 px, never under 44 px. */
+		padding-bottom: max(var(--space-11), calc(var(--safe-bottom) + var(--space-2-5)));
 		outline: none;
 	}
 
-	.hero {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		gap: var(--space-4);
-		min-height: 12rem;
+	/* The empty room above the question takes the height left, so the question, its answer and
+	   the button sit in the thumb zone. */
+	.question {
+		margin-top: auto;
 	}
 
-	.eyebrow {
-		color: var(--color-accent-text);
+	/* The question is Mona Sans, as drawn: the screen's largest text paints with the one
+	   preloaded font. */
+	.title {
+		font: var(--weight-semibold) var(--text-5xl) / 1.0714 var(--font-sans);
+		letter-spacing: var(--tracking-display-lg);
+		color: var(--color-text);
 	}
 
-	.headline {
-		font-family: var(--font-display);
-		font-size: clamp(var(--text-4xl), 12.5vw, var(--text-6xl));
-		font-weight: var(--weight-black);
-		line-height: 0.95;
-		letter-spacing: -0.045em;
-		text-wrap: balance;
+	.title.display {
+		font: var(--type-display);
 	}
 
 	.lede {
-		max-width: 32ch;
-		font-size: var(--text-lg);
-		line-height: var(--leading-snug);
+		margin-top: var(--space-3);
+		font: var(--type-body);
 		color: var(--color-text-secondary);
 	}
 
-	.body {
-		display: grid;
-		gap: var(--space-4);
+	.lede.error {
+		color: var(--color-danger);
 	}
 
-	.panel {
-		display: grid;
-		gap: var(--space-3);
-	}
-
-	.footer {
+	/* The block button fills the column; the link under it is as wide as its words, centred. */
+	.actions {
 		display: grid;
 		justify-items: center;
-		gap: var(--space-1);
-		margin-top: var(--space-4);
-		text-align: center;
-		font-size: var(--text-xs);
-		color: var(--color-text-tertiary);
+		gap: var(--space-3);
+		padding-top: var(--space-10);
 	}
 
 	/* A tablet keeps the phone's one column, at the readable width. */
@@ -162,88 +121,42 @@
 		}
 	}
 
-	/* There the frame ends inside the window, so the watermark fades out before the frame's edge. */
-	@media (40rem <= width < 64rem) {
-		.backdrop {
-			mask-image: linear-gradient(to left, transparent 15rem, #000 26rem);
-		}
-	}
-
-	/*
-	 * A desktop window: two columns on <main> itself, which keeps its box for the skip link's
-	 * focus. The hero sits at the left; the body and the panel sit at the right as one card,
-	 * vertically centred, drawn by main's ::before across their rows and the card's padding rows.
-	 * Nothing is pinned to the bottom.
-	 */
+	/* A desktop window (board 12): one 480 px column in the middle of the window, text left. */
 	@media (width >= 64rem) {
 		.screen {
-			/* The card's width and padding, the space between the columns, the watermark's size. */
-			--auth-card-width: 28rem;
-			--auth-card-padding: var(--space-8);
-			--auth-columns-gap: var(--space-16);
-			--auth-mark-size: min(46rem, 86dvh);
-			max-width: var(--content-wide);
-			padding-block: calc(var(--safe-top) + var(--space-8))
-				calc(var(--safe-bottom) + var(--space-8));
-			padding-inline: max(var(--space-12), var(--safe-left)) max(var(--space-12), var(--safe-right));
+			max-width: none;
+			align-items: center;
+			justify-content: center;
+			padding: calc(var(--safe-top) + var(--space-10)) max(var(--space-12), var(--safe-right))
+				calc(var(--safe-bottom) + var(--space-10)) max(var(--space-12), var(--safe-left));
 		}
 
-		/* The watermark, larger, centred on the line between the columns, inside the frame. */
-		.backdrop {
-			top: 50%;
-			right: calc(var(--space-12) + var(--auth-card-width) + var(--auth-columns-gap) / 2);
-			translate: 50% -50%;
+		main {
+			flex: none;
+			width: 30rem;
+			max-width: 100%;
+			padding-bottom: 0;
 		}
 
-		.backdrop :global(svg) {
-			display: block;
-			width: var(--auth-mark-size);
-			height: var(--auth-mark-size);
+		.question {
+			margin-top: 0;
 		}
 
-		.content {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) var(--auth-card-width);
-			grid-template-rows: 1fr var(--auth-card-padding) auto auto var(--auth-card-padding) 1fr;
-			gap: 0 var(--auth-columns-gap);
+		/* The question and the display line alike (board 12 draws the question). */
+		.title,
+		.title.display {
+			font-size: 4.5rem;
+			line-height: 4.75rem;
 		}
 
-		.content::before {
-			content: '';
-			grid-area: 2 / 2 / 6 / 3;
-			border: 1px solid var(--color-border);
-			border-radius: var(--radius-xl);
-			background: var(--color-surface-1);
-			box-shadow: var(--elevation-2);
+		.lede {
+			max-width: 26.25rem;
 		}
 
-		.hero {
-			grid-area: 1 / 1 / -1 / 2;
-		}
-
-		.body,
-		.panel {
-			grid-column: 2;
-			padding-inline: var(--auth-card-padding);
-		}
-
-		.body {
-			grid-row: 3;
-			padding-bottom: var(--space-6);
-		}
-
-		.body:empty {
-			display: none;
-		}
-
-		.panel {
-			grid-row: 4;
-		}
-
-		.footer {
-			justify-items: start;
-			margin-right: calc(var(--auth-card-width) + var(--auth-columns-gap));
-			text-align: start;
+		/* A 260 px group: the button fills it, the link is centred under it. */
+		.actions {
+			width: 16.25rem;
+			padding-top: var(--space-9);
 		}
 	}
 </style>

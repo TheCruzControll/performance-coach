@@ -49,8 +49,9 @@ export async function gotoHydrated(page: Page, path: string): Promise<void> {
 
 /**
  * A browser without conditional UI (passkeys offered in autofill), so the sign-in button is the
- * way in: Chromium's virtual authenticator answers a conditional request at once, which would sign
- * in on its own the moment the sign-in screen opens.
+ * way in. The sign-in screen starts no conditional request since v2/04a; Chromium's virtual
+ * authenticator would answer one at once, so this keeps one that came back from signing in on its
+ * own the moment the screen opens.
  */
 export async function withoutPasskeyAutofill(context: BrowserContext): Promise<void> {
 	await context.addInitScript(() => {

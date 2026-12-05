@@ -72,13 +72,15 @@ extension on the owner's browser can act as the owner.
 
 ### Sign-in
 
-The sign-in screen (`/`) offers the passkey two ways: **conditional UI** (Safari and Chrome offer
-the saved passkey in the autofill of the account field) and a **Sign in with passkey** button
-(modal). Options carry a fresh single-use challenge (5-minute lifetime, purpose `authenticate`);
-the browser's assertion is verified by SimpleWebAuthn against the challenge, origin, RP ID, the
-stored public key and counter, with user verification required. The user handle in the assertion
-must be the owner's. Success **rotates** the session: the cookie the device presented (if any)
-is revoked and a new token is issued. The return path (`?next=`) is accepted only as a same-origin
+The sign-in screen (`/`) offers the passkey one way: a **Sign in with passkey** button (modal).
+It has no account field and starts no conditional UI (autofill) request: the owner chose a
+button only for Instrument v2 (v2/04a, docs/decisions.md), so nothing asks the server for a
+challenge until the button is pressed. While the browser asks, Cancel stops its request. Options
+carry a fresh single-use challenge (5-minute lifetime, purpose `authenticate`); the browser's
+assertion is verified by SimpleWebAuthn against the challenge, origin, RP ID, the stored public
+key and counter, with user verification required. The user handle in the assertion must be the
+owner's. Success **rotates** the session: the cookie the device presented (if any) is revoked
+and a new token is issued. The return path (`?next=`) is accepted only as a same-origin
 app path (`return-path.ts`).
 
 ### Recovery

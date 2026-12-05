@@ -8,6 +8,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **A browser without passkeys sends the owner to a recovery code it cannot finish.** The
+  sign-in screen's "Not in this browser" state (v2/04a, Paper's "A browser without passkeys")
+  offers "Use a recovery code", but a recovery session can only make a new passkey, which that
+  browser cannot: the code is spent, and `/recover/passkey` then says the browser can't use
+  passkeys. The pre-v2 notice had the same flaw. Built as drawn, the spec's default (Q2 in
+  docs/decisions.md). Closes when the owner decides whether that state offers only "Copy the link
+  for Safari", or keeps both.
 - **A body save from a second source fails briefly during the weight-tracking deploy.** For the few minutes before the new code is live, or after a rollback past it, the old body save meets the one-per-day index (`body_weight_entries_owner_day_uq`): a Profile save on a day that already has an onboarding weigh-in answers 500 and saves nothing. It closes once the new code serves, which replaces the day's entry.
 - **A workout's History page and its finish summary show an estimated 1RM to 0.01 kg; the rest
   of Progress and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads
