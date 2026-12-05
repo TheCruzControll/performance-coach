@@ -41,6 +41,9 @@ export async function backfillWeeks(url: string, now = new Date()): Promise<numb
 		...connectionConfig(url),
 		application_name: 'performance-coach-backfill'
 	});
+	// As in runMigrations: a dropped connection rejects the query in flight or the next one,
+	// instead of crashing the process as an unhandled 'error' event.
+	client.on('error', (err) => console.error('db:migrate: connection error:', err.message));
 	await client.connect();
 	try {
 		return await backfillStrengthWeeks(drizzle({ client, schema }), now);

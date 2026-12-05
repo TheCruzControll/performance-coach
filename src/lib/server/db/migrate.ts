@@ -79,6 +79,10 @@ export async function runMigrations(
 		...connectionConfig(url),
 		application_name: 'performance-coach-migrate'
 	});
+	// A connection that drops between queries emits 'error' on the client, and with no listener
+	// Node throws it as an uncaught exception (a production build on 2026-11-29). Listening leaves
+	// the failure to the query in flight or the next one, which rejects on the dead connection.
+	client.on('error', (err) => console.error('db:migrate: connection error:', err.message));
 	await client.connect();
 	try {
 		await client.query('select pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);

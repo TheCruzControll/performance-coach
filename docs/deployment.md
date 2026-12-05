@@ -32,7 +32,10 @@ integration**; every deployed build migrates its own database first (`scripts/ve
 
 1. For `VERCEL_ENV=preview` or `production`: `pnpm db:migrate` against that environment's
    `DATABASE_URL_UNPOOLED` (direct connection, advisory-locked, idempotent). A deployed
-   environment without that variable fails the build instead of guessing.
+   environment without that variable fails the build instead of guessing. A failed run is tried
+   again, up to 3 attempts 5 seconds apart, and fails the build only if all three fail: one
+   dropped connection to Neon failed a production deploy on 2026-11-29, and the lock and
+   idempotence make a rerun safe.
 2. `pnpm build` (adapter-vercel, `nodejs22.x`).
 
 A deployment only starts serving after its build succeeds, so the schema is migrated before the
@@ -117,7 +120,7 @@ SHA is the version `/api/health` reports, which the smoke check waits for.
 ### Post-deploy smoke check (`post-deploy-smoke.yml`)
 
 A GitHub Actions workflow triggered by Vercel's GitHub deployment statuses. When a
-**Production** deployment reports **success**, it waits (up to 5 minutes) until
+**Production** deployment created by Vercel (`vercel[bot]`) reports **success**, it waits (up to 5 minutes) until
 `https://coach.nikocruz.com/api/health` reports that deployment's commit, then checks the domain
 from outside, signed out, with no secrets:
 
@@ -135,7 +138,9 @@ Every check runs and is listed in the run's summary; any failure fails the run (
 **Post-deploy smoke**; the trigger is Vercel's bot, so check there after a merge rather than
 waiting for a notification). It never signs in, so it reads no account data, and none of its
 requests counts against a rate limit. Run it by hand from Actions → **Post-deploy smoke** → Run
-workflow (it then skips the commit wait), for example after a rollback.
+workflow (it then skips the commit wait), for example after a rollback. A production deployment
+record that GitHub Actions creates, as the nightly backup's `environment: production` does, does
+not start it.
 
 ### Rollback
 
