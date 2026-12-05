@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { afterNavigate, invalidateAll } from '$app/navigation';
+	import { afterNavigate, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { deviceWorkout } from '#lib/client/workout/device-workout.svelte.ts';
@@ -17,15 +17,16 @@
 	import ExerciseBlock from '#lib/ui/program/ExerciseBlock.svelte';
 	import RunSegments from '#lib/ui/program/RunSegments.svelte';
 	import SessionDetails from '#lib/ui/program/SessionDetails.svelte';
-	import type EditSheetHost from '#lib/ui/program/EditSheetHost.svelte';
+	import type ChangeSheet from '#lib/ui/program/ChangeSheet.svelte';
+	import type { MenuStep } from '#lib/ui/program/ChangeSheet.svelte';
 	import type { EditKind } from '#lib/ui/program/EditSheetHost.svelte';
-	import type { SwapOptions, SwapTarget } from '#lib/ui/program/session-words.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const session = $derived(data.state === 'session' ? data : null);
+	const edits = $derived(session?.edits);
 
 	/** Its status as SessionCard words it; a planned session shows none. */
 	const STATUS: Record<string, { tone: 'neutral' | 'positive'; icon: IconName }> = {
@@ -68,6 +69,7 @@
 	const TRAIN = resolve('/(app)/train');
 	let fromTrain = false;
 	afterNavigate(({ from }) => (fromTrain = from?.route.id === '/(app)/train'));
+	let backLink: HTMLAnchorElement | undefined;
 
 	function back(event: MouseEvent) {
 		const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
@@ -83,94 +85,120 @@
 		reloading = false;
 	}
 
-	// ---- Edits ------------------------------------------------------------------------------
+	// ---- Change -----------------------------------------------------------------------------
 
-	// The edit sheets open in EditSheetHost, code-split with its BottomSheet and fetched on first
-	// intent (pointerdown, hover) or on tap, so the screen ships neither; the host fetches the
-	// edit's own sheet. A failed fetch is a toast with Retry, which fetches again in place (WebKit
-	// fetches anew); failing again online, the screen reloads asking for the sheet (?edit=move),
-	// which opens once its code arrives: Chromium keeps a failed module fetch for the document's
-	// lifetime (Train's plate calculator does the same). An edit of one exercise names it there.
-	const edits = $derived(session?.edits);
-	let Host = $state.raw<typeof EditSheetHost>();
-	let hosting: Promise<{ default: typeof EditSheetHost }> | undefined;
-	let editing = $state(false);
+	// Change, the one menu of a session's edits, is code-split with the sheets it opens
+	// (ChangeSheet, and the edit's host it imports): fetched on intent (pointerdown, hover) or on
+	// tap, so the screen ships neither. A failed fetch is a toast with Try again, which fetches
+	// again in place (WebKit fetches anew); failing again online, the screen reloads asking for the
+	// menu (?edit=change, or ?edit=exercise&exercise=…), which opens once its code arrives: Chromium
+	// keeps a failed module fetch for the document's lifetime (Train's plate calculator does the
+	// same).
+	const EDITS: readonly EditKind[] = ['move', 'adjust', 'swap', 'skip'];
+	const isEdit = (name: string | null): name is EditKind => EDITS.some((kind) => kind === name);
+
+	let Menu = $state.raw<typeof ChangeSheet>();
+	let menuLoading: Promise<{ default: typeof ChangeSheet }> | undefined;
+	let menuOpen = $state(false);
+	let menuStep = $state<MenuStep>('change');
+	/** The exercise the menu's exercise step is about, and the edit it opens over on arrival. */
+	let menuAbout = $state<string | null>(null);
+	let menuAsked = $state<EditKind | null>(null);
+	/** What opened the menu: focus goes back to it. */
+	let menuOpener: HTMLElement | undefined;
+	/** The tap waiting on the menu's code: 'change', or 'exercise:' and the exercise's lineage. */
+	let asking = $state<string | null>(null);
 	let retried = false;
-	/** The edit the host opens, and the exercise an edit of one (Swap, Adjust) is about. */
-	let kind = $state<EditKind>('move');
-	let about = $state<string | null>(null);
-	/** Each edit's button, by its kind, or its kind and exercise: focus returns to it. */
-	const triggers: Record<string, HTMLButtonElement> = $state({});
-	const keyOf = (edit: EditKind, lineage: string | null) => (lineage ? `${edit}:${lineage}` : edit);
 
-	/** What Swap offers, once streamed: undefined while it streams, null if it failed. */
-	let swaps = $state.raw<SwapOptions | null | undefined>();
-	$effect(() => {
-		const streamed = session?.swaps;
-		swaps = undefined;
-		if (!streamed) return;
-		let current = true;
-		streamed.then((options) => current && (swaps = options));
-		return () => (current = false);
-	});
-
-	const exerciseTarget = $derived.by((): SwapTarget | undefined => {
-		const exercise = session?.exercises.find((e) => e.lineage === about);
-		if (!exercise) return undefined;
-		// Swap's alternatives, as they stream; Adjust needs none.
-		let choices: SwapTarget['choices'] = undefined;
-		if (kind === 'swap') choices = swaps ? (swaps[exercise.lineage] ?? null) : swaps;
-		return { lineage: exercise.lineage, name: exercise.name, choices };
-	});
-
-	function loadHost() {
-		if (hosting) return;
-		// Never in the server build: SvelteKit would link the sheets' CSS into this page.
-		hosting = import.meta.env.SSR
+	function loadMenu() {
+		if (menuLoading) return;
+		// Never in the server build: SvelteKit would link the menu's CSS into this page.
+		menuLoading = import.meta.env.SSR
 			? Promise.reject(new Error('client only'))
-			: import('#lib/ui/program/EditSheetHost.svelte');
+			: import('#lib/ui/program/ChangeSheet.svelte');
 		// Kept apart from the import() expression, which Vite would move into its preloader.
-		hosting.then((module) => (Host = module.default), unloaded);
+		menuLoading.then((module) => {
+			Menu = module.default;
+			if (asking) showMenu();
+		}, unloaded);
 	}
 
 	function unloaded() {
-		hosting = undefined;
-		if (!editing) return; // a prefetch on hover says nothing
-		editing = false;
-		if (retried && navigator.onLine) {
-			return location.replace(about ? `?edit=${kind}&exercise=${about}` : `?edit=${kind}`);
-		}
+		menuLoading = undefined;
+		if (!asking) return; // a prefetch on hover says nothing
+		asking = null;
+		if (retried && navigator.onLine) return location.replace(reopenUrl());
 		toast.show('Couldn’t open the editor. Check your connection.', {
 			tone: 'danger',
 			action: {
 				label: 'Try again',
 				onclick: () => {
 					retried = true;
-					edit(kind, about);
+					openMenu(menuStep, menuAbout, menuOpener, menuAsked);
 				}
 			}
 		});
 	}
 
-	function edit(next: EditKind, lineage: string | null = null) {
-		kind = next;
-		about = lineage;
-		editing = true;
-		loadHost();
+	/** What reopens the menu after a reload: its step, or the edit it opened over. */
+	function reopenUrl(): string {
+		const kind = menuAsked ?? (menuStep === 'exercise' ? 'exercise' : 'change');
+		return menuAbout ? `?edit=${kind}&exercise=${menuAbout}` : `?edit=${kind}`;
 	}
 
-	/** Move's 'Skip this session', when no day is left: its sheet gives way to Skip's. */
-	function skipInstead() {
-		editing = false;
-		edit('skip');
+	function showMenu() {
+		asking = null;
+		// Focus goes to the opener first, so the menu hands it back there (Safari does not focus a
+		// tapped button).
+		menuOpener?.focus({ preventScroll: true });
+		menuOpen = true;
+	}
+
+	/** Open the menu at a step, and the edit over it when one is asked for. */
+	function openMenu(
+		step: MenuStep,
+		about: string | null,
+		opener: HTMLElement | undefined,
+		asked: EditKind | null = null
+	) {
+		menuStep = step;
+		menuAbout = about;
+		menuOpener = opener;
+		menuAsked = asked;
+		asking = step === 'change' ? 'change' : `exercise:${about}`;
+		if (Menu) showMenu();
+		else loadMenu();
+	}
+
+	/**
+	 * The menu closed: a `?edit=` URL goes back to the screen's own, and focus goes to Back when
+	 * its opener is gone (a skipped session has no Change), once the sheet has handed it back.
+	 */
+	function menuClosed() {
+		if (session && page.url.searchParams.has('edit')) {
+			replaceState(resolve('/(app)/train/session/[key]', { key: session.lineage }), {});
+		}
+		setTimeout(() => {
+			const at = document.activeElement;
+			if ((!at || at === document.body) && !menuOpener?.isConnected) backLink?.focus();
+		}, 500);
 	}
 
 	onMount(() => {
-		const asked = page.url.searchParams.get('edit') as EditKind | null;
-		if (edits?.locked !== null || !asked) return;
-		const exercise = page.url.searchParams.get('exercise');
-		// Only an edit the screen offers: its button is there.
-		if (keyOf(asked, exercise) in triggers) edit(asked, exercise);
+		const asked = page.url.searchParams.get('edit');
+		if (!asked || !session?.edits || session.edits.locked) return;
+		// Only a lineage the screen has: an exercise's Change is there.
+		const lineage = page.url.searchParams.get('exercise');
+		const exercise = session.exercises.some((e) => e.lineage === lineage) ? lineage : null;
+		if (asked === 'change') {
+			openMenu('change', null, undefined);
+		} else if (asked === 'exercise') {
+			if (exercise) openMenu('exercise', exercise, undefined);
+		} else if (isEdit(asked)) {
+			// An edit of one exercise opens on its step; the session's own edits on the menu's first.
+			const onExercise = (asked === 'adjust' || asked === 'swap') && exercise !== null;
+			openMenu(onExercise ? 'exercise' : 'change', onExercise ? exercise : null, undefined, asked);
+		}
 	});
 </script>
 
@@ -178,7 +206,7 @@
 	<title>{session?.title ?? 'Session'} · Train · Performance Coach</title>
 </svelte:head>
 
-<a class="back-link" href={TRAIN} onclick={back} data-testid="back-to-train">
+<a class="back-link" href={TRAIN} onclick={back} bind:this={backLink} data-testid="back-to-train">
 	<Icon name="chevron-left" size={16} /> Train
 </a>
 
@@ -236,11 +264,21 @@
 				</Notice>
 			{:else if edits}
 				<div class="edits" role="group" aria-label="Change this session">
-					{@render editButton('move', 'today', 'Move', 'move-session')}
-					{#if session.adjust && session.adjust.kind !== 'strength'}
-						{@render editButton('adjust', 'pencil', 'Adjust', 'adjust-session')}
-					{/if}
-					{@render editButton('skip', 'close', 'Skip', 'skip-session')}
+					<button
+						type="button"
+						class="edit"
+						disabled={!!edits.locked}
+						aria-haspopup="dialog"
+						aria-busy={asking === 'change'}
+						aria-describedby={edits.locked ? 'edits-locked' : undefined}
+						onpointerdown={loadMenu}
+						onpointerenter={loadMenu}
+						onclick={(event) => openMenu('change', null, event.currentTarget)}
+						data-testid="change-session"
+					>
+						<Icon name="pencil" size={20} />
+						Change
+					</button>
 					{#if edits.locked}<p class="locked" id="edits-locked">{edits.locked}</p>{/if}
 				</div>
 			{/if}
@@ -273,18 +311,22 @@
 							{#snippet action()}
 								{#if session.adjust?.kind === 'strength' || session.swaps}
 									<div class="exercise-edits">
-										{#if session.adjust?.kind === 'strength'}
-											{@render editButton(
-												'adjust',
-												'pencil',
-												'Adjust',
-												'adjust-exercise',
-												exercise
-											)}
-										{/if}
-										{#if session.swaps}
-											{@render editButton('swap', 'refresh', 'Swap', 'swap-exercise', exercise)}
-										{/if}
+										<!-- One pill for the exercise's edits: its menu step offers Adjust and Swap. -->
+										<button
+											type="button"
+											class="edit small"
+											aria-haspopup="dialog"
+											aria-label={`Change ${exercise.name}`}
+											aria-busy={asking === `exercise:${exercise.lineage}`}
+											onpointerdown={loadMenu}
+											onpointerenter={loadMenu}
+											onclick={(event) =>
+												openMenu('exercise', exercise.lineage, event.currentTarget)}
+											data-testid="change-exercise"
+										>
+											<Icon name="pencil" size={18} />
+											Change
+										</button>
 									</div>
 								{/if}
 							{/snippet}
@@ -303,46 +345,17 @@
 		</div>
 	</div>
 
-	<!-- One host per kind, each opening on its own sheet; a sheet's content mounts on each open. -->
-	{#if Host}
-		{#key kind}
-			<Host
-				bind:open={editing}
-				{kind}
-				{session}
-				trigger={triggers[keyOf(kind, about)]}
-				exercise={exerciseTarget}
-				onskip={skipInstead}
-			/>
-		{/key}
+	<!-- The menu every edit opens from, over the page; its code arrives on the first tap. -->
+	{#if Menu}
+		<Menu
+			bind:open={menuOpen}
+			bind:step={menuStep}
+			bind:about={menuAbout}
+			{session}
+			asked={menuAsked}
+			onclose={menuClosed}
+		/>
 	{/if}
-
-	<!-- An edit's button: a quiet pill, beside an exercise's name a step smaller. -->
-	{#snippet editButton(
-		next: EditKind,
-		icon: IconName,
-		label: string,
-		testId: string,
-		exercise?: { lineage: string; name: string }
-	)}
-		{@const lineage = exercise?.lineage ?? null}
-		<button
-			bind:this={triggers[keyOf(next, lineage)]}
-			type="button"
-			class={['edit', exercise && 'small']}
-			disabled={!!edits?.locked}
-			aria-label={exercise ? `${label} ${exercise.name}` : undefined}
-			aria-busy={editing && !Host && kind === next && about === lineage}
-			aria-describedby={edits?.locked ? 'edits-locked' : undefined}
-			onpointerdown={loadHost}
-			onpointerenter={loadHost}
-			onclick={() => edit(next, lineage)}
-			data-testid={testId}
-		>
-			<Icon name={icon} size={exercise ? 18 : 20} />
-			{label}
-		</button>
-	{/snippet}
 {:else if data.state === 'error'}
 	<PageHeader title="Session" eyebrow="Train" />
 	<Surface padding="none" radius="xl">

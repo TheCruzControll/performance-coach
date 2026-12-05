@@ -15,14 +15,26 @@
 		type SetPrescription
 	} from '#lib/domain/training/index.ts';
 	import type { Phase } from '#lib/domain/training/vocabulary.ts';
+	import Button from '#lib/ui/components/Button.svelte';
 	import Section from '#lib/ui/components/Section.svelte';
 	import Surface from '#lib/ui/components/Surface.svelte';
 	import BlockTimeline from '#lib/ui/program/BlockTimeline.svelte';
+	import ChangeSheet, {
+		type ChangeTarget,
+		type MenuStep
+	} from '#lib/ui/program/ChangeSheet.svelte';
 	import MoveSheet from '#lib/ui/program/MoveSheet.svelte';
 	import PrescriptionLines from '#lib/ui/program/PrescriptionLines.svelte';
 	import SessionCard from '#lib/ui/program/SessionCard.svelte';
 	import { seasonView, type SeasonRoad } from '#lib/ui/program/season.ts';
-	import { moveOption } from '#lib/ui/program/session-words.ts';
+	import {
+		adjustValues,
+		exerciseWords,
+		moveOption,
+		type ChangeWords,
+		type SessionExerciseView,
+		type SwapOptions
+	} from '#lib/ui/program/session-words.ts';
 	import { timelineView } from '#lib/ui/program/timeline.ts';
 	import WeekLines from '#lib/ui/program/WeekLines.svelte';
 	import { weekLines, type LineDay } from '#lib/ui/program/week-lines.ts';
@@ -143,11 +155,12 @@
 		sets.map((p) => describePrescription(p, { unit: 'kg', oneRepMaxKg: null }));
 
 	// Week 1: a baseline top set, then back-off sets from the estimate it gives (none yet).
-	const SQUAT = words([
+	const SQUAT_SETS = [
 		set({ role: 'top', sets: 1, targetRpe: 7, restSeconds: 180 }),
 		set({ role: 'back_off', loadKind: 'from_e1rm', loadValue: 0.75 })
-	]);
-	const BENCH = words([
+	];
+	const SQUAT = words(SQUAT_SETS);
+	const BENCH_SETS = [
 		set({
 			targetRpe: 7,
 			loadKind: 'percent_1rm',
@@ -157,7 +170,8 @@
 			reference1rmUnit: 'kg'
 		}),
 		set({ repsMin: 8, repsMax: 12, targetRpe: 8, restSeconds: 90, tempo: '3010' })
-	]);
+	];
+	const BENCH = words(BENCH_SETS);
 
 	const segment = (over: Partial<RunSegment>): RunSegment => ({
 		kind: 'easy',
@@ -264,6 +278,64 @@
 			: []
 	}));
 	const LINES = weekLines(PAPER_WEEK, '2026-11-21');
+
+	/** Change's menu (v2/08a2): Thursday's strength session as one that can change, with what Adjust steps and what Swap offers. */
+	const CHANGE_EXERCISES: SessionExerciseView[] = [
+		{ lineage: 'fixture-squat', name: 'Back squat', sets: SQUAT_SETS },
+		{ lineage: 'fixture-bench', name: 'Bench press', sets: BENCH_SETS }
+	].map(({ lineage, name, sets }) => ({
+		label: null,
+		name,
+		instructions: null,
+		notes: null,
+		sets: words(sets),
+		lineage,
+		swapped: null,
+		...exerciseWords(
+			{ sets, instructions: null, notes: null },
+			{ unit: 'kg', oneRepMaxKg: null, baseline: false }
+		)
+	}));
+	const CHANGE: ChangeTarget = {
+		lineage: 'fixture-full-body',
+		title: 'Full body',
+		when: 'Thursday · Morning · two exercises · about 60 min',
+		edits: { version: 1, locked: null, moveTo: MOVE_TO },
+		adjust: adjustValues(
+			{
+				kind: 'strength',
+				exercises: [
+					{ lineage: 'fixture-squat', sets: SQUAT_SETS },
+					{ lineage: 'fixture-bench', sets: BENCH_SETS }
+				]
+			},
+			{ distanceUnit: 'km' }
+		),
+		change: {
+			title: 'Change Thursday’s session',
+			noun: 'session',
+			moveTitle: 'Move the session to',
+			skipTitle: 'Skip Thursday’s session',
+			askHref: '/coach'
+		} satisfies ChangeWords,
+		exercises: CHANGE_EXERCISES,
+		swaps: Promise.resolve<SwapOptions>({
+			'fixture-bench': {
+				alternatives: [
+					{
+						id: 'fixture-dumbbell-bench',
+						name: 'Dumbbell bench press',
+						reason: 'The same press, with each arm on its own.'
+					}
+				],
+				blocked: null
+			}
+		})
+	};
+
+	let menu = $state(false);
+	let menuStep = $state<MenuStep>('change');
+	let menuAbout = $state<string | null>(null);
 </script>
 
 <div class="grid">
@@ -326,6 +398,14 @@
 		</Surface>
 	</Section>
 
+	<Section title="Change menu">
+		<Surface padding="md">
+			<Button variant="secondary" onclick={() => (menu = true)} data-testid="change-fixture"
+				>Change</Button
+			>
+		</Surface>
+	</Section>
+
 	<Section title="Prescription lines">
 		<Surface padding="md">
 			<h3 class="exercise">Back squat</h3>
@@ -341,6 +421,11 @@
 		</Surface>
 	</Section>
 </div>
+
+<!-- Change's menu opens over the panel, as it does over a session: its edits open over it. -->
+{#if menu}
+	<ChangeSheet bind:open={menu} bind:step={menuStep} bind:about={menuAbout} session={CHANGE} />
+{/if}
 
 <style>
 	/* Train's note and why (train/+page.svelte), copied for the reference: keep them in step. */

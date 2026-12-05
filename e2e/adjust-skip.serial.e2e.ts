@@ -7,7 +7,8 @@
  * - Skip takes an optional reason; the session then shows its designed skipped state, and Train
  *   shows it Skipped on its day.
  * Each saves the next version with its decision; a reload keeps it. Save is busy while it posts;
- * Close and Escape return focus to what opened the sheet.
+ * Close and Escape return focus to what opened the sheet. Both are opened from Change (ChangeSheet,
+ * v2/08a2): a session's Change, or an exercise's Change pill, which opens the menu on that exercise.
  *
  * The program is seeded next week (PROGRAM_TZ), so every one of its days is ahead on any weekday.
  * Serial: programs are the one owner's (e2e/program-support.ts).
@@ -45,23 +46,40 @@ const skipSheet = (page: Page) => page.getByRole('dialog', { name: 'Skip session
 const saveIn = (sheet: ReturnType<Page['getByRole']>) => sheet.getByTestId('edit-save');
 const stepper = (page: Page, name: string) =>
 	adjustSheet(page).getByRole('spinbutton', { name, exact: true });
-const adjustExercise = (page: Page, name: string) =>
-	page.getByRole('button', { name: `Adjust ${name}`, exact: true });
+/** Change, the session's one menu (ChangeSheet), and an exercise's Change pill, which opens it on that exercise. */
+const changeButton = (page: Page) => page.getByTestId('change-session');
+const changeExercise = (page: Page, name: string) =>
+	page.getByRole('button', { name: `Change ${name}`, exact: true });
+const menu = (page: Page) => page.getByTestId('change-sheet');
+const menuRow = (page: Page, testId: string) => menu(page).getByTestId(testId);
 const exercise = (page: Page, name: string) =>
 	page.getByTestId('exercise').filter({ has: page.getByRole('heading', { name, exact: true }) });
 const facts = (page: Page) => page.getByTestId('session-facts').getByRole('listitem');
 
-/** Open Adjust on an exercise, or on the session (a run, a class), and wait for its steppers. */
+/** Open Change, the session's menu, and wait for its rows. */
+async function openMenu(page: Page) {
+	await changeButton(page).click();
+	await expect(menuRow(page, 'move-session')).toBeVisible();
+}
+
+/**
+ * Open Adjust on an exercise (its Change pill, then the menu's Adjust row), or on the session (a
+ * run, a class: Change, then Adjust), and wait for its steppers.
+ */
 async function openAdjust(page: Page, exerciseName?: string) {
-	const trigger = exerciseName
-		? adjustExercise(page, exerciseName)
-		: page.getByTestId('adjust-session');
-	await trigger.click();
+	if (exerciseName) {
+		await changeExercise(page, exerciseName).click();
+		await menuRow(page, 'adjust-exercise').click();
+	} else {
+		await openMenu(page);
+		await menuRow(page, 'adjust-session').click();
+	}
 	await expect(adjustSheet(page).getByRole('spinbutton').first()).toBeVisible();
 }
 
 async function openSkip(page: Page) {
-	await page.getByTestId('skip-session').click();
+	await openMenu(page);
+	await menuRow(page, 'skip-session').click();
 	await expect(skipSheet(page).getByLabel(/^Reason/)).toBeVisible();
 }
 
@@ -143,7 +161,7 @@ test.describe('a program that starts next week', () => {
 		await saveIn(adjustSheet(page)).click();
 		await expect(toastWith(page, 'Adjusted Barbell row · version 2')).toBeVisible();
 		await expect(adjustSheet(page)).toBeHidden();
-		await expect(adjustExercise(page, 'Barbell row')).toBeFocused();
+		await expect(changeExercise(page, 'Barbell row')).toBeFocused();
 		await expect(exercise(page, 'Barbell row')).toContainText('4 × 8–10 @ RPE 7.5');
 
 		const decisions = await ownerDecisions();
@@ -224,10 +242,8 @@ test.describe('a program that starts next week', () => {
 		await expect(skipped).toContainText('Skipped');
 		await expect(skipped.getByRole('link', { name: 'See why in History' })).toBeVisible();
 		await expect(page.getByTestId('session-status')).toHaveText('Skipped');
-		// Nothing left to change.
-		for (const id of ['move-session', 'adjust-session', 'skip-session']) {
-			await expect(page.getByTestId(id)).toHaveCount(0);
-		}
+		// Nothing left to change: no Change at all.
+		await expect(changeButton(page)).toHaveCount(0);
 		await captureScreen(page, testInfo, 'session-skipped');
 
 		const decisions = await ownerDecisions();
@@ -293,17 +309,26 @@ test.describe('a program that starts next week', () => {
 		await openAdjust(page, 'Bench press');
 		await adjustSheet(page).getByRole('button', { name: 'Close' }).click();
 		await expect(adjustSheet(page)).toBeHidden();
-		await expect(adjustExercise(page, 'Bench press')).toBeFocused();
+		// The menu's Adjust row, which the menu is still open on; Escape closes the menu, to Change.
+		await expect(menuRow(page, 'adjust-exercise')).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(menu(page)).toBeHidden();
+		await expect(changeExercise(page, 'Bench press')).toBeFocused();
 
 		await openSkip(page);
 		await page.keyboard.press('Escape');
 		await expect(skipSheet(page)).toBeHidden();
-		await expect(page.getByTestId('skip-session')).toBeFocused();
+		await expect(menuRow(page, 'skip-session')).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(menu(page)).toBeHidden();
+		await expect(changeButton(page)).toBeFocused();
 
 		await gotoHydrated(page, open(titled('Intervals')));
 		await openAdjust(page);
 		await page.keyboard.press('Escape');
-		await expect(page.getByTestId('adjust-session')).toBeFocused();
+		await expect(menuRow(page, 'adjust-session')).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(changeButton(page)).toBeFocused();
 		expect(await versionCount()).toBe(1);
 	});
 
@@ -314,6 +339,24 @@ test.describe('a program that starts next week', () => {
 		const easy = titled('Easy run');
 		await skipThroughAction(request, easy.lineage);
 		const variants: [string, SeededSession, () => Promise<void>][] = [
+			['menu', titled('Full body'), () => openMenu(page)],
+			[
+				'pick step',
+				titled('Full body'),
+				async () => {
+					await openMenu(page);
+					await menuRow(page, 'pick-exercise').click();
+					await expect(menuRow(page, 'pick-row').first()).toBeVisible();
+				}
+			],
+			[
+				'exercise step',
+				titled('Full body'),
+				async () => {
+					await changeExercise(page, 'Bench press').click();
+					await expect(menuRow(page, 'adjust-exercise')).toBeVisible();
+				}
+			],
 			['strength', titled('Full body'), () => openAdjust(page, 'Back squat')],
 			['run', titled('Intervals'), () => openAdjust(page)],
 			['class', titled('Muay Thai class'), () => openAdjust(page)],
@@ -388,7 +431,7 @@ test.describe('a program that starts next week', () => {
 			await saveAdjust.click({ force: true });
 			release();
 			await expect(toastWith(page, 'Adjusted Muay Thai class · version 2')).toBeVisible();
-			await expect(page.getByTestId('adjust-session')).toBeFocused();
+			await expect(changeButton(page)).toBeFocused();
 			expect(posts).toBe(1);
 
 			held = new Promise<void>((resolve) => (release = resolve));
@@ -413,23 +456,25 @@ test.describe('a program that starts next week', () => {
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, open(titled('Intervals')));
-			for (const id of ['adjust-session', 'skip-session']) {
-				const button = page.getByTestId(id);
-				const background = () => button.evaluate((el) => getComputedStyle(el).backgroundColor);
-				const resting = await background();
-				await button.hover();
-				await expect.poll(background).not.toBe(resting);
-				await page.mouse.move(720, 880);
-			}
+			const change = changeButton(page);
+			const background = () => change.evaluate((el) => getComputedStyle(el).backgroundColor);
+			const resting = await background();
+			await change.hover();
+			await expect.poll(background).not.toBe(resting);
+			await page.mouse.move(720, 880);
 
-			const adjust = page.getByTestId('adjust-session');
-			await page.getByTestId('move-session').focus();
+			// From the keyboard: Change takes focus with a ring, and Enter opens the menu.
+			await change.focus();
+			await page.keyboard.press('Shift+Tab');
 			await page.keyboard.press('Tab');
-			await expect(adjust).toBeFocused();
-			expect(await adjust.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
-			expect(await adjust.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+			await expect(change).toBeFocused();
+			expect(await change.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+			expect(await change.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 
 			await page.keyboard.press('Enter');
+			await expect(menu(page)).toBeVisible();
+			await expectNoSideScroll(page);
+			await menuRow(page, 'adjust-session').click();
 			await expect(adjustSheet(page).getByRole('spinbutton').first()).toBeVisible();
 			await expectNoSideScroll(page);
 			await captureScreen(page, testInfo, 'session-adjust-desktop');

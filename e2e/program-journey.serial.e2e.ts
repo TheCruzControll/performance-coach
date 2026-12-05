@@ -411,7 +411,8 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 	let swappedTo = '';
 
 	await test.step('move the session, then swap its main lift for this session only', async () => {
-		await page.getByTestId('move-session').click();
+		await page.getByTestId('change-session').click();
+		await page.getByTestId('change-sheet').getByTestId('move-session').click();
 		const move = page.getByRole('dialog', { name: 'Move session' });
 		await move.getByRole('radio', { name: new RegExp(`^${shortDate(target)}\\b`) }).check();
 		await expect(
@@ -426,7 +427,8 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 			`Moved from ${day(strength.date).short}`
 		);
 
-		await page.getByRole('button', { name: `Swap ${main}`, exact: true }).click();
+		await page.getByRole('button', { name: `Change ${main}`, exact: true }).click();
+		await page.getByTestId('change-sheet').getByTestId('swap-exercise').click();
 		const swap = page.getByRole('dialog', { name: 'Swap exercise' });
 		const options = swap.getByRole('radio');
 		await expect(options.first()).toBeVisible();

@@ -103,6 +103,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   and the edit sheets' description repeats the whole line after the exercise or session name.
   Closes when the page's v2 layout (`v2/08a3`, `v2/08a4`) replaces the badge and the tiles, and
   the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
+- **A run's and a class's Change has no whole-session swap.** Paper's Change for a run offers
+  'Swap it for something else' (an easy bike ride, a rowing machine, a hill walk). No service swaps a
+  planned session for another kind, so Change offers Move, Make it shorter or easier and Skip
+  (`v2/08a2`, spec Q2). Closes when the owner answers Q2 and a service exists for it.
 - **Train on desktop shows the week alone.** Paper's board 11 puts the picked session in a column
   at the right of the week; `v2/07a1` leaves that column out, so a session opens on its own page.
   Closes when v2/08 builds the session's page and its desktop column.

@@ -321,11 +321,54 @@ test.describe('/design → Plan', () => {
 		}
 	});
 
+	test('the Change menu opens over the panel, its three steps in dark and light, with no violations', async ({
+		page
+	}, testInfo) => {
+		const menu = page.getByTestId('change-sheet');
+		await openProgram(page);
+		for (const theme of ['dark', 'light'] as const) {
+			await page.evaluate(
+				(t) => localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: t })),
+				theme
+			);
+			await openProgram(page);
+			await page.getByTestId('change-fixture').click();
+			await expect(menu.getByTestId('move-session')).toBeVisible();
+			await expect(menu.getByTestId('adjust-session')).toHaveCount(0);
+			await expect(menu.getByTestId('skip-session')).toBeVisible();
+			await captureScreen(page, testInfo, `design-program-change-${theme}`);
+			await audit(page, `change menu, ${theme}`);
+
+			await menu.getByTestId('pick-exercise').click();
+			await expect(menu.getByTestId('pick-row')).toHaveCount(2);
+			await audit(page, `pick an exercise, ${theme}`);
+
+			await menu.getByTestId('pick-row').first().click();
+			await expect(menu.getByTestId('adjust-exercise')).toBeVisible();
+			await expect(menu.getByTestId('swap-exercise')).toBeVisible();
+			await audit(page, `one exercise, ${theme}`);
+		}
+
+		/** axe on the open menu, once its rise has settled: contrast on the final colours. */
+		async function audit(page: Page, label: string) {
+			await page.waitForTimeout(400);
+			const { violations } = await new AxeBuilder({ page })
+				.include('[data-testid="change-sheet"]')
+				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+				.analyze();
+			expect(
+				violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+				`axe, ${label}`
+			).toEqual([]);
+		}
+	});
+
 	test('every target is at least 44 × 44 px', async ({ page }) => {
 		await openProgram(page);
 		const targets = page.getByRole('tabpanel').locator('a, button');
-		// Seven days, six card links, six week lines and the timeline's four planned weeks.
-		await expect(targets).toHaveCount(23);
+		// Seven days, six card links, six week lines, the timeline's four planned weeks and the Change
+		// menu's opener (its sheet is mounted only while open).
+		await expect(targets).toHaveCount(24);
 		const summaries = page.getByRole('tabpanel').locator('summary');
 		await expect(summaries).toHaveCount(3);
 		for (const summary of await summaries.all()) {

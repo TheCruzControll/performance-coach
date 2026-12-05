@@ -1233,8 +1233,9 @@ The Train week, the whole plan, session detail and the edit sheets.
   `hr_zones_set` decision and pins that plans without heart rate do not change.
 - **Move** (`e2e/move-session.serial.e2e.ts`, the hybrid fixture seeded `next_week`, so every day is
   ahead):
-  - Move opens a code-split sheet that lists the days left in the week as radio cards, each with
-    what is planned that day, never the session's own day.
+  - Move is a row of Change (`change-session`, the session's one menu, `ChangeSheet`, v2/08a2), and
+    opens a code-split sheet that lists the days left in the week as radio cards, each with what is
+    planned that day, never the session's own day.
   - Moving Monday's session to Wednesday with a reason saves version 2 ('Moved to Wednesday ·
     version 2'). Focus returns to Move, Train shows the session there with a Moved badge, and a
     reload keeps it. In Postgres, version 1's rows are unchanged and one owner decision keeps the
@@ -1242,12 +1243,13 @@ The Train week, the whole plan, session detail and the edit sheets.
   - Moving heavy lower body to the day before hard Muay Thai warns before saving, and the decision
     keeps the warning.
   - A page left on an older version says 'Your plan changed' and moves nothing; Reload lets the
-    owner move again. Close and Escape return focus to Move. axe passes in dark and light with a
-    warning showing.
+    owner move again. Close returns focus to Move's row in the menu, and Escape to Change. axe
+    passes in dark and light with a warning showing.
   - With the service worker blocked (page.route): Save is busy while the move posts, and a second
     tap posts nothing; offline, the sheet stays open with the error; two warnings in the same words
     are both listed; an aborted MoveSheet chunk (never a modulepreload) shows Retry, which loads it;
-    an aborted EditSheetHost chunk is a toast with Retry, which opens the sheet.
+    an aborted ChangeSheet chunk (the menu, which holds the edit's host) is a toast with Retry,
+    which opens the menu.
   - On a desktop window, Move has hover and focus states, and the sheet scrolls nothing sideways.
   - `tests/integration/training/session-edits.test.ts`: the load offers Move on the current version
     (every later day of the week, with what is planned there) and says why a session stays as it is
