@@ -19,6 +19,7 @@ import { gotoHydrated, pick as pickFromSheet, SCREENS as APP_ROOTS, signedOut } 
 export const SCREENS = [
 	...APP_ROOTS.map((t) => t.path),
 	'/profile/security',
+	'/profile/security/codes',
 	'/profile/security/devices',
 	'/profile/security/activity',
 	'/profile/appearance',
