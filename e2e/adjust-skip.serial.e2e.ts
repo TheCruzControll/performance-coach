@@ -9,7 +9,7 @@
  * Each saves the next version with its decision; a reload keeps it. Save is busy while it posts;
  * Close and Escape return focus to what opened the sheet, and after a skip, which takes Change
  * away, to Back. Both are opened from Change (ChangeSheet, v2/08a2): a session's Change, or an
- * exercise's Change pill, which opens the menu on that exercise.
+ * exercise's row (v2/08a3), which opens the menu on that exercise.
  *
  * The program is seeded next week (PROGRAM_TZ), so every one of its days is ahead on any weekday.
  * Serial: programs are the one owner's (e2e/program-support.ts).
@@ -47,15 +47,15 @@ const skipSheet = (page: Page) => page.getByRole('dialog', { name: 'Skip session
 const saveIn = (sheet: ReturnType<Page['getByRole']>) => sheet.getByTestId('edit-save');
 const stepper = (page: Page, name: string) =>
 	adjustSheet(page).getByRole('spinbutton', { name, exact: true });
-/** Change, the session's one menu (ChangeSheet), and an exercise's Change pill, which opens it on that exercise. */
+/** Change, the session's one menu (ChangeSheet), and an exercise's row, which opens it on that exercise. */
 const changeButton = (page: Page) => page.getByTestId('change-session');
-const changeExercise = (page: Page, name: string) =>
-	page.getByRole('button', { name: `Change ${name}`, exact: true });
+const exercise = (page: Page, name: string) =>
+	page.getByTestId('exercise').filter({ has: page.getByText(name, { exact: true }) });
 const menu = (page: Page) => page.getByTestId('change-sheet');
 const menuRow = (page: Page, testId: string) => menu(page).getByTestId(testId);
-const exercise = (page: Page, name: string) =>
-	page.getByTestId('exercise').filter({ has: page.getByRole('heading', { name, exact: true }) });
-const facts = (page: Page) => page.getByTestId('session-facts').getByRole('listitem');
+/** A run's part or a class's metric, and the line under the title, which says its length. */
+const facts = (page: Page) => page.getByTestId('session-row');
+const when = (page: Page) => page.getByTestId('session-when');
 
 /** Open Change, the session's menu, and wait for its rows. */
 async function openMenu(page: Page) {
@@ -64,12 +64,12 @@ async function openMenu(page: Page) {
 }
 
 /**
- * Open Adjust on an exercise (its Change pill, then the menu's Adjust row), or on the session (a
- * run, a class: Change, then Adjust), and wait for its steppers.
+ * Open Adjust on an exercise (its row, then the menu's Adjust row), or on the session (a run, a
+ * class: Change, then Adjust), and wait for its steppers.
  */
 async function openAdjust(page: Page, exerciseName?: string) {
 	if (exerciseName) {
-		await changeExercise(page, exerciseName).click();
+		await exercise(page, exerciseName).click();
 		await menuRow(page, 'adjust-exercise').click();
 	} else {
 		await openMenu(page);
@@ -157,7 +157,7 @@ test.describe('a program that starts next week', () => {
 		const errors = trackConsoleErrors(page);
 		const full = titled('Full body');
 		await gotoHydrated(page, open(full));
-		await expect(exercise(page, 'Barbell row')).toContainText('3 × 8–10 @ RPE 7');
+		await expect(exercise(page, 'Barbell row')).toContainText('3 × 8–10');
 		await openAdjust(page, 'Barbell row');
 		await expect(adjustSheet(page)).toContainText('Barbell row');
 		await expect(stepper(page, 'Sets')).toHaveAttribute('aria-valuenow', '3');
@@ -176,8 +176,8 @@ test.describe('a program that starts next week', () => {
 		await saveIn(adjustSheet(page)).click();
 		await expect(toastWith(page, 'Adjusted Barbell row · version 2')).toBeVisible();
 		await expect(adjustSheet(page)).toBeHidden();
-		await expect(changeExercise(page, 'Barbell row')).toBeFocused();
-		await expect(exercise(page, 'Barbell row')).toContainText('4 × 8–10 @ RPE 7.5');
+		await expect(exercise(page, 'Barbell row')).toBeFocused();
+		await expect(exercise(page, 'Barbell row')).toContainText('4 × 8–10');
 
 		const decisions = await ownerDecisions();
 		expect(decisions).toHaveLength(1);
@@ -185,7 +185,10 @@ test.describe('a program that starts next week', () => {
 		expect(decisions[0]!.why).toContain('Feeling strong');
 
 		await gotoHydrated(page, open(full));
-		await expect(exercise(page, 'Barbell row')).toContainText('4 × 8–10 @ RPE 7.5');
+		await expect(exercise(page, 'Barbell row')).toContainText('4 × 8–10');
+		// The RPE is not on the row (a baseline week's row says 'find it'): Adjust steps it.
+		await openAdjust(page, 'Barbell row');
+		await expect(stepper(page, 'Target RPE')).toHaveAttribute('aria-valuenow', '7.5');
 		expect(errors).toEqual([]);
 	});
 
@@ -194,8 +197,8 @@ test.describe('a program that starts next week', () => {
 	}, testInfo) => {
 		const intervals = titled('Intervals');
 		await gotoHydrated(page, open(intervals));
-		await expect(page.getByTestId('run')).toContainText('Repeat 6 times');
-		const minutes = await facts(page).first().textContent();
+		await expect(facts(page).nth(1)).toContainText('6 × 400 m');
+		const minutes = await when(page).textContent();
 		await openAdjust(page);
 
 		// Its segments to pick from; the repeat group's first is picked, with its repeats.
@@ -210,12 +213,12 @@ test.describe('a program that starts next week', () => {
 
 		await saveIn(adjustSheet(page)).click();
 		await expect(toastWith(page, 'Adjusted Intervals · version 2')).toBeVisible();
-		await expect(page.getByTestId('run')).toContainText('Repeat 5 times');
-		await expect(facts(page).first()).not.toHaveText(minutes!);
+		await expect(facts(page).nth(1)).toContainText('5 × 400 m');
+		await expect(when(page)).not.toHaveText(minutes!);
 		expect(await ownerDecisions()).toMatchObject([{ number: 2, kind: 'prescription_adjusted' }]);
 
 		await gotoHydrated(page, open(intervals));
-		await expect(page.getByTestId('run')).toContainText('Repeat 5 times');
+		await expect(facts(page).nth(1)).toContainText('5 × 400 m');
 	});
 
 	test('Muay Thai: 90 → 60 min updates the detail and Train’s card', async ({ page }) => {
@@ -228,7 +231,7 @@ test.describe('a program that starts next week', () => {
 		await expect(stepper(page, 'Duration')).toHaveAttribute('aria-valuenow', '60');
 		await saveIn(adjustSheet(page)).click();
 		await expect(toastWith(page, 'Adjusted Muay Thai class · version 2')).toBeVisible();
-		await expect(facts(page).first()).toHaveText(/^Duration\s*60\s*min\s*$/);
+		await expect(when(page)).toContainText('Evening · 60 min');
 		expect(await ownerDecisions()).toMatchObject([{ number: 2, kind: 'prescription_adjusted' }]);
 
 		await expect(await trainCard(page, thai)).toHaveAttribute(
@@ -236,7 +239,7 @@ test.describe('a program that starts next week', () => {
 			lineName(thai.date, [lineDay(thai.date, seeded.today), 'Muay Thai class', '60 min'])
 		);
 		await gotoHydrated(page, open(thai));
-		await expect(facts(page).first()).toHaveText(/^Duration\s*60\s*min\s*$/);
+		await expect(when(page)).toContainText('Evening · 60 min');
 	});
 
 	test('skip with a reason: the designed skipped state, and Skipped on Train’s day', async ({
@@ -256,7 +259,7 @@ test.describe('a program that starts next week', () => {
 		const skipped = page.getByTestId('session-skipped');
 		await expect(skipped).toContainText('Skipped');
 		await expect(skipped.getByRole('link', { name: 'See why in History' })).toBeVisible();
-		await expect(page.getByTestId('session-status')).toHaveText('Skipped');
+		await expect(page.getByTestId('session-status')).toHaveText('skipped');
 		// Nothing left to change: no Change at all.
 		await expect(changeButton(page)).toHaveCount(0);
 		await captureScreen(page, testInfo, 'session-skipped');
@@ -328,7 +331,7 @@ test.describe('a program that starts next week', () => {
 		await expect(menuRow(page, 'adjust-exercise')).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(menu(page)).toBeHidden();
-		await expect(changeExercise(page, 'Bench press')).toBeFocused();
+		await expect(exercise(page, 'Bench press')).toBeFocused();
 
 		await openSkip(page);
 		await page.keyboard.press('Escape');
@@ -346,18 +349,19 @@ test.describe('a program that starts next week', () => {
 		await expect(changeButton(page)).toBeFocused();
 
 		// Arriving with ?edit= (the reload after a chunk failed twice), the same: Adjust opens over
-		// the exercise's step, and closing returns focus to its row, then to the exercise's Change.
+		// the exercise's step; its Close returns focus to its row in the menu, and Escape on the menu
+		// to the exercise's row on the page.
 		const full = titled('Full body');
 		const bench = await exerciseLineage(full.lineage, 'Bench press');
 		await gotoHydrated(page, `${open(full)}?edit=adjust&exercise=${bench}`);
 		await expect(adjustSheet(page).getByRole('spinbutton').first()).toBeVisible();
 		await expect(adjustSheet(page)).toContainText('Bench press');
-		await page.keyboard.press('Escape');
+		await adjustSheet(page).getByRole('button', { name: 'Close' }).click();
 		await expect(adjustSheet(page)).toBeHidden();
 		await expect(menuRow(page, 'adjust-exercise')).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(menu(page)).toBeHidden();
-		await expect(changeExercise(page, 'Bench press')).toBeFocused();
+		await expect(exercise(page, 'Bench press')).toBeFocused();
 		await expect(page).toHaveURL(new RegExp(`${open(full)}$`));
 		expect(await versionCount()).toBe(1);
 	});
@@ -408,7 +412,7 @@ test.describe('a program that starts next week', () => {
 			// The exercise step, from the exercise's own Change.
 			await page.keyboard.press('Escape');
 			await expect(menu(page)).toBeHidden();
-			await changeExercise(page, 'Bench press').click();
+			await exercise(page, 'Bench press').click();
 			await expect(menuRow(page, 'adjust-exercise')).toBeVisible();
 			await axe(page, `exercise step, ${theme}`);
 		}
@@ -524,10 +528,10 @@ test.describe('a program that starts next week', () => {
 		}, testInfo) => {
 			await gotoHydrated(page, open(titled('Intervals')));
 			const change = changeButton(page);
-			const background = () => change.evaluate((el) => getComputedStyle(el).backgroundColor);
-			const resting = await background();
+			const colour = () => change.evaluate((el) => getComputedStyle(el).color);
+			const resting = await colour();
 			await change.hover();
-			await expect.poll(background).not.toBe(resting);
+			await expect.poll(colour).not.toBe(resting);
 			await page.mouse.move(720, 880);
 
 			// From the keyboard: Change takes focus with a ring, and Enter opens the menu.

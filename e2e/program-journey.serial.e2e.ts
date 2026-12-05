@@ -316,12 +316,19 @@ const versionsOf = (lineage: string) =>
 
 // ---- Screens --------------------------------------------------------------------------------
 
+/** An exercise's row, by its name; its row opens Change on its step, which says the rest. */
 const exercise = (page: Page, name: string) =>
-	page.getByTestId('exercise').filter({ has: page.getByRole('heading', { name, exact: true }) });
-const setLines = (page: Page, name: string): Locator =>
-	exercise(page, name)
-		.getByRole('list', { name: `${name}: sets` })
-		.getByRole('listitem');
+	page.getByTestId('exercise').filter({ has: page.getByText(name, { exact: true }) });
+const step = (page: Page) => page.getByTestId('change-sheet');
+
+/** Open `name`'s step from its row, run `check` on it, and close it back to the row. */
+async function inStep(page: Page, name: string, check: (step: Locator) => Promise<void>) {
+	await exercise(page, name).click();
+	await expect(step(page)).toContainText(name);
+	await check(step(page));
+	await page.keyboard.press('Escape');
+	await expect(step(page)).toBeHidden();
+}
 
 test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move and a one-off swap, all in History and persisted', async ({
 	page
@@ -395,12 +402,17 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 		await page.waitForLoadState('networkidle');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(strength.title);
 		await expect(page.getByTestId('baseline-callout')).toContainText(BASELINE_CALLOUT.title);
-		const top = setLines(page, main).first();
-		await expect(top).toContainText(/Work up to a set of \d+ @ RPE \d/);
-		await expect(top).toContainText(BASELINE_INSTRUCTION);
-		await expect(page.getByTestId('exercise').locator('.load')).toHaveCount(0);
+		// No load yet: the main lift's row says to find it, and its step how to.
+		await expect(exercise(page, main).getByTestId('exercise-load')).toHaveText('find it');
+		await expect(
+			page.getByTestId('exercise-load').filter({ hasText: /\d\s*(kg|lb)\s*$/ })
+		).toHaveCount(0);
 		await captureScreen(page, testInfo, 'journey-session-baseline');
 		expect(await audit(page), 'baseline session').toEqual([]);
+		await inStep(page, main, async (words) => {
+			await expect(words).toContainText(/\d+ sets? of \d+/);
+			await expect(words).toContainText(BASELINE_INSTRUCTION);
+		});
 	});
 
 	// Sunday, or Saturday for a session already on Sunday: a day of its own week, still ahead.
@@ -422,10 +434,10 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 		await expect(toastWith(page, `Moved to ${day(target).label} · version 2`)).toBeVisible();
 		await expect(move).toBeHidden();
 		await expect(page.getByTestId('session-status')).toHaveText(
-			`Moved from ${day(strength.date).short}`
+			`moved from ${day(strength.date).short}`
 		);
 
-		await page.getByRole('button', { name: `Change ${main}`, exact: true }).click();
+		await exercise(page, main).click();
 		await page.getByTestId('change-sheet').getByTestId('swap-exercise').click();
 		const swap = page.getByRole('dialog', { name: 'Swap exercise' });
 		const options = swap.getByRole('radio');
@@ -502,7 +514,7 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 
 		await gotoHydrated(page, `/train/session/${strength.lineage}`);
 		await expect(page.getByTestId('session-status')).toHaveText(
-			`Moved from ${day(strength.date).short}`
+			`moved from ${day(strength.date).short}`
 		);
 		await expect(exercise(page, swappedTo).getByTestId('exercise-swapped')).toHaveText(
 			'This session only'
@@ -627,18 +639,26 @@ test('measured 1RMs: every main lift is a percentage of the measured 1RM with a 
 	await test.step('on the screen: every main lift line has its kg load and says what it is a share of', async () => {
 		const first = lines[0]!.lineage;
 		await gotoHydrated(page, `/train/session/${first}`);
-		for (const name of new Set(lines.filter((l) => l.lineage === first).map((l) => l.name))) {
-			const sets = setLines(page, name);
-			const count = lines.filter((l) => l.lineage === first && l.name === name).length;
-			await expect(sets).toHaveCount(count);
-			await expect(sets.locator('.load')).toHaveCount(count);
-			for (const set of await sets.all()) {
-				await expect(set.locator('.load')).toHaveText(/^\d+(\.\d+)? kg$/);
-				await expect(set).toContainText('% of your measured 1RM');
-			}
+		const names = new Set(lines.filter((l) => l.lineage === first).map((l) => l.name));
+		// Each main lift's row has its kg load; its step says what that load is a share of, and
+		// each of its other sets has its own kg load.
+		for (const name of names) {
+			await expect(exercise(page, name).getByTestId('exercise-load')).toHaveText(
+				/^\s*\d+(\.\d+)? kg\s*$/
+			);
 		}
 		await captureScreen(page, testInfo, 'journey-session-measured');
 		expect(await audit(page), 'measured session').toEqual([]);
+		for (const name of names) {
+			const count = lines.filter((l) => l.lineage === first && l.name === name).length;
+			await inStep(page, name, async (words) => {
+				await expect(words).toContainText(/\d+ sets? of \S+ at \d+(\.\d+)? kg/);
+				await expect(words).toContainText('% of your measured 1RM');
+				// Its back-offs (a warm-up too, should it have one): each line with its load.
+				const loaded = words.locator('p').filter({ hasText: / · \d+(\.\d+)? kg( · |\s*$)/ });
+				expect(await loaded.count()).toBeGreaterThanOrEqual(count - 1);
+			});
+		}
 	});
 
 	expect(errors).toEqual([]);

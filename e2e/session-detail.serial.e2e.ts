@@ -1,10 +1,13 @@
 /**
  * A planned session (src/routes/(app)/train/session/[key]): exactly what to do, server-rendered
- * and addressed by lineage. A week-1 strength session works up to its top sets and says what to
- * record; a run is its steps in the owner's unit; Muay Thai is its evening class, effort and
- * metrics. ?v=1 is an older version, read-only. The tapped card on Train is busy while the
- * session loads, and Back returns to the same week and day. Not-found, failed-load and offline
- * states are designed. Serial: programs are the one owner's (e2e/program-support.ts).
+ * and addressed by lineage. Instrument v2 (v2/08a3): its title, one line, then one plain row per
+ * exercise, run part or metric, and one action at the foot. A week-1 strength session's rows say
+ * each exercise's sets and load ('find it' while it is found), and each row opens its words in
+ * Change: its top set, back-offs and what to record; a run is its parts in the owner's unit;
+ * Muay Thai is its evening class, effort and metrics. ?v=1 is an older version, read-only, whose
+ * exercises still open their words. The tapped card on Train is busy while the session loads,
+ * and Back returns to the same week and day. Not-found, failed-load and offline states are
+ * designed. Serial: programs are the one owner's (e2e/program-support.ts).
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -14,7 +17,7 @@ import { LOCAL_DATABASE_URLS } from '../src/lib/server/db/migrate';
 import { createDatabase, createPool } from '../src/lib/server/db/client';
 import { skipSession } from '../src/lib/server/services/programs/edits';
 import { longDate } from '../src/lib/ui/program/words';
-import { DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
+import { boxOf, DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
 import {
 	PROGRAM_TZ,
 	seedProgram,
@@ -91,14 +94,25 @@ async function skipInVersion2(lineage: string, today: string) {
 }
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-const eyebrow = (page: Page) => page.locator('header.page-header .eyebrow');
+/** The line under the title: its day, time of day, status, what it is and its length. */
+const when = (page: Page) => page.getByTestId('session-when');
 const cards = (page: Page) => page.getByTestId('session-card');
+/** An exercise's row, by its name. */
 const exercise = (page: Page, name: string) =>
-	page.getByTestId('exercise').filter({ has: page.getByRole('heading', { name }) });
-const sets = (page: Page, name: string) =>
-	exercise(page, name)
-		.getByRole('list', { name: `${name}: sets` })
-		.getByRole('listitem');
+	page.getByTestId('exercise').filter({ has: page.getByText(name, { exact: true }) });
+/** A run's part or a class's metric: its label and its value. */
+const facts = (page: Page) => page.getByTestId('session-row');
+/** Change, open on an exercise's step: its summary and detail lines. */
+const step = (page: Page) => page.getByTestId('change-sheet');
+
+/** Open the exercise's step from its row, check `lines` are in it, and close it to the row. */
+async function expectInStep(page: Page, name: string, lines: string[]) {
+	await exercise(page, name).click();
+	for (const line of [name, ...lines]) await expect(step(page)).toContainText(line);
+	await page.keyboard.press('Escape');
+	await expect(step(page)).toBeHidden();
+	await expect(exercise(page, name)).toBeFocused();
+}
 
 test.describe('a program that starts next week', () => {
 	let seeded: SeededProgram;
@@ -120,40 +134,55 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, open(strength));
 
 		await expect(heading(page)).toHaveText('Full body');
-		await expect(eyebrow(page)).toHaveText(
+		await expect(when(page)).toHaveText(
 			`${longDate(strength.date)} · Morning · week 1 · about 60 min`
 		);
-		await expect(page.getByTestId('session-facts').getByRole('listitem')).toHaveText([
-			/^Duration\s*60\s*min\s*$/,
-			/^Target RPE\s*7\s*Moderate\s*$/
-		]);
 		await expect(page.getByTestId('baseline-callout')).toContainText(BASELINE_INSTRUCTION);
-		await expect(page.getByTestId('exercise').getByRole('heading')).toHaveText([
+		// One row per exercise: its name, its main sets and its load. A measured 1RM gives a load;
+		// a load not yet known is found in the baseline week ('find it'), never invented.
+		await expect(page.getByTestId('exercise-name')).toHaveText([
 			'Power clean',
 			'Back squat',
 			'Bench press',
 			'Barbell row'
 		]);
-
-		const squat = sets(page, 'Back squat');
-		await expect(squat).toHaveCount(2);
-		await expect(squat.nth(0)).toContainText('Work up to a set of 5 @ RPE 7');
-		await expect(squat.nth(0)).toContainText(BASELINE_INSTRUCTION);
-		await expect(squat.nth(0)).toContainText('Rest 3:00');
-		await expect(squat.nth(1)).toContainText('2 × 5 @ RPE 7');
-		await expect(squat.nth(1)).toContainText('72 % of your week-1 estimate · Rest 2:00');
-		// A measured 1RM gives a load; an estimate not yet logged never does.
-		await expect(squat.locator('.load')).toHaveCount(0);
-		await expect(sets(page, 'Bench press').first()).toContainText('3 × 5 @ RPE 7');
-		await expect(sets(page, 'Bench press').first().locator('.load')).toHaveText('70 kg');
-		await expect(sets(page, 'Bench press').first()).toContainText('70 % of your measured 1RM');
-		// Accessories: sets × reps @ RPE, rest and tempo.
-		await expect(sets(page, 'Barbell row').first()).toContainText('3 × 8–10 @ RPE 7');
-		await expect(sets(page, 'Barbell row').first()).toContainText('Rest 1:30 · Tempo 2010');
+		await expect(page.getByTestId('exercise')).toHaveText([
+			/^\s*Power clean\s*4 × 3\s*find it\s*$/,
+			/^\s*Back squat\s*1 × 5\s*find it\s*$/,
+			/^\s*Bench press\s*3 × 5\s*70 kg\s*$/,
+			/^\s*Barbell row\s*3 × 8–10\s*find it\s*$/
+		]);
+		await expect(page.getByTestId('start-workout')).toHaveText('Start it today');
 		await captureScreen(page, testInfo, 'session-strength');
-
 		expect(await shifts(page), 'layout shifts no input explains').toEqual([]);
+
+		// Each row's targets: 60 px rows; Back and Change 44 × 44 at least.
+		for (const row of await page.getByTestId('exercise').all()) {
+			expect((await boxOf(row)).height, 'an exercise row').toBeGreaterThanOrEqual(60);
+		}
+		for (const target of [page.getByTestId('back-to-train'), page.getByTestId('change-session')]) {
+			const box = await boxOf(target);
+			expect(Math.min(box.width, box.height), `${target}`).toBeGreaterThanOrEqual(44);
+		}
+
+		// The rest of an exercise is one tap away, in Change's step for it: the squat's top set
+		// works up to its target and says what to record, then its back-off; the bench says what
+		// its load is a share of; an accessory its rest and tempo.
+		await expectInStep(page, 'Back squat', [
+			'1 set of 5',
+			'Back-off · 2 × 5 @ RPE 7 · 72 % of your week-1 estimate · Rest 2:00',
+			'Rest 3:00',
+			BASELINE_INSTRUCTION
+		]);
+		await expectInStep(page, 'Bench press', ['3 sets of 5 at 70 kg', '70 % of your measured 1RM']);
+		await expectInStep(page, 'Barbell row', ['3 sets of 8–10', 'Rest 1:30', 'Tempo 2010']);
 		expect(errors).toEqual([]);
+
+		// Nothing scrolls sideways on the narrowest phone.
+		const phone = page.viewportSize()!;
+		await page.setViewportSize({ width: 320, height: phone.height });
+		await expectNoSideScroll(page);
+		await page.setViewportSize(phone);
 		await auditThemes(page, open(strength));
 	});
 
@@ -166,23 +195,23 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, open(run));
 
 		await expect(heading(page)).toHaveText('Intervals');
-		const steps = page.getByTestId('run-step');
-		await expect(steps).toHaveCount(3);
-		await expect(steps.nth(0)).toHaveText(/^\s*Warm-up 10:00\s*RPE 3\s*$/);
-		await expect(steps.nth(1)).toContainText('Repeat 6 times');
-		// On screen the count says it once ('6×'); the words are for a screen reader alone.
-		const times = steps.nth(1).locator('.times');
-		const shown = await times.evaluate((el) => {
-			const copy = el.cloneNode(true) as HTMLElement;
-			copy.querySelectorAll('.visually-hidden').forEach((hidden) => hidden.remove());
-			return copy.textContent?.trim();
-		});
-		expect(shown, 'the count is not repeated in words on screen').toBe('6×');
-		await expect(steps.nth(1).getByRole('listitem')).toHaveText([
-			/^\s*Interval 400 m\s*6:02–6:26 \/mi\s*$/,
-			/^\s*Recovery 1:30\s*RPE 2\s*$/
+		await expect(when(page)).toHaveText(`${longDate(run.date)} · Morning · about 45 min`);
+		// A row per part, the repeat group's work part as '6 × 400 m' and what follows it
+		// 'Between', each part's pace (in miles) and effort under its value; then the effort.
+		await expect(facts(page)).toHaveText([
+			/^\s*Warm-up\s*10 min\s*RPE 3\s*$/,
+			/^\s*Interval\s*6 × 400 m\s*6:02 to 6:26 per mi\s*$/,
+			/^\s*Between\s*1:30\s*RPE 2\s*$/,
+			/^\s*Cool-down\s*10 min\s*Zone 2\s*$/,
+			/^\s*Effort\s*Hard · RPE 7\s*$/
 		]);
-		await expect(steps.nth(2)).toHaveText(/^\s*Cool-down 10:00\s*Zone 2\s*$/);
+		const weight = (n: number) =>
+			facts(page)
+				.nth(n)
+				.evaluate((row) => getComputedStyle(row.querySelector('.value')!).fontWeight);
+		expect(await weight(1), 'the repeat group’s work part').toBe('600');
+		expect(await weight(2), 'what follows it').toBe('400');
+		await expect(page.getByTestId('exercise')).toHaveCount(0);
 		await expect(page.getByTestId('baseline-callout')).toHaveCount(0);
 		await captureScreen(page, testInfo, 'session-run');
 
@@ -198,20 +227,17 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, open(thai));
 
 		await expect(heading(page)).toHaveText('Muay Thai class');
-		await expect(eyebrow(page)).toHaveText(`${longDate(thai.date)} · Evening · 90 min`);
-		await expect(page.getByTestId('session-detail')).toContainText('Muay Thai · Class');
-		await expect(page.getByTestId('session-facts').getByRole('listitem')).toHaveText([
-			/^Duration\s*90\s*min\s*$/,
-			/^Target RPE\s*7\s*Hard\s*$/
+		await expect(when(page)).toHaveText(`${longDate(thai.date)} · Evening · 90 min`);
+		// The title carries the discipline: no 'Muay Thai · Class' chip.
+		await expect(page.getByTestId('session-detail')).not.toContainText('Muay Thai · Class');
+		await expect(facts(page)).toHaveText([
+			/^\s*Effort\s*Hard · RPE 7\s*$/,
+			/^\s*Rounds\s*6\s*$/,
+			/^\s*Round length\s*3 min\s*$/,
+			/^\s*Sparring\s*No\s*$/,
+			/^\s*Focus\s*Teeps and checks\s*$/
 		]);
-		const metrics = page.getByTestId('session-facts').locator('.metric');
-		await expect(metrics).toHaveText([
-			/^Rounds\s*6$/,
-			/^Round length\s*3 min$/,
-			/^Sparring\s*No$/,
-			/^Focus\s*Teeps and checks$/
-		]);
-		await expect(page.getByTestId('exercises')).toHaveCount(0);
+		await expect(page.getByTestId('exercise')).toHaveCount(0);
 		await captureScreen(page, testInfo, 'session-muay-thai');
 
 		expect(await shifts(page), 'layout shifts no input explains').toEqual([]);
@@ -246,11 +272,25 @@ test.describe('a program that starts next week', () => {
 		await expect(banner).toContainText('Older version · read-only');
 		await expect(banner).toContainText('Version 1 of your plan');
 		await expect(page.getByTestId('session-status')).toHaveCount(0); // planned, in version 1
+		await expect(page.getByTestId('change-session')).toHaveCount(0);
+
+		// Its exercises still open their words, read-only: Change's step stays open, with no edit.
+		await exercise(page, 'Back squat').click();
+		await expect(step(page)).toContainText('1 set of 5');
+		await expect(step(page)).toContainText(BASELINE_INSTRUCTION);
+		await page.waitForTimeout(500); // past the sheet's rise: a step that closed itself is gone
+		await expect(step(page)).toBeVisible();
+		await expect(step(page).getByTestId('adjust-exercise')).toHaveCount(0);
+		await expect(step(page).getByTestId('swap-exercise')).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await expect(step(page)).toBeHidden();
+		await expect(exercise(page, 'Back squat')).toBeFocused();
+		await expect(page).toHaveURL(new RegExp(`${open(strength)}\\?v=1$`));
 
 		await banner.getByTestId('current-version').click();
 		await expect(page).toHaveURL(new RegExp(`${open(strength)}$`));
 		await expect(page.getByTestId('older-version')).toHaveCount(0);
-		await expect(page.getByTestId('session-status')).toHaveText('Skipped');
+		await expect(page.getByTestId('session-status')).toHaveText('skipped');
 	});
 
 	test.describe('with the network in the test’s hands', () => {
@@ -346,13 +386,13 @@ test.describe('a program that starts next week', () => {
 	test.describe('on a desktop window', () => {
 		test.use(DESKTOP);
 
-		// The session is a wide screen (data-layout="wide"): up to --content-wide, centred beside the
-		// rail. train-detail-desktop.serial.e2e.ts lays out its columns.
-		test('the session sits centred in the wide column, with hover and focus states', async ({
+		// The session is a readable screen until the desk's split (v2/08c): one column, centred
+		// beside the rail. train-detail-desktop.serial.e2e.ts lays out its states.
+		test('the session sits centred in the readable column, with hover and focus states', async ({
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, open(titled('Full body')));
-			await expectMainCentred(page, await tokenPx(page, '--content-wide'));
+			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
 			await expectNoSideScroll(page);
 
 			// Back has a hover state for the mouse, and a focus ring from the keyboard, where Tab
