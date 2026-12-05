@@ -171,6 +171,26 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   screen says so, or the sheets are precached.
 - **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
   opens from Coach (`v2/20`). Found building `v2/21a`.
+- **A block the policy could not check loses its kind (`v2/19b`).** The stream sends a fact or a
+  metric the output policy could not check as a note (`block_replaced`, reason `ungrounded`), and
+  the wire carries no kind for it, so the screen shows 'Not checked against your data' with no kind
+  word. The owner cannot tell it was a fact or a metric. Closes when the stream carries the kind the
+  policy replaced (a protocol change, which v2/19b does not make).
+- **The unchecked sentence shows twice (`v2/19b`).** The policy's replacement note begins with
+  'Not checked against your data.', and the screen adds the line 'Not checked against your data'
+  under the words, as the spec gives it. Closes when the owner or the server decides which one stays.
+- **The kind word is kept, though Paper drops it (`v2/19b`, Q1).** PRD §12 asks for facts, metrics
+  and recommendations to be told apart; the default keeps the kind as one tertiary word at the start
+  of each block. Closes when the owner answers Q1.
+- **Lists are rows, not columns (`v2/19b`, Q2).** Paper's 'Numbers as rows' has a date, a value and a
+  detail per row; the answer grammar carries no table, so a list is a row of its own words. Closes
+  when the answer grammar carries tables (a server change).
+- **A block still arriving keeps its box and its label until `v2/19c`.** Drafts (`answer-draft`) are
+  drawn as before this row, so a note's draft still shows 'Note' and its finished block shows none.
+  Closes with `v2/19c`.
+- **A streaming answer's sheet cannot reload itself after two failures (`v2/19b`).** The `?sources=`
+  reload names the answer's stored message id, which a live answer has only once it completes. Until
+  then a failed sheet keeps the chunk-failed toast with Try again.
 - **The greeting asks Paper's three questions, not the app's four (`v2/19a`, Q14).** `Suggestions.svelte`
   shows 'How has my bench moved this month?', 'Should I add weight to my squat?' and 'What should I
   focus on next week?'. PRD §12's examples were four, and the owner's answer decides whether the four
