@@ -1,11 +1,12 @@
 <!--
   @component
   History's header usage button: opens the usage sheet (UsageSheet.svelte), whose code is fetched on
-  the first press so the Coach screen ships without it; the sheet opens when it arrives. A failed
-  fetch says so in a toast whose Retry (or the button) fetches again; failing again while online
-  reloads the page, as Chromium keeps a failed module fetch for the document's lifetime and a
-  deploy removes old chunks. The toast, not a notice under the button: the toaster is already on
-  every screen, which keeps this button within the Coach screen's byte allowance.
+  the first press so the History screen (`/coach/history`, which holds it) ships without it; the
+  sheet opens when it arrives. A failed fetch says so in a toast whose Retry (or the button) fetches
+  again; failing again while online reloads the page, as Chromium keeps a failed module fetch for
+  the document's lifetime and a deploy removes old chunks. The toast, not a notice under the
+  button: the toaster is already on every screen, which keeps this button within the History
+  screen's byte allowance.
 -->
 <script lang="ts">
 	import type { Component } from 'svelte';

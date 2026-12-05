@@ -149,9 +149,9 @@ test('the history sheet a coach answer opens has no Ask the coach link', async (
 }) => {
 	const seeded = await seedCoach(request, 'bench-month');
 	await openThread(page, seeded.threads.bench!);
+	await page.getByTestId('coach-message').getByTestId('answer-sources').click();
 	await page
-		.getByTestId('coach-message')
-		.getByRole('list', { name: 'Sources' })
+		.getByTestId('sources-sheet')
 		.getByRole('button', { name: 'Bench press, Exercise', exact: true })
 		.click();
 	await expect(historySheet(page).getByTestId('history-session')).toHaveCount(4);

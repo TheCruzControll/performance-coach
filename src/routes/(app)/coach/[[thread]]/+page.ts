@@ -16,5 +16,5 @@ export const load: PageLoad = async ({ data, url }) => {
 	const thread = data.failed ? null : data.thread;
 	if (!thread) return { ...data, served: undefined };
 	if (browser) return { ...data, served: kept ? SERVED_IN_PLACE : undefined };
-	return { ...data, served: await servedThread(thread) };
+	return { ...data, served: await servedThread(thread, data.coach.mockBadge) };
 };

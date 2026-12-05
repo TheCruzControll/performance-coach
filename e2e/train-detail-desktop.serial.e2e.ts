@@ -242,24 +242,19 @@ test.describe('a program that starts next week', () => {
 		const callout = page.getByTestId('baseline-callout');
 		await expectBelow(callout.locator('ol'), callout.locator('p').first());
 
-		// Hover and focus; Tab goes side column (Move, Skip) then main (each exercise's edits).
-		const move = page.getByTestId('move-session');
-		const background = () => move.evaluate((el) => getComputedStyle(el).backgroundColor);
+		// Hover and focus; Tab goes side column (Change) then main (each exercise's Change).
+		const change = page.getByTestId('change-session');
+		const background = () => change.evaluate((el) => getComputedStyle(el).backgroundColor);
 		const resting = await background();
-		await move.hover();
+		await change.hover();
 		await expect.poll(background, { message: 'a hover state' }).not.toBe(resting);
 		await page.mouse.move(5, 5);
-		await move.focus();
-		for (const target of [
-			page.getByTestId('skip-session'),
-			page.getByRole('button', { name: 'Adjust Power clean', exact: true }),
-			page.getByRole('button', { name: 'Swap Power clean', exact: true })
-		]) {
-			await page.keyboard.press('Tab');
-			await expect(target).toBeFocused();
-			expect(await target.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
-			expect(await target.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
-		}
+		await change.focus();
+		const power = page.getByRole('button', { name: 'Change Power clean', exact: true });
+		await page.keyboard.press('Tab');
+		await expect(power).toBeFocused();
+		expect(await power.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+		expect(await power.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 		await auditBothThemes(page, testInfo, 'strength');
 
 		for (const width of DESKTOP_WIDTHS) {
@@ -309,7 +304,8 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, open(full));
 
 		const move = page.getByRole('dialog', { name: 'Move session' });
-		await page.getByTestId('move-session').click();
+		await page.getByTestId('change-session').click();
+		await page.getByTestId('change-sheet').getByTestId('move-session').click();
 		await expectCentredDialog(page, move);
 		await move
 			.getByRole('radio', { name: new RegExp(`^${shortDate(addDays(seeded.weekStart, 2))}\\b`) })
@@ -319,7 +315,8 @@ test.describe('a program that starts next week', () => {
 		await expect(move).toBeHidden();
 
 		const swap = page.getByRole('dialog', { name: 'Swap exercise' });
-		await page.getByRole('button', { name: 'Swap Back squat', exact: true }).click();
+		await page.getByRole('button', { name: 'Change Back squat', exact: true }).click();
+		await page.getByTestId('change-sheet').getByTestId('swap-exercise').click();
 		await expectCentredDialog(page, swap);
 		await swap.getByRole('radio').first().check();
 		await save(swap).click();
@@ -328,7 +325,8 @@ test.describe('a program that starts next week', () => {
 
 		const adjust = page.getByRole('dialog', { name: 'Adjust' });
 		await gotoHydrated(page, open(titled('Intervals')));
-		await page.getByTestId('adjust-session').click();
+		await page.getByTestId('change-session').click();
+		await page.getByTestId('change-sheet').getByTestId('adjust-session').click();
 		await expectCentredDialog(page, adjust);
 		await adjust.getByRole('button', { name: 'Decrease Repeats' }).click();
 		await save(adjust).click();
@@ -337,7 +335,8 @@ test.describe('a program that starts next week', () => {
 
 		const skip = page.getByRole('dialog', { name: 'Skip session' });
 		await gotoHydrated(page, open(titled('Easy run')));
-		await page.getByTestId('skip-session').click();
+		await page.getByTestId('change-session').click();
+		await page.getByTestId('change-sheet').getByTestId('skip-session').click();
 		await expectCentredDialog(page, skip);
 		await save(skip).click();
 		await expect(toastWith(page, 'Skipped Easy run · version 5')).toBeVisible();

@@ -1,8 +1,9 @@
 <!--
   @component
-  The sheet every session edit opens in (Move, Swap, Adjust and Skip, each in SHEETS),
-  code-split with the BottomSheet it holds: the session screen loads it on intent and names the
-  edit (`kind`). It loads that edit's sheet when it opens, and owns what every edit shares:
+  The sheet every session edit opens in (Move, Swap, Adjust and Skip, each in SHEETS). It opens
+  over the Change menu (ChangeSheet, which imports it), so a row of the menu is its trigger, and
+  it holds its BottomSheet. It loads that edit's sheet when it opens, and owns what every edit
+  shares:
   - Save in the footer, disabled and aria-busy while the edit is posted, so a second tap posts
     nothing. The sheet's `submit()` validates and posts, and answers the toast's words once
     saved; then the sheet closes, the toast says what changed and the screen's data reloads.
@@ -14,7 +15,8 @@
     if that fails too while online, the screen reloads asking for the sheet (`?edit=<kind>`),
     because Chromium keeps a failed module fetch for the document's lifetime. An edit of one
     exercise (Swap, Adjust on an exercise) names it too (`&exercise=<lineage>`).
-  The toast links to History, where the new version and its why are listed.
+  The toast links to History, where the new version and its why are listed. Once saved, the
+  host calls `onsaved` before the toast, so the menu it opened over closes too.
 -->
 <script module lang="ts">
 	import type { Component } from 'svelte';
@@ -118,9 +120,11 @@
 		exercise?: SwapTarget;
 		/** Skip the session instead: Move offers it when no day is left. */
 		onskip?: () => void;
+		/** Saved: the host has closed, and the menu it opened over closes with it. */
+		onsaved?: () => void;
 	}
 
-	let { open = $bindable(), kind, session, trigger, exercise, onskip }: Props = $props();
+	let { open = $bindable(), kind, session, trigger, exercise, onskip, onsaved }: Props = $props();
 
 	/** What reopens this sheet after a reload. */
 	const reopen = $derived(
@@ -197,6 +201,7 @@
 			return;
 		}
 		close();
+		onsaved?.();
 		toast.show(saved, {
 			tone: 'positive',
 			action: {
