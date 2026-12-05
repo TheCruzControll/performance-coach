@@ -21,9 +21,10 @@
  *    Build my program from Today. The plan breaks no 'avoid' rule; Train shows its findings and
  *    the season. Every week of the camp, on Train and in Postgres, is that schedule: five
  *    training days, the class on each of its days at its time, nothing on Sunday, and strength,
- *    runs and Muay Thai, fight week keeping strength off its last four days (S10). No heavy
- *    lower-body session sits right before a class without a trade-off its week states (S9), read
- *    from the stored plan rather than the app's judge.
+ *    runs and Muay Thai, fight week's strength only what the fight camp's rule leaves (S10): none
+ *    after the fight's day less five, each of the camp's lifts kept by then or left out with a
+ *    decision. No heavy lower-body session sits right before a class without a trade-off its week
+ *    states (S9), read from the stored plan rather than the app's judge.
  * 2. Week 1 is this week (a week's travel, but on a Monday): every session logged from Today or
  *    Train, strength set by set (every set planned stored, Finish asking nothing), runs segment by
  *    segment, the Muay Thai class on each of its days; a weigh-in through Profile → Body. Postgres
@@ -35,8 +36,8 @@
  * 4. Profile → Goals: strength moves above the marathon. The re-plan notice on Profile and on
  *    Train's week note; the proposal lists its changes week by week, none in week 1, and its impact
  *    leans toward strength; Accept makes a new version whose weeks ahead have no fewer hard sets
- *    and no more running, one of them strictly; the old one stays viewable and the log is
- *    untouched.
+ *    and no more running, one of them strictly, and whose fight week keeps the fight camp's
+ *    strength rule as act 1's did (S10); the old one stays viewable and the log is untouched.
  * 5. Week 2, a hard week: week 1's loads at RPE 9 to 10, reps missed on two lifts. Its review
  *    proposes a deload with the signals behind it; accepted, week 3 is the deload: every line's
  *    sets cut by the deload's factor, RPE capped, each load lighter by its factor. Week 1's
@@ -90,11 +91,12 @@
  *
  * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
  * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
- * story once it is fixed. Open: S1, S2, S6 and S10, and S9, which is an open product question for
- * the owner rather than a settled defect. Fixed and asserted plainly: S4 (#670),
+ * story once it is fixed. Open: S1, S2 and S6, and S9, which is an open product question for the
+ * owner rather than a settled defect. Fixed and asserted plainly: S4 (#670),
  * each run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7; S8,
  * in act 6, each main lift's stored share the one the next block's preview states; S3, in act 3,
- * week 1's review shortening week 2's runs planned by time, in whole minutes.
+ * week 1's review shortening week 2's runs planned by time, in whole minutes; S10, in acts 1 and
+ * 4, fight week's strength kept to the fight camp's rule in the first build and the re-plan.
  *
  * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
  * the video and trace of the whole story; without it CI keeps the config's retain-on-failure.
@@ -618,6 +620,61 @@ const THREE = {
 	'Muay Thai': (discipline: string) => discipline === 'muay_thai'
 };
 
+/**
+ * The fight camp's strength rule in fight week (rules/fight-camp.ts STRENGTH, the registered rule
+ * fight_camp.strength): none in the last noneInLastDays days before the fight, so none after the
+ * fight's day less noneInLastDays + 1, the Monday for the story's Saturday fight, as
+ * periodisation/fight-camp.ts fightCampWeeks states it and stores it on the week's targets
+ * (strengthLimit). The week keeps each of the camp's lifts that fits by that day, and leaves out
+ * the rest, each named by a session_dropped decision of the version under that rule. Read from the
+ * current version: the first build in act 1, and the version act 4's re-plan makes.
+ */
+async function checkFightWeekStrength(story: Story, version: string) {
+	const fightWeek = mondayOf(story.fightOn);
+	const lastOn = addDays(story.fightOn, -(CAMP_STRENGTH.noneInLastDays + 1));
+	const sessions = await scheduled();
+	const lifts = (monday: IsoDate) =>
+		sessions.filter((s) => s.week === monday && THREE.strength(s.discipline));
+	const kept = lifts(fightWeek);
+	expect(
+		kept.filter((s) => s.date > lastOn).map((s) => `${s.title} on ${s.date}`),
+		`${version}: fight week plans no strength after ${lastOn}, the fight’s day less ${CAMP_STRENGTH.noneInLastDays + 1}`
+	).toEqual([]);
+	const [stored] = await query<{ limit: { sessions: number; lastOn: string | null } | null }>(
+		`select w.targets -> 'strengthLimit' as "limit"
+		   from programs p
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join program_weeks w on w.id = vw.week_id and w.starts_on = $1::date`,
+		[fightWeek]
+	);
+	expect(stored?.limit?.lastOn, `${version}: fight week’s stored last day for strength`).toBe(
+		lastOn
+	);
+	expect(kept.length, `${version}: fight week’s strength, within its limit`).toBeLessThanOrEqual(
+		stored!.limit!.sessions
+	);
+	const leftOut = await query<{ session: string }>(
+		`select d.evidence ->> 'session' as session
+		   from programs p
+		   join programming_decisions d on d.version_id = p.current_version_id
+		   join program_version_weeks vw on vw.version_id = p.current_version_id
+		   join program_weeks w on w.id = vw.week_id and w.starts_on = $1::date
+		  where d.kind = 'session_dropped' and d.rule_key = 'fight_camp.strength'
+		    and d.affected ? w.lineage_id::text`,
+		[fightWeek]
+	);
+	// The peak week before it plans the camp's lifts in full: each is kept, or left out and said.
+	const peak = lifts(addDays(fightWeek, -7));
+	expect(
+		[...kept.map((s) => s.title), ...leftOut.map((d) => d.session)].sort(),
+		`${version}: each of the camp’s lifts kept by ${lastOn} or left out with a fight_camp.strength decision`
+	).toEqual(peak.map((s) => s.title).sort());
+	const week = sessions.filter((s) => s.week === fightWeek).map((s) => `${s.title} on ${s.date}`);
+	console.log(
+		`[season] ${version} fight week strength: ${JSON.stringify({ kept: kept.map((s) => `${s.title} on ${s.date}`), leftOut: leftOut.map((d) => d.session), week })}`
+	);
+}
+
 /** Each strength line of the current version, with its lift's movement pattern as stored. */
 const liftLines = () =>
 	query<{
@@ -782,6 +839,8 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 		const sessions = await scheduled();
 		const weeks = await seasonWeeks();
 		expect(weeks.length, 'the camp’s six weeks are stored').toBe(6);
+		const fightWeek = mondayOf(story.fightOn);
+		expect(weeks.find((w) => w.starts === fightWeek)?.kind, 'fight night’s week').toBe('event');
 		for (const [i, { starts, kind }] of weeks.entries()) {
 			const what = `week ${i + 1} (${kind})`;
 			const week = sessions.filter((s) => s.week === starts);
@@ -793,7 +852,11 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 				week.filter((s) => !OPEN_DAYS.includes(weekdayOf(s.date))).map((s) => s.date),
 				`${what}: nothing on Sunday, the day left out`
 			).toEqual([]);
+			// All three every week. Fight week's strength is what the fight camp's rule leaves it
+			// (checkFightWeekStrength, below), which may be none: its runs and Muay Thai are checked
+			// here.
 			for (const [name, holds] of Object.entries(THREE)) {
+				if (starts === fightWeek && name === 'strength') continue;
 				expect(week.filter((s) => holds(s.discipline)).length, `${what}: ${name}`).toBeGreaterThan(
 					0
 				);
@@ -820,25 +883,8 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 				}))
 			);
 		}
-		// Every week holds all three, fight week too: its one rule on them is the fight camp's
-		// strength rule (rules/fight-camp.ts STRENGTH, 'none in the last 4 days before the fight'),
-		// which periodisation/fight-camp.ts fightCampWeeks states as no strength after the fight's
-		// day less noneInLastDays + 1: the Monday, for a Saturday fight.
-		const fightWeek = mondayOf(story.fightOn);
-		expect(weeks.find((w) => w.starts === fightWeek)?.kind, 'fight night’s week').toBe('event');
-		const lastStrength = addDays(story.fightOn, -(CAMP_STRENGTH.noneInLastDays + 1));
-		const late = sessions.filter(
-			(s) => s.week === fightWeek && THREE.strength(s.discipline) && s.date > lastStrength
-		);
-		await knownDefect(
-			'S10',
-			`fight week plans no strength in the last ${CAMP_STRENGTH.noneInLastDays} days before the fight`,
-			() =>
-				expect(
-					late.map((s) => `${s.title} on ${s.date}`),
-					`no strength after ${lastStrength}`
-				).toEqual([])
-		);
+		// Fight week's one rule on them: the fight camp's strength rule (S10).
+		await checkFightWeekStrength(story, 'the first build');
 	});
 
 	await test.step('1. Train shows each week of the camp as stored, and the class’s day and time', async () => {
@@ -2072,7 +2118,8 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 			week1Planned
 		);
 		expect(await loggedWorkouts(), 'the log is untouched by the re-plan').toEqual(logged);
-		// The fight camp holds: the re-plan changed sessions, not the season's weeks.
+		// The fight camp holds: the re-plan changed sessions, not the season's weeks, and its fight
+		// week keeps the fight camp's strength rule as the first build did (S10).
 		expect((await seasonWeeks()).map((w) => w.kind)).toEqual([
 			'baseline',
 			'build',
@@ -2081,6 +2128,7 @@ async function act4(page: Page, testInfo: TestInfo, story: Story) {
 			'peak',
 			'event'
 		]);
+		await checkFightWeekStrength(story, 'the re-plan');
 		await openTab(page, 'Train');
 		await openVersions(page);
 		await expect(page.getByTestId('version-link').first()).toHaveAttribute(
