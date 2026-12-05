@@ -185,9 +185,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Lists are rows, not columns (`v2/19b`, Q2).** Paper's 'Numbers as rows' has a date, a value and a
   detail per row; the answer grammar carries no table, so a list is a row of its own words. Closes
   when the answer grammar carries tables (a server change).
-- **A block still arriving keeps its box and its label until `v2/19c`.** Drafts (`answer-draft`) are
-  drawn as before this row, so a note's draft still shows 'Note' and its finished block shows none.
-  Closes with `v2/19c`.
+- **An interrupted or failed answer keeps its warning badge until `v2/19d`.** `v2/19c` draws a
+  stopped answer as Paper's quiet line ('You stopped this answer' with Ask again); 'Interrupted' and
+  'Failed' are still the badge with Try again, and every other ending is still its old notice.
+  Closes with `v2/19d`.
+- **The composer reads 'Ask your coach' offline, after the daily limit and during a wait
+  (`v2/19c`).** Its placeholder says why only when the coach is off, getting ready or the
+  conversation is archived; 'Offline', 'Back tomorrow' and the 'Ask again in 40 seconds' countdown
+  come with the endings they belong to. Closes with `v2/19d`.
 - **A streaming answer's sheet cannot reload itself after two failures (`v2/19b`).** The `?sources=`
   reload names the answer's stored message id, which a live answer has only once it completes. Until
   then a failed sheet keeps the chunk-failed toast with Try again.

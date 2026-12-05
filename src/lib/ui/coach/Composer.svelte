@@ -1,15 +1,19 @@
 <!--
   @component
-  The coach's composer (PRD §12): the form named 'Message your coach', a message of up to 4,000
-  characters that grows to eight lines, and Send, which turns into Stop while an answer runs.
+  The coach's composer (PRD §12; v2/19c, section 6): the form named 'Message your coach', one pill
+  holding a message of up to 4,000 characters that grows to eight lines, and one round control:
+  Send, amber while there is something to send, which becomes Stop while an answer runs. It is one
+  button whose label changes, so focus stays on it when the answer starts; when it turns into a
+  disabled Send (after Stop, or when the answer ends with focus on it) focus moves to the field.
   On a fine pointer Enter sends and Shift+Enter adds a newline; on a phone Return adds a newline
-  (composer-keys.ts). Disabled, it keeps its shape and says why in its placeholder. Near the
-  limit it shows its count. As `chrome` (the default) it is the screen's fixed chrome, centred
-  over the content column and clear of the bottom bar or the rail (docs/design-system.md, Fixed
-  and sticky chrome); /design shows it in place.
+  (composer-keys.ts). Disabled, it keeps its shape and says why in its placeholder. Near the limit
+  it shows its count. As `chrome` (the default) it is the screen's fixed chrome on an opaque band
+  of the canvas, centred over the content column and clear of the bottom bar or the rail
+  (docs/design-system.md, Fixed and sticky chrome); /design shows it in place. No glass.
 -->
 <script lang="ts">
-	import IconButton from '../components/IconButton.svelte';
+	import Icon from '../components/Icon.svelte';
+	import { COMPOSER_PLACEHOLDER } from './coach-notices.ts';
 	import {
 		COMPOSER_MAX_CHARS,
 		composerCount,
@@ -21,9 +25,9 @@
 	interface Props {
 		value?: string;
 		placeholder?: string;
-		/** Nothing can be sent: the coach is not available yet, or is switched off. */
+		/** Nothing can be sent: the coach is switched off or not launched, or the conversation is archived. */
 		disabled?: boolean;
-		/** An answer is running: Stop replaces Send. */
+		/** An answer is running: the round control is Stop. */
 		running?: boolean;
 		/** Fixed screen chrome (the coach screens), or in place (/design). */
 		chrome?: boolean;
@@ -34,7 +38,7 @@
 
 	let {
 		value = $bindable(''),
-		placeholder = 'Ask your coach',
+		placeholder = COMPOSER_PLACEHOLDER.ready,
 		disabled = false,
 		running = false,
 		chrome = true,
@@ -46,6 +50,8 @@
 	const id = $props.id();
 	// No pointer yet means the composer was reached from a keyboard.
 	let pointer: ComposerPointer = 'fine';
+	let field = $state<HTMLTextAreaElement>();
+	let control = $state<HTMLButtonElement>();
 
 	const count = $derived(composerCount(value));
 	const sendable = $derived(!disabled && !running && value.trim().length > 0);
@@ -53,6 +59,20 @@
 	function send() {
 		if (sendable) onsend?.(value.trim());
 	}
+
+	/** Stop, then the field: the control is about to be a Send that the empty field disables. */
+	function stop() {
+		onstop?.();
+		field?.focus();
+	}
+
+	// An answer that ends with focus on Stop: the control turns into a disabled Send, which would
+	// drop focus to the page, so it moves to the field first (before the button is disabled).
+	let wasRunning = false;
+	$effect.pre(() => {
+		if (wasRunning && !running && !sendable && document.activeElement === control) field?.focus();
+		wasRunning = running;
+	});
 
 	function onkeydown(event: KeyboardEvent) {
 		if (!sendsOnKey(event, pointer)) return;
@@ -73,159 +93,212 @@
 	}}
 	data-testid={testId}
 >
-	<label class="visually-hidden" for={id}>Message</label>
-	<textarea
-		{id}
-		class="input"
-		rows="1"
-		maxlength={COMPOSER_MAX_CHARS}
-		{placeholder}
-		{disabled}
-		autocomplete="off"
-		aria-describedby={count ? `${id}-count` : undefined}
-		bind:value
-		{onkeydown}></textarea>
-	{#if count}
-		<span class="count" id="{id}-count" data-testid="composer-count">
-			<span class="visually-hidden">Characters used:</span>
-			{count}
-		</span>
-	{/if}
-	{#if running}
-		<button type="button" class="stop" aria-label="Stop" onclick={() => onstop?.()}>
-			<span class="square" aria-hidden="true"></span>
+	<div class="pill">
+		<label class="visually-hidden" for={id}>Message</label>
+		<textarea
+			bind:this={field}
+			{id}
+			class="input"
+			rows="1"
+			maxlength={COMPOSER_MAX_CHARS}
+			{placeholder}
+			{disabled}
+			autocomplete="off"
+			aria-describedby={count ? `${id}-count` : undefined}
+			bind:value
+			{onkeydown}></textarea>
+		{#if count}
+			<span class="count" id="{id}-count" data-testid="composer-count">
+				<span class="visually-hidden">Characters used:</span>
+				{count}
+			</span>
+		{/if}
+		<button
+			bind:this={control}
+			type={running ? 'button' : 'submit'}
+			class="action"
+			class:ready={sendable}
+			class:stop={running}
+			aria-label={running ? 'Stop' : 'Send'}
+			disabled={!running && !sendable}
+			onclick={running ? stop : undefined}
+		>
+			{#if running}
+				<span class="square" aria-hidden="true"></span>
+			{:else}
+				<!-- 16 px, its stroke 1.75 px as Paper draws it: 1.75 × 24 / 16 on the icon's grid. -->
+				<Icon name="arrow-up" size={16} strokeWidth={2.625} />
+			{/if}
 		</button>
-	{:else}
-		<IconButton icon="send" label="Send" variant="accent" type="submit" disabled={!sendable} />
-	{/if}
+	</div>
 </form>
 
 <style>
 	.composer {
+		width: 100%;
+	}
+
+	/* The pill (Paper, 8 · Coach, every phone's Composer): 56 px, 28 px round, 22 px in at the left
+	   and 8 at the right, on surface-2. No border, shadow or glass. */
+	.pill {
 		display: flex;
 		align-items: flex-end;
 		gap: var(--space-2);
-		width: 100%;
-		padding: var(--space-1-5) var(--space-1-5) var(--space-1-5) var(--space-4);
+		min-height: 3.5rem;
+		padding: 0 var(--space-2) 0 1.375rem; /* 22, Paper */
 		border-radius: var(--radius-xl);
-		background: var(--color-glass);
-		backdrop-filter: saturate(180%) blur(32px);
-		border: 1px solid var(--color-border);
-		box-shadow: var(--elevation-2);
-		transition:
-			border-color var(--duration-fast) var(--ease-standard),
-			box-shadow var(--duration-fast) var(--ease-standard);
+		background: var(--color-surface-2);
+		transition: box-shadow var(--duration-fast) var(--ease-standard);
 	}
 
-	/* Screen chrome: centred over the content column, clear of the bottom bar or the rail. */
+	/* Screen chrome: centred over the content column, 14 px over the bottom bar, 20 px in from each
+	   side on a phone. Its band is opaque canvas with 8 px above the pill, so text scrolling under
+	   it never shows around the pill (D11). */
 	.chrome {
 		position: fixed;
 		z-index: var(--z-sticky);
 		left: calc(50% + var(--nav-inset-left) / 2);
 		transform: translateX(-50%);
-		bottom: calc(var(--nav-inset-bottom) + var(--space-3));
-		width: min(calc(100% - var(--nav-inset-left) - 2 * var(--gutter)), var(--content-column));
+		bottom: calc(var(--nav-inset-bottom) + var(--space-3-5));
+		width: min(calc(100% - var(--nav-inset-left) - 2 * var(--space-5)), var(--content-column));
+		padding-top: var(--space-2);
+		background: var(--color-canvas);
 	}
 
-	/* A toast rises over the composer at rest (Toaster.svelte): its one line, 44 px with 6 px
-	   above and below and its 1 px edge, and the 12 px under it. */
+	/* A toast rises over the composer at rest (Toaster.svelte): the 56 px pill, the band's 8 px
+	   above it and the 14 px under it. */
 	:global(:root:has(.composer.chrome)) {
-		--toast-lift: calc(var(--touch-target) + 2 * var(--space-1-5) + 2px + var(--space-3));
+		--toast-lift: calc(3.5rem + var(--space-2) + var(--space-3-5));
 	}
 
-	/* From 1024 px over <main>, wherever the column rule puts it (tokens.css --column-start). */
+	/* From 1024 px (board 14): the column's 560 px of text, 40 px over the window's foot, wherever
+	   the column rule puts <main> (tokens.css --column-start); the pill 14 px round, 18 px in. */
 	@media (width >= 64rem) {
 		.chrome {
 			left: calc(var(--column-start) + var(--column-width) / 2);
+			bottom: calc(var(--nav-inset-bottom) + var(--space-10));
+			width: calc(var(--column-width) - 2 * var(--gutter));
+		}
+
+		.pill {
+			border-radius: var(--radius-sm);
+			padding-left: var(--space-4-5);
 		}
 	}
 
-	/* The ring is on the whole composer: the textarea is only its writing surface. */
-	.composer:has(.input:focus-visible) {
-		border-color: var(--color-accent);
-		box-shadow:
-			0 0 0 3px var(--color-accent-ring),
-			var(--elevation-2);
+	/* The ring is on the pill: the textarea is only its writing surface. */
+	.pill:has(.input:focus-visible) {
+		box-shadow: 0 0 0 3px var(--color-accent-ring);
 	}
 
 	.input {
 		flex: 1;
 		min-width: 0;
 		min-height: var(--touch-target);
-		/* One line centred in 44 px; eight lines at most, past them the message scrolls inside. */
-		max-height: calc(7lh + var(--touch-target));
-		padding: calc((var(--touch-target) - 1lh) / 2) 0;
+		/* One line centred in the 56 px pill; eight lines at most, past them the message scrolls inside. */
+		max-height: calc(7lh + 3.5rem);
+		padding: calc((3.5rem - 1lh) / 2) 0;
 		border: 0;
 		background: transparent;
-		/* ≥ 16px: iOS Safari zooms into smaller inputs on focus. */
-		font-size: max(1rem, var(--text-base));
-		line-height: var(--leading-snug);
+		/* 17/22: at least 16 px, so iOS Safari does not zoom into it on focus. */
+		font: var(--type-row);
+		color: var(--color-text);
 		resize: none;
 		field-sizing: content;
 		overflow-y: auto;
 	}
 
 	.input:focus-visible {
-		/* Forced colours drop the composer's shadow and draw this outline instead. */
+		/* Forced colours drop the pill's ring and draw this outline instead. */
 		outline: 2px solid transparent;
 	}
 
+	/* The reason the composer cannot send is read here in every state: tertiary (D4). */
 	.input::placeholder {
 		color: var(--color-text-tertiary);
 	}
 
-	.disabled {
-		background: color-mix(in srgb, var(--color-surface-2) 70%, var(--color-glass));
-		border-style: dashed;
-	}
-
 	.input:disabled {
 		cursor: not-allowed;
+		opacity: 1;
 	}
 
 	.count {
 		flex: none;
 		align-self: center;
-		font-size: var(--text-xs);
+		font: var(--type-caption);
+		/* After the shorthand, which resets it. */
 		font-variant-numeric: tabular-nums;
 		color: var(--color-text-secondary);
 	}
 
-	.stop {
+	/* The round control (D5): Send or Stop, one 40 px button, 8 px from the pill's edges at one
+	   line and at its foot as the message grows, with a 44 px hit area. */
+	.action {
+		position: relative;
 		display: inline-grid;
 		place-items: center;
 		flex: none;
-		width: var(--touch-target);
-		height: var(--touch-target);
+		width: 2.5rem;
+		height: 2.5rem;
+		margin-block: var(--space-2);
 		border-radius: var(--radius-full);
-		border: 1px solid var(--color-border-strong);
-		background: var(--color-surface-2);
-		color: var(--color-text);
+		background: var(--color-surface-3);
+		color: var(--color-text-secondary);
 		transition:
 			transform var(--duration-fast) var(--ease-out),
 			background-color var(--duration-fast) var(--ease-standard);
 	}
 
+	.action::after {
+		content: '';
+		position: absolute;
+		inset: calc((2.5rem - var(--touch-target)) / 2);
+	}
+
+	/* Something to send: the screen's one amber control. */
+	.action.ready {
+		background: var(--color-accent);
+		color: var(--color-on-accent);
+	}
+
+	.action.stop {
+		color: var(--color-text);
+	}
+
+	/* Disabled because nothing can be sent at all: the arrow takes the disabled tone. */
+	.disabled .action {
+		color: var(--color-text-disabled);
+	}
+
+	.action:disabled {
+		cursor: not-allowed;
+	}
+
 	.square {
-		width: 0.875rem;
-		height: 0.875rem;
+		width: 0.75rem;
+		height: 0.75rem;
 		border-radius: 3px;
 		background: currentColor;
 	}
 
-	.stop:active {
-		transform: scale(0.92);
-		background: var(--color-surface-3);
-		transition-duration: var(--duration-instant);
+	.action:active:enabled {
+		transform: scale(0.97);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.action:active:enabled {
+			transform: none;
+		}
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.composer:not(.disabled):hover {
-			border-color: var(--color-border-strong);
+		.action.ready:hover {
+			background: var(--color-accent-hover);
 		}
 
-		.stop:hover {
-			background: var(--color-surface-3);
+		.action.stop:hover {
+			background: var(--color-surface-2);
 		}
 	}
 </style>

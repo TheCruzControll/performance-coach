@@ -2,20 +2,25 @@
   @component
   One conversation, oldest first: the owner's messages in a bubble, the coach's answers through
   AnswerBlocks as plain text (each block opens with its kind word; 'Where this comes from' opens
-  its sources in SourcesSheet), and an answer that did not complete marked with how it ended
-  ('Stopped'), in words.
+  its sources in SourcesSheet), and an answer that did not complete marked with how it ended, in
+  words. A stopped one says 'You stopped this answer' with 'Ask again', which puts the question back
+  in the composer (`onaskagain`) and sends nothing.
   An exercise source opens M4's exercise history sheet by exercise id alone, shallow-routed
   (pushState) so Back closes it; a reload shows the conversation without it. Its code is fetched
   on the first tap, so the conversation's chunk ships without it, and the thread is busy until it
-  arrives. A failed fetch is the chunk-failed toast with Retry; failing again while online reloads
-  the conversation asking for the sheet (`?exercise=`), which opens once its code arrives, as
-  Chromium keeps a failed module fetch for the document's lifetime.
+  arrives. A failed fetch is the chunk-failed toast with Try again, raised once the sources sheet
+  has closed (a toast under it could not be pressed); Try again puts focus on the answer's 'Where
+  this comes from' row first, so closing the history returns there. Failing again while online
+  reloads the conversation asking for the sheet (`?exercise=`, with the answer it came from,
+  `&answer=`), which opens once its code arrives, as Chromium keeps a failed module fetch for the
+  document's lifetime.
   The turns asked here (`live`, client/coach/turn.svelte.ts) follow the stored messages: the
-  owner's words at once, 'Thinking…', activity chips, each block's words as they arrive, then the
-  checked block. A shown answer stays as it streamed (its stored copy is not drawn twice); a turn
-  that ended otherwise gives way to what the server stored, and keeps only how it ended when
-  nothing was stored. An interrupted or failed last answer offers Retry, which asks the same
-  question again under its own id.
+  owner's words at once, one quiet step line ('Thinking…', then the newest step, StepLine), each
+  block's words as they arrive in the answer's own type, then the checked block in their place. A
+  shown answer stays as it streamed (its stored copy is not drawn twice); a turn that ended
+  otherwise gives way to what the server stored, and keeps only how it ended when nothing was
+  stored. An interrupted or failed last answer offers Retry, which asks the same question again
+  under its own id.
   A turn that ended on an error shows it as its notice (coach-notices.ts), in place of an answer
   or below the partial it stored: busy, timed out, a failure on the coach's side or no
   connection offer Retry, which asks the same question again under the same id, in the turn's
@@ -50,25 +55,25 @@
 	import { ASK_FOR_CHANGES, type ProposalCardView } from '#lib/domain/coach/cards.ts';
 	import { weighInKey } from '#lib/domain/coach/recorded.ts';
 	import {
-		ANSWER_BLOCK_KIND_LABEL,
 		COACH_ERROR_KIND_LABEL,
+		MESSAGE_STATUS_LABEL,
 		type CoachErrorKind,
 		type CompletedBlock
 	} from '#lib/domain/coach/index.ts';
 	import Badge from '#lib/ui/components/Badge.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import ActivityChip from '#lib/ui/coach/ActivityChip.svelte';
-	import AnswerBlocks from '#lib/ui/coach/AnswerBlocks.svelte';
+	import AnswerBlocks, { sourcesRowId } from '#lib/ui/coach/AnswerBlocks.svelte';
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
 	import LoadingRows from '#lib/ui/coach/LoadingRows.svelte';
 	import LiveAnnouncer from '#lib/ui/coach/LiveAnnouncer.svelte';
 	import RecordedCard from '#lib/ui/coach/RecordedCard.svelte';
 	import RichText from '#lib/ui/coach/RichText.svelte';
-	import ThinkingIndicator from '#lib/ui/coach/ThinkingIndicator.svelte';
+	import StepLine from '#lib/ui/coach/StepLine.svelte';
 	import {
 		MOCK_ANSWER,
 		SCREEN_FAILURE_LABEL,
+		STOPPED,
 		waitUntilWords,
 		waitWords
 	} from '#lib/ui/coach/coach-notices.ts';
@@ -91,12 +96,21 @@
 		title?: string;
 		/** A test build's provider is the mock: each answer it wrote says so (v2/19b, section 3.7). */
 		practice?: boolean;
+		/** Ask again under a stopped answer: its question goes back in the composer, unsent. */
+		onaskagain?: (text: string) => void;
 	}
 
 	const NEW: ThreadView = { id: '', title: 'New conversation', archived: false, messages: [] };
 	// No fallback: the page binds it, and a bound prop with a fallback that starts undefined throws
 	// props_invalid_value. Thread only writes it ($effect.pre below), so the page's fallback shows.
-	let { thread = NEW, live = null, onask, title = $bindable(), practice = false }: Props = $props();
+	let {
+		thread = NEW,
+		live = null,
+		onask,
+		title = $bindable(),
+		practice = false,
+		onaskagain
+	}: Props = $props();
 
 	const turns = $derived(live?.visible ?? []);
 	const ownerOf = (turn: CoachTurn) =>
@@ -167,6 +181,19 @@
 		if (showing || last?.from !== 'coach' || !last.retryable || owner?.from !== 'owner')
 			return null;
 		return owner.clientId ? { clientMessageId: owner.clientId, text: owner.text } : null;
+	});
+
+	/**
+	 * The question behind a stopped last answer, which Ask again puts back in the composer: the
+	 * last owner message. Not while a turn here still shows (only the last turn offers its action).
+	 */
+	const stoppedQuestion = $derived.by((): string | null => {
+		const last = lastShown;
+		const owner = thread.messages.findLast((m) => m.from === 'owner');
+		const showing = turns.some((turn) => modeOf(turn));
+		if (showing || last?.from !== 'coach' || last.ended !== MESSAGE_STATUS_LABEL.stopped)
+			return null;
+		return owner?.from === 'owner' ? owner.text : null;
 	});
 
 	// ---- Following the answer down -----------------------------------------------------------
@@ -348,6 +375,16 @@
 
 	/** The query a reload asks for an exercise's sheet with, after its code failed twice. */
 	const REOPEN = 'exercise';
+	/** With it, the answer whose 'Where this comes from' row the sheet gives focus back to. */
+	const FROM_ANSWER = 'answer';
+
+	/**
+	 * Focus the 'Where this comes from' row of answer `answerId`, so a history opened now returns
+	 * focus there when it closes (BottomSheet gives it back to what had focus).
+	 */
+	const focusSourcesRow = (answerId: string | null) => {
+		if (answerId) document.getElementById(sourcesRowId(answerId))?.focus({ preventScroll: true });
+	};
 
 	let Sheet = $state.raw<HistorySheet | null>(null);
 	let opening = $state(false);
@@ -360,44 +397,66 @@
 			? Promise.reject(new Error('client only'))
 			: import('#lib/ui/workout/ExerciseHistorySheet.svelte');
 
-	/** Opens the history; resolves false when its code did not arrive and the toast says so. */
-	function openExercise(exerciseId: string): Promise<boolean> {
-		if (opening) return Promise.resolve(true); // a second tap while its code is on the way
+	/**
+	 * Opens the history of `exerciseId`, chosen in answer `answerId`'s sources. Resolves to null
+	 * once it opens, or once a reload will open it. When its code did not arrive, to the function
+	 * that raises the chunk-failed toast, so a caller under a modal sheet can close it first.
+	 */
+	function openExercise(
+		exerciseId: string,
+		answerId: string | null = null
+	): Promise<(() => void) | null> {
+		if (opening) return Promise.resolve(null); // a second tap while its code is on the way
 		opening = true;
 		return loadSheet().then(
 			(module) => {
 				opening = false;
 				Sheet = module.default;
 				void pushState('', { coachExercise: { exerciseId } });
-				return true;
+				return null;
 			},
 			() => {
 				opening = false;
 				if (failed && navigator.onLine) {
-					location.replace(`?${REOPEN}=${encodeURIComponent(exerciseId)}`);
-					return true;
+					const from = answerId ? `&${FROM_ANSWER}=${encodeURIComponent(answerId)}` : '';
+					location.replace(`?${REOPEN}=${encodeURIComponent(exerciseId)}${from}`);
+					return null;
 				}
 				failed = true;
-				toast.show(SCREEN_FAILURE_LABEL.chunk_failed, {
-					tone: 'danger',
-					duration: 0,
-					action: { label: 'Try again', onclick: () => void openExercise(exerciseId) }
-				});
-				return false;
+				return () => raiseExerciseFailed(exerciseId, answerId);
 			}
 		);
+	}
+
+	/** The toast for a history whose code did not arrive: Try again opens it from the answer's row. */
+	function raiseExerciseFailed(exerciseId: string, answerId: string | null) {
+		toast.show(SCREEN_FAILURE_LABEL.chunk_failed, {
+			tone: 'danger',
+			duration: 0,
+			action: {
+				label: 'Try again',
+				onclick: () => {
+					focusSourcesRow(answerId);
+					void openExercise(exerciseId, answerId).then((raise) => raise?.());
+				}
+			}
+		});
 	}
 
 	onMount(async () => {
 		online = navigator.onLine;
 		const asked = page.url.searchParams.get(REOPEN);
+		const answer = page.url.searchParams.get(FROM_ANSWER);
 		const reject = page.url.searchParams.get('reject');
 		const revise = page.url.searchParams.get('revise');
 		// A reload keeps an open sheet's state in its history entry, though not in page.state:
 		// Back from the next sheet would bring it back. Clear it, and the reload's question.
 		if (thread.id && !page.state.coachExercise)
 			await replaceState(resolve('/(app)/coach/[[thread]]', { thread: thread.id }), {});
-		if (asked) void openExercise(asked);
+		if (asked) {
+			focusSourcesRow(answer);
+			void openExercise(asked, answer).then((raise) => raise?.());
+		}
 		if (reject ?? revise) openSheet((reject ?? revise)!, reject ? 'reject' : 'revise');
 	});
 </script>
@@ -439,6 +498,18 @@
 			<div><span class="visually-hidden">Coach’s note:</span><RichText nodes={block.ast} /></div>
 		</div>
 	{/each}
+{/snippet}
+
+{#snippet stopped(question: string | null)}
+	<!-- What was written stays; one quiet line says why (v2/19c, section 5.4). -->
+	<p class="ended quiet" data-testid="answer-ended">
+		<span>{STOPPED.line}</span>
+		{#if question !== null && onaskagain}
+			<button type="button" class="text-link again" onclick={() => onaskagain(question)}
+				>{STOPPED.again}</button
+			>
+		{/if}
+	</p>
 {/snippet}
 
 {#snippet ended(label: string, question: StoredQuestion | null, threadId = thread.id)}
@@ -512,7 +583,9 @@
 						{#if practice && blocks.length}
 							<p class="practice" data-testid="mock-answer">{MOCK_ANSWER}</p>
 						{/if}
-						{#if message.ended}
+						{#if message.ended === MESSAGE_STATUS_LABEL.stopped}
+							{@render stopped(message === lastShown ? stoppedQuestion : null)}
+						{:else if message.ended}
 							{@render ended(message.ended, message === lastShown ? retryable : null)}
 						{/if}
 					</li>
@@ -551,32 +624,24 @@
 										!(d.kind === 'recommendation' && pitchFolded(turn.proposals.map((p) => p.kind)))
 								)
 							: turn.drafts}
-						{#if turn.chips.length}
-							<ul class="chips" aria-label="What the coach did">
-								{#each turn.chips as chip (chip.id)}
-									<li>
-										<ActivityChip state={chip.state} label={chip.label} data-testid="activity" />
-									</li>
-								{/each}
-							</ul>
-						{/if}
-						{#if turn.thinking}<ThinkingIndicator data-testid="thinking" />{/if}
-						{#if blocks.length}
+						<!-- Where the first words go: it gives way to them (section 5.2). -->
+						<StepLine
+							running={turn.running}
+							steps={turn.chips}
+							answering={turn.drafts.length > 0 || turn.blocks.length > 0}
+						/>
+						{#if blocks.length || drafts.length}
+							<!-- The drafts inside it: its sources row and the line under it come after them. -->
 							<AnswerBlocks
 								{blocks}
+								{drafts}
 								onopenexercise={openExercise}
 								sourcesId={turn.answerMessageId}
 							/>
-							{#if practice}
+							{#if practice && blocks.length}
 								<p class="practice" data-testid="mock-answer">{MOCK_ANSWER}</p>
 							{/if}
 						{/if}
-						{#each drafts as draft (draft.block)}
-							<div class="draft" data-testid="answer-draft">
-								<span class="kind">{ANSWER_BLOCK_KIND_LABEL[draft.kind]}</span>
-								<p>{draft.text}</p>
-							</div>
-						{/each}
 						<LiveAnnouncer
 							blocks={asked
 								? turn.blocks.filter((b) => blocks.includes(b) || asked.footnotes.includes(b))
@@ -593,7 +658,9 @@
 							</div>
 						{/each}
 					{/if}
-					{#if end && QUIET.includes(end)}
+					{#if end === 'cancelled'}
+						{@render stopped(turn === turns.at(-1) ? turn.request.text : null)}
+					{:else if end && QUIET.includes(end)}
 						{@render ended(
 							COACH_ERROR_KIND_LABEL[end],
 							turn === turns.at(-1) && turn.threadId && end === 'interrupted'
@@ -712,6 +779,31 @@
 		justify-self: start;
 	}
 
+	/* A stopped answer: one tertiary line 16 px under its words, Ask again at its end. */
+	.ended.quiet {
+		justify-content: space-between;
+		gap: var(--space-3);
+		justify-self: stretch;
+		margin-top: var(--space-2);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+	}
+
+	/* A 44 px hit area through ::after, the line's height unchanged. */
+	.again {
+		position: relative;
+	}
+
+	.again::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		right: -0.5rem;
+		left: -0.5rem;
+		height: var(--touch-target);
+		transform: translateY(-50%);
+	}
+
 	.wait {
 		font-variant-numeric: tabular-nums;
 	}
@@ -721,33 +813,5 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 		margin-top: var(--space-2);
-	}
-
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1-5);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	/* A block still arriving: its label and its words so far, edged like a finished note. */
-	.draft {
-		display: grid;
-		gap: var(--space-2);
-		padding: var(--space-3) var(--space-4);
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-border);
-		border-left: 3px solid var(--color-border-strong);
-		background: var(--color-surface-1);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-
-	.kind {
-		color: var(--color-text-secondary);
-		font-size: var(--text-xs);
-		font-weight: var(--weight-semibold);
 	}
 </style>

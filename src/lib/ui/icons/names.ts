@@ -16,6 +16,7 @@ export const ICON_NAMES: readonly IconName[] = [
 	'chevron-left',
 	'chevron-down',
 	'arrow-right',
+	'arrow-up',
 	'timer',
 	'plate',
 	'info',

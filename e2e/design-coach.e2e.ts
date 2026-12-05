@@ -1,12 +1,13 @@
 /**
  * The coach's answer components on /design → Coach, at the iPhone size (393 × 659): every block
  * kind labelled in words, sources with dated accessible names, a metric in tabular figures with
- * its method behind a disclosure, the 'Not checked' badge, 'Show all' over 12 blocks, untrusted
- * text that stays literal, an exercise source that is a button for the page, activity chips in
- * their three states, and the live region reading each block and 'Answer complete'. Then the
- * composer (Enter on a mouse, Return on a finger, Send, Stop, the count near its limit and the
- * disabled state), 'Thinking…' and reduced motion, loading rows, and every notice with its words
- * and Retry. Runs on
+ * its method in the sources sheet, the 'Not checked' line, 'Show all' over 12 blocks, untrusted
+ * text that stays literal, an exercise source that is a button for the page, the step line
+ * saying a step running and done and a failed step that stays, and the live region reading each
+ * block and 'Answer complete' while the next block arrives in place. Then the composer's pill and
+ * its round control (Enter on a mouse, Return on a finger, Send quiet and amber, Stop, the count
+ * near its limit and the disabled state), the step line's 'Thinking…', still at every motion
+ * setting, loading rows, and every notice with its words and Retry. Runs on
  * Chromium and WebKit; axe for both themes lives in a11y-suite.ts (e2e/coach-a11y.ts), the desktop
  * window in design-coach.desktop.e2e.ts.
  */
@@ -14,6 +15,20 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { COACH_NOTICES, type CoachNoticeKind } from '../src/lib/ui/coach/coach-notices';
 import { openCoachPanel } from './coach-a11y';
 import { boxOf, expectNoSideScroll } from './desktop';
+
+/** A colour token as the browser computes it, to compare with a computed background. */
+function tokenColor(page: Page, token: string) {
+	return page.evaluate((t) => {
+		const probe = document.createElement('span');
+		probe.style.backgroundColor = `var(${t})`;
+		document.body.append(probe);
+		const color = getComputedStyle(probe).backgroundColor;
+		probe.remove();
+		return color;
+	}, token);
+}
+
+const fill = (target: Locator) => target.evaluate((el) => getComputedStyle(el).backgroundColor);
 import { captureScreen, trackConsoleErrors } from './support';
 
 const answer = (page: Page) => page.getByTestId('answer-full');
@@ -239,20 +254,39 @@ test.describe('/design → Coach', () => {
 		page
 	}, testInfo) => {
 		await openCoachPanel(page);
-		const chips = page.getByTestId('activity-states').locator('.activity');
-		await expect(chips).toHaveCount(3);
-		await expect(chips.nth(0)).toHaveAttribute('data-state', 'running');
-		await expect(chips.nth(0)).toHaveText(/…$/);
-		await expect(chips.nth(0).locator('.spinner')).toHaveCount(1);
-		await expect(chips.nth(1)).toHaveAttribute('data-state', 'done');
-		await expect(chips.nth(1)).toContainText('6');
-		await expect(chips.nth(1).locator('use')).toHaveAttribute('href', /#check$/);
-		await expect(chips.nth(2)).toHaveAttribute('data-state', 'failed');
-		await expect(chips.nth(2)).toHaveText(/^Couldn’t/);
-		await expect(chips.nth(2).locator('use')).toHaveAttribute('href', /#alert$/);
-		const texts = await chips.allTextContents();
-		expect(new Set(texts.map((t) => t.trim())).size).toBe(3);
-		await chips.nth(0).scrollIntoViewIfNeeded();
+		// v2/19c: one quiet line, its words alone. The title is pinned (rename no test); the marks
+		// it names are gone, the words carry each state.
+		const area = page.getByTestId('activity-states');
+		const steps = area.getByTestId('activity');
+		await expect(steps).toHaveCount(2);
+		await expect(steps.nth(0)).toHaveAttribute('data-state', 'running');
+		await expect(steps.nth(0)).toHaveText(/…$/);
+		await expect(steps.nth(1)).toHaveAttribute('data-state', 'done');
+		await expect(steps.nth(1)).toContainText('6');
+		// A step that failed stays after the turn, as a line of its own.
+		const failed = area.getByTestId('activity-failed');
+		await expect(failed).toHaveText(/^Couldn’t/);
+		await expect(area.locator('svg, .spinner')).toHaveCount(0);
+		const lines = [steps.nth(0), steps.nth(1), failed];
+		const texts = await Promise.all(lines.map((line) => line.textContent()));
+		expect(new Set(texts.map((t) => t?.trim())).size).toBe(3);
+		// Mona 15 px in the tertiary tone, with no chip's edge or fill.
+		const tertiary = await page.evaluate(() => {
+			const probe = document.createElement('span');
+			probe.style.color = 'var(--color-text-tertiary)';
+			document.body.append(probe);
+			const color = getComputedStyle(probe).color;
+			probe.remove();
+			return color;
+		});
+		for (const line of lines) {
+			const look = await line.evaluate((el) => {
+				const style = getComputedStyle(el);
+				return [style.fontSize, style.color, style.borderStyle, style.backgroundColor];
+			});
+			expect(look).toEqual(['15px', tertiary, 'none', 'rgba(0, 0, 0, 0)']);
+		}
+		await steps.nth(0).scrollIntoViewIfNeeded();
 		await captureScreen(page, testInfo, 'design-coach-activity');
 	});
 
@@ -263,12 +297,19 @@ test.describe('/design → Coach', () => {
 		const log = page.getByRole('log', { name: 'Coach answer updates' });
 		await expect(log).toHaveAttribute('aria-live', 'polite');
 		await expect(log.locator('p')).toHaveCount(0);
-		const live = page.getByTestId('activity-live');
-		await expect(live).toHaveAttribute('data-state', 'running');
+		const line = page.getByTestId('activity-live').getByTestId('activity');
+		await expect(line).toHaveAttribute('data-state', 'running');
+		const streaming = page.getByTestId('answer-streaming');
+		await expect(streaming.getByTestId('answer-draft')).toHaveCount(0);
 
 		const next = page.getByTestId('stream-next');
 		await next.click();
-		await expect(live).toHaveAttribute('data-state', 'done');
+		// The words are the progress: the step line gives way to them, and the next block arrives
+		// in place, after the finished one, as a paragraph opening with its kind word.
+		await expect(line).toHaveCount(0);
+		const draft = streaming.getByTestId('answer-draft');
+		await expect(draft).toHaveCount(1);
+		await expect(draft.locator('p .kind')).toHaveText('Fact');
 		await expect(log.locator('p')).toHaveText([
 			'Note: Your squat is moving well. Here is what the last two weeks show.'
 		]);
@@ -284,7 +325,8 @@ test.describe('/design → Coach', () => {
 		// Nothing streamed reads twice, and no partial words are ever in the region.
 		const lines = await log.locator('p').allTextContents();
 		expect(new Set(lines).size).toBe(lines.length);
-		await expect(blocksOf(page.getByTestId('answer-streaming'))).toHaveCount(6);
+		await expect(blocksOf(streaming)).toHaveCount(6);
+		await expect(streaming.getByTestId('answer-draft')).toHaveCount(0);
 	});
 
 	test('the six group tabs fit the phone: no label runs into its neighbour', async ({ page }) => {
@@ -409,15 +451,36 @@ test.describe('/design → Coach', () => {
 	}, testInfo) => {
 		await openCoachPanel(page);
 		const ready = page.getByTestId('composer-ready');
-		await expectTargets(ready.getByRole('button', { name: 'Send' }));
+		// One pill on surface-2, 56 px and 28 px round on a phone, with no glass (section 6).
+		const pill = ready.locator('.pill');
+		await expect(pill).toHaveCSS('border-top-left-radius', '28px');
+		await expect(pill).toHaveCSS('background-color', await tokenColor(page, '--color-surface-2'));
+		expect(Math.round((await boxOf(pill)).height)).toBe(56);
+		expect(await ready.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe('none');
+		// The round control is 40 px; a tap lands on it 44 px wide (its ::after).
+		const send = ready.getByRole('button', { name: 'Send' });
+		expect(Math.round((await boxOf(send)).width)).toBe(40);
+		await expectHitAreas(send);
 		expect((await boxOf(ready.getByRole('textbox'))).height).toBeGreaterThanOrEqual(44);
+		// Its four states: nothing typed, quiet and disabled; something to send, amber; an answer
+		// running, Stop; the composer disabled, quiet.
+		const quiet = await tokenColor(page, '--color-surface-3');
+		expect(await fill(send)).toBe(quiet);
+		await expect(send).toBeDisabled();
+		const amber = page.getByTestId('composer-long').getByRole('button', { name: 'Send' });
+		expect(await fill(amber)).toBe(await tokenColor(page, '--color-accent'));
+		await expect(amber).toBeEnabled();
 
 		const running = page.getByTestId('composer-running');
 		await expect(running.getByRole('button', { name: 'Send' })).toHaveCount(0);
 		const stop = running.getByRole('button', { name: 'Stop' });
-		await expectTargets(stop);
+		expect(await fill(stop)).toBe(quiet);
+		await expect(stop.locator('.square')).toHaveCount(1);
+		await expectHitAreas(stop);
 		await stop.click();
 		await expect(page.getByTestId('composer-readout')).toHaveText('composer: stopped');
+		// Stop is the same button as Send: focus goes to the field, which the empty Send leaves.
+		await expect(running.getByRole('textbox')).toBeFocused();
 
 		// Near the limit the count shows, tied to the message; the message scrolls past 8 lines.
 		const long = page.getByTestId('composer-long');
@@ -432,8 +495,9 @@ test.describe('/design → Coach', () => {
 		const disabled = page.getByTestId('composer-disabled');
 		const field = disabled.getByRole('textbox', { name: 'Message' });
 		await expect(field).toBeDisabled();
-		await expect(field).toHaveAttribute('placeholder', 'Ask your coach · coming soon');
+		await expect(field).toHaveAttribute('placeholder', 'Coach is getting ready');
 		await expect(disabled.getByRole('button', { name: 'Send' })).toBeDisabled();
+		expect(await fill(disabled.getByRole('button', { name: 'Send' }))).toBe(quiet);
 		await expectNoSideScroll(page);
 		await running.scrollIntoViewIfNeeded();
 		await captureScreen(page, testInfo, 'design-coach-composer');
@@ -445,15 +509,18 @@ test.describe('/design → Coach', () => {
 		page
 	}, testInfo) => {
 		await openCoachPanel(page);
+		// v2/19c: the step line's 'Thinking…' is one quiet line that holds still at every motion
+		// setting (seen many times a day). The title is pinned (rename no test); the dots are gone.
 		const thinking = page.getByTestId('thinking');
 		await expect(thinking).toHaveText('Thinking…');
-		await expect(thinking).toHaveAttribute('role', 'status');
-		const dots = thinking.locator('.dots span');
-		await expect(dots).toHaveCount(3);
-		const animation = () => dots.first().evaluate((el) => getComputedStyle(el).animationName);
-		expect(await animation()).not.toBe('none');
+		await expect(thinking.locator('span, svg')).toHaveCount(0);
+		const moving = () => thinking.evaluate((el) => el.getAnimations({ subtree: true }).length);
+		expect(await moving()).toBe(0);
 		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await expect.poll(animation).toBe('none');
+		expect(await moving()).toBe(0);
+		// It is not a live region; a hidden status says it once.
+		await expect(thinking).not.toHaveAttribute('role', /./);
+		await expect(page.getByRole('status').filter({ hasText: /^Thinking…$/ })).toHaveCount(1);
 
 		const loading = page.getByTestId('loading-rows');
 		await expect(loading).toHaveAttribute('aria-busy', 'true');
