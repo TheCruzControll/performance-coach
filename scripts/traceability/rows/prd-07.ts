@@ -118,13 +118,7 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'an ungrounded fact beside the reviews list: the policy’s replacement shows in the review’s column, never the fact as stated'
 			}
-		],
-		gap: {
-			why: 'The main screens are laid out and the strength journey runs in a 1440 × 900 window, and each failure path the evidence run drives (scripts/ci-legs.ts FAILURE_PATHS) now has a desktop case beside its phone one, in the same spec: a whole workout logged offline and synced, the browser killed mid-set and relaunched, a stale next-week and next-block proposal, and an ungrounded fact shown as the policy’s replacement. The recorded full run (47504256339 on 2818d6d0) predates those five cases, so it shows none of them passing.',
-			closes:
-				'A full run recorded with `node scripts/traceability/record-run.ts <runId>` that passes the five desktop cases in serial-chromium; then this gap is deleted.',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '7.4',
