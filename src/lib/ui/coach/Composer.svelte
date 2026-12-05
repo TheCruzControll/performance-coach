@@ -60,10 +60,21 @@
 		if (sendable) onsend?.(value.trim());
 	}
 
-	/** Stop, then the field: the control is about to be a Send that the empty field disables. */
+	/**
+	 * Stop, then the field when the control had the focus (a keyboard Stop): the control is about
+	 * to be a Send that the empty field disables. A tap that leaves the control unfocused, as Safari's
+	 * does, moves no focus, so a phone's keyboard does not rise over the words the owner stopped
+	 * to read.
+	 */
 	function stop() {
+		const had = document.activeElement === control;
 		onstop?.();
-		field?.focus();
+		if (had) field?.focus();
+	}
+
+	/** A held key on the control acts once: a Send must not turn into its own Stop. */
+	function once(event: KeyboardEvent) {
+		if (event.repeat) event.preventDefault();
 	}
 
 	// An answer that ends with focus on Stop: the control turns into a disabled Send, which would
@@ -122,6 +133,7 @@
 			aria-label={running ? 'Stop' : 'Send'}
 			disabled={!running && !sendable}
 			onclick={running ? stop : undefined}
+			onkeydown={once}
 		>
 			{#if running}
 				<span class="square" aria-hidden="true"></span>

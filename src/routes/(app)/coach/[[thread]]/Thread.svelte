@@ -170,6 +170,15 @@
 	);
 
 	/**
+	 * A turn of this visit that was answered in full before the last question stored: it still
+	 * shows, above, and does not stop the last answer from offering its own action.
+	 */
+	const answeredEarlier = (turn: CoachTurn) => {
+		const at = turn.settled && turn.answered ? ownerOf(turn) : -1;
+		return at >= 0 && at < thread.messages.findLastIndex((m) => m.from === 'owner');
+	};
+
+	/**
 	 * The question behind an interrupted or failed last answer, when it can be asked again: the
 	 * last owner message (a failed Retry leaves the earlier partial before its own). Not while a
 	 * turn here still shows.
@@ -177,7 +186,7 @@
 	const retryable = $derived.by((): StoredQuestion | null => {
 		const last = lastShown;
 		const owner = thread.messages.findLast((m) => m.from === 'owner');
-		const showing = turns.some((turn) => modeOf(turn));
+		const showing = turns.some((turn) => modeOf(turn) && !answeredEarlier(turn));
 		if (showing || last?.from !== 'coach' || !last.retryable || owner?.from !== 'owner')
 			return null;
 		return owner.clientId ? { clientMessageId: owner.clientId, text: owner.text } : null;
@@ -190,7 +199,7 @@
 	const stoppedQuestion = $derived.by((): string | null => {
 		const last = lastShown;
 		const owner = thread.messages.findLast((m) => m.from === 'owner');
-		const showing = turns.some((turn) => modeOf(turn));
+		const showing = turns.some((turn) => modeOf(turn) && !answeredEarlier(turn));
 		if (showing || last?.from !== 'coach' || last.ended !== MESSAGE_STATUS_LABEL.stopped)
 			return null;
 		return owner?.from === 'owner' ? owner.text : null;
@@ -628,7 +637,7 @@
 						<StepLine
 							running={turn.running}
 							steps={turn.chips}
-							answering={turn.drafts.length > 0 || turn.blocks.length > 0}
+							answering={drafts.length > 0 || blocks.length > 0}
 						/>
 						{#if blocks.length || drafts.length}
 							<!-- The drafts inside it: its sources row and the line under it come after them. -->

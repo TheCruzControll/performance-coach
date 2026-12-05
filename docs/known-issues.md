@@ -185,6 +185,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   screen says so, or the sheets are precached.
 - **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
   opens from Coach (`v2/20`). Found building `v2/21a`.
+- **A stopped answer can sit above an earlier one until the page is reloaded (older than v2/19c).**
+  Ask a question and read its answer, ask a second and stop it: the second question, its partial
+  answer and "You stopped this answer" are drawn above the first, because stored messages are
+  drawn before the answers of this visit (`src/routes/(app)/coach/[[thread]]/Thread.svelte`). A
+  reload puts them in order. Ask again is offered on it since v2/19c; no test covers that case.
+- **The composer on a phone (v2/19c).** About 60 px sits between the last message and the composer
+  where the design draws 28; text still scrolls in view in the strips beside and under the pill;
+  and a toast sits 10 px over the composer's band, which is 18 px over the pill. Whether Stop
+  raises the keyboard on an iPhone is unchecked on a device: it moves focus to the field only when
+  the button had it.
 - **A block the policy could not check loses its kind (`v2/19b`).** The stream sends a fact or a
   metric the output policy could not check as a note (`block_replaced`, reason `ungrounded`), and
   the wire carries no kind for it, so the screen shows 'Not checked against your data' with no kind
