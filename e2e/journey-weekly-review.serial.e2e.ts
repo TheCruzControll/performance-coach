@@ -241,11 +241,18 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		const shown: string[] = [];
 		for (const lineage of [s.lineages.benchMonday, s.lineages.benchThursday]) {
 			await gotoHydrated(page, `/train/session/${lineage}`);
-			const exercises = page.getByTestId('exercises');
-			await expect(exercises).toContainText('Bench press');
-			const words = (await exercises.textContent()) ?? '';
+			// The fixed bench line is the bench's second set: its words are in the bench's step.
+			const bench = page
+				.getByTestId('exercise')
+				.filter({ has: page.getByText('Bench press', { exact: true }) });
+			await bench.click();
+			const step = page.getByTestId('change-sheet');
+			await expect(step).toContainText(/\d kg/);
+			const words = (await step.textContent()) ?? '';
 			expect(words, 'no bench at the full step').not.toContain('87.5 kg');
 			shown.push(words.includes('86.25 kg') ? 'half' : words.includes('85 kg') ? 'kept' : '?');
+			await page.keyboard.press('Escape');
+			await expect(step).toBeHidden();
 		}
 		expect(shown.sort()).toEqual(['half', 'kept']);
 		await shoot(page, testInfo, 'train-session');

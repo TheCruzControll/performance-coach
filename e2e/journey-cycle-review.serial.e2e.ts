@@ -164,8 +164,16 @@ async function onTime(page: Page, seeded: SeededReview, testInfo: TestInfo) {
 	await capture(page, testInfo, '4-train-week-1');
 	await page.locator(`a[href="/train/session/${strength.lineage}"]`).click();
 	await expect(page).toHaveURL(new RegExp(`/train/session/${strength.lineage}$`));
-	await expect(page.getByTestId('exercises')).toContainText('of your estimated 1RM');
+	// A main lift's row has its load; its step says what the load is a share of.
+	const lifted = page
+		.getByTestId('exercise')
+		.filter({ has: page.getByTestId('exercise-load').filter({ hasText: /\d\s*kg\s*$/ }) });
+	await expect(lifted.first()).toBeVisible();
 	await capture(page, testInfo, '4-session-estimated');
+	await lifted.first().click();
+	await expect(page.getByTestId('change-sheet')).toContainText('of your estimated 1RM');
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('change-sheet')).toBeHidden();
 
 	// 5. Changes: version 2, and version 1 (the plan created), which opens read-only.
 	await gotoHydrated(page, '/train/history');

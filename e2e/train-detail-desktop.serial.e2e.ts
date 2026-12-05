@@ -1,13 +1,11 @@
 /**
  * A session's detail and Changes (History) in a desktop window (docs/design-system.md, Responsive
- * layout → Screens). The session is wide: its side column (the edits, the details, the baseline
- * callout) sits left of its main column (the exercises, the run, a class's metrics), and each edit
- * sheet opens as a centred dialog. Changes is split: the list in its column, the change picked
- * beside it behind a hairline, which stays in the URL. The program components adapt to their
- * column with container queries (ExerciseBlock, RunSegments, SessionDetails, BaselineCallout).
- * Every designed state keeps its frame: not found, a failed load, offline, an older version, a
- * tapped line loading, 'no changes yet' and a failed 'Show older changes'. Serial: programs are
- * the one owner's (e2e/program-support.ts).
+ * layout → Screens). The session is one readable column (Instrument v2, v2/08a3; the week beside
+ * it is v2/08c): its title and line, its rows, Change at the top right, and each edit sheet opens
+ * as a centred dialog. Changes is split: the list in its column, the change picked beside it
+ * behind a hairline, which stays in the URL. Every designed state keeps its frame: not found, a
+ * failed load, offline, an older version, a tapped line loading, 'no changes yet' and a failed
+ * 'Show older changes'. Serial: programs are the one owner's (e2e/program-support.ts).
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
@@ -18,7 +16,6 @@ import {
 	DESKTOP,
 	DESKTOP_WIDTHS,
 	boxOf,
-	expectInColumn,
 	expectMainCentred,
 	expectNoShift,
 	expectNoSideScroll,
@@ -51,12 +48,11 @@ const THEMES = ['dark', 'light'] as const;
 type Theme = (typeof THEMES)[number];
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-const side = (page: Page) => page.getByTestId('session-side');
-const main = (page: Page) => page.getByTestId('session-main');
-const edits = (page: Page) => page.getByRole('group', { name: 'Change this session' });
 const cards = (page: Page) => page.getByTestId('session-card');
+/** An exercise's row, by its name; a run's part or a class's metric. */
 const exercise = (page: Page, name: string) =>
-	page.getByTestId('exercise').filter({ has: page.getByRole('heading', { name, exact: true }) });
+	page.getByTestId('exercise').filter({ has: page.getByText(name, { exact: true }) });
+const facts = (page: Page) => page.getByTestId('session-row');
 const list = (page: Page) => page.getByTestId('history-list');
 const versions = (page: Page) => page.getByTestId('version');
 /** A change's line, by its version: its name ends ', version n'. */
@@ -99,13 +95,6 @@ async function auditBothThemes(
 	await page.evaluate(() => delete document.documentElement.dataset.theme);
 }
 
-/** `left` lies wholly left of `right`, and their tops are level (±1 px). */
-async function expectBeside(left: Locator, right: Locator) {
-	const [a, b] = [await boxOf(left), await boxOf(right)];
-	expect(a.x + a.width, `${left} ends before ${right} starts`).toBeLessThanOrEqual(b.x);
-	expect(Math.abs(a.y - b.y), `${left} and ${right} start level`).toBeLessThanOrEqual(1);
-}
-
 /** `right` starts at or right of `left`'s right edge, and they overlap vertically. */
 async function expectRightOf(right: Locator, left: Locator) {
 	const [a, b] = [await boxOf(left), await boxOf(right)];
@@ -132,30 +121,9 @@ async function expectHairlineColumn(page: Page) {
 }
 
 /**
- * The session's two columns: centred beside the rail at --content-wide, or the whole area right
- * of the rail where that is narrower (a 1024 px window), the side column (at least
- * --content-list) left of the main one (at most --content-readable), level with its top (an
- * older version's banner, when there is one), nothing sideways.
+ * A readable screen (the session, a 404, an error, offline): the readable column, centred beside
+ * the rail.
  */
-async function expectSessionColumns(page: Page) {
-	const rail = await boxOf(page.getByRole('navigation', { name: 'Primary' }));
-	const area = (await layoutWidth(page)) - (rail.x + rail.width);
-	await expectMainCentred(page, Math.min(await tokenPx(page, '--content-wide'), area));
-	const banner = page.getByTestId('older-version');
-	if (await banner.count()) {
-		await expectBeside(side(page), banner);
-		await expectBelow(main(page), banner);
-	} else await expectBeside(side(page), main(page));
-	expect((await boxOf(side(page))).width).toBeGreaterThanOrEqual(
-		(await tokenPx(page, '--content-list')) - 1
-	);
-	expect((await boxOf(main(page))).width).toBeLessThanOrEqual(
-		(await tokenPx(page, '--content-readable')) + 1
-	);
-	await expectNoSideScroll(page);
-}
-
-/** A readable screen (a 404, an error, offline): the readable column, centred beside the rail. */
 async function expectReadable(page: Page) {
 	await expectMainCentred(page, await tokenPx(page, '--content-readable'));
 	await expectNoSideScroll(page);
@@ -213,7 +181,7 @@ test.describe('a program that starts next week', () => {
 		seeded = await seedProgram(request, { fixture: 'hybrid', start: 'next_week' });
 	});
 
-	test('a strength session: the edits, details and callout beside the exercises, nothing moving as it loads', async ({
+	test('a strength session: one readable column, Change at its top right, nothing moving as it loads', async ({
 		page
 	}, testInfo) => {
 		const errors = trackConsoleErrors(page);
@@ -221,81 +189,67 @@ test.describe('a program that starts next week', () => {
 		// alternatives stream in.
 		await page.goto(open(titled('Full body')), { waitUntil: 'domcontentloaded' });
 		await page.waitForFunction(() => document.fonts.status === 'loaded');
+		const rows = page.getByTestId('session-rows');
+		const change = page.getByTestId('change-session');
 		await expectNoShift(page, {
-			boxes: [side(page), main(page)],
+			boxes: [change, rows, page.getByTestId('start-workout')],
 			action: () => page.waitForLoadState('networkidle')
 		});
-		await expectSessionColumns(page);
-		await expect(main(page).getByTestId('exercise')).toHaveCount(4);
-		await expect(side(page).getByTestId('session-facts')).toBeVisible();
-		await expect(side(page).getByTestId('baseline-callout')).toBeVisible();
-		await expectInColumn(page, edits(page), side(page), [main(page)]);
+		await expectReadable(page);
+		await expect(rows.getByTestId('exercise')).toHaveCount(4);
+		await expect(page.getByTestId('baseline-callout')).toBeVisible();
+		// Change ends the top line, level with Back, at the column's right edge.
+		const [back, top, column] = [
+			await boxOf(page.getByTestId('back-to-train')),
+			await boxOf(change),
+			await boxOf(page.getByTestId('session-detail'))
+		];
+		expect(Math.abs(back.y + back.height / 2 - (top.y + top.height / 2))).toBeLessThanOrEqual(1);
+		expect(Math.abs(top.x + top.width - (column.x + column.width))).toBeLessThanOrEqual(1);
 
-		// WIDE_EXERCISE: in the main column the coach's words sit beside the sets.
-		const squat = exercise(page, 'Back squat');
-		const sets = squat.getByRole('list', { name: 'Back squat: sets' });
-		const note = squat.locator('.note');
-		await expectRightOf(note, sets);
-
-		// WIDE_CALLOUT is the card's width, not the window's: in the side column its steps stay
-		// under the why; only a card 35 rem or more wide sets them beside it.
-		const callout = page.getByTestId('baseline-callout');
-		await expectBelow(callout.locator('ol'), callout.locator('p').first());
-
-		// Hover and focus; Tab goes side column (Change) then main (each exercise's Change).
-		const change = page.getByTestId('change-session');
-		const background = () => change.evaluate((el) => getComputedStyle(el).backgroundColor);
-		const resting = await background();
+		// Hover and focus: Change brightens; Tab goes from Change to the first exercise's row,
+		// whose name dims under the pointer.
+		const colour = (locator: Locator) => () => locator.evaluate((el) => getComputedStyle(el).color);
+		const resting = await colour(change)();
 		await change.hover();
-		await expect.poll(background, { message: 'a hover state' }).not.toBe(resting);
+		await expect.poll(colour(change), { message: 'a hover state' }).not.toBe(resting);
 		await page.mouse.move(5, 5);
 		await change.focus();
-		const power = page.getByRole('button', { name: 'Change Power clean', exact: true });
+		const power = exercise(page, 'Power clean');
 		await page.keyboard.press('Tab');
 		await expect(power).toBeFocused();
 		expect(await power.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
 		expect(await power.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+		const name = power.getByTestId('exercise-name');
+		const named = await colour(name)();
+		await power.hover();
+		await expect.poll(colour(name), { message: 'a row’s hover state' }).not.toBe(named);
+		await page.mouse.move(5, 5);
 		await auditBothThemes(page, testInfo, 'strength');
 
-		for (const width of DESKTOP_WIDTHS) {
+		for (const width of [...DESKTOP_WIDTHS, BELOW_DESKTOP_WIDTH]) {
 			await page.setViewportSize({ width, height: 900 });
-			await expectSessionColumns(page);
+			await expectNoSideScroll(page);
+			if (width >= DESKTOP_WIDTHS[0]) await expectReadable(page);
 		}
-		// At 1024 px the main column is narrower than WIDE_EXERCISE: the coach's words go back above
-		// the sets, as on a phone.
-		await page.setViewportSize({ width: DESKTOP_WIDTHS[0], height: 900 });
-		await expectBelow(sets, note);
-		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
-		await expectNoSideScroll(page);
-		// Under 35 rem the card is too narrow for WIDE_CALLOUT: the steps stay under the why.
-		await expectBelow(callout.locator('ol'), callout.locator('p').first());
 		expect(errors).toEqual([]);
 	});
 
-	test('an interval run: its steps in the main column, each segment on one line', async ({
-		page
-	}, testInfo) => {
+	test('an interval run: its parts as rows in the readable column', async ({ page }, testInfo) => {
 		await gotoHydrated(page, open(titled('Intervals')));
-		await expectSessionColumns(page);
-		await expect(main(page).getByTestId('run-step')).toHaveCount(3);
-		await expectInColumn(page, edits(page), side(page), [main(page)]);
-
-		// WIDE_RUN: the pace and effort at the end of the segment's line.
-		const interval = main(page).getByTestId('run-step').nth(1).getByRole('listitem').first();
-		await expectRightOf(interval.locator('.effort'), interval.locator('.headline'));
+		await expectReadable(page);
+		// Warm-up, the repeat group's two parts, cool-down, then the effort.
+		await expect(facts(page)).toHaveCount(5);
+		await expect(facts(page).nth(1)).toContainText('6 × 400 m');
 		await auditBothThemes(page, testInfo, 'run');
 	});
 
-	test('a Muay Thai class: its metrics take the main column, beside its edits', async ({
+	test('a Muay Thai class: its effort and metrics as rows in the readable column', async ({
 		page
 	}, testInfo) => {
 		await gotoHydrated(page, open(titled('Muay Thai class')));
-		await expectSessionColumns(page);
-		const details = main(page).getByTestId('session-facts');
-		await expect(details.locator('.metric')).toHaveCount(4);
-		await expectInColumn(page, edits(page), side(page), [main(page)]);
-		// WIDE_DETAILS: the two stats stack beside the metrics.
-		await expectRightOf(details.locator('dl'), details.getByRole('list').first());
+		await expectReadable(page);
+		await expect(facts(page)).toHaveCount(5);
 		await auditBothThemes(page, testInfo, 'muay-thai');
 	});
 
@@ -315,7 +269,7 @@ test.describe('a program that starts next week', () => {
 		await expect(move).toBeHidden();
 
 		const swap = page.getByRole('dialog', { name: 'Swap exercise' });
-		await page.getByRole('button', { name: 'Change Back squat', exact: true }).click();
+		await exercise(page, 'Back squat').click();
 		await page.getByTestId('change-sheet').getByTestId('swap-exercise').click();
 		await expectCentredDialog(page, swap);
 		await swap.getByRole('radio').first().check();
@@ -331,7 +285,7 @@ test.describe('a program that starts next week', () => {
 		await adjust.getByRole('button', { name: 'Decrease Repeats' }).click();
 		await save(adjust).click();
 		await expect(toastWith(page, 'Adjusted Intervals · version 4')).toBeVisible();
-		await expect(main(page).getByTestId('run')).toContainText('Repeat 5 times');
+		await expect(facts(page).nth(1)).toContainText('5 × 400 m');
 
 		const skip = page.getByRole('dialog', { name: 'Skip session' });
 		await gotoHydrated(page, open(titled('Easy run')));
@@ -340,8 +294,8 @@ test.describe('a program that starts next week', () => {
 		await expectCentredDialog(page, skip);
 		await save(skip).click();
 		await expect(toastWith(page, 'Skipped Easy run · version 5')).toBeVisible();
-		await expect(side(page).getByTestId('session-skipped')).toBeVisible();
-		await expectSessionColumns(page);
+		await expect(page.getByTestId('session-skipped')).toBeVisible();
+		await expectReadable(page);
 	});
 
 	test('an unknown session or version is the 404 page, centred in the readable column', async ({
@@ -359,7 +313,7 @@ test.describe('a program that starts next week', () => {
 		}
 	});
 
-	test('?v=1 tops the main column with the older-version banner, linking to the current one', async ({
+	test('?v=1 says it is an older version above its rows, linking to the current one', async ({
 		page,
 		request
 	}, testInfo) => {
@@ -368,18 +322,17 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, `${open(full)}?v=1`);
 		const banner = page.getByTestId('older-version');
 		await expect(banner).toContainText('Older version · read-only');
-		const [bannerBox, column] = [await boxOf(banner), await boxOf(main(page))];
-		expect(Math.abs(bannerBox.x - column.x), 'across the main column').toBeLessThanOrEqual(1);
-		expect(Math.abs(bannerBox.width - column.width), 'its full width').toBeLessThanOrEqual(1);
-		await expectBelow(main(page), banner);
-		await expectBeside(side(page), banner);
-		await expectNoSideScroll(page);
+		const [bannerBox, rows] = [await boxOf(banner), await boxOf(page.getByTestId('session-rows'))];
+		expect(Math.abs(bannerBox.x - rows.x), 'across the column').toBeLessThanOrEqual(1);
+		expect(Math.abs(bannerBox.width - rows.width), 'its full width').toBeLessThanOrEqual(1);
+		await expectBelow(page.getByTestId('session-rows'), banner);
+		await expectReadable(page);
 		await auditBothThemes(page, testInfo, 'older-version');
 
 		await banner.getByTestId('current-version').click();
 		await expect(page).toHaveURL(new RegExp(`${open(full)}$`));
 		await expect(banner).toHaveCount(0);
-		await expectSessionColumns(page);
+		await expectReadable(page);
 	});
 
 	test.describe('with the network in the test’s hands', () => {
@@ -403,7 +356,7 @@ test.describe('a program that starts next week', () => {
 			await auditBothThemes(page, testInfo, 'train-pending');
 			release();
 			await expect(heading(page)).toHaveText('Easy run');
-			await expectSessionColumns(page);
+			await expectReadable(page);
 			await page.unrouteAll({ behavior: 'wait' });
 
 			await moveThroughAction(request, full.lineage, addDays(seeded.weekStart, 2), 1);
@@ -417,7 +370,7 @@ test.describe('a program that starts next week', () => {
 			await auditBothThemes(page, testInfo, 'history-pending');
 			release();
 			await expect(page.getByTestId('older-version')).toContainText('Version 1 of your plan');
-			await expectSessionColumns(page);
+			await expectReadable(page);
 		});
 
 		test('a session whose data fails to load shows the designed error, whose Try again loads it', async ({
@@ -439,8 +392,8 @@ test.describe('a program that starts next week', () => {
 
 			await page.unrouteAll({ behavior: 'ignoreErrors' });
 			await error.getByRole('button', { name: 'Try again' }).click();
-			await expect(side(page)).toBeVisible();
-			await expectSessionColumns(page);
+			await expect(page.getByTestId('session-detail')).toBeVisible();
+			await expectReadable(page);
 		});
 	});
 

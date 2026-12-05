@@ -121,12 +121,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
-- **A session's page says some things twice until its v2 layout lands.** `v2/08a1` puts the v2
-  line under the title in the page's eyebrow ('Saturday 21 November · Morning · moved from Mon ·
-  week 1 · about 60 min'), while the v1 page still shows the Moved badge and the Duration tile,
-  and the edit sheets' description repeats the whole line after the exercise or session name.
-  Closes when the page's v2 layout (`v2/08a3`, `v2/08a4`) replaces the badge and the tiles, and
-  the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
+- **An edit sheet repeats the session's line until the sheets are rebuilt.** The edit sheets'
+  description repeats the whole line under the title ('Saturday 21 November · Morning · moved
+  from Mon · week 1 · about 60 min') after the exercise or session name. The page itself
+  (`v2/08a3`) says it once. Closes when the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
+- **A lift's target RPE is not on its session's page (`v2/08a3`).** An exercise's row shows its
+  sets and its load (spec D3), and its step in Change its summary ('3 sets of 8–10') and detail
+  lines, which carry the other sets' RPE but not the main set's (`exerciseWords`, spec §8.3). So a
+  lift whose load is known or found in a baseline week shows its target RPE only in Adjust's
+  stepper, which a session that can no longer change does not offer; one set by feel outside a
+  baseline week still reads 'RPE 8' in its load column. The spec's D3 and its e2e plan
+  put the RPE in the step; §8.3 does not word it. PRD §7 lists target RPE per exercise. Found
+  building `v2/08a3`. Closes when the lead or the owner picks the words (the summary 'at RPE 8',
+  or a detail line) and `session-words.ts` adds them.
+- **The session page's v2 defaults the owner has not confirmed (`v2/08a3`; spec D3, D4, Q4).**
+  An exercise's row is its sets and load, everything else one tap away; a run part keeps its pace
+  and its zone in bpm under its value, which Paper's interval rows do not draw; and a run's and a
+  class's page keep Start, which Paper draws on neither. Closes on the owner's answers.
 - **A run's and a class's Change has no whole-session swap.** Paper's Change for a run offers
   'Swap it for something else' (an easy bike ride, a rowing machine, a hill walk). No service swaps a
   planned session for another kind, so Change offers Move, Make it shorter or easier and Skip
@@ -137,10 +148,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `e2e/train-detail-desktop.serial.e2e.ts` checks only that each edit is a centred dialog. The
   panel's own checks (it sits at the window's right edge; axe on a dialog over the panel, dark and
   light) arrive with `v2/08c`. Closes when `v2/08c` adds them.
-- **Change's menu closes whenever its session cannot change.** `ChangeSheet` closes itself when
-  the session is locked, so the read-only exercise step the spec's §4.3 draws for done, passed,
-  skipped and older sessions cannot open; `v2/08a3` relaxes that rule for the step. No page
-  reaches it today: those sessions draw no Change and no exercise pill.
 - **Train on desktop shows the week alone.** Paper's board 11 puts the picked session in a column
   at the right of the week; `v2/07a1` leaves that column out, so a session opens on its own page.
   Closes when v2/08 builds the session's page and its desktop column.

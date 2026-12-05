@@ -90,6 +90,8 @@ export const SESSION_ERROR = {
 export interface SessionScreen {
 	lineage: string;
 	title: string;
+	/** The day it is planned on: on the owner's today, its Start leads (amber). */
+	date: IsoDate;
 	/** The owner's today, which the line under the title reads. */
 	today: IsoDate;
 	/** The line under the title: 'Sunday · Morning · five exercises · about 50 min' (sessionWhen). */
@@ -170,6 +172,7 @@ function screenOf(
 	return {
 		lineage: session.lineage,
 		title: session.title,
+		date: session.date,
 		today,
 		when: whenText(whenParts),
 		whenParts,

@@ -6,7 +6,8 @@
     exercise (a strength session: opens `pick`), Skip it this week, and Not sure? Ask the coach;
   - `pick`: the session's exercises, each opening `exercise`;
   - `exercise`: the exercise's summary and detail lines, then Change the weight, sets or reps
-    (Adjust) and Swap it for another lift (Swap), each while the session can change.
+    (Adjust) and Swap it for another lift (Swap), each while the session can change. The page
+    opens it from an exercise's row (v2/08a3), on a session that cannot change too: read-only.
   An edit opens over the menu: EditSheetHost, which this file imports, holds it, so the page holds
   no sheet code. The row that asked is the edit's trigger, so closing the edit returns focus to
   that row inside the still-open menu. Saving closes the edit and then the menu. The page's
@@ -65,7 +66,7 @@
 	}: Props = $props();
 
 	const exercise = $derived(session.exercises.find((e) => e.lineage === about));
-	/** The menu is offered while the session can change, and only then. */
+	/** The menu's edits are offered while the session can change, and only then. */
 	const canChange = $derived(!!session.edits && !session.edits.locked && !!session.change);
 	/** Adjust steps a run or a class as a whole; a strength session steps each exercise. */
 	const adjustsSession = $derived(!!session.adjust && session.adjust.kind !== 'strength');
@@ -136,10 +137,21 @@
 		onclose?.();
 	}
 
-	// Its sheet is only offered while the session can change: a session that stops (saved, skipped
-	// elsewhere) closes the menu, as the edit's own sheet closes.
+	/** The menu opened on a session that could change (plain: only the effect below reads it). */
+	let changing = false;
+
+	// A menu opened while the session could change closes once it stops (saved, skipped
+	// elsewhere), as the edit's own sheet closes. A session that cannot change opens only an
+	// exercise's step (done, passed, skipped, an older version), read-only, and it stays open:
+	// its words, with no edit rows.
 	$effect(() => {
-		if (open && !canChange) close();
+		if (!open) {
+			changing = false;
+		} else if (canChange) {
+			changing = true;
+		} else if (changing || step !== 'exercise') {
+			close();
+		}
 	});
 
 	let anchor: HTMLElement | undefined;

@@ -90,6 +90,7 @@ describe('the session screen’s load', () => {
 			const data = shown(await load(db, owner, lineageOf(stored, 0, 'Full body')));
 			expect(data).toMatchObject({
 				title: 'Full body',
+				date: MONDAY,
 				today: MONDAY,
 				when: 'Today · Morning · week 1 · about 60 min',
 				whenParts: [
@@ -188,6 +189,8 @@ describe('the session screen’s load', () => {
 			await saveBasics(owner, { name, weightUnit: 'lb', distanceUnit: 'km', timeZone }, { db });
 			const data = shown(await load(db, owner, lineageOf(stored, 1, 'Full body')));
 			expect(data).toMatchObject({
+				date: '2026-11-16',
+				today: MONDAY,
 				when: 'Monday 16 November · Morning · four exercises · about 60 min',
 				baseline: null,
 				change: { title: 'Change Monday’s session' }
