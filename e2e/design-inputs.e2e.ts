@@ -1,7 +1,7 @@
 /**
  * The input primitives on /design → Inputs. NumberField, TextArea and the date TextField: phone
  * keypads, sanitising, blank-stays-blank, labels, descriptions and errors. NumberStepper: its
- * error. ChoiceGroup and
+ * error, and a value off its step kept until it is changed. ChoiceGroup and
  * DayPicker: keyboard, value order, selection marks, errors and hit areas. Toggle: a switch
  * the whole row flips. TagInput: adding, refusing, removing, suggestions, limits and what it
  * announces.
@@ -208,6 +208,43 @@ test.describe('/design → Inputs: text and numbers', () => {
 		await expect(page.getByRole('spinbutton', { name: 'Reps' })).not.toHaveAttribute(
 			'aria-describedby'
 		);
+	});
+
+	test('NumberStepper keeps a value off its step until it is changed, and stores a typed one on the step', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		await openInputs(page);
+		const longRun = page.getByRole('spinbutton', { name: 'Long run', exact: true });
+		const stored = page.getByTestId('long-run-value');
+		// 24.5 km on a whole-km step, shown as it is, not as 25.
+		await expect(longRun).toHaveValue('24.5');
+		await expect(longRun).toHaveAttribute('aria-valuenow', '24.5');
+		await expect(longRun).toHaveAttribute('aria-valuetext', '24.5 km');
+		await expect(stored).toHaveText('value: 24.5');
+
+		// Focus passes through the field with nothing typed: nothing changes.
+		await longRun.focus();
+		await expect(longRun).toBeFocused();
+		await longRun.blur();
+		await expect(longRun).not.toBeFocused();
+		await expect(longRun).toHaveValue('24.5');
+		await expect(longRun).toHaveAttribute('aria-valuenow', '24.5');
+		await expect(stored).toHaveText('value: 24.5');
+
+		// + goes to the step it reaches, 25, not past it to 26.
+		await page.getByRole('button', { name: 'Increase Long run', exact: true }).click();
+		await expect(longRun).toHaveValue('25');
+		await expect(stored).toHaveText('value: 25');
+
+		// A number typed is stored on the step.
+		await longRun.focus();
+		await longRun.fill('21.3');
+		await longRun.blur();
+		await expect(longRun).toHaveValue('21');
+		await expect(longRun).toHaveAttribute('aria-valuenow', '21');
+		await expect(stored).toHaveText('value: 21');
+		expect(errors).toEqual([]);
 	});
 });
 

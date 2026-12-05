@@ -6,10 +6,13 @@
   assistive tech as a spinbutton; an error marks it invalid and is announced in place of the hint.
   `format` and `parse` show and read the value another way (seconds as m:ss). `size="md"` is
   Paper's 52 px stepper (the plate calculator's), and `hideLabel` keeps the label for assistive
-  tech only, where a sheet's title already says it.
+  tech only, where a sheet's title already says it. A value changes only when the owner changes
+  it: one stored off the step is shown as it is, kept through a focus that types nothing, and
+  stepped from where it is (number-stepper.ts).
 -->
 <script lang="ts">
 	import IconButton from './IconButton.svelte';
+	import { committed, drafted, movedTo, shownNumber, type StepperScale } from './number-stepper.ts';
 
 	interface Props {
 		value: number;
@@ -20,7 +23,10 @@
 		/** Larger jump for PageUp/PageDown. */
 		bigStep?: number;
 		unit?: string;
-		/** Decimal places shown; defaults to the precision of `step`. */
+		/**
+		 * Decimal places a value rounds to; defaults to the precision of `step`. A value stored with
+		 * more is shown with them.
+		 */
 		decimals?: number;
 		hint?: string;
 		/** Replaces the hint while shown. */
@@ -72,23 +78,24 @@
 	const places = $derived(decimals ?? String(step).split('.')[1]?.length ?? 0);
 	// Plain string formatting on purpose: creating an Intl formatter during hydration costs
 	// ~15–20 ms on a phone-class CPU (measured), which shows up as Total Blocking Time.
-	const display = $derived(format ? format(value) : String(Number(value.toFixed(places))));
+	const display = $derived(format ? format(value) : shownNumber(value, places));
+	const scale = $derived<StepperScale>({ min, max, step, places });
 
 	let editing = $state(false);
 	let draft = $state('');
+	/** The text focus put in the field: while the draft is still this, nothing was typed. */
+	let shown = '';
 
-	function clampRound(next: number): number {
-		const snapped = Math.round(next / step) * step;
-		const fixed = Number(snapped.toFixed(Math.max(places, 6)));
-		return Math.min(max, Math.max(min, Number(fixed.toFixed(places))));
-	}
-
-	function set(next: number) {
-		const v = clampRound(next);
+	function store(v: number) {
 		if (v !== value) {
 			value = v;
 			onchange?.(v);
 		}
+	}
+
+	/** A move to `next`: −, +, the keys, a hold's repeat. */
+	function set(next: number) {
+		store(movedTo(next, value, scale));
 	}
 
 	// ---- press-and-hold repeat -------------------------------------------------------
@@ -160,6 +167,7 @@
 	function onfocus(event: FocusEvent) {
 		editing = true;
 		draft = display;
+		shown = display;
 		const input = event.currentTarget as HTMLInputElement;
 		// Select after the browser has placed the caret. Only while still editing this field:
 		// select() also focuses the input, so a frame that lands after Enter/Escape/blur (slow
@@ -169,24 +177,17 @@
 		});
 	}
 
-	/** The draft as a number to commit; null when it keeps the value. */
-	function read(text: string): number | null {
-		const parsed = parse ? parse(text) : Number(text.replace(',', '.'));
-		return text.trim() !== '' && parsed !== null && Number.isFinite(parsed) ? parsed : null;
-	}
-
 	function commit() {
 		if (!editing) return;
 		editing = false;
-		const parsed = read(draft);
-		if (parsed !== null) set(parsed);
+		const typed = committed(draft, shown, scale, parse);
+		if (typed !== null) store(typed);
 	}
 
 	function oninput(event: Event & { currentTarget: HTMLInputElement }) {
 		draft = event.currentTarget.value;
 		if (!ondraft) return;
-		const parsed = read(draft);
-		ondraft(parsed === null ? null : clampRound(parsed));
+		ondraft(drafted(draft, shown, value, scale, parse));
 	}
 </script>
 

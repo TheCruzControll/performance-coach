@@ -57,13 +57,15 @@
 		dislikes.some((d) => likes.some((l) => l.toLowerCase() === d.toLowerCase()))
 	);
 
-	// Instrument v2 samples: a text field in each state, the "Changing a number" stepper, and the
-	// choice list (a card with hints under the label, one with short hints at the row's end, and
-	// the days of the week as several).
+	// Instrument v2 samples: a text field in each state, the "Changing a number" stepper (and one
+	// holding a value off its step, as the planner stores them), and the choice list (a card with
+	// hints under the label, one with short hints at the row's end, and the days of the week as
+	// several).
 	let fieldFilled = $state('Romanian deadlift');
 	let fieldHint = $state('');
 	let setWeight = $state(102.5);
 	let setRepetitions = $state(5);
+	let longRun = $state(24.5);
 	let years = $state<'under-year' | 'few-years' | 'several-years' | 'decade' | null>('few-years');
 	let yearsShort = $state<'under-year' | 'few-years' | 'several-years' | 'decade' | null>(null);
 	let planDays = $state<Weekday[]>(['mon', 'wed', 'fri']);
@@ -342,6 +344,16 @@
 			<div class="fields">
 				<NumberStepper bind:value={setWeight} label="Weight" unit="kg" step={2.5} chars={5} />
 				<NumberStepper bind:value={setRepetitions} label="Repetitions" min={1} max={50} />
+				<div class="with-value">
+					<NumberStepper
+						bind:value={longRun}
+						label="Long run"
+						unit="km"
+						chars={4}
+						hint="Whole km steps; a distance planned between them stays until you change it."
+					/>
+					{@render readout('long-run-value', longRun)}
+				</div>
 			</div>
 		</Surface>
 	</Section>
