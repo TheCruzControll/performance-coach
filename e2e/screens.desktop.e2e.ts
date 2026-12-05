@@ -50,6 +50,12 @@ const SIGNED_IN: Screen[] = [
 	{ name: 'profile-equipment', path: '/profile/equipment', heading: 'Equipment', shell: true },
 	{ name: 'profile-security', path: '/profile/security', heading: 'Security', shell: true },
 	{
+		name: 'profile-security-codes',
+		path: '/profile/security/codes',
+		heading: /^\d+ codes? left$/,
+		shell: true
+	},
+	{
 		name: 'profile-security-devices',
 		path: '/profile/security/devices',
 		heading: 'Devices',

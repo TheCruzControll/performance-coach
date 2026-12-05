@@ -229,12 +229,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   progress.** Sessions store a time of day, not a clock time, so the day and its line say 'This
   evening' and the length only; a workout in progress reads 'In progress on this device' or 'on
   another device', as neither its exercise nor its set is on the summary Today reads.
-- **Security is half Instrument v2 until `v2/23b` and `v2/23c`.** Signed-in devices and Recent
-  activity are their own screens (`v2/23a`), but Security itself keeps its old Passkeys and
-  Recovery codes sections (cards, icon tiles, the pip meter, badges, the 'Passkeys & devices'
-  eyebrow and a full-width red Sign out button), with the two new rows under them and over Sign out
-  (`src/routes/(app)/profile/security/+page.svelte`). Closes when `v2/23b` makes the codes a
-  screen and `v2/23c` makes Security the one list.
+- **Security is half Instrument v2 until `v2/23c`.** Recovery codes, Signed-in devices and Recent
+  activity are their own screens (`v2/23b`, `v2/23a`), but Security itself keeps its old Passkeys
+  section (cards, icon tiles, badges, the 'Passkeys & devices' eyebrow and a full-width red Sign out
+  button), with the three new rows under it and over Sign out
+  (`src/routes/(app)/profile/security/+page.svelte`). Closes when `v2/23c` makes Security the one
+  list.
+- **A reload or a closed tab loses the new recovery codes with no prompt.** `v2/23b` shows the new
+  set once, in place on Recovery codes, and an in-app move only raises a toast. Setup's codes
+  set a `beforeunload` prompt; Security's do not, because the spec leaves a leave unblocked. The
+  owner who loses them makes another set (docs/security.md, Making new codes). Closes if the owner
+  asks for the prompt.
+- **`RecoveryCodes.svelte` has no user since `v2/23b`.** Security's new codes draw their own list,
+  and setup drew its own in `v2/04c`. The file is kept unchanged; delete it when v2/04 or v2/25
+  next touches the shared codes components.
+- **Security's Recovery codes budget is not in the docs yet.** `docs/performance.md` lists the
+  WebAuthn route, but the initial-JS and CSS figures for `/(app)/profile/security/codes` come from
+  CI's budgets run, which this change did not read. Record them from that run.
 - **Devices' red rows do nothing before the page has started.** A row (`ListRow`) is a button
   that submits its form from script, so Sign out the other devices, unlike the old submit
   button, needs the page's JavaScript; a device's own Sign it out sits in a sheet, which always
@@ -595,6 +606,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   a rule is left out even where a lower goal's session holds a day it could take. Changing the
   sentence changes the words of every plan's decisions, weeks with no fight included, so it is the
   owner's call.
+- **A fight week could leave a session out beside a day it could take.** A session takes a lower
+  goal's day by having one session below it give way, so a day two of them keep from it together,
+  one by a rule and one by the room, stays out of its reach. Placement then gives the reason the
+  week as it stands bears out, not that lower-priority sessions gave way, and still makes the plan
+  (`src/lib/domain/programming/placement.ts`). No owner's plan is known to reach it: none of
+  about 44,000 swept plans did, and `src/lib/domain/programming/generate-fight-day.test.ts` builds
+  it at placement's boundary. Closes when more than one lower session may give way at once.
 - **Two fights in one week can put Muay Thai on the day before the second.** Placement keeps the
   week's Muay Thai before its first fight, but the schedule stage's event protection, moving a lift
   out of the second fight's last days, swaps it with a technique session, which lands on the day

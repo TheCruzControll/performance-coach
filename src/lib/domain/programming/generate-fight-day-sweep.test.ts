@@ -9,8 +9,8 @@
  * a week on varied days, with the base's classes, classes on other days or none, for a share of
  * them the classes hard and a hard run club or strength class besides, the fight on any weekday
  * of weeks 1, 2, 3 or 6, sometimes a second fight in its week, from a Monday, a Thursday or any
- * day of week 1. The second review's three owners and the third review's two are pinned among
- * them.
+ * day of week 1. The second review's three owners, the third review's two and the fourth
+ * review's one are pinned among them.
  *
  * For each week holding a fight:
  * 1. No session of the plan's own is on a fight's day.
@@ -329,7 +329,24 @@ const REVIEWED: readonly [string, TrainingProfile, IsoDate][] = [
 			{ day: 'sun', timeOfDay: 'morning' }
 		),
 		SCENARIO_START
-	]
+	],
+	...(
+		[
+			[
+				'fourth review, hybrid with strength first and a Sunday fight in week 3, four days: the lifts’ reason names one rule of several',
+				{
+					base: 'hybrid',
+					order: 'SMF',
+					days: 4,
+					available: ['mon', 'tue', 'thu', 'fri', 'sun'],
+					classes: ['mon', 'tue'],
+					hard: { club: 'running', day: 'wed', timeOfDay: 'morning' },
+					fights: [scenarioDay(3, 6)],
+					start: SCENARIO_START
+				}
+			]
+		] as const satisfies readonly [string, Owner][]
+	).map(([name, o]): [string, TrainingProfile, IsoDate] => [name, profileOf(o), o.start])
 ];
 
 // ---- The oracle -------------------------------------------------------------------------------

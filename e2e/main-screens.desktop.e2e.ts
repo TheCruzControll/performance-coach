@@ -162,7 +162,7 @@ test.describe('Security', () => {
 			page.getByRole('navigation', { name: 'Profile' }).getByTestId('security-link')
 		).toHaveAttribute('aria-current', 'page');
 
-		const groups = ['Passkeys', 'Recovery codes'];
+		const groups = ['Passkeys'];
 		await expect(columnOf(page).getByRole('heading', { level: 2 })).toHaveText(groups);
 		let bottom = 0;
 		for (const title of groups) {
@@ -170,9 +170,9 @@ test.describe('Security', () => {
 			expect(box.y, `${title} starts below what comes before it`).toBeGreaterThanOrEqual(bottom);
 			bottom = box.y + box.height;
 		}
-		// Devices and Recent activity: a row each, leading to their own screens.
-		const rows = await boxOf(page.getByTestId('devices-and-activity'));
-		expect(rows.y, 'the devices and activity rows come next').toBeGreaterThanOrEqual(bottom);
+		// Recovery codes, Devices and Recent activity: a row each, leading to their own screens.
+		const rows = await boxOf(page.getByTestId('recovery-and-devices'));
+		expect(rows.y, 'the recovery and devices rows come next').toBeGreaterThanOrEqual(bottom);
 		const signOut = await boxOf(page.getByTestId('sign-out'));
 		expect(signOut.y, 'Sign out comes last').toBeGreaterThanOrEqual(rows.y + rows.height);
 	});
@@ -190,8 +190,8 @@ test.describe('Security', () => {
 						.map((el) =>
 							el.dataset.testid === 'sign-out'
 								? 'Sign out'
-								: el.closest('[data-testid="devices-and-activity"]')
-									? 'Devices and activity'
+								: el.closest('[data-testid="recovery-and-devices"]')
+									? 'Recovery and devices'
 									: (el.closest('section')?.querySelector('h2')?.textContent?.trim() ?? 'header')
 						),
 				selector
@@ -204,8 +204,7 @@ test.describe('Security', () => {
 			'App',
 			'Security',
 			'Passkeys',
-			'Recovery codes',
-			'Devices and activity',
+			'Recovery and devices',
 			'Sign out'
 		]);
 
@@ -217,7 +216,7 @@ test.describe('Security', () => {
 				await page.evaluate(() => {
 					const el = document.activeElement as HTMLElement;
 					if (el.dataset.testid === 'sign-out') return 'Sign out';
-					if (el.closest('[data-testid="devices-and-activity"]')) return 'Devices and activity';
+					if (el.closest('[data-testid="recovery-and-devices"]')) return 'Recovery and devices';
 					return el.closest('section')?.querySelector('h2')?.textContent?.trim() ?? 'header';
 				})
 			);
@@ -226,10 +225,11 @@ test.describe('Security', () => {
 	});
 
 	for (const screen of [
-		{ path: '/profile/security/devices', heading: 'Devices' },
-		{ path: '/profile/security/activity', heading: 'Recent activity' }
+		{ path: '/profile/security/codes', heading: /^\d+ codes? left$/, title: 'Recovery codes' },
+		{ path: '/profile/security/devices', heading: 'Devices', title: 'Devices' },
+		{ path: '/profile/security/activity', heading: 'Recent activity', title: 'Recent activity' }
 	]) {
-		test(`${screen.heading} opens in Profile’s columns, Security open beside it`, async ({
+		test(`${screen.title} opens in Profile’s columns, Security open beside it`, async ({
 			page
 		}) => {
 			await gotoHydrated(page, screen.path);

@@ -45,6 +45,37 @@ export function devicesValue(devices: { count: number; recovery: boolean }): Row
 		: { value: String(devices.count) };
 }
 
+/**
+ * Security's "Recovery codes" row (6.2): how many are left. Few or none is a warning in words:
+ * "Only 3 left", "None left". The count is the server's (recoveryCodeStatus), never counted here.
+ */
+export function codesValue(codes: { unused: number }): RowValue {
+	const n = codes.unused;
+	if (n === 0) return { value: 'None left', tone: 'warning' };
+	if (n <= 3) return { value: `Only ${n} left`, tone: 'warning' };
+	return { value: `${n} left` };
+}
+
+/** The codes screen's unit, beside its numeral: "codes left", or "code left" for one. */
+export const codesLeftUnit = (n: number) => (n === 1 ? 'code left' : 'codes left');
+
+/**
+ * The codes screen's sentence under its numeral (6.2): each code signs you in once, or, with three
+ * or fewer left, a red line that says what to do (`warning`).
+ */
+export function codesNote(n: number): { text: string; warning: boolean } {
+	if (n === 0) {
+		return { text: 'None left. Make new codes, or a lost passkey locks you out.', warning: true };
+	}
+	if (n === 1) {
+		return { text: 'Only one left. Make new codes before you need it.', warning: true };
+	}
+	if (n <= 3) {
+		return { text: `Only ${n} left. Make new codes before you need one.`, warning: true };
+	}
+	return { text: 'Each one signs you in once if you lose every passkey.', warning: false };
+}
+
 /** Another device's row on Devices: when it was last active, or that it is a recovery sign-in. */
 export function deviceValue(session: DeviceSession, now: Date): string {
 	return session.kind === 'recovery'
