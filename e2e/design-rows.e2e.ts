@@ -83,7 +83,7 @@ for (const theme of ['dark', 'light'] as const) {
 		test('a list row is at least 60 px tall with a hairline under it, and a list’s last row has none', async ({
 			page
 		}) => {
-			await expect(page.locator('ul.list > li')).toHaveCount(6);
+			await expect(page.locator('ul.list > li')).toHaveCount(7);
 			const plain = await paint(
 				page.getByRole('button', { name: 'Exercise library', exact: true })
 			);
@@ -121,6 +121,13 @@ for (const theme of ['dark', 'light'] as const) {
 			expect(title.fontWeight).toBe('600');
 		});
 
+		test('a strong row has a 600 title and no tint', async ({ page }) => {
+			const strong = page.getByRole('button', { name: 'Stay signed in', exact: true });
+			await expect(strong).not.toHaveAttribute('aria-current', 'page');
+			const title = await paint(strong.locator('.title'));
+			expect(title.fontWeight).toBe('600');
+		});
+
 		test('a disabled row says Soon and has no chevron', async ({ page }) => {
 			const soon = page.locator('[aria-disabled="true"]', { hasText: 'Rest timer' });
 			await expect(soon).toContainText('Soon');
@@ -128,7 +135,7 @@ for (const theme of ['dark', 'light'] as const) {
 		});
 
 		test('no row draws an icon tile', async ({ page }) => {
-			await expect(page.locator('ul.list > li')).toHaveCount(6);
+			await expect(page.locator('ul.list > li')).toHaveCount(7);
 			await expect(page.locator('ul.list .tile')).toHaveCount(0);
 		});
 	});
