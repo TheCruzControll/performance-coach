@@ -526,7 +526,7 @@ The desktop specs (most also run axe and take screenshots in both themes):
   in, Use a recovery code, Copy the link for Safari, which copies the page's address); an address
   passkeys cannot use, with only the reason (the refusal `relyingPartyFor` gives 127.0.0.1,
   passed as route data because the e2e server pins ORIGIN, with the service worker blocked) and
-  with an address to open. Recovery keeps `AuthScreenLegacy`'s right-hand card until v2/04b: a
+  with an address to open. Recovery is one column too (v2/04b): its page title, Sign in at the window's top left, a recovery session that ran out (`?recovery=ended`, by a page load and by Create passkey after its expiry), and a
   wrong recovery code (the spec then deletes the `recovery:ip:` counter) and a recovery session
   minted through the test route and switched to `recovery` in SQL, so no code is burned. `auth.setup.ts` checks setup and its recovery codes at that size by
   resizing the same page, then asserts the iPhone viewport is back.

@@ -2,13 +2,17 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { PasskeyErrorKind } from '#lib/client/passkeys.ts';
 import {
+	codesLeftLede,
 	deleteKeptLabel,
 	keptLede,
+	NO_CODES,
 	openAddressLabel,
+	RECOVERY_ENDED,
 	SIGNED_OUT,
 	signInError,
 	SOMETHING_WRONG,
 	WAITING,
+	WRONG_CODE,
 	wrongAddressLede
 } from './auth-words';
 
@@ -92,6 +96,49 @@ describe('the wrong address', () => {
 
 	it('gives the server’s reason, verbatim, when it names no address', () => {
 		expect(wrongAddressLede({ reason, signInUrl: null })).toBe(reason);
+	});
+});
+
+describe('the recovery lines', () => {
+	it('counts the codes left in words, singular, none, and digits from thirteen', () => {
+		expect(codesLeftLede(9)).toEqual({
+			phone:
+				'Nine recovery codes left · The code got you in. A passkey for this phone unlocks everything else.',
+			desk: 'Nine recovery codes left · The code got you in. A passkey for this computer unlocks everything else.'
+		});
+		expect(codesLeftLede(1)).toBe(
+			'One recovery code left · The code got you in. Once you’re back, make a fresh set of codes in Security.'
+		);
+		expect(codesLeftLede(13)).toMatchObject({
+			phone: expect.stringMatching(/^13 recovery codes left · /)
+		});
+	});
+
+	it('switches to the fresh-set words at three codes or fewer, and says none is left at zero', () => {
+		expect(codesLeftLede(4)).toMatchObject({
+			phone: expect.stringContaining('A passkey for this phone unlocks everything else.')
+		});
+		expect(codesLeftLede(3)).toBe(
+			'Three recovery codes left · The code got you in. Once you’re back, make a fresh set of codes in Security.'
+		);
+		expect(codesLeftLede(0)).toBe(
+			'No recovery codes left · The code got you in. Once you’re back, make a fresh set of codes in Security.'
+		);
+	});
+
+	it('says a wrong code’s shape, and that nothing on the device can sign in with no codes', () => {
+		expect(WRONG_CODE).toBe(
+			'That code didn’t work. A code is 24 letters and numbers. Dashes and spaces don’t matter.'
+		);
+		expect(NO_CODES.lede.phone).toBe(
+			'Then nothing on this phone can let you in. The account has to be reset by hand, and the deployment notes say how.'
+		);
+	});
+
+	it('says the recovery session ran out, and the code is spent', () => {
+		expect(RECOVERY_ENDED.lede).toBe(
+			'That took longer than 15 minutes, so the code is spent. Start again with another one.'
+		);
 	});
 });
 

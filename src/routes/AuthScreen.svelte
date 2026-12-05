@@ -7,8 +7,9 @@
   eyebrow, card or footer. The lede becomes the error's one red line (`alert`), a new element so
   it is announced once.
 
-  Sign-in uses it (v2/04a). Recovery and first-run setup keep AuthScreenLegacy until v2/04b and
-  v2/04c, which add the back link row, the field and the page-size title they need.
+  Sign-in uses it (v2/04a), and so do the recovery screens (v2/04b): their back link row (`top`,
+  at the window's top left from 1024 px), their one field (`field`), a page-size title and a second
+  paragraph (`note`). Setup keeps AuthScreenLegacy until v2/04c.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -17,15 +18,21 @@
 		title: string;
 		/**
 		 * `question`: the sign-in question, Mona Sans 56/60. `display`: the display line, Hubot Sans
-		 * 56/60. Both are 72/76 from 1024 px.
+		 * 56/60. Both are 72/76 from 1024 px. `page`: a page's title, Hubot Sans 40/44 at every width.
 		 */
-		size?: 'question' | 'display';
+		size?: 'question' | 'display' | 'page';
 		/** The lede's words. */
 		lede: Snippet;
 		/** The lede is the error's red line (`role="alert"`). */
 		alert?: boolean;
 		/** The lede's test id. */
 		ledeTestId?: string;
+		/** A second paragraph under the lede, 20 px below it. */
+		note?: Snippet;
+		/** The back link row, above the room; first in the tab order. */
+		top?: Snippet;
+		/** One field (a TextField), 32 px under the question. */
+		field?: Snippet;
 		/** The one button and at most one link under it; nothing when there is nothing to do. */
 		actions: Snippet;
 		'data-testid'?: string;
@@ -37,27 +44,36 @@
 		lede,
 		alert = false,
 		ledeTestId,
+		note,
+		top,
+		field,
 		actions,
 		'data-testid': testId
 	}: Props = $props();
 </script>
 
 <div class="screen" data-testid={testId}>
-	<main id="main" tabindex="-1">
+	<main id="main" tabindex="-1" class:has-top={Boolean(top)}>
+		{#if top}<div class="top">{@render top()}</div>{/if}
 		<div class="question">
-			<h1 class="title" class:display={size === 'display'}>{title}</h1>
+			<h1 class="title" class:display={size === 'display'} class:page={size === 'page'}>
+				{title}
+			</h1>
 			{#if alert}
 				<p class="lede error" role="alert" data-testid={ledeTestId}>{@render lede()}</p>
 			{:else}
 				<p class="lede" data-testid={ledeTestId}>{@render lede()}</p>
 			{/if}
+			{#if note}<p class="lede note">{@render note()}</p>{/if}
 		</div>
-		<div class="actions">{@render actions()}</div>
+		{#if field}<div class="field">{@render field()}</div>{/if}
+		<div class="actions" class:after-field={Boolean(field)}>{@render actions()}</div>
 	</main>
 </div>
 
 <style>
 	.screen {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		min-height: 100dvh;
@@ -96,14 +112,39 @@
 		font: var(--type-display);
 	}
 
+	.title.page {
+		font: var(--type-title);
+		letter-spacing: var(--tracking-display);
+	}
+
 	.lede {
 		margin-top: var(--space-3);
 		font: var(--type-body);
 		color: var(--color-text-secondary);
 	}
 
+	/* A page's title sits 8 px above its lede, not 12. */
+	.title.page + .lede {
+		margin-top: var(--space-2);
+	}
+
+	/* The second paragraph: 8 px more than a lede's 12 px (20 px under the first). */
+	.lede.note {
+		margin-top: calc(var(--space-2) + var(--space-3));
+	}
+
 	.lede.error {
 		color: var(--color-danger);
+	}
+
+	/* The one field: 32 px under the question. */
+	.field {
+		margin-top: var(--space-8);
+	}
+
+	/* The back link: the global `.back-link` row, 44 px tall, first in the room. */
+	.top {
+		display: flex;
 	}
 
 	/* The block button fills the column; the link under it is as wide as its words, centred. */
@@ -112,6 +153,11 @@
 		justify-items: center;
 		gap: var(--space-3);
 		padding-top: var(--space-10);
+	}
+
+	/* 24 px under a field (Paper), not 40. */
+	.actions.after-field {
+		padding-top: var(--space-6);
 	}
 
 	/* A tablet keeps the phone's one column, at the readable width. */
@@ -138,6 +184,22 @@
 			padding-bottom: 0;
 		}
 
+		/* A column with a back link keeps 62 px under it, so it stays optically centred. */
+		main.has-top {
+			padding-bottom: 3.875rem;
+		}
+
+		/* The back link sits at the window's top left: 48 px in, 40 px down, outside the column. */
+		.top {
+			position: absolute;
+			top: calc(var(--safe-top) + var(--space-10));
+			left: max(var(--space-12), var(--safe-left));
+		}
+
+		.top :global(.back-link) {
+			margin-top: 0;
+		}
+
 		.question {
 			margin-top: 0;
 		}
@@ -157,6 +219,11 @@
 		.actions {
 			width: 16.25rem;
 			padding-top: var(--space-9);
+		}
+
+		/* 28 px under a field (board 12), not 36. */
+		.actions.after-field {
+			padding-top: var(--space-7);
 		}
 	}
 </style>

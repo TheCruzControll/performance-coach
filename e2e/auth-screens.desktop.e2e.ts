@@ -1,22 +1,16 @@
 /**
  * The screens outside the app shell in a desktop window (docs/design-system.md, Responsive
- * layout → Screens). Sign-in is Instrument v2's AuthScreen (v2/04a): from 1024 px one 480 px
- * column, centred in the window, its question 72/76, with no card; every state it shows is opened
- * here and checked in that column. Recovery and the recovery session's new passkey keep
- * AuthScreenLegacy until v2/04b: the brand and the headline on the left and the action panel, as
- * a card, on the right, vertically centred. First-run setup and its recovery codes exist only
- * once, so auth.setup.ts checks them at this size on the same page.
+ * layout → Screens). Sign-in and the recovery screens are Instrument v2's AuthScreen (v2/04a and
+ * v2/04b): from 1024 px one 480 px column, centred in the window, with no card, the question 72/76
+ * on sign-in and the page title 40/44 on recovery, and the back link at the window's top left.
+ * Every state they show is opened here and checked in that column. First-run setup and its
+ * recovery codes exist only once, so auth.setup.ts checks them at this size on the same page (until
+ * v2/04c).
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { relyingPartyFor } from '../src/lib/server/auth/relying-party';
-import {
-	BELOW_DESKTOP_WIDTH,
-	DESKTOP,
-	DESKTOP_WIDTHS,
-	expectCardBeside,
-	expectNoSideScroll
-} from './desktop';
+import { BELOW_DESKTOP_WIDTH, DESKTOP, DESKTOP_WIDTHS, expectNoSideScroll } from './desktop';
 import {
 	captureScreen,
 	gotoHydrated,
@@ -32,9 +26,6 @@ import { ownerPasskey, withoutPasskeyAutofill } from './webauthn';
 test.use({ ...DESKTOP, storageState: signedOut });
 
 const headlineOf = (page: Page) => page.getByRole('heading', { level: 1 });
-/** AuthScreen's action card: its body (notices) and its panel (the controls), inside <main>. */
-const cardOf = (page: Page) => page.locator('main#main > :is(.body, .panel)');
-const panelOf = (page: Page) => page.locator('main#main > .panel');
 
 async function boxOf(locator: Locator) {
 	const box = await locator.boundingBox();
@@ -58,45 +49,12 @@ const layoutWidth = (page: Page) =>
 	page.evaluate(() => document.documentElement.getBoundingClientRect().width);
 
 /**
- * The two-column frame: the brand above the headline at the left, the card beside it (each of
- * `contains` inside it), the footer under the headline and left of the card, and the frame no
- * wider than --content-wide, centred.
+ * A screen's column (AuthScreen): <main> is one 480 px column centred in the window, its middle
+ * within 10% of the window's height of the window's middle, its title `titlePx` in font size (72
+ * for a question, 40 for a page), every control in it inside the unscrolled window, each of
+ * `contains` (a line, a control) inside it, and nothing scrolls sideways.
  */
-async function expectDesktopFrame(page: Page, contains: Locator[] = []) {
-	await page.evaluate(() => document.fonts.ready);
-	const headline = headlineOf(page);
-	await expectCardBeside(page, { card: cardOf(page), beside: headline, contains });
-	const title = await boxOf(headline);
-	const brand = await boxOf(page.locator('.brand'));
-	expect(Math.abs(brand.x - title.x), 'the brand row is above the headline').toBeLessThanOrEqual(1);
-	expect(brand.y + brand.height).toBeLessThanOrEqual(title.y);
-	const footer = page.locator('footer');
-	if (await footer.count()) {
-		const box = await boxOf(footer);
-		const card = await boxOf(panelOf(page));
-		expect(Math.abs(box.x - title.x), 'the footer starts under the headline').toBeLessThanOrEqual(
-			1
-		);
-		expect(box.x + box.width, 'the footer ends left of the card').toBeLessThanOrEqual(card.x);
-	}
-	const frame = await boxOf(page.locator('main#main').locator('..'));
-	const wide = await tokenPx(page, '--content-wide');
-	expect(frame.width, 'the frame is at most --content-wide').toBeLessThanOrEqual(wide + 1);
-	const width = await layoutWidth(page);
-	expect(
-		Math.abs(frame.x - (width - frame.x - frame.width)),
-		'the frame is centred'
-	).toBeLessThanOrEqual(1);
-	await expectNoSideScroll(page);
-}
-
-/**
- * Sign-in's column (AuthScreen): <main> is one 480 px column centred in the window, its middle
- * within 10% of the window's height of the window's middle, its question 72 px, every control in
- * it inside the unscrolled window, each of `contains` (a line, a control) inside it, and nothing
- * scrolls sideways.
- */
-async function expectSignInColumn(page: Page, contains: Locator[] = []) {
+async function expectColumn(page: Page, contains: Locator[] = [], titlePx = 72) {
 	await page.evaluate(() => document.fonts.ready);
 	const main = page.locator('main#main');
 	const column = await boxOf(main);
@@ -131,8 +89,20 @@ async function expectSignInColumn(page: Page, contains: Locator[] = []) {
 	}
 	expect(problems).toEqual([]);
 	const titleSize = await headlineOf(page).evaluate((el) => getComputedStyle(el).fontSize);
-	expect(titleSize, 'the question is 72/76 at a desk').toBe('72px');
+	expect(titleSize, `the title is ${titlePx}px at a desk`).toBe(`${titlePx}px`);
 	await expectNoSideScroll(page);
+}
+
+/**
+ * The back link at the window's top left: its box 48 px in and 40 px down (±2 px), outside the
+ * column (AuthScreen's `.top`, Paper's board 12).
+ */
+async function expectBackLinkTopLeft(page: Page, testId: string) {
+	const link = await boxOf(page.getByTestId(testId));
+	const column = await boxOf(page.locator('main#main'));
+	expect(Math.abs(link.x - 48), `${testId} is 48 px in`).toBeLessThanOrEqual(2);
+	expect(Math.abs(link.y - 40), `${testId} is 40 px down`).toBeLessThanOrEqual(2);
+	expect(link.x + link.width, `${testId} is left of the column`).toBeLessThanOrEqual(column.x);
 }
 
 /** No WCAG A/AA violations in the dark theme, then in the light one. */
@@ -164,10 +134,14 @@ const focused = (page: Page) =>
 	});
 
 /**
- * The skip link moves focus to <main>, and the next Tab stops go through the panel's controls (on
- * sign-in, the column's) in the order they read.
+ * The skip link moves focus to <main>, and the next Tab stops go through the screen's controls in
+ * the order they read.
  */
-async function expectSkipIntoPanel(page: Page, controls: string[], panel = panelOf(page)) {
+async function expectSkipIntoPanel(
+	page: Page,
+	controls: string[],
+	panel = page.locator('main#main')
+) {
 	await page.getByRole('link', { name: 'Skip to content' }).focus();
 	await page.keyboard.press('Enter');
 	await expect(page.locator('main#main')).toBeFocused();
@@ -192,7 +166,7 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 		const errors = trackConsoleErrors(page);
 		await gotoHydrated(page, '/');
 		await expect(headlineOf(page)).toHaveText('Is this you?');
-		await expectSignInColumn(page);
+		await expectColumn(page);
 		await expect(page.getByTestId('passkey-signin')).toBeInViewport();
 		await expect(page.getByTestId('use-recovery-code')).toBeInViewport();
 		await captureScreen(page, testInfo, 'landing-desktop');
@@ -206,21 +180,26 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 			stops.push(await focused(page));
 		}
 		expect(stops).toEqual(['skip', 'passkey-signin', 'use-recovery-code']);
-		await expectSkipIntoPanel(
-			page,
-			['passkey-signin', 'use-recovery-code'],
-			page.locator('main#main')
-		);
+		await expectSkipIntoPanel(page, ['passkey-signin', 'use-recovery-code']);
 		expect(errors).toEqual([]);
 	});
 
-	test('recovery: the code form in the card, beside the headline', async ({ page }, testInfo) => {
+	test('recovery: one 480 px column, its page title, and Sign in at the window’s top left', async ({
+		page
+	}, testInfo) => {
 		await gotoHydrated(page, '/recover');
-		await expect(headlineOf(page)).toHaveText('Lost your passkey?');
-		await expectDesktopFrame(page);
+		await expect(headlineOf(page)).toHaveText('Enter a recovery code');
+		await expectColumn(page, [], 40);
+		await expectBackLinkTopLeft(page, 'back-to-signin');
+		await expect(page.getByTestId('back-to-signin')).toHaveText('Sign in');
 		await captureScreen(page, testInfo, 'recover-desktop');
 		await auditBothThemes(page, 'recover');
-		await expectSkipIntoPanel(page, ['recovery-code-input', 'recovery-submit']);
+		await expectSkipIntoPanel(page, [
+			'back-to-signin',
+			'recovery-code-input',
+			'recovery-submit',
+			'no-codes-link'
+		]);
 	});
 
 	test('no sideways scroll from 1024 to 1920 px, and one column again at 1023 px', async ({
@@ -231,7 +210,7 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 		await gotoHydrated(page, '/');
 		for (const width of DESKTOP_WIDTHS) {
 			await page.setViewportSize({ width, height: 900 });
-			await expectSignInColumn(page);
+			await expectColumn(page);
 		}
 		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
 		await expectNoSideScroll(page);
@@ -252,29 +231,24 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 			expect(Math.abs(frame.x - (width - frame.x - frame.width))).toBeLessThanOrEqual(1);
 		}
 
-		// Recovery: still the legacy card beside the headline (until v2/04b).
+		// Recovery: the same column at every desktop width, then one phone column at 1023 px.
 		const path = '/recover';
 		await page.setViewportSize(DESKTOP.viewport);
 		await page.goto(path);
 		await page.evaluate(() => document.fonts.ready);
 		for (const width of DESKTOP_WIDTHS) {
 			await page.setViewportSize({ width, height: 900 });
-			await expectNoSideScroll(page);
-			const title = await boxOf(headlineOf(page));
-			const panel = await boxOf(panelOf(page));
-			expect(panel.x, `${path} at ${width}px: the card is beside the headline`).toBeGreaterThan(
-				title.x + title.width
-			);
+			await expectColumn(page, [], 40);
 		}
 
 		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
 		await expectNoSideScroll(page);
 		const title = await boxOf(headlineOf(page));
-		const panel = await boxOf(panelOf(page));
-		expect(panel.y, `${path} at 1023px: the panel is under the headline`).toBeGreaterThanOrEqual(
+		const field = await boxOf(page.getByTestId('recovery-code-input'));
+		expect(field.y, `${path} at 1023px: the field is under the title`).toBeGreaterThanOrEqual(
 			title.y + title.height
 		);
-		expect(Math.abs(panel.x - title.x), `${path} at 1023px: one column`).toBeLessThanOrEqual(1);
+		expect(Math.abs(field.x - title.x), `${path} at 1023px: one column`).toBeLessThanOrEqual(1);
 		// The single column takes the readable width on a tablet, centred.
 		const frame = await boxOf(page.locator('main#main').locator('..'));
 		const readable = await tokenPx(page, '--content-readable');
@@ -287,7 +261,7 @@ test.describe('sign-in and recovery at 1440 × 900', () => {
 	});
 });
 
-test.describe('every state of sign-in in its column, and of recovery in the card', () => {
+test.describe('every state of sign-in in its column, and of recovery in the column', () => {
 	test('signed out: the line sits in the column above the way back in', async ({
 		page
 	}, testInfo) => {
@@ -299,7 +273,7 @@ test.describe('every state of sign-in in its column, and of recovery in the card
 			'Signed out · Nothing of yours is left on this computer. Your passkey opens it again.',
 			{ useInnerText: true }
 		);
-		await expectSignInColumn(page, [notice, page.getByTestId('passkey-signin')]);
+		await expectColumn(page, [notice, page.getByTestId('passkey-signin')]);
 		await captureScreen(page, testInfo, 'signed-out-desktop');
 		await auditBothThemes(page, 'signed out');
 	});
@@ -318,7 +292,7 @@ test.describe('every state of sign-in in its column, and of recovery in the card
 		await expect(error).toBeVisible();
 		await expect(error).toHaveAttribute('role', 'alert');
 		await expect(page.getByTestId('passkey-signin')).toHaveText('Try again');
-		await expectSignInColumn(page, [error]);
+		await expectColumn(page, [error]);
 		await captureScreen(page, testInfo, 'sign-in-error-desktop');
 		await auditBothThemes(page, 'sign-in error');
 
@@ -346,7 +320,7 @@ test.describe('every state of sign-in in its column, and of recovery in the card
 		await expect(recovery).toHaveAttribute('href', '/recover');
 		const copy = page.getByTestId('copy-safari-link');
 		await expect(copy).toBeVisible();
-		await expectSignInColumn(page, [recovery, copy]);
+		await expectColumn(page, [recovery, copy]);
 		await captureScreen(page, testInfo, 'no-passkeys-desktop');
 		await auditBothThemes(page, 'no passkeys');
 
@@ -388,7 +362,7 @@ test.describe('every state of sign-in in its column, and of recovery in the card
 				}
 			);
 			await gotoHydrated(page, '/recover');
-			await page.getByRole('link', { name: 'Back to sign in' }).click();
+			await page.getByTestId('back-to-signin').click();
 			await expect(page).toHaveURL(/\/$/);
 			await expect(headlineOf(page)).toHaveText('Wrong address');
 		}
@@ -413,7 +387,7 @@ test.describe('every state of sign-in in its column, and of recovery in the card
 			await expect(page.getByTestId('passkey-signin')).toHaveCount(0);
 			await expect(page.getByTestId('use-recovery-code')).toHaveCount(0);
 			await expect(page.getByTestId('open-signin-url')).toHaveCount(0);
-			await expectSignInColumn(page, [lede]);
+			await expectColumn(page, [lede]);
 			await captureScreen(page, testInfo, 'unavailable-desktop');
 			await auditBothThemes(page, 'unavailable address');
 		});
@@ -431,22 +405,105 @@ test.describe('every state of sign-in in its column, and of recovery in the card
 			await expect(open).toHaveAttribute('data-testid', 'open-signin-url');
 			await expect(page.getByTestId('passkey-signin')).toHaveCount(0);
 			await expect(page.getByTestId('use-recovery-code')).toHaveCount(0);
-			await expectSignInColumn(page, [open]);
+			await expectColumn(page, [open]);
 			await captureScreen(page, testInfo, 'unavailable-sign-in-url-desktop');
 			await auditBothThemes(page, 'unavailable address with its sign-in address');
 		});
 	});
 
-	test('a wrong recovery code: the error under the field, in the card', async ({
+	test('a recovery session that ran out: sign-in says so, and the way on is another code', async ({
+		page,
+		context
+	}, testInfo) => {
+		// A recovery session whose 15 minutes are over: the guard sends its page to sign-in (S9).
+		const minted = await context.request.post('/api/test-support/session', {
+			headers: SAME_ORIGIN
+		});
+		expect(minted.status()).toBe(200);
+		const { sessionId } = (await minted.json()) as { sessionId: string };
+		try {
+			await query(
+				`update auth_sessions
+				 set kind = 'recovery', method = 'recovery',
+				     expires_at = now() - interval '1 minute',
+				     absolute_expires_at = now() - interval '1 minute'
+				 where id = $1`,
+				[sessionId]
+			);
+			await gotoHydrated(page, '/recover/passkey');
+			await expect(page).toHaveURL(/\/\?recovery=ended$/);
+			await expect(headlineOf(page)).toHaveText('Is this you?');
+			const line = page.getByTestId('recovery-ended');
+			await expect(line).toHaveText(
+				'That took longer than 15 minutes, so the code is spent. Start again with another one.'
+			);
+			await expect(line).toHaveAttribute('role', 'alert');
+			await expect(page.getByTestId('use-recovery-code')).toHaveAttribute('href', '/recover');
+			await expect(page.getByTestId('use-recovery-code')).toHaveText('Use another code');
+			await expectColumn(page, [line]);
+			await captureScreen(page, testInfo, 'recovery-ended-desktop');
+			await auditBothThemes(page, 'recovery ended');
+		} finally {
+			await query(
+				`update auth_sessions set revoked_at = now(), revoked_reason = 'signout'
+				 where id = $1 and revoked_at is null`,
+				[sessionId]
+			);
+		}
+	});
+
+	test('a recovery session that runs out as its passkey is made: the same screen', async ({
+		page,
+		context
+	}, testInfo) => {
+		// A live recovery session, expired after its page loaded: Create passkey's options answer 401,
+		// and the owner lands on the same screen as a stale page load (S9).
+		const minted = await context.request.post('/api/test-support/session', {
+			headers: SAME_ORIGIN
+		});
+		expect(minted.status()).toBe(200);
+		const { sessionId } = (await minted.json()) as { sessionId: string };
+		try {
+			await query(
+				`update auth_sessions
+				 set kind = 'recovery', method = 'recovery',
+				     expires_at = now() + interval '10 minutes',
+				     absolute_expires_at = now() + interval '10 minutes'
+				 where id = $1`,
+				[sessionId]
+			);
+			await gotoHydrated(page, '/recover/passkey');
+			await expect(page.getByTestId('codes-left')).toBeVisible();
+			await query(
+				`update auth_sessions
+				 set expires_at = now() - interval '1 minute',
+				     absolute_expires_at = now() - interval '1 minute'
+				 where id = $1`,
+				[sessionId]
+			);
+			await page.getByTestId('create-recovery-passkey').click();
+			await expect(page).toHaveURL(/\/\?recovery=ended$/);
+			await expect(page.getByTestId('recovery-ended')).toBeVisible();
+			await captureScreen(page, testInfo, 'recovery-ended-after-create-desktop');
+		} finally {
+			await query(
+				`update auth_sessions set revoked_at = now(), revoked_reason = 'signout'
+				 where id = $1 and revoked_at is null`,
+				[sessionId]
+			);
+		}
+	});
+
+	test('a wrong recovery code: the error under the field, in the column', async ({
 		page
 	}, testInfo) => {
 		try {
 			await gotoHydrated(page, '/recover');
 			await page.getByTestId('recovery-code-input').fill('AAAA-BBBB-CCCC-DDDD');
 			await page.getByTestId('recovery-submit').click();
-			const error = page.getByRole('alert').filter({ hasText: "That code didn't work" });
+			const error = page.getByRole('alert').filter({ hasText: 'That code didn’t work' });
 			await expect(error).toBeVisible();
-			await expectDesktopFrame(page, [error]);
+			await expectColumn(page, [error], 40);
 			await captureScreen(page, testInfo, 'recover-error-desktop');
 			await auditBothThemes(page, 'recover error');
 		} finally {
@@ -477,9 +534,10 @@ test.describe('every state of sign-in in its column, and of recovery in the card
 			);
 			await gotoHydrated(page, '/recover/passkey');
 			await expect(page.getByTestId('recover-passkey-screen')).toBeVisible();
+			await expect(headlineOf(page)).toHaveText('Make a new passkey');
 			const codesLeft = page.getByTestId('codes-left');
-			await expect(codesLeft).toContainText(/recovery codes? left/);
-			await expectDesktopFrame(page, [codesLeft]);
+			await expect(codesLeft).toContainText(/recovery codes? left/i);
+			await expectColumn(page, [codesLeft], 40);
 			await captureScreen(page, testInfo, 'recover-passkey-desktop');
 			await auditBothThemes(page, 'recover passkey');
 			await expectSkipIntoPanel(page, ['create-recovery-passkey', 'recover-cancel']);

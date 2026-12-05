@@ -9,7 +9,8 @@
  *    is cleared; the sliding expiry is re-sent when it moves.
  * 4. Access: the route's policy (routes.ts). Without a session, pages redirect to sign-in with a
  *    safe return path and `/api/*` answers 401 JSON. A recovery session reaches only the
- *    new-passkey screen, its endpoints and sign-out.
+ *    new-passkey screen, its endpoints and sign-out. A stale cookie on that screen goes to
+ *    sign-in with `?recovery=ended`, not to the plain sign-in redirect.
  *
  * Returns a response to send instead of resolving the route, or null to continue.
  */
@@ -28,6 +29,9 @@ import { validateSessionToken } from './sessions';
 type GuardEvent = Pick<RequestEvent, 'url' | 'request' | 'cookies' | 'locals' | 'route'>;
 
 const isApi = (url: URL) => url.pathname === '/api' || url.pathname.startsWith('/api/');
+
+/** Sign-in, saying that the recovery session ran out (the sign-in screen's S9). */
+const RECOVERY_ENDED_PATH = '/?recovery=ended';
 
 function wantsActionJson(request: Request): boolean {
 	const accept = request.headers.get('accept') ?? '';
@@ -112,9 +116,15 @@ export async function guardRequest(event: GuardEvent): Promise<Response | null> 
 	}
 
 	if (!session) {
-		return isApi(event.url)
-			? apiError(event, 401, 'unauthenticated', 'Sign in to continue.', staleCookie)
-			: redirectTo(event, signInUrl(`${event.url.pathname}${event.url.search}`), staleCookie);
+		if (isApi(event.url)) {
+			return apiError(event, 401, 'unauthenticated', 'Sign in to continue.', staleCookie);
+		}
+		// A recovery session that ran out on its own screen: sign-in says why (S9). Only a stale
+		// cookie on that page does this; every other case is the sign-in redirect below.
+		if (staleCookie && event.route.id === RECOVERY_PASSKEY_PATH) {
+			return redirectTo(event, RECOVERY_ENDED_PATH, true);
+		}
+		return redirectTo(event, signInUrl(`${event.url.pathname}${event.url.search}`), staleCookie);
 	}
 
 	if (session.kind === 'recovery' && access === 'owner') {
