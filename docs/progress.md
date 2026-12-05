@@ -356,6 +356,13 @@ and updates milestones.md.
   the guard's one redirect, and the `signed-out` error kind). `SignOutPendingSheet` is two rows, as
   on Security. The sign-in screen's Cancel gets a regression test for a failure after it. Setup
   keeps `AuthScreenLegacy` until `v2/04c`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 setup (`v2/04c`), the last of three for `v2/04`.** `/setup` is on `AuthScreen`:
+  "Make it yours" with one name field and Create passkey; the ten codes on "Keep these safe" (the
+  top layout, "I’ve saved them" as the acknowledgement, Copy all ten, Download them); leaving with
+  the codes unsaved asks in a sheet, in place of `confirm()`; and the designed 404 "This coach has
+  an owner" for every refused link (`src/routes/setup/+error.svelte`, still a 404). `AuthScreenLegacy`
+  is deleted. The copy and download helpers are in `src/lib/ui/recovery-codes.ts`, shared with
+  Security. The e2e run and the budgets are CI's to prove.
 - **Adding a session to a program.** The builder, the storage
   (`src/lib/server/services/programs/add.ts`), Train's Add session sheet and the coach's proposal
   are built: `propose_program_adjustment` takes an `add_session` op, and accepting it is one new

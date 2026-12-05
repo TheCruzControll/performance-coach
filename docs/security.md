@@ -64,8 +64,16 @@ extension on the owner's browser can act as the owner.
    concurrent setups cannot both win): the owner and passkey are created, setup is marked
    complete, the token's hash is recorded as used (`used_setup_tokens`), 10 recovery codes are
    generated and stored hashed, and a session starts.
-4. The 10 codes are returned **once** in that response and shown with copy/download and a
-   required acknowledgement. From then on `/setup` is a 404 for good (even with the right token).
+4. The 10 codes are returned **once** in that response and shown on "Keep these safe" (v2/04c),
+   with Copy all ten and Download them. "I’ve saved them" is the acknowledgement, and the button is
+   enabled at once. Leaving before it asks in a sheet, "Go back and save them" or "Leave anyway"
+   (`src/routes/setup/LeaveCodesSheet.svelte`, in place of a `confirm()`); a reload or a closed tab
+   keeps the browser's own prompt. The page keeps the codes in memory only. From then on `/setup` is
+   a 404 for good (even with the right token), and the 404 is the designed "This coach has an owner"
+   page (`src/routes/setup/+error.svelte`), the same for every refused link: unknown, used, expired,
+   or past the rate limit. "Copy the link for Safari" (a browser without passkeys, v2/04c) copies
+   the setup address with its token into the clipboard, as the owner's own link has it; the token
+   works for one setup.
    A token works for **one** setup: `pnpm auth:reset-owner` reopens setup but keeps the used
    hashes, so the old link (audited as `token_used` if tried) stays refused even while its hash is
    still configured, and the reset needs a new token.
