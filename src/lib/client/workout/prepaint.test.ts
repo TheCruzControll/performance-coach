@@ -229,6 +229,23 @@ describe('the inline script', () => {
 		]);
 	});
 
+	it('draws a weight not set yet as a blank numeral, never as one of the dashes', () => {
+		const storage = memoryStorage();
+		write(
+			storage,
+			prepaintCard({
+				...words,
+				numerals: { xl: { value: '—', unit: 'kg', dash: true }, m: words.numerals.m }
+			})
+		);
+		const root = paint(storage);
+		const xl = root.find('xl')[0]!.children[0]!;
+		expect([xl.className, xl.text()]).toEqual(['numeral blank', '—']);
+		// Only the dashes' own spans read as dashes, the class their 28 × 3 bars are drawn by.
+		expect(root.find('dash')).toHaveLength(4);
+		expect(root.find('dash').every((el) => el.getAttribute('data-state') !== null)).toBe(true);
+	});
+
 	it('draws an exercise’s first set with its heading, and a word M row', () => {
 		const storage = memoryStorage();
 		write(

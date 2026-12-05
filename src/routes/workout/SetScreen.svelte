@@ -115,7 +115,7 @@
 				: {}}
 			data-testid="set-xl"
 		>
-			<span class="numeral" class:dash={numerals.xl.dash} data-testid="set-xl-value"
+			<span class="numeral" class:blank={numerals.xl.dash} data-testid="set-xl-value"
 				>{numerals.xl.value}</span
 			>
 			{#if numerals.xl.unit}<span class="unit">{numerals.xl.unit}</span>{/if}
@@ -189,8 +189,10 @@
 		flex: 1;
 	}
 
-	/* Paper "S2 A set" › Set: padding-bottom 40, the gutter at the sides. The numerals size to it. */
+	/* Paper "S2 A set" › Set: padding-bottom 40, the gutter at the sides. The numerals size to it.
+	   The label line's 44 px box reaches 9 px over and under its 26 px line (--label-overhang). */
 	.block {
+		--label-overhang: calc((var(--touch-target) - 1.625rem) / 2);
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
@@ -207,10 +209,9 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* A button the line's height on screen (17/26), its box the 44 px target. */
+	/* A button the line's height on screen, its box the 44 px target around the line. */
 	.label,
 	.hint:is(button) {
-		margin-block: calc((1lh - var(--touch-target)) / 2);
 		min-height: var(--touch-target);
 		padding: 0;
 		border: 0;
@@ -220,22 +221,35 @@
 		cursor: pointer;
 	}
 
+	.hint:is(button) {
+		margin-block: calc((1lh - var(--touch-target)) / 2);
+	}
+
+	/* 17/26. Its box reaches over the line into the room (or the name) above, and under it to
+	   where the dashes' button begins: the two boxes meet and never overlap. */
 	.label {
+		margin-top: calc(-1 * var(--label-overhang));
 		font: var(--type-body);
 		color: var(--color-text-secondary);
 		overflow-wrap: anywhere;
 	}
 
+	/* The first set's line sits 8 under the name (S8). */
 	.set[data-first] .label {
-		padding-top: var(--space-2);
+		margin-top: calc(var(--space-2) - var(--label-overhang));
 	}
 
+	/* Right under the label's line, in its box's lower reach: the words take no tap, so the label
+	   keeps its whole box. */
 	.state {
+		margin-top: calc(-1 * var(--label-overhang));
 		font: var(--type-secondary);
 		color: var(--color-text-tertiary);
+		pointer-events: none;
 	}
 
-	/* One dash per working set, 28 × 3, 6 apart: Paper's 14 above and 36 below are the button's. */
+	/* One dash per working set, 28 × 3, 6 apart: Paper's 14 above and 36 below are the button's,
+	   less what the label's box already covers above when it comes right after the label line. */
 	.dashes {
 		display: flex;
 		gap: var(--space-1-5);
@@ -250,6 +264,14 @@
 
 	.set[data-first] .dashes {
 		padding-top: var(--space-4);
+	}
+
+	.label + .dashes {
+		padding-top: calc(var(--space-3-5) - var(--label-overhang));
+	}
+
+	.set[data-first] .label + .dashes {
+		padding-top: calc(var(--space-4) - var(--label-overhang));
 	}
 
 	.dash {
@@ -287,6 +309,14 @@
 		cursor: pointer;
 	}
 
+	/* A numeral's glyph box is taller than its line (112 px type on a 104 px line reaches 27 px
+	   above it, into the dashes' padding): the figures take no tap themselves, so each numeral
+	   takes taps in its button's own box alone and the dashes keep theirs. */
+	.xl > *,
+	.m > * {
+		pointer-events: none;
+	}
+
 	/* 112 px in Paper's 334 px block; smaller in a narrower one or at a large text size. */
 	.xl .numeral {
 		font: var(--type-numeral-xl);
@@ -300,7 +330,8 @@
 		line-height: 1;
 	}
 
-	.xl .numeral.dash {
+	/* A weight not set yet: the em dash, tertiary (B6). */
+	.xl .numeral.blank {
 		color: var(--color-text-tertiary);
 	}
 

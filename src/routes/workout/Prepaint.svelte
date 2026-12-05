@@ -51,6 +51,7 @@
 		}
 
 		.prepaint .block {
+			--label-overhang: calc((var(--touch-target) - 1.625rem) / 2);
 			display: flex;
 			flex-direction: column;
 			align-items: flex-start;
@@ -69,21 +70,26 @@
 		.prepaint span.hint {
 			display: flex;
 			align-items: center;
-			margin-block: calc((1lh - var(--touch-target)) / 2);
 			min-height: var(--touch-target);
 		}
 
+		.prepaint span.hint {
+			margin-block: calc((1lh - var(--touch-target)) / 2);
+		}
+
 		.prepaint .label {
+			margin-top: calc(-1 * var(--label-overhang));
 			font: var(--type-body);
 			color: var(--color-text-secondary);
 			overflow-wrap: anywhere;
 		}
 
 		.prepaint .set[data-first] .label {
-			padding-top: var(--space-2);
+			margin-top: calc(var(--space-2) - var(--label-overhang));
 		}
 
 		.prepaint .state {
+			margin-top: calc(-1 * var(--label-overhang));
 			font: var(--type-secondary);
 			color: var(--color-text-tertiary);
 		}
@@ -97,6 +103,14 @@
 
 		.prepaint .set[data-first] .dashes {
 			padding-top: var(--space-4);
+		}
+
+		.prepaint .label + .dashes {
+			padding-top: calc(var(--space-3-5) - var(--label-overhang));
+		}
+
+		.prepaint .set[data-first] .label + .dashes {
+			padding-top: calc(var(--space-4) - var(--label-overhang));
 		}
 
 		.prepaint .dash {
@@ -133,7 +147,7 @@
 			line-height: 1;
 		}
 
-		.prepaint .xl .numeral.dash {
+		.prepaint .xl .numeral.blank {
 			color: var(--color-text-tertiary);
 		}
 

@@ -47,7 +47,7 @@ const BLOCKED = '{"v":1,"blocked":true}';
 /** A dash of the set screen (set-screen-words.ts's DashState). */
 export type PrepaintDash = 'done' | 'skipped' | 'now' | 'todo';
 
-/** A figure: its value and unit; `dash` for a load not yet known. */
+/** A figure: its value and unit; `dash` for a load not yet known (an em dash, drawn `blank`). */
 export interface PrepaintFigure {
 	value: string;
 	unit: string | null;
@@ -206,7 +206,7 @@ export const PREPAINT_SCRIPT = `(function () {
 				return e;
 			},
 			figure = function (parent, f) {
-				el(parent, 'span', f.dash ? 'numeral dash' : 'numeral', f.value);
+				el(parent, 'span', f.dash ? 'numeral blank' : 'numeral', f.value);
 				if (f.unit != null) el(parent, 'span', 'unit', f.unit);
 			};
 		var set = el(null, 'section', 'set'),
