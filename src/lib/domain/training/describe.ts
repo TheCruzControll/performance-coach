@@ -131,8 +131,11 @@ function basisOf(p: SetPrescription): string | null {
 	return `${cleanFloat(p.loadValue * 100, 1)} % of ${of}`;
 }
 
-/** What one set counts: reps (a range low to high), a held time or a distance. */
-function amount(p: SetPrescription): string {
+/**
+ * What one set counts: reps (a range low to high), a held time or a distance: '5', '8–12',
+ * '0:45', '400 m'. The session screen's exercise rows count sets of it (session-words.ts).
+ */
+export function prescriptionAmount(p: SetPrescription): string {
 	if (p.seconds !== null) return formatDuration(p.seconds);
 	if (p.metres !== null) return `${p.metres} m`;
 	const [min, max] = [p.repsMin ?? p.repsMax, p.repsMax ?? p.repsMin];
@@ -149,8 +152,8 @@ export function describePrescription(
 	const rest = p.restSeconds;
 	return {
 		headline: baseline
-			? `Work up to ${p.sets === 1 ? 'a set' : `${p.sets} sets`} of ${amount(p)}${rpe}`
-			: `${p.sets} × ${amount(p)}${rpe}`,
+			? `Work up to ${p.sets === 1 ? 'a set' : `${p.sets} sets`} of ${prescriptionAmount(p)}${rpe}`
+			: `${p.sets} × ${prescriptionAmount(p)}${rpe}`,
 		load: load === null ? null : formatWeight(load, options.unit),
 		basis: basisOf(p),
 		rest: rest === null ? null : rest === 0 ? 'No rest' : `Rest ${formatDuration(rest)}`,

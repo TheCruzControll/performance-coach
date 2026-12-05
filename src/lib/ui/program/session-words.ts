@@ -1,17 +1,20 @@
 /**
  * What the session screen says (Train → a session): when it is, what kind of session it is, the
  * facts SessionDetails lays out, each exercise's prescriptions in describe.ts's words, and the
- * baseline callout. Like words.ts, these are composed where the session is read (the session
+ * baseline callout; and for Instrument v2 (v2/08) the line under the title, each exercise's row,
+ * a run's or a class's rows, and the Change sheet's titles. Like words.ts, these are composed where the session is read (the session
  * route's load, on the server), so the screen's JavaScript carries none of the vocabulary and
  * no describe.ts (docs/performance.md); the components only lay the words out.
  */
-import { weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
+import { mondayOf, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { TIME_OF_DAY_LABEL, WEEKDAY_INFO, type TimeOfDay } from '#lib/domain/profile/catalog.ts';
 import type { ProfileDistanceUnit } from '#lib/domain/profile/types.ts';
 import {
 	BASELINE_INSTRUCTION,
 	describePrescription,
 	describeSegment,
+	prescribedLoad,
+	prescriptionAmount,
 	type PrescriptionOptions,
 	type PrescriptionWords,
 	type RunStep
@@ -22,17 +25,27 @@ import type {
 	PlannedExercisePlan,
 	RunSegment,
 	SessionKind,
+	SessionView,
 	SetPrescription
 } from '#lib/domain/training/types.ts';
 import {
 	OTHER_SESSION_KIND_LABEL,
+	RUN_SEGMENT_KIND_LABEL,
 	SET_ROLE_LABEL,
 	SESSION_INTENSITY_LABEL,
 	SESSION_TYPE_LABEL,
 	type SessionIntensity,
 	type SessionType
 } from '#lib/domain/training/vocabulary.ts';
-import { longDate, shortDate } from './words.ts';
+import {
+	cleanFloat,
+	convertPace,
+	formatDuration,
+	formatWeight,
+	fromMetres
+} from '#lib/domain/units.ts';
+import { inWords } from './week-lines.ts';
+import { lengthWords, longDate, minutesWords, shortDate, statusWords } from './words.ts';
 
 /** Heart-rate zones 1 to 5 in bpm, [low, high], as heartRateZones (programming/paces.ts) gives them. */
 export type ZoneBands = readonly (readonly [low: number, high: number])[];
@@ -68,12 +81,6 @@ export function stepsInZones(
 			target: effortWords(segments[i++]!, zones)
 		}))
 	}));
-}
-
-/** 'Tuesday 10 November · Evening'; the time of day only when known (never 'varies'). */
-export function whenWords(date: IsoDate, timeOfDay: TimeOfDay | null): string {
-	const time = timeOfDay === null || timeOfDay === 'varies' ? null : TIME_OF_DAY_LABEL[timeOfDay];
-	return time ? `${longDate(date)} · ${time}` : longDate(date);
 }
 
 /** What disciplineWords and detailsView read: a planned session, or its fields. */
@@ -238,7 +245,7 @@ export function moveOption({
 }
 
 /** A planned exercise on the session screen: its words, and what Swap names. */
-export interface SessionExerciseView extends ExerciseView {
+export interface SessionExerciseView extends ExerciseView, ExerciseWords {
 	/** Its planned exercise's lineage, which a swap names. */
 	lineage: string;
 	/** SWAPPED_ONCE after a one-off swap; null otherwise, a 'never again' swap included. */
@@ -287,7 +294,7 @@ export interface SessionEdits {
 export interface EditTarget {
 	lineage: string;
 	title: string;
-	/** 'Monday 9 November · Morning'. */
+	/** The line under the session's title (sessionWhen): 'Monday · Morning · about 60 min'. */
 	when: string;
 	/** None on an older version, which is read-only. */
 	edits: SessionEdits | null;
@@ -397,4 +404,342 @@ export function adjustValues(
 		};
 	});
 	return { kind: 'run', paceUnit: distanceUnit, segments };
+}
+
+// ---- Instrument v2: the page's line, rows and Change (v2/08) ----------------------------------
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const timeOf = (timeOfDay: TimeOfDay | null) =>
+	timeOfDay === null || timeOfDay === 'varies' ? null : TIME_OF_DAY_LABEL[timeOfDay];
+
+/**
+ * The session's day as its line opens: 'Today'; its weekday ('Sunday') within the Monday-to-Sunday
+ * week that holds today; otherwise its date in full ('Thursday 12 November').
+ */
+export function sessionDay(date: IsoDate, today: IsoDate): string {
+	if (date === today) return 'Today';
+	if (mondayOf(date) === mondayOf(today)) return WEEKDAY_INFO[weekdayOf(date)].label;
+	return longDate(date);
+}
+
+/** What the session's line reads: a planned session, or its fields. */
+export type WhenSession = Pick<
+	SessionView,
+	'date' | 'timeOfDay' | 'status' | 'movedFrom' | 'estMinutes' | 'source'
+> &
+	(
+		| { kind: 'strength'; exercises: readonly unknown[] }
+		| { kind: 'run' }
+		| { kind: 'other'; details: Pick<OtherDetails, 'durationMinutes'> }
+	);
+
+/** One part of the line under the title; the status part ('moved from Mon') is marked. */
+export interface WhenPart {
+	text: string;
+	status: boolean;
+}
+
+/** What the line needs beyond the session: today, a baseline week, and a done workout's length. */
+export interface WhenContext {
+	today: IsoDate;
+	/** The session's week is the baseline week (week 1). */
+	baseline: boolean;
+	/** The completed workout's length in seconds; null when unknown or not done. */
+	seconds: number | null;
+}
+
+/**
+ * What it is ('five exercises', 'week 1' in a baseline week; nothing for a run or a class) and
+ * its length (lengthWords; a class's own length, not the estimate).
+ */
+function aboutParts(session: WhenSession, baseline: boolean): string[] {
+	const n = session.kind === 'strength' ? session.exercises.length : 0;
+	const what =
+		session.kind !== 'strength'
+			? null
+			: baseline
+				? 'week 1'
+				: `${inWords(n)} ${n === 1 ? 'exercise' : 'exercises'}`;
+	const estMinutes =
+		session.kind === 'other' ? session.details.durationMinutes : session.estMinutes;
+	const length = lengthWords({ estMinutes, source: session.source });
+	return what === null ? [length] : [what, length];
+}
+
+/**
+ * The line under the session's title, in parts joined by ' · ' (whenText): its day (sessionDay),
+ * its time of day, its status, what it is and its length.
+ * - planned: 'Sunday · Morning · five exercises · about 50 min'; 'Today · Evening · 90 min';
+ * - moved: 'Saturday · Morning · moved from Mon · week 1 · about 60 min';
+ * - done: 'Wednesday · Morning · done in 58 min', or 'done' with no length logged;
+ * - skipped: 'Thursday 12 November · skipped', the rest in its 'It was' row (sessionRows).
+ */
+export function sessionWhen(session: WhenSession, context: WhenContext): WhenPart[] {
+	const part = (text: string, status = false): WhenPart => ({ text, status });
+	const day = part(sessionDay(session.date, context.today));
+	const time = timeOf(session.timeOfDay);
+	const timed = time === null ? [] : [part(time)];
+	if (session.status === 'skipped') return [day, part('skipped', true)];
+	if (session.status === 'completed') {
+		const { seconds } = context;
+		const done = seconds === null ? 'done' : `done in ${minutesWords(Math.round(seconds / 60))}`;
+		return [day, ...timed, part(done, true)];
+	}
+	const moved = statusWords(session);
+	const status = moved ? [part(moved.charAt(0).toLowerCase() + moved.slice(1), true)] : [];
+	const about = aboutParts(session, context.baseline).map((text) => part(text));
+	return [day, ...timed, ...status, ...about];
+}
+
+/** The line's parts as one string: what `when` says. */
+export const whenText = (parts: readonly WhenPart[]) => parts.map((p) => p.text).join(' · ');
+
+// ---- An exercise's row and its step in Change ----
+
+/** An exercise in the page's words: its row, and what Change's exercise step says. */
+export interface ExerciseWords {
+	/** The row: '4 × 5' and its load ('72.5 kg', 'find it', '72%', 'RPE 8'), or none. */
+	line: { sets: string; load: string | null; loadQuiet: boolean };
+	/** '4 sets of 5 at 72.5 kg', '1 set of 8–12'. */
+	summary: string;
+	/** Its other prescriptions, the main one's basis, rest, tempo and instruction, then the coach's words. */
+	detail: string[];
+}
+
+/** What exerciseWords reads beyond the prescriptions: the owner's unit and a baseline week. */
+export interface ExerciseWordsOptions extends PrescriptionOptions {
+	baseline: boolean;
+}
+
+/** The prescription an exercise's row shows: its first working or top set, else its first. */
+const mainOf = (sets: readonly SetPrescription[]) =>
+	Math.max(
+		0,
+		sets.findIndex((p) => p.role === 'working' || p.role === 'top')
+	);
+
+/**
+ * The load column: describe's load when it can be computed; else 'find it' in a baseline week
+ * (quiet); a relative load with no estimate yet as its fraction ('72%'); an RPE-set load as its
+ * RPE ('RPE 8'); otherwise none.
+ */
+function loadColumn(p: SetPrescription, options: ExerciseWordsOptions): ExerciseWords['line'] {
+	const sets = `${p.sets} × ${prescriptionAmount(p)}`;
+	const load = prescribedLoad(p, options);
+	if (load !== null) return { sets, load: formatWeight(load, options.unit), loadQuiet: false };
+	if (options.baseline) return { sets, load: 'find it', loadQuiet: true };
+	const relative = p.loadKind === 'percent_1rm' || p.loadKind === 'from_e1rm';
+	if (relative && p.loadValue !== null) {
+		return { sets, load: `${cleanFloat(p.loadValue * 100, 1)}%`, loadQuiet: false };
+	}
+	if (p.loadKind === 'rpe_based' && p.targetRpe !== null) {
+		return { sets, load: `RPE ${p.targetRpe}`, loadQuiet: false };
+	}
+	return { sets, load: null, loadQuiet: false };
+}
+
+/** An exercise's row, its summary and its detail lines, in the owner's unit. */
+export function exerciseWords(
+	exercise: Pick<ExerciseSource, 'sets' | 'instructions' | 'notes'>,
+	options: ExerciseWordsOptions
+): ExerciseWords {
+	const { sets } = exercise;
+	const k = mainOf(sets);
+	const main = sets[k];
+	const coach = [exercise.instructions, exercise.notes].filter((line) => line !== null);
+	if (!main)
+		return { line: { sets: '', load: null, loadQuiet: false }, summary: '', detail: coach };
+	const words = describePrescription(main, options);
+	const others = sets.flatMap((p, i) => {
+		if (i === k) return [];
+		const other = describePrescription(p, options);
+		return [[SET_ROLE_LABEL[p.role], other.headline, other.load].filter(Boolean).join(' · ')];
+	});
+	const own = [words.basis, words.rest, words.tempo, words.instruction].filter(
+		(line) => line !== null
+	);
+	const count = plural(main.sets, 'set', 'sets');
+	return {
+		line: loadColumn(main, options),
+		summary: `${count} of ${prescriptionAmount(main)}${words.load ? ` at ${words.load}` : ''}`,
+		detail: [...others, ...own, ...coach]
+	};
+}
+
+// ---- A run's and a class's rows ----
+
+/** One row of a run's or a class's page: 'Distance' / '8 km', with a run part's pace and effort. */
+export interface SessionRow {
+	label: string;
+	value: string;
+	/** A repeat group's work part ('6 × 400 m'), set in 600. */
+	strong: boolean;
+	/** A run part's pace and effort: '3:45 to 4:00 per km · Zone 4 · 160–172 bpm'. */
+	detail: string | null;
+}
+
+/** What sessionRows reads: a planned session, or its fields. */
+export type RowsSession = WhenSession &
+	Pick<SessionView, 'intensity' | 'targetRpe'> &
+	(
+		| { kind: 'strength' }
+		| { kind: 'run'; segments: readonly RunSegment[] }
+		| { kind: 'other'; details: OtherDetails }
+	);
+
+/** What sessionRows needs beyond the session. */
+export interface RowsContext {
+	baseline: boolean;
+	distanceUnit: ProfileDistanceUnit;
+	zones: ZoneBands | null;
+}
+
+/** A distance in the owner's unit, under a kilometre in metres, as describe.ts says it. */
+const distanceWords = (metres: number, unit: ProfileDistanceUnit) =>
+	metres < 1000 ? `${metres} m` : `${cleanFloat(fromMetres(metres, unit), 2)} ${unit}`;
+
+/** A time: whole minutes as '10 min', otherwise a clock ('1:30'). */
+const timeWords = (seconds: number) =>
+	seconds % 60 === 0 ? `${seconds / 60} min` : formatDuration(seconds);
+
+/** '5:50 to 6:10 per km', or one pace '5:30 per km'; none without a target pace. */
+export function paceWords(
+	{ paceMinSecondsPerKm: min, paceMaxSecondsPerKm: max }: RunSegment,
+	unit: ProfileDistanceUnit
+): string | null {
+	const clock = (secondsPerKm: number | null) =>
+		secondsPerKm === null ? null : formatDuration(convertPace(secondsPerKm, 'km', unit));
+	const [fast, slow] = [clock(min), clock(max)];
+	if (fast && slow && fast !== slow) return `${fast} to ${slow} per ${unit}`;
+	const one = fast ?? slow;
+	return one === null ? null : `${one} per ${unit}`;
+}
+
+/** A segment's size: '10 min', '400 m', '5 km in 22:30'. */
+function sizeOf(s: RunSegment, unit: ProfileDistanceUnit): string {
+	return [
+		s.distanceMetres === null ? null : distanceWords(s.distanceMetres, unit),
+		s.durationSeconds === null ? null : timeWords(s.durationSeconds)
+	]
+		.filter((part) => part !== null)
+		.join(' in ');
+}
+
+/** The session's effort: 'Hard · RPE 8'. */
+const effortOf = (intensity: SessionIntensity, rpe: number) =>
+	`${SESSION_INTENSITY_LABEL[intensity]} · RPE ${rpe}`;
+
+function runRows(
+	session: Extract<RowsSession, { kind: 'run' }>,
+	{ distanceUnit: unit, zones }: RowsContext
+): SessionRow[] {
+	const row = (label: string, value: string, strong = false, detail: string | null = null) => ({
+		label,
+		value,
+		strong,
+		detail
+	});
+	const { segments } = session;
+	const only = segments.length === 1 && (segments[0]!.repeats ?? 1) <= 1 ? segments[0] : null;
+	if (only) {
+		const pace = paceWords(only, unit);
+		return [
+			...(only.distanceMetres === null
+				? []
+				: [row('Distance', distanceWords(only.distanceMetres, unit))]),
+			...(only.durationSeconds === null ? [] : [row('Time', timeWords(only.durationSeconds))]),
+			...(pace === null ? [] : [row('Pace', pace)]),
+			row('Effort', effortWords(only, zones) ?? SESSION_INTENSITY_LABEL[session.intensity])
+		];
+	}
+	const rows = segments.map((s, i) => {
+		const detail = [paceWords(s, unit), effortWords(s, zones)].filter(Boolean).join(' · ') || null;
+		const group = s.repeatGroup;
+		const repeats = s.repeats ?? 1;
+		const first = group === null || segments[i - 1]?.repeatGroup !== group;
+		if (group === null || repeats <= 1) {
+			return row(RUN_SEGMENT_KIND_LABEL[s.kind], sizeOf(s, unit), false, detail);
+		}
+		return first
+			? row(RUN_SEGMENT_KIND_LABEL[s.kind], `${repeats} × ${sizeOf(s, unit)}`, true, detail)
+			: row('Between', sizeOf(s, unit), false, detail);
+	});
+	return [...rows, row('Effort', effortOf(session.intensity, session.targetRpe))];
+}
+
+/**
+ * A run's or a class's rows on its page; none for strength, whose exercises are its rows. A
+ * skipped session of any kind has one row, 'It was', with its line's other parts.
+ * - one run part: Distance, Time, Pace and Effort, each when it has one ('Zone 2 · RPE 3', or the
+ *   session's intensity with no effort set);
+ * - several: a row per part by its kind ('Warm-up' / '10 min'), a repeat group's first as
+ *   '6 × 400 m' and the rest as 'Between', each with its pace and effort under it, then 'Effort' /
+ *   'Hard · RPE 8';
+ * - a class: 'Effort' / 'Hard · RPE 7', then a row per metric ('Rounds' / '6').
+ */
+export function sessionRows(session: RowsSession, context: RowsContext): SessionRow[] {
+	if (session.status === 'skipped') {
+		const time = timeOf(session.timeOfDay);
+		const was = [...(time ? [time] : []), ...aboutParts(session, context.baseline)].join(' · ');
+		return [{ label: 'It was', value: was, strong: false, detail: null }];
+	}
+	if (session.kind === 'run') return runRows(session, context);
+	if (session.kind === 'strength') return [];
+	const { details } = session;
+	return [
+		{
+			label: 'Effort',
+			value: effortOf(session.intensity, details.targetRpe ?? session.targetRpe),
+			strong: false,
+			detail: null
+		},
+		...details.metrics.map((m) => ({
+			label: m.label,
+			value: metricValue(m),
+			strong: false,
+			detail: null
+		}))
+	];
+}
+
+// ---- Change ----
+
+/** What Change calls the session, and the sheets it opens: 'Change Saturday’s run'. */
+export interface ChangeWords {
+	/** 'Change Saturday’s run', 'Change today’s session'. */
+	title: string;
+	noun: 'run' | 'class' | 'session';
+	/** 'Move the run to'. */
+	moveTitle: string;
+	/** 'Skip Saturday’s run'. */
+	skipTitle: string;
+	/** The coach with the question asked for the owner: 'Can we change Saturday’s Long run?'. */
+	askHref: string;
+}
+
+/** What changeWords reads: a planned session, or its fields. */
+export type ChangeSession = Pick<SessionView, 'date' | 'title'> &
+	({ kind: 'strength' | 'run' } | { kind: 'other'; details: Pick<OtherDetails, 'kind'> });
+
+/**
+ * Change's words for a session that can still change: the noun is 'run' for a run, 'class' for
+ * a class, 'session' for anything else; the day is 'today’s' or the weekday's ('Saturday’s').
+ */
+export function changeWords(session: ChangeSession, today: IsoDate): ChangeWords {
+	const noun =
+		session.kind === 'run'
+			? 'run'
+			: session.kind === 'other' && session.details.kind === 'class'
+				? 'class'
+				: 'session';
+	const day = session.date === today ? 'today' : WEEKDAY_INFO[weekdayOf(session.date)].label;
+	const possessive = `${day}’s`;
+	const ask = `Can we change ${possessive} ${session.title}?`;
+	return {
+		title: `Change ${possessive} ${noun}`,
+		noun,
+		moveTitle: `Move the ${noun} to`,
+		skipTitle: `Skip ${possessive} ${noun}`,
+		askHref: `/coach?ask=${encodeURIComponent(ask)}`
+	};
 }

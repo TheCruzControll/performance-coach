@@ -910,7 +910,7 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 			).toEqual(planned.map((s) => [s.date, s.title]));
 		}
 		await shoot(page, testInfo, '1-train-fight-week');
-		// A class's page says its day and time.
+		// A class's page says its day and time: Today, a weekday of this week, or its date.
 		for (const session of sessions.filter(
 			(s) => s.week === story.week1 && s.source === 'commitment'
 		)) {
@@ -918,12 +918,14 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 			await page.locator(`a[href="/train/session/${session.lineage}"]`).first().click();
 			await expect(page).toHaveURL(`/train/session/${session.lineage}`);
 			await expect(page.getByTestId('session-detail')).toBeVisible();
+			const day =
+				session.date === today()
+					? 'Today'
+					: mondayOf(session.date) === mondayOf(today())
+						? WEEKDAY_INFO[weekdayOf(session.date)].label
+						: longDate(session.date);
 			await expect(
-				page
-					.getByText(`${longDate(session.date)} · ${TIME_OF_DAY_LABEL[CLASS.time]}`, {
-						exact: true
-					})
-					.first()
+				page.getByText(new RegExp(`^${day} · ${TIME_OF_DAY_LABEL[CLASS.time]}( · |$)`)).first()
 			).toBeVisible();
 			await shoot(page, testInfo, `1-class-${weekdayOf(session.date)}`);
 		}
