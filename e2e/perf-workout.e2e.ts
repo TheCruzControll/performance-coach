@@ -46,7 +46,7 @@ import { framesFrom, longFrames } from './frames';
 import { attribute, inp, percentile, type Tag } from './inp';
 import { resetPrograms } from './program-support';
 import { query } from './support';
-import { gotoWorkout, seedWorkout, slidesEnded, workoutDay } from './workout-support';
+import { afterDone, gotoWorkout, seedWorkout, slidesEnded, workoutDay } from './workout-support';
 
 /** Tap to the frame that shows the set done (M4 criterion 3). */
 const CONFIRM_P95_MS = 100;
@@ -150,7 +150,8 @@ function observe() {
 	const kindOf = (target: EventTarget | null): Kind => {
 		const el = target instanceof Element ? target : null;
 		if (el?.closest('[data-testid="complete-set"]')) return 'complete-set';
-		if (el?.closest('[data-testid="rpe-chips"]')) return 'chip';
+		// The effort picked on the resting screen (v2/10b): a logging tap, before the rest's own.
+		if (el?.closest('[data-testid="effort"]')) return 'chip';
 		if (el?.closest('[data-testid="logger-load"], [data-testid="logger-amount"]')) return 'stepper';
 		if (el?.closest('[data-testid="up-next"]')) return 'start';
 		if (el?.closest('[data-testid="rest-timer"]')) return 'rest';
@@ -257,18 +258,22 @@ const confirmed = (page: Page, count: number) =>
 	page.waitForFunction((n) => performance.getEntriesByName('pc:set-confirmed').length >= n, count);
 
 /**
- * One set, with real taps: the amount stepper up and back down, an RPE chip, then Complete set.
- * `weigh` first taps the load up once, for an RPE-picked load the logger leaves at 0. Returns the
- * taps, every one a logging interaction.
+ * One set, with real taps: the amount stepper up and back down, then Complete set, then the effort
+ * on the resting screen when the set starts a rest (v2/10b; the loop below works the rest, or
+ * clears it). `weigh` first taps the load up once, for an RPE-picked load the logger leaves at 0.
+ * Returns the taps, every one a logging interaction.
  */
 async function logOne(page: Page, done: number, { weigh = false } = {}): Promise<number> {
 	if (weigh) await increase(page, 'logger-load').click();
 	await increase(page, 'logger-amount').click();
 	await decrease(page, 'logger-amount').click();
-	await logger(page).getByRole('radio', { name: '9', exact: true }).click();
 	await logger(page).getByTestId('complete-set').click();
+	// The set confirmed on screen first, so the resting screen it starts is there to be read.
 	await confirmed(page, done + 1);
-	return weigh ? 5 : 4;
+	const taps = weigh ? 4 : 3;
+	if (!(await pill(page).isVisible())) return taps;
+	await pill(page).getByRole('radio', { name: '9', exact: true }).check();
+	return taps + 1;
 }
 
 /** A set to log, in workout order: the exercise to start first (from Up next), if any. */
@@ -583,15 +588,21 @@ test.describe('workout screen at 4× CPU', () => {
 						windows,
 						'rest',
 						async () => {
-							for (const control of ['+30 s', 'Pause rest', 'Resume rest', 'Skip']) {
-								await pill(current).getByRole('button', { name: control, exact: true }).click();
+							// +30 s on the time; Pause and Resume in the × menu; Start next set.
+							await pill(current).getByTestId('rest-time').click();
+							for (const row of ['menu-rest-pause', 'menu-rest-pause']) {
+								await current.getByTestId('workout-menu-button').click();
+								await current.getByTestId(row).click();
 							}
+							await current.getByTestId('start-next').click();
 							await expect(pill(current)).toHaveCount(0);
 						},
 						{ kind: 'rest', frames, watchMs: REST_WATCH_MS }
 					);
 					taps += 4;
 					restTaps += 4;
+				} else {
+					await afterDone(current);
 				}
 			}
 

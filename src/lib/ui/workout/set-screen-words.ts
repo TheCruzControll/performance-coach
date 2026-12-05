@@ -161,11 +161,13 @@ export function numeralsOf(input: NumeralInput): Numerals {
 		unit: 'reps'
 	});
 	if (amount === 'seconds') {
-		const added = load === 'added' ? (values.weight ?? 0) : 0;
+		// A hold carries its load whichever field it is: a weight, or an added weight (no plus sign).
+		const held = load === 'weight' || load === 'added' ? (values.weight ?? 0) : 0;
+		const sign = load === 'added' ? '+' : '';
 		return {
 			xl: { value: formatDuration(values.seconds ?? 0), unit: null },
 			m: {
-				value: added > 0 ? `Hold · +${kg(added)} ${unit}` : 'Hold',
+				value: held > 0 ? `Hold · ${sign}${kg(held)} ${unit}` : 'Hold',
 				unit: null
 			}
 		};
@@ -298,18 +300,33 @@ export interface TargetInput {
 	load: LoadField | null;
 	unit: WeightUnit;
 	increment: number;
-	values: Pick<NumeralInput['values'], 'reps' | 'seconds' | 'metres' | 'weight'>;
+	values: Pick<NumeralInput['values'], 'reps' | 'seconds' | 'metres' | 'weight' | 'assistance'>;
 }
 
-/** A set's target as the Next row says it: `102.5 kg × 5`, `× 6`, `+10 kg × 6`, `0:45`, `400 m`. */
+/**
+ * A set's target as the Next row says it, the words its own screen shows (F2): `102.5 kg × 5`,
+ * `× 6`, `+10 kg × 6`, `−20 kg × 8` (assisted), `0:45`, `12 kg × 0:45` or `+10 kg × 0:45` (a hold
+ * with a load: its load and how long to hold, since the resting screen's large numeral is the
+ * rest's time, not the hold's), `400 m`, `24 kg × 40 m` (a distance with a load).
+ */
 export function targetWords({ amount, load, unit, increment, values }: TargetInput): string {
-	if (amount === 'seconds') return formatDuration(values.seconds ?? 0);
-	if (amount === 'metres') return `${values.metres ?? 0} m`;
-	const weight = load === 'weight' || load === 'added' ? (values.weight ?? 0) : 0;
-	const count = `× ${values.reps ?? '—'}`;
-	if (weight <= 0) return count;
+	const weighted = load === 'weight' || load === 'added' ? (values.weight ?? 0) : 0;
 	const sign = load === 'added' ? '+' : '';
-	return `${sign}${weightText(weight, increment)} ${unit} ${count}`;
+	if (amount === 'seconds') {
+		const time = formatDuration(values.seconds ?? 0);
+		return weighted > 0 ? `${sign}${weightText(weighted, increment)} ${unit} × ${time}` : time;
+	}
+	if (amount === 'metres') {
+		const metres = `${values.metres ?? 0} m`;
+		return load === 'weight' && weighted > 0
+			? `${weightText(weighted, increment)} ${unit} × ${metres}`
+			: metres;
+	}
+	const count = `× ${values.reps ?? '—'}`;
+	const help = load === 'assistance' ? (values.assistance ?? 0) : 0;
+	if (help > 0) return `${MINUS}${weightText(help, increment)} ${unit} ${count}`;
+	if (weighted <= 0) return count;
+	return `${sign}${weightText(weighted, increment)} ${unit} ${count}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -324,7 +341,8 @@ export interface NextSetInput {
 	sameExercise: boolean;
 	/** 1-based number of the set among the exercise's working sets, and how many there are. */
 	setNumber: number;
-	of: number;
+	/** How many there are; null for an added exercise, which has no plan to count against. */
+	of: number | null;
 	/** The set's target in words (targetWords). */
 	target: string;
 }
@@ -334,8 +352,11 @@ export interface NextSetInput {
  * (with its superset label first) with its first target at the end.
  */
 export function restNext(next: NextSetInput): { value: string; trailing: string } {
-	if (next.sameExercise)
-		return { value: next.target, trailing: `Set ${next.setNumber} of ${next.of}` };
+	if (next.sameExercise) {
+		const count =
+			next.of === null ? `Set ${next.setNumber}` : `Set ${next.setNumber} of ${next.of}`;
+		return { value: next.target, trailing: count };
+	}
 	return { value: `${prefixOf(next.label)}${next.name}`, trailing: next.target };
 }
 

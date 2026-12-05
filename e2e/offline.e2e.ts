@@ -5,7 +5,7 @@ import { DATA_TIMEOUT_MS } from '../src/lib/client/sw-network';
 import { ACTIVE_LAUNCH_TIMEOUT_MS, START_URL } from '../src/lib/client/workout/launch';
 import { expectNoSideScroll, isDesktopPage } from './desktop';
 import { openProfile, profileEntry, SCREENS } from './support';
-import { readOutbox, seedKits, seedWorkout, workoutDay } from './workout-support';
+import { afterDone, readOutbox, seedKits, seedWorkout, workoutDay } from './workout-support';
 
 /** The offline state's words: a screen that needs a connection, or Today's quiet line. */
 const OFFLINE = /needs a connection|Offline\. Your sets are saved/;
@@ -458,6 +458,7 @@ test.describe('offline behaviour (service worker)', () => {
 		await page.goto('/workout');
 		await expectLogger(page);
 		await page.getByTestId('set-logger').getByTestId('complete-set').click();
+		await afterDone(page);
 		await expect
 			.poll(async () => (await readOutbox(page)).map((e) => e.envelope.type))
 			.toEqual(['workout.start', 'set.log']);

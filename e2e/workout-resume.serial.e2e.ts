@@ -36,7 +36,7 @@ import {
 	trackConsoleErrors
 } from './support';
 import { startFromKit } from './workout-start-support';
-import { injectMutation, readOutbox, seedWorkout, workoutDay } from './workout-support';
+import { afterDone, injectMutation, readOutbox, seedWorkout, workoutDay } from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
 
@@ -382,6 +382,7 @@ test.describe('another device', () => {
 			await load.fill('100');
 			await load.press('Enter');
 			await logger(other.page).getByTestId('complete-set').click();
+			await afterDone(other.page);
 			await expect(setRows(other.page).first()).toHaveAttribute('data-state', 'done');
 			await expect.poll(() => readOutbox(other.page), { timeout: 15_000 }).toEqual([]);
 			const landed = await query<{ n: number }>(

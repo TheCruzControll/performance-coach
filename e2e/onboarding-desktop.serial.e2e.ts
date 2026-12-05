@@ -1,10 +1,13 @@
 /**
- * Onboarding in a desktop window (1440 × 900; docs/design-system.md, Responsive layout →
- * Screens): each step is a card centred in the window, the progress bar inset along its top and
- * Back, Skip and Continue in a row under the form, all in view without scrolling; the review is wide, its blocks in two columns. The designed states (no
- * connection, no goal yet) keep that layout, their notice in the card above the action row.
- * Serial, like onboarding.serial.e2e.ts: every test starts from a blank training profile, and
- * the last one leaves it blank again.
+ * Onboarding in a desktop window (1440 × 900; docs/design-system.md, Responsive layout → Screens;
+ * the v2/05 spec §3.6, and its v2/05a amendment): each step is one question in a 480 px column
+ * centred across the window and anchored at its top under the header, Back and Finish later at the
+ * window's corners, the segments 2 px tall and the button 260 px wide under the form. The column is
+ * the window's height: its body takes the room that is left and scrolls inside the column when the
+ * editor (or the review) is taller, while the page never scrolls and the actions stay in the window.
+ * The designed states (no connection, no goal yet) keep that layout, their notice in the column above
+ * the button. Serial, like onboarding.serial.e2e.ts: every test starts from a blank training profile,
+ * and the last one leaves it blank again.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
@@ -15,8 +18,7 @@ import {
 	expectNoShift,
 	expectNoSideScroll,
 	expectStableBoxes,
-	layoutWidth,
-	tokenPx
+	layoutWidth
 } from './desktop';
 import {
 	captureScreen,
@@ -30,10 +32,11 @@ import {
 
 test.use(DESKTOP);
 
-const card = (page: Page) => page.locator('main#main > .step');
+const column = (page: Page) => page.locator('main#main > .step');
 const actionRow = (page: Page) => page.locator('main#main > .step > .actions');
 const form = (page: Page) => page.getByTestId('section-editor');
-const back = (page: Page) => page.getByTestId('step-back-row');
+const back = (page: Page) => page.getByTestId('step-back');
+const later = (page: Page) => page.getByTestId('finish-later');
 const next = (page: Page) => page.getByTestId('step-continue');
 const skip = (page: Page) => page.getByTestId('step-skip');
 const stepError = (page: Page) => page.getByTestId('step-error');
@@ -74,71 +77,90 @@ async function auditBothThemes(page: Page, label: string) {
 	await page.evaluate(() => delete document.documentElement.dataset.theme);
 }
 
+/** One rem in CSS pixels, at the page's text size. */
+const remPx = (page: Page) =>
+	page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+
 /**
- * The step's card: centred in the window at the width the step declares, the progress bar
- * along its top, inset from the edge, and the action row inside it under the form (covering
- * none of it), with Continue a button in that row rather than a full-width bar, wholly in view
- * with the page unscrolled. Nothing scrolls sideways.
+ * The step's column (§3.6): 30 rem wide and centred in the window across, Back and Finish later
+ * 48 px in from the window's sides and 40 px down, the segments 2 px tall, Continue 260 px wide on
+ * the column's left edge, and the page neither scrolled nor sideways. On every step, the review
+ * included, the page is unscrolled, the actions are in the window and Continue is in view. A body
+ * taller than its room scrolls inside the column instead (expectBodyScrolls).
  */
-async function expectCard(page: Page, width: '--content-readable' | '--content-wide') {
-	const box = await boxOf(card(page));
-	const declared = await tokenPx(page, width);
-	expect(Math.abs(box.width - declared), `the card is ${box.width}px`).toBeLessThanOrEqual(1);
-	const right = (await layoutWidth(page)) - box.x - box.width;
+async function expectColumn(page: Page) {
+	expect(await page.evaluate(() => window.scrollY), 'the page is not scrolled').toBe(0);
+	const box = await boxOf(column(page));
+	const width = 30 * (await remPx(page));
+	expect(Math.abs(box.width - width), `the column is ${box.width}px`).toBeLessThanOrEqual(1);
+	const windowWidth = await layoutWidth(page);
+	const right = windowWidth - box.x - box.width;
 	expect(
 		Math.abs(box.x - right),
-		`gaps beside the card: ${box.x} and ${right}`
+		`gaps beside the column: ${box.x} and ${right}`
 	).toBeLessThanOrEqual(1);
-	// The bar is inset from the card's edge and rounded corners, so no segment clips into the
-	// border: measured from the card's outer edge, its 1px border and then the 24px inset.
-	const bar = await boxOf(page.getByTestId('step-progress'));
-	const border = await card(page).evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth));
-	const inset = (await tokenPx(page, '--space-6')) + border;
-	expect(
-		Math.abs(bar.y - box.y - inset),
-		`the bar is ${bar.y - box.y}px below the card’s top`
-	).toBeLessThanOrEqual(1);
-	expect(
-		Math.abs(bar.x - box.x - inset),
-		`the bar is ${bar.x - box.x}px in from the left`
-	).toBeLessThanOrEqual(1);
-	expect(
-		Math.abs(box.x + box.width - (bar.x + bar.width) - inset),
-		'the bar is as far in from the right'
-	).toBeLessThanOrEqual(1);
-	expect(await firstSegmentRadius(page), 'the segments keep their rounded ends').toBeGreaterThan(0);
-	await expectInColumn(page, actionRow(page), card(page), [form(page)]);
-	await expect(next(page)).toBeInViewport({ ratio: 1 });
-	const row = await boxOf(actionRow(page));
-	const button = await boxOf(next(page));
-	expect(button.width, 'Continue is a button in the row, not a bar').toBeLessThan(row.width / 2);
-	expect(button.y, 'Continue is under the form').toBeGreaterThanOrEqual(
-		(await boxOf(form(page))).y
-	);
-	// Back, where there is one, opens the same row: the header's is hidden, out of the focus order.
 	if (await back(page).count()) {
-		await expect(page.getByTestId('step-back')).toBeHidden();
-		await expect(back(page)).toBeInViewport({ ratio: 1 });
 		const link = await boxOf(back(page));
-		expect(link.y, 'Back is in the row under the form').toBeGreaterThanOrEqual(row.y);
-		expect(
-			Math.abs(link.y + link.height / 2 - (button.y + button.height / 2)),
-			'Back sits level with Continue'
-		).toBeLessThanOrEqual(1);
-		expect(link.x + link.width, 'Back is left of Continue').toBeLessThanOrEqual(button.x);
-		expect(link.height).toBeGreaterThanOrEqual(44);
+		expect(Math.abs(link.x - 48), `Back is ${link.x}px in`).toBeLessThanOrEqual(2);
+		expect(Math.abs(link.y - 40), `Back is ${link.y}px down`).toBeLessThanOrEqual(2);
 	}
-	expect(await page.evaluate(() => window.scrollY), 'the page is not scrolled').toBe(0);
+	if (await later(page).count()) {
+		const link = await boxOf(later(page));
+		const fromRight = windowWidth - (link.x + link.width);
+		expect(Math.abs(fromRight - 48), `Finish later is ${fromRight}px in`).toBeLessThanOrEqual(2);
+		expect(Math.abs(link.y - 40), `Finish later is ${link.y}px down`).toBeLessThanOrEqual(2);
+	}
+	const segment = await boxOf(page.getByTestId('step-progress').locator('.segment').first());
+	expect(Math.abs(segment.height - 2), 'the segments are 2 px tall').toBeLessThanOrEqual(0.5);
+	await expectInColumn(page, actionRow(page), column(page), [form(page)]);
+	await expect(next(page)).toBeInViewport({ ratio: 1 });
+	const button = await boxOf(next(page));
+	expect(Math.abs(button.width - 260), `Continue is ${button.width}px wide`).toBeLessThanOrEqual(1);
+	expect(Math.abs(button.x - box.x), 'Continue is on the column’s left edge').toBeLessThanOrEqual(
+		1
+	);
 	await expectNoSideScroll(page);
 }
 
-/** The first progress segment's corner radius, in px. */
-const firstSegmentRadius = (page: Page) =>
-	page
-		.getByTestId('step-progress')
-		.locator('.segment')
-		.first()
-		.evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius));
+/** The controls a keyboard reaches, inside a body (the editors and the review's links). */
+const CONTROLS =
+	'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * The body is the scrolling region of a desk step (the bounded frame, the v2/05a amendment): when
+ * its content is taller than the room left it scrolls inside the column, while the page stays
+ * unscrolled and the actions stay in the window (the same measure as primitives.desktop.e2e.ts's
+ * dialog body: scrollHeight against clientHeight, then the boxes). Its last control is reached from
+ * its first by the keyboard, and the focus scrolls the body until that control is in its visible
+ * part. The keyboard then carries on from there, to Continue.
+ */
+async function expectBodyScrolls(page: Page) {
+	const body = form(page);
+	const { scrollHeight, clientHeight } = await body.evaluate((el) => ({
+		scrollHeight: el.scrollHeight,
+		clientHeight: el.clientHeight
+	}));
+	expect(scrollHeight, 'the body is taller than the room left, so it scrolls').toBeGreaterThan(
+		clientHeight
+	);
+	const pageScroll = () => page.evaluate(() => document.scrollingElement!.scrollTop);
+	expect(await pageScroll(), 'the page does not scroll').toBe(0);
+	const actions = await boxOf(actionRow(page));
+	const height = page.viewportSize()!.height;
+	expect(actions.y + actions.height, 'the actions end inside the window').toBeLessThanOrEqual(
+		height
+	);
+	const controls = body.locator(CONTROLS);
+	await controls.first().focus();
+	await tabTo(page, controls.last(), 200);
+	const [item, region] = [await boxOf(controls.last()), await boxOf(body)];
+	expect(item.y, 'the last control starts inside the body').toBeGreaterThanOrEqual(region.y - 1);
+	expect(item.y + item.height, 'and ends inside it').toBeLessThanOrEqual(
+		region.y + region.height + 1
+	);
+	expect(await body.evaluate((el) => el.scrollTop), 'the body has scrolled').toBeGreaterThan(0);
+	expect(await pageScroll(), 'the page still does not scroll').toBe(0);
+}
 
 /** Press Tab until `target` has focus (the keyboard alone, in reading order). */
 async function tabTo(page: Page, target: Locator, max = 60) {
@@ -172,7 +194,7 @@ async function pressOn(page: Page, key: 'Enter' | 'Space', to: string) {
 
 /** The step's layout, its screenshot and axe in both themes. */
 async function checkStep(page: Page, testInfo: TestInfo, step: string) {
-	await expectCard(page, step === 'review' ? '--content-wide' : '--content-readable');
+	await expectColumn(page);
 	await captureScreen(page, testInfo, `onboarding-desktop-${step}`);
 	await auditBothThemes(page, step);
 }
@@ -239,10 +261,8 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await expect(runningSheet).toBeHidden();
 	await expect(entry).toBeFocused();
 	await expect(entry).toHaveAccessibleName(/^Running\s*Novice/);
-	// The focus order follows the layout: the form, then Back, then Continue.
-	await tabTo(page, back(page));
-	await page.keyboard.press('Tab');
-	await expect(next(page)).toBeFocused();
+	// The focus order follows the layout: the form, then Continue.
+	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'strength');
 
 	await checkStep(page, testInfo, 'strength');
@@ -268,10 +288,12 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await expect(paceSheet).toBeHidden();
 	await expect(pace).toBeFocused();
 	await expect(pace).toHaveAccessibleName(/^Easy pace\s*5:45 a km$/);
+	// The editor is taller than the room left: its body scrolls, and the keyboard reaches its end.
+	await expectBodyScrolls(page);
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'equipment');
 
-	// Moving on keeps the card and its action row where they were.
+	// Moving on keeps the column where it was.
 	for (const [step, to] of [
 		['equipment', 'injuries'],
 		['injuries', 'exercises'],
@@ -281,7 +303,7 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 		await tabTo(page, skip(page));
 		await expectNoShift(page, {
 			action: () => pressOn(page, 'Space', to),
-			boxes: [card(page), actionRow(page)]
+			boxes: [column(page)]
 		});
 	}
 
@@ -299,19 +321,20 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await tabTo(page, skip(page));
 	await pressOn(page, 'Space', 'review');
 
-	// The review is wide: its blocks pair up, in reading order across each row.
+	// The review is in the same column: its blocks one under another.
 	await checkStep(page, testInfo, 'review');
-	await expectTwoColumns(page);
 
 	// Edit from the review comes back to it.
 	await tabTo(page, block(page, 'schedule').getByRole('link', { name: 'Edit Schedule' }));
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('/onboarding/schedule?then=review');
 	await stepReady(page, 'schedule');
-	await expectCard(page, '--content-readable');
+	await expectColumn(page);
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'review');
 	await expect(block(page, 'schedule')).toContainText('5 days a week');
+	// The review's blocks are taller than the room left: they scroll inside the column.
+	await expectBodyScrolls(page);
 
 	await tabTo(page, next(page));
 	await page.keyboard.press('Enter');
@@ -329,32 +352,13 @@ async function expectAskedOnce(page: Page) {
 	);
 }
 
-/** The review's blocks in two columns: the first two side by side, the third under the first. */
-async function expectTwoColumns(page: Page) {
-	const [welcome, goals, experience] = [
-		await boxOf(block(page, 'welcome')),
-		await boxOf(block(page, 'goals')),
-		await boxOf(block(page, 'experience'))
-	];
-	expect(Math.abs(goals.y - welcome.y), 'Name & units and Goals start level').toBeLessThanOrEqual(
-		1
-	);
-	expect(goals.x, 'Goals sits right of Name & units').toBeGreaterThanOrEqual(
-		welcome.x + welcome.width
-	);
-	expect(Math.abs(experience.x - welcome.x), 'Experience under Name & units').toBeLessThanOrEqual(
-		1
-	);
-	expect(experience.y).toBeGreaterThanOrEqual(welcome.y + welcome.height);
-}
-
 test('goals: Continue with no goal announces why and takes focus there, above the action row', async ({
 	page
 }, testInfo) => {
 	await gotoHydrated(page, '/onboarding/goals');
 	await stepReady(page, 'goals');
 	await tabTo(page, next(page));
-	await expectStableBoxes(page, [card(page)], async () => {
+	await expectStableBoxes(page, [column(page)], async () => {
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('alert').filter({ hasText: 'Add at least one goal' })).toHaveText(
 			'Add at least one goal to continue.'
@@ -367,9 +371,9 @@ test('goals: Continue with no goal announces why and takes focus there, above th
 	await auditBothThemes(page, 'goals, no goal');
 });
 
-/** The step's notice is in the card's action row, above Continue, all in view. */
+/** The step's notice is in the column's action row, above Continue, all in view. */
 async function expectErrorAboveActions(page: Page) {
-	await expectCard(page, '--content-readable');
+	await expectColumn(page);
 	await expectInColumn(page, stepError(page), actionRow(page), []);
 	const notice = await boxOf(stepError(page));
 	const button = await boxOf(next(page));
@@ -382,7 +386,7 @@ async function expectErrorAboveActions(page: Page) {
 test.describe('with the service worker blocked (page.route must see every request)', () => {
 	test.use({ serviceWorkers: 'block' });
 
-	test('Continue with no connection: the notice in the card, the step and its answer kept', async ({
+	test('Continue with no connection: the notice in the column, the step and its answer kept', async ({
 		page
 	}, testInfo) => {
 		await gotoHydrated(page, '/onboarding/equipment');
@@ -392,7 +396,7 @@ test.describe('with the service worker blocked (page.route must see every reques
 		await page.route('**/onboarding/equipment?/save', (route) =>
 			route.abort('internetdisconnected')
 		);
-		await expectStableBoxes(page, [card(page)], async () => {
+		await expectStableBoxes(page, [column(page)], async () => {
 			await next(page).click();
 			await expect(stepError(page)).toHaveText('Can’t reach the server. Check your connection.');
 		});
@@ -405,7 +409,7 @@ test.describe('with the service worker blocked (page.route must see every reques
 	});
 });
 
-test('the review: wide, two columns, and Edit has a hover state', async ({
+test('the review: in the desk column, and Edit has a hover state', async ({
 	page,
 	request
 }, testInfo) => {
@@ -413,8 +417,7 @@ test('the review: wide, two columns, and Edit has a hover state', async ({
 	await profileAction(request, '/profile/schedule?/save', schedule);
 	await gotoHydrated(page, '/onboarding/review');
 	await stepReady(page, 'review');
-	await expectCard(page, '--content-wide');
-	await expectTwoColumns(page);
+	await expectColumn(page);
 	const edit = block(page, 'goals').getByRole('link', { name: 'Edit Your goals' });
 	const tint = () => edit.evaluate((el) => getComputedStyle(el).backgroundColor);
 	const resting = await tint();
@@ -423,7 +426,7 @@ test('the review: wide, two columns, and Edit has a hover state', async ({
 	await captureScreen(page, testInfo, 'onboarding-desktop-review-seeded');
 });
 
-test('Back and Finish later have hover states; a return visit’s card sits in the column', async ({
+test('Back and Finish later have hover states; a return visit’s resume line sits in the column', async ({
 	page
 }, testInfo) => {
 	await gotoHydrated(page, '/onboarding');
@@ -431,7 +434,7 @@ test('Back and Finish later have hover states; a return visit’s card sits in t
 	await next(page).click();
 	await expect(page).toHaveURL('/onboarding/goals');
 	await stepReady(page, 'goals');
-	for (const link of [back(page), page.getByTestId('finish-later')]) {
+	for (const link of [back(page), later(page)]) {
 		const colour = () => link.evaluate((el) => getComputedStyle(el).color);
 		const resting = await colour();
 		await link.hover();
@@ -440,14 +443,15 @@ test('Back and Finish later have hover states; a return visit’s card sits in t
 
 	await gotoHydrated(page, '/onboarding');
 	await stepReady(page, 'welcome');
-	const resume = page.getByTestId('resume-card');
-	await expect(resume).toContainText('You stopped at Your goals');
-	await expectCard(page, '--content-readable');
-	await expectInColumn(page, resume, card(page), []);
-	const link = resume.getByRole('link', { name: 'Pick up there' });
-	const background = () => link.evaluate((el) => getComputedStyle(el).backgroundColor);
-	const resting = await background();
+	const resume = page.getByTestId('resume-line');
+	await expect(resume).toContainText('You stopped at your goals');
+	await expectColumn(page);
+	await expectInColumn(page, resume, column(page), []);
+	// A ghost button: its hover is the text's tone.
+	const link = page.getByTestId('resume-link');
+	const colour = () => link.evaluate((el) => getComputedStyle(el).color);
+	const resting = await colour();
 	await link.hover();
-	await expect.poll(background).not.toBe(resting);
+	await expect.poll(colour).not.toBe(resting);
 	await captureScreen(page, testInfo, 'onboarding-desktop-resume');
 });

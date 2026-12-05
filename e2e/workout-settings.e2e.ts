@@ -141,7 +141,7 @@ test.describe('the workout settings (IndexedDB only)', () => {
 		await logSet(page, '120');
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(time(page)).toHaveText('1:00');
-		await pill(page).getByRole('button', { name: 'Skip' }).click();
+		await page.getByTestId('start-next').click();
 		await expect(pill(page)).toHaveCount(0);
 
 		await goTo(page, 'Romanian deadlift');
@@ -166,7 +166,7 @@ test.describe('the workout settings (IndexedDB only)', () => {
 		await pause(page);
 		await goTo(page, 'Leg press');
 		await logSet(page, '120');
-		await expect(page.getByTestId('start-rest')).toBeVisible();
+		await expect(page.getByTestId('start-rest')).toHaveCount(0);
 		await expect(pill(page)).toHaveCount(0);
 
 		await page.reload();

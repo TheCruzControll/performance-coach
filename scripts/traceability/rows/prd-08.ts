@@ -26,7 +26,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '8.1',
 		quote: 'Rest timer between sets',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/RestTimer.svelte', 'src/lib/domain/workout/timers.ts'],
+		meets: ['src/routes/workout/RestScreen.svelte', 'src/lib/domain/workout/timers.ts'],
 		proof: [
 			{ kind: 'e2e', file: REST, title: REST_JOURNEY },
 			{
@@ -54,16 +54,17 @@ export const ROWS: readonly Requirement[] = [
 		id: '8.3',
 		quote: 'start/pause/reset/skip',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/RestTimer.svelte', 'src/routes/workout/WorkoutClock.svelte'],
+		meets: ['src/routes/workout/RestScreen.svelte', 'src/routes/workout/WorkoutClock.svelte'],
 		proof: [
 			{ kind: 'e2e', file: REST, title: REST_JOURNEY },
-			{
-				kind: 'e2e',
-				file: REST,
-				title: 'Start rest starts one by hand: with auto-start off, and again after Skip'
-			},
 			{ kind: 'e2e', file: REST, title: STOPWATCH }
-		]
+		],
+		gap: {
+			why: "Pause, Resume and Start the rest again are the × menu's rows and Start next set skips (the leg press journey drives each), but a rest starts only by itself, when a set is completed with auto-start on. With auto-start off nothing in the workout starts one: v2/10b's resting screen has no Start rest, and the Start rest button that sat above the card went with the v1 timer (docs/known-issues.md, Q5). Train's own rest timer starts one outside the workout.",
+			closes:
+				'The owner answers Q5: accepts that a rest starts by itself or from Train (this row then cites those), or a Start rest returns to the workout (the × menu, or v2/11’s clock sheet) with an e2e test in e2e/workout-rest.e2e.ts that starts one with auto-start off.',
+			who: 'decision'
+		}
 	},
 	{
 		id: '8.4',
@@ -89,13 +90,14 @@ export const ROWS: readonly Requirement[] = [
 		id: '8.5',
 		quote: 'accessible without leaving the current exercise',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/RestTimer.svelte', 'src/routes/workout/StrengthView.svelte'],
+		meets: ['src/routes/workout/RestScreen.svelte', 'src/routes/workout/StrengthView.svelte'],
 		proof: [
 			{ kind: 'e2e', file: REST, title: REST_JOURNEY },
 			{
 				kind: 'e2e',
 				file: REST,
-				title: 'the pill stays in view on another exercise, above the logger and the home indicator'
+				title:
+					'the rest is the exercise’s own: its Next row names the exercise’s next set, and Start next set goes on to it'
 			}
 		]
 	},
