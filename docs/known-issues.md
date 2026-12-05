@@ -175,21 +175,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   iPhone raises the keyboard as the sub-screen opens, or the focus moves into the tap's own handler.
 - **A new injury's screen closes when it is first saved; the list shows it again.** A sub-screen
   stays open after Save, but a new injury's draft key (`new:1`) becomes its stored id once saved, so the remounted editor cannot find the screen it had open and goes back to the list
-  (`src/lib/ui/profile/InjuriesEditor.svelte`). Found building `v2/22b`. Closes if a save hands
-  back each new row's id against its draft key, so the screen can follow it.
+  (`src/lib/ui/profile/InjuriesEditor.svelte`). Found building `v2/22b`. A new class does the
+  same, back to Classes, where its row is (`src/lib/ui/profile/ScheduleEditor.svelte`, `v2/22e`).
+  Closes if a save hands back each new row's id against its draft key, so the screen can follow
+  it.
 - **Adding a lift or a discipline is a pick from a list of radios, which `ChoiceGroup` otherwise
   keeps for recording an answer.** Paper draws "Add a lift" and "What else do you train?" as
   pick-one sheets. Arrow keys step through them without adding; a tap, Enter or Space adds the
   one picked and opens its own sheet (`src/lib/ui/profile/BaselinesEditor.svelte`,
   `src/lib/ui/profile/ExperienceEditor.svelte`). Found building `v2/22c`. Closes if `v2/25` makes
   them rows of buttons, or the owner accepts the pattern.
-- **Goals keeps the reorder arrows and the drag handle at each row's end, and the goal sheet is the
-  pre-v2 form.** Paper draws neither at rest and reorders by long press; the owner kept the arrows
-  (the keyboard's and VoiceOver's way) and the full form. With two or more goals each row is as
-  tall as its two stacked 44 px arrows (92 px), not Paper's 60 px; a lone goal's row is 60 px.
-  Paper's goal action sheet and delete
-  confirm wait for `v2/22` (`src/lib/ui/profile/GoalsEditor.svelte`,
-  `src/lib/ui/profile/GoalSheet.svelte`).
+- **Goals still reorder with the arrows and the handle; Paper's long press and two-field form are
+  not built (owner decision, 2026-11-23).** With two or more goals each row is as tall as its two
+  stacked 44 px arrows (92 px), not Paper's 60 px; a lone goal's row is 60 px
+  (`src/lib/ui/profile/GoalsEditor.svelte`, `src/lib/ui/profile/GoalSheet.svelte`).
+- **Paper says 'Done in September' and 'Dropped in August'; the read model keeps no closing date,
+  so Past goals says 'Done' and 'Dropped'.** The action sheet's line under a past goal's title is
+  'Done.' or 'Dropped.' too (`src/lib/ui/profile/goals.ts`, `pastWhen`, `goalLine`).
 - **A taper splice's deload is judged by the tail's first range.** A taper spliced into a block
   (`splice` in `src/lib/domain/programming/periodisation/replan.ts`) gives the tail a new lineage,
   so the Strength view, the weekly review and the cycle review read the tail's own bands: its
@@ -227,6 +229,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   cycle review covers the second only. Not checked against production (no agent reads it). A
   later re-plan in the same phase carries the second on, not the first. Closes when a check of
   production finds no such version, or the program holding one ends.
+
+- **A goal's action sheet, four small faults.** A status change the goal schema refuses says only
+  'That didn’t save. Try again.' and not which field (`GoalActions.svelte`; Change the details
+  shows it). A screen reader hears 'Keep it' and not the question when Delete it asks. A change
+  that fails after the sheet is closed says nothing. And 'It varies' picked with other times reads
+  'Morning, it varies' in Schedule's When answer. Found reviewing v2/22e; none loses data.
 
 ## Season journey defects
 

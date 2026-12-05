@@ -372,7 +372,7 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: SCHEDULE,
 				title:
-					'5 days a week with only Mon, Wed and Fri free: the stepper’s error is announced and nothing saves'
+					'5 days a week with only Mon, Wed and Fri free: the field’s error is announced and nothing saves'
 			}
 		]
 	},
@@ -438,7 +438,7 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: SCHEDULE,
 				title:
-					'saved twice without a reload, a new commitment stays the same row and the suggestion is kept'
+					'saved twice without a reload, a new class stays the same row and the suggestion is kept'
 			},
 			{
 				kind: 'e2e',

@@ -208,17 +208,21 @@ test(
 				await moveOn(page, 'skip', to);
 			}
 
+			// The days and times are on their own screen, Days and times; its back link returns.
+			await page.getByTestId('when-row').click();
+			await expect(page.getByRole('heading', { level: 1, name: 'Days and times' })).toBeVisible();
 			const available = page.getByRole('group', { name: 'Days you can train' });
 			for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) {
 				await available.getByRole('checkbox', { name: day, exact: true }).check();
 			}
-			await page
-				.getByRole('group', { name: 'Best times to train' })
-				.getByRole('checkbox', { name: 'Morning', exact: true })
-				.check();
-			const days = await page
-				.getByRole('spinbutton', { name: 'Training days a week' })
-				.getAttribute('aria-valuenow');
+			await page.getByRole('button', { name: /^Times that usually work/ }).click();
+			const times = page.getByRole('dialog', { name: 'Times that usually work' });
+			await times.getByRole('checkbox', { name: 'Morning', exact: true }).check();
+			await page.keyboard.press('Escape');
+			await expect(times).toBeHidden();
+			await page.getByTestId('sub-back').click();
+			await expect(page.getByTestId('sub-back')).toHaveCount(0);
+			const days = await page.getByRole('textbox', { name: /^How many days a week/ }).inputValue();
 			await moveOn(page, 'continue', 'body');
 			await moveOn(page, 'skip', 'review');
 

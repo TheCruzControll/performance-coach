@@ -6,9 +6,11 @@
   requirements; a general goal adds what to improve, how it is measured and a target date.
   Switching kind keeps what was typed for the other, but only the chosen kind's fields are
   saved. Checked with the shared schema, then saved through the route's `?/saveGoal` action,
-  which answers with the ranking and the priority trigger's re-plan (GoalsEditor shows it). On
-  Profile (`manage`) a stored goal's status changes here too.
-  A stored goal is deleted through `?/deleteGoal`, after a second tap that says it is for good.
+  which answers with the ranking and the priority trigger's re-plan (GoalsEditor shows it).
+  On Profile (`manage`) this is the goal's whole form and nothing more: its status and Delete are
+  on the goal's action sheet (GoalActions), whose Change the details opens this. In onboarding a
+  stored goal is deleted here, through `?/deleteGoal`, after a second tap that says it is for
+  good.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -16,9 +18,7 @@
 	import {
 		DISCIPLINES,
 		DISCIPLINE_INFO,
-		EVENT_TYPE_SUGGESTIONS,
-		GOAL_STATUSES,
-		GOAL_STATUS_LABEL
+		EVENT_TYPE_SUGGESTIONS
 	} from '#lib/domain/profile/catalog.ts';
 	import type { FieldErrors } from '#lib/domain/profile/schemas.ts';
 	import type { Goal } from '#lib/domain/profile/types.ts';
@@ -36,7 +36,7 @@
 		open: boolean;
 		/** What it edits: a stored goal's draft or a new one. */
 		draft: GoalDraft;
-		/** Profile: a stored goal's status can change too. */
+		/** Profile: the form alone; status and Delete are on the action sheet (GoalActions). */
 		manage?: boolean;
 		/** Saved: the goals as the services rank them, and the trigger's re-plan. */
 		onsaved: (goals: Goal[], replan?: ReplanResult) => void;
@@ -65,7 +65,6 @@
 		label: DISCIPLINE_INFO[d].short,
 		tone: DISCIPLINE_INFO[d].tone
 	}));
-	const statuses = GOAL_STATUSES.map((s) => ({ value: s, label: GOAL_STATUS_LABEL[s] }));
 	const kinds: { value: GoalDraft['kind']; label: string }[] = [
 		{ value: 'event', label: 'Event' },
 		{ value: 'general', label: 'General' }
@@ -246,17 +245,7 @@
 				optional
 			/>
 		{/if}
-		{#if manage && goal.id}
-			<ChoiceGroup
-				legend="Status"
-				hint="A paused goal keeps its rank. Achieved and dropped goals move to Past goals."
-				bind:value={goal.status}
-				error={errors.status}
-				options={statuses}
-				data-testid="goal-status"
-			/>
-		{/if}
-		{#if goal.id}
+		{#if goal.id && !manage}
 			<div class="delete">
 				<Button
 					variant={confirming ? 'danger' : 'secondary'}
@@ -271,11 +260,7 @@
 				</Button>
 				<div aria-live="polite">
 					{#if confirming}
-						<p class="warning" id="{id}-delete" bind:this={warning}>
-							Deleting can’t be undone.{manage
-								? ' To keep it under Past goals, mark it achieved or dropped instead.'
-								: ''}
-						</p>
+						<p class="warning" id="{id}-delete" bind:this={warning}>Deleting can’t be undone.</p>
 					{/if}
 				</div>
 			</div>
