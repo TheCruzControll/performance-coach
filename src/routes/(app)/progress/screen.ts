@@ -72,9 +72,17 @@ export interface Closer {
 	/** 110 px value column for its rows (paces). */
 	wide?: boolean;
 	lines: { text: string; testid?: string }[];
-	/** Rows that go to a page, drawn as ListRows: All lifts' other lifts. */
-	links: FigureRow[];
+	/** Rows that go to a page, drawn as ListRows (3.3): All lifts' other lifts. */
+	links: PageLink[];
 	twins: Twin[];
+}
+
+/** A row that goes to a page, drawn as a ListRow with its chevron: "Romanian deadlift" ›. */
+export interface PageLink {
+	title: string;
+	href: string;
+	/** Its kept test id: other-lift. */
+	testid: string;
 }
 
 /** A state's block: S1 to S3 (section 7). */
@@ -104,7 +112,8 @@ export interface ProgressScreen {
 	wide: boolean;
 	/** The home's desktop rows (section 8.3); empty on a view. */
 	recent: FigureRow[];
-	more: { heading: 'Look back' | 'Look closer'; links: FigureRow[]; closers: Closer[] } | null;
+	/** A view's "Look closer" rows (the home's Look back is its list's, ProgressList). */
+	more: { closers: Closer[] } | null;
 	how: {
 		method: { term: string; text: string; testid?: string }[];
 		figures: FigureRow[];

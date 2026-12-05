@@ -30,6 +30,7 @@ import {
 	row,
 	spansYears,
 	tileRow,
+	trainedBefore,
 	trendsCaption,
 	UP_LEVEL_DOWN,
 	verdictWindowOf,
@@ -88,10 +89,9 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 			)
 		: words.VIEW_STATE.running.new.statement;
 
-	// ---- The stage and its state (7).
-	const earlier = (m.kpi.previous ?? 0) > 0;
+	// ---- The stage and its state (7): an empty period after earlier training, or none ever.
 	let state: ScreenState | null = null;
-	if (r.stage === 'new' && earlier && period !== 'all') {
+	if (r.stage === 'new' && trainedBefore(win, d.firstActivity)) {
 		const next = words.longerPeriod(period);
 		state = {
 			kind: 'empty_period',
@@ -236,6 +236,11 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 
 	// ---- Look closer (6.2).
 	const closers: Closer[] = [];
+	// Pace by run type: every type, when one of them has no row. Each type's pace twin is drawn
+	// once: there when it is listed, else in How.
+	const rowed = new Set(shownPaces.map((p) => p.t.sessionType));
+	const pacesCloser = history && paces.some((p) => !rowed.has(p.t.sessionType));
+	const paceTwins = paces.map((p) => twin('chart-pace', p.view.chart));
 	const closer = (
 		c: Omit<Closer, 'rows' | 'lines' | 'links' | 'twins'> & Partial<Closer>
 	): Closer => ({
@@ -311,9 +316,7 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 				lines: hr.tracked ? [] : [{ text: hr.text, testid: 'hr-hint' }]
 			})
 		);
-		// Pace by run type: every type, when one of them has no row.
-		const rowed = new Set(shownPaces.map((p) => p.t.sessionType));
-		if (paces.some((p) => !rowed.has(p.t.sessionType)))
+		if (pacesCloser)
 			closers.push(
 				closer({
 					key: 'paces',
@@ -321,7 +324,7 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 					answer: null,
 					rows: paces.map((p) => paceRow(p, !rowed.has(p.t.sessionType))),
 					wide: true,
-					twins: paces.map((p) => twin('chart-pace', p.view.chart))
+					twins: paceTwins
 				})
 			);
 	}
@@ -352,13 +355,14 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 	if (m.weeks.some((w) => w.plannedByTime > 0))
 		lines.push({ text: 'Runs planned by time aren’t in the planned distance' });
 	// "See the numbers" once a week is complete: the distance twin (its Planned column kept), then
-	// the long run, runs and each pace.
+	// the long run, runs and each pace unless Pace by run type holds them: each twin is drawn once,
+	// so no two regions share a name.
 	const twins: Twin[] = history
 		? [
 				twin('chart-mileage', r.mileage.chart, chart ? 'See the numbers' : undefined),
 				twin('chart-long-run', r.longRuns.chart),
 				twin('chart-runs', r.frequency.chart),
-				...paces.map((p) => twin('chart-pace', p.view.chart))
+				...(pacesCloser ? [] : paceTwins)
 			]
 		: [];
 
@@ -373,7 +377,7 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 		rows,
 		wide: true,
 		recent: [],
-		more: closers.length > 0 ? { heading: 'Look closer', links: [], closers } : null,
+		more: closers.length > 0 ? { closers } : null,
 		how: { method, figures, lines, twins },
 		state
 	};

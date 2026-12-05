@@ -5,7 +5,8 @@
  * estimated 1RM, the weekly tonnage, the shown week's hard sets per muscle group, the RPE deviation
  * and the PRs equal the SQL oracles (e2e/oracles/), with and without JavaScript: each is read
  * through its kept hook, in its row or in the Look closer disclosure that holds it, opened first;
- * the deload week's range is its scaled one; the period sheet's links (and without JavaScript the
+ * the deload week's range is its scaled one; a Look closer row opens and closes from the keyboard;
+ * the period sheet's links (and without JavaScript the
  * links under the period line) keep the view, and lifts open their page; a first week is told
  * that it is under way, with the week so far; axe is clean in both themes on a phone, every
  * disclosure open, and in a desktop window.
@@ -218,6 +219,19 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId('strength-groups')).toContainText(
 			'From the profile this block was planned with'
 		);
+	});
+
+	test('a Look closer row opens and closes from the keyboard', async ({ page }) => {
+		await gotoHydrated(page, STRENGTH);
+		const volume = page.getByTestId('closer-volume');
+		const summary = volume.locator(':scope > summary');
+		await summary.focus();
+		await expect(summary).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(volume).toHaveAttribute('open', '');
+		await expect(page.getByTestId('tile-tonnage')).toBeVisible();
+		await page.keyboard.press('Space');
+		await expect(volume).not.toHaveAttribute('open', '');
 	});
 
 	test('a period link keeps the view, and a lift opens its page', async ({ page }) => {

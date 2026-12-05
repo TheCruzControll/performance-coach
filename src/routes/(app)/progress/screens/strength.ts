@@ -32,6 +32,7 @@ import {
 	row,
 	spansYears,
 	tileRow,
+	trainedBefore,
 	trendsCaption,
 	UP_LEVEL_DOWN,
 	verdictWindowOf
@@ -95,10 +96,9 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 		verdictWindow
 	);
 
-	// ---- The stage and its state (7).
-	const earlier = d.keyLifts.length > 0 || (d.tonnage.comparison.previous ?? 0) > 0;
+	// ---- The stage and its state (7): an empty period after earlier training, or none ever.
 	let state: ScreenState | null = null;
-	if (s.stage === 'new' && earlier && period !== 'all') {
+	if (s.stage === 'new' && trainedBefore(win, d.firstActivity)) {
 		const next = words.longerPeriod(period);
 		state = {
 			kind: 'empty_period',
@@ -122,8 +122,9 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 			testid: 'strength-intro'
 		};
 	} else if (s.stage === 'first_week') {
+		// A figure the week has none of yet reads "—" with "No data yet", not a zero it never had.
 		const soFar = (key: string, name: string, value: string | null, raw: number | null) =>
-			row({ key, name, value: value ?? '0', dataValue: raw ?? 0 });
+			row({ key, name, value, dataValue: raw });
 		state = {
 			kind: 'first_week',
 			statement: words.VIEW_STATE.strength.firstWeek,
@@ -360,15 +361,11 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 					title: 'All lifts',
 					answer: null,
 					rows: sixth,
-					links: s.others.map((other) =>
-						row({
-							key: `other-${other.id}`,
-							testid: 'other-lift',
-							name: other.name,
-							href: exercise(other.id),
-							data: { exercise: other.id }
-						})
-					)
+					links: s.others.map((other) => ({
+						title: other.name,
+						href: exercise(other.id),
+						testid: 'other-lift'
+					}))
 				})
 			);
 	}
@@ -430,7 +427,7 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 		rows,
 		wide: false,
 		recent: [],
-		more: closers.length > 0 ? { heading: 'Look closer', links: [], closers } : null,
+		more: closers.length > 0 ? { closers } : null,
 		how: {
 			method,
 			figures,

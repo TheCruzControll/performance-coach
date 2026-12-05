@@ -91,6 +91,7 @@ function dashboard(parts: Partial<RunningDashboard> = {}, period: Period = '12w'
 	const board: RunningDashboard = {
 		period,
 		window,
+		firstActivity: first,
 		trendWindow: trendWindow(window),
 		units: { weight: 'lb', distance: 'mi' },
 		mileage: {
@@ -320,11 +321,12 @@ describe('runningData', () => {
 		const base = dashboard();
 		const { points } = build();
 		const board = dashboard({
+			// No workout before the period either: a new owner, not an empty period.
+			firstActivity: null,
 			mileage: {
 				...base.mileage,
 				points: points(Array(13).fill(0)),
 				inProgress: { ...base.mileage.inProgress, runs: 0 },
-				// No run before the period either: a new owner, not an empty period.
 				kpi: { ...base.mileage.kpi, value: null, previous: null, delta: null }
 			},
 			efforts: base.efforts.map((x) => ({ ...x, best: null, efforts: [] }))

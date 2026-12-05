@@ -416,11 +416,13 @@ and updates milestones.md.
   `screens/running.ts`, words in `progress-words.ts`): one sentence (Strength from the strength
   verdict over the key lifts, Running from the distance and the first pace with a real trend), one
   plain chart (the lead lift's estimated max, weekly distance), at most five rows (the key lifts;
-  the long run, the paces, runs a week), then Look closer (`DisclosureRow`: muscle groups, weekly
-  volume, effort, new records, all lifts; best efforts and races, heart rate, pace by run type) and
-  How it's worked out, every twin kept. `StrengthView`, `StrengthTrends`, `RunningView` and
-  `RunningTrends` are deleted; General keeps its markup until `v2/14f`, and both views are one
-  readable column until `v2/14g`. The e2e run and the budgets are CI's to prove.
+  the long run, the paces, runs a week), then Look closer (disclosures drawn as rows in
+  `ProgressScreen`: muscle groups, weekly volume, effort, new records, all lifts; best efforts and
+  races, heart rate, pace by run type) and How it's worked out, every twin kept, each once. A view
+  with nothing in the period says so of the period after any earlier workout, and that it has
+  none only before one. `StrengthView`, `StrengthTrends`, `RunningView` and `RunningTrends` are
+  deleted; General keeps its markup until `v2/14f`, and both views are one readable column until
+  `v2/14g`. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import type { MetricId } from '#lib/domain/analytics/metrics.ts';
 import { periodWindow, trendWindow, type Period } from '#lib/domain/analytics/periods.ts';
 import type { TrendFigures, TrendResult } from '#lib/domain/analytics/trend.ts';
+import { convertWeight, roundEstimate } from '#lib/domain/units.ts';
 import type {
 	Figure,
 	GroupWeekFigure,
@@ -24,6 +25,7 @@ import { LIFT_ROWS, strengthScreen } from './strength.ts';
 
 /** A Wednesday: Monday to Wednesday are the week in progress. */
 const TODAY = '2026-11-04';
+const TODAY_MONDAY = '2026-11-02';
 const FIRST = '2025-01-06';
 const N = '\u00a0';
 
@@ -189,6 +191,7 @@ function dashboard(
 	});
 	return {
 		window,
+		firstActivity: FIRST,
 		trendWindow: trendWindow(window),
 		units: { weight: 'kg', distance: 'km' },
 		keyLifts: lifts.map((lift) => liftOf(period, lift)),
@@ -304,7 +307,6 @@ describe('strengthScreen, a history', () => {
 	});
 
 	it('looks closer at muscle groups, weekly volume, effort and new records, in Paper’s order', () => {
-		expect(screen.more?.heading).toBe('Look closer');
 		expect(screen.more?.closers.map((c) => [c.key, c.testid, c.answer])).toEqual([
 			['muscle-groups', 'strength-groups', 'Quads is low'],
 			['volume', 'strength-volume', '16.5 hard sets'],
@@ -405,18 +407,68 @@ describe('strengthScreen, more lifts than rows', () => {
 			['key-lift', 'best-e1rm', 'Split squat']
 		]);
 		// The rest of the period's lifts are links to their pages.
-		expect(all.links.map((l) => [l.testid, l.name, l.href])).toEqual([
-			['other-lift', 'Dumbbell curl', '/progress/exercises/curl']
+		expect(all.links).toEqual([
+			{ testid: 'other-lift', title: 'Dumbbell curl', href: '/progress/exercises/curl' }
 		]);
 	});
 });
 
+describe('strengthScreen, a pound owner', () => {
+	it('says a lift’s change in lb in its row and in the sentence, its ends and its twin in lb', () => {
+		// The service's texts are in the owner's unit and its values in kg; the shaper converts the
+		// chart's estimates (to the pound), which the change is worked out from.
+		const lb = (kg: number) => roundEstimate(convertWeight(kg, 'kg', 'lb'), 'lb');
+		const squat = liftOf('12w', LIFTS[0]!);
+		const board = dashboard(
+			{
+				units: { weight: 'lb', distance: 'mi' },
+				keyLifts: [
+					{
+						...squat,
+						value: { text: `${lb(130)}${N}lb`, value: 130 },
+						series: squat.series.map((p) => ({
+							...p,
+							text: p.value === null ? null : `${lb(p.value)}${N}lb`
+						}))
+					}
+				]
+			},
+			'12w',
+			[LIFTS[0]!]
+		);
+		const screen = strengthScreen(board);
+		expect(lb(130) - lb(100)).toBe(67);
+		expect(screen.statement).toBe(`Your back squat is up 67${N}lb`);
+		expect(screen.rows[0]).toMatchObject({
+			value: `287${N}lb`,
+			change: '+67',
+			label: `Back squat, best 287${N}lb, up 67${N}lb`,
+			dataValue: 130
+		});
+		expect(screen.chart).toMatchObject({
+			from: `Back squat, 220${N}lb in August`,
+			to: `287${N}lb now`
+		});
+		expect(screen.how.twins[0]!.table.columns).toEqual([{ label: 'Back squat', unit: 'lb' }]);
+		expect(screen.how.twins[0]!.table.rows[0]!.values).toEqual(['220, estimated']);
+	});
+});
+
 describe('strengthScreen, the states', () => {
-	/** Nothing lifted in the period's weeks, `soFar` this week; `earlier` lifting before it. */
-	const quiet = (soFar: number, period: Period = '12w', earlier = false) => {
+	/**
+	 * Nothing lifted in the period's weeks, `soFar` this week; `earlier` lifting before it; `first`
+	 * the owner's first workout of any kind (none ever unless there was lifting before).
+	 */
+	const quiet = (
+		soFar: number,
+		period: Period = '12w',
+		earlier = false,
+		first: string | null = earlier ? FIRST : null
+	) => {
 		const d = dashboard({}, period);
 		return dashboard(
 			{
+				firstActivity: first,
 				keyLifts: earlier ? d.keyLifts : [],
 				tonnage: {
 					...d.tonnage,
@@ -455,6 +507,25 @@ describe('strengthScreen, the states', () => {
 		expect(closer(screen, 'volume').twins).toEqual([]);
 	});
 
+	it('draws a figure the first week has none of yet as no data, not as a zero', () => {
+		// Sets logged this week, none of them hard: the hard sets so far are none, not 0.
+		const d = quiet(400);
+		const screen = strengthScreen({
+			...d,
+			hardSets: { ...d.hardSets, soFar: { ...d.hardSets.soFar, value: null } }
+		});
+		expect(screen.stage).toBe('first_week');
+		expect(screen.state!.rows.map((r) => [r.name, r.value, r.dataValue])).toEqual([
+			['Tonnage so far', `400${N}kg`, 400],
+			['Hard sets so far', null, null]
+		]);
+		const { body } = render(ProgressScreenView, { props: { screen } });
+		const hard = /<div[^>]*data-testid="row-hard-sets-so-far"[\s\S]*?<\/li>/.exec(body)![0];
+		expect(hard).not.toContain('data-value');
+		expect(hard).toContain('No data yet');
+		expect(hard).not.toMatch(/>0</);
+	});
+
 	it('says no lifting yet to an owner who has never lifted', () => {
 		const screen = strengthScreen(quiet(0));
 		expect(screen.stage).toBe('new');
@@ -466,6 +537,12 @@ describe('strengthScreen, the states', () => {
 			longer: null
 		});
 		expect(screen.more).toBeNull();
+		// An owner whose first workout of any kind is in the period has never lifted either.
+		const first = addWeeks(TODAY_MONDAY, -2);
+		expect(strengthScreen(quiet(0, '4w', false, first)).state).toMatchObject({
+			kind: 'new',
+			statement: 'No lifting yet'
+		});
 	});
 
 	it('says an empty period of itself, and offers the next longer one', () => {
@@ -477,6 +554,39 @@ describe('strengthScreen, the states', () => {
 			lead: 'Your earlier training is still here.',
 			longer: { label: 'Look back over 12 weeks', href: '/progress?view=strength' }
 		});
+	});
+
+	it('tells an owner whose lifting is older than the weeks it reads of the empty period, not that there is none', () => {
+		// Nothing in the 12 weeks, the 12 before or the trend's: the owner's training began in 2025.
+		const screen = strengthScreen(quiet(0, '12w', false, FIRST));
+		expect(screen.state).toMatchObject({
+			kind: 'empty_period',
+			statement: 'No lifting in the last 12 weeks',
+			lead: 'Your earlier training is still here.',
+			longer: { label: 'Look back over 6 months', href: '/progress?view=strength&period=26w' }
+		});
+		// Over everything, nothing is nothing ever.
+		expect(strengthScreen(quiet(0, 'all', false, FIRST)).state).toMatchObject({
+			kind: 'new',
+			statement: 'No lifting yet'
+		});
+	});
+
+	it('keys its Look closer rows apart at every stage, as the screen keys them (each_key_duplicate)', () => {
+		const names = ['Back squat', 'Bench press', 'Deadlift', 'Overhead press', 'Row', 'Split squat'];
+		const six = names.map((name, i) => ({ ...LIFTS[0]!, id: `lift-${i}`, name }));
+		const boards = [
+			dashboard(),
+			dashboard({}, '4w'),
+			dashboard({}, 'all'),
+			dashboard({}, '12w', six),
+			quiet(400),
+			quiet(0, '12w', true)
+		];
+		for (const board of boards) {
+			const keys = strengthScreen(board).more?.closers.map((c) => c.key) ?? [];
+			expect(new Set(keys).size, keys.join(' ')).toBe(keys.length);
+		}
 	});
 });
 
@@ -521,7 +631,35 @@ describe('the Strength screen as the server renders it', () => {
 		for (const id of ['tile-tonnage', 'tile-hard_sets', 'chart-tonnage', 'chart-groups'])
 			expect(body).toContain(`data-testid="${id}"`);
 		expect(body).toContain('data-testid="other-lift"');
+		expect(body).toContain('href="/progress/exercises/curl"');
 		expect(body).toContain('Quads is low');
 		expect(body).not.toMatch(/<details[^>]*\sopen[\s>]/);
+	});
+
+	it('draws an empty period after earlier training as its block, with the next longer period', () => {
+		const d = dashboard({}, '4w');
+		const empty = strengthScreen({
+			...d,
+			keyLifts: [],
+			tonnage: {
+				...d.tonnage,
+				series: weekly('4w', Array(13).fill(0)),
+				soFar: { ...d.tonnage.soFar, value: 0 }
+			},
+			hardSets: {
+				...d.hardSets,
+				series: weekly('4w', Array(13).fill(0), 'sets'),
+				soFar: { ...d.hardSets.soFar, value: 0 }
+			}
+		});
+		const { body } = render(ProgressScreenView, { props: { screen: empty } });
+		const block = /<section[^>]*data-testid="strength-intro"[\s\S]*?<\/section>/.exec(body)![0];
+		expect(block).toContain('Your earlier training is still here.');
+		expect(block).toMatch(
+			/<a[^>]*href="\/progress\?view=strength"[^>]*data-testid="look-back-longer"/
+		);
+		expect(block).toContain('Look back over 12 weeks');
+		expect(body).toContain('No lifting in the last 4 weeks');
+		expect(body).not.toContain('data-testid="progress-more"');
 	});
 });

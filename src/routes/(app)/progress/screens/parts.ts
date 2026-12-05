@@ -42,6 +42,18 @@ export const verdictWindowOf = (trend: TrendWindow): VerdictWindow => ({
 	weeks: trend.weeks?.count ?? null
 });
 
+/**
+ * Whether a period with nothing of a view's in it comes after earlier training (S3, "No lifting
+ * in the last 4 weeks"), not before any (S1, "No lifting yet"): the owner's first workout of any
+ * kind is before the period. Whether that training was the view's own the services do not say,
+ * so a view then says the empty period's words, which are true either way; it says it has none
+ * only when nothing at all was logged before the period, or over everything.
+ */
+export const trainedBefore = (window: PeriodWindow, firstActivity: IsoDate | null) =>
+	window.period !== 'all' &&
+	firstActivity !== null &&
+	firstActivity < (window.weeks?.from ?? window.inProgress.weekStart);
+
 /** Whether the chart's ends name a year: the period's weeks start in another year than today's. */
 export const spansYears = (window: PeriodWindow) =>
 	window.weeks !== null && window.weeks.from.slice(0, 4) !== window.inProgress.through.slice(0, 4);

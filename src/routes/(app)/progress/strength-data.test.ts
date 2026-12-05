@@ -105,6 +105,7 @@ function dashboard(
 	});
 	return {
 		window,
+		firstActivity: FIRST,
 		trendWindow: trendWindow(window),
 		units: { weight: 'lb', distance: 'mi' },
 		keyLifts: [

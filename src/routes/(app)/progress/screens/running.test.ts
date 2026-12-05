@@ -133,6 +133,7 @@ function dashboard(parts: Partial<RunningDashboard> = {}, period: Period = '12w'
 	const board: RunningDashboard = {
 		period,
 		window,
+		firstActivity: FIRST,
 		trendWindow: trendWindow(window),
 		units: { weight: 'kg', distance: 'km' },
 		mileage: {
@@ -311,12 +312,11 @@ describe('runningScreen, a history', () => {
 			'so-far'
 		]);
 		expect(screen.how.lines.map((l) => l.testid)).toEqual(['running-context', 'long-run-jumps']);
+		// The paces' twins are under Pace by run type, which lists every type: each twin once.
 		expect(screen.how.twins.map((t) => [t.testid, t.label])).toEqual([
 			['chart-mileage', 'See the numbers'],
 			['chart-long-run', 'Long run by week, as numbers'],
-			['chart-runs', 'Runs by week, as numbers'],
-			['chart-pace', 'Tempo run pace, as numbers'],
-			['chart-pace', 'Recovery run pace, as numbers']
+			['chart-runs', 'Runs by week, as numbers']
 		]);
 		// The distance twin keeps the plan, and every week of the period with this one so far.
 		const mileage = screen.how.twins[0]!.table;
@@ -330,6 +330,16 @@ describe('runningScreen, a history', () => {
 			const labels = twin.table.columns.map((c) => c.label);
 			expect(new Set(labels).size, twin.title).toBe(labels.length);
 		}
+	});
+
+	it('draws each twin once, so no two table regions share a name', () => {
+		const twins = [...screen.how.twins, ...(screen.more?.closers.flatMap((c) => c.twins) ?? [])];
+		const titles = twins.map((t) => t.title);
+		expect(new Set(titles).size, titles.join(' · ')).toBe(titles.length);
+		// With every pace in the rows there is no Pace by run type, and How keeps their twins.
+		const tempoOnly = runningScreen(dashboard({ pace: [TEMPO('12w')] }));
+		expect(tempoOnly.more?.closers.map((c) => c.key)).not.toContain('paces');
+		expect(tempoOnly.how.twins.map((t) => t.label)).toContain('Tempo run pace, as numbers');
 	});
 });
 
@@ -381,15 +391,60 @@ describe('runningScreen, a mile owner', () => {
 		// 12 s/km quicker is 19 s a mile quicker.
 		expect(tempo).toMatchObject({ value: `7:43${N}per mile`, change: '−0:19' });
 	});
+
+	it('draws the weekly distance in miles, its ends and its twin too, and the week so far', () => {
+		const board = dashboard({ units: { weight: 'lb', distance: 'mi' } });
+		const screen = runningScreen(board);
+		// 16 km a week is 9.9 miles; the bars, their ends and the twin all say miles.
+		expect(screen.chart!.data.unit).toBe('mi');
+		expect(screen.chart).toMatchObject({
+			from: `9.9${N}mi a week in August`,
+			to: `9.9${N}mi last week`
+		});
+		const chart = screen.chart!;
+		expect(chart.body === 'bar' && chart.data.series[0]!.values[0]).toMatchObject({ text: '9.9' });
+		expect(screen.how.twins[0]!.table.columns[0]).toMatchObject({ label: 'Distance', unit: 'mi' });
+		// A first week's distance so far, 5 km, is 3.1 miles.
+		const first = runningScreen(
+			dashboard({
+				units: { weight: 'lb', distance: 'mi' },
+				mileage: {
+					...board.mileage,
+					points: build('12w').points([...Array(12).fill(0), 5_000]),
+					mean: null,
+					longestRun: null,
+					soFar: { ...board.mileage.soFar, value: 5_000 },
+					inProgress: { ...board.mileage.inProgress, runs: 1 },
+					kpi: { ...board.mileage.kpi, value: null, previous: null, delta: null }
+				}
+			})
+		);
+		expect(first.stage).toBe('first_week');
+		expect(first.state!.rows[0]).toMatchObject({
+			name: 'Distance so far',
+			value: `3.1${N}mi`,
+			dataValue: 5_000
+		});
+	});
 });
 
 describe('runningScreen, the states', () => {
-	/** No run in the period's weeks; `runs` this week; `earlier` runs before the period. */
-	const quiet = (runs: number, period: Period = '12w', earlier = false, efforts = true) => {
+	/**
+	 * No run in the period's weeks; `runs` this week; `earlier` runs before the period; `first` the
+	 * owner's first workout of any kind (none ever unless there were runs before).
+	 */
+	const quiet = (
+		runs: number,
+		period: Period = '12w',
+		earlier = false,
+		efforts = true,
+		first: string | null = earlier ? FIRST : null
+	) => {
 		const { points } = build(period);
 		const base = dashboard({}, period);
 		return dashboard(
 			{
+				firstActivity: first,
 				mileage: {
 					...base.mileage,
 					points: points([...Array(12).fill(0), runs ? 5_000 : 0]),
@@ -442,6 +497,35 @@ describe('runningScreen, the states', () => {
 			statement: 'No runs in the last 4 weeks',
 			longer: { label: 'Look back over 12 weeks', href: '/progress?view=running' }
 		});
+	});
+
+	it('tells an owner whose runs are older than the weeks it reads of the empty period, not that there are none', () => {
+		// No run in the 4 weeks or the 4 before: the owner's training began in 2025.
+		const screen = runningScreen(quiet(0, '4w', false, false, FIRST));
+		expect(screen.state).toMatchObject({
+			kind: 'empty_period',
+			statement: 'No runs in the last 4 weeks',
+			lead: 'Your earlier training is still here.',
+			longer: { label: 'Look back over 12 weeks', href: '/progress?view=running' }
+		});
+		// A first workout in the period means none before it: no runs yet.
+		const lately = runningScreen(
+			quiet(0, '12w', false, false, addWeeks(build('12w').window.weeks!.from, 3))
+		);
+		expect(lately.state).toMatchObject({ kind: 'new', statement: 'No runs yet' });
+		// Over everything, nothing is nothing ever.
+		expect(runningScreen(quiet(0, 'all', false, false, FIRST)).state).toMatchObject({
+			kind: 'new',
+			statement: 'No runs yet'
+		});
+	});
+
+	it('keys its Look closer rows apart at every stage, as the screen keys them (each_key_duplicate)', () => {
+		const boards = [dashboard(), dashboard({}, '4w'), dashboard({}, 'all'), quiet(1), quiet(0)];
+		for (const board of boards) {
+			const keys = runningScreen(board).more?.closers.map((c) => c.key) ?? [];
+			expect(new Set(keys).size, keys.join(' ')).toBe(keys.length);
+		}
 	});
 });
 
