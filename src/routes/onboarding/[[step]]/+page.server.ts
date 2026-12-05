@@ -70,7 +70,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		skipped: progress.skipped.filter((s) => steps.includes(s)),
 		// On the welcome, once the owner has moved past it: the step to pick up at. Not when the
 		// review's Edit opened it: the owner is editing their name, and goes back to the review.
-		resume: step === 'welcome' && !fromReview(url) && resume !== 'welcome' ? resume : null
+		resume: step === 'welcome' && !fromReview(url) && resume !== 'welcome' ? resume : null,
+		// `?q=` opens one question of the step (ignored unless the step asks it).
+		question: url.searchParams.get('q')
 	};
 };
 
