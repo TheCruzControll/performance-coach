@@ -87,7 +87,12 @@ test('a stale session must confirm with a passkey before making new codes, then 
 	// Asked again and confirmed: the passkey check passes, and the set is made without another tap.
 	await page.getByTestId('confirm-regenerate').click();
 	await expect(check).toBeVisible();
+	const made = page.waitForResponse(
+		(r) => r.request().method() === 'POST' && r.url().includes('?/regenerate') && r.status() === 200
+	);
 	await check.getByTestId('reauth-continue').click();
+	// The answer that carries the codes is never stored by a cache.
+	expect((await made).headers()['cache-control']).toContain('no-store');
 	const fresh = page.getByTestId('new-codes');
 	await expect(fresh).toBeVisible();
 	await expect(check).toBeHidden();
@@ -107,6 +112,30 @@ test('a stale session must confirm with a passkey before making new codes, then 
 
 	// One audit row for that set, from this session: the retry ran once, the refusal left none.
 	expect(await regenerations(sessionId)).toEqual([{ session_id: sessionId }]);
+
+	// "I've saved them": the codes leave, and the count takes the focus.
+	await fresh.getByTestId('codes-done').click();
+	await expect(page.getByTestId('codes-remaining')).toBeFocused();
+
+	// Backing out after the request has gone still shows the set it made: the old codes are void
+	// either way, so the owner must see the new ones.
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/profile/security?/regenerate', async (route) => {
+		await held;
+		await route.continue();
+	});
+	await page.getByTestId('regenerate-codes').click();
+	await page.getByTestId('confirm-regenerate').click();
+	await page.keyboard.press('Escape');
+	await expect(make).toBeHidden();
+	release();
+	await expect(fresh).toBeVisible();
+	const second = await fresh.getByTestId('recovery-code').locator('.value').allTextContents();
+	expect(second).toHaveLength(10);
+	const last = new Set((await storedCodes()).map((row) => row.code_hash));
+	for (const code of second) expect(last.has(hashOf(code)), code).toBe(true);
+	await page.unroute('**/profile/security?/regenerate');
 
 	// The refusals above are expected responses, not errors.
 	expect(errors.filter((e) => !/\b40[13]\b/.test(e))).toEqual([]);

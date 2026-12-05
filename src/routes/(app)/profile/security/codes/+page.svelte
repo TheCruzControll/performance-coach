@@ -51,6 +51,7 @@
 	 */
 	let shown = $state<string[] | null>(null);
 	let newTitle = $state<HTMLElement>();
+	let countTitle = $state<HTMLElement>();
 
 	// ---- the sheets (make new codes, a passkey check): code-split, fetched on first intent -----
 	let sheets = $state<Promise<{ default: Component<{ request: SheetRequest | null }> }> | null>(
@@ -108,6 +109,9 @@
 	async function saved() {
 		shown = null;
 		await invalidateAll();
+		// The pressed button is gone with the codes: the count takes the focus, and is read.
+		await tick();
+		countTitle?.focus();
 	}
 </script>
 
@@ -165,7 +169,7 @@
 			</a>
 			<div class="answer">
 				<!-- The answer is the heading: its name reads "10 codes left". -->
-				<h1 class="count" data-testid="codes-remaining">
+				<h1 class="count" tabindex="-1" bind:this={countTitle} data-testid="codes-remaining">
 					<span class="numeral">{left}</span> <span class="unit">{codesLeftUnit(left)}</span>
 				</h1>
 				<p class="sentence" class:warning={note.warning} data-testid="codes-note">

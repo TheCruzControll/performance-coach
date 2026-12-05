@@ -169,7 +169,8 @@
 			}
 			if (needsPasskey(result)) confirm(() => formElement.requestSubmit());
 			else toast.show('Couldn’t make new codes. Try again.', { tone: 'danger' });
-			await update({ reset: false });
+			// A failure's result names the action's own page; stay on the screen that asked.
+			await update({ reset: false, navigate: false });
 		};
 	};
 
@@ -310,7 +311,8 @@
 	title="Make new codes?"
 	description="Your current codes stop working straight away. You’ll see the new ones once."
 	onclose={() => {
-		regenerateTo = null;
+		// A request already sent still replaces the codes, so its answer must still reach the screen.
+		if (!pending) regenerateTo = null;
 		closed();
 	}}
 	data-testid="regenerate-sheet"

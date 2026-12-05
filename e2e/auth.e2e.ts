@@ -378,6 +378,7 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await page.getByTestId('confirm-regenerate').click();
 		const fresh = page.getByTestId('new-codes');
 		await expect(fresh).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1, name: 'Your new codes' })).toBeFocused();
 		const codes = await fresh.getByTestId('recovery-code').locator('.value').allTextContents();
 		expect(codes).toHaveLength(10);
 		for (const code of codes) expect(code).toMatch(SIX_GROUP_CODE);
@@ -386,6 +387,7 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await audit(page, 'new recovery codes');
 		await fresh.getByTestId('codes-done').click();
 		await expect(page.getByTestId('codes-remaining')).toContainText('10');
+		await expect(page.getByTestId('codes-remaining')).toBeFocused();
 
 		// Another device, signed out, with no passkey for this account.
 		const device = await browser.newContext({ storageState: signedOut });
