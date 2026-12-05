@@ -267,7 +267,15 @@ and updates milestones.md.
   conversations and the header's Proposals, What it knows and Usage move to History
   (`/coach/history`), a holding page as it was until `v2/20`. A conversation's name is its heading;
   the coach-off statement and 'This conversation didn’t load' are Paper's words. The e2e run and the
-  budgets are CI's to prove.
+  budgets are proven: full run 47532829053, `/(app)/coach/[[thread]]` 58.1 KB and
+  `/(app)/coach/history` 56.1 KB of initial JS.
+- **Instrument v2 Coach answers as plain text, with their sources in a sheet (`v2/19b`).** An answer
+  is paragraphs on the canvas: each block that is not a note opens with its kind word (Fact,
+  Calculated, Recommendation, Safety), lists are rows, and 'Where this comes from' opens the
+  answer's sources and methods in `SourcesSheet`, loaded on the first press. The conversation's
+  bubble and the answer's widths are Paper's from 1024 px, the practice coach's line sits under each
+  answer it wrote, and a weigh-in the coach logged is one line with Undo. The reviews' write-up
+  reads the same plain answer. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
