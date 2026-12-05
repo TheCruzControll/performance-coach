@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { PERIODS } from '#lib/domain/analytics/periods.ts';
-import { parseView, progressParams, progressQuery, PROGRESS_VIEWS } from './params.ts';
+import {
+	offlineLine,
+	parseView,
+	PERIOD_WORDS,
+	periodName,
+	progressParams,
+	progressQuery,
+	PROGRESS_VIEWS
+} from './params.ts';
 
 const params = (query: string) => progressParams(new URLSearchParams(query));
 
@@ -49,5 +57,48 @@ describe('progressQuery', () => {
 			expect(params(query.slice(1))).toEqual({ view: 'overview', period });
 		}
 		expect(progressQuery({ view: 'overview', period: 'all' })).toBe('?period=all');
+	});
+});
+
+describe('periodName', () => {
+	const name = (period: (typeof PERIODS)[number]) => {
+		const { before, drawn, after } = periodName(period);
+		return before + drawn + after;
+	};
+
+	it.each([
+		['4w', 'Last ', '4 weeks', 'Last 4 weeks'],
+		['12w', 'Last ', '12 weeks', 'Last 12 weeks'],
+		['26w', 'Last ', '6 months', 'Last 6 months'],
+		['all', '', 'Everything', 'Everything']
+	] as const)('names %s by its period line', (period, before, drawn, line) => {
+		expect(periodName(period)).toEqual({ before, drawn, after: '' });
+		expect(name(period)).toBe(line);
+		expect(PERIOD_WORDS[period].line).toBe(line);
+	});
+
+	it('names A year by its drawn word first, the line after it, since the line does not hold it', () => {
+		expect(periodName('52w')).toEqual({
+			before: '',
+			drawn: 'A year',
+			after: ', the last 12 months'
+		});
+	});
+
+	it.each(PERIODS)('draws the sheet’s word for %s, inside its name', (period) => {
+		expect(periodName(period).drawn).toBe(PERIOD_WORDS[period].sheet);
+		expect(name(period)).toContain(PERIOD_WORDS[period].sheet);
+	});
+});
+
+describe('offlineLine', () => {
+	it.each([
+		['4w', 'Offline. Showing the last 4 weeks as loaded'],
+		['12w', 'Offline. Showing the last 12 weeks as loaded'],
+		['26w', 'Offline. Showing the last 6 months as loaded'],
+		['52w', 'Offline. Showing the last 12 months as loaded'],
+		['all', 'Offline. Showing everything as loaded']
+	] as const)('says what %s still shows', (period, line) => {
+		expect(offlineLine(period)).toBe(line);
 	});
 });

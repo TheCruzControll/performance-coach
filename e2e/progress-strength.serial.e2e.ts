@@ -3,7 +3,8 @@
  * strength service. On the twelve-weeks history each key lift's best estimated 1RM, the weekly
  * tonnage, the shown week's hard sets per muscle group, the RPE deviation and the PRs equal the
  * SQL oracles (e2e/oracles/), with and without JavaScript; estimates say so; the deload week's
- * range is its scaled one; period links keep the view and lifts open their page; a first week is
+ * range is its scaled one; the period sheet's links (and without JavaScript the links under the
+ * period line) keep the view, and lifts open their page; a first week is
  * told what appears and when; axe is clean in both themes on a phone and in a desktop window.
  * The trends (everything under the intro) are a chunk of their own: the server's markup stays
  * until it loads, a client navigation waits for it as for the view's own code, and code that fails to
@@ -38,16 +39,21 @@ test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
 
 const STRENGTH = '/progress?view=strength';
-const periodLink = (page: Page, name: string) =>
-	page.getByRole('navigation', { name: 'Period', exact: true }).getByRole('link', { name });
-/**
- * Taps a period link without JavaScript, scrolling first: This week sits above the links, so on a
- * phone they start under the bottom tab bar until the page moves.
- */
-const tapPeriod = async (page: Page, name: string) => {
-	await page.mouse.wheel(0, 300);
-	await periodLink(page, name).click();
-};
+/** The period line at the top: a button that opens the period sheet. */
+const periodLine = (page: Page) => page.getByTestId('progress-period');
+/** A period's link in the period sheet, opened from the line (its code is fetched on the tap). */
+async function periodLink(page: Page, name: string) {
+	const sheet = page.getByTestId('period-sheet');
+	await periodLine(page).click();
+	await expect(sheet).toBeVisible();
+	return sheet.getByRole('link', { name, exact: true });
+}
+/** Taps a period link without JavaScript: the five links under the period line. */
+const tapPeriod = (page: Page, name: string) =>
+	page
+		.getByRole('navigation', { name: 'Period', exact: true })
+		.getByRole('link', { name, exact: true })
+		.click();
 const valueOf = async (locator: Locator) => Number(await locator.getAttribute('data-value'));
 const numberIn = async (locator: Locator) =>
 	parseFloat((await locator.textContent())!.replace(/,/g, ''));
@@ -205,7 +211,7 @@ test.describe('twelve weeks', () => {
 
 	test('a period link keeps the view, and a lift opens its page', async ({ page }) => {
 		await gotoHydrated(page, STRENGTH);
-		await periodLink(page, 'Last 4 weeks').click();
+		await (await periodLink(page, 'Last 4 weeks')).click();
 		await expect(page).toHaveURL(/\/progress\?view=strength&period=4w$/);
 		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 		await expectBestE1rms(page, seeded, 4);
@@ -266,7 +272,7 @@ test.describe('twelve weeks', () => {
 			await expect(failed).toContainText('Couldn’t load your strength trends');
 			// Only the trends failed: the view and the frame are there.
 			await expect(page.getByTestId('strength')).toHaveAttribute('data-stage', 'history');
-			await expect(periodLink(page, 'Last 12 weeks')).toHaveAttribute('aria-current', 'page');
+			await expect(periodLine(page)).toHaveAccessibleName('Last 12 weeks, change');
 			await expect(page.getByTestId('error-view')).toHaveCount(0);
 
 			// Where the browser keeps the failed fetch (Chromium), Retry reloads Progress.
