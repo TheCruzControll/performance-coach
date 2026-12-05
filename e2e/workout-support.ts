@@ -326,13 +326,26 @@ export async function slidesEnded(page: Page) {
 
 /**
  * After a set's Done (v2/10b): when the resting screen shows, it checks the effort the set gets
- * (`effort`, when given) and taps Start next set, so the next set's logger is there. With no rest
- * (auto-start off, or the last set), it does nothing.
+ * (`effort`, when given) and taps Start next set, then waits for the resting screen to go, so the
+ * next set's logger is there. With no rest (auto-start off, a superset's partner, or the last set),
+ * it does nothing.
+ * It reads the screen the Done leads to, never the one before it: a Done tapped before the store
+ * opened is written as it opens (ActiveWorkout.write), so it waits for the store first; once it is
+ * open a Done is written in its tap, and the screen it leads to (the resting screen, the logger,
+ * or the exercise's 'All sets logged') is waited for.
  */
 export async function afterDone(page: Page, { effort }: { effort?: number } = {}) {
+	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	const resting = page.getByTestId('rest-timer');
+	await expect(
+		resting.or(page.getByTestId('set-logger')).or(page.getByTestId('exercise-done')).first()
+	).toBeVisible();
 	if (!(await resting.isVisible())) return;
-	if (effort !== undefined)
-		await resting.getByRole('radio', { name: String(effort), exact: true }).check();
+	if (effort !== undefined) {
+		const pick = resting.getByRole('radio', { name: String(effort), exact: true });
+		await pick.check();
+		await expect(pick).toBeChecked();
+	}
 	await page.getByTestId('start-next').click();
+	await expect(resting, 'Start next set ends the rest').toHaveCount(0);
 }

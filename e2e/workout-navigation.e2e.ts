@@ -105,8 +105,11 @@ async function audit(page: Page): Promise<string[]> {
 	);
 }
 
-/** Logs the leg press's three sets at 120 kg: the first asks for the weight, the rest keep it. */
-async function finishLegPress(page: Page) {
+/**
+ * Logs the leg press's three sets at 120 kg: the first asks for the weight, the rest keep it. Each
+ * rest is ended with Start next set; with `keepLastRest`, the last set's rest is left on screen.
+ */
+async function finishLegPress(page: Page, { keepLastRest = false } = {}) {
 	const load = logger(page).getByTestId('logger-load').getByRole('spinbutton');
 	await load.click();
 	await load.fill('120');
@@ -114,6 +117,10 @@ async function finishLegPress(page: Page) {
 	for (let set = 1; set <= 3; set += 1) {
 		await expect(logger(page)).toContainText(`Set ${set} of 3`);
 		await logger(page).getByTestId('complete-set').click();
+		if (keepLastRest && set === 3) {
+			await expect(page.getByTestId('rest-timer')).toBeVisible();
+			return;
+		}
 		await afterDone(page);
 	}
 	await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
@@ -304,7 +311,14 @@ test.describe('moving between exercises (IndexedDB only)', () => {
 		await expect(upNext(page)).toContainText('3 × 8 at RPE 7');
 		await expect(upNext(page)).not.toHaveAttribute('data-between');
 
-		await finishLegPress(page);
+		await finishLegPress(page, { keepLastRest: true });
+		// The rest after the last set takes the screen, its Next row naming what follows, and nothing
+		// is said yet (v2/10b). Start next set ends it: the announcement is said as the next step
+		// shows.
+		await expect(page.getByTestId('rest-next')).toContainText('Romanian deadlift');
+		await expect(said(page)).toHaveText('');
+		await afterDone(page);
+		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
 		await expect(said(page)).toHaveText('Next: Romanian deadlift, 3 × 8 at RPE 7');
 		await expect(said(page)).toHaveAttribute('role', 'status');
 		await expect(upNext(page)).toHaveAttribute('data-between', '');

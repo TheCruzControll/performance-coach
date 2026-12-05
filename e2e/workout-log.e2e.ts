@@ -71,8 +71,7 @@ const rows = (page: Page) => page.getByTestId('workout-main').getByTestId('set')
 const loadField = (page: Page) => logger(page).getByTestId('logger-load').getByRole('spinbutton');
 const amountField = (page: Page) =>
 	logger(page).getByTestId('logger-amount').getByRole('spinbutton');
-const rpe = (page: Page, label: string) =>
-	logger(page).getByRole('radio', { name: label, exact: true });
+const resting = (page: Page) => page.getByTestId('rest-timer');
 
 /** Types a value into a stepper, as the owner does by tapping it. */
 async function enter(page: Page, field: ReturnType<typeof loadField>, value: string) {
@@ -82,14 +81,17 @@ async function enter(page: Page, field: ReturnType<typeof loadField>, value: str
 }
 
 /**
- * Taps Complete set and reads, in the very next animation frame, the rows' states and the current
- * exercise: what the owner sees in the frame after the tap.
+ * Taps Complete set and reads, in the very next animation frame, what the owner sees in the frame
+ * after the tap: whether the resting screen shows (v2/10b: a set that starts a rest is done by the
+ * rest taking the screen, which a set not yet logged never starts), the rows' states and the
+ * current exercise (none of either while resting: the resting screen takes the card's place).
  */
 async function completeInFrame(page: Page) {
 	return page.evaluate(
 		() =>
-			new Promise<{ states: string[]; exercise: string }>((resolve) => {
+			new Promise<{ resting: boolean; states: string[]; exercise: string }>((resolve) => {
 				const read = () => ({
+					resting: document.querySelector('[data-testid="rest-timer"]') !== null,
 					states: [
 						...document.querySelectorAll('[data-testid="workout-main"] [data-testid="set"]')
 					].map((row) => row.getAttribute('data-state') ?? ''),
@@ -101,10 +103,19 @@ async function completeInFrame(page: Page) {
 	);
 }
 
+/** The rows' states as they are now (once a rest has ended, the card is back). */
+const states = (page: Page) =>
+	rows(page).evaluateAll((all) => all.map((row) => row.getAttribute('data-state') ?? ''));
+
 const setLogs = async (page: Page) =>
 	(await readOutbox(page))
 		.map((entry) => entry.envelope)
 		.filter((m): m is Extract<Mutation, { type: 'set.log' }> => m.type === 'set.log');
+
+const setEdits = async (page: Page) =>
+	(await readOutbox(page))
+		.map((entry) => entry.envelope)
+		.filter((m): m is Extract<Mutation, { type: 'set.edit' }> => m.type === 'set.edit');
 
 async function audit(page: Page): Promise<string[]> {
 	const { violations } = await new AxeBuilder({ page })
@@ -143,46 +154,54 @@ test.describe('logging a set (IndexedDB only)', () => {
 			'Pick a load that feels like RPE 7'
 		);
 		await expect(amountField(page)).toHaveAttribute('aria-valuenow', '10');
-		await expect(rpe(page, '7')).toBeChecked();
+		// The logger asks no RPE (v2/10b): how hard a set was is asked on the resting screen after it.
+		await expect(logger(page).getByRole('radio')).toHaveCount(0);
 		await captureScreen(page, testInfo, 'workout-logging');
 
-		// A weighted set needs a weight: Complete set asks for it instead of logging 0.
+		// A weighted set needs a weight: Complete set asks for it instead of logging 0, and no rest
+		// starts.
 		await logger(page).getByTestId('complete-set').click();
-		await afterDone(page);
 		await expect(logger(page).getByRole('alert')).toHaveText('Enter the weight you used');
+		await expect(resting(page)).toHaveCount(0);
 		expect(await setLogs(page)).toEqual([]);
 
+		// Done in the frame after the tap: the rest it starts takes the screen, and the effort picked
+		// there is the set's.
 		await enter(page, loadField(page), '120');
-		await rpe(page, '8').check();
-		expect((await completeInFrame(page)).states).toEqual(['done', 'current', 'todo']);
+		expect((await completeInFrame(page)).resting).toBe(true);
+		await afterDone(page, { effort: 8 });
+		expect(await states(page)).toEqual(['done', 'current', 'todo']);
 
-		// The second set starts from the first: its weight, the plan's reps, the target RPE.
+		// The second set starts from the first: its weight and the plan's reps.
 		await expect(logger(page)).toContainText('Set 2 of 3');
 		await expect(loadField(page)).toHaveAttribute('aria-valuenow', '120');
 		await expect(logger(page).getByTestId('logger-load')).toContainText('Same as your last set');
 		await expect(amountField(page)).toHaveAttribute('aria-valuenow', '10');
-		await expect(rpe(page, '7')).toBeChecked();
 		await enter(page, amountField(page), '9');
-		await rpe(page, '8.5').check();
-		expect((await completeInFrame(page)).states).toEqual(['done', 'done', 'current']);
+		expect((await completeInFrame(page)).resting).toBe(true);
+		await afterDone(page, { effort: 9 });
+		expect(await states(page)).toEqual(['done', 'done', 'current']);
 
+		// The last set rests before the Romanian deadlift; no effort picked, so none is stored.
 		await expect(loadField(page)).toHaveAttribute('aria-valuenow', '120');
-		await rpe(page, 'No RPE').check();
-		expect((await completeInFrame(page)).states).toEqual(['done', 'done', 'done']);
+		expect((await completeInFrame(page)).resting).toBe(true);
+		await afterDone(page);
+		expect(await states(page)).toEqual(['done', 'done', 'done']);
 		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
 		await expect(rows(page)).toHaveText([
 			/120 kg × 10 reps · RPE 8\s*Done$/,
-			/120 kg × 9 reps · RPE 8\.5\s*Done$/,
+			/120 kg × 9 reps · RPE 9\s*Done$/,
 			/120 kg × 10 reps\s*Done$/
 		]);
 
 		const press = kit.exercises[LEG_PRESS - 1]!;
 		await expect.poll(async () => (await setLogs(page)).length).toBe(3);
 		const logs = await setLogs(page);
+		// Each set is logged with no RPE; the effort is an edit of it (below).
 		expect(logs.map((m) => m.payload)).toEqual(
 			[
-				{ setIndex: 1, reps: 10, rpe: 8 },
-				{ setIndex: 2, reps: 9, rpe: 8.5 },
+				{ setIndex: 1, reps: 10, rpe: null },
+				{ setIndex: 2, reps: 9, rpe: null },
 				{ setIndex: 3, reps: 10, rpe: null }
 			].map((set) => ({
 				position: LEG_PRESS,
@@ -204,6 +223,19 @@ test.describe('logging a set (IndexedDB only)', () => {
 			expect(m.id).toMatch(/^[0-9a-f-]{36}$/);
 		}
 		expect(new Set(logs.map((m) => m.id)).size).toBe(3);
+		// The efforts picked: each an edit of the set its rest followed, with that set's values.
+		await expect.poll(async () => (await setEdits(page)).length).toBe(2);
+		expect(
+			(await setEdits(page)).map((m) => [
+				m.entityId,
+				m.payload.rpe,
+				m.payload.reps,
+				m.payload.weight
+			])
+		).toEqual([
+			[logs[0]!.entityId, 8, 10, 120],
+			[logs[1]!.entityId, 9, 9, 120]
+		]);
 		const measures = await page.evaluate(() =>
 			performance.getEntriesByName('pc:set-confirmed').map((entry) => entry.duration)
 		);
@@ -221,11 +253,14 @@ test.describe('logging a set (IndexedDB only)', () => {
 			'Leave at 0 for bodyweight only'
 		);
 		await expect(amountField(page)).toHaveAttribute('aria-valuenow', '6');
-		await expect(rpe(page, '8')).toBeChecked();
+		// The logger asks no RPE (v2/10b): the effort is asked on the round's rest.
+		await expect(logger(page).getByRole('radio')).toHaveCount(0);
 		await captureScreen(page, testInfo, 'workout-superset');
 
-		// Nothing added: bodyweight only, so no weight. The partner is current in the same frame.
+		// Nothing added: bodyweight only, so no weight. The partner is current in the same frame, with
+		// no rest inside the round.
 		expect(await completeInFrame(page)).toEqual({
+			resting: false,
 			states: ['current', 'todo', 'todo'],
 			exercise: 'Plank'
 		});
@@ -233,16 +268,17 @@ test.describe('logging a set (IndexedDB only)', () => {
 		// The plank logs a time, in m:ss.
 		await expect(logger(page).getByTestId('logger-amount')).toContainText('Time');
 		await expect(amountField(page)).toHaveValue('0:45');
-		await expect(rpe(page, '7')).toBeChecked();
-		expect(await completeInFrame(page)).toEqual({
-			states: ['done', 'current', 'todo'],
-			exercise: 'Pull-up'
-		});
+		// The round's last member: its rest takes the screen in the frame after the tap, and asks how
+		// hard the plank was. Start next set goes back to A1, set 2.
+		expect((await completeInFrame(page)).resting).toBe(true);
+		await afterDone(page, { effort: 7 });
+		await expect(heading(page)).toHaveText('Pull-up');
+		expect(await states(page)).toEqual(['done', 'current', 'todo']);
 
 		// A1 set 2, with 10 kg added.
 		await expect(logger(page)).toContainText('Set 2 of 3');
 		await enter(page, loadField(page), '10');
-		expect((await completeInFrame(page)).exercise).toBe('Plank');
+		expect(await completeInFrame(page)).toMatchObject({ resting: false, exercise: 'Plank' });
 
 		await expect.poll(async () => (await setLogs(page)).length).toBe(3);
 		const [first, plank, second] = await setLogs(page);
@@ -262,7 +298,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 			reps: null,
 			seconds: 45,
 			weight: null,
-			rpe: 7
+			rpe: null
 		});
 		expect(second!.payload).toMatchObject({
 			position: PULL_UP,
@@ -270,6 +306,11 @@ test.describe('logging a set (IndexedDB only)', () => {
 			weight: 10,
 			unit: 'kg'
 		});
+		// The effort picked on the round's rest is the plank's: the set the rest followed.
+		const edits = await setEdits(page);
+		expect(edits).toHaveLength(1);
+		expect(edits[0]).toMatchObject({ entityId: plank!.entityId });
+		expect(edits[0]!.payload).toMatchObject({ seconds: 45, reps: null, weight: null, rpe: 7 });
 		// The move to the partner is device state, written with the set: a reload keeps it.
 		await page.reload();
 		await expect(heading(page)).toHaveText('Plank');
@@ -284,10 +325,16 @@ test.describe('logging a set (IndexedDB only)', () => {
 		// The top set starts from last time's: 100 kg × 5 at the target RPE.
 		await expect(loadField(page)).toHaveAttribute('aria-valuenow', '100');
 		await expect(logger(page).getByTestId('logger-load')).toContainText('From last time');
-		expect((await completeInFrame(page)).states).toEqual(['done', 'current', 'todo', 'todo']);
+		// Done in the frame after the tap with no network: the rest it starts takes the screen
+		// (v2/10b). Start next set ends it, and the rows say so.
+		expect((await completeInFrame(page)).resting).toBe(true);
+		await afterDone(page);
+		expect(await states(page)).toEqual(['done', 'current', 'todo', 'todo']);
 		// The back-off works its load out from today's top set.
 		await expect(logger(page).getByTestId('logger-load')).toContainText("From today's top set");
-		expect((await completeInFrame(page)).states).toEqual(['done', 'done', 'current', 'todo']);
+		expect((await completeInFrame(page)).resting).toBe(true);
+		await afterDone(page);
+		expect(await states(page)).toEqual(['done', 'done', 'current', 'todo']);
 		await expect.poll(async () => (await setLogs(page)).length).toBe(2);
 	});
 
@@ -308,7 +355,10 @@ test.describe('logging a set (IndexedDB only)', () => {
 		// (workout-early-taps.e2e.ts); tap as soon as the store is open (data-store).
 		await expect(page.getByTestId('complete-set')).toBeVisible();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
-		expect((await completeInFrame(page)).states).toEqual(['done', 'current', 'todo', 'todo']);
+		// The rest it starts takes the screen in that frame (v2/10b); after it, the row is done.
+		expect((await completeInFrame(page)).resting).toBe(true);
+		await afterDone(page);
+		expect(await states(page)).toEqual(['done', 'current', 'todo', 'todo']);
 	});
 
 	test('a time is at least 0:01: Home stops there, and that is what is logged', async ({
@@ -329,11 +379,13 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await open(page, LEG_PRESS);
 		await enter(page, loadField(page), '100');
 		await failPuts(page);
-		// Shown at once, as every set is (done, or already not saved when the failed write is that
-		// quick); then the row says it was not saved.
-		const [first, ...rest] = (await completeInFrame(page)).states;
-		expect(first).toMatch(/^(done|not-saved)$/);
-		expect(rest).toEqual(['current', 'todo']);
+		// Shown at once, as every set is: the rest it starts takes the screen (v2/10b), or the row
+		// already reads not saved when the failed write is that quick.
+		const frame = await completeInFrame(page);
+		if (!frame.resting) expect(frame.states).toEqual(['not-saved', 'current', 'todo']);
+		// Then what this device could not save comes first: no resting screen covers the row's
+		// words or Try again.
+		await expect(resting(page)).toHaveCount(0);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'not-saved');
 		await expect(rows(page).first()).toContainText('Not saved on this device');
 		const notice = page.getByTestId('not-saved');
@@ -348,6 +400,9 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await liftPut(page);
 		await notice.getByRole('button', { name: 'Try again' }).click();
 		await expect(notice).toBeHidden();
+		// Saved: the rest the set started shows again; Start next set ends it, and the row is done.
+		await expect(resting(page)).toBeVisible();
+		await afterDone(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
 		const logs = await setLogs(page);
 		expect(logs).toHaveLength(1);
@@ -377,7 +432,9 @@ test.describe('logging a set (IndexedDB only)', () => {
 				Object.assign(window, { __shifts: shifts });
 			});
 		}
-		// The logger, its controls and Complete set keep their boxes from set to set.
+		// The logger, its controls and Complete set keep their boxes from set to set: between them
+		// each set's rest takes the screen (v2/10b), and the next set's logger comes back to the
+		// same place once Start next set ends it.
 		const parts = [
 			logger(page),
 			logger(page).getByTestId('logger-load').locator('.row'),
@@ -386,7 +443,11 @@ test.describe('logging a set (IndexedDB only)', () => {
 		];
 		// Real taps, as the owner's: what they move counts as caused by input, as CLS reads it.
 		for (let set = 0; set < 3; set += 1) {
-			await expectStableBoxes(page, parts, () => logger(page).getByTestId('complete-set').click());
+			await expectStableBoxes(page, parts, async () => {
+				await logger(page).getByTestId('complete-set').click();
+				await expect(resting(page)).toBeVisible();
+				await afterDone(page);
+			});
 		}
 		await expect(rows(page).nth(3)).toHaveAttribute('data-state', 'current');
 		if (chromium) {
@@ -425,18 +486,44 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await open(page, PULL_UP);
 		const targets = logger(page).locator('button, .chip');
 		const count = await targets.count();
-		// The steppers' − and +, the RPE chips, Missed reps and Skip set, and Complete set.
-		expect(count).toBe(4 + 10 + 2 + 1);
+		// The steppers' − and +, Missed reps and Skip set, and Complete set. No RPE chips (v2/10b):
+		// the effort's circles are the resting screen's, checked below.
+		expect(count).toBe(4 + 2 + 1);
 		for (let i = 0; i < count; i += 1) {
 			const box = await targets.nth(i).boundingBox();
 			expect(box!.width, `target ${i}`).toBeGreaterThanOrEqual(44);
 			expect(box!.height, `target ${i}`).toBeGreaterThanOrEqual(44);
 		}
 		await expectNoSideScroll(page);
-		await page.evaluate(() => (document.documentElement.style.fontSize = '150%'));
+
+		// The round's rest, after the pull-up and the plank: the time, the five effort circles and
+		// Start next set, each at least 44 px.
+		await logger(page).getByTestId('complete-set').click();
+		await expect(heading(page)).toHaveText('Plank');
+		await logger(page).getByTestId('complete-set').click();
+		await expect(resting(page)).toBeVisible();
+		const circles = resting(page).getByTestId('effort').locator('label');
+		await expect(circles).toHaveCount(5);
+		const rest = [
+			resting(page).getByTestId('rest-time'),
+			...(await circles.all()),
+			page.getByTestId('start-next')
+		];
+		for (const [i, target] of rest.entries()) {
+			const box = await target.boundingBox();
+			expect(box!.width, `rest target ${i}`).toBeGreaterThanOrEqual(44);
+			expect(box!.height, `rest target ${i}`).toBeGreaterThanOrEqual(44);
+		}
 		await expectNoSideScroll(page);
-		const chip = await logger(page).locator('.chip').last().boundingBox();
-		expect(chip!.height).toBeGreaterThanOrEqual(44);
+		// At 150 % text the circles stay 44 px targets, and the logger back after the rest still
+		// scrolls nothing sideways.
+		await page.evaluate(() => (document.documentElement.style.fontSize = '150%'));
+		const circle = await circles.last().boundingBox();
+		expect(circle!.width).toBeGreaterThanOrEqual(44);
+		expect(circle!.height).toBeGreaterThanOrEqual(44);
+		await afterDone(page);
+		await expect(logger(page)).toBeVisible();
+		await expectNoSideScroll(page);
 	});
 
 	// v2/02 pins the logger's controls at their pre-v2 56 px (SetLogger.svelte, known-issues.md).
@@ -492,15 +579,19 @@ test.describe('logging offline (service worker)', () => {
 		await page.goto('/workout');
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 		await enter(page, loadField(page), '110');
-		await completeInFrame(page);
-		await completeInFrame(page);
+		// Each set's rest takes the screen (v2/10b); Start next set ends it, offline too.
+		expect((await completeInFrame(page)).resting).toBe(true);
+		await afterDone(page);
+		expect((await completeInFrame(page)).resting).toBe(true);
+		await afterDone(page);
 		await expect.poll(async () => (await setLogs(page)).length).toBe(2);
 
+		// Logged with no RPE: no effort was picked, and none is preselected any more.
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
 		await expect(rows(page)).toHaveText([
-			/110 kg × 10 reps · RPE 7\s*Done$/,
-			/110 kg × 10 reps · RPE 7\s*Done$/,
+			/110 kg × 10 reps\s*Done$/,
+			/110 kg × 10 reps\s*Done$/,
 			/Now$/
 		]);
 		expect((await setLogs(page)).map((m) => m.payload.setIndex)).toEqual([1, 2]);

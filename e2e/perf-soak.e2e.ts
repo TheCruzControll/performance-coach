@@ -114,14 +114,20 @@ function setsInOrder(kit: StrengthKit): PlannedSet[] {
 	return order;
 }
 
+/** How many sets this page has confirmed on screen (Logger's pc:set-confirmed). */
+const confirmations = (page: Page) =>
+	page.evaluate(() => performance.getEntriesByName('pc:set-confirmed').length);
+
 /**
- * One set with real taps: the amount up once, an RPE chip, Complete set; `weigh` first taps the
- * load up from 0. Done once the screen shows it: a row more done, or the superset's partner up.
- * Returns the taps.
+ * One set with real taps: the amount up once, Complete set, then the effort on the resting screen
+ * when the set starts a rest (v2/10b; the loop below works the rest, or clears it); `weigh` first
+ * taps the load up from 0. Done once the screen shows it (pc:set-confirmed marks that frame): the
+ * resting screen, or with no rest a row more done, or the superset's partner up. Returns the taps.
  */
 async function logOne(page: Page, { weigh }: PlannedSet): Promise<number> {
 	const name = (await heading(page).textContent())!.trim();
 	const done = await doneRows(page).count();
+	const confirmed = await confirmations(page);
 	if (weigh)
 		await logger(page)
 			.getByTestId('logger-load')
@@ -132,9 +138,12 @@ async function logOne(page: Page, { weigh }: PlannedSet): Promise<number> {
 		.getByRole('button', { name: /^Increase / })
 		.click();
 	await logger(page).getByTestId('complete-set').click();
-	// The rest it starts takes its effort (v2/10b); the loop below works it, or clears it.
-	if (await pill(page).isVisible())
+	await expect.poll(() => confirmations(page)).toBeGreaterThan(confirmed);
+	const taps = weigh ? 3 : 2;
+	if (await pill(page).isVisible()) {
 		await pill(page).getByRole('radio', { name: '9', exact: true }).check();
+		return taps + 1;
+	}
 	await expect
 		.poll(
 			async () =>
@@ -142,7 +151,7 @@ async function logOne(page: Page, { weigh }: PlannedSet): Promise<number> {
 				(await doneRows(page).count()) > done
 		)
 		.toBe(true);
-	return weigh ? 4 : 3;
+	return taps;
 }
 
 /** The page's heap and DOM after a full garbage collection (Performance is enabled on `cdp`). */

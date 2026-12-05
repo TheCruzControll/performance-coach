@@ -207,7 +207,8 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		expect(await vibrations()).toEqual([]);
 
 		await connect(page);
-		await expect(startNext(page)).toHaveText(/^Start (set \d|[A-Z])/);
+		// Over, the one button names the set it starts: the leg press's set 2.
+		await expect(startNext(page)).toHaveText('Start set 2');
 		await startNext(page).click();
 		await expect(pill(page)).toHaveCount(0);
 		expect(errors).toEqual([]);
@@ -335,6 +336,8 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
 		await expect(pill(page)).toBeInViewport();
+		// The time itself, whole, on the first screen.
+		await expect(time(page)).toBeInViewport({ ratio: 1 });
 		const viewport = page.viewportSize()!;
 		const button = (await startNext(page).boundingBox())!;
 		expect(
@@ -354,10 +357,20 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
 	});
 
-	test('the Next row names the next set of the exercise, with its number', async ({ page }) => {
+	test('the rest is the exercise’s own: its Next row names the exercise’s next set, and Start next set goes on to it', async ({
+		page
+	}) => {
 		await open(page, 'Leg press');
 		await logLegPress(page);
-		await expect(page.getByTestId('rest-next')).toContainText(/Set 2 of \d/);
+		// Reached from the exercise with no step away from it: the set's Done shows the rest, which
+		// names the leg press's next set.
+		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
+		await expect(page.getByTestId('rest-next')).toContainText('Set 2 of 3');
+		// Start next set ends it on the same exercise, at that set.
+		await startNext(page).click();
+		await expect(pill(page)).toHaveCount(0);
+		await expect(heading(page)).toHaveText('Leg press');
+		await expect(logger(page)).toContainText('Set 2 of 3');
 	});
 
 	test('the stopwatch pauses and resumes, each surviving a reload', async ({ page }) => {

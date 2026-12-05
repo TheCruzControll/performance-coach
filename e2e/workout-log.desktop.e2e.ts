@@ -107,17 +107,31 @@ test.describe('logging a set on a desktop', () => {
 		await expect(amountField(page)).toHaveAttribute('aria-valuenow', '14');
 		await page.keyboard.press('PageDown');
 
-		// Then Missed reps and Skip set, then Complete set. A set logs with no RPE (v2/10b): the
-		// effort is asked on the resting screen after it.
+		// Past the stepper's +, then Missed reps and Skip set, then Complete set. A set logs with no
+		// RPE (v2/10b): the effort is asked on the resting screen after it.
 		await page.keyboard.press('Tab');
 		await page.keyboard.press('Tab');
+		await expect(logger(page).getByTestId('missed-toggle')).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(logger(page).getByTestId('logger-secondary')).toBeFocused();
 		await page.keyboard.press('Tab');
 		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
 		await page.keyboard.press('Enter');
 
 		await expect.poll(async () => (await setLogs(page)).length).toBe(1);
 		expect((await setLogs(page))[0]!.payload).toMatchObject({ weight: 10, reps: 9, rpe: null });
+		// The resting screen takes the logger's place, and the focus goes on to its Start next set,
+		// never to the page; Enter there ends the rest and brings it back to Complete set, so Enter
+		// logs the next set too.
 		await expect(page.getByTestId('rest-timer')).toBeVisible();
+		await expect(page.getByTestId('start-next')).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('rest-timer')).toHaveCount(0);
+		await expect(card(page).getByTestId('set').first()).toHaveAttribute('data-state', 'done');
+		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect.poll(async () => (await setLogs(page)).length).toBe(2);
+		expect((await setLogs(page))[1]!.payload).toMatchObject({ setIndex: 2, weight: 10 });
 	});
 
 	test('every control has a focus ring and a hover state', async ({ page }, testInfo) => {

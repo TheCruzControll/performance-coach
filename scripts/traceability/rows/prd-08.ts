@@ -57,14 +57,14 @@ export const ROWS: readonly Requirement[] = [
 		meets: ['src/routes/workout/RestScreen.svelte', 'src/routes/workout/WorkoutClock.svelte'],
 		proof: [
 			{ kind: 'e2e', file: REST, title: REST_JOURNEY },
-			{
-				kind: 'e2e',
-				file: REST,
-				title:
-					'with auto-start off, a set starts no rest, so there is no resting screen and no Start rest to offer'
-			},
 			{ kind: 'e2e', file: REST, title: STOPWATCH }
-		]
+		],
+		gap: {
+			why: "Pause, Resume and Start the rest again are the × menu's rows and Start next set skips (the leg press journey drives each), but a rest starts only by itself, when a set is completed with auto-start on. With auto-start off nothing in the workout starts one: v2/10b's resting screen has no Start rest, and the Start rest button that sat above the card went with the v1 timer (docs/known-issues.md, Q5). Train's own rest timer starts one outside the workout.",
+			closes:
+				'The owner answers Q5: accepts that a rest starts by itself or from Train (this row then cites those), or a Start rest returns to the workout (the × menu, or v2/11’s clock sheet) with an e2e test in e2e/workout-rest.e2e.ts that starts one with auto-start off.',
+			who: 'decision'
+		}
 	},
 	{
 		id: '8.4',
@@ -97,7 +97,7 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: REST,
 				title:
-					'the resting screen fills the phone: its Start next set clears the safe area, and it is in view'
+					'the rest is the exercise’s own: its Next row names the exercise’s next set, and Start next set goes on to it'
 			}
 		]
 	},

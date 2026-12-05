@@ -81,8 +81,14 @@ test.describe('the resting screen on a desktop', () => {
 			await expect.poll(() => paint(target), `control ${i} at rest`).toBe(rest);
 		}
 
-		// By keyboard: the time, then the effort's one tab stop, then Start next set.
-		await time.focus();
+		// By keyboard: Tab reaches the time (its ring is drawn on :focus-visible only, so the keys
+		// bring it there, never a script), then the effort's one tab stop, then Start next set.
+		await page.locator('main#main').focus();
+		for (let i = 0; i < 40; i += 1) {
+			if (await time.evaluate((el) => el === document.activeElement)) break;
+			await page.keyboard.press('Tab');
+		}
+		await expect(time).toBeFocused();
 		await expect.poll(() => style(time, 'outline-style')).toBe('solid');
 		await page.keyboard.press('Tab');
 		await expect(pill(page).getByRole('radio', { name: '6' })).toBeFocused();

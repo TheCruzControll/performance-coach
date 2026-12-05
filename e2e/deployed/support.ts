@@ -299,12 +299,21 @@ export interface LoggedSet {
 /** The effort the resting screen takes after a set: a whole number from 6 to 10 (v2/10b). */
 const EFFORT = 8;
 
-/** After a set's Done: when the resting screen shows, it takes the effort and Start next set. */
+/**
+ * After a set's Done: when the resting screen shows, it takes the effort and Start next set. It
+ * waits for the screen the Done leads to first (e2e/workout-support.ts's afterDone says why): the
+ * store open, then the resting screen, the logger or the exercise's 'All sets logged'.
+ */
 async function afterDone(page: Page, { effort }: { effort: number }) {
+	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	const resting = page.getByTestId('rest-timer');
+	await expect(
+		resting.or(page.getByTestId('set-logger')).or(page.getByTestId('exercise-done')).first()
+	).toBeVisible();
 	if (!(await resting.isVisible())) return;
 	await resting.getByRole('radio', { name: String(effort), exact: true }).check();
 	await page.getByTestId('start-next').click();
+	await expect(resting, 'Start next set ends the rest').toHaveCount(0);
 }
 
 /**
