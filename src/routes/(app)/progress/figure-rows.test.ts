@@ -44,13 +44,19 @@ const text = (html: string) =>
 describe('FigureRows', () => {
 	const { body } = render(FigureRows, { props: { rows: [running, weight] } });
 
-	it('names a link by its label, and shows assistive technology its name alone', () => {
+	it('names a link by its label as text, with the drawn columns for the eye only', () => {
 		const link = /<a\b[^>]*>[\s\S]*?<\/a>/.exec(body)![0];
-		expect(link).toContain(`aria-label="${running.label}"`);
-		expect(text(link)).toBe('Running 24 km +6');
-		const shown = text(bare(link).replace(HIDDEN, ''));
-		expect(shown).toBe('Running');
-		expect(running.label.startsWith(shown)).toBe(true);
+		// No aria-label: axe's label-content-name-mismatch asks a name set that way to repeat the
+		// drawn words in order ("Running 24 km +6"), which the sentence does not.
+		expect(link).not.toContain('aria-label');
+		expect(link).toContain(`<span class="visually-hidden">${running.label}</span>`);
+		// What assistive technology is given is the label alone, and it starts with the drawn name.
+		expect(text(bare(link).replace(HIDDEN, ''))).toBe(running.label);
+		expect(running.label.startsWith(running.name)).toBe(true);
+		// What is drawn is the three columns: the hidden label takes no room.
+		expect(text(link.replace(/<span class="visually-hidden">[^<]*<\/span>/, ''))).toBe(
+			'Running 24 km +6'
+		);
 	});
 
 	it('hides nothing in a row that links nowhere', () => {

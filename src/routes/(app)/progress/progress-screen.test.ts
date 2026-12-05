@@ -217,7 +217,7 @@ describe('FigureRows', () => {
 			}
 		});
 		expect(body).toContain('href="/progress?view=running"');
-		expect(body).toContain('aria-label="Running, 24 km a week, up 6 km"');
+		expect(body).toContain('<span class="visually-hidden">Running, 24 km a week, up 6 km</span>');
 		expect(body).toContain('data-testid="row-running"');
 	});
 });
