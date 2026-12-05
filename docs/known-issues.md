@@ -401,12 +401,6 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   tested as domain rules only. Found writing M7's status. Closes when the coach's scripted turns
   cover those two as well.
 
-- **M7's e2e specs have not run on the current head.** `e2e/train-findings.serial.e2e.ts`,
-  `e2e/design-program.e2e.ts` and `e2e/reviews-sections.serial.e2e.ts` are not journeys, so only a
-  scheduled or manual CI run runs them. The last scheduled run, 45051537354 on `1ba0f61e`
-  (2026-11-22), predates the `m7r/` merges, and no manual run has run since. Found reading CI's
-  runs for M7's status. Closes when a scheduled or manual run passes on a head with every M7 slice.
-
 - **A deload's review still points at the stale proposal after Propose again.** The review keeps
   naming the proposal it was made from, so going back shows "This deload is out of date" for as long as
   the review names it. Propose again then answers with the open or applied proposal, so nothing is
