@@ -13,12 +13,18 @@
  *   a test proof names a test the file declares and runs (scripts/traceability/test-titles.ts),
  *   the last full CI run did not fail that test (scripts/traceability/full-run.ts), and a record
  *   holds the words it cites. A row with a gap is unproven, or missing when nothing meets it.
- *   Strict mode (`STRICT=1`, the release) allows no gap, and needs the last full run to have run
+ * - An e2e test proves a row only when the recorded full run passed it in at least one project.
+ *   A row citing one the run skipped everywhere, did not run or did not record is unproven, under
+ *   a gap the check writes (`judged`), and so is a row that rests on an unproven one. The run's
+ *   unit and integration jobs are all or nothing: the recorder takes only a run in which both
+ *   passed, and a vitest test skipped in its declaration names no test that runs.
+ * - Strict mode (`STRICT=1`, the release) allows no gap, and needs the last full run to have run
  *   on HEAD's code: an ancestor of HEAD with no change since under src, e2e, tests or
- *   scripts/explain.
+ *   scripts/explain, or to a script the rows' tests cite or one it imports (`testedScripts`).
  */
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import ts from 'typescript';
 import { splitFences } from './lib/docs-scan.ts';
 import { REPO_ROOT, type DocsTree } from './lib/docs-tree.ts';
 import { criteriaBySection } from './lib/milestones.ts';
@@ -29,6 +35,7 @@ import {
 	type FullRun,
 	type Proof,
 	type Requirement,
+	type RowGap,
 	type Status,
 	type TestProof
 } from './traceability/types.ts';
@@ -225,14 +232,16 @@ function proofError(
  * that climbs past its root names nothing.
  */
 function moduleText(tree: DocsTree, file: string, specifier: string): string | undefined {
+	const found = modulePath(tree, file, specifier);
+	return found && tree.read(found);
+}
+
+/** The path of the module a relative import in `file` names, inside the repository, or none. */
+function modulePath(tree: DocsTree, file: string, specifier: string): string | undefined {
 	const base = path.posix.join(path.posix.dirname(file), specifier);
 	if (base === '..' || base.startsWith('../') || path.posix.isAbsolute(base)) return undefined;
 	const candidates = /\.[cm]?[jt]s$/.test(base) ? [base] : [`${base}.ts`, `${base}/index.ts`];
-	for (const candidate of candidates) {
-		const text = tree.read(candidate);
-		if (text !== undefined) return text;
-	}
-	return undefined;
+	return candidates.find((candidate) => tree.read(candidate) !== undefined);
 }
 
 /** Whether the last full run failed the test a proof names. */
@@ -241,29 +250,139 @@ const failedIn = (run: FullRun, proof: TestProof) =>
 		(f) => f.file === proof.file && ownTitle(f.title).includes(ownTitle(proof.title))
 	);
 
+/**
+ * Why the recorded full run does not show an e2e proof's test passing, and what would, or null
+ * when it passed it in some project. Unit and integration proofs have no per-test record: their
+ * jobs are all or nothing, and the recorder takes only a run in which both passed.
+ */
+function notPassed(run: FullRun, proof: Proof): { why: string; closes: string } | null {
+	if (proof.kind !== 'e2e') return null;
+	const outcome = run.e2e[proof.file]?.[proof.title];
+	if (outcome === 'passed') return null;
+	const test = `e2e proof ${proof.file} ("${proof.title}")`;
+	const record = 'record a full run (node scripts/traceability/record-run.ts <runId>)';
+	const passes = `a recorded full run that passes ${proof.file} ("${proof.title}") in some project`;
+	if (outcome === undefined) {
+		return {
+			why: `${test} is not in the record of full run ${run.run}, which predates its citation`,
+			closes: `${record} that passes it in some project`
+		};
+	}
+	if (outcome === 'absent') {
+		return {
+			why: `${test} ran in no leg of full run ${run.run}`,
+			closes: `${passes}: a leg a full run tests (legsFor in scripts/ci-legs.ts) must run it`
+		};
+	}
+	if (outcome === 'failed') {
+		return { why: `${test} passed in no project of full run ${run.run}`, closes: passes };
+	}
+	return {
+		why: `${test} was skipped in every project of full run ${run.run} that has it (${outcome.replace(/^skipped in /, '')})`,
+		closes: `${passes}, one it does not skip in: another project, or a day the skip does not hold`
+	};
+}
+
+/**
+ * The rows as the recorded run shows them: a row with no gap of its own gets one when the run did
+ * not pass an e2e test it cites (`notPassed`), and then when a row it rests on has a gap. Every
+ * test a row cites is part of its proof, so one the run did not pass leaves the row unproven
+ * though others passed.
+ */
+export function judged(rows: readonly Requirement[], run: FullRun): Requirement[] {
+	const shown = rows.map((row) => {
+		const open = row.gap ? [] : row.proof.flatMap((proof) => notPassed(run, proof) ?? []);
+		return open.length === 0 ? row : { ...row, gap: generatedGap(open) };
+	});
+	const open = (id: string) => shown.some((row) => row.id === id && row.gap);
+	for (let changed = true; changed;) {
+		changed = false;
+		shown.forEach((row, i) => {
+			const under = row.gap ? [] : (row.rests ?? []).filter(open);
+			if (under.length === 0) return;
+			const why = `rests on ${under.join(', ')}, unproven in full run ${run.run}`;
+			shown[i] = { ...row, gap: { why, closes: `${under.join(', ')} proven`, who: 'agent' } };
+			changed = true;
+		});
+	}
+	return shown;
+}
+
+const generatedGap = (open: readonly { why: string; closes: string }[]): RowGap => ({
+	why: open.map((o) => o.why).join('; '),
+	closes: [...new Set(open.map((o) => o.closes))].join('; '),
+	who: 'agent'
+});
+
 /** What the tests and the code they test live in: a full run on a head speaks for these. */
 const TESTED = ['src', 'e2e', 'tests', 'scripts/explain'];
 
 /**
+ * What changes in the commit that records a run: the record itself, and the rows whose citations
+ * it records. Neither is code a run tests, so neither makes the run it records stale.
+ */
+const RECORDING = [FULL_RUN, 'scripts/traceability/rows/'];
+
+/**
+ * The scripts a full run tests for the rows: each file under scripts/ a test proof cites, and each
+ * script a cited test reaches through relative imports, from any folder (src, e2e and tests are
+ * TESTED whole). A script no cited test reaches, and the RECORDING, are not among them.
+ */
+export function testedScripts(rows: readonly Requirement[], tree: DocsTree): Set<string> {
+	const seen = new Set<string>();
+	const reach = (file: string): void => {
+		if (seen.has(file) || recording(file)) return;
+		const text = tree.read(file);
+		if (text === undefined) return;
+		seen.add(file);
+		for (const { fileName } of ts.preProcessFile(text, true, true).importedFiles) {
+			if (!fileName.startsWith('.')) continue;
+			const next = modulePath(tree, file, fileName);
+			if (next) reach(next);
+		}
+	};
+	for (const row of rows) for (const proof of row.proof) if ('title' in proof) reach(proof.file);
+	return new Set([...seen].filter((file) => file.startsWith('scripts/')));
+}
+
+const recording = (file: string) =>
+	RECORDING.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
+
+/** Whether a change to `file` changes code a full run tested: TESTED, or one of `scripts`. */
+export function isTested(file: string, scripts: ReadonlySet<string>): boolean {
+	if (recording(file)) return false;
+	return TESTED.some((dir) => file.startsWith(`${dir}/`)) || scripts.has(file);
+}
+
+/**
  * Whether HEAD's code is the code a full run ran on `head`: `tested` when `head` is an ancestor of
- * HEAD and nothing under TESTED changed since; `absent` when this clone does not have `head` (CI
+ * HEAD and no file `tested` takes changed since; `absent` when this clone does not have `head` (CI
  * checks out one commit).
  */
 export type CodeSince = 'tested' | 'changed' | 'not an ancestor' | 'absent';
-export function codeSince(head: string): CodeSince {
-	const git = (...args: string[]) =>
-		spawnSync('git', args, { cwd: REPO_ROOT, stdio: 'ignore' }).status;
-	if (git('cat-file', '-e', `${head}^{commit}`) !== 0) return 'absent';
-	if (git('merge-base', '--is-ancestor', head, 'HEAD') !== 0) return 'not an ancestor';
-	return git('diff', '--quiet', head, 'HEAD', '--', ...TESTED) === 0 ? 'tested' : 'changed';
+export function codeSince(
+	head: string,
+	tested: (file: string) => boolean = (file) => isTested(file, new Set()),
+	root = REPO_ROOT
+): CodeSince {
+	const git = (...args: string[]) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+	if (git('cat-file', '-e', `${head}^{commit}`).status !== 0) return 'absent';
+	if (git('merge-base', '--is-ancestor', head, 'HEAD').status !== 0) return 'not an ancestor';
+	// A rename shows as its old path deleted and its new one added: either may be tested.
+	const diff = git('diff', '--name-only', '--no-renames', head, 'HEAD');
+	if (diff.status !== 0) throw new Error(`git diff ${head} HEAD failed: ${diff.stderr}`);
+	return diff.stdout.split('\n').some((file) => file !== '' && tested(file)) ? 'changed' : 'tested';
 }
 
 export interface CheckOptions {
 	/** No gap is allowed, and the recorded full run must have run this code (`STRICT=1`, the release). */
 	strict: boolean;
 	run: FullRun;
-	/** How HEAD stands to the run's head; git by default, replaced in a fixture. */
-	codeSince?: (head: string) => CodeSince;
+	/**
+	 * How HEAD stands to the run's head, given which changed files count (`isTested` over the
+	 * rows' `testedScripts`); git by default, replaced in a fixture.
+	 */
+	codeSince?: (head: string, tested: (file: string) => boolean) => CodeSince;
 }
 
 /** Why the recorded full run does not speak for HEAD, or null when it does. */
@@ -273,7 +392,9 @@ function staleRun(run: FullRun, since: CodeSince): string | null {
 	if (since === 'absent')
 		return `${at}, which this clone does not have (a shallow checkout?): fetch it, or ${record}`;
 	if (since === 'not an ancestor') return `${at}, which is not an ancestor of HEAD: ${record}`;
-	if (since === 'changed') return `${at}, and ${TESTED.join(', ')} changed since: ${record}`;
+	if (since === 'changed') {
+		return `${at}, and ${TESTED.join(', ')} or a script the rows' tests cite changed since: ${record}`;
+	}
 	return null;
 }
 
@@ -285,8 +406,15 @@ export function check(
 	{ strict, run, codeSince: since = codeSince }: CheckOptions
 ): string[] {
 	const errors: string[] = [];
-	const stale = strict && staleRun(run, since(run.head));
-	if (stale) errors.push(stale);
+	if (strict) {
+		const scripts = testedScripts(rows, tree);
+		const stale = staleRun(
+			run,
+			since(run.head, (file) => isTested(file, scripts))
+		);
+		if (stale) errors.push(stale);
+	}
+	const shown = new Map(judged(rows, run).map((row) => [row.id, row]));
 	const blocks = prdBlocks(tree.read(PRD) ?? '');
 	const criterion = criteria(tree.read(MILESTONES) ?? '');
 	// The generated catalogue heads each tool with its name, plain or in backticks.
@@ -395,6 +523,9 @@ export function check(
 			if (row.gap.why.trim() === '' || row.gap.closes.trim() === '')
 				fail('gap needs why and closes');
 		} else {
+			// A gap the recorded run gives the row: a cited e2e test it did not pass.
+			const judgedGap = shown.get(row.id)?.gap;
+			if (strict && judgedGap) fail(`has a gap (strict: no gap is allowed): ${judgedGap.why}`);
 			const accepted = PROOF_FOR[row.surface];
 			if (row.meets.length === 0 && row.surface !== 'process')
 				fail('nothing meets it, and it has no gap');
@@ -505,11 +636,15 @@ const proofCell = (proof: Proof) =>
 
 /** docs/traceability.md. */
 export function render(
-	rows: readonly Requirement[],
+	cited: readonly Requirement[],
 	sectionTitles: ReadonlyMap<string, string>,
 	run: FullRun
 ): string {
+	const rows = judged(cited, run);
 	const total = counts(rows);
+	const unpassed = Object.values(run.e2e).flatMap((tests) =>
+		Object.values(tests).filter((outcome) => outcome !== 'passed')
+	).length;
 	const out: string[] = [
 		'# Traceability',
 		'',
@@ -525,7 +660,11 @@ export function render(
 		'',
 		`The last full CI run recorded is run ${run.run} on ${run.head}, ${run.date}`,
 		`(scripts/traceability/full-run.ts). The ${run.failed.length} tests that failed in it prove nothing`,
-		'until a later full run passes them.',
+		'until a later full run passes them. An e2e test proves a row only when the run passed it in at',
+		`least one project: ${unpassed} of the e2e tests the rows cite did not pass in it (skipped in every`,
+		'project, failed or not run), and a row citing one is unproven, as is a row that rests on one. Its',
+		'unit and integration jobs passed whole; they keep no per-test report, so a vitest test that skips',
+		'itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.',
 		'',
 		`${rows.length} rows: ${total.proven} proven, ${total.unproven} unproven, ${total.missing} missing.`,
 		''

@@ -7,15 +7,20 @@
  *
  * `pnpm docs:traceability` runs this file with TRACEABILITY_DOC=write and writes the doc.
  */
-import { writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { legsFor } from './ci-legs.ts';
 import { isStrict } from './lib/docs-scan.ts';
 import { fsTree, memoryTree, REPO_ROOT } from './lib/docs-tree.ts';
 import {
 	check,
 	codeSince,
 	counts,
+	isTested,
+	judged,
 	MATRIX,
 	MILESTONES,
 	PRD,
@@ -23,14 +28,24 @@ import {
 	render,
 	sectionTitles,
 	status,
+	testedScripts,
 	TOOLS,
 	type CodeSince
 } from './traceability.ts';
 import { FULL_RUN } from './traceability/full-run.ts';
-import { failedTests, recordRun, refusals, type RunView } from './traceability/record-run.ts';
+import {
+	e2eOutcomes,
+	failedTests,
+	legArtifact,
+	legJob,
+	recordRun,
+	refusals,
+	type PlaywrightReport,
+	type RunView
+} from './traceability/record-run.ts';
 import { declaredTests } from './traceability/test-titles.ts';
 import { CONTEXT, ROWS } from './traceability/rows/index.ts';
-import type { Context, FullRun, Requirement } from './traceability/types.ts';
+import type { Context, E2eOutcome, FullRun, Requirement } from './traceability/types.ts';
 
 const WRITE = process.env.TRACEABILITY_DOC === 'write';
 
@@ -76,7 +91,13 @@ const proven: Requirement = {
 };
 const timer: Requirement = { ...proven, id: '7.2', quote: 'Rest timer between sets' };
 const criterion: Requirement = { ...proven, id: 'M4.1', quote: 'Playwright: start a workout.' };
-const passed: FullRun = { run: 7, head: 'abc1234', date: '2026-12-04', failed: [] };
+const passed: FullRun = {
+	run: 7,
+	head: 'abc1234',
+	date: '2026-12-04',
+	failed: [],
+	e2e: { 'e2e/workout.e2e.ts': { 'logs a set with one hand': 'passed' } }
+};
 const errors = (
 	rows: Requirement[],
 	strict = false,
@@ -87,6 +108,29 @@ const errors = (
 const section7 = (body: string) =>
 	memoryTree({ ...files, [PRD]: `# PRD\n\n## 7. Workout\n\n${body}\n` });
 const gap = { why: 'no test yet', closes: 'a journey logs a set', who: 'agent' } as const;
+/** ci.yml's unit and integration jobs, and the jobs of the legs legsFor gives a full run. */
+const VITEST_JOBS = ['Unit tests', 'Integration tests & query plans'];
+const FULL_LEGS = [
+	'E2E main · chromium · 1/3',
+	'E2E main · chromium · 2/3',
+	'E2E main · chromium · 3/3',
+	'E2E serial · chromium · 1/3',
+	'E2E serial · chromium · 2/3',
+	'E2E serial · chromium · 3/3',
+	'E2E exclusive · chromium · 1/1',
+	'E2E serial · webkit · 1/1'
+];
+/** A table cell as render writes one. */
+const cell = (text: string) => text.replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
+/** A manual run with every job a full run has, each passed. */
+const fullRun: RunView = {
+	event: 'workflow_dispatch',
+	workflowName: 'CI',
+	conclusion: 'success',
+	headSha: '902a9a5a2e891b0ba98fb1d0966b23a5a9f6ecd3',
+	createdAt: '2026-12-05T08:30:00Z',
+	jobs: [...VITEST_JOBS, ...FULL_LEGS].map((name) => ({ name, conclusion: 'success' }))
+};
 
 describe('traceability check', () => {
 	it('fails a row whose every word another row quotes: a copy, or one a neighbour covers', () => {
@@ -607,6 +651,67 @@ describe('traceability check', () => {
 		expect(doc).toContain('The 1 tests that failed in it prove nothing');
 	});
 
+	// H1: a cited e2e test the run skipped in every project, or never ran, counted as passed.
+	it('proves a row by an e2e test only when the recorded run passed it in some project', () => {
+		const timed = {
+			kind: 'e2e',
+			file: 'e2e/workout.e2e.ts',
+			title: 'counts down between sets'
+		} as const;
+		const rows = [proven, { ...timer, proof: [timed] }, { ...criterion, proof: [timed] }];
+		const ran = (outcome?: E2eOutcome): FullRun => ({
+			...passed,
+			e2e: {
+				'e2e/workout.e2e.ts': {
+					'counts down between sets': 'passed',
+					...(outcome && { 'logs a set with one hand': outcome })
+				}
+			}
+		});
+		const test = 'e2e proof e2e/workout.e2e.ts ("logs a set with one hand")';
+		const reason = 'serial-chromium, serial-webkit: "From Friday: every change has passed"';
+		const friday: E2eOutcome = `skipped in ${reason}`;
+		const cases: [E2eOutcome | undefined, string][] = [
+			[friday, `${test} was skipped in every project of full run 7 that has it (${reason})`],
+			['absent', `${test} ran in no leg of full run 7`],
+			['failed', `${test} passed in no project of full run 7`],
+			[undefined, `${test} is not in the record of full run 7, which predates its citation`]
+		];
+		for (const [outcome, why] of cases) {
+			const run = ran(outcome);
+			// No error: the row is unproven, under a gap the check writes, until strict.
+			expect(errors(rows, false, [], { run }), why).toEqual([]);
+			expect(errors(rows, true, [], { run }), why).toEqual([
+				`7.1: has a gap (strict: no gap is allowed): ${why}`
+			]);
+			expect(counts(judged(rows, run))).toEqual({ proven: 2, unproven: 1, missing: 0 });
+			const doc = render(rows, new Map(), run);
+			expect(doc).toMatch(/^\| 7\.1 \| Log a set fast, with one hand\. \|.*\| unproven \|$/m);
+			expect(doc).toContain(`| 7.1 | unproven | ${cell(why)} |`);
+		}
+		expect(judged(rows, ran(friday))[0]!.gap!.closes).toBe(
+			'a recorded full run that passes e2e/workout.e2e.ts ("logs a set with one hand") in some project, one it does not skip in: another project, or a day the skip does not hold'
+		);
+		// Passed: proven, strict too.
+		expect(errors(rows, true, [], { run: ran('passed') })).toEqual([]);
+		expect(render(rows, new Map(), ran('passed'))).toMatch(/^\| 7\.1 \|.*\| proven \|$/m);
+		// One test the run did not pass leaves the row unproven, though another it cites passed.
+		const both = [{ ...proven, proof: [...proven.proof, timed] }, rows[1]!, rows[2]!];
+		expect(counts(judged(both, ran('absent')))).toEqual({ proven: 2, unproven: 1, missing: 0 });
+		// A row that rests on an unproven row is unproven with it; a written gap stays as written.
+		const resting = { ...rows[1]!, rests: ['7.1'] };
+		const shown = judged(
+			[proven, resting, rows[2]!, { ...criterion, id: 'M4.2', gap }],
+			ran('absent')
+		);
+		expect(shown.map((row) => row.gap?.why)).toEqual([
+			`${test} ran in no leg of full run 7`,
+			'rests on 7.1, unproven in full run 7',
+			undefined,
+			'no test yet'
+		]);
+	});
+
 	// S4: the recorded run was not tied to the code, so a run on an older head proved a newer one.
 	it('in strict mode, needs the recorded full run to have run on HEAD’s code', () => {
 		const record =
@@ -615,7 +720,7 @@ describe('traceability check', () => {
 			errors([proven, timer, criterion], strict, [], { since });
 		expect(at('tested')).toEqual([]);
 		expect(at('changed')).toEqual([
-			`scripts/traceability/full-run.ts: full run 7 ran on abc1234, and src, e2e, tests, scripts/explain changed since: ${record}`
+			`scripts/traceability/full-run.ts: full run 7 ran on abc1234, and src, e2e, tests, scripts/explain or a script the rows' tests cite changed since: ${record}`
 		]);
 		expect(at('not an ancestor')).toEqual([
 			`scripts/traceability/full-run.ts: full run 7 ran on abc1234, which is not an ancestor of HEAD: ${record}`
@@ -627,6 +732,84 @@ describe('traceability check', () => {
 		// The git behind it, on this repository.
 		expect(codeSince('HEAD')).toBe('tested');
 		expect(codeSince('0'.repeat(40))).toBe('absent');
+	});
+
+	// H3: an edit under scripts/ to a test the rows cite left the recorded run "tested".
+	it('takes the run as stale after an edit to a script a cited test reaches, never after recording one', () => {
+		const repo = mkdtempSync(path.join(tmpdir(), 'traceability-'));
+		try {
+			const git = (...args: string[]) => {
+				const config = ['user.name=t', 'user.email=t@example.test', 'commit.gpgsign=false'];
+				const out = spawnSync(
+					'git',
+					[...config.flatMap((c) => ['-c', c]), '-c', 'core.hooksPath=/dev/null', ...args],
+					{ cwd: repo, encoding: 'utf8' }
+				);
+				if (out.status !== 0) throw new Error(out.stderr);
+				return out.stdout.trim();
+			};
+			const tree: Record<string, string> = {
+				'scripts/ci-legs.test.ts':
+					"import { legsFor } from './ci-legs.ts';\nit('runs every leg', () => {});",
+				'scripts/ci-legs.ts': 'export const legsFor = () => [];',
+				'scripts/budgets.ts': 'export const budget = 1;',
+				'scripts/traceability/full-run.ts': 'export const FULL_RUN = 1;',
+				'scripts/traceability/rows/m-2.ts': 'export const ROWS = [];',
+				'docs/traceability.md': '# Traceability'
+			};
+			const commit = (changes: Record<string, string>) => {
+				for (const [file, text] of Object.entries(changes)) {
+					mkdirSync(path.join(repo, path.dirname(file)), { recursive: true });
+					writeFileSync(path.join(repo, file), text);
+				}
+				git('add', '-A');
+				git('commit', '-qm', Object.keys(changes).join(', '));
+			};
+			git('init', '-q');
+			commit(tree);
+			const head = git('rev-parse', 'HEAD');
+			const cites: Requirement = {
+				...proven,
+				id: 'M4.1',
+				quote: criterion.quote,
+				surface: 'system',
+				proof: [{ kind: 'unit', file: 'scripts/ci-legs.test.ts', title: 'runs every leg' }]
+			};
+			const scripts = testedScripts([proven, cites], memoryTree(tree));
+			expect([...scripts].sort()).toEqual(['scripts/ci-legs.test.ts', 'scripts/ci-legs.ts']);
+			const since = () => codeSince(head, (file) => isTested(file, scripts), repo);
+			// The commit that records a run: the record, the rows, the matrix; and a script no row reaches.
+			commit({
+				'scripts/traceability/full-run.ts': 'export const FULL_RUN = 2;',
+				'scripts/traceability/rows/m-2.ts': 'export const ROWS = [1];',
+				'docs/traceability.md': '# Traceability, again',
+				'scripts/budgets.ts': 'export const budget = 2;'
+			});
+			expect(since()).toBe('tested');
+			commit({ 'scripts/ci-legs.test.ts': `${tree['scripts/ci-legs.test.ts']}\n// edited` });
+			expect(since()).toBe('changed');
+			// What the test tests counts too.
+			expect(isTested('scripts/ci-legs.ts', scripts)).toBe(true);
+			// The check asks with the rows' scripts.
+			const asked: string[] = [];
+			check([proven, timer, cites], [], memoryTree({ ...files, ...tree }), {
+				strict: true,
+				run: passed,
+				codeSince: (_, tested) => {
+					asked.push(
+						...[
+							'scripts/ci-legs.ts',
+							'scripts/budgets.ts',
+							'scripts/traceability/full-run.ts'
+						].filter(tested)
+					);
+					return 'tested';
+				}
+			});
+			expect(asked).toEqual(['scripts/ci-legs.ts']);
+		} finally {
+			rmSync(repo, { recursive: true, force: true });
+		}
 	});
 
 	it('records the tests a run failed from Playwright’s summary, never a retry that passed', () => {
@@ -679,7 +862,8 @@ describe('traceability check', () => {
 	it('records only a full run: CI, scheduled or manual, ended, with every e2e leg run', () => {
 		const jobs = (conclusion: string, names: string[]) =>
 			names.map((name) => ({ name, conclusion }));
-		const legs = ['E2E main · chromium · 1/3', 'E2E serial · webkit · 1/1'];
+		// Every leg a full run tests, and the unit and integration jobs.
+		const legs = FULL_LEGS;
 		// The pull request gate, which every full run skips, as run 47404061725 did.
 		const gate = jobs('skipped', ['E2E (iPhone viewport · Chromium + WebKit)']);
 		const nightly: RunView = {
@@ -688,7 +872,7 @@ describe('traceability check', () => {
 			conclusion: 'success',
 			headSha: 'e66acfbdb02657c7e0551dc8ac9a3cc2ac25af57',
 			createdAt: '2026-12-04T10:17:00Z',
-			jobs: [...jobs('success', ['Unit tests', ...legs]), ...gate]
+			jobs: [...jobs('success', [...VITEST_JOBS, ...legs]), ...gate]
 		};
 		const noLog = () => {
 			throw new Error('a green run has no failed log to read');
@@ -697,7 +881,8 @@ describe('traceability check', () => {
 			run: 1,
 			head: 'e66acfbd',
 			date: '2026-12-04',
-			failed: []
+			failed: [],
+			e2e: {}
 		});
 		expect(refusals({ ...nightly, event: 'pull_request' })).toEqual([
 			"it was started by pull_request, and only a scheduled or manual run is always full (a pull request's or a push's can skip the e2e legs)"
@@ -708,6 +893,7 @@ describe('traceability check', () => {
 			...nightly,
 			event: 'workflow_dispatch',
 			jobs: [
+				...jobs('success', VITEST_JOBS),
 				...jobs('skipped', [
 					'E2E ${{ matrix.group }} · ${{ matrix.engine }} · ${{ matrix.shard }}/${{ matrix.of }}'
 				]),
@@ -715,9 +901,10 @@ describe('traceability check', () => {
 			]
 		};
 		expect(refusals(light)).toEqual([
-			'its leg "E2E ${{ matrix.group }} · ${{ matrix.engine }} · ${{ matrix.shard }}/${{ matrix.of }}" ended skipped, so not all its tests ran'
+			'its leg "E2E ${{ matrix.group }} · ${{ matrix.engine }} · ${{ matrix.shard }}/${{ matrix.of }}" ended skipped, so not all its tests ran',
+			`it has no job for 8 of the 8 legs a full run tests (legsFor in scripts/ci-legs.ts), so their tests did not run: ${legs.map((name) => `"${name}"`).join(', ')}`
 		]);
-		expect(refusals({ ...nightly, jobs: gate })).toEqual([
+		expect(refusals({ ...nightly, jobs: [...jobs('success', VITEST_JOBS), ...gate] })).toEqual([
 			'it has no e2e leg, no job named "E2E …"'
 		]);
 		expect(() =>
@@ -726,7 +913,9 @@ describe('traceability check', () => {
 				{
 					...nightly,
 					conclusion: 'cancelled',
-					jobs: [...jobs('success', legs.slice(0, 1)), ...jobs('cancelled', legs.slice(1))]
+					jobs: nightly.jobs.map((job) =>
+						job.name === 'E2E serial · webkit · 1/1' ? { ...job, conclusion: 'cancelled' } : job
+					)
 				},
 				noLog
 			)
@@ -750,6 +939,7 @@ describe('traceability check', () => {
 			conclusion: 'failure',
 			jobs: [
 				...jobs('success', [
+					...VITEST_JOBS,
 					'E2E main · chromium · 1/3',
 					'E2E main · chromium · 2/3',
 					'E2E serial · webkit · 1/1',
@@ -779,6 +969,140 @@ describe('traceability check', () => {
 			{ file: 'e2e/today-plan.serial.e2e.ts', title: 'a finished first block' },
 			{ file: 'e2e/workout-prepaint.desktop.e2e.ts', title: 'on a desktop › a reload' }
 		]);
+	});
+
+	// H1: the recorder took any cited test the run did not fail as passed.
+	it('records a cited e2e test as passed when it passed in one project, whatever the others did', () => {
+		const result = (projectName: string, status: string, skip?: string) => ({
+			projectName,
+			expectedStatus: status === 'skipped' ? 'skipped' : 'passed',
+			status,
+			annotations: skip ? [{ type: 'skip', description: skip }] : []
+		});
+		const spec = (title: string, ...tests: ReturnType<typeof result>[]) => ({
+			title,
+			file: 'workout.e2e.ts',
+			tests
+		});
+		const leg = (
+			specs: ReturnType<typeof spec>[],
+			timer: ReturnType<typeof spec>[]
+		): PlaywrightReport => ({
+			suites: [
+				{
+					title: 'workout.e2e.ts',
+					specs,
+					suites: [{ title: 'the rest timer', specs: timer }]
+				}
+			]
+		});
+		const webkit = 'the owner signs out on iOS Safari; WebKit covers it';
+		const main = leg(
+			[
+				spec('logs a set with one hand', result('iphone-chromium', 'skipped', webkit)),
+				spec('signs out on a phone', result('iphone-chromium', 'skipped', webkit)),
+				spec('times a set', result('iphone-chromium', 'unexpected'))
+			],
+			[spec('counts down between sets', result('desktop-chromium', 'flaky'))]
+		);
+		const serial = leg(
+			[
+				spec('logs a set with one hand', result('serial-chromium', 'expected')),
+				spec('signs out on a phone', result('serial-chromium', 'skipped', webkit))
+			],
+			[]
+		);
+		const cite = (title: string) => ({ file: 'e2e/workout.e2e.ts', title });
+		const titles = [
+			'logs a set with one hand',
+			'the rest timer › counts down between sets',
+			'signs out on a phone',
+			'times a set',
+			'rings at zero',
+			'the stopwatch › counts down between sets'
+		];
+		expect(e2eOutcomes([main, serial], titles.map(cite))).toEqual({
+			'e2e/workout.e2e.ts': {
+				'logs a set with one hand': 'passed',
+				'the rest timer › counts down between sets': 'passed',
+				'signs out on a phone': `skipped in iphone-chromium, serial-chromium: "${webkit}"`,
+				'times a set': 'failed',
+				'rings at zero': 'absent',
+				'the stopwatch › counts down between sets': 'absent'
+			}
+		});
+		// The record reaches the check: the skipped test proves nothing, the passed one proves its row.
+		const run = recordRun(8, fullRun, () => '', {
+			reports: () => [main, serial],
+			cited: titles.map(cite)
+		});
+		const signsOut = {
+			...proven,
+			id: '7.2',
+			proof: [{ ...cite('signs out on a phone'), kind: 'e2e' as const }]
+		};
+		expect(counts(judged([proven, signsOut], run))).toEqual({ proven: 1, unproven: 1, missing: 0 });
+	});
+
+	// H2: an evidence run, whose e2e legs run only the failure-path files, read as a full run.
+	it('refuses an evidence run, and any run without every full leg or a green unit and integration job', () => {
+		const evidence: RunView = {
+			...fullRun,
+			// The jobs of run 47495372972, the first evidence run.
+			jobs: [
+				...[
+					'Scope of the run',
+					'Build (Vercel + Node) & budgets',
+					'Unit tests',
+					'Lint & type-check',
+					'E2E serial · webkit · 1/1',
+					'Integration tests & query plans',
+					'E2E main · chromium · 1/1',
+					'E2E serial · chromium · 1/1'
+				].map((name) => ({ name, conclusion: 'success' })),
+				{ name: 'E2E (iPhone viewport · Chromium + WebKit)', conclusion: 'skipped' },
+				{ name: 'Unit & integration tests', conclusion: 'skipped' }
+			]
+		};
+		const missing = [
+			'E2E main · chromium · 1/3',
+			'E2E main · chromium · 2/3',
+			'E2E main · chromium · 3/3',
+			'E2E serial · chromium · 1/3',
+			'E2E serial · chromium · 2/3',
+			'E2E serial · chromium · 3/3',
+			'E2E exclusive · chromium · 1/1'
+		];
+		const lacks = `it has no job for 7 of the 8 legs a full run tests (legsFor in scripts/ci-legs.ts), so their tests did not run: ${missing.map((name) => `"${name}"`).join(', ')}`;
+		expect(refusals(evidence)).toEqual([lacks]);
+		expect(() => recordRun(47495372972, evidence, () => '')).toThrow(
+			`run 47495372972 is not a full run: ${lacks}`
+		);
+		expect(refusals(fullRun)).toEqual([]);
+		const without = (name: string, conclusion?: string) => ({
+			...fullRun,
+			jobs: fullRun.jobs.flatMap((job) =>
+				job.name !== name ? [job] : conclusion ? [{ name, conclusion }] : []
+			)
+		});
+		const vitest =
+			'it keeps no per-test report, so only its success shows the tests the rows cite passed';
+		expect(refusals(without('Integration tests & query plans'))).toEqual([
+			`its job "Integration tests & query plans" did not run: ${vitest}`
+		]);
+		expect(refusals(without('Unit tests', 'failure'))).toEqual([
+			`its job "Unit tests" ended failure: ${vitest}`
+		]);
+		// The names are ci.yml's: a leg's job and its artifact.
+		const ci = readFileSync(path.join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8');
+		expect(ci).toContain(
+			'name: E2E ${{ matrix.group }} · ${{ matrix.engine }} · ${{ matrix.shard }}/${{ matrix.of }}'
+		);
+		expect(ci).toContain(
+			'name: playwright-${{ github.run_id }}-${{ matrix.group }}-${{ matrix.engine }}-${{ matrix.shard }}'
+		);
+		expect(legsFor('schedule').map(legJob)).toEqual(FULL_LEGS);
+		expect(legArtifact(9, legsFor('schedule')[0]!)).toBe('playwright-9-main-chromium-1');
 	});
 
 	it('fails a row with no gap that rests on a row with one', () => {
