@@ -133,6 +133,22 @@ describe('isRuntimeRoleUrl', () => {
 	])('is false for any other user: %s', (url) => {
 		expect(isRuntimeRoleUrl(url)).toBe(false);
 	});
+
+	it('reads the user pg logs in as, where a user query parameter wins over the URL user', () => {
+		// The URL text names the owner, but pg logs in as the runtime role...
+		expect(isRuntimeRoleUrl(pg('neondb_owner', ':x@h/d?user=coach_app_prod'))).toBe(true);
+		// ...and the other way round, the URL text names the runtime role, but pg logs in as the owner.
+		expect(isRuntimeRoleUrl(pg('coach_app', ':x@h/d?user=neondb_owner'))).toBe(false);
+	});
+
+	it('reads PGUSER when the URL names no user, as pg does', () => {
+		vi.stubEnv('PGUSER', 'coach_app');
+		try {
+			expect(isRuntimeRoleUrl('postgres://h/d')).toBe(true);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
 });
 
 describe('scripts/restore-backup.sh', () => {
@@ -164,6 +180,17 @@ describe('pnpm db:grants', () => {
 		expect(result.stderr).toContain('it is the runtime role');
 	});
 
+	it('refuses a URL whose user query parameter logs in as the runtime role, before connecting', () => {
+		const result = spawnSync(
+			process.execPath,
+			['scripts/db-grants.ts', pg('neondb_owner', ':x@127.0.0.1:1/coach_dev?user=coach_app')],
+			{ cwd: root, env: { PATH: process.env.PATH ?? '' }, encoding: 'utf8', timeout: 30_000 }
+		);
+		expect(result.status, result.stderr).toBe(2);
+		expect(result.stderr).toContain('it is the runtime role');
+		expect(result.stderr).not.toContain('ECONNREFUSED');
+	});
+
 	it('exits 2 on a malformed URL and never prints it, password included', () => {
 		const result = spawnSync(process.execPath, ['scripts/db-grants.ts', pg('u', ':s3cret@[bad')], {
 			cwd: root,
@@ -175,5 +202,22 @@ describe('pnpm db:grants', () => {
 		expect(result.stderr).toContain('not a postgres:// URL');
 		expect(result.stdout).not.toContain('s3cret');
 		expect(result.stderr).not.toContain('s3cret');
+	});
+});
+
+describe('pnpm db:migrate', () => {
+	it('refuses a URL whose user query parameter logs in as the runtime role, before connecting', () => {
+		const result = spawnSync(process.execPath, ['scripts/db-migrate.ts'], {
+			cwd: root,
+			env: {
+				PATH: process.env.PATH ?? '',
+				DATABASE_URL_UNPOOLED: pg('neondb_owner', ':x@127.0.0.1:1/coach_dev?user=coach_app')
+			},
+			encoding: 'utf8',
+			timeout: 30_000
+		});
+		expect(result.status, result.stderr).toBe(1);
+		expect(result.stderr).toContain("is the app's runtime role, which cannot migrate");
+		expect(result.stderr).not.toContain('ECONNREFUSED');
 	});
 });
