@@ -155,7 +155,7 @@ describe('scripts/restore-backup.sh', () => {
 	const script = readFileSync(`${root}scripts/restore-backup.sh`, 'utf8');
 
 	it('re-applies the grants after pg_restore, before it reports done', () => {
-		const grants = script.indexOf('node scripts/db-grants.ts "$target"');
+		const grants = script.indexOf('DATABASE_URL_UNPOOLED="$grants_url" node scripts/db-grants.ts)');
 		expect(grants).toBeGreaterThan(script.indexOf('pg_restore --clean'));
 		expect(grants).toBeGreaterThan(-1);
 		expect(grants).toBeLessThan(script.indexOf('echo "restore: done"'));
