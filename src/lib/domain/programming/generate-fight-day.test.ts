@@ -33,7 +33,7 @@ import { nextBlockDates } from './next-block/dates';
 import { generateNextBlock } from './next-block/generate';
 import { nextBlockInput } from './next-block/input';
 import { generateReplan, replanSkeleton } from './periodisation/replan';
-import { PLACEMENT } from './placement';
+import { PLACEMENT, placeSessions } from './placement';
 import { eventKindOf } from './priority/weights';
 import type { CycleDirectives } from './review/directives';
 import { SESSIONS_WANTED } from './rules/days';
@@ -567,6 +567,76 @@ describe('a fight week whose every day left to a lift breaks a rule', () => {
 		const { held } = weekOf(built.plan, scenarioDay(3, 0));
 		expect(held, 'the higher-ranked lift').toContain('2026-11-24 Full body B');
 		expect(cleanDaysHeldBelow(owner, MONDAY, built, scenarioDay(3, 0))).toEqual([]);
+	});
+});
+
+/**
+ * A session left out while a day it could take is free once the sessions below it give way is
+ * placement's own miss, and no owner's plan is known to reach it. Here two lifts below the run
+ * keep that day from it together, and neither gives way alone: one on the Tuesday beside the hard
+ * run club, so the Wednesday after two hard sessions breaks a rule, and one on the week's only free
+ * day. The week is set at placement's boundary: a Sunday fight, hard classes on Monday and
+ * Thursday, and a demand of one free day and two doubles, on Monday and Tuesday.
+ */
+describe('a fight week whose session is left out beside a day it could take', () => {
+	it('still plans the week, and says why from the week as it stands', () => {
+		const owner = hardClasses(
+			['fight', 'marathon', 'strength'],
+			scenarioDay(6, 6),
+			{ days: 4, available: ['mon', 'tue', 'wed', 'thu', 'fri'], classes: ['mon', 'thu'] },
+			{ day: 'tue', timeOfDay: 'evening' },
+			'evening'
+		);
+		const { input, wanted, demand } = placedOf(owner, MONDAY);
+		const block = wanted.find((b) => b.weeks.some((w) => w.startsOn === scenarioDay(6, 0)))!;
+		const given = block.weeks.find((w) => w.startsOn === scenarioDay(6, 0))!;
+		const { strengthLimit: _limit, ...targets } = given.targets;
+		const easy = sessionsOf(wanted).find((s) => s.source === 'generator' && s.type === 'easy_run')!;
+		const week = {
+			...given,
+			kind: 'build' as const,
+			targets,
+			sessions: [
+				...given.sessions.filter((s) => s.source === 'commitment'),
+				given.sessions.find((s) => s.title === 'Strength B')!,
+				given.sessions.find((s) => s.title === 'Strength A')!,
+				{ ...easy, title: 'Intervals', type: 'interval_run' as const, intensity: 'hard' as const }
+			]
+		};
+		const log = new DecisionLog();
+		const [placed] = placeSessions(
+			[{ ...block, weeks: [week] }],
+			{
+				budget: { ...demand.budget, freeDays: 1, doubleDays: ['mon', 'tue'] },
+				allocation: { ...demand.allocation, doubles: 2 }
+			},
+			input,
+			MONDAY,
+			log
+		);
+		expect(placed!.weeks[0]!.sessions.map((s) => `${weekdayOf(s.date)} ${s.title}`)).toEqual([
+			'mon Muay Thai class',
+			'tue Strength A',
+			'tue Run club',
+			'thu Muay Thai class',
+			'fri Strength B'
+		]);
+		expect(
+			log
+				.list()
+				.filter((d) => d.kind === 'session_dropped')
+				.map((d) => [d.ruleKey, d.refs, d.evidence])
+		).toEqual([
+			[
+				'placement.every_day_clashes',
+				['blocks.0.weeks.0'],
+				{
+					session: 'Intervals',
+					reason:
+						'every day left breaks a rule, such as intervals the day after a very demanding day: Intervals and Muay Thai class on Monday, then Run club on Tuesday'
+				}
+			]
+		]);
 	});
 });
 

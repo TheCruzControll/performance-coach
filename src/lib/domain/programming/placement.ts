@@ -23,9 +23,10 @@
  *   sessions (placement.no_room, with what they hold); or it is Muay Thai and no day before the
  *   fight is left (placement.no_room). A clash or a lack of room is fight_camp.fight_day instead
  *   when the fight's day, were it offered, is one the session would take, the highest-priority
- *   such session taking it. Any other week is placed as before the rule, each reason said as its
- *   session leaves. The owner's own sessions are never placed here: one added or moved there
- *   stays.
+ *   such session taking it. Should a day it could take be left once those below it give way,
+ *   placement's own miss, the reason is read from the week as it stands, and the plan is still
+ *   made. Any other week is placed as before the rule, each reason said as its session leaves.
+ *   The owner's own sessions are never placed here: one added or moved there stays.
  * - A week whose targets carry a strength limit (a fight week: the fight camp's STRENGTH, none in
  *   the last days before the fight) holds at most its sessions of generated strength, each on a
  *   day on or before its last day: one that fits moves there, and the rest are left out, with a
@@ -119,18 +120,6 @@ const FIGHT_DAY_LEFT_OUT = {
 
 /** A decision names at most this many plan paths (programPlanSchema). */
 const MAX_REFS = 50;
-
-/**
- * A fight week left a session out while a day it could take is free once every session ranked
- * below it gives way: placement's own bug, never a reason to give the owner, as a session with no
- * such day takes one from a lower goal's session and every session left out tries again (placeWeek).
- */
-class LeftOutWithADay extends Error {
-	constructor(session: string, week: PlanPath) {
-		super(`Placement left ${session} out of ${week} with a day it could take`);
-		this.name = 'LeftOutWithADay';
-	}
-}
 
 interface Item {
 	session: SessionPlan;
@@ -550,15 +539,22 @@ function placeWeek(
 
 	// In a fight week why each is left out is read again from the week as it ends, the
 	// highest-priority first, on the week without the sessions ranked below it, as those give way
-	// first. None of them holds a day it could take: it would have taken that day. The fight's day,
-	// were it offered, goes to the first it would take, never to a lift under the week's strength
-	// limit, whose reason is the limit's: an earlier fight in the week can fall on or before the
-	// limit's last day, and that day is kept for a session whose reason can name it.
+	// first. None of them should hold a day it could take there: it would have taken that day. One
+	// that does anyway is placement's own miss, such as a day two sessions below it keep from it
+	// together, one by a rule and one by the room, where neither alone does. It fails no plan, as
+	// the generator would fail that plan on every try: its reason is read from the week as it
+	// stands instead, from the days left to it there that it cannot take. The fight's day, were it
+	// offered, goes to the first it would take, never to a lift under the week's strength limit,
+	// whose reason is the limit's: an earlier fight in the week can fall on or before the limit's
+	// last day, and that day is kept for a session whose reason can name it.
 	const claimed = new Set<IsoDate>();
 	const explain = (x: Item): Reason => {
 		const on = placed.filter((i) => i.fixed || i.rank <= x.rank);
 		const all = candidates(x, on, w).sort(byRules);
-		if (all.some(takes(x))) throw new LeftOutWithADay(x.session.title, w.weekPath);
+		if (all.some(takes(x))) {
+			const left = candidates(x, placed, w).filter((c) => !takes(x)(c));
+			return reasonFor(x, left.sort(byRules), placed, false);
+		}
 		const fightDay =
 			limitOf(x, w) === null &&
 			candidates(x, on, w, true).find(
