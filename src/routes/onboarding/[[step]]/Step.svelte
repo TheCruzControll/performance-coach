@@ -3,10 +3,12 @@
   One onboarding step in the Instrument v2 frame (docs/design-system.md, Onboarding; the v2/05
   spec §3): a header with Back and Finish later, thin segments (one per step that applies, the
   review not among them), the question's title and lede, the question's body (the step's Profile
-  editor for now), and the actions: an error line, the one Continue, the skip link. The editor, its
-  form state and validation load on demand, from the same registry as Profile (no editor is in the
-  route's initial JavaScript); until it loads the body is empty and marked busy, and when it cannot
-  load the step says so, with a way on.
+  editor for now), and the actions: an error line, the one Continue, the skip link. The step's
+  editor, its form state and validation load on demand, from the same registry as Profile (no
+  editor is in the route's initial JavaScript). They load in the route's universal load (+page.ts),
+  which SvelteKit awaits before it renders the step, so a step is never shown with an empty body:
+  its first paint already has its editor. The server renders no editor (its body is empty and
+  busy), and when the step's code cannot load the step says so, with a way on.
 
   Continue on a question that is not the step's last saves it with `then=stay` and shows the next
   one; on the last it saves as before, marks the step done and goes on (or back to the review).
@@ -21,7 +23,7 @@
   the button 260 px wide, and no sticky actions. A review taller than the window scrolls the page.
 -->
 <script lang="ts">
-	import { onMount, tick, type Component, type ComponentProps } from 'svelte';
+	import { tick, untrack, type Component, type ComponentProps } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { SectionForm } from '#lib/client/section-form.svelte.ts';
 	import { RUNNING_DISCIPLINES } from '#lib/domain/profile/catalog.ts';
@@ -29,12 +31,7 @@
 	import type { Goal, TrainingProfile } from '#lib/domain/profile/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import {
-		EDITORS,
-		loadSummary,
-		type SectionContext,
-		type SectionEditor
-	} from '#lib/ui/profile/editors.ts';
+	import type { SectionContext, SectionEditor } from '#lib/ui/profile/editors.ts';
 	import type ProfileSummary from '#lib/ui/profile/ProfileSummary.svelte';
 	import type { SectionKey } from '#lib/ui/profile/sections.ts';
 	import { provideSubScreens } from '#lib/ui/profile/subscreens.svelte.ts';
@@ -60,6 +57,18 @@
 		resume: OnboardingStep | null;
 		/** `?q=`: the question to open, when the step asks it. */
 		question: string | null;
+		/**
+		 * The step's code, loaded before the step is shown (+page.ts): on the browser, the editor
+		 * (null on the review) and the review's summary (null otherwise), and the form state's class.
+		 * Null on the server, which renders no editor.
+		 */
+		code: {
+			editor: SectionEditor | null;
+			Summary: Component<ComponentProps<typeof ProfileSummary>> | null;
+			SectionForm: typeof SectionForm;
+		} | null;
+		/** The step's code did not load: the step says so, with a way on. */
+		failed: boolean;
 	}
 
 	let {
@@ -73,7 +82,9 @@
 		profile,
 		fromReview,
 		resume,
-		question
+		question,
+		code,
+		failed
 	}: Props = $props();
 
 	const index = $derived(steps.indexOf(step));
@@ -110,34 +121,23 @@
 	);
 	const label = $derived(shown.button ?? 'Continue');
 
-	let Editor = $state<SectionEditor['Editor'] | null>(null);
-	let Summary = $state<Component<ComponentProps<typeof ProfileSummary>> | null>(null);
-	let form = $state<SectionForm<unknown> | null>(null);
-	let failed = $state(false);
+	const Editor = $derived(code?.editor?.Editor ?? null);
+	const Summary = $derived(code?.Summary ?? null);
+	const afterSave = $derived(code?.editor?.afterSave);
 	let alert = $state<HTMLElement>();
 	let heading = $state<HTMLElement>();
-	let afterSave: SectionEditor['afterSave'];
 
-	onMount(async () => {
-		try {
-			const [editor, summary, { SectionForm }, { warmValidation }] = await Promise.all([
-				// Left out of the server build, which renders an empty body (as on Profile): while the
-				// server can reach an editor, SvelteKit links its CSS into the page.
-				key === null || import.meta.env.SSR ? null : EDITORS[key](),
-				key !== null || import.meta.env.SSR ? null : loadSummary(),
-				import('#lib/client/section-form.svelte.ts'),
-				import('#lib/client/profile-form.ts')
-			]);
-			form = editor
-				? new SectionForm(editor.draft(saved, context!), editor.schema, editor.payload)
-				: new SectionForm<unknown>({});
-			Editor = editor?.Editor ?? null;
-			Summary = summary?.default ?? null;
-			afterSave = editor?.afterSave;
-			warmValidation();
-		} catch {
-			failed = true;
-		}
+	/**
+	 * The step's form, built once from what the step was loaded with, so the first paint has the
+	 * editor's state (a save that reruns the load does not reset what the owner is typing). Null
+	 * where there is no code: the server, and a step whose code did not load.
+	 */
+	const form = untrack(() => {
+		if (!code) return null;
+		const editor = code.editor;
+		return editor
+			? new code.SectionForm(editor.draft(saved, context!), editor.schema, editor.payload)
+			: new code.SectionForm<unknown>({});
 	});
 
 	/**
@@ -283,7 +283,8 @@
 		{/if}
 	</div>
 
-	{#if shown.layout === 'centre'}<div class="room"></div>{/if}
+	<!-- A failed state has one room, above its statement (spec §3.8), whatever the layout. -->
+	{#if shown.layout === 'centre' && !failed}<div class="room"></div>{/if}
 
 	{#if failed}
 		<div class="room"></div>

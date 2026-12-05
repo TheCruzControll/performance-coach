@@ -39,6 +39,8 @@
 			fromReview={data.fromReview}
 			resume={data.resume}
 			question={data.question}
+			code={data.code}
+			failed={data.failed}
 		/>
 	{/each}
 </main>

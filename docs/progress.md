@@ -287,7 +287,8 @@ and updates milestones.md.
   review), segments above the question (one per step that applies, not the review), the title in
   Hubot with its lede, the body still today's editor, and one amber Continue with a skip link (Skip)
   on the optional steps. A return visit to the welcome shows the resume line and Pick up there. A
-  failed editor load is a statement with Try again; a loading body is empty and busy. From 64 rem the
+  failed editor load is a statement with Try again; the editor loads before the step renders, so the
+  browser's body is never empty (the server's is, busy). From 64 rem the
   step is a 480 px column centred in the window, with no card. `then=stay` saves a question without
   moving on (`src/lib/server/forms/profile.ts`, its integration test in
   `tests/integration/profile/onboarding-actions.test.ts`). Not yet: the Name step and its units sheet

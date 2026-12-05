@@ -710,8 +710,9 @@ later-pass screen).
   secondary, and the body is the question's editor (Profile's, until its sub-row replaces it). The
   actions are an error line in danger, the one primary Continue at `lg` with no arrow, and the skip
   link (`ghost sm`, Skip on the optional steps). On a phone the actions stay sticky at the foot over
-  the canvas fade. A body loading is empty and busy; an editor that cannot load says "This step
-  didn’t load" with Try again. A return visit to `/onboarding` shows the resume line and Pick up
+  the canvas fade. The step's editor loads before the step renders (the route's `+page.ts`), so a
+  body is in place when the step shows; the server renders no editor, so its body is empty and busy.
+  An editor that cannot load says "This step didn’t load" with Try again. A return visit to `/onboarding` shows the resume line and Pick up
   there under the welcome's question. From 64 rem the step is a 480 px column (30 rem) centred across
   the window and anchored at its top under the header (a default, see `docs/decisions.md`), with
   no card and no glow: Back and Finish later at the window's corners (48 px in, 40
