@@ -90,7 +90,8 @@
  *
  * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
  * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
- * story once it is fixed. Open: S1, S2, S6, S9 and S10. Fixed and asserted plainly: S4 (#670),
+ * story once it is fixed. Open: S1, S2, S6 and S10, and S9, which is an open product question for
+ * the owner rather than a settled defect. Fixed and asserted plainly: S4 (#670),
  * each run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7; S8,
  * in act 6, each main lift's stored share the one the next block's preview states; S3, in act 3,
  * week 1's review shortening week 2's runs planned by time, in whole minutes.
@@ -679,10 +680,10 @@ async function heavyBeforeMuayThai() {
 			(line) =>
 				HEAVY_LOWER.patterns.includes(line.pattern) &&
 				!(NON_WORKING_ROLES as readonly string[]).includes(line.role) &&
+				// The line itself is heavy: a light accessory in a hard session is not heavy squats.
 				((line.rpe ?? 0) >= HEAVY_LOWER.rpe ||
 					(HEAVY_LOWER.shares.includes(line.loadKind) &&
-						(line.loadValue ?? 0) >= HEAVY_LOWER.share) ||
-					HEAVY_LOWER.hard.includes(s.intensity))
+						(line.loadValue ?? 0) >= HEAVY_LOWER.share))
 		)
 	);
 	const guarded = sessions.filter(
@@ -799,7 +800,6 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 			}
 			// The class on each of its days at its time (commitments.ts places it in every week; a
 			// deload eases it in place), and no other session from it.
-			if (kind === 'deload') continue;
 			const classes = week.filter((s) => s.source === 'commitment');
 			expect(
 				classes.map(({ date, time, title, discipline, commitment }) => ({
@@ -909,7 +909,7 @@ async function act1(page: Page, testInfo: TestInfo, story: Story) {
 		console.log(`[season] heavy lower body right before Muay Thai: ${JSON.stringify(unexplained)}`);
 		await knownDefect(
 			'S9',
-			'no heavy lower-body session the day before or earlier the same day as a Muay Thai class, unless its week states the trade-off',
+			"open product question, stricter than PRD §5's hard Muay Thai: no heavy lower-body session the day before or earlier the same day as a Muay Thai class of unknown intensity, unless its week states the trade-off",
 			() => expect(unexplained, 'heavy lower body right before a class').toEqual([])
 		);
 	});

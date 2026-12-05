@@ -427,14 +427,15 @@ the tests in docs/testing.md ("Advanced coaching (M7)") and the numbers in docs/
   metrics and facts (`tests/integration/coach/tools-periodisation.test.ts`, #552, #555). No
   MockProvider test covers the long-run or the intervals example.
 - Criterion 2: the season journey (`e2e/season-story.ts`, on an iPhone and in a desktop window,
-  #672) runs several disciplines from onboarding to a rule-respecting program, its warnings, a
+  #672) runs several disciplines from onboarding to a program checked against the rules, its warnings, a
   priority change, a re-plan proposal, Accept and a new version. Onboarding enters a fight, a
   marathon and a strength goal around a Muay Thai class on Tuesday and Thursday evenings. Every
   week of the camp is checked on Train and in Postgres: its training days, the class on its days
   and time, nothing on Sunday, strength, runs and Muay Thai, no avoid finding, and no heavy
   lower-body session right before a class without a stated trade-off. Week 1 is logged in all
   three, and its weekly review's strength, running and Muay Thai figures equal the oracles. Two
-  of those rules fail and are marked as open defects, S9 and S10 (known-issues.md). The re-plan
+  of those checks fail and are marked: S10 is an open defect, and S9 is an open product question
+  for the owner (known-issues.md). The re-plan
   from a priority change is also tested on real Postgres
   (`tests/integration/periodisation/priority-replan.test.ts`, #568).
 
@@ -442,8 +443,8 @@ Still open:
 
 - Criterion 2: the season's path differs by weekday, and it has run only on a Saturday in London
   so far, locally on the production build: the other six weekdays, WebKit and a CI run are
-  unproven. Its defects S9 (heavy lower-body work the day before each class) and S10 (strength
-  the day before the fight) are open.
+  unproven. Its defect S10 (strength the day before the fight) is open, and S9 (heavy
+  lower-body work the day before a class of unknown intensity) waits on the owner.
 - Criterion 1: the long-run and intervals examples through the MockProvider.
 - The M7 items of the real-device checklist (docs/testing.md, items 18 to 22) have not been run on
   a device.

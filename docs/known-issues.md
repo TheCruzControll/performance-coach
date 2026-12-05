@@ -250,7 +250,7 @@ short of its runs planned by time shortens next week's runs, in whole minutes.
   accept the re-plan, train to fight night and open the block's review. Marked in act 6 (the
   review starts on week 1's Monday and counts every session the camp completed). Closes when a
   re-plan keeps the block whole, or its review reads the whole camp.
-- **S9. Heavy lower-body work the day before each Muay Thai class, with no trade-off shown.**
+- **S9. Open product question: does a class of unknown intensity count as hard Muay Thai?**
   PRD §5: "Don't blindly schedule heavy squats right before hard Muay Thai". The season's owner
   enters a Muay Thai class on Tuesday and Thursday evenings and leaves its intensity at "Not
   sure". The app assumes moderate (`DEFAULTS.commitment_intensity` in
@@ -263,8 +263,10 @@ short of its runs planned by time shortens next week's runs, in whole minutes.
   product question; the owner never said it was moderate. Reproduce: onboard with a strength goal
   and a Tuesday and Thursday evening Muay Thai class, intensity "Not sure", build, and open week 2
   on Train. Marked in act 1 (no heavy lower-body session the day before or earlier the same day as
-  a class, unless its week states the trade-off). Closes when the plan keeps heavy lower-body work
-  off the day before a class of unknown intensity, or Train states the trade-off.
+  a class, unless its week states the trade-off), which is stricter than the PRD's words and the
+  app's rule: the app follows its own rule here. Closes when the owner decides: guard a class of
+  unknown intensity (then the plan moves the work or Train states the trade-off), or keep the rule
+  to hard Muay Thai (then the check and its marker are removed).
 - **S10. Fight week plans strength the day before the fight.** The fight camp's rule is no
   strength in the last 4 days before the fight (`STRENGTH` in
   `src/lib/domain/programming/rules/fight-camp.ts`, the registered rule `fight_camp.strength`), and
@@ -373,11 +375,13 @@ short of its runs planned by time shortens next week's runs, in whole minutes.
   On Neon, where each read is a round trip, expect more. It is not gated, since performance is not
   tested. Closes when the reads run together or the owner accepts the cost.
 
-- **No Playwright journey runs M7 across disciplines.** M7's criterion 2 asks for one: onboarding
-  with several goals, a rule-respecting program, its warnings, a priority change, a re-plan
-  proposal, Accept and a new version. The plan's slice for it (m7/57) was never built or queued;
-  the parts are covered separately (docs/milestones.md, M7). Found writing M7's status. Closes when
-  an `e2e/journey-*.serial.e2e.ts` runs the chain on the iPhone and in a desktop window.
+- **The Playwright journey that runs M7 across disciplines has passed on one weekday only.** M7's
+  criterion 2 asks for one: onboarding with several goals, a program checked against the rules,
+  its warnings, a priority change, a re-plan proposal, Accept and a new version. The season
+  journey (`e2e/season-story.ts`) runs the chain on the iPhone viewport and in a desktop window,
+  in the nightly serial legs only, not on pull requests. Its path differs by weekday and it has
+  passed only on a Saturday in London; WebKit has not run it. Closes when it has passed on all
+  seven weekdays.
 
 - **The coach's scenario tests cover one of the three PRD §5 examples.** Only the squats before
   hard Muay Thai runs through `runTurn` with the MockProvider
