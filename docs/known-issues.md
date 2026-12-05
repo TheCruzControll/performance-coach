@@ -343,7 +343,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **A partial stored as failed says the coach's side failed, whatever the cause (`v2/19d`).** The
   store keeps only 'Failed' for a timed-out answer, so after a reload, or once a later Retry has
   ended, its line reads 'The coach service had a problem.' On the turn that timed out the screen
-  says 'The answer took too long.' under it instead. Closes if the store keeps the turn's error.
+  says 'The answer took too long.' under it instead. A proposal that arrived in that answer is still
+  shown after it and can be accepted or declined (`v2/19f`). Closes if the store keeps the turn's
+  error.
 - **A dropped stream can say 'The answer was interrupted.' for a moment (`v2/19d`).** When the
   connection drops but the server finishes the answer, the turn ends interrupted, its red line is
   announced, and once the stored messages are read (a moment later) the finished answer takes its
@@ -353,9 +355,18 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   shut after the daily limit while the turn that met it is the conversation's last; another
   conversation, or the Coach tab opened again, reads 'Ask your coach' and a question there meets
   the limit again (the server still refuses it).
-- **A shut composer drops the focus (`v2/19d`).** A question sent with Enter keeps focus in the
-  field; when it ends on the daily limit or a rate limit the field is disabled and focus falls to
-  the page. The reply is read (role="status"), but the next Tab starts from the top.
+- **Focus on a shut composer's reply is unchecked on a device (`v2/19f`).** When the daily limit
+  or a rate limit shuts the composer that had focus, focus moves to the reply's first row or link,
+  or to the reply itself while a rate limit waits with none, once the reply is drawn (a first
+  question on /coach can be refused before the conversation's code has arrived). Only a reply
+  this visit saw arrive moves it, once; returning to that conversation does not. After a key the
+  reply shows the focus ring. The reply is also a polite live region, so whether VoiceOver reads
+  it twice is unchecked on an iPhone.
+- **Where focus goes after a proposal changes in the conversation is checked on Chromium only
+  (`v2/19f`).** A decision moves it to the card's sentence; a revision that replaces a card while
+  focus is on it does the same; an Accept that did not save keeps it on its button, which reads
+  Try again. Each happens only while focus is nowhere else. WebKit gives a tapped button no
+  focus, so on an iPhone VoiceOver's place after each is unchecked.
 - **The countdown is a placeholder (`v2/19d`, D14).** Section 11 asks for its changing seconds to be
   `aria-hidden`; a placeholder cannot hide part of itself. It is not a live region and the shut
   field takes no focus, so a screen reader does not hear it tick; the reply's hidden 'You can ask
@@ -388,9 +399,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   carries a label, before and after in the server's words, so every row is Now and After, with its
   weekday under the label on the proposal's page when the rows fall on more than one day. Closes
   when the owner answers Q7 (the phrases need server words).
-- **A declined proposal reads 'Not now' on its page and 'Declined' in the list (`v2/19e`, Q10).**
-  The list's words stay the card's until `v2/20` draws History; a rejection is still final in the
-  data. Closes with `v2/20`, or the owner's answer to Q10.
+- **A declined proposal reads 'Not now' in the conversation and on its page, 'Declined' in the
+  list (`v2/19e`, `v2/19f`, Q10).** The list's words stay the card's until `v2/20` draws History; a
+  rejection is still final in the data. Closes with `v2/20`, or the owner's answer to Q10.
 - **'Ask for a new one' is offered only on a stale re-plan (`v2/19e`, Q13).** Paper draws it on any
   superseded proposal; Propose again exists only for a stale re-plan. Closes when the owner
   answers Q13.
@@ -398,13 +409,32 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   decided pages draw no Why; the closed row holds it after the table and the impact, so a decided
   proposal still says why it was made, as the page did before. Closes when the owner says whether
   it goes.
-- **The proposal's page keeps the old reject sheet and Ask for changes as a row until `v2/19f`.**
-  Not now opens 'Reject this change' (a reason, Reject), and an open proposal the coach can revise
-  offers 'Ask for changes' as a row over the foot. Paper's one Not now sheet (Keep my plan, Ask for
-  a new version) comes with `v2/19f`.
-- **The conversation's proposal card keeps its old look, with the new table (`v2/19e`).** Its
-  'What changes' label sits over the table's own Now and After, 24 px down, as on the weekly
-  review's deload card. Closes with `v2/19f` for the card; the deload card is `v2/17`'s.
+- **Not now is one sheet for both answers (`v2/19f`, Q3).** Paper draws one field and 'Keep my
+  plan', whose lead promises a new version; the app keeps both answers: Keep my plan rejects with
+  the words as the reason, and a link, Ask for a new version, sends them to the coach as Ask for
+  changes, only while the coach can answer (not while an answer runs, nor while the daily limit or
+  a rate limit's wait shuts the composer). From a proposal's page that link opens the conversation
+  with the sheet and the words in it (kept in this tab's session storage, and with a sheet whose
+  code failed to load until it opens, for that proposal only), and a second press there sends
+  them. Closes when the owner answers Q3.
+- **After Accept the card says the app's words, not the coach's (`v2/19f`, Q8).** Paper's 'Done.
+  Reverse lunges replace split squats in every Lower body session from Monday.' is a sentence no
+  one writes; the card says 'Done. Applied as version 4.' with 'See it in your plan'. Closes when
+  the owner answers Q8.
+- **A proposal shows every row in the conversation (`v2/19f`, Q9).** Paper's caption says three
+  rows; what changes is shown in full before Accept (a re-plan's are capped by the server, with
+  '12 more changes not listed'). Closes when the owner answers Q9.
+- **Only the newest open proposal's Accept is amber (`v2/19f`, D15).** Paper draws one proposal;
+  an older open one keeps a quiet Accept that still accepts, and takes the amber one when every
+  newer one is decided. A review's next cycle ('Choose a start') is not counted and stays amber.
+- **A decided card in the conversation leads to its Why (`v2/19f`).** Section 7.3 drops the rows
+  and Why from a decided card; Train's version says why for an applied one ('See it in your
+  plan'), and every other decided card ends with 'See why', its page, where 'What it would have
+  changed' keeps the Why. Paper draws 'See why' only for a superseded one. Closes when the owner
+  says whether the row stays.
+- **The deload card keeps the table's thread look (`v2/19e`).** The weekly review's deload card
+  takes `DiffRows`' thread layout: its 'What changes' label sits over the table's own Now and
+  After, 24 px down. The deload card is `v2/17`'s.
 - **At a desk the proposal's page has two level-one headings (`v2/19e`).** From 1024 px the list's
   'Proposals' stays beside the open proposal, whose title is now the page's heading; on a phone the
   list's header is hidden. Closes when `v2/20` draws the list beside it.
@@ -537,6 +567,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   no period line. The line stays in every state, as the chip row did, because `e2e/offline.e2e.ts`
   asserts it on an owner whose history that spec does not set. Closes when S1 drops it with that
   assertion moved to a seeded owner, or the owner keeps it.
+- **A stepper shows a value off its step rounded to the step (`NumberStepper`).** It is stored
+  exactly and kept through a focus that types nothing, but 24.5 km on a whole-km step shows 25,
+  and − and + land where rounding puts them: 24.5 goes up to 26 and down to 24. Found in the
+  review of PR 758, which kept only the commit rule. Closes with a decision on how such a value
+  is shown and stepped.
+- **A key step while typing in a stepper drops what is typed next (`NumberStepper`).** An arrow,
+  Page, Home or End key pressed while editing ends editing, but the input keeps focus, so digits
+  typed after it are never stored (focus Weight, press ArrowUp, type 90, Tab: 90 is lost). On
+  `main` before PR 758 too. Closes when a key step leaves the field editing.
 
 ## Season journey defects
 

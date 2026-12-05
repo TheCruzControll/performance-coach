@@ -2,7 +2,7 @@
  * A proposal's own page (ProposalCard's `page` layout, v2/19e) as the server renders it: an open
  * proposal's table, Why, impact and foot (one Accept, Not now opening a sheet, the lines over
  * Accept), a review's next cycle choosing its start, and a decided proposal's rows, its changes in
- * a native <details>. The conversation's card (`thread`) keeps its own markup until v2/19f.
+ * a native <details>. The conversation's card (`thread`) is ProposalCard.thread.test.ts's.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -39,7 +39,6 @@ type Props = Partial<{
 	layout: 'thread' | 'page';
 	onaccept: () => void;
 	onreject: () => void;
-	onrevise: () => void;
 	onretry: () => void;
 	accepting: boolean;
 	rejecting: boolean;
@@ -98,9 +97,9 @@ describe('an open proposal', () => {
 		expect(markup).not.toMatch(/>Reject</);
 	});
 
-	it('offers Ask for changes as a row while the screen can send it', () => {
-		expect(tagOf(html({ onrevise: () => {} }), 'proposal-revise')).toMatch(/^<button/);
+	it('offers no Ask for changes of its own: Not now’s sheet asks for a new version (v2/19f)', () => {
 		expect(html()).not.toContain('data-testid="proposal-revise"');
+		expect(words(html())).not.toMatch(/Ask for changes|Ask for a new version/);
 	});
 
 	it('while Accept is on its way, it is busy and Not now cannot be pressed', () => {
@@ -246,15 +245,5 @@ describe('a decided proposal', () => {
 		});
 		expect(rows(markup)).toEqual(['What it would have changed']);
 		expect(markup).not.toContain('data-testid="proposal-again"');
-	});
-});
-
-describe('the conversation’s card', () => {
-	it('keeps its own markup when no layout is given', () => {
-		const markup = render(ProposalCard, { props: { card: open(), ...decide } }).body;
-		expect(markup).toContain('<article');
-		expect(markup).toContain('Proposed change');
-		expect(markup).toMatch(/data-testid="proposal-reject"[^>]*>[\s\S]*?Reject/);
-		expect(markup).not.toContain('class="page');
 	});
 });

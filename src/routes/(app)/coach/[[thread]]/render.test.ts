@@ -129,10 +129,52 @@ describe('Thread with a proposal', () => {
 
 	it('shows the note once, as a footnote with the proposal', () => {
 		const proposal = element(html, /<li class="coach[^"]*" data-testid="proposal"/);
-		expect(text(element(proposal, /<div class="footnote/))).toMatch(
+		const footnote = element(proposal, /<div class="footnote/);
+		expect(text(footnote)).toMatch(
 			/^Coach’s note: ?Noted that you dislike Bulgarian split squats\.$/
 		);
+		// One quiet line under the card (v2/19f, spec 7.6): the info mark is gone.
+		expect(footnote).not.toContain('<svg');
 		expect(text(html).match(/Noted that you dislike/g)).toHaveLength(1);
+	});
+
+	it('holds the card’s place with one quiet line while its code loads, not skeleton rows', () => {
+		const loading = element(
+			html,
+			/<p class="opening[^"]*" role="status" data-testid="proposal-loading"/
+		);
+		expect(text(loading)).toBe('Opening the proposal “Replace Bulgarian split squat”');
+		expect(html).not.toContain('aria-busy="true" data-testid="proposal-loading"');
+	});
+
+	it('shows a proposal that arrived in an answer stored as failed, after the answer’s ending', () => {
+		const partial = render(Thread, {
+			props: {
+				thread: {
+					id: 't1',
+					title: question,
+					archived: false,
+					messages: [
+						{ id: 'o1', from: 'owner', text: question, clientId: 'c1' },
+						{
+							id: 'a1',
+							from: 'coach',
+							blocks: [words(0, 'fact', 'Your Bulgarian split squats are on Wednesday.')],
+							ended: 'Failed',
+							retryable: true
+						},
+						{ id: 'p1', from: 'proposal', card }
+					]
+				}
+			}
+		}).body;
+		const answer = element(partial, /<li class="coach[^"]*" data-testid="coach-message"/);
+		// The store keeps only 'Failed', so it reads as the coach's side; the card is still there.
+		expect(text(answer)).toMatch(/The coach service had a problem\./);
+		expect(partial.indexOf('data-testid="coach-message"')).toBeLessThan(
+			partial.indexOf('data-testid="proposal"')
+		);
+		expect(partial).toContain('data-testid="proposal-loading"');
 	});
 });
 
@@ -398,6 +440,27 @@ describe('how an answer ended, with this visit’s turns (v2/19d)', () => {
 		const hold = composerHold(limited as unknown as LastTurn, Date.now(), true);
 		expect(composerHeld(hold)).toBe(false);
 		expect(composerPlaceholder(null, false, hold)).toBe('Ask your coach');
+	});
+
+	it('reads the page’s clock: the reply offers Try again on the tick its wait ends, not before', () => {
+		// Far from the real clock, so only the clock given can end the wait.
+		const retryAt = Date.parse('2099-01-01T14:05:00Z');
+		const limited = turn('c1', 'Again?', { error: 'rate_limited', retryAt });
+		const at = (now: number) =>
+			render(Thread, {
+				props: {
+					thread: { id: 't4', title: 'Week', archived: false, messages: [] } as never,
+					live: { visible: [limited], running: false, retry: vi.fn(), again: vi.fn() } as never,
+					now
+				}
+			}).body;
+		expect(text(at(retryAt - 1000))).not.toContain('Try again');
+		expect(at(retryAt).match(/>Try again</g)).toHaveLength(1);
+		// The composer reads the same clock: it opens on that tick too.
+		expect(composerHeld(composerHold(limited as unknown as LastTurn, retryAt - 1000, true))).toBe(
+			true
+		);
+		expect(composerHeld(composerHold(limited as unknown as LastTurn, retryAt, true))).toBe(false);
 	});
 
 	it('the daily limit leads to Today’s workout and The week as rows', () => {

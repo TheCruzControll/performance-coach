@@ -1,111 +1,128 @@
 <!--
   @component
-  What the owner says back to a proposal card (M5 plan, coach-proposal-decisions), in a sheet
-  loaded on demand with the first Reject or 'Ask for changes':
-  - reject: an optional reason (up to 500 characters), kept with the decision; the coach reads it
-    next turn, as the owner's words, never as instructions. While the rejection is on its way the
-    form is aria-busy and Reject is busy, so a second tap sends nothing.
-  - revise: what should change (required), which the screen sends to the coach as a turn about
-    the proposal; the coach drafts a revision that replaces it.
-  `onsubmit` gets the words (null for a rejection with no reason); the screen closes the sheet.
+  Not now (Instrument v2, v2/19f, spec 7.4): what the owner says back to a proposal, in one sheet
+  loaded on demand with the first Not now. Reject and Ask for changes are one sheet with one field,
+  'What should change?', optional:
+  - Keep my plan (`onreject`) rejects the proposal with the words as its reason (null when there
+    are none), kept with the decision; the coach reads it next turn, as the owner's words, never as
+    instructions. While the rejection is on its way the form is aria-busy and Keep my plan is
+    busy, so a second tap sends nothing.
+  - Ask for a new version (`onrevise`) takes the words to the coach as Ask for changes, which
+    drafts a revision that replaces the proposal: in the conversation it asks at once; on the
+    proposal's page it opens the conversation with this sheet and the words. It needs words, and
+    can go only while `revisable` (the coach can answer and no answer runs). Left out where it is
+    not offered: on the page, a review's proposal or a coach that cannot answer.
+  The field opens with `words` (carried from the proposal's page), else empty. The screen closes
+  the sheet.
 -->
 <script lang="ts">
-	import { CHANGE_REQUEST_MAX, REJECT_REASON_MAX } from '#lib/domain/coach/cards.ts';
+	import { untrack } from 'svelte';
+	import { REJECT_REASON_MAX } from '#lib/domain/coach/cards.ts';
 	import BottomSheet from '../components/BottomSheet.svelte';
 	import Button from '../components/Button.svelte';
 	import TextArea from '../components/TextArea.svelte';
 
 	interface Props {
 		open: boolean;
-		mode: 'reject' | 'revise';
-		/** The proposal's title. */
-		title: string;
 		/** The rejection is on its way. */
 		pending?: boolean;
-		onsubmit: (words: string | null) => void;
+		/** What the field opens with: words carried from the proposal's page. */
+		words?: string;
+		/** Keep my plan: reject, with the words as its reason (null when there are none). */
+		onreject: (words: string | null) => void;
+		/** Ask for a new version with the words; absent where it is not offered. */
+		onrevise?: (words: string) => void;
+		/** Ask for a new version can go now: the coach can answer and no answer runs. */
+		revisable?: boolean;
 		onclose?: () => void;
 	}
 
-	let { open = $bindable(), mode, title, pending = false, onsubmit, onclose }: Props = $props();
+	let {
+		open = $bindable(),
+		pending = false,
+		words: initial = '',
+		onreject,
+		onrevise,
+		revisable = true,
+		onclose
+	}: Props = $props();
 
-	const COPY = {
-		reject: {
-			heading: 'Reject this change',
-			lead: 'Your plan stays as it is. Saying why helps the coach suggest something that fits better.',
-			label: 'Why not?',
-			hint: 'The coach reads this before its next answer.',
-			placeholder: 'Too much on Fridays, I prefer lunges…',
-			action: 'Reject',
-			max: REJECT_REASON_MAX
-		},
-		revise: {
-			heading: 'Ask for changes',
-			lead: 'The coach drafts a new version from your words. It replaces this one, and nothing changes until you accept it.',
-			label: 'What should change?',
-			hint: 'Sent to the coach as your next message.',
-			placeholder: 'Only this week, keep the rest…',
-			action: 'Send to coach',
-			max: CHANGE_REQUEST_MAX
-		}
-	} as const;
-
-	const copy = $derived(COPY[mode]);
 	let words = $state<string | null>('');
 	const said = $derived(words?.trim() ?? '');
-	const ready = $derived(!pending && (mode === 'reject' || said.length > 0));
+	/** Ask for a new version can be pressed: there are words, and nothing is on its way. */
+	const asks = $derived(revisable && !pending && said.length > 0);
 
-	// Each opening starts empty.
+	// Each opening starts with the words carried here, or none.
 	$effect(() => {
-		if (open) words = '';
+		if (open) words = untrack(() => initial);
 	});
 
-	function submit() {
-		if (ready) onsubmit(said || null);
+	function keep() {
+		if (!pending) onreject(said || null);
+	}
+
+	function revise() {
+		if (asks) onrevise?.(said);
 	}
 </script>
 
-<BottomSheet
-	bind:open
-	title={copy.heading}
-	description={title}
-	{onclose}
-	data-testid="decision-sheet"
->
+<BottomSheet bind:open title="Not now" {onclose} data-testid="decision-sheet">
 	<div class="form" aria-busy={pending ? 'true' : undefined} data-testid="decision-form">
-		<p class="lead">{copy.lead}</p>
+		<p class="lead">
+			Your plan stays as it is. Tell me what would work better and I’ll draft a new version.
+		</p>
 		<TextArea
-			label={copy.label}
-			optional={mode === 'reject'}
+			label="What should change?"
+			optional
 			bind:value={words}
-			hint={copy.hint}
-			placeholder={copy.placeholder}
-			maxlength={copy.max}
+			placeholder="Only this week, keep the rest"
+			maxlength={REJECT_REASON_MAX}
 			rows={3}
 			data-testid="decision-words"
 		/>
 	</div>
 	{#snippet footer()}
-		<Button
-			block
-			variant={mode === 'reject' ? 'danger' : 'primary'}
-			loading={pending}
-			disabled={!ready && !pending}
-			onclick={submit}
-			data-testid="decision-submit">{copy.action}</Button
-		>
+		<div class="foot">
+			<Button
+				variant="secondary"
+				size="lg"
+				block
+				loading={pending}
+				onclick={keep}
+				data-testid="decision-submit">Keep my plan</Button
+			>
+			{#if onrevise}
+				<span class="again"
+					><Button variant="link" disabled={!asks} onclick={revise} data-testid="proposal-revise"
+						>Ask for a new version</Button
+					></span
+				>
+			{/if}
+		</div>
 	{/snippet}
 </BottomSheet>
 
 <style>
 	.form {
 		display: grid;
-		gap: var(--space-5);
 		padding-bottom: var(--space-2);
 	}
 
+	/* 17/26 secondary, 28 px over the field (Paper, 'Not now sheet'). */
 	.lead {
-		font-size: var(--text-sm);
-		line-height: var(--leading-normal);
+		padding-bottom: var(--space-7);
+		font: var(--type-body);
 		color: var(--color-text-secondary);
+	}
+
+	.foot {
+		display: flex;
+		flex-direction: column;
+	}
+
+	/* Centred, 20 px under Keep my plan. */
+	.again {
+		align-self: center;
+		padding-top: var(--space-5);
 	}
 </style>

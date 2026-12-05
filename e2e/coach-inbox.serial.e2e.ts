@@ -10,7 +10,9 @@
  *   (`?from=chat`).
  * - The filter lives in the URL, so a reload keeps it; an empty filter and no proposal at all have
  *   their designed empty states.
- * - 'Ask for changes' opens the conversation the proposal came from, with its sheet.
+ * - Not now opens one sheet (v2/19f): Keep my plan rejects it with the owner's words as its
+ *   reason; Ask for a new version opens the conversation the proposal came from with that sheet
+ *   and the words typed, where the coach is asked.
  * - On a desktop window it is a split screen: the list beside the proposal, which sits in the
  *   readable column. Opening another is busy until it renders; a failed load offers Try again.
  *
@@ -28,6 +30,7 @@ import { captureScreen, gotoHydrated, trackConsoleErrors } from './support';
 
 const REPLACE = 'I hate Bulgarian split squats, so replace them';
 const NEXT_CYCLE = 'Plan my next cycle';
+const ONLY_THIS_WEEK = 'Only swap the Bulgarian split squats this week, not for good';
 const REASON = 'Not before my fight in December';
 const CLIENT = `${import.meta.dirname}/../.svelte-kit/output/client`;
 const DETAIL_SOURCE = 'src/routes/(app)/coach/proposals/[[id]]/Detail.svelte';
@@ -174,9 +177,9 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 		`/coach/${cycle.threadId}`
 	);
 	await cardButton(page, 'Not now').click();
-	const sheet = page.getByRole('dialog', { name: 'Reject this change' });
-	await sheet.getByRole('textbox', { name: /Why not\?/ }).fill(REASON);
-	await sheet.getByTestId('decision-submit').click();
+	const sheet = page.getByRole('dialog', { name: 'Not now' });
+	await sheet.getByRole('textbox', { name: /^What should change\?/ }).fill(REASON);
+	await sheet.getByRole('button', { name: 'Keep my plan' }).click();
 	await expect(sheet).toBeHidden();
 	await expect(cardState(page)).toContainText('Your plan stayed as it was.');
 	await expect(detail(page).getByTestId('decision-note')).toContainText(REASON);
@@ -272,9 +275,21 @@ test('Ask for changes opens the conversation the proposal came from, with its sh
 	await expect(back).toHaveAttribute('href', `/coach/${swap.threadId}`);
 	await expect(page.getByTestId('all-proposals')).toHaveCount(0);
 	await expect(detail(page).getByTestId('open-conversation')).toHaveCount(0);
-	await cardButton(page, 'Ask for changes').click();
+	// The card offers no Ask for changes of its own: Not now's sheet asks for a new version, with
+	// the words typed there, in the conversation it came from, where the coach can be asked.
+	await expect(cardButton(page, 'Ask for changes')).toHaveCount(0);
+	await cardButton(page, 'Not now').click();
+	const here = page.getByRole('dialog', { name: 'Not now' });
+	const newVersion = here.getByRole('button', { name: 'Ask for a new version' });
+	await expect(newVersion).toBeDisabled();
+	await here.getByRole('textbox', { name: /^What should change\?/ }).fill(ONLY_THIS_WEEK);
+	await newVersion.click();
 	await expect(page).toHaveURL(new RegExp(`/coach/${swap.threadId}`));
-	await expect(page.getByRole('dialog', { name: 'Ask for changes' })).toBeVisible();
+	const there = page.getByRole('dialog', { name: 'Not now' });
+	await expect(there).toBeVisible();
+	await expect(there.getByRole('textbox', { name: /^What should change\?/ })).toHaveValue(
+		ONLY_THIS_WEEK
+	);
 	await page.keyboard.press('Escape');
 	expect((await stored(swap.id))?.status).toBe('proposed');
 });
