@@ -28,8 +28,9 @@
  *    Generate next week, fight week whole; Today offers the block's review, its figures equal the
  *    oracle and the log, and it plans the next block. The first block's history holds, and
  *    Progress equals the oracle over the story.
- * 7. The Coach tab: the latest weigh-in and the last squat session as logged, the weight goal's
- *    rate, and a question the log cannot ground, answered with a note and no fact.
+ * 7. The Coach tab: the latest weigh-in, when the weight target is due and how far off it is, the
+ *    last squat session as logged with its best estimated 1RM as Progress shows it, and a question
+ *    the log cannot ground, answered with a note and no fact.
  *
  * The weekday decides where today sits in each week. Week 1 starts on the Build's default, Next
  * Monday, which is today on a Monday (start.ts); act 2 travels only while week 1 is ahead
@@ -53,8 +54,10 @@
  * - Monday: onboarding's weigh-in and week 1's fall on one day, and the app keeps the last.
  * - Saturday, fight night is today; Sunday, it was yesterday. Today shows no goal line for a
  *   passed date (day-words.ts goalEnd) and ends the block from its sessions, not its date, so act 6
- *   reads the same. The weight target is fight night too: once it has passed the coach states no
- *   rate (weight-goal.ts requiredRate is null), so act 7 checks S7 on Monday to Saturday only.
+ *   reads the same. The weight target is fight night too, under a week away on every weekday, so
+ *   the coach states no weekly rate to it (weight-goal.ts requiredRate is null): Monday to
+ *   Saturday it says the target is due (in 5 days to today) and how far the trend is from it;
+ *   Sunday, past its day, it says nothing of the target.
  *
  * Every act asserts what the owner sees and what Postgres holds. Nothing is seeded: the reset is
  * every serial journey's start, and travel() is the only way time moves. The owner moves with the
@@ -63,14 +66,15 @@
  * Weigh-ins go through Profile → Body, the one screen that records them.
  *
  * Known defects (.audit/defects.md) are marked with knownDefect where the story meets them: each
- * asserts the right behaviour, passes while that fails, and fails the story once it is fixed.
+ * asserts the right behaviour, passes while that fails, and fails the story once it is fixed. Open:
+ * S1 to S4 and S6. S5 (#668) and S7 (#669) are fixed, and act 7 asserts them plainly.
  *
  * Evidence: one screenshot per act. SEASON_EVIDENCE=1 captures every step's screen and records
  * the video and trace of the whole story; without it CI keeps the config's retain-on-failure.
  */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { addDays, mondayOf, type IsoDate } from '../src/lib/domain/calendar';
+import { addDays, daysBetween, mondayOf, type IsoDate } from '../src/lib/domain/calendar';
 import { localDay } from '../src/lib/domain/dates';
 import { roundEstimate } from '../src/lib/domain/units';
 import { expectNoSideScroll, isDesktopPage } from './desktop';
@@ -1620,7 +1624,7 @@ async function ask(page: Page, text: string) {
 }
 
 async function act7(page: Page, testInfo: TestInfo, story: Story) {
-	await test.step('7. the coach answers from this story: the latest weigh-in, and the goal’s rate', async () => {
+	await test.step('7. the coach answers from this story: the latest weigh-in, and when the target is due', async () => {
 		sameDay(story);
 		await openTab(page, 'Coach');
 		await ask(page, 'What is my weight trend?');
@@ -1633,18 +1637,24 @@ async function act7(page: Page, testInfo: TestInfo, story: Story) {
 		const text = (await liveAnswer(page).textContent()) ?? '';
 		const trend = /Your trend is ([\d.]+) kg/.exec(text);
 		expect(trend, 'the coach states the trend').not.toBeNull();
+		// Fight night, the weight target's day, is at most five days away (the table above): a
+		// target in its final week has no weekly rate (weight-goal.ts requiredRate is null).
 		const needed = /reaching the target needs it (?:down|up) ([\d.]+) kg a week/.exec(text);
-		if (today() > story.fightOn) {
-			// Sunday: the target day was yesterday, and a passed target has no rate to state.
-			expect(needed, 'no rate for a target day that has passed').toBeNull();
-		} else {
-			expect(needed, 'the coach states the rate the target needs').not.toBeNull();
-			const left = Math.abs(Number(trend![1]) - TARGET_WEIGHT);
-			await knownDefect(
-				'S7',
-				`with under a week to the target, the rate it needs is the ${left.toFixed(2)} kg left, not that times seven over the days left`,
-				() => expect(Number(needed![1]), 'kg a week the target needs').toBeCloseTo(left, 1)
+		expect(needed, 'no kg-a-week rate to a target under a week away').toBeNull();
+		const due =
+			/Your target is due (today|tomorrow|in \d+ days), and your trend (?:is ([\d.]+) kg from it|has reached it)/.exec(
+				text
 			);
+		if (today() > story.fightOn) {
+			// Sunday: the target day was yesterday, and the coach says nothing of a passed target.
+			expect(due, 'nothing about a target day that has passed').toBeNull();
+		} else {
+			const days = daysBetween(today(), story.fightOn);
+			const when = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+			expect(due, 'the coach says when the target is due and how far off it is').not.toBeNull();
+			expect(due![1], 'when the target is due').toBe(when);
+			const left = Math.max(0, Number(trend![1]) - TARGET_WEIGHT);
+			expect(Number(due![2] ?? 0), 'kg the trend is from the target').toBeCloseTo(left, 1);
 		}
 	});
 
@@ -1674,14 +1684,46 @@ async function act7(page: Page, testInfo: TestInfo, story: Story) {
 		);
 		expect(best, 'the coach states the best estimated 1RM').not.toBeNull();
 		const said = Number(best![1]);
-		await knownDefect(
-			'S5',
-			`the best estimated 1RM is said as the screens show it, to 0.5 kg, not ${said} kg`,
-			() => expect(said).toBe(roundEstimate(said, 'kg'))
+		expect(said, 'the best estimated 1RM to 0.5 kg, as the screens show it').toBe(
+			roundEstimate(said, 'kg')
 		);
+
+		// Progress → Strength → Back squat, All time: the best week on its e1RM chart, the week so
+		// far included, since the coach's best is over every set logged.
+		await openTab(page, 'Progress');
+		await page
+			.getByRole('navigation', { name: 'Progress views' })
+			.getByRole('link', { name: 'Strength', exact: true })
+			.click();
+		await expect(page).toHaveURL(/\/progress\?view=strength$/);
+		await page
+			.getByTestId('strength-lifts')
+			.getByRole('link', { name: /^Back squat/ })
+			.first()
+			.click();
+		await expect(page).toHaveURL(/\/progress\/exercises\/[0-9a-f-]{36}$/);
+		const period = page.getByTestId('exercise-period');
+		const allTime = period.getByRole('link', { name: 'All time', exact: true });
+		await allTime.click();
+		await expect(allTime).toHaveAttribute('aria-current', 'page');
+		await expect(period.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+		const chart = page.getByTestId('chart-e1rm');
+		await expect(chart).toContainText('estimated 1RM');
+		const cells = await chart
+			.getByTestId('chart-table')
+			.locator('tbody tr')
+			.locator('td:first-of-type')
+			.allTextContents();
+		const weeks = cells
+			.map((cell) => Number.parseFloat(cell.replace(/,/g, '')))
+			.filter((kg) => Number.isFinite(kg));
+		expect(weeks.length, 'Progress charts the squat’s weekly estimates').toBeGreaterThan(0);
+		expect(said, 'the coach’s best estimated 1RM is Progress’s best week').toBe(Math.max(...weeks));
+		await shoot(page, testInfo, '7-progress-squat');
 	});
 
 	await test.step('7. a question the log cannot ground: a note, and no fact', async () => {
+		await openTab(page, 'Coach');
 		await ask(page, 'What is my VO2 max?');
 		await expect(blocksOf(page, 'note').first()).toContainText('I don’t have data for that yet');
 		await expect(blocksOf(page, 'fact')).toHaveCount(0);
