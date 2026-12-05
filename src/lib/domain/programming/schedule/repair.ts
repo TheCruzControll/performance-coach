@@ -241,6 +241,17 @@ function eased<S extends EvaluatedSession>(s: S, traitsOf: TraitsOf): S {
 }
 
 /**
+ * The fights' days among `events` (the fight camp's FIGHT_DAY): no move takes a session onto one,
+ * here or where the schedule stage shares a week's moves with the block's other weeks.
+ */
+export const fightDaysOf = (events: readonly ContextEvent[]): ReadonlySet<IsoDate> =>
+	new Set(
+		events
+			.filter((e) => (EVENT_LEAD_DAYS.fight.kinds as readonly string[]).includes(e.kind))
+			.map((e) => e.date)
+	);
+
+/**
  * Repair `sessions`, a week or more, with `ctx`. A kept finding is matched to its sessions by
  * lineage, or by title and date when they have none.
  */
@@ -405,12 +416,7 @@ export function repairWeek<S extends EvaluatedSession>(
 		s.kind === 'strength' &&
 		s.source === 'generator' &&
 		(limit.lastOn === null || date > limit.lastOn);
-	/** The fights' days among the events (FIGHT_DAY): no move takes a session onto one. */
-	const fightDays = new Set(
-		(ctx.events ?? [])
-			.filter((e) => (EVENT_LEAD_DAYS.fight.kinds as readonly string[]).includes(e.kind))
-			.map((e) => e.date)
-	);
+	const fightDays = fightDaysOf(ctx.events ?? []);
 
 	/** The week with each of `moves` on its date, or null when that breaks what KEPT keeps. */
 	const relocate = (state: State<S>, moves: readonly { id: number; date: IsoDate }[]) => {

@@ -597,6 +597,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   a rule is left out even where a lower goal's session holds a day it could take. Changing the
   sentence changes the words of every plan's decisions, weeks with no fight included, so it is the
   owner's call.
+- **A fight week could leave a session out beside a day it could take.** A session takes a lower
+  goal's day by having one session below it give way, so a day two of them keep from it together,
+  one by a rule and one by the room, stays out of its reach. Placement then gives the reason the
+  week as it stands bears out, not that lower-priority sessions gave way, and still makes the plan
+  (`src/lib/domain/programming/placement.ts`). No owner's plan is known to reach it: none of
+  about 44,000 swept plans did, and `src/lib/domain/programming/generate-fight-day.test.ts` builds
+  it at placement's boundary. Closes when more than one lower session may give way at once.
 - **Two fights in one week can put Muay Thai on the day before the second.** Placement keeps the
   week's Muay Thai before its first fight, but the schedule stage's event protection, moving a lift
   out of the second fight's last days, swaps it with a technique session, which lands on the day
