@@ -33,6 +33,9 @@ export function resolveDeps(deps: TrainingDeps = {}): ResolvedTrainingDeps {
 	};
 }
 
+/** Whether reads on a `db` may run together, for a route, which never imports the db layer. */
+export { readsTogether } from '../../db';
+
 /** Input the owner can fix: field path → message (shown next to the field). */
 export class TrainingInputError extends Error {
 	readonly errors: FieldErrors;

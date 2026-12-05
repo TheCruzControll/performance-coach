@@ -379,13 +379,25 @@ strength in those days (`src/lib/domain/programming/evaluate/concurrent.ts`).
   a season deload in week 1 as well, which gives two. A deload the owner moved to week 1 is
   explained with the rules' "fatigue to clear" wording.
 
-- **M7 adds sequential reads to Train's load.** The week's findings and its evaluation context
-  read the program, the profile, 49 days of facts and the planned sessions one after another. On
-  CI's two-year dataset that adds 134.7 ms to the median of Train's load (142.3 ms with M7, 7.7 ms
-  without) on run 45247017050, the run of #634, and from 126.7 ms to 187.2 ms on three other runs
-  that day (docs/performance.md, "M7 (advanced coaching)"). The plan's target was +10 ms.
-  On Neon, where each read is a round trip, expect more. It is not gated, since performance is not
-  tested. Closes when the reads run together or the owner accepts the cost.
+- **M7 still adds CPU and round trips to Train's load.** On CI's two-year dataset M7 added
+  134.7 ms to the median of Train's load (142.3 ms with M7, 7.7 ms without) on run 45247017050,
+  the run of #634, and from 126.7 ms to 187.2 ms on three other runs that day, against the plan's
+  +10 ms. Measured locally on 2026-12-05 (docs/performance.md, "What Train's M7 time is made of"),
+  most of it was not waiting on reads: of the +88 ms it added there, about 31 ms was its 40
+  statements and about 51 ms was CPU, 40 ms of it the scheduler's dry run for a "clears this"
+  sentence the week never showed. That dry run now runs only when a heads-up can show it, which
+  took the explain pair (one client) locally from +87–93 ms to +29–31 ms, and on the pool Train
+  reads its parts together: in a harness that times Train alone, M7's share went from +85 to
+  +42 ms on a pool of 5, and from +88 to +53 ms on one client.
+  What is left: the evaluation context's 27 statements run in turn in one read-only transaction,
+  which running reads together cannot shorten, so on Neon M7 still puts about 29 round trips on
+  Train's path (simulated; Train has not been timed on Neon); a week with a heads-up still runs
+  the dry run, whose load model takes about 2 ms a candidate week; and one load reads the
+  version's weeks five times, its blocks three times and the profile row three times. Reading
+  together has a cost of its own: one Train load can hold all 5 of an instance's pool connections
+  at once, so another request on that instance waits for one (up to the 5 s acquire timeout). It is not
+  gated, since performance is not tested. Closes when Train is timed on Neon and the owner accepts
+  the cost, or the evaluation context reads in fewer statements.
 
 - **The Playwright journey that runs M7 across disciplines has passed on one weekday only.** M7's
   criterion 2 asks for one: onboarding with several goals, a program checked against the rules,
