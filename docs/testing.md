@@ -239,6 +239,10 @@ Specs:
   from the test-minted session shows the prompt, and cancelling changes nothing and says so.
 - `sessions.exclusive.e2e.ts` (runs last) — sign out everywhere else ends every other session,
   not this one; the last passkey cannot be removed (button disabled, server answers 409).
+- `reauth-codes.exclusive.e2e.ts` (runs last) — making new codes needs a passkey check: a stale
+  session is refused (403) and the codes in Postgres are untouched; Cancel changes nothing; the
+  confirmed set replaces every old hash, is unused, is exactly the set on screen, and is audited
+  once. It replaces the owner's codes, so it cannot share a run with the recovery-code test.
 - `signout.e2e.ts` (WebKit) — M2 acceptance 6 on the iPhone's engine, on a session minted for
   this test alone: sign-out clears the cookie, every cache but the versioned shell, every
   IndexedDB database and session storage, sends `Clear-Site-Data: "cache"` and keeps the theme
