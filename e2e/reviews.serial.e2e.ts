@@ -10,7 +10,7 @@
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { addDays } from '../src/lib/domain/calendar';
+import { addDays, weekdayOf } from '../src/lib/domain/calendar';
 import { shortDate } from '../src/lib/ui/program/words';
 import { DESKTOP, boxOf, expectNoSideScroll } from './desktop';
 import { adherence } from './oracles/general';
@@ -222,8 +222,13 @@ test.describe('week-complete', () => {
 			timeout: 15_000
 		});
 		await context.setOffline(true);
+		// Progress's Reviews row opens the week's review once it is written (Create above; spec v2/14
+		// 4.4), or, on a Sunday, the list: this week, the block's last, is done too, and the block's
+		// review is due there. Either is this route, so either is a client navigation here.
+		const review = weekdayOf(seeded.today) === 'sun' ? LIST : `${LIST}/w-${weekOf(seeded)}`;
+		await expect(page.getByTestId('reviews-row')).toHaveAttribute('href', review);
 		await page.getByTestId('reviews-row').click();
-		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+		await expect(page).toHaveURL(new RegExp(`${review}$`));
 		await expect(page.getByTestId('offline-state')).toBeVisible();
 		await expect(page.locator('body')).not.toContainText(/500|internal error/i);
 		await context.setOffline(false);

@@ -2177,9 +2177,11 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 
 	await test.step('5. week 1’s review, a week on, is not out of date: nothing in it was edited', async () => {
 		await openTab(page, 'Progress');
-		await page.getByTestId('reviews-row').click();
-		await expect(page).toHaveURL(new RegExp(`${REVIEWS}$`));
-		await page.locator(`[data-testid="review-row"][href$="/w-${story.week1}"]`).click();
+		// Week 1's review is written and within its days, and week 2 has none yet: the Reviews row
+		// opens it (spec v2/14 4.4: 'One to read', the review's own page).
+		const reviews = page.getByTestId('reviews-row');
+		await expect(reviews).toContainText('One to read');
+		await reviews.click();
 		await expect(page).toHaveURL(new RegExp(`${REVIEWS}/w-${story.week1}$`));
 		await expect(page.getByTestId('weekly-review')).toBeVisible();
 		await expect(page.getByTestId('review-stale'), 'no “out of date” notice').toHaveCount(0);
@@ -2685,8 +2687,9 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		);
 		const monday = mondayOf(today());
 		const o = await figuresBetween(addDays(monday, -84), addDays(monday, -1), today());
-		// The figures are under How it’s worked out: opened before they are read.
-		await page.getByTestId('how-worked-out').locator('summary').click();
+		// The figures are under How it’s worked out: opened before they are read, by its own summary
+		// (each table twin inside it has one too).
+		await page.getByTestId('how-worked-out').locator(':scope > summary').click();
 		const tile = (id: string) => page.getByTestId(`kpi-${id}`);
 		const value = async (id: string) => Number(await tile(id).getAttribute('data-value'));
 		await expect(tile('sessions')).toBeVisible();

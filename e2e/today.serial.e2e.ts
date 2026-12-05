@@ -274,10 +274,12 @@ test('once sessions are logged in the first week, its rows show real numbers, an
 	await expect(page.getByTestId('row-sessions')).toContainText(String(week!.sessions));
 	await expect(page.getByTestId('row-sessions')).not.toContainText('No data yet');
 
+	// How's own summary, not the one of the load table inside it.
 	const how = howWorked(page);
-	const box = (await how.locator('summary').boundingBox())!;
+	const summary = how.locator(':scope > summary');
+	const box = (await summary.boundingBox())!;
 	expect(box.height).toBeGreaterThanOrEqual(44);
-	await how.locator('summary').click();
+	await summary.click();
 	await expect(how).toContainText('weighted by how hard you said each session felt');
 	expect(await audit(page), 'dark').toEqual([]);
 	await captureScreen(page, testInfo, 'progress-first-week');

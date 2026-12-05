@@ -47,12 +47,13 @@ const valueOf = async (locator: Locator) => Number(await locator.getAttribute('d
 
 /**
  * Opens "How it’s worked out" (the disclosure under the home's list): the KPI figures, the verdicts
- * and the table twins sit inside it, closed by default.
+ * and the table twins sit inside it, closed by default. Its own summary is its first child: each
+ * twin inside it is a disclosure with a summary of its own.
  */
 async function openHow(page: Page) {
 	const how = page.getByTestId('how-worked-out');
 	if (!(await how.evaluate((el) => (el as HTMLDetailsElement).open)))
-		await how.locator('summary').click();
+		await how.locator(':scope > summary').click();
 }
 
 /** The period's complete weeks: `weeks` weeks ending the Sunday before this week. */
