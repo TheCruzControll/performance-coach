@@ -14,7 +14,11 @@
  * - `external-local` resets and mints, but builds and starts nothing;
  * - `local-deployed` migrates E2E_DATABASE_URL without a reset, refuses a database with no owner
  *   (it runs after the main suite, on the database that left behind), and starts the build with
- *   no test routes and no setup token hash.
+ *   no test routes and no setup token hash;
+ * - `local-deployed` with E2E_DEPLOYED_JOURNEY=1 (the golden path's control, e2e/projects.ts
+ *   localJourney) resets and mints as `local` does, and starts the build with no test routes, as a
+ *   preview set up for its owner: APP_ENV=preview, the token's hash, and VERCEL_URL naming the
+ *   origin's host, so the preview's relying-party rule (relying-party.ts) accepts localhost.
  *
  * With E2E_TLS=1 (local and local-deployed), the server listens on a free internal port with
  * ORIGIN=https://localhost:<E2E_PORT>, and a TLS proxy that applies vercel.json's headers
@@ -46,7 +50,7 @@ import {
 	resetDatabase,
 	runMigrations
 } from '../src/lib/server/db/migrate';
-import { e2eMode, tlsEnabled, type Mode } from './projects';
+import { e2eMode, localJourney, tlsEnabled, type Mode } from './projects';
 import { deriveBuild, ensureDatabase } from './world-copy';
 import { worldCount, worlds, type World } from './worlds';
 
@@ -189,7 +193,10 @@ const effects: SetupEffects = {
 	}
 };
 
-/** The server's environment: production-like, with the test-only switches in `local` mode only. */
+/**
+ * The server's environment: production-like, with the test-only switches in `local` mode only. The
+ * golden path's control (`journey`) is a preview's: its owner setup token's hash, nothing more.
+ */
 function serverEnv(
 	mode: Mode,
 	env: NodeJS.ProcessEnv,
@@ -199,7 +206,8 @@ function serverEnv(
 	world: { databaseUrl: string; backups: string } = {
 		databaseUrl: E2E_DATABASE_URL,
 		backups: E2E_BACKUP_DIR
-	}
+	},
+	journey = false
 ): NodeJS.ProcessEnv {
 	const base: NodeJS.ProcessEnv = {
 		...env,
@@ -221,7 +229,14 @@ function serverEnv(
 			LIFECYCLE_STRICT: _strict,
 			...deployed
 		} = base;
-		return { ...deployed, APP_ENV: 'production' };
+		if (!journey) return { ...deployed, APP_ENV: 'production' };
+		// A preview's own host is its relying party; Vercel names it in VERCEL_URL (relying-party.ts).
+		return {
+			...deployed,
+			APP_ENV: 'preview',
+			VERCEL_URL: new URL(baseURL).hostname,
+			OWNER_SETUP_TOKEN_HASH: setupTokenHash
+		};
 	}
 	return {
 		...base,
@@ -255,6 +270,8 @@ export async function runGlobalSetup(
 	const mode = e2eMode(env);
 	// A deployment's database is not ours: no reset, no minting, nothing started.
 	if (mode === 'deployed') return undefined;
+	// The golden path's control: an owner-less database and a token, as an empty preview has.
+	const journey = localJourney(env);
 
 	// The worlds after world 0 (e2e/worlds.ts): plain-HTTP servers this run starts.
 	const others: World[] = worlds(env).slice(1);
@@ -265,7 +282,7 @@ export async function runGlobalSetup(
 	}
 
 	let setupTokenHash: string | undefined;
-	if (mode === 'local-deployed') {
+	if (mode === 'local-deployed' && !journey) {
 		await io.migrate(E2E_DATABASE_URL);
 		if (!(await io.hasOwner(E2E_DATABASE_URL))) {
 			throw new Error(
@@ -323,7 +340,10 @@ export async function runGlobalSetup(
 		{
 			url: serverURL,
 			log: worldFiles(0).log,
-			process: io.spawnServer(serverEnv(mode, env, baseURL, setupTokenHash, port), worldFiles(0))
+			process: io.spawnServer(
+				serverEnv(mode, env, baseURL, setupTokenHash, port, undefined, journey),
+				worldFiles(0)
+			)
 		},
 		...others.map((w) => {
 			const files = worldFiles(w.index);

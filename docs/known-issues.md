@@ -279,6 +279,17 @@ the block starts at.
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
 
+- **No signed-in route has run on Vercel's runtime before the owner uses it.** CI builds the Vercel
+  output but never runs it, and the post-deploy smoke is signed out. The golden path
+  (`e2e/deployed/journey.deployed.ts`) is built for a preview on a throwaway Neon branch, and its
+  local control passed on 2026-12-04 (docs/testing.md, "Deployed runs"), but the preview run needs
+  the owner and has not happened. Until it does, these are unproven: the Vercel adapter's functions
+  serving the signed-in screens, Neon over the network, the preview's passkey relying party on its
+  `*.vercel.app` host, the Protection Bypass reaching the service worker's own fetches, offline sync
+  through Vercel, and a coach turn completed and stored through a function (the run does not show
+  the answer arriving in pieces: it waits for the finished answer). Closes when the preview run passes, or
+  its failures are written up here against the control's pass on the same commit.
+
 - **A streamed data load the service worker serves is never reported finished on the page.** In
   scheduled run 47404061725's traces, every `text/sveltekit-data` response the worker handed the
   page (Profile's layout streams its answers) stayed unfinished in Chromium's network log, while

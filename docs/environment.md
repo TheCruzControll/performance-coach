@@ -49,7 +49,7 @@ Test tooling (not read by the app):
 | `E2E_SKIP_BUILD`     | unset                                              | `1` reuses an existing `build/`                                           |
 | `E2E_WEBKIT`         | unset                                              | `1` adds the WebKit project locally                                       |
 | `E2E_PERF_ALONE`     | unset                                              | `1`: `--project=perf` runs only owner setup first                         |
-| `E2E_SETUP_TOKEN`    | set by e2e global setup                            | this run's owner setup token (setup project)                              |
+| `E2E_SETUP_TOKEN`    | set by e2e global setup                            | this run's owner setup token (setup project); given for a deployed run    |
 | `LIGHTHOUSE_SESSION` | unset                                              | session cookie value for `pnpm lighthouse --url`                          |
 | `ADAPTER`            | `vercel`                                           | `node` builds with adapter-node                                           |
 | `PGADMIN_URL`        | unset                                              | `pnpm db:setup` admin connection (CI); e2e owner worlds (docs/testing.md) |
@@ -64,6 +64,10 @@ projects) and `e2e/global-setup.ts` (the e2e server) set it to `1`, so the lifec
 (`src/lib/server/services/lifecycle-guard.ts`) throws on an illegal move of an observed lifecycle
 instead of logging it, and a test run catches drift between a table and the code. Leave it unset
 in production.
+
+The variables that point Playwright at a deployment, or at the local build in a deployment's shape
+(`E2E_BASE_URL`, `E2E_TEST_AUTH`, `E2E_BYPASS_SECRET`, `E2E_EXPECT_VERSION`, `E2E_DEPLOYED_LOCAL`,
+`E2E_DEPLOYED_JOURNEY`) are described in docs/testing.md, "Deployed runs".
 
 `EXPLAIN_DATABASE_URL` (default `postgres://coach:coach@localhost:5432/coach_explain`) is the
 scratch database `pnpm db:explain` drops, migrates and fills with a two-year dataset on every run;
@@ -112,12 +116,12 @@ real model, never in CI; it drops and re-migrates `TEST_DATABASE_URL` (docs/deve
 
 ## Per environment
 
-| Environment   | Where it runs              | Database                              | Notes                                                            |
-| ------------- | -------------------------- | ------------------------------------- | ---------------------------------------------------------------- |
-| `development` | `pnpm dev` (Vite)          | local `coach_dev`                     | `.env` is loaded into `process.env` by `vite.config.ts` in dev.  |
-| `test`        | Vitest, Playwright, CI     | local/CI `coach_test`, `coach_e2e`    | Databases are dropped and re-migrated by the test setups.        |
-| `preview`     | Vercel preview deployments | Neon branch per preview (recommended) | Same variables, preview-scoped in Vercel; never production data. |
-| `production`  | Vercel production          | Neon main branch                      | `ENABLE_TEST_ROUTES` must be unset.                              |
+| Environment   | Where it runs              | Database                                                           | Notes                                                                                                                                                                                  |
+| ------------- | -------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `development` | `pnpm dev` (Vite)          | local `coach_dev`                                                  | `.env` is loaded into `process.env` by `vite.config.ts` in dev.                                                                                                                        |
+| `test`        | Vitest, Playwright, CI     | local/CI `coach_test`, `coach_e2e`                                 | Databases are dropped and re-migrated by the test setups.                                                                                                                              |
+| `preview`     | Vercel preview deployments | Neon `preview` branch, shared by all previews (docs/deployment.md) | Same variables, preview-scoped in Vercel; never production data. Deployed on demand only. The golden path's run gets a throwaway branch of its own (docs/testing.md, "Deployed runs"). |
+| `production`  | Vercel production          | Neon main branch                                                   | `ENABLE_TEST_ROUTES` must be unset.                                                                                                                                                    |
 
 ## Where secrets live
 

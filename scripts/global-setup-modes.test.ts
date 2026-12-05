@@ -2,10 +2,13 @@
  * e2e/global-setup.ts in each target mode (e2e/projects.ts e2eMode), with the database, build and
  * server faked: a deployed run touches no database and keeps the setup token it was given; an
  * external-local run resets and mints but starts nothing; a local-deployed run migrates without a
- * reset, refuses a database with no owner, and starts the build with test routes off. With
- * E2E_TLS=1 the server listens on a free internal port behind the TLS proxy, which serves E2E_PORT.
+ * reset, refuses a database with no owner, and starts the build with test routes off; with
+ * E2E_DEPLOYED_JOURNEY=1 it resets and mints instead, and serves the build as a set-up preview.
+ * With E2E_TLS=1 the server listens on a free internal port behind the TLS proxy, which serves
+ * E2E_PORT.
  * A serial CI leg resets a database, copies the build and starts a server for each owner world.
  */
+import { createHash } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 import type { ChildProcess } from 'node:child_process';
@@ -185,6 +188,55 @@ describe('global setup modes', () => {
 		expect(env.E2E_SETUP_TOKEN).toBeUndefined();
 		await teardown!();
 		expect(server.kill).toHaveBeenCalledWith('SIGTERM');
+	});
+
+	it('local-deployed with E2E_DEPLOYED_JOURNEY=1: resets and mints, and serves the build as a set-up preview, test routes off', async () => {
+		const { io, calls, spawnedEnv } = fakes({ owner: false });
+		const env: NodeJS.ProcessEnv = {
+			E2E_DEPLOYED_LOCAL: '1',
+			E2E_DEPLOYED_JOURNEY: '1',
+			E2E_TLS: '1',
+			ENABLE_TEST_ROUTES: 'true',
+			CRON_SECRET: 'shell-cron',
+			LIFECYCLE_STRICT: '1'
+		};
+		const teardown = await runGlobalSetup(TLS_URL, env, io);
+		// An empty database, as a new preview's: no owner is looked for, none is needed.
+		expect(calls).toEqual([
+			`reset ${E2E_DATABASE_URL}`,
+			`fresh ${AUTH_DIR}`,
+			'portTaken 5999',
+			`build ${TLS_URL}`,
+			'spawn',
+			`proxy 5999 → http://127.0.0.1:${INTERNAL_PORT}`
+		]);
+		expect(io.hasOwner).not.toHaveBeenCalled();
+		const serverEnv = spawnedEnv()!;
+		for (const name of ['ENABLE_TEST_ROUTES', 'CRON_SECRET', 'BACKUP_DIR', 'LIFECYCLE_STRICT']) {
+			expect(serverEnv).not.toHaveProperty(name);
+		}
+		expect(serverEnv).toMatchObject({
+			NODE_ENV: 'production',
+			APP_ENV: 'preview',
+			VERCEL_URL: 'localhost',
+			ORIGIN: TLS_URL,
+			DATABASE_URL: E2E_DATABASE_URL,
+			OWNER_SETUP_TOKEN_HASH: expect.stringMatching(/^[0-9a-f]{64}$/)
+		});
+		// The spec sets the owner up with the token whose hash the server holds.
+		expect(env.E2E_SETUP_TOKEN).toMatch(/\S{20,}/);
+		expect(createHash('sha256').update(env.E2E_SETUP_TOKEN!).digest('hex')).toBe(
+			serverEnv.OWNER_SETUP_TOKEN_HASH
+		);
+		await teardown!();
+	});
+
+	it('local-deployed with E2E_DEPLOYED_JOURNEY=1 but no E2E_TLS: refused before touching anything', async () => {
+		const { io, calls } = fakes();
+		await expect(
+			runGlobalSetup(BASE_URL, { E2E_DEPLOYED_LOCAL: '1', E2E_DEPLOYED_JOURNEY: '1' }, io)
+		).rejects.toThrow(/set E2E_TLS=1/);
+		expect(calls).toEqual([]);
 	});
 
 	it('local-deployed: E2E_SKIP_BUILD=1 starts the existing build', async () => {
