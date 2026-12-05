@@ -16,7 +16,7 @@ import {
 	gotoWorkout,
 	injectMutation,
 	readOutbox,
-	seedWorkout,
+	seedWorkout as seedLocal,
 	workoutDay
 } from './workout-support';
 
@@ -114,6 +114,25 @@ const workoutRow = async (clientId: string) =>
 			[clientId]
 		)
 	)[0];
+
+// These tests send their workout to the real server, so the file is a serial spec: while one runs,
+// its owner's Today draws the resume bar. Each workout is abandoned afterwards, once the page and
+// its sync engine are gone, so a start still on its way cannot land after the cleanup.
+const seeded: string[] = [];
+const seedWorkout = async (...args: Parameters<typeof seedLocal>) => {
+	const workoutId = await seedLocal(...args);
+	seeded.push(workoutId);
+	return workoutId;
+};
+
+test.afterEach(async ({ page }) => {
+	await page.close();
+	await query(
+		`update workouts set status = 'abandoned', finished_at = now()
+		 where client_id = any($1::uuid[]) and status = 'in_progress'`,
+		[seeded.splice(0)]
+	);
+});
 
 const e1rmOf = (weight: number, reps: number, rpe: number) =>
 	setE1rm({ weight, unit: 'kg', reps, rpe, isWarmup: false, isSkipped: false })!.value;

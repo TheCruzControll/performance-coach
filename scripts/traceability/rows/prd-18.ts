@@ -88,7 +88,7 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: OFFLINE, title: OFFLINE_JOURNEY },
 			{
 				kind: 'e2e',
-				file: 'e2e/workout-sync-wiring.e2e.ts',
+				file: 'e2e/workout-sync-wiring.serial.e2e.ts',
 				title:
 					'changes made while the page is open flush without a reload, each with the right columns'
 			}
