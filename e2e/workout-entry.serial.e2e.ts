@@ -102,6 +102,26 @@ async function completeStrength(page: Page): Promise<string> {
 	return workoutId;
 }
 
+/**
+ * Every animation the theme's switch started (the colour transitions) has finished, so contrast
+ * is read on the final colours. Endless ones (a spinner) never finish, and are left out.
+ */
+async function coloursSettled(page: Page) {
+	await expect
+		.poll(
+			() =>
+				page.evaluate(() =>
+					document
+						.getAnimations()
+						.every(
+							(a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity
+						)
+				),
+			{ message: 'the theme’s colour transitions have finished' }
+		)
+		.toBe(true);
+}
+
 /** axe in both themes: the page as it is, then in the light theme. */
 async function audit(page: Page, what: string) {
 	for (const theme of ['dark', 'light']) {
@@ -109,7 +129,7 @@ async function audit(page: Page, what: string) {
 			if (t === 'light') document.documentElement.dataset.theme = t;
 			else delete document.documentElement.dataset.theme;
 		}, theme);
-		await page.waitForTimeout(400); // colour transitions settle: contrast on final colours
+		await coloursSettled(page);
 		const { violations } = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
 			.analyze();

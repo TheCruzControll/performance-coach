@@ -90,7 +90,8 @@
 	// Leaving with the codes still showing (a tab, a link, the browser's Back) is not blocked: the
 	// owner is told they are active and that a set can be made again. The same goes while a request
 	// for them is on its way: the set it makes would never be shown. A reload or a closed tab
-	// leaves the page before a toast could show (docs/security.md, "Making new codes").
+	// leaves the page before a toast could show, so while they show the browser asks first, with
+	// its own prompt, as setup's codes do (docs/security.md, "Making new codes").
 	beforeNavigate(({ willUnload }) => {
 		if ((shown || sending) && !willUnload) {
 			toast.show('Your new codes are active. If you didn’t save them, make another set.', {
@@ -98,6 +99,13 @@
 				duration: 6000
 			});
 		}
+	});
+
+	$effect(() => {
+		if (!shown) return;
+		const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+		addEventListener('beforeunload', warn);
+		return () => removeEventListener('beforeunload', warn);
 	});
 
 	function copy() {
@@ -304,6 +312,11 @@
 			display: flex;
 			flex-direction: column;
 			min-height: calc(100svh - var(--safe-top) - var(--nav-inset-bottom) - var(--space-8));
+		}
+
+		/* A flex item stretches: the back link stays as wide as its words (as on Security). */
+		.back-link {
+			align-self: flex-start;
 		}
 
 		.answer {

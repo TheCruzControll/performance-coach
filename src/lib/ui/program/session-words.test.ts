@@ -236,15 +236,20 @@ describe('BASELINE_CALLOUT', () => {
 	it('asks the owner to record what they reach, in the words a baseline set uses', () => {
 		expect(BASELINE_CALLOUT.points).toContain(BASELINE_INSTRUCTION);
 	});
+
+	it('is the why and its steps alone: the page draws no card, eyebrow or title', () => {
+		expect(Object.keys(BASELINE_CALLOUT)).toEqual(['lead', 'points']);
+	});
 });
 
 describe('moveOption', () => {
-	it('names a day as its card and its toast say it, with what is planned there', () => {
+	it('names a day as its row and its toast say it, with what is planned there', () => {
 		expect(moveOption({ date: '2026-11-11', planned: 'Intervals' })).toEqual({
 			date: '2026-11-11',
 			label: 'Wed 11 Nov',
 			day: 'Wednesday',
-			planned: 'Intervals'
+			planned: 'Intervals',
+			hint: 'with Intervals'
 		});
 		// Across a month end, and on a Sunday.
 		expect(moveOption({ date: '2026-11-29', planned: 'Rest day' })).toMatchObject({
@@ -267,11 +272,36 @@ describe('moveOption', () => {
 			label: 'Wed 11 Nov',
 			day: 'Wednesday',
 			planned: 'Upper A',
-			warning
+			warning,
+			hint: 'with Upper A · Heavy lower body the day before hard Muay Thai'
 		});
 		expect(
 			moveOption({ date: '2026-11-13', planned: 'Rest day', clears: 'Clears this week’s clash' })
 		).toMatchObject({ clears: 'Clears this week’s clash' });
+	});
+
+	it('says beside the day what is on it, as a list, then its warning and the clash it clears', () => {
+		const hint = (said: Omit<Parameters<typeof moveOption>[0], 'date'>) =>
+			moveOption({ date: '2026-11-13', ...said }).hint;
+		expect(hint({ planned: 'Rest day' })).toBe('a rest day');
+		expect(hint({ planned: 'Upper body' })).toBe('with Upper body');
+		// The service joins a day's titles with ' · ': a list in the row.
+		expect(hint({ planned: 'Easy run · Muay Thai class' })).toBe(
+			'with Easy run and Muay Thai class'
+		);
+		expect(hint({ planned: 'Mobility · Easy run · Muay Thai class' })).toBe(
+			'with Mobility, Easy run and Muay Thai class'
+		);
+		const warning = { headline: 'Two hard days in a row', why: 'Recovery.' };
+		expect(hint({ planned: 'Upper body', warning })).toBe(
+			'with Upper body · Two hard days in a row'
+		);
+		expect(hint({ planned: 'Rest day', clears: 'Clears this week’s clash' })).toBe(
+			'a rest day · Clears this week’s clash'
+		);
+		expect(hint({ planned: 'Rest day', warning, clears: 'Clears this week’s clash' })).toBe(
+			'a rest day · Two hard days in a row · Clears this week’s clash'
+		);
 	});
 });
 
@@ -977,6 +1007,8 @@ describe('changeWords', () => {
 			noun: 'run',
 			moveTitle: 'Move the run to',
 			skipTitle: 'Skip Saturday’s run',
+			noDayLeft:
+				'The other days have passed or are full. If you can’t run on Saturday, skip it instead.',
 			askHref: '/coach?ask=Can%20we%20change%20Saturday%E2%80%99s%20Long%20run%3F'
 		});
 		const thai = {
@@ -1001,6 +1033,22 @@ describe('changeWords', () => {
 			moveTitle: 'Move the session to',
 			skipTitle: 'Skip Sunday’s session'
 		});
+	});
+
+	it('says what to do with no day left: a run you can’t run, anything else you can’t train', () => {
+		const left = (session: Parameters<typeof changeWords>[0]) =>
+			changeWords(session, TODAY).noDayLeft;
+		const run = { date: TODAY, title: 'Easy run', kind: 'run' } as const;
+		expect(left(run)).toBe(
+			'The other days have passed or are full. If you can’t run today, skip it instead.'
+		);
+		const thai = { date: '2026-11-19', title: 'Muay Thai class', kind: 'other' } as const;
+		expect(left({ ...thai, details: { kind: 'class' } })).toBe(
+			'The other days have passed or are full. If you can’t train on Thursday, skip it instead.'
+		);
+		expect(left({ date: TODAY, title: 'Upper body', kind: 'strength' })).toBe(
+			'The other days have passed or are full. If you can’t train today, skip it instead.'
+		);
 	});
 
 	it('asks the coach in the owner’s words, encoded whole', () => {

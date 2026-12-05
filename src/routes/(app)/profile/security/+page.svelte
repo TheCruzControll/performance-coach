@@ -4,11 +4,13 @@
   Add a passkey under them; then Recovery codes, Signed-in devices and Recent activity, each a row
   with its answer that opens a screen of its own (./codes, ./devices, ./activity); then Sign out,
   one red row at the foot. From 1024 px Profile's list sits beside it with Security open, Back is
-  hidden and Sign out sits in flow under the rows.
+  hidden and Sign out sits in flow under the rows. A new passkey asks for its name as soon as it
+  is added. Once, right after a recovery (`?recovered`), "You’re back in" takes the list's place
+  (Paper, 9 · Security 2 › Back in after recovery), and its one button opens the list.
 -->
 <script lang="ts">
 	import { onMount, type Component } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { preferences } from '#lib/client/preferences.svelte.ts';
 	import Button from '#lib/ui/components/Button.svelte';
@@ -64,6 +66,8 @@
 			const { passkey } = await addPasskey();
 			toast.show(`Passkey added: ${passkey.nickname}`, { tone: 'positive' });
 			await invalidateAll();
+			// Its name, asked at once (Paper, "Rename passkey"); closing keeps the server's.
+			open({ kind: 'name', passkey: { id: passkey.id, nickname: passkey.nickname } });
 		} catch (err) {
 			// Step-up: the sheets confirm with an existing passkey, then add again.
 			if (err instanceof PasskeyError && err.kind === 'reauth')
@@ -127,7 +131,7 @@
 		}
 	}
 
-	/** "Sign out and delete", unless more changes arrived since it asked: then it asks again. */
+	/** The sheet's red row ("Sign out and delete them"), unless more changes arrived since it asked: then it asks again. */
 	async function deleteAndLeave() {
 		if (signingOut) return;
 		signingOut = true;
@@ -153,6 +157,20 @@
 			tone: 'danger'
 		});
 	}
+
+	// ---- you're back in (after a recovery, once) ---------------------------------------------
+	let reviewing = $state(false);
+
+	/** The list, in this history entry's place: a reload never shows "You’re back in" again. */
+	async function review() {
+		if (reviewing) return;
+		reviewing = true;
+		try {
+			await goto(resolve('/(app)/profile/security'), { replaceState: true });
+		} finally {
+			reviewing = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -169,86 +187,111 @@
 		/>
 	</nav>
 
-	<div class="column">
-		<a class="back-link" href={resolve('/(app)/profile')} data-testid="back-to-profile">
-			<Icon name="chevron-left" size={16} /> Profile
-		</a>
-		<h1 class="title">Security</h1>
-
-		{#if data.recovered}
-			<!-- Until Back in after recovery is a screen of its own (v2/23d). -->
-			<div class="recovered">
-				<Notice tone="positive" title="You’re back in" data-testid="recovered-notice">
-					Remove the passkey you lost and sign out any device you don’t recognise.
-				</Notice>
+	{#if data.recovered}
+		<!-- You’re back in (Paper, 9 · Security 2 › Back in after recovery): the whole screen, once,
+		     at the foot of a phone's window. The new passkey is stored by now and the session is a
+		     full one; the one button opens the list. No back link: the list is the way on. -->
+		<div class="column back-in" data-testid="recovered-notice">
+			<div class="answer">
+				<h1 class="statement">You’re back in</h1>
+				<p class="sentence">
+					Your new passkey is set up. Remove the passkey you lost, and sign out any device you don’t
+					recognise.
+				</p>
 			</div>
-		{/if}
-
-		<section class="group passkeys" aria-labelledby="security-passkeys">
-			<h2 class="label" id="security-passkeys">Passkeys</h2>
-			<ul class="rows" data-testid="passkeys">
-				{#each data.passkeys as passkey (passkey.id)}
-					<li data-testid="passkey-row" data-passkey-id={passkey.id}>
-						<ListRow
-							title={passkey.nickname}
-							value={passkeyValue(passkey, now)}
-							aria-haspopup="dialog"
-							onpointerdown={loadSheets}
-							onclick={() => open({ kind: 'passkey', passkey: detail(passkey), only: onlyPasskey })}
-						/>
-					</li>
-				{/each}
-			</ul>
-			<div class="add">
+			<div class="continue">
 				<Button
-					variant="link"
-					loading={adding}
-					onpointerdown={() => void passkeys()}
-					onclick={add}
-					data-testid="add-passkey"
+					size="lg"
+					block
+					loading={reviewing}
+					onclick={review}
+					data-testid="recovered-continue"
 				>
-					Add a passkey
+					Review passkeys and devices
 				</Button>
-				{#if addError}
-					<Notice tone="danger" data-testid="add-passkey-error">{addError}</Notice>
-				{/if}
 			</div>
-		</section>
-
-		<!-- Recovery codes, Signed-in devices and Recent activity, each a screen of its own. -->
-		<section class="group recovery" aria-labelledby="security-recovery">
-			<h2 class="label" id="security-recovery">Recovery and devices</h2>
-			<ListRow
-				title="Recovery codes"
-				value={codes.value}
-				valueTone={codes.tone}
-				href={resolve('/(app)/profile/security/codes')}
-				data-testid="codes-link"
-			/>
-			<ListRow
-				title="Signed-in devices"
-				value={devices.value}
-				valueTone={devices.tone}
-				href={resolve('/(app)/profile/security/devices')}
-				data-testid="devices-link"
-			/>
-			<ListRow
-				title="Recent activity"
-				href={resolve('/(app)/profile/security/activity')}
-				data-testid="activity-link"
-			/>
-		</section>
-
-		<div class="foot">
-			<ListRow
-				title="Sign out"
-				danger
-				aria-busy={signingOut}
-				onclick={leave}
-				data-testid="sign-out"
-			/>
 		</div>
-	</div>
+	{:else}
+		<div class="column">
+			<a class="back-link" href={resolve('/(app)/profile')} data-testid="back-to-profile">
+				<Icon name="chevron-left" size={16} /> Profile
+			</a>
+			<h1 class="title">Security</h1>
+
+			<section class="group passkeys" aria-labelledby="security-passkeys">
+				<h2 class="label" id="security-passkeys">Passkeys</h2>
+				<ul class="rows" data-testid="passkeys">
+					{#each data.passkeys as passkey (passkey.id)}
+						<li data-testid="passkey-row" data-passkey-id={passkey.id}>
+							<ListRow
+								title={passkey.nickname}
+								value={passkeyValue(passkey, now)}
+								aria-haspopup="dialog"
+								onpointerdown={loadSheets}
+								onclick={() => {
+									// Not while a passkey is being added: its name is asked next, over nothing else.
+									if (!adding)
+										open({ kind: 'passkey', passkey: detail(passkey), only: onlyPasskey });
+								}}
+							/>
+						</li>
+					{/each}
+				</ul>
+				<div class="add">
+					<!-- The passkey helpers and the sheets (the new passkey's name) load on intent. -->
+					<Button
+						variant="link"
+						loading={adding}
+						onpointerdown={() => {
+							void passkeys();
+							loadSheets();
+						}}
+						onclick={add}
+						data-testid="add-passkey"
+					>
+						Add a passkey
+					</Button>
+					{#if addError}
+						<Notice tone="danger" data-testid="add-passkey-error">{addError}</Notice>
+					{/if}
+				</div>
+			</section>
+
+			<!-- Recovery codes, Signed-in devices and Recent activity, each a screen of its own. -->
+			<section class="group recovery" aria-labelledby="security-recovery">
+				<h2 class="label" id="security-recovery">Recovery and devices</h2>
+				<ListRow
+					title="Recovery codes"
+					value={codes.value}
+					valueTone={codes.tone}
+					href={resolve('/(app)/profile/security/codes')}
+					data-testid="codes-link"
+				/>
+				<ListRow
+					title="Signed-in devices"
+					value={devices.value}
+					valueTone={devices.tone}
+					href={resolve('/(app)/profile/security/devices')}
+					data-testid="devices-link"
+				/>
+				<ListRow
+					title="Recent activity"
+					href={resolve('/(app)/profile/security/activity')}
+					data-testid="activity-link"
+				/>
+			</section>
+
+			<div class="foot">
+				<ListRow
+					title="Sign out"
+					danger
+					aria-busy={signingOut}
+					onclick={leave}
+					data-testid="sign-out"
+				/>
+			</div>
+		</div>
+	{/if}
 </div>
 
 {#if sheets}
@@ -271,8 +314,16 @@
 		letter-spacing: var(--tracking-display);
 	}
 
-	.recovered {
-		padding-top: var(--space-6);
+	/* You’re back in: the statement 32/38 at every width, its sentence 16 px under it. */
+	.statement {
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+	}
+
+	.sentence {
+		margin-top: var(--space-4);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
 	}
 
 	/* A group's label sits right above its first row (ProfileList's). */
@@ -338,6 +389,17 @@
 			margin-top: auto;
 			padding-bottom: var(--space-2);
 		}
+
+		/* You’re back in at the foot too: 36 px over its button, the button 44 px over the tab
+		   bar with the shell's own 32. */
+		.back-in .answer {
+			margin-top: auto;
+			padding-bottom: var(--space-9);
+		}
+
+		.continue {
+			padding-bottom: var(--space-3);
+		}
 	}
 
 	@media (width >= 64rem) {
@@ -384,6 +446,17 @@
 
 		.column .group :global(.row .value[data-tone='warning']) {
 			color: var(--color-warning);
+		}
+
+		/* You’re back in in flow: the statement where Security's title sits, its button 260 px
+		   wide and 40 px under the sentence (as the new codes' I’ve saved them). */
+		.back-in .answer {
+			padding-top: var(--space-10);
+		}
+
+		.continue {
+			width: 16.25rem;
+			padding-top: var(--space-10);
 		}
 	}
 </style>

@@ -77,7 +77,7 @@
 		}
 	}
 
-	/** "Sign out and delete", unless more changes arrived since it asked: then it asks again. */
+	/** The sheet's red row ("Sign out and delete them"), unless more changes arrived since it asked: then it asks again. */
 	async function deleteAndLeave() {
 		if (leaving) return;
 		leaving = true;

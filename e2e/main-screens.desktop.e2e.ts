@@ -2,7 +2,7 @@
  * The screens on main that M2 and M3 are not rewriting, in a desktop window
  * (docs/design-system.md, Responsive layout → Screens): Progress is wide, This week over its view
  * nav and period picker, which share one row over the view (whose own layout e2e/progress.serial.e2e.ts checks); Coach keeps the readable column, Coach's suggestions in one
- * column under the greeting; Security and its Devices and Recent activity open in Profile's columns, beside its list;
+ * column under the greeting; Security, its Devices and Recent activity, and You're back in open in Profile's columns, beside its list;
  * the design gallery widens with its groups side by side; error and offline states stay
  * centred, inside the shell and outside it.
  */
@@ -75,7 +75,7 @@ test.describe('Progress', () => {
 		// Until v2/14g the home is one readable column: the period line over the statement.
 		await gotoHydrated(page, '/progress');
 		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
-		const periods = await boxOf(page.getByRole('navigation', { name: 'Period' }));
+		const periods = await boxOf(page.getByTestId('progress-period'));
 		const statement = await boxOf(page.getByTestId('progress-statement'));
 		expect(
 			periods.y + periods.height,
@@ -201,6 +201,36 @@ test.describe('Security', () => {
 			);
 		}
 		expect(dedupe(stops.filter((stop) => stop !== 'header'))).toEqual(expected);
+	});
+
+	test('You’re back in opens in Profile’s columns, in flow, and its button leads to the list', async ({
+		page
+	}, testInfo) => {
+		// What a recovery lands on, once. Any signed-in session may ask for it: it is words and a
+		// way to the list, nothing else.
+		await gotoHydrated(page, '/profile/security?recovered=1');
+		const backIn = columnOf(page);
+		await expect(backIn).toHaveAttribute('data-testid', 'recovered-notice');
+		await expect(page.getByRole('heading', { level: 1, name: 'You’re back in' })).toHaveCSS(
+			'font-size',
+			'32px'
+		);
+		await expectMainCentred(page, await tokenPx(page, '--content-profile'));
+		await expect(
+			page.getByRole('navigation', { name: 'Profile' }).getByTestId('security-link')
+		).toHaveAttribute('aria-current', 'page');
+		// No foot at a desk: the one button 260 px wide, 40 px under the sentence.
+		const sentence = await boxOf(backIn.locator('p'));
+		const button = await boxOf(page.getByTestId('recovered-continue'));
+		expect(Math.abs(button.width - 260), `the button is ${button.width}px`).toBeLessThanOrEqual(1);
+		expect(Math.abs(button.y - (sentence.y + sentence.height) - 40)).toBeLessThan(1);
+		await expectNoSideScroll(page);
+		await captureScreen(page, testInfo, 'security-recovered-desktop');
+
+		await page.getByTestId('recovered-continue').click();
+		await expect(page).toHaveURL(/\/profile\/security$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
+		await expect(page.getByTestId('recovered-notice')).toHaveCount(0);
 	});
 
 	for (const screen of [

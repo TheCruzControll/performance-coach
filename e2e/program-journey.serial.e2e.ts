@@ -28,7 +28,6 @@ import { localDay } from '../src/lib/domain/dates';
 import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
 import { BASELINE_INSTRUCTION } from '../src/lib/domain/training/describe';
 import { BASELINE_CALLOUT } from '../src/lib/ui/program/session-words';
-import { shortDate } from '../src/lib/ui/program/words';
 import { DESKTOP, expectMainCentred, expectNoSideScroll } from './desktop';
 import {
 	dayLines,
@@ -209,11 +208,11 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	}
 	await moveOn(page, 'continue', 'strength');
 
-	// Leaving 1RMs blank: week 1 finds them.
-	await page.getByTestId('baselines-unknown').click();
-	await expect(page.getByTestId('baselines-explainer')).toBeVisible();
+	// Leaving 1RMs blank: week 1 finds them. The skip link is that answer ("I don't know my
+	// numbers"), stored as baselines_unknown with the step completed.
+	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
 	await captureScreen(page, testInfo, 'journey-onboarding-strength');
-	await moveOn(page, 'continue', 'specifics');
+	await moveOn(page, 'skip', 'specifics');
 	for (const [step, to] of [
 		['specifics', 'equipment'],
 		['equipment', 'injuries'],
@@ -469,16 +468,19 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 	await test.step('move the session, then swap its main lift for this session only', async () => {
 		await page.getByTestId('change-session').click();
 		await page.getByTestId('change-sheet').getByTestId('move-session').click();
-		const move = page.getByRole('dialog', { name: 'Move session' });
-		await move.getByRole('radio', { name: new RegExp(`^${shortDate(target)}\\b`) }).check();
+		// The strength session's Move: its days by weekday, then the reason in a step of its own.
+		const move = page.getByRole('dialog', { name: 'Move the session to' });
+		await move.getByRole('radio', { name: new RegExp(`^${day(target).label}\\b`) }).check();
 		await expect(
 			move.getByTestId('move-check').or(move.getByTestId('move-warnings')).first()
 		).toBeVisible();
-		await move.getByLabel(/^Reason/).fill('Work trip');
 		await captureScreen(page, testInfo, 'journey-move');
-		await move.getByTestId('edit-save').click();
+		await move.getByRole('button', { name: 'Add a reason' }).click();
+		const why = page.getByRole('dialog', { name: 'Why' });
+		await why.getByLabel(/^Kept with the change/).fill('Work trip');
+		await why.getByTestId('edit-save').click();
 		await expect(toastWith(page, `Moved to ${day(target).label} · version 2`)).toBeVisible();
-		await expect(move).toBeHidden();
+		await expect(page.getByTestId('edit-sheet')).toBeHidden();
 		await expect(page.getByTestId('session-status')).toHaveText(
 			`moved from ${day(strength.date).short}`
 		);

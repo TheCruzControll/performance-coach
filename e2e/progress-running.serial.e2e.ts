@@ -3,7 +3,8 @@
  * running service. On the twelve-weeks history the weekly mileage, the longest run and the pace
  * of each run type (intervals, tempo, long, recovery) equal the SQL oracles (e2e/oracles/) in the
  * profile's unit, km and then mi, converted exactly; best efforts and the reported race are
- * labelled by source; period links keep the view; a first week is told what appears and when;
+ * labelled by source; the period sheet's links (and without JavaScript the links under the period
+ * line) keep the view; a first week is told what appears and when;
  * axe is clean in both themes on a phone and in a desktop window, with and without JavaScript.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -31,16 +32,19 @@ const METRES_PER_MILE = 1609.344;
 type Unit = 'km' | 'mi';
 const per = (unit: Unit) => (unit === 'km' ? 1000 : METRES_PER_MILE);
 
-const periodLink = (page: Page, name: string) =>
-	page.getByRole('navigation', { name: 'Period', exact: true }).getByRole('link', { name });
-/**
- * Taps a period link without JavaScript, scrolling first: This week sits above the links, so on a
- * phone they start under the bottom tab bar until the page moves.
- */
-const tapPeriod = async (page: Page, name: string) => {
-	await page.mouse.wheel(0, 300);
-	await periodLink(page, name).click();
-};
+/** A period's link in the period sheet, opened from the line (its code is fetched on the tap). */
+async function periodLink(page: Page, name: string) {
+	const sheet = page.getByTestId('period-sheet');
+	await page.getByTestId('progress-period').click();
+	await expect(sheet).toBeVisible();
+	return sheet.getByRole('link', { name, exact: true });
+}
+/** Taps a period link without JavaScript: the five links under the period line. */
+const tapPeriod = (page: Page, name: string) =>
+	page
+		.getByRole('navigation', { name: 'Period', exact: true })
+		.getByRole('link', { name, exact: true })
+		.click();
 const valueOf = async (locator: Locator) => Number(await locator.getAttribute('data-value'));
 const numberIn = async (locator: Locator) =>
 	parseFloat((await locator.textContent())!.replace(/,/g, ''));
@@ -159,7 +163,7 @@ test.describe('twelve weeks', () => {
 
 	test('a period link keeps the view and the figures follow', async ({ page }) => {
 		await gotoHydrated(page, RUNNING);
-		await periodLink(page, 'Last 4 weeks').click();
+		await (await periodLink(page, 'Last 4 weeks')).click();
 		await expect(page).toHaveURL(/\/progress\?view=running&period=4w$/);
 		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 		await expectMileage(page, seeded, 4, 'km');

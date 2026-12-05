@@ -491,10 +491,9 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	}
 	await moveOn(page, 'continue', 'strength');
 
-	// Every 1RM blank: week 1 finds them.
-	await page.getByTestId('baselines-unknown').click();
-	await expect(page.getByTestId('baselines-explainer')).toBeVisible();
-	await moveOn(page, 'continue', 'specifics');
+	// Every 1RM blank: week 1 finds them. The skip link is that answer ("I don't know my numbers"),
+	// stored as baselines_unknown with the step completed.
+	await moveOn(page, 'skip', 'specifics');
 	for (const [step, to] of [
 		['specifics', 'equipment'],
 		['equipment', 'injuries'],

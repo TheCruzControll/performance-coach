@@ -286,6 +286,18 @@ and updates milestones.md.
   answer' with Ask again, which puts the question back in the composer. A source's history that
   fails to load raises its toast once the sources sheet has closed, and the history it opens gives
   focus back to 'Where this comes from'. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Coach: every way an answer ends, said once (`v2/19d`).** `CoachNotice` draws
+  each ending in its shape: a failure (timed out, interrupted, the coach's side, a message that
+  could not be sent, a piece that did not load) is its name on one red line, what to do next and
+  a Try again row, announced at once; offline, the daily limit, a rate limit, a refusal, an
+  unavailable coach and a conversation not found are the coach's reply in Paper's words, the daily
+  limit and an unavailable coach with rows to Today's workout and The week; busy and a stopped
+  answer are a quiet line with its link. The composer says 'Offline' (still open), 'Back tomorrow'
+  after the daily limit and counts a rate limit's wait down ('Ask again in 40 seconds'), shut.
+  A timeout is said once, under its stored partial; a question asked again has one ending, its
+  newest Try again's; only the newest question's ending offers its action; this visit's answers
+  stay in the order asked above a later stopped one; a failure raised while a sheet is open is
+  said inside the sheet. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 a proposal's own page (`v2/19e`).** `/coach/proposals/<id>` on a phone is a page
   of its own: one back link ('‹ Coach' to the conversation that opened it, `?from=chat`, else
   '‹ History'), the title as its heading, one line that says where it stands, where it came from
@@ -338,6 +350,14 @@ and updates milestones.md.
   or Training, Improve, Measured by, By when), each a sheet over it, saved as Profile saves a goal.
   On a phone the welcome no longer jumps when its field arrives. Next: `v2/05c` to `v2/05g`. The
   e2e run is CI's to prove.
+- **Instrument v2 first run, experience and lifts (`v2/05c`).** Experience keeps its rows and
+  sheets, and adds a discipline from the list's last line, 'Add something else'. Strength lists
+  the four main lifts (back squat, bench press, deadlift, overhead press), each its answer or
+  'Add'; a tap adds one and opens Profile's sheet for it, and one left blank goes again. Other
+  lifts come from 'Add another lift'. The skip link, 'Skip, week one will find them', is the
+  answer 'I don't know my numbers': stored, the step completed, shown only until a lift is in.
+  Profile's Experience and Strength are unchanged, and edit what onboarding entered. Next:
+  `v2/05d` to `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with
@@ -353,6 +373,13 @@ and updates milestones.md.
   opens a passkey check over nothing, and leaving then gets the codes' toast. The server's rules
   are unchanged. Back in after recovery and naming a new passkey are `v2/23d`. The e2e run and the
   budgets are CI's to prove.
+- **Instrument v2 Security, back in after recovery and the last sheets (`v2/23d`).** After a
+  recovery Security is "You’re back in" once, the whole screen, whose one button opens the list in
+  its place; a passkey just added asks for its name at once; the unsent-changes sheet says Paper's
+  Security words on Security and the recovery screen. From the reviews of `v2/23b` and `v2/23c`: a
+  sheet's title or sentence breaks a word too wide for it, Make new codes' rows touch, the codes
+  screen's back link is as wide as its words, and a reload while new codes show asks first on a
+  desktop browser. The server's rules are unchanged. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
   most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
   lift is a row with what you know of it, its sheet taking the set or the max, when and how you
@@ -375,6 +402,15 @@ and updates milestones.md.
   deleted. Not in this row: the period sheet (`v2/14d`), Strength and Running in the new shape
   (`v2/14e`), Muay Thai, Training load, Consistency and Recovery (`v2/14f`), the desktop list (`v2/14g`),
   and Body weight, whose read is not wired (`docs/known-issues.md`).
+- **Instrument v2 Progress period, one line and a sheet (`v2/14d`).** On the home and every view
+  the period is one quiet line at the top (`PeriodLine`: "Last 12 weeks", on a view after the way
+  back), which opens `PeriodSheet` ("Look back over", five links, the one shown checked),
+  code-split and fetched on intent through Train's `LazySheet`; a failed fetch says "Couldn’t open
+  the periods" with Try again. While another period loads the screen holds its frame, dimmed, inert and busy.
+  Offline the line says what is still shown; without JavaScript the five links sit under it. The
+  chip row (`PeriodPicker`) left Progress and stays on the exercise page. `ChartTable` keys its
+  rows by position, so a repeated month label no longer stops a page mounting. Body weight is
+  still owed (`docs/known-issues.md`). The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
@@ -436,6 +472,19 @@ and updates milestones.md.
   disclosure in place of the baseline callout card, which stays on Today. A failed load is one
   statement at the foot with Try again. The page drops `Notice`, `EmptyState`, `PageHeader`,
   `Surface` and `BaselineCallout`. The e2e run is CI's to prove.
+- **Instrument v2 Move and Skip (`v2/08b1`), the fifth of `v2/08`'s seven.** Move is titled 'Move
+  the run to'; its days are one choice list, each weekday with what is on it beside it ('with
+  Upper body · Two hard days in a row', 'a rest day', `ChoiceGroup`'s new `beside` hint), and
+  picking one says what the check found in one sentence; its one button reads 'Move to Sunday',
+  and 'Add a reason' opens a 'Why' step of its own. With no day left it says so and offers Skip it
+  this week. Skip is 'Skip Saturday’s run', one sentence, 'Why, if you want to say' and a quiet
+  'Skip it'. `EditSheetHost` now owns the footer's button (each sheet's `action()`), the reason's
+  step, 'Your plan changed' with Load the latest, and plain loading and failed lines; Adjust and
+  Swap keep their own reason and conflict until `v2/08b2`. The load adds `MoveOption.hint` and
+  Change's `noDayLeft`, and drops the baseline callout's unused eyebrow and title. From 08a4's
+  review: Try again on a failed load is never left busy and hands the focus to the session's title,
+  the tab is titled with the error, a done session never offers Resume, and `?edit=exercise` opens
+  only a row the page draws. No service, route or toast changes. The e2e run is CI's to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its

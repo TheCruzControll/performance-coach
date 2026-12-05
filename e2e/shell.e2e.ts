@@ -212,6 +212,36 @@ test.describe('app shell on an iPhone viewport', () => {
 		await expect(page).toHaveURL(/\/today$/);
 	});
 
+	test('each Security screen’s back link is as wide as its words', async ({ page }) => {
+		test.skip(
+			isDesktopPage(page),
+			'from 1024 px the back link is hidden: Profile’s list is the way'
+		);
+		for (const [path, testId] of [
+			['/profile/security', 'back-to-profile'],
+			['/profile/security/codes', 'back-to-security'],
+			['/profile/security/devices', 'back-to-security'],
+			['/profile/security/activity', 'back-to-security']
+		] as const) {
+			await page.goto(path);
+			const back = page.getByTestId(testId);
+			await expect(back).toBeVisible();
+			// The link against its chevron and words: in a flex column it would stretch to the column.
+			const { link, words } = await back.evaluate((el) => {
+				const range = document.createRange();
+				range.selectNodeContents(el);
+				return {
+					link: el.getBoundingClientRect().width,
+					words: range.getBoundingClientRect().width
+				};
+			});
+			expect(
+				link - words,
+				`${path}: ${link}px of link for ${words}px of words`
+			).toBeLessThanOrEqual(1);
+		}
+	});
+
 	test('Profile is one list, each row with its answer, then About this app with Backups first', async ({
 		page
 	}) => {

@@ -10,6 +10,7 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { boxOf } from './desktop';
 import { captureScreen, trackConsoleErrors } from './support';
 
 async function openProgram(page: Page) {
@@ -281,24 +282,49 @@ test.describe('/design → Plan', () => {
 	}, testInfo) => {
 		await openProgram(page);
 		const days = page.getByTestId('move-days-fixture');
+		await expect(days.getByRole('heading', { name: 'Move the session to' })).toBeVisible();
 		await expect(days.getByRole('group', { name: 'Move it to' })).toBeVisible();
+		// Each day its weekday, with what is on it beside it (v2/08b1).
 		const options = days.getByRole('radio');
 		await expect(options).toHaveCount(4);
-		await expect(options.nth(0)).toHaveAccessibleName(/^Thu 5 Nov\s+Easy run · Muay Thai class$/);
-		await expect(options.nth(1)).toHaveAccessibleName(/^Fri 6 Nov\s+Rest day$/);
-		await expect(options.nth(2)).toHaveAccessibleName(/^Sat 7 Nov\s+Long run$/);
-		await expect(options.nth(3)).toHaveAccessibleName(/^Sun 8 Nov\s+Rest day$/);
+		await expect(options.nth(0)).toHaveAccessibleName(
+			/^Thursday\s+with Easy run and Muay Thai class$/
+		);
+		await expect(options.nth(1)).toHaveAccessibleName(/^Friday\s+a rest day$/);
+		await expect(options.nth(2)).toHaveAccessibleName(/^Saturday\s+with Long run$/);
+		await expect(options.nth(3)).toHaveAccessibleName(/^Sunday\s+a rest day$/);
 		await expect(days.getByRole('radio', { checked: true })).toHaveCount(0);
 
+		// Beside: the hint starts 96 px (6 rem) after the label's start, on the label's line; under
+		// it in a list narrower than 18.5 rem, as this one is in a 320 px window.
+		const row = days.locator('.text').first();
+		const beside = async () => {
+			const label = await boxOf(row.locator('.label'));
+			const hint = await boxOf(row.locator('.sub'));
+			return { x: hint.x - label.x, y: hint.y - label.y };
+		};
+		const wide = await beside();
+		expect(wide.x, 'the hint after a 96 px label column').toBeCloseTo(96, 0);
+		expect(Math.abs(wide.y), 'on the label’s line').toBeLessThan(8);
+		const window = page.viewportSize()!;
+		await page.setViewportSize({ width: 320, height: window.height });
+		const narrow = await beside();
+		expect(narrow.x, 'under the label at 320 px').toBeCloseTo(0, 0);
+		expect(narrow.y, 'under the label at 320 px').toBeGreaterThan(10);
+		await page.setViewportSize(window);
+
 		const empty = page.getByTestId('move-empty-fixture');
-		await expect(empty.getByRole('heading', { name: 'No other day left this week' })).toBeVisible();
-		await expect(empty).toContainText('If you can’t train that day, skip it instead.');
+		await expect(empty.getByRole('heading', { name: 'No day left this week' })).toBeVisible();
+		await expect(empty.getByTestId('move-empty')).toHaveText(
+			'The other days have passed or are full. If you can’t train on Thursday, skip it instead.'
+		);
 		await expect(empty.getByRole('radio')).toHaveCount(0);
-		// Skip is the way out, coming soon until the Skip edit exists: a row, not yet a control.
+		// Skip is the way out: a row with a chevron that opens Skip, never 'Soon'.
 		const skip = empty.getByTestId('move-skip');
-		await expect(skip).toContainText('Skip this session');
-		await expect(skip).toContainText('Soon');
-		await expect(skip).toHaveAttribute('aria-disabled', 'true');
+		await expect(skip).toHaveRole('button');
+		await expect(skip).toHaveAccessibleName('Skip it this week');
+		await expect(skip).not.toContainText('Soon');
+		await expect(skip).not.toHaveAttribute('aria-disabled');
 		await empty.scrollIntoViewIfNeeded();
 		await captureScreen(page, testInfo, 'design-program-move');
 
@@ -386,9 +412,9 @@ test.describe('/design → Plan', () => {
 		await openProgram(page);
 		// The ones on screen: a closed sheet (the Change menu's, and the edit host's in it) is hidden.
 		const targets = page.getByRole('tabpanel').locator('a, button').filter({ visible: true });
-		// Seven days, six card links, six week lines, the timeline's four planned weeks and the Change
-		// menu's opener.
-		await expect(targets).toHaveCount(24);
+		// Seven days, six card links, six week lines, the timeline's four planned weeks, the Move
+		// sheet's Skip it this week (v2/08b1) and the Change menu's opener.
+		await expect(targets).toHaveCount(25);
 		const summaries = page.getByRole('tabpanel').locator('summary');
 		await expect(summaries).toHaveCount(3);
 		for (const summary of await summaries.all()) {
