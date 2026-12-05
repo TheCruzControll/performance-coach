@@ -113,8 +113,16 @@ describe('the session screen’s load', () => {
 					noun: 'session',
 					moveTitle: 'Move the session to',
 					skipTitle: 'Skip today’s session',
+					noDayLeft:
+						'The other days have passed or are full. If you can’t train today, skip it instead.',
 					askHref: `/coach?ask=${encodeURIComponent('Can we change today’s Full body?')}`
 				}
+			});
+			// The baseline week's why and its steps, as 'What a baseline week is for' opens them: no
+			// card's eyebrow or title, which nothing reads.
+			expect(data.baseline).toEqual({
+				lead: BASELINE_CALLOUT.lead,
+				points: [...BASELINE_CALLOUT.points]
 			});
 			expect(data.details.facts).toEqual([
 				{ label: 'Duration', value: '60', unit: 'min', caption: null },
@@ -252,7 +260,9 @@ describe('the session screen’s load', () => {
 			expect(data.change).toMatchObject({
 				title: 'Change Wednesday’s run',
 				moveTitle: 'Move the run to',
-				skipTitle: 'Skip Wednesday’s run'
+				skipTitle: 'Skip Wednesday’s run',
+				noDayLeft:
+					'The other days have passed or are full. If you can’t run on Wednesday, skip it instead.'
 			});
 		});
 	});

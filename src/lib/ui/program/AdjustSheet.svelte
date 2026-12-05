@@ -28,6 +28,7 @@
 	import Notice from '../components/Notice.svelte';
 	import NumberStepper from '../components/NumberStepper.svelte';
 	import TextArea from '../components/TextArea.svelte';
+	import type { EditAction } from './EditSheetHost.svelte';
 	import type { AdjustSegment, AdjustSet, AdjustValues } from './session-words';
 
 	interface Props {
@@ -242,6 +243,11 @@
 	}
 
 	const errorOf = (field: Field) => field.keys.map((k) => errors[k]).find(Boolean) ?? null;
+
+	/** EditSheetHost's button. */
+	export function action(): EditAction {
+		return { label: 'Save', variant: 'primary' };
+	}
 
 	/** EditSheetHost's Save: validate, then post the adjustment with the version shown. */
 	export async function submit(): Promise<string | null> {
