@@ -1,15 +1,22 @@
 /**
  * Proposal cards in the conversation (src/lib/ui/coach/ProposalCard.svelte and DiffRows.svelte,
  * shown by src/routes/(app)/coach/[[thread]]/Thread.svelte): a change the coach proposes appears
- * inline after its answer, saying what changes, why and the impact on the week. Nothing changes
- * until Accept, which applies the stored proposal by id and shows the version it made, linked to
- * that version in Train, where the decision keeps the coach's why; a reload keeps the applied
- * card. A double tap applies it once, a modified request still applies only what was stored, and
- * a proposal the owner's own edit overtook is superseded instead. The card's code loads with the
- * first card; a failed fetch is the chunk-failed notice, whose Retry shows the card. The
+ * inline after its answer as its rows (one Now/After table) and one Accept (v2/19f); 'Why, and
+ * what stays the same' opens its page, where the why and the impact on the week are. Nothing
+ * changes until Accept, which applies the stored proposal by id and says 'Done. Applied as version
+ * 2.' with 'See it in your plan', that version in Train, where the decision keeps the coach's why;
+ * a reload keeps the applied card. A double tap applies it once, a modified request still applies
+ * only what was stored, and a proposal the owner's own edit overtook no longer applies instead.
+ * With two open proposals only the newest's Accept is amber. The card's code loads with the first
+ * card; a failed fetch is the chunk-failed failure, whose Try again shows the card. The
  * conversation says things once: titled by the proposal, the answer's note a footnote under the
- * card, no recommendation repeating it, and 'Nothing changes until you accept' only on the card.
- * A next cycle's pitch says what its card doesn't (the current program stays), so it stays.
+ * card, no recommendation repeating it, and 'Nothing changes until you accept' only as Accept's
+ * description, not drawn. A next cycle's pitch says what its card doesn't (the current program
+ * stays), so it stays.
+ *
+ * Not here: a proposal whose answer was stored as failed is still shown, in its place after that
+ * answer's ending and counted for the amber Accept, which Thread's render.test.ts and
+ * thread-order.test.ts prove at unit level; no fault this spec can set stores such an answer.
  *
  * The split-squat-week fixture plans Bulgarian split squats; 'I hate Bulgarian split squats, so
  * replace them' records the dislike and proposes swapping them for their best alternative.
@@ -64,6 +71,8 @@ function cardChunk(): string {
 const composer = (page: Page) => page.getByRole('form', { name: 'Message your coach' });
 const card = (page: Page) => page.getByTestId('proposal-card');
 const accept = (page: Page) => card(page).getByRole('button', { name: 'Accept' });
+/** After a decision the card is one sentence, which takes focus (spec 7.3). */
+const outcome = (page: Page) => card(page).getByTestId('proposal-state').locator('p.said');
 
 interface StoredProposal {
 	id: string;
@@ -130,7 +139,10 @@ async function ownerMove(request: APIRequestContext) {
 const conversationName = (page: Page) =>
 	page.getByTestId('coach-screen').getByRole('heading', { level: 1 });
 
-/** The thread says things once: by its outcome, the note as a footnote, one 'nothing changes'. */
+/**
+ * The thread says things once: by its outcome, the note as a footnote, and 'nothing changes'
+ * once, as Accept's description, which the screen does not draw (v2/19f).
+ */
 async function expectSaidOnce(page: Page, title: string) {
 	const thread = page.getByTestId('thread');
 	await expect(conversationName(page)).toHaveText(title);
@@ -138,15 +150,19 @@ async function expectSaidOnce(page: Page, title: string) {
 		/Noted that you dislike Bulgarian split squats\./
 	);
 	await expect(thread.getByTestId('answer-block')).toHaveCount(0);
-	// What the screen shows, not what a screen reader is told, and only once.
-	const shown = () =>
-		thread.evaluate((el) => {
+	// What the screen shows, and what a screen reader is told.
+	const said = (drawn: boolean) =>
+		thread.evaluate((el, drawn) => {
 			const copy = el.cloneNode(true) as HTMLElement;
-			for (const hidden of copy.querySelectorAll('.visually-hidden')) hidden.remove();
+			if (drawn) for (const hidden of copy.querySelectorAll('.visually-hidden')) hidden.remove();
 			return copy.textContent ?? '';
-		});
-	await expect.poll(async () => (await shown()).match(/nothing changes until/gi)?.length).toBe(1);
-	expect(await shown()).not.toMatch(/Recommendation/);
+		}, drawn);
+	await expect
+		.poll(async () => (await said(false)).match(/nothing changes until/gi)?.length)
+		.toBe(1);
+	expect((await said(true)).match(/nothing changes until/gi)).toBeNull();
+	await expect(accept(page)).toHaveAccessibleDescription('Nothing changes until you accept.');
+	expect(await said(true)).not.toMatch(/Recommendation/);
 }
 
 /** axe on the page as it is, in the dark and the light theme. */
@@ -181,37 +197,60 @@ test('a proposed change shows inline with what changes, why and its impact; Acce
 	await expect(card(page)).toBeVisible({ timeout: 20_000 });
 	const [stored] = await proposals();
 	expect(stored).toMatchObject({ status: 'proposed' });
+	// The title names the card for a screen reader; the coach's sentence before it says it.
 	await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(stored!.title);
+	await expect(card(page)).toHaveAccessibleName(stored!.title);
 	const row = card(page).getByTestId('diff-row');
 	await expect(row).toHaveCount(1);
 	await expect(row).toContainText('Bulgarian split squat');
 	// One table (DiffRows, v2/19e): the row's header, then what it was under Now and After.
+	await expect(row.getByRole('rowheader')).toHaveText(/\S/);
 	await expect(row.getByRole('cell').first()).toContainText('Bulgarian split squat');
 	await expect(row.getByRole('cell').last()).toHaveText(/\S/);
-	await expect(card(page).getByTestId('proposal-why')).toHaveText(stored!.rationale);
-	await expect(card(page).getByTestId('proposal-impact')).toBeVisible();
-	await expect(card(page)).toContainText('Nothing changes until you accept.');
+	// Why and the impact are on its page now; the card has no box of sections and no Reject.
+	await expect(card(page).getByTestId('proposal-why')).toHaveCount(0);
+	await expect(card(page).getByTestId('proposal-impact')).toHaveCount(0);
+	await expect(card(page).getByRole('button', { name: 'Reject' })).toHaveCount(0);
+	await expect(card(page).getByRole('button', { name: 'Ask for changes' })).toHaveCount(0);
+	await expect(card(page).getByRole('button', { name: 'Not now' })).toBeEnabled();
+	await expect(accept(page)).toHaveAttribute('data-variant', 'primary');
 	await expectSaidOnce(page, stored!.title);
 	expect(await versions()).toBe(1);
 	await captureScreen(page, testInfo, 'coach-proposal-card');
 	await auditThemes(page, 'proposed');
 
+	// 'Why, and what stays the same' opens its page, whose one back link returns here.
+	const thread = page.url();
+	await card(page).getByRole('link', { name: 'Why, and what stays the same' }).click();
+	await expect(page).toHaveURL(new RegExp(`/coach/proposals/${stored!.id}\\?from=chat$`));
+	const detail = page.getByTestId('inbox-detail');
+	await expect(detail.getByTestId('proposal-why')).toHaveText(stored!.rationale);
+	await expect(detail.getByTestId('proposal-impact')).toBeVisible();
+	await page.getByTestId('back-to-coach').click();
+	await expect(page).toHaveURL(thread);
+	await expect(accept(page)).toBeEnabled();
+
 	await accept(page).click();
 	const state = card(page).getByTestId('proposal-state');
-	await expect(state).toContainText('Applied as version 2');
+	await expect(state).toContainText('Done. Applied as version 2.');
 	await expect(accept(page)).toHaveCount(0);
+	// The button pressed is gone: focus is on the sentence that says where it left the proposal.
+	await expect(outcome(page)).toBeFocused();
+	await expect(card(page).getByRole('link', { name: 'See it in your plan' })).toBeVisible();
 	expect(await versions()).toBe(2);
 	expect((await proposals())[0]).toMatchObject({ id: stored!.id, status: 'applied' });
 	await captureScreen(page, testInfo, 'coach-proposal-applied');
 	await auditThemes(page, 'applied');
 
 	await page.reload();
-	await expect(card(page).getByTestId('proposal-state')).toContainText('Applied as version 2');
+	await expect(card(page).getByTestId('proposal-state')).toContainText(
+		'Done. Applied as version 2.'
+	);
 	await expect(conversationName(page)).toHaveText(stored!.title);
 	await expect(page.getByTestId('answer-footnote')).toHaveCount(1);
 	await expect(page.getByTestId('answer-block')).toHaveCount(0);
 
-	await card(page).getByRole('link', { name: 'View in Train' }).click();
+	await card(page).getByRole('link', { name: 'See it in your plan' }).click();
 	await expect(page).toHaveURL(/\/train\/history\/2$/);
 	await expect(page.getByTestId('current-version')).toBeVisible();
 	await expect(page.getByTestId('version-changes')).toContainText(stored!.rationale);
@@ -241,7 +280,9 @@ test('a double tap applies it once, and a modified request still applies only th
 	});
 
 	await accept(page).dblclick();
-	await expect(card(page).getByTestId('proposal-state')).toContainText('Applied as version 2');
+	await expect(card(page).getByTestId('proposal-state')).toContainText(
+		'Done. Applied as version 2.'
+	);
 	expect(posted, 'one Accept, by id').toEqual([{ action: 'accept' }]);
 	expect(await versions()).toBe(2);
 	const [after] = await proposals();
@@ -267,16 +308,24 @@ test('an owner edit since it was proposed supersedes it: Accept says why, and ap
 
 	await accept(page).click();
 	const state = card(page).getByTestId('proposal-state');
-	await expect(state).toContainText('Superseded');
-	await expect(state).toContainText('The program changed since it was proposed');
+	// Refused on the server, and said in the conversation: it no longer applies, and why.
+	await expect(state).toContainText(
+		'This no longer applies. The program changed since it was proposed.'
+	);
 	await expect(accept(page)).toHaveCount(0);
+	await expect(outcome(page)).toBeFocused();
+	// Its page, where Why is kept (and a stale re-plan's Propose again).
+	await expect(card(page).getByRole('link', { name: 'See why' })).toHaveAttribute(
+		'href',
+		/\/coach\/proposals\/[0-9a-f-]{36}\?from=chat$/
+	);
 	expect(await versions()).toBe(2);
 	expect((await proposals())[0]!.status).toBe('superseded');
 	await captureScreen(page, testInfo, 'coach-proposal-superseded');
 	await auditThemes(page, 'superseded');
 
 	await page.reload();
-	await expect(card(page).getByTestId('proposal-state')).toContainText('Superseded');
+	await expect(card(page).getByTestId('proposal-state')).toContainText('This no longer applies');
 });
 
 test('a next-cycle proposal keeps its pitch, which says the current program doesn’t change', async ({
@@ -291,11 +340,41 @@ test('a next-cycle proposal keeps its pitch, which says the current program does
 	await openThread(page, started.threadId);
 
 	await expect(card(page)).toBeVisible({ timeout: 20_000 });
-	await expect(card(page)).toContainText('Nothing changes until you accept.');
+	await expect(accept(page)).toHaveAccessibleDescription('Nothing changes until you accept.');
 	// The card doesn’t say Accept leaves the current program alone; the pitch does, so it stays.
 	const pitch = page.getByTestId('thread').getByTestId('answer-block');
 	await expect(pitch).toHaveCount(1);
 	await expect(pitch).toContainText('your current program doesn’t change');
+});
+
+test('with two open proposals, only the newest’s Accept is amber; decided, the older one’s is', async ({
+	page,
+	request
+}, testInfo) => {
+	const threadId = await proposed(page, request);
+	const next = await postTurn(request, 'Plan my next cycle', threadId);
+	expect(next.status).toBe(200);
+	expect(next.events.some((event) => event.type === 'proposal')).toBe(true);
+	await openThread(page, threadId);
+
+	await expect(card(page)).toHaveCount(2, { timeout: 20_000 });
+	const [older, newer] = [card(page).first(), card(page).last()];
+	const amber = page.locator('[data-testid="proposal-accept"][data-variant="primary"]');
+	// One filled button on the screen: the newest open proposal's. The older one still accepts.
+	await expect(amber).toHaveCount(1);
+	await expect(newer.getByTestId('proposal-accept')).toHaveAttribute('data-variant', 'primary');
+	await expect(older.getByTestId('proposal-accept')).toHaveAttribute('data-variant', 'secondary');
+	await expect(older.getByTestId('proposal-accept')).toBeEnabled();
+	await captureScreen(page, testInfo, 'coach-proposal-two-open');
+	await auditThemes(page, 'two open');
+
+	await newer.getByTestId('proposal-accept').click();
+	await expect(newer.getByTestId('proposal-state')).toContainText(
+		'Accepted. Waits for your cycle review.'
+	);
+	await expect(older.getByTestId('proposal-accept')).toHaveAttribute('data-variant', 'primary');
+	await expect(amber).toHaveCount(1);
+	expect(await versions()).toBe(1);
 });
 
 test('the card’s code failing to load is the chunk-failed notice, whose Retry shows the card', async ({
@@ -311,8 +390,11 @@ test('the card’s code failing to load is the chunk-failed notice, whose Retry 
 	// Fetched as a module, never as a modulepreload, which WebKit would never fetch again.
 	await expect(page.locator(`link[rel="modulepreload"][href$="/${cardChunk()}"]`)).toHaveCount(0);
 
+	// A failure in its shape (v2/19d): a red line, announced at once, with Try again as its row.
 	const failed = page.getByTestId('proposal-failed');
-	await expect(failed).toContainText('Couldn’t load this part of the coach');
+	await expect(failed).toContainText('Couldn’t load this part of the coach.');
+	await expect(failed).toHaveAttribute('data-shape', 'failed');
+	await expect(failed).toHaveAttribute('role', 'alert');
 	await expect(card(page)).toHaveCount(0);
 
 	// In place on WebKit; on Chromium, which keeps the failed fetch, through a reload of the
@@ -345,12 +427,16 @@ test.describe('on a desktop window', () => {
 		await auditThemes(page, 'desktop proposed');
 
 		await page.keyboard.press('Enter');
-		await expect(card(page).getByTestId('proposal-state')).toContainText('Applied as version 2');
-		const link = card(page).getByRole('link', { name: 'View in Train' });
-		const before = await link.evaluate((el) => getComputedStyle(el).textDecorationLine);
+		await expect(card(page).getByTestId('proposal-state')).toContainText(
+			'Done. Applied as version 2.'
+		);
+		await expect(outcome(page)).toBeFocused();
+		// See it in your plan is a row: hovered, it takes the row's tint.
+		const link = card(page).getByRole('link', { name: 'See it in your plan' });
+		const before = await link.evaluate((el) => getComputedStyle(el).backgroundColor);
 		await link.hover();
 		await expect
-			.poll(() => link.evaluate((el) => getComputedStyle(el).textDecorationLine))
+			.poll(() => link.evaluate((el) => getComputedStyle(el).backgroundColor))
 			.not.toBe(before);
 		await captureScreen(page, testInfo, 'coach-proposal-applied-desktop');
 		await auditThemes(page, 'desktop applied');

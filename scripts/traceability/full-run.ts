@@ -507,7 +507,7 @@ export const FULL_RUN: FullRun = {
 				'passed',
 			'with bodyweight only nothing fits the power clean: why, and Skip exercise': 'passed'
 		},
-		'e2e/workout-sync-wiring.e2e.ts': {
+		'e2e/workout-sync-wiring.serial.e2e.ts': {
 			'changes made while the page is open flush without a reload, each with the right columns':
 				'passed',
 			'delivers a pending set by keepalive, at most 48 KB, beside the queued RUM beacon': 'passed',
