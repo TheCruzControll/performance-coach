@@ -33,7 +33,8 @@
 	interface Props {
 		blocks: readonly CompletedBlock[];
 		/** An exercise source was chosen: the page opens that exercise's history, over the sheet. */
-		onopenexercise?: (exerciseId: string) => void;
+		/** May resolve false: the exercise's history did not open, and a toast says so. */
+		onopenexercise?: (exerciseId: string) => unknown;
 		/** The answer's stored message id: the `?sources=` reload names it. */
 		sourcesId?: string | null;
 		'data-testid'?: string;
@@ -75,6 +76,14 @@
 		import.meta.env.SSR
 			? Promise.reject(new Error('client only'))
 			: import('./SourcesSheet.svelte');
+
+	/**
+	 * A source's exercise, opened over the sheet. When its code does not arrive the failure is a
+	 * toast with Try again, which a modal sheet would keep out of reach: the sheet closes for it.
+	 */
+	async function openExerciseFromSheet(exerciseId: string) {
+		if ((await onopenexercise?.(exerciseId)) === false) sheetOpen = false;
+	}
 
 	/** Opens the sheet; `from` is the row pressed, which takes focus so closing returns to it. */
 	function openSources(from?: HTMLElement | null) {
@@ -154,7 +163,7 @@
 	{/if}
 </div>
 {#if Sheet}
-	<Sheet bind:open={sheetOpen} {sources} {methods} {onopenexercise} />
+	<Sheet bind:open={sheetOpen} {sources} {methods} onopenexercise={openExerciseFromSheet} />
 {/if}
 
 <style>

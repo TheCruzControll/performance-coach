@@ -360,25 +360,30 @@
 			? Promise.reject(new Error('client only'))
 			: import('#lib/ui/workout/ExerciseHistorySheet.svelte');
 
-	function openExercise(exerciseId: string) {
-		if (opening) return; // a second tap while its code is on the way
+	/** Opens the history; resolves false when its code did not arrive and the toast says so. */
+	function openExercise(exerciseId: string): Promise<boolean> {
+		if (opening) return Promise.resolve(true); // a second tap while its code is on the way
 		opening = true;
-		loadSheet().then(
+		return loadSheet().then(
 			(module) => {
 				opening = false;
 				Sheet = module.default;
 				void pushState('', { coachExercise: { exerciseId } });
+				return true;
 			},
 			() => {
 				opening = false;
-				if (failed && navigator.onLine)
-					return location.replace(`?${REOPEN}=${encodeURIComponent(exerciseId)}`);
+				if (failed && navigator.onLine) {
+					location.replace(`?${REOPEN}=${encodeURIComponent(exerciseId)}`);
+					return true;
+				}
 				failed = true;
 				toast.show(SCREEN_FAILURE_LABEL.chunk_failed, {
 					tone: 'danger',
 					duration: 0,
-					action: { label: 'Try again', onclick: () => openExercise(exerciseId) }
+					action: { label: 'Try again', onclick: () => void openExercise(exerciseId) }
 				});
+				return false;
 			}
 		);
 	}
@@ -392,7 +397,7 @@
 		// Back from the next sheet would bring it back. Clear it, and the reload's question.
 		if (thread.id && !page.state.coachExercise)
 			await replaceState(resolve('/(app)/coach/[[thread]]', { thread: thread.id }), {});
-		if (asked) openExercise(asked);
+		if (asked) void openExercise(asked);
 		if (reject ?? revise) openSheet((reject ?? revise)!, reject ? 'reject' : 'revise');
 	});
 </script>
