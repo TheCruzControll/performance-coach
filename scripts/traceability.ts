@@ -298,6 +298,9 @@ export function check(
 	);
 	/** Where each PRD row's quote sits: its section, block, offset and length. */
 	const placed = new Map<string, readonly [string, number, number, number]>();
+	/** Where each context entry's quote sits, under the label its errors carry. */
+	const placedContext: (readonly [string, string, number, number, number])[] = [];
+	let last: readonly [string, number, number, number] | null = null;
 	/** Marks the quote's one place in a PRD section covered, or says why it has none. */
 	const place = (section: string, quote: string, row?: Requirement): string | null => {
 		const found = (blocks.get(section) ?? []).flatMap((block, i) =>
@@ -314,7 +317,8 @@ export function check(
 			const counts = quoters.get(section)![i]!;
 			for (let c = at; c < at + quote.length; c += 1) counts[c]! += 1;
 		}
-		if (row) placed.set(row.id, [section, i, at, quote.length]);
+		last = [section, i, at, quote.length];
+		if (row) placed.set(row.id, last);
 		return null;
 	};
 	/** A quote under MIN_QUOTE that is one whole word, such as a metric's name: "INP". */
@@ -393,9 +397,31 @@ export function check(
 		else {
 			const miss = place(entry.section, quote);
 			if (miss) errors.push(`${at} ${miss}`);
+			else placedContext.push([at, ...last!]);
 		}
 	}
 
+	/** Whether a placed quote is the only one to quote some word that is not a connector. */
+	const sole = ([section, i, from, length]: readonly [string, number, number, number]) => {
+		const block = blocks.get(section)![i]!;
+		const counts = quoters.get(section)![i]!;
+		const free = new Array<boolean>(block.length).fill(false);
+		for (const pattern of CONNECTORS) {
+			for (const m of block.matchAll(pattern)) free.fill(true, m.index, m.index + m[0].length);
+		}
+		return words(block).some((m) => {
+			const [start, end] = [m.index, m.index + m[0].length];
+			if (start < from || end > from + length) return false;
+			if (free.slice(start, end).every(Boolean)) return false;
+			return counts.slice(start, end).every((n) => n === 1);
+		});
+	};
+	for (const [at, ...where] of placedContext) {
+		if (!sole(where))
+			errors.push(
+				`${at} quotes only words a row or another entry quotes, so it could be deleted unnoticed`
+			);
+	}
 	const byId = new Map(rows.map((row) => [row.id, row]));
 	for (const row of rows) {
 		if (row.twin !== undefined) {
@@ -410,25 +436,10 @@ export function check(
 		}
 		// Each row must be the only one to quote some word, or deleting it would change nothing.
 		const at = placed.get(row.id);
-		if (at) {
-			const [section, i, from, length] = at;
-			const block = blocks.get(section)![i]!;
-			const counts = quoters.get(section)![i]!;
-			const free = new Array<boolean>(block.length).fill(false);
-			for (const pattern of CONNECTORS) {
-				for (const m of block.matchAll(pattern)) free.fill(true, m.index, m.index + m[0].length);
-			}
-			const own = words(block).some((m) => {
-				const [start, end] = [m.index, m.index + m[0].length];
-				if (start < from || end > from + length) return false;
-				if (free.slice(start, end).every(Boolean)) return false;
-				return counts.slice(start, end).every((n) => n === 1);
-			});
-			if (!own)
-				errors.push(
-					`${row.id}: every word it quotes is quoted by another row, so it could be deleted unnoticed: "${clip(squash(row.quote))}"`
-				);
-		}
+		if (at && !sole(at))
+			errors.push(
+				`${row.id}: every word it quotes is quoted by another row, so it could be deleted unnoticed: "${clip(squash(row.quote))}"`
+			);
 		for (const id of row.rests ?? []) {
 			const other = byId.get(id);
 			if (!other) errors.push(`${row.id}: rests on ${id}, which is not a row`);
