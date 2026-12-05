@@ -7,12 +7,12 @@
   'Clears this week’s clash' on the day the scheduler would pick; days that have passed and its own
   day are left out, because ChoiceGroup has no disabled option. Picking a day checks it against
   the rest of the week (?/checkMove) and says what it found in one sentence before anything is
-  saved: it fits, the rules it would break (a warning never blocks the move, and is recorded in its
-  decision), or that it could not check. The host's button reads 'Move to Sunday'; its Add a
-  reason takes the owner's optional reason, which the decision keeps. With no day left, it says
-  so (the host's title, 'No day left this week') and offers Skip instead. A version conflict is
-  the host's to say: this sheet reports it and clears its day. Validation (zod) loads with the
-  sheet, never the screen.
+  saved: it fits, the rules it would break with the reason for the heads-up its row names (a
+  warning never blocks the move, and is recorded in its decision), or that it could not check.
+  The host's button reads 'Move to Sunday'; its Add a reason takes the owner's optional reason,
+  which the decision keeps. With no day left, it says so (the host's title, 'No day left this
+  week') and offers Skip instead. A version conflict is the host's to say: this sheet reports it
+  and clears its day. Validation (zod) loads with the sheet, never the screen.
 -->
 <script lang="ts">
 	import { applyAction, type ActionResult } from '$app/forms';
@@ -190,11 +190,14 @@
 					Couldn’t check {chosen.day} against the rest of your week. You can still move it.
 				</p>
 			{:else if check.warnings?.length}
+				<!-- What the move breaks, then why the day's own heads-up matters (its rule's reason,
+				     the one its row names), then that it can still move. -->
 				<div class="said" role="status" use:reveal data-testid="move-warnings">
 					<ul class="warnings" role="list">
 						<!-- By place: two warnings can read the same, when sessions share a title. -->
 						{#each check.warnings as warning, i (i)}<li>{warning.message}</li>{/each}
 					</ul>
+					{#if chosen.warning}<p data-testid="move-why">{chosen.warning.why}</p>{/if}
 					<p>You can still move it: the warning is saved with the change.</p>
 				</div>
 			{:else}
@@ -233,13 +236,18 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* Each warning a sentence of its own, still a list item: no bullets, no indent. */
+	/* Each warning a sentence of its own, still a list item: no bullets, no indent; then the
+	   rule's reason and that it can still move, the same gap apart. */
 	.warnings {
 		display: grid;
 		gap: var(--space-2);
 		margin: 0 0 var(--space-2);
 		padding: 0;
 		list-style: none;
+	}
+
+	.said > p + p {
+		margin-top: var(--space-2);
 	}
 
 	.stuck {

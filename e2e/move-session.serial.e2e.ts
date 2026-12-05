@@ -244,12 +244,15 @@ test.describe('a program that starts next week', () => {
 		await openMove(page);
 		await day(page, wednesday).check();
 
-		// One sentence after picking: each warning a list item, then that it can still move. No
-		// title over them, and the day's row named what a move there brings.
+		// One sentence after picking: each warning a list item, the reason for the heads-up the
+		// day's row names, then that it can still move. No title over them, and no list of
+		// heads-ups before picking: the day's row names what a move there brings.
 		const warnings = sheet(page).getByTestId('move-warnings');
 		await expect(warnings).not.toContainText('Before you move it');
+		await expect(sheet(page).getByText('Heads-up before you pick')).toHaveCount(0);
 		// A hard run it joins is listed too, so find this warning by its words, not its place.
 		await expect(warnings.getByRole('listitem').filter({ hasText: warning })).toHaveText(warning);
+		await expect(warnings.getByTestId('move-why')).not.toBeEmpty();
 		await expect(warnings).toContainText(
 			'You can still move it: the warning is saved with the change.'
 		);
