@@ -29,10 +29,10 @@ const text = (html: string) =>
 /** Each link under the noscript line: its href, whether it is current, and its name. */
 function noscriptLinks(html: string) {
 	const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(html)![1]!;
-	return [...noscript.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs, inner]) => ({
+	return [...noscript.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs]) => ({
 		href: /href="([^"]*)"/.exec(attrs!)![1]!.replace(/&amp;/g, '&'),
 		current: /aria-current="page"/.test(attrs!),
-		name: text(inner!)
+		name: /aria-label="([^"]*)"/.exec(attrs!)?.[1]
 	}));
 }
 
@@ -42,8 +42,10 @@ describe('PeriodLine', () => {
 		const button = /<button\b([^>]*)>([\s\S]*?)<\/button>/.exec(html)!;
 		expect(button[1]).toContain('aria-haspopup="dialog"');
 		expect(button[1]).toContain('data-testid="progress-period"');
-		expect(button[1]).not.toContain('aria-label');
-		expect(text(button[2]!)).toBe('Last 12 weeks, change');
+		// The name is a label that starts with the drawn words: hidden words in an absolutely placed
+		// span are read with a space before the comma.
+		expect(button[1]).toContain('aria-label="Last 12 weeks, change"');
+		expect(text(button[2]!)).toBe('Last 12 weeks');
 		expect(html).not.toContain('progress-back');
 		expect(html).not.toContain('progress-offline');
 	});

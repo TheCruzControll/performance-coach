@@ -51,12 +51,9 @@
 						class="period"
 						href="?{keep}period={option}"
 						aria-current={option === period ? 'page' : undefined}
+						aria-label="{name.before}{name.drawn}{name.after}"
 						onclick={(event) => pick(event, option)}
-						><span class="words"
-							>{#if name.before}<span class="visually-hidden">{name.before}</span
-								>{/if}{name.drawn}{#if name.after}<span class="visually-hidden">{name.after}</span
-								>{/if}</span
-						><span class="mark" aria-hidden="true"
+						><span class="words">{name.drawn}</span><span class="mark" aria-hidden="true"
 							>{#if option === period}<Icon name="check" size={16} />{/if}</span
 						></a
 					>

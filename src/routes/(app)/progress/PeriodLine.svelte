@@ -87,8 +87,8 @@
 			onpointerdown={sheet.prefetch}
 			onpointerenter={sheet.prefetch}
 			onclick={sheet.show}
-			data-testid="progress-period"
-			>{PERIOD_WORDS[period].line}<span class="visually-hidden">, change</span></button
+			aria-label="{PERIOD_WORDS[period].line}, change"
+			data-testid="progress-period">{PERIOD_WORDS[period].line}</button
 		>
 	{/if}
 </div>
@@ -103,10 +103,8 @@
 					<a
 						class="choice"
 						href="?{keep}period={option}"
-						aria-current={option === period ? 'page' : undefined}
-						>{#if name.before}<span class="visually-hidden">{name.before}</span
-							>{/if}{name.drawn}{#if name.after}<span class="visually-hidden">{name.after}</span
-							>{/if}</a
+						aria-label="{name.before}{name.drawn}{name.after}"
+						aria-current={option === period ? 'page' : undefined}>{name.drawn}</a
 					>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				</li>
