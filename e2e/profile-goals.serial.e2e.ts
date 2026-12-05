@@ -1,6 +1,6 @@
 /**
  * Profile → Goals: event and general goals ranked by priority, each a row that says when it is
- * for, added (one path per kind; several at once is onboarding's) and edited in a code-split
+ * for, added (one path per kind, one goal at a time, as in onboarding) and edited in a code-split
  * sheet, each saved the moment it changes (the screen has no Save bar). A goal's row opens its
  * action sheet: change the details (the form), done, paused, dropped, or deleted after it asks
  * once; achieved and dropped ones are listed on Past goals, one row away, and can be brought back
@@ -275,7 +275,7 @@ test('a general goal saves only once it says what to improve and how it’s meas
 	const errors = trackConsoleErrors(page);
 	await gotoHydrated(page, '/profile/goals');
 	await editorReady(page);
-	// Two ways in on Profile (several at once is onboarding's), each clear of the tab bar at rest:
+	// Two ways in on Profile (one goal at a time), each clear of the tab bar at rest:
 	// the empty state sits at the top, not at the foot as Paper draws it.
 	const empty = page.getByTestId('goals-editor');
 	await expect(page.getByTestId('goal-path-several')).toHaveCount(0);
@@ -424,43 +424,78 @@ test('switching an event goal to general clears its event fields in Postgres', a
 test('in onboarding, several goals at once are added one by one and ranked 1 and 2 in the order they were added', async ({
 	page
 }, testInfo) => {
-	// Profile adds one goal, then another (Paper); onboarding keeps the path until v2/05.
+	// Onboarding adds one goal, then another, as Profile does (v2/05b, Paper 2 · First run): the
+	// first through a way in, the next through "Add another goal", which asks its kind first. Each
+	// way in opens onboarding's form, its kind fixed, its lines' sheets over it.
 	await gotoHydrated(page, '/onboarding/goals');
 	await editorReady(page);
-	await page.getByTestId('goal-path-several').click();
+	await expect(page.getByTestId('goal-path-several')).toHaveCount(0);
+	/** A line of onboarding's form: its sheet, titled with the line's word. */
+	const line = async (label: string) => {
+		await sheetOf(page)
+			.getByRole('button', { name: new RegExp(`^${label} `) })
+			.click();
+		const opened = page.getByRole('dialog', { name: label, exact: true });
+		await expect(opened).toBeVisible();
+		return opened;
+	};
+	const close = async (opened: Locator) => {
+		await page.keyboard.press('Escape');
+		await expect(opened).toBeHidden();
+	};
+
+	await page.getByTestId('goal-path-event').click();
 	const sheet = sheetOf(page);
-	await expect(sheet.getByRole('heading', { name: 'New goal' })).toBeVisible();
-	// The same sheet, its kind picked at the top: an event unless switched.
-	await expect(sheet.getByRole('radio', { name: 'Event' })).toBeChecked();
-	await textbox(page, 'Goal').fill('First Muay Thai fight');
-	await sheet.getByRole('checkbox', { name: 'Muay Thai' }).check();
-	await textbox(page, 'Event').fill('Muay Thai fight');
-	await sheet.getByLabel('Event date').fill('2027-03-14');
+	await expect(sheet.getByRole('heading', { name: 'What’s the event?' })).toBeVisible();
+	await textbox(page, 'What’s the event?').fill('First Muay Thai fight');
+	const training = await line('Training');
+	await training.getByRole('checkbox', { name: 'Muay Thai', exact: true }).check();
+	await close(training);
+	const type = await line('Type');
+	await type
+		.getByRole('textbox', { name: 'What kind of event?', exact: true })
+		.fill('Muay Thai fight');
+	await close(type);
+	const when = await line('When');
+	await when.getByLabel('Event date').fill('2027-03-14');
+	await close(when);
 	await sheet.getByRole('button', { name: 'Save goal' }).click();
 	await expect(sheet).toBeHidden();
 
 	const rows = page.getByTestId('goal-row');
 	await expect(rows).toHaveCount(1);
 	const next = page.getByTestId('add-goal');
-	const note = 'Goals rank in the order you add them, so add the next most important one.';
-	await expect(next).toHaveText('Add another goal');
-	await expect(page.getByTestId('goals-several-note')).toHaveText(note);
-	await expect(next).toHaveAccessibleDescription(note);
+	await expect(next).toHaveAccessibleName('Add another goal');
 
 	await next.click();
-	await expect(sheet.getByRole('heading', { name: 'New goal' })).toBeVisible();
-	await sheet.getByRole('radio', { name: 'General' }).click();
-	await textbox(page, 'Goal').fill('Keep my strength');
-	await sheet.getByRole('checkbox', { name: 'Strength' }).check();
-	await textbox(page, 'What to improve').fill('Hold squat and deadlift');
-	await textbox(page, 'How it’s measured').fill('Top sets at RPE 8 stay within 5%');
+	await page
+		.getByRole('dialog', { name: 'What kind of goal?' })
+		.getByTestId('goal-path-general')
+		.click();
+	await expect(sheet.getByRole('heading', { name: 'What do you want to improve?' })).toBeVisible();
+	await textbox(page, 'What do you want to improve?').fill('Keep my strength');
+	const disciplines = await line('Training');
+	await disciplines.getByRole('checkbox', { name: 'Strength', exact: true }).check();
+	await close(disciplines);
+	const improve = await line('Improve');
+	await improve
+		.getByRole('textbox', { name: 'What to improve', exact: true })
+		.fill('Hold squat and deadlift');
+	await close(improve);
+	const measure = await line('Measured by');
+	await measure
+		.getByRole('textbox', { name: 'How it’s measured', exact: true })
+		.fill('Top sets at RPE 8 stay within 5%');
+	await close(measure);
 	await sheet.getByRole('button', { name: 'Save goal' }).click();
 	await expect(sheet).toBeHidden();
 
+	// In the order added: the first leads, the next follows, each with its place for assistive tech.
 	await expect(rows).toHaveCount(2);
-	await expect(rows.nth(0)).toHaveAccessibleName(/^Priority 1: First Muay Thai fight/);
-	await expect(rows.nth(1)).toHaveAccessibleName(/^Priority 2: Keep my strength/);
-	await expect(page.getByTestId('goals-several-note')).toBeVisible();
+	await expect(rows.nth(0)).toHaveAccessibleName('First First Muay Thai fight');
+	await expect(rows.nth(0)).toHaveAccessibleDescription('Priority 1 of 2');
+	await expect(rows.nth(1)).toHaveAccessibleName('Then Keep my strength');
+	await expect(rows.nth(1)).toHaveAccessibleDescription('Priority 2 of 2');
 	await captureScreen(page, testInfo, 'onboarding-goals-several');
 	expect(
 		await query(`select title, kind, priority from training_goals order by created_at`)

@@ -247,7 +247,8 @@ costs every route initial JS, because the app entry lists every node, so there i
 route each for Profile editing and onboarding, with no matcher (an unknown key is a 404 from
 the load and from every action). Editors load through the registry after the screen renders,
 never statically, and the screen never reaches an editor on the server (`import.meta.env.SSR`), so
-SvelteKit links none of the editors' CSS into the page.
+SvelteKit links none of the editors' CSS into the page. `pnpm budgets` reads both registries
+(`scripts/lib/body-registries.ts`) and fails a page that links a body's CSS.
 
 ## Training model (M3)
 

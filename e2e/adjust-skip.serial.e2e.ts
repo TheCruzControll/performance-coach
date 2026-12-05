@@ -186,9 +186,10 @@ test.describe('a program that starts next week', () => {
 
 		await gotoHydrated(page, open(full));
 		await expect(exercise(page, 'Barbell row')).toContainText('4 × 8–10');
-		// The RPE is not on the row (a baseline week's row says 'find it'): Adjust steps it.
-		await openAdjust(page, 'Barbell row');
-		await expect(stepper(page, 'Target RPE')).toHaveAttribute('aria-valuenow', '7.5');
+		// The RPE is not on the row (a baseline week's row says 'find it'): the exercise's step
+		// says it, in its summary, word for word.
+		await exercise(page, 'Barbell row').click();
+		await expect(menu(page).getByText('4 sets of 8–10, RPE 7.5', { exact: true })).toBeVisible();
 		expect(errors).toEqual([]);
 	});
 
@@ -256,12 +257,19 @@ test.describe('a program that starts next week', () => {
 		await expect(toastWith(page, 'Skipped Easy run · version 2')).toBeVisible();
 		await expect(skipSheet(page)).toBeHidden();
 
-		const skipped = page.getByTestId('session-skipped');
-		await expect(skipped).toContainText('Skipped');
-		await expect(skipped.getByRole('link', { name: 'See why in History' })).toBeVisible();
+		// One sentence above the rows, 'It was' for the rows, and the way to the why in Changes.
+		await expect(page.getByTestId('session-skipped')).toHaveText(
+			'It stays in the plan as it was. A skipped session can’t be moved or changed.'
+		);
+		await expect(facts(page)).toHaveText([/^\s*It was\s*Morning · about 30 min\s*$/]);
+		await expect(page.getByRole('link', { name: 'See it in Changes' })).toHaveAttribute(
+			'href',
+			'/train/history'
+		);
 		await expect(page.getByTestId('session-status')).toHaveText('skipped');
-		// Nothing left to change: no Change at all.
+		// Nothing left to change or start: no Change and no action at all.
 		await expect(changeButton(page)).toHaveCount(0);
+		await expect(page.getByTestId('start-workout')).toHaveCount(0);
 		await captureScreen(page, testInfo, 'session-skipped');
 
 		const decisions = await ownerDecisions();

@@ -194,9 +194,7 @@
 				<Sheet
 					bind:open
 					draft={current}
-					manage
 					onsaved={(all, next) => changed(all, 'Goal saved', next)}
-					ondeleted={(all, next) => changed(all, 'Goal deleted', next)}
 				/>
 			{/each}
 		{/if}

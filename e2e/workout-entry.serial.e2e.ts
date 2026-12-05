@@ -6,7 +6,7 @@
  *   screen's Start workout and Resume do the same.
  * - Today saves the kits of today's sessions once idle, so Start works with no signal.
  * - A completed session is a done line on Today that opens its History detail; the session
- *   screen reads Done · View.
+ *   screen says it is logged in one sentence, and its 'See the workout' row opens the same.
  * - A training day has no 'Log something' link (it is in Train's More); a rest day's 'Log
  *   something anyway' and Train's 'Log a session' open the ad-hoc options, whose × goes back where
  *   the owner came from; History's empty state links to Today.
@@ -109,6 +109,7 @@ async function audit(page: Page, what: string) {
 			if (t === 'light') document.documentElement.dataset.theme = t;
 			else delete document.documentElement.dataset.theme;
 		}, theme);
+		await page.waitForTimeout(400); // colour transitions settle: contrast on final colours
 		const { violations } = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
 			.analyze();
@@ -196,9 +197,25 @@ test('a completed session is a done line on Today that opens its History detail'
 	await expect(page).toHaveURL(detail);
 	await expect(page.getByTestId('workout-detail')).toBeVisible();
 
+	// Its page says it is done in one sentence, its rows quiet with a tick, and its one row opens
+	// the workout: no Change, and nothing at the foot.
 	await gotoHydrated(page, `/train/session/${lineageOf(STRENGTH)}`);
-	await expect(page.getByTestId('done-workout')).toHaveAttribute('href', detail);
+	await expect(page.getByTestId('session-status')).toHaveText(/^done\b/);
+	await expect(page.getByTestId('session-lead')).toHaveText(
+		'You’ve logged it, so it stays as it was.'
+	);
+	const rows = page.getByTestId('exercise');
+	await expect(rows.first()).toBeVisible();
+	await expect(rows.locator('.tick')).toHaveCount(await rows.count());
+	const seeIt = page.getByTestId('done-workout');
+	await expect(seeIt).toHaveText('See the workout');
+	await expect(seeIt).toHaveAttribute('href', detail);
+	await expect(page.getByTestId('change-session')).toHaveCount(0);
 	await expect(page.getByTestId('start-workout')).toHaveCount(0);
+	await expect(page.getByTestId('baseline-callout')).toHaveCount(0);
+	await audit(page, 'the session done');
+	await seeIt.click();
+	await expect(page).toHaveURL(detail);
 });
 
 test('a session finished here is done on Today reached in the app, before the bar looks again', async ({

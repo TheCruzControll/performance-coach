@@ -4,13 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { deviceWorkout } from '#lib/client/workout/device-workout.svelte.ts';
-	import EmptyState from '#lib/ui/components/EmptyState.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
-	import PageHeader from '#lib/ui/components/PageHeader.svelte';
-	import Surface from '#lib/ui/components/Surface.svelte';
 	import { returnFocus } from '#lib/ui/focus-return.ts';
-	import BaselineCallout from '#lib/ui/program/BaselineCallout.svelte';
 	import type ChangeSheet from '#lib/ui/program/ChangeSheet.svelte';
 	import type { MenuStep } from '#lib/ui/program/ChangeSheet.svelte';
 	import type { EditKind } from '#lib/ui/program/EditSheetHost.svelte';
@@ -23,14 +18,16 @@
 	const edits = $derived(session?.edits);
 	/** Change is offered while the session can change, and only then. */
 	const canChange = $derived(!!edits && !edits.locked);
+	const skipped = $derived(session?.status === 'skipped');
+	const done = $derived(session?.status === 'completed');
 
 	/**
 	 * The one action at the foot (Instrument v2, Paper 4 · Train "A session"): Resume when it is
 	 * the workout in progress on this device, as the resume bar's idle probe read it
 	 * (device-workout.svelte.ts; resumeLink's rule, written out because importing it would cost
 	 * this route a chunk); otherwise the server's way in (start-link.ts), worded here: Start, in
-	 * amber, on the session's own day, and a quiet Start it today on any other. Done stays quiet.
-	 * The screen never opens the database itself.
+	 * amber, on the session's own day, and a quiet Start it today on any other. A done session
+	 * has none: its link row opens the workout. The screen never opens the database itself.
 	 */
 	const action = $derived.by(() => {
 		if (!session?.start) return null;
@@ -38,10 +35,44 @@
 			const href = deviceWorkout.active.href;
 			return { id: 'resume-workout', label: 'Resume', href, primary: true };
 		}
-		const { id, label, href } = session.start;
-		if (id !== 'start-workout') return { id, label, href, primary: false };
+		const { id, href } = session.start;
+		if (id !== 'start-workout') return null;
 		const today = session.date === session.today;
 		return { id, label: today ? 'Start' : 'Start it today', href, primary: today };
+	});
+
+	/** What a baseline week's strength session says while its loads are still to find (Paper). */
+	const BASELINE_LEAD = 'No weights yet. Work up to each lift’s target effort, and log it.';
+
+	/** An older version's sentence: which version, and whether the current plan still has it. */
+	const olderWords = $derived.by(() => {
+		const older = session?.older;
+		if (!older) return null;
+		const gone = older.inCurrent ? '' : ' Your current plan no longer has this session.';
+		return `Version ${older.number} of your plan, as it was then.${gone}`;
+	});
+
+	/**
+	 * The one sentence under the rows (Paper, 4 · Train row 3): why a done or a passed session
+	 * stays as it is (EDITS_LOCKED, from the server), else how a baseline week finds its loads. An
+	 * older version and a skipped session say so above the rows instead.
+	 */
+	const lead = $derived.by(() => {
+		if (!session || session.older || skipped) return null;
+		return edits?.locked ?? (session.baseline ? BASELINE_LEAD : null);
+	});
+
+	/**
+	 * The one link row after the rows: the current version from an older one (when it still has
+	 * the session), Changes from a skipped session, the workout from a done one, else a baseline
+	 * week's why.
+	 */
+	const more = $derived.by(() => {
+		if (!session) return null;
+		if (session.older) return session.older.inCurrent ? 'current' : null;
+		if (skipped) return 'changes';
+		if (session.start?.id === 'done-workout') return 'done';
+		return session.baseline ? 'baseline' : null;
 	});
 
 	// ---- Back -------------------------------------------------------------------------------
@@ -266,8 +297,10 @@
 	</div>
 
 	{#if session}
+		<!-- A skipped session's rows are what it was ('It was', the server's), not its exercises. -->
+		{@const exercises = skipped ? [] : session.exercises}
 		<header class="head">
-			<h1>{session.title}</h1>
+			<h1 class:skipped>{session.title}</h1>
 			<p class="when" data-testid="session-when">
 				{#each session.whenParts as part, i (i)}{i ? ' · ' : ''}{#if part.status}<span
 							data-testid="session-status">{part.text}</span
@@ -275,45 +308,26 @@
 			</p>
 		</header>
 
-		<!-- An older version and a skipped session say so above the rows. -->
-		{#if session.older}
-			{@const older = session.older}
-			<div class="notice">
-				<Notice icon="clock" title="Older version · read-only" data-testid="older-version">
-					Version {older.number} of your plan, as it was then.
-					{#if older.inCurrent}
-						<a
-							class="current"
-							href={resolve('/(app)/train/session/[key]', { key: session.lineage })}
-							data-testid="current-version">See the current version</a
-						>
-					{:else}
-						Your current plan no longer has this session.
-					{/if}
-				</Notice>
-			</div>
-		{/if}
-		{#if session.status === 'skipped'}
-			<div class="notice">
-				<Notice icon="close" title="Skipped" data-testid="session-skipped">
-					It’s off your week and stays as it was planned: a skipped session can’t be moved or
-					changed. The reason, if you gave one, is kept with the change.
-					<a class="current" href={resolve('/(app)/train/history/[[version]]', {})}
-						>See why in History</a
-					>
-				</Notice>
-			</div>
+		<!-- An older version and a skipped session say so first, in one sentence above the rows. -->
+		{#if olderWords}
+			<p class="lead" data-testid="older-version">{olderWords}</p>
+		{:else if skipped}
+			<p class="lead" data-testid="session-skipped">
+				It stays in the plan as it was. A skipped session can’t be moved or changed.
+			</p>
 		{/if}
 
 		<!-- A strength session's exercises, each a row that opens Change on it (its words, and its
 		     edits while the session can change); a run's parts or a class's metrics, each a plain
-		     row. Their words are the server's (session-words.ts). -->
-		{#if session.exercises.length || session.rows.length}
-			<div class="rows" data-testid="session-rows">
-				{#each session.exercises as exercise (exercise.lineage)}
+		     row. Their words are the server's (session-words.ts). Done, they are quiet, each with a
+		     tick. -->
+		{#if exercises.length || session.rows.length}
+			<div class="rows" class:done data-testid="session-rows">
+				{#each exercises as exercise (exercise.lineage)}
 					<button
 						type="button"
 						class="exercise"
+						class:done
 						aria-haspopup="dialog"
 						aria-busy={asking === `exercise:${exercise.lineage}`}
 						onpointerdown={loadMenu}
@@ -335,6 +349,7 @@
 						<span class="load" class:quiet={exercise.line.loadQuiet} data-testid="exercise-load"
 							>{exercise.line.load ?? ''}</span
 						>
+						{#if done}<span class="tick"><Icon name="check" size={16} /></span>{/if}
 					</button>
 				{/each}
 				{#each session.rows as row, i (i)}
@@ -349,9 +364,10 @@
 			</div>
 		{/if}
 
-		<!-- Why a done or a passed session stays as it is: Change is gone. -->
-		{#if edits?.locked && session.status !== 'skipped'}
-			<p class="lead" data-testid="session-lead">{edits.locked}</p>
+		<!-- Why a done or a passed session stays as it is (Change is gone), or how a baseline
+		     week's loads are found. -->
+		{#if lead}
+			<p class="lead" data-testid="session-lead">{lead}</p>
 		{/if}
 
 		{#if session.instructions || session.notes}
@@ -361,9 +377,38 @@
 			</div>
 		{/if}
 
-		{#if session.baseline}
-			<div class="callout">
-				<BaselineCallout {...session.baseline} data-testid="baseline-callout" />
+		<!-- The one link row (Paper, 4 · Train "A baseline session", "A done session", "A skipped
+		     session"). A baseline week's why opens in place, with no JavaScript. -->
+		{#if more}
+			<div class="more">
+				{#if more === 'current'}
+					<a
+						class="link"
+						href={resolve('/(app)/train/session/[key]', { key: session.lineage })}
+						data-testid="current-version"
+					>
+						See the current version {@render chevron()}
+					</a>
+				{:else if more === 'changes'}
+					<a class="link changes" href={resolve('/(app)/train/history/[[version]]', {})}>
+						See it in Changes {@render chevron()}
+					</a>
+				{:else if more === 'done' && session.start}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an app path from start-link.ts -->
+					<a class="link" href={session.start.href} data-testid="done-workout">
+						See the workout {@render chevron()}
+					</a>
+				{:else if session.baseline}
+					<details class="baseline" data-testid="baseline-callout">
+						<summary class="link">What a baseline week is for {@render chevron()}</summary>
+						<div class="why">
+							<p>{session.baseline.lead}</p>
+							<ol>
+								{#each session.baseline.points as point, i (i)}<li>{point}</li>{/each}
+							</ol>
+						</div>
+					</details>
+				{/if}
 			</div>
 		{/if}
 
@@ -388,32 +433,29 @@
 			/>
 		{/if}
 	{:else if data.state === 'error'}
-		<PageHeader title="Session" eyebrow="Train" />
-		<Surface padding="none" radius="xl">
-			<EmptyState
-				icon="alert"
-				tone="combat"
-				title={data.error.title}
-				description={data.error.description}
-				data-testid="session-error"
+		<!-- One statement at the column's foot and the one thing to do (Train's state, v2/07a1):
+		     the screen's heading, since there is no session to title it. -->
+		<section class="state" data-testid="session-error" aria-labelledby="session-error-title">
+			<h1 id="session-error-title" class="statement">{data.error.title}</h1>
+			<p class="said">{data.error.description}</p>
+			<!-- The strong text link (an error line's Try again), not a Button: the route stays in
+			     budget. -->
+			<button
+				type="button"
+				class="text-link again"
+				data-strong
+				aria-busy={reloading}
+				disabled={reloading}
+				onclick={reload}
+				data-testid="session-retry">Try again</button
 			>
-				{#snippet actions()}
-					<!-- Train's inline Retry (its plate notice), not a Button: the route stays in budget. -->
-					<button
-						type="button"
-						class="retry"
-						aria-busy={reloading}
-						disabled={reloading}
-						onclick={reload}
-						data-testid="session-retry"
-					>
-						<Icon name="refresh" size={18} /> Retry
-					</button>
-				{/snippet}
-			</EmptyState>
-		</Surface>
+		</section>
 	{/if}
 </div>
+
+{#snippet chevron()}
+	<Icon name="chevron-right" size={14} class="chevron" />
+{/snippet}
 
 <style>
 	/* The screen fills the window above the tab bar, so the action stands at its foot (Today's). */
@@ -471,22 +513,14 @@
 		color: var(--color-text);
 	}
 
+	/* A skipped session's title steps back (Paper, "A skipped session"). */
+	h1.skipped {
+		color: var(--color-text-tertiary);
+	}
+
 	.when {
 		font: var(--type-body);
 		color: var(--color-text-secondary);
-	}
-
-	.notice {
-		padding-top: var(--space-7);
-	}
-
-	/* The notice styles its links (accent, underlined): on a line of its own, a 44 px target. */
-	.current {
-		display: flex;
-		align-items: center;
-		min-height: var(--touch-target);
-		margin-bottom: calc(var(--space-2) * -1);
-		font-weight: var(--weight-semibold);
 	}
 
 	/* Plain 60 px rows (Paper), a hairline under each but the last. */
@@ -569,6 +603,25 @@
 		color: var(--color-text-tertiary);
 	}
 
+	/* Done (Paper, "A done session"): the name and load secondary, the sets tertiary, and a tick
+	   in a 30 px slot at the end, as Train's week marks a done day. */
+	.exercise.done .name,
+	.rows.done .value {
+		color: var(--color-text-secondary);
+	}
+
+	.exercise.done .sets {
+		color: var(--color-text-tertiary);
+	}
+
+	.tick {
+		display: flex;
+		flex: none;
+		justify-content: flex-end;
+		width: 1.875rem; /* 30, Paper */
+		color: var(--color-text-tertiary);
+	}
+
 	/* A run's part or a class's metric: its label, and its value at the end (a run part's pace
 	   and effort under it). */
 	.fact {
@@ -619,8 +672,63 @@
 		color: var(--color-text-secondary);
 	}
 
-	.callout {
-		padding-top: var(--space-7);
+	/* The link row: its words, then the chevron at the end; a 44 px target. */
+	.more {
+		padding-top: var(--space-5);
+	}
+
+	.link {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		min-height: var(--touch-target);
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+		text-decoration: none;
+		cursor: pointer;
+		transition: color var(--duration-fast) var(--ease-standard);
+	}
+
+	/* 'See it in Changes' (Paper, "A skipped session"): a 60 px row in the rows' words. */
+	.link.changes {
+		min-height: 3.75rem; /* 60, Paper */
+		font: var(--type-row);
+		color: var(--color-text);
+	}
+
+	.link :global(.chevron) {
+		flex: none;
+		color: var(--color-text-tertiary);
+		transition: transform var(--duration-fast) var(--ease-out);
+	}
+
+	/* A baseline week's why: a native disclosure, its chevron turned while open. */
+	summary.link {
+		list-style: none;
+	}
+
+	summary.link::-webkit-details-marker {
+		display: none;
+	}
+
+	.baseline[open] > summary :global(.chevron) {
+		transform: rotate(90deg);
+	}
+
+	.why {
+		display: grid;
+		gap: var(--space-2);
+		padding-top: var(--space-2);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.why ol {
+		display: grid;
+		gap: var(--space-2);
+		margin: 0;
+		padding-left: var(--space-5);
 	}
 
 	/* The one action, at the column's foot: amber for today's session or Resume, quiet otherwise.
@@ -669,6 +777,16 @@
 			color: var(--color-text-secondary);
 		}
 
+		/* A done row's name is already secondary: it brightens instead. */
+		.exercise.done:hover .name,
+		.link:hover {
+			color: var(--color-text);
+		}
+
+		.link.changes:hover {
+			color: var(--color-text-secondary);
+		}
+
 		.go:hover {
 			background: var(--color-surface-3);
 		}
@@ -679,33 +797,42 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.go:active {
+		.go:active,
+		.baseline[open] > summary :global(.chevron) {
 			transform: none;
 		}
 	}
 
-	/* An accent text action with a 44 × 44 px target, as Train's notices word their Retry. */
-	.retry {
+	/* The load failed (Train's state, v2/07a1): one statement at the column's foot, its lead,
+	   and Try again. */
+	.state {
+		margin-top: auto;
+		padding-top: var(--space-10);
+		padding-bottom: var(--space-11);
+	}
+
+	.statement {
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+	}
+
+	.said {
+		padding: var(--space-3) 0 var(--space-7);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* The strong text link (.text-link[data-strong]) with a 44 px target. */
+	.again {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1-5);
-		min-width: var(--touch-target);
 		min-height: var(--touch-target);
-		padding: 0 var(--space-3);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
-		color: var(--color-accent-text);
+		font: var(--type-button);
 	}
 
-	.retry:disabled {
+	.again:disabled {
 		cursor: progress;
 		opacity: 0.6;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.retry:hover:not(:disabled) {
-			text-decoration: underline;
-			text-underline-offset: 3px;
-		}
 	}
 </style>
