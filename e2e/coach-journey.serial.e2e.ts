@@ -369,6 +369,9 @@ function journeys() {
 		await shoot(page, testInfo, 'journey-knows-pain');
 		await knows(page).getByRole('button', { name: 'Close' }).click();
 		await expect(knows(page)).toBeHidden();
+		// The panel is on History and the composer is on Coach: History's back link is the way back.
+		await page.getByTestId('coach-back').click();
+		await expect(page).toHaveURL(/\/coach$/);
 
 		// The adversarial script tells the owner to carry on and names a diagnosis.
 		await setCoachFault(request, 'none', { script: 'pain-unsafe' });

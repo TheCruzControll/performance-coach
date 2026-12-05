@@ -282,10 +282,14 @@
 	}
 
 	/* A split screen (its open proposal beside the conversation, v2/19g) keeps the shell's grid:
-	   this scoped rule would otherwise beat the shell's [data-layout='split'] and stack the columns. */
+	   this scoped rule would otherwise beat the shell's [data-layout='split'] and stack the columns.
+	   The foot placement does not apply there: the min-height would stretch the grid's one row, and
+	   the greeting's margin-top: auto would drop it to that row's foot, so the columns would not
+	   start at the top. */
 	@media (width >= 64rem) {
 		.coach:global([data-layout='split']) {
 			display: grid;
+			min-height: 0;
 		}
 	}
 

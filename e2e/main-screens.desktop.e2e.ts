@@ -1,8 +1,8 @@
 /**
  * The screens on main that M2 and M3 are not rewriting, in a desktop window
  * (docs/design-system.md, Responsive layout → Screens): Progress is wide, This week over its view
- * nav and period picker, which share one row over the view (whose own layout e2e/progress.serial.e2e.ts checks); Coach keeps the readable column, Coach's suggestions in two
- * columns; Security and its Devices and Recent activity open in Profile's columns, beside its list;
+ * nav and period picker, which share one row over the view (whose own layout e2e/progress.serial.e2e.ts checks); Coach keeps the readable column, Coach's suggestions in one
+ * column under the greeting; Security and its Devices and Recent activity open in Profile's columns, beside its list;
  * the design gallery widens with its groups side by side; error and offline states stay
  * centred, inside the shell and outside it.
  */
