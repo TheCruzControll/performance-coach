@@ -18,7 +18,7 @@ project, failed or not run), and a row citing one is unproven, as is a row that 
 unit and integration jobs passed whole; they keep no per-test report, so a vitest test that skips
 itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 
-569 rows: 375 proven, 171 unproven, 23 missing.
+569 rows: 374 proven, 172 unproven, 23 missing.
 
 | Source | Rows | Proven | Unproven | Missing |
 | --- | --- | --- | --- | --- |
@@ -27,7 +27,7 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | §3 Onboarding & training profile (everything editable later) | 32 | 32 | 0 | 0 |
 | §4 AI coach architecture | 49 | 47 | 2 | 0 |
 | §5 Adaptive programming & progression | 42 | 31 | 11 | 0 |
-| §6 Exercise substitutions & feedback | 11 | 10 | 1 | 0 |
+| §6 Exercise substitutions & feedback | 11 | 9 | 2 | 0 |
 | §7 Workout application & interface | 32 | 18 | 14 | 0 |
 | §8 Timers & utilities | 15 | 12 | 2 | 1 |
 | §9 Workout persistence & training history | 28 | 25 | 3 | 0 |
@@ -54,7 +54,7 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | M8 Performance & design refinement | 2 | 0 | 1 | 1 |
 | M9 Final QA & production release | 3 | 0 | 2 | 1 |
 
-## An agent can close (101)
+## An agent can close (102)
 
 | Row | Status | Why | Closes when |
 | --- | --- | --- | --- |
@@ -79,6 +79,7 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 | 5.36 | unproven | Proven in the domain only. Every test on real Postgres, on Train and through the coach uses the squats-before-Muay Thai example: no week with heavy legs the day before a long run is evaluated in SQL, shown as a heads-up on Train, or explained by a MockProvider turn. The weekly review e2e shows legs still tired for a long run only as residual fatigue in a logged week. | A seeded week with legs the day before the long run through tests/integration/periodisation/evaluate.test.ts, Train’s heads-up in e2e/train-findings.serial.e2e.ts, and a scripted coach turn (M7.1). |
 | 5.37 | unproven | Proven in the domain only. The rule (placement.intervals_after_very_demanding) is cited by no integration, browser or coach test: no week with intervals the day after a very demanding day is evaluated in SQL, shown on Train, or explained by a MockProvider turn. | A seeded week with intervals after a long run through tests/integration/periodisation/evaluate.test.ts, Train’s heads-up in e2e/train-findings.serial.e2e.ts, and a scripted coach turn (M7.1). |
 | 5.42 | unproven | Train explains a clash with its why and its fix in a browser, but a kept priority trade-off (‘Trade-off, explained’) and the ‘Why <day>?’ list are checked in a browser only on /design’s fixture, never on a real program; on real data they are proven by integration tests alone. | An e2e on a seeded program whose week keeps a clash for the higher-priority goal: Train shows the trade-off note and the day’s why with its stored decisions. |
+| 6.1 | unproven | e2e proof e2e/workout-substitute.serial.e2e.ts ("offline, the substitute’s load comes from its last top set, and the swap syncs once back online") is not in the record of full run 47571352768, which predates its citation | record a full run (node scripts/traceability/record-run.ts <runId>) that passes it in some project |
 | 6.7 | unproven | No Playwright test opens a run’s or a class’s options (SessionActionsSheet): Swap to a zone 2 bike and Swap to a lighter session are proven only below the screen, by the sync dispatcher and the domain. | An e2e in workout-run.serial.e2e.ts and workout-other.serial.e2e.ts that taps session-action-swap, picks the bike or the lighter format, and finds it in Postgres with the planned session completed once. |
 | 7.3 | unproven | e2e proof e2e/persistence-matrix.serial.e2e.ts ("killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the resting screen heads the main column, All exercises marks the exercise with its planned sets done, and it syncs exactly 6 rows") is not in the record of full run 47571352768, which predates its citation | record a full run (node scripts/traceability/record-run.ts <runId>) that passes it in some project |
 | 7.8 | unproven | e2e proof e2e/workout-strength.e2e.ts ("the back squat asks for effort 7 and starts from last week’s set, never an invented weight; Sets so far lists the plan") is not in the record of full run 47571352768, which predates its citation | record a full run (node scripts/traceability/record-run.ts <runId>) that passes it in some project |
@@ -464,7 +465,7 @@ itself at run time (`skipIf`, `runIf`, `ctx.skip()`) is not seen.
 
 | Row | Requirement | Met by | Proof | Status |
 | --- | --- | --- | --- | --- |
-| 6.1 | Quick in-workout actions: machine unavailable | `src/routes/workout/ExerciseActionsSheet.svelte`<br>`src/lib/domain/workout/substitution.ts` | e2e: `e2e/workout-substitute.serial.e2e.ts` (swaps for this session only: the substitute logs as itself, never with the planned load)<br>e2e: `e2e/workout-substitute.serial.e2e.ts` (offline, says there are no previous sets here, and the swap syncs once back online) | proven |
+| 6.1 | Quick in-workout actions: machine unavailable | `src/routes/workout/ExerciseActionsSheet.svelte`<br>`src/lib/domain/workout/substitution.ts` | e2e: `e2e/workout-substitute.serial.e2e.ts` (swaps for this session only: the substitute logs as itself, never with the planned load)<br>e2e: `e2e/workout-substitute.serial.e2e.ts` (offline, the substitute’s load comes from its last top set, and the swap syncs once back online) | unproven |
 | 6.2 | I don't like this exercise | `src/routes/workout/ExerciseActionsSheet.svelte`<br>`src/lib/domain/workout/substitution.ts` | e2e: `e2e/workout-substitute.serial.e2e.ts` (confirmed: a lasting dislike, the plan swaps from today, and Profile lists it)<br>e2e: `e2e/workout-substitute.serial.e2e.ts` (asks first: Cancel changes nothing) | proven |
 | 6.3 | this hurts | `src/routes/workout/PainSheet.svelte`<br>`src/lib/domain/workout/copy.ts`<br>`src/lib/domain/workout/substitution.ts` | e2e: `e2e/workout-pain.serial.e2e.ts` (Stop: the exercise reads Stopped, and the report is stored with what was said)<br>e2e: `e2e/workout-pain.serial.e2e.ts` (Stop is first and in view, the details folded; the gentler options come second) | proven |
 | 6.4 | suggest an alternative | `src/routes/workout/ExerciseActionsSheet.svelte`<br>`src/lib/domain/workout/substitution.ts` | e2e: `e2e/workout-substitute.serial.e2e.ts` (an assisted alternative asks for assistance and stores it, with no weight or e1RM)<br>e2e: `e2e/workout-substitute.serial.e2e.ts` (with bodyweight only nothing fits the power clean: why, and Skip exercise) | proven |

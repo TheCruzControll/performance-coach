@@ -346,6 +346,28 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(rows(page)).toHaveCount(3);
 	});
 
+	test('every set logged, the exercise keeps its options: its Exercise options opens them, as the label line did', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '100' });
+		for (let set = 0; set < 3; set += 1) await complete(page);
+		await goToExercise(page, 'Leg press');
+		const state = page.getByTestId('exercise-state');
+		await expect(state.getByTestId('exercise-done')).toHaveText('All sets logged');
+		// No set screen, so no label line: the state's own button opens the exercise's options.
+		await expect(logger(page)).toHaveCount(0);
+		const options = state.getByTestId('exercise-line');
+		await expect(options).toHaveText('Exercise options');
+		await options.click();
+		const sheet = page.getByTestId('exercise-actions-sheet');
+		await expect(sheet.getByRole('heading', { name: 'Exercise options' })).toBeVisible();
+		await expect(sheet).toContainText('Leg press');
+		await expect(sheet.getByTestId('action-machine_unavailable')).toBeVisible();
+		await expect(sheet.getByTestId('ask-coach')).toBeVisible();
+		await closeSheet(page, 'exercise-actions-sheet');
+	});
+
 	test("the plank's editor offers its time and an added weight, never a weight, reps or missed reps", async ({
 		page
 	}) => {

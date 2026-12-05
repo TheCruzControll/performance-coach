@@ -339,7 +339,7 @@ test.describe('machine unavailable', () => {
 		await expect(hint(page)).toContainText('140 kg × 8');
 	});
 
-	test('offline, says there are no previous sets here, and the swap syncs once back online', async ({
+	test('offline, the substitute’s load comes from its last top set, and the swap syncs once back online', async ({
 		page,
 		context,
 		request
