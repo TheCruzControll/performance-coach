@@ -2,7 +2,8 @@
  * One duration and one load for a stored workout, on real Postgres: History's list
  * (listWorkouts), its detail (getWorkoutDetail) and Progress's week (getWeekSoFar) read the same
  * row the same way. A workout stored without a duration (one finished on a device that had no
- * stopwatch for it) lasts the time logged in it, a class's minutes or a run's time, in all three.
+ * stopwatch for it) lasts the time logged in it, a class's minutes or a run's time, in all three;
+ * one stored without a session RPE is rated by its run's or class's own, in all three too.
  * Rows are written straight into their tables through M3's history fixtures.
  */
 import { eq } from 'drizzle-orm';
@@ -103,11 +104,11 @@ describe('a workout stored without a duration', () => {
 });
 
 describe('a workout stored without a session RPE', () => {
-	it('a class rated only in its own record has the load Progress counts from that RPE in the list', async () => {
+	it('a class rated only in its own record has the load Progress counts from that RPE in the list and the detail', async () => {
 		await withRollback(async (db) => {
 			const me = await owner(db);
 			// The fixture's class record carries RPE 7.
-			await logOther(db, me, {
+			const classId = await logOther(db, me, {
 				startedAt: utc(TODAY, '19:00'),
 				durationSeconds: 3600,
 				sessionRpe: null
@@ -116,6 +117,10 @@ describe('a workout stored without a session RPE', () => {
 			const week = await getWeekSoFar(me, { today: TODAY }, { db });
 			expect(week.load.value).toBe(sessionLoad(60, 7));
 			expect(item).toMatchObject({ sessionRpe: null, sessionLoad: week.load.value });
+			const { list, detail } = await listedAndDetailed(db, me, classId);
+			const rated = { durationSeconds: 3600, sessionLoad: week.load.value };
+			expect(list).toEqual(rated);
+			expect(detail).toEqual(rated);
 		});
 	});
 });
