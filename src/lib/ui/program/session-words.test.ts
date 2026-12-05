@@ -746,6 +746,22 @@ describe('exerciseWords', () => {
 		]);
 	});
 
+	it('a tempo on another set ends its detail line, after its rest', () => {
+		const squat = exerciseWords(
+			{
+				instructions: null,
+				notes: null,
+				sets: [
+					set({ role: 'top', sets: 1, restSeconds: 180 }),
+					set({ role: 'back_off', tempo: '3010' })
+				]
+			},
+			kg
+		);
+		// Its line ends in its tempo, after its rest; the main set's own lines follow the others.
+		expect(squat.detail[0]).toBe('Back-off · 3 × 5 @ RPE 7 · Rest 2:00 · Tempo 3010');
+	});
+
 	it('counts a held time, a distance and a range, one set or several', () => {
 		const plank = set({ repsMin: null, repsMax: null, seconds: 45 });
 		expect(words([plank])).toMatchObject({ line: { sets: '3 × 0:45' }, summary: '3 sets of 0:45' });
