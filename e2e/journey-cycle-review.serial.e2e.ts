@@ -175,7 +175,7 @@ async function onTime(page: Page, seeded: SeededReview, testInfo: TestInfo) {
 	await changeLink(page, 1).click();
 	await expect(page).toHaveURL(/\/train\/history\/1$/);
 	await expect(page.getByTestId('older-version')).toContainText('An earlier version, read-only');
-	await expect(page.getByTestId('move-session')).toHaveCount(0);
+	await expect(page.getByTestId('change-session')).toHaveCount(0);
 	await capture(page, testInfo, '5-history-version-1');
 	expect((await programVersions(seeded.programId!)).map((v) => [v.number, v.current])).toEqual([
 		[1, false],
