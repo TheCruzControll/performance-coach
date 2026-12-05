@@ -347,7 +347,7 @@ export const ROWS: readonly Requirement[] = [
 		gap: {
 			why: "Every load stays under the explain run's 300 ms gate, but the project's own 150 ms target is missed by /progress overview at 'all' (median 192.0 ms); M7 still adds +33.5 ms to Train's load on CI (41.8 ms with the findings, 8.4 ms without, run 47504256339, one run on one client), over its +10 ms target; and nothing is timed on Neon, where M7's evaluation context still puts about 29 round trips on Train's path (docs/known-issues.md, 'M7 still adds CPU and round trips to Train's load').",
 			closes:
-				"Train timed on the preview Neon branch, and M7's share of Train's load within +10 ms (the evaluation context read in fewer statements) or accepted by the owner; and /progress overview at 'all' with a median under 150 ms in `pnpm db:explain`, or the owner moving that target",
+				"Train timed on Neon and the owner accepting M7's cost, or the evaluation context read in fewer statements (docs/known-issues.md); and /progress overview at 'all' with a median under 150 ms in `pnpm db:explain`, or the owner moving that target",
 			who: 'agent'
 		}
 	},

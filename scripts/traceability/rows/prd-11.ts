@@ -37,6 +37,18 @@ const NEXT_BLOCK = 'src/lib/domain/programming/next-block/generate.ts';
 
 export const CONTEXT: readonly Context[] = [];
 
+/**
+ * What S6's fix left: a block cut in two by a re-plan made before it is not repaired, and its
+ * review at its end reads only the weeks after the re-plan (row 11.12). The figures these rows
+ * certify are the ones such a review would get wrong.
+ */
+const SPLIT_BEFORE_FIX = {
+	why: 'Proven on a block planned or re-planned since S6’s fix. A block cut in two by a re-plan made before it is not repaired, and its review would leave the weeks before the re-plan out of this section (row 11.12). No one has checked whether production holds such a block.',
+	closes:
+		'Row 11.12’s gap closes: production is checked and holds no block cut in two, or the owner decides what to do with one.',
+	who: 'owner'
+} as const;
+
 export const ROWS: readonly Requirement[] = [
 	{
 		id: '11.1',
@@ -202,7 +214,7 @@ export const ROWS: readonly Requirement[] = [
 			why: 'A block re-planned for new priorities since S6’s fix (#694) stays one block, and its review at its end reads it from its first Monday (the season’s act 6 and replan-keeps-block.test.ts). A block re-planned before that fix is not repaired: a version whose generator starts perfo-replan/1+ may hold it as two rows of the same phase, and the review at its end covers only the weeks after the re-plan, so its adherence, goal progress and every other section leave the weeks before out (docs/known-issues.md, ‘A block re-planned for new priorities before S6’s fix stays cut in two’). No one has checked whether production holds such a version: no agent reads production.',
 			closes:
 				'A check of production that finds no version holding a block cut in two, recorded as it closes that docs/known-issues.md entry; or the owner’s call to repair such a version, or to accept it until the program holding it ends.',
-			who: 'decision'
+			who: 'owner'
 		}
 	},
 	{
@@ -237,7 +249,8 @@ export const ROWS: readonly Requirement[] = [
 				file: CYCLE,
 				title: 'the server renders goal progress, the figures and each chart’s table twin'
 			}
-		]
+		],
+		gap: SPLIT_BEFORE_FIX
 	},
 	{
 		id: '11.15',
@@ -274,7 +287,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Playwright shows the Accumulated fatigue section and its verdict line, and the ACWR caveat only when the fixture happens to have an ACWR; no test checks the fatigue level or reasons it states.',
+			why: 'Playwright shows the Accumulated fatigue section and its verdict line, and the ACWR caveat only when the fixture happens to have an ACWR; no Playwright test checks the fatigue level or reasons it states (the unit test below asserts the level).',
 			closes:
 				'A cycle-review.serial.e2e.ts assertion that the fatigue item shows the stored level and reasons, on a block-end fixture with accumulated fatigue.',
 			who: 'agent'
@@ -287,7 +300,7 @@ export const ROWS: readonly Requirement[] = [
 		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
 		proof: [{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES }],
 		gap: {
-			why: 'Half the pair: planned against achieved hard sets per group equal the oracle and the snapshot, but the cycle review’s intensity is asserted by no test.',
+			why: 'Half the pair: planned against achieved hard sets per group equal the oracle and the snapshot, but the cycle review’s intensity is asserted by no Playwright test (tests/integration/reviews/cycle.test.ts asserts its verdict).',
 			closes:
 				'A cycle-review.serial.e2e.ts assertion of the volume section’s intensity figure against an oracle over the block’s dates.',
 			who: 'agent'
@@ -299,7 +312,8 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'screen',
 		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
 		proof: [
-			// The effectiveness table says each exercise's stored verdict, then Keep or Rotate; the
+			// The effectiveness table says each exercise's stored verdict (the screen is compared with the
+			// snapshot, not an oracle, and its Keep or Rotate cell is matched by shape only); the
 			// integration test checks each verdict's e1RM halves against M3's series over SQL rows.
 			{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES },
 			{
@@ -307,7 +321,8 @@ export const ROWS: readonly Requirement[] = [
 				file: 'tests/integration/reviews/cycle.test.ts',
 				title: CYCLE_EVALUATION
 			}
-		]
+		],
+		gap: SPLIT_BEFORE_FIX
 	},
 	{
 		id: '11.19',
@@ -320,7 +335,8 @@ export const ROWS: readonly Requirement[] = [
 			// completed, skipped and missed equal the adherence oracle over its dates, which start on
 			// week 1's Monday, and completed is every session the story logged in the camp (S6, #694).
 			{ kind: 'e2e', file: SEASON, title: STORY }
-		]
+		],
+		gap: SPLIT_BEFORE_FIX
 	},
 	{
 		id: '11.20',
