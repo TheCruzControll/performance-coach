@@ -102,6 +102,14 @@ const WEEKLY_AGED = {
 	title:
 		'review-aged: decided late in the week › the passed changes are struck through, the rest are applied, and Train lists only those'
 };
+/**
+ * The season (e2e/season-story.ts, its STORY), one test in each of its files: on an iPhone and in
+ * a desktop window. Strength, runs and the Muay Thai class planned around each other, logged, and
+ * read back by the weekly review. Nightly only: neither file is an e2e/journey-* file.
+ */
+const SEASON_STORY =
+	'a season: onboarding, the build, weeks of logging, a review, a re-plan, a deload, the next block and the coach';
+
 /** coach-journeys' journeys (the M5 brief's list), each a test on an iPhone and on a desktop window. */
 const COACH_JOURNEYS = [
 	'journey 1: how has my bench progressed: the facts and their sources are the sets Postgres holds',
@@ -222,7 +230,11 @@ export const JOURNEYS: readonly JourneyEntry[] = [
 	{
 		id: 'concurrent-disciplines',
 		prd: '§19: multiple concurrent disciplines',
-		pending: 'journey-concurrent-disciplines'
+		projects: SERIAL,
+		tests: [
+			{ file: 'season.serial.e2e.ts', title: SEASON_STORY },
+			{ file: 'season-desktop.serial.e2e.ts', title: SEASON_STORY }
+		]
 	},
 	{
 		id: 'coach',

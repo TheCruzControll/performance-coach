@@ -30,11 +30,11 @@ docs/performance.md; it is in progress because its performance slice was closed 
 page load misses its target. Its merged-slice count is its 61 merged PRs, which the branch names in
 the history undercount. M7 has evidence recorded per criterion, with its numbers in
 docs/performance.md: the PRD §5 examples are tested as domain rules, and one of them through the
-coach's mock provider. It is in progress because the multi-discipline journey was never built and
-the real-device checklist's M7 items have not been run. Its count is its 67 merged PRs, `m7/` and
-`m7r/`. M9 has substantial merged work but no recorded verification against its acceptance
-criteria. Treat it as built and unverified until someone runs the criteria and updates
-milestones.md.
+coach's mock provider. It is in progress because the multi-discipline journey, the season, has run
+on one weekday only and the real-device checklist's M7 items have not been run. Its count is its
+67 merged PRs, `m7/` and `m7r/`. M9 has substantial merged work but no recorded verification
+against its acceptance criteria. Treat it as built and unverified until someone runs the criteria
+and updates milestones.md.
 
 ## Recently merged
 
