@@ -2,12 +2,17 @@
  * `pnpm auth:reset-owner` deletes every credential of the owner, so it must only ever touch the
  * database it was explicitly pointed at. Without DATABASE_URL_UNPOOLED it refuses before
  * connecting anywhere (the `--confirm` and interactive-terminal refusals need a database to show
- * the plan first: tests/integration/auth/reset-owner-cli.test.ts).
+ * the plan first: tests/integration/auth/reset-owner-cli.test.ts). Where it connects is read as
+ * pg reads the URL (scripts/backup/cli-support.ts databaseTarget), pinned in process with pg's
+ * connect and query spied on.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { resetOwnerAuth, resetTarget } from './auth-reset-owner';
+import { PassThrough } from 'node:stream';
+import pg from 'pg';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { main, resetOwnerAuth, resetTarget } from './auth-reset-owner';
+import { Refusal } from './backup/cli-support';
 
 const root = new URL('../', import.meta.url);
 
@@ -40,6 +45,81 @@ describe('owner reset target', () => {
 		});
 		expect(result.status, result.stderr).toBe(2);
 		expect(result.stderr).toContain('Refusing to run: set DATABASE_URL_UNPOOLED');
+		expect(result.stdout).not.toContain('Database:');
+		expect(result.stderr).not.toMatch(/ECONNREFUSED/);
+	});
+});
+
+describe('owner reset reads its target where pg will connect', () => {
+	let connect: ReturnType<typeof vi.spyOn>;
+	let query: ReturnType<typeof vi.spyOn>;
+
+	beforeEach(() => {
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		connect = vi.spyOn(pg.Client.prototype, 'connect').mockResolvedValue(undefined as never);
+		query = vi
+			.spyOn(pg.Client.prototype, 'query')
+			.mockResolvedValue({ rows: [{ owner: null, passkeys: 1, sessions: 1, links: 0 }] } as never);
+		vi.spyOn(pg.Client.prototype, 'end').mockResolvedValue(undefined as never);
+	});
+
+	afterEach(() => vi.restoreAllMocks());
+
+	/** Runs the command in a terminal that types `answer`; returns its exit code and the prompt. */
+	async function typed(url: string, answer: string) {
+		const input = Object.assign(new PassThrough(), { isTTY: true });
+		const output = new PassThrough();
+		let prompt = '';
+		output.on('data', (chunk: Buffer) => (prompt += chunk.toString()));
+		const run = main(['--confirm'], { DATABASE_URL_UNPOOLED: url }, { input, output });
+		input.end(`${answer}\n`);
+		return { code: await run, prompt };
+	}
+
+	const statements = () => query.mock.calls.map((call: unknown[]) => String(call[0]).trim());
+
+	it('asks for the database and the host pg connects to, not the URL text', async () => {
+		const url = 'postgres://coach@[::1]:1/coach_dev';
+		const wrong = await typed(url, 'coach_dev@[::1]');
+		expect(wrong.prompt).toContain('Type the database name (coach_dev@::1) to continue: ');
+		expect(wrong.code).toBe(1);
+		expect(statements()).not.toContain('begin');
+
+		const right = await typed(url, 'coach_dev@::1');
+		expect(right.code).toBe(0);
+		expect(statements()).toContain('begin');
+	});
+
+	it('refuses a URL whose own host is not the one pg would connect to, before connecting', async () => {
+		const run = main(
+			['--confirm'],
+			{ DATABASE_URL_UNPOOLED: 'postgres://coach@localhost:1/coach_dev?host=db.example.test' },
+			{ input: Object.assign(new PassThrough(), { isTTY: true }), output: new PassThrough() }
+		);
+		await expect(run).rejects.toThrow(Refusal);
+		await expect(run).rejects.toThrow(
+			'Refusing to run: DATABASE_URL_UNPOOLED names host "localhost" but would connect to "db.example.test"'
+		);
+		expect(connect).not.toHaveBeenCalled();
+	});
+
+	it('refuses that URL as the real command too, before connecting to any database', () => {
+		// The host parameter names 127.0.0.1 port 1, which refuses: a connection attempt would say so.
+		const result = spawnSync(process.execPath, ['scripts/auth-reset-owner.ts', '--confirm'], {
+			cwd: root,
+			env: {
+				PATH: process.env.PATH ?? '',
+				DATABASE_URL_UNPOOLED: 'postgres://u@localhost:1/neondb?host=127.0.0.1'
+			},
+			input: '',
+			encoding: 'utf8',
+			timeout: 15_000
+		});
+		expect(result.status, result.stderr).toBe(2);
+		expect(result.stderr).toContain(
+			'Refusing to run: DATABASE_URL_UNPOOLED names host "localhost" but would connect to "127.0.0.1"'
+		);
 		expect(result.stdout).not.toContain('Database:');
 		expect(result.stderr).not.toMatch(/ECONNREFUSED/);
 	});
