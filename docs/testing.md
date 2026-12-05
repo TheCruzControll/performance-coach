@@ -342,7 +342,7 @@ of them is set in CI, whose legs run the local projects only.
 | `E2E_BASE_URL`         | The `deployed` mode: that origin, test auth off. Global setup touches no database and starts nothing. The projects are `deployed-setup` (`e2e/deployed-setup.ts`: `/api/health` is up with a version, and `POST /api/test-support/session` is a 404), then the read-only smoke specs (`*.smoke.e2e.ts`, signed out) on an iPhone and a desktop window in Chromium and WebKit. Never retried. |
 | `E2E_TEST_AUTH`        | `1` with `E2E_BASE_URL`: the `external-local` mode instead, a server someone else started with test routes on, over the e2e database. Global setup resets and mints; the whole local suite runs.                                                                                                                                                                                             |
 | `E2E_BYPASS_SECRET`    | With `E2E_BASE_URL`: Vercel's Protection Bypass for Automation. Every request of the run sends `x-vercel-protection-bypass` and `x-vercel-set-bypass-cookie: true` (`bypassHeaders`), so a preview behind Vercel Authentication answers; the cookie it sets is meant to cover what the headers may miss, such as the service worker's own fetches (unverified until a preview run).          |
-| `E2E_EXPECT_VERSION`   | The version `/api/health` must report (`0.1.0+<sha7>`), so the run fails on a stale deployment. The post-deploy smoke passes the commit it deployed. Optional.                                                                                                                                                                                                                               |
+| `E2E_EXPECT_VERSION`   | The version `/api/health` must report (`0.1.0+<sha7>`), so the run fails on a stale deployment. Optional: read the target's `/api/health` first, since a build with no Git data reports `0.1.0+local`.                                                                                                                                                                                       |
 | `E2E_SETUP_TOKEN`      | With `E2E_BASE_URL`: adds the `deployed-journey` project, the signed-in golden path, which sets the owner up with this token. Its hash must be the target's `OWNER_SETUP_TOKEN_HASH`. Local runs mint their own in global setup.                                                                                                                                                             |
 | `E2E_DEPLOYED_LOCAL`   | `1`: the `local-deployed` mode. Global setup builds and starts the Node build here with test routes, cron and backups off, on the database the main run left behind (it refuses one with no owner); the projects are a deployed run's: the target check and the smoke specs (`pnpm test:e2e:deployed`).                                                                                      |
 | `E2E_DEPLOYED_JOURNEY` | `1` with `E2E_DEPLOYED_LOCAL=1` and `E2E_TLS=1`: the golden path's local control, below. Refused in any other mode, and without `E2E_TLS=1`.                                                                                                                                                                                                                                                 |
@@ -364,9 +364,10 @@ and calls no test route; `scripts/deployed-journey-imports.test.ts` fails if a f
 names a test-only route. The `*.deployed.ts` name matches no local project (`scripts/playwright-projects.test.ts`
 checks), so no pull-request, scheduled or manual CI leg runs it. Each run keeps its named screens,
 `browser-errors.txt` (console errors and exceptions, recorded, not asserted), `video.webm` and
-`trace.zip` in `test-results/deployed-journey.deployed.-…/`. The trace holds every request as
-sent, the setup token and a deployment's bypass secret among them: keep it to yourself and delete
-it after.
+`trace.zip` in `test-results/deployed-journey.deployed.-…/`, and the HTML report copies the trace
+and the video into `playwright-report/`. The trace holds every request as sent, the setup token
+and a deployment's bypass secret among them, and the screens, the video and the trace show the
+owner's recovery codes: keep both folders to yourself and delete them after.
 
 **The local control** runs the same spec on the production-shaped Node build, so a failure only the
 deployment shows can be told from one the build has anyway:
@@ -390,11 +391,13 @@ reset, the build and the server's start.
 **The preview run (needs the owner; not yet run).** Nothing here is automated, and the steps touch
 Vercel and Neon, so the owner does them:
 
-1. A throwaway, empty database, never a copy of production data: Neon → Branches → New branch,
-   parent `production`, **Schema only** (never "Reset from parent" or a branch with data), then
-   empty it as step 1 of "Resetting the preview database" does (docs/deployment.md), so the
-   build migrates it from scratch. An empty database of its own on the `preview` branch also
-   works. Note both connection strings: pooled (`-pooler` host) and direct.
+1. A throwaway, empty database, never a copy of production data. The safest is a new, empty
+   database of its own on the `preview` branch: nothing has to be dropped, and the build migrates
+   it from scratch. The fallback is Neon → Branches → New branch, parent `production`, **Schema
+   only** (never "Reset from parent" or a branch with data), emptied as step 1 of "Resetting the
+   preview database" does (docs/deployment.md); check the branch selector twice before running
+   that SQL, because `production` sits beside it. Note both connection strings: pooled
+   (`-pooler` host) and direct.
 2. A setup token: `pnpm auth:setup-token`. Keep the token; the hash goes to Vercel next. Each token
    sets up once and expires after 24 hours.
 3. Vercel → Project → Settings → Environment Variables, each scoped to **Preview** and to the Git
@@ -415,11 +418,12 @@ Vercel and Neon, so the owner does them:
      pnpm exec playwright test --project=deployed-journey
    ```
 
-   `E2E_EXPECT_VERSION=0.1.0+<sha7>` pins the commit. The run sets the owner up for good: run it
+   `E2E_EXPECT_VERSION` pins the version: use what the preview's `/api/health` reports, which may
+   be `0.1.0+local` for a CLI deploy. The run sets the owner up for good: run it
    again only on a new empty database with a new token.
 
 7. Clean up: delete the branch-scoped variables, the Neon branch (or database), the bypass secret
-   and the deployment; delete `test-results/` after reading the trace.
+   and the deployment; delete `test-results/` and `playwright-report/` after reading the trace.
 
 ### Desktop
 
