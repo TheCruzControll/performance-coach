@@ -29,14 +29,14 @@ export interface AuthActivity {
 const LABELS: Record<AuthEventType, { label: string; tone: ActivityTone } | null> = {
 	'setup.completed': { label: 'Account set up', tone: 'positive' },
 	'setup.failed': { label: 'Setup attempt refused', tone: 'warning' },
-	'signin.succeeded': { label: 'Signed in with a passkey', tone: 'neutral' },
+	'signin.succeeded': { label: 'Signed in', tone: 'neutral' },
 	'signin.failed': { label: 'Sign-in attempt failed', tone: 'warning' },
 	'passkey.added': { label: 'Passkey added', tone: 'positive' },
 	'passkey.renamed': { label: 'Passkey renamed', tone: 'neutral' },
 	'passkey.removed': { label: 'Passkey removed', tone: 'neutral' },
 	'recovery.used': { label: 'Recovery code used', tone: 'warning' },
 	'recovery.failed': { label: 'Recovery code rejected', tone: 'warning' },
-	'recovery.regenerated': { label: 'New recovery codes created', tone: 'neutral' },
+	'recovery.regenerated': { label: 'New recovery codes', tone: 'neutral' },
 	'session.revoked': { label: 'Signed out another device', tone: 'neutral' },
 	'session.revoked_others': { label: 'Signed out everywhere else', tone: 'neutral' },
 	'reauth.succeeded': { label: 'Confirmed with a passkey', tone: 'neutral' },
@@ -126,7 +126,7 @@ export async function recentAuthActivity(
 		.filter((item) => pinned.has(item.id) || others-- > 0)
 		.map(({ attempts, more, ...item }) =>
 			attempts > 1 || more
-				? { ...item, label: `${attempts}${more ? '+' : ''} failed sign-in attempts` }
+				? { ...item, label: `${attempts}${more ? '+' : ''} failed sign-ins` }
 				: item
 		);
 }

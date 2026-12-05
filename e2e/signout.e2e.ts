@@ -19,6 +19,16 @@ test('WebKit: sign-out clears the cookie, account caches and IndexedDB, keeps pr
 	browserName
 }) => {
 	test.skip(browserName !== 'webkit', 'Chromium runs this after a real passkey sign-in');
+	// iOS Safari has passkeys, but some of CI's Linux WebKit builds expose no WebAuthn, where the
+	// sign-in screen says this browser can't use passkeys in place of its signed-out line. The
+	// screen asks what @simplewebauthn/browser asks: is PublicKeyCredential a function.
+	await page.addInitScript(() => {
+		if (typeof globalThis.PublicKeyCredential === 'function') return;
+		Object.defineProperty(globalThis, 'PublicKeyCredential', {
+			value: function PublicKeyCredential() {},
+			configurable: true
+		});
+	});
 	// The context's request client shares the browser's cookie jar: the page is now signed in.
 	const minted = await context.request.post('/api/test-support/session', { headers: SAME_ORIGIN });
 	expect(minted.status()).toBe(200);

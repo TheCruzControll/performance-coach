@@ -72,13 +72,15 @@ extension on the owner's browser can act as the owner.
 
 ### Sign-in
 
-The sign-in screen (`/`) offers the passkey two ways: **conditional UI** (Safari and Chrome offer
-the saved passkey in the autofill of the account field) and a **Sign in with passkey** button
-(modal). Options carry a fresh single-use challenge (5-minute lifetime, purpose `authenticate`);
-the browser's assertion is verified by SimpleWebAuthn against the challenge, origin, RP ID, the
-stored public key and counter, with user verification required. The user handle in the assertion
-must be the owner's. Success **rotates** the session: the cookie the device presented (if any)
-is revoked and a new token is issued. The return path (`?next=`) is accepted only as a same-origin
+The sign-in screen (`/`) offers the passkey one way: a **Sign in with passkey** button (modal).
+It has no account field and starts no conditional UI (autofill) request: the owner chose a
+button only for Instrument v2 (v2/04a, docs/decisions.md), so nothing asks the server for a
+challenge until the button is pressed. While the browser asks, Cancel stops its request. Options
+carry a fresh single-use challenge (5-minute lifetime, purpose `authenticate`); the browser's
+assertion is verified by SimpleWebAuthn against the challenge, origin, RP ID, the stored public
+key and counter, with user verification required. The user handle in the assertion must be the
+owner's. Success **rotates** the session: the cookie the device presented (if any) is revoked
+and a new token is issued. The return path (`?next=`) is accepted only as a same-origin
 app path (`return-path.ts`).
 
 ### Recovery
@@ -142,9 +144,11 @@ assertion with one of the owner's existing passkeys on this session within the l
   SimpleWebAuthn (challenge, origin, RP ID, the owner's public key, counter, UV), advances the
   counter and stamps the session (only if it is still live). Rate-limited per session; success
   and failure are audited.
-- The Security screen asks only when the server refuses: a **Confirm it's you** sheet (over the
-  sheet that was refused, or on its own), then the action is retried. Cancelled or failed
-  checks say "Nothing was changed". Its code is in the lazily loaded sheets and passkey helpers.
+- Security and its Devices screen ask only when the server refuses: a **Confirm it's you** sheet
+  (over the sheet that was refused, or on its own), then the action is retried. Cancelled or
+  failed checks say "Nothing was changed". Its code is in the lazily loaded sheets and passkey
+  helpers. Devices posts to Security's own actions (`/profile/security?/revoke`,
+  `?/revokeOthers`), so every Security action, its step-up and its limits are in one place.
 - Exception: a recovery session (no usable passkey) may register its new passkey; it cannot
   start a step-up, regenerate codes or reach anything else.
 - Existing sessions have no timestamp when this ships: their first sensitive action asks once.
@@ -327,10 +331,10 @@ TLS browser run.
 SimpleWebAuthn), passkey added/renamed/removed, recovery used/failed/regenerated, session
 revoked / revoked others, step-up succeeded/failed, sign-out, rate limiting and owner resets,
 with request id, client address and a User-Agent summary. Rows are kept if the owner is reset.
-Security shows the most recent events, folding each run of refused attempts (anyone can cause
-those) into one row such as "25 failed sign-in attempts", and always keeps the latest security
-changes (setup, passkeys added or removed, recovery codes used or replaced, sessions ended, owner
-resets) in view, so a flood of failures cannot push them out.
+Security's Recent activity shows the most recent events, folding each run of refused attempts
+(anyone can cause those) into one row such as "25 failed sign-ins", and always keeps the latest
+security changes (setup, passkeys added or removed, recovery codes used or replaced, sessions
+ended, owner resets) in view, so a flood of failures cannot push them out.
 
 ## Training history
 

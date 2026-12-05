@@ -271,6 +271,14 @@ and updates milestones.md.
   plain questions in place of the five vitals tiles, Profile's list says "All working" or what
   needs a look, "Finish setting up" leads the list until onboarding is done, and at a desk Profile
   opens About beside the list. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Security, Devices and Recent activity (`v2/23a`).** Signed-in devices and Recent
+  activity are screens of their own under Security, each a row there; Devices lists this device
+  first and each other device with when it was last active or 'Recovery sign-in', a device's
+  sheet saying how and when it signed in with Sign it out, and one red row for the others, all
+  posting to Security's own actions; Recent activity is a plain row per event, a warning in red.
+  The step-up sheet is restyled, and Security and its screens open in Profile's columns at a desk.
+  Recovery codes, the passkey list and Back in after recovery are `v2/23b` to `v2/23d`. The e2e
+  run and the budgets are CI's to prove.
 - **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
   most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
   lift is a row with what you know of it, its sheet taking the set or the max, when and how you
@@ -329,6 +337,15 @@ and updates milestones.md.
   one sentence, a line and one action, and `Notice` a plain line (an error's in red), neither with
   a glyph or a box. The held screen dims its last copy and shows short bars, not cards. The
   sign-out confirm asks with the count in its question. The e2e run is CI's to prove.
+- **Instrument v2 sign-in (`v2/04a`), the first of three for `v2/04`.** `/` asks "Is this you?"
+  with one Sign in with passkey button and one quiet link, on the new `AuthScreen` (an empty room,
+  the question, its lede, the actions; at a desk one 480 px column in the middle of the window).
+  Waiting (with Cancel), a refused passkey, a sign-in that has to wait, no passkeys (a recovery
+  code or the link for Safari), a wrong address, signed out and changes kept are the same screen
+  with their own line, an error one red line. The passkey field and the conditional UI (autofill)
+  sign-in are gone, the owner's decision (docs/decisions.md). The words are in
+  `src/routes/auth-words.ts`. Recovery and setup keep `AuthScreenLegacy` until `v2/04b` and
+  `v2/04c`. The e2e run and the budgets are CI's to prove.
 - **Adding a session to a program.** The builder, the storage
   (`src/lib/server/services/programs/add.ts`), Train's Add session sheet and the coach's proposal
   are built: `propose_program_adjustment` takes an `add_session` op, and accepting it is one new

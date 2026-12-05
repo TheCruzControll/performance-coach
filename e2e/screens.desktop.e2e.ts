@@ -37,7 +37,7 @@ interface Screen {
 }
 
 const SIGNED_OUT: Screen[] = [
-	{ name: 'sign-in', path: '/', heading: /train with intent/i, shell: false, light: true },
+	{ name: 'sign-in', path: '/', heading: 'Is this you?', shell: false, light: true },
 	{ name: 'recover', path: '/recover', heading: 'Lost your passkey?', shell: false }
 ];
 
@@ -49,6 +49,18 @@ const SIGNED_IN: Screen[] = [
 	{ name: 'profile', path: '/profile', heading: 'Profile', shell: true },
 	{ name: 'profile-equipment', path: '/profile/equipment', heading: 'Equipment', shell: true },
 	{ name: 'profile-security', path: '/profile/security', heading: 'Security', shell: true },
+	{
+		name: 'profile-security-devices',
+		path: '/profile/security/devices',
+		heading: 'Devices',
+		shell: true
+	},
+	{
+		name: 'profile-security-activity',
+		path: '/profile/security/activity',
+		heading: 'Recent activity',
+		shell: true
+	},
 	{ name: 'design', path: '/design', heading: 'Design system', shell: false },
 	{ name: 'offline', path: '/offline', heading: /offline/i, shell: true },
 	{

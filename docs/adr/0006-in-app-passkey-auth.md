@@ -14,7 +14,8 @@ own code only generates random values, hashes them with SHA-256 and compares dig
 - **One owner** (a singleton row). The first passkey is enrolled through `/setup?token=…`; the
   server knows only `OWNER_SETUP_TOKEN_HASH`, and setup closes for good once a passkey exists.
 - **Passkeys**: discoverable credentials, user verification required, no attestation;
-  conditional UI (autofill) plus a button on the sign-in screen; add, rename and remove from
+  conditional UI (autofill) plus a button on the sign-in screen (the autofill request was
+  removed on 2026-12-05: a button only, docs/decisions.md); add, rename and remove from
   Profile → Security, never the last one.
 - **Recovery**: 10 single-use 80-bit codes stored as SHA-256; a code grants a 15-minute recovery
   session that can only register a new passkey; codes can be regenerated. Lost everything: the

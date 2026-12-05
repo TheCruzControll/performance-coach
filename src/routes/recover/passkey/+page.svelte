@@ -5,7 +5,7 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
-	import AuthScreen from '../../AuthScreen.svelte';
+	import AuthScreenLegacy from '../../AuthScreenLegacy.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -91,7 +91,7 @@
 	<title>New passkey · Performance Coach</title>
 </svelte:head>
 
-<AuthScreen
+<AuthScreenLegacy
 	eyebrow="Recovery · One step left"
 	title="New passkey, {data.name.split(' ')[0]}."
 	lede="You’re in with a recovery code. Create a passkey for this device to unlock the app — until then everything else stays locked."
@@ -143,7 +143,7 @@
 	{#snippet footer()}
 		<p>This recovery session ends 15 minutes after the code was used.</p>
 	{/snippet}
-</AuthScreen>
+</AuthScreenLegacy>
 
 {#if sheet}
 	{#await sheet then { default: SignOutPendingSheet }}

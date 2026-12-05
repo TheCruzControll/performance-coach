@@ -59,13 +59,10 @@ test.describe('app shell on an iPhone viewport', () => {
 		const signIn = await context.newPage();
 		const signInErrors = trackConsoleErrors(signIn);
 		await signIn.goto('/');
-		await expect(
-			signIn.getByRole('heading', { level: 1, name: /train with intent/i })
-		).toBeVisible();
-		await expect(signIn.getByRole('textbox', { name: 'Account' })).toHaveAttribute(
-			'autocomplete',
-			'username webauthn'
-		);
+		// The frame is there in every state; which question it asks depends on WebAuthn (below).
+		await expect(signIn.getByTestId('signin-screen')).toBeVisible();
+		// A button only: no passkey field for the browser's autofill (the owner's decision, v2/04).
+		await expect(signIn.getByRole('textbox')).toHaveCount(0);
 
 		// Passkey sign-in is offered exactly when the browser has WebAuthn: once hydrated, the
 		// screen asks passkeySupport() and otherwise says so and points to recovery. Some of CI's
@@ -78,19 +75,26 @@ test.describe('app shell on an iPhone viewport', () => {
 		);
 		if (browserName === 'chromium') expect(webauthn, 'Chromium always has WebAuthn').toBe(true);
 		const passkeySignIn = signIn.getByTestId('passkey-signin');
-		const noPasskeys = signIn
-			.getByRole('status')
-			.filter({ hasText: 'This browser can’t use passkeys' });
-		const recovery = signIn.getByRole('link', { name: 'Lost your passkey? Use a recovery code' });
+		const recovery = signIn.getByTestId('use-recovery-code');
 		await expect(recovery).toBeVisible();
 		await expect(recovery).toHaveAttribute('href', '/recover');
 		if (webauthn) {
 			await expect(passkeySignIn).toBeEnabled();
-			await expect(noPasskeys).toHaveCount(0);
+			await expect(passkeySignIn).toHaveText('Sign in with passkey');
+			await expect(signIn.getByRole('heading', { level: 1, name: 'Is this you?' })).toBeVisible();
+			await expect(signIn.getByRole('heading', { name: 'Not in this browser' })).toHaveCount(0);
+			await expect(recovery).toHaveText('Lost your passkey?');
+			await expect(signIn.getByRole('link', { name: 'Lost your passkey?' })).toHaveAttribute(
+				'href',
+				'/recover'
+			);
 		} else {
-			await expect(noPasskeys).toBeVisible();
-			await expect(noPasskeys).toContainText('sign in with a recovery code');
-			await expect(passkeySignIn).toBeDisabled();
+			// No dead button: the way in left is the recovery code, as the screen's title says.
+			await expect(
+				signIn.getByRole('heading', { level: 1, name: 'Not in this browser' })
+			).toBeVisible();
+			await expect(passkeySignIn).toHaveCount(0);
+			await expect(recovery).toHaveText('Use a recovery code');
 		}
 		await captureScreen(signIn, testInfo, 'landing');
 
@@ -403,6 +407,8 @@ test.describe('app shell on an iPhone viewport', () => {
 		for (const path of [
 			...SCREENS.map((t) => t.path),
 			'/profile/security',
+			'/profile/security/devices',
+			'/profile/security/activity',
 			'/design',
 			'/offline'
 		]) {
@@ -687,6 +693,8 @@ test.describe('app shell on an iPhone viewport', () => {
 		for (const path of [
 			...SCREENS.map((t) => t.path),
 			'/profile/security',
+			'/profile/security/devices',
+			'/profile/security/activity',
 			'/design',
 			'/offline'
 		]) {
@@ -725,7 +733,7 @@ test.describe('app shell on an iPhone viewport', () => {
 		await signIn.goto('/');
 		for (const cta of [
 			signIn.getByRole('button', { name: /sign in with passkey/i }),
-			signIn.getByRole('link', { name: /use a recovery code/i })
+			signIn.getByTestId('use-recovery-code')
 		]) {
 			const box = await cta.boundingBox();
 			expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);

@@ -8,6 +8,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **A browser without passkeys sends the owner to a recovery code it cannot finish.** The
+  sign-in screen's "Not in this browser" state (v2/04a, Paper's "A browser without passkeys")
+  offers "Use a recovery code", but a recovery session can only make a new passkey, which that
+  browser cannot: the code is spent, and `/recover/passkey` then says the browser can't use
+  passkeys. The pre-v2 notice had the same flaw. Built as drawn, the spec's default (Q2 in
+  docs/decisions.md). Closes when the owner decides whether that state offers only "Copy the link
+  for Safari", or keeps both.
 - **A body save from a second source fails briefly during the weight-tracking deploy.** For the few minutes before the new code is live, or after a rollback past it, the old body save meets the one-per-day index (`body_weight_entries_owner_day_uq`): a Profile save on a day that already has an onboarding weigh-in answers 500 and saves nothing. It closes once the new code serves, which replaces the day's entry.
 - **A workout's History page and its finish summary show an estimated 1RM to 0.01 kg; the rest
   of Progress and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads
@@ -139,6 +146,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   progress.** Sessions store a time of day, not a clock time, so the day and its line say 'This
   evening' and the length only; a workout in progress reads 'In progress on this device' or 'on
   another device', as neither its exercise nor its set is on the summary Today reads.
+- **Security is half Instrument v2 until `v2/23b` and `v2/23c`.** Signed-in devices and Recent
+  activity are their own screens (`v2/23a`), but Security itself keeps its old Passkeys and
+  Recovery codes sections (cards, icon tiles, the pip meter, badges, the 'Passkeys & devices'
+  eyebrow and a full-width red Sign out button), with the two new rows under them and over Sign out
+  (`src/routes/(app)/profile/security/+page.svelte`). Closes when `v2/23b` makes the codes a
+  screen and `v2/23c` makes Security the one list.
+- **Devices' red rows do nothing before the page has started.** A row (`ListRow`) is a button
+  that submits its form from script, so Sign out the other devices, unlike the old submit
+  button, needs the page's JavaScript; a device's own Sign it out sits in a sheet, which always
+  did. Closes if `ListRow` can render a submit button.
+- **Security's sheets differ from Paper in two small ways (`v2/23a`).** Their sentences are
+  `BottomSheet`'s 15/22 where Paper draws 17/26, and at a desk Profile's list has no owner line
+  or 'Profile' title above it, as on Appearance and About. Closes with `v2/25`.
+- **A Security sheet does not open when its code cannot load (offline).** The sheets are fetched
+  on first intent (`import('./SecuritySheets.svelte')`) and cached on first use, not precached;
+  offline before that, the tap does nothing and says nothing (as before `v2/23a`). Closes when the
+  screen says so, or the sheets are precached.
 - **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
   opens from Coach (`v2/20`). Found building `v2/21a`.
 - **Progress's This week is Today's old section, moved as it was (`v2/06a`).** Its heading,
@@ -499,8 +523,11 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `e2e/launch-webkit.e2e.ts` and the three in `e2e/signout-pending.e2e.ts`, but CI runs WebKit for
   the PRD journeys only (`JOURNEYS_WEBKIT` in `scripts/ci-legs.ts`). Full run 47500211323 skipped
   each in every project that has it, so the traceability matrix holds row M2.6 unproven. Found
-  recording that run's per-test outcomes. Closes when a scheduled leg runs the iPhone WebKit project
-  for those files and a recorded full run passes them.
+  recording that run's per-test outcomes. `e2e/reauth.e2e.ts`'s device test, the step-up prompt
+  over a device's sheet, is WebKit-only too, so no CI leg runs it; the same file's Chromium test of a
+  stale session signing a device out (`v2/23a`) covers that path in the full run's main legs.
+  Closes when a scheduled leg runs the iPhone WebKit project for those files and a recorded full
+  run passes them.
 
 ## Working on this repo
 
