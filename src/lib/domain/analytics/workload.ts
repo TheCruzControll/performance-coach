@@ -5,7 +5,8 @@
  *
  * - A session's load is M3's sessionLoadOf: minutes × session RPE (M1's sessionLoad, in AU). The
  *   RPE is the workout's own, else its run record's, else its other-session record's; the
- *   duration falls back the same way (an other session's minutes always exist).
+ *   duration falls back the same way (an other session's minutes always exist). countedLoad is
+ *   that rule, and History's list reads its rows through it too.
  * - A session with no RPE or no duration is 'load unknown': counted and named, never taken as 0.
  *   Totals add the known loads only, and a day or week of only unknown loads has no total (null);
  *   one with no sessions has 0.
@@ -123,25 +124,51 @@ export type UnknownLoad = Pick<SessionLoad, 'id' | 'title' | 'date' | 'group'> &
 	missing: Missing;
 };
 
-function rpeOf(s: LoggedSession): Pick<SessionLoad, 'rpe' | 'rpeFrom'> {
+/**
+ * What a session's load is read from: the workout's own duration and RPE, and its run or
+ * other-session record (a LoggedSession fits, and History's list row).
+ */
+export interface LoadSource {
+	durationSeconds: number | null;
+	sessionRpe: number | null;
+	run: Pick<RunFields, 'durationSeconds' | 'rpe'> | null;
+	other: Pick<OtherFields, 'durationMinutes' | 'rpe'> | null;
+}
+
+/** A session's duration in seconds, RPE and load, as counted. */
+export interface CountedLoad extends Pick<SessionLoad, 'rpe' | 'rpeFrom' | 'load'> {
+	seconds: number | null;
+}
+
+function rpeOf(s: LoadSource): Pick<SessionLoad, 'rpe' | 'rpeFrom'> {
 	if (s.sessionRpe !== null) return { rpe: s.sessionRpe, rpeFrom: 'session' };
 	if (s.run && s.run.rpe !== null) return { rpe: s.run.rpe, rpeFrom: 'run' };
 	if (s.other && s.other.rpe !== null) return { rpe: s.other.rpe, rpeFrom: 'other' };
 	return { rpe: null, rpeFrom: null };
 }
 
-function secondsOf(s: LoggedSession): number | null {
+function secondsOf(s: LoadSource): number | null {
 	return (
 		s.durationSeconds ?? s.run?.durationSeconds ?? (s.other ? s.other.durationMinutes * 60 : null)
 	);
 }
 
+/**
+ * A stored session's duration (its own, else its run's, else its other session's minutes), its
+ * RPE (its own, else its run's, else its other session's) and their load by M3's sessionLoadOf:
+ * what Progress counts, and what History's list and the coach's get_recent_workouts give.
+ */
+export function countedLoad(s: LoadSource): CountedLoad {
+	const { rpe, rpeFrom } = rpeOf(s);
+	const seconds = secondsOf(s);
+	const load = sessionLoadOf({ durationSeconds: seconds, sessionRpe: rpe });
+	return { seconds, rpe, rpeFrom, load };
+}
+
 /** Each session's load on the owner's day, in the order given. */
 export function sessionLoads(sessions: readonly LoggedSession[], timeZone: string): SessionLoad[] {
 	return sessions.map((s) => {
-		const { rpe, rpeFrom } = rpeOf(s);
-		const seconds = secondsOf(s);
-		const load = sessionLoadOf({ durationSeconds: seconds, sessionRpe: rpe });
+		const { seconds, rpe, rpeFrom, load } = countedLoad(s);
 		return {
 			id: s.id,
 			title: s.title,
