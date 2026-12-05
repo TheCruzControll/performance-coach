@@ -146,7 +146,8 @@ test.describe('/design → Workout', () => {
 	test('the effort scale: five radios named 6 to 10, one picked at a time', async ({ page }) => {
 		const panel = await openWorkoutPanel(page);
 		const effort = panel.getByTestId('effort');
-		await expect(effort.getByRole('group', { name: 'How hard was that set?' })).toBeVisible();
+		await expect(effort).toHaveRole('group');
+		await expect(effort).toHaveAccessibleName('How hard was that set?');
 		const radios = effort.getByRole('radio');
 		await expect(radios).toHaveCount(5);
 		await expect(radios.nth(0)).toHaveAccessibleName('6');
