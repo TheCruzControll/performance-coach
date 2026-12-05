@@ -7,8 +7,9 @@
  * Lenient until docs-m9: today's gaps are listed in scripts/docs-known-gaps.json.
  */
 import { describe, expect, it } from 'vitest';
-import { type Gap, isStrict, reconcile, splitFences, tables } from './lib/docs-scan.ts';
+import { type Gap, isStrict, reconcile, tables } from './lib/docs-scan.ts';
 import { type DocsTree, fsTree, knownGaps, memoryTree } from './lib/docs-tree.ts';
+import { criteriaBySection } from './lib/milestones.ts';
 
 const TEST = 'milestones';
 const DOC = 'docs/milestones.md';
@@ -17,30 +18,6 @@ const DOC = 'docs/milestones.md';
 const PR_LINK = /(?<![\w&])#\d+\b|\/pull\/\d+/;
 /** Evidence on a criterion: a PR, a link, or an `Evidence:` note. */
 const EVIDENCE = new RegExp(`${PR_LINK.source}|\\]\\(|\\bEvidence\\b`, 'i');
-
-/** Each `## M<n>` section's numbered acceptance criteria, as one string per criterion. */
-function criteriaBySection(text: string): Map<string, string[]> {
-	const sections = new Map<string, string[]>();
-	let current: string | null = null;
-	let inCriteria = false;
-	for (const line of splitFences(text).prose.split('\n')) {
-		const heading = /^##\s+(M\d+)\b/.exec(line);
-		if (heading || /^##\s/.test(line)) {
-			current = heading?.[1] ?? null;
-			inCriteria = false;
-			if (current) sections.set(current, []);
-			continue;
-		}
-		if (!current) continue;
-		const criteria = sections.get(current)!;
-		if (/^Acceptance criteria:?\s*$/i.test(line.trim())) inCriteria = true;
-		else if (inCriteria && /^\d+\.\s/.test(line)) criteria.push(line);
-		else if (inCriteria && /^\s+\S/.test(line) && criteria.length > 0) {
-			criteria[criteria.length - 1] += ` ${line.trim()}`;
-		} else if (inCriteria && criteria.length > 0 && line.trim() !== '') inCriteria = false;
-	}
-	return sections;
-}
 
 function milestoneGaps(tree: DocsTree, strict: boolean): Gap[] {
 	const text = tree.read(DOC) ?? '';
