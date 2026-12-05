@@ -9,7 +9,10 @@
 
   Sign-in uses it (v2/04a), and so do the recovery screens (v2/04b): their back link row (`top`,
   at the window's top left from 1024 px), their one field (`field`), a page-size title and a second
-  paragraph (`note`). Setup keeps AuthScreenLegacy until v2/04c.
+  paragraph (`note`). Setup (v2/04c) adds its lede at 440 px from 1024 px (`wide`), its recovery
+  codes between the question and the room (`list`, the top layout: the question 40 px under the
+  top, the codes, then an empty room above the one button), and its one button with no field, 32 px
+  under the question (`snug`, the designed 404 and the page with no form).
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -27,12 +30,21 @@
 		alert?: boolean;
 		/** The lede's test id. */
 		ledeTestId?: string;
+		/** The lede is 440 px wide from 1024 px, not 420 (setup and its codes, Paper's 27.5 rem). */
+		wide?: boolean;
 		/** A second paragraph under the lede, 20 px below it. */
 		note?: Snippet;
 		/** The back link row, above the room; first in the tab order. */
 		top?: Snippet;
 		/** One field (a TextField), 32 px under the question. */
 		field?: Snippet;
+		/**
+		 * The recovery codes (the top layout): between the question and the room, 28 px under the
+		 * lede (32 from 1024 px), with the room between them and the one button.
+		 */
+		list?: Snippet;
+		/** The actions 32 px under the question, with no field (the designed 404's one button). */
+		snug?: boolean;
 		/** The one button and at most one link under it; nothing when there is nothing to do. */
 		actions: Snippet;
 		'data-testid'?: string;
@@ -44,30 +56,45 @@
 		lede,
 		alert = false,
 		ledeTestId,
+		wide = false,
 		note,
 		top,
 		field,
+		list,
+		snug = false,
 		actions,
 		'data-testid': testId
 	}: Props = $props();
 </script>
 
 <div class="screen" data-testid={testId}>
-	<main id="main" tabindex="-1" class:has-top={Boolean(top)}>
+	<main id="main" tabindex="-1" class:has-top={Boolean(top)} class:has-list={Boolean(list)}>
 		{#if top}<div class="top">{@render top()}</div>{/if}
 		<div class="question">
 			<h1 class="title" class:display={size === 'display'} class:page={size === 'page'}>
 				{title}
 			</h1>
 			{#if alert}
-				<p class="lede error" role="alert" data-testid={ledeTestId}>{@render lede()}</p>
+				<p class="lede error" class:wide role="alert" data-testid={ledeTestId}>{@render lede()}</p>
 			{:else}
-				<p class="lede" data-testid={ledeTestId}>{@render lede()}</p>
+				<p class="lede" class:wide data-testid={ledeTestId}>{@render lede()}</p>
 			{/if}
 			{#if note}<p class="lede note">{@render note()}</p>{/if}
 		</div>
+		{#if list}
+			<div class="list">{@render list()}</div>
+			<!-- The empty room between the codes and the one button (Paper's top layout). -->
+			<div class="room" aria-hidden="true"></div>
+		{/if}
 		{#if field}<div class="field">{@render field()}</div>{/if}
-		<div class="actions" class:after-field={Boolean(field)}>{@render actions()}</div>
+		<div
+			class="actions"
+			class:after-field={Boolean(field)}
+			class:after-list={Boolean(list)}
+			class:snug
+		>
+			{@render actions()}
+		</div>
 	</main>
 </div>
 
@@ -98,6 +125,20 @@
 	   the button sit in the thumb zone. */
 	.question {
 		margin-top: auto;
+	}
+
+	/* The top layout (the codes): the question 40 px under the top, not at the foot, and the room
+	   between the codes and the one button takes the height left. */
+	main.has-list .question {
+		margin-top: var(--space-10);
+	}
+
+	.list {
+		margin-top: var(--space-7);
+	}
+
+	.room {
+		flex: 1;
 	}
 
 	/* The question is Mona Sans, as drawn: the screen's largest text paints with the one
@@ -160,6 +201,16 @@
 		padding-top: var(--space-6);
 	}
 
+	/* 40 px under the codes at every width (the desk's lede-to-button 36 px does not apply). */
+	.actions.after-list {
+		padding-top: var(--space-10);
+	}
+
+	/* 32 px under the question when there is no field (the designed 404's one button). */
+	.actions.snug {
+		padding-top: var(--space-8);
+	}
+
 	/* A tablet keeps the phone's one column, at the readable width. */
 	@media (width >= 40rem) {
 		.screen {
@@ -200,7 +251,8 @@
 			margin-top: 0;
 		}
 
-		.question {
+		.question,
+		main.has-list .question {
 			margin-top: 0;
 		}
 
@@ -213,6 +265,16 @@
 
 		.lede {
 			max-width: 26.25rem;
+		}
+
+		/* Setup and its codes: a 440 px lede (Paper's 27.5 rem). */
+		.lede.wide {
+			max-width: 27.5rem;
+		}
+
+		/* The codes sit 32 px under the lede (28 on a phone). */
+		.list {
+			margin-top: var(--space-8);
 		}
 
 		/* A 260 px group: the button fills it, the link is centred under it. */

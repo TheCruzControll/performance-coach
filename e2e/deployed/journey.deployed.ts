@@ -127,7 +127,7 @@ test(
 
 		await test.step('1. owner setup: a passkey for this host, the codes, and Today signed in', async () => {
 			await gotoHydrated(page, `/setup?token=${encodeURIComponent(token!)}`);
-			await expect(page.getByRole('heading', { level: 1, name: 'Make it yours.' })).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1, name: 'Make it yours' })).toBeVisible();
 			expect(await authenticator.credentials(), 'no passkey before setup').toEqual([]);
 			await page.getByTestId('owner-name').fill(OWNER);
 			await page.getByTestId('create-passkey').click();
@@ -137,7 +137,6 @@ test(
 			expect(passkeys, 'one passkey, for the target’s own host').toHaveLength(1);
 			expect(passkeys[0]).toMatchObject({ rpId: host, isResidentCredential: true });
 			await shoot(page, testInfo, '1-recovery-codes');
-			await page.getByTestId('ack-codes').check();
 			await page.getByTestId('setup-done').click();
 			await expect(page).toHaveURL(/\/today$/);
 			await expect(page.getByTestId('today-setup')).toBeVisible();

@@ -6,7 +6,7 @@
   creating a new set later.
 -->
 <script lang="ts">
-	import { toast } from '../toast.svelte.ts';
+	import { copyCodes, downloadCodes } from '../recovery-codes.ts';
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
 
@@ -18,39 +18,9 @@
 
 	let { codes, acknowledged = $bindable(false), 'data-testid': testId }: Props = $props();
 
-	function asText(): string {
-		const date = new Date().toISOString().slice(0, 10);
-		return [
-			'Performance Coach — recovery codes',
-			`${location.host} · created ${date}`,
-			'',
-			'Each code works once. If you lose your passkeys, open the sign-in screen,',
-			'choose "Use a recovery code", then add a new passkey.',
-			'',
-			...codes.map((code, i) => `${String(i + 1).padStart(2, '0')}  ${code}`),
-			''
-		].join('\n');
-	}
-
-	async function copy() {
-		try {
-			await navigator.clipboard.writeText(asText());
-			toast.show('Recovery codes copied', { tone: 'positive' });
-		} catch {
-			toast.show('Couldn’t copy. Download the codes instead.', { tone: 'danger' });
-		}
-	}
-
-	function download() {
-		const url = URL.createObjectURL(new Blob([asText()], { type: 'text/plain' }));
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = 'performance-coach-recovery-codes.txt';
-		document.body.append(link);
-		link.click();
-		link.remove();
-		setTimeout(() => URL.revokeObjectURL(url), 1_000);
-	}
+	// The text, its file and its toasts are in recovery-codes.ts, shared with the setup screen.
+	const copy = () => copyCodes(codes);
+	const download = () => downloadCodes(codes);
 </script>
 
 <div class="codes-card" data-testid={testId}>
