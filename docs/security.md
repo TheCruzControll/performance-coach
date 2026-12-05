@@ -115,11 +115,37 @@ app path (`return-path.ts`).
   arrives while the new passkey is being stored waits for it and then ends the full session too.
   That registration is the one change a recovery session may make without step-up (below), and
   the new session counts as freshly authenticated: it has just verified its new passkey.
-- Codes can be regenerated from Security (all old codes stop working; new set shown once, with
-  acknowledgement). A recovery session cannot regenerate codes.
+- Codes can be made again from Security → Recovery codes (`/profile/security/codes`): the old set
+  stops working when the server replaces it, and the new set is shown once. A recovery session
+  cannot make codes. The rules for that screen are under **Making new codes** below.
 - Rate limits: 5 attempts per 15 min per client and 20 failed attempts per hour in total; the total
   never refuses a valid code (see Rate limits).
 - Lost every passkey **and** every code: the guarded `pnpm auth:reset-owner` (docs/deployment.md).
+
+### Making new codes (Security → Recovery codes)
+
+- **Step-up.** `regenerateRecoveryCodes` needs a passkey check within the last 5 minutes
+  (`requireRecentAuthentication`). A stale session gets `403 reauth_required` and nothing changes.
+  The screen then asks for a passkey over the sheet that asked ("Confirm it’s you") and retries
+  once; a cancelled or failed check says "Nothing was changed".
+- **Replacement.** The server replaces every code, used or not, in one transaction, and audits one
+  `recovery.regenerated` row for the session. The old codes stop working at that moment. A refused
+  request leaves them as they were.
+- **Shown once, in memory.** The response carries the plain codes once, with `cache-control:
+no-store`. The screen takes them out of the action's result into its own component state, so
+  they are not left in SvelteKit's form data (`page.form`) either. Nothing writes them to
+  localStorage, sessionStorage, IndexedDB, a URL, history state, a log, an error report or a
+  service-worker cache, and the server keeps only their hashes. "I’ve saved them" drops them from
+  the screen.
+- **Leaving while they show.** An in-app move (a tab, a link, the browser's Back) is not blocked:
+  a danger toast says the new codes are active and that a set should be made again if they were
+  not saved. **A reload or a closed tab is not guarded here.** The page goes before a toast can
+  show, and this screen sets no `beforeunload` prompt, so the owner sees nothing and the codes are
+  lost with that page. (Setup's codes do set one, so a desktop browser asks before a reload there;
+  iOS Safari asks on neither.) If the owner loses them, see below.
+- **If the owner loses them.** They cannot be read again, only replaced: Security → Recovery codes
+  → Make new codes (a passkey check first) makes a fresh set and voids the lost one. With no
+  passkey and no code left, only `pnpm auth:reset-owner` gets the owner back in (see Recovery).
 
 ### Passkey management (Profile → Security)
 
@@ -161,11 +187,13 @@ assertion with one of the owner's existing passkeys on this session within the l
   SimpleWebAuthn (challenge, origin, RP ID, the owner's public key, counter, UV), advances the
   counter and stamps the session (only if it is still live). Rate-limited per session; success
   and failure are audited.
-- Security and its Devices screen ask only when the server refuses: a **Confirm it's you** sheet
-  (over the sheet that was refused, or on its own), then the action is retried. Cancelled or
+- Security, its Recovery codes and its Devices screens ask only when the server refuses: a
+  **Confirm it's you** sheet (over the sheet that was refused, or on its own), then the action is
+  retried. Cancelled or
   failed checks say "Nothing was changed". Its code is in the lazily loaded sheets and passkey
-  helpers. Devices posts to Security's own actions (`/profile/security?/revoke`,
-  `?/revokeOthers`), so every Security action, its step-up and its limits are in one place.
+  helpers. Devices and Recovery codes post to Security's own actions (`/profile/security?/revoke`,
+  `?/revokeOthers`, `?/regenerate`), so every Security action, its step-up and its limits are in
+  one place.
 - Exception: a recovery session (no usable passkey) may register its new passkey; it cannot
   start a step-up, regenerate codes or reach anything else.
 - Existing sessions have no timestamp when this ships: their first sensitive action asks once.

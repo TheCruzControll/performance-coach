@@ -220,12 +220,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   progress.** Sessions store a time of day, not a clock time, so the day and its line say 'This
   evening' and the length only; a workout in progress reads 'In progress on this device' or 'on
   another device', as neither its exercise nor its set is on the summary Today reads.
-- **Security is half Instrument v2 until `v2/23b` and `v2/23c`.** Signed-in devices and Recent
-  activity are their own screens (`v2/23a`), but Security itself keeps its old Passkeys and
-  Recovery codes sections (cards, icon tiles, the pip meter, badges, the 'Passkeys & devices'
-  eyebrow and a full-width red Sign out button), with the two new rows under them and over Sign out
-  (`src/routes/(app)/profile/security/+page.svelte`). Closes when `v2/23b` makes the codes a
-  screen and `v2/23c` makes Security the one list.
+- **Security is half Instrument v2 until `v2/23c`.** Recovery codes, Signed-in devices and Recent
+  activity are their own screens (`v2/23b`, `v2/23a`), but Security itself keeps its old Passkeys
+  section (cards, icon tiles, badges, the 'Passkeys & devices' eyebrow and a full-width red Sign out
+  button), with the three new rows under it and over Sign out
+  (`src/routes/(app)/profile/security/+page.svelte`). Closes when `v2/23c` makes Security the one
+  list.
+- **A reload or a closed tab loses the new recovery codes with no prompt.** `v2/23b` shows the new
+  set once, in place on Recovery codes, and an in-app move only raises a toast. Setup's codes
+  set a `beforeunload` prompt; Security's do not, because the spec leaves a leave unblocked. The
+  owner who loses them makes another set (docs/security.md, Making new codes). Closes if the owner
+  asks for the prompt.
+- **`RecoveryCodes.svelte` has no user since `v2/23b`.** Security's new codes draw their own list,
+  and setup drew its own in `v2/04c`. The file is kept unchanged; delete it when v2/04 or v2/25
+  next touches the shared codes components.
+- **Security's Recovery codes budget is not in the docs yet.** `docs/performance.md` lists the
+  WebAuthn route, but the initial-JS and CSS figures for `/(app)/profile/security/codes` come from
+  CI's budgets run, which this change did not read. Record them from that run.
 - **Devices' red rows do nothing before the page has started.** A row (`ListRow`) is a button
   that submits its form from script, so Sign out the other devices, unlike the old submit
   button, needs the page's JavaScript; a device's own Sign it out sits in a sheet, which always
@@ -290,6 +301,35 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   row opens it), but no link on History goes back to it. The spec does not give 19a a link to the
   last conversation, so the owner's answer and History's redesign (`v2/20`) decide it. Closes with
   `v2/20`, or sooner if the owner asks for the link.
+- **What changes is one table, not Paper's four shapes (`v2/19e`, Q7).** Paper draws 'Wed · Full
+  body · 3 sets, not 4', 'Distance · was 8 km · 6 km' and 'Lifting · 4 days, heavier'; a row
+  carries a label, before and after in the server's words, so every row is Now and After, with its
+  weekday under the label on the proposal's page when the rows fall on more than one day. Closes
+  when the owner answers Q7 (the phrases need server words).
+- **A declined proposal reads 'Not now' on its page and 'Declined' in the list (`v2/19e`, Q10).**
+  The list's words stay the card's until `v2/20` draws History; a rejection is still final in the
+  data. Closes with `v2/20`, or the owner's answer to Q10.
+- **'Ask for a new one' is offered only on a stale re-plan (`v2/19e`, Q13).** Paper draws it on any
+  superseded proposal; Propose again exists only for a stale re-plan. Closes when the owner
+  answers Q13.
+- **A decided proposal keeps its Why behind 'What it would have changed' (`v2/19e`).** Paper's
+  decided pages draw no Why; the closed row holds it after the table and the impact, so a decided
+  proposal still says why it was made, as the page did before. Closes when the owner says whether
+  it goes.
+- **The proposal's page keeps the old reject sheet and Ask for changes as a row until `v2/19f`.**
+  Not now opens 'Reject this change' (a reason, Reject), and an open proposal the coach can revise
+  offers 'Ask for changes' as a row over the foot. Paper's one Not now sheet (Keep my plan, Ask for
+  a new version) comes with `v2/19f`.
+- **The conversation's proposal card keeps its old look, with the new table (`v2/19e`).** Its
+  'What changes' label sits over the table's own Now and After, 24 px down, as on the weekly
+  review's deload card. Closes with `v2/19f` for the card; the deload card is `v2/17`'s.
+- **At a desk the proposal's page has two level-one headings (`v2/19e`).** From 1024 px the list's
+  'Proposals' stays beside the open proposal, whose title is now the page's heading; on a phone the
+  list's header is hidden. Closes when `v2/20` draws the list beside it.
+- **The proposal's page loads and fails in its old shapes (`v2/19e`).** While its code loads the
+  page shows the inbox's skeleton lines (`Pending`), and a failed load the old 'Couldn’t load this
+  proposal' card with Try again, not Paper's 'Opening' line and statement. Closes with `v2/20`,
+  which draws them for History, a chat and a proposal.
 - **Progress's This week is Today's old section, moved as it was (`v2/06a`).** Its heading,
   stat tiles and disclosure are the legacy `Section` and `Stat`, above the view nav in every view,
   not anything Paper draws on Progress. On a 393 × 659 phone the Period links start under the tab
@@ -601,6 +641,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   a rule is left out even where a lower goal's session holds a day it could take. Changing the
   sentence changes the words of every plan's decisions, weeks with no fight included, so it is the
   owner's call.
+- **A fight week could leave a session out beside a day it could take.** A session takes a lower
+  goal's day by having one session below it give way, so a day two of them keep from it together,
+  one by a rule and one by the room, stays out of its reach. Placement then gives the reason the
+  week as it stands bears out, not that lower-priority sessions gave way, and still makes the plan
+  (`src/lib/domain/programming/placement.ts`). No owner's plan is known to reach it: none of
+  about 44,000 swept plans did, and `src/lib/domain/programming/generate-fight-day.test.ts` builds
+  it at placement's boundary. Closes when more than one lower session may give way at once.
 - **Two fights in one week can put Muay Thai on the day before the second.** Placement keeps the
   week's Muay Thai before its first fight, but the schedule stage's event protection, moving a lift
   out of the second fight's last days, swaps it with a technique session, which lands on the day

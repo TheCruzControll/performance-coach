@@ -377,7 +377,9 @@ const WEBAUTHN_ROUTES = new Set([
 	'/recover/passkey',
 	'/(app)/profile/security',
 	// Devices can ask for a passkey before signing a device out (step-up, on demand).
-	'/(app)/profile/security/devices'
+	'/(app)/profile/security/devices',
+	// Recovery codes can ask for a passkey before making new codes (step-up, on demand).
+	'/(app)/profile/security/codes'
 ]);
 // String literals only the library ships (our own code mentions its error *codes*, not these).
 const WEBAUTHN_SIGNATURES = [

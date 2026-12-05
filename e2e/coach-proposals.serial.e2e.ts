@@ -185,7 +185,9 @@ test('a proposed change shows inline with what changes, why and its impact; Acce
 	const row = card(page).getByTestId('diff-row');
 	await expect(row).toHaveCount(1);
 	await expect(row).toContainText('Bulgarian split squat');
-	await expect(row).toContainText(/from\s*Bulgarian split squat\s*to\s*\S/);
+	// One table (DiffRows, v2/19e): the row's header, then what it was under Now and After.
+	await expect(row.getByRole('cell').first()).toContainText('Bulgarian split squat');
+	await expect(row.getByRole('cell').last()).toHaveText(/\S/);
 	await expect(card(page).getByTestId('proposal-why')).toHaveText(stored!.rationale);
 	await expect(card(page).getByTestId('proposal-impact')).toBeVisible();
 	await expect(card(page)).toContainText('Nothing changes until you accept.');

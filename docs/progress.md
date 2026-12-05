@@ -286,6 +286,14 @@ and updates milestones.md.
   answer' with Ask again, which puts the question back in the composer. A source's history that
   fails to load raises its toast once the sources sheet has closed, and the history it opens gives
   focus back to 'Where this comes from'. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 a proposal's own page (`v2/19e`).** `/coach/proposals/<id>` on a phone is a page
+  of its own: one back link ('‹ Coach' to the conversation that opened it, `?from=chat`, else
+  '‹ History'), the title as its heading, one line that says where it stands, where it came from
+  as a row, what changes as one Now/After table (`DiffRows`, also on the weekly review's deload card
+  and the conversation's card), Why, What it does to your weeks, then one amber Accept and Not now
+  at the foot. A decided proposal shows its rows (Ask for a new one, See it in your plan, Open the
+  review, what it changed in a native `<details>`, Open the conversation). The conversation's card
+  keeps its look until `v2/19f`. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
@@ -312,6 +320,13 @@ and updates milestones.md.
   The step-up sheet is restyled, and Security and its screens open in Profile's columns at a desk.
   Recovery codes, the passkey list and Back in after recovery are `v2/23b` to `v2/23d`. The e2e
   run and the budgets are CI's to prove.
+- **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
+  of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
+  new codes' asks for a passkey first, and the new set replaces the count in place, once, with
+  Copy, Download and 'I’ve saved them'. The codes live in the screen's memory only, and a leave
+  with them showing gets a toast, not a block. The server's rules are unchanged. The e2e run
+  (a step-up test that proves the codes in Postgres, and the already-ended device path) and the
+  budgets are CI's to prove.
 - **Instrument v2 first-run frame (`v2/05a`), the frame half of `v2/05a`.** Every onboarding step
   is one question in the new frame: Back and Finish later in its header (no Finish later on the
   review), segments above the question (one per step that applies, not the review), the title in
