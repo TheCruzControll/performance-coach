@@ -128,7 +128,9 @@ export function selectProjects(
  * - `deployed` (E2E_BASE_URL alone): a real deployment with test auth off. Only the signed-out,
  *   read-only smoke specs run, and nothing touches a database;
  * - `local-deployed` (E2E_DEPLOYED_LOCAL=1): the smoke specs against the production build, started
- *   locally without test routes or a setup token, on the database the main run left behind.
+ *   locally without test routes or a setup token, on the database the main run left behind. With
+ *   E2E_DEPLOYED_JOURNEY=1 (localJourney) it is the golden path's control instead: a reset
+ *   database and a setup token this run mints, and the build served as a preview.
  */
 export const MODES = ['local', 'external-local', 'deployed', 'local-deployed'] as const;
 export type Mode = (typeof MODES)[number];
@@ -149,12 +151,41 @@ export function e2eMode(env: E2EEnv): Mode {
 export const SMOKE = '**/*.smoke.e2e.ts';
 /** The tag a deployed run's signed-in golden path carries (`{ tag: '@deployed-journey' }`). */
 export const DEPLOYED_JOURNEY_TAG = '@deployed-journey';
+/**
+ * The golden path's files (e2e/deployed/journey.deployed.ts). Only the `deployed-journey` project
+ * lists them: every other project matches `*.e2e.ts` (the config's testMatch) or names its own, so
+ * no CI leg, shard plan or local run starts it.
+ */
+export const DEPLOYED_JOURNEY = '**/*.deployed.ts';
+
+/**
+ * Whether a local-deployed run is the golden path's control (E2E_DEPLOYED_JOURNEY=1): global setup
+ * resets the database and mints a setup token, as for an empty preview, and serves the build as a
+ * preview (e2e/global-setup.ts), so the run adds `deployed-journey` as a deployed one does with
+ * E2E_SETUP_TOKEN. It needs E2E_DEPLOYED_LOCAL=1, and E2E_TLS=1: a preview signs in over HTTPS
+ * only (relying-party.ts). Refused in every other mode, where it would select nothing.
+ */
+export function localJourney(env: E2EEnv): boolean {
+	if (env.E2E_DEPLOYED_JOURNEY !== '1') return false;
+	if (e2eMode(env) !== 'local-deployed') {
+		throw new Error(
+			'E2E_DEPLOYED_JOURNEY=1 runs with E2E_DEPLOYED_LOCAL=1; a deployed run adds the golden path with E2E_SETUP_TOKEN'
+		);
+	}
+	if (env.E2E_TLS !== '1') {
+		throw new Error(
+			'E2E_DEPLOYED_JOURNEY=1 serves the build as a preview, which signs in over HTTPS only: set E2E_TLS=1'
+		);
+	}
+	return true;
+}
 
 /**
  * A deployed or local-deployed run's projects: the target check, then the smoke specs on an
  * iPhone and a desktop window in both engines, signed out (no storage state). With
  * E2E_SETUP_TOKEN, a deployed run adds the Chromium golden path, which sets the owner up with that
- * token. A deployed run never retries: a flaky production check is a finding, not noise.
+ * token; so does the local control (localJourney), with the token its global setup mints. A
+ * deployed run never retries: a flaky production check is a finding, not noise.
  */
 function smokeProjects(mode: 'deployed' | 'local-deployed', env: E2EEnv): Project[] {
 	const deployed = mode === 'deployed';
@@ -185,9 +216,10 @@ function smokeProjects(mode: 'deployed' | 'local-deployed', env: E2EEnv): Projec
 			});
 		}
 	}
-	if (deployed && env.E2E_SETUP_TOKEN) {
+	if (deployed ? Boolean(env.E2E_SETUP_TOKEN) : localJourney(env)) {
 		projects.push({
 			name: 'deployed-journey',
+			testMatch: DEPLOYED_JOURNEY,
 			grep: new RegExp(DEPLOYED_JOURNEY_TAG),
 			dependencies: [TARGET_CHECK],
 			...retries,
@@ -204,6 +236,8 @@ function smokeProjects(mode: 'deployed' | 'local-deployed', env: E2EEnv): Projec
  */
 export function e2eProjects(env: E2EEnv, local: readonly Project[], spki?: string): Project[] {
 	const mode = e2eMode(env);
+	// E2E_DEPLOYED_JOURNEY=1 in a mode that cannot run it is refused here, before anything starts.
+	localJourney(env);
 	const engine = parseChoice('E2E_ENGINE', env.E2E_ENGINE, ENGINES);
 	const group = parseChoice('E2E_GROUP', env.E2E_GROUP, GROUPS);
 	const projects = mode === 'local' || mode === 'external-local' ? local : smokeProjects(mode, env);

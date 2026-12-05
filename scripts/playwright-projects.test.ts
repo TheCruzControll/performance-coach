@@ -3,7 +3,8 @@
  * 1440 × 900 desktop window and selects whole files (every *.desktop.e2e.ts, the shell, offline,
  * smoke and axe specs); there is no desktop WebKit project, even where WebKit runs. The
  * iPhone projects stop running *.desktop.e2e.ts and nothing else; the serial projects start after
- * every functional one, and perf and exclusive after those, so perf still runs alone.
+ * every functional one, and perf and exclusive after those, so perf still runs alone. No local
+ * project lists the deployed golden path (e2e/deployed/): only a deployed run or its control does.
  */
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -204,5 +205,18 @@ describe('playwright.config.ts desktop project', () => {
 		for (const project of ['desktop-chromium', 'iphone-webkit']) {
 			expect(halves(project), project).toEqual(expected);
 		}
+	}, 120_000);
+});
+
+describe('playwright.config.ts local projects', () => {
+	it('list the deployed golden path (e2e/deployed/*.deployed.ts) in no local project, so no CI leg runs it', () => {
+		const deployed = readdirSync(new URL('../e2e/deployed/', import.meta.url)).filter((f) =>
+			f.endsWith('.deployed.ts')
+		);
+		expect(deployed, 'the golden path exists').toEqual(['journey.deployed.ts']);
+		const listed = [...suite().tests.keys()].filter((key) =>
+			key.split(' › ')[0]!.startsWith('deployed/')
+		);
+		expect(listed).toEqual([]);
 	}, 120_000);
 });
