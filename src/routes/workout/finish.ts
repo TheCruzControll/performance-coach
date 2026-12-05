@@ -92,11 +92,16 @@ export const DURATION_HINT = {
 	logged: 'From the time you logged'
 } as const;
 
-/** The duration field's hint at `now`: the time logged when it was more than the stopwatch. */
-export const durationHint = (view: WorkoutView, now: number): string =>
-	workoutDuration(readable(view), now)?.from === 'logged'
-		? DURATION_HINT.logged
-		: DURATION_HINT.stopwatch;
+/**
+ * Where finishValues' duration at `now` came from, in words: the stopwatch, or the time logged
+ * (more than the stopwatch, or with no stopwatch on this device). None for a duration already
+ * recorded, which the field shows as it is, or when there is no figure to start from.
+ */
+export function durationHint(view: WorkoutView, now: number): string | undefined {
+	if (finishValues(view, now).durationSeconds === null) return undefined;
+	const from = workoutDuration(readable(view), now)?.from;
+	return from === 'stopwatch' || from === 'logged' ? DURATION_HINT[from] : undefined;
+}
 
 /** What the finish sheet starts from: the fields a refused change carries, over finishValues. */
 export function valuesOf(m: Mutation | undefined, view: WorkoutView | null, now: number) {
@@ -107,6 +112,34 @@ export function valuesOf(m: Mutation | undefined, view: WorkoutView | null, now:
 		? { ...start, ...m.payload }
 		: start;
 }
+
+/** The finish sheet as it opens: its fields, and the duration's hint when there is one. */
+export interface FinishStart {
+	values: WorkoutFields;
+	/** durationHint's words, while the field holds the figure they describe; none on Fix's own. */
+	hint?: string;
+}
+
+/**
+ * The finish sheet's start at `now` (valuesOf): no hint when the refused change being fixed, `m`,
+ * carries the duration, since the field then shows that and not finishValues' figure.
+ */
+export function finishStart(
+	m: Mutation | undefined,
+	view: WorkoutView | null,
+	now: number
+): FinishStart {
+	const values = valuesOf(m, view, now);
+	const fixed =
+		(m?.type === 'workout.update' || m?.type === 'workout.finish') &&
+		m.payload.durationSeconds !== undefined;
+	const hint = view && !fixed ? durationHint(view, now) : undefined;
+	return hint === undefined ? { values } : { values, hint };
+}
+
+/** The hint beside the field's `values`: the start's, until an edit changes the duration. */
+export const hintFor = (start: FinishStart, values: WorkoutFields): string | undefined =>
+	values.durationSeconds === start.values.durationSeconds ? start.hint : undefined;
 
 /** Notes as stored: trimmed, and null when empty. */
 export const noteOf = (text: string | null) => text?.trim() || null;
