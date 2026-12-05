@@ -68,7 +68,7 @@
 			"iphone-chromium › workout-settings.e2e.ts": 37.5,
 			"iphone-chromium › workout-shell.e2e.ts": 13.9,
 			"iphone-chromium › workout-strength.e2e.ts": 13.7,
-			"iphone-chromium › workout-sync-wiring.e2e.ts": 5.6
+			"iphone-chromium › workout-sync-wiring.serial.e2e.ts": 5.6
 		},
 		"serial/chromium": {
 			"serial-chromium › adjust-skip.serial.e2e.ts": 76,

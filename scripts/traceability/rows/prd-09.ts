@@ -63,7 +63,7 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: PERSISTENCE, title: CRASH },
 			{
 				kind: 'e2e',
-				file: 'e2e/workout-sync-wiring.e2e.ts',
+				file: 'e2e/workout-sync-wiring.serial.e2e.ts',
 				title: 'delivers a pending set by keepalive, at most 48 KB, beside the queued RUM beacon'
 			}
 		],
@@ -181,7 +181,7 @@ export const ROWS: readonly Requirement[] = [
 			{ kind: 'e2e', file: OFFLINE, title: OFFLINE_JOURNEY },
 			{
 				kind: 'e2e',
-				file: 'e2e/workout-sync-wiring.e2e.ts',
+				file: 'e2e/workout-sync-wiring.serial.e2e.ts',
 				title: 'offline, nothing is sent; back online, it flushes at once'
 			}
 		]
