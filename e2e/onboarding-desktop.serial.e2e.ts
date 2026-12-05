@@ -5,11 +5,12 @@
  * window's corners, the segments 2 px tall and the button 260 px wide under the form. The column is
  * the window's height: its body takes the room that is left and scrolls inside the column when the
  * editor (or the review) is taller, while the page never scrolls and the actions stay in the window.
- * The welcome's units sheet is the 480 px dialog, worked from the keyboard (expectUnitsSheet), and
- * a sub-screen opened from a scrolled body opens at its top.
- * The designed states (no connection, no goal yet) keep that layout, their notice in the column above
- * the button. Serial, like onboarding.serial.e2e.ts: every test starts from a blank training profile,
- * and the last one leaves it blank again.
+ * The welcome's units sheet is the 480 px dialog, worked from the keyboard (expectUnitsSheet), as
+ * is the goal form, its lines' sheets over it, and a sub-screen opened from a scrolled body opens at
+ * its top. The designed states keep that layout: no connection says so in the column above the
+ * button, and with no goal yet Continue is disabled under the two ways in. Serial, like
+ * onboarding.serial.e2e.ts: every test starts from a blank training profile, and the last one
+ * leaves it blank again.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
@@ -223,28 +224,54 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'goals');
 
-	// A general running goal through its sheet (it brings the specifics step): typing, Space on a
-	// checkbox, Enter on Save goal.
+	// A general running goal through its form (it brings the specifics step), from the keyboard:
+	// the way in, the name, then each line's sheet over the form (Space on a checkbox, typing),
+	// Escape back to the line, and Enter on Save goal.
 	await checkStep(page, testInfo, 'goals');
 	await expectAskedOnce(page);
 	await tabTo(page, page.getByTestId('goal-path-general'));
 	await page.keyboard.press('Enter');
 	const sheet = page.getByTestId('goal-sheet');
-	await expect(sheet.getByRole('heading', { name: 'New goal' })).toBeVisible();
-	await tabTo(page, sheet.getByRole('textbox', { name: 'Goal', exact: true }));
+	const question = 'What do you want to improve?';
+	await expect(sheet.getByRole('heading', { name: question })).toBeVisible();
+	await expectDialog(page, sheet, 'the goal form');
+	await tabTo(page, sheet.getByRole('textbox', { name: question, exact: true }));
 	await page.keyboard.type('Run further');
-	const running = sheet.getByRole('checkbox', { name: 'Running', exact: true });
+	const training = sheet.getByTestId('goal-training');
+	await tabTo(page, training);
+	await page.keyboard.press('Enter');
+	const disciplines = page.getByRole('dialog', { name: 'Training', exact: true });
+	await expectDialog(page, disciplines, 'Training');
+	const running = disciplines.getByRole('checkbox', { name: 'Running', exact: true });
 	await tabTo(page, running);
 	await page.keyboard.press('Space');
 	await expect(running).toBeChecked();
-	await tabTo(page, sheet.getByRole('textbox', { name: 'What to improve' }));
-	await page.keyboard.type('Aerobic base');
-	await tabTo(page, sheet.getByRole('textbox', { name: 'How it’s measured' }));
-	await page.keyboard.type('Easy pace drops');
+	await page.keyboard.press('Escape');
+	await expect(disciplines).toBeHidden();
+	await expect(training).toBeFocused();
+	await expect(training).toHaveAccessibleName('Training Running');
+	for (const [line, label, field, words] of [
+		['goal-improve', 'Improve', 'What to improve', 'Aerobic base'],
+		['goal-measure', 'Measured by', 'How it’s measured', 'Easy pace drops']
+	] as const) {
+		const row = sheet.getByTestId(line);
+		await tabTo(page, row);
+		await page.keyboard.press('Enter');
+		const answer = page.getByRole('dialog', { name: label, exact: true });
+		await tabTo(page, answer.getByRole('textbox', { name: field, exact: true }));
+		await page.keyboard.type(words);
+		await page.keyboard.press('Escape');
+		await expect(answer).toBeHidden();
+		await expect(row).toBeFocused();
+		await expect(row).toHaveAccessibleName(`${label} ${words}`);
+	}
+	await captureScreen(page, testInfo, 'onboarding-desktop-goal-form');
+	await auditBothThemes(page, 'the goal form');
 	await tabTo(page, sheet.getByTestId('goal-save'));
 	await page.keyboard.press('Enter');
 	await expect(sheet).toBeHidden();
 	await expect(page.getByTestId('goal-row')).toHaveCount(1);
+	await expect(page.getByTestId('goal-row')).toHaveAccessibleName('First Run further');
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'experience');
 
@@ -267,12 +294,10 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await pressOn(page, 'Enter', 'strength');
 
 	await checkStep(page, testInfo, 'strength');
-	await tabTo(page, page.getByTestId('baselines-unknown'));
-	await page.keyboard.press('Enter');
-	await expect(page.getByTestId('baselines-explainer')).toBeVisible();
-	// The row that turns it round takes the focus.
-	await expect(page.getByTestId('baselines-known')).toBeFocused();
-	await tabTo(page, next(page));
+	// The four main lifts, then the skip link, which is the answer "I don't know my numbers": the
+	// keyboard reaches it after the lifts and Continue, and Enter stores it and goes on.
+	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
+	await tabTo(page, skip(page));
 	await pressOn(page, 'Enter', 'specifics');
 
 	await checkStep(page, testInfo, 'specifics');
@@ -386,32 +411,44 @@ async function expectUnitsSheet(page: Page, testInfo: TestInfo) {
 	await expect(line).toHaveText('I’ll use kilograms and kilometres');
 }
 
-/** The goals step asks its question once: in its title, not again over the empty state. */
+/**
+ * The goals step asks its question once: in its title, with its lede under it, not again over the
+ * two ways in (Paper, "Goals empty").
+ */
 async function expectAskedOnce(page: Page) {
 	await expect(page.getByText('What are you training for?')).toHaveCount(1);
 	await expect(page.getByRole('heading', { name: 'What are you training for?' })).toHaveCount(1);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('What are you training for?');
-	await expect(page.getByTestId('goals-empty')).toContainText(
-		'Add a goal and the coach plans your training around it.'
-	);
+	await expect(page.getByText('Start with the one that matters most.')).toBeVisible();
+	await expect(page.getByTestId('goal-path-event')).toBeVisible();
+	await expect(page.getByTestId('goal-path-general')).toBeVisible();
 }
 
-test('goals: Continue with no goal announces why and takes focus there, above the action row', async ({
+/** A sheet from 1024 px: the 480 px dialog, centred in the window, settled. */
+async function expectDialog(page: Page, dialog: Locator, label: string) {
+	await expect(dialog).toHaveClass(/\bvisible\b/);
+	const panel = dialog.locator(':scope > .sheet');
+	await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
+	const [box, frame] = [await boxOf(panel), await boxOf(dialog)];
+	const width = 30 * (await remPx(page));
+	expect(Math.abs(box.width - width), `${label} is ${box.width}px wide`).toBeLessThanOrEqual(1);
+	expect(
+		Math.abs(box.x + box.width / 2 - (frame.x + frame.width / 2)),
+		`${label} is centred in the window`
+	).toBeLessThanOrEqual(2);
+}
+
+test('goals: with no goal yet Continue is disabled under the two ways in, in the desk column', async ({
 	page
 }, testInfo) => {
 	await gotoHydrated(page, '/onboarding/goals');
 	await stepReady(page, 'goals');
-	await tabTo(page, next(page));
-	await expectStableBoxes(page, [column(page)], async () => {
-		await page.keyboard.press('Enter');
-		await expect(page.getByRole('alert').filter({ hasText: 'Add at least one goal' })).toHaveText(
-			'Add at least one goal to continue.'
-		);
-	});
-	await expect(stepError(page)).toBeFocused();
+	await expectColumn(page);
+	await expectAskedOnce(page);
+	await expect(next(page)).toBeDisabled();
+	await expect(page.getByRole('alert')).toHaveCount(0);
 	await expect(page).toHaveURL('/onboarding/goals');
-	await expectErrorAboveActions(page);
-	await captureScreen(page, testInfo, 'onboarding-desktop-goals-error');
+	await captureScreen(page, testInfo, 'onboarding-desktop-goals-empty');
 	await auditBothThemes(page, 'goals, no goal');
 });
 

@@ -11,15 +11,28 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Onboarding asks one question per step, and only the first of a multi-question step's (v2/05a).**
   Specifics asks running when running is in play and Muay Thai otherwise; equipment asks where you
   train; the schedule asks which days, above the whole schedule editor (days, session length, times,
-  classes). Every optional step's skip link reads "Skip" for the whole step. The owner's words for
-  the other questions, the review's gap states ("Pick your days", "Add a goal") and the question and
-  answer skips wait for v2/05b to v2/05g, each of which replaces one group of bodies. Found while
-  building the frame: `src/routes/onboarding/questions.ts` lists one question per step. Closed by:
-  the v2/05 sub-rows.
+  classes). Every optional step's skip link but strength's (v2/05c) reads "Skip" for the whole
+  step. The owner's words for the other questions, the review's gap states ("Pick your days", "Add
+  a goal") and the question skips wait for v2/05d to v2/05g, each of which replaces one group of
+  bodies. Found while building the frame: `src/routes/onboarding/questions.ts` lists one question
+  per step. Closed by: the v2/05 sub-rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
   answer, or a change to the row.
+- **Two v2/05b defaults the owner has not confirmed change how goals are entered in onboarding
+  (spec Q4, Q5).** "Several goals at once" is gone: goals are added one by one through "Add another
+  goal", each ranked below the ones before. Onboarding's goals have no arrows and no drag handle: a
+  goal moves only by "Make it the first goal" in its action sheet, so any order takes up to one
+  move per goal (Profile keeps its arrows and handle). Both are rows in `docs/decisions.md`. Closed
+  by: the owner's answer, or a change to the row.
+- **A v2/05c default the owner has not confirmed changes what strength's skip stores (spec Q8).**
+  Onboarding's strength skip link, "Skip, week one will find them", is the answer "I don't know my
+  numbers": it stores `baselines_unknown` and completes the step, where the old Skip stored nothing
+  and marked the step skipped. It shows only while no lift is in the step, and the "I don't know"
+  row is not shown in onboarding (Profile keeps it). A main lift opened and left without an answer
+  leaves the step, and one half-entered is dropped with it (§4.4: nothing half-filled is posted). A
+  row in `docs/decisions.md`. Closed by: the owner's answer, or a change to the row.
 
 - **At a desk, onboarding's column is anchored at its top, not centred both ways (v2/05a, spec
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
@@ -130,15 +143,29 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
-- **An edit sheet repeats the session's line until the sheets are rebuilt.** The edit sheets'
-  description repeats the whole line under the title ('Saturday 21 November · Morning · moved
-  from Mon · week 1 · about 60 min') after the exercise or session name. The page itself
-  (`v2/08a3`) says it once. Closes when the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
+- **Adjust and Swap repeat the session's line until they are rebuilt.** Their sheets' description
+  repeats the whole line under the title ('Saturday 21 November · Morning · moved from Mon · week 1
+  · about 60 min') after the exercise or session name. The page itself (`v2/08a3`) says it once,
+  and Move and Skip have no description (`v2/08b1`). Adjust and Swap also keep their own Reason
+  field and their own 'Your plan changed' notice with Reload. Closes when `v2/08b2` rebuilds them.
+- **Move lists only the days it can reach (`v2/08b1`; spec D7).** Paper's Move draws a passed day
+  as a quiet 'Friday · already gone' row. The services offer only the days a session can move to,
+  and `ChoiceGroup` has no disabled option, so passed days are left out, as before. Closes on the
+  owner's answer.
 - **A session's own target effort is not on its page (`v2/08a3`).** A strength session's "Target
   RPE 7 · Moderate" and a one-part run's session RPE were on the old page and are on neither the
   new page nor a step; each lift's own target RPE is in its step's summary ('3 sets of 5 at 70 kg,
   RPE 7'). Also gone: the pace implied by a run part sized by both distance and time, and what an
-  extra set's computed load is a share of. Found by the review of `v2/08a3`.
+  extra set's computed load is a share of. Found by the review of `v2/08a3`. Whether the page
+  should carry a session-level target effort again is the owner's question: Paper draws none, and
+  `v2/08a4` adds none. Closes on the owner's answer.
+- **A skipped session does not say why, and a done one has no verdict (`v2/08a4`; spec D6, D8).**
+  Paper's skipped session draws a 'Why' row ('Sore calf'), but a skip's reason is stored only in
+  its decision's why sentence (still so after `v2/08b1`'s Skip sheet, which posts the same
+  reason), so the page's 'See it in Changes' row leads to it. Paper's done
+  session draws the coach's verdict ('Squat moved well, so I'll plan 105'), for which the app has
+  no data. Closes when a skip keeps its reason on its own and a done session has a verdict to
+  show.
 - **The session page's v2 defaults the owner has not confirmed (`v2/08a3`; spec D3, D4, Q4).**
   An exercise's row is its sets and load, everything else one tap away; a run part keeps its pace
   and its zone in bpm under its value, which Paper's interval rows do not draw; and a run's and a
@@ -232,11 +259,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   progress.** Sessions store a time of day, not a clock time, so the day and its line say 'This
   evening' and the length only; a workout in progress reads 'In progress on this device' or 'on
   another device', as neither its exercise nor its set is on the summary Today reads.
-- **A reload or a closed tab loses the new recovery codes with no prompt.** `v2/23b` shows the new
-  set once, in place on Recovery codes, and an in-app move only raises a toast. Setup's codes
-  set a `beforeunload` prompt; Security's do not, because the spec leaves a leave unblocked. The
-  owner who loses them makes another set (docs/security.md, Making new codes). Closes if the owner
-  asks for the prompt.
+- **On an iPhone a reload or a closed tab still loses the new recovery codes with no prompt.**
+  Since `v2/23d` Recovery codes sets a `beforeunload` prompt while the new set shows, as setup's
+  codes do, so a desktop browser asks first; iOS Safari shows no such prompt, and a reload while
+  a request for a set is still on its way asks nothing. The owner who loses them makes another set
+  (docs/security.md, Making new codes). Closes only if the codes are kept somewhere that outlives
+  the page, which the security model forbids.
 - **Security's new codes are one column at every width.** Spec 10.6a asks for two columns from
   a 40 rem container (`v2/23c`), but in the shell the column never gets that wide: 36.5 rem at
   most below 1024 px (the 40 rem column less its gutters) and 32.5 rem at a desk. The rule that
@@ -254,17 +282,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   link (spec Q8: the phone's words say the devices that used it are signed out); and Name this
   passkey's hint is `TextField`'s 15/22 secondary where Paper draws 13/18 tertiary. Closes with
   `v2/25`.
+- **The unsent-changes sheet is drawn twice in Paper, and the app has one (`v2/23d`, Q3).** Board
+  9 (Security) says "Sign out and lose 3 changes?" and "haven't reached the server"; board 1 (the
+  recovery screen's Cancel sheet) says "two changes" in words and "haven't been sent yet".
+  `SignOutPendingSheet` serves both screens, so since `v2/23d` both say board 9's words, with
+  "this device" for its "this phone" (`src/lib/ui/sign-out-words.ts`); its stay row stays
+  semibold, as board 1 draws it and `v2/04b` decided, where board 9 draws it at 400. Closes when
+  the owner picks one drawing for both, or asks for each screen's own words.
 - **A Security sheet does not open when its code cannot load (offline).** The sheets are fetched
   on first intent (`import('./SecuritySheets.svelte')`) and cached on first use, not precached;
   offline before that, the tap does nothing and says nothing (as before `v2/23a`). Closes when the
   screen says so, or the sheets are precached.
 - **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
   opens from Coach (`v2/20`). Found building `v2/21a`.
-- **A stopped answer can sit above an earlier one until the page is reloaded (older than v2/19c).**
-  Ask a question and read its answer, ask a second and stop it: the second question, its partial
-  answer and "You stopped this answer" are drawn above the first, because stored messages are
-  drawn before the answers of this visit (`src/routes/(app)/coach/[[thread]]/Thread.svelte`). A
-  reload puts them in order. Ask again is offered on it since v2/19c; no test covers that case.
 - **The composer on a phone (v2/19c).** About 60 px sits between the last message and the composer
   where the design draws 28; text still scrolls in view in the strips beside and under the pill;
   and a toast sits 10 px over the composer's band, which is 18 px over the pill. Whether Stop
@@ -284,14 +314,37 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Lists are rows, not columns (`v2/19b`, Q2).** Paper's 'Numbers as rows' has a date, a value and a
   detail per row; the answer grammar carries no table, so a list is a row of its own words. Closes
   when the answer grammar carries tables (a server change).
-- **An interrupted or failed answer keeps its warning badge until `v2/19d`.** `v2/19c` draws a
-  stopped answer as Paper's quiet line ('You stopped this answer' with Ask again); 'Interrupted' and
-  'Failed' are still the badge with Try again, and every other ending is still its old notice.
-  Closes with `v2/19d`.
-- **The composer reads 'Ask your coach' offline, after the daily limit and during a wait
-  (`v2/19c`).** Its placeholder says why only when the coach is off, getting ready or the
-  conversation is archived; 'Offline', 'Back tomorrow' and the 'Ask again in 40 seconds' countdown
-  come with the endings they belong to. Closes with `v2/19d`.
+- **A rate limit does not answer by itself when its wait ends (`v2/19d`, Q4).** Paper's 'Too fast'
+  says "I’ll answer this one when the wait ends"; nothing in the app asks again on its own, so the
+  reply says 'You can ask this again when the wait ends.', the composer counts down, shut, and the
+  reply then offers Try again. Closes when the owner answers Q4.
+- **The daily limit's reply has no Usage row yet (`v2/19d`, Q6).** Paper draws 'Usage · $5.00 of
+  $5.00' under 'Today’s workout' and 'The week'; the screen has no usage-against-limit figure.
+  `v2/20` adds the row to `ELSEWHERE`'s list in `coach-notices.ts`.
+- **A partial stored as failed says the coach's side failed, whatever the cause (`v2/19d`).** The
+  store keeps only 'Failed' for a timed-out answer, so after a reload, or once a later Retry has
+  ended, its line reads 'The coach service had a problem.' On the turn that timed out the screen
+  says 'The answer took too long.' under it instead. Closes if the store keeps the turn's error.
+- **A dropped stream can say 'The answer was interrupted.' for a moment (`v2/19d`).** When the
+  connection drops but the server finishes the answer, the turn ends interrupted, its red line is
+  announced, and once the stored messages are read (a moment later) the finished answer takes its
+  place with no ending. The badge it replaced showed the same moment, unannounced. Closes if the
+  turn waits for the stored answer before saying an interruption.
+- **'Back tomorrow' lasts only while that answer is on screen (`v2/19d`, D13).** The composer is
+  shut after the daily limit while the turn that met it is the conversation's last; another
+  conversation, or the Coach tab opened again, reads 'Ask your coach' and a question there meets
+  the limit again (the server still refuses it).
+- **A shut composer drops the focus (`v2/19d`).** A question sent with Enter keeps focus in the
+  field; when it ends on the daily limit or a rate limit the field is disabled and focus falls to
+  the page. The reply is read (role="status"), but the next Tab starts from the top.
+- **The countdown is a placeholder (`v2/19d`, D14).** Section 11 asks for its changing seconds to be
+  `aria-hidden`; a placeholder cannot hide part of itself. It is not a live region and the shut
+  field takes no focus, so a screen reader does not hear it tick; the reply's hidden 'You can ask
+  again at 14:05.' says when, once.
+- **An alert said inside a closing sheet is unchecked on a device (`v2/19d`).** A Not now that
+  does not save lands as its sheet closes; the sheet says the failure from inside (`sheet-alert.ts`)
+  and that copy goes when the sheet closes, a few hundred milliseconds later. Whether VoiceOver
+  finishes it is unchecked on an iPhone.
 - **A streaming answer's sheet cannot reload itself after two failures (`v2/19b`).** The `?sources=`
   reload names the answer's stored message id, which a live answer has only once it completes. Until
   then a failed sheet keeps the chunk-failed toast with Try again.
@@ -549,6 +602,12 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **Move's 'No day left this week' is checked on `/design` only (`v2/08b1`).** The seeded programs
+  start next week, so every session has a day left to move to; `e2e/design-program.e2e.ts` checks
+  the sheet's body with none left (its title, sentence and Skip it this week, axe in both themes),
+  and `session-words.test.ts` its words. The host's title for it and Skip it this week opening Skip
+  in the app are not driven end to end. Closes when an e2e seeds a session with no day left.
 
 - **No signed-in route has run on Vercel's runtime before the owner uses it.** CI builds the Vercel
   output but never runs it, and the post-deploy smoke is signed out. The golden path

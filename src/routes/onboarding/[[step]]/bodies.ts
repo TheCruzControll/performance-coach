@@ -4,7 +4,11 @@
  * the draft, schema, payload and afterSave are Profile's own, from the same `src/lib/ui/profile`
  * helpers, so a step saves exactly what Profile saves. Only Step.svelte imports this, and only
  * behind `import.meta.env.SSR`: the server build drops it, so the server never reaches a body (it
- * would link the body's CSS into the page).
+ * would link the body's CSS into the page). `pnpm budgets` reads the components imported here
+ * (scripts/lib/body-registries.ts) and fails the page if it links one's CSS. Goals' body is
+ * Profile's GoalsEditor, whose onboarding branch is onboarding's own (v2/05b). Experience's and
+ * strength's are Profile's ExperienceEditor and BaselinesEditor in their setup layout (v2/05c),
+ * which the frame asks every body for (`setup`): the same editors, drafts and saves as Profile's.
  */
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 import { EDITORS, type SectionEditor } from '#lib/ui/profile/editors.ts';

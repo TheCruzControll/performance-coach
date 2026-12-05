@@ -344,8 +344,8 @@ Specs:
   screens load signed in, `/` signed out. The program screens are seeded through the fixture
   route: Train, the week's longest strength session and History on the hybrid program this week,
   Today in its Build-card state (onboarding complete, no program) and its program state (the
-  `'today'` fixture). Each of those is also held to an unexplained layout-shift sum ≤ 0.01 on
-  every load (`MAX_SHIFT`). Run it by itself with
+  `'today'` fixture). Each of those, and `/onboarding`, is also held to an unexplained layout-shift
+  sum ≤ 0.01 on every load (`MAX_SHIFT`). Run it by itself with
   `E2E_PERF_ALONE=1 pnpm test:e2e --project=perf` (owner setup, then the budget).
 
 Artifacts: failure screenshots + traces in `test-results/`, key-screen screenshots in
@@ -569,10 +569,17 @@ The desktop specs (most also run axe and take screenshots in both themes):
   left, the body scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the
   page still at 0, the actions' bottom in the window), and the keyboard reaches the body's last
   control, the focus scrolling it into view. The segments 2 px tall; no sideways scroll; the offline
-  and no-goal notices in the column above Continue, taking focus; the review's Edit returning to it.
-  The welcome's "Which units?" is the 480 px dialog: an arrow moves the pair with it open, Enter
-  closes it and the focus returns to Change; axe in both themes. A sub-screen (an injury) opened
-  from a body scrolled down to its row opens at its top.
+  notice in the column above Continue, taking focus; with no goal yet Continue disabled under the
+  two ways in; the review's Edit returning to it. The welcome's "Which units?" is the 480 px dialog:
+  an arrow moves the pair with it open, Enter closes it and the focus returns to Change; the goal
+  form and each of its lines' sheets are too, Escape handing the focus back to the line; axe in both
+  themes. A sub-screen (an injury) opened from a body scrolled down to its row opens at its top.
+  Strength's four main lifts, then its skip link, the answer "I don't know my numbers", by Enter.
+  `onboarding.serial.e2e.ts` (on a phone) holds the welcome's and the goals' body chunks and checks
+  that their arrival moves neither the question, the segments nor Continue (`expectNoShift`). It
+  also adds a discipline from Experience's last line, and on strength opens a main lift and leaves
+  it (it says Add again, the skip back), enters a set and another lift (the skip gone), stores them
+  and edits them in Profile → Strength; with "I don't know" saved, a lift looked at changes nothing.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
@@ -1367,9 +1374,10 @@ it runs in, and CI uploads them:
   `train-week-desktop`; the whole plan: `train-plan`, `train-plan-outline`, `train-plan-end`,
   `train-plan-desktop`.
 - Session: `session-strength`, `session-run`, `session-muay-thai`, `session-error`,
-  `session-strength-desktop`; edits: `session-move`, `session-move-warning`, `session-move-desktop`,
-  `session-swap`, `session-swap-empty`, `session-swap-desktop`, `session-adjust`,
-  `session-adjust-run`, `session-adjust-desktop`, `session-skipped`.
+  `session-load-failed`, `session-passed`, `session-strength-desktop`; edits: `session-move`,
+  `session-move-warning`, `session-move-desktop`, `session-swap`, `session-swap-empty`,
+  `session-swap-desktop`, `session-adjust`, `session-adjust-run`, `session-adjust-desktop`,
+  `session-skipped`.
 - Changes: `train-history`, `train-history-empty`, `train-history-change`,
   `train-history-as-it-was`, `train-history-desktop`, `train-history-v1-desktop`.
 - Today: `today-build`, `today-build-preview`, `today-build-conflict`, `today-build-desktop`,
@@ -1805,10 +1813,12 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 - `coach-screen.serial.e2e.ts`: the top line and the greeting's questions, History's list and empty
   state, each unavailable statement, the 404, opening and the load-failed statement.
 - `coach-stream.serial.e2e.ts`: the step line ('Thinking…', then the step), streamed blocks, Stop
-  and Ask again, a dropped stream, leaving mid-answer; the stream client loads on demand.
-- `coach-states.serial.e2e.ts`: every failed-turn state (provider, rate-limit countdown, budget,
-  unavailable with a direct answer, refused, timeout, busy, offline), Retry leaving one owner
-  message; the stream client failing once and twice.
+  and Ask again, a dropped stream, a failed answer and its Retry, leaving mid-answer ('The answer
+  was interrupted.'); the stream client loads on demand.
+- `coach-states.serial.e2e.ts`: every failed-turn state in its shape (provider, a rate limit
+  counting down in the message box, the daily limit's 'Back tomorrow', unavailable with a direct
+  answer, refused, a timeout said once under its partial, busy, offline), Retry leaving one owner
+  message; a failure said from inside an open sheet; the stream client failing once and twice.
 - `coach-proposals.serial.e2e.ts` and `coach-proposal-decisions.serial.e2e.ts`: cards inline,
   Accept → version N in Train, a double tap → one version, a tampered request ignored, an owner
   edit → superseded; reject with a reason, Ask for changes, 500 then Retry, offline, chunk
@@ -2070,8 +2080,8 @@ Authentication guards it):
    answer runs): the answer ends with the words already shown and the line 'You stopped this
    answer' with Ask again, which puts the question back in the message box, and a reload keeps
    that line. Then lock the phone during a streamed answer for about 30 seconds and unlock: the
-   answer has either finished, or it reads 'Interrupted' with Try again. Either way the answer is
-   not drawn twice.
+   answer has either finished, or it ends on the red line 'The answer was interrupted.' with Try
+   again. Either way the answer, and how it ended, is not drawn twice.
 10. Coach (M5), the keyboard and the safe areas: installed to the home screen as in item 2, open the
     Coach tab and tap the message box. The keyboard rises, the box stays above it, and the thread
     scrolls above the box, not under it. On the phone Return adds a new line and does not send; Send
@@ -2082,11 +2092,12 @@ Authentication guards it):
     and Ask for changes. Nothing changes until Accept. Tap Accept: the card reads 'Applied as version
     N' with 'View in Train', and that link opens the version in Train. Reject opens a sheet with an
     optional reason, for a proposal you do not want.
-12. Coach (M5), the offline notice: turn on airplane mode and ask the coach a question. The turn ends
-    in the notice 'You’re offline' with 'The coach needs a connection. Try again once you’re back
-    online.' and Try again. With a proposal card on screen, Accept, Reject and Ask for changes are
-    disabled, and the card says 'You’re offline. Decide once you’re back online.' Turn airplane mode
-    off and tap Try again: the answer streams.
+12. Coach (M5), the offline notice: turn on airplane mode and ask the coach a question. The message
+    box reads 'Offline' and still sends; the turn ends on the coach's reply 'You’re offline. I need a
+    connection to answer. Logging your workout still works.' with a Try again row. With a proposal
+    card on screen, Accept, Reject and Ask for changes are disabled, and the card says 'You’re
+    offline. Decide once you’re back online.' Turn airplane mode off and tap Try again: the answer
+    streams.
 13. Coach (M5), a logged weigh-in and Undo: ask "I weighed 82.4 kg this morning". The answer says it
     logged the weight, and a card after it reads 'Logged 82.4 kg for today' with an Undo button. Tap
     Undo: the button is busy, then the card reads 'Undone'. After a reload the card is gone, because

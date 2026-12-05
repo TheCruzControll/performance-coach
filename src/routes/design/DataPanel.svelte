@@ -85,6 +85,17 @@
 			<li><ListRow title="Stay signed in" strong onclick={() => {}} /></li>
 			<li><ListRow title="Sign out" danger onclick={() => {}} /></li>
 		</ul>
+		<h3 class="group">In order</h3>
+		<!-- A lead column (onboarding's goals): the empty lead keeps it, so the last line lines up. -->
+		<ul class="list in-order">
+			<li><ListRow lead="First" title="Squat 120 kg" onclick={() => {}} /></li>
+			<li><ListRow lead="Then" title="Half marathon under 1:50" onclick={() => {}} /></li>
+			<li>
+				<ListRow lead="" title="Add another goal" muted onclick={() => {}}>
+					{#snippet trailing()}{/snippet}
+				</ListRow>
+			</li>
+		</ul>
 	</Section>
 </div>
 
@@ -129,5 +140,10 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	/* Onboarding's goals: a 60 px lead column. */
+	.in-order {
+		--row-lead: 3.75rem;
 	}
 </style>

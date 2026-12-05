@@ -397,8 +397,8 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, `/train/session/${titled('Full body').lineage}`);
 		await page.getByTestId('change-session').click();
 		await page.getByTestId('change-sheet').getByTestId('move-session').click();
-		const sheet = page.getByRole('dialog', { name: 'Move session' });
-		await sheet.getByRole('radio').nth(1).check(); // Wednesday
+		const sheet = page.getByRole('dialog', { name: 'Move the session to' });
+		await sheet.getByRole('radio', { name: /^Wednesday\b/ }).check();
 		await sheet.getByTestId('edit-save').click();
 		const toast = toastWith(page, 'Moved to Wednesday · version 2');
 		await toast.getByRole('button', { name: 'History' }).click();

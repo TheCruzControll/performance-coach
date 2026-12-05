@@ -18,6 +18,7 @@
 		COMPOSER_MAX_CHARS,
 		composerCount,
 		pointerOf,
+		repeatsPress,
 		sendsOnKey,
 		type ComposerPointer
 	} from './composer-keys.ts';
@@ -25,7 +26,10 @@
 	interface Props {
 		value?: string;
 		placeholder?: string;
-		/** Nothing can be sent: the coach is switched off or not launched, or the conversation is archived. */
+		/**
+		 * Nothing can be sent: the coach is switched off or not launched, the conversation is
+		 * archived, or its last answer met the daily limit or a rate limit still waiting.
+		 */
 		disabled?: boolean;
 		/** An answer is running: the round control is Stop. */
 		running?: boolean;
@@ -61,10 +65,11 @@
 	}
 
 	/**
-	 * Stop, then the field when the control had the focus (a keyboard Stop): the control is about
-	 * to be a Send that the empty field disables. A tap that leaves the control unfocused, as Safari's
-	 * does, moves no focus, so a phone's keyboard does not rise over the words the owner stopped
-	 * to read.
+	 * Stop, then focus to the field only if the control had it: the control is about to be a Send
+	 * that the empty field disables, which would drop its focus to the page. Whether a press focuses
+	 * the control is the browser's: a keyboard's does; a tap in Safari does not, so there focus stays
+	 * where it was and no keyboard rises; a tap in a browser that focuses buttons moves it to the
+	 * field.
 	 */
 	function stop() {
 		const had = document.activeElement === control;
@@ -72,9 +77,9 @@
 		if (had) field?.focus();
 	}
 
-	/** A held key on the control acts once: a Send must not turn into its own Stop. */
+	/** Enter or Space held on the control acts once: a Send must not turn into its own Stop. */
 	function once(event: KeyboardEvent) {
-		if (event.repeat) event.preventDefault();
+		if (repeatsPress(event)) event.preventDefault();
 	}
 
 	// An answer that ends with focus on Stop: the control turns into a disabled Send, which would

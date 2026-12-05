@@ -46,8 +46,13 @@ test('asks before deleting unsynced workout changes', async ({ page, context }) 
 	const sheet = page.getByTestId('signout-pending-sheet');
 	await page.getByTestId('sign-out').click();
 	await expect(sheet).toBeVisible();
-	await expect(sheet).toContainText('Sign out and lose one change?');
-	await expect(sheet).toContainText('One workout change on this phone hasn’t been sent yet.');
+	// Paper's words (9 · Profile, "Sign out with unsent changes"), "this device" for its "this phone".
+	await expect(sheet).toContainText('Sign out and lose 1 change?');
+	await expect(sheet).toContainText(
+		'1 workout change on this device hasn’t reached the server. Signing out deletes it.'
+	);
+	await expect(sheet.getByTestId('signout-stay')).toHaveText('Stay signed in');
+	await expect(sheet.getByTestId('signout-delete')).toHaveText('Sign out and delete it');
 
 	await page.getByTestId('signout-stay').click();
 	await expect(sheet).toBeHidden();
@@ -60,11 +65,14 @@ test('asks before deleting unsynced workout changes', async ({ page, context }) 
 	// second change is seeded, and the sheet opened with the count of one.
 	await page.getByTestId('sign-out').click();
 	await expect(sheet).toBeVisible();
-	await expect(sheet).toContainText('Sign out and lose one change?');
-	await expect(sheet).toContainText('One workout change on this phone hasn’t been sent yet.');
+	await expect(sheet).toContainText('Sign out and lose 1 change?');
 	await seedWorkout(page, strength);
 	await page.getByTestId('signout-delete').click();
-	await expect(sheet).toContainText('Sign out and lose two changes?');
+	await expect(sheet).toContainText('Sign out and lose 2 changes?');
+	await expect(sheet).toContainText(
+		'2 workout changes on this device haven’t reached the server. Signing out deletes them.'
+	);
+	await expect(sheet.getByTestId('signout-delete')).toHaveText('Sign out and delete them');
 	expect(await readOutbox(page)).toHaveLength(2);
 
 	await page.getByTestId('signout-delete').click();
@@ -121,8 +129,12 @@ test('the recovery screen asks too, after its sync is refused', async ({ page, c
 			page.getByTestId('recover-cancel').click()
 		]);
 		expect(refused.status()).toBe(403);
-		await expect(sheet).toContainText('Sign out and lose one change?');
-		await expect(sheet).toContainText('One workout change on this phone hasn’t been sent yet.');
+		// The same sheet and words as on Security.
+		await expect(sheet).toContainText('Sign out and lose 1 change?');
+		await expect(sheet).toContainText(
+			'1 workout change on this device hasn’t reached the server. Signing out deletes it.'
+		);
+		await expect(sheet.getByTestId('signout-delete')).toHaveText('Sign out and delete it');
 		// The recovery screen's first row keeps the owner on the screen, where a passkey is made.
 		await expect(sheet.getByTestId('signout-stay')).toHaveText('Stay and make a passkey');
 

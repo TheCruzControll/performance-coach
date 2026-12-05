@@ -10,7 +10,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { addDays } from '../src/lib/domain/calendar';
-import { shortDate } from '../src/lib/ui/program/words';
 import {
 	BELOW_DESKTOP_WIDTH,
 	DESKTOP,
@@ -197,7 +196,9 @@ test.describe('a program that starts next week', () => {
 		});
 		await expectReadable(page);
 		await expect(rows.getByTestId('exercise')).toHaveCount(4);
-		await expect(page.getByTestId('baseline-callout')).toBeVisible();
+		// A baseline week: its sentence under the rows, and its why one row away, under that.
+		await expect(page.getByTestId('session-lead')).toBeVisible();
+		await expectBelow(page.getByTestId('baseline-callout'), page.getByTestId('session-lead'));
 		// Change ends the top line, level with Back, at the column's right edge.
 		const [back, top, column] = [
 			await boxOf(page.getByTestId('back-to-train')),
@@ -257,13 +258,12 @@ test.describe('a program that starts next week', () => {
 		const full = titled('Full body');
 		await gotoHydrated(page, open(full));
 
-		const move = page.getByRole('dialog', { name: 'Move session' });
+		const move = page.getByRole('dialog', { name: 'Move the session to' });
 		await page.getByTestId('change-session').click();
 		await page.getByTestId('change-sheet').getByTestId('move-session').click();
 		await expectCentredDialog(page, move);
-		await move
-			.getByRole('radio', { name: new RegExp(`^${shortDate(addDays(seeded.weekStart, 2))}\\b`) })
-			.check();
+		// Wednesday (the week's third day), by its weekday.
+		await move.getByRole('radio', { name: /^Wednesday\b/ }).check();
 		await save(move).click();
 		await expect(toastWith(page, 'Moved to Wednesday · version 2')).toBeVisible();
 		await expect(move).toBeHidden();
@@ -287,7 +287,8 @@ test.describe('a program that starts next week', () => {
 		await expect(toastWith(page, 'Adjusted Intervals · version 4')).toBeVisible();
 		await expect(facts(page).nth(1)).toContainText('5 × 400 m');
 
-		const skip = page.getByRole('dialog', { name: 'Skip session' });
+		// Skip's sheet, titled by its day and kind ('Skip {weekday}’s run'): the one edit sheet open.
+		const skip = page.getByTestId('edit-sheet');
 		await gotoHydrated(page, open(titled('Easy run')));
 		await page.getByTestId('change-session').click();
 		await page.getByTestId('change-sheet').getByTestId('skip-session').click();
@@ -321,15 +322,18 @@ test.describe('a program that starts next week', () => {
 		await moveThroughAction(request, full.lineage, addDays(seeded.weekStart, 2), 1);
 		await gotoHydrated(page, `${open(full)}?v=1`);
 		const banner = page.getByTestId('older-version');
-		await expect(banner).toContainText('Older version · read-only');
+		await expect(banner).toHaveText('Version 1 of your plan, as it was then.');
 		const [bannerBox, rows] = [await boxOf(banner), await boxOf(page.getByTestId('session-rows'))];
 		expect(Math.abs(bannerBox.x - rows.x), 'across the column').toBeLessThanOrEqual(1);
 		expect(Math.abs(bannerBox.width - rows.width), 'its full width').toBeLessThanOrEqual(1);
 		await expectBelow(page.getByTestId('session-rows'), banner);
+		// The way to the current version is the row under the rows.
+		const current = page.getByTestId('current-version');
+		await expectBelow(current, page.getByTestId('session-rows'));
 		await expectReadable(page);
 		await auditBothThemes(page, testInfo, 'older-version');
 
-		await banner.getByTestId('current-version').click();
+		await current.click();
 		await expect(page).toHaveURL(new RegExp(`${open(full)}$`));
 		await expect(banner).toHaveCount(0);
 		await expectReadable(page);

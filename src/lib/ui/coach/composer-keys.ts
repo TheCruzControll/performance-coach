@@ -45,6 +45,14 @@ export function sendsOnKey(event: ComposerKey, pointer: ComposerPointer): boolea
 	return pointer === 'fine' && !event.shiftKey;
 }
 
+/**
+ * Whether a keydown on the round control is a held key repeating a press: Enter or Space, which
+ * press a button, held down. It must act once, or a Send turns into its own Stop. Every other key
+ * (Tab held to move on, say) keeps repeating.
+ */
+export const repeatsPress = (event: { key: string; repeat: boolean }): boolean =>
+	event.repeat && (event.key === 'Enter' || event.key === ' ');
+
 /** The count the composer shows near the limit: '3,950 / 4,000', or null below it. */
 export function composerCount(text: string): string | null {
 	if (text.length < COMPOSER_COUNT_FROM) return null;

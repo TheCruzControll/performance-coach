@@ -1,12 +1,16 @@
 /**
- * Every way a coach turn can fail has its designed state (src/routes/(app)/coach/[[thread]]/
- * Thread.svelte, +page.svelte, src/lib/client/coach/turn.svelte.ts): a failure on the coach's
- * side, busy, a timeout and no connection end on a notice whose Retry asks the same question
- * again under the same id, so the conversation keeps one copy of it; a rate limit counts down; a
- * spent budget and an unavailable coach link to Today and Train, which keep working, and a
- * misconfigured coach still answers today's workout; a refusal says so. The stream client failing
- * to load is the chunk-failed notice with Retry; failing again reloads the page with the question
- * kept, and the composer works.
+ * Every way a coach turn can fail has its designed state, said once in the conversation in its
+ * shape (src/routes/(app)/coach/[[thread]]/Thread.svelte, +page.svelte, src/lib/ui/coach/
+ * CoachNotice.svelte, src/lib/client/coach/turn.svelte.ts; v2/19d, section 5.5): a failure on the
+ * coach's side and a timeout are a red line with a Try again row, busy a quiet line with its link,
+ * no connection the coach's reply with a Try again row, each asking the same question again under
+ * the same id, so the conversation keeps one copy of it; a timeout's stored partial does not say
+ * 'Failed' beside it; a rate limit is the coach's reply while the composer counts down, shut; the
+ * daily limit shuts the composer with 'Back tomorrow'; it and an unavailable coach lead to Today's
+ * workout and The week, which keep working, and a misconfigured coach still answers today's
+ * workout; a refusal says so. A failure raised while a sheet is open is said from inside the
+ * sheet. The stream client failing to load is the chunk-failed notice with Try again; failing
+ * again reloads the page with the question kept, and the composer works.
  *
  * Serial: the coach rows and the faults are the one owner's and the one server's
  * (e2e/coach-support.ts).
@@ -122,6 +126,8 @@ for (const fault of ['error', 'overloaded'] as const satisfies readonly CoachFau
 		await ask(page, BENCH);
 		await ended(page);
 		await shows(page, `provider-${fault}`, 'The coach service had a problem', testInfo);
+		// A failure is one red line, announced at once, with Try again as its row (v2/19d).
+		await expect(notice(page)).toHaveAttribute('role', 'alert');
 		await expect(asked(page, BENCH)).toHaveCount(1);
 		await expect.poll(async () => (await lastRun())?.status).toBe('failed');
 
@@ -148,8 +154,15 @@ test('rate limited: the question once, with a countdown to when it can be asked 
 	await gotoHydrated(page, '/coach');
 	const stored = await coachCounts();
 	await ask(page, BENCH);
-	await shows(page, 'rate-limited', 'Too many questions in a short time', testInfo);
-	await expect(page.getByTestId('turn-wait')).toContainText('You can ask again in');
+	await shows(page, 'rate-limited', 'Give me a moment', testInfo);
+	await expect(notice(page)).toHaveAttribute('role', 'status');
+	// The composer counts the wait down, shut; the time it ends is read once, in the reply.
+	await expect(message(page)).toHaveAttribute(
+		'placeholder',
+		/^Ask again in \d+ (seconds?|minutes)$/
+	);
+	await expect(message(page)).toBeDisabled();
+	await expect(page.getByTestId('turn-wait')).toContainText('You can ask again at');
 	await expect(retry(page)).toHaveCount(0);
 	await expect(asked(page, BENCH)).toHaveCount(1);
 	// Nothing was stored, and the screen stays on /coach.
@@ -165,15 +178,20 @@ test('budget: today’s budget is used up, and its links open Today and Train, w
 	await openThread(page, seeded.threads.bench!);
 	await ask(page, BENCH);
 	await ended(page);
-	await shows(page, 'budget', 'Today’s coach budget is used up', testInfo);
+	await shows(page, 'budget', 'I’ve reached today’s limit', testInfo);
 	await expect(retry(page)).toHaveCount(0);
+	// Nothing more can be asked today: the composer is shut and says when (D13).
+	await expect(message(page)).toHaveAttribute('placeholder', 'Back tomorrow');
+	await expect(message(page)).toBeDisabled();
 
 	await notice(page).getByRole('link', { name: 'Today’s workout' }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('Today');
 	await page.goBack();
 	await expect(page.getByTestId('thread')).toBeVisible();
-	const nav = page.getByRole('navigation', { name: 'Primary' });
-	await nav.getByRole('link', { name: 'Train' }).click();
+	// Leaving the screen forgets its turns: back on the conversation, asking meets the limit again.
+	await ask(page, BENCH);
+	await ended(page);
+	await notice(page).getByRole('link', { name: 'The week' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible();
 });
 
@@ -197,7 +215,7 @@ test('unavailable: today’s workout is still answered; anything else is the una
 	await ended(page);
 	await shows(page, 'unavailable', 'The coach is unavailable', testInfo);
 	await expect(retry(page)).toHaveCount(0);
-	await notice(page).getByRole('link', { name: 'Train' }).click();
+	await notice(page).getByRole('link', { name: 'The week' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible();
 	// Leaving the screen forgets its turns: back on the conversation, asking again shows it again.
 	await page.goBack();
@@ -227,9 +245,13 @@ test('timeout: the partial it stored, why it ended, and one Retry', async ({
 	await openThread(page, seeded.threads.bench!);
 	await ask(page, BENCH);
 	await ended(page);
-	await expect(page.getByTestId('coach-message').last().getByTestId('answer-ended')).toHaveText(
-		'Failed'
+	// Said once, right under the partial: the turn knows it timed out, the stored partial only that
+	// it failed, so the partial says nothing of its own (v2/19d).
+	await expect(page.getByTestId('live-ended').getByTestId('turn-notice')).toContainText(
+		'The answer took too long.'
 	);
+	await expect(page.getByTestId('coach-message').last().getByTestId('answer-ended')).toHaveCount(0);
+	await expect(notice(page)).toHaveAttribute('role', 'alert');
 	await shows(page, 'timeout', 'The answer took too long', testInfo);
 	await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(1);
 
@@ -252,6 +274,8 @@ test('busy: another answer still running in the conversation, with Retry once it
 	await ask(page, BENCH);
 	await ended(page);
 	await shows(page, 'busy', 'Another answer is still running', testInfo);
+	// One quiet line, read politely, with its link (v2/19d).
+	await expect(notice(page)).toHaveAttribute('role', 'status');
 	await expect(asked(page, BENCH)).toHaveCount(1);
 
 	await other;
@@ -274,12 +298,17 @@ test('offline: the question once, You’re offline with Retry, which asks it onc
 	await page.context().setOffline(true);
 	await ask(page, BENCH);
 	await shows(page, 'offline', 'You’re offline', testInfo);
+	await expect(notice(page)).toContainText('Logging your workout still works.');
 	await expect(asked(page, BENCH)).toHaveCount(1);
+	// The composer says so, and stays open: a question asked offline ends here again (D12).
+	await expect(message(page)).toHaveAttribute('placeholder', 'Offline');
+	await expect(message(page)).toBeEnabled();
 
 	// Still offline, Retry keeps the state; back online, it asks the question once.
 	await retry(page).click();
 	await expect(notice(page)).toContainText('You’re offline');
 	await page.context().setOffline(false);
+	await expect(message(page)).toHaveAttribute('placeholder', 'Ask your coach');
 	await retry(page).click();
 	await expect(page.getByTestId('live-answer')).toContainText('top set', { timeout: 20_000 });
 	await expect(asked(page, BENCH)).toHaveCount(1);
@@ -293,6 +322,36 @@ test('offline: the question once, You’re offline with Retry, which asks it onc
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('Today');
 	await nav.getByRole('link', { name: 'Train' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible();
+});
+
+test('a failure that lands while a sheet is open is said from inside the sheet', async ({
+	page,
+	request
+}) => {
+	// A chunk every 2 s puts the whole answer near half a minute away, so the 5 s turn certainly
+	// times out first, with the sheet open by then.
+	await setCoachFault(request, 'slow', { turnMs: 5_000, chunkDelayMs: 2_000 });
+	await openThread(page, seeded.threads.bench!);
+	const sources = page.getByTestId('sources-sheet');
+	const opener = page.getByTestId('coach-message').getByTestId('answer-sources').first();
+	// The sheet's code first, so it opens at once while the answer runs.
+	await opener.click();
+	await expect(sources).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(sources).toBeHidden();
+
+	await ask(page, BENCH);
+	await expect(composer(page).getByRole('button', { name: 'Stop' })).toBeVisible();
+	await opener.click();
+	await expect(sources).toBeVisible();
+	// The page behind the sheet is inert, so the sheet says the timeout itself (sheet-alert.ts).
+	await expect(sources.getByRole('alert')).toContainText('The answer took too long.', {
+		timeout: 20_000
+	});
+	await page.keyboard.press('Escape');
+	await expect(sources).toBeHidden();
+	await expect(page.getByTestId('sheet-alert')).toHaveCount(0);
+	await expect(notice(page)).toContainText('The answer took too long.');
 });
 
 test('the stream client failing once is the chunk-failed notice, whose Retry sends the question', async ({
@@ -370,8 +429,9 @@ test.describe('on a desktop window', () => {
 	const states: [state: string, title: string, reach: Reach, testId?: string][] = [
 		['error', 'The coach service had a problem', faulted('error')],
 		['overloaded', 'The coach service had a problem', faulted('overloaded')],
-		['rate_limited', 'Too many questions in a short time', faulted('rate_limited')],
-		['budget', 'Today’s coach budget is used up', faulted('budget')],
+		// The coach's own words for these two (v2/19d), as the phone's tests read them.
+		['rate_limited', 'Give me a moment', faulted('rate_limited')],
+		['budget', 'I’ve reached today’s limit', faulted('budget')],
 		['unavailable', 'The coach is unavailable', faulted('unavailable')],
 		['refusal', 'The coach can’t help with that', faulted('refusal')],
 		['timeout', 'The answer took too long', faulted('slow', { turnMs: 1_000 })],

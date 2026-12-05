@@ -1,10 +1,11 @@
 <!--
   @component
-  One conversation, oldest first: the owner's messages in a bubble, the coach's answers through
-  AnswerBlocks as plain text (each block opens with its kind word; 'Where this comes from' opens
-  its sources in SourcesSheet), and an answer that did not complete marked with how it ended, in
-  words. A stopped one says 'You stopped this answer' with 'Ask again', which puts the question back
-  in the composer (`onaskagain`) and sends nothing.
+  One conversation, in the order it was asked: the owner's messages in a bubble, the coach's
+  answers through AnswerBlocks as plain text (each block opens with its kind word; 'Where this
+  comes from' opens its sources in SourcesSheet), and an answer that did not complete followed by
+  how it ended, said once, in its shape (CoachNotice, v2/19d): a stopped one says 'You stopped
+  this answer' with 'Ask again', which puts the question back in the composer (`onaskagain`) and
+  sends nothing; an interrupted or failed one is a red line with what to do next.
   An exercise source opens M4's exercise history sheet by exercise id alone, shallow-routed
   (pushState) so Back closes it; a reload shows the conversation without it. Its code is fetched
   on the first tap, so the conversation's chunk ships without it, and the thread is busy until it
@@ -14,21 +15,25 @@
   reloads the conversation asking for the sheet (`?exercise=`, with the answer it came from,
   `&answer=`), which opens once its code arrives, as Chromium keeps a failed module fetch for the
   document's lifetime.
-  The turns asked here (`live`, client/coach/turn.svelte.ts) follow the stored messages: the
-  owner's words at once, one quiet step line ('Thinking…', then the newest step, StepLine), each
-  block's words as they arrive in the answer's own type, then the checked block in their place. A
-  shown answer stays as it streamed (its stored copy is not drawn twice); a turn that ended
-  otherwise gives way to what the server stored, and keeps only how it ended when nothing was
-  stored. An interrupted or failed last answer offers Retry, which asks the same question again
-  under its own id.
-  A turn that ended on an error shows it as its notice (coach-notices.ts), in place of an answer
-  or below the partial it stored: busy, timed out, a failure on the coach's side or no
-  connection offer Retry, which asks the same question again under the same id, in the turn's
-  place, so the conversation keeps one copy of it; a rate limit counts down to when it can be
-  asked again, then offers Retry; an unavailable coach or a spent budget links to Today and
-  Train, which keep working. An archived conversation is read-only: its banner
-  (ArchivedBanner) offers Unarchive. While an answer streams the page follows it down, unless the
-  owner has scrolled up.
+  The turns asked here (`live`, client/coach/turn.svelte.ts) sit among the stored messages in the
+  order they were asked (thread-order.ts): the owner's words at once, one quiet step line
+  ('Thinking…', then the newest step, StepLine), each block's words as they arrive in the answer's
+  own type, then the checked block in their place. A shown answer stays as it streamed (its stored
+  copy is not drawn twice); a turn that ended otherwise gives way to what the server stored, and
+  keeps only how it ended when nothing was stored, or when what was stored is a partial: right
+  under that partial, which then says no ending of its own (the turn knows more: 'The answer took
+  too long' for a partial stored as failed), and announced once, as it keeps its place when the
+  stored messages arrive. An ending drawn from what was stored is history, read in place and not
+  announced. Only the newest question's ending offers its action. An interrupted or failed last
+  answer offers Try again, which asks the same question again under its own id.
+  A turn that ended on an error says so in its shape (coach-notices.ts), in place of an answer or
+  below the partial it stored: busy, timed out, a failure on the coach's side or no connection
+  offer Try again, which asks the same question again under the same id, in the turn's place, so
+  the conversation keeps one copy of it; a rate limit says when it can be asked again (the
+  composer counts down) and then offers Try again; an unavailable coach or the daily limit leads
+  to Today's workout and The week, which keep working. An archived conversation is read-only: its
+  banner (ArchivedBanner) offers Unarchive. While an answer streams the page follows it down,
+  unless the owner has scrolled up.
   A proposal shows as a card after the answer of the run that made it (a turn's, once the stored
   proposal is read). Such an answer says things once (proposal-thread.ts): its plain
   recommendation, a program adjustment card's pitch, is left out, its plain notes are footnotes
@@ -55,13 +60,10 @@
 	import { ASK_FOR_CHANGES, type ProposalCardView } from '#lib/domain/coach/cards.ts';
 	import { weighInKey } from '#lib/domain/coach/recorded.ts';
 	import {
-		COACH_ERROR_KIND_LABEL,
 		MESSAGE_STATUS_LABEL,
 		type CoachErrorKind,
 		type CompletedBlock
 	} from '#lib/domain/coach/index.ts';
-	import Badge from '#lib/ui/components/Badge.svelte';
-	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import AnswerBlocks, { sourcesRowId } from '#lib/ui/coach/AnswerBlocks.svelte';
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
@@ -71,16 +73,17 @@
 	import RichText from '#lib/ui/coach/RichText.svelte';
 	import StepLine from '#lib/ui/coach/StepLine.svelte';
 	import {
+		COACH_NOTICES,
 		MOCK_ANSWER,
 		SCREEN_FAILURE_LABEL,
-		STOPPED,
-		waitUntilWords,
-		waitWords
+		waitUntilWords
 	} from '#lib/ui/coach/coach-notices.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import ArchivedBanner from './ArchivedBanner.svelte';
 	import type { ThreadView } from './coach.server';
 	import { outcomeTitle, pitchFolded, proposalAnswer, proposalRuns } from './proposal-thread.ts';
+	import { conversation, type Entry } from './thread-order.ts';
+	import type { ShownMessage } from './words.ts';
 
 	interface Props {
 		/** None while a new conversation's first answer streams, before its page opens. */
@@ -113,27 +116,34 @@
 	}: Props = $props();
 
 	const turns = $derived(live?.visible ?? []);
-	const ownerOf = (turn: CoachTurn) =>
-		thread.messages.findIndex(
-			(m) => m.from === 'owner' && m.clientId === turn.request.clientMessageId
-		);
-
-	/** Ends the stored partial's own label already words ('Stopped', 'Interrupted'). */
-	const QUIET: readonly CoachErrorKind[] = ['cancelled', 'interrupted'];
-	/** Ends that asking the same question again can fix: Retry is offered. */
-	const AGAIN: readonly CoachErrorKind[] = ['provider', 'timeout', 'busy', 'offline'];
 
 	/**
-	 * How a turn shows: whole while it runs or once its answer is shown; after it ended otherwise,
-	 * only how it ended, below what it stored (the last turn's error), else not at all when an
-	 * answer to it is stored.
+	 * The stored messages and this visit's turns as they read (thread-order.ts): how each turn
+	 * shows, what it hides, the order they were asked in, the stored partials whose ending a turn
+	 * says instead, and the one ending that may act, the newest question's.
 	 */
-	function modeOf(turn: CoachTurn): 'whole' | 'ended' | null {
-		const at = turn.settled && !turn.answered ? ownerOf(turn) : -1;
-		if (at < 0) return 'whole';
-		if (thread.messages[at + 1]?.from !== 'coach') return 'ended';
-		return turn.error && !QUIET.includes(turn.error) && turn === turns.at(-1) ? 'ended' : null;
-	}
+	const order = $derived(conversation(thread.messages, turns));
+	const modeOf = (turn: CoachTurn) => order.modes.get(turn) ?? null;
+	const hidden = $derived(order.hidden);
+	const entryKey = (entry: Entry<CoachTurn>) => ('turn' in entry ? entry.turn : entry.message.id);
+	/** This turn's ending is the newest question's: it offers its action. */
+	const acts = (turn: CoachTurn) =>
+		order.acting !== null && 'turn' in order.acting && order.acting.turn === turn;
+
+	/**
+	 * The question behind the stored answer whose ending acts: the last owner message. Ask again
+	 * puts its words back in the composer; Retry asks it again under its own id.
+	 */
+	const lastQuestion = $derived.by((): StoredQuestion | null => {
+		const owner = thread.messages.findLast((m) => m.from === 'owner');
+		return owner?.from === 'owner' && owner.clientId
+			? { clientMessageId: owner.clientId, text: owner.text }
+			: null;
+	});
+	const stoppedText = $derived.by((): string | null => {
+		const owner = thread.messages.findLast((m) => m.from === 'owner');
+		return owner?.from === 'owner' ? owner.text : null;
+	});
 
 	/** Now, a second at a time while a rate-limited turn counts down, from when it starts. */
 	let now = $state(Date.now());
@@ -146,63 +156,6 @@
 			if (now >= until) clearInterval(tick);
 		}, 1000);
 		return () => clearInterval(tick);
-	});
-
-	/** Stored messages a whole turn already shows: its question, its answer and its cards. */
-	const hidden = $derived(
-		new Set(
-			turns.flatMap((turn) => {
-				if (modeOf(turn) !== 'whole') return [];
-				const owner = turn.retry ? undefined : thread.messages[ownerOf(turn)]?.id;
-				return [
-					owner,
-					turn.answered ? turn.answerMessageId : null,
-					...turn.proposals.map((p) => p.id),
-					...turn.recorded.map((r) => weighInKey(r.id, r.runId))
-				].filter((id) => id != null);
-			})
-		)
-	);
-
-	/** The last owner message or answer: the cards after it do not count. */
-	const lastShown = $derived(
-		thread.messages.findLast((m) => m.from !== 'proposal' && m.from !== 'recorded')
-	);
-
-	/**
-	 * A turn of this visit that was answered in full before the last question stored: it still
-	 * shows, above, and does not stop the last answer from offering its own action.
-	 */
-	const answeredEarlier = (turn: CoachTurn) => {
-		const at = turn.settled && turn.answered ? ownerOf(turn) : -1;
-		return at >= 0 && at < thread.messages.findLastIndex((m) => m.from === 'owner');
-	};
-
-	/**
-	 * The question behind an interrupted or failed last answer, when it can be asked again: the
-	 * last owner message (a failed Retry leaves the earlier partial before its own). Not while a
-	 * turn here still shows.
-	 */
-	const retryable = $derived.by((): StoredQuestion | null => {
-		const last = lastShown;
-		const owner = thread.messages.findLast((m) => m.from === 'owner');
-		const showing = turns.some((turn) => modeOf(turn) && !answeredEarlier(turn));
-		if (showing || last?.from !== 'coach' || !last.retryable || owner?.from !== 'owner')
-			return null;
-		return owner.clientId ? { clientMessageId: owner.clientId, text: owner.text } : null;
-	});
-
-	/**
-	 * The question behind a stopped last answer, which Ask again puts back in the composer: the
-	 * last owner message. Not while a turn here still shows (only the last turn offers its action).
-	 */
-	const stoppedQuestion = $derived.by((): string | null => {
-		const last = lastShown;
-		const owner = thread.messages.findLast((m) => m.from === 'owner');
-		const showing = turns.some((turn) => modeOf(turn) && !answeredEarlier(turn));
-		if (showing || last?.from !== 'coach' || last.ended !== MESSAGE_STATUS_LABEL.stopped)
-			return null;
-		return owner?.from === 'owner' ? owner.text : null;
 	});
 
 	// ---- Following the answer down -----------------------------------------------------------
@@ -509,53 +462,167 @@
 	{/each}
 {/snippet}
 
-{#snippet stopped(question: string | null)}
-	<!-- What was written stays; one quiet line says why (v2/19c, section 5.4). -->
-	<p class="ended quiet" data-testid="answer-ended">
-		<span>{STOPPED.line}</span>
-		{#if question !== null && onaskagain}
-			<button type="button" class="text-link again" onclick={() => onaskagain(question)}
-				>{STOPPED.again}</button
-			>
-		{/if}
-	</p>
+{#snippet ending(turn: CoachTurn, end: CoachErrorKind)}
+	<!-- How a turn of this visit ended, said once; only the newest question's offers its action. -->
+	{@const acting = acts(turn)}
+	{#if end === 'cancelled'}
+		<CoachNotice
+			kind="cancelled"
+			onretry={acting && onaskagain ? () => onaskagain(turn.request.text) : undefined}
+			data-testid="answer-ended"
+		/>
+	{:else if end === 'interrupted'}
+		{@const threadId = turn.threadId}
+		<CoachNotice
+			kind="interrupted"
+			onretry={acting && live && threadId
+				? () =>
+						live.retry(
+							{ clientMessageId: turn.request.clientMessageId, text: turn.request.text },
+							threadId
+						)
+				: undefined}
+			data-testid="answer-ended"
+		/>
+	{:else}
+		{@const wait = end === 'rate_limited' && turn.retryAt !== null ? turn.retryAt - now : null}
+		{@const again = acting && (COACH_NOTICES[end].retry || (wait !== null && wait <= 0))}
+		<CoachNotice
+			kind={end}
+			retry={again}
+			onretry={again ? () => live?.again(turn) : undefined}
+			data-testid="turn-notice"
+		>
+			{#if end === 'rate_limited' && turn.retryAt !== null}
+				<!-- The composer counts down (D14); the time it ends is read here, once. -->
+				<p class="visually-hidden" data-testid="turn-wait">{waitUntilWords(turn.retryAt)}</p>
+			{/if}
+		</CoachNotice>
+	{/if}
 {/snippet}
 
-{#snippet ended(label: string, question: StoredQuestion | null, threadId = thread.id)}
-	<p class="ended">
-		<Badge tone="warning" icon="alert" data-testid="answer-ended">{label}</Badge>
-		{#if question && live}
-			<Button variant="secondary" size="sm" onclick={() => live.retry(question, threadId)}
-				>Try again</Button
-			>
+{#snippet storedItem(message: ShownMessage)}
+	{#if message.from === 'proposal'}
+		<li class="coach" data-testid="proposal">
+			{@render proposal(message.id, message.card.title)}
+			{@render footnotes(runs.footnotes.get(message.id))}
+		</li>
+	{:else if message.from === 'recorded'}
+		<li class="coach" data-testid="recorded">
+			<RecordedCard id={message.entryId} label={message.label} runId={message.runId} />
+		</li>
+	{:else if message.from === 'owner'}
+		<li class="owner" data-testid="owner-message">
+			<span class="visually-hidden">You:</span>
+			<p class="bubble">{message.text}</p>
+		</li>
+	{:else}
+		{@const blocks = runs.answers.get(message.id) ?? message.blocks}
+		{@const acting =
+			order.acting !== null && 'answer' in order.acting && order.acting.answer === message.id}
+		{#if blocks.length || message.ended}
+			<li class="coach" data-testid="coach-message">
+				<span class="visually-hidden">Coach:</span>
+				<AnswerBlocks {blocks} onopenexercise={openExercise} sourcesId={message.id} />
+				{#if practice && blocks.length}
+					<p class="practice" data-testid="mock-answer">{MOCK_ANSWER}</p>
+				{/if}
+				<!-- How a stored answer ended is history: drawn again (read anew, or a Retry in its
+				     place) it is not announced again. -->
+				{#if order.endedAt.has(message.id)}
+					<!-- A turn of this visit says how it ended, right under it (it knows more). -->
+				{:else if message.ended === MESSAGE_STATUS_LABEL.stopped}
+					<CoachNotice
+						kind="cancelled"
+						live={false}
+						onretry={acting && stoppedText !== null && onaskagain
+							? () => onaskagain(stoppedText)
+							: undefined}
+						data-testid="answer-ended"
+					/>
+				{:else if message.ended}
+					<!-- Stored as interrupted, or as failed (the coach's side). -->
+					<CoachNotice
+						kind={message.ended === MESSAGE_STATUS_LABEL.interrupted ? 'interrupted' : 'provider'}
+						live={false}
+						onretry={acting && message.retryable && lastQuestion && live
+							? () => live.retry(lastQuestion, thread.id)
+							: undefined}
+						data-testid="answer-ended"
+					/>
+				{/if}
+			</li>
 		{/if}
-	</p>
+	{/if}
 {/snippet}
 
-{#snippet notice(turn: CoachTurn, end: CoachErrorKind)}
-	{@const wait = end === 'rate_limited' && turn.retryAt !== null ? turn.retryAt - now : null}
-	{@const again = turn === turns.at(-1) && (AGAIN.includes(end) || (wait !== null && wait <= 0))}
-	<CoachNotice
-		kind={end}
-		retry={again}
-		onretry={again ? () => live?.again(turn) : undefined}
-		data-testid="turn-notice"
+{#snippet turnItems(turn: CoachTurn, mode: 'whole' | 'ended', under: boolean)}
+	{@const end = turn.settled && !turn.answered ? turn.error : null}
+	{@const made = turn.proposals.length
+		? proposalAnswer(
+				turn.blocks,
+				turn.proposals.map((p) => p.kind)
+			)
+		: null}
+	{#if mode === 'whole' && !turn.retry}
+		<li class="owner" data-testid="owner-message">
+			<span class="visually-hidden">You:</span>
+			<p class="bubble">{turn.request.text}</p>
+		</li>
+	{/if}
+	<li
+		class="coach"
+		class:under
+		aria-busy={turn.settled ? undefined : 'true'}
+		data-testid={mode === 'whole' ? 'live-answer' : 'live-ended'}
 	>
-		{#if wait !== null}
-			<!-- A countdown in a live region would be read out every second. -->
-			<p class="wait" aria-hidden="true" data-testid="turn-wait">{waitWords(wait)}</p>
-			<p class="visually-hidden">{waitUntilWords(turn.retryAt!)}</p>
-		{:else if end === 'unavailable' || end === 'budget'}
-			<div class="elsewhere">
-				<Button variant="secondary" size="sm" icon="today" href={resolve('/(app)/today')}
-					>Today’s workout</Button
-				>
-				<Button variant="secondary" size="sm" icon="train" href={resolve('/(app)/train')}
-					>Train</Button
-				>
-			</div>
+		<span class="visually-hidden">Coach:</span>
+		{#if mode === 'whole'}
+			{@const blocks = made?.blocks ?? turn.blocks}
+			<!-- A proposal's note or pitch, on its way to a footnote or left out, is not drafted. -->
+			{@const drafts = made
+				? turn.drafts.filter(
+						(d) =>
+							d.kind !== 'note' &&
+							!(d.kind === 'recommendation' && pitchFolded(turn.proposals.map((p) => p.kind)))
+					)
+				: turn.drafts}
+			<!-- Where the first words go: it gives way to them (section 5.2). -->
+			<StepLine
+				running={turn.running}
+				steps={turn.chips}
+				answering={drafts.length > 0 || blocks.length > 0}
+			/>
+			{#if blocks.length || drafts.length}
+				<!-- The drafts inside it: its sources row and the line under it come after them. -->
+				<AnswerBlocks
+					{blocks}
+					{drafts}
+					onopenexercise={openExercise}
+					sourcesId={turn.answerMessageId}
+				/>
+				{#if practice && blocks.length}
+					<p class="practice" data-testid="mock-answer">{MOCK_ANSWER}</p>
+				{/if}
+			{/if}
+			<LiveAnnouncer
+				blocks={made
+					? turn.blocks.filter((b) => blocks.includes(b) || made.footnotes.includes(b))
+					: turn.blocks}
+				complete={turn.answered}
+			/>
+			{#each turn.proposals as each (each.id)}
+				<div data-testid="proposal">{@render proposal(each.id, each.title)}</div>
+			{/each}
+			{@render footnotes(made?.footnotes)}
+			{#each turn.recorded as each (weighInKey(each.id, each.runId))}
+				<div data-testid="recorded">
+					<RecordedCard id={each.id} label={each.label} runId={each.runId} />
+				</div>
+			{/each}
 		{/if}
-	</CoachNotice>
+		{#if end}{@render ending(turn, end)}{/if}
+	</li>
 {/snippet}
 
 <article
@@ -566,121 +633,12 @@
 >
 	{#if thread.archived}<ArchivedBanner id={thread.id} />{/if}
 	<ol class="messages">
-		{#each thread.messages as message (message.id)}
-			{#if hidden.has(message.id)}
-				<!-- shown by its turn below -->
-			{:else if message.from === 'proposal'}
-				<li class="coach" data-testid="proposal">
-					{@render proposal(message.id, message.card.title)}
-					{@render footnotes(runs.footnotes.get(message.id))}
-				</li>
-			{:else if message.from === 'recorded'}
-				<li class="coach" data-testid="recorded">
-					<RecordedCard id={message.entryId} label={message.label} runId={message.runId} />
-				</li>
-			{:else if message.from === 'owner'}
-				<li class="owner" data-testid="owner-message">
-					<span class="visually-hidden">You:</span>
-					<p class="bubble">{message.text}</p>
-				</li>
+		<!-- In the order they were asked: this visit's turns among the stored messages. -->
+		{#each order.entries as entry (entryKey(entry))}
+			{#if 'turn' in entry}
+				{@render turnItems(entry.turn, entry.mode, entry.ends !== undefined)}
 			{:else}
-				{@const blocks = runs.answers.get(message.id) ?? message.blocks}
-				{#if blocks.length || message.ended}
-					<li class="coach" data-testid="coach-message">
-						<span class="visually-hidden">Coach:</span>
-						<AnswerBlocks {blocks} onopenexercise={openExercise} sourcesId={message.id} />
-						{#if practice && blocks.length}
-							<p class="practice" data-testid="mock-answer">{MOCK_ANSWER}</p>
-						{/if}
-						{#if message.ended === MESSAGE_STATUS_LABEL.stopped}
-							{@render stopped(message === lastShown ? stoppedQuestion : null)}
-						{:else if message.ended}
-							{@render ended(message.ended, message === lastShown ? retryable : null)}
-						{/if}
-					</li>
-				{/if}
-			{/if}
-		{/each}
-		{#each turns as turn (turn)}
-			{@const mode = modeOf(turn)}
-			{@const end = turn.settled && !turn.answered && turn.error}
-			{@const asked = turn.proposals.length
-				? proposalAnswer(
-						turn.blocks,
-						turn.proposals.map((p) => p.kind)
-					)
-				: null}
-			{#if mode === 'whole' && !turn.retry}
-				<li class="owner" data-testid="owner-message">
-					<span class="visually-hidden">You:</span>
-					<p class="bubble">{turn.request.text}</p>
-				</li>
-			{/if}
-			{#if mode}
-				<li
-					class="coach"
-					aria-busy={turn.settled ? undefined : 'true'}
-					data-testid={mode === 'whole' ? 'live-answer' : 'live-ended'}
-				>
-					<span class="visually-hidden">Coach:</span>
-					{#if mode === 'whole'}
-						{@const blocks = asked?.blocks ?? turn.blocks}
-						<!-- A proposal's note or pitch, on its way to a footnote or left out, is not drafted. -->
-						{@const drafts = asked
-							? turn.drafts.filter(
-									(d) =>
-										d.kind !== 'note' &&
-										!(d.kind === 'recommendation' && pitchFolded(turn.proposals.map((p) => p.kind)))
-								)
-							: turn.drafts}
-						<!-- Where the first words go: it gives way to them (section 5.2). -->
-						<StepLine
-							running={turn.running}
-							steps={turn.chips}
-							answering={drafts.length > 0 || blocks.length > 0}
-						/>
-						{#if blocks.length || drafts.length}
-							<!-- The drafts inside it: its sources row and the line under it come after them. -->
-							<AnswerBlocks
-								{blocks}
-								{drafts}
-								onopenexercise={openExercise}
-								sourcesId={turn.answerMessageId}
-							/>
-							{#if practice && blocks.length}
-								<p class="practice" data-testid="mock-answer">{MOCK_ANSWER}</p>
-							{/if}
-						{/if}
-						<LiveAnnouncer
-							blocks={asked
-								? turn.blocks.filter((b) => blocks.includes(b) || asked.footnotes.includes(b))
-								: turn.blocks}
-							complete={turn.answered}
-						/>
-						{#each turn.proposals as each (each.id)}
-							<div data-testid="proposal">{@render proposal(each.id, each.title)}</div>
-						{/each}
-						{@render footnotes(asked?.footnotes)}
-						{#each turn.recorded as each (weighInKey(each.id, each.runId))}
-							<div data-testid="recorded">
-								<RecordedCard id={each.id} label={each.label} runId={each.runId} />
-							</div>
-						{/each}
-					{/if}
-					{#if end === 'cancelled'}
-						{@render stopped(turn === turns.at(-1) ? turn.request.text : null)}
-					{:else if end && QUIET.includes(end)}
-						{@render ended(
-							COACH_ERROR_KIND_LABEL[end],
-							turn === turns.at(-1) && turn.threadId && end === 'interrupted'
-								? { clientMessageId: turn.request.clientMessageId, text: turn.request.text }
-								: null,
-							turn.threadId ?? undefined
-						)}
-					{:else if end}
-						{@render notice(turn, end)}
-					{/if}
-				</li>
+				{@render storedItem(entry.message)}
 			{/if}
 		{/each}
 	</ol>
@@ -780,47 +738,14 @@
 		margin-top: 0.2em;
 	}
 
-	.ended {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-		justify-self: start;
-	}
-
-	/* A stopped answer: one tertiary line 16 px under its words, Ask again at its end. */
-	.ended.quiet {
-		justify-content: space-between;
-		gap: var(--space-3);
-		justify-self: stretch;
+	/* How an answer ended sits 16 px under the words it ends (section 5.4). */
+	.coach > :global(.answer) ~ :global(.ending) {
 		margin-top: var(--space-2);
-		font: var(--type-secondary);
-		color: var(--color-text-tertiary);
 	}
 
-	/* A 44 px hit area through ::after, the line's height unchanged. */
-	.again {
-		position: relative;
-	}
-
-	.again::after {
-		content: '';
-		position: absolute;
-		top: 50%;
-		right: -0.5rem;
-		left: -0.5rem;
-		height: var(--touch-target);
-		transform: translateY(-50%);
-	}
-
-	.wait {
-		font-variant-numeric: tabular-nums;
-	}
-
-	.elsewhere {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		margin-top: var(--space-2);
+	/* A turn's ending for the stored answer just above it: 16 px under its words, not a message's
+	   36 px away. */
+	.coach.under {
+		margin-top: calc(var(--space-4) - var(--space-9));
 	}
 </style>

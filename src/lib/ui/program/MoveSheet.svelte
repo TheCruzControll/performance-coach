@@ -1,28 +1,27 @@
 <!--
   @component
   Move a planned session to another day of its week, inside EditSheetHost, which loads it when
-  the sheet opens. The days it can reach are one choice of cards, each with what is already
-  planned that day; days that have passed and its own day are left out, because ChoiceGroup has
-  no disabled option. The day the scheduler would pick says it clears the week's clash, and each
-  day a move would bring a clash to is one calm line under the days, its reason in a native
-  <details> (the choice cards are whole hit areas, so nothing inside them can open). Picking a day checks it against the rest of the week (?/checkMove) and
-  shows the interference rules it would break before anything is saved: a warning never blocks
-  the move, and is recorded in its decision with the owner's optional reason. With no day left,
-  it says so and offers Skip instead. Validation (zod) loads with the sheet, never the screen.
+  the sheet opens and titles it ('Move the run to'). Instrument v2 (Paper, 4 · Train "Move it",
+  v2/08b1): the days it can reach are one choice list, each day its weekday with what is planned
+  there beside it ('with Upper body', 'a rest day'), then the clash a move there would bring and
+  'Clears this week’s clash' on the day the scheduler would pick; days that have passed and its own
+  day are left out, because ChoiceGroup has no disabled option. Picking a day checks it against
+  the rest of the week (?/checkMove) and says what it found in one sentence before anything is
+  saved: it fits, the rules it would break with the reason for the heads-up its row names (a
+  warning never blocks the move, and is recorded in its decision), or that it could not check.
+  The host's button reads 'Move to Sunday'; its Add a reason takes the owner's optional reason,
+  which the decision keeps. With no day left, it says so (the host's title, 'No day left this
+  week') and offers Skip instead. A version conflict is the host's to say: this sheet reports it
+  and clears its day. Validation (zod) loads with the sheet, never the screen.
 -->
 <script lang="ts">
 	import { applyAction, type ActionResult } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
 	import { focusFirstError, post } from '#lib/client/profile-form.ts';
 	import type { FieldErrors } from '#lib/domain/validation.ts';
-	import Badge from '../components/Badge.svelte';
-	import Button from '../components/Button.svelte';
 	import ChoiceGroup from '../components/ChoiceGroup.svelte';
-	import EmptyState from '../components/EmptyState.svelte';
 	import ListRow from '../components/ListRow.svelte';
 	import Notice from '../components/Notice.svelte';
-	import Spinner from '../components/Spinner.svelte';
-	import TextArea from '../components/TextArea.svelte';
+	import type { EditAction } from './EditSheetHost.svelte';
 	import type { MoveOption } from './session-words';
 
 	interface Props {
@@ -31,11 +30,15 @@
 		version: number;
 		/** The days it can move to, earliest first; none when no day of its week is left. */
 		targets: readonly MoveOption[];
-		/** Skip it instead, when no day is left; offered as coming soon until Skip exists. */
+		/** What it says with no day left: '… If you can’t run on Saturday, skip it instead.' */
+		noDayLeft: string;
+		/** Skip it instead, when no day is left. */
 		onskip?: () => void;
+		/** The plan changed since the screen loaded: the host says so, and loads the latest. */
+		onconflict?: () => void;
 	}
 
-	let { lineage, version, targets, onskip }: Props = $props();
+	let { lineage, version, targets, noDayLeft, onskip, onconflict }: Props = $props();
 
 	/** A rule the move would newly break, as ?/checkMove answers it. */
 	interface Warning {
@@ -58,23 +61,11 @@
 	);
 	checker.catch(() => {});
 
-	const options = $derived(
-		targets.map((t) => ({
-			value: t.date,
-			label: t.label,
-			hint: t.clears ? `${t.planned} · ${t.clears}` : t.planned
-		}))
-	);
-	/** The days a move would bring a clash to, each with the rule's reason. */
-	const headsUps = $derived(targets.filter((t) => t.warning));
+	const options = $derived(targets.map((t) => ({ value: t.date, label: t.day, hint: t.hint })));
 
 	let toDate = $state<string | null>(null);
-	let reason = $state<string | null>('');
 	let errors = $state<FieldErrors>({});
 	let failure = $state<string | null>(null);
-	/** The page's version is no longer the current one: nothing can be saved from it. */
-	let conflict = $state(false);
-	let reloading = $state(false);
 	let fields = $state<HTMLElement>();
 
 	const chosen = $derived(targets.find((t) => t.date === toDate));
@@ -82,6 +73,14 @@
 	/** What ?/checkMove said about the day picked: null while it answers. */
 	let check = $state<{ date: string; warnings: Warning[] | null; failed: boolean } | null>(null);
 	let asked = 0;
+
+	/** The plan changed: the host says so; the day is cleared, to be picked again on the latest. */
+	function conflicted() {
+		asked++;
+		toDate = null;
+		check = null;
+		onconflict?.();
+	}
 
 	async function checkDay() {
 		const date = toDate;
@@ -100,37 +99,44 @@
 			const { warnings } = result.data as { warnings: Warning[] };
 			check = { date, warnings: [...warnings].sort(bySeverity), failed: false };
 		} else if (result?.type === 'failure' && result.data?.reason === 'version') {
-			conflict = true;
-			check = null;
+			conflicted();
 		} else check = { date, warnings: null, failed: true };
 	}
 
 	const bySeverity = (a: Warning, b: Warning) =>
 		a.severity === b.severity ? 0 : a.severity === 'avoid' ? -1 : 1;
 
+	/**
+	 * Field errors: the day's under the days; the session's, a form's, or the reason's (kept by the
+	 * host's Add a reason, its length capped there) as the red line.
+	 */
+	function showErrors(found: FieldErrors) {
+		errors = found;
+		failure = found.sessionLineage ?? found.reason ?? found[''] ?? null;
+		focusFirstError(fields);
+	}
+
 	/** A refused move: its field errors, a conflict, or a message. */
 	function refused(data: Record<string, unknown> | undefined) {
 		const found = (data?.errors ?? {}) as FieldErrors;
-		if (data?.reason === 'version') conflict = true;
-		else if (Object.keys(found).length) {
-			errors = found;
-			failure = found.sessionLineage ?? found[''] ?? null;
-			focusFirstError(fields);
-		} else failure = typeof data?.message === 'string' ? data.message : NOT_SAVED;
+		if (data?.reason === 'version') conflicted();
+		else if (Object.keys(found).length) showErrors(found);
+		else failure = typeof data?.message === 'string' ? data.message : NOT_SAVED;
 	}
 
-	/** EditSheetHost's Save: validate, then post the move with the version shown. */
-	export async function submit(): Promise<string | null> {
+	/** EditSheetHost's button: Move to the day picked, or Move until one is; none with no day left. */
+	export function action(): EditAction | null {
+		if (!targets.length) return null;
+		return { label: chosen ? `Move to ${chosen.day}` : 'Move', variant: 'primary' };
+	}
+
+	/** EditSheetHost's save: validate, then post the move with the version shown and its reason. */
+	export async function submit(reason: string): Promise<string | null> {
 		failure = null;
-		const move = {
-			sessionLineage: lineage,
-			toDate: toDate ?? '',
-			reason: reason?.trim() || undefined
-		};
+		const move = { sessionLineage: lineage, toDate: toDate ?? '', reason: reason || undefined };
 		const checked = (await checker.catch(() => null))?.(move);
 		if (checked && !checked.ok) {
-			errors = checked.errors;
-			focusFirstError(fields);
+			showErrors(checked.errors);
 			return null;
 		}
 		errors = {};
@@ -156,24 +162,15 @@
 		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		node.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
 	}
-
-	/** After a conflict: the screen's data again, from which the move can be made anew. */
-	async function reload() {
-		reloading = true;
-		await invalidateAll();
-		reloading = false;
-		conflict = false;
-		toDate = null;
-		check = null;
-	}
 </script>
 
 {#if targets.length}
 	<div class="move" bind:this={fields} data-testid="move-form">
 		<ChoiceGroup
 			legend="Move it to"
-			hint="The days left in its week, with what is planned on each."
+			hideLegend
 			variant="card"
+			hintPlacement="beside"
 			{options}
 			bind:value={toDate}
 			error={errors.toDate}
@@ -181,158 +178,86 @@
 			data-testid="move-days"
 		/>
 
-		{#if headsUps.length}
-			<div class="heads-ups" data-testid="move-day-warnings">
-				<p class="lead">Heads-up before you pick</p>
-				{#each headsUps as t (t.date)}
-					<details class="heads-up">
-						<summary>{t.day.slice(0, 3)} · {t.warning?.headline}</summary>
-						<p>{t.warning?.why}</p>
-					</details>
-				{/each}
-			</div>
-		{/if}
-
-		{#if conflict}
-			<div use:reveal>
-				<Notice tone="warning" title="Your plan changed" data-testid="move-conflict">
-					It changed after you opened this session, so nothing was moved. Reload to see the latest,
-					then move it again.
-					<div class="reload">
-						<Button variant="secondary" size="sm" loading={reloading} onclick={reload}>
-							Reload
-						</Button>
-					</div>
-				</Notice>
-			</div>
-		{:else if check && chosen}
+		<!-- The one sentence after picking (Paper: "Two sessions on Sunday is a lot…"): what the
+		     check found, announced. -->
+		{#if check && chosen}
 			{#if check.warnings === null && !check.failed}
-				<p class="checking" role="status" data-testid="move-checking">
-					<Spinner size={16} /> Checking {chosen.day} against the rest of your week…
+				<p class="said" role="status" data-testid="move-checking">
+					Checking {chosen.day} against the rest of your week…
 				</p>
-			{:else}
-				<div use:reveal>
-					{#if check.failed}
-						<Notice data-testid="move-check">
-							Couldn’t check {chosen.day} against the rest of your week. You can still move it.
-						</Notice>
-					{:else if check.warnings?.length}
-						<Notice tone="warning" title="Before you move it" data-testid="move-warnings">
-							<ul class="warnings">
-								<!-- By place: two warnings can read the same, when sessions share a title. -->
-								{#each check.warnings as warning, i (i)}<li>{warning.message}</li>{/each}
-							</ul>
-							<p>You can still move it: the warning is saved with the change.</p>
-						</Notice>
-					{:else}
-						<Notice tone="positive" data-testid="move-check">
-							{chosen.day} fits the rest of your week.
-						</Notice>
-					{/if}
+			{:else if check.failed}
+				<p class="said" role="status" use:reveal data-testid="move-check">
+					Couldn’t check {chosen.day} against the rest of your week. You can still move it.
+				</p>
+			{:else if check.warnings?.length}
+				<!-- What the move breaks, then why the day's own heads-up matters (its rule's reason,
+				     the one its row names), then that it can still move. -->
+				<div class="said" role="status" use:reveal data-testid="move-warnings">
+					<ul class="warnings" role="list">
+						<!-- By place: two warnings can read the same, when sessions share a title. -->
+						{#each check.warnings as warning, i (i)}<li>{warning.message}</li>{/each}
+					</ul>
+					{#if chosen.warning}<p data-testid="move-why">{chosen.warning.why}</p>{/if}
+					<p>You can still move it: the warning is saved with the change.</p>
 				</div>
+			{:else}
+				<p class="said" role="status" use:reveal data-testid="move-check">
+					{chosen.day} fits the rest of your week.
+				</p>
 			{/if}
 		{/if}
-
-		<TextArea
-			label="Reason"
-			optional
-			bind:value={reason}
-			error={errors.reason}
-			hint="Kept with the change, so you can see later why it moved."
-			placeholder="A work trip, a late shift…"
-			maxlength={200}
-			rows={2}
-			data-testid="move-reason"
-		/>
 
 		{#if failure}<Notice tone="danger" data-testid="move-error">{failure}</Notice>{/if}
 	</div>
 {:else}
-	<div class="empty" data-testid="move-empty">
-		<EmptyState
-			compact
-			icon="today"
-			tone="neutral"
-			title="No other day left this week"
-			description="The other days of its week have passed or are full. If you can’t train that day, skip it instead."
-		/>
-		<ListRow
-			icon="close"
-			title="Skip this session"
-			subtitle={onskip ? 'With a reason, if you like' : 'Arrives with the next update'}
-			onclick={onskip}
-			disabled={!onskip}
-			trailing={onskip ? undefined : soon}
-			data-testid="move-skip"
-		/>
+	<div class="empty">
+		<p class="stuck" data-testid="move-empty">{noDayLeft}</p>
+		<div class="skip">
+			<ListRow
+				title="Skip it this week"
+				aria-haspopup="dialog"
+				onclick={onskip}
+				data-testid="move-skip"
+			/>
+		</div>
 	</div>
 {/if}
 
-{#snippet soon()}<Badge>Soon</Badge>{/snippet}
-
 <style>
-	.move,
-	.empty {
+	.move {
 		display: grid;
-		gap: var(--space-5);
 		padding-bottom: var(--space-2);
 	}
 
-	.empty {
-		gap: var(--space-3);
-	}
-
-	.checking {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		min-height: var(--touch-target);
-		font-size: var(--text-sm);
+	/* What the check found, in one sentence under the days. */
+	.said {
+		padding: var(--space-4) 0 var(--space-7);
+		font: var(--type-body);
 		color: var(--color-text-secondary);
 	}
 
+	/* Each warning a sentence of its own, still a list item: no bullets, no indent; then the
+	   rule's reason and that it can still move, the same gap apart. */
 	.warnings {
 		display: grid;
-		gap: var(--space-1-5);
+		gap: var(--space-2);
 		margin: 0 0 var(--space-2);
-		padding-left: var(--space-5);
+		padding: 0;
+		list-style: none;
 	}
 
-	.reload {
-		margin-top: var(--space-3);
+	.said > p + p {
+		margin-top: var(--space-2);
 	}
 
-	.heads-ups {
-		display: grid;
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
+	.stuck {
+		padding-bottom: var(--space-4);
+		font: var(--type-body);
+		color: var(--color-text);
 	}
 
-	.lead {
-		margin: 0 0 var(--space-1);
-		font-weight: var(--weight-medium);
-	}
-
-	.heads-up summary {
-		display: flex;
-		align-items: center;
-		min-height: var(--touch-target);
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.heads-up summary:hover {
-			color: var(--color-text);
-		}
-	}
-
-	.heads-up summary:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
-	}
-
-	.heads-up p {
-		margin: 0 0 var(--space-2);
+	/* Skip it this week, a hairline above it (Paper, "No day left"). */
+	.skip {
+		border-top: 1px solid var(--color-hairline);
 	}
 </style>

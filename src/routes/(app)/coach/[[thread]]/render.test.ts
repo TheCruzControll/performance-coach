@@ -11,6 +11,12 @@ import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProposalCardView } from '#lib/domain/coach/cards.ts';
 import type { CompletedBlock } from '#lib/domain/coach/index.ts';
+import {
+	composerHeld,
+	composerHold,
+	composerPlaceholder,
+	type LastTurn
+} from '#lib/ui/coach/coach-notices.ts';
 import { outcomeTitle } from './proposal-thread.ts';
 import Thread from './Thread.svelte';
 import TopLine from './TopLine.svelte';
@@ -218,9 +224,187 @@ describe('a stopped answer (v2/19c, section 5.4)', () => {
 		expect(line).not.toContain('<button');
 	});
 
-	it('leaves an interrupted answer as it was until v2/19d', () => {
+	it('says an interrupted answer on one red line, with what happened (v2/19d)', () => {
 		const html = stopped({ onaskagain: () => {}, ended: 'Interrupted' });
 		expect(html).not.toContain('You stopped this answer');
-		expect(text(html)).toContain('Interrupted');
+		const ending = element(html, /<div class="ending failed[^"]*"/);
+		// Stored, it is history: read in place, not announced again each time it is drawn.
+		expect(ending).not.toContain('role=');
+		expect(ending).toContain('data-testid="answer-ended"');
+		expect(text(ending)).toBe(
+			'The answer was interrupted. The connection dropped before I finished. Your question is kept.'
+		);
+		// The badge is gone, and with no stream client loaded there is nothing to retry with.
+		expect(html).not.toContain('class="badge');
+		expect(html).not.toMatch(/<button[^>]*class="row/);
+	});
+
+	it('says a failed answer in the coach-side failure’s words', () => {
+		const html = stopped({ ended: 'Failed' });
+		expect(text(element(html, /<div class="ending failed[^"]*"/))).toMatch(
+			/^The coach service had a problem\. Something went wrong on the coach’s side\./
+		);
+	});
+});
+
+describe('how an answer ended, with this visit’s turns (v2/19d)', () => {
+	type Turn = Record<string, unknown> & {
+		request: { clientMessageId: string; text: string; threadId: string };
+	};
+
+	const fact = (said: string): CompletedBlock => ({
+		block: 0,
+		kind: 'fact',
+		method: null,
+		ast: [{ type: 'paragraph', children: [{ type: 'text', text: said }] }],
+		sources: [],
+		grounded: true
+	});
+
+	/** A turn of this visit as Thread reads it: settled, its question `text`, with no answer. */
+	const turn = (
+		clientMessageId: string,
+		text: string,
+		over: Record<string, unknown> = {}
+	): Turn => ({
+		request: { clientMessageId, text, threadId: 't4' },
+		retry: false,
+		threadId: 't4',
+		settled: true,
+		running: false,
+		answered: false,
+		error: null,
+		retryAt: null,
+		answerMessageId: null,
+		chips: [],
+		drafts: [],
+		blocks: [],
+		proposals: [],
+		recorded: [],
+		...over
+	});
+
+	const conversationWith = (messages: unknown[], turns: Turn[]) =>
+		render(Thread, {
+			props: {
+				thread: { id: 't4', title: 'Week', archived: false, messages } as never,
+				live: { visible: turns, running: false, retry: vi.fn(), again: vi.fn() } as never,
+				onaskagain: () => {}
+			}
+		}).body;
+
+	const stoppedAnswer = (id: string, said: string) => ({
+		id,
+		from: 'coach',
+		blocks: [fact(said)],
+		ended: 'Stopped',
+		retryable: false
+	});
+
+	it('offers Ask again on a stored stopped answer only while it is the newest question’s', () => {
+		const stored = [
+			{ id: 'o1', from: 'owner', text: 'How is my squat?', clientId: 'c1' },
+			stoppedAnswer('a1', 'Your squat')
+		];
+		expect(text(conversationWith(stored, []))).toMatch(/You stopped this answer Ask again$/);
+		// A question asked after it and answered here: the stopped answer above offers nothing.
+		const later = turn('c2', 'And my bench?', {
+			answered: true,
+			answerMessageId: 'a2',
+			blocks: [fact('Bench is up.')]
+		});
+		const html = conversationWith(stored, [later]);
+		expect(text(element(html, /<p class="ended quiet[^"]*"/))).toBe('You stopped this answer');
+		expect(text(html)).not.toContain('Ask again');
+		expect(text(html)).toContain('Bench is up.');
+	});
+
+	it('reads in the order asked: an answer from this visit stays above a later stopped one', () => {
+		const stored = [
+			{ id: 'o1', from: 'owner', text: 'First question', clientId: 'c1' },
+			{ id: 'a1', from: 'coach', blocks: [fact('First answer')], ended: null, retryable: false },
+			{ id: 'o2', from: 'owner', text: 'Second question', clientId: 'c2' },
+			stoppedAnswer('a2', 'Second answer')
+		];
+		const first = turn('c1', 'First question', {
+			answered: true,
+			answerMessageId: 'a1',
+			blocks: [fact('First answer')]
+		});
+		const stopped = turn('c2', 'Second question', { error: 'cancelled' });
+		const html = conversationWith(stored, [first, stopped]);
+		const words = text(html);
+		const at = (said: string) => words.indexOf(said);
+		expect(at('First question')).toBeGreaterThan(-1);
+		expect(at('First question')).toBeLessThan(at('First answer'));
+		expect(at('First answer')).toBeLessThan(at('Second question'));
+		expect(at('Second question')).toBeLessThan(at('Second answer'));
+		expect(at('Second answer')).toBeLessThan(at('You stopped this answer'));
+		// The first exchange is drawn once, by its turn; the newest, stopped, offers Ask again.
+		expect(html.match(/data-testid="owner-message"/g)).toHaveLength(2);
+		expect(html.match(/data-testid="live-answer"/g)).toHaveLength(1);
+		expect(html.match(/data-testid="coach-message"/g)).toHaveLength(1);
+		expect(words).toMatch(/You stopped this answer Ask again$/);
+	});
+
+	it('says the newest turn’s timeout once, right under its stored partial, which says no ‘Failed’', () => {
+		const stored = [
+			{ id: 'o1', from: 'owner', text: 'Plan my week', clientId: 'c1' },
+			{ id: 'p1', from: 'coach', blocks: [fact('Monday is')], ended: 'Failed', retryable: true }
+		];
+		const html = conversationWith(stored, [turn('c1', 'Plan my week', { error: 'timeout' })]);
+		const partial = element(html, /<li class="coach[^"]*" data-testid="coach-message"/);
+		expect(text(partial)).toBe('Coach: Fact Monday is');
+		const ending = element(
+			html,
+			/<li class="coach\b[^"]*\bunder\b[^"]*"[^>]*data-testid="live-ended"/
+		);
+		expect(text(ending)).toMatch(/^Coach: The answer took too long\. Try again, perhaps/);
+		// It happened on this visit: announced at once.
+		expect(ending).toMatch(/role="alert"[^>]*data-testid="turn-notice"/);
+		expect(text(html)).not.toMatch(/The coach service had a problem|Failed/);
+		expect(html.match(/<button[^>]*class="row/g)).toHaveLength(1);
+		// The partial, then its ending: one after the other.
+		expect(html.indexOf('data-testid="coach-message"')).toBeLessThan(
+			html.indexOf('data-testid="live-ended"')
+		);
+	});
+
+	it('a rate limit: the coach’s reply, the time it ends read once, and no Try again while it waits', () => {
+		const html = conversationWith(
+			[],
+			[turn('c1', 'Again?', { error: 'rate_limited', retryAt: Date.now() + 40_000 })]
+		);
+		const reply = element(html, /<div class="ending reply[^"]*"/);
+		expect(reply).toContain('role="status"');
+		expect(text(reply)).toMatch(/^Give me a moment\. That was a lot of questions/);
+		expect(text(element(reply, /<p class="visually-hidden[^"]*" data-testid="turn-wait"/))).toMatch(
+			/^You can ask again at /
+		);
+		expect(text(html)).not.toContain('Try again');
+	});
+
+	it('a rate limit whose wait has ended: the composer opens, and the reply offers Try again', () => {
+		const limited = turn('c1', 'Again?', { error: 'rate_limited', retryAt: Date.now() - 1 });
+		const html = conversationWith([], [limited]);
+		const reply = element(html, /<div class="ending reply[^"]*"/);
+		expect(text(reply)).toMatch(/^Give me a moment\./);
+		// Its Try again is a quiet link under the reply, not a row.
+		expect(element(reply, /<p class="follow[^"]*"/)).toMatch(
+			/<button[^>]*class="text-link again[^"]*"[^>]*>Try again<\/button>/
+		);
+		expect(html.match(/>Try again</g)).toHaveLength(1);
+		// The page's composer reads the same turn (+page.svelte): open, with its usual words.
+		const hold = composerHold(limited as unknown as LastTurn, Date.now(), true);
+		expect(composerHeld(hold)).toBe(false);
+		expect(composerPlaceholder(null, false, hold)).toBe('Ask your coach');
+	});
+
+	it('the daily limit leads to Today’s workout and The week as rows', () => {
+		const html = conversationWith([], [turn('c1', 'More?', { error: 'budget' })]);
+		const reply = element(html, /<div class="ending reply[^"]*"/);
+		expect(text(reply)).toMatch(/^I’ve reached today’s limit/);
+		expect(reply).toMatch(/<a [^>]*href="\/today"[\s\S]*Today’s workout/);
+		expect(reply).toMatch(/<a [^>]*href="\/train"[\s\S]*The week/);
 	});
 });

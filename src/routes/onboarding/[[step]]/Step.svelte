@@ -10,6 +10,10 @@
 
   Continue on a question that is not the step's last saves it with `then=stay` and shows the next
   one; on the last it saves as before, marks the step done and goes on (or back to the review).
+  On goals it is disabled until a goal is open: each goal saves on its own, from its sheet. The skip
+  link skips the whole step, or, on strength, gives the step's own answer "I don't know my numbers"
+  and saves it, offered only with no lift (questions.ts, `does: 'answer'`); the body is told it is
+  asked as a step (`setup`), and lays itself out as Paper's first run draws it.
   Back and Finish later save a changed step first, without marking it done, and leave even when it
   cannot save yet. Opened from the review's Edit, Back, Continue and Skip return to the review. A
   return visit's resume line and its "Pick up there" link sit under the welcome's question. An
@@ -97,18 +101,6 @@
 	const shown = $derived(questions.current);
 	/** Back goes to the question before on a step with several; to the step before otherwise. */
 	const hasBack = $derived(Boolean(subs.top) || !questions.first || previous !== null);
-	/** Whether a goal is open: the goals question's second lede (§3.10). */
-	const hasOpenGoal = $derived(
-		key === 'goals' && Array.isArray(saved) && (saved as Goal[]).some((g) => g.priority !== null)
-	);
-	const lede = $derived(
-		resume
-			? resumeLine(resume)
-			: shown.ledeWithGoal && hasOpenGoal
-				? shown.ledeWithGoal
-				: shown.lede
-	);
-	const label = $derived(shown.button ?? 'Continue');
 
 	let Editor = $state<SectionEditor['Editor'] | null>(null);
 	let Summary = $state<Component<ComponentProps<typeof ProfileSummary>> | null>(null);
@@ -118,6 +110,42 @@
 	let heading = $state<HTMLElement>();
 	let body = $state<HTMLElement>();
 	let afterSave: SectionEditor['afterSave'];
+
+	/** The step's section as it stands: the body's draft once loaded, what was saved until then. */
+	const section = $derived(form ? form.value : saved);
+
+	/**
+	 * Whether a goal is open, from the goals as they stand: each saves on its own, from its sheet,
+	 * into the editor's value. It picks the question's lede (§3.10), and until one is open the
+	 * goals' Continue is disabled (Paper, "Goals empty"), the server's check behind it.
+	 */
+	const hasOpenGoal = $derived.by(() => {
+		if (key !== 'goals') return false;
+		return Array.isArray(section) && (section as Goal[]).some((g) => g.priority !== null);
+	});
+	/** Continue waits for the body, and on goals for an open goal. */
+	const blocked = $derived(!form || (key === 'goals' && !hasOpenGoal));
+
+	/**
+	 * A skip link that is an answer of the step's own (strength's "I don't know my numbers"): read
+	 * from what was saved until the body loads, so the link does not come or go as it arrives.
+	 */
+	const answer = $derived(shown.skip?.does === 'answer' ? shown.skip.answer : null);
+	const skipShown = $derived(
+		Boolean(shown.skip) && (!answer || (section != null && answer.offered(section)))
+	);
+	const answered = $derived(answer !== null && section != null && answer.given(section));
+
+	const lede = $derived(
+		resume
+			? resumeLine(resume)
+			: shown.ledeWithGoal && hasOpenGoal
+				? shown.ledeWithGoal
+				: shown.ledeAnswered && answered
+					? shown.ledeAnswered
+					: shown.lede
+	);
+	const label = $derived(shown.button ?? 'Continue');
 
 	// A new question or sub-screen opens at its top. At a desk the body is what scrolls (the page
 	// does not, so `window.scrollTo` cannot reach it), and it would keep the last one's scroll.
@@ -184,6 +212,16 @@
 		// error does: the button pressed was disabled while it posted, which dropped focus.
 		await tick();
 		if (!outcome.ok && !document.querySelector('[aria-invalid="true"]')) alert?.focus();
+	}
+
+	/**
+	 * The skip link: the whole step (`?/skip`), or the step's own answer set in the draft and saved
+	 * as the step (`does: 'answer'`), so it is stored and the step completed as by Continue.
+	 */
+	async function skipStep() {
+		if (!form || form.busy) return;
+		answer?.give(form.value);
+		await go(answer ? '?/save' : '?/skip');
 	}
 
 	/**
@@ -322,6 +360,7 @@
 					errors={form.errors}
 					context={context!}
 					heading={shown.title}
+					setup
 				/>
 			{:else if Summary && form && profile}
 				<Summary {profile} {steps} errors={form.errors} href={fromReviewHref} />
@@ -343,18 +382,18 @@
 				size="lg"
 				block
 				loading={form?.busy}
-				disabled={!form}
+				disabled={blocked}
 				onclick={() => go(key === null ? '?/complete' : '?/save')}
 				data-testid="step-continue">{label}</Button
 			>
-			{#if shown.skip}
-				<!-- Every skip is the whole step's for now (`does: 'step'`): the question and answer
-				     skips come with the sub-rows that ask those questions (v2/05c, v2/05d). -->
+			{#if shown.skip && skipShown}
+				<!-- The whole step's skip, or strength's answer (`does: 'answer'`); a question's own skip
+				     comes with the sub-row that asks several questions in a step (v2/05d). -->
 				<Button
 					variant="ghost"
 					size="sm"
 					disabled={!form || form.busy}
-					onclick={() => go('?/skip')}
+					onclick={skipStep}
 					data-testid="step-skip">{shown.skip.label}</Button
 				>
 			{/if}
@@ -476,6 +515,23 @@
 	/* Name's field is 28 px under its title (Paper, "Name"); under a resume line, 24 as any body. */
 	.step.foot .body:not(.with-lede) {
 		padding-top: var(--space-7);
+	}
+
+	/*
+	 * Below 64 rem the foot layout holds the Name body's height while its code loads (the server
+	 * renders the body empty), so the question over it does not rise when it arrives: the padding
+	 * above, the field's 56 px (TextField), 16 px, then the units line, as tall as Change's 36 px
+	 * box (Button sm) (steps/NameStep.svelte). The other questions sit at the top, where a body
+	 * arriving under them moves nothing above it; at a desk the body has its room either way.
+	 */
+	@media (width < 64rem) {
+		.step.foot .body {
+			min-height: calc(var(--space-7) + 3.5rem + var(--space-4) + 2.25rem);
+		}
+
+		.step.foot .body.with-lede {
+			min-height: calc(var(--space-6) + 3.5rem + var(--space-4) + 2.25rem);
+		}
 	}
 
 	/* The actions stay at the foot of the column, over a fade of the canvas. */

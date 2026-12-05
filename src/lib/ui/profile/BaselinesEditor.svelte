@@ -8,6 +8,15 @@
   function the sheet's line shows live. "Add a lift" picks one from a sheet and opens its own.
   "I don't know my numbers" is an answer of its own, and the section then says one thing: week
   one establishes them with RPE-based sets.
+
+  In onboarding (`setup`; Paper, 2 · First run, "Optional step", "Add lift sheet"; the v2/05 spec
+  §4.4) the list is the four main lifts (`MAIN_LIFTS`), each a row whether entered or not, its
+  answer or "Add"; then any other lift, then "Add another lift", the list's last line. Tapping a
+  main lift not entered adds it and opens its sheet, the same sheet as Profile's; one left without
+  an answer leaves the draft once its sheet has gone, so its row says "Add" again and nothing
+  half-filled is posted. Adding a lift clears "I don't know my numbers", which the step's skip link
+  answers in onboarding (questions.ts), so the row and the statement are not shown; a lift looked
+  at and left puts that answer back.
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
@@ -30,23 +39,40 @@
 		estimateLine,
 		liftName,
 		liftValue,
+		MAIN_LIFTS,
 		newLift,
 		suggestedLifts,
-		type BaselinesDraft
+		type BaselinesDraft,
+		type LiftDraft
 	} from './strength';
 
-	let { value = $bindable(), errors = {}, context }: EditorProps<BaselinesDraft> = $props();
+	let {
+		value = $bindable(),
+		errors = {},
+		context,
+		setup = false
+	}: EditorProps<BaselinesDraft> = $props();
 
 	const id = $props.id();
 	const sources = BASELINE_SOURCES.map((s) => ({ value: s, label: BASELINE_SOURCE_LABEL[s] }));
 	const suggested = $derived(suggestedLifts(context.disciplines));
 	const listed = $derived(new Set(value.lifts.map((l) => l.lift)));
-	/** The named lifts not listed yet, suggestions first, then one of the owner's own. */
+	/**
+	 * The named lifts not listed yet, suggestions first, then one of the owner's own. In setup the
+	 * main lifts are rows of their own, entered or not, so the sheet offers every other.
+	 */
 	const addable = $derived(
 		[...suggested, ...LIFTS.filter((l) => l !== 'custom' && !suggested.includes(l))]
-			.filter((l) => !listed.has(l))
+			.filter((l) => !listed.has(l) && !(setup && MAIN_LIFTS.includes(l)))
 			.concat('custom')
 			.map((l) => ({ value: l, label: LIFT_LABEL[l] }))
+	);
+
+	/** Setup: the main lift's entry in the draft, if it has one (each lift is listed once). */
+	const mainLift = (lift: Lift) => value.lifts.find((l) => l.lift === lift);
+	/** Setup: the lifts in the draft that no main lift's row shows, in the draft's order. */
+	const others = $derived(
+		value.lifts.filter((l) => !MAIN_LIFTS.includes(l.lift) || mainLift(l.lift)?.key !== l.key)
 	);
 
 	// Errors come keyed by position when a save answers. They stay with the rows they were for
@@ -93,6 +119,39 @@
 		});
 	}
 
+	/**
+	 * Where the lift's row is among the rows drawn: on Profile the draft's order; in setup the four
+	 * main lifts' rows first, entered or not, then the others in the draft's order.
+	 */
+	function rowAt(key: string): number {
+		const i = value.lifts.findIndex((l) => l.key === key);
+		if (!setup || i === -1) return i;
+		const main = MAIN_LIFTS.indexOf(value.lifts[i]!.lift);
+		return main !== -1 && mainLift(MAIN_LIFTS[main]!)?.key === key
+			? main
+			: MAIN_LIFTS.length + others.findIndex((l) => l.key === key);
+	}
+
+	/** Adding a lift took back "I don't know my numbers" (setup): the last one gone gives it back. */
+	let cleared = false;
+
+	/** A lift into the draft. Its numbers are what the owner knows, so "I don't know" goes. */
+	function include(draft: LiftDraft): LiftDraft {
+		value.lifts.push(draft);
+		if (value.unknown) {
+			value.unknown = false;
+			cleared = true;
+		}
+		return draft;
+	}
+
+	/** The last lift has gone: "I don't know my numbers" again, if adding a lift took it back. */
+	function restore() {
+		if (!cleared || value.lifts.length) return;
+		value.unknown = true;
+		cleared = false;
+	}
+
 	function startAdding() {
 		choice = null;
 		adding = true;
@@ -102,14 +161,39 @@
 	async function add(lift: Lift) {
 		if (!adding) return;
 		adding = false;
-		const draft = newLift(lift, context.units.weight);
-		value.lifts.push(draft);
+		const draft = include(newLift(lift, context.units.weight));
 		announce(`Added ${liftName(draft)}`);
 		// Once "Add a lift" has gone, the new row takes the focus, so its sheet hands it back there.
 		await closed(root?.querySelector<HTMLDialogElement>('[data-testid="add-lift-sheet"]'));
 		await tick();
-		rows()[value.lifts.findIndex((l) => l.key === draft.key)]?.focus();
+		rows()[rowAt(draft.key)]?.focus();
 		opened = draft.key;
+	}
+
+	/**
+	 * Setup: a main lift's row opens its sheet, the lift added to the draft first when it is not
+	 * there, or closes it. Its row is there either way, so the focus comes back to it.
+	 */
+	function openMain(lift: Lift, open: boolean) {
+		const entry = mainLift(lift);
+		if (open) {
+			opened = (entry ?? include(newLift(lift, context.units.weight))).key;
+			return;
+		}
+		opened = null;
+		if (entry && liftValue(entry) === undefined) void dropWhenClosed(entry.key);
+	}
+
+	/**
+	 * Setup: a main lift closed without an answer leaves the draft once its sheet has gone (not
+	 * while it slides away, which would empty it), unless it was opened again or answered since.
+	 */
+	async function dropWhenClosed(key: string) {
+		await closed(root?.querySelector<HTMLDialogElement>('dialog[open]'));
+		const i = value.lifts.findIndex((l) => l.key === key);
+		if (i === -1 || opened === key || liftValue(value.lifts[i]!) !== undefined) return;
+		value.lifts.splice(i, 1);
+		restore();
 	}
 
 	/** An arrow key is moving the pick: the change it fires adds nothing. */
@@ -140,14 +224,16 @@
 	async function remove(key: string) {
 		const i = value.lifts.findIndex((l) => l.key === key);
 		if (i === -1) return;
+		const at = rowAt(key);
 		announce(`Removed ${liftName(value.lifts[i]!)}`);
 		opened = null;
 		value.lifts.splice(i, 1);
+		restore();
 		// Its row went with its sheet: the focus takes its place, on the next lift, the one
-		// before, or Add a lift.
+		// before, or Add a lift. A main lift's row stays in setup, and takes the focus back.
 		await tick();
 		const left = rows();
-		(left[i] ?? left[i - 1] ?? byTestId('add-lift'))?.focus();
+		(left[at] ?? left[at - 1] ?? byTestId('add-lift'))?.focus();
 	}
 
 	/** "I don't know my numbers", or back: the focus goes to the row that turns it round. */
@@ -158,8 +244,140 @@
 	}
 </script>
 
+<!-- A lift's sheet: the set or the max, when, how you know, and Remove this lift. -->
+{#snippet fields(lift: LiftDraft)}
+	{#if lift.lift === 'custom'}
+		<TextField
+			label="Lift name"
+			bind:value={() => lift.customLabel ?? '', (v) => (lift.customLabel = v || null)}
+			error={err(lift.key, 'customLabel')}
+			placeholder="e.g. Zercher squat"
+			maxlength={40}
+		/>
+	{/if}
+	{#if lift.source === 'set'}
+		<div class="group" role="group" aria-labelledby="{id}-{lift.key}-set">
+			<p class="label" id="{id}-{lift.key}-set">A recent hard set</p>
+			<div class="set">
+				<!-- Weight and reps share a row; RPE and the date get their own, so a date
+				     input never has to shrink below what the browser draws it at. -->
+				<div class="pair">
+					<NumberField
+						label="Weight"
+						unit={lift.unit}
+						bind:value={lift.setWeight}
+						error={err(lift.key, 'setWeight')}
+						enterkeyhint="next"
+					/>
+					<NumberField
+						label="Reps"
+						integer
+						bind:value={lift.setReps}
+						error={err(lift.key, 'setReps')}
+						enterkeyhint="next"
+					/>
+				</div>
+				<div class="hinted">
+					<NumberField
+						label="RPE"
+						optional
+						bind:value={lift.setRpe}
+						error={err(lift.key, 'setRpe')}
+						placeholder="8"
+					/>
+					<p class="estimate" role="status" data-testid="baseline-estimate">
+						{estimateLine(lift)}
+					</p>
+				</div>
+			</div>
+		</div>
+	{:else if lift.source}
+		<NumberField
+			label="1RM"
+			unit={lift.unit}
+			bind:value={lift.value}
+			error={err(lift.key, 'value')}
+		/>
+	{/if}
+	{#if lift.source}
+		<TextField
+			label="When"
+			type="date"
+			optional
+			bind:value={() => lift.achievedOn ?? '', (v) => (lift.achievedOn = v || null)}
+			error={err(lift.key, 'achievedOn')}
+		/>
+	{/if}
+	<div class="group">
+		<!-- The list's own legend names it for assistive tech. -->
+		<p class="label" aria-hidden="true">How you know</p>
+		<ChoiceGroup
+			legend="How you know"
+			hideLegend
+			variant="card"
+			options={sources}
+			bind:value={lift.source}
+			error={err(lift.key, 'source')}
+		/>
+	</div>
+	<ListRow
+		title="Remove this lift"
+		danger
+		onclick={() => remove(lift.key)}
+		data-testid="baseline-remove"
+	/>
+{/snippet}
+
+<!-- A lift in the draft: its row, with its answer ("Choose" on Profile until it has one, "Add" in
+     setup, as the main lifts' rows say), opening its sheet. -->
+{#snippet liftRow(lift: LiftDraft)}
+	<SheetRow
+		label={liftName(lift)}
+		value={liftValue(lift)}
+		placeholder={setup ? 'Add' : 'Choose'}
+		error={liftError(lift.key)}
+		bind:open={() => opened === lift.key, (open) => (opened = open ? lift.key : null)}
+		data-testid="baseline-lift"
+	>
+		{@render fields(lift)}
+	</SheetRow>
+{/snippet}
+
+<!-- A line that is a way in, not an answer: no chevron. -->
+{#snippet plain()}{/snippet}
+
 <div class="strength" bind:this={root}>
-	{#if value.unknown}
+	{#if setup}
+		<!-- Onboarding: the four main lifts, entered or not, then any other lift, then the way to add
+		     one, as one list (Paper, "Optional step"). -->
+		<div class="rows">
+			{#each MAIN_LIFTS as main (main)}
+				{@const lift = mainLift(main)}
+				<SheetRow
+					label={LIFT_LABEL[main]}
+					value={lift && liftValue(lift)}
+					error={lift && liftError(lift.key)}
+					bind:open={
+						() => opened !== null && mainLift(main)?.key === opened, (open) => openMain(main, open)
+					}
+					data-testid="baseline-lift"
+				>
+					{#if lift}{@render fields(lift)}{/if}
+				</SheetRow>
+			{/each}
+			{#each others as lift (lift.key)}
+				{@render liftRow(lift)}
+			{/each}
+			<ListRow
+				title="Add another lift"
+				muted
+				trailing={plain}
+				onclick={startAdding}
+				data-testid="add-lift"
+			/>
+		</div>
+		{#if errors.lifts}<p class="error" role="alert">{errors.lifts}</p>{/if}
+	{:else if value.unknown}
 		<div class="explainer" data-testid="baselines-explainer">
 			<h2 class="statement">Week one finds your numbers</h2>
 			<p class="lede">
@@ -180,95 +398,7 @@
 		{#if value.lifts.length}
 			<div class="rows">
 				{#each value.lifts as lift (lift.key)}
-					<SheetRow
-						label={liftName(lift)}
-						value={liftValue(lift)}
-						placeholder="Choose"
-						error={liftError(lift.key)}
-						bind:open={() => opened === lift.key, (open) => (opened = open ? lift.key : null)}
-						data-testid="baseline-lift"
-					>
-						{#if lift.lift === 'custom'}
-							<TextField
-								label="Lift name"
-								bind:value={() => lift.customLabel ?? '', (v) => (lift.customLabel = v || null)}
-								error={err(lift.key, 'customLabel')}
-								placeholder="e.g. Zercher squat"
-								maxlength={40}
-							/>
-						{/if}
-						{#if lift.source === 'set'}
-							<div class="group" role="group" aria-labelledby="{id}-{lift.key}-set">
-								<p class="label" id="{id}-{lift.key}-set">A recent hard set</p>
-								<div class="set">
-									<!-- Weight and reps share a row; RPE and the date get their own, so a date
-									     input never has to shrink below what the browser draws it at. -->
-									<div class="pair">
-										<NumberField
-											label="Weight"
-											unit={lift.unit}
-											bind:value={lift.setWeight}
-											error={err(lift.key, 'setWeight')}
-											enterkeyhint="next"
-										/>
-										<NumberField
-											label="Reps"
-											integer
-											bind:value={lift.setReps}
-											error={err(lift.key, 'setReps')}
-											enterkeyhint="next"
-										/>
-									</div>
-									<div class="hinted">
-										<NumberField
-											label="RPE"
-											optional
-											bind:value={lift.setRpe}
-											error={err(lift.key, 'setRpe')}
-											placeholder="8"
-										/>
-										<p class="estimate" role="status" data-testid="baseline-estimate">
-											{estimateLine(lift)}
-										</p>
-									</div>
-								</div>
-							</div>
-						{:else if lift.source}
-							<NumberField
-								label="1RM"
-								unit={lift.unit}
-								bind:value={lift.value}
-								error={err(lift.key, 'value')}
-							/>
-						{/if}
-						{#if lift.source}
-							<TextField
-								label="When"
-								type="date"
-								optional
-								bind:value={() => lift.achievedOn ?? '', (v) => (lift.achievedOn = v || null)}
-								error={err(lift.key, 'achievedOn')}
-							/>
-						{/if}
-						<div class="group">
-							<!-- The list's own legend names it for assistive tech. -->
-							<p class="label" aria-hidden="true">How you know</p>
-							<ChoiceGroup
-								legend="How you know"
-								hideLegend
-								variant="card"
-								options={sources}
-								bind:value={lift.source}
-								error={err(lift.key, 'source')}
-							/>
-						</div>
-						<ListRow
-							title="Remove this lift"
-							danger
-							onclick={() => remove(lift.key)}
-							data-testid="baseline-remove"
-						/>
-					</SheetRow>
+					{@render liftRow(lift)}
 				{/each}
 			</div>
 		{/if}
@@ -284,7 +414,8 @@
 				data-testid="baselines-unknown"
 			/>
 		</div>
-
+	{/if}
+	{#if setup || !value.unknown}
 		<BottomSheet bind:open={adding} title="Add a lift" data-testid="add-lift-sheet">
 			<!-- The radios' keys and clicks bubble here: the group itself is the native one. -->
 			<div

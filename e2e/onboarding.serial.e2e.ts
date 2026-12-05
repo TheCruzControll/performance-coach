@@ -1,9 +1,14 @@
 /**
  * Onboarding (/onboarding/[[step]]): a guided setup through the Profile editors, saved as it
  * goes, from a welcome that asks the name alone (its units one line that opens four pairs, stored
- * as Profile stores them), with a progress bar that marks only completed or skipped steps done,
- * Skip on optional steps only, Back and Finish later that keep a changed step without marking it
- * done, and a review of every answer whose Edit links come back to it (Back from there saves too,
+ * as Profile stores them), then the goals in order as lines, each added through onboarding's own
+ * form and opening its actions (Make it the first goal, Change the details, Delete this goal),
+ * Continue disabled until one is open. Experience adds a discipline from its list's last line;
+ * strength lists the four main lifts, entered or not, and its skip link is the answer "I don't know
+ * my numbers", offered until a lift is in; a lift entered there is Profile's to edit, and one looked
+ * at and left changes nothing. A progress bar marks only completed or skipped steps done,
+ * Skip is on optional steps only, Back and Finish later keep a changed step without marking it
+ * done, and a review of every answer has Edit links that return to it (Back from there saves too,
  * then returns to the review). Start coaching needs a goal and a schedule, and says so on the block
  * that is missing one. A return visit picks up at the furthest step advanced, from /onboarding
  * and from Profile. Serial (one test at a time, after the functional suites): every test starts
@@ -14,7 +19,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { devices, expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { expectNoShift } from './desktop';
 import {
 	captureScreen,
 	gotoHydrated,
@@ -72,18 +78,69 @@ async function audit(page: Page) {
 	return violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`));
 }
 
-/** Add an event goal through the goals step's sheet. */
+async function auditBothThemes(page: Page, label: string) {
+	expect(await audit(page), `${label} (dark)`).toEqual([]);
+	await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+	await page.waitForTimeout(400);
+	expect(await audit(page), `${label} (light)`).toEqual([]);
+	await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+}
+
+/**
+ * A line of the goal form opens its sheet, titled with the line's word: the sheet. By the whole
+ * title, which is also a word of the form's own ("Improve" in "What do you want to improve?").
+ */
+async function openLine(sheet: Locator, page: Page, label: string): Promise<Locator> {
+	await sheet.getByRole('button', { name: new RegExp(`^${label} `) }).click();
+	const line = page.getByRole('dialog', { name: label, exact: true });
+	await expect(line).toBeVisible();
+	return line;
+}
+
+/** A line of the goal form: open its sheet, answer it, and close it with Escape. */
+async function answerLine(
+	sheet: Locator,
+	page: Page,
+	label: string,
+	answer: (line: Locator) => Promise<unknown>
+) {
+	const line = await openLine(sheet, page, label);
+	await answer(line);
+	await page.keyboard.press('Escape');
+	await expect(line).toBeHidden();
+}
+
+/**
+ * Add an event goal as a thumb does: its way in (through "Add another goal" once there is a goal),
+ * then the form's name and its lines: Training, When, and Type by its suggestion.
+ */
 async function addGoal(
 	page: Page,
 	goal: { title: string; discipline: string; event: string; date: string }
 ) {
+	const more = page.getByTestId('add-goal');
+	if (await more.isVisible()) {
+		await more.click();
+		await page
+			.getByRole('dialog', { name: 'What kind of goal?' })
+			.getByTestId('goal-path-event')
+			.click();
+	} else {
+		await page.getByTestId('goal-path-event').click();
+	}
 	const sheet = page.getByTestId('goal-sheet');
-	await expect(sheet.getByRole('heading', { name: 'New goal' })).toBeVisible();
-	await sheet.getByRole('textbox', { name: 'Goal', exact: true }).fill(goal.title);
-	await sheet.getByRole('checkbox', { name: goal.discipline }).check();
-	await sheet.getByRole('button', { name: goal.event, exact: true }).click();
-	await sheet.getByLabel('Event date').fill(goal.date);
-	await sheet.getByRole('button', { name: 'Save goal' }).click();
+	await expect(sheet.getByRole('heading', { name: 'What’s the event?' })).toBeVisible();
+	await sheet.getByRole('textbox', { name: 'What’s the event?', exact: true }).fill(goal.title);
+	await answerLine(sheet, page, 'Training', (line) =>
+		line.getByRole('checkbox', { name: goal.discipline, exact: true }).check()
+	);
+	await answerLine(sheet, page, 'When', (line) => line.getByLabel('Event date').fill(goal.date));
+	// A suggested event fills Type and closes its sheet.
+	const type = await openLine(sheet, page, 'Type');
+	await type.getByRole('button', { name: goal.event, exact: true }).click();
+	await expect(type).toBeHidden();
+	await expect(sheet.getByTestId('goal-type')).toHaveAccessibleName(`Type ${goal.event}`);
+	await sheet.getByTestId('goal-save').click();
 	await expect(sheet).toBeHidden();
 }
 
@@ -138,22 +195,29 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 	await moveOn(page, 'continue', 'goals');
 
 	await expect(skip(page)).toHaveCount(0);
+	// No goal yet: two ways in, and Continue waits for a goal.
+	await expect(next(page)).toBeDisabled();
 	await captureScreen(page, testInfo, 'onboarding-goals');
-	await page.getByTestId('goal-path-event').click();
 	await addGoal(page, {
 		title: 'First Muay Thai fight',
 		discipline: 'Muay Thai',
 		event: 'Muay Thai fight',
 		date: '2027-03-14'
 	});
-	await page.getByTestId('add-goal').click();
+	await expect(next(page)).toBeEnabled();
 	await addGoal(page, {
 		title: 'Valencia marathon',
 		discipline: 'Half / marathon',
 		event: 'Marathon',
 		date: '2027-12-05'
 	});
-	await expect(page.getByTestId('goal-row')).toHaveCount(2);
+	// In the order added: the first leads, the next follows.
+	const goals = page.getByTestId('goal-row');
+	await expect(goals).toHaveCount(2);
+	await expect(goals.nth(0)).toHaveAccessibleName('First First Muay Thai fight');
+	await expect(goals.nth(1)).toHaveAccessibleName('Then Valencia marathon');
+	await expect(page.getByText('When two compete, I plan around the first.')).toBeVisible();
+	await captureScreen(page, testInfo, 'onboarding-goals-ranked');
 	await moveOn(page, 'continue', 'experience');
 
 	await expect(skip(page)).toHaveCount(0);
@@ -165,10 +229,11 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 	await captureScreen(page, testInfo, 'onboarding-experience');
 	await moveOn(page, 'continue', 'strength');
 
-	await page.getByTestId('baselines-unknown').click();
-	await expect(page.getByTestId('baselines-explainer')).toBeVisible();
+	// Every 1RM blank: the four main lifts wait for an answer, and the skip link is the answer "I
+	// don't know my numbers" (stored below, the step completed, not skipped).
+	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
 	await captureScreen(page, testInfo, 'onboarding-strength');
-	await moveOn(page, 'continue', 'specifics');
+	await moveOn(page, 'skip', 'specifics');
 
 	// Running and Muay Thai goals bring the specifics step: each figure a row opening its sheet.
 	const running = page.getByRole('region', { name: 'Running', exact: true });
@@ -500,7 +565,9 @@ test('the progress bar marks only finished steps, and required steps have no Ski
 	for (const step of ['welcome', 'goals', 'experience', 'schedule', 'review']) {
 		await gotoHydrated(page, step === 'welcome' ? '/onboarding' : `/onboarding/${step}`);
 		await stepReady(page, step);
-		await expect(next(page), step).toBeEnabled();
+		// Goals' Continue waits for a goal, and there is none yet.
+		if (step === 'goals') await expect(next(page), step).toBeDisabled();
+		else await expect(next(page), step).toBeEnabled();
 		await expect(skip(page), step).toHaveCount(0);
 	}
 	await expect(skip(page)).toHaveCount(0);
@@ -509,34 +576,223 @@ test('the progress bar marks only finished steps, and required steps have no Ski
 	await expect(progress(page)).toHaveAttribute('aria-valuetext', 'Review');
 });
 
-test('goals: Continue without a goal is refused and says why; a crafted Skip changes nothing', async ({
+test('goals: Continue waits for a goal; a crafted Continue is refused and says why, a crafted Skip changes nothing', async ({
 	page,
 	request
 }) => {
 	await gotoHydrated(page, '/onboarding/goals');
 	await stepReady(page, 'goals');
-	// The question is asked once, by the step's title; the empty state under it only guides.
+	// The question is asked once, by the step's title; its lede says where to start (Paper, "Goals
+	// empty"), and the body is the two ways in.
 	await expect(page.getByText('What are you training for?')).toHaveCount(1);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('What are you training for?');
-	await expect(page.getByTestId('goals-empty')).toContainText(
-		'Add a goal and the coach plans your training around it.'
+	await expect(page.getByText('Start with the one that matters most.')).toBeVisible();
+	await expect(page.getByTestId('goal-path-event')).toHaveAccessibleName(
+		'An event with a date Race, meet, fight'
 	);
-	await next(page).click();
-	await expect(page.getByRole('alert').filter({ hasText: 'Add at least one goal' })).toHaveText(
-		'Add at least one goal to continue.'
+	await expect(page.getByTestId('goal-path-general')).toHaveAccessibleName(
+		'Something to improve Stronger, faster'
 	);
+	await expect(page.getByTestId('goal-path-several')).toHaveCount(0);
+	await expect(next(page)).toBeDisabled();
 	await expect(page).toHaveURL('/onboarding/goals');
 
-	const before = await query('select onboarding_step, onboarding_skipped from athlete_profiles');
-	const crafted = await request.post('/onboarding/goals?/skip', {
-		headers: { ...SAME_ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' },
-		multipart: { payload: '{}' }
-	});
+	// The server's check stays behind the disabled button.
+	const progress =
+		'select onboarding_step, onboarding_completed, onboarding_skipped from athlete_profiles';
+	const before = await query(progress);
+	const post = (action: string) =>
+		request.post(`/onboarding/goals?/${action}`, {
+			headers: { ...SAME_ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' },
+			multipart: { payload: '[]' }
+		});
+	const save = await post('save');
+	expect(save.status()).toBe(400);
+	expect(await save.json()).toMatchObject({ type: 'failure', status: 400 });
+	expect(JSON.stringify(await (await post('save')).json())).toContain(
+		'Add at least one goal to continue.'
+	);
+	const crafted = await post('skip');
 	expect(crafted.status()).toBe(400);
 	expect(await crafted.json()).toMatchObject({ type: 'failure', status: 400 });
-	expect(await query('select onboarding_step, onboarding_skipped from athlete_profiles')).toEqual(
-		before
+	expect(await query(progress)).toEqual(before);
+});
+
+test('goals in order: a goal opens its actions; Make it the first goal stores the order and says so; Delete this goal asks once', async ({
+	page,
+	request
+}, testInfo) => {
+	const errors = trackConsoleErrors(page);
+	// Three goals, two of them of the same name: each is a line of its own.
+	for (const title of ['Get stronger', 'Run a half', 'Get stronger']) {
+		await profileAction(request, '/onboarding/goals?/saveGoal', { ...strengthGoal, title });
+	}
+	const [a, b, c] = (
+		await query<{ id: string }>('select id from training_goals order by priority')
+	).map((g) => g.id);
+	const ranking = async () =>
+		(await query<{ id: string }>('select id from training_goals order by priority')).map(
+			(g) => g.id
+		);
+	await gotoHydrated(page, '/onboarding/goals');
+	await stepReady(page, 'goals');
+	await expect(page.getByText('When two compete, I plan around the first.')).toBeVisible();
+	const rows = page.getByTestId('goal-row');
+	await expect(rows).toHaveCount(3);
+	for (const [i, name] of [
+		'First Get stronger',
+		'Then Run a half',
+		'Then Get stronger'
+	].entries()) {
+		await expect(rows.nth(i)).toHaveAccessibleName(name);
+		await expect(rows.nth(i)).toHaveAccessibleDescription(`Priority ${i + 1} of 3`);
+	}
+	await expect(page.getByTestId('add-goal')).toHaveAccessibleName('Add another goal');
+	await expect(next(page)).toBeEnabled();
+	await auditBothThemes(page, 'goals in order');
+
+	// The first goal's actions: no Make it the first goal, and no status in onboarding.
+	const actions = page.getByTestId('goal-actions');
+	await rows.nth(0).click();
+	await expect(actions.getByRole('heading', { name: 'Get stronger' })).toBeVisible();
+	await expect(actions.getByTestId('goal-make-first')).toHaveCount(0);
+	await expect(actions.getByTestId('goal-details')).toHaveAccessibleName('Change the details');
+	await expect(actions.getByTestId('goal-delete')).toHaveAccessibleName('Delete this goal');
+	for (const status of ['goal-done', 'goal-pause', 'goal-drop']) {
+		await expect(actions.getByTestId(status)).toHaveCount(0);
+	}
+	await page.keyboard.press('Escape');
+	await expect(actions).toBeHidden();
+
+	// From the keyboard: the last goal's line, then Make it the first goal. The move is said, the
+	// focus stays with the goal, now at the top, and the order is stored.
+	await rows.nth(2).focus();
+	await page.keyboard.press('Enter');
+	const first = actions.getByTestId('goal-make-first');
+	await expect(first).toHaveAccessibleName('Make it the first goal');
+	// Audited once the sheet has risen: axe samples colours mid-way through a transition.
+	await expect
+		.poll(() => actions.locator(':scope > .sheet').evaluate((el) => el.getAnimations().length))
+		.toBe(0);
+	await captureScreen(page, testInfo, 'onboarding-goal-actions');
+	await auditBothThemes(page, 'a goal’s actions');
+	await first.focus();
+	await page.keyboard.press('Enter');
+	await expect(actions).toBeHidden();
+	await expect(page.getByTestId('goal-order-status')).toHaveText(
+		'Get stronger is now priority 1 of 3'
 	);
+	await expect(rows.nth(0)).toHaveAccessibleName('First Get stronger');
+	await expect(page.locator(`[data-goal="${c}"]`).getByTestId('goal-row')).toBeFocused();
+	await expect.poll(ranking).toEqual([c, a, b]);
+
+	// Delete this goal asks once, in the same sheet; Keep it goes back, and Delete for good deletes.
+	await rows.nth(1).click();
+	await actions.getByTestId('goal-delete').click();
+	await expect(actions.getByRole('heading', { name: 'Delete this goal?' })).toBeVisible();
+	await expect(actions).toContainText('It can’t be undone.');
+	await actions.getByTestId('goal-delete-keep').click();
+	await expect(actions.getByTestId('goal-delete')).toBeFocused();
+	await actions.getByTestId('goal-delete').click();
+	await actions.getByTestId('goal-delete-confirm').click();
+	await expect(actions).toBeHidden();
+	await expect(toastWith(page, 'Goal deleted')).toBeVisible();
+	await expect(rows).toHaveCount(2);
+	expect(await ranking()).toEqual([c, b]);
+
+	// Change the details opens onboarding's form for the goal, its kind kept: a general goal's lines.
+	await rows.nth(1).click();
+	await actions.getByTestId('goal-details').click();
+	await expect(actions).toBeHidden();
+	const sheet = page.getByTestId('goal-sheet');
+	await expect(sheet.getByRole('heading', { name: 'What do you want to improve?' })).toBeVisible();
+	await expect(sheet.getByRole('textbox', { name: 'What do you want to improve?' })).toHaveValue(
+		'Run a half'
+	);
+	await expect(sheet.getByTestId('goal-training')).toHaveAccessibleName('Training Strength');
+	await expect(sheet.getByTestId('goal-improve')).toHaveAccessibleName(
+		'Improve Squat and deadlift'
+	);
+	await expect(sheet.getByTestId('goal-measure')).toHaveAccessibleName(
+		'Measured by Top sets at RPE 8 go up'
+	);
+	await expect(sheet.getByTestId('goal-by')).toHaveAccessibleName('By when Add');
+	await expect(sheet.getByTestId('goal-when')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
+	expect(errors).toEqual([]);
+});
+
+test('the goal form: an unanswered line says so in place, and the goal saves once each is answered', async ({
+	page
+}, testInfo) => {
+	await gotoHydrated(page, '/onboarding/goals');
+	await stepReady(page, 'goals');
+	await page.getByTestId('goal-path-general').click();
+	const sheet = page.getByTestId('goal-sheet');
+	const name = sheet.getByRole('textbox', { name: 'What do you want to improve?', exact: true });
+	await expect(name).toBeVisible();
+	// Its kind is the way in's: a general goal's lines, nothing to switch.
+	await expect(sheet.getByRole('radio')).toHaveCount(0);
+	for (const [line, words] of [
+		['goal-training', 'Training Add'],
+		['goal-improve', 'Improve Add'],
+		['goal-measure', 'Measured by Add'],
+		['goal-by', 'By when Add']
+	] as const) {
+		await expect(sheet.getByTestId(line)).toHaveAccessibleName(words);
+	}
+
+	// Saved blank: nothing is stored; the name's field and each line it needs say so.
+	await sheet.getByTestId('goal-save').click();
+	await expect(name).toHaveAttribute('aria-invalid', 'true');
+	await expect(name).toBeFocused();
+	for (const line of ['goal-training', 'goal-improve', 'goal-measure']) {
+		await expect(sheet.getByTestId(line)).toHaveAttribute('aria-invalid', 'true');
+	}
+	await expect(sheet.getByTestId('goal-improve')).toHaveAccessibleName('Improve Needs an answer');
+	await expect(sheet.getByTestId('goal-improve')).toHaveAccessibleDescription(
+		'What do you want to improve?'
+	);
+	await expect(sheet.getByTestId('goal-by')).not.toHaveAttribute('aria-invalid', 'true');
+	await expect(sheet.getByTestId('goal-sheet-error')).toHaveCount(0);
+	expect(await query('select id from training_goals')).toEqual([]);
+	await captureScreen(page, testInfo, 'onboarding-goal-form-errors');
+	await auditBothThemes(page, 'the goal form, refused');
+
+	await name.fill('Deadlift 200 kg');
+	await answerLine(sheet, page, 'Training', (line) =>
+		line.getByRole('checkbox', { name: 'Strength', exact: true }).check()
+	);
+	await answerLine(sheet, page, 'Improve', (line) =>
+		line.getByRole('textbox', { name: 'What to improve', exact: true }).fill('Deadlift strength')
+	);
+	await answerLine(sheet, page, 'Measured by', (line) =>
+		line.getByRole('textbox', { name: 'How it’s measured', exact: true }).fill('e1RM trend')
+	);
+	await expect(sheet.getByTestId('goal-improve')).toHaveAccessibleName('Improve Deadlift strength');
+	await sheet.getByTestId('goal-save').click();
+	await expect(sheet).toBeHidden();
+	await expect(toastWith(page, 'Goal saved')).toBeVisible();
+	await expect(page.getByTestId('goal-row')).toHaveAccessibleName('First Deadlift 200 kg');
+	expect(
+		await query(
+			'select kind, title, disciplines, focus, measure, target_date, priority from training_goals'
+		)
+	).toEqual([
+		{
+			kind: 'general',
+			title: 'Deadlift 200 kg',
+			disciplines: ['strength'],
+			focus: 'Deadlift strength',
+			measure: 'e1RM trend',
+			target_date: null,
+			priority: 1
+		}
+	]);
+	expect(await query('select source from training_goal_events')).toEqual([
+		{ source: 'onboarding' }
+	]);
 });
 
 test('strength goals only: no specifics step, and its URL goes on to the next step', async ({
@@ -554,6 +810,185 @@ test('strength goals only: no specifics step, and its URL goes on to the next st
 	await page.goto('/onboarding/specifics');
 	await expect(page).toHaveURL('/onboarding/equipment');
 	expect((await page.goto('/onboarding/nowhere'))?.status()).toBe(404);
+});
+
+test('experience: the list ends in Add something else; a discipline added there is rated in its own sheet and stored', async ({
+	page
+}) => {
+	const errors = trackConsoleErrors(page);
+	await gotoHydrated(page, '/onboarding/experience');
+	await stepReady(page, 'experience');
+	// No goal yet, so nothing to rate: the list is its last line, the way to add one.
+	const entries = page.getByTestId('experience-entry');
+	await expect(entries).toHaveCount(0);
+	const add = page.getByTestId('add-discipline');
+	await expect(add).toHaveAccessibleName('Add something else');
+	await add.click();
+	const adding = page.getByRole('dialog', { name: 'What else do you train?' });
+	await adding.getByRole('radio', { name: 'Muay Thai', exact: true }).click();
+	await expect(adding).toBeHidden();
+	// The new discipline's own sheet asks its level; closed, it hands the focus to its new row.
+	const sheet = page.getByRole('dialog', { name: 'Muay Thai', exact: true });
+	await sheet.getByRole('radio', { name: /^Novice\b/ }).check();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
+	await expect(entries).toHaveCount(1);
+	await expect(entries).toHaveAccessibleName(/^Muay Thai\s*Novice/);
+	await expect(entries).toBeFocused();
+	await auditBothThemes(page, 'experience, a discipline added');
+	await moveOn(page, 'continue', 'strength');
+	expect(await query('select discipline, level from discipline_experience')).toEqual([
+		{ discipline: 'muay_thai', level: 'novice' }
+	]);
+	expect(errors).toEqual([]);
+});
+
+test('strength: the four main lifts wait for an answer, the skip goes once a lift is in, and Profile edits what was entered', async ({
+	page
+}, testInfo) => {
+	test.setTimeout(90_000);
+	const errors = trackConsoleErrors(page);
+	await gotoHydrated(page, '/onboarding/strength');
+	await stepReady(page, 'strength');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Do you know your best lifts?');
+	await expect(page.getByText('A recent heavy set is enough.')).toBeVisible();
+	const lifts = page.getByTestId('baseline-lift');
+	await expect(lifts).toHaveCount(4);
+	for (const [i, name] of ['Back squat', 'Bench press', 'Deadlift', 'Overhead press'].entries()) {
+		await expect(lifts.nth(i)).toHaveAccessibleName(`${name} Add`);
+	}
+	await expect(page.getByTestId('add-lift')).toHaveAccessibleName('Add another lift');
+	// "I don't know my numbers" is the skip link here, not a row.
+	await expect(page.getByTestId('baselines-unknown')).toHaveCount(0);
+	await expect(skip(page)).toHaveText('Skip, week one will find them');
+	await captureScreen(page, testInfo, 'onboarding-strength-lifts');
+	await auditBothThemes(page, 'the four main lifts');
+
+	// From the keyboard, so every engine has the row focused: a main lift opens its sheet, and left
+	// as it was, Escape hands the focus back to its row, still Add, and the lift leaves the step,
+	// so the skip link is back.
+	const squat = lifts.nth(0);
+	await squat.focus();
+	await page.keyboard.press('Enter');
+	const squatSheet = page.getByRole('dialog', { name: 'Back squat', exact: true });
+	await expect(squatSheet.getByRole('radio', { name: 'Tested max' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(squatSheet).toBeHidden();
+	await expect(squat).toBeFocused();
+	await expect(squat).toHaveAccessibleName('Back squat Add');
+	await expect(skip(page)).toBeVisible();
+
+	// The bench from a recent set: its row says the set, and the skip link goes.
+	await lifts.nth(1).click();
+	const bench = page.getByRole('dialog', { name: 'Bench press', exact: true });
+	await bench.getByRole('radio', { name: 'From a recent set' }).check();
+	await bench.getByRole('textbox', { name: 'Weight' }).fill('100');
+	await bench.getByRole('textbox', { name: 'Reps' }).fill('5');
+	await page.keyboard.press('Escape');
+	await expect(bench).toBeHidden();
+	await expect(lifts.nth(1)).toHaveAccessibleName('Bench press 100 kg × 5');
+	await expect(skip(page)).toHaveCount(0);
+
+	// Add another lift offers every lift but the four; the one picked is listed after them, its
+	// sheet open, then the focus on its new row.
+	await page.getByTestId('add-lift').click();
+	const adding = page.getByRole('dialog', { name: 'Add a lift' });
+	for (const main of ['Back squat', 'Bench press', 'Deadlift', 'Overhead press']) {
+		await expect(adding.getByRole('radio', { name: main, exact: true })).toHaveCount(0);
+	}
+	await adding.getByRole('radio', { name: 'Front squat', exact: true }).click();
+	await expect(adding).toBeHidden();
+	const front = page.getByRole('dialog', { name: 'Front squat', exact: true });
+	await front.getByRole('radio', { name: 'Tested max' }).check();
+	await front.getByRole('textbox', { name: '1RM' }).fill('110');
+	await page.keyboard.press('Escape');
+	await expect(front).toBeHidden();
+	await expect(lifts).toHaveCount(5);
+	await expect(lifts.nth(4)).toHaveAccessibleName('Front squat 110 kg');
+	await expect(lifts.nth(4)).toBeFocused();
+	await moveOn(page, 'continue', 'equipment');
+
+	const stored = () =>
+		query(
+			`select lift, kind, source, set_weight::float8 as set_weight, set_reps,
+			        case when source = 'set' then null else value::float8 end as max
+			   from strength_baselines where superseded_at is null order by lift`
+		);
+	expect(await stored()).toEqual([
+		{
+			lift: 'bench_press',
+			kind: 'estimated',
+			source: 'set',
+			set_weight: 100,
+			set_reps: 5,
+			max: null
+		},
+		{
+			lift: 'front_squat',
+			kind: 'measured',
+			source: 'tested',
+			set_weight: null,
+			set_reps: null,
+			max: 110
+		}
+	]);
+	expect(
+		await query('select baselines_unknown, onboarding_completed from athlete_profiles')
+	).toEqual([{ baselines_unknown: false, onboarding_completed: ['strength'] }]);
+
+	// Profile → Strength reads the same lifts, and edits them as its own.
+	await gotoHydrated(page, '/profile/strength');
+	await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
+	await expect(lifts).toHaveCount(2);
+	const benchRow = lifts.filter({ hasText: 'Bench press' });
+	await expect(benchRow).toHaveAccessibleName('Bench press 100 kg × 5');
+	await expect(lifts.filter({ hasText: 'Front squat' })).toHaveAccessibleName('Front squat 110 kg');
+	await benchRow.click();
+	const benchAgain = page.getByRole('dialog', { name: 'Bench press', exact: true });
+	await expect(benchAgain.getByRole('radio', { name: 'From a recent set' })).toBeChecked();
+	await expect(benchAgain.getByRole('textbox', { name: 'Weight' })).toHaveValue('100');
+	await expect(benchAgain.getByRole('textbox', { name: 'Reps' })).toHaveValue('5');
+	await benchAgain.getByRole('textbox', { name: 'Reps' }).fill('6');
+	await page.keyboard.press('Escape');
+	await expect(benchAgain).toBeHidden();
+	await page.getByTestId('save-section').click();
+	await expect(toastWith(page, 'Saved')).toBeVisible();
+	expect((await stored()).map(({ lift, set_reps }) => ({ lift, set_reps }))).toEqual([
+		{ lift: 'bench_press', set_reps: 6 },
+		{ lift: 'front_squat', set_reps: null }
+	]);
+	expect(errors).toEqual([]);
+});
+
+test('strength: with “I don’t know” saved the lede says so, and a lift looked at and left keeps that answer', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/profile/strength?/save', { unknown: true, lifts: [] });
+	await gotoHydrated(page, '/onboarding/strength');
+	await stepReady(page, 'strength');
+	const answered = page.getByText('Week one finds your numbers.');
+	await expect(answered).toBeVisible();
+	// The four lifts, not Profile's statement: the lede is the answer here.
+	await expect(page.getByTestId('baselines-explainer')).toHaveCount(0);
+	await expect(page.getByTestId('baseline-lift')).toHaveCount(4);
+	await expect(skip(page)).toBeVisible();
+
+	await page.getByTestId('baseline-lift').first().click();
+	const sheet = page.getByRole('dialog', { name: 'Back squat', exact: true });
+	await expect(sheet).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
+	await expect(skip(page)).toBeVisible();
+	await expect(answered).toBeVisible();
+
+	// Nothing changed, so Back saves nothing on its way: the answer is still "I don't know".
+	await page.getByTestId('step-back').click();
+	await expect(page).toHaveURL('/onboarding/experience');
+	await stepReady(page, 'experience');
+	expect(
+		await query('select baselines_unknown, onboarding_completed from athlete_profiles')
+	).toEqual([{ baselines_unknown: true, onboarding_completed: [] }]);
 });
 
 test('review: lifts by name with how each was found, and Edit comes back to the review', async ({
@@ -790,6 +1225,45 @@ test.describe('with the service worker blocked (page.route must see every reques
 		const segments = (await page.getByTestId('step-progress').boundingBox())!;
 		expect(Math.round(segments.y - (header.y + header.height))).toBe(32);
 		expect(await audit(page)).toEqual([]);
+	});
+
+	// The server renders a step's body empty and its code takes over once it arrives. On a phone the
+	// welcome's question sits at the foot, so the Name body's height is held for it (Step.svelte);
+	// the goals' question sits at the top, where the body arriving under it moves nothing above it.
+	test('a step’s body arrives without moving the question, the segments or Continue: the welcome and the goals', async ({
+		page
+	}) => {
+		for (const [path, body] of [
+			['/onboarding', 'src/routes/onboarding/[[step]]/steps/NameStep.svelte'],
+			['/onboarding/goals', 'src/lib/ui/profile/GoalsEditor.svelte']
+		] as const) {
+			const chunk = chunkOf(body);
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			let asked = false;
+			await page.route(chunk, async (route) => {
+				asked = true;
+				await held;
+				await route.continue();
+			});
+			// Not gotoHydrated: the held chunk keeps the network busy.
+			await page.goto(path, { waitUntil: 'commit' });
+			await expect.poll(() => asked, `${path} asks for its body`).toBe(true);
+			await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'true');
+			await page.waitForFunction(() => document.fonts.status === 'loaded');
+			await expectNoShift(page, {
+				boxes: [
+					page.locator('[data-question-title]'),
+					page.getByTestId('step-progress'),
+					next(page)
+				],
+				action: async () => {
+					release();
+					await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
+				}
+			});
+			await page.unroute(chunk);
+		}
 	});
 
 	test('Continue with no connection says so and stays on the step', async ({ page }) => {
