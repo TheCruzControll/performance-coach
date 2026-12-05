@@ -123,6 +123,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Closes when the ad-hoc kit maps a type to its discipline.
 - **The session page shows its title in the workout header, not as Paper's 40 px title.** Closes
   with v2/10's header.
+- **While a set is not saved, the rest has no screen (v2/10b).** The logger's "Not saved on this
+  device" and Try again show instead, and the rest keeps running behind them: it still buzzes at
+  its end, keeps the screen awake and can be paused from the menu, but its time is not on screen
+  until the set is saved. A keyboard Done whose save fails also leaves the focus on the page, not
+  on Try again. Showing the notice on the resting screen would fix both.
+- **A part of the workout that fails to load on hover shows "App updated" (found in v2/10b, older
+  than it).** At a desk, offline, with nothing precached, pointing at a set row fetches its
+  editor; when that fails, `src/routes/workout/lazy.ts` treats it as a new version. The installed
+  app on a phone has no hover and precaches these parts. Two e2e specs fetch them ahead to avoid
+  it.
 - **Start rest is not in the workout (Q5, the default built by v2/10b).** Pause, Resume and Start
   the rest again are the × menu's rows while the resting screen shows a rest; with auto-start off, a
   set starts no rest and the workout offers none (Train's More keeps its rest timer). Closes on the

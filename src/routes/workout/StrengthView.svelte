@@ -324,9 +324,14 @@
 	 * (resting.ts): then it is the whole screen, and the card and the logger wait behind it. Never
 	 * while a change waits unsaved: the logger's 'Not saved on this device' and Try again first.
 	 */
-	const resting = $derived(restingOf(view, rest, snapshot.notSaved.length));
-	/** The rest the resting screen shows: a stale one the device still holds is not it. */
-	const shownRest = $derived(resting?.rest ?? null);
+	const live = $derived(restingOf(view, rest));
+	const resting = $derived(snapshot.notSaved.length > 0 ? null : live);
+	/**
+	 * The rest that is really running, which the buzz, the wake lock and the × menu's rows follow:
+	 * a stale one the device still holds is not it. It keeps running behind the 'Not saved' notice,
+	 * so its end is still felt and it can still be paused there.
+	 */
+	const shownRest = $derived(live?.rest ?? null);
 
 	// The × menu's rest rows (WorkoutMenu.svelte, in the Shell) follow the rest this screen shows.
 	$effect(() => {
