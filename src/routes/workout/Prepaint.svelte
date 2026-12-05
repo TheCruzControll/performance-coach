@@ -12,7 +12,8 @@
     (workout-prepaint.e2e.ts compares them). Change them together.
   - aria-hidden: the restoring status speaks for it; it has no controls, only their look.
   - From 1024 px it takes the view's columns: the card in the main one, the side list's left empty.
-    With a rest shown (data-rest), whose timer sits above the card there, the skeleton stays.
+    With a rest shown (data-rest), the resting screen takes the card's place there (RestScreen,
+    v2/10b), so the skeleton stays.
 -->
 <script lang="ts">
 	import { PREPAINT_SCRIPT } from '#lib/client/workout/prepaint.ts';
@@ -352,10 +353,9 @@
 		}
 	}
 
-	/* The view's columns (Shell.svelte): the card where the main column's starts, under the rest
-	   timer's kept place (--rest-place, Shell.svelte) and the column's gap (StrengthView.svelte;
-	   change it with the gap). A rest's timer sits above it there, so with a rest shown the
-	   skeleton stays instead. */
+	/* The view's columns (Shell.svelte): the card at the top of the main column, where the strength
+	   view's card starts. A rest shows the resting screen in the card's place there, so with a rest
+	   shown the skeleton stays instead. */
 	@media (width >= 64rem) {
 		:global(.prepaint:not([hidden]):not([data-rest]) ~ *) {
 			display: none;
@@ -375,7 +375,6 @@
 
 		:global(.prepaint > .card) {
 			grid-column: 2;
-			margin-top: calc(var(--rest-place) + var(--space-4));
 		}
 	}
 </style>

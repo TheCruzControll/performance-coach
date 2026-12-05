@@ -203,7 +203,9 @@ async function advance(
  * Leaving a step saves it too, without marking it done: `then=back` (Back) redirects to the step
  * before among those that apply now (the domain's previousStep, so a step that no longer applies
  * goes back to the one before it in the full order), and `then=later` (Finish later) returns
- * `{ saved: true }` for the screen to go on to Today.
+ * `{ saved: true }` for the screen to go on to Today. `then=stay` saves a question that is not the
+ * step's last without moving on: it stores the section as Continue does, returns `{ saved: true }`
+ * the same way, and leaves the step's progress as it was (not marked done, no goals check).
  */
 export function stepActions(
 	step: OnboardingStep,
@@ -220,7 +222,7 @@ export function stepActions(
 				const result = await attempt(() => saveSection(owner, payload, change));
 				if (!result.ok) return result.failure;
 			}
-			if (then === 'later') return { saved: true as const };
+			if (then === 'later' || then === 'stay') return { saved: true as const };
 			if (then === 'back') {
 				// The steps that apply once this save is in: experience can bring or drop specifics.
 				const { steps } = await getOnboarding(owner, deps);
