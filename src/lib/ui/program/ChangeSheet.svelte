@@ -15,14 +15,13 @@
   the menu offers it there. `/design` shows it as a `specimen`, whose edit rows open nothing.
 -->
 <script module lang="ts">
-	import type { ChangeWords, EditTarget, SessionExerciseView, SwapOptions } from './session-words';
+	import type { EditTarget, SessionExerciseView, SwapOptions } from './session-words';
 
 	/** The menu's steps: the session's changes, the exercise pick, and one exercise. */
 	export type MenuStep = 'change' | 'pick' | 'exercise';
 
 	/** What the menu reads: a session that can change, with its exercises and what Swap offers. */
 	export interface ChangeTarget extends EditTarget {
-		change: ChangeWords | null;
 		exercises: SessionExerciseView[];
 		/** Streamed: what Swap offers for each exercise, or null if it could not be read. */
 		swaps: Promise<SwapOptions | null> | null;

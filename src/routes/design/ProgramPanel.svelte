@@ -23,6 +23,7 @@
 		type ChangeTarget,
 		type MenuStep
 	} from '#lib/ui/program/ChangeSheet.svelte';
+	import { NO_DAY_LEFT } from '#lib/ui/program/EditSheetHost.svelte';
 	import MoveSheet from '#lib/ui/program/MoveSheet.svelte';
 	import PrescriptionLines from '#lib/ui/program/PrescriptionLines.svelte';
 	import SessionCard from '#lib/ui/program/SessionCard.svelte';
@@ -316,6 +317,8 @@
 			noun: 'session',
 			moveTitle: 'Move the session to',
 			skipTitle: 'Skip Thursday’s session',
+			noDayLeft:
+				'The other days have passed or are full. If you can’t train on Thursday, skip it instead.',
 			askHref: '/coach'
 		} satisfies ChangeWords,
 		exercises: CHANGE_EXERCISES,
@@ -387,12 +390,26 @@
 		{/each}
 	</Section>
 
+	<!-- The Move sheet's body under its title, as EditSheetHost shows it (v2/08b1): the days as a
+	     choice list with what is on each beside the day, and with none left, Skip instead. -->
 	<Section title="Move sheet">
 		<Surface padding="md" data-testid="move-days-fixture">
-			<MoveSheet lineage={MOVING} version={1} targets={MOVE_TO} />
+			<h3 class="sheet-title">{CHANGE.change?.moveTitle}</h3>
+			<MoveSheet
+				lineage={MOVING}
+				version={1}
+				targets={MOVE_TO}
+				noDayLeft={CHANGE.change?.noDayLeft ?? ''}
+			/>
 		</Surface>
 		<Surface padding="md" data-testid="move-empty-fixture">
-			<MoveSheet lineage={MOVING} version={1} targets={[]} />
+			<h3 class="sheet-title">{NO_DAY_LEFT}</h3>
+			<MoveSheet
+				lineage={MOVING}
+				version={1}
+				targets={[]}
+				noDayLeft={CHANGE.change?.noDayLeft ?? ''}
+			/>
 		</Surface>
 	</Section>
 
@@ -508,5 +525,12 @@
 	.exercise {
 		font-size: var(--text-base);
 		font-weight: var(--weight-semibold);
+	}
+
+	/* A sheet's title over its body (BottomSheet's 26/32), 16 px above the body. */
+	.sheet-title {
+		padding-bottom: var(--space-4);
+		font: var(--type-sheet-title);
+		letter-spacing: var(--tracking-tight);
 	}
 </style>

@@ -1,27 +1,31 @@
 <!--
   @component
-  Skip a planned session, inside EditSheetHost, which loads it when the sheet opens. It says what
-  skipping does before anything is saved (the session stays in the plan, marked Skipped, and the
-  rest of the week is unchanged) and takes an optional reason, which its decision keeps. Once
-  skipped it stays skipped: there is no undo in M3. Validation (zod) loads with the sheet.
+  Skip a planned session, inside EditSheetHost, which loads it when the sheet opens and titles it
+  ('Skip Saturday’s run'). Instrument v2 (Paper, 4 · Train "Skip it", v2/08b1): one sentence says
+  what skipping does before anything is saved (the rest of the week stays as it is, and a skipped
+  session can't be moved or changed afterwards), then one optional field takes the reason, which
+  its decision keeps. The host's button is a quiet 'Skip it': skipping is allowed, not encouraged.
+  Once skipped it stays skipped: there is no undo. A version conflict is the host's to say. Validation
+  (zod) loads with the sheet.
 -->
 <script lang="ts">
 	import { applyAction, type ActionResult } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
 	import { focusFirstError, post } from '#lib/client/profile-form.ts';
 	import type { FieldErrors } from '#lib/domain/validation.ts';
-	import Button from '../components/Button.svelte';
 	import Notice from '../components/Notice.svelte';
-	import TextArea from '../components/TextArea.svelte';
+	import TextField from '../components/TextField.svelte';
+	import type { EditAction } from './EditSheetHost.svelte';
 
 	interface Props {
 		/** The session, by lineage, on the version the screen shows. */
 		lineage: string;
 		title: string;
 		version: number;
+		/** The plan changed since the screen loaded: the host says so, and loads the latest. */
+		onconflict?: () => void;
 	}
 
-	let { lineage, title, version }: Props = $props();
+	let { lineage, title, version, onconflict }: Props = $props();
 
 	const UNREACHABLE = 'Can’t reach the server. Check your connection, then try again.';
 	const NOT_SAVED = 'That didn’t save. Try again.';
@@ -37,18 +41,20 @@
 	);
 	checker.catch(() => {});
 
-	let reason = $state<string | null>('');
+	let reason = $state('');
 	let errors = $state<FieldErrors>({});
 	let failure = $state<string | null>(null);
-	/** The page's version is no longer the current one: nothing can be saved from it. */
-	let conflict = $state(false);
-	let reloading = $state(false);
 	let fields = $state<HTMLElement>();
 
-	/** EditSheetHost's Save: validate, then post the skip with the version shown. */
+	/** EditSheetHost's button: a quiet Skip it (Paper: "Skipping is allowed, not encouraged"). */
+	export function action(): EditAction {
+		return { label: 'Skip it', variant: 'secondary' };
+	}
+
+	/** EditSheetHost's save: validate, then post the skip with the version shown and its own reason. */
 	export async function submit(): Promise<string | null> {
 		failure = null;
-		const skip = { sessionLineage: lineage, reason: reason?.trim() || undefined };
+		const skip = { sessionLineage: lineage, reason: reason.trim() || undefined };
 		const checked = (await checker.catch(() => null))?.(skip);
 		if (checked && !checked.ok) {
 			errors = checked.errors;
@@ -70,7 +76,7 @@
 		if (result.type === 'failure') {
 			const data = result.data;
 			const found = (data?.errors ?? {}) as FieldErrors;
-			if (data?.reason === 'version') conflict = true;
+			if (data?.reason === 'version') onconflict?.();
 			else if (Object.keys(found).length) {
 				errors = found;
 				failure = found.sessionLineage ?? found[''] ?? null;
@@ -79,59 +85,36 @@
 		} else await applyAction(result);
 		return null;
 	}
-
-	async function reload() {
-		reloading = true;
-		await invalidateAll();
-		reloading = false;
-		conflict = false;
-	}
 </script>
 
 <div class="skip" bind:this={fields} data-testid="skip-form">
 	<p class="lead">
-		It stays in your plan, marked Skipped, and the rest of your week stays as it is. A skipped
-		session can’t be moved or changed afterwards.
+		The rest of the week stays as it is. A skipped session can’t be moved or changed afterwards.
 	</p>
 
-	<TextArea
-		label="Reason"
-		optional
-		bind:value={reason}
-		error={errors.reason}
-		hint="Kept with the change, so you can see later why you skipped it."
-		placeholder="Sick, travelling, too sore…"
-		maxlength={200}
-		rows={2}
-		data-testid="skip-reason"
-	/>
+	<div class="reason">
+		<TextField
+			label="Why, if you want to say"
+			optional
+			bind:value={reason}
+			error={errors.reason}
+			placeholder="Sick, travelling, too sore"
+			maxlength={200}
+			data-testid="skip-reason"
+		/>
+	</div>
 
-	{#if conflict}
-		<Notice tone="warning" title="Your plan changed" data-testid="skip-conflict">
-			It changed after you opened this session, so nothing was skipped. Reload to see the latest,
-			then skip it again.
-			<div class="reload">
-				<Button variant="secondary" size="sm" loading={reloading} onclick={reload}>Reload</Button>
-			</div>
-		</Notice>
-	{/if}
 	{#if failure}<Notice tone="danger" data-testid="skip-failure">{failure}</Notice>{/if}
 </div>
 
 <style>
-	.skip {
-		display: grid;
-		gap: var(--space-5);
-		padding-bottom: var(--space-2);
-	}
-
 	.lead {
-		font-size: var(--text-sm);
-		line-height: var(--leading-normal);
+		padding-bottom: var(--space-7);
+		font: var(--type-body);
 		color: var(--color-text-secondary);
 	}
 
-	.reload {
-		margin-top: var(--space-3);
+	.reason {
+		padding-bottom: var(--space-7);
 	}
 </style>
