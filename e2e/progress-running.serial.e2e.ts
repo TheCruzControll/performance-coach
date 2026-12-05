@@ -114,10 +114,7 @@ test.describe('twelve weeks', () => {
 
 	test('mileage, the longest run and pace by type equal the oracles in km', async ({ page }) => {
 		await gotoHydrated(page, '/progress');
-		await page
-			.getByRole('navigation', { name: 'Progress views' })
-			.getByRole('link', { name: 'Running' })
-			.click();
+		await page.getByTestId('row-running').click();
 		await expect(page).toHaveURL(/\/progress\?view=running$/);
 		await expect(page.getByTestId('running')).toHaveAttribute('data-stage', 'history');
 

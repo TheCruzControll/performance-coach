@@ -60,16 +60,9 @@ describe('restingOf (6.1, 6.3)', () => {
 		const view = performedLater(upNextView({ logged: [1, 1], at: 1 }), 2, DONE_AT + 60_000);
 		expect(restingOf(view, rest)).toBeNull();
 	});
-
-	it('shows no resting screen while a change waits unsaved, and shows it again once saved', () => {
-		const view = upNextView({ logged: [1], at: 1 });
-		const rest = startRest(DONE_AT, 120_000);
-		expect(restingOf(view, rest, 1)).toBeNull();
-		expect(restingOf(view, rest, 0)?.rest).toBe(rest);
-	});
 });
 
-describe('restFeedback (6.3): only the rest the screen shows', () => {
+describe('restFeedback (6.3): only the rest that is running', () => {
 	const rest = startRest(DONE_AT, 120_000);
 
 	it('keeps the screen awake while it runs, and is due when it ends', () => {

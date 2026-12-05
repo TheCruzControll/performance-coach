@@ -1,15 +1,10 @@
 <!--
-  Progress (M6): the view nav and the period picker over the view the server rendered (+page.ts,
-  load.ts). Switching a view or a period is a link, so it works without JavaScript and Back
-  restores it; with JavaScript the frame holds, dimmed and aria-busy, until the new numbers
-  arrive (PeriodPicker). Offline, a switch is cancelled and the numbers stay, with a notice. A
-  failed load is a notice with Retry inside the screen, never the error page.
-
-  Above them, rows to the workout history and the reviews, on every view. The reviews row sits
-  here rather than in OverviewView because a second ListRow in the overview's own chunk would put
-  the route over its 60 KB initial JS budget, and here it costs only a few bytes. Under them, This
-  week (WeekSoFar, moved from Today in v2/06a), on every view and through a failed load, until
-  v2/14 redraws Progress's home.
+  Progress (Instrument v2, spec v2/14c). The home is one sentence, one chart and the list of views
+  (ProgressScreen, ProgressList), each built on the server (screens/home.ts). A view keeps its own
+  markup under the period line and a back link to the home; the view nav is gone. A failed load is
+  the "Your progress didn’t load" state with Try again, never the error page. Offline, a period or
+  view switch is cancelled and the numbers stay, with a notice. The period picker is the chip row
+  until v2/14d makes it one quiet line and a sheet.
 -->
 <script lang="ts">
 	import { beforeNavigate, invalidateAll } from '$app/navigation';
@@ -20,10 +15,11 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
-	import PageHeader from '#lib/ui/components/PageHeader.svelte';
 	import type { PageProps } from './$types';
-	import { DEFAULT_VIEW, progressQuery, PROGRESS_VIEWS, VIEW_LABEL } from './params';
-	import WeekSoFar from './WeekSoFar.svelte';
+	import type { ViewComponent } from './screen.ts';
+	import { DEFAULT_VIEW, progressQuery } from './params';
+	import ProgressList from './ProgressList.svelte';
+	import ProgressScreen from './ProgressScreen.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -38,6 +34,21 @@
 
 	let offline = $state(false);
 	let retrying = $state(false);
+
+	/** The stage the page's data is in: the home's, or the view's (its markup says it too). */
+	function stageOf(d: PageProps['data']): string | undefined {
+		if (d.failed) return undefined;
+		switch (d.view) {
+			case 'overview':
+				return d.home.screen.stage;
+			case 'strength':
+				return d.strength.stage;
+			case 'running':
+				return d.running.stage;
+			case 'general':
+				return d.general.stage;
+		}
+	}
 
 	// A view or period switch made offline would fail to load: keep the frame and the numbers.
 	beforeNavigate(({ to, cancel }) => {
@@ -62,29 +73,29 @@
 
 <svelte:window ononline={() => (offline = false)} />
 
-<!-- A dashboard: wide from 1024 px (docs/design-system.md, Responsive layout → Content width). -->
-<div data-layout="wide">
-	<PageHeader title="Progress" eyebrow="Trends" />
+<!-- The home is the readable column until v2/14g. A view keeps its markup and so its width: wide
+     from 1024 px (docs/design-system.md, Responsive layout), which its tiles and sections need to
+     sit side by side. -->
+<div
+	class="progress pc-progress-screen"
+	data-layout={data.view === DEFAULT_VIEW ? undefined : 'wide'}
+	data-testid="progress-screen"
+	data-page={data.view === 'overview' ? 'home' : 'view'}
+	data-view={data.view}
+	data-stage={stageOf(data)}
+>
+	<h1 class="visually-hidden">Progress</h1>
 
-	<div class="history">
-		<ListRow
-			title="Workout history"
-			subtitle="Every finished workout, with its sets and notes"
-			icon="clock"
-			href={resolve('/(app)/progress/workouts/[[id]]', {})}
-			data-testid="workout-history-row"
-		/>
-		<ListRow
-			title="Reviews"
-			icon="sparkle"
-			href={resolve('/(app)/progress/reviews/[[key]]', {})}
-			data-testid="reviews-row"
-		/>
-	</div>
-
-	<div class="week">
-		<WeekSoFar week={data.week} {retrying} onretry={retry} />
-	</div>
+	{#if data.view !== DEFAULT_VIEW}
+		<a
+			class="back-link"
+			href="{resolve('/(app)/progress')}{progressQuery({
+				view: DEFAULT_VIEW,
+				period: data.period
+			})}"
+			data-testid="progress-back">Progress</a
+		>
+	{/if}
 
 	{#if offline}
 		<div class="notice">
@@ -94,48 +105,67 @@
 		</div>
 	{/if}
 
-	<div class="frame">
-		<nav class="views" aria-label="Progress views" data-sveltekit-reset="false">
-			{#each PROGRESS_VIEWS as view (view)}
-				<a
-					class="view"
-					href="{resolve('/(app)/progress')}{progressQuery({ view, period: data.period })}"
-					aria-current={view === data.view ? 'page' : undefined}>{VIEW_LABEL[view]}</a
+	<PeriodPicker
+		current={data.period}
+		keep={data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`}
+		data-testid="progress-period"
+	>
+		{#if data.failed}
+			<section class="failed" data-testid="progress-failed">
+				<h2 class="statement">Your progress didn’t load</h2>
+				<p class="lead">Your training is safe. Try again in a moment.</p>
+				<Button
+					variant="secondary"
+					size="lg"
+					block
+					loading={retrying}
+					onclick={retry}
+					data-testid="progress-retry"
 				>
-			{/each}
-		</nav>
-		<PeriodPicker
-			current={data.period}
-			keep={data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`}
-			data-testid="progress-period"
-		>
-			{#if data.failed}
-				<div class="failed" data-testid="progress-failed">
-					<Notice tone="danger" title="Couldn’t load your progress">
-						Your training is safe. Try again in a moment.
-					</Notice>
-					<Button variant="secondary" icon="refresh" loading={retrying} onclick={retry}>
-						Try again
-					</Button>
-				</div>
-			{:else if data.view === 'strength'}
-				<data.View strength={data.strength} served={data.served} />
-			{:else if data.view === 'running'}
-				<data.View running={data.running} served={data.served} />
-			{:else if data.view === 'general'}
-				<data.View general={data.general} served={data.served} />
-			{:else if data.view === 'overview'}
-				<data.View overview={data.overview} served={data.served} prompt={data.prompt} />
+					Try again
+				</Button>
+			</section>
+		{:else if data.view === 'overview'}
+			<ProgressScreen screen={data.home.screen}>
+				{#snippet list()}
+					<ProgressList list={data.home.list} views={!data.home.screen.state} />
+				{/snippet}
+			</ProgressScreen>
+		{:else}
+			{@const View = data.View as unknown as ViewComponent | null}
+			<div class="history">
+				<ListRow
+					title="Workout history"
+					icon="clock"
+					href={resolve('/(app)/progress/workouts/[[id]]', {})}
+					data-testid="workout-history-row"
+				/>
+				<ListRow
+					title="Reviews"
+					icon="sparkle"
+					href={resolve('/(app)/progress/reviews/[[key]]', {})}
+					data-testid="reviews-row"
+				/>
+			</div>
+			{#if View}
+				{#if data.view === 'strength'}
+					<View strength={data.strength} served={data.served} />
+				{:else if data.view === 'running'}
+					<View running={data.running} served={data.served} />
+				{:else if data.view === 'general'}
+					<View general={data.general} served={data.served} />
+				{/if}
 			{/if}
-		</PeriodPicker>
-	</div>
+		{/if}
+	</PeriodPicker>
 </div>
 
 <style>
-	.history,
-	.week,
-	.notice {
-		margin-bottom: var(--space-5);
+	.progress:global(.pc-progress-screen) {
+		display: grid;
+		gap: var(--space-5);
+		min-width: 0;
+		margin-top: var(--space-3);
 	}
 
 	.history {
@@ -143,67 +173,31 @@
 		gap: var(--space-2);
 	}
 
-	.frame {
-		display: grid;
-		gap: var(--space-3);
-	}
-
-	.views {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1);
-	}
-
-	.view {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		min-height: var(--touch-target);
-		min-width: var(--touch-target);
-		padding: 0 var(--space-3);
-		border-radius: var(--radius-full);
-		color: var(--color-text-secondary);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-semibold);
-		text-decoration: none;
-	}
-
-	.view[aria-current='page'] {
-		background: var(--color-surface-2);
-		color: var(--color-text);
-	}
-
-	.view:not([aria-current='page']):active {
-		background: var(--color-surface-3);
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		.view:not([aria-current='page']):hover {
-			background: var(--color-surface-2);
-			color: var(--color-text);
-		}
-	}
-
 	.failed {
 		display: grid;
 		justify-items: start;
 		gap: var(--space-3);
+		padding-top: var(--space-10);
 	}
 
-	/* A desktop window: the view nav and the period picker share one row over the view. */
+	.statement {
+		margin: 0;
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+	}
+
+	.lead {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* A view at a desk: the period picker keeps the 24 rem it had beside the view nav, not the
+	   wide column's whole width. */
 	@media (width >= 64rem) {
-		.frame {
-			grid-template-columns: minmax(0, 1fr) 24rem;
-			align-items: center;
-			row-gap: var(--space-4);
-		}
-
-		.frame :global(.period-view) {
-			display: contents;
-		}
-
-		.frame :global(.period-view > .content) {
-			grid-column: 1 / -1;
+		.progress[data-layout='wide'] :global(.period-view > .picker) {
+			width: 24rem;
 		}
 	}
 </style>

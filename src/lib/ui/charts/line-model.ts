@@ -73,8 +73,10 @@ export interface LineChartData {
 	/**
 	 * Drawn plain (Progress, Instrument v2): the line in ink with one end dot, and nothing else
 	 * around it. No legend, end labels, value or time ticks, estimated or measured shapes, so-far
-	 * marks or reference gridline. The week in progress is not drawn either, only its table row.
-	 * A target band still draws. The frame carries the ends in words.
+	 * marks, reference gridline or target band. The scale is the series' own range. A lone point
+	 * between gaps gets a dot, so a value is never drawn as nothing. The week in progress is not
+	 * drawn either, only its table row. The tooltip names no kind (the How section says which
+	 * figures are estimated); the table twin keeps them. The frame carries the ends in words.
 	 */
 	plain?: boolean;
 }
@@ -179,12 +181,14 @@ export function lineModel(data: LineChartData): LineModel {
 	data.series.forEach((s, series) => {
 		s.points.forEach((point, index) => {
 			if (!point) return;
+			const lone = !s.points[index - 1] && !s.points[index + 1];
 			if (plain) {
 				if (index === ends[series])
 					marks.push({ series, index, kind: 'end', ...box(at(index, point)!) });
+				else if (lone && complete(data, index))
+					marks.push({ series, index, kind: 'lone', ...box(at(index, point)!) });
 				return;
 			}
-			const lone = !s.points[index - 1] && !s.points[index + 1];
 			const kind: MarkKind | null = !complete(data, index)
 				? 'so-far'
 				: (point.kind ?? (index === ends[series] ? 'end' : lone ? 'lone' : null));
@@ -241,12 +245,13 @@ export function lineModel(data: LineChartData): LineModel {
 		},
 		soFar: top ? { x: top.left, y: top.bottom, below: top.bottom >= SO_FAR_LABEL_FLIP } : null,
 		hits: hitBands(xs),
-		band: data.target
-			? areaPath(
-					[0, 100].map((x) => ({ x, y: scale.at(data.target![1]) })),
-					[0, 100].map((x) => ({ x, y: scale.at(data.target![0]) }))
-				)
-			: '',
+		band:
+			data.target && !plain
+				? areaPath(
+						[0, 100].map((x) => ({ x, y: scale.at(data.target![1]) })),
+						[0, 100].map((x) => ({ x, y: scale.at(data.target![0]) }))
+					)
+				: '',
 		baseline: plain || data.baseline === undefined ? null : scale.at(data.baseline)
 	};
 }
@@ -278,7 +283,8 @@ export function readout(data: LineChartData, index: number): LineReadout {
 				series,
 				label: s.label,
 				value: point ? `${point.text}${data.unit ? ` ${data.unit}` : ''}` : null,
-				kind: point?.kind ?? null,
+				// A plain tooltip names no kind (the How section does); the table twin keeps it.
+				kind: data.plain ? null : (point?.kind ?? null),
 				cell: pointText(point)
 			};
 		})

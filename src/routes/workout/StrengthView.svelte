@@ -26,13 +26,14 @@
     the store), the set at hand after the rest (its Next row) and one button, Start next set (Start
     set n once the rest is over), which clears the rest; by keyboard, the focus goes on to
     Complete set (Add a set once the planned sets are done). Its time adds 30 seconds when tapped;
-    Pause, Resume and Reset are the × menu's rows while it shows (ActiveWorkout.resting). Its
+    Pause, Resume and Reset are the × menu's rows while it runs (ActiveWorkout.resting). Its
     controls are device actions, and a tap before the store is open waits for it, with the time of
     the tap. A rest whose set is not the newest one done (another device logged a newer set), or
     with no set at hand after it, shows no screen, and none shows while a change waits unsaved, so
     the logger's 'Not saved on this device' is in view. At zero (feedback.ts, loaded after the
     first paint): a vibration and a tone as the device's settings allow; the screen is kept awake
-    during rest when they ask for it. Only for the rest the screen shows: a stale one gets none.
+    during rest when they ask for it. These and the menu's rest rows follow the rest that is
+    running, the one behind 'Not saved on this device' too; a stale one gets none.
   - Once a set is logged, a polite status says where the workout went (the partner, or Up next
     once the exercise is done), as the next set shows: after a rest, when Start next set ends it.
   - The card's Options button opens the exercise's quick actions (ExerciseActionsSheet.svelte,
@@ -331,11 +332,12 @@
 	 * a stale one the device still holds is not it. It keeps running behind the 'Not saved' notice,
 	 * so its end is still felt and it can still be paused there.
 	 */
-	const shownRest = $derived(live?.rest ?? null);
+	const runningRest = $derived(live?.rest ?? null);
 
-	// The × menu's rest rows (WorkoutMenu.svelte, in the Shell) follow the rest this screen shows.
+	// The × menu's rest rows (WorkoutMenu.svelte, in the Shell) follow the rest that is running,
+	// shown or behind the 'Not saved' notice.
 	$effect(() => {
-		active.resting = shownRest;
+		active.resting = runningRest;
 	});
 	onMount(() => () => (active.resting = null));
 
@@ -426,10 +428,10 @@
 
 	// Awake during rest when the settings ask; at zero, the vibration and the tone they allow. Only
 	// a rest that ends while the page is open: one that ended while it was closed says so on screen.
-	// Only the rest the resting screen shows (restFeedback): a stale one, which another device's
-	// newer set left behind, buzzes for nothing on screen.
+	// Only the rest that is running (restFeedback), behind the 'Not saved' notice too: a stale one,
+	// which another device's newer set left behind, would buzz for nothing on screen.
 	$effect(() => {
-		const plan = restFeedback(shownRest, Date.now());
+		const plan = restFeedback(runningRest, Date.now());
 		const fx = feedback;
 		if (!fx) return;
 		if (plan.awake && readWorkoutSettings().keepAwake) void fx.wakeLock.acquire();

@@ -6,11 +6,13 @@ import {
 	EFFORT_ENDS,
 	EFFORT_LEGEND,
 	EFFORT_SCALE,
+	fewerLabel,
 	historyWords,
 	lastSetWords,
 	lastTimeWord,
 	numberWord,
 	numeralsOf,
+	ofPlanned,
 	restButton,
 	restHint,
 	restNext,
@@ -19,8 +21,10 @@ import {
 	setLabel,
 	slotStateLine,
 	targetWords,
+	useLabel,
 	weightText,
-	type NumeralInput
+	type NumeralInput,
+	type TargetInput
 } from './set-screen-words.ts';
 
 const reps = (
@@ -495,6 +499,51 @@ describe('targetWords (6.3)', () => {
 				values: reps(10, null, { seconds: 45 })
 			})
 		).toBe('+10 kg × 0:45');
+	});
+});
+
+describe('the set’s sheets (5.1, 5.2)', () => {
+	const input = (
+		amount: TargetInput['amount'],
+		load: TargetInput['load'],
+		values: TargetInput['values']
+	): TargetInput => ({ amount, load, unit: 'kg', increment: 2.5, values });
+
+	it('says the numbers N1 keeps for the set, with no unit on the load', () => {
+		expect(useLabel(input('reps', 'weight', reps(102.5, 5)))).toBe('Use 102.5 × 5');
+		expect(useLabel(input('reps', null, reps(null, 6)))).toBe('Use 6');
+		expect(useLabel(input('reps', 'added', reps(10, 5)))).toBe('Use +10 × 5');
+		expect(useLabel(input('reps', 'assistance', reps(null, 8, { assistance: 20 })))).toBe(
+			'Use −20 × 8'
+		);
+		expect(useLabel(input('metres', null, reps(null, null, { metres: 400 })))).toBe('Use 400 m');
+		expect(useLabel(input('metres', 'weight', reps(24, null, { metres: 40 })))).toBe(
+			'Use 24 × 40 m'
+		);
+	});
+
+	it('leaves out an optional load left at nothing, and says a weight not set yet as its 0', () => {
+		expect(useLabel(input('reps', 'added', reps(0, 5)))).toBe('Use 5');
+		expect(useLabel(input('reps', 'assistance', reps(null, 8)))).toBe('Use 8');
+		expect(useLabel(input('reps', 'weight', reps(null, 5)))).toBe('Use 0 × 5');
+	});
+
+	it('says a timed set’s button as Log, since it logs the time typed', () => {
+		const hold = input('seconds', 'added', reps(null, null, { seconds: 40 }));
+		expect(useLabel(hold, 'Log')).toBe('Log 0:40');
+		expect(useLabel({ ...hold, values: { ...hold.values, weight: 10 } }, 'Log')).toBe(
+			'Log +10 × 0:40'
+		);
+	});
+
+	it('says N2’s button and the line under its stepper', () => {
+		expect(fewerLabel(input('reps', 'weight', reps(100, 3)))).toBe('Log 100 × 3');
+		expect(fewerLabel(input('reps', null, reps(null, 3)))).toBe('Log 3');
+		expect(ofPlanned(5, input('reps', 'weight', reps(100, 3)))).toBe('Of 5 planned at 100 kg');
+		expect(ofPlanned(8, input('reps', 'added', reps(10, 6)))).toBe('Of 8 planned at +10 kg');
+		expect(ofPlanned(5, input('reps', null, reps(null, 3)))).toBe('Of 5 planned');
+		expect(ofPlanned(5, input('reps', 'added', reps(0, 3)))).toBe('Of 5 planned');
+		expect(ofPlanned(5, input('reps', 'weight', reps(null, 3)))).toBe('Of 5 planned');
 	});
 });
 

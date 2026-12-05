@@ -2209,9 +2209,11 @@ async function act5(page: Page, testInfo: TestInfo, story: Story) {
 
 	await test.step('5. week 1’s review, a week on, is not out of date: nothing in it was edited', async () => {
 		await openTab(page, 'Progress');
-		await page.getByTestId('reviews-row').click();
-		await expect(page).toHaveURL(new RegExp(`${REVIEWS}$`));
-		await page.locator(`[data-testid="review-row"][href$="/w-${story.week1}"]`).click();
+		// Week 1's review is written and within its days, and week 2 has none yet: the Reviews row
+		// opens it (spec v2/14 4.4: 'One to read', the review's own page).
+		const reviews = page.getByTestId('reviews-row');
+		await expect(reviews).toContainText('One to read');
+		await reviews.click();
 		await expect(page).toHaveURL(new RegExp(`${REVIEWS}/w-${story.week1}$`));
 		await expect(page.getByTestId('weekly-review')).toBeVisible();
 		await expect(page.getByTestId('review-stale'), 'no “out of date” notice').toHaveCount(0);
@@ -2708,16 +2710,18 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 
 	await test.step('6. Progress shows the whole story: every complete week, equal to the oracle', async () => {
 		await openTab(page, 'Progress');
-		// The weight trend the owner has logged for six weeks (S1): a view of Progress, which is a
-		// link of its nav, by its whole name, once the nav shows its first view.
-		const views = page.getByRole('navigation', { name: 'Progress views' });
-		await expect(views.getByRole('link', { name: 'Overview', exact: true })).toBeVisible();
-		const weight = await views.getByRole('link', { name: /^(?:body )?weight$/i }).count();
+		// The home's sentence is there; the weight trend the owner logged for six weeks is not a
+		// link on it yet (S1: the Body weight row has no link until v2/18).
+		await expect(page.getByTestId('progress-statement')).toBeVisible();
+		const weight = await page.getByRole('link', { name: /^body weight/i }).count();
 		await knownDefect('S1', 'Progress shows the body-weight trend, in a Weight view', () =>
 			expect(weight, 'a Weight view on Progress').toBe(1)
 		);
 		const monday = mondayOf(today());
 		const o = await figuresBetween(addDays(monday, -84), addDays(monday, -1), today());
+		// The figures are under How it’s worked out: opened before they are read, by its own summary
+		// (each table twin inside it has one too).
+		await page.getByTestId('how-worked-out').locator(':scope > summary').click();
 		const tile = (id: string) => page.getByTestId(`kpi-${id}`);
 		const value = async (id: string) => Number(await tile(id).getAttribute('data-value'));
 		await expect(tile('sessions')).toBeVisible();
@@ -2842,10 +2846,7 @@ async function act7(page: Page, testInfo: TestInfo, story: Story) {
 		// Progress → Strength → Back squat, All time: the best week on its e1RM chart, the week so
 		// far included, since the coach's best is over every set logged.
 		await openTab(page, 'Progress');
-		await page
-			.getByRole('navigation', { name: 'Progress views' })
-			.getByRole('link', { name: 'Strength', exact: true })
-			.click();
+		await page.getByTestId('row-strength').click();
 		await expect(page).toHaveURL(/\/progress\?view=strength$/);
 		await page
 			.getByTestId('strength-lifts')

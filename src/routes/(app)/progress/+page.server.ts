@@ -1,5 +1,4 @@
 import { version } from '$app/env';
-import { localDay } from '#lib/domain/dates.ts';
 import { testRoutesEnabled } from '#lib/server/env.ts';
 import { ownerId } from '#lib/server/forms/read.ts';
 import {
@@ -11,12 +10,9 @@ import {
 	setGoalAction,
 	setPhaseAction
 } from '#lib/server/forms/weight.ts';
-import { logWhenSettled } from '#lib/server/observability/timing.ts';
-import { getAthleteProfile } from '#lib/server/services/profile/index.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { loadProgress, type ProgressDeps } from './load';
 import { progressParams } from './params';
-import { loadWeekSoFar } from './week.server';
 
 /**
  * TEST ONLY: with test routes enabled (never in production), this cookie set to 'progress' makes
@@ -29,9 +25,8 @@ const failing = (): never => {
 };
 
 /**
- * Progress for the owner's today (worked out inside loadProgress, so it fails soft too), the view
- * and period from the URL (load.ts, params.ts), and This week's figures, streamed beside it
- * (week.server.ts) in every view. The forced failure leaves the week alone.
+ * Progress for the owner's today (worked out inside loadProgress, so it fails soft too), and the
+ * view and period from the URL (load.ts, params.ts). The forced failure makes the read throw.
  */
 export const load: PageServerLoad = async ({ cookies, locals, request, route, url }) => {
 	const owner = ownerId(locals);
@@ -43,15 +38,7 @@ export const load: PageServerLoad = async ({ cookies, locals, request, route, ur
 		routeId: route.id,
 		appVersion: version
 	};
-	// Today from the owner's profile (as ownerToday works it out), which the week then reads from
-	// rather than reading it again.
-	const week = getAthleteProfile(owner)
-		.then((profile) =>
-			loadWeekSoFar(owner, { today: localDay(new Date(), profile.timeZone), profile, origin })
-		)
-		// The profile read's own failure: the tiles' Retry.
-		.catch(() => ({ failed: true }) as const);
-	const data = await loadProgress(
+	return loadProgress(
 		owner,
 		{ ...progressParams(url.searchParams), origin },
 		new Date(),
@@ -64,8 +51,6 @@ export const load: PageServerLoad = async ({ cookies, locals, request, route, ur
 				} satisfies ProgressDeps)
 			: {}
 	);
-	logWhenSettled(route.id, [week]);
-	return { ...data, week };
 };
 
 /**

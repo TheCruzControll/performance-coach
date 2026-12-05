@@ -3,11 +3,18 @@
  * the page can import them and nothing else: a screen's words and numbers are built on the server
  * (screens/*.ts, progress-words.ts) and the components format nothing. Client-safe.
  */
+import type { Component } from 'svelte';
 import type { Period } from '#lib/domain/analytics/period-names.ts';
 import type { BarChartData } from '#lib/ui/charts/bar-model.ts';
 import type { LineChartData } from '#lib/ui/charts/line-model.ts';
 import type { ChartTableData } from '#lib/ui/charts/table.ts';
 import type { ProgressView } from './params.ts';
+
+/** A secondary line of a figure row, with the test id a kept oracle reads it by (verdict, so-far). */
+export interface FigureNote {
+	text: string;
+	testid?: string;
+}
 
 /** One row of figures: a link when `href` is set, a plain row when it is null. */
 export interface FigureRow {
@@ -26,21 +33,19 @@ export interface FigureRow {
 	testid?: string;
 	/** data-exercise, data-type, data-key, data-label, data-area … */
 	data?: Record<string, string>;
-	/** A secondary line under the name (How's figures: change words, verdict, so far). */
-	note?: string;
+	/** Secondary lines under the name (How's figures: change words, verdict, so far); each may be a kept test id. */
+	notes?: FigureNote[];
 }
 
-export interface ScreenChart {
-	body: 'line' | 'bar';
+/** A chart's figure: a line or bars, one series by construction (a stack is never built). */
+export type ScreenChart = {
 	/** The figure's name, plain (visually hidden): "Back squat, estimated max". */
 	title: string;
 	/** The figure's description (visually hidden). */
 	summary: string;
 	from: string;
 	to: string;
-	/** One series, by construction (a stack is never built). */
-	data: LineChartData | BarChartData;
-}
+} & ({ body: 'line'; data: LineChartData } | { body: 'bar'; data: BarChartData });
 
 /** A table twin: the chart's numbers as a ChartTable, under How it's worked out. */
 export interface Twin {
@@ -79,6 +84,8 @@ export interface ProgressScreen {
 	/** "Strength"; on the home the lead's subject. */
 	label: string;
 	statement: string;
+	/** The weeks the trends read, said under the sentence when they are not the period's: 'Trends over the last 12 weeks'. */
+	window: string | null;
 	chart: ScreenChart | null;
 	/** At most five on a view (the home lists its views in ProgressList). */
 	rows: FigureRow[];
@@ -110,3 +117,9 @@ export interface HomeData {
 	list: ProgressList;
 	screen: ProgressScreen;
 }
+
+/**
+ * A view's component. Each view takes the data of its own view (the page passes it the one it has),
+ * so the page reads the three as one type.
+ */
+export type ViewComponent = Component<Record<string, unknown>>;

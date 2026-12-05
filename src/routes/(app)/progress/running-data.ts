@@ -31,7 +31,8 @@ import { barTable, type BarChartData } from '#lib/ui/charts/bar-model.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
-import { slotOf, tileVerdict, type OverviewChart } from './load.ts';
+import type { OverviewChart } from './load.ts';
+import { slotWords, tileVerdictOf } from './progress-words.ts';
 import type { SectionContext } from './strength-data.ts';
 
 /** How a pace multiple's figures are worked out, for the section's context. */
@@ -115,7 +116,8 @@ export function runningData(d: RunningDashboard): RunningData {
 		value === null ? null : format(METRICS[id], value, 'value');
 	const dist = (metres: number) => cleanFloat(fromMetres(metres, unit), 1);
 	const distValue = (metres: number) => ({ value: dist(metres), text: number(dist(metres), 1) });
-	const slots = (points: SeriesPoint[]) => points.map((p) => slotOf(p, window.bucket));
+	const slots = (points: SeriesPoint[]) =>
+		points.map((p) => slotWords(p.at, window.bucket, p.inProgress));
 
 	function tileOf(k: Kpi, t: MetricTrend, points: SeriesPoint[], soFar?: SoFarLine): Tile {
 		const { delta, change } = k;
@@ -137,7 +139,7 @@ export function runningData(d: RunningDashboard): RunningData {
 					through: window.inProgress.through
 				}
 			}),
-			verdict: tileVerdict(t.result, pointUnit),
+			verdict: tileVerdictOf(t.result, pointUnit),
 			window: verdictWindow,
 			sparkline: sparkline(points)
 		};
@@ -197,7 +199,7 @@ export function runningData(d: RunningDashboard): RunningData {
 			id: t.sessionType,
 			label,
 			pace: t.period,
-			verdict: t.trend && tileVerdict(t.trend.result, pointUnit),
+			verdict: t.trend && tileVerdictOf(t.trend.result, pointUnit),
 			chart: {
 				id: `pace-${t.sessionType}`,
 				title: data.title,
@@ -236,7 +238,7 @@ export function runningData(d: RunningDashboard): RunningData {
 	const jumps = lr.weeks.flatMap((w) =>
 		w.jump && w.distance
 			? [
-					`${slotOf({ at: w.weekStart, value: null, inProgress: false }, 'week').label}: ${w.distance.text}, ${number(w.changePct!, 1)} % longer than the long run before`
+					`${slotWords(w.weekStart, 'week', false).label}: ${w.distance.text}, ${number(w.changePct!, 1)} % longer than the long run before`
 				]
 			: []
 	);
@@ -301,7 +303,7 @@ export function runningData(d: RunningDashboard): RunningData {
 		pace: { context: contextOf('pace_easy', PACE_METHOD), axis, types },
 		longRuns: {
 			context: contextOf('long_run'),
-			verdict: tileVerdict(lr.trend.result, pointUnit),
+			verdict: tileVerdictOf(lr.trend.result, pointUnit),
 			longest: m.longestRun,
 			chart: {
 				id: 'long-run',
