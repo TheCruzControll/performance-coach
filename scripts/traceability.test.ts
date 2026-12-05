@@ -88,6 +88,50 @@ const section7 = (body: string) =>
 const gap = { why: 'no test yet', closes: 'a journey logs a set', who: 'agent' } as const;
 
 describe('traceability check', () => {
+	it('fails a row whose every word another row quotes: a copy, or one a neighbour covers', () => {
+		const copy = { ...timer, id: '7.9' };
+		expect(errors([proven, timer, copy, criterion])).toEqual([
+			'7.2: every word it quotes is quoted by another row, so it could be deleted unnoticed: "Rest timer between sets"',
+			'7.9: every word it quotes is quoted by another row, so it could be deleted unnoticed: "Rest timer between sets"'
+		]);
+		const tree = section7('Track LCP, INP, CLS, TTFB for the workout.');
+		const row = (id: string, quote: string): Requirement => ({ ...proven, id, quote });
+		const rest = row('7.5', 'TTFB for the workout.');
+		const overlapped = [
+			row('7.1', 'Track LCP'),
+			row('7.2', 'LCP, INP'),
+			row('7.3', 'INP, CLS'),
+			rest
+		];
+		expect(errors([...overlapped, criterion], false, [], { tree })).toEqual([
+			'7.2: every word it quotes is quoted by another row, so it could be deleted unnoticed: "LCP, INP"'
+		]);
+		// One whole word may be a quote, however short: each metric is then its own row's.
+		const apart = [row('7.1', 'Track LCP'), row('7.2', 'INP'), row('7.3', 'CLS'), rest];
+		expect(errors([...apart, criterion], false, [], { tree })).toEqual([]);
+		expect(
+			errors(
+				[row('7.1', 'Track LCP'), row('7.2', 'IN'), row('7.3', 'CLS'), rest, criterion],
+				false,
+				[],
+				{ tree }
+			)
+		).toContain('7.2: quote is part of a longer word in PRD §7: "IN"');
+	});
+
+	it('lets two rows share a quote only as twins: each names the other, on different surfaces', () => {
+		const coach: Requirement = { ...timer, id: '7.8', surface: 'coach', twin: '7.2' };
+		const screen: Requirement = { ...timer, twin: '7.8' };
+		expect(errors([proven, screen, coach, criterion])).toEqual([]);
+		expect(errors([proven, screen, criterion])).toEqual(['7.2: its twin 7.8 is not a row']);
+		expect(errors([proven, screen, { ...coach, twin: undefined }, criterion])).toContain(
+			'7.2: its twin 7.8 does not name it'
+		);
+		expect(errors([proven, screen, { ...coach, surface: 'screen' }, criterion])).toContain(
+			'7.2: its twin 7.8 has the same surface, so one is a copy'
+		);
+	});
+
 	it('passes when every block and criterion has a proven row', () => {
 		expect(errors([proven, timer, criterion], true)).toEqual([]);
 	});
@@ -525,6 +569,22 @@ describe('traceability check', () => {
 		expect(() =>
 			failedTests(job('Unit tests', [' FAIL  src/a.test.ts > adds']).join('\n'))
 		).toThrow('Unit tests: failed, and its log has no Playwright "N failed" list');
+	});
+
+	it('refuses a failed leg whose log counts tests that did not run', () => {
+		const log = [
+			'  1 failed',
+			'    [serial-chromium] › e2e/today-plan.serial.e2e.ts:358:1 › a finished first block ',
+			'  3 did not run',
+			'  240 passed (7.7m)'
+		]
+			.map(
+				(line) => `E2E serial · chromium · 1/3\tUNKNOWN STEP\t2026-12-04T19:10:53.7637633Z ${line}`
+			)
+			.join('\n');
+		expect(() => failedTests(log)).toThrow(
+			'E2E serial · chromium · 1/3: "3 did not run", and the log does not say which'
+		);
 	});
 
 	// S3: any completed run was recorded, so a light run with no e2e leg recorded no failures.

@@ -957,6 +957,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '5.41',
 		quote: 'explain meaningful tradeoffs',
+		twin: '5.42',
 		surface: 'coach',
 		meets: [
 			'src/lib/server/agent/tools/periodisation.ts',
@@ -980,6 +981,7 @@ export const ROWS: readonly Requirement[] = [
 	{
 		id: '5.42',
 		quote: 'explain meaningful tradeoffs',
+		twin: '5.41',
 		surface: 'screen',
 		meets: [
 			'src/routes/(app)/train/WeekNoteSheet.svelte',

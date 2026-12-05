@@ -66,6 +66,11 @@ export interface Requirement {
 	 * with no gap fails while a row it rests on has one.
 	 */
 	rests?: readonly string[];
+	/**
+	 * The row that quotes the same words from another surface (what the coach does, what the
+	 * screen shows). Each names the other. Any other two rows with one quote are a copy.
+	 */
+	twin?: string;
 	/** Present when the row is not proven. Strict mode allows none. */
 	gap?: RowGap;
 }

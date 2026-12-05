@@ -289,8 +289,17 @@ export function check(
 			list.map((block) => new Array<boolean>(block.length).fill(false))
 		])
 	);
+	// Per PRD block, how many rows quote each character. A twin counts once with its twin.
+	const quoters = new Map(
+		[...blocks].map(([section, list]) => [
+			section,
+			list.map((block) => new Array<number>(block.length).fill(0))
+		])
+	);
+	/** Where each PRD row's quote sits: its section, block, offset and length. */
+	const placed = new Map<string, readonly [string, number, number, number]>();
 	/** Marks the quote's one place in a PRD section covered, or says why it has none. */
-	const place = (section: string, quote: string): string | null => {
+	const place = (section: string, quote: string, row?: Requirement): string | null => {
 		const found = (blocks.get(section) ?? []).flatMap((block, i) =>
 			offsets(block, quote).map((at) => [i, at] as const)
 		);
@@ -299,8 +308,18 @@ export function check(
 			return `occurs ${found.length} times in PRD §${section}, so it names no one place`;
 		const [i, at] = found[0]!;
 		covered.get(section)![i]!.fill(true, at, at + quote.length);
+		if (row) {
+			placed.set(row.id, [section, i, at, quote.length]);
+			// The second of two twins adds nothing: the pair is one quoter.
+			if (!(row.twin && placed.has(row.twin))) {
+				const counts = quoters.get(section)![i]!;
+				for (let c = at; c < at + quote.length; c += 1) counts[c]! += 1;
+			}
+		}
 		return null;
 	};
+	/** A quote under MIN_QUOTE that is one whole word, such as a metric's name: "INP". */
+	const oneWord = (quote: string) => /^[\p{L}\p{N}]{2,}$/u.test(quote);
 	const seen = new Set<string>();
 
 	for (const row of rows) {
@@ -310,14 +329,23 @@ export function check(
 		seen.add(row.id);
 
 		const quote = squash(row.quote);
-		if (quote.length < MIN_QUOTE) fail('quote is too short to identify a requirement');
+		if (quote.length < MIN_QUOTE && (row.id.startsWith('M') || !oneWord(quote)))
+			fail('quote is too short to identify a requirement');
 		else if (row.id.startsWith('M')) {
 			const text = criterion.get(row.id);
 			if (text === undefined) fail(`${MILESTONES} has no such criterion`);
 			else if (quote !== text) fail(`quote is not the whole criterion, which reads: "${text}"`);
 		} else {
-			const miss = place(sectionOf(row.id), quote);
+			const section = sectionOf(row.id);
+			const miss = place(section, quote, row);
 			if (miss) fail(`quote ${miss}: "${quote}"`);
+			// A lone word must stand alone in the block too: "INP", not the INP of "INPUT".
+			else if (quote.length < MIN_QUOTE) {
+				const [, i, at, length] = placed.get(row.id)!;
+				const block = blocks.get(section)![i]!;
+				if (!words(block).some((m) => m.index === at && m[0].length === length))
+					fail(`quote is part of a longer word in PRD §${section}: "${quote}"`);
+			}
 		}
 
 		for (const target of row.meets) {
@@ -353,6 +381,37 @@ export function check(
 
 	const byId = new Map(rows.map((row) => [row.id, row]));
 	for (const row of rows) {
+		if (row.twin !== undefined) {
+			const twin = byId.get(row.twin);
+			if (!twin) errors.push(`${row.id}: its twin ${row.twin} is not a row`);
+			else if (twin.twin !== row.id)
+				errors.push(`${row.id}: its twin ${row.twin} does not name it`);
+			else if (squash(twin.quote) !== squash(row.quote))
+				errors.push(`${row.id}: its twin ${row.twin} quotes other words`);
+			else if (twin.surface === row.surface)
+				errors.push(`${row.id}: its twin ${row.twin} has the same surface, so one is a copy`);
+		}
+		// Each row must be the only one to quote some word, or deleting it would change nothing.
+		const at = placed.get(row.id);
+		if (at) {
+			const [section, i, from, length] = at;
+			const block = blocks.get(section)![i]!;
+			const counts = quoters.get(section)![i]!;
+			const free = new Array<boolean>(block.length).fill(false);
+			for (const pattern of CONNECTORS) {
+				for (const m of block.matchAll(pattern)) free.fill(true, m.index, m.index + m[0].length);
+			}
+			const own = words(block).some((m) => {
+				const [start, end] = [m.index, m.index + m[0].length];
+				if (start < from || end > from + length) return false;
+				if (free.slice(start, end).every(Boolean)) return false;
+				return counts.slice(start, end).every((n) => n === 1);
+			});
+			if (!own)
+				errors.push(
+					`${row.id}: every word it quotes is quoted by another row, so it could be deleted unnoticed: "${clip(squash(row.quote))}"`
+				);
+		}
 		for (const id of row.rests ?? []) {
 			const other = byId.get(id);
 			if (!other) errors.push(`${row.id}: rests on ${id}, which is not a row`);

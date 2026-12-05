@@ -621,7 +621,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '15.33',
-		quote: 'LCP, INP',
+		quote: 'INP',
 		surface: 'system',
 		meets: ['src/lib/client/vitals.ts', 'src/lib/client/visits.ts'],
 		proof: [
@@ -634,7 +634,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '15.34',
-		quote: 'INP, CLS',
+		quote: 'CLS',
 		surface: 'system',
 		meets: ['src/lib/client/vitals.ts'],
 		proof: [
@@ -653,7 +653,7 @@ export const ROWS: readonly Requirement[] = [
 	},
 	{
 		id: '15.35',
-		quote: 'CLS, TTFB',
+		quote: 'TTFB',
 		surface: 'system',
 		meets: ['src/lib/client/vitals.ts'],
 		proof: [

@@ -95,6 +95,13 @@ export function failedTests(log: string): FullRun['failed'] {
 			else listing = false;
 		}
 		if (!listed) throw new Error(`${job}: failed, and its log has no Playwright "N failed" list`);
+		// A failure in a serial file stops the tests after it, and Playwright only counts those.
+		const unrun = lines.find((line) => /^\s+\d+ (did not run|interrupted)\s*$/.test(line));
+		if (unrun) {
+			throw new Error(
+				`${job}: "${unrun.trim()}", and the log does not say which, so this run cannot say what passed. Record a run in which every test ran.`
+			);
+		}
 	}
 	return [...failed.values()].sort(
 		(a, b) => a.file.localeCompare(b.file) || a.title.localeCompare(b.title)
