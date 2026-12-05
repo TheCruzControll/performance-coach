@@ -9,16 +9,19 @@
   loads the body is empty and marked busy, and when it cannot load the step says so, with a way on.
 
   Continue on a question that is not the step's last saves it with `then=stay` and shows the next
-  one (Running then Muay Thai, Where then Kit); on the last it saves as before, marks the step done
-  and goes on (or back to the review). Back on a question that is not the first shows the one
-  before, with no request. A refused save opens the question that holds the field. On goals
-  Continue is disabled until a goal is open: each goal saves on its own, from its sheet. The skip
-  link (questions.ts) skips the whole step; or skips the question, its own fields put back as they
-  loaded, and on the last one skips the step when nothing in it was changed or stored, else saves
-  it; or, on strength, gives the step's own answer "I don't know my numbers" and saves it, offered
-  only with no lift, the draft as it was again if that save fails. The body is told it is asked as
-  a step (`setup`) and which question is shown (`question`), and lays itself out as Paper's first
-  run draws it.
+  one (Running then Muay Thai, Where then Kit); what it sent is then what the step holds as stored.
+  On the last it saves as before, marks the step done and goes on (or back to the review). Back on
+  a question that is not the first shows the one before, with no request. A refused save opens the
+  question that holds the field, and closes a sub-screen that hides it. On goals Continue is
+  disabled until a goal is open: each goal saves on its own, from its sheet. The skip link
+  (questions.ts) skips the whole step, or once a Continue on this visit stored part of it (Where's,
+  before Kit) puts the step back as it loaded and saves it; or skips the question, its own fields
+  put back as stored (as they loaded, or as a Continue on this visit stored them), and on the last
+  one skips the step when nothing in it was changed or stored, else saves it; or, on strength,
+  gives the step's own answer "I don't know my numbers" and saves it, offered only with no lift,
+  the draft as it was again if that save fails. The second tap of a double tap is not a skip of
+  the question it showed. The body is told it is asked as a step (`setup`) and which question is
+  shown (`question`), and lays itself out as Paper's first run draws it.
   Back and Finish later save a changed step first, without marking it done, and leave even when it
   cannot save yet. Opened from the review's Edit, Back, Continue and Skip return to the review. A
   return visit's resume line and its "Pick up there" link sit under the welcome's question. An
@@ -53,6 +56,7 @@
 		questionsFor,
 		restoreFields,
 		resumeLine,
+		ticksUsualKit,
 		type InPlay
 	} from '../questions';
 	import { bodyFor } from './bodies';
@@ -121,8 +125,16 @@
 	let heading = $state<HTMLElement>();
 	let body = $state<HTMLElement>();
 	let afterSave: SectionEditor['afterSave'];
-	/** The body's draft as it loaded (JSON): what a skipped question's fields go back to. */
+	/** What a save that stays brings up to date in the draft about what is stored (bodies.ts). */
+	let afterStore: SectionEditor['stored'];
+	/** The body's draft as it loaded (JSON): what a skip of the whole step puts back (skipStep). */
 	let loaded = '';
+	/**
+	 * The body's draft as stored (JSON): as it loaded, then as each Continue that stays stored it.
+	 * A skipped question's fields go back to it, and Back and Finish later save a draft only when
+	 * it differs from it.
+	 */
+	let asStored = '';
 	/** A question of the step has been saved on this visit (`then=stay`). */
 	let stored = false;
 
@@ -158,7 +170,9 @@
 				? shown.ledeWithGoal
 				: shown.ledeAnswered && answered
 					? shown.ledeAnswered
-					: shown.lede
+					: shown.ledeUnticked && !ticksUsualKit(section)
+						? shown.ledeUnticked
+						: shown.lede
 	);
 	const label = $derived(shown.button ?? 'Continue');
 
@@ -182,10 +196,11 @@
 			form = editor
 				? new SectionForm(editor.draft(saved, context!), editor.schema, editor.payload)
 				: new SectionForm<unknown>({});
-			loaded = JSON.stringify(form.value);
+			loaded = asStored = JSON.stringify(form.value);
 			Editor = editor?.Editor ?? null;
 			Summary = summary?.default ?? null;
 			afterSave = editor?.afterSave;
+			afterStore = editor?.stored;
 			warmValidation();
 		} catch {
 			failed = true;
@@ -219,18 +234,29 @@
 		heading?.focus();
 	}
 
-	/** Post the step (or its question); whether it went through. */
-	async function go(action: '?/save' | '?/skip' | '?/complete'): Promise<boolean> {
+	/** A field marked invalid is on screen (the one a refused save's focus goes to). */
+	const invalidShown = () => document.querySelector('[aria-invalid="true"]') !== null;
+
+	/**
+	 * Post the step (or its question); whether it went through. A save on a question that is not
+	 * the step's last stays on the step, unless it `leaves` it (Where's skip, once Where is stored).
+	 */
+	async function go(action: '?/save' | '?/skip' | '?/complete', leaves = false): Promise<boolean> {
 		if (!form) return false;
 		const sent = JSON.parse(JSON.stringify(form.value)) as unknown;
 		// A question that is not the step's last is saved as it stands; the step is not done yet.
-		const stay = action === '?/save' && !questions.last;
+		const stay = action === '?/save' && !questions.last && !leaves;
 		const outcome = await form.submit(target(action), stay ? { then: 'stay' } : undefined, {
 			validate: action === '?/save' && savesSection
 		});
 		// The redirect to the next step has been followed: the device's units follow a welcome.
 		if (outcome.ok && action === '?/save') afterSave?.(sent);
 		if (outcome.ok && stay) {
+			// What was sent is stored now. The draft knows it (a heart rate stored is cleared by
+			// blanking it), and a question's skip puts back this, not what loaded.
+			afterStore?.(form.value, sent);
+			afterStore?.(sent, sent);
+			asStored = JSON.stringify(sent);
 			stored = true;
 			await showQuestion(() => questions.next());
 			return true;
@@ -242,32 +268,53 @@
 			subs.reset();
 			questions.show(holder.id);
 		}
+		await tick();
+		// A field of the question shown, under one of its sub-screens (a heart rate under Recent
+		// races): the sub-screen closes, so the field's red line is there when the focus reaches it.
+		if (holder && subs.top && !invalidShown()) {
+			subs.reset();
+			await tick();
+		}
 		// A message about the step as a whole (no goal yet, no connection) takes focus, as a field
 		// error does: the button pressed was disabled while it posted, which dropped focus.
-		await tick();
-		if (!outcome.ok && !document.querySelector('[aria-invalid="true"]')) alert?.focus();
+		if (!outcome.ok && !invalidShown()) alert?.focus();
 		return outcome.ok;
 	}
 
 	/**
-	 * The skip link (questions.ts): the whole step (`?/skip`); this question (`does: 'question'`),
-	 * its own fields as they loaded, then the next question, or on the step's last a skip of the
-	 * step when nothing in it was changed or stored, else its save; or the step's own answer set in
-	 * the draft and saved as the step (`does: 'answer'`), so it is stored and the step completed as
-	 * by Continue. A skip whose save does not go through leaves the draft as it was: nothing unsaved
-	 * reads as an answer, or is saved by a later Back.
+	 * The skip link (questions.ts): the whole step (`?/skip`), or, once a Continue on this visit
+	 * stored part of it (Where's, before Kit), the step put back as it loaded and saved, so the
+	 * skip keeps nothing of the visit (the gym type picked is not what is assumed); this question
+	 * (`does: 'question'`), its own fields as stored (as they loaded, or as a Continue on this visit
+	 * stored them: a skip of a question already stored keeps what is stored), then the next
+	 * question, or on the step's last a skip of the step when nothing in it was changed or stored,
+	 * else its save; or the step's own answer set in the draft and saved as the step (`does:
+	 * 'answer'`), so it is stored and the step completed as by Continue. A skip whose save does not
+	 * go through leaves the draft as it was: nothing unsaved reads as an answer, or is saved by a
+	 * later Back.
 	 */
-	async function skipStep() {
+	async function skipStep(event: MouseEvent) {
+		// The second tap of a double tap (or a double click): the first one skipped, and this one
+		// lands where the next question's skip now is. A question's skip makes no request, so the
+		// link never goes busy to stop it.
+		if (event.detail > 1) return;
 		if (!form || form.busy || !shown.skip) return;
 		if (shown.skip.does === 'question') {
 			const fields = shown.fields;
 			const before = JSON.stringify(form.value);
-			restoreFields(form.value, JSON.parse(loaded), fields);
+			restoreFields(form.value, JSON.parse(asStored), fields);
 			if (!questions.last) return showQuestion(() => questions.next());
-			const changed = JSON.stringify(form.value) !== loaded;
+			const changed = JSON.stringify(form.value) !== asStored;
 			if (!(await go(changed || stored ? '?/save' : '?/skip'))) {
 				restoreFields(form.value, JSON.parse(before), fields);
 			}
+			return;
+		}
+		if (shown.skip.does === 'step' && stored) {
+			const fields = questions.list.flatMap((q) => q.fields);
+			const before = JSON.stringify(form.value);
+			restoreFields(form.value, JSON.parse(loaded), fields);
+			if (!(await go('?/save', true))) restoreFields(form.value, JSON.parse(before), fields);
 			return;
 		}
 		const undo = answer?.give(form.value);
@@ -275,14 +322,15 @@
 	}
 
 	/**
-	 * Back and Finish later: a changed step saves first, as an edit (the step is not marked
-	 * done). A half-filled step that cannot save yet leaves all the same, quietly: its errors
-	 * neither show nor take focus on the way out. Unchanged, the link simply goes. Opened from
-	 * the review, Back's save redirects to the review (its link's href), not the step before.
+	 * Back and Finish later: a step changed since it was stored saves first, as an edit (the step
+	 * is not marked done). A half-filled step that cannot save yet leaves all the same, quietly:
+	 * its errors neither show nor take focus on the way out. Unchanged, the link simply goes.
+	 * Opened from the review, Back's save redirects to the review (its link's href), not the step
+	 * before.
 	 */
 	async function leave(event: MouseEvent, then: 'back' | 'later', href: string) {
 		const newTab = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey;
-		if (!form || !savesSection || !form.dirty || newTab) return;
+		if (!form || !savesSection || JSON.stringify(form.value) === asStored || newTab) return;
 		event.preventDefault();
 		if (form.busy) return;
 		const sent = JSON.parse(JSON.stringify(form.value)) as unknown;

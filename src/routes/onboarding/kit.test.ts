@@ -2,13 +2,15 @@
  * Onboarding's Kit question opens with the gym type's usual kit ticked while nothing is ticked yet
  * (spec §4.6, Q10): the kit the generator assumes for that gym type, in the tick list's order. A
  * list the owner has ticked or unticked stays theirs; an untouched usual kit follows the gym type
- * when it is picked again. A note reads on its row as its start.
+ * when it is picked again. Its lede says it ticked only where it did. A note reads on its row as
+ * its start.
  */
 import { describe, expect, it } from 'vitest';
 import { EQUIPMENT, GYM_TYPES } from '#lib/domain/profile/catalog.ts';
 import { GYM_PRESETS } from '#lib/domain/profile/gym-presets.ts';
 import { GYM_PRESETS as GENERATOR_PRESETS } from '#lib/domain/programming/rules/defaults.ts';
 import { kitOnOpen, noteWords, usualKit } from './kit';
+import { questionsFor, ticksUsualKit } from './questions';
 
 describe('usualKit', () => {
 	it('is the kit the generator assumes for the gym type, in the tick list’s order', () => {
@@ -49,6 +51,22 @@ describe('kitOnOpen', () => {
 		expect(kitOnOpen(usualKit('home'), 'home', 'home')).toBeNull();
 		// No gym's kit was nothing: still untouched.
 		expect(kitOnOpen([], 'strength', 'none')).toEqual(usualKit('strength'));
+	});
+});
+
+describe('Kit’s lede', () => {
+	it('says it ticked the usual kit exactly where Kit opens with some ticked', () => {
+		for (const gym of GYM_TYPES) {
+			const opens = kitOnOpen([], gym, null) ?? [];
+			expect(ticksUsualKit({ gymType: gym }), gym).toBe(opens.length > 0);
+		}
+		// No gym type picked, or none yet loaded: nothing is ticked.
+		expect(kitOnOpen([], null, null)).toBeNull();
+		expect(ticksUsualKit({ gymType: null })).toBe(false);
+		expect(ticksUsualKit(null)).toBe(false);
+		const [, kit] = questionsFor('equipment', { running: false, muayThai: false });
+		expect(kit!.lede).toBe('I’ve ticked what most gyms have.');
+		expect(kit!.ledeUnticked).toBe('Tick what you can use.');
 	});
 });
 

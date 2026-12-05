@@ -2,7 +2,8 @@
  * The numbers onboarding's Running and Muay Thai questions ask: each row's range is the specifics
  * schema's (its ends pass, a step past either is refused on the row's own field), its suggestion is
  * inside it, it reads and sets the field it names in Profile's draft (the payload then carries
- * it), and its answer reads as Profile's row does.
+ * it), and its answer reads as Profile's row does. Its stepper keeps an answer Profile saved off
+ * the row's step.
  */
 import { describe, expect, it } from 'vitest';
 import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
@@ -12,7 +13,7 @@ import {
 	specificsPayload,
 	type SpecificsDraft
 } from '#lib/ui/profile/specifics.ts';
-import { MUAY_THAI_ROWS, runningRows, type NumberRow } from './number-rows';
+import { MUAY_THAI_ROWS, runningRows, stepperFor, type NumberRow } from './number-rows';
 
 const blank = (unit: 'km' | 'mi' = 'km'): SpecificsDraft => ({
 	running: runningDraft(null, unit),
@@ -158,5 +159,38 @@ describe('the Running and Muay Thai rows', () => {
 		expect(MUAY_THAI_ROWS.find((r) => r.id === 'mt-fights')!.answer(0)).toBe('None');
 		// A number Profile saved with decimals keeps them.
 		expect(runningRows('km')[0]!.answer(24.5)).toBe('24.5 km');
+	});
+});
+
+describe('stepperFor, the stepper a row opens', () => {
+	/** What the stepper makes of its number when it is left or stepped (NumberStepper's clampRound). */
+	const settle = (n: number, { step, decimals }: ReturnType<typeof stepperFor>) =>
+		Number((Math.round(n / step) * step).toFixed(decimals ?? 0));
+	const row = (id: string) => rows('km').find((r) => r.row.id === id)!.row;
+
+	it('steps as its row does with no answer, or one on the row’s step', () => {
+		for (const { row: each } of rows('km')) {
+			expect(stepperFor(each, null), each.id).toEqual({ step: each.step, decimals: each.decimals });
+			const on = each.start;
+			expect(stepperFor(each, on), each.id).toEqual({ step: each.step, decimals: each.decimals });
+		}
+		expect(stepperFor(row('run-pace'), 345)).toEqual({ step: 5, decimals: undefined });
+	});
+
+	it('keeps an answer Profile saved off the row’s step, stepping by its own last place', () => {
+		const week = row('run-week-distance');
+		const pace = row('run-pace');
+		expect(stepperFor(week, 24.5)).toEqual({ step: 0.1, decimals: 1 });
+		expect(stepperFor(pace, 347)).toEqual({ step: 1, decimals: 0 });
+		// Opened and left, through the number or not: the answer as it was.
+		expect(settle(24.5, stepperFor(week, 24.5))).toBe(24.5);
+		expect(settle(347, stepperFor(pace, 347))).toBe(347);
+		// The row's own step would have moved it: 24.5 km to 25 (the half rounds up), 5:47 to 5:45.
+		expect(settle(24.5, stepperFor(week, 24))).toBe(25);
+		expect(settle(347, stepperFor(pace, 345))).toBe(345);
+		// − and + move it evenly, from where it is.
+		const fine = stepperFor(week, 24.5);
+		expect(settle(24.5 + fine.step, fine)).toBe(24.6);
+		expect(settle(24.5 - fine.step, fine)).toBe(24.4);
 	});
 });

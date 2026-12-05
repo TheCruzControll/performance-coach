@@ -51,6 +51,26 @@ export interface NumberRow<D> {
 /** A count as written: at most two decimals, no trailing zeros. */
 const count = (n: number) => String(Math.round(n * 100) / 100);
 
+/** Decimal places a number is written with: 24.5 → 1, 347 → 0. */
+const placesOf = (n: number) => String(n).split('.')[1]?.length ?? 0;
+
+/**
+ * The stepper's step and decimal places while a row's sheet is open on `value`, its answer: the
+ * row's own, or, for an answer off the row's step (one Profile saved: 24.5 km, a pace of 5:47),
+ * the answer's own last place (0.1 km, 1 s). The stepper rounds what it holds to its step when its
+ * number is left or stepped, so opening the row and leaving it, through its number or not, keeps
+ * the answer, and − and + move it evenly from there.
+ */
+export function stepperFor(
+	row: Pick<NumberRow<unknown>, 'step' | 'decimals'>,
+	value: number | null
+): { step: number; decimals: number | undefined } {
+	const onStep = value === null || Number.isInteger(Number((value / row.step).toFixed(6)));
+	if (onStep) return { step: row.step, decimals: row.decimals };
+	const places = placesOf(value);
+	return { step: 10 ** -places, decimals: Math.max(row.decimals ?? 0, places) };
+}
+
 /** A typed time in seconds ("5.45", "5:45"); null while it is not one. */
 const seconds = (text: string): number | null => {
 	const s = timeSeconds(text);

@@ -8,9 +8,13 @@
  * my numbers", offered until a lift is in; a lift entered there is Profile's to edit, one looked
  * at and left changes nothing, a saved one cleared is refused rather than set aside, and a skip
  * that cannot save leaves the step as it was. Running and Muay Thai are a question each, a line per
- * number opening the gym's stepper, whose suggestion is stored only by Use, each question with a
- * skip of its own; equipment asks Where, then Kit with the gym's usual kit ticked, the home kit and
- * a note; Profile reads and edits what both stored. A progress bar marks only completed or skipped
+ * number opening the gym's stepper, whose suggestion is stored only by Use and which keeps a number
+ * Profile saved off its step, each question with a skip of its own that keeps what a Continue
+ * stored (a double tap skips one question); a heart rate a Continue stored is cleared on the same
+ * visit, and a refused save shows its line, opening its question or closing the races over it;
+ * equipment asks Where, then Kit with the gym's usual kit ticked (or asking for a tick where there
+ * is none), the home kit and a note, and Where's skip after its Continue keeps no gym type; Profile
+ * reads and edits what both stored. A progress bar marks only completed or skipped
  * steps done, Skip is on optional steps only, Back and Finish later keep a changed step without
  * marking it done, and a review of every answer has Edit links that return to it (Back from there
  * saves too, then returns to the review). Start coaching needs a goal and a schedule, and says so on
@@ -1240,6 +1244,172 @@ test('running and Muay Thai: each question’s skip skips it alone, and with not
 	expect(errors).toEqual([]);
 });
 
+/** A number row's sheet, then "I don't know": the row is untold again. */
+async function untell(page: Page, row: string, question: string, label: string) {
+	await page.getByTestId(row).click();
+	const sheet = page.getByRole('dialog', { name: question });
+	await sheet.getByRole('button', { name: 'I don’t know' }).click();
+	await expect(sheet).toBeHidden();
+	await expect(page.getByTestId(row)).toHaveAccessibleName(`${label} Add`);
+}
+
+const heartRates = () => query('select max_hr, resting_hr, threshold_hr from running_profiles');
+
+test('running: a heart rate Continue stored is cleared by “I don’t know” on the same visit', async ({
+	page,
+	request
+}) => {
+	const errors = trackConsoleErrors(page);
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('running', 'Run further'));
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('muay_thai', 'Fight fit'));
+	await gotoHydrated(page, '/onboarding/specifics');
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'running');
+	await tellNumber(page, 'hr-max', 'Your max heart rate?', '188', 'Use 188 bpm');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+	expect(await heartRates()).toEqual([{ max_hr: 188, resting_hr: null, threshold_hr: null }]);
+
+	// Back to Running, the rate taken back: the Continue after it stores none, and so does the last.
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'running');
+	await untell(page, 'hr-max', 'Your max heart rate?', 'Max heart rate');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+	expect(await heartRates()).toEqual([{ max_hr: null, resting_hr: null, threshold_hr: null }]);
+	await moveOn(page, 'continue', 'equipment');
+	expect(await heartRates()).toEqual([{ max_hr: null, resting_hr: null, threshold_hr: null }]);
+	expect(errors).toEqual([]);
+});
+
+test('running: its skip, double-tapped or not, keeps what a Continue stored on this visit and drops the change since', async ({
+	page,
+	request
+}) => {
+	const errors = trackConsoleErrors(page);
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('running', 'Run further'));
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('muay_thai', 'Fight fit'));
+	await gotoHydrated(page, '/onboarding/specifics');
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'running');
+	await tellNumber(page, 'run-longest', 'Your longest run?', '16', 'Use 16 km');
+	await tellNumber(page, 'hr-max', 'Your max heart rate?', '188', 'Use 188 bpm');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+
+	// Back, a rate taken back, then Running's skip, tapped twice: the change goes, what Continue
+	// stored stays, and the second tap, where Muay Thai's skip now is, skips nothing more.
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'running');
+	await untell(page, 'hr-max', 'Your max heart rate?', 'Max heart rate');
+	await skip(page).dblclick();
+	// Not the title's focus: the second press may focus the skip link it lands on.
+	await questionShown(page, 'muay-thai');
+	await expect(skip(page)).toHaveText('Skip this one');
+	await expect(page).toHaveURL('/onboarding/specifics');
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'running');
+	await expect(page.getByTestId('run-longest')).toHaveAccessibleName('Longest run 16 km');
+	await expect(page.getByTestId('hr-max')).toHaveAccessibleName('Max heart rate 188 bpm');
+
+	// What the skip kept is stored, and still the owner's to take back.
+	await untell(page, 'hr-max', 'Your max heart rate?', 'Max heart rate');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+	await moveOn(page, 'continue', 'equipment');
+	expect(
+		await query('select longest_run::float8 as longest, max_hr from running_profiles')
+	).toEqual([{ longest: 16, max_hr: null }]);
+	expect(
+		await query('select onboarding_completed, onboarding_skipped from athlete_profiles')
+	).toEqual([{ onboarding_completed: ['specifics'], onboarding_skipped: [] }]);
+	expect(errors).toEqual([]);
+});
+
+test('running: a save refused on a line of the question under its races closes them, the line marked and focused', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('running', 'Run further'));
+	await gotoHydrated(page, '/onboarding/specifics');
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'running');
+	await tellNumber(page, 'hr-max', 'Your max heart rate?', '160', 'Use 160 bpm');
+	await tellNumber(page, 'hr-threshold', 'Your threshold heart rate?', '165', 'Use 165 bpm');
+	await page.getByTestId('races-row').click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Recent races' })).toBeFocused();
+	await next(page).click();
+	const threshold = page.getByTestId('hr-threshold');
+	await expect(threshold).toBeFocused();
+	await expect(threshold).toHaveAttribute('aria-invalid', 'true');
+	await expect(page.getByText('Threshold heart rate must be below your max')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('How much do you run?');
+	await expect(page.getByTestId('sub-back')).toHaveCount(0);
+	await expect(page).toHaveURL('/onboarding/specifics');
+	expect(await query('select count(*)::int as n from running_profiles')).toEqual([{ n: 0 }]);
+});
+
+test('running: a number Profile saved off the stepper’s step is kept by opening its row, through its number or not', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('running', 'Run further'));
+	await profileAction(request, '/profile/specifics?/save', {
+		running: {
+			unit: 'km',
+			weeklyDistance: 24.5,
+			runsPerWeek: null,
+			longestRun: null,
+			easyPaceSeconds: 347,
+			races: [],
+			notes: null
+		},
+		muayThai: null
+	});
+	await gotoHydrated(page, '/onboarding/specifics');
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'running');
+
+	// In and out of the number, nothing typed: 24.5 km stays, and − and + move it by a tenth.
+	const week = page.getByTestId('run-week-distance');
+	await expect(week).toHaveAccessibleName('In a week 24.5 km');
+	await week.click();
+	const weekSheet = page.getByRole('dialog', { name: 'How far in a week?' });
+	const weekStepper = weekSheet.getByRole('spinbutton');
+	await expect(weekStepper).toHaveValue('24.5');
+	await weekStepper.focus();
+	await page.keyboard.press('Enter');
+	await expect(weekStepper).toHaveValue('24.5');
+	await expect(weekSheet.getByRole('button', { name: 'Use 24.5 km', exact: true })).toBeVisible();
+	await weekSheet.getByRole('button', { name: 'Increase In a week' }).click();
+	await expect(weekStepper).toHaveValue('24.6');
+	await weekSheet.getByRole('button', { name: 'Decrease In a week' }).click();
+	await weekSheet.getByRole('button', { name: 'Decrease In a week' }).click();
+	await expect(weekStepper).toHaveValue('24.4');
+	await weekSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(weekSheet).toBeHidden();
+	await expect(week).toHaveAccessibleName('In a week 24.5 km');
+
+	// A pace to the second: through its number and Use, 5:47 a km is stored as it was.
+	const pace = page.getByTestId('run-pace');
+	await expect(pace).toHaveAccessibleName('Easy pace 5:47 a km');
+	await pace.click();
+	const paceSheet = page.getByRole('dialog', { name: 'Your easy pace?' });
+	const paceStepper = paceSheet.getByRole('spinbutton');
+	await expect(paceStepper).toHaveValue('5:47');
+	await paceStepper.focus();
+	await page.keyboard.press('Enter');
+	await paceSheet.getByRole('button', { name: 'Use 5:47 a km', exact: true }).click();
+	await expect(paceSheet).toBeHidden();
+	await expect(pace).toHaveAccessibleName('Easy pace 5:47 a km');
+	await moveOn(page, 'continue', 'equipment');
+	expect(
+		await query(
+			'select weekly_distance::float8 as weekly, easy_pace_seconds as pace from running_profiles'
+		)
+	).toEqual([{ weekly: 24.5, pace: 347 }]);
+});
+
 test('equipment: Where, then Kit with the gym’s usual kit ticked, the home kit and a note; Profile reads them', async ({
 	page
 }, testInfo) => {
@@ -1328,6 +1498,57 @@ test('equipment: Where, then Kit with the gym’s usual kit ticked, the home kit
 	await expect(page.getByRole('textbox', { name: /^Anything else\?/ })).toHaveValue(
 		'The rack only goes to 140 kg'
 	);
+	expect(errors).toEqual([]);
+});
+
+test('equipment: Kit says it ticked only where it did, and Where’s skip after its Continue keeps no gym type', async ({
+	page
+}) => {
+	const errors = trackConsoleErrors(page);
+	await gotoHydrated(page, '/onboarding/equipment');
+	await stepReady(page, 'equipment');
+	await questionShown(page, 'where');
+	const ticked = page.getByTestId('kit').getByRole('checkbox', { checked: true });
+	const unticked = page.getByText('Tick what you can use.');
+	const usual = page.getByText('I’ve ticked what most gyms have.');
+
+	// No gym type, then No gym: Kit opens with nothing ticked, and asks for a tick.
+	await next(page).click();
+	await nextQuestion(page, 'kit');
+	await expect(unticked).toBeVisible();
+	await expect(usual).toHaveCount(0);
+	await expect(page.getByTestId('kit').getByRole('checkbox')).toHaveCount(20);
+	await expect(ticked).toHaveCount(0);
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'where');
+	await whereYouTrain(page, /^No gym/);
+	await next(page).click();
+	await nextQuestion(page, 'kit');
+	await expect(unticked).toBeVisible();
+	await expect(ticked).toHaveCount(0);
+
+	// A home gym: its usual kit ticked, and the lede says so.
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'where');
+	await whereYouTrain(page, /^Home or garage gym/);
+	await next(page).click();
+	await nextQuestion(page, 'kit');
+	await expect(usual).toBeVisible();
+	await expect(unticked).toHaveCount(0);
+	await expect(ticked).toHaveCount(3);
+	const stored = () => query('select gym_type, equipment from equipment_profiles');
+	expect(await stored()).toEqual([{ gym_type: 'home', equipment: [] }]);
+
+	// Where's skip keeps nothing of the visit: the step goes back as it loaded and is saved, so
+	// the plan assumes a full gym, as the link says, not the home gym Continue stored.
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'where');
+	await expect(skip(page)).toHaveText('Skip, I’ll assume a full gym');
+	await moveOn(page, 'skip', 'injuries');
+	expect(await stored()).toEqual([{ gym_type: null, equipment: [] }]);
+	expect(
+		await query('select onboarding_completed, onboarding_skipped from athlete_profiles')
+	).toEqual([{ onboarding_completed: ['equipment'], onboarding_skipped: [] }]);
 	expect(errors).toEqual([]);
 });
 
@@ -1655,5 +1876,75 @@ test.describe('with the service worker blocked (page.route must see every reques
 		await expect(page).toHaveURL('/onboarding/experience');
 		await stepReady(page, 'experience');
 		expect(await progress()).toEqual([{ baselines_unknown: false, onboarding_completed: [] }]);
+	});
+
+	test('running and Muay Thai: a save refused on a Running line opens Running at it; Muay Thai’s skip that cannot save leaves it as it was', async ({
+		page,
+		request
+	}) => {
+		await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('running', 'Run further'));
+		await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('muay_thai', 'Fight fit'));
+		// The server's own refusal of a longest run, which Muay Thai's Continue gets below: every
+		// Continue before it checks Running, so only the server can refuse it there.
+		const refused = await request.post('/onboarding/specifics?/save', {
+			headers: { ...SAME_ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' },
+			multipart: {
+				payload: JSON.stringify({
+					running: {
+						unit: 'km',
+						weeklyDistance: null,
+						runsPerWeek: null,
+						longestRun: 401,
+						easyPaceSeconds: null,
+						races: [],
+						notes: null
+					},
+					muayThai: null
+				}),
+				then: 'stay'
+			}
+		});
+		expect(refused.status()).toBe(400);
+		const answer = await refused.text();
+		expect(answer).toContain('Longest run between 0 and 400');
+		expect(await query('select count(*)::int as n from running_profiles')).toEqual([{ n: 0 }]);
+
+		await gotoHydrated(page, '/onboarding/specifics');
+		await stepReady(page, 'specifics');
+		await questionShown(page, 'running');
+		await tellNumber(page, 'run-longest', 'Your longest run?', '16', 'Use 16 km');
+		await next(page).click();
+		await nextQuestion(page, 'muay-thai');
+		await page.route('**/onboarding/specifics?/save', (route) =>
+			route.fulfill({ status: 400, contentType: 'application/json', body: answer })
+		);
+		await next(page).click();
+		await questionShown(page, 'running');
+		const longest = page.getByTestId('run-longest');
+		await expect(longest).toBeFocused();
+		await expect(longest).toHaveAttribute('aria-invalid', 'true');
+		await expect(page.getByText('Longest run between 0 and 400')).toBeVisible();
+		await page.unroute('**/onboarding/specifics?/save');
+
+		// On to Muay Thai, a fight told; its skip, with Running stored, saves the step. With no
+		// connection it says so, stays, and the fight is still told: nothing reads as skipped.
+		await next(page).click();
+		await nextQuestion(page, 'muay-thai');
+		await tellNumber(page, 'mt-fights', 'How many fights so far?', '3', 'Use 3');
+		await page.route('**/onboarding/specifics?/save', (route) =>
+			route.abort('internetdisconnected')
+		);
+		await skip(page).click();
+		const error = page.getByRole('alert').filter({ hasText: 'Can’t reach the server.' });
+		await expect(error).toHaveText('Can’t reach the server. Check your connection.');
+		await expect(error).toBeFocused();
+		await questionShown(page, 'muay-thai');
+		await expect(page).toHaveURL('/onboarding/specifics');
+		await expect(page.getByTestId('mt-fights')).toHaveAccessibleName('Fights so far 3');
+		expect(await query('select fights from muay_thai_profiles')).toEqual([{ fights: null }]);
+		expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
+			{ onboarding_completed: [] }
+		]);
+		await page.unroute('**/onboarding/specifics?/save');
 	});
 });

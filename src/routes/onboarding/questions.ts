@@ -52,10 +52,12 @@ export interface SkipAnswer {
 }
 
 /**
- * What the skip link says and does: skip the whole step (`?/skip`); skip this question (its own
- * fields put back as they loaded, and on to the next, or, on the step's last, `?/skip` when nothing
- * in the step was changed or stored, else `?/save`); or give an answer of the step's own and save
- * the step.
+ * What the skip link says and does: skip the whole step (`?/skip`, or once a Continue on this visit
+ * stored part of it, the step put back as it loaded and `?/save`, so it keeps nothing of the
+ * visit); skip this question (its own fields put back as stored, as they loaded or as a Continue on
+ * this visit stored them, and on to the next, or, on the step's last, `?/skip` when nothing in the
+ * step was changed or stored, else `?/save`); or give an answer of the step's own and save the
+ * step.
  */
 export type Skip =
 	| { label: string; does: 'step' | 'question' }
@@ -71,6 +73,11 @@ export interface Question {
 	ledeWithGoal?: string;
 	/** The lede once the skip link's answer is the step's (strength: derived, §4.4). */
 	ledeAnswered?: string;
+	/**
+	 * The lede while the step has no usual kit to tick (Kit with no gym type picked, or none:
+	 * derived), where the lede would say it ticked some (`ticksUsualKit`).
+	 */
+	ledeUnticked?: string;
 	layout: QuestionLayout;
 	/** The Continue label, when it is not "Continue". */
 	button?: string;
@@ -119,10 +126,10 @@ export function questionOf(
 type Fields = Record<string, unknown>;
 
 /**
- * A skipped question's own fields put back as they were when the step loaded (`loaded`: a copy of
- * the draft then, which the draft may keep parts of), leaving the rest of the step as it stands.
+ * A skipped question's own fields put back as they were (`was`: a copy of the draft as stored, or
+ * as it loaded, which the draft may keep parts of), leaving the rest of the step as it stands.
  */
-export function restoreFields(draft: unknown, loaded: unknown, fields: readonly string[]): void {
+export function restoreFields(draft: unknown, was: unknown, fields: readonly string[]): void {
 	for (const field of fields) {
 		const path = field.split('.');
 		const last = path.pop()!;
@@ -132,8 +139,19 @@ export function restoreFields(draft: unknown, loaded: unknown, fields: readonly 
 				root as Fields
 			);
 		const into = at(draft);
-		if (into) into[last] = at(loaded)?.[last];
+		if (into) into[last] = at(was)?.[last];
 	}
+}
+
+/**
+ * Whether Kit opens with a gym type's usual kit ticked (kit.ts, `kitOnOpen`), which its lede says:
+ * a gym type is picked, and it is not "No gym", whose usual kit is nothing. Read here, not from
+ * GYM_PRESETS, which reaches a browser only with the step that ticks it; kit.test.ts holds the
+ * two to each other.
+ */
+export function ticksUsualKit(section: unknown): boolean {
+	const gym = (section as { gymType?: unknown } | null)?.gymType;
+	return typeof gym === 'string' && gym !== 'none';
 }
 
 /** Optional steps' skip link, until the step's own sub-row words it (v2/05f). */
@@ -236,6 +254,7 @@ const KIT: Question = {
 	step: 'equipment',
 	title: 'What’s there?',
 	lede: 'I’ve ticked what most gyms have.',
+	ledeUnticked: 'Tick what you can use.',
 	layout: 'top',
 	fields: ['equipment', 'homeEquipment', 'notes']
 };

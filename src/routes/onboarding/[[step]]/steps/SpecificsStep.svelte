@@ -7,8 +7,10 @@
   rates; then "Add a recent race", or with races "Recent races" and how many, which opens Profile's
   Recent races (RacesList) as a sub-screen. Muay Thai is a week's sessions and sparring, and fights
   so far. The draft, schema and payload are Profile's (bodies.ts), so the step stores what Profile →
-  Running and Muay Thai stores, and Profile edits what it entered. No "Add running" or "Add Muay
-  Thai" here: a discipline added on Experience brings its question (spec Q19).
+  Running and Muay Thai stores, and Profile edits what it entered. A number Profile saved off its
+  row's step (24.5 km) steps by its own last place (stepperFor), so opening the row and leaving it
+  keeps it. No "Add running" or "Add Muay Thai" here: a discipline added on Experience brings its
+  question (spec Q19).
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -18,7 +20,7 @@
 	import RacesList from '#lib/ui/profile/RacesList.svelte';
 	import { racesErred, racesValue, type SpecificsDraft } from '#lib/ui/profile/specifics.ts';
 	import { useSubScreens } from '#lib/ui/profile/subscreens.svelte.ts';
-	import { MUAY_THAI_ROWS, runningRows } from '../../number-rows';
+	import { MUAY_THAI_ROWS, runningRows, stepperFor } from '../../number-rows';
 
 	let { value = $bindable(), errors = {}, question }: EditorProps<SpecificsDraft> = $props();
 
@@ -72,6 +74,7 @@
 		{@const run = value.running}
 		<div class="rows" data-part="running">
 			{#each runRows as row (row.id)}
+				{@const grid = stepperFor(row, row.get(run))}
 				<StepperRow
 					label={row.label}
 					question={row.question}
@@ -79,8 +82,8 @@
 					start={row.start}
 					min={row.min}
 					max={row.max}
-					step={row.step}
-					decimals={row.decimals}
+					step={grid.step}
+					decimals={grid.decimals}
 					unit={row.unit}
 					format={row.format}
 					parse={row.parse}
@@ -114,6 +117,7 @@
 		{@const mt = value.muayThai}
 		<div class="rows" data-part="muay-thai">
 			{#each MUAY_THAI_ROWS as row (row.id)}
+				{@const grid = stepperFor(row, row.get(mt))}
 				<StepperRow
 					label={row.label}
 					question={row.question}
@@ -121,8 +125,8 @@
 					start={row.start}
 					min={row.min}
 					max={row.max}
-					step={row.step}
-					decimals={row.decimals}
+					step={grid.step}
+					decimals={grid.decimals}
 					unit={row.unit}
 					format={row.format}
 					parse={row.parse}

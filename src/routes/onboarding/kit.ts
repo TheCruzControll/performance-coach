@@ -2,8 +2,9 @@
  * Onboarding's Kit question (the v2/05 spec §4.6, Q10; Paper, 2 · First run, "Kit": "the usual ones
  * ticked, the rest a tap away"): it opens with the gym type's usual kit ticked while nothing is
  * ticked yet, so its lede, "I've ticked what most gyms have.", is true. The usual kit is the one the
- * generator assumes for that gym type anyway (GYM_PRESETS). Onboarding's own: only its equipment
- * step imports this, and that step loads on demand.
+ * generator assumes for that gym type anyway (GYM_PRESETS). With no gym type, or "No gym", nothing
+ * is ticked, and the lede asks for a tick instead (questions.ts, ticksUsualKit). Onboarding's own:
+ * only its equipment step imports this, and that step loads on demand.
  */
 import { EQUIPMENT, type Equipment, type GymType } from '#lib/domain/profile/catalog.ts';
 import { GYM_PRESETS } from '#lib/domain/profile/gym-presets.ts';

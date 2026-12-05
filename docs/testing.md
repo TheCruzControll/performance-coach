@@ -588,8 +588,13 @@ The desktop specs (most also run axe and take screenshots in both themes):
   and Muay Thai: a line per number whose stepper's suggestion is stored only by Use, I don't know,
   a race through Recent races, Continue storing a question and Back to it, each question's skip
   skipping it alone (the step skipped with nothing told), and Profile reading and editing what was
-  told. Equipment: Where, then Kit with the gym's usual kit ticked, the home kit and a note, stored
-  and read by Profile, a saved kit never ticked over.
+  told; a heart rate Continue stored cleared by I don't know on the same visit; Running's skip,
+  double-tapped, keeping what Continue stored and skipping Muay Thai's not; a refused heart rate
+  closing Recent races over its line; a number Profile saved with a decimal kept by its stepper;
+  and, with no connection, a refusal from the server opening Running at its line and Muay Thai's
+  skip leaving its answer as it was. Equipment: Where, then Kit with the gym's usual kit ticked, the
+  home kit and a note, stored and read by Profile, a saved kit never ticked over; Kit asking for a
+  tick with no gym type or No gym, and Where's skip after its Continue keeping no gym type.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as

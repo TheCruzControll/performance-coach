@@ -363,9 +363,10 @@ and updates milestones.md.
   distance and runs, the longest run, the easy pace, the three heart rates; Muay Thai's sessions,
   sparring and fights), each opening the gym's stepper at a suggestion that is stored only by
   'Use', with 'I don't know' to clear it; then 'Add a recent race', Profile's Recent races. Each
-  question's skip skips it alone, and with nothing told the step is skipped as before. Equipment
-  asks where you train, then what's there, the gym's usual kit ticked while nothing is, with the
-  home kit and a note as rows. Every answer is saved as Profile saves it, and Profile edits it.
+  question's skip skips it alone, keeping what a Continue already stored, and with nothing told the
+  step is skipped as before. Equipment asks where you train, then what's there, the gym's usual kit
+  ticked while nothing is, with the home kit and a note as rows. Every answer is saved as Profile
+  saves it, and Profile edits it.
   From the review of `v2/05c`: a saved lift whose number is cleared stays in the step and is
   refused on its row instead of being set aside, and a strength skip that cannot save leaves the
   step as it was. `StepperRow` is on `/design`. Next: `v2/05e` to `v2/05g`. The e2e run is CI's to

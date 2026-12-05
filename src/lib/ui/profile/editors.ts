@@ -52,6 +52,12 @@ export interface SectionEditor {
 	payload?: (value: unknown) => unknown;
 	/** What else follows a save that went through, given what it saved (this device's units). */
 	afterSave?: (saved: unknown) => void;
+	/**
+	 * Onboarding: the draft once `sent`, a copy of it, is stored and editing goes on (Continue on a
+	 * question that is not the step's last). What the draft holds about what is stored comes up to
+	 * date (specifics: whether a heart rate is), as in a draft built from what is stored now.
+	 */
+	stored?: (draft: unknown, sent: unknown) => void;
 }
 
 /**

@@ -30,16 +30,18 @@ const OWN: Partial<Record<OnboardingStep, () => Promise<SectionEditor>>> = {
 			})
 		),
 	// Profile's specifics, asked as Running's and Muay Thai's numbers: the same draft, schema and
-	// payload.
+	// payload. Running's Continue stores the step and stays on its draft, which then knows whether
+	// a heart rate is stored, so "I don't know" on all three afterwards clears them.
 	specifics: () =>
 		Promise.all([
 			import('./steps/SpecificsStep.svelte'),
 			import('#lib/ui/profile/specifics.ts')
-		]).then(([step, { specificsDraft, specificsPayload }]) => ({
+		]).then(([step, { specificsDraft, specificsPayload, specificsStored }]) => ({
 			Editor: step.default as unknown as SectionEditor['Editor'],
 			draft: specificsDraft as SectionEditor['draft'],
 			schema: 'specifics',
-			payload: specificsPayload as SectionEditor['payload']
+			payload: specificsPayload as SectionEditor['payload'],
+			stored: specificsStored as SectionEditor['stored']
 		})),
 	// Profile's equipment, asked as Where and Kit: the same draft and schema.
 	equipment: () =>

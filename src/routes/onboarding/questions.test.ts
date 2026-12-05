@@ -139,6 +139,16 @@ describe('questionsFor', () => {
 		}
 	});
 
+	it('gives a lede for nothing ticked to Kit only', () => {
+		for (const step of ONBOARDING_STEPS) {
+			for (const question of questionsFor(step, ALL)) {
+				expect(question.ledeUnticked, question.id).toBe(
+					question.id === 'kit' ? 'Tick what you can use.' : undefined
+				);
+			}
+		}
+	});
+
 	it('names the fields each question holds, no field held by two questions of a step', () => {
 		for (const step of ONBOARDING_STEPS) {
 			const questions = questionsFor(step, ALL);

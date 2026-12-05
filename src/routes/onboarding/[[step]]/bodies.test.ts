@@ -2,12 +2,13 @@
  * Each onboarding step's body saves what Profile saves for its section: the Name, Running and Muay
  * Thai, and equipment steps are presentations of their own on Profile's basics, specifics and
  * equipment (draft, schema, payload, afterSave), and every other step is Profile's editor for its
- * section.
+ * section. Running's Continue stays on its draft, which then knows what it stored.
  */
 import { describe, expect, it } from 'vitest';
 import { ONBOARDING_STEPS } from '#lib/domain/profile/onboarding.ts';
-import { EDITORS } from '#lib/ui/profile/editors.ts';
+import { EDITORS, type SectionContext } from '#lib/ui/profile/editors.ts';
 import type { SectionKey } from '#lib/ui/profile/sections.ts';
+import type { SpecificsDraft, specificsPayload } from '#lib/ui/profile/specifics.ts';
 import { bodyFor } from './bodies';
 import EquipmentStep from './steps/EquipmentStep.svelte';
 import NameStep from './steps/NameStep.svelte';
@@ -43,6 +44,27 @@ describe('bodyFor', () => {
 			expect(own.payload, step).toBe(profile.payload);
 			expect(own.afterSave, step).toBe(profile.afterSave);
 		}
+	});
+
+	it('lets Running’s draft know a heart rate its Continue stored, so “I don’t know” clears it', async () => {
+		const [own, profile] = await Promise.all([
+			bodyFor('specifics', 'specifics'),
+			EDITORS.specifics()
+		]);
+		// Profile builds its draft again from what a save stored; onboarding stays on its own.
+		expect(profile.stored).toBeUndefined();
+		const context: SectionContext = {
+			disciplines: ['distance_running', 'muay_thai'],
+			units: { weight: 'kg', distance: 'km' }
+		};
+		const draft = own.draft({ running: null, muayThai: null }, context) as SpecificsDraft;
+		draft.running!.heartRate.max = 188;
+		const sent = JSON.parse(JSON.stringify(draft)) as unknown;
+		// Running's Continue stored the max; back on Running, "I don't know" blanks it.
+		own.stored!(draft, sent);
+		draft.running!.heartRate.max = null;
+		const payload = own.payload!(draft) as ReturnType<typeof specificsPayload>;
+		expect(payload.running!.heartRate).toBeNull();
 	});
 
 	it('gives every other step Profile’s editor for its section', async () => {

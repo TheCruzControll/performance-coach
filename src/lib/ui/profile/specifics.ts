@@ -47,7 +47,10 @@ export interface RunningDraft {
 	easyPace: string;
 	/** Max, resting and threshold heart rate in whole bpm, each null while blank. */
 	heartRate: HeartRate;
-	/** Whether a heart rate was saved when editing began: blanking all three then clears them. */
+	/**
+	 * Whether a heart rate is stored: when editing began, or since a save that stays on the draft
+	 * (specificsStored). Blanking all three then clears them.
+	 */
 	heartRateSaved: boolean;
 	races: RaceDraft[];
 	/** Not edited on this screen, but kept. */
@@ -218,6 +221,17 @@ export function runningPayload(running: RunningDraft) {
 /** What Save posts. A part that is not shown goes as none, which keeps what is saved. */
 export function specificsPayload({ running, muayThai }: SpecificsDraft) {
 	return { running: running && runningPayload(running), muayThai };
+}
+
+/**
+ * The draft once `sent`, a copy of it, is stored and editing goes on (onboarding's Continue on
+ * Running, before Muay Thai): a heart rate is stored now exactly when one was sent, so blanking all
+ * three afterwards clears them, as in a draft built from what is stored. Profile builds its draft
+ * again from what a save stored (SectionScreen), so it does not call this.
+ */
+export function specificsStored(draft: SpecificsDraft, sent: SpecificsDraft): void {
+	if (!draft.running || !sent.running) return;
+	draft.running.heartRateSaved = Object.values(sent.running.heartRate).some((bpm) => bpm !== null);
 }
 
 /** A race's name on its row: its distance, or how far an "Other" one was. */

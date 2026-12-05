@@ -19,13 +19,21 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (spec Q7, Q10).** Kit opens with the gym type's usual kit ticked while nothing is ticked, so
   Continue stores that list (`GYM_PRESETS`), where the old step stored only what the owner ticked;
   the generator adds a gym type's usual kit to what is ticked anyway (`buildProgrammingInput`), so
-  unticking one of them changes no plan, in onboarding or in Profile. With no gym type picked
-  nothing is ticked, and Kit's lede "I’ve ticked what most gyms have." overstates. Each number in
-  Running and Muay Thai is whole (the stepper's step: 1, or 5 s for the pace), so a decimal typed is
-  rounded to it, though Profile's fields keep one decimal and onboarding shows one Profile saved. A
-  question's skip puts its own answers back as they loaded, including ones a Continue already
-  stored on this visit: the step's last save then stores the loaded answers over them. A row in
-  `docs/decisions.md`. Closed by: the owner's answer, or a change to the row.
+  unticking one of them changes no plan, in onboarding or in Profile. The list stays when the gym
+  type changes later in Profile, which ticks nothing over it: the old gym's kit is still assumed
+  with the new one's (a commercial gym's machines after a switch to minimal, say). With no gym type
+  picked, or No gym, nothing is ticked and Kit's lede is "Tick what you can use." (derived). An
+  empty number row's stepper starts at a suggestion, stored only by Use: In a week 20 km (12 mi),
+  Runs a week 3, Longest run 10 km (6 mi), Easy pace 6:00 a km (9:40 a mile), max, resting and
+  threshold heart rate 185, 60 and 165 bpm, Muay Thai sessions 2 and sparring 1 a week, fights 0.
+  Each number in Running and Muay Thai is whole (the stepper's step: 1, or 5 s for the pace), so a
+  decimal typed is rounded to it, though Profile's fields keep one decimal; one Profile saved off
+  the step (24.5 km, a 5:47 pace) is kept, and steps by its own last place. A question's skip puts
+  its own answers back as stored, as they loaded or as a Continue on this visit stored them (spec
+  §3.9 says as loaded, which let the step's last save write the loaded answers over stored ones):
+  it keeps what is stored and drops what changed since. Where's skip after its own Continue
+  stored a gym type puts the step back as it loaded and saves it, so the step reads done, not
+  skipped. Rows in `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's

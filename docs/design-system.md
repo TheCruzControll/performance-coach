@@ -773,13 +773,15 @@ later-pass screen).
   Thai are a question each, for a part in play or saved: a `StepperRow` per number, then 'Add a
   recent race' (muted, no chevron), which opens Profile's Recent races (`RacesList`) as a
   sub-screen. Equipment asks Where (a card list, the hints at the rows' ends), then Kit: the whole
-  tick list, opened with the gym type's usual kit ticked while nothing is, then 'What you have at
-  home' (the same tick list as a sub-screen) and 'Anything else?' (a sheet). The actions are an
+  tick list, opened with the gym type's usual kit ticked while nothing is (with no gym type, or No
+  gym, nothing ticked and the lede "Tick what you can use."), then 'What you have at home' (the
+  same tick list as a sub-screen) and 'Anything else?' (a sheet). The actions are an
   error line in danger, the one primary Continue at `lg` with no arrow, and the skip link
   (`ghost sm`, Skip on the optional steps; on strength "Skip, week one will find them", the answer
   "I don't know my numbers", shown only with no lift, its lede then "Week one finds your numbers."; on
   Running and Muay Thai "Skip, your first runs will tell me" and "Skip this one", each skipping its
-  question alone; on Where "Skip, I’ll assume a full gym", the whole step). On a phone the actions
+  question alone, its answers back as stored; on Where "Skip, I’ll assume a full gym", the whole
+  step, or after Where's Continue the step back as it loaded, saved). On a phone the actions
   stay sticky at the foot over the canvas fade. A body
   loading is empty and busy, the Name body's height held on a phone so its question does not rise;
   an editor that cannot load says "This step didn’t load" with Try again. A return visit to
