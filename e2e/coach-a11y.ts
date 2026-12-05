@@ -54,7 +54,11 @@ export const COACH_A11Y: readonly CoachA11yCase[] = [
 			const card = page.getByTestId('proposal-live');
 			await card.getByRole('button', { name: 'Accept' }).click();
 			await expect(card.getByTestId('proposal-version')).toBeVisible();
-			await expect(page.getByTestId('proposal-superseded')).toContainText('Superseded');
+			// Every decided card is one sentence (v2/19f); an older open one's Accept is quiet.
+			await expect(page.getByTestId('proposal-superseded')).toContainText('This no longer applies');
+			await expect(
+				page.getByTestId('proposal-older').getByTestId('proposal-accept')
+			).toHaveAttribute('data-variant', 'secondary');
 		}
 	},
 	{
@@ -62,9 +66,12 @@ export const COACH_A11Y: readonly CoachA11yCase[] = [
 		open: async (page) => {
 			await openCoachPanel(page);
 			const card = page.getByTestId('proposal-live');
-			await card.getByRole('button', { name: 'Reject' }).click();
-			await expect(card.getByTestId('proposal-state')).toContainText('Declined');
-			await expect(page.getByTestId('proposal-failure')).toContainText('Couldn’t save');
+			// Not now, on /design, declines it at once (the conversation opens its sheet).
+			await card.getByRole('button', { name: 'Not now' }).click();
+			await expect(card.getByTestId('proposal-state')).toContainText(
+				'Not now. Your plan stays as it is.'
+			);
+			await expect(page.getByTestId('proposal-failure')).toContainText('That didn’t save');
 			await expect(page.getByTestId('proposal-offline')).toBeVisible();
 			await expect(page.getByTestId('proposal-revised')).toContainText('revised');
 		}

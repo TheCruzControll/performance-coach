@@ -211,6 +211,11 @@ and updates milestones.md.
   Inputs tab and `docs/design-system.md` show them. The logger and the set edit sheet keep their
   pre-v2 stepper text and 56 px controls until `v2/10` (known-issues). Phone layouts and the axe run
   are CI's to prove.
+- **A number left untouched keeps its value.** `NumberStepper` stores nothing when focus leaves it
+  and the owner typed nothing since focus, so a value stored off its step (a 72.5 % load on a 1 %
+  step, a 5:47 pace on a 5 s step) is no longer rounded by a focus that passes through
+  (`src/lib/ui/components/number-stepper.ts`). What it shows, what −/+, the keys and a hold do,
+  and what anything typed stores are as before (known-issues). The e2e run is CI's to prove.
 - **Instrument v2 rows, sheets and toasts (`v2/02c`).** `ListRow` is the v2 list row: 60 px, a
   hairline under each row but a list's last, an optional trailing `value`, a `danger` title, and
   no icon tile (its `icon` and `tone` are accepted and not drawn). Sheets have a 36 × 4 handle, a
@@ -306,6 +311,19 @@ and updates milestones.md.
   at the foot. A decided proposal shows its rows (Ask for a new one, See it in your plan, Open the
   review, what it changed in a native `<details>`, Open the conversation). The conversation's card
   keeps its look until `v2/19f`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 a proposal in the conversation (`v2/19f`).** A proposal is the coach's sentence,
+  its rows as one Now/After table, the heads-ups, 'Why, and what stays the same' (its page, with
+  the why and the impact) and one Accept, amber only for the newest open proposal, with Not now
+  under it. Not now is one sheet: Keep my plan rejects it with the owner's words as the reason, and
+  Ask for a new version sends them to the coach (from a proposal's page, in its conversation, with
+  the words carried). Decided, the card is one sentence ('Done. Applied as version 4.', 'Not now.
+  Your plan stays as it is.', 'This no longer applies. …'), which takes focus, and a row to its
+  version or its page; so does a card a revision replaces while focus is on it. An Accept that did
+  not save is one red line, and its button reads Try again, keeping focus. Ask for a new version
+  waits while an answer runs and while a limit shuts the composer. A proposal whose answer was cut
+  short is still shown and decided. The daily limit or a rate limit moves focus to the coach's
+  reply as it shuts the composer, once that reply is drawn, and the reply's Try again shows on the
+  tick the composer opens. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
@@ -402,6 +420,15 @@ and updates milestones.md.
   deleted. Not in this row: the period sheet (`v2/14d`), Strength and Running in the new shape
   (`v2/14e`), Muay Thai, Training load, Consistency and Recovery (`v2/14f`), the desktop list (`v2/14g`),
   and Body weight, whose read is not wired (`docs/known-issues.md`).
+- **Instrument v2 Progress period, one line and a sheet (`v2/14d`).** On the home and every view
+  the period is one quiet line at the top (`PeriodLine`: "Last 12 weeks", on a view after the way
+  back), which opens `PeriodSheet` ("Look back over", five links, the one shown checked),
+  code-split and fetched on intent through Train's `LazySheet`; a failed fetch says "Couldn’t open
+  the periods" with Try again. While another period loads the screen holds its frame, dimmed, inert and busy.
+  Offline the line says what is still shown; without JavaScript the five links sit under it. The
+  chip row (`PeriodPicker`) left Progress and stays on the exercise page. `ChartTable` keys its
+  rows by position, so a repeated month label no longer stops a page mounting. Body weight is
+  still owed (`docs/known-issues.md`). The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

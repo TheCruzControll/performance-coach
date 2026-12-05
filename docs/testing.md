@@ -549,8 +549,8 @@ The desktop specs (most also run axe and take screenshots in both themes):
   order and a ring of at least 2 px in dark, light
   and forced colours; hover on every primitive; no hover and 44 px targets on a 1180 × 820 touch
   screen; a phone swipe; and Security's stacked step-up over Remove passkey.
-- `main-screens.desktop.e2e.ts`: Progress wide, its view nav and period picker in one row over
-  the view (whose own layout `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
+- `main-screens.desktop.e2e.ts`: Progress's home in the readable column until `v2/14g`, its period
+  line over the sentence (whose own layout `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
   readable column (the same at 1023 px); Security in the readable column beside the rail, its four
   sections and Sign out read and Tab in order; /design up to `--content-wide` with Color beside
   Type (one column at 1023 px); a 404 inside the shell, a 404 outside it and /offline centred.
@@ -1523,7 +1523,7 @@ slot; serial specs only.
   `?new`, which start a workout.
 - Logging specs assert the outbox and read rows in the next animation frame; a quota error is
   faked by stubbing `IDBObjectStore.prototype.put`.
-- `workout-sync-wiring.e2e.ts` records keepalive fetch and `sendBeacon` calls in
+- `workout-sync-wiring.serial.e2e.ts` records keepalive fetch and `sendBeacon` calls in
   `sessionStorage`, because Chromium does not show pagehide keepalive traffic to Playwright.
 - A spec whose route handler reads `route.fetch()` responses for requests it does not own ends
   by unrouting with `{ behavior: 'ignoreErrors' }`: closing the context disposes those responses.
@@ -2103,16 +2103,17 @@ Authentication guards it):
     sends. With the keyboard down, the box sits above the home indicator and clear of the bottom bar,
     and scrolling to the last message stops above it, so nothing hides under the box.
 11. Coach (M5), Accept on a proposal: ask the coach for a change to next week's plan. A proposal card
-    follows its answer, with what changes, why, and the impact on each week, and with Accept, Reject
-    and Ask for changes. Nothing changes until Accept. Tap Accept: the card reads 'Applied as version
-    N' with 'View in Train', and that link opens the version in Train. Reject opens a sheet with an
-    optional reason, for a proposal you do not want.
+    follows its answer: what changes as a Now and After table, 'Why, and what stays the same' (its
+    page, with the why and the impact on each week), one amber Accept and Not now under it. Nothing
+    changes until Accept. Tap Accept: the card reads 'Done. Applied as version N.' with 'See it in
+    your plan', which opens the version in Train, and VoiceOver is on that sentence. Not now opens
+    one sheet: Keep my plan, with an optional reason, for a proposal you do not want, or Ask for a
+    new version, which sends what you typed to the coach.
 12. Coach (M5), the offline notice: turn on airplane mode and ask the coach a question. The message
     box reads 'Offline' and still sends; the turn ends on the coach's reply 'You’re offline. I need a
     connection to answer. Logging your workout still works.' with a Try again row. With a proposal
-    card on screen, Accept, Reject and Ask for changes are disabled, and the card says 'You’re
-    offline. Decide once you’re back online.' Turn airplane mode off and tap Try again: the answer
-    streams.
+    card on screen, Accept and Not now are disabled, and the card says 'You’re offline. Decide once
+    you’re back online.' Turn airplane mode off and tap Try again: the answer streams.
 13. Coach (M5), a logged weigh-in and Undo: ask "I weighed 82.4 kg this morning". The answer says it
     logged the weight, and a card after it reads 'Logged 82.4 kg for today' with an Undo button. Tap
     Undo: the button is busy, then the card reads 'Undone'. After a reload the card is gone, because
@@ -2126,10 +2127,10 @@ Authentication guards it):
     is marked 'so far'. With VoiceOver on, swipe through a chart and its table: the title and summary
     are read, and the table gives the same numbers as the plot. Note what VoiceOver says for a line
     chart's group, since its label mentions the arrow keys, which a phone does not have.
-15. Progress (M6), offline on the iPhone: on Overview, turn on airplane mode, tap Strength, then
-    'Last 26 weeks' in the period picker. Both switches are cancelled, the numbers on screen stay,
-    and 'You’re offline — showing 12 weeks' appears above the views. Turn airplane mode off: the
-    notice clears and the switch works.
+15. Progress (M6), offline on the iPhone: on the home, turn on airplane mode. The period line at
+    the top reads 'Offline. Showing the last 12 weeks as loaded' and opens nothing; tap Strength:
+    the switch is cancelled and the numbers on screen stay. Turn airplane mode off: the line is
+    'Last 12 weeks' again, it opens the period sheet, and a period in it switches.
 16. Progress (M6), a weekly review on the iPhone: open Progress, then Reviews, then a reviewed week
     under 'Weekly reviews' (newest first). Its hero shows the week, the one-sentence summary and the
     adherence meter, and planned against completed reads in words. The next-week card offers its

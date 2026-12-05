@@ -22,6 +22,25 @@ export const PERIOD_WORDS: Readonly<Record<Period, { sheet: string; line: string
 	all: { sheet: 'Everything', line: 'Everything' }
 };
 
+/**
+ * A period's link in the sheet, by its parts: the sheet's word is drawn, and the words around it
+ * are for assistive technology only, so the link's name is the period line ('Last 4 weeks') and
+ * holds the drawn word (WCAG 2.5.3). 'A year' is not inside 'Last 12 months', so that one name is
+ * the drawn word then the line: 'A year, the last 12 months'.
+ */
+export function periodName(period: Period): { before: string; drawn: string; after: string } {
+	const { sheet, line } = PERIOD_WORDS[period];
+	const at = line.indexOf(sheet);
+	if (at < 0) return { before: '', drawn: sheet, after: `, the ${line.toLowerCase()}` };
+	return { before: line.slice(0, at), drawn: sheet, after: line.slice(at + sheet.length) };
+}
+
+/** The period line offline (spec 3.1, 10.4): 'Offline. Showing the last 12 weeks as loaded'. */
+export function offlineLine(period: Period): string {
+	const shown = period === 'all' ? 'everything' : `the ${PERIOD_WORDS[period].line.toLowerCase()}`;
+	return `Offline. Showing ${shown} as loaded`;
+}
+
 export const PROGRESS_VIEWS = ['overview', 'strength', 'running', 'general'] as const;
 export type ProgressView = (typeof PROGRESS_VIEWS)[number];
 
