@@ -308,18 +308,17 @@ export function check(
 			return `occurs ${found.length} times in PRD §${section}, so it names no one place`;
 		const [i, at] = found[0]!;
 		covered.get(section)![i]!.fill(true, at, at + quote.length);
-		if (row) {
-			placed.set(row.id, [section, i, at, quote.length]);
-			// The second of two twins adds nothing: the pair is one quoter.
-			if (!(row.twin && placed.has(row.twin))) {
-				const counts = quoters.get(section)![i]!;
-				for (let c = at; c < at + quote.length; c += 1) counts[c]! += 1;
-			}
+		// The second of two twins adds nothing: the pair is one quoter. A context entry is a
+		// quoter too, so a row cannot rest on words a context entry also quotes.
+		if (!(row?.twin && placed.has(row.twin))) {
+			const counts = quoters.get(section)![i]!;
+			for (let c = at; c < at + quote.length; c += 1) counts[c]! += 1;
 		}
+		if (row) placed.set(row.id, [section, i, at, quote.length]);
 		return null;
 	};
 	/** A quote under MIN_QUOTE that is one whole word, such as a metric's name: "INP". */
-	const oneWord = (quote: string) => /^[\p{L}\p{N}]{2,}$/u.test(quote);
+	const oneWord = (quote: string) => /^(?=.*\p{L})[\p{L}\p{N}]{2,}$/u.test(quote);
 	const seen = new Set<string>();
 
 	for (const row of rows) {
@@ -379,6 +378,24 @@ export function check(
 		}
 	}
 
+	// Context is placed before rows are judged alone, so its words count against them.
+	for (const entry of context) {
+		const quote = squash(entry.quote);
+		const at = `PRD §${entry.section}: context "${quote}"`;
+		if (entry.why.trim() === '') errors.push(`${at} needs a why`);
+		const count = words(quote).length;
+		if (count > CONTEXT_WORDS) {
+			errors.push(
+				`${at} is ${count} words: a context entry holds at most ${CONTEXT_WORDS}, so no requirement hides in one`
+			);
+		}
+		if (quote.length < MIN_QUOTE) errors.push(`${at} is too short to name one place`);
+		else {
+			const miss = place(entry.section, quote);
+			if (miss) errors.push(`${at} ${miss}`);
+		}
+	}
+
 	const byId = new Map(rows.map((row) => [row.id, row]));
 	for (const row of rows) {
 		if (row.twin !== undefined) {
@@ -421,22 +438,6 @@ export function check(
 		}
 	}
 
-	for (const entry of context) {
-		const quote = squash(entry.quote);
-		const at = `PRD §${entry.section}: context "${quote}"`;
-		if (entry.why.trim() === '') errors.push(`${at} needs a why`);
-		const count = words(quote).length;
-		if (count > CONTEXT_WORDS) {
-			errors.push(
-				`${at} is ${count} words: a context entry holds at most ${CONTEXT_WORDS}, so no requirement hides in one`
-			);
-		}
-		if (quote.length < MIN_QUOTE) errors.push(`${at} is too short to name one place`);
-		else {
-			const miss = place(entry.section, quote);
-			if (miss) errors.push(`${at} ${miss}`);
-		}
-	}
 	for (const [section, list] of blocks) {
 		list.forEach((block, i) => {
 			for (const words of uncovered(block, covered.get(section)![i]!))

@@ -120,6 +120,13 @@ describe('traceability check', () => {
 		).toContain('7.2: quote is part of a longer word in PRD §7: "IN"');
 	});
 
+	it('counts a context entry as a quoter, so a row cannot rest on words context also quotes', () => {
+		const context = [{ section: '7', quote: 'Rest timer between sets', why: 'a lead-in' }];
+		expect(errors([proven, timer, criterion], false, context)).toEqual([
+			'7.2: every word it quotes is quoted by another row, so it could be deleted unnoticed: "Rest timer between sets"'
+		]);
+	});
+
 	it('lets two rows share a quote only as twins: each names the other, on different surfaces', () => {
 		const coach: Requirement = { ...timer, id: '7.8', surface: 'coach', twin: '7.2' };
 		const screen: Requirement = { ...timer, twin: '7.8' };
