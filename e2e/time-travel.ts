@@ -28,10 +28,12 @@
  *   is not checked on its shape, only on its input fingerprint, which hashes the goals' dates: one
  *   left open across a travel would read 'profile changed' where a real week leaves it. So travel
  *   refuses while a re-plan is open.
- * For a disposable database only: it refuses any database whose name does not end in `_e2e`.
+ * For a disposable database only: before connecting it refuses any database disposableTarget
+ * refuses (not on this machine, or not named as disposable), and once connected any whose name
+ * does not end in `_e2e`.
  */
 import pg from 'pg';
-import { LOCAL_DATABASE_URLS } from '../src/lib/server/db/migrate';
+import { disposableTarget, LOCAL_DATABASE_URLS } from '../src/lib/server/db/migrate';
 
 /** Tables whose times belong to the real clock: sign-in, sessions, limits, telemetry, the catalogue. */
 const REAL_TIME =
@@ -139,9 +141,10 @@ export async function travel(days: number): Promise<Travelled> {
 	if (!Number.isInteger(days) || days <= 0 || days % 7 !== 0) {
 		throw new Error(`travel(${days}): whole weeks only, so weekdays hold`);
 	}
-	const client = new pg.Client({
-		connectionString: process.env.E2E_DATABASE_URL || LOCAL_DATABASE_URLS.e2e
-	});
+	const url = process.env.E2E_DATABASE_URL || LOCAL_DATABASE_URLS.e2e;
+	const target = disposableTarget(url);
+	if (!target.ok) throw new Error(`travel: refusing before connecting: ${target.reason}`);
+	const client = new pg.Client({ connectionString: url });
 	await client.connect();
 	try {
 		const { rows: named } = await client.query<{ name: string }>(
