@@ -145,6 +145,22 @@ describe('getProgressOverview', () => {
 		}
 	);
 
+	it.each(['12w', 'all'] as const)(
+		'passes the general figures the Progress home reads through unchanged, at %s',
+		async (period) => {
+			await withRollback(async (db) => {
+				const { owner } = await seedDataset(db);
+				const query = { period, today: TODAY };
+				const o = await getProgressOverview(db, owner, query);
+				const general = await getGeneralDashboard(db, owner, query);
+				expect(o.general.adherence).toEqual(general.adherence);
+				expect(o.general.muayThai).toEqual({ total: general.muayThai.total });
+				expect(o.general.figures.training_time).toEqual(general.figures.training_time);
+				expect(o.general.figures.muay_thai_load).toEqual(general.figures.muay_thai_load);
+			});
+		}
+	);
+
 	it('reads each kind once per window for all three services, one query at a time', async () => {
 		await withRollback(async (db) => {
 			const { owner } = await seedDataset(db);

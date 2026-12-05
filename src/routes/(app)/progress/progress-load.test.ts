@@ -92,6 +92,7 @@ function overview(parts: Partial<ProgressOverview> = {}, period: Period = '12w')
 		kpis: [kpi('tonnage'), kpi('sessions')],
 		series: { keyLifts: [], load: [] },
 		availability: {} as ProgressOverview['availability'],
+		general: {} as ProgressOverview['general'],
 		timeline: [
 			{
 				section: 'prs',

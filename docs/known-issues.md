@@ -192,6 +192,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   not anything Paper draws on Progress. On a 393 × 659 phone the Period links start under the tab
   bar at first paint until `v2/14` redraws Progress. Closes when `v2/14` redraws Progress's home
   (`src/routes/(app)/progress/WeekSoFar.svelte`).
+- **The home's rows are decided from the chosen period's weeks, not from the period or before it.**
+  Design 4.3 shows a row when its view has something "in the period or before it". The home's
+  Running, Muay Thai, Training load, Recovery and Body weight rows (`screens/home.ts`) are decided
+  from what the period holds, because the overview has no "ever" flag and the home adds no query.
+  A view with history only before a short period is left off the home until a longer period is
+  chosen (v2/14b). Closes when the overview says whether a view was ever logged, or 4.3 is changed
+  to match. The Strength row says "None in these weeks" when no lift has a trend in the period, even
+  with strength sessions logged there (no estimate yet): the overview's tonnage shows the sets, but
+  4.3 gives no row words for that case (found in review of v2/14b; not fixed).
+- **The home's distance chart can start weeks before the owner's first run.** Its "from" end is the
+  period's first week, so a runner who started in September can read "0 km a week in August" (found
+  in review of v2/14b). Closes when the home is drawn (`v2/14c`) and its chart starts at the first
+  week with a run.
 - **An off-plan line on Train names itself date first; plan lines lead with what they show.** The
   off-plan line (`src/routes/(app)/train/cards.server.ts`) is a group, not a link, so the label
   rule does not apply. Closes when both use one name shape.
