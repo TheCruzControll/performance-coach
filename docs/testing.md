@@ -360,8 +360,9 @@ Whole files run, about 150 tests. The other jobs run as on any manual run.
 
 Each leg uploads `playwright-<run id>-<group>-<engine>-1` (`test-results/`, `playwright-report/`
 and the server logs), kept 90 days instead of 14. Every trace, video and screenshot is in both
-folders (the HTML report copies them), so a run's artifacts come to several hundred MB. To check
-one:
+folders (the HTML report copies them): run 47495372972, the first, came to 796 MB over its three
+legs. Never pass an evidence run's id to `pnpm e2e:timings`: its legs hold a subset of the files
+and the recording slows them, so the shard plans would drift. To check one:
 
 ```sh
 gh run download <run id> -n playwright-<run id>-serial-chromium-1 -D evidence
