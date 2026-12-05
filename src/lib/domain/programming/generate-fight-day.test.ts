@@ -23,18 +23,25 @@ import type { TrainingProfile } from '../profile/types';
 import type { Discipline, Weekday } from '../profile/catalog';
 import type { ReplanDirective } from '../training/replan';
 import type { BlockPlan, ProgramPlan, SessionPlan } from '../training/types';
+import { SESSION_INTENSITIES } from '../training/vocabulary';
+import { DecisionLog } from './decisions';
 import { evaluateWeek } from './evaluate/week';
-import { generateProgram } from './generate';
+import { firstDraft, generateProgram, STAGES } from './generate';
 import { buildProgrammingInput } from './input';
+import { checkWeek } from './interference';
 import { nextBlockDates } from './next-block/dates';
 import { generateNextBlock } from './next-block/generate';
 import { nextBlockInput } from './next-block/input';
 import { generateReplan, replanSkeleton } from './periodisation/replan';
+import { PLACEMENT } from './placement';
 import { eventKindOf } from './priority/weights';
 import type { CycleDirectives } from './review/directives';
 import { SESSIONS_WANTED } from './rules/days';
 import { RULE_BY_ID } from './rules/registry/index';
+import { openDates } from './running';
 import { SCENARIO_START, SCENARIOS, scenarioDay } from './scenarios';
+import type { GenerateOptions } from './stage';
+import { prepare } from './stages/prepare';
 
 const MONDAY = { startsOn: SCENARIO_START, firstPlannedDay: SCENARIO_START };
 const THURSDAY = { ...MONDAY, firstPlannedDay: scenarioDay(1, 3) };
@@ -392,6 +399,174 @@ describe('why a fight week leaves a session out', () => {
 			],
 			['placement.no_room', 'Muay Thai technique', 'no day before the fight is left this week']
 		]);
+	});
+});
+
+/** The plan, and its weeks as placement left them: the stages run as generateProgram runs them. */
+function placedOf(profile: TrainingProfile, options: GenerateOptions) {
+	const input = inputOf(profile);
+	const log = new DecisionLog();
+	const prepared = prepare(input, options, log);
+	let draft = firstDraft(prepared);
+	let wanted: BlockPlan[] = [];
+	for (const stage of STAGES) {
+		if (stage.name === 'placement') wanted = draft.blocks;
+		draft = stage.run(draft, { input: prepared.input, options, log });
+		if (stage.name === 'placement') break;
+	}
+	const plan = generateProgram(input, options);
+	return { input: prepared.input, plan, wanted, placed: draft.blocks, demand: draft.demand! };
+}
+
+const PLAN_AS = SESSION_INTENSITIES.indexOf(PLACEMENT.planStrengthAs);
+/** A session as placement judges it: a generated lift at least as hard as its block's hardest. */
+const judged = (s: SessionPlan): SessionPlan =>
+	s.kind === 'strength' &&
+	s.source === 'generator' &&
+	SESSION_INTENSITIES.indexOf(s.intensity) < PLAN_AS
+		? { ...s, intensity: PLACEMENT.planStrengthAs }
+		: s;
+
+/**
+ * Each session the week from `startsOn` leaves out, beside a lower goal's session holding a day it
+ * could take cleanly as placement left the week: in that session's place, its day and time (so the
+ * week holds as many free days and doubles as before), breaking no 'avoid' rule against a session
+ * ranked at or above it, the Sunday before and the Monday after's commitments judged with it. A
+ * session's rank is its goal's place in the generator's order, the leader first.
+ */
+function cleanDaysHeldBelow(
+	profile: TrainingProfile,
+	options: GenerateOptions,
+	{ input, plan, wanted, placed, demand }: ReturnType<typeof placedOf>,
+	startsOn: IsoDate
+) {
+	const rank = (s: SessionPlan) => {
+		const at = input.goals.findIndex((g) =>
+			g.disciplines.some((d) => SESSIONS_WANTED[d].stream === streamOf(s))
+		);
+		return at < 0 ? input.goals.length : at;
+	};
+	const fights = profile.goals.flatMap((g) =>
+		eventKindOf(g) === 'fight' && g.eventDate ? [g.eventDate] : []
+	);
+	const weeks = placed.flatMap((b, i) => b.weeks.map((week, n) => ({ week, b: i, n })));
+	const k = weeks.findIndex((w) => w.week.startsOn === startsOn);
+	const { week, b, n } = weeks[k]!;
+	const path = `blocks.${b}.weeks.${n}`;
+	const around = [
+		...(weeks[k - 1]?.week.sessions ?? []).filter((s) => s.date === addDays(startsOn, -1)),
+		...(weeks[k + 1]?.week.sessions ?? []).filter(
+			(s) => s.source === 'commitment' && s.date === addDays(week.endsOn, 1)
+		)
+	];
+	const open = openDates(week, demand.budget.days, options.firstPlannedDay);
+	const firstFight = fights.filter((f) => f >= startsOn && f <= week.endsOn).sort()[0]!;
+	const limit = week.targets.strengthLimit ?? null;
+	const lifts = week.sessions.filter((s) => s.source !== 'commitment' && s.kind === 'strength');
+	const left = plan.decisions
+		.filter((d) => d.kind === 'session_dropped' && d.refs.includes(path))
+		.flatMap(
+			(d) => wanted[b]!.weeks[n]!.sessions.find((s) => s.title === d.evidence.session) ?? []
+		);
+	return left.flatMap((x) =>
+		week.sessions
+			.filter((y) => y.source !== 'commitment' && rank(y) > rank(x))
+			.filter((y) => {
+				if (x.discipline === 'muay_thai' && y.date >= firstFight) return false;
+				if (x.kind === 'strength' && limit)
+					if (limit.lastOn === null || y.date > limit.lastOn || lifts.length >= limit.sessions)
+						return false;
+				const there = { ...x, date: y.date, timeOfDay: y.timeOfDay, orderInDay: y.orderInDay };
+				const of = new Map(
+					[...around, ...week.sessions.filter((s) => s !== y), there].map((s) => [judged(s), s])
+				);
+				return !checkWeek([...of.keys()], { openDates: open }).some(
+					(v) =>
+						v.severity === 'avoid' &&
+						v.sessions.some((s) => of.get(s) === there) &&
+						v.sessions.some((s) => of.get(s) !== there && rank(of.get(s)!) <= rank(x))
+				);
+			})
+			.map((y) => `${x.title} left out, ${y.title} below it holds ${y.date}, which it could take`)
+	);
+}
+
+/** The story's owner as SCENARIOS.journey() has it, its class hard and a hard run club too. */
+function hardClasses(
+	order: readonly ('fight' | 'marathon' | 'strength' | 'second fight')[],
+	fight: IsoDate,
+	schedule: { days: number; available: readonly Weekday[]; classes: readonly Weekday[] },
+	club: { day: Weekday; timeOfDay: 'morning' | 'evening' },
+	classTime: 'morning' | 'evening'
+): TrainingProfile {
+	const p = SCENARIOS.journey();
+	const [f, marathon, strength] = p.goals;
+	const [own] = p.schedule.commitments;
+	const goals = {
+		fight: { ...f!, eventDate: fight },
+		marathon: marathon!,
+		strength: strength!,
+		'second fight': {
+			...f!,
+			id: '00000000-0000-4000-8000-000000000199',
+			title: 'Second fight',
+			eventDate: addDays(fight, 1)
+		}
+	};
+	p.goals = order.map((k, i) => ({ ...goals[k], priority: i + 1 }));
+	p.schedule = {
+		...p.schedule,
+		daysPerWeek: schedule.days,
+		availableDays: [...schedule.available],
+		commitments: [
+			{ ...own!, days: [...schedule.classes], timeOfDay: classTime, intensity: 'hard' },
+			{
+				...own!,
+				id: '00000000-0000-4000-8000-000000000201',
+				discipline: 'running',
+				label: 'Run club',
+				days: [club.day],
+				timeOfDay: club.timeOfDay,
+				intensity: 'hard'
+			}
+		]
+	};
+	return p;
+}
+
+/**
+ * A session whose every day left breaks a rule against a session ranked at or above it takes a
+ * lower goal's day, in a week holding a fight, when that day is one it can take cleanly (the third
+ * review's owners, hard classes and a hard run club; generate-fight-day-sweep.test.ts pins them
+ * too). The fight, three weeks out, leads the generator's order, so a class outranks every lift.
+ */
+describe('a fight week whose every day left to a lift breaks a rule', () => {
+	it('strength first, fights on the Thursday and Friday of week 3, four days: Strength A takes the Saturday the long run had', () => {
+		const owner = hardClasses(
+			['strength', 'fight', 'marathon', 'second fight'],
+			scenarioDay(3, 3),
+			{ days: 4, available: ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'], classes: ['tue', 'thu'] },
+			{ day: 'wed', timeOfDay: 'morning' },
+			'evening'
+		);
+		const built = placedOf(owner, MONDAY);
+		const { held } = weekOf(built.plan, scenarioDay(3, 0));
+		expect(held, 'the higher-ranked lift').toContain('2026-11-28 Strength A');
+		expect(cleanDaysHeldBelow(owner, MONDAY, built, scenarioDay(3, 0))).toEqual([]);
+	});
+
+	it('strength, the marathon, then a Monday fight in week 3, six days: Full body B keeps the Tuesday', () => {
+		const owner = hardClasses(
+			['strength', 'marathon', 'fight'],
+			scenarioDay(3, 0),
+			{ days: 6, available: MON_TO_SAT, classes: ['thu', 'sun'] },
+			{ day: 'sun', timeOfDay: 'morning' },
+			'morning'
+		);
+		const built = placedOf(owner, MONDAY);
+		const { held } = weekOf(built.plan, scenarioDay(3, 0));
+		expect(held, 'the higher-ranked lift').toContain('2026-11-24 Full body B');
+		expect(cleanDaysHeldBelow(owner, MONDAY, built, scenarioDay(3, 0))).toEqual([]);
 	});
 });
 
