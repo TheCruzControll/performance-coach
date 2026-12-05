@@ -84,7 +84,10 @@ export interface PrepaintCard {
 export interface PrepaintSnapshot {
 	v: 1;
 	workoutId: string;
-	/** A rest is shown: from 1024 px its timer sits above the card, so none is painted there. */
+	/**
+	 * A rest is shown: the resting screen takes the card's place (v2/10b), so from 1024 px none is
+	 * painted there.
+	 */
 	rest: boolean;
 	card: PrepaintCard;
 }

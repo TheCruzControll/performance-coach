@@ -323,6 +323,8 @@ const GROUPS: Group[] = [
 				await expect(page.getByTestId('rest-timer')).toHaveAttribute('data-phase', 'running');
 			});
 			await shot('workout', 'this-hurts', async () => {
+				// The resting screen covers the card until its Start next set (v2/10b).
+				await page.getByTestId('start-next').click();
 				const card = page.getByTestId('workout-main').getByTestId('exercise');
 				await card.getByTestId('exercise-actions').click();
 				await page.getByTestId('exercise-actions-sheet').getByTestId('action-pain').click();

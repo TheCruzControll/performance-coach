@@ -309,6 +309,18 @@ and updates milestones.md.
   with them showing gets a toast, not a block. The server's rules are unchanged. The e2e run
   (a step-up test that proves the codes in Postgres, and the already-ended device path) and the
   budgets are CI's to prove.
+- **Instrument v2 first-run frame (`v2/05a`), the frame half of `v2/05a`.** Every onboarding step
+  is one question in the new frame: Back and Finish later in its header (no Finish later on the
+  review), segments above the question (one per step that applies, not the review), the title in
+  Hubot with its lede, the body still today's editor, and one amber Continue with a skip link (Skip)
+  on the optional steps. A return visit to the welcome shows the resume line and Pick up there. A
+  failed editor load is a statement with Try again; a loading body is empty and busy. From 64 rem the
+  step is a 480 px column centred in the window, with no card, its body bounded to the window's
+  height until 05g (the v2/05a amendment: the body scrolls inside the column, the page does not).
+  `then=stay` saves a question without
+  moving on (`src/lib/server/forms/profile.ts`, its integration test in
+  `tests/integration/profile/onboarding-actions.test.ts`). Not yet: the Name step and its units sheet
+  (the second half of `v2/05a`), and every later sub-row. The e2e run is CI's to prove.
 - **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
   most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
   lift is a row with what you know of it, its sheet taking the set or the max, when and how you
@@ -400,6 +412,22 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 resting screen and effort (`v2/10b`), the second of eight for `v2/10`.** While
+  a rest that a set's Done started is held, `RestScreen.svelte` (`src/routes/workout`) is the
+  whole strength screen in place of the card, the navigation and the logger: the time in 112 px
+  numerals over a 3 px bar, Paused and Rest over, the effort's five radios (`EffortRow`, one
+  `set.edit` of the set the rest follows, through the store), the Next row and Start next set.
+  `resting.ts` says when it shows (6.1) and what the Next row names. `RestTimer.svelte` is gone;
+  Pause, Resume and Start the rest again are the × menu's rows while the resting screen shows a
+  rest; Start rest is gone from the workout. A stale rest (another device logged a newer set) shows
+  no screen, offers no menu rows and gets no vibration, tone or wake lock; no resting screen covers
+  a set this device could not save. Done by keyboard hands the focus to Start next set, and Start
+  next set to Complete set (or Add a set). The Up next announcement is said when Start next set
+  shows the next set. Done logs with no RPE, so the logger has no chips. F1, F2 and F5 of 10a: a
+  timed set with a load says `Hold · 12 kg` on its screen and `12 kg × 0:45` in a Next row, a Next
+  row's target is the words its screen shows, and `valuesOf`
+  (`src/lib/domain/workout/set-values.ts`) is the one pick of a set's ten fields. The e2e run and
+  the budgets are CI's to prove.
 - **Instrument v2 set screen words and effort scale (`v2/10a`), the first of eight for `v2/10`.**
   `src/lib/ui/workout/set-screen-words.ts` holds the set screen's words (the label line, the
   dashes, the numerals and their hint, the rest's Next row and buttons, the effort scale, the last

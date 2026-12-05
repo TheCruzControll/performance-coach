@@ -35,6 +35,7 @@ import {
 import { markAt, ms, usableAt } from './launch';
 import { PROGRAM_TZ, resetPrograms, seedProgram } from './program-support';
 import { query, TABS } from './support';
+import { afterDone } from './workout-support';
 
 const RTT_MS = 300;
 /** 1.6 Mbps down and 750 kbps up, in bytes per ms. */
@@ -199,6 +200,7 @@ async function firstSet(page: Page): Promise<number> {
 	if (['', '0'].includes(await load.getByRole('spinbutton').inputValue()))
 		await load.getByRole('button', { name: /^Increase / }).click();
 	await logger(page).getByTestId('complete-set').click();
+	await afterDone(page);
 	await page.waitForFunction(() => performance.getEntriesByName('pc:set-confirmed').length > 0);
 	return page.evaluate(() => performance.getEntriesByName('pc:set-confirmed')[0]!.duration);
 }

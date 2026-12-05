@@ -40,7 +40,6 @@ const doneSteps = (page: Page) =>
 		.locator('.segment[data-done="true"]')
 		.evaluateAll((els) => els.map((el) => el.getAttribute('data-step')));
 const next = (page: Page) => page.getByTestId('step-continue');
-const ahead = (page: Page) => page.getByRole('list', { name: 'What we’ll ask' });
 const skip = (page: Page) => page.getByTestId('step-skip');
 
 /** Continue (or Skip) and land on the next step, ready. */
@@ -105,17 +104,9 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 	const errors = trackConsoleErrors(page);
 	await gotoHydrated(page, '/onboarding');
 	await stepReady(page, 'welcome');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-		'Let’s build your plan around you'
-	);
-	// A first visit says what is ahead; there is nothing to pick up yet.
-	await expect(ahead(page).getByRole('listitem')).toContainText([
-		'Goals & priorities',
-		'Experience & strength',
-		'Your week'
-	]);
-	await expect(ahead(page).getByRole('listitem')).toHaveCount(3);
-	await expect(page.getByTestId('resume-card')).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('What’s your name?');
+	// A first visit has no resume line: there is nothing to pick up yet.
+	await expect(page.getByTestId('resume-line')).toHaveCount(0);
 	await expect(skip(page)).toHaveCount(0);
 	await captureScreen(page, testInfo, 'onboarding-welcome');
 	await page.getByRole('textbox', { name: 'What should your coach call you?' }).fill('Niko');
@@ -316,10 +307,8 @@ test('stopped at schedule: a new browser context picks up there, from /onboardin
 		const errors = trackConsoleErrors(again);
 		await gotoHydrated(again, '/onboarding');
 		await stepReady(again, 'welcome');
-		await expect(again.getByRole('heading', { level: 1 })).toHaveText('Welcome back');
-		const card = again.getByTestId('resume-card');
-		await expect(card).toContainText('You stopped at Schedule');
-		await expect(ahead(again)).toHaveCount(0);
+		await expect(again.getByRole('heading', { level: 1 })).toHaveText('What’s your name?');
+		await expect(again.getByTestId('resume-line')).toContainText('You stopped at your week');
 		await expect(next(again)).toHaveText('Continue');
 		// The answers so far are kept: the name, as the welcome's own field shows it.
 		await expect(
@@ -331,15 +320,8 @@ test('stopped at schedule: a new browser context picks up there, from /onboardin
 		expect(await audit(again)).toEqual([]);
 		await again.evaluate(() => document.documentElement.removeAttribute('data-theme'));
 		await captureScreen(again, testInfo, 'onboarding-resume');
-		// The card: 20 px corners (--radius-lg), flat on the page.
-		expect(
-			await card.evaluate((el) => {
-				const style = getComputedStyle(el);
-				return { radius: style.borderTopLeftRadius, raised: style.boxShadow !== 'none' };
-			})
-		).toEqual({ radius: '20px', raised: false });
 
-		await card.getByRole('link', { name: 'Pick up there' }).click();
+		await again.getByTestId('resume-link').click();
 		await expect(again).toHaveURL('/onboarding/schedule');
 		await stepReady(again, 'schedule');
 		expect(await doneSteps(again)).toEqual([
@@ -375,8 +357,7 @@ test('a profile never set up: Profile’s row starts at the welcome', async ({ p
 	await row.click();
 	await expect(page).toHaveURL('/onboarding');
 	await stepReady(page, 'welcome');
-	await expect(page.getByTestId('resume-card')).toHaveCount(0);
-	await expect(ahead(page).getByRole('listitem')).toHaveCount(3);
+	await expect(page.getByTestId('resume-line')).toHaveCount(0);
 });
 
 test('the progress bar marks only finished steps, and required steps have no Skip', async ({
@@ -384,13 +365,10 @@ test('the progress bar marks only finished steps, and required steps have no Ski
 }) => {
 	await gotoHydrated(page, '/onboarding/strength');
 	await stepReady(page, 'strength');
-	// No goal yet: no running or Muay Thai, so no specifics step.
-	await expect(segments(page)).toHaveCount(10);
+	// No goal yet: no running or Muay Thai, so no specifics step; the review has no segment.
+	await expect(segments(page)).toHaveCount(9);
 	await expect(progress(page)).toHaveAttribute('aria-valuenow', '4');
-	await expect(progress(page)).toHaveAttribute(
-		'aria-valuetext',
-		'Step 4 of 10: Strength baselines'
-	);
+	await expect(progress(page)).toHaveAttribute('aria-valuetext', 'Step 4 of 9: Strength baselines');
 	// Steps before this one were never answered: none is done.
 	expect(await doneSteps(page)).toEqual([]);
 	await moveOn(page, 'skip', 'equipment');
@@ -412,6 +390,9 @@ test('the progress bar marks only finished steps, and required steps have no Ski
 		await expect(skip(page), step).toHaveCount(0);
 	}
 	await expect(skip(page)).toHaveCount(0);
+	// The review has no segment: every segment is done or ahead, and the bar says so.
+	await expect(progress(page)).toHaveAttribute('aria-valuenow', '9');
+	await expect(progress(page)).toHaveAttribute('aria-valuetext', 'Review');
 });
 
 test('goals: Continue without a goal is refused and says why; a crafted Skip changes nothing', async ({
@@ -454,7 +435,7 @@ test('strength goals only: no specifics step, and its URL goes on to the next st
 	]);
 	await gotoHydrated(page, '/onboarding/strength');
 	await stepReady(page, 'strength');
-	await expect(segments(page)).toHaveCount(10);
+	await expect(segments(page)).toHaveCount(9);
 	await expect(page.getByTestId('step-progress').locator('[data-step="specifics"]')).toHaveCount(0);
 	await page.goto('/onboarding/specifics');
 	await expect(page).toHaveURL('/onboarding/equipment');
@@ -512,9 +493,8 @@ test('review: lifts by name with how each was found, and Edit comes back to the 
 	await block(page, 'welcome').getByRole('link', { name: /^Edit/ }).click();
 	await expect(page).toHaveURL('/onboarding?then=review');
 	await stepReady(page, 'welcome');
-	await expect(page.getByTestId('resume-card')).toHaveCount(0);
-	await expect(ahead(page)).toHaveCount(0);
-	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Welcome back');
+	await expect(page.getByTestId('resume-line')).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('What’s your name?');
 	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
 });
 

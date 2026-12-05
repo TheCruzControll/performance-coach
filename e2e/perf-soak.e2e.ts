@@ -24,7 +24,7 @@ import { adHoc } from '../scripts/lib/workout-seed';
 import { heapGrowth, lateInp, type HeapSample, type PhasedEntry } from './soak';
 import { resetPrograms } from './program-support';
 import { query } from './support';
-import { gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
+import { afterDone, gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
 
 /** Web Vitals' "good" INP: perf-workout.e2e.ts's gate, late in the workout too. */
 const INP_MS = 200;
@@ -114,14 +114,20 @@ function setsInOrder(kit: StrengthKit): PlannedSet[] {
 	return order;
 }
 
+/** How many sets this page has confirmed on screen (Logger's pc:set-confirmed). */
+const confirmations = (page: Page) =>
+	page.evaluate(() => performance.getEntriesByName('pc:set-confirmed').length);
+
 /**
- * One set with real taps: the amount up once, an RPE chip, Complete set; `weigh` first taps the
- * load up from 0. Done once the screen shows it: a row more done, or the superset's partner up.
- * Returns the taps.
+ * One set with real taps: the amount up once, Complete set, then the effort on the resting screen
+ * when the set starts a rest (v2/10b; the loop below works the rest, or clears it); `weigh` first
+ * taps the load up from 0. Done once the screen shows it (pc:set-confirmed marks that frame): the
+ * resting screen, or with no rest a row more done, or the superset's partner up. Returns the taps.
  */
 async function logOne(page: Page, { weigh }: PlannedSet): Promise<number> {
 	const name = (await heading(page).textContent())!.trim();
 	const done = await doneRows(page).count();
+	const confirmed = await confirmations(page);
 	if (weigh)
 		await logger(page)
 			.getByTestId('logger-load')
@@ -131,8 +137,13 @@ async function logOne(page: Page, { weigh }: PlannedSet): Promise<number> {
 		.getByTestId('logger-amount')
 		.getByRole('button', { name: /^Increase / })
 		.click();
-	await logger(page).getByRole('radio', { name: '9', exact: true }).click();
 	await logger(page).getByTestId('complete-set').click();
+	await expect.poll(() => confirmations(page)).toBeGreaterThan(confirmed);
+	const taps = weigh ? 3 : 2;
+	if (await pill(page).isVisible()) {
+		await pill(page).getByRole('radio', { name: '9', exact: true }).check();
+		return taps + 1;
+	}
 	await expect
 		.poll(
 			async () =>
@@ -140,7 +151,7 @@ async function logOne(page: Page, { weigh }: PlannedSet): Promise<number> {
 				(await doneRows(page).count()) > done
 		)
 		.toBe(true);
-	return weigh ? 4 : 3;
+	return taps;
 }
 
 /** The page's heap and DOM after a full garbage collection (Performance is enabled on `cdp`). */
@@ -203,12 +214,20 @@ test.describe('a long workout at 4× CPU', () => {
 				sheets += 1;
 			}
 			taps += await logOne(page, set);
-			if (i % REST_EVERY === 0 && (await pill(page).isVisible())) {
-				for (const control of ['+30 s', 'Pause rest', 'Resume rest', 'Skip'])
-					await pill(page).getByRole('button', { name: control, exact: true }).click();
+			const resting = await pill(page).isVisible();
+			if (i % REST_EVERY === 0 && resting) {
+				// +30 s on the time; Pause and Resume in the × menu; Start next set.
+				await pill(page).getByTestId('rest-time').click();
+				for (const row of ['menu-rest-pause', 'menu-rest-pause']) {
+					await page.getByTestId('workout-menu-button').click();
+					await page.getByTestId(row).click();
+				}
+				await page.getByTestId('start-next').click();
 				await expect(pill(page)).toHaveCount(0);
 				taps += 4;
 				restWorked += 1;
+			} else {
+				await afterDone(page);
 			}
 			if (i >= LATE_FROM) lateTaps += taps;
 			// The set syncs before the clock moves on, so no request is in flight across the jump.

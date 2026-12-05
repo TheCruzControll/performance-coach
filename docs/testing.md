@@ -560,10 +560,16 @@ The desktop specs (most also run axe and take screenshots in both themes):
   sheet, Tab list → editor → Save; the title alone while loading (`expectNoShift`), a chunk error
   with Retry, an offline save and the 404; on an iPhone, the loading editor's 28rem and the fixed
   Save bar.
-- `onboarding-desktop.serial.e2e.ts`: every step a card centred in the window, walked welcome →
-  review with the keyboard alone; Back, Skip and Continue in view under the form; no shift between
-  steps (card and action row); the offline and no-goal notices in the card above the actions,
-  taking focus; the review in two columns, its Edit returning to it.
+- `onboarding-desktop.serial.e2e.ts`: every step one question in a 480 px column centred across the
+  window and anchored at its top under the header, walked welcome → review with the keyboard alone;
+  Back at the window's top left and Finish later at its top right (48 px in, 40 px down), Continue
+  260 px wide under the form and in view on every step, the review included, with the page at
+  scrollY 0. The column is the window's height (the bounded desk frame, the v2/05a amendment, an
+  interim until 05g): on the specifics step and on the review, whose bodies are taller than the room
+  left, the body scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the
+  page still at 0, the actions' bottom in the window), and the keyboard reaches the body's last
+  control, the focus scrolling it into view. The segments 2 px tall; no sideways scroll; the offline
+  and no-goal notices in the column above Continue, taking focus; the review's Edit returning to it.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
