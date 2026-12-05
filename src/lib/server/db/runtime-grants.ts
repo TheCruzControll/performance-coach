@@ -9,10 +9,12 @@
  * and the login cannot create it, applyRuntimeGrants reports a skip with a warning; runMigrations
  * carries on, and the explicit callers (restore, db:grants) treat the skip as a failure.
  *
- * Plain Node: imports only pg, so scripts and the migration runner load it without a bundler.
+ * Plain Node: imports only pg and connection-target.ts (by its .ts specifier), so scripts and the
+ * migration runner load it without a bundler.
  */
 import pg from 'pg';
 import type { ClientBase } from 'pg';
+import { connectionTarget } from './connection-target.ts';
 
 export const RUNTIME_ROLE = 'coach_runtime';
 /** Serialises only grant runs on one database. Not the migration lock (727_001) or the owner-setup lock (727_002). */
@@ -20,9 +22,12 @@ export const RUNTIME_GRANTS_LOCK_KEY = 727_003;
 export const SETUP_HINT =
 	'locally: pnpm db:setup; on Neon: run CREATE ROLE coach_runtime NOLOGIN as the database owner (docs/deployment.md, "Least-privilege runtime role")';
 
-/** True for a URL whose user is the runtime role or one of its login roles (coach_app, coach_app_*). */
+/**
+ * True for a URL that logs in as the runtime role or one of its login roles (coach_app,
+ * coach_app_*), read as pg reads the user: a `user` query parameter wins over the URL's user name.
+ */
 export function isRuntimeRoleUrl(url: string): boolean {
-	return /^coach_(runtime|app)(_|$)/.test(decodeURIComponent(new URL(url).username));
+	return /^coach_(runtime|app)(_|$)/.test(connectionTarget(url).user);
 }
 
 /**

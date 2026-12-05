@@ -3,7 +3,8 @@
  * ConnectionParameters (what `new pg.Client` builds) on the connection string
  * `connectionConfig(url)` gives it. Every "is this database on this machine" decision reads it:
  * the test resets (migrate.ts disposableTarget) and the backup operator commands
- * (scripts/backup/cli-support.ts databaseTarget).
+ * (scripts/backup/cli-support.ts databaseTarget). So does "is this the runtime role"
+ * (runtime-grants.ts isRuntimeRoleUrl), which reads the user from here.
  *
  * Node runs it directly (type stripping) without a bundler, so it depends only on npm packages
  * and on modules imported with explicit .ts specifiers.
@@ -30,11 +31,16 @@ export interface ConnectionTarget {
 	 * parameter overrides it, or when PGHOST or the default fills it in.
 	 */
 	urlHost: string;
+	/**
+	 * The role pg logs in as: a `user` query parameter, else the URL's user name, else PGUSER, else
+	 * the operating system user.
+	 */
+	user: string;
 }
 
 /**
- * The host, port and database pg will connect to for `url`, and the host the URL itself names.
- * Throws, as pg would, on a connection string pg cannot read.
+ * The host, port, database and user pg will connect with for `url`, and the host the URL itself
+ * names. Throws, as pg would, on a connection string pg cannot read.
  */
 export function connectionTarget(url: string): ConnectionTarget {
 	const { connectionString } = connectionConfig(url);
@@ -44,7 +50,8 @@ export function connectionTarget(url: string): ConnectionTarget {
 		host,
 		port: target.port ?? Number.NaN,
 		database: target.database ?? '',
-		urlHost: hostInUrl(connectionString, host)
+		urlHost: hostInUrl(connectionString, host),
+		user: target.user ?? ''
 	};
 }
 

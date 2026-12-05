@@ -396,17 +396,28 @@ for the same phrase.
 the same resolver (`scripts/backup/pg-restore-target.ts`) before anything else, and applies the
 same rules: `--yes` only for a target on this machine, and only for a scratch name (`scratch_*`,
 `restore_*`, `drill_*` or `*_test`); otherwise a typed `<database>@<host>`, or
-`overwrite <database>@<host>` for any other name, `neondb` included. `pg_restore` is libpq, which
-reads what `pg` ignores (`hostaddr`, `service`, several hosts, `PGHOSTADDR`, `PGSERVICE`, a
-service file), so the script refuses a URL carrying any query parameter but `sslmode` and
-`channel_binding`, clears every `PG*` variable for `pg_restore`, and passes it the confirmed host,
-port, user and database as flags.
+`overwrite <database>@<host>` for any other name, `neondb` included, typed in a terminal: like
+`pnpm backup:restore` and `pnpm auth:reset-owner`, it refuses when standard input is not one, so a
+pipe cannot confirm. `pg_restore` is libpq, which reads what `pg` ignores (`hostaddr`, `service`,
+several hosts, `PGHOSTADDR`, `PGSERVICE`, a service file), so the script refuses a URL carrying
+any query parameter but `sslmode` and `channel_binding`, clears every `PG*` variable for
+`pg_restore`, and passes it the confirmed host, port, user and database as flags. For a target not
+on this machine it refuses `sslmode=disable`, `allow` and `prefer`, and connects with
+`sslmode=verify-full` and `sslrootcert=system`, the system's CA roots; the grants step after it
+gets the URL with `sslmode=verify-full`, through its environment. The runtime-role refusals of
+`pnpm db:grants` and `pnpm db:migrate` read the login role as `pg` does, a `user` query parameter
+included (`isRuntimeRoleUrl` in `src/lib/server/db/runtime-grants.ts`).
 
 What the host rule cannot see: a tunnel, port forward or proxy that listens on `localhost` (an SSH
 `-L`, a database proxy) carries a "local" connection to a remote server, and a Unix socket can be
 forwarded the same way. Nothing here can tell those apart from a local Postgres, so never open one
 to a hosted database while running the tests, `pnpm db:reset:test`, `pnpm db:reset:e2e`,
 `pnpm db:explain`, `pnpm backup:restore --yes` or `scripts/restore-backup.sh --yes`.
+
+What the terminal rule cannot see: a pseudo-terminal opened by a program (`script`, `expect`)
+passes for a terminal, so the typed confirmations of `scripts/restore-backup.sh`,
+`pnpm backup:restore` and `pnpm auth:reset-owner` stop an accident, not automation written to get
+past them.
 
 ## Secrets
 

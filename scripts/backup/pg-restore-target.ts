@@ -8,12 +8,23 @@
  *
  * The URL comes through the environment, so its password is never on a command line. The output
  * is NUL-separated, in FIELDS order. A refusal prints its reason (never the URL) and exits 2.
+ * The script prints `redacted` (the URL API's reading, so an empty user name cannot expose the
+ * password) and hands `grantsUrl` to scripts/db-grants.ts through the environment as well.
  *
  * pg_restore is libpq, which reads things node-postgres ignores: `hostaddr`, `service`, several
  * hosts in one, and PGHOSTADDR, PGSERVICE and ~/.pg_service.conf. So the URL may carry no query
  * parameter but sslmode and channel_binding, the host may not list several, and the database name
  * may not be one libpq would read as a connection string. The script then clears every PG*
  * variable for pg_restore and passes it --host, --port, --username and --dbname from here.
+ *
+ * TLS: a target on this machine keeps the URL's sslmode as written. Any other target is restored
+ * over TLS with the server's certificate and host name checked: sslmode=disable, allow and prefer
+ * (each can connect without TLS) are refused, and every other case (no sslmode, require,
+ * verify-ca, verify-full) connects with sslmode=verify-full and sslrootcert=system, the system's
+ * trusted CA roots (libpq 16+; Neon's certificates chain to a public root). Without
+ * sslrootcert=system, verify-full would need ~/.postgresql/root.crt. channel_binding passes on as
+ * the URL gives it. The grants step gets the same URL with sslmode=verify-full, which pg (Node's
+ * CA roots) verifies as libpq does.
  */
 import ConnectionParameters from 'pg/lib/connection-parameters';
 import { connectionConfig } from '../../src/lib/server/db/connection.ts';
@@ -27,6 +38,9 @@ const PASSED_ON = {
 	channel_binding: ['disable', 'prefer', 'require']
 } as const;
 
+/** The sslmodes that can connect without TLS: refused for a target that is not on this machine. */
+const PLAINTEXT_SSLMODES: readonly string[] = ['disable', 'allow', 'prefer'];
+
 const LABEL = 'the target';
 
 export interface PgRestoreTarget {
@@ -37,7 +51,10 @@ export interface PgRestoreTarget {
 	user: string;
 	/** The URL's password, else PGPASSWORD; '' for none (libpq then reads ~/.pgpass). */
 	password: string;
+	/** As the URL gives it for a local target; always verify-full for any other. */
 	sslmode: string;
+	/** 'system' (the system's CA roots) for a target that is not local; '' for a local one. */
+	sslrootcert: string;
 	channelBinding: string;
 	/** On this machine (localhost, 127.0.0.1, ::1 or a Unix socket): only then may --yes skip typing. */
 	local: boolean;
@@ -45,6 +62,10 @@ export interface PgRestoreTarget {
 	scratch: boolean;
 	/** What the operator types: `<database>@<host>`, or `overwrite <database>@<host>` for any other name. */
 	confirmation: string;
+	/** The URL, password and credential-like query values redacted by the URL API: safe to print. */
+	redacted: string;
+	/** The URL the grants step connects with: as given for a local target, sslmode=verify-full otherwise. */
+	grantsUrl: string;
 }
 
 /** The order the fields are printed in, NUL-separated. */
@@ -55,10 +76,13 @@ export const FIELDS = [
 	'user',
 	'password',
 	'sslmode',
+	'sslrootcert',
 	'channelBinding',
 	'local',
 	'scratch',
-	'confirmation'
+	'confirmation',
+	'redacted',
+	'grantsUrl'
 ] as const satisfies readonly (keyof PgRestoreTarget)[];
 
 /** The target pg_restore may be given for `url`, or a Refusal that never repeats the URL. */
@@ -88,22 +112,40 @@ export function pgRestoreTarget(url: string): PgRestoreTarget {
 			`Refusing to run: ${LABEL}'s database name would be read by pg_restore as a connection string.`
 		);
 	}
-	// Where it connects is connection-target.ts's alone; only the credentials are read here, as pg
-	// reads them.
-	const { port } = connectionTarget(url);
+	const local = isLocalHost(target.host);
+	if (!local && PLAINTEXT_SSLMODES.includes(passed.sslmode)) {
+		throw new Refusal(
+			`Refusing to run: ${LABEL} sets sslmode=${passed.sslmode}, which can connect to ${target.host} ` +
+				'without TLS and send the password and the data in the clear. A target that is not on this ' +
+				'machine is restored over TLS with its certificate and host name checked (verify-full): ' +
+				'use sslmode=require or verify-full, or leave sslmode out.'
+		);
+	}
+	let grantsUrl = url;
+	if (!local) {
+		const verified = new URL(url);
+		verified.searchParams.set('sslmode', 'verify-full');
+		grantsUrl = verified.toString();
+	}
+	// Where it connects is connection-target.ts's alone; only the password is read here, as pg
+	// reads it.
+	const { port, user } = connectionTarget(url);
 	const credentials = new ConnectionParameters(connectionConfig(url).connectionString);
 	const scratch = forceAllowed(target.name);
 	return {
 		host: target.host,
 		port,
 		database: target.name,
-		user: credentials.user ?? '',
+		user,
 		password: typeof credentials.password === 'string' ? credentials.password : '',
-		sslmode: passed.sslmode,
+		sslmode: local ? passed.sslmode : 'verify-full',
+		sslrootcert: local ? '' : 'system',
 		channelBinding: passed.channel_binding,
-		local: isLocalHost(target.host),
+		local,
 		scratch,
-		confirmation: scratch ? target.confirmation : `overwrite ${target.confirmation}`
+		confirmation: scratch ? target.confirmation : `overwrite ${target.confirmation}`,
+		redacted: target.redacted,
+		grantsUrl
 	};
 }
 

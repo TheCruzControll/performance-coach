@@ -9,7 +9,14 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENGINES, LEGS } from '../e2e/projects.ts';
-import { CHROMIUM_LEGS, JOURNEYS_CHROMIUM, JOURNEYS_WEBKIT, type Leg, legsFor } from './ci-legs.ts';
+import {
+	CHROMIUM_LEGS,
+	EVIDENCE_LEGS,
+	JOURNEYS_CHROMIUM,
+	JOURNEYS_WEBKIT,
+	type Leg,
+	legsFor
+} from './ci-legs.ts';
 import { KEY_PATTERN, MIN_SCANNED_KEY_LENGTH } from './client-secret-scan.ts';
 import { CEILING_MINUTES } from './e2e-timing.ts';
 
@@ -478,6 +485,46 @@ describe('CI e2e legs', () => {
 				}
 			}
 		}
+	});
+});
+
+describe('CI evidence run', () => {
+	/** `${{ … }}` in `template` evaluated for one leg's matrix entry (an absent field is falsy). */
+	const forLeg = (template: string, leg: Leg) =>
+		template.replace(/\$\{\{(.*?)\}\}/g, (_, inner: string) =>
+			String(evaluate(inner, { 'matrix.evidence': leg.evidence ? 'true' : '' }))
+		);
+
+	it('is a manual run’s boolean input, off by default, that the scope job passes to ci-scope.ts', () => {
+		const input = under(under(under(under(ci, 'on'), 'workflow_dispatch'), 'inputs'), 'evidence');
+		expect(value(input, 'type')).toBe('boolean');
+		expect(value(input, 'default')).toBe('false');
+		const scope = stepsOf(under(under(ci, 'jobs'), 'changes')).find(
+			(fields) => value(fields, 'id') === 'scope'
+		)!;
+		expect(value(under(scope, 'env'), 'EVIDENCE')).toBe('${{ inputs.evidence }}');
+	});
+
+	it('turns E2E_EVIDENCE on and keeps the artifact 90 days on an evidence leg only', () => {
+		const evidence = value(under(legStep(PLAYWRIGHT), 'env'), 'E2E_EVIDENCE')!;
+		const retention = value(
+			under(legStep('Upload screenshots and report'), 'with'),
+			'retention-days'
+		)!;
+		for (const leg of EVIDENCE_LEGS) {
+			expect(forLeg(evidence, leg), JSON.stringify(leg)).toBe('1');
+			expect(forLeg(retention, leg), JSON.stringify(leg)).toBe('90');
+		}
+		for (const leg of EVERY_LEG) {
+			expect(forLeg(evidence, leg), JSON.stringify(leg)).toBe('');
+			expect(forLeg(retention, leg), JSON.stringify(leg)).toBe('14');
+		}
+	});
+
+	it('uploads each evidence leg under a name of its own', () => {
+		const template = value(under(legStep('Upload screenshots and report'), 'with'), 'name')!;
+		const names = legsFor('workflow_dispatch', true).map((leg) => fill(template, asEntry(leg)));
+		expect(new Set(names).size, names.join(', ')).toBe(names.length);
 	});
 });
 
