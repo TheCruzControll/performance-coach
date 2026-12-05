@@ -498,7 +498,7 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   one by a rule and one by the room, stays out of its reach. Placement then gives the reason the
   week as it stands bears out, not that lower-priority sessions gave way, and still makes the plan
   (`src/lib/domain/programming/placement.ts`). No owner's plan is known to reach it: none of
-  about 34,000 swept plans did, and `src/lib/domain/programming/generate-fight-day.test.ts` builds
+  about 44,000 swept plans did, and `src/lib/domain/programming/generate-fight-day.test.ts` builds
   it at placement's boundary. Closes when more than one lower session may give way at once.
 - **Two fights in one week can put Muay Thai on the day before the second.** Placement keeps the
   week's Muay Thai before its first fight, but the schedule stage's event protection, moving a lift
