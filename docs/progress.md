@@ -349,6 +349,13 @@ and updates milestones.md.
   sign-in are gone, the owner's decision (docs/decisions.md). The words are in
   `src/routes/auth-words.ts`. Recovery and setup keep `AuthScreenLegacy` until `v2/04b` and
   `v2/04c`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 recovery (`v2/04b`), the second of three for `v2/04`.** `/recover` (the code,
+  the wrong-code line, "No codes left" on `/recover?no-codes`) and `/recover/passkey` (New passkey,
+  Running low, the Cancel sheet with its two rows) are on `AuthScreen`, one 480 px column at a desk.
+  A recovery session that runs out sends its page to sign-in's "Recovery ran out" (`?recovery=ended`,
+  the guard's one redirect, and the `signed-out` error kind). `SignOutPendingSheet` is two rows, as
+  on Security. The sign-in screen's Cancel gets a regression test for a failure after it. Setup
+  keeps `AuthScreenLegacy` until `v2/04c`. The e2e run and the budgets are CI's to prove.
 - **Adding a session to a program.** The builder, the storage
   (`src/lib/server/services/programs/add.ts`), Train's Add session sheet and the coach's proposal
   are built: `propose_program_adjustment` takes an `add_session` op, and accepting it is one new
