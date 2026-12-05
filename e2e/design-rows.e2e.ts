@@ -1,7 +1,8 @@
 /**
  * The Instrument v2 rows and toasts on /design, on a phone, in both themes. Data: a list row is
  * a 60 px row with a hairline under it, none under a list's last row; its value sits before the
- * chevron; a danger row's title is the danger colour with no chevron; no row draws a tile.
+ * chevron; a danger row's title is the danger colour with no chevron; a lead word sits in its own
+ * column before the title, and an empty lead keeps the column; no row draws a tile.
  * Feedback: a toast is a surface-2 line with 16 px corners and no icon unless it is a danger
  * toast; the undo is a strong text link; the confirm sheet's discard is a quiet danger block.
  * Colours are the rgb strings getComputedStyle returns.
@@ -83,7 +84,7 @@ for (const theme of ['dark', 'light'] as const) {
 		test('a list row is at least 60 px tall with a hairline under it, and a list’s last row has none', async ({
 			page
 		}) => {
-			await expect(page.locator('ul.list > li')).toHaveCount(7);
+			await expect(page.locator('ul.list > li')).toHaveCount(10);
 			const plain = await paint(
 				page.getByRole('button', { name: 'Exercise library', exact: true })
 			);
@@ -134,8 +135,37 @@ for (const theme of ['dark', 'light'] as const) {
 			await expect(soon.locator('.chevron')).toHaveCount(0);
 		});
 
+		test('a lead is a tertiary word in a 60 px column, and an empty lead keeps the column', async ({
+			page
+		}) => {
+			const first = page.getByRole('button', { name: 'First Squat 120 kg', exact: true });
+			const lead = first.locator('.lead');
+			await expect(lead).toHaveText('First');
+			const word = await paint(lead);
+			expect(word.fontSize).toBe('15px');
+			expect(word.color).toBe(c.tertiary);
+			expect(word.width).toBe(60);
+			// The titles start in one column, the line with an empty lead's too.
+			const starts = await Promise.all(
+				['First Squat 120 kg', 'Then Half marathon under 1:50', 'Add another goal'].map((name) =>
+					page
+						.getByRole('button', { name, exact: true })
+						.locator('.title')
+						.evaluate((el) => el.getBoundingClientRect().left)
+				)
+			);
+			expect(new Set(starts).size).toBe(1);
+			const add = page.getByRole('button', { name: 'Add another goal', exact: true });
+			await expect(add.locator('.chevron')).toHaveCount(0);
+			expect((await paint(add.locator('.title'))).color).toBe(c.secondary);
+			// A row without a lead has no column.
+			await expect(
+				page.getByRole('button', { name: 'Exercise library', exact: true }).locator('.lead')
+			).toHaveCount(0);
+		});
+
 		test('no row draws an icon tile', async ({ page }) => {
-			await expect(page.locator('ul.list > li')).toHaveCount(7);
+			await expect(page.locator('ul.list > li')).toHaveCount(10);
 			await expect(page.locator('ul.list .tile')).toHaveCount(0);
 		});
 	});

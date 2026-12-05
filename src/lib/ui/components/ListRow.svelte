@@ -7,8 +7,11 @@
   (a fact, "Backups · 6 h ago": no chevron, full contrast). `danger` draws the title in
   the danger colour with no chevron ("Sign out"); `strong` sets the title in semibold, the row a
   sheet keeps first ("Stay signed in"); `muted` the title in secondary (a past item), and
-  `valueTone="muted"` the value in tertiary (a placeholder, "Choose"). Full-width, at least 60 px tall: an easy thumb
-  target.
+  `valueTone="muted"` the value in tertiary (a placeholder, "Choose"). `lead` puts a word in a
+  fixed column before the title, in tertiary `--type-secondary` ("First", "Then"), as wide as the
+  caller's `--row-lead` (6 rem unless set); an empty lead keeps the column, so a row without one
+  lines up with those that have it. Without `lead` there is no column. Full-width, at least 60 px
+  tall: an easy thumb target.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -20,6 +23,11 @@
 	interface Props {
 		title: string;
 		subtitle?: string;
+		/**
+		 * A word in a fixed column before the title ("First", "Then"), `--row-lead` wide; '' keeps
+		 * the column empty. Left out, the row has no column.
+		 */
+		lead?: string;
 		/**
 		 * @deprecated v2 rows have no icon tiles: the icon is accepted and not drawn. Removed when
 		 * the last screen row drops it.
@@ -66,6 +74,7 @@
 	let {
 		title,
 		subtitle,
+		lead,
 		icon: _icon,
 		tone: _tone,
 		value,
@@ -83,7 +92,10 @@
 </script>
 
 {#snippet body()}
-	<span class="text">
+	<!-- The lead's space is its own: a row without a lead keeps its text exactly as it was, and one
+	     with a lead reads "First Squat 120 kg". -->
+	{#if lead !== undefined}<span class="lead">{lead}</span>
+	{/if}<span class="text">
 		<span class="title">{title}</span>
 		{#if subtitle}<span class="subtitle">{subtitle}</span>{/if}
 	</span>
@@ -181,6 +193,15 @@
 	.row[aria-current='page'] {
 		background: var(--color-surface-2);
 		box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
+	}
+
+	/* The lead column: one word in tertiary, 15/18, as wide as the caller's --row-lead. */
+	.lead {
+		flex: none;
+		width: var(--row-lead, 6rem);
+		font: var(--type-secondary);
+		line-height: 1.2;
+		color: var(--color-text-tertiary);
 	}
 
 	.text {

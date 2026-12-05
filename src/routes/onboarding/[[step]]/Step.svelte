@@ -10,6 +10,7 @@
 
   Continue on a question that is not the step's last saves it with `then=stay` and shows the next
   one; on the last it saves as before, marks the step done and goes on (or back to the review).
+  On goals it is disabled until a goal is open: each goal saves on its own, from its sheet.
   Back and Finish later save a changed step first, without marking it done, and leave even when it
   cannot save yet. Opened from the review's Edit, Back, Continue and Skip return to the review. A
   return visit's resume line and its "Pick up there" link sit under the welcome's question. An
@@ -97,18 +98,6 @@
 	const shown = $derived(questions.current);
 	/** Back goes to the question before on a step with several; to the step before otherwise. */
 	const hasBack = $derived(Boolean(subs.top) || !questions.first || previous !== null);
-	/** Whether a goal is open: the goals question's second lede (§3.10). */
-	const hasOpenGoal = $derived(
-		key === 'goals' && Array.isArray(saved) && (saved as Goal[]).some((g) => g.priority !== null)
-	);
-	const lede = $derived(
-		resume
-			? resumeLine(resume)
-			: shown.ledeWithGoal && hasOpenGoal
-				? shown.ledeWithGoal
-				: shown.lede
-	);
-	const label = $derived(shown.button ?? 'Continue');
 
 	let Editor = $state<SectionEditor['Editor'] | null>(null);
 	let Summary = $state<Component<ComponentProps<typeof ProfileSummary>> | null>(null);
@@ -118,6 +107,28 @@
 	let heading = $state<HTMLElement>();
 	let body = $state<HTMLElement>();
 	let afterSave: SectionEditor['afterSave'];
+
+	/**
+	 * Whether a goal is open, from the goals as they stand: each saves on its own, from its sheet,
+	 * into the editor's value. It picks the question's lede (§3.10), and until one is open the
+	 * goals' Continue is disabled (Paper, "Goals empty"), the server's check behind it.
+	 */
+	const hasOpenGoal = $derived.by(() => {
+		if (key !== 'goals') return false;
+		const goals = form ? form.value : saved;
+		return Array.isArray(goals) && (goals as Goal[]).some((g) => g.priority !== null);
+	});
+	/** Continue waits for the body, and on goals for an open goal. */
+	const blocked = $derived(!form || (key === 'goals' && !hasOpenGoal));
+
+	const lede = $derived(
+		resume
+			? resumeLine(resume)
+			: shown.ledeWithGoal && hasOpenGoal
+				? shown.ledeWithGoal
+				: shown.lede
+	);
+	const label = $derived(shown.button ?? 'Continue');
 
 	// A new question or sub-screen opens at its top. At a desk the body is what scrolls (the page
 	// does not, so `window.scrollTo` cannot reach it), and it would keep the last one's scroll.
@@ -343,7 +354,7 @@
 				size="lg"
 				block
 				loading={form?.busy}
-				disabled={!form}
+				disabled={blocked}
 				onclick={() => go(key === null ? '?/complete' : '?/save')}
 				data-testid="step-continue">{label}</Button
 			>
@@ -476,6 +487,23 @@
 	/* Name's field is 28 px under its title (Paper, "Name"); under a resume line, 24 as any body. */
 	.step.foot .body:not(.with-lede) {
 		padding-top: var(--space-7);
+	}
+
+	/*
+	 * Below 64 rem the foot layout holds the Name body's height while its code loads (the server
+	 * renders the body empty), so the question over it does not rise when it arrives: the padding
+	 * above, the field's 56 px (TextField), 16 px, then the units line, as tall as Change's 36 px
+	 * box (Button sm) (steps/NameStep.svelte). The other questions sit at the top, where a body
+	 * arriving under them moves nothing above it; at a desk the body has its room either way.
+	 */
+	@media (width < 64rem) {
+		.step.foot .body {
+			min-height: calc(var(--space-7) + 3.5rem + var(--space-4) + 2.25rem);
+		}
+
+		.step.foot .body.with-lede {
+			min-height: calc(var(--space-6) + 3.5rem + var(--space-4) + 2.25rem);
+		}
 	}
 
 	/* The actions stay at the foot of the column, over a fade of the canvas. */

@@ -330,6 +330,14 @@ and updates milestones.md.
   return visit to the welcome says where you stopped, with Pick up there. A step that cannot load
   says so with Try again. At a desk the step is a 480 px column whose body scrolls inside it until
   05g. Next: `v2/05b` to `v2/05g`. The e2e run is CI's to prove.
+- **Instrument v2 first run, the goals (`v2/05b`).** With no goal yet the step offers an event
+  with a date or something to improve, and Continue waits for one. Then the goals are lines in
+  order, 'First' and 'Then', with 'Add another goal', which asks the kind first. A goal opens Make
+  it the first goal, Change the details and Delete this goal; making one first stores the order
+  and says so. Onboarding's own goal form is a name and lines (When, Training, Type, Target, Rules;
+  or Training, Improve, Measured by, By when), each a sheet over it, saved as Profile saves a goal.
+  On a phone the welcome no longer jumps when its field arrives. Next: `v2/05c` to `v2/05g`. The
+  e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with

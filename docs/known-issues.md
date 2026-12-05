@@ -13,13 +13,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   train; the schedule asks which days, above the whole schedule editor (days, session length, times,
   classes). Every optional step's skip link reads "Skip" for the whole step. The owner's words for
   the other questions, the review's gap states ("Pick your days", "Add a goal") and the question and
-  answer skips wait for v2/05b to v2/05g, each of which replaces one group of bodies. Found while
+  answer skips wait for v2/05c to v2/05g, each of which replaces one group of bodies. Found while
   building the frame: `src/routes/onboarding/questions.ts` lists one question per step. Closed by:
   the v2/05 sub-rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
   answer, or a change to the row.
+- **Two v2/05b defaults the owner has not confirmed change how goals are entered in onboarding
+  (spec Q4, Q5).** "Several goals at once" is gone: goals are added one by one through "Add another
+  goal", each ranked below the ones before. Onboarding's goals have no arrows and no drag handle: a
+  goal moves only by "Make it the first goal" in its action sheet, so any order takes up to one
+  move per goal (Profile keeps its arrows and handle). Both are rows in `docs/decisions.md`. Closed
+  by: the owner's answer, or a change to the row.
 
 - **At a desk, onboarding's column is anchored at its top, not centred both ways (v2/05a, spec
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
