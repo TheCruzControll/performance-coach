@@ -1,9 +1,10 @@
 /**
  * The sign-in screen's words (Instrument v2, v2/04a; Paper, 1 · Get in and its frames on board
  * 12), so the screen holds no sentence logic: the line for each way a passkey sign-in fails, the
- * signed-out lines by what this device kept, and the wrong address. A line that names the device
- * is a pair, the phone's words and a desk's ("this phone", Face ID; "this computer", Touch ID),
- * which DeviceWords swaps in CSS at 1024 px.
+ * signed-out lines by what this device kept, and the wrong address. The recovery screens' words
+ * (v2/04b) are at the end of this module. A line that names the device is a pair, the phone's
+ * words and a desk's ("this phone", Face ID; "this computer", Touch ID), which DeviceWords swaps
+ * in CSS at 1024 px.
  *
  * Pure, and it must not load the passkey code at runtime: the recovery screens share these words,
  * and `/recover` may not load WebAuthn (`WEBAUTHN_ROUTES`, scripts/check-budgets.ts). The error
@@ -100,6 +101,12 @@ export function keptLede(count: number): DeviceLine {
 	);
 }
 
+/** A recovery session ran out before a new passkey was made (S9, `/?recovery=ended`). */
+export const RECOVERY_ENDED = {
+	lede: 'That took longer than 15 minutes, so the code is spent. Start again with another one.',
+	useAnother: 'Use another code'
+} as const;
+
 /** S8's quiet action: delete the kept changes instead of sending them. */
 export const deleteKeptLabel = (count: number) => `Delete ${count === 1 ? 'it' : 'them'} instead`;
 
@@ -116,3 +123,59 @@ export function wrongAddressLede({ reason, signInUrl }: Unavailable): string {
 
 /** S6's button, to the address the passkey works at. */
 export const openAddressLabel = (signInUrl: string) => `Open ${new URL(signInUrl).host}`;
+
+/** Enter a recovery code (R1). */
+export const RECOVER = {
+	title: 'Enter a recovery code',
+	lede: onDevice(
+		(device) => `Each code works once. After this you’ll make a new passkey for ${device}.`
+	),
+	back: 'Sign in',
+	code: 'Recovery code',
+	submit: 'Continue',
+	noCodes: 'No codes left?'
+} as const;
+
+/**
+ * The line for a code the server does not accept (R2). The server's own words are not shown for
+ * it: the check is the code's shape, and that is what the owner needs to read.
+ */
+export const WRONG_CODE =
+	'That code didn’t work. A code is 24 letters and numbers. Dashes and spaces don’t matter.';
+
+/** No codes left (R3): nothing on this device can sign in, so the account is reset by hand. */
+export const NO_CODES = {
+	back: 'Recovery code',
+	title: 'No codes left',
+	lede: onDevice(
+		(device) =>
+			`Then nothing on ${device} can let you in. The account has to be reset by hand, and the deployment notes say how.`
+	),
+	kept: 'Your training stays as it is.'
+} as const;
+
+/**
+ * The new-passkey screen (P1, P2): the codes left, in words, and what the owner does next. From
+ * three codes or fewer the lede says to make a fresh set in Security; the count is grey either way.
+ */
+export function codesLeftLede(remaining: number): Line {
+	const left =
+		remaining === 0
+			? 'No recovery codes left'
+			: remaining === 1
+				? 'One recovery code left'
+				: `${capital(inWords(remaining))} recovery codes left`;
+	if (remaining <= 3) {
+		return `${left} · The code got you in. Once you’re back, make a fresh set of codes in Security.`;
+	}
+	return onDevice(
+		(device) => `${left} · The code got you in. A passkey for ${device} unlocks everything else.`
+	);
+}
+
+/** The new-passkey screen's title, actions and its Cancel (P1 to P3). */
+export const NEW_PASSKEY = {
+	title: 'Make a new passkey',
+	create: 'Create passkey',
+	cancel: 'Cancel and sign out'
+} as const;

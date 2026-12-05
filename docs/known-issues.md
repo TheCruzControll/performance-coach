@@ -15,6 +15,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   passkeys. The pre-v2 notice had the same flaw. Built as drawn, the spec's default (Q2 in
   docs/decisions.md). Closes when the owner decides whether that state offers only "Copy the link
   for Safari", or keeps both.
+- **The wrong-code line states the 24-character format only.** `/recover`'s line for a code the
+  server refuses, "A code is 24 letters and numbers" (v2/04b, Paper's "Wrong code"), is the rule
+  for new codes. Codes issued before that were 16 characters (`LEGACY_CODE_LENGTH` in
+  `src/lib/server/auth/recovery-codes.ts`) and still work, but a refused older code is told the
+  format is 24 characters, which is not true of it. The default is Q9 in docs/decisions.md.
+  Closes when the owner picks the alternative (naming the older set too) or replaces the set.
 - **A body save from a second source fails briefly during the weight-tracking deploy.** For the few minutes before the new code is live, or after a rollback past it, the old body save meets the one-per-day index (`body_weight_entries_owner_day_uq`): a Profile save on a day that already has an onboarding weigh-in answers 500 and saves nothing. It closes once the new code serves, which replaces the day's entry.
 - **A workout's History page and its finish summary show an estimated 1RM to 0.01 kg; the rest
   of Progress and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads
@@ -91,6 +97,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
+- **A session's page says some things twice until its v2 layout lands.** `v2/08a1` puts the v2
+  line under the title in the page's eyebrow ('Saturday 21 November · Morning · moved from Mon ·
+  week 1 · about 60 min'), while the v1 page still shows the Moved badge and the Duration tile,
+  and the edit sheets' description repeats the whole line after the exercise or session name.
+  Closes when the page's v2 layout (`v2/08a3`, `v2/08a4`) replaces the badge and the tiles, and
+  the edit sheets are rebuilt (`v2/08b1`, `v2/08b2`).
 - **Train on desktop shows the week alone.** Paper's board 11 puts the picked session in a column
   at the right of the week; `v2/07a1` leaves that column out, so a session opens on its own page.
   Closes when v2/08 builds the session's page and its desktop column.
@@ -405,22 +417,78 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   is lost; start a session by hand.
 - **A bike taken over on a second device has no planned minutes.** It is pinned to the run's
   planned session, so the other device loads the run's kit.
-- **A run can be planned on fight day.** Placement keeps only generated Muay Thai off the fight's
-  day, so an easy run can land on it: on a Saturday fight in most weeks since the fight week's
-  strength limit freed its Friday, and on Tuesday and Wednesday fights before that. Closes when
-  `candidates` in `src/lib/domain/programming/placement.ts` offers no generated session the fight's
-  day.
 - **A fight less than 3 weeks out gets no camp, so no strength limit.** Strength can still be
-  planned in its last 4 days, the fight's day included. The evaluator flags it as a finding to
-  avoid; the generator does not prevent it.
-- **The fight camp is sized before the strength limit applies.** The camp's sessions are fitted
-  while both lifts still count in the fight week, and placement drops the lifts afterwards. A
-  technique session can be left out as having no room in a week that then has free days.
+  planned in the 4 days before it, though never on the fight's day, which every plan keeps free. The
+  evaluator flags it as a finding to avoid; the generator does not prevent it.
+- **The fight camp is sized before the strength limit applies.** The camp (`roomLeft` in
+  `src/lib/domain/programming/other.ts`) fits its sessions while both lifts still count in the
+  fight week, and counts the fight's day as room; the lifts are dropped later. A technique session
+  the camp leaves out (`generator.camp_left_out`) stays out in a week that then has free days.
+  Placement's own count does not leave such a day in a week holding a fight: each session it leaves
+  out tries again once the week is placed, and takes a day still free. A Monday to Friday fight's
+  fight week is the week before its own, holding the strength limit and no fight; placement counts
+  there as it did before the fight's day was kept free, the lifts the limit drops as room (no
+  session was left out beside a free day in such weeks of 960 swept plans).
 - **Repair outside the generator does not see the fight week's strength limit.** The weekly
   review's evaluation, Train's findings and the coach's periodisation tool pass the week's kind
   without its targets, so a suggested move can put a fight-week lift after the fight (never in its
   last 4 days, which the evaluator refuses). The next-week review's fallback, used when the
-  context cannot be read, knows nothing of events.
+  context cannot be read, knows nothing of events, so it neither judges a fight's last days nor
+  keeps its day free.
+- **A session can be planned on a race's day.** Only a fight's day is kept free
+  (`fight_camp.fight_day`): no rule keeps a race's day clear, and a race the plan's blocks reach
+  can share its day with a generated session. Moving hybrid's marathon to the Saturday of week 3,
+  inside its first block, plans the long run on race day; on other weekdays an easy run or
+  strength lands there. Event protection only keeps heavy lower body 5 days away. Closes when the
+  taper rules say what a race's day holds and placement keeps to it.
+- **The long run can land on the day after a fight.** The fight's day is kept free and the
+  weekend is the long run's, and no rule keeps the day after a fight light (event protection
+  judges only the days up to an event), so a Saturday fight's week plans the long run on the
+  Sunday: multiGoal's and longSeason's plans do
+  (`src/lib/domain/programming/periodisation/scenarios.ts`).
+- **The coach's periodisation tool in 'basic' mode does not keep a fight's day free.** When the
+  week's context cannot be read, the tool judges the week by checkWeek alone (`checked: 'basic'`
+  in `src/lib/server/agent/tools/periodisation.ts`), which knows no events, so a session on a
+  fight's day is not flagged.
+- **A fight logged as sparring is flagged on its own day.** The weekly review judges the week's
+  logged workouts with its events. The fight-day guard leaves them alone (`performed` in
+  `src/lib/domain/programming/evaluate/concurrent.ts`), but the sparring guard counts the event's
+  own day as 0 days before it, as it did before the fight-day rule, so a fight logged with the kind
+  sparring is listed as sparring too close to the fight. Logged as any other kind, it is not.
+- **A fight early in its week can leave its Muay Thai no day.** Generated Muay Thai goes on a day
+  before the week's first fight, so a Monday fight, or a Tuesday or Wednesday fight whose days
+  before it already hold Muay Thai, leaves the rest out with 'no day before the fight is left this
+  week' while lower goals' runs and lifts stay after it. The fight week's Muay Thai is planned
+  without counting the days before the fight.
+- **Every session left out ends 'Lower-priority sessions give way first'** (the `session_dropped`
+  template, `src/lib/domain/programming/decisions/templates/placement.ts`), though a session can be
+  left out while a lower goal's stays when it had no day it could take: no day before the fight,
+  every day left breaking a rule, or no day before a fight's last 4 for a lift. The reason says
+  which; the closing sentence does not hold there. In a week with no fight no session takes
+  another's day, as before the fight's day was kept free, so a session whose every day left breaks
+  a rule is left out even where a lower goal's session holds a day it could take. Changing the
+  sentence changes the words of every plan's decisions, weeks with no fight included, so it is the
+  owner's call.
+- **Two fights in one week can put Muay Thai on the day before the second.** Placement keeps the
+  week's Muay Thai before its first fight, but the schedule stage's event protection, moving a lift
+  out of the second fight's last days, swaps it with a technique session, which lands on the day
+  between the fights (hybrid's owner with strength first, then fights on the Wednesday and
+  Saturday of week 2, four days a week from a Thursday start). Before the fight's day was kept free
+  that technique had no day.
+- **A block whose hardest building week holds a fight moves its weeks with no fight for it.** A
+  block's building weeks share the days repair gives its hardest building week
+  (`src/lib/domain/programming/stages/schedule.ts`). Repair keeps a fight's day free, so when that
+  week holds a fight it can choose other moves than before the rule, and weeks with no fight near
+  them take those moves, with the `schedule_repaired` decisions, `event_protection` among them,
+  citing them. Placement plans those weeks as before. hybrid's goals with Stay strong first, a
+  second fight on 2026-12-18, its Muay Thai a fight on 2026-12-13 and the marathon last, six days
+  Monday to Sunday and a Muay Thai class on Tuesday and Thursday evenings, from 2026-11-09: the
+  camp's peak week holds the first fight on its Sunday, so weeks 1 to 4 move Strength B to Tuesday
+  and the easy run to Wednesday, for 'Too close to your event … Muay Thai on Sunday', a fight weeks
+  away, and the tempo run to Thursday, where before the rule they moved only the long run, to
+  Sunday. Of 9,000 swept plans, 5 changed so, each with two fights 2 to 6 days apart. A fight
+  week's `event_protection` move reached the block's other weeks before the rule too. Whether a
+  week holding a fight may set a block's shared days is the owner's call.
 - **A dropped fight-week lift's reason can read wrongly.** With no day allowed at all it still
   says 'the days before them have room for no more', and the week's sets-per-group band is not
   lowered for a fight week that holds one lift or none.

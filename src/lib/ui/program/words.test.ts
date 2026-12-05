@@ -3,7 +3,9 @@ import type { SessionStatus, SessionType } from '#lib/domain/training/vocabulary
 import {
 	cardView,
 	dayName,
+	lengthWords,
 	longDate,
+	minutesWords,
 	sessionLine,
 	shortDate,
 	statusWords,
@@ -124,5 +126,18 @@ describe('stripDay and cardView', () => {
 			statusWords: 'Moved from Mon',
 			tone: 'running'
 		});
+	});
+});
+
+describe('minutesWords and lengthWords', () => {
+	it('says minutes under an hour, then hours and minutes', () => {
+		expect(minutesWords(58)).toBe('58 min');
+		expect(minutesWords(60)).toBe('1 h');
+		expect(minutesWords(88)).toBe('1 h 28 min');
+	});
+
+	it('says a class’s set length as it is, and a planned estimate as about', () => {
+		expect(lengthWords({ estMinutes: 90, source: 'commitment' })).toBe('90 min');
+		expect(lengthWords({ estMinutes: 60, source: 'generator' })).toBe('about 60 min');
 	});
 });

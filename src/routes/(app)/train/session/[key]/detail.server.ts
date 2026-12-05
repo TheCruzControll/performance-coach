@@ -10,8 +10,8 @@
  * - It fails soft: a read that fails is recorded as a server error (kind 'load') and the screen
  *   shows its designed error with Retry, inside the shell, instead of the 500 page.
  * - The current version's session carries its edits: the days Move offers (getMoveTargets),
- *   from the owner's today (ownerToday), or why it can no longer change. An older version has
- *   none, being read-only.
+ *   from the owner's today (ownerToday's rule, on the profile the load reads), or why it can no
+ *   longer change. An older version has none, being read-only.
  * - A session that can still change carries what Adjust steps (adjustValues): its set
  *   prescriptions, run segments or length and RPE, as stored, paces in the owner's unit.
  * - The current version's session carries its way into the workout (start-link.ts): Start
@@ -22,18 +22,23 @@
  * - A strength session that can still change also streams what Swap offers for each exercise
  *   (`swaps`, alternativesForExercises): the screen renders without waiting for it. A failure
  *   there is recorded and streams null, which the Swap sheet shows with Retry.
+ * - Instrument v2's words (v2/08, session-words.ts), from the owner's today read once: the line
+ *   under the title (`when`, `whenParts`), with how long a done session's workout took
+ *   (completedWorkouts); each exercise's row, summary and detail; a run's or a class's rows; and,
+ *   while the session can change, Change's titles and its question for the coach.
  */
 import { error } from '@sveltejs/kit';
+import type { IsoDate } from '#lib/domain/calendar.ts';
+import { localDay } from '#lib/domain/dates.ts';
 import type { DisciplineTone } from '#lib/domain/profile/catalog.ts';
 import type { AthleteProfile } from '#lib/domain/profile/types.ts';
 import { heartRateZones } from '#lib/domain/programming/paces.ts';
 import { describeSegments, type RunStep } from '#lib/domain/training/describe.ts';
 import type { SessionKind } from '#lib/domain/training/types.ts';
 import { sessionTone, type SessionStatus } from '#lib/domain/training/vocabulary.ts';
-import { ownerToday } from '#lib/server/local-date.ts';
 import { recordServerError, type ServerErrorInput } from '#lib/server/services/errors.ts';
 import { getAthleteProfile, getHeartRate } from '#lib/server/services/profile/index.ts';
-import { completedWorkoutIds } from '#lib/server/services/workouts/history.ts';
+import { completedWorkouts } from '#lib/server/services/workouts/history.ts';
 import {
 	alternativesForExercises,
 	getMoveTargets,
@@ -45,20 +50,27 @@ import { TrainingNotFoundError, type TrainingDeps } from '#lib/server/services/t
 import {
 	adjustValues,
 	BASELINE_CALLOUT,
+	changeWords,
 	detailsView,
 	disciplineWords,
 	EDITS_LOCKED,
 	exerciseViews,
+	exerciseWords,
 	moveOption,
+	sessionRows,
+	sessionWhen,
 	stepsInZones,
 	SWAPPED_ONCE,
-	whenWords,
+	whenText,
 	type AdjustValues,
 	type BaselineCallout,
+	type ChangeWords,
 	type DetailsView,
 	type SessionEdits,
 	type SessionExerciseView,
+	type SessionRow,
 	type SwapOptions,
+	type WhenPart,
 	type ZoneBands
 } from '#lib/ui/program/session-words.ts';
 import { startLink, type StartLink } from '#lib/ui/program/start-link.ts';
@@ -78,8 +90,12 @@ export const SESSION_ERROR = {
 export interface SessionScreen {
 	lineage: string;
 	title: string;
-	/** 'Tuesday 10 November · Evening'. */
+	/** The owner's today, which the line under the title reads. */
+	today: IsoDate;
+	/** The line under the title: 'Sunday · Morning · five exercises · about 50 min' (sessionWhen). */
 	when: string;
+	/** `when` in its parts, the status part ('moved from Mon', 'skipped', 'done in 58 min') marked. */
+	whenParts: WhenPart[];
 	kind: SessionKind;
 	/** 'Strength', 'Intervals', 'Muay Thai · Class'. */
 	discipline: string;
@@ -98,12 +114,16 @@ export interface SessionScreen {
 	exercises: SessionExerciseView[];
 	/** A run's steps; none for the other kinds. */
 	steps: RunStep[];
+	/** A run's or a class's rows (sessionRows); none for strength; 'It was' once skipped. */
+	rows: SessionRow[];
 	instructions: string | null;
 	notes: string | null;
 	/** Its edits; none on an older version, which is read-only. */
 	edits: SessionEdits | null;
 	/** What Adjust steps while the session can still change; otherwise null. */
 	adjust: AdjustValues | null;
+	/** Change's titles and its question for the coach while the session can change; else null. */
+	change: ChangeWords | null;
 	/**
 	 * Streamed: what Swap offers for each exercise, or null if it could not be read. Null in
 	 * place of the promise when nothing can be swapped: not a strength session, or no edits.
@@ -130,23 +150,35 @@ export interface SessionLoadDeps extends Pick<TrainingDeps, 'db'> {
 	errorsDb?: TrainingDeps['db'];
 }
 
+/** What the session's words read beyond the session: today, and a done workout's length. */
+interface ScreenContext {
+	today: IsoDate;
+	zones: ZoneBands | null;
+	/** The completed workout's length in seconds; null when unknown or not done. */
+	seconds: number | null;
+}
+
 /** The session in words, in the owner's units. */
 function screenOf(
 	session: PlannedSession,
 	{ weightUnit, distanceUnit }: Pick<AthleteProfile, 'weightUnit' | 'distanceUnit'>,
-	zones: ZoneBands | null
-): Omit<SessionScreen, 'edits' | 'adjust' | 'swaps' | 'start'> {
+	{ today, zones, seconds }: ScreenContext
+): Omit<SessionScreen, 'edits' | 'adjust' | 'swaps' | 'start' | 'change'> {
 	const { version, week } = session;
+	const baseline = week.kind === 'baseline';
+	const whenParts = sessionWhen(session, { today, baseline, seconds });
 	return {
 		lineage: session.lineage,
 		title: session.title,
-		when: whenWords(session.date, session.timeOfDay),
+		today,
+		when: whenText(whenParts),
+		whenParts,
 		kind: session.kind,
 		discipline: disciplineWords(session),
 		tone: sessionTone(session.type),
 		status: session.status,
 		statusWords: statusWords(session),
-		baseline: week.kind === 'baseline' && session.kind === 'strength' ? BASELINE_CALLOUT : null,
+		baseline: baseline && session.kind === 'strength' ? BASELINE_CALLOUT : null,
 		older: version.current ? null : { number: version.number, inCurrent: session.inCurrentVersion },
 		details: detailsView(session),
 		// A from_e1rm load reads as its basis until a logged week 1 gives the estimate: no
@@ -157,7 +189,12 @@ function screenOf(
 						(view, i): SessionExerciseView => {
 							const planned = session.exercises[i]!;
 							const once = planned.substitutionReason === 'situational';
-							return { ...view, lineage: planned.lineage, swapped: once ? SWAPPED_ONCE : null };
+							return {
+								...view,
+								...exerciseWords(planned, { unit: weightUnit, oneRepMaxKg: null, baseline }),
+								lineage: planned.lineage,
+								swapped: once ? SWAPPED_ONCE : null
+							};
 						}
 					)
 				: [],
@@ -169,6 +206,7 @@ function screenOf(
 						zones
 					)
 				: [],
+		rows: sessionRows(session, { baseline, distanceUnit, zones }),
 		instructions: session.instructions,
 		notes: session.notes ?? (session.kind === 'other' ? session.details.notes : null)
 	};
@@ -189,10 +227,9 @@ async function zonesOf(ownerId: string, db: TrainingDeps['db']): Promise<ZoneBan
 async function editsOf(
 	ownerId: string,
 	session: PlannedSession,
-	now: Date,
+	today: IsoDate,
 	db: TrainingDeps['db']
 ): Promise<SessionEdits> {
-	const today = await ownerToday(ownerId, now, { db });
 	const locked =
 		session.status === 'completed'
 			? EDITS_LOCKED.completed
@@ -205,15 +242,15 @@ async function editsOf(
 	return { version: session.version.number, locked, moveTo: moveTo.map(moveOption) };
 }
 
-/** Its way into the workout (start-link.ts), with the workout a completed one opens. */
-async function startOf(
+/** A completed session's newest workout: its client id and how long it took; null otherwise. */
+async function doneOf(
 	ownerId: string,
 	session: PlannedSession,
 	db: TrainingDeps['db']
-): Promise<StartLink | null> {
-	if (session.status !== 'completed') return startLink(session);
-	const found = await completedWorkoutIds(ownerId, [session.lineage], { db });
-	return startLink(session, found[session.lineage]);
+): Promise<{ id: string; seconds: number | null } | null> {
+	if (session.status !== 'completed') return null;
+	const found = await completedWorkouts(ownerId, [session.lineage], { db });
+	return found[session.lineage] ?? null;
 }
 
 /**
@@ -255,16 +292,22 @@ export async function loadSessionDetail(
 		const asked = version === null ? undefined : Number(version);
 		const session = await getPlannedSession(ownerId, key, { version: asked }, { db });
 		const profile = await getAthleteProfile(ownerId, { db });
+		// The owner's today, as ownerToday reads it, from the profile already read.
+		const today = localDay(now, profile.timeZone);
 		const zones = session.kind === 'run' ? await zonesOf(ownerId, db) : null;
-		const edits = session.version.current ? await editsOf(ownerId, session, now, db) : null;
-		const start = edits ? await startOf(ownerId, session, db) : null;
+		const edits = session.version.current ? await editsOf(ownerId, session, today, db) : null;
+		const done = await doneOf(ownerId, session, db);
+		// Start workout, or Done · View to the workout a completed one opens (start-link.ts).
+		const start = edits ? startLink(session, done?.id) : null;
 		// Started last, once the load's own reads are done: it runs while the screen streams.
 		const swaps =
 			edits && !edits.locked && session.kind === 'strength'
 				? swapOptions(ownerId, session.exercises, origin, { db, errorsDb })
 				: null;
 		const adjust = edits && !edits.locked ? adjustValues(session, profile) : null;
-		return { state: 'session', ...screenOf(session, profile, zones), start, edits, adjust, swaps };
+		const change = edits && !edits.locked ? changeWords(session, today) : null;
+		const words = screenOf(session, profile, { today, zones, seconds: done?.seconds ?? null });
+		return { state: 'session', ...words, start, edits, adjust, change, swaps };
 	} catch (err) {
 		if (err instanceof TrainingNotFoundError) error(404, 'Not found');
 		await recordServerError(

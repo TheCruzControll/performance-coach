@@ -5,7 +5,8 @@
   badge). A hairline sits under each row but a list's last. Renders a link with `href`, a button
   with `onclick`, a static row when `disabled` (not yet available), or a status row with `static`
   (a fact, "Backups · 6 h ago": no chevron, full contrast). `danger` draws the title in
-  the danger colour with no chevron ("Sign out"); `muted` the title in secondary (a past item), and
+  the danger colour with no chevron ("Sign out"); `strong` sets the title in semibold, the row a
+  sheet keeps first ("Stay signed in"); `muted` the title in secondary (a past item), and
   `valueTone="muted"` the value in tertiary (a placeholder, "Choose"). Full-width, at least 60 px tall: an easy thumb
   target.
 -->
@@ -39,6 +40,8 @@
 		static?: boolean;
 		/** The title in the danger colour, with no chevron ("Sign out"). */
 		danger?: boolean;
+		/** The title in semibold: the one row a sheet keeps first. */
+		strong?: boolean;
 		href?: string;
 		onclick?: (event: MouseEvent) => void;
 		/** Shown but not actionable yet; pair with a "Soon" badge in `trailing`. */
@@ -69,6 +72,7 @@
 		valueTone,
 		static: isStatic = false,
 		danger = false,
+		strong = false,
 		muted = false,
 		href,
 		onclick,
@@ -94,6 +98,7 @@
 		class="row"
 		aria-disabled={disabled ? 'true' : undefined}
 		data-danger={danger ? '' : undefined}
+		data-strong={strong ? '' : undefined}
 		data-muted={muted ? '' : undefined}
 		{...rest}
 	>
@@ -104,6 +109,7 @@
 		class="row interactive"
 		{href}
 		data-danger={danger ? '' : undefined}
+		data-strong={strong ? '' : undefined}
 		data-muted={muted ? '' : undefined}
 		{...rest}
 	>
@@ -115,6 +121,7 @@
 		class="row interactive"
 		{onclick}
 		data-danger={danger ? '' : undefined}
+		data-strong={strong ? '' : undefined}
 		data-muted={muted ? '' : undefined}
 		{...rest}
 	>
@@ -213,6 +220,10 @@
 	.chevron {
 		display: grid;
 		color: var(--color-text-tertiary);
+	}
+
+	.row[data-strong] .title {
+		font-weight: var(--weight-semibold);
 	}
 
 	.row[data-danger] .title {
