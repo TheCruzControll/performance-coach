@@ -338,6 +338,20 @@ describe('backup:restore reads its target where pg will connect', () => {
 		expect(code).toBe(EXIT.target);
 		expect(hosts).toEqual([host]);
 	});
+
+	it('still reaches a hosted scratch database from a terminal: the documented drill is not refused', async () => {
+		const hosts: (string | undefined)[] = [];
+		connect.mockImplementation(async function (this: pg.Client) {
+			hosts.push(this.host);
+			throw Object.assign(new Error('no connection here'), { code: 'ECONNREFUSED' });
+		});
+		const target = 'postgres://coach@ep-x.us-west-2.aws.neon.tech/restore_x?sslmode=require';
+		const code = await main([await fittingBackup(), '--target', target], env, {
+			io: terminal(true)
+		});
+		expect(code).toBe(EXIT.target);
+		expect(hosts).toEqual(['ep-x.us-west-2.aws.neon.tech']);
+	});
 });
 
 describe('backup:restore sources', () => {
