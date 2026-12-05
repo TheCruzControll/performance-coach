@@ -22,10 +22,11 @@ import type { LlmProvider } from '../../src/lib/server/agent/provider/types';
 import { runTurn } from '../../src/lib/server/agent/turn';
 import { agentRuns, getDb } from '../../src/lib/server/db';
 import { makeOwner } from '../integration/profile/fixtures';
-import { LIVE_COST_CAP_MICROS, liveMode } from './gate';
-import { START } from './seed';
+import { liveCostCapMicros, liveMode, overCap } from './gate';
+import { resetOwners, START } from './seed';
 
 const MODE = liveMode(process.env);
+const CAP = liveCostCapMicros(process.env);
 
 const provider: LlmProvider =
 	MODE === 'live'
@@ -47,7 +48,8 @@ async function spent(): Promise<number> {
 
 /** One turn on a new conversation: its run, and the send to its first words in milliseconds. */
 async function firstWords(text: string) {
-	expect(await spent()).toBeLessThanOrEqual(LIVE_COST_CAP_MICROS);
+	const before = await spent();
+	expect(before, overCap(before, CAP, 'this file')).toBeLessThanOrEqual(CAP);
 	const events: CoachEvent[] = [];
 	const sentAt = performance.now();
 	let firstWordsMs: number | null = null;
@@ -68,7 +70,8 @@ async function firstWords(text: string) {
 	expect(started?.type).toBe('run_started');
 	const { runId } = started as Extract<CoachEvent, { type: 'run_started' }>;
 	const [run] = await getDb().select().from(agentRuns).where(eq(agentRuns.id, runId));
-	expect(await spent()).toBeLessThanOrEqual(LIVE_COST_CAP_MICROS);
+	const after = await spent();
+	expect(after, overCap(after, CAP, 'this file')).toBeLessThanOrEqual(CAP);
 	return { run: run!, firstWordsMs };
 }
 
@@ -76,6 +79,8 @@ describe.skipIf(MODE === 'off')(
 	`first words, ${MODE === 'live' ? 'live' : 'dry run on the mock'}`,
 	() => {
 		beforeAll(async () => {
+			// The other live file's owner holds the one owner row: start from none.
+			await resetOwners(getDb());
 			owner = await makeOwner(getDb());
 		});
 
