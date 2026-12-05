@@ -354,6 +354,12 @@ and updates milestones.md.
   sign-in are gone, the owner's decision (docs/decisions.md). The words are in
   `src/routes/auth-words.ts`. Recovery and setup keep `AuthScreenLegacy` until `v2/04b` and
   `v2/04c`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 plain charts (`v2/14a`), the first of seven for `v2/14` (Progress).** `ChartFrame`
+  takes `plain`, `from` and `to`, and `table` is optional: a plain chart sits on the canvas, with
+  its ends in words under it and no legend, ticks or box. `LineChart` and `BarChart` take
+  `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
+  the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
+  columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 set screen words and effort scale (`v2/10a`), the first of eight for `v2/10`.**
   `src/lib/ui/workout/set-screen-words.ts` holds the set screen's words (the label line, the
   dashes, the numerals and their hint, the rest's Next row and buttons, the effort scale, the last

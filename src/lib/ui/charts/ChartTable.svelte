@@ -1,19 +1,26 @@
 <!--
   @component
   A chart's table twin (docs/design-system.md, Data visualisation): the same numbers as the plot,
-  server-rendered behind 'Show as table', so they read without JavaScript, to a screen reader and
-  when the chart's code fails. Scoped headers with units, every value (a missing one is 'No data'),
-  and the week in progress marked 'so far'. Values come formatted: the table never computes.
+  server-rendered behind 'Show as table' (or the `label` it is given), so they read without
+  JavaScript, to a screen reader and when the chart's code fails. Scoped headers with units, every
+  value (a missing one is 'No data'), and the week in progress marked 'so far'. Values come
+  formatted: the table never computes.
 -->
 <script lang="ts">
 	import Icon from '../components/Icon.svelte';
 	import type { ChartTableData } from './table.ts';
 
-	let { title, rowHeader, columns, rows }: ChartTableData & { title: string } = $props();
+	let {
+		title,
+		rowHeader,
+		columns,
+		rows,
+		label = 'Show as table'
+	}: ChartTableData & { title: string; label?: string } = $props();
 </script>
 
 <details class="twin" data-testid="chart-table">
-	<summary><Icon name="chevron-right" size={16} strokeWidth={2} />Show as table</summary>
+	<summary><Icon name="chevron-right" size={16} strokeWidth={2} />{label}</summary>
 	<!-- A table wider than the phone scrolls on its own, and a keyboard can scroll it too. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div class="scroll" role="region" aria-label={`${title}, table`} tabindex="0">

@@ -9,6 +9,11 @@
   page reloads, because Chromium keeps a failed module fetch for the document's lifetime. Without
   JavaScript the plot says so beside the table. `availability` takes the plot's place when there is
   nothing to draw yet ('Available after 6 weeks'), and then no body loads.
+
+  `plain` (Progress, Instrument v2) draws the chart on the canvas with no box, no grid and no
+  context line: its title and summary stay for the figure's name and description, visually hidden,
+  and `from` and `to` put its two ends in words under the plot. A plain frame renders the table
+  twin only when it is given one; the Progress screen keeps its twin under "How it's worked out".
 -->
 <!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -- any body's props -->
 <script lang="ts" generics="P extends Record<string, any>">
@@ -25,12 +30,19 @@
 		context: readonly string[];
 		/** The server's one sentence: what the chart shows. */
 		summary: string;
-		table: ChartTableData;
+		/** The table twin. Optional: a plain frame's screen keeps its twin elsewhere. */
+		table?: ChartTableData;
 		body: ChartBodyLoader<P>;
 		props: P;
 		/** The plot box's height, its x-axis band included: the room the server reserves. */
 		height?: string;
 		availability?: Snippet;
+		/** Drawn on the canvas, with its ends in words (Instrument v2, v2/14a). */
+		plain?: boolean;
+		/** A plain chart's start, in words: '132.5 kg in September'. */
+		from?: string;
+		/** A plain chart's end, in words: '145.0 kg now'. */
+		to?: string;
 		'data-testid'?: string;
 	}
 
@@ -43,6 +55,9 @@
 		props,
 		height = '13rem',
 		availability,
+		plain = false,
+		from,
+		to,
 		'data-testid': testId
 	}: Props = $props();
 
@@ -65,10 +80,10 @@
 	});
 </script>
 
-<figure class="frame" data-testid={testId}>
-	<figcaption class="caption">
+<figure class="frame" class:plain data-testid={testId}>
+	<figcaption class="caption" class:visually-hidden={plain}>
 		<h3 class="title">{title}</h3>
-		{#if context.length}<p class="context">{context.join(' · ')}</p>{/if}
+		{#if context.length && !plain}<p class="context">{context.join(' · ')}</p>{/if}
 		<p class="summary">{summary}</p>
 	</figcaption>
 	<div
@@ -83,10 +98,17 @@
 			<div class="body"><Body {...props} /></div>
 		{:else if failed}
 			<div class="state" data-testid="chart-failed">
-				<Notice tone="danger" title="Couldn’t load this chart">
-					The numbers are in the table below.
-				</Notice>
-				<Button variant="secondary" icon="refresh" onclick={load}>Try again</Button>
+				{#if plain}
+					<Notice tone="danger">
+						Couldn’t load this chart. The numbers are under How it’s worked out.
+					</Notice>
+					<Button variant="link" onclick={load}>Try again</Button>
+				{:else}
+					<Notice tone="danger" title="Couldn’t load this chart">
+						The numbers are in the table below.
+					</Notice>
+					<Button variant="secondary" icon="refresh" onclick={load}>Try again</Button>
+				{/if}
 			</div>
 		{:else}
 			<div class="grid" aria-hidden="true"></div>
@@ -94,7 +116,13 @@
 			<noscript><p class="note" data-testid="chart-no-js">Chart needs JavaScript</p></noscript>
 		{/if}
 	</div>
-	<ChartTable {title} {...table} />
+	{#if from || to}
+		<p class="ends" data-testid="chart-ends">
+			<span class="from">{from}</span>
+			<span class="to">{to}</span>
+		</p>
+	{/if}
+	{#if table}<ChartTable {title} {...table} />{/if}
 </figure>
 
 <style>
@@ -175,6 +203,49 @@
 		place-items: center;
 		color: var(--color-text-secondary);
 		font-size: var(--text-sm);
+	}
+
+	/*
+	 * Plain (Instrument v2, Paper's Progress chart): on the canvas, no box, no gridlines, no axis
+	 * room. The plot's foot is the one baseline, 1 px in the track colour, drawn in every state.
+	 */
+	.frame.plain {
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: none;
+	}
+
+	.frame.plain .plot {
+		--chart-axis-band: 0px;
+		--chart-value-gutter: 0;
+		border-bottom: 1px solid var(--color-track);
+	}
+
+	.frame.plain .grid {
+		border: 0;
+		background-image: none;
+	}
+
+	.frame.plain .note {
+		font: var(--type-secondary);
+	}
+
+	.ends {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--space-3);
+		margin-top: var(--space-2-5);
+		font: var(--type-caption);
+	}
+
+	.from {
+		color: var(--color-text-tertiary);
+	}
+
+	.to {
+		color: var(--color-text);
+		text-align: end;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

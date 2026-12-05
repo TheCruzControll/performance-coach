@@ -271,6 +271,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   shows it). A screen reader hears 'Keep it' and not the question when Delete it asks. A change
   that fails after the sheet is closed says nothing. And 'It varies' picked with other times reads
   'Morning, it varies' in Schedule's When answer. Found reviewing v2/22e; none loses data.
+- **Two chart defaults from the Progress design are applied, not yet confirmed (v2/14a).** Paper's
+  highlighted bar is the latest complete week, not the week in progress (Q8: a plain column's ink
+  and the 'so far' outline follow it). Past bars take `--chart-muted`, 3.7:1 dark and 3.1:1 light
+  on the canvas, not Paper's `#55555C` at 2.7:1 (Q13). Closes when the owner confirms both, or
+  asks for others (docs/decisions.md, 2026-12-05).
 
 ## Season journey defects
 
