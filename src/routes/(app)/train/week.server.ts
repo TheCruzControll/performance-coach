@@ -32,6 +32,10 @@
  * - Until its first planned day has passed, Train offers Start date (/train/start).
  * - An open re-plan that the goal priorities asked for (source goal_priority) is named by
  *   the week's note (`noteParts.replan`), linking to its proposal. Never the plan. A read that fails is recorded (part 'replanNote') and the week renders without it.
+ * - Once the week is read, what depends only on it is read together on the pool, each on a
+ *   connection of its own: the review's changes, the why then the findings, the goals then the
+ *   kind line, and the re-plan note. On a transaction or one client (readsTogether) they are read
+ *   one at a time, in that order.
  * - It fails soft: a read that fails is recorded as a server error (kind 'load') and Train shows
  *   its designed error with Retry, inside the shell, instead of the 500 page.
  */
@@ -70,7 +74,7 @@ import { PHASE_LABEL } from '#lib/domain/training/vocabulary.ts';
 import { SESSIONS_A_DAY } from '#lib/server/services/programs/edits.ts';
 import { getLiveCycleReview } from '#lib/server/services/reviews/index.ts';
 import { getSessionsInRange } from '#lib/server/services/training/history.ts';
-import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
+import { readsTogether, type TrainingDeps } from '#lib/server/services/training/shared.ts';
 import {
 	headsUps,
 	weekLines,
@@ -334,7 +338,7 @@ export async function loadTrainWeek(
 				: null;
 		const offPlan = bridge ? await offPlanIn(ownerId, shown, today, db) : [];
 		const at = shown.planned && !bridge && { programId: program.id, weekLineage: shown.lineage };
-		const changes =
+		const changesOf = async () =>
 			at && (await weekChanges(ownerId, { ...at, version: shown.version.number }, { db }));
 		const m7 = periodisation && {
 			...{ db: periodisation.db ?? db, errorsDb, origin },
@@ -343,42 +347,56 @@ export async function loadTrainWeek(
 		const placed = shown.planned
 			? shown.days.flatMap((d) => d.sessions.map(({ lineage, date }) => ({ lineage, date })))
 			: [];
-		const why =
-			at && m7
-				? await whyOf(
-						ownerId,
-						{ programId: program.id, sessions: placed },
-						{ ...m7, db: periodisation.why?.db ?? m7.db }
-					)
-				: null;
-		const ahead = {
-			...{ version: shown.version.number, weekStartsOn: shown.startsOn, today },
-			tradeoffs: why?.tradeoffs ?? []
+		/** The why, then the findings, which take the generator's trade-offs from it. */
+		const whyThenFindings = async () => {
+			const why =
+				at && m7
+					? await whyOf(
+							ownerId,
+							{ programId: program.id, sessions: placed },
+							{ ...m7, db: periodisation.why?.db ?? m7.db }
+						)
+					: null;
+			const ahead = {
+				...{ version: shown.version.number, weekStartsOn: shown.startsOn, today },
+				tradeoffs: why?.tradeoffs ?? []
+			};
+			const findings =
+				at && m7 && shown.endsOn >= today ? await findingsOf(ownerId, ahead, m7) : null;
+			return { why, findings };
 		};
-		const findings =
-			at && m7 && shown.endsOn >= today ? await findingsOf(ownerId, ahead, m7) : null;
-		const goals = await listGoals(ownerId, { db });
-		const lineAt = { programId: program.id, version: shown.version.number, today, goals };
-		// Only a planned week still ahead shows its kind line: any other reads none.
-		const kinds =
-			at && m7 && shown.endsOn >= today
+		/** The goals, then the kind line, which counts down to their events. */
+		const goalsThenLine = async () => {
+			const goals = await listGoals(ownerId, { db });
+			const lineAt = { programId: program.id, version: shown.version.number, today, goals };
+			// Only a planned week still ahead shows its kind line: any other reads none.
+			return at && m7 && shown.endsOn >= today
 				? await lineOf(
 						ownerId,
 						{ ...lineAt, weekStartsOn: shown.startsOn },
 						{ ...m7, db: periodisation.line?.db ?? m7.db }
 					)
 				: null;
+		};
+		const replanOf = () =>
+			softly('replanNote', () => replanNoteOf(ownerId, replanDeps?.db ?? db), {
+				db,
+				errorsDb,
+				origin
+			});
+		// Together only when every executor they read is a pool: a transaction or one client runs
+		// one statement at a time, so there they are read in turn, in this order.
+		const read = [m7 && m7.db, m7 && periodisation.why?.db, m7 && periodisation.line?.db];
+		const together = [db, ...read, replanDeps?.db].every((on) => !on || readsTogether(on));
+		const [changes, { why, findings }, kinds, replan] = together
+			? await Promise.all([changesOf(), whyThenFindings(), goalsThenLine(), replanOf()])
+			: [await changesOf(), await whyThenFindings(), await goalsThenLine(), await replanOf()];
 		const line = kinds?.line;
 		const planned = shown.planned && !bridge ? shown : null;
 		const totalWeeks = (daysBetween(program.startsOn, lastDay) + 1) / 7;
 		const lastBlock = program.blocks.findLast((b) => b.plannedWeeks > 0)?.name ?? 'last block';
 		const sessions = planned ? planned.days.flatMap((d) => d.sessions) : [];
 		const lineages = sessions.map((s) => s.lineage);
-		const replan = await softly('replanNote', () => replanNoteOf(ownerId, replanDeps?.db ?? db), {
-			db,
-			errorsDb,
-			origin
-		});
 		const reasons = why?.byLineage ?? {};
 		const noteParts: NoteParts = {
 			summary: findings?.summary ?? null,

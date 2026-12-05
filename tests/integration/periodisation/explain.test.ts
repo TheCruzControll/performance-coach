@@ -8,8 +8,8 @@
  * (getWeekEvaluation), and one that keeps none (a long run's length) leaves it a heads-up. Train's
  * load carries the disclosures, and when the decisions cannot be read it records the failure and
  * renders the findings without them. Every read runs one query at a time on one client (the
- * setup's busy-client guard fails the test otherwise). A week whose clashes are all explained
- * trade-offs runs no scheduler dry run.
+ * setup's busy-client guard fails the test otherwise); on the pool, Train reads them together and
+ * shows the same week. A week whose clashes are all explained trade-offs runs no scheduler dry run.
  */
 import { and, eq, sql } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
@@ -40,7 +40,7 @@ import {
 } from '../../../src/lib/server/test-support/analytics-fixtures/periodisation-week';
 import { programFixture } from '../../../src/lib/server/test-support/program-fixtures';
 import { loadTrainWeek, type TrainWeekData } from '../../../src/routes/(app)/train/week.server';
-import { unreachableDb, withRollback } from '../helpers';
+import { unreachableDb, watchPool, withCommitted, withRollback } from '../helpers';
 import { makeOwner, makeSecondOwner } from '../profile/fixtures';
 
 // The scheduler as it is, watched: whether the week's findings run its dry run.
@@ -513,6 +513,24 @@ describe('Train’s load with the why', () => {
 				);
 				expect(data.week.planned && data.week.days.length).toBe(7);
 			}
+		});
+	});
+
+	it('on the pool, reads them together, each on its own connection, and shows the same week', async () => {
+		await withCommitted(async (db) => {
+			const { owner } = await seed(db);
+			const read = (on: Executor) =>
+				loadTrainWeek(
+					owner,
+					{ now: NOW, week: String(FIXTURE_WEEKS.moved), origin: origin() },
+					{ db: on }
+				);
+			const inTurn = program(await withRollback(read));
+			const pool = watchPool();
+			const together = program(await read(db).finally(pool.stop));
+			expect(pool.peak()).toBeGreaterThan(1);
+			expect(together.noteParts.summary).toBe('1 heads-up this week');
+			expect(together).toEqual(inTurn);
 		});
 	});
 });
