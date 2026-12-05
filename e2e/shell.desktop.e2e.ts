@@ -360,6 +360,19 @@ test.describe('the content column and its chrome', () => {
 				`${await prompt.textContent()} ends above the composer`
 			).toBeLessThanOrEqual(bar.y);
 		}
+		// Board 14: the column's 560 px of text, 40 px over the window's foot, the pill 14 px round,
+		// on an opaque canvas band with no glass (v2/19c, section 6).
+		const pill = composer.locator('.pill');
+		const box = await boxOf(pill);
+		const gutter = await tokenPx(page, '--gutter');
+		const column = await boxOf(mainOf(page));
+		expect(Math.abs(box.width - (column.width - 2 * gutter))).toBeLessThanOrEqual(1);
+		const foot = page.viewportSize()!.height;
+		expect(Math.abs(foot - (box.y + box.height) - 40)).toBeLessThanOrEqual(1);
+		await expect(pill).toHaveCSS('border-top-left-radius', '14px');
+		expect(await composer.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe('none');
+		const canvas = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+		await expect(composer).toHaveCSS('background-color', canvas);
 	});
 
 	test.describe('a toast', () => {

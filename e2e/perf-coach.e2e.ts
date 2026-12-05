@@ -101,9 +101,12 @@ function observeStream() {
 	);
 	const words = () => {
 		const live = document.querySelector('[data-testid="live-answer"]');
-		// Only a draft's <p> holds streamed words; its kind label is there from the first event.
+		// A draft's <p> holds the streamed words as its own text; its kind word, a span inside it,
+		// is there from the first event and is not a word of the answer.
 		const drafts = live?.querySelectorAll('[data-testid="answer-draft"] p') ?? [];
-		const draft = [...drafts].some((p) => p.textContent?.trim());
+		const draft = [...drafts].some((p) =>
+			[...p.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
+		);
 		return draft || live?.querySelector('[data-testid="answer-block"]') != null;
 	};
 	const watch = () =>

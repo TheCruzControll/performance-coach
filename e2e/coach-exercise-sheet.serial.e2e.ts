@@ -4,7 +4,10 @@
  * alone, over the conversation: shallow-routed so Back closes it and a reload shows the
  * conversation without it. A history request that fails shows the sheet's designed error, and
  * offline it says the history needs a connection, each with a Retry that recovers. The sheet's
- * code arrives on the first tap; a failed fetch is the chunk-failed toast, whose Retry opens it.
+ * code arrives on the first tap; a failed fetch closes the answer's sources sheet, then raises the
+ * chunk-failed toast at the foot, whose Try again opens it and gives focus back to 'Where this
+ * comes from' when it closes. The sources sheet's own code failing is the same toast; failing
+ * again while online reloads the conversation with `?sources=`, which opens it.
  *
  * Serial: the coach rows are the one owner's (e2e/coach-support.ts).
  */
@@ -18,18 +21,41 @@ import { captureScreen, toastWith, trackConsoleErrors } from './support';
 
 const CLIENT = path.resolve(import.meta.dirname, '../.svelte-kit/output/client');
 const SHEET_SOURCE = 'src/lib/ui/workout/ExerciseHistorySheet.svelte';
+const SOURCES_SOURCE = 'src/lib/ui/coach/SourcesSheet.svelte';
 const HISTORY_API = '**/api/exercises/*/history*';
 
-/** The sheet's chunk in the build under test, from Vite's manifest. */
-function sheetChunk(): string {
+/** A source file's chunk in the build under test, from Vite's manifest. */
+function chunkOf(source: string): string {
 	const manifest = JSON.parse(readFileSync(`${CLIENT}/.vite/manifest.json`, 'utf8')) as Record<
 		string,
 		{ file: string } | undefined
 	>;
-	const chunk = manifest[SHEET_SOURCE];
-	if (!chunk) throw new Error(`${SHEET_SOURCE} is not in the build under test`);
+	const chunk = manifest[source];
+	if (!chunk) throw new Error(`${source} is not in the build under test`);
 	return chunk.file;
 }
+
+/** The exercise history sheet's chunk. */
+const sheetChunk = () => chunkOf(SHEET_SOURCE);
+
+/**
+ * Record, inside the page, whether a toast appeared while a sheet was still open: a toast under
+ * a modal sheet cannot be pressed, and on a phone it sits at the top until the sheet goes. Read
+ * with `toastUnderSheet(page)`.
+ */
+async function watchToasts(page: Page) {
+	await page.evaluate(() => {
+		const seen: boolean[] = [];
+		new MutationObserver(() => {
+			if (seen.length === 0 && document.querySelector('.toaster .toast'))
+				seen.push(document.querySelector('.sheet-dialog[open]') !== null);
+		}).observe(document.body, { subtree: true, childList: true });
+		(window as unknown as { toastUnderSheet: boolean[] }).toastUnderSheet = seen;
+	});
+}
+
+const toastUnderSheet = (page: Page) =>
+	page.evaluate(() => (window as unknown as { toastUnderSheet: boolean[] }).toastUnderSheet[0]);
 
 test.use({ timezoneId: COACH_TZ });
 // page.route never sees a request from a page the service worker controls on WebKit.
@@ -187,11 +213,18 @@ test('the sheet’s code failing to load is the chunk-failed toast, whose Retry 
 	// Fetched as a module, never as a modulepreload, which WebKit would never fetch again.
 	await expect(page.locator(`link[rel="modulepreload"][href$="/${sheetChunk()}"]`)).toHaveCount(0);
 
+	await watchToasts(page);
 	await pressBenchSource(page);
 	const failed = toastWith(page, 'Couldn’t load this part of the coach');
 	await expect(failed).toBeVisible();
 	await expect(sheet(page)).toHaveCount(0);
 	await expect(page.getByTestId('thread')).not.toHaveAttribute('aria-busy', 'true');
+	// The sources sheet closed first, then the toast came, at the foot, where Try again can be
+	// pressed: it never sat over an open sheet (at the top on a phone).
+	await expect(sourcesSheet(page)).toBeHidden();
+	expect(await toastUnderSheet(page), 'the toast came after the sheet had closed').toBe(false);
+	await failed.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+	expect((await failed.boundingBox())!.y).toBeGreaterThan(page.viewportSize()!.height / 2);
 
 	// In place on WebKit; on Chromium, which keeps the failed fetch, through a reload of the
 	// conversation that opens the sheet once its code arrives.
@@ -200,10 +233,56 @@ test('the sheet’s code failing to load is the chunk-failed toast, whose Retry 
 	await expectBenchMonth(page);
 	await expect(page).toHaveURL(threadPath());
 
+	// Closing it gives focus back to the answer's 'Where this comes from', either way.
 	await page.keyboard.press('Escape');
 	await expect(sheet(page)).toBeHidden();
+	await expect(sourcesRow(page)).toBeFocused();
 	await expect(page).toHaveURL(threadPath());
 	await expect(page.getByTestId('owner-message')).toBeVisible();
+});
+
+test('the sources sheet’s code failing to load is the chunk-failed toast; failing again online reloads with ?sources= and opens it', async ({
+	page
+}) => {
+	const chunk = chunkOf(SOURCES_SOURCE);
+	// Refused until the conversation reloads asking for the sheet (its navigation comes before any
+	// of its new document's requests): then the chunk arrives.
+	let reload: string | null = null;
+	page.on('request', (request) => {
+		if (request.isNavigationRequest() && new URL(request.url()).searchParams.has('sources'))
+			reload ??= request.url();
+	});
+	await page.route(`**/${chunk}`, (route) => (reload ? route.continue() : route.abort()));
+	await openThread(page, seeded.threads.bench!);
+	// Fetched as a module on the first press, never as a modulepreload.
+	await expect(page.locator(`link[rel="modulepreload"][href$="/${chunk}"]`)).toHaveCount(0);
+
+	await sourcesRow(page).click();
+	const failed = toastWith(page, 'Couldn’t load this part of the coach');
+	await expect(failed).toBeVisible();
+	await expect(sourcesSheet(page)).toHaveCount(0);
+	// It sits 10 px over the composer's band (--toast-lift: the pill, the band's 8 px above it and
+	// the 14 px under it).
+	await failed.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+	const [line, band] = [
+		(await failed.boundingBox())!,
+		(await page.getByRole('form', { name: 'Message your coach' }).boundingBox())!
+	];
+	expect(Math.abs(band.y - (line.y + line.height) - 10)).toBeLessThanOrEqual(1);
+
+	// Still refused while online: on WebKit the second fetch fails, on Chromium the first failure
+	// is kept, and either way the conversation reloads asking for the sheet, which opens.
+	await failed.getByRole('button', { name: 'Try again' }).click();
+	await expect(sourcesSheet(page)).toBeVisible({ timeout: 15_000 });
+	await expect(sourcesSheet(page).getByRole('list', { name: 'Sources' })).toBeVisible();
+	// It was the reload that named this answer, by its stored message's id.
+	const row = await sourcesRow(page).getAttribute('id');
+	expect(reload).toContain(`?sources=${row!.replace(/^sources-/, '')}`);
+	// The reload's question is cleared, and closing the sheet gives focus back to its row.
+	await expect(page).toHaveURL(threadPath());
+	await page.keyboard.press('Escape');
+	await expect(sourcesSheet(page)).toBeHidden();
+	await expect(sourcesRow(page)).toBeFocused();
 });
 
 test.describe('on a desktop window', () => {

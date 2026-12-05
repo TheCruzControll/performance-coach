@@ -2,12 +2,14 @@
   /design: the coach's answer components (loaded when its tab opens), on fixture answers about
   the week of Monday 2 November 2026: every block kind with dated sources, a metric's method, a
   block the policy could not check, a long answer behind 'Show all', untrusted text that must stay
-  literal, activity chips in their three states, and an answer streaming block by block into the
-  live region; a proposal card in each of its states, whose Accept applies it here, and each way
-  a decision can go: rejected, revised, 'Couldn’t save' with Retry, and offline. Then what
-  every coach screen reuses around an answer: the composer (ready, running
-  with Stop, near its limit and disabled), 'Thinking…', loading rows, every notice with its Retry,
-  the empty state and the practice coach's badge.
+  literal, the step line saying a step running and done and a failed step that stays (v2/19c), and
+  an answer streaming block by block, the next one arriving in place, into the live region; a
+  proposal card in each of its states, whose Accept applies it here, and each way a decision can
+  go: rejected, revised, 'Couldn’t save' with Retry, and offline. Then what every coach screen
+  reuses around an answer: the composer's pill and its round control (nothing typed, running with
+  Stop, something to send near its limit, and disabled while the coach is getting ready), the step
+  line's 'Thinking…', loading rows, every notice with its Retry, the empty state and the practice
+  coach's badge.
 -->
 <script lang="ts">
 	import {
@@ -20,7 +22,6 @@
 	} from '#lib/domain/coach/index.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Section from '#lib/ui/components/Section.svelte';
-	import ActivityChip from '#lib/ui/coach/ActivityChip.svelte';
 	import AnswerBlocks from '#lib/ui/coach/AnswerBlocks.svelte';
 	import ProposalCard from '#lib/ui/coach/ProposalCard.svelte';
 	import type { ProposalCardView } from '#lib/domain/coach/cards.ts';
@@ -29,9 +30,13 @@
 	import Composer from '#lib/ui/coach/Composer.svelte';
 	import LoadingRows from '#lib/ui/coach/LoadingRows.svelte';
 	import MockBadge from '#lib/ui/coach/MockBadge.svelte';
-	import ThinkingIndicator from '#lib/ui/coach/ThinkingIndicator.svelte';
+	import StepLine from '#lib/ui/coach/StepLine.svelte';
 	import { COACH_ERROR_KINDS, COACH_UNAVAILABLE_REASONS } from '#lib/domain/coach/index.ts';
-	import { SCREEN_FAILURE_LABEL, type ScreenFailure } from '#lib/ui/coach/coach-notices.ts';
+	import {
+		COMPOSER_PLACEHOLDER,
+		SCREEN_FAILURE_LABEL,
+		type ScreenFailure
+	} from '#lib/ui/coach/coach-notices.ts';
 
 	const text = (t: string): RichInline => ({ type: 'text', text: t });
 	const strong = (t: string): RichInline => ({ type: 'strong', children: [text(t)] });
@@ -246,10 +251,29 @@
 	let opened = $state<string | null>(null);
 	const openExercise = (id: string) => (opened = id);
 
-	// Streaming: one more block each press, then the end of the answer.
+	// Streaming: one more block each press, the next one arriving, then the end of the answer.
 	let streamed = $state(0);
+	/** Each Start again is a new turn: its step line starts afresh. */
+	let round = $state(0);
 	const done = $derived(streamed === ANSWER.length);
-	const next = () => (streamed = done ? 0 : streamed + 1);
+	function next() {
+		if (!done) return void streamed++;
+		streamed = 0;
+		round++;
+	}
+
+	/** Inline words as plain text, as a block's words stream before it is checked. */
+	const plain = (nodes: readonly RichInline[]): string =>
+		nodes
+			.map((n) => ('children' in n ? plain(n.children) : n.type === 'ref' ? n.label : n.text))
+			.join('');
+	/** Block `n` still arriving: the first half of its first paragraph, to a word. */
+	function arriving({ block: n, kind, ast }: CompletedBlock) {
+		const first = ast[0];
+		const words = first?.type === 'paragraph' ? plain(first.children) : '';
+		const cut = words.lastIndexOf(' ', words.length / 2);
+		return { block: n, kind, text: cut > 0 ? words.slice(0, cut) : words };
+	}
 
 	// The composer: what was sent or stopped, so a spec can tell a send from a newline.
 	let draft = $state('');
@@ -283,22 +307,41 @@
 	</Section>
 
 	<Section title="Activity" gap="md">
-		<div class="chips" data-testid="activity-states">
-			<ActivityChip state="running" label={BENCH.running} />
-			<ActivityChip state="done" label={BENCH.done} />
-			<ActivityChip state="failed" label={RUNS.failed} />
+		<div class="steps" data-testid="activity-states">
+			<StepLine
+				running
+				steps={[{ id: 'bench-running', state: 'running', label: BENCH.running }]}
+				answering={false}
+			/>
+			<StepLine
+				running
+				steps={[{ id: 'bench-done', state: 'done', label: BENCH.done }]}
+				answering={false}
+			/>
+			<!-- After the turn: a step that failed stays as a line of its own. -->
+			<StepLine
+				running={false}
+				steps={[{ id: 'runs-failed', state: 'failed', label: RUNS.failed }]}
+				answering
+			/>
 		</div>
 	</Section>
 
 	<Section title="Streaming" gap="md">
-		<div class="chips">
-			<ActivityChip
-				state={streamed === 0 ? 'running' : 'done'}
-				label={streamed === 0 ? BENCH.running : BENCH.done}
-				data-testid="activity-live"
-			/>
-		</div>
-		<AnswerBlocks blocks={ANSWER.slice(0, streamed)} data-testid="answer-streaming" />
+		{#key round}
+			<div data-testid="activity-live">
+				<StepLine
+					running={!done}
+					steps={[{ id: 'bench', state: 'running', label: BENCH.running }]}
+					answering={streamed > 0}
+				/>
+			</div>
+		{/key}
+		<AnswerBlocks
+			blocks={ANSWER.slice(0, streamed)}
+			drafts={streamed > 0 && !done ? [arriving(ANSWER[streamed]!)] : []}
+			data-testid="answer-streaming"
+		/>
 		<LiveAnnouncer blocks={ANSWER.slice(0, streamed)} complete={done} />
 		<Button variant="secondary" size="sm" onclick={next} data-testid="stream-next"
 			>{done ? 'Start again' : 'Complete the next block'}</Button
@@ -349,14 +392,14 @@
 		<Composer
 			chrome={false}
 			disabled
-			placeholder="Ask your coach · coming soon"
+			placeholder={COMPOSER_PLACEHOLDER.not_launched}
 			data-testid="composer-disabled"
 		/>
 		<p class="readout" data-testid="composer-readout">composer: {composed}</p>
 	</Section>
 
 	<Section title="Waiting" gap="md">
-		<ThinkingIndicator data-testid="thinking" />
+		<StepLine running steps={[]} answering={false} />
 		<LoadingRows label="Loading your conversations…" data-testid="loading-rows" />
 	</Section>
 
@@ -396,9 +439,8 @@
 		gap: var(--space-6);
 	}
 
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
+	.steps {
+		display: grid;
 		gap: var(--space-2);
 	}
 

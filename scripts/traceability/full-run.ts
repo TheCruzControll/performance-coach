@@ -6,8 +6,8 @@
 import type { FullRun } from './types.ts';
 
 export const FULL_RUN: FullRun = {
-	run: 47524297516,
-	head: 'b447bb95',
+	run: 47552061908,
+	head: '62d17d82',
 	date: '2026-12-05',
 	failed: [],
 	e2e: {
@@ -28,7 +28,6 @@ export const FULL_RUN: FullRun = {
 		},
 		'e2e/auth.e2e.ts': {
 			'a recovery code burns, forces a new passkey, then works as a full session': 'passed',
-			'conditional UI: the passkey offered in autofill signs in without a tap': 'passed',
 			'sign-in with a passkey returns to the page that asked for it': 'passed',
 			'sign-out clears the session cookie, account caches and IndexedDB, keeps preferences':
 				'passed'
@@ -436,14 +435,15 @@ export const FULL_RUN: FullRun = {
 			'a reload paints the card in the main column before any script': 'passed'
 		},
 		'e2e/workout-rest.desktop.e2e.ts': {
-			'docks at the top of the main column under the header, over nothing': 'passed'
+			'takes the main column under the header, as wide as the column, over nothing': 'passed'
 		},
 		'e2e/workout-rest.e2e.ts': {
 			'a leg press set starts its 2:00; it counts down, survives a reload, pauses, adds 30 s, resets and skips':
 				'passed',
 			'in the superset: no rest after A1 set 1, the round’s 1:30 after A2 set 1': 'passed',
-			'Start rest starts one by hand: with auto-start off, and again after Skip': 'passed',
-			'the pill stays in view on another exercise, above the logger and the home indicator':
+			'the rest is the exercise’s own: its Next row names the exercise’s next set, and Start next set goes on to it':
+				'passed',
+			'the resting screen fills the phone: its Start next set clears the safe area, and it is in view':
 				'passed',
 			'the stopwatch pauses and resumes, each surviving a reload': 'passed',
 			'with reduced motion the bar has no animation and steps with the time': 'passed'

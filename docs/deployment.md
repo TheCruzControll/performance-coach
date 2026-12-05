@@ -184,7 +184,7 @@ with an empty database and no owner, so after the cutover deploy (or an owner re
    404 for good, even with the right token, and the next deploy starts without the variable.
    Vercel's request logs keep the setup URL with the token; it is useless once setup has
    completed (a token works for one setup, and stays refused even after an owner reset).
-6. Recommended right away: Profile → Security → **Add passkey** on a second device (Mac, or a
+6. Recommended right away: Profile → Security → **Add a passkey** on a second device (Mac, or a
    hardware key) so losing the iPhone never needs a recovery code.
 7. Run the real-device checklist in docs/testing.md on the iPhone (deferred from M1 to this
    moment) and record device, iOS version, date and screenshots.

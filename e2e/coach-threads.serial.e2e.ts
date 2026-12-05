@@ -197,12 +197,14 @@ test('an archived conversation is under Archived, opens read-only, and Unarchive
 	await expect(banner).toContainText('Archived · Unarchive to continue');
 	await expect(page.getByTestId('coach-message')).toContainText('Bench press');
 	await expect(message(page)).toBeDisabled();
+	await expect(message(page)).toHaveAttribute('placeholder', 'Archived');
 	await expectNoSideScroll(page);
 	await captureScreen(page, testInfo, 'coach-archived-thread');
 
 	await banner.getByRole('button', { name: 'Unarchive' }).click();
 	await expect(banner).toHaveCount(0);
 	await expect(message(page)).toBeEnabled();
+	await expect(message(page)).toHaveAttribute('placeholder', 'Ask your coach');
 	await expect(page).toHaveURL(`/coach/${seeded.threads.bench}`);
 	await page.getByTestId('coach-history').click();
 	await expect(threadRows(page)).toHaveCount(1);
