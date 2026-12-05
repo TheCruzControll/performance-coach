@@ -455,11 +455,13 @@ export async function expectRecoveryCodesFit(page: Page, { wholePage = false } =
 					const parts = [...row.querySelectorAll<HTMLElement>('.value > .line, .value > .half')];
 					const text = parts.map((part) => part.textContent).join(' / ');
 					const lines = new Set(parts.map((part) => Math.round(part.getBoundingClientRect().top)));
-					const oneLine = lines.size === 1;
+					// Setup's halves may share a line at a desk; Security's two lines always break.
+					const halves = parts.every((part) => part.classList.contains('half'));
+					const oneLine = halves && lines.size === 1;
 					const twoLines =
 						lines.size === 2 && /^([0-9A-Z]{4}-){3}$/.test(parts[0]?.textContent ?? '');
 					if (parts.length !== 2 || !(oneLine || twoLines)) {
-						found.push(`${text}: not one line, or two lines of three groups`);
+						found.push(`${text}: not two lines of three groups (or, on setup, one line)`);
 					}
 					if (value && value.scrollWidth > value.clientWidth) found.push(`${text} is clipped`);
 					for (const part of parts) {

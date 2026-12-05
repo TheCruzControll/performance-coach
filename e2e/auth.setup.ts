@@ -12,6 +12,7 @@ import { DESKTOP, expectAuthColumn } from './desktop';
 import {
 	captureScreen,
 	expectRecoveryCodesFit,
+	gotoHydrated,
 	query,
 	SIX_GROUP_CODE,
 	toastWith,
@@ -22,6 +23,15 @@ import { addVirtualAuthenticator, saveOwnerPasskeys, type StoredPasskey } from '
 const STATE = 'e2e/.auth/chromium.json';
 
 // Runs first, while setup is still open: only then does /setup check tokens (and count them).
+/**
+ * Every load of the setup link, its options call and its verify count against one limit, and a
+ * retried test spends its hits twice: each test starts with the whole budget, so one retry can
+ * never refuse the owner's own setup.
+ */
+setup.beforeEach(async () => {
+	await query(`delete from auth_rate_limits where key like 'setup:%'`);
+});
+
 setup('a rate-limited setup link is a 404 too, never a server error', async ({ request }) => {
 	const token = process.env.E2E_SETUP_TOKEN;
 	expect(token, 'global setup mints the setup token').toBeTruthy();
@@ -103,7 +113,8 @@ async function atDesktopWidth(page: Page, testInfo: TestInfo, name: string, labe
  * Each load of the link counts against the setup limit, as a full load does.
  */
 async function openSetupInApp(page: Page, token: string | undefined) {
-	await page.goto('/');
+	// Hydrated first: before the router is ready, the click is a full page load like any other.
+	await gotoHydrated(page, '/');
 	await page.evaluate((href) => {
 		const link = Object.assign(document.createElement('a'), { href, textContent: 'setup' });
 		document.body.append(link);

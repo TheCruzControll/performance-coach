@@ -66,9 +66,12 @@ extension on the owner's browser can act as the owner.
    generated and stored hashed, and a session starts.
 4. The 10 codes are returned **once** in that response and shown on "Keep these safe" (v2/04c),
    with Copy all ten and Download them. "I’ve saved them" is the acknowledgement, and the button is
-   enabled at once. Leaving before it asks in a sheet, "Go back and save them" or "Leave anyway"
-   (`src/routes/setup/LeaveCodesSheet.svelte`, in place of a `confirm()`); a reload or a closed tab
-   keeps the browser's own prompt. The page keeps the codes in memory only. From then on `/setup` is
+   enabled at once. A navigation inside the app before it asks in a sheet, "Go back and save them"
+   or "Leave anyway" (`src/routes/setup/LeaveCodesSheet.svelte`, in place of a `confirm()`). The
+   setup link is opened by a full page load, so in practice Back, a reload and a closed tab are
+   the browser's own to guard: desktop browsers show their prompt, and iOS Safari shows none. An
+   owner who leaves without the codes is still signed in with the new passkey and makes a fresh set
+   from Profile → Security. The page keeps the codes in memory only. From then on `/setup` is
    a 404 for good (even with the right token), and the 404 is the designed "This coach has an owner"
    page (`src/routes/setup/+error.svelte`), the same for every refused link: unknown, used, expired,
    or past the rate limit. "Copy the link for Safari" (a browser without passkeys, v2/04c) copies
