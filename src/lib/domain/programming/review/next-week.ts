@@ -475,8 +475,14 @@ const BY_UNIT: Readonly<Record<RunUnit, UnitRule>> = {
 		runs: (runs) => runs.filter((r) => timedSeconds(r.segments) !== null),
 		amount: (segments) => timedSeconds(segments) ?? 0,
 		single: timedSingle,
+		// A commitment (a club run) is timed in any week and is never the plan's to shorten, so it
+		// does not make a week one that is planned by time.
 		judged: (runs) =>
-			runs.some((r) => r.segments.some((s) => timedSingle(s) && CAPPED_SEGMENTS.includes(s.kind))),
+			runs.some(
+				(r) =>
+					r.source !== 'commitment' &&
+					r.segments.some((s) => timedSingle(s) && CAPPED_SEGMENTS.includes(s.kind))
+			),
 		easy: 'The easy running time still ahead',
 		noSegment: 'It has no single timed segment to shorten'
 	}

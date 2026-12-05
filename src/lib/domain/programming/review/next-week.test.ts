@@ -656,6 +656,27 @@ describe('proposeNextWeek: runs planned by time (S3)', () => {
 		]);
 	});
 
+	it('judges a week planned by distance as before when it holds a club run, timed and cut short', () => {
+		const club = {
+			...run(day(3), 'easy_run', [timed('steady', 3600)]),
+			source: 'commitment'
+		} as NextSession;
+		const sessions = [
+			run(day(1), 'easy_run', [segment('easy', 8_000)]),
+			club,
+			run(day(5), 'long_run', [segment('long', 10_000)])
+		];
+		const last = { prescribed: 10_000, completed: true, rpe: 5, targetRpe: 5 };
+		const metres = { previousPlanned: 18_000, actual: 18_000, lastLongRun: last };
+		// Last week's 60-minute club run was logged at 40 minutes.
+		const short = { previousPlanned: 3600, actual: 2400, lastLongRun: null };
+		const args = [week(sessions), snapshot(), []] as const;
+
+		const out = proposeNextWeek(...args, ctx({ running: { ...metres, seconds: short } }));
+		expect(out).toEqual(proposeNextWeek(...args, ctx({ running: metres })));
+		expect(out).toMatchObject({ adjustments: [], notProposed: [] });
+	});
+
 	it('judges a mixed week run by run in its own unit: the distance in km, the time in minutes', () => {
 		const byDistance = run(day(1), 'easy_run', [segment('easy', 8_000)]);
 		const easy = run(day(3), 'easy_run', [timed('easy', 1800)]);
