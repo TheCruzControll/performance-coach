@@ -1,8 +1,10 @@
 /**
  * Asking the coach and watching the answer stream (src/routes/(app)/coach/[[thread]]/Thread.svelte,
- * src/lib/client/coach/turn.svelte.ts and stream.ts): the owner's message at once, 'Thinking…' until
- * the first step or words, activity chips that run and then complete, each block's words as they
- * arrive and then the checked block, labelled, with the sources it cites. Stop ends on 'Stopped'; a dropped
+ * src/lib/client/coach/turn.svelte.ts and stream.ts): the owner's message at once, then one quiet
+ * step line (StepLine.svelte) that says 'Thinking…' until the first step, then the step, running
+ * and then done, and gives way to the words; each block's words as they arrive, in the answer's
+ * own type, and then the checked block, labelled, with the sources it cites. Stop ends on 'You
+ * stopped this answer' with Ask again, which puts the question back in the composer; a dropped
  * stream ends on the stored final; leaving mid-answer ends on 'Interrupted' with Retry. Nothing in
  * the browser talks to the model's API. The stream client is loaded on demand, never in the
  * route's initial JavaScript.
@@ -63,18 +65,21 @@ async function ask(page: Page, text: string) {
 interface Seen {
 	/** Milliseconds since Send was pressed. */
 	t: number;
+	/** The step line says 'Thinking…'. */
 	thinking: boolean;
-	chips: string;
+	/** The state of the step the line says, if it says one. */
+	step: string;
 	/** The labels of the blocks still arriving. */
 	drafting: string;
+	/** Their words so far, without the kind word that opens each. */
 	draft: string;
 	blocks: number;
 }
 
 /**
  * Record, inside the page, every state the conversation passes through from the press of Send:
- * whether 'Thinking…' shows, each chip's state, the words of the block still arriving and how many
- * blocks are done. Read with `seen(page)`.
+ * whether the step line says 'Thinking…' or a step (and its state), the words of the block still
+ * arriving and how many blocks are done. Read with `seen(page)`.
  */
 async function watch(page: Page) {
 	await page.evaluate(() => {
@@ -94,14 +99,22 @@ async function watch(page: Page) {
 			states.push({
 				t: performance.now() - sentAt,
 				thinking: document.querySelector('[data-testid="thinking"]') !== null,
-				chips: [...document.querySelectorAll('[data-testid="activity"]')]
-					.map((chip) => chip.getAttribute('data-state'))
+				step: [...document.querySelectorAll('[data-testid="activity"]')]
+					.map((line) => line.getAttribute('data-state'))
 					.join(),
 				drafting: [...document.querySelectorAll('[data-testid="answer-draft"] .kind')]
 					.map((kind) => kind.textContent)
 					.join('|'),
+				// The words are the paragraph's own text; its kind word is a span inside it.
 				draft: [...document.querySelectorAll('[data-testid="answer-draft"] p')]
-					.map((p) => p.textContent)
+					.map((p) =>
+						[...p.childNodes]
+							.filter((node) => node.nodeType === Node.TEXT_NODE)
+							.map((node) => node.textContent)
+							.join('')
+							.trim()
+					)
+					.filter(Boolean)
 					.join('|'),
 				blocks: answer?.querySelectorAll('[data-testid="answer-block"]').length ?? 0
 			});
@@ -229,8 +242,10 @@ test('a suggestion starts a conversation whose answer streams: chips, words, the
 		timeout: 20_000
 	});
 	await expect(answer).not.toHaveAttribute('aria-busy', 'true');
-	await expect(answer.getByTestId('activity')).toHaveAttribute('data-state', 'done');
-	await expect(answer.getByTestId('activity')).toContainText(/bench/i);
+	// A step that finished leaves no trace once the words have come (section 5.2).
+	await expect(answer.getByTestId('activity')).toHaveCount(0);
+	await expect(answer.getByTestId('activity-failed')).toHaveCount(0);
+	await expect(answer.getByTestId('thinking')).toHaveCount(0);
 	await expect(answer.getByTestId('answer-draft')).toHaveCount(0);
 
 	// Labelled in words, the metric with how it was calculated, each fact and the metric citing
@@ -258,21 +273,28 @@ test('a suggestion starts a conversation whose answer streams: chips, words, the
 	await expect(facts.first()).toContainText(first);
 	await expect(facts.last()).toContainText(last);
 
-	// Thinking first, then the chip running and done, and each block opening, labelled, before it
-	// is checked. These blocks are a sentence each, and the output policy sends a block's words a
-	// sentence at a time, so they come with the check: the Stop test sees words arrive in steps.
+	// Thinking first, then the step running and done in the same one line, and each block opening,
+	// labelled, before it is checked. These blocks are a sentence each, and the output policy sends
+	// a block's words a sentence at a time, so they come with the check: the Stop test sees words
+	// arrive in steps.
 	const states = await seen(page);
 	const thinking = states.find((s) => s.thinking);
 	expect(thinking, 'Thinking… showed').toBeDefined();
 	expect(thinking!.t, 'Thinking… within 300 ms of Send').toBeLessThanOrEqual(300);
-	const chipStates = states.map((s) => s.chips).filter(Boolean);
-	expect(chipStates[0]).toBe('running');
-	expect(chipStates.at(-1)).toBe('done');
+	const steps = states.map((s) => s.step).filter(Boolean);
+	expect(steps[0]).toBe('running');
+	expect(steps, 'the step, done, before the words (a model call lies between)').toContain('done');
+	expect(
+		steps.every((step) => !step.includes(',')),
+		'one line, never a list'
+	).toBe(true);
 	expect(
 		states.some((s) => s.drafting === 'Fact' && s.blocks < 3),
 		'a fact opens as a labelled draft before it is checked'
 	).toBe(true);
-	expect(states.filter((s) => s.thinking && (s.draft || s.drafting || s.chips))).toEqual([]);
+	expect(states.filter((s) => s.thinking && (s.draft || s.drafting || s.step))).toEqual([]);
+	// The line gives way to the words: never beside a block still arriving.
+	expect(states.filter((s) => s.step && (s.draft || s.drafting))).toEqual([]);
 
 	// Read out once per block, then 'Answer complete': never the words as they arrive.
 	const announced = answer.getByTestId('answer-announcer').locator('p');
@@ -301,6 +323,11 @@ test('Thinking shows while the coach is silent, then gives way to the answer', a
 	const thinking = page.getByTestId('thinking');
 	await expect(thinking).toHaveText(/Thinking…/);
 	await expect(live(page)).toHaveAttribute('aria-busy', 'true');
+	// The line is not a live region: a hidden status says 'Thinking…' once, so a screen reader
+	// hears the coach is working and is not read every step (section 5.2, D7).
+	await expect(thinking).not.toHaveAttribute('role', /./);
+	await expect(thinking).not.toHaveAttribute('aria-live', /./);
+	await expect(live(page).getByRole('status')).toHaveText('Thinking…');
 	await captureScreen(page, testInfo, 'coach-thinking');
 	await auditThemes(page, 'thinking');
 
@@ -312,10 +339,11 @@ test('Thinking shows while the coach is silent, then gives way to the answer', a
 });
 
 test('Stop ends the answer as Stopped and cancels the run', async ({ page, request }, testInfo) => {
+	const QUESTION = 'Is my week on track?';
 	await setCoachFault(request, 'slow');
 	await openThread(page, seeded.threads.bench!);
 	await watch(page);
-	await ask(page, 'Is my week on track?');
+	await ask(page, QUESTION);
 	await expect(live(page).getByTestId('answer-draft')).not.toBeEmpty();
 	// The words arrive in steps, a sentence at a time.
 	await expect
@@ -326,14 +354,26 @@ test('Stop ends the answer as Stopped and cancels the run', async ({ page, reque
 	await captureScreen(page, testInfo, 'coach-streaming');
 
 	await composer(page).getByRole('button', { name: 'Stop' }).click();
-	await expect(ended(page)).toHaveText('Stopped');
+	// Stop becomes a Send the empty field disables: focus moves to the field.
+	await expect(message(page)).toBeFocused();
+	// What was written stays; one quiet line says why (section 5.4).
+	await expect(ended(page)).toContainText('You stopped this answer');
 	await expect(composer(page).getByRole('button', { name: 'Send' })).toBeVisible();
 	await expect.poll(async () => (await lastRun())?.status).toBe('cancelled');
 	await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 	await captureScreen(page, testInfo, 'coach-stopped');
 
+	// Ask again puts the question back in the composer, with focus, and sends nothing.
+	const asked = await ownerMessages(seeded.threads.bench!);
+	await ended(page).getByRole('button', { name: 'Ask again' }).click();
+	await expect(message(page)).toHaveValue(QUESTION);
+	await expect(message(page)).toBeFocused();
+	await expect(composer(page).getByRole('button', { name: 'Send' })).toBeEnabled();
+	expect(await ownerMessages(seeded.threads.bench!), 'Ask again sends nothing').toEqual(asked);
+
 	await page.reload();
-	await expect(ended(page)).toHaveText('Stopped');
+	await expect(ended(page)).toContainText('You stopped this answer');
+	await expect(ended(page).getByRole('button', { name: 'Ask again' })).toBeVisible();
 });
 
 test('a dropped stream ends on the answer the server stored', async ({ page }) => {
@@ -495,6 +535,9 @@ test.describe('on a desktop window', () => {
 		await page.keyboard.type(BENCH);
 		await page.keyboard.press('Enter');
 		await expect(page.getByTestId('owner-message')).toHaveText(new RegExp(BENCH));
+		// Sent by Enter, focus stays in the field while Send turns into Stop (section 11).
+		await expect(composer(page).getByRole('button', { name: 'Stop' })).toBeVisible();
+		await expect(message(page)).toBeFocused();
 		await expect(page).toHaveURL(/\/coach\/[0-9a-f-]{36}$/);
 		await expect(composer(page).getByRole('button', { name: 'Send' })).toBeVisible({
 			timeout: 20_000

@@ -32,8 +32,51 @@ export interface RowValue {
 	tone?: 'warning';
 }
 
+/** A passkey as Security's list gets it (listPasskeys, with `lastUsedAgo`). */
+export interface PasskeyDetails {
+	/** The password manager that holds it ("iCloud Keychain"), when its AAGUID is a known one. */
+	provider: string | null;
+	/** Backed up, so on every device the owner's account syncs to. */
+	synced: boolean;
+	createdAt: Date;
+	lastUsedAt: Date | null;
+	lastUsedAgo: string | null;
+}
+
 /** "3 h ago", or a date from 7 days ago ("2 Nov"). */
 const when = (ago: string | null, at: Date, now: Date) => ago ?? shortDate(at, now);
+
+/** A passkey's row on Security (6.1): when it last signed in ("Used 3 h ago"), or that it never has. */
+export function passkeyValue(passkey: PasskeyDetails, now: Date): string {
+	return passkey.lastUsedAt
+		? `Used ${when(passkey.lastUsedAgo, passkey.lastUsedAt, now)}`
+		: 'Not used yet';
+}
+
+/**
+ * What kind of passkey it is (6.5): its password manager's ("An iCloud Keychain passkey", "a" or
+ * "an" by the name's first letter), else whether it syncs.
+ */
+export function passkeyKind(passkey: Pick<PasskeyDetails, 'provider' | 'synced'>): string {
+	if (passkey.provider) {
+		return `${/^[aeiou]/i.test(passkey.provider) ? 'An' : 'A'} ${passkey.provider} passkey`;
+	}
+	return passkey.synced ? 'A synced passkey' : 'A passkey on this device only';
+}
+
+/**
+ * A passkey's sheet (6.5): what kind it is, when it was added, and when it last signed in, said
+ * once when both fall on the same day.
+ */
+export function passkeySentence(passkey: PasskeyDetails, now: Date): string {
+	const kind = passkeyKind(passkey);
+	const added = shortDate(passkey.createdAt, now);
+	if (!passkey.lastUsedAt) return `${kind}. Added ${added}. Not used to sign in yet.`;
+	if (shortDate(passkey.lastUsedAt, now) === added) {
+		return `${kind}. Added and last used on ${added}.`;
+	}
+	return `${kind}. Added ${added}, last used ${when(passkey.lastUsedAgo, passkey.lastUsedAt, now)}.`;
+}
 
 /**
  * Security's "Signed-in devices" row: how many devices are signed in, this one included; while

@@ -3,9 +3,10 @@
  * keeps the Components column, about a phone column wide and never wider than the readable
  * column, so no answer stretches; Tab walks its sources and disclosures in reading order with a
  * visible ring; Enter works the exercise button and the method; sources and the method take a
- * hover tint for the mouse. The composer, Thinking, loading rows and every notice keep the same
- * column; the keyboard sends with Enter, adds a line with Shift+Enter and shows a ring on the
- * composer; the composer, Stop and Retry answer the mouse. Screenshots in both themes.
+ * hover tint for the mouse. The composer, the step line's Thinking, loading rows and every notice
+ * keep the same column; the keyboard sends with Enter, adds a line with Shift+Enter and shows a
+ * ring on the composer's pill, 14 px round from 1024 px; Stop takes Send's place in the tab order;
+ * the amber Send, Stop and Retry answer the mouse. Screenshots in both themes.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openCoachPanel } from './coach-a11y';
@@ -202,10 +203,14 @@ test.describe('/design → Coach on a desktop', () => {
 		await openCoachPanel(page);
 		const ready = page.getByTestId('composer-ready');
 		const input = ready.getByRole('textbox', { name: 'Message' });
-		const shadow = () => ready.evaluate((el) => getComputedStyle(el).boxShadow);
+		// The ring is on the pill, which is 14 px round and 18 px in from 1024 px (board 14).
+		const pill = ready.locator('.pill');
+		await expect(pill).toHaveCSS('border-top-left-radius', '14px');
+		await expect(pill).toHaveCSS('padding-left', '18px');
+		const shadow = () => pill.evaluate((el) => getComputedStyle(el).boxShadow);
 		const resting = await shadow();
 		await input.focus();
-		await expect.poll(shadow, { message: 'the composer takes the focus ring' }).not.toBe(resting);
+		await expect.poll(shadow, { message: 'the pill takes the focus ring' }).not.toBe(resting);
 		await page.keyboard.type('Bench');
 		await page.keyboard.press('Shift+Enter');
 		await page.keyboard.type('and squat');
@@ -215,29 +220,30 @@ test.describe('/design → Coach on a desktop', () => {
 		await expect(page.getByTestId('composer-readout')).toContainText('composer: sent: Bench');
 		await expect(input).toHaveValue('');
 
-		// Tab leaves the message for Send, then the running composer's message and Stop: each rings.
+		// Tab leaves the message for Send, then the running composer's message and Stop, which
+		// takes Send's place after its field: each rings.
 		await page.keyboard.type('Next');
 		await page.keyboard.press('Tab');
 		await expect(ready.getByRole('button', { name: 'Send' })).toBeFocused();
-		const stop = page.getByTestId('composer-running').getByRole('button', { name: 'Stop' });
+		const running = page.getByTestId('composer-running');
+		const stop = running.getByRole('button', { name: 'Stop' });
 		await page.keyboard.press('Tab');
+		await expect(running.getByRole('textbox')).toBeFocused();
 		await page.keyboard.press('Tab');
 		await expect(stop).toBeFocused();
 		const ring = await stop.evaluate((el) => getComputedStyle(el).outlineStyle);
 		expect(ring).not.toBe('none');
 		await page.keyboard.press('Enter');
 		await expect(page.getByTestId('composer-readout')).toHaveText('composer: stopped');
+		// Stop is about to be a Send the empty field disables: focus goes to the field.
+		await expect(running.getByRole('textbox')).toBeFocused();
 	});
 
 	test('the composer, Stop and Retry answer the mouse', async ({ page }) => {
 		await openCoachPanel(page);
-		const ready = page.getByTestId('composer-ready');
-		const border = () => ready.evaluate((el) => getComputedStyle(el).borderColor);
-		const before = await border();
-		await ready.hover();
-		await expect.poll(border).not.toBe(before);
-
+		// The amber Send (something to send) and Stop take a tint; Retry its own.
 		const targets = [
+			page.getByTestId('composer-long').getByRole('button', { name: 'Send' }),
 			page.getByTestId('composer-running').getByRole('button', { name: 'Stop' }),
 			page.getByTestId('notice-provider').getByRole('button', { name: 'Try again' })
 		];
@@ -248,11 +254,11 @@ test.describe('/design → Coach on a desktop', () => {
 			await expect.poll(() => background(target)).not.toBe(tint);
 			expect(await target.evaluate((el) => getComputedStyle(el).cursor)).toBe('pointer');
 		}
-		// The disabled composer takes none: nothing there can be sent.
-		const disabled = page.getByTestId('composer-disabled');
-		const still = await disabled.evaluate((el) => getComputedStyle(el).borderColor);
-		await disabled.hover();
+		// A disabled Send takes none: nothing there can be sent.
+		const disabled = page.getByTestId('composer-disabled').getByRole('button', { name: 'Send' });
+		const still = await background(disabled);
+		await disabled.hover({ force: true });
 		await page.waitForTimeout(250);
-		expect(await disabled.evaluate((el) => getComputedStyle(el).borderColor)).toBe(still);
+		expect(await background(disabled)).toBe(still);
 	});
 });

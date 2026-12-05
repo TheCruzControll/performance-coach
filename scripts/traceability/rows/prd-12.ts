@@ -182,6 +182,9 @@ export const ROWS: readonly Requirement[] = [
 		meets: ['src/lib/ui/coach/AnswerBlocks.svelte', 'src/lib/domain/coach/answer.ts'],
 		proof: [
 			{ kind: 'e2e', file: STREAM, title: STREAMED },
+			// The title is pinned and kept (rename no test), but it predates v2/19b: the body now
+			// proves each kind in words alone (its kind word opens the block's text), with no mark
+			// beside it, never by colour.
 			{
 				kind: 'e2e',
 				file: 'e2e/design-coach.e2e.ts',

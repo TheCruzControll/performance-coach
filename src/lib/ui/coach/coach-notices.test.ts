@@ -9,8 +9,11 @@ import { scanAdvice } from '#lib/domain/coach/safety.ts';
 import { ICON_NAMES } from '../icons/names.ts';
 import {
 	COACH_NOTICES,
+	COMPOSER_PLACEHOLDER,
+	composerPlaceholder,
 	MOCK_BADGE,
 	SCREEN_FAILURE_LABEL,
+	STOPPED,
 	waitUntilWords,
 	waitWords,
 	type CoachNoticeKind
@@ -130,5 +133,31 @@ describe('waitUntilWords', () => {
 		expect(waitUntilWords(at, 'en-US')).toMatch(/^You can ask again at 3:42\sPM\.$/);
 		const onTheMinute = new Date(2026, 10, 10, 15, 42).getTime();
 		expect(waitUntilWords(onTheMinute, 'en-US')).toMatch(/^You can ask again at 3:42\sPM\.$/);
+	});
+});
+
+describe('composerPlaceholder', () => {
+	it('says why the composer cannot send: off, getting ready or archived', () => {
+		expect(composerPlaceholder('disabled', false)).toBe('Coach is off');
+		expect(composerPlaceholder('not_launched', false)).toBe('Coach is getting ready');
+		expect(composerPlaceholder(null, true)).toBe('Archived');
+		// The coach's own state comes first: an archived conversation of a coach that is off.
+		expect(composerPlaceholder('disabled', true)).toBe('Coach is off');
+	});
+
+	it('reads as usual while the coach can answer, a misconfigured one included', () => {
+		expect(composerPlaceholder(null, false)).toBe('Ask your coach');
+		expect(composerPlaceholder('no_key', false)).toBe('Ask your coach');
+		expect(composerPlaceholder('mock_in_production', false)).toBe('Ask your coach');
+		expect(COMPOSER_PLACEHOLDER.ready).toBe('Ask your coach');
+	});
+});
+
+describe('STOPPED', () => {
+	it('words a stopped answer in the owner’s terms, and its link, with no provider named', () => {
+		expect(STOPPED).toEqual({ line: 'You stopped this answer', again: 'Ask again' });
+		for (const text of [STOPPED.line, STOPPED.again, ...Object.values(COMPOSER_PLACEHOLDER)]) {
+			expect(text).not.toMatch(/anthropic|claude|openai|gpt|llm|\bmodel\b|\bAI\b/i);
+		}
 	});
 });

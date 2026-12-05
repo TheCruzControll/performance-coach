@@ -330,26 +330,63 @@ test.describe('passkey authentication (real WebAuthn ceremonies)', () => {
 		await signInAsOwner(context, testInfo);
 		const key = await addOwnPasskey(page);
 		const row = page.locator(`[data-passkey-id="${key.passkeyId}"]`);
+		// The passkey is a row of Security's list, with when it last signed in, that opens its sheet.
+		const opener = row.getByRole('button');
+		await expect(opener).toHaveAttribute('aria-haspopup', 'dialog');
+		await expect(opener).toContainText('Not used yet');
 		await captureScreen(page, testInfo, 'security');
 
-		await row.getByTestId('rename-passkey').click();
+		// Its sheet says what it is and when it was added, then Rename it and Remove it.
+		const sheet = page.getByTestId('passkey-sheet');
+		await opener.click();
+		await expect(sheet).toBeVisible();
+		await expect(sheet).toContainText('Not used to sign in yet.');
+		await expect(sheet.getByTestId('rename-passkey')).toBeVisible();
+		await expect(sheet.getByTestId('remove-passkey')).toBeVisible();
+		await captureScreen(page, testInfo, 'security-passkey');
+		await audit(page, 'a passkey’s sheet');
+
+		// Rename it hands over: the passkey's sheet closes as the name's opens.
+		await sheet.getByTestId('rename-passkey').click();
 		const rename = page.getByTestId('rename-sheet');
 		await expect(rename).toBeVisible();
+		await expect(sheet).toBeHidden();
+		await expect(rename.getByRole('heading', { name: 'Name this passkey' })).toBeVisible();
 		await rename.getByTestId('passkey-nickname').fill('  Gym locker   key ');
 		await rename.getByTestId('save-nickname').click();
 		await expect(toastWith(page, 'Passkey renamed')).toBeVisible();
-		await expect(row.getByTestId('passkey-name')).toHaveText('Gym locker key');
+		await expect(rename).toBeHidden();
+		await expect(opener).toHaveAccessibleName(/^Gym locker key/);
+		// The name's opener went with the passkey's sheet: the focus lands on the passkey's row.
+		await expect(opener).toBeFocused();
 		expect(
 			await query('select nickname from passkey_credentials where id = $1', [key.passkeyId])
 		).toEqual([{ nickname: 'Gym locker key' }]);
 
-		await row.getByTestId('remove-passkey').click();
+		// Remove it hands over too; Keep it changes nothing and lands on the row.
+		await opener.click();
+		await expect(sheet.getByRole('heading', { name: 'Gym locker key' })).toBeVisible();
+		await sheet.getByTestId('remove-passkey').click();
 		const remove = page.getByTestId('remove-sheet');
 		await expect(remove).toContainText('Remove Gym locker key?');
+		await expect(sheet).toBeHidden();
+		await remove.getByTestId('keep-passkey').click();
+		await expect(remove).toBeHidden();
+		await expect(opener).toBeFocused();
+		expect(
+			await query('select 1 from passkey_credentials where id = $1', [key.passkeyId])
+		).toHaveLength(1);
+
+		await opener.click();
+		await sheet.getByTestId('remove-passkey').click();
+		await expect(remove).toContainText('Remove Gym locker key?');
 		await captureScreen(page, testInfo, 'security-remove-passkey');
+		await audit(page, 'removing a passkey');
 		await remove.getByTestId('confirm-remove').click();
 		await expect(toastWith(page, 'Passkey removed')).toBeVisible();
 		await expect(row).toHaveCount(0);
+		// Its row has gone: the focus lands on Add a passkey.
+		await expect(page.getByTestId('add-passkey')).toBeFocused();
 		expect(await query('select 1 from passkey_credentials where id = $1', [key.passkeyId])).toEqual(
 			[]
 		);
