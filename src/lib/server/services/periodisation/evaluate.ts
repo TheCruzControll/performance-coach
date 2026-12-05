@@ -8,6 +8,9 @@
  *   The owner's own exercises supply their traits; skipped sessions are left out by the judge.
  * - Only what the owner can still act on is shown: a finding on days still ahead, on its sessions
  *   dated today or later that are not done yet, at most MAX_SHOWN of them, avoid first.
+ * - The scheduler's dry-run fix ('Moving Lower A to Friday clears this.', clearingMoves) is only
+ *   ever shown on a heads-up, so it is worked out only when a heads-up is among the findings: a
+ *   week whose clashes are all explained trade-offs runs no dry run.
  * - Owner-scoped: the version is read from the owner's active program by number, so another
  *   owner's version is not found and nothing of theirs is read.
  */
@@ -332,8 +335,11 @@ export async function getWeekFindings(
 		const shown = evaluation.findings
 			.filter((f) => actable(f).length > 0)
 			.sort((a, b) => Number(a.severity !== 'avoid') - Number(b.severity !== 'avoid'));
+		// Only a heads-up reads the fix (suggestionOf), so a week with none runs no dry run.
 		const suggestions =
-			context && shown.some((f) => f.severity === 'avoid')
+			context &&
+			shown.some((f) => f.severity === 'avoid') &&
+			shown.some((f) => labelOf(f).label === NOTE_LABEL.headsUp)
 				? suggestionsOf(sessions, context, { open: openDates, today, done, traitsOf }, weekStartsOn)
 				: new Map<Finding, string>();
 		// The scheduler judges the same week: its findings match ours by rule and message. A
