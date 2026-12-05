@@ -9,6 +9,9 @@
  *   nothing (one version); offline disables the actions and keeps the choices; a plan changed
  *   since reads superseded (on the phone, and in a desktop window beside the reviews list); a
  *   failed post's Retry resends it; accepted untouched in M5's inbox, the review reads applied.
+ *   The card is the review body's markup as the server sent it until its code arrives after
+ *   hydration (review-body.ts): a change unticked meanwhile stays unticked, nothing moves as its
+ *   code takes it over, and then Keep opens its sheet in place.
  * - review-aged (stored on Monday): the changes whose sessions have passed are struck through,
  *   Generate applies only the rest and the toast says how many had passed; accepted in M5's
  *   inbox, the review offers the rest, and applying it makes one version. From Friday every
@@ -22,7 +25,7 @@
  */
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { seedAnalytics } from './analytics-support';
-import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
+import { boxOf, DESKTOP, expectNoShift, expectNoSideScroll } from './desktop';
 import { programVersions, proposalChain, weeklyReviews } from './oracles/reviews';
 import {
 	ANALYTICS_TZ,
@@ -32,7 +35,7 @@ import {
 	seedReview,
 	type ReviewTarget
 } from './review-support';
-import { captureScreen, gotoHydrated, SAME_ORIGIN, toastWith } from './support';
+import { captureScreen, gotoHydrated, holdChunks, SAME_ORIGIN, toastWith } from './support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
@@ -58,6 +61,8 @@ const generate = (page: Page) => page.getByTestId('review-next-generate');
 const keep = (page: Page) => page.getByTestId('review-next-keep');
 const keepSheet = (page: Page) => page.getByTestId('keep-sheet');
 const isDecide = (url: URL) => url.pathname.startsWith(LIST) && url.search === '?/decide';
+/** The review body's chunk (ReviewBody, with the card), by the card's own markup in its code. */
+const BODY_CHUNK = /data-testid="review-next-week"/;
 const pageOf = (s: Seeded) => `${LIST}/w-${s.review.weekStartsOn}`;
 
 /** The review's proposal chain head, read in SQL. */
@@ -295,6 +300,49 @@ test.describe('review-ahead: every change still ahead', () => {
 			expect(fields(bodies[1]!)).toBe(fields(bodies[0]!));
 			expect(fields(bodies[0]!)).toContain('name="item"');
 			expect(await programVersions(seeded.programId)).toHaveLength(2);
+		});
+	});
+
+	test.describe('while the card’s code loads', () => {
+		// page.route sees requests from a page the service worker controls only when it is blocked.
+		test.use({ serviceWorkers: 'block' });
+
+		test('the card as sent is the card that runs: a change unticked meanwhile stays so, nothing moves as its code takes over, and Keep then opens its sheet', async ({
+			page
+		}) => {
+			// A phone: each section is closed to its verdict line, so a chart arriving in one moves
+			// nothing, and only the card's takeover is measured.
+			await page.setViewportSize({ width: 393, height: 659 });
+			const { body } = await holdChunks(page, { body: BODY_CHUNK });
+			// Not gotoHydrated: the held chunk keeps the network busy.
+			await page.goto(pageOf(seeded), { waitUntil: 'commit' });
+			await expect.poll(body.seen, 'the load asks for the body').toBe(true);
+			await expect(card(page)).toHaveAttribute('data-state', 'open');
+			// The sections' code starts the charts' own: none has come while the body is held.
+			const slots = page.locator('[data-testid="review-section"] figure[aria-busy="true"]');
+			expect(await slots.count(), 'a chart waits for the body').toBeGreaterThan(0);
+			await expect(page.getByTestId('chart-plot')).toHaveCount(0);
+
+			const first = items(page).first().locator('input[name="item"]');
+			await first.uncheck();
+			await card(page).scrollIntoViewIfNeeded();
+			await page.waitForFunction(() => document.fonts.status === 'loaded');
+			await expectNoShift(page, {
+				boxes: [card(page), items(page).first(), generate(page), keep(page)],
+				action: async () => {
+					body.release();
+					// The body's code has run once its sections have asked for the charts' code.
+					await expect(page.getByTestId('chart-plot').first()).toBeAttached();
+				}
+			});
+			await expect(first).not.toBeChecked();
+			await expect(items(page).nth(1).locator('input[name="item"]')).toBeChecked();
+
+			// Taken over: Keep opens its sheet in place (posted as sent, it would keep the plan).
+			await keep(page).click();
+			await expect(keepSheet(page)).toBeVisible();
+			expect(await programVersions(seeded.programId)).toHaveLength(1);
+			expect((await head(seeded)).status).toBe('proposed');
 		});
 	});
 
