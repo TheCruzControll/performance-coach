@@ -310,6 +310,16 @@ and updates milestones.md.
   The step-up sheet is restyled, and Security and its screens open in Profile's columns at a desk.
   Recovery codes, the passkey list and Back in after recovery are `v2/23b` to `v2/23d`. The e2e
   run and the budgets are CI's to prove.
+- **Instrument v2 first run, the frame and the name (`v2/05a`).** Every onboarding step is one
+  question in the new frame: Back and Finish later at the top (the review has no Finish later),
+  thin segments above the question (one per step that applies, none for the review), the title,
+  the answer, then one amber Continue and, on optional steps, a Skip link. The first question is
+  just a name: under it one line says the units ("I'll use kilograms and kilometres"), and Change
+  opens "Which units?", four pairs where a tap picks both; the step stores them exactly as Profile →
+  Name and units does. The other steps still show their Profile editor until their own sub-row. A
+  return visit to the welcome says where you stopped, with Pick up there. A step that cannot load
+  says so with Try again. At a desk the step is a 480 px column whose body scrolls inside it until
+  05g. Next: `v2/05b` to `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with
@@ -317,18 +327,6 @@ and updates milestones.md.
   with them showing gets a toast, not a block. The server's rules are unchanged. The e2e run
   (a step-up test that proves the codes in Postgres, and the already-ended device path) and the
   budgets are CI's to prove.
-- **Instrument v2 first-run frame (`v2/05a`), the frame half of `v2/05a`.** Every onboarding step
-  is one question in the new frame: Back and Finish later in its header (no Finish later on the
-  review), segments above the question (one per step that applies, not the review), the title in
-  Hubot with its lede, the body still today's editor, and one amber Continue with a skip link (Skip)
-  on the optional steps. A return visit to the welcome shows the resume line and Pick up there. A
-  failed editor load is a statement with Try again; a loading body is empty and busy. From 64 rem the
-  step is a 480 px column centred in the window, with no card, its body bounded to the window's
-  height until 05g (the v2/05a amendment: the body scrolls inside the column, the page does not).
-  `then=stay` saves a question without
-  moving on (`src/lib/server/forms/profile.ts`, its integration test in
-  `tests/integration/profile/onboarding-actions.test.ts`). Not yet: the Name step and its units sheet
-  (the second half of `v2/05a`), and every later sub-row. The e2e run is CI's to prove.
 - **Instrument v2 Equipment, Strength and Experience (`v2/22c`).** Equipment is where you train
   most as a sheet and two kit rows that open tick lists of their own, 'Nothing' for no home kit; a
   lift is a row with what you know of it, its sheet taking the set or the max, when and how you
@@ -342,7 +340,15 @@ and updates milestones.md.
   sentence, one chart, the rows, How it's worked out) in `screens/home.ts`, tested from fixtures in
   `screens/home.test.ts`. `PERIOD_WORDS` is in `params.ts`. The overview passes four general
   figures through (`general`, no query, `ANALYTICS_VERSION` stays 1). Nothing renders these yet:
-  `/progress` is unchanged until `v2/14c`, which draws the home and the views from them.
+  `/progress` draws the home from them from `v2/14c` (below).
+- **Instrument v2 Progress home, one sentence and a list (`v2/14c`).** `/progress` is the home:
+  `ProgressScreen` (the sentence, one plain chart with its ends in words, the How section and its
+  table twins), `ProgressList` (the views as `FigureRows`, Look back) and `FigureRows`, all
+  route-local; `load.ts` composes the home from the overview, and the views keep their markup under
+  a back link. This week (`WeekSoFar`), the overview's files and the v1 Progress trends are
+  deleted. Not in this row: the period sheet (`v2/14d`), Strength and Running in the new shape
+  (`v2/14e`), Muay Thai, Training load, Consistency and Recovery (`v2/14f`), the desktop list (`v2/14g`),
+  and Body weight, whose read is not wired (`docs/known-issues.md`).
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
@@ -430,6 +436,15 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 set sheets (`v2/10c`), the third of eight for `v2/10`.** Four sheets in
+  `src/routes/workout`, each taking its data and callbacks as props: `StepperSheet` (N1, the set's
+  numbers in a dialog named by the set with no title drawn, `BottomSheet`'s new `hideTitle`; N2, I
+  got fewer reps), `WhatHappenedSheet`, `SetsSheet` and the interim `ExercisesSheet`, with
+  `MenuRow` for their rows. None has an opener in the workout until `v2/10d`: `/design` → Workout
+  opens each from a button, code-split as the workout will load it, and the a11y suite audits
+  them. The workout itself is unchanged, but for 10b's review: `restingOf` lost its unused
+  `unsaved`, and the rest's comments say the feedback and the menu's rows follow the rest that
+  runs. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 resting screen and effort (`v2/10b`), the second of eight for `v2/10`.** While
   a rest that a set's Done started is held, `RestScreen.svelte` (`src/routes/workout`) is the
   whole strength screen in place of the card, the navigation and the logger: the time in 112 px

@@ -206,7 +206,9 @@ const sections = (ready: Partial<Record<OverviewSection, boolean>>, on: string |
 interface Scenario {
 	period?: Period;
 	units: DisplayUnits;
-	lifts?: { id: string; name: string; complete: (number | null)[] }[];
+	lifts?: { id: string; name: string; complete: (number | null)[]; soFar?: number | null }[];
+	/** The weekly tonnage (kg); none lifted unless given. */
+	tonnage?: Weekly;
 	mileage: Weekly;
 	sessions: Weekly;
 	time: Weekly;
@@ -234,7 +236,12 @@ function overviewOf(s: Scenario): ProgressOverview {
 	const window = periodWindow(TODAY, period, null);
 	const format = formatIn(s.units);
 	const kpis = {
-		tonnage: tileOf('tonnage', window, format, { complete: [], soFar: null, previous: null }),
+		tonnage: tileOf(
+			'tonnage',
+			window,
+			format,
+			s.tonnage ?? { complete: [], soFar: null, previous: null }
+		),
 		mileage: tileOf('mileage', window, format, s.mileage),
 		sessions: tileOf('sessions', window, format, s.sessions),
 		adherence: tileOf('adherence', window, format, {
@@ -247,7 +254,7 @@ function overviewOf(s: Scenario): ProgressOverview {
 	const keyLifts = (s.lifts ?? []).map((lift) => ({
 		exerciseId: lift.id,
 		name: lift.name,
-		points: points(window, lift.complete, null)
+		points: points(window, lift.complete, lift.soFar ?? null)
 	}));
 	// A lift's verdict reads trendWindow (12 weeks at least), not the period: a 4-week period is judged on 12.
 	const trendBasis = periodWindow(TODAY, period === '4w' ? '12w' : period, null);
@@ -487,11 +494,59 @@ describe('the home of an owner with history', () => {
 			'recovery'
 		]);
 		const running = list.rows.find((r) => r.key === 'running')!;
-		expect(running).toMatchObject({ value: `20.8${N}km`, href: '?view=running' });
+		expect(running).toMatchObject({ value: `20.8${N}km`, href: '/progress?view=running' });
 		const consistency = list.rows.find((r) => r.key === 'consistency')!;
 		expect(consistency).toMatchObject({ value: '46 of 48', change: 'up' });
 		const imperial = home({ ...HISTORY, units: { weight: 'lb', distance: 'mi' } }).list.rows;
 		expect(imperial.find((r) => r.key === 'running')!.value).toBe(`12.9${N}mi`);
+	});
+
+	it('opens something from every row: the four views not yet drawn open General (B, until v2/14f)', () => {
+		const { list } = home(HISTORY);
+		const hrefs = Object.fromEntries(list.rows.map((r) => [r.key, r.href]));
+		expect(hrefs).toEqual({
+			strength: '/progress?view=strength',
+			running: '/progress?view=running',
+			'muay-thai': '/progress?view=general',
+			load: '/progress?view=general',
+			consistency: '/progress?view=general',
+			recovery: '/progress?view=general'
+		});
+		for (const r of list.rows) expect(r.href).toMatch(/^\/progress\?view=/);
+	});
+
+	it('says the trends’ window under the sentence when it is not the period’s, unless the sentence says it (A, R13)', () => {
+		// At 4 weeks the rising squat's sentence names the 12 weeks its verdict reads: no caption repeats it.
+		const named = home({ ...HISTORY, period: '4w' }).screen;
+		expect(named.statement).toBe(
+			`Your back squat is up over the last 12 weeks, and you haven’t missed a session`
+		);
+		expect(named.window).toBeNull();
+		// A lift too new for a trend names no weeks: the caption says them, for the rows.
+		const lift = [...Array<null>(9).fill(null), 100, 101, 102];
+		const unnamed = home({
+			...HISTORY,
+			period: '4w',
+			lifts: [{ id: 'bs', name: 'Back squat', complete: lift }]
+		}).screen;
+		expect(unnamed.statement).toBe(
+			'Three more weeks and your back squat has a trend, and you haven’t missed a session'
+		);
+		expect(unnamed.window).toBe('Trends over the last 12 weeks');
+		expect(home({ ...HISTORY, period: '12w' }).screen.window).toBeNull();
+	});
+
+	it('starts a weekly chart at its first week with a run, not at the period’s first week (C)', () => {
+		// Twelve weeks, the first four with no run: the chart's from-end names the first week that has one.
+		const km = [0, 0, 0, 0, 10000, 12000, 11000, 13000, 12000, 14000, 13000, 15000];
+		const { screen } = home({
+			...HISTORY,
+			lifts: [],
+			mileage: { complete: km, soFar: 0, previous: 1 }
+		});
+		expect(screen.chart).toMatchObject({ body: 'bar' });
+		expect(screen.chart!.from).toMatch(new RegExp(`^10${N}km a week in `));
+		expect(screen.chart!.from).not.toMatch(/^0/);
 	});
 
 	it('writes the Strength row from the verdict, and the subline from the four verdicts', () => {
@@ -523,13 +578,33 @@ describe('the home of an owner with history', () => {
 	it('words each KPI figure’s change against the period before, its verdict and its so far', () => {
 		const { screen } = home(HISTORY);
 		const mileage = screen.how.figures.find((f) => f.testid === 'kpi-mileage')!;
-		// 20.8 km a week against 16 km: 4.8 km more, a real trend with the 12 weeks it reads.
+		// 20.8 km a week against 16 km: 4.8 km more, a real trend over the period's own 12 weeks.
 		expect(mileage).toMatchObject({ value: `20.8${N}km`, change: `+4.8${N}km` });
-		expect(mileage.note).toContain(
-			`4.8${N}km more than the 12 weeks before. Real improvement over the last 12 weeks`
+		expect(mileage.notes!.map((n) => n.text)).toEqual([
+			`4.8${N}km more than the 12 weeks before`,
+			'Real improvement',
+			expect.stringContaining('This week so far:')
+		]);
+		expect(mileage.notes!.find((n) => n.testid === 'so-far')!.text).toContain('This week so far:');
+		expect(mileage.notes!.find((n) => n.testid === 'verdict')!.text).toBe('Real improvement');
+		const sessions = screen.how.figures.find((f) => f.testid === 'kpi-sessions')!;
+		expect(sessions.notes![0]!.text).toContain('the 12 weeks before');
+	});
+
+	it('says a KPI figure’s verdict window only when it is not the period’s, as the tiles did', () => {
+		// Over 4 weeks the trend still reads 12 (trendWindow), as the service reads it: the verdict
+		// says so (spec 15.2, L215).
+		const o = overviewOf({ ...HISTORY, period: '4w' });
+		const w12 = periodWindow(TODAY, '12w', null);
+		o.kpis = o.kpis.map((k) =>
+			k.metric === 'mileage'
+				? { ...k, trend: trendOf('mileage', points(w12, WEEK_KM, null), o.window) }
+				: k
 		);
-		expect(screen.how.figures.find((f) => f.testid === 'kpi-sessions')!.note).toContain(
-			'the 12 weeks before'
+		const { screen } = homeData({ overview: o, weight: null, review: null });
+		const mileage = screen.how.figures.find((f) => f.testid === 'kpi-mileage')!;
+		expect(mileage.notes!.find((n) => n.testid === 'verdict')!.text).toBe(
+			'Real improvement over the last 12 weeks'
 		);
 	});
 
@@ -540,7 +615,7 @@ describe('the home of an owner with history', () => {
 		)!;
 		expect(strength).toMatchObject({
 			value: 'Holding steady',
-			note: 'Trend over the last 12 weeks',
+			notes: [{ text: 'Trend over the last 12 weeks' }],
 			data: { area: 'strength', verdict: 'holding' }
 		});
 		const lift = screen.how.figures.find((f) => f.name === 'Back squat')!;
@@ -554,7 +629,7 @@ describe('the home of an owner with history', () => {
 
 	it('states each figure of the How section with its tile id and its verdict', () => {
 		const { screen } = home(HISTORY);
-		const ids = screen.how.figures.map((f) => f.testid).filter(Boolean);
+		const ids = screen.how.figures.map((f) => f.testid).filter((id) => id?.startsWith('kpi-'));
 		expect(ids).toEqual([
 			'kpi-tonnage',
 			'kpi-mileage',
@@ -586,6 +661,46 @@ describe('the home of an owner with history', () => {
 		expect(screen.how.twins[2]!.title).toBe('Bench press · estimated 1RM');
 	});
 
+	it('keeps the week in progress as each lift table’s last row, and a missed week as no data (D6, R5)', () => {
+		const squat = LIFT_BACK_SQUAT.map((v, i) => (i === 3 ? null : v));
+		const bench = LIFT_BENCH.map((v, i) => (i === 5 ? null : v));
+		const { screen } = home({
+			...HISTORY,
+			lifts: [
+				{ id: 'back-squat', name: 'Back squat', complete: squat, soFar: 103 },
+				{ id: 'bench', name: 'Bench press', complete: bench }
+			]
+		});
+		const [lead, , other] = screen.how.twins;
+		// Twelve complete weeks, then this week so far: its value when lifted, no data when not.
+		expect(lead!.table.rows).toHaveLength(13);
+		expect(lead!.table.rows.at(-1)).toMatchObject({
+			label: 'Week of 16 Nov',
+			inProgress: true,
+			values: ['103, estimated']
+		});
+		expect(lead!.table.rows[3]!.values).toEqual([null]);
+		expect(other!.table.rows).toHaveLength(13);
+		expect(other!.table.rows.at(-1)).toMatchObject({ inProgress: true, values: [null] });
+		expect(other!.table.rows[5]!.values).toEqual([null]);
+		// The plain line draws the complete weeks only, the missed one a gap in it.
+		expect(screen.chart!.data.slots).toHaveLength(12);
+		expect(screen.chart!.data.slots.some((slot) => slot.inProgress)).toBe(false);
+		expect(screen.chart!.body === 'line' && screen.chart!.data.series[0]!.points[3]).toBeNull();
+	});
+
+	it('starts the lead lift’s line at its first estimate, as its from end says, its twin keeping every week', () => {
+		const lift = [null, null, null, null, 100, 101, 102, 103, 104, 105, 106, 107];
+		const { screen } = home({
+			...HISTORY,
+			lifts: [{ id: 'bs', name: 'Back squat', complete: lift }]
+		});
+		expect(screen.chart).toMatchObject({ from: `100${N}kg in September`, to: `107${N}kg now` });
+		expect(screen.chart!.data.slots.map((slot) => slot.label)[0]).toBe('Week of 21 Sep');
+		expect(screen.chart!.data.slots).toHaveLength(8);
+		expect(screen.how.twins[0]!.table.rows).toHaveLength(13);
+	});
+
 	it('gives the recent points of the lead, newest first, and four at most', () => {
 		const { screen } = home(HISTORY);
 		// The week in progress (from 16 November) is not a recent point: only complete weeks are.
@@ -599,15 +714,17 @@ describe('the home of an owner with history', () => {
 	});
 });
 
+const FIRST_WEEK: Scenario = {
+	units: { weight: 'kg', distance: 'km' },
+	mileage: { complete: WEEK_KM.map(() => null), soFar: 9000, previous: null },
+	sessions: { complete: WEEK_KM.map(() => null), soFar: 2, previous: null },
+	time: { complete: WEEK_KM.map(() => null), soFar: 5400, previous: null },
+	adherence: [0, 0, 0],
+	planned: 3
+};
+
 describe('the home of an owner in the first week', () => {
-	const firstWeek: Scenario = {
-		units: { weight: 'kg', distance: 'km' },
-		mileage: { complete: WEEK_KM.map(() => null), soFar: 9000, previous: null },
-		sessions: { complete: WEEK_KM.map(() => null), soFar: 2, previous: null },
-		time: { complete: WEEK_KM.map(() => null), soFar: 5400, previous: null },
-		adherence: [0, 0, 0],
-		planned: 3
-	};
+	const firstWeek = FIRST_WEEK;
 
 	it('says the first week is under way, with the week so far as rows', () => {
 		const { screen } = home(firstWeek);
@@ -688,16 +805,18 @@ describe('the home of an owner with an empty period', () => {
 	});
 });
 
+const RUNS_ONLY: Scenario = {
+	units: { weight: 'kg', distance: 'km' },
+	mileage: { complete: WEEK_KM, soFar: 24000, previous: 16000 },
+	sessions: { complete: WEEK_SESSIONS, soFar: 3, previous: 3 },
+	// The previous 12 weeks' total, 25 000 s a week.
+	time: { complete: WEEK_TIME, soFar: 3600, previous: 300000 },
+	adherence: [0, 0, 0],
+	planned: 0
+};
+
 describe('the home of an owner who only runs', () => {
-	const runsOnly: Scenario = {
-		units: { weight: 'kg', distance: 'km' },
-		mileage: { complete: WEEK_KM, soFar: 24000, previous: 16000 },
-		sessions: { complete: WEEK_SESSIONS, soFar: 3, previous: 3 },
-		// The previous 12 weeks' total, 25 000 s a week.
-		time: { complete: WEEK_TIME, soFar: 3600, previous: 300000 },
-		adherence: [0, 0, 0],
-		planned: 0
-	};
+	const runsOnly = RUNS_ONLY;
 
 	it('shows only the rows with something, and the chart falls to the distance', () => {
 		const { list, screen } = home(runsOnly);
@@ -715,6 +834,58 @@ describe('the home of an owner who only runs', () => {
 	it('makes the sentence from the distance, with no consistency clause when nothing was due', () => {
 		const { screen } = home(runsOnly);
 		expect(screen.statement).toBe(`You run 20.8${N}km a week now, more than before`);
+	});
+
+	it('says a skipped last week as 0 last week, and counts it in the mean (R7)', () => {
+		const km = [...WEEK_KM.slice(0, 11), 0];
+		const { screen } = home({ ...runsOnly, mileage: { complete: km, soFar: 0, previous: 16000 } });
+		expect(screen.chart).toMatchObject({
+			from: `18${N}km a week in August`,
+			to: `0${N}km last week`
+		});
+		// 226 km over the 12 weeks the chart draws.
+		expect(screen.statement).toBe(`You run 18.8${N}km a week now, more than before`);
+		const bars = screen.chart!.body === 'bar' ? screen.chart!.data.series[0]!.values : [];
+		expect(bars).toHaveLength(13);
+		expect(bars[11]).toMatchObject({ value: 0 });
+	});
+
+	it('keeps the empty weeks in the middle in the chart and the mean (R7)', () => {
+		const km = [10000, 12000, 0, 0, 14000, 15000, 15000, 16000, 16000, 17000, 18000, 18000];
+		const { screen } = home({ ...runsOnly, mileage: { complete: km, soFar: 0, previous: 16000 } });
+		expect(screen.chart).toMatchObject({
+			from: `10${N}km a week in August`,
+			to: `18${N}km last week`
+		});
+		// 151 km over the 12 weeks, the two empty ones counted.
+		expect(screen.statement).toBe(`You run 12.6${N}km a week now, more than before`);
+		const bars = screen.chart!.body === 'bar' ? screen.chart!.data.series[0]!.values : [];
+		expect(bars).toHaveLength(13);
+		expect(bars.slice(2, 4)).toMatchObject([{ value: 0 }, { value: 0 }]);
+	});
+
+	it('reads the chart and the sentence over the same weeks for an owner who started running in week 9 of 12 (R7)', () => {
+		const km = [0, 0, 0, 0, 0, 0, 0, 0, 10000, 12000, 11000, 13000];
+		const { screen, list } = home({
+			...runsOnly,
+			mileage: { complete: km, soFar: 0, previous: 0 }
+		});
+		// The chart starts at the first week with a run (19 October), and so does the sentence's
+		// mean: 46 km over those 4 weeks, not over the 12 of the period.
+		expect(screen.chart).toMatchObject({
+			from: `10${N}km a week in October`,
+			to: `13${N}km last week`
+		});
+		expect(screen.chart!.data.slots.map((slot) => slot.label)).toEqual([
+			'Week of 19 Oct',
+			'Week of 26 Oct',
+			'Week of 2 Nov',
+			'Week of 9 Nov',
+			'Week of 16 Nov'
+		]);
+		expect(screen.statement).toBe(`You run 11.5${N}km a week now, more than before`);
+		// The row is the period's figure, the mean of its 12 weeks (4.3).
+		expect(list.rows.find((r) => r.key === 'running')!.value).toBe(`3.8${N}km`);
 	});
 });
 
@@ -805,11 +976,51 @@ describe('the rows’ words say what their numbers support', () => {
 		expect(list.rows.find((r) => r.key === 'muay-thai')).toMatchObject({
 			value: '0.2 a week',
 			change: 'steady',
-			label: 'Muay Thai, 0.2 a week, steady'
+			label: 'Muay Thai, 0.2 classes a week, steady'
 		});
 	});
 
-	it('says the Strength row has no lifts to judge, with no change word', () => {
+	it('names what Muay Thai counts in its label, classes a week, one class singular (R15)', () => {
+		const muayThai = (sessions: number) => {
+			const o = overviewOf({ ...HISTORY, muayThai: { sessions, minutes: sessions * 90 } });
+			o.general.figures.muay_thai_load = generalOf(
+				'muay_thai_load',
+				o.window,
+				formatIn(HISTORY.units),
+				{ complete: WEEK_LOAD.map(() => 300), soFar: 300, previous: 3000 }
+			);
+			return homeData({ overview: o, weight: null, review: null }).list.rows.find(
+				(r) => r.key === 'muay-thai'
+			);
+		};
+		// 18 classes over the period's 12 weeks.
+		expect(muayThai(18)).toMatchObject({
+			value: '1.5 a week',
+			label: 'Muay Thai, 1.5 classes a week, steady'
+		});
+		expect(muayThai(12)).toMatchObject({
+			value: '1 a week',
+			label: 'Muay Thai, 1 class a week, steady'
+		});
+	});
+
+	it('says the Recovery row’s verdict in lower case mid-name (R15)', () => {
+		const recovery = home(HISTORY).list.rows.find((r) => r.key === 'recovery')!;
+		expect(recovery).toMatchObject({ value: 'Better', label: 'Recovery, better' });
+	});
+
+	it('says the Strength row has no max yet when the period had lifting but no lift to judge (R8)', () => {
+		const tonnage = { complete: WEEK_LOAD, soFar: null, previous: null };
+		const { list } = home({ ...HISTORY, lifts: [], tonnage });
+		expect(list.rows.find((r) => r.key === 'strength')).toMatchObject({
+			value: 'No max yet',
+			change: null,
+			label: 'Strength, no estimated max yet in these weeks'
+		});
+	});
+
+	it('says none in these weeks when the period had no lifting, though a set was logged before it (R8)', () => {
+		// The row shows once a strength set was ever logged (prs ready); this period lifted nothing.
 		const { list } = home({ ...HISTORY, lifts: [] });
 		expect(list.rows.find((r) => r.key === 'strength')).toMatchObject({
 			value: 'None in these weeks',
@@ -835,5 +1046,67 @@ describe('the rows’ words say what their numbers support', () => {
 describe('the subline on desktop', () => {
 	it('says what has slipped, across the four verdicts', () => {
 		expect(home(NOTHING).list.subline).toBe('Too soon to tell');
+	});
+});
+
+describe('every list the home draws keeps its keys apart (each_key_duplicate)', () => {
+	// What a keyed {#each} would key on, per list, for each scenario the home is built from: a
+	// repeated key throws at hydration, which the server's render never shows.
+	const scenarios: [string, ReturnType<typeof home>][] = [
+		['history', home(HISTORY)],
+		['history at 4 weeks', home({ ...HISTORY, period: '4w' })],
+		['history in lb and mi', home({ ...HISTORY, units: { weight: 'lb', distance: 'mi' } })],
+		['the first week', home(FIRST_WEEK)],
+		['a new owner', home({ ...NOTHING, readySections: { prs: true }, timelineOn: '2026-11-04' })],
+		['an empty period', home({ ...NOTHING, period: '4w', readySections: { prs: true } })],
+		['runs only', home(RUNS_ONLY)]
+	];
+	const repeated = (keys: string[]) => keys.filter((key, i) => keys.indexOf(key) !== i);
+
+	it.each(scenarios)('%s: the How items’ terms are unique', (_, { screen }) => {
+		expect(repeated(screen.how.method.map((m) => m.term))).toEqual([]);
+	});
+
+	it('names the KPI’s load apart from Paper’s Training load item (R1)', () => {
+		const terms = home(HISTORY).screen.how.method.map((m) => m.term);
+		expect(terms.filter((t) => t === 'Training load')).toHaveLength(1);
+		expect(terms).toContain('Training load in AU');
+	});
+
+	it.each(scenarios)('%s: every other list’s keys are unique', (_, { screen, list }) => {
+		expect(repeated(list.rows.map((r) => r.key)), 'the views').toEqual([]);
+		expect(repeated(screen.how.figures.map((f) => f.key)), 'How’s figures').toEqual([]);
+		expect(repeated(screen.how.lines.map((l) => l.text)), 'How’s lines').toEqual([]);
+		expect(repeated(screen.how.twins.map((t) => t.title)), 'the twins').toEqual([]);
+		expect(repeated(screen.recent.map((r) => r.key)), 'the recent rows').toEqual([]);
+		expect(repeated((screen.state?.rows ?? []).map((r) => r.key)), 'the state’s rows').toEqual([]);
+		// ChartTable keys its rows and its columns by their labels.
+		for (const twin of screen.how.twins) {
+			expect(repeated(twin.table.rows.map((r) => r.label)), `${twin.title}: rows`).toEqual([]);
+			expect(repeated(twin.table.columns.map((c) => c.label)), `${twin.title}: columns`).toEqual(
+				[]
+			);
+		}
+	});
+});
+
+describe('a row that links names itself first (WCAG 2.5.3, label in name)', () => {
+	// FigureRows hides a link's value and change from assistive technology, since its label says
+	// them in words: the name it shows must then start the label, or a speech user's "Running"
+	// matches nothing (axe's label-content-name-mismatch).
+	const lifted = { complete: WEEK_LOAD, soFar: null, previous: null };
+	const scenarios: [string, ReturnType<typeof home>][] = [
+		['history', home(HISTORY)],
+		['history at 4 weeks', home({ ...HISTORY, period: '4w' })],
+		['history in lb and mi', home({ ...HISTORY, units: { weight: 'lb', distance: 'mi' } })],
+		['Muay Thai a week', home({ ...HISTORY, muayThai: { sessions: 18, minutes: 1620 } })],
+		['no lift to judge', home({ ...HISTORY, lifts: [], tonnage: lifted })],
+		['runs only', home(RUNS_ONLY)]
+	];
+
+	it.each(scenarios)('%s: every linked row’s label starts with its name', (_, { list }) => {
+		const linked = list.rows.filter((row) => row.href !== null);
+		expect(linked.length).toBeGreaterThan(0);
+		for (const row of linked) expect(row.label, row.key).toMatch(new RegExp(`^${row.name}\\b`));
 	});
 });

@@ -2,11 +2,11 @@
   @component
   One onboarding step in the Instrument v2 frame (docs/design-system.md, Onboarding; the v2/05
   spec §3): a header with Back and Finish later, thin segments (one per step that applies, the
-  review not among them), the question's title and lede, the question's body (the step's Profile
-  editor for now), and the actions: an error line, the one Continue, the skip link. The editor, its
-  form state and validation load on demand, from the same registry as Profile (no editor is in the
-  route's initial JavaScript); until it loads the body is empty and marked busy, and when it cannot
-  load the step says so, with a way on.
+  review not among them), the question's title and lede, the question's body (the step's own
+  presentation, such as the Name step's, or its Profile editor: bodies.ts), and the actions: an
+  error line, the one Continue, the skip link. The body, its form state and validation load on
+  demand, with Profile's draft and schema (no body is in the route's initial JavaScript); until it
+  loads the body is empty and marked busy, and when it cannot load the step says so, with a way on.
 
   Continue on a question that is not the step's last saves it with `then=stay` and shows the next
   one; on the last it saves as before, marks the step done and goes on (or back to the review).
@@ -21,7 +21,8 @@
   the button 260 px wide, and no sticky actions. The column is the window's height (the bounded
   desk frame of the v2/05a amendment, an interim until 05g): the body takes the room that is left
   and scrolls inside the column, and the actions sit under it, in the window. The page does not
-  scroll at a desk.
+  scroll at a desk, unless the window is too short for the rest of the step and the body's floor
+  (7.5 rem): then the page scrolls, rather than the body shrinking to nothing (docs/known-issues.md).
 -->
 <script lang="ts">
 	import { onMount, tick, type Component, type ComponentProps } from 'svelte';
@@ -32,17 +33,13 @@
 	import type { Goal, TrainingProfile } from '#lib/domain/profile/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import {
-		EDITORS,
-		loadSummary,
-		type SectionContext,
-		type SectionEditor
-	} from '#lib/ui/profile/editors.ts';
+	import { loadSummary, type SectionContext, type SectionEditor } from '#lib/ui/profile/editors.ts';
 	import type ProfileSummary from '#lib/ui/profile/ProfileSummary.svelte';
 	import type { SectionKey } from '#lib/ui/profile/sections.ts';
 	import { provideSubScreens } from '#lib/ui/profile/subscreens.svelte.ts';
 	import { fromReviewHref, stepHref, todayHref } from '../paths';
 	import { questionsFor, resumeLine, type InPlay } from '../questions';
+	import { bodyFor } from './bodies';
 	import { StepQuestions } from './questions.svelte.ts';
 
 	interface Props {
@@ -119,15 +116,23 @@
 	let failed = $state(false);
 	let alert = $state<HTMLElement>();
 	let heading = $state<HTMLElement>();
+	let body = $state<HTMLElement>();
 	let afterSave: SectionEditor['afterSave'];
+
+	// A new question or sub-screen opens at its top. At a desk the body is what scrolls (the page
+	// does not, so `window.scrollTo` cannot reach it), and it would keep the last one's scroll.
+	$effect(() => {
+		void [shown.id, subs.top?.id];
+		if (body) body.scrollTop = 0;
+	});
 
 	onMount(async () => {
 		try {
 			const [editor, summary, { SectionForm }, { warmValidation }] = await Promise.all([
 				// Left out of the server build, which renders an empty body (as on Profile): while the
-				// server can reach an editor, SvelteKit links its CSS into the page.
-				key === null || import.meta.env.SSR ? null : EDITORS[key](),
-				key !== null || import.meta.env.SSR ? null : loadSummary(),
+				// server can reach a body, SvelteKit links its CSS into the page.
+				import.meta.env.SSR || key === null ? null : bodyFor(step, key),
+				import.meta.env.SSR || key !== null ? null : loadSummary(),
 				import('#lib/client/section-form.svelte.ts'),
 				import('#lib/client/profile-form.ts')
 			]);
@@ -204,8 +209,14 @@
 
 <!-- Data preloads on tap, not hover: the step before has its Back in the same place, under the
      pointer this click leaves, and a hover preload there would fetch the data of the step before
-     that for nobody (WebKit reports it as a page error when a page load cancels it). -->
-<div class="step" data-step={step} data-question={shown.id} class:foot={shown.layout === 'foot'}>
+     that for nobody (WebKit reports it as a page error when a page load cancels it). A failed
+     step takes the statement's placement whatever its question's (§3.8), so never the foot's. -->
+<div
+	class="step"
+	data-step={step}
+	data-question={shown.id}
+	class:foot={shown.layout === 'foot' && !failed}
+>
 	<header class="top" class:solo={!hasBack}>
 		{#if subs.top}
 			<!-- A sub-screen of the step's editor: back to the screen under it, inside the step. -->
@@ -302,6 +313,7 @@
 			class="body"
 			class:with-lede={Boolean(lede)}
 			aria-busy={!form}
+			bind:this={body}
 			data-testid="section-editor"
 		>
 			{#if Editor && form}
@@ -461,6 +473,11 @@
 		padding-top: var(--space-6);
 	}
 
+	/* Name's field is 28 px under its title (Paper, "Name"); under a resume line, 24 as any body. */
+	.step.foot .body:not(.with-lede) {
+		padding-top: var(--space-7);
+	}
+
 	/* The actions stay at the foot of the column, over a fade of the canvas. */
 	.actions {
 		position: sticky;
@@ -560,11 +577,14 @@
 		 * keep a control's focus ring (2 px, 3 px outside it) inside the body, and the column's
 		 * edges where the title's are. The scroll padding makes focus bring a control in with its
 		 * ring showing, not on the scrollport's edge. The gutter is reserved, so a scrollbar that
-		 * appears does not narrow the editor.
+		 * appears does not narrow the editor. Its floor is a row and a half of an editor (7.5 rem, no
+		 * token): in a window too short for that and the rest of the step (a short window, 200 %
+		 * text), the step outgrows the window and the page scrolls, rather than the body shrinking
+		 * to nothing (docs/known-issues.md).
 		 */
 		.body {
 			flex: 1;
-			min-height: 0;
+			min-height: 7.5rem;
 			overflow-y: auto;
 			overscroll-behavior: contain;
 			scrollbar-gutter: stable;

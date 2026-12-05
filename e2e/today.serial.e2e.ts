@@ -100,10 +100,9 @@ async function setUp(request: APIRequestContext) {
 	expect(await finish.json()).toMatchObject({ type: 'redirect', location: '/today' });
 }
 
-/** This week, on Progress. */
-const thisWeek = (page: Page) => page.getByTestId('week-so-far');
-const tiles = (page: Page) => thisWeek(page).getByTestId('week-stat');
-const views = (page: Page) => page.getByRole('navigation', { name: 'Progress views' });
+/** Progress's home, the first week's rows, and its How section (ProgressList, ProgressScreen). */
+const statement = (page: Page) => page.getByTestId('progress-statement');
+const howWorked = (page: Page) => page.getByTestId('how-worked-out');
 
 async function audit(page: Page) {
 	await page.waitForFunction(() => document.fonts.status === 'loaded');
@@ -141,15 +140,14 @@ test('from a blank profile Today starts setup, and after two steps resumes where
 	await cta(page).click();
 	await expect(page).toHaveURL('/onboarding');
 	await stepReady(page, 'welcome');
-	await page.getByRole('textbox', { name: 'What should your coach call you?' }).fill('Niko');
-	await page
-		.getByRole('group', { name: 'Weights in' })
-		.getByRole('radio', { name: 'Kilograms' })
-		.check();
-	await page
-		.getByRole('group', { name: 'Distances in' })
-		.getByRole('radio', { name: 'Kilometres' })
-		.check();
+	await page.getByRole('textbox', { name: 'What’s your name?' }).fill('Niko');
+	// Kilograms and kilometres: picked already, a tap on them closes the units sheet.
+	await page.getByTestId('units-change').click();
+	const unitsSheet = page.getByTestId('units-sheet');
+	const metric = unitsSheet.getByRole('radio', { name: 'Kilograms and kilometres' });
+	await expect(metric).toBeChecked();
+	await metric.click();
+	await expect(unitsSheet).toBeHidden();
 	await continueTo(page, 'goals');
 
 	await page.getByTestId('goal-path-event').click();
@@ -214,7 +212,7 @@ test('once onboarding is complete, Today has no setup card: it offers to build t
 	await expect(card(page)).toHaveCount(0);
 });
 
-test('once set up, Today offers the Build card alone; This week leads Progress', async ({
+test('once set up, Today offers the Build card alone; Progress opens on Nothing to read yet', async ({
 	page,
 	request
 }, testInfo) => {
@@ -223,7 +221,7 @@ test('once set up, Today offers the Build card alone; This week leads Progress',
 	await gotoHydrated(page, '/today');
 	await expect(card(page)).toHaveCount(0);
 
-	// The Build card alone: the goals and schedule are in Profile, This week on Progress.
+	// The Build card alone: the goals and schedule are in Profile, the week's figures on Progress.
 	await expect(page.getByTestId('today-build')).toBeVisible();
 	for (const gone of ['today-goals', 'today-schedule', 'today-side', 'today-week']) {
 		await expect(page.getByTestId(gone)).toHaveCount(0);
@@ -233,69 +231,31 @@ test('once set up, Today offers the Build card alone; This week leads Progress',
 	await expect(page.getByTestId('week-dots')).toHaveCount(0);
 	await expect(page.getByRole('link', { name: /Plate calculator/ })).toHaveCount(0);
 
-	// On Progress, This week sits above the views: nothing logged yet, so no data yet.
+	// On Progress nothing is logged yet: the home says so, and draws no week's rows.
 	await gotoHydrated(page, '/progress');
-	const week = (await thisWeek(page).boundingBox())!;
-	expect(week.y + week.height).toBeLessThanOrEqual((await views(page).boundingBox())!.y);
-	await expect(tiles(page)).toHaveText([
-		/^Sessions\s*—\s*No data yet\s*$/,
-		/^Training load\s*—\s*No data yet\s*$/,
-		/^Distance\s*—\s*No data yet\s*$/
-	]);
-	await expect(thisWeek(page).getByTestId('week-context')).toHaveText(
-		'Your week fills in as you log sessions.'
-	);
-	// The tiles carry no caption: no repeated 'this week', no 'AU'.
-	expect((await tiles(page).allTextContents()).join(' ')).not.toMatch(/this week|\bAU\b/i);
+	await expect(statement(page)).toHaveText('Nothing to read yet');
+	await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-stage', 'new');
+	await expect(page.getByTestId('row-sessions')).toHaveCount(0);
 
 	expect(await audit(page), 'dark').toEqual([]);
-	await captureScreen(page, testInfo, 'progress-this-week-empty');
+	await captureScreen(page, testInfo, 'progress-nothing-yet');
 	await page.evaluate(() =>
 		localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: 'light' }))
 	);
 	await gotoHydrated(page, '/progress');
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-	await expect(tiles(page)).toHaveCount(3);
+	await expect(statement(page)).toHaveText('Nothing to read yet');
 	expect(await audit(page), 'light').toEqual([]);
 	expect(errors).toEqual([]);
 });
 
-test('This week is server-rendered on Progress, so nothing moves after hydration', async ({
-	page
-}) => {
-	// What the server-rendered page holds before any script runs, and where This week sits: once
-	// hydrated, the same tiles are there and This week has not moved.
-	await page.addInitScript(() => {
-		const weekTop = () =>
-			document.querySelector('[data-testid="week-so-far"]')!.getBoundingClientRect().top;
-		document.addEventListener('DOMContentLoaded', () =>
-			Object.assign(window, {
-				__painted: {
-					weekTop: weekTop(),
-					tiles: document.querySelectorAll('[data-testid="week-stat"]').length
-				}
-			})
-		);
-		Object.assign(window, { __weekTop: weekTop });
-	});
-	await gotoHydrated(page, '/progress');
-	await expect(tiles(page)).toHaveCount(3);
-	type Measured = {
-		__painted: { weekTop: number; tiles: number };
-		__weekTop: () => number;
-	};
-	const painted = await page.evaluate(() => (window as unknown as Measured).__painted);
-	expect(painted.tiles, 'This week in the server-rendered page').toBe(3);
-	const now = await page.evaluate(() => (window as unknown as Measured).__weekTop());
-	expect(Math.abs(now - painted.weekTop), 'This week does not move').toBeLessThanOrEqual(1);
-});
-
-test('once sessions are logged, This week shows real numbers for Monday to today, and explains training load', async ({
+test('once sessions are logged in the first week, its rows show real numbers, and How explains training load', async ({
 	page,
 	request
 }, testInfo) => {
 	const errors = trackConsoleErrors(page);
-	const seeded = await seedAnalytics(request, 'twelve-weeks');
+	// The fixture logs the week up to yesterday, and on a Monday today's first session too.
+	const seeded = await seedAnalytics(request, 'first-week');
 	// The oracle: completed, undeleted workouts on the owner's days Monday to today, by SQL.
 	const [week] = await query<{ sessions: number; load: number | null }>(
 		`select count(*)::int as sessions,
@@ -309,50 +269,22 @@ test('once sessions are logged, This week shows real numbers for Monday to today
 		[seeded.timeZone, seeded.weekStart, seeded.today]
 	);
 	await gotoHydrated(page, '/progress');
-	await expect(tiles(page)).toHaveCount(3);
-	const load = Math.round(week!.load ?? 0).toLocaleString('en-US');
-	await expect(tiles(page).nth(0)).toHaveText(new RegExp(`^Sessions\\s*${week!.sessions}\\s*$`));
-	await expect(tiles(page).nth(1)).toHaveText(new RegExp(`^Training load\\s*${load}\\s*$`));
-	await expect(tiles(page).nth(2)).toHaveText(/^Distance\s*[\d,]+(\.\d)?\s*km\s*$/);
-	await expect(thisWeek(page)).not.toContainText('No data yet');
-	await expect(thisWeek(page).getByTestId('week-context')).toHaveText(
-		/^(By \w+day last week: \d+ sessions?, (training load [\d,]+, )?[\d.,]+ km\.|Nothing logged by \w+day last week\.)$/
-	);
+	await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-stage', 'first_week');
+	await expect(page.getByTestId('row-sessions')).toContainText(String(week!.sessions));
+	await expect(page.getByTestId('row-sessions')).not.toContainText('No data yet');
 
-	const how = thisWeek(page).getByText('How it’s worked out');
-	const box = (await how.boundingBox())!;
+	// How's own summary, not the one of the load table inside it.
+	const how = howWorked(page);
+	const summary = how.locator(':scope > summary');
+	const box = (await summary.boundingBox())!;
 	expect(box.height).toBeGreaterThanOrEqual(44);
-	await how.click();
-	await expect(thisWeek(page)).toContainText('minutes × its session RPE');
+	await summary.click();
+	await expect(how).toContainText('weighted by how hard you said each session felt');
 	expect(await audit(page), 'dark').toEqual([]);
-	await captureScreen(page, testInfo, 'progress-this-week');
+	await captureScreen(page, testInfo, 'progress-first-week');
 	await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
 	expect(await audit(page), 'light').toEqual([]);
 	expect(errors).toEqual([]);
-});
-
-test('a This week read that fails is a designed error with Retry, and Retry recovers', async ({
-	page
-}, testInfo) => {
-	// The table This week reads runs from is out of reach while the screen loads.
-	await query('alter table run_records rename to run_records_away');
-	try {
-		await gotoHydrated(page, '/progress');
-		const failed = page.getByTestId('week-so-far-error');
-		await expect(failed).toContainText('Couldn’t load this week’s numbers.');
-		await expect(tiles(page)).toHaveCount(3);
-		const retry = failed.getByRole('button', { name: 'Try again' });
-		expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-		expect(await audit(page), 'dark').toEqual([]);
-		await captureScreen(page, testInfo, 'progress-this-week-error');
-	} finally {
-		await query('alter table run_records_away rename to run_records');
-	}
-	await page.getByTestId('week-so-far-error').getByRole('button', { name: 'Try again' }).click();
-	await expect(page.getByTestId('week-so-far-error')).toHaveCount(0);
-	await expect(thisWeek(page).getByTestId('week-context')).toHaveText(
-		'Your week fills in as you log sessions.'
-	);
 });
 
 test('reordering goals in Profile saves the new order', async ({ page, request }) => {

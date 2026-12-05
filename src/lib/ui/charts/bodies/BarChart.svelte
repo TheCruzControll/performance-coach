@@ -178,7 +178,7 @@
 						></span
 					>
 				{/each}
-				{#if model.soFar}
+				{#if model.soFar && !data.plain}
 					<span
 						class="pc-so-far"
 						data-testid="bar-so-far"
