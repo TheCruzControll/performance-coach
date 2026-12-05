@@ -361,6 +361,33 @@ describe('the goal status: on track, ahead or behind', () => {
 		});
 	});
 
+	it.each([
+		// 4.5 kg to lose over 8 days is 3.94 kg a week; over 7 days, the whole 4.5 kg in that week.
+		{ left: 8, requiredRate: -3.94, daysLeft: 8 },
+		{ left: 7, requiredRate: -4.5, daysLeft: 7 },
+		// Less than a week left, the target day and the day after it: no rate a week.
+		{ left: 6, requiredRate: null, daysLeft: 6 },
+		{ left: 1, requiredRate: null, daysLeft: 1 },
+		{ left: 0, requiredRate: null, daysLeft: 0 },
+		{ left: -1, requiredRate: null, daysLeft: 0 }
+	])(
+		'with $left days to the target, the required rate is $requiredRate and $daysLeft days are left',
+		({ left, requiredRate, daysLeft }) => {
+			const today = 100 - left;
+			expect(goalStatus(LOSS, flat(84.5, range(0, today)), at(today), 'kg', [])).toMatchObject({
+				requiredRate,
+				daysLeft,
+				distanceLeft: 4.5
+			});
+		}
+	);
+
+	it('gives no rate a week on the target’s eve, only the day and the 1.76 kg left', () => {
+		// The season's S7: one day left and 1.76 kg to go was read as 12.32 kg a week.
+		const status = goalStatus(LOSS, flat(81.76, range(0, 99)), at(99), 'kg', []);
+		expect(status).toMatchObject({ requiredRate: null, daysLeft: 1, distanceLeft: 1.76 });
+	});
+
 	it('clamps percent done to 0 to 100', () => {
 		// Below the target, the trend has done more than the whole loss.
 		expect(goalStatus(LOSS, flat(70, range(0, 50)), at(50), 'kg', [])).toMatchObject({
