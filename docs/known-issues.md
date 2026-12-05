@@ -878,6 +878,22 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `OWNER_EMAIL` and `RESEND_API_KEY`, which the app no longer reads. Closes when the owner approves
   a migration that drops the table and trims both lists, and removes the three variables from Vercel
   if they were ever set.
+- **The service-worker precache is 0.4 KB under its 1,100 KB cap since v2/10d.** A local Node
+  build of the set screen's last head measured 294 files and 1,099.6 KB with `pnpm budgets` (main:
+  289 files, 1,097.8 KB): the set's sheets, precached so an offline workout opens them, are about
+  10 KB of it. A row that adds precached code makes room first, or asks the owner for the cap. The
+  largest room left is the empty page: `EmptyWorkout.svelte` is a static import of the workout
+  Shell, so its CSS and `ListRow`'s (about 3.4 KB) are inlined into all three prerendered workout
+  pages; a lazy import, as `Summary.svelte` has, would take back about 10 KB for one more request
+  before the empty page draws. docs/performance.md has the arithmetic. Closes when the precache has
+  room again.
+- **A signed-out test in `e2e/workout-start.serial.e2e.ts` fails when it is the first its worker
+  runs.** The file's `beforeAll` seeds the program through the `request` fixture, which takes the
+  describe's `storageState`: in 'signed out, on a desktop window' (and 'signed out') that is the
+  signed-out state, so seeding gets a 401 and the test fails in 0 ms. A full run of the file passes,
+  as the signed-in tests seed first; it fails when a test before it fails (the worker restarts, as
+  in run 47578153805) or when it runs alone (`:619`, 2026-12-05). Closes when the seed uses a
+  signed-in request of its own.
 - **The unit project's 15 s test timeout is still a stopgap.** Three plan generator tests passed 5 s
   in one CI run, so `vite.config.ts` gives unit tests 15 s. The generator's schedule stage now takes
   half the time (docs/performance.md, "Plan generator"): the slowest generator test fell from 2.7 s
