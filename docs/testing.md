@@ -1905,7 +1905,8 @@ a green unit and integration job. An evidence run's legs (`EVIDENCE_LEGS`) run o
 failure-path files, so it is refused, naming the legs it lacks. From the run's log it takes the tests that failed, and from each leg's artifact (its
 Playwright `test-results/report.json`) how each e2e test the rows cite ended: passed in at least
 one project, skipped in every project that has it, failed, or in no report. Record a run within 14
-days, while its artifacts are kept.
+days, while its artifacts are kept. A proof cited after a run was recorded needs no new run when its test
+already existed at that run's commit: record the same run again while its artifacts last.
 
 What a recorded run proves:
 
