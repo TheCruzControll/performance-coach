@@ -3,10 +3,11 @@
   Pick one (radio) or several (checkbox) from a short list. `pill` (the default) wraps quiet
   pills, a checked one the inverse fill. `card` is the Instrument v2 choice list: full-width
   60 px rows with a hairline between them, the selected row in 600 with a check; a hint sits under
-  its label, or at the row's end with `hintPlacement="end"` for a short one. Native inputs inside
-  a fieldset: Tab, arrow keys, Space and screen readers work without any ARIA of our own. Every
-  option is at least 44 px tall, and a selected option shows a tick (pills) or a check (cards),
-  never colour alone. Selected is never amber.
+  its label, at the row's end with `hintPlacement="end"` for a short one, or `beside` a short label
+  (Move's days: the label in a 6 rem column, the hint after it, under it in a list narrower than
+  18.5 rem). Native inputs inside a fieldset: Tab, arrow keys, Space and screen readers work without
+  any ARIA of our own. Every option is at least 44 px tall, and a selected option shows a tick
+  (pills) or a check (cards), never colour alone. Selected is never amber.
 
   It records a choice and is never an "add" action. An optional single choice offers an
   explicit option ("Not set", "Any") that the caller maps to null: radios cannot be cleared.
@@ -32,8 +33,11 @@
 		error?: string | null;
 		options: readonly Option[];
 		variant?: 'pill' | 'card';
-		/** Card variant: a hint under its label (default) or at the row's end, for a short one. */
-		hintPlacement?: 'below' | 'end';
+		/**
+		 * Card variant: a hint under its label (default), at the row's end for a short one, or
+		 * beside a short label, which sits in a 6 rem column (Move's days).
+		 */
+		hintPlacement?: 'below' | 'end' | 'beside';
 		multiple?: boolean;
 		/** Single choice. */
 		value?: T | null;
@@ -94,7 +98,7 @@
 >
 	<legend class={hideLegend ? 'visually-hidden' : 'legend'}>{legend}</legend>
 	{#if hint}<p class="hint" id="{id}-hint">{hint}</p>{/if}
-	<div class="options">
+	<div class="options" class:beside={variant === 'card' && hintPlacement === 'beside'}>
 		{#each options as option (option.value)}
 			<label class="option">
 				<!-- `checked` goes through a spread: the code that applies one already ships on every
@@ -114,9 +118,9 @@
 						<span class="dot" style:background="var(--color-{option.tone})" aria-hidden="true"
 						></span>
 					{/if}
-					<span class="text">
+					<span class="text" class:beside={variant === 'card' && hintPlacement === 'beside'}>
 						<span class="label">{option.label}</span>
-						{#if option.hint && variant === 'card' && hintPlacement === 'below'}<span class="sub"
+						{#if option.hint && variant === 'card' && hintPlacement !== 'end'}<span class="sub"
 								>{option.hint}</span
 							>{/if}
 					</span>
@@ -301,6 +305,37 @@
 	[data-variant='card'] .sub.end {
 		flex: 0 1 auto;
 		text-align: end;
+	}
+
+	/* Beside (Paper, 4 · Train "Move it"): the label in a 96 px column, the hint after it in 15/18
+	   secondary, wrapping in its own column. A list under 18.5 rem (in a sheet, a window under
+	   22 rem less its 28 px gutters) puts it under the label, as `below` lays it out. */
+	.options.beside {
+		container-type: inline-size;
+	}
+
+	[data-variant='card'] .text.beside {
+		display: flex;
+		align-items: baseline;
+		column-gap: var(--space-2);
+	}
+
+	.text.beside > .label {
+		flex: none;
+		min-width: calc(6rem - var(--space-2)); /* 96 with the gap, Paper */
+	}
+
+	[data-variant='card'] .text.beside > .sub {
+		flex: 1 1 0;
+		min-width: 0;
+		line-height: 1.2; /* 15/18 */
+		color: var(--color-text-secondary);
+	}
+
+	@container (width < 18.5rem) {
+		[data-variant='card'] .text.beside {
+			display: grid;
+		}
 	}
 
 	/* The check's slot is always there, so the rows line up; the check shows when picked. */

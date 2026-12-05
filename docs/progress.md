@@ -475,6 +475,19 @@ and updates milestones.md.
   disclosure in place of the baseline callout card, which stays on Today. A failed load is one
   statement at the foot with Try again. The page drops `Notice`, `EmptyState`, `PageHeader`,
   `Surface` and `BaselineCallout`. The e2e run is CI's to prove.
+- **Instrument v2 Move and Skip (`v2/08b1`), the fifth of `v2/08`'s seven.** Move is titled 'Move
+  the run to'; its days are one choice list, each weekday with what is on it beside it ('with
+  Upper body · Two hard days in a row', 'a rest day', `ChoiceGroup`'s new `beside` hint), and
+  picking one says what the check found in one sentence; its one button reads 'Move to Sunday',
+  and 'Add a reason' opens a 'Why' step of its own. With no day left it says so and offers Skip it
+  this week. Skip is 'Skip Saturday’s run', one sentence, 'Why, if you want to say' and a quiet
+  'Skip it'. `EditSheetHost` now owns the footer's button (each sheet's `action()`), the reason's
+  step, 'Your plan changed' with Load the latest, and plain loading and failed lines; Adjust and
+  Swap keep their own reason and conflict until `v2/08b2`. The load adds `MoveOption.hint` and
+  Change's `noDayLeft`, and drops the baseline callout's unused eyebrow and title. From 08a4's
+  review: Try again on a failed load is never left busy and hands the focus to the session's title,
+  the tab is titled with the error, a done session never offers Resume, and `?edit=exercise` opens
+  only a row the page draws. No service, route or toast changes. The e2e run is CI's to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its

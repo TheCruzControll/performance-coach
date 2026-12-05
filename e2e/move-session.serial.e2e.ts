@@ -1,12 +1,15 @@
 /**
  * Moving a planned session (src/routes/(app)/train/session/[key], EditSheetHost and MoveSheet):
- * the first owner edit in the UI. Move opens a code-split sheet listing the days left in the
- * session's week as one choice; a day that breaks an interference rule is warned about before
- * saving; Save is busy while it posts, then a toast names the day and the new version, and Train
- * shows the session moved. Every version stays as it was, and the decision keeps the reason and
- * the warnings. A page left on an older version, an offline save and a sheet whose code fails to
- * load each have their designed state. Move is opened from Change (ChangeSheet, v2/08a2): Close and
- * Escape return focus to Move's row in the menu, and a second Escape to Change.
+ * the first owner edit in the UI. Move opens a code-split sheet, 'Move the session to', listing
+ * the days left in the session's week as one choice list, each day's weekday with what is on it
+ * beside it (Instrument v2, v2/08b1); picking a day checks it and says what it found in one
+ * sentence, a day that breaks an interference rule warned about before saving; the one button
+ * reads 'Move to Saturday' and is busy while it posts, then a toast names the day and the new
+ * version, and Train shows the session moved. Add a reason takes the reason in a step of its own,
+ * and the decision keeps it with the warnings. Every version stays as it was. A page left on an
+ * older version ('Your plan changed', Load the latest), an offline save and a sheet whose code
+ * fails to load each have their designed state. Move is opened from Change (ChangeSheet,
+ * v2/08a2): Close and Escape return focus to Move's row in the menu, and a second Escape to Change.
  *
  * The program is seeded next week (PROGRAM_TZ), so every one of its days is ahead on any weekday.
  * Serial: programs are the one owner's (e2e/program-support.ts).
@@ -15,8 +18,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { addDays } from '../src/lib/domain/calendar';
-import { longDate, shortDate } from '../src/lib/ui/program/words';
+import { addDays, weekdayOf } from '../src/lib/domain/calendar';
+import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
+import { longDate } from '../src/lib/ui/program/words';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import {
 	lineDay,
@@ -63,10 +67,17 @@ const CHANGE_SHEET = 'src/lib/ui/program/ChangeSheet.svelte';
 const changeButton = (page: Page) => page.getByTestId('change-session');
 const menu = (page: Page) => page.getByTestId('change-sheet');
 const moveButton = (page: Page) => menu(page).getByTestId('move-session');
-const sheet = (page: Page) => page.getByRole('dialog', { name: 'Move session' });
+/** The edit's sheet, whose title follows its step ('Move the session to', 'Why', 'Your plan changed'). */
+const sheet = (page: Page) => page.getByTestId('edit-sheet');
+/** A day's weekday: its row's label, and the toast's word. */
+const weekday = (date: string) => WEEKDAY_INFO[weekdayOf(date)].label;
+/** A day's row, by its weekday: the sheet lists one week, so each weekday once. */
 const day = (page: Page, date: string) =>
-	sheet(page).getByRole('radio', { name: new RegExp(`^${shortDate(date)}\\b`) });
+	sheet(page).getByRole('radio', { name: new RegExp(`^${weekday(date)}\\b`) });
 const save = (page: Page) => sheet(page).getByTestId('edit-save');
+/** Add a reason, under the button: the reason's own step. */
+const addReason = (page: Page) => sheet(page).getByRole('button', { name: 'Add a reason' });
+const reasonField = (page: Page) => sheet(page).getByLabel(/^Kept with the change/);
 
 /** Open the Move sheet and wait for its days. */
 async function openMove(page: Page) {
@@ -153,27 +164,37 @@ test.describe('a program that starts next week', () => {
 		const saturday = addDays(seeded.weekStart, 5);
 		await gotoHydrated(page, open(full));
 		await openMove(page);
+		await expect(sheet(page)).toHaveAccessibleName('Move the session to');
 
-		// Tuesday to Sunday, each with what is planned there; not Monday, its own day.
+		// Tuesday to Sunday, each its weekday with what is planned there beside it; not Monday, its
+		// own day.
 		const days = sheet(page).getByRole('radio');
 		await expect(days).toHaveCount(6);
 		for (let n = 1; n < 7; n++) {
 			await expect(days.nth(n - 1)).toHaveAccessibleName(
-				new RegExp(`^${shortDate(addDays(seeded.weekStart, n))}\\b`)
+				new RegExp(`^${weekday(addDays(seeded.weekStart, n))}\\b`)
 			);
 		}
-		await expect(days.nth(1)).toHaveAccessibleName(/Intervals$/);
-		await expect(days.nth(4)).toHaveAccessibleName(/Rest day$/);
+		await expect(days.nth(1)).toHaveAccessibleName(/^Wednesday with Intervals\b/);
+		await expect(days.nth(4)).toHaveAccessibleName(/^Saturday a rest day\b/);
 		await expect(save(page)).toHaveText('Move');
 
 		await day(page, saturday).check();
 		await expect(sheet(page).getByTestId('move-check')).toHaveText(
 			'Saturday fits the rest of your week.'
 		);
-		await sheet(page)
-			.getByLabel(/^Reason/)
-			.fill('Work trip on Monday');
+		await expect(save(page)).toHaveText('Move to Saturday');
 		await captureScreen(page, testInfo, 'session-move');
+
+		// The reason in a step of its own, the day kept under it.
+		await addReason(page).click();
+		await expect(sheet(page)).toHaveAccessibleName('Why');
+		await expect(reasonField(page)).toBeFocused();
+		await expect(sheet(page).getByRole('radio')).toHaveCount(0);
+		await expect(addReason(page)).toHaveCount(0);
+		await reasonField(page).fill('Work trip on Monday');
+		await expect(save(page)).toHaveText('Move to Saturday');
+		await captureScreen(page, testInfo, 'session-move-reason');
 
 		await save(page).click();
 		await expect(toastWith(page, 'Moved to Saturday · version 2')).toBeVisible();
@@ -223,12 +244,21 @@ test.describe('a program that starts next week', () => {
 		await openMove(page);
 		await day(page, wednesday).check();
 
+		// One sentence after picking: each warning a list item, the reason for the heads-up the
+		// day's row names, then that it can still move. No title over them, and no list of
+		// heads-ups before picking: the day's row names what a move there brings.
 		const warnings = sheet(page).getByTestId('move-warnings');
-		await expect(warnings).toContainText('Before you move it');
+		await expect(warnings).not.toContainText('Before you move it');
+		await expect(sheet(page).getByText('Heads-up before you pick')).toHaveCount(0);
 		// A hard run it joins is listed too, so find this warning by its words, not its place.
 		await expect(warnings.getByRole('listitem').filter({ hasText: warning })).toHaveText(warning);
-		await expect(warnings).toContainText('You can still move it');
+		await expect(warnings.getByTestId('move-why')).not.toBeEmpty();
+		await expect(warnings).toContainText(
+			'You can still move it: the warning is saved with the change.'
+		);
+		await expect(day(page, wednesday)).toHaveAccessibleName(/^Wednesday with \S.* · \S/);
 		await expect(save(page)).toBeEnabled();
+		await expect(save(page)).toHaveText('Move to Wednesday');
 		expect(await ownerDecisions()).toEqual([]);
 		await captureScreen(page, testInfo, 'session-move-warning');
 
@@ -249,21 +279,31 @@ test.describe('a program that starts next week', () => {
 		await moveThroughAction(request, full.lineage, addDays(seeded.weekStart, 2), 1);
 
 		await openMove(page);
+		// Picking a day checks it on version 1, which is no longer the plan: the sheet says so in
+		// place of the days, and its one button loads the latest.
 		await day(page, addDays(seeded.weekStart, 4)).check();
 		const conflict = sheet(page).getByTestId('move-conflict');
-		await expect(conflict).toContainText('Your plan changed');
-		await save(page).click();
-		await expect(conflict).toContainText('nothing was moved');
+		await expect(sheet(page)).toHaveAccessibleName('Your plan changed');
+		await expect(conflict).toHaveText(
+			'It changed after you opened this session, so nothing was moved. Load the latest and try again.'
+		);
+		await expect(sheet(page).getByRole('radio')).toHaveCount(0);
+		await expect(save(page)).toHaveText('Load the latest');
+		await expect(save(page)).toBeFocused();
 		await expect(sheet(page)).toBeVisible();
 		expect((await versionsOf(full.lineage)).map((v) => v.scheduled_on)).toEqual([
 			full.date,
 			addDays(seeded.weekStart, 2)
 		]);
 
-		// Reload shows the latest, from which it can move again.
-		await conflict.getByRole('button', { name: 'Reload' }).click();
+		// Load the latest: the edit again, on the latest version, its day cleared, from which it
+		// can move again.
+		await save(page).click();
 		await expect(conflict).toBeHidden();
+		await expect(sheet(page)).toHaveAccessibleName('Move the session to');
 		await expect(day(page, full.date)).toBeVisible(); // Monday is a day it can move back to
+		await expect(sheet(page).getByRole('radio', { checked: true })).toHaveCount(0);
+		await expect(save(page)).toHaveText('Move');
 		await day(page, addDays(seeded.weekStart, 4)).check();
 		await expect(sheet(page).getByTestId('move-check')).toContainText('Friday');
 	});
@@ -295,6 +335,19 @@ test.describe('a program that starts next week', () => {
 			await openMove(page);
 			await day(page, addDays(seeded.weekStart, 9)).check();
 			await expect(sheet(page).getByTestId('move-warnings')).toBeVisible();
+		});
+	});
+
+	// A test of its own: two audits a theme ran past the 30 s a test has on WebKit.
+	test('Add a reason’s step passes axe in dark and light', async ({ page }) => {
+		await gotoHydrated(page, open(titled('Full body')));
+		await auditThemes(page, async () => {
+			await openMove(page);
+			await day(page, addDays(seeded.weekStart, 4)).check();
+			await expect(sheet(page).getByTestId('move-check')).toBeVisible();
+			await addReason(page).click();
+			await expect(reasonField(page)).toBeFocused();
+			await expect(sheet(page)).toHaveAccessibleName('Why');
 		});
 	});
 
@@ -339,15 +392,22 @@ test.describe('a program that starts next week', () => {
 			await openMove(page);
 			await day(page, addDays(seeded.weekStart, 4)).check();
 			await expect(sheet(page).getByTestId('move-check')).toBeVisible();
+			await addReason(page).click();
+			await reasonField(page).fill('Late shift');
 
+			// Saved from the reason's step: the days come back with the red line, the day and the
+			// reason kept.
 			await context.setOffline(true);
 			await save(page).click();
 			await expect(sheet(page).getByTestId('move-error')).toHaveText(
 				'Can’t reach the server. Check your connection, then try again.'
 			);
+			await expect(sheet(page).getByTestId('move-error')).toHaveRole('alert');
 			await expect(sheet(page)).toBeVisible();
 			await expect(save(page)).toBeEnabled();
 			await expect(day(page, addDays(seeded.weekStart, 4))).toBeChecked();
+			await addReason(page).click();
+			await expect(reasonField(page)).toHaveValue('Late shift');
 			await context.setOffline(false);
 			expect(await versionsOf(titled('Full body').lineage)).toHaveLength(1);
 		});
@@ -388,7 +448,12 @@ test.describe('a program that starts next week', () => {
 
 		test('a sheet whose code fails to load shows Retry, and Retry loads it', async ({ page }) => {
 			const chunk = `**/${chunkFile(MOVE_SHEET)}`;
-			await page.route(chunk, (route) => route.abort());
+			let fail!: () => void;
+			const held = new Promise<void>((resolve) => (fail = resolve));
+			await page.route(chunk, async (route) => {
+				await held;
+				await route.abort();
+			});
 			const full = titled('Full body');
 			await gotoHydrated(page, open(full));
 			// Fetched as a module, never as a modulepreload, which WebKit would never fetch again.
@@ -396,10 +461,19 @@ test.describe('a program that starts next week', () => {
 				page.locator(`link[rel="modulepreload"][href$="/${chunkFile(MOVE_SHEET)}"]`)
 			).toHaveCount(0);
 
+			// While its code is on its way: its title, and one line that it is getting ready.
 			await changeButton(page).click();
 			await moveButton(page).click();
+			await expect(sheet(page)).toHaveAccessibleName('Move the session to');
+			await expect(sheet(page).getByTestId('edit-sheet-loading')).toHaveText('Getting it ready…');
+			fail();
+			// Failed: a red line, announced, what to do, and Try again.
 			const failed = sheet(page).getByTestId('edit-sheet-error');
-			await expect(failed).toContainText('Couldn’t load this editor');
+			await expect(failed.getByRole('alert')).toContainText('Couldn’t load this editor');
+			await expect(failed).toContainText(
+				'Check your connection, then try again. Nothing has changed.'
+			);
+			await expect(sheet(page).getByTestId('edit-sheet-loading')).toHaveCount(0);
 			await expect(save(page)).toHaveCount(0);
 
 			// In place on WebKit; on Chromium, which keeps the failed fetch, through a reload of

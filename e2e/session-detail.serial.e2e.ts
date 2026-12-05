@@ -85,6 +85,26 @@ async function auditThemes(page: Page, path: string, prepare?: () => Promise<voi
 }
 
 /**
+ * Every animation the theme's switch started (the colour transitions) has finished, so contrast
+ * is read on the final colours. Endless ones (a spinner) never finish, and are left out.
+ */
+async function coloursSettled(page: Page) {
+	await expect
+		.poll(
+			() =>
+				page.evaluate(() =>
+					document
+						.getAnimations()
+						.every(
+							(a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity
+						)
+				),
+			{ message: 'the theme’s colour transitions have finished' }
+		)
+		.toBe(true);
+}
+
+/**
  * axe on the page as it stands, in the dark and the light theme switched in place: a state a
  * reload would not bring back (a failed load).
  */
@@ -95,7 +115,7 @@ async function auditInPlace(page: Page, label: string) {
 			if (t === 'light') document.documentElement.dataset.theme = t;
 			else delete document.documentElement.dataset.theme;
 		}, theme);
-		await page.waitForTimeout(400); // colour transitions settle: contrast on final colours
+		await coloursSettled(page);
 		const { violations } = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
 			.analyze();
@@ -387,6 +407,22 @@ test.describe('a program that starts next week', () => {
 		await expect(page.getByTestId('baseline-callout')).toHaveCount(0);
 		// The skipped page is the only state with the tertiary title.
 		await auditThemes(page, open(strength));
+
+		// Arriving with ?edit=exercise for one of its exercises (a reload's URL) opens nothing: the
+		// page draws no row for it, so Change's code is never even fetched.
+		const [squat] = await query<{ lineage: string }>(
+			`select pe.lineage_id::text as lineage
+			   from planned_sessions s
+			   join planned_exercises pe on pe.session_id = s.id
+			   join exercises x on x.id = pe.exercise_id
+			  where s.lineage_id = $1 and x.name = 'Back squat'
+			  limit 1`,
+			[strength.lineage]
+		);
+		await gotoHydrated(page, `${open(strength)}?edit=exercise&exercise=${squat!.lineage}`);
+		await expect(page.getByTestId('session-skipped')).toBeVisible();
+		await expect(step(page)).toHaveCount(0);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
 	});
 
 	test.describe('with the network in the test’s hands', () => {
@@ -469,6 +505,7 @@ test.describe('a program that starts next week', () => {
 			const lead = 'Your plan is safe. Check your connection, then try again.';
 			await gotoHydrated(page, '/train?week=2');
 			const easy = sessionLine(page, 'Easy run', addDays(seeded.weekStart, 10));
+			// The read fails twice: on the way in, and on the first Try again.
 			await page.route(
 				'**/train/session/*/__data.json*',
 				async (route) => {
@@ -478,13 +515,15 @@ test.describe('a program that starts next week', () => {
 					body.nodes.at(-1)!.data = [{ state: 1, error: 2 }, 'error', error, title, lead];
 					await route.fulfill({ response, json: body });
 				},
-				{ times: 1 }
+				{ times: 2 }
 			);
 			await easy.click();
 
 			// One statement, the page's heading, its lead and Try again; Back stays, Change does not.
+			// The tab's title, which the route announcer reads, is the error's.
 			const failed = page.getByTestId('session-error');
 			await expect(failed.getByRole('heading', { level: 1 })).toHaveText(title);
+			await expect(page).toHaveTitle(`${title} · Train · Performance Coach`);
 			await expect(failed).toContainText(lead);
 			await expect(page.getByTestId('back-to-train')).toBeVisible();
 			await expect(page.getByTestId('change-session')).toHaveCount(0);
@@ -499,10 +538,23 @@ test.describe('a program that starts next week', () => {
 			await captureScreen(page, testInfo, 'session-load-failed');
 			await auditInPlace(page, 'the failed load');
 
+			// Failing again, Try again is ready again, and has the focus back.
+			await retry.focus();
+			const reloaded = page.waitForResponse((r) => r.url().includes('/__data.json'));
+			await retry.press('Enter');
+			await reloaded;
+			await expect(retry).not.toHaveAttribute('aria-busy', 'true');
+			await expect(retry).toBeEnabled();
+			await expect(retry).toBeFocused();
+			await expect(failed.getByRole('heading', { level: 1 })).toHaveText(title);
+
+			// Loaded: the session in its place, its title with the focus, and the tab's title its own.
 			await page.unrouteAll({ behavior: 'ignoreErrors' });
 			await retry.click();
 			await expect(heading(page)).toHaveText('Easy run');
 			await expect(page.getByTestId('session-error')).toHaveCount(0);
+			await expect(heading(page)).toBeFocused();
+			await expect(page).toHaveTitle('Easy run · Train · Performance Coach');
 		});
 	});
 
