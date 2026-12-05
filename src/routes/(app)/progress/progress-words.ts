@@ -256,20 +256,30 @@ export function verdictChange(verdict: Verdict): string {
 
 /**
  * The lead clause for a lift: its trend's finding, with the change or the level from the chart.
- * `delta` is the chart's last less first, formatted unsigned ('7.5 kg'); `last` the last complete
- * point, formatted ('102.5 kg').
+ * `delta` is the change the chart's ends show (the displayed last less first, signed, formatted
+ * unsigned: '7.5 kg'), or null when the sentence must not give a number. It is said only when it
+ * shows and its sign is the trend's direction: a rise is said as 'up' with no number when the
+ * displayed ends fall. `last` is the last complete point, formatted ('102.5 kg').
  */
 export function liftLead(
 	name: string,
 	trend: TrendResult,
-	figures: { delta: string; last: string }
+	figures: { delta: Delta | null; last: string }
 ): string {
 	const lift = `your ${inSentence(name)}`;
 	switch (trend.verdict) {
-		case 'real_trend':
+		case 'real_trend': {
+			const { delta } = figures;
+			const said =
+				delta !== null &&
+				shows(delta) &&
+				Math.sign(delta.value) === (trend.direction === 'up' ? 1 : -1)
+					? ` ${delta.text}`
+					: '';
 			if (trend.good === null)
-				return `Your ${inSentence(name)} is ${trend.direction === 'up' ? 'rising' : 'falling'} ${figures.delta}`;
-			return `Your ${inSentence(name)} is ${trend.good ? 'up' : 'down'} ${figures.delta}`;
+				return `Your ${inSentence(name)} is ${trend.direction === 'up' ? 'rising' : 'falling'}${said}`;
+			return `Your ${inSentence(name)} is ${trend.good ? 'up' : 'down'}${said}`;
+		}
 		case 'normal_variation':
 			return `Your ${inSentence(name)} is holding at ${figures.last}`;
 		case 'insufficient_data': {
@@ -361,11 +371,17 @@ export function recentName(bucket: 'week' | 'month', at: IsoDate): string {
 
 // ---- The home's rows (4.3) ----------------------------------------------------------------------
 
-/** The Strength row's value, change and accessible name, from the strength verdict. */
+/**
+ * The Strength row's value, change and accessible name, from the strength verdict. With no lift
+ * to judge in the window (`lifts` 0) it says so, and gives no change word: there is no verdict
+ * coming for the row to promise.
+ */
 export function strengthWords(
 	verdict: DisciplineVerdict,
 	lifts: number
-): { value: string; change: string; label: string } {
+): { value: string; change: string | null; label: string } {
+	if (lifts === 0)
+		return { value: 'None in these weeks', change: null, label: 'Strength, none in these weeks' };
 	const { better, worse, judged } = verdict.counts;
 	const plural = (n: number) => (n === 1 ? 'main lift' : 'main lifts');
 	const change = verdictChange(verdict.verdict);

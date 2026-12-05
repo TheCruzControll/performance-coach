@@ -94,6 +94,9 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	const time = general.figures.training_time;
 	const muay = general.figures.muay_thai_load;
 	const perWeek = (total: number | null) => (total === null || weeks === 0 ? null : total / weeks);
+	/** A lift's estimate as the chart shows it, in the owner's unit (0.5 kg or 1 lb). */
+	const display = (kg: number) =>
+		roundEstimate(convertWeight(kg, 'kg', units.weight), units.weight);
 	/** A figure's change: its signed number and that number's formatted text, unsigned. */
 	const deltaOf = (metric: MetricId, comparison: { delta: number | null }) =>
 		comparison.delta === null
@@ -147,8 +150,13 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		const first = lift.done[0];
 		const last = lift.done.at(-1);
 		if (first && last) {
+			// The change is the two ends the chart shows, subtracted as shown (4.1). It is said only when
+			// the trend reads the period's own weeks: otherwise the sentence gives the verdict alone.
+			const change = cleanFloat(display(last.value) - display(first.value), 2);
 			clause = words.liftLead(lift.name, lift.trend, {
-				delta: fmt(METRICS.e1rm, Math.abs(last.value - first.value), 'delta'),
+				delta: o.trendWindow.sameAsPeriod
+					? { value: change, text: words.weightText(Math.abs(change), units.weight) }
+					: null,
 				last: fmt(METRICS.e1rm, last.value, 'value')
 			});
 		}
@@ -248,7 +256,6 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	const rowHeader = bucket === 'month' ? 'Month' : 'Week';
 	if (chartKind === 'lift' && leadLift) {
 		const unit = units.weight;
-		const display = (kg: number) => roundEstimate(convertWeight(kg, 'kg', unit), unit);
 		const title = `${leadLift.name}, estimated max`;
 		const data: LineChartData = {
 			title,
@@ -417,7 +424,10 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	}
 	const muayTotal = general.muayThai.total;
 	if (muayTotal.sessions > 0 && weeks > 0) {
-		const value = `${words.perWeekText(muayTotal.sessions / weeks)} a week`;
+		const weekly = words.perWeekText(muayTotal.sessions / weeks);
+		// A week that rounds to nothing says the count over the period instead: '1 class' in 26 weeks.
+		const n = muayTotal.sessions;
+		const value = weekly === '0' ? `${n} ${n === 1 ? 'class' : 'classes'}` : `${weekly} a week`;
 		const delta = deltaOf('muay_thai_load', muay.comparison);
 		const spoken = words.spokenChange({ delta, trend: muay.trend.result, flat: 'steady' });
 		views.push(
@@ -425,7 +435,8 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				key: 'muay-thai',
 				name: 'Muay Thai',
 				value,
-				change: words.changeWords({ delta, trend: muay.trend.result, flat: 'steady' }),
+				// The column holds a verdict word: a delta in AU would read as sessions beside the value (4.3).
+				change: words.changeWords({ delta: null, trend: muay.trend.result, flat: 'steady' }),
 				label: `Muay Thai, ${value}${spoken ? `, ${spoken}` : ''}`,
 				href: viewQuery('muay-thai', period),
 				dataValue: perWeek(muayTotal.sessions)
@@ -467,7 +478,8 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	}
 	if (kpi('sessions').series.some((p) => (p.value ?? 0) > 0)) {
 		const value = perWeek(time.value);
-		const delta = deltaOf('training_time', time.comparison);
+		// The value is a mean week, so the change is the mean week's change: the period totals' delta over the weeks.
+		const delta = deltaOf('training_time', { delta: perWeek(time.comparison.delta) });
 		const spoken = words.spokenChange({ delta, trend: time.trend.result, flat: 'steady' });
 		const shown = value === null ? null : words.hoursWords(value);
 		views.push(
@@ -493,7 +505,8 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				key: 'consistency',
 				name: 'Consistency',
 				value,
-				change: words.changeWords({ delta, trend: adherence.trend.result, flat: 'steady' }),
+				// The column holds a verdict word: a delta in points would read as sessions beside '46 of 48' (4.3).
+				change: words.changeWords({ delta: null, trend: adherence.trend.result, flat: 'steady' }),
 				label: `Consistency, ${value} sessions done${spoken ? `, ${spoken}` : ''}`,
 				href: viewQuery('consistency', period),
 				dataValue: total.completed

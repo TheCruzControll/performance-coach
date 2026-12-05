@@ -247,9 +247,11 @@ function overviewOf(s: Scenario): ProgressOverview {
 		name: lift.name,
 		points: points(window, lift.complete, null)
 	}));
-	const liftEvidence: Evidence[] = keyLifts.map((lift) => ({
+	// A lift's verdict reads trendWindow (12 weeks at least), not the period: a 4-week period is judged on 12.
+	const trendBasis = periodWindow(TODAY, period === '4w' ? '12w' : period, null);
+	const liftEvidence: Evidence[] = (s.lifts ?? []).map((lift) => ({
 		subject: lift.name,
-		trend: trendOf('e1rm', lift.points, window)
+		trend: trendOf('e1rm', points(trendBasis, lift.complete, null), window)
 	}));
 	const runEvidence: Evidence[] = s.mileage.complete.some((v) => v !== null)
 		? [{ subject: METRICS.mileage.label, trend: trendOf('mileage', kpis.mileage.series, window) }]
@@ -325,7 +327,8 @@ const HISTORY: Scenario = {
 	],
 	mileage: { complete: WEEK_KM, soFar: 24000, previous: 16000 },
 	sessions: { complete: WEEK_SESSIONS, soFar: 3, previous: 3 },
-	time: { complete: WEEK_TIME, soFar: 3600, previous: 25000 },
+	// The previous 12 weeks' total: a mean of 7 h 6 min a week, so this period's mean (8 h 16) is 1 h 10 more.
+	time: { complete: WEEK_TIME, soFar: 3600, previous: 306600 },
 	adherence: [46, 2, 0],
 	planned: 48,
 	muayThai: { sessions: 2, minutes: 180 },
@@ -363,6 +366,61 @@ describe('the home of an owner with history', () => {
 		const { screen } = home({ ...HISTORY, units: { weight: 'lb', distance: 'mi' } });
 		expect(screen.statement).toBe(
 			`Your back squat is up 17${N}lb, and you haven’t missed a session`
+		);
+	});
+
+	it('says the lift is up with no number over a 4-week period, whose trend reads 12 weeks', () => {
+		const lift = [90, 92, 94, 96, 98, 100, 102, 104, 104, 103.5, 103, 102.5];
+		const { screen } = home({
+			...HISTORY,
+			period: '4w',
+			lifts: [{ id: 'bs', name: 'Back squat', complete: lift }]
+		});
+		expect(screen.statement).toBe(`Your back squat is up, and you haven’t missed a session`);
+		expect(screen.chart).toMatchObject({ from: `104${N}kg in October`, to: `102.5${N}kg now` });
+	});
+
+	it('says the lift is up with no number when the last point is below the first', () => {
+		const lift = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 98];
+		const { screen } = home({
+			...HISTORY,
+			lifts: [{ id: 'bs', name: 'Back squat', complete: lift }]
+		});
+		expect(screen.statement).toBe(`Your back squat is up, and you haven’t missed a session`);
+		expect(screen.chart).toMatchObject({ from: `100${N}kg in August`, to: `98${N}kg now` });
+	});
+
+	it('says the lift is up with no number when the last point is level with the first', () => {
+		const lift = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 100];
+		const { screen } = home({
+			...HISTORY,
+			lifts: [{ id: 'bs', name: 'Back squat', complete: lift }]
+		});
+		expect(screen.statement).toBe(`Your back squat is up, and you haven’t missed a session`);
+	});
+
+	it('states the lift’s change as the two displayed ends differ, in kg', () => {
+		const lift = [95.2, 96, 96.5, 97, 98, 98.5, 99, 100, 100.5, 101, 102, 102.8];
+		const { screen } = home({
+			...HISTORY,
+			lifts: [{ id: 'bs', name: 'Back squat', complete: lift }]
+		});
+		expect(screen.chart).toMatchObject({ from: `95${N}kg in August`, to: `103${N}kg now` });
+		expect(screen.statement).toBe(
+			`Your back squat is up 8${N}kg, and you haven’t missed a session`
+		);
+	});
+
+	it('states the lift’s change as the two displayed ends differ, in lb', () => {
+		const lift = [99.97, 101, 102, 103, 104, 105, 106, 107, 108, 109, 109.5, 110.04];
+		const { screen } = home({
+			...HISTORY,
+			units: { weight: 'lb', distance: 'mi' },
+			lifts: [{ id: 'bs', name: 'Back squat', complete: lift }]
+		});
+		expect(screen.chart).toMatchObject({ from: `220${N}lb in August`, to: `243${N}lb now` });
+		expect(screen.statement).toBe(
+			`Your back squat is up 23${N}lb, and you haven’t missed a session`
 		);
 	});
 
@@ -656,6 +714,78 @@ describe('the body weight row', () => {
 			{ weight: weight('2026-11-17', -0.6) }
 		);
 		expect(list.rows.find((r) => r.key === 'body-weight')!.value).toBe(`78.4${N}lb`);
+	});
+});
+
+describe('the rows’ words say what their numbers support', () => {
+	it('shows Training load as the mean week and its change per week, not the period’s total', () => {
+		const { list } = home(HISTORY);
+		expect(list.rows.find((r) => r.key === 'load')).toMatchObject({
+			value: `8${N}h 16 a week`,
+			change: `+1${N}h 10`,
+			label: `Training load, 8${N}h 16 a week, up 1${N}h 10${N}min`
+		});
+	});
+
+	it('shows Consistency’s change as the verdict word, its points kept in the spoken label', () => {
+		const o = overviewOf(HISTORY);
+		o.kpis = o.kpis.map((k) =>
+			k.metric === 'adherence'
+				? {
+						...k,
+						comparison: kpi(
+							'adherence',
+							{ value: k.value, weeks: o.window.weeks },
+							{ value: (k.value ?? 0) - 5, weeks: o.window.previous },
+							formatIn(HISTORY.units)
+						)
+					}
+				: k
+		);
+		const { list } = homeData({ overview: o, weight: null, review: null });
+		expect(list.rows.find((r) => r.key === 'consistency')).toMatchObject({
+			value: '46 of 48',
+			change: 'up',
+			label: `Consistency, 46 of 48 sessions done, up 5${N}points`
+		});
+	});
+
+	it('shows Muay Thai’s change as the verdict word, its unit kept in the spoken label', () => {
+		const o = overviewOf(HISTORY);
+		o.general.figures.muay_thai_load = generalOf(
+			'muay_thai_load',
+			o.window,
+			formatIn(HISTORY.units),
+			{ complete: WEEK_LOAD.map(() => 300), soFar: 300, previous: 3000 }
+		);
+		const { list } = homeData({ overview: o, weight: null, review: null });
+		expect(list.rows.find((r) => r.key === 'muay-thai')).toMatchObject({
+			value: '0.2 a week',
+			change: 'steady',
+			label: `Muay Thai, 0.2 a week, up 600${N}AU`
+		});
+	});
+
+	it('says the Strength row has no lifts to judge, with no change word', () => {
+		const { list } = home({ ...HISTORY, lifts: [] });
+		expect(list.rows.find((r) => r.key === 'strength')).toMatchObject({
+			value: 'None in these weeks',
+			change: null,
+			label: 'Strength, none in these weeks'
+		});
+	});
+
+	it('counts Muay Thai classes over the period when the weekly figure rounds to zero', () => {
+		const { list } = home({ ...HISTORY, period: '26w', muayThai: { sessions: 1, minutes: 60 } });
+		expect(list.rows.find((r) => r.key === 'muay-thai')).toMatchObject({
+			value: '1 class',
+			label: 'Muay Thai, 1 class, too soon'
+		});
+		const year = home({ ...HISTORY, period: '52w', muayThai: { sessions: 2, minutes: 120 } });
+		expect(year.list.rows.find((r) => r.key === 'muay-thai')!.value).toBe('2 classes');
+		// Two classes in 26 weeks is 0.1 a week, which does not round to nothing: the weekly figure stays.
+		const half = home({ ...HISTORY, period: '26w', muayThai: { sessions: 2, minutes: 120 } });
+		expect(half.list.rows.find((r) => r.key === 'muay-thai')!.value).toBe('0.1 a week');
 	});
 });
 

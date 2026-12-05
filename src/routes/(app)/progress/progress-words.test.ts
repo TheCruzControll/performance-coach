@@ -215,6 +215,14 @@ describe('the Strength row', () => {
 		});
 	});
 
+	it('writes no lifts to judge as none in these weeks, with no change word', () => {
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0)).toEqual({
+			value: 'None in these weeks',
+			change: null,
+			label: 'Strength, none in these weeks'
+		});
+	});
+
 	it('writes not enough data as the lifts, too soon, singular and plural', () => {
 		expect(w.strengthWords(discipline('not_enough_data', {}), 1)).toEqual({
 			value: '1 lift',
@@ -259,26 +267,61 @@ describe('the verdict words', () => {
 
 describe('the lead clause', () => {
 	it('says a lift is up or down by its change, or holding at its last estimate', () => {
-		const figures = { delta: `7.5${N}kg`, last: `102.5${N}kg` };
+		const figures = { delta: { value: 7.5, text: `7.5${N}kg` }, last: `102.5${N}kg` };
 		expect(w.liftLead('Back squat', real('up', true), figures)).toBe(
 			`Your back squat is up 7.5${N}kg`
 		);
-		expect(w.liftLead('Back squat', real('down', false), { ...figures, delta: `5${N}kg` })).toBe(
-			`Your back squat is down 5${N}kg`
-		);
+		expect(
+			w.liftLead('Back squat', real('down', false), {
+				...figures,
+				delta: { value: -5, text: `5${N}kg` }
+			})
+		).toBe(`Your back squat is down 5${N}kg`);
 		expect(w.liftLead('Back squat', normal(), figures)).toBe(
 			`Your back squat is holding at 102.5${N}kg`
 		);
 	});
 
+	it('says the change only when it shows and its sign is the trend’s, else the verdict alone', () => {
+		const shown = { delta: { value: 7.5, text: `7.5${N}kg` }, last: `102.5${N}kg` };
+		// A rising trend whose change is negative, or rounds to nothing, or is not given.
+		expect(
+			w.liftLead('Back squat', real('up', true), {
+				...shown,
+				delta: { value: -1.5, text: `1.5${N}kg` }
+			})
+		).toBe('Your back squat is up');
+		expect(
+			w.liftLead('Back squat', real('up', true), {
+				...shown,
+				delta: { value: 0.2, text: `0${N}kg` }
+			})
+		).toBe('Your back squat is up');
+		expect(w.liftLead('Back squat', real('up', true), { ...shown, delta: null })).toBe(
+			'Your back squat is up'
+		);
+		expect(
+			w.liftLead('Back squat', real('down', false), {
+				...shown,
+				delta: { value: 2, text: `2${N}kg` }
+			})
+		).toBe('Your back squat is down');
+		expect(
+			w.liftLead('Back squat', real('up', null), {
+				...shown,
+				delta: { value: 2, text: `2${N}kg` }
+			})
+		).toBe(`Your back squat is rising 2${N}kg`);
+	});
+
 	it('says how many more weeks a lift needs for a trend, singular and plural', () => {
-		expect(w.liftLead('Back squat', insufficient(4, 6), { delta: '', last: '' })).toBe(
+		expect(w.liftLead('Back squat', insufficient(4, 6), { delta: null, last: '' })).toBe(
 			'Two more weeks and your back squat has a trend'
 		);
-		expect(w.liftLead('Back squat', insufficient(5, 6), { delta: '', last: '' })).toBe(
+		expect(w.liftLead('Back squat', insufficient(5, 6), { delta: null, last: '' })).toBe(
 			'One more week and your back squat has a trend'
 		);
-		expect(w.liftLead('Back squat', insufficient(6, 6), { delta: '', last: '' })).toBe(
+		expect(w.liftLead('Back squat', insufficient(6, 6), { delta: null, last: '' })).toBe(
 			'Not enough data yet for your back squat'
 		);
 	});
