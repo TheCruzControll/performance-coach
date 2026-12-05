@@ -19,7 +19,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The full CI run on main’s head (47500211323 on 902a9a5a, 2026-12-05) passed every leg, but WebKit runs only the journey-* specs in CI, never the iPhone, main or other serial suites (the season among them); there is no desktop WebKit project; and no full-suite run against a deployment is recorded. What runs against one is the signed-out post-deploy smoke on production (passed on 902a9a5a on 2026-12-05, run 47500167600) and, built but not yet run on a preview, the signed-in golden path e2e/deployed/journey.deployed.ts, whose local control passed on 2026-12-04 (docs/known-issues.md: the preview run needs the owner)',
+			why: 'The full CI run on main’s head (47514807490 on e3f7b74d, 2026-12-05) passed every leg, but WebKit runs only the journey-* specs in CI, never the iPhone, main or other serial suites (the season among them); there is no desktop WebKit project; and no full-suite run against a deployment is recorded. What runs against one is the signed-out post-deploy smoke on production (passed on e3f7b74d on 2026-12-05, run 47514757910) and, built but not yet run on a preview, the signed-in golden path e2e/deployed/journey.deployed.ts, whose local control passed on 2026-12-04 (docs/known-issues.md: the preview run needs the owner)',
 			closes:
 				'One recorded run of every project on both engines against the production build (or a preview with test routes), all green, its run URL and head SHA in docs/milestones.md',
 			who: 'agent'

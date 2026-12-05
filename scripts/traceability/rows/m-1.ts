@@ -18,7 +18,7 @@ export const ROWS: readonly Requirement[] = [
 		meets: ['.github/workflows/ci.yml', 'package.json'],
 		proof: [{ kind: 'record', file: 'docs/milestones.md', text: 'Evidence: PR #1 (its CI run' }],
 		gap: {
-			why: "CI's 'Lint & type-check' job runs the frozen install, `pnpm lint` and `pnpm check`, and it passed in the full run 47500211323 on main's head 902a9a5a (2026-12-05). But no file records a current run, and no guard asserts that the job runs those three commands: scripts/ci-workflow.test.ts checks the build, test and e2e jobs, not this one. The milestone's own evidence is PR #1's run.",
+			why: "CI's 'Lint & type-check' job runs the frozen install, `pnpm lint` and `pnpm check`, and it passed in the full run 47514807490 on main's head e3f7b74d (2026-12-05). But no file records a current run, and no guard asserts that the job runs those three commands: scripts/ci-workflow.test.ts checks the build, test and e2e jobs, not this one. The milestone's own evidence is PR #1's run.",
 			closes:
 				'A scripts/ci-workflow.test.ts case asserting the quality job runs `pnpm install --frozen-lockfile`, `pnpm lint` and `pnpm check`, so the required check proves the criterion on every head',
 			who: 'agent'

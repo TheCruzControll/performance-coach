@@ -46,7 +46,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The budgets are green on the current head (CI run 47500211323 on 902a9a5a, "Build (Vercel + Node) & budgets"), but no RUM p75 is recorded anywhere: docs/performance.md says field data begins when the owner uses the deployed app, and M8 was removed from the plan with the councils',
+			why: 'The budgets are green on the current head (CI run 47514807490 on e3f7b74d, "Build (Vercel + Node) & budgets"), but no RUM p75 is recorded anywhere: docs/performance.md says field data begins when the owner uses the deployed app, and M8 was removed from the plan with the councils',
 			closes:
 				'LCP, INP and CLS p75 per route_id from production RUM, with sample counts, recorded in docs/performance.md, or the removal of M8 recorded in docs/decisions.md',
 			who: 'decision'
