@@ -299,7 +299,9 @@ Specs:
   message on screen. TextArea: label, Optional marker, `maxlength` (growth with `field-sizing` is
   asserted on Chromium only). The date TextField takes `fill('2027-03-14')` and stays 56 px tall
   blank or filled. Errors set `aria-invalid`, are announced (`role=alert`) and replace the hint,
-  and every id in `aria-describedby` exists. ChoiceGroup: the legend names the group, a single
+  and every id in `aria-describedby` exists. StepperRow: an empty row's stepper opens at its
+  suggestion, which Escape leaves untold; a typed number is said on Use and stored by it; I don't
+  know clears an answer. ChoiceGroup: the legend names the group, a single
   choice is one tab stop that arrow keys move, Space toggles each of several, the value keeps the
   options' order whatever order they were tapped in, an optional choice's "Any" stores `null`, a
   selected pill shows its tick and a selected card its filled mark, every option is ≥ 44 px, and
@@ -565,8 +567,8 @@ The desktop specs (most also run axe and take screenshots in both themes):
   Back at the window's top left and Finish later at its top right (48 px in, 40 px down), Continue
   260 px wide under the form and in view on every step, the review included, with the page at
   scrollY 0. The column is the window's height (the bounded desk frame, the v2/05a amendment, an
-  interim until 05g): on the specifics step and on the review, whose bodies are taller than the room
-  left, the body scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the
+  interim until 05g): on Running (eight lines) and on the review, whose bodies are taller than the
+  room left, the body scrolls inside the column (`expectBodyScrolls`: scrollHeight above clientHeight, the
   page still at 0, the actions' bottom in the window), and the keyboard reaches the body's last
   control, the focus scrolling it into view. The segments 2 px tall; no sideways scroll; the offline
   notice in the column above Continue, taking focus; with no goal yet Continue disabled under the
@@ -575,11 +577,24 @@ The desktop specs (most also run axe and take screenshots in both themes):
   form and each of its lines' sheets are too, Escape handing the focus back to the line; axe in both
   themes. A sub-screen (an injury) opened from a body scrolled down to its row opens at its top.
   Strength's four main lifts, then its skip link, the answer "I don't know my numbers", by Enter.
-  `onboarding.serial.e2e.ts` (on a phone) holds the welcome's and the goals' body chunks and checks
-  that their arrival moves neither the question, the segments nor Continue (`expectNoShift`). It
-  also adds a discipline from Experience's last line, and on strength opens a main lift and leaves
-  it (it says Add again, the skip back), enters a set and another lift (the skip gone), stores them
-  and edits them in Profile → Strength; with "I don't know" saved, a lift looked at changes nothing.
+  Running's easy pace from the keyboard: its number sheet is the 480 px dialog, the arrow keys step
+  the stepper and Use hands the focus back to the row. `onboarding.serial.e2e.ts` (on a phone)
+  holds the welcome's and the goals' body chunks and checks that their arrival moves neither the
+  question, the segments nor Continue (`expectNoShift`). It also adds a discipline from
+  Experience's last line, and on strength opens a main lift and leaves it (it says Add again, the
+  skip back), enters a set and another lift (the skip gone), stores them and edits them in Profile →
+  Strength; with "I don't know" saved, a lift looked at changes nothing; a saved lift cleared is
+  refused on its row, not set aside; a skip with no connection leaves the step as it was. Running
+  and Muay Thai: a line per number whose stepper's suggestion is stored only by Use, I don't know,
+  a race through Recent races, Continue storing a question and Back to it, each question's skip
+  skipping it alone (the step skipped with nothing told), and Profile reading and editing what was
+  told; a heart rate Continue stored cleared by I don't know on the same visit; Running's skip,
+  double-tapped, keeping what Continue stored and skipping Muay Thai's not; a refused heart rate
+  closing Recent races over its line; a number Profile saved with a decimal kept by its stepper;
+  and, with no connection, a refusal from the server opening Running at its line and Muay Thai's
+  skip leaving its answer as it was. Equipment: Where, then Kit with the gym's usual kit ticked, the
+  home kit and a note, stored and read by Profile, a saved kit never ticked over; Kit asking for a
+  tick with no gym type or No gym, and Where's skip after its Continue keeping no gym type.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
@@ -2155,9 +2170,9 @@ Authentication guards it):
     deload. On a Monday its headline reads 'This week becomes a deload week from today' or 'Next week
     becomes a deload week'; mid-week, only the sessions still ahead are listed under 'What changes'.
     'Why' lists the signals. Tap 'Accept the deload' or 'Keep the plan' and check Train's week.
-22. Onboarding and Profile (M7), heart rate: in onboarding's 'Running & Muay Thai' step, and in
-    Profile → Running & Muay Thai, enter max, resting and threshold heart rate on the numeric
-    keypad; an out-of-range or out-of-order value shows its error at the field. Save, build or
+22. Onboarding and Profile (M7), heart rate: in onboarding's Running question (each a stepper),
+    and in Profile → Running & Muay Thai (on the numeric keypad), enter max, resting and threshold
+    heart rate; an out-of-range or out-of-order value shows its error at the field or the row. Save, build or
     regenerate a plan, and open a run session: its segments read 'Zone 2 · 134–148 bpm' style
     ranges.
 

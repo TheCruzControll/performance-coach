@@ -12,9 +12,10 @@
   In onboarding (`setup`; Paper, 2 · First run, "Optional step", "Add lift sheet"; the v2/05 spec
   §4.4) the list is the four main lifts (`MAIN_LIFTS`), each a row whether entered or not, its
   answer or "Add"; then any other lift, then "Add another lift", the list's last line. Tapping a
-  main lift not entered adds it and opens its sheet, the same sheet as Profile's; one left without
-  an answer leaves the draft once its sheet has gone, so its row says "Add" again and nothing
-  half-filled is posted. Adding a lift clears "I don't know my numbers", which the step's skip link
+  main lift not entered adds it and opens its sheet, the same sheet as Profile's; one it added and
+  left without an answer leaves the draft once its sheet has gone, so its row says "Add" again and
+  nothing half-filled is posted (a saved lift stays, and a save refuses blank numbers on its row,
+  as Profile's does). Adding a lift clears "I don't know my numbers", which the step's skip link
   answers in onboarding (questions.ts), so the row and the statement are not shown; a lift looked
   at and left puts that answer back.
 -->
@@ -45,6 +46,7 @@
 		type BaselinesDraft,
 		type LiftDraft
 	} from './strength';
+	import { leavesOnClose } from './strength-setup';
 
 	let {
 		value = $bindable(),
@@ -170,6 +172,9 @@
 		opened = draft.key;
 	}
 
+	/** Setup: the keys of the main lifts this step added for their rows (strength-setup.ts). */
+	const added: string[] = [];
+
 	/**
 	 * Setup: a main lift's row opens its sheet, the lift added to the draft first when it is not
 	 * there, or closes it. Its row is there either way, so the focus comes back to it.
@@ -177,22 +182,26 @@
 	function openMain(lift: Lift, open: boolean) {
 		const entry = mainLift(lift);
 		if (open) {
-			opened = (entry ?? include(newLift(lift, context.units.weight))).key;
+			const draft = entry ?? include(newLift(lift, context.units.weight));
+			if (!entry) added.push(draft.key);
+			opened = draft.key;
 			return;
 		}
 		opened = null;
-		if (entry && liftValue(entry) === undefined) void dropWhenClosed(entry.key);
+		if (entry && leavesOnClose(entry, added)) void dropWhenClosed(entry.key);
 	}
 
 	/**
-	 * Setup: a main lift closed without an answer leaves the draft once its sheet has gone (not
-	 * while it slides away, which would empty it), unless it was opened again or answered since.
+	 * Setup: a main lift this step added, closed without an answer, leaves the draft once its sheet
+	 * has gone (not while it slides away, which would empty it), unless it was opened again or
+	 * answered since. A lift that was saved stays, whatever its sheet was left with.
 	 */
 	async function dropWhenClosed(key: string) {
 		await closed(root?.querySelector<HTMLDialogElement>('dialog[open]'));
 		const i = value.lifts.findIndex((l) => l.key === key);
-		if (i === -1 || opened === key || liftValue(value.lifts[i]!) !== undefined) return;
+		if (i === -1 || opened === key || !leavesOnClose(value.lifts[i]!, added)) return;
 		value.lifts.splice(i, 1);
+		added.splice(added.indexOf(key), 1);
 		restore();
 	}
 

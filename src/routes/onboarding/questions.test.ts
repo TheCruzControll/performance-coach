@@ -2,18 +2,32 @@ import { describe, expect, it } from 'vitest';
 import { ONBOARDING_STEPS, STEP_INFO } from '#lib/domain/profile/onboarding.ts';
 import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
 import { baselinesDraft, baselinesPayload, newLift } from '#lib/ui/profile/strength.ts';
-import { DONT_KNOW, questionsFor, RESUME_WHERE, resumeLine, type InPlay } from './questions';
+import {
+	DONT_KNOW,
+	inPlayFor,
+	questionOf,
+	questionsFor,
+	restoreFields,
+	RESUME_WHERE,
+	resumeLine,
+	type InPlay
+} from './questions';
 
 const ALL: InPlay = { running: true, muayThai: true };
 const NONE: InPlay = { running: false, muayThai: false };
 
+/** The steps that ask several questions (v2/05d): specifics and equipment. */
+const SEVERAL = ['specifics', 'equipment'];
+
 describe('questionsFor', () => {
-	it('asks every step one question, of that step, in v2/05a', () => {
+	it('asks every step but specifics and equipment one question, every question of its step', () => {
 		for (const step of ONBOARDING_STEPS) {
 			const questions = questionsFor(step, ALL);
-			expect(questions, step).toHaveLength(1);
-			expect(questions[0]!.step, step).toBe(step);
+			expect(questions.length, step).toBe(SEVERAL.includes(step) ? 2 : 1);
+			for (const question of questions) expect(question.step, step).toBe(step);
 		}
+		const ids = ONBOARDING_STEPS.flatMap((step) => questionsFor(step, ALL).map((q) => q.id));
+		expect(new Set(ids).size).toBe(ids.length);
 	});
 
 	it('gives every question a title and a layout the frame places', () => {
@@ -29,17 +43,57 @@ describe('questionsFor', () => {
 		expect(foot).toEqual(['welcome']);
 	});
 
-	it('asks the running question when running is in play, else the Muay Thai one', () => {
-		expect(questionsFor('specifics', { running: true, muayThai: true })[0]!.id).toBe('running');
-		expect(questionsFor('specifics', { running: true, muayThai: false })[0]!.id).toBe('running');
-		expect(questionsFor('specifics', { running: false, muayThai: true })[0]!.id).toBe('muay-thai');
-		expect(questionsFor('specifics', NONE)[0]!.id).toBe('running');
+	it('asks Running and Muay Thai each only while in play, Running first', () => {
+		const ids = (inPlay: InPlay) => questionsFor('specifics', inPlay).map((q) => q.id);
+		expect(ids({ running: true, muayThai: true })).toEqual(['running', 'muay-thai']);
+		expect(ids({ running: true, muayThai: false })).toEqual(['running']);
+		expect(ids({ running: false, muayThai: true })).toEqual(['muay-thai']);
+		// A step that applies has one in play; Running stands in, so there is a question to show.
+		expect(ids(NONE)).toEqual(['running']);
 	});
 
-	it('gives the optional steps but strength a skip that is a plain Skip of the whole step', () => {
+	it('words Running and Muay Thai as Paper does, each skipping only itself', () => {
+		const [running, muayThai] = questionsFor('specifics', ALL);
+		expect(running).toMatchObject({
+			title: 'How much do you run?',
+			lede: 'Roughly is fine.',
+			layout: 'top',
+			skip: { label: 'Skip, your first runs will tell me', does: 'question' },
+			fields: ['running']
+		});
+		expect(muayThai).toMatchObject({
+			title: 'How much Muay Thai?',
+			lede: 'I plan the lifting and runs around it.',
+			layout: 'top',
+			skip: { label: 'Skip this one', does: 'question' },
+			fields: ['muayThai']
+		});
+	});
+
+	it('asks Where, then Kit; Where’s skip skips the step, and Kit has none', () => {
+		const [where, kit] = questionsFor('equipment', NONE);
+		expect(where).toMatchObject({
+			id: 'where',
+			title: 'Where do you train?',
+			layout: 'top',
+			skip: { label: 'Skip, I’ll assume a full gym', does: 'step' },
+			fields: ['gymType']
+		});
+		expect(where!.lede).toBeUndefined();
+		expect(kit).toMatchObject({
+			id: 'kit',
+			title: 'What’s there?',
+			lede: 'I’ve ticked what most gyms have.',
+			layout: 'top',
+			fields: ['equipment', 'homeEquipment', 'notes']
+		});
+		expect(kit!.skip).toBeUndefined();
+	});
+
+	it('gives the other optional steps but strength a skip that is a plain Skip of the whole step', () => {
 		for (const step of ONBOARDING_STEPS) {
+			if (step === 'strength' || SEVERAL.includes(step)) continue;
 			const [question] = questionsFor(step, ALL);
-			if (step === 'strength') continue;
 			if (STEP_INFO[step].optional) {
 				expect(question!.skip, step).toEqual({ label: 'Skip', does: 'step' });
 			} else {
@@ -58,15 +112,19 @@ describe('questionsFor', () => {
 		expect(lifts!.lede).toBe('A recent heavy set is enough.');
 		expect(lifts!.ledeAnswered).toBe('Week one finds your numbers.');
 		for (const step of ONBOARDING_STEPS.filter((s) => s !== 'strength')) {
-			expect(questionsFor(step, ALL)[0]!.ledeAnswered, step).toBeUndefined();
-			expect(questionsFor(step, ALL)[0]!.skip?.does, step).not.toBe('answer');
+			for (const question of questionsFor(step, ALL)) {
+				expect(question.ledeAnswered, question.id).toBeUndefined();
+				expect(question.skip?.does, question.id).not.toBe('answer');
+			}
 		}
 	});
 
 	it('words the review’s button as Start coaching and every other one as Continue', () => {
 		expect(questionsFor('review', ALL)[0]!.button).toBe('Start coaching');
 		for (const step of ONBOARDING_STEPS.filter((s) => s !== 'review')) {
-			expect(questionsFor(step, ALL)[0]!.button, step).toBeUndefined();
+			for (const question of questionsFor(step, ALL)) {
+				expect(question.button, question.id).toBeUndefined();
+			}
 		}
 	});
 
@@ -75,14 +133,92 @@ describe('questionsFor', () => {
 			'When two compete, I plan around the first.'
 		);
 		for (const step of ONBOARDING_STEPS.filter((s) => s !== 'goals')) {
-			expect(questionsFor(step, ALL)[0]!.ledeWithGoal, step).toBeUndefined();
+			for (const question of questionsFor(step, ALL)) {
+				expect(question.ledeWithGoal, question.id).toBeUndefined();
+			}
 		}
 	});
 
-	it('names the fields each question holds', () => {
+	it('gives a lede for nothing ticked to Kit only', () => {
 		for (const step of ONBOARDING_STEPS) {
-			expect(questionsFor(step, ALL)[0]!.fields.length, step).toBeGreaterThan(0);
+			for (const question of questionsFor(step, ALL)) {
+				expect(question.ledeUnticked, question.id).toBe(
+					question.id === 'kit' ? 'Tick what you can use.' : undefined
+				);
+			}
 		}
+	});
+
+	it('names the fields each question holds, no field held by two questions of a step', () => {
+		for (const step of ONBOARDING_STEPS) {
+			const questions = questionsFor(step, ALL);
+			for (const question of questions) {
+				expect(question.fields.length, question.id).toBeGreaterThan(0);
+			}
+			const fields = questions.flatMap((q) => q.fields);
+			expect(new Set(fields).size, step).toBe(fields.length);
+		}
+	});
+});
+
+describe('inPlayFor', () => {
+	it('asks a part while its discipline is in play', () => {
+		expect(inPlayFor(['distance_running'], null)).toEqual({ running: true, muayThai: false });
+		expect(inPlayFor(['running', 'muay_thai'], null)).toEqual({ running: true, muayThai: true });
+		expect(inPlayFor(['strength'], null)).toEqual({ running: false, muayThai: false });
+	});
+
+	it('asks a part that is saved, its discipline in play or not, as Profile’s draft has it', () => {
+		const saved = { running: { unit: 'km', races: [] }, muayThai: null };
+		expect(inPlayFor(['muay_thai'], saved)).toEqual({ running: true, muayThai: true });
+		expect(inPlayFor(['muay_thai'], { running: null, muayThai: null })).toEqual({
+			running: false,
+			muayThai: true
+		});
+		// Another step's section has no part of either.
+		expect(inPlayFor(['strength'], [{ id: 'goal' }])).toEqual({ running: false, muayThai: false });
+	});
+});
+
+describe('questionOf', () => {
+	const specifics = questionsFor('specifics', ALL);
+	const equipment = questionsFor('equipment', ALL);
+
+	it('finds the question holding a refused field, by its field or under it', () => {
+		expect(questionOf(specifics, ['running.heartRate.max'])?.id).toBe('running');
+		expect(questionOf(specifics, ['running.races.2.timeSeconds'])?.id).toBe('running');
+		expect(questionOf(specifics, ['muayThai.fights'])?.id).toBe('muay-thai');
+		expect(questionOf(equipment, ['gymType'])?.id).toBe('where');
+		expect(questionOf(equipment, ['equipment.3'])?.id).toBe('kit');
+		expect(questionOf(equipment, ['notes'])?.id).toBe('kit');
+	});
+
+	it('takes the first refused field a question holds, and nothing for a field none holds', () => {
+		expect(questionOf(specifics, ['muayThai.fights', 'running.longestRun'])?.id).toBe('muay-thai');
+		expect(questionOf(specifics, ['', 'running.longestRun'])?.id).toBe('running');
+		expect(questionOf(specifics, [''])).toBeNull();
+		// A prefix of a word is not the field: "runningShoes" is not under "running".
+		expect(questionOf(specifics, ['runningShoes'])).toBeNull();
+	});
+});
+
+describe('restoreFields', () => {
+	it('puts a question’s own fields back as they loaded, the rest of the step as it stands', () => {
+		const loaded = { running: { weeklyDistance: null }, muayThai: { fights: null } };
+		const draft = { running: { weeklyDistance: 24 }, muayThai: { fights: 3 } };
+		restoreFields(draft, JSON.parse(JSON.stringify(loaded)), ['running']);
+		expect(draft).toEqual({ running: { weeklyDistance: null }, muayThai: { fights: 3 } });
+	});
+
+	it('follows a dotted field, and puts back a part that loaded as none', () => {
+		const draft = {
+			running: { heartRate: { max: 190 } },
+			muayThai: { fights: 3 } as object | null
+		};
+		restoreFields(draft, { running: { heartRate: { max: null } } }, ['running.heartRate.max']);
+		expect(draft.running.heartRate.max).toBeNull();
+		restoreFields(draft, { muayThai: null }, ['muayThai']);
+		expect(draft.muayThai).toBeNull();
 	});
 });
 
@@ -115,6 +251,18 @@ describe('DONT_KNOW, strength’s skip', () => {
 			ok: true,
 			data: { unknown: true, lifts: [] }
 		});
+	});
+
+	it('takes the answer back when its save does not go through: the draft is as it was', () => {
+		const draft = baselinesDraft({ unknown: false, lifts: [] });
+		const undo = DONT_KNOW.give(draft);
+		undo();
+		expect(draft).toEqual({ unknown: false, lifts: [] });
+		expect(DONT_KNOW.given(draft)).toBe(false);
+		// Given again over a saved "I don't know", taking it back leaves that answer.
+		const known = baselinesDraft({ unknown: true, lifts: [] });
+		DONT_KNOW.give(known)();
+		expect(known.unknown).toBe(true);
 	});
 });
 

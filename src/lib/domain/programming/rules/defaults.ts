@@ -10,7 +10,7 @@
  * stage keeps its own numbers in its own rules/<area>.ts.
  */
 import { DISCIPLINE_INFO } from '../../profile/catalog.ts';
-import type { Discipline, Equipment, GymType } from '../../profile/catalog.ts';
+import type { Discipline } from '../../profile/catalog.ts';
 import { STEP_INFO } from '../../profile/onboarding.ts';
 import type { OnboardingStep } from '../../profile/onboarding.ts';
 import type { Assumption, ProgrammingInput } from '../input.ts';
@@ -121,42 +121,11 @@ export function defaultCommitmentMinutes(discipline: Discipline): number {
 }
 
 /**
- * What each M2 gym type is taken to have before the owner ticks anything (GYM_TYPE_INFO's hints).
- * The input's equipment is this ∪ what is ticked ∪ the home kit, so a preset only ever adds: each
- * lists only what nearly every gym of its type has, and anything else is one the owner ticks.
+ * What each M2 gym type is taken to have before the owner ticks anything. The input's equipment is
+ * this ∪ what is ticked ∪ the home kit. The list lives in domain/profile (gym-presets.ts), where
+ * onboarding's Kit question, which opens with it ticked, can read it too.
  */
-export const GYM_PRESETS: Readonly<Record<GymType, readonly Equipment[]>> = {
-	// Racks, machines, cables and dumbbells, with the cardio machines nearly every gym has.
-	commercial: [
-		'barbell',
-		'squat_rack',
-		'bench',
-		'dumbbells',
-		'kettlebells',
-		'cables',
-		'machines',
-		'pull_up_bar',
-		'treadmill',
-		'rower',
-		'bike'
-	],
-	// Platforms, calibrated plates and specialty bars, with the racks and benches around them.
-	strength: [
-		'barbell',
-		'squat_rack',
-		'bench',
-		'platform',
-		'dumbbells',
-		'pull_up_bar',
-		'specialty_bars'
-	],
-	// The owner's own rack and bar, with a bench.
-	home: ['barbell', 'squat_rack', 'bench'],
-	// Dumbbells, bands and a bench: a hotel gym or a travel kit.
-	minimal: ['bench', 'dumbbells', 'bands'],
-	// Bodyweight, outdoors or a Muay Thai gym: nothing is assumed.
-	none: []
-};
+export { GYM_PRESETS } from '../../profile/gym-presets.ts';
 
 /**
  * The facts a default_assumed decision about `assumption` is given: the row's words with the
