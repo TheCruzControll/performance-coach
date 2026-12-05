@@ -10,10 +10,24 @@
  *   a local time moves by an hour.
  * - Each column moves in two steps, far out and back, so a unique day per owner (one weigh-in a
  *   day, one review a week) never meets a row the same statement has not moved yet.
+ * - A row's JSON columns move in one UPDATE, addressed by the ctid read before any row of its
+ *   table changes (jsonRowUpdate), and each must touch exactly one row: an update gives the row a
+ *   new ctid, so a second statement for its next column would match none.
  * - The sign-in, rate limits, telemetry and the exercise catalogue keep the real clock.
  * - The browser's IndexedDB is not moved: travel when no workout is in progress, then reload.
  * - A column of a time type it does not move (a time without a zone, an interval, a range, an
  *   array of dates) fails it, unless its table keeps the real clock (unmovedColumns).
+ * - A review's inputs digest hashes each fact's updated_at (domain/programming/review/digest.ts),
+ *   which the shift moves as no passing week does: nothing was edited, yet the digest would
+ *   differ and every review read as out of date. So each live weekly and cycle review that was up
+ *   to date before the shift is stamped with the digest the review services judge it by after it
+ *   (weeklyDigestNow, cycleDigestNow), in the same transaction; one already out of date stays so.
+ * - An open re-plan's shapeDigest hashes the plan's dates, which the shift moves. Every check that
+ *   compares it compares the re-plan's `from` first (applyReplan, replanChanges), and a real week
+ *   moves that out of date just the same: start passed, or preview it again. But a deload re-plan
+ *   is not checked on its shape, only on its input fingerprint, which hashes the goals' dates: one
+ *   left open across a travel would read 'profile changed' where a real week leaves it. So travel
+ *   refuses while a re-plan is open.
  * For a disposable database only: it refuses any database whose name does not end in `_e2e`.
  */
 import pg from 'pg';
@@ -37,6 +51,8 @@ export interface Travelled {
 	jsonValues: number;
 	/** Text columns holding ISO dates, which the shift leaves alone: `table.column` → count. */
 	textDates: Record<string, number>;
+	/** Live reviews stamped with the digest the moved facts give them. */
+	reviews: number;
 }
 
 /**
@@ -136,7 +152,18 @@ export async function travel(days: number): Promise<Travelled> {
 		}
 		await client.query('begin');
 		try {
-			const result = await shiftAll(client, days);
+			await client.query(`set local time zone 'UTC'`);
+			const { rows: open } = await client.query<{ n: number }>(
+				`select count(*)::int as n from coach_proposals where kind = 'replan' and status = 'proposed'`
+			);
+			if (open[0]!.n > 0) {
+				throw new Error(
+					'travel: a re-plan is open, and its input fingerprint hashes dates the shift moves: decide it first'
+				);
+			}
+			const before = await reviewDigests(client);
+			const result = await shiftSchema(client, days);
+			result.reviews = await restamp(client, before, await reviewDigests(client));
 			await client.query('commit');
 			return result;
 		} catch (error) {
@@ -148,72 +175,207 @@ export async function travel(days: number): Promise<Travelled> {
 	}
 }
 
-/** Every owner-time column and JSON value moved `days` back, inside the caller's transaction. */
-async function shiftAll(client: pg.Client, days: number): Promise<Travelled> {
-	await client.query(`set local time zone 'UTC'`);
+/** A live review's inputs digest: the one stored, and the one the services judge it by now. */
+interface ReviewDigest {
+	table: 'weekly_reviews' | 'cycle_reviews';
+	id: string;
+	stored: string | null;
+	now: string | null;
+}
+
+/**
+ * Every live review's digests, read with the services' own functions on `client`'s transaction.
+ * The services load only here, so the shift's own tests never import them.
+ */
+async function reviewDigests(client: pg.Client): Promise<ReviewDigest[]> {
+	const [{ drizzle }, schema, reviews] = await Promise.all([
+		import('drizzle-orm/node-postgres'),
+		import('../src/lib/server/db/schema'),
+		import('../src/lib/server/services/reviews')
+	]);
+	const db = drizzle({ client, schema });
+	const out: ReviewDigest[] = [];
+	const { rows: weekly } = await client.query<{
+		id: string;
+		owner: string;
+		week: string;
+		stored: string | null;
+	}>(
+		`select id::text, owner_id::text as owner, week_starts_on::text as week, inputs_digest as stored
+		   from weekly_reviews where superseded_at is null order by id`
+	);
+	for (const r of weekly) {
+		const now = await reviews.weeklyDigestNow(r.owner, r.week, { db });
+		out.push({ table: 'weekly_reviews', id: r.id, stored: r.stored, now });
+	}
+	const { rows: cycle } = await client.query<{
+		id: string;
+		owner: string;
+		programId: string;
+		blockLineage: string;
+		stored: string | null;
+	}>(
+		`select id::text, owner_id::text as owner, program_id::text as "programId",
+		        block_lineage_id::text as "blockLineage", inputs_digest as stored
+		   from cycle_reviews where superseded_at is null order by id`
+	);
+	for (const r of cycle) {
+		const now = await reviews.cycleDigestNow(r.owner, r, { db });
+		out.push({ table: 'cycle_reviews', id: r.id, stored: r.stored, now });
+	}
+	return out;
+}
+
+/**
+ * Each review that was up to date `before` the shift, stamped with its digest `after` it, in the
+ * column and its snapshot's copy; one already out of date stays so. Returns how many it stamped.
+ */
+async function restamp(
+	client: pg.Client,
+	before: readonly ReviewDigest[],
+	after: readonly ReviewDigest[]
+): Promise<number> {
+	let stamped = 0;
+	for (const was of before) {
+		if (was.stored === null || was.now !== was.stored) continue;
+		const now = after.find((r) => r.table === was.table && r.id === was.id)?.now ?? null;
+		if (now === null || now === was.stored) continue;
+		await client.query(`alter table "${was.table}" disable trigger user`);
+		const out = await client.query(
+			`update "${was.table}"
+			    set inputs_digest = $1,
+			        snapshot = case when snapshot ? 'inputsDigest'
+			                        then jsonb_set(snapshot, '{inputsDigest}', to_jsonb($1::text))
+			                        else snapshot end
+			  where id = $2::uuid`,
+			[now, was.id]
+		);
+		await client.query(`alter table "${was.table}" enable trigger user`);
+		if (out.rowCount !== 1) throw new Error(`travel: ${was.table} ${was.id} was not stamped`);
+		stamped += 1;
+	}
+	return stamped;
+}
+
+/** A JSON column of a table, as the shift reads it. */
+type JsonColumn = Pick<Column, 'column_name' | 'data_type'>;
+
+/**
+ * One UPDATE of the row at `row.ctid` in `table` (already quoted) that sets each of `columns` whose
+ * value holds a date, moved `days` back; null when none does. Every changed column of the row goes
+ * in the one statement: an update gives the row a new ctid, so a second statement addressed by the
+ * ctid read before it would match no row.
+ */
+export function jsonRowUpdate(
+	table: string,
+	columns: readonly JsonColumn[],
+	row: Record<string, unknown> & { ctid: string },
+	days: number
+): { text: string; values: unknown[]; count: number } | null {
+	const sets: string[] = [];
+	const values: unknown[] = [];
+	let count = 0;
+	for (const column of columns) {
+		if (row[column.column_name] === null || row[column.column_name] === undefined) continue;
+		const next = shiftJson(row[column.column_name], days);
+		if (next.count === 0) continue;
+		count += next.count;
+		values.push(JSON.stringify(next.value));
+		sets.push(`"${column.column_name}" = $${values.length}::${column.data_type}`);
+	}
+	if (sets.length === 0) return null;
+	values.push(row.ctid);
+	return {
+		text: `update ${table} set ${sets.join(', ')} where ctid = $${values.length}::tid`,
+		values,
+		count
+	};
+}
+
+/**
+ * Every owner-time column and JSON value of `schema`'s tables moved `days` back, inside the
+ * caller's transaction, which runs in UTC. travel() moves `public`; a test moves a schema of its
+ * own.
+ */
+export async function shiftSchema(
+	client: pg.Client,
+	days: number,
+	schema = 'public'
+): Promise<Travelled> {
 	const all = (
 		await client.query<Column>(
 			`select c.table_name, c.column_name, c.data_type, c.udt_name
 			   from information_schema.columns c
 			   join information_schema.tables t using (table_schema, table_name)
-			  where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
+			  where c.table_schema = $1 and t.table_type = 'BASE TABLE'
 			    and c.is_generated = 'NEVER'
-			  order by c.table_name, c.ordinal_position`
+			  order by c.table_name, c.ordinal_position`,
+			[schema]
 		)
 	).rows;
 	const unmoved = unmovedColumns(all);
 	if (unmoved.length > 0) {
 		throw new Error(
-			`travel: ${unmoved.join(', ')} would keep last week's time: move it in shiftAll, or name its table in REAL_TIME`
+			`travel: ${unmoved.join(', ')} would keep last week's time: move it in shiftSchema, or name its table in REAL_TIME`
 		);
 	}
 	const columns = all.filter(
 		(column) => SHIFTED.includes(column.data_type) && !REAL_TIME.test(column.table_name)
 	);
-	const result: Travelled = { days, tables: 0, columns: 0, rows: 0, jsonValues: 0, textDates: {} };
+	const result: Travelled = {
+		days,
+		tables: 0,
+		columns: 0,
+		rows: 0,
+		jsonValues: 0,
+		textDates: {},
+		reviews: 0
+	};
 
 	for (const table of [...new Set(columns.map((column) => column.table_name))]) {
+		const ref = `"${schema}"."${table}"`;
 		const own = columns.filter((column) => column.table_name === table);
 		const times = own.filter((c) => c.data_type === 'date' || c.data_type.startsWith('timestamp'));
 		for (const column of own.filter((c) => c.data_type === 'text')) {
 			const { rows } = await client.query<{ n: string }>(
-				`select count(*) as n from "${table}" where "${column.column_name}" ~ '^\\d{4}-\\d{2}-\\d{2}'`
+				`select count(*) as n from ${ref} where "${column.column_name}" ~ '^\\d{4}-\\d{2}-\\d{2}'`
 			);
 			if (Number(rows[0]?.n) > 0)
 				result.textDates[`${table}.${column.column_name}`] = Number(rows[0]!.n);
 		}
-		const updates: { text: string; values: unknown[] }[] = [];
-		for (const column of own.filter((c) => c.data_type.startsWith('json'))) {
-			const { rows } = await client.query<{ ctid: string; value: unknown }>(
-				`select ctid::text as ctid, "${column.column_name}" as value from "${table}"
-				  where "${column.column_name}" is not null`
+		const json = own.filter((c) => c.data_type.startsWith('json'));
+		const updates: NonNullable<ReturnType<typeof jsonRowUpdate>>[] = [];
+		if (json.length > 0) {
+			// Every row's ctid is read before any of the table's rows is updated.
+			const { rows } = await client.query<Record<string, unknown> & { ctid: string }>(
+				`select ctid::text as ctid, ${json.map((c) => `"${c.column_name}"`).join(', ')}
+				   from ${ref} where ${json.map((c) => `"${c.column_name}" is not null`).join(' or ')}`
 			);
 			for (const row of rows) {
-				const next = shiftJson(row.value, days);
-				if (next.count === 0) continue;
-				result.jsonValues += next.count;
-				updates.push({
-					text: `update "${table}" set "${column.column_name}" = $1::${column.data_type} where ctid = $2::tid`,
-					values: [JSON.stringify(next.value), row.ctid]
-				});
+				const update = jsonRowUpdate(ref, json, row, days);
+				if (update) updates.push(update);
 			}
 		}
 		if (times.length === 0 && updates.length === 0) continue;
 		result.tables += 1;
 		result.columns += times.length;
-		await client.query(`alter table "${table}" disable trigger user`);
+		await client.query(`alter table ${ref} disable trigger user`);
 		// JSON first: its rows are addressed by ctid, which the column updates below change.
-		for (const update of updates) await client.query(update.text, update.values);
+		for (const update of updates) {
+			const out = await client.query(update.text, update.values);
+			if (out.rowCount !== 1) {
+				throw new Error(`travel: ${table}'s JSON update touched ${out.rowCount} rows, not 1`);
+			}
+			result.jsonValues += update.count;
+		}
 		if (times.length > 0) {
 			const out = await client.query(
-				`update "${table}" set ${times.map((c) => moved(c, -(days + FAR_DAYS))).join(', ')}`
+				`update ${ref} set ${times.map((c) => moved(c, -(days + FAR_DAYS))).join(', ')}`
 			);
-			await client.query(
-				`update "${table}" set ${times.map((c) => moved(c, FAR_DAYS)).join(', ')}`
-			);
+			await client.query(`update ${ref} set ${times.map((c) => moved(c, FAR_DAYS)).join(', ')}`);
 			result.rows += out.rowCount ?? 0;
 		}
-		await client.query(`alter table "${table}" enable trigger user`);
+		await client.query(`alter table ${ref} enable trigger user`);
 	}
 	return result;
 }

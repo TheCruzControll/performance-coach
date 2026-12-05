@@ -1,9 +1,16 @@
 /**
  * e2e/time-travel.ts: the JSON half of travel(), which moves a journey's stored world back in
- * time, and the columns it refuses to leave behind.
+ * time, the one statement that moves a row's JSON columns, and the columns it refuses to leave
+ * behind. tests/integration/e2e-time-travel.test.ts runs the shift on real Postgres.
  */
 import { describe, expect, it } from 'vitest';
-import { shiftJson, shiftString, unmovedColumns, type Column } from '../e2e/time-travel.ts';
+import {
+	jsonRowUpdate,
+	shiftJson,
+	shiftString,
+	unmovedColumns,
+	type Column
+} from '../e2e/time-travel.ts';
 
 const column = (table_name: string, column_name: string, data_type: string, udt_name = '') =>
 	({ table_name, column_name, data_type, udt_name }) satisfies Column;
@@ -85,5 +92,36 @@ describe('shiftJson', () => {
 	it('counts nothing in a value with no dates, and returns it as it was', () => {
 		const plain = { label: 'Back squat', loads: [100, 102.5], ok: true };
 		expect(shiftJson(plain, 7)).toEqual({ value: plain, count: 0 });
+	});
+});
+
+describe('jsonRowUpdate', () => {
+	const columns = [
+		{ column_name: 'snapshot', data_type: 'jsonb' },
+		{ column_name: 'payload', data_type: 'json' },
+		{ column_name: 'evidence', data_type: 'jsonb' }
+	];
+
+	it('moves every JSON column of a row that holds a date in one statement, by the row’s ctid', () => {
+		const row = {
+			ctid: '(0,7)',
+			snapshot: { week: '2026-12-07' },
+			payload: { from: '2026-12-14', days: ['2026-12-15'] },
+			evidence: { note: 'no date' }
+		};
+		expect(jsonRowUpdate('"public"."reviews"', columns, row, 7)).toEqual({
+			text: 'update "public"."reviews" set "snapshot" = $1::jsonb, "payload" = $2::json where ctid = $3::tid',
+			values: [
+				JSON.stringify({ week: '2026-11-30' }),
+				JSON.stringify({ from: '2026-12-07', days: ['2026-12-08'] }),
+				'(0,7)'
+			],
+			count: 3
+		});
+	});
+
+	it('has nothing to do for a row whose JSON holds no date, or none at all', () => {
+		const row = { ctid: '(0,1)', snapshot: { label: 'Back squat' }, payload: null };
+		expect(jsonRowUpdate('"public"."reviews"', columns, row, 7)).toBeNull();
 	});
 });
