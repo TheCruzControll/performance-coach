@@ -1,5 +1,6 @@
 /** PRD §5, adaptive programming and progression. */
 import type { Context, Requirement } from '../types.ts';
+import { SEASON, STORY } from './season.ts';
 
 const P = 'src/lib/domain/programming';
 const RESULTS = `${P}/results.ts`;
@@ -46,13 +47,6 @@ const TOOLS_TEST = 'tests/integration/coach/tools-periodisation.test.ts';
 const REACTIVE_DELOAD = 'tests/integration/periodisation/reactive-deload.test.ts';
 const S7_DELOAD =
 	'proposes a deload of next week, from the review, with no ops and the signals as its reasons (S7)';
-
-/** The review's proposal for a lift that did worse than planned never leaves the domain. */
-const UNREVIEWED_RESULT = {
-	closes:
-		'A weekly-review fixture with that lift, checked in tests/integration/reviews/weekly.test.ts and in the next-week card of e2e/review-next-week.serial.e2e.ts.',
-	who: 'agent'
-} as const;
 
 export const CONTEXT: readonly Context[] = [];
 
@@ -191,16 +185,23 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Proven in the domain only. No integration or browser test takes a lift logged above its target RPE through a weekly review to a proposed cut: the review tests on real Postgres and the weekly-review journey cover the below-target increase alone, so the owner is never shown a reduction in any test.',
-			...UNREVIEWED_RESULT
+			why: 'Proven in the domain only. No integration or browser test asserts a cut for a lift logged above its target RPE: the review tests on real Postgres and the weekly-review journey cover the below-target increase alone, and the season (e2e/season-story.ts act 6) logs week 4 harder than prescribed and generates week 5 from its review, but asserts only that each kept change is made as it says, not that it lowers a set or a load. The deload of the season’s act 5 comes from fatigue (row 5.9), not from this rule.',
+			closes:
+				'An assertion in e2e/season-story.ts act 6 that each change week 4’s review offers for a lift logged above its target RPE takes off a set or lowers the load, or a weekly-review fixture with that lift in tests/integration/reviews/weekly.test.ts and the next-week card of e2e/review-next-week.serial.e2e.ts.',
+			who: 'agent'
 		}
 	},
 	{
 		id: '5.8',
 		quote: 'missed reps → account for it',
 		surface: 'system',
-		meets: [RESULTS, NEXT_WEEK],
+		meets: [RESULTS, NEXT_WEEK, `${P}/periodisation/deload.ts`],
 		proof: [
+			// Act 5: week 2 is logged with 2 reps missed on every Back squat and Deadlift set. Its
+			// review's card is the deload, with "2 lifts missed reps" among the signals it lists, and
+			// Accept lightens week 3's loads in Postgres. The per-lift hold and −5 % are the unit
+			// tests'.
+			{ kind: 'e2e', file: SEASON, title: STORY },
 			{
 				kind: 'unit',
 				file: RESULTS_TEST,
@@ -211,11 +212,7 @@ export const ROWS: readonly Requirement[] = [
 				file: RESULTS_TEST,
 				title: 'a decline blocks increases only: missed reps in all three still bring the load down'
 			}
-		],
-		gap: {
-			why: 'Proven in the domain only. No integration or browser test takes a lift with missed reps through a weekly review to its hold or −5 % proposal, so the owner is never shown it in any test.',
-			...UNREVIEWED_RESULT
-		}
+		]
 	},
 	{
 		id: '5.9',
@@ -227,25 +224,18 @@ export const ROWS: readonly Requirement[] = [
 			'src/lib/server/services/periodisation/deload.ts'
 		],
 		proof: [
+			// Act 5: week 2 is logged at RPE 9 to 10 on week 1's loads, with reps missed on two lifts.
+			// Its review's card is "Next week becomes a deload week", listing "The same loads feel …
+			// RPE harder" and "2 lifts missed reps"; Accept makes week 3 a deload in Postgres (each
+			// line's sets cut by the deload's factor, RPE capped, each load lightened) and on Train.
+			{ kind: 'e2e', file: SEASON, title: STORY },
 			{ kind: 'integration', file: REACTIVE_DELOAD, title: S7_DELOAD },
-			{
-				kind: 'unit',
-				file: RESULTS_TEST,
-				title:
-					'a real e1RM decline with rising RPE: no increase, accessories −1 set, a fatigue flag'
-			},
 			{
 				kind: 'unit',
 				file: `${P}/periodisation/deload.test.ts`,
 				title: 'deloads on watch with 2 main lifts really declining, and not on 1'
 			}
-		],
-		gap: {
-			why: 'The deload a decline triggers is proven in the domain and on real Postgres (S7), but the owner sees it as the deload card in the weekly review, which no browser test opens (docs/testing.md: no e2e covers the deload card).',
-			closes:
-				'An e2e on a declining-history review: the deload card with its signals, Accept, and Train’s deloaded week.',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '5.10',
@@ -383,7 +373,13 @@ export const ROWS: readonly Requirement[] = [
 				file: RESULTS_TEST,
 				title: 'caps the week at +10 % over the last completed week'
 			}
-		]
+		],
+		gap: {
+			why: 'Weekly mileage is counted (Progress, the history query) and the cap at +10 % over the last week is proven in the domain, but the weekly review’s running rule sums planned metres only. A week of runs planned by time, which is every run when the running profile has no weekly distance, plans 0 m, so the rule never applies: a week run at 60 % of plan leaves next week’s running as planned (S3 in docs/known-issues.md, marked in e2e/season-story.ts act 3).',
+			closes:
+				'S3 fixed: a week run well short holds next week’s running back whether its runs are planned by distance or by time, and act 3’s knownDefect(‘S3’) marker becomes a plain assertion.',
+			who: 'agent'
+		}
 	},
 	{
 		id: '5.16',
@@ -455,9 +451,9 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The marathon blocks are proven in the domain, but the owner sees them as the season on Train and the plan, and no browser test shows a marathon season (docs/testing.md: no e2e covers the season timeline; train-plan.serial.e2e.ts checks the hybrid fixture’s baseline and accumulation only).',
+			why: 'The marathon blocks are proven in the domain. On a screen, the season (e2e/season-story.ts act 1) builds a plan with a marathon from onboarding and finds on the plan one phase per stored block, one of them ‘Marathon taper’, but no assertion names the base, build or peak blocks or their weeks; train-plan.serial.e2e.ts checks the hybrid fixture’s baseline and accumulation only.',
 			closes:
-				'An e2e on a seeded marathon program: the plan and the season timeline name base, build, peak and taper with their weeks and the race day.',
+				'An assertion in e2e/season-story.ts act 1, or an e2e on a seeded marathon program, that the plan names base, build, peak and taper with their weeks and the race day, as Postgres stores them.',
 			who: 'agent'
 		}
 	},
@@ -764,22 +760,20 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'system',
 		meets: [RESULTS, NEXT_WEEK, `${P}/periodisation/deload.ts`],
 		proof: [
+			// Act 5: a hard week's review proposes the deload, and Accept cuts each line of week 3 to
+			// the deload's share of its sets, in Postgres.
+			{ kind: 'e2e', file: SEASON, title: STORY },
 			{ kind: 'integration', file: REACTIVE_DELOAD, title: S7_DELOAD },
 			{
 				kind: 'unit',
 				file: RESULTS_TEST,
 				title: 'above twice, every rep done → a set fewer at the same load'
-			},
-			{
-				kind: 'unit',
-				file: `${P}/review/next-week.test.ts`,
-				title: 'deloads only the main lifts when fatigue is high on a normal week'
 			}
 		],
 		gap: {
-			why: 'Volume cut for recovery (a deload) is proven on real Postgres, but a set taken off from results (reduce_volume) never runs past the domain, and the owner sees neither in a browser test: the deload card and a set-fewer change in the next-week card are untested there.',
+			why: 'From results, half is shown: the season (act 5) takes a week that went badly to the deload card, Accept and a week 3 with its sets cut, on a strength program, not a hypertrophy one; a set taken off a lift logged above its target (reduce_volume) still never runs past the domain (row 5.7). From recovery, nothing can be: no screen records a recovery note (S2 in docs/known-issues.md, marked in act 5), so soreness and sleep, two of the signals that bring a deload on, never come from the owner.',
 			closes:
-				'A hypertrophy weekly-review fixture whose lifts felt harder than planned, through tests/integration/reviews/weekly.test.ts and the next-week card in e2e/review-next-week.serial.e2e.ts, plus the deload card e2e of row 5.9.',
+				'A hypertrophy week whose lifts felt harder than planned, its set-fewer changes asserted in tests/integration/reviews/weekly.test.ts and the next-week card of e2e/review-next-week.serial.e2e.ts; and S2 fixed: a screen that records a recovery note, a review whose fatigue reads it, and act 5’s knownDefect(‘S2’) marker made a plain assertion.',
 			who: 'agent'
 		}
 	},
@@ -934,25 +928,24 @@ export const ROWS: readonly Requirement[] = [
 			'src/lib/server/services/periodisation/priority.ts'
 		],
 		proof: [
+			// Act 4: strength moves above the marathon on Profile → Goals. The re-plan notice is on
+			// Profile and on Train's week note; the proposal changes weeks 2 to 6 only, and its stored
+			// impact and, after Accept, the new version give no week fewer hard sets or more running
+			// minutes, and at least one week more strength or less running. Week 1 and the log are
+			// untouched, and the version before stays viewable.
+			{ kind: 'e2e', file: SEASON, title: STORY },
 			{
 				kind: 'integration',
 				file: 'tests/integration/periodisation/priority-replan.test.ts',
 				title: 'a reorder proposes a goal_priority re-plan, starting today'
 			},
-			{ kind: 'unit', file: CONCURRENT_TEST, title: 'costs scale with the harmed goal’s weight' },
 			{
 				kind: 'unit',
 				file: REPAIR_TEST,
 				title:
 					'with only Monday and Friday free around Tuesday and Thursday classes and a Saturday long run, the higher-priority goal keeps its day'
 			}
-		],
-		gap: {
-			why: 'Goal priority is proven in the domain and on real Postgres, but the owner acts on it on Profile → Goals and no browser test follows a reorder to the re-plan notice or proposal: profile-goals.serial.e2e.ts reorders goals without asserting a re-plan (docs/testing.md: no e2e covers the re-plan notice or proposal).',
-			closes:
-				'The multi-discipline journey of M7.2: a priority change on Profile → Goals, the re-plan notice and proposal, Accept, and the new version on Train.',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '5.41',

@@ -133,8 +133,9 @@ export const ROWS: readonly Requirement[] = [
 		],
 		rests: criteria(7, 2),
 		gap: {
-			why: 'M7 is in progress: both its criteria rows carry gaps. M7.1 has no MockProvider turn for the S3 and S4 conflicts, and M7.2 is the multiple-concurrent-disciplines journey that was never built (PRD §19, row 19.33). The M7 items of the real-device checklist have not been run',
-			closes: 'Rows M7.1 and M7.2 closed and M7 marked done in docs/milestones.md',
+			why: 'M7 is in progress. M7.2, the multiple-concurrent-disciplines journey, is proven by the season (e2e/season-story.ts), but M7.1 carries a gap: no MockProvider turn for the S3 and S4 conflicts. docs/milestones.md still says the journey slice was never built, and the M7 items of the real-device checklist have not been run',
+			closes:
+				'Row M7.1 closed, M7’s section in docs/milestones.md brought up to the season, and M7 marked done there',
 			who: 'agent'
 		}
 	},
@@ -172,7 +173,7 @@ export const ROWS: readonly Requirement[] = [
 		],
 		rests: criteria(9, 3),
 		gap: {
-			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full CI suite passed on main’s head (run 47454452441 on bf9cfbbe, 2026-12-05), but WebKit runs only the journeys there (row M9.1). Production serves main’s head again (the post-deploy smoke passed on 1726fff2 on 2026-12-04, after #663), but the restore drill has not been run and the owner has not signed off',
+			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full CI suite passed on main’s head (run 47477711633 on d7d11fc7, 2026-12-05), but WebKit runs only the journeys there (row M9.1). Production serves main’s head (the post-deploy smoke passed on d7d11fc7 on 2026-12-05), but the restore drill has not been run and the owner has not signed off',
 			closes:
 				'Rows M9.1 to M9.3 closed: the full suite on both engines, the restore drill’s times, and the owner’s sign-off, all recorded in docs/milestones.md',
 			who: 'owner'

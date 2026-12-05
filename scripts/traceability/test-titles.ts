@@ -6,7 +6,10 @@
  *   `.only`, `.concurrent`, `.sequential`, `.each(table)`, or a condition the run decides
  *   (`.skipIf(c)`, `.runIf(c)`; a live test runs when its gate is open), whose first
  *   argument is a string or template literal, or a `const` the file sets to one: its title. A
- *   template keeps its fixed parts, the text between its `${}`.
+ *   template keeps its fixed parts, the text between its `${}`. A `const` may also be one the
+ *   file imports by name from a module of its own (`import { STORY } from './season-story'`),
+ *   where it is an `export const` set to a string or template: `imported` gives that module's
+ *   text, and a module it does not give declares nothing.
  * - A `describe` (`describe(`, `test.describe(`, and their variants) is kept as the path around the
  *   tests inside it. It is not a test: it asserts nothing.
  * - `.skip`, `.fixme`, `.todo`, `.fail` and `.fails` (expected to fail) mark a test, and every
@@ -114,7 +117,34 @@ const callbackBody = (call: ts.CallExpression): readonly ts.Statement[] =>
 		isFn(arg) && arg.body && ts.isBlock(arg.body) ? [...arg.body.statements] : []
 	);
 
-export function declaredTests(text: string, { cases = false } = {}): DeclaredTest[] {
+/** A module's own `export const NAME = 'title'` (or a template), by name. */
+function exportedTitles(text: string): Map<string, string[]> {
+	const source = ts.createSourceFile('module.ts', text, ts.ScriptTarget.Latest, true);
+	const own = new Map<string, string[]>();
+	for (const statement of source.statements) {
+		if (!ts.isVariableStatement(statement)) continue;
+		if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
+		const exported = statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+		if (!exported) continue;
+		for (const d of statement.declarationList.declarations) {
+			const value = ts.isIdentifier(d.name) && literal(d.initializer, own);
+			if (value) own.set((d.name as ts.Identifier).text, value);
+		}
+	}
+	return own;
+}
+
+export function declaredTests(
+	text: string,
+	{
+		cases = false,
+		imported
+	}: {
+		cases?: boolean;
+		/** The text of the module a relative import names (`./season-story`), if there is one. */
+		imported?: (specifier: string) => string | undefined;
+	} = {}
+): DeclaredTest[] {
 	const source = ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, true);
 	const roots = new Set(['test', 'it']);
 	for (const statement of source.statements) {
@@ -130,6 +160,21 @@ export function declaredTests(text: string, { cases = false } = {}): DeclaredTes
 	// By name across the file: each `const` string, each binding's value, each named function, and
 	// each call of a named function.
 	const consts = new Map<string, string[]>();
+	// A title the file imports by name from a module of its own: `import { STORY } from './story'`.
+	for (const statement of source.statements) {
+		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
+			continue;
+		const bindings = statement.importClause?.namedBindings;
+		const specifier = statement.moduleSpecifier.text;
+		if (!bindings || !ts.isNamedImports(bindings) || !specifier.startsWith('.')) continue;
+		const module = imported?.(specifier);
+		if (module === undefined) continue;
+		const titles = exportedTitles(module);
+		for (const element of bindings.elements) {
+			const value = titles.get((element.propertyName ?? element.name).text);
+			if (value) consts.set(element.name.text, value);
+		}
+	}
 	const values = new Map<string, ts.Expression[]>();
 	const functions = new Map<string, Fn[]>();
 	const calls = new Map<string, ts.CallExpression[]>();

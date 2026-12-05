@@ -1,5 +1,6 @@
 /** M7, advanced coaching: its numbered acceptance criteria. */
 import type { Context, Requirement } from '../types.ts';
+import { SEASON, SEASON_DESKTOP, STORY } from './season.ts';
 
 export const CONTEXT: readonly Context[] = [];
 
@@ -50,24 +51,20 @@ export const ROWS: readonly Requirement[] = [
 			'src/lib/ui/profile/ReplanNotice.svelte'
 		],
 		proof: [
-			{
-				kind: 'e2e',
-				file: 'e2e/program-journey.serial.e2e.ts',
-				title:
-					'blank 1RMs: onboarding, a week-1 baseline program built from Today, a move and a one-off swap, all in History and persisted'
-			},
+			// The season, on an iPhone and in a desktop window, from a reset owner. Act 1: onboarding
+			// with a fight, a marathon and a strength goal; the plan breaks no avoid rule in any week,
+			// and Train's week line and note show the findings the judge reads. Act 4: strength moved
+			// up on Profile → Goals, the re-plan notice, a proposal that changes weeks 2 to 6 only,
+			// Accept, a new version leaning to strength, the old one viewable and the log untouched.
+			// It runs in the scheduled CI run only; e2e/journeys.ts still lists the journey pending.
+			{ kind: 'e2e', file: SEASON, title: STORY },
+			{ kind: 'e2e', file: SEASON_DESKTOP, title: STORY },
 			{
 				kind: 'e2e',
 				file: 'e2e/train-findings.serial.e2e.ts',
 				title:
 					'the week’s line opens the one heads-up on the moved session and Tuesday’s, matching the evaluation in SQL'
 			}
-		],
-		gap: {
-			why: 'No Playwright journey runs several disciplines from onboarding to a rule-respecting program, its warnings, a priority change, a re-plan proposal, Accept and a new version. e2e/journeys.ts lists ‘§19: multiple concurrent disciplines’ as pending (journey-concurrent-disciplines); the M7 plan’s m7/57 was never built or queued. The parts that exist (program-journey, train-findings) are not journeys, so only the scheduled CI run runs them, never a pull request.',
-			closes:
-				'e2e/journey-concurrent-disciplines.serial.e2e.ts (m7/57), on an iPhone and in a desktop window, mapped in e2e/journeys.ts so the pull-request journeys run it.',
-			who: 'agent'
-		}
+		]
 	}
 ];

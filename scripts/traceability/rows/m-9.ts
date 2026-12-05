@@ -19,7 +19,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'The full CI run on main’s head (47454452441 on bf9cfbbe, 2026-12-05) passed every leg, but WebKit runs only the journey specs in CI, never the iPhone or serial suites; there is no desktop WebKit project; and no full-suite run against a deployment (`E2E_TEST_AUTH=1` with `E2E_BASE_URL`) is recorded, only the signed-out smoke specs against production, which serves main’s head again since #663 (the post-deploy smoke passed on 1726fff2 on 2026-12-04)',
+			why: 'The full CI run on main’s head (47477711633 on d7d11fc7, 2026-12-05) passed every leg, but WebKit runs only the journey specs in CI, never the iPhone or serial suites (the season among them); there is no desktop WebKit project; and no full-suite run against a deployment (`E2E_TEST_AUTH=1` with `E2E_BASE_URL`) is recorded, only the signed-out smoke specs against production, which serves main’s head (the post-deploy smoke passed on d7d11fc7 on 2026-12-05, run 47477691645)',
 			closes:
 				'One recorded run of every project on both engines against the production build (or a preview with test routes), all green, its run URL and head SHA in docs/milestones.md',
 			who: 'agent'

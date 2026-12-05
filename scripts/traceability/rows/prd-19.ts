@@ -1,5 +1,6 @@
 /** PRD §19, the testing philosophy: test kinds, integration examples, Playwright journeys. */
 import type { Context, Requirement } from '../types.ts';
+import { SEASON, SEASON_DESKTOP, STORY } from './season.ts';
 
 const STRENGTH = 'e2e/journey-strength.serial.e2e.ts';
 const J1 =
@@ -537,20 +538,27 @@ export const ROWS: readonly Requirement[] = [
 		id: '19.33',
 		quote: 'multiple concurrent disciplines',
 		surface: 'screen',
-		meets: ['src/lib/domain/programming/other.ts', 'src/lib/domain/programming/running.ts'],
+		meets: [
+			'src/lib/domain/programming/generate.ts',
+			'src/lib/domain/programming/other.ts',
+			'src/lib/domain/programming/running.ts'
+		],
 		proof: [
+			// The season, on an iPhone and in a desktop window. Act 1: onboarding with a Muay Thai
+			// fight, a marathon and a strength goal builds a plan that breaks no avoid rule in any
+			// week, its phases a fight camp and the marathon's blocks. Act 2: week 1 holds a strength
+			// session and every session it plans is logged through the screens (strength set by set,
+			// runs by segment, the classes), the adherence oracle at 100 %. Act 3: week 2 plans runs.
+			// Act 4: the re-plan moves hard sets and running minutes between the goals. No assertion
+			// names a Muay Thai class; CI run 47476320777's log shows week 1's two.
+			{ kind: 'e2e', file: SEASON, title: STORY },
+			{ kind: 'e2e', file: SEASON_DESKTOP, title: STORY },
 			{
 				kind: 'e2e',
 				file: 'e2e/journey-run-muay-thai.serial.e2e.ts',
 				title: 'a structured run and a Muay Thai class: logged from Today, synced, and in History'
 			}
-		],
-		gap: {
-			why: 'e2e/journeys.ts still marks this journey `pending: journey-concurrent-disciplines`, and M7’s criterion 2 says it was never built. The run and Muay Thai journey logs a run and a class from a seeded fixture program; no journey builds a program for concurrent goals and follows it across the disciplines',
-			closes:
-				'A journey-concurrent-disciplines spec (onboarding with strength, running and Muay Thai goals, the generated week, a session of each logged) mapped in e2e/journeys.ts',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '19.34',

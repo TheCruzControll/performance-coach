@@ -5,8 +5,8 @@
 import type { FullRun } from './types.ts';
 
 export const FULL_RUN: FullRun = {
-	run: 47454452441,
-	head: 'bf9cfbbe',
+	run: 47477711633,
+	head: 'd7d11fc7',
 	date: '2026-12-05',
 	failed: []
 };

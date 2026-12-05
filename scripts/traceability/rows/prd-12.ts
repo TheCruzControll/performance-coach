@@ -1,5 +1,6 @@
 /** PRD §12, AI coach interface. */
 import type { Context, Requirement } from '../types.ts';
+import { SEASON, STORY } from './season.ts';
 
 const JOURNEY = 'e2e/coach-journey.serial.e2e.ts';
 const BENCH_JOURNEY =
@@ -81,11 +82,20 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'coach',
 		meets: ['tool:get_exercise_history', 'tool:get_personal_records'],
 		proof: [
+			// Act 7, on the Coach tab after the season: the answer's first fact is the last squat
+			// session, each set as Postgres holds it, nothing is marked unchecked, and its best
+			// estimated 1RM is to 0.5 kg and equals the best week on Progress's squat chart.
+			{ kind: 'e2e', file: SEASON, title: STORY },
 			{
 				kind: 'integration',
 				file: HISTORY,
 				title:
 					'answer ‘Should I increase my squat weight?’ with the seeded RPEs, then a recommendation'
+			},
+			{
+				kind: 'integration',
+				file: HISTORY,
+				title: 'give every estimated 1RM as Progress shows it, to 0.5 kg, never the formula’s float'
 			}
 		]
 	},
@@ -158,7 +168,11 @@ export const ROWS: readonly Requirement[] = [
 		meets: GATE,
 		proof: [
 			{ kind: 'e2e', file: JOURNEY, title: BENCH_JOURNEY },
-			{ kind: 'e2e', file: STREAM, title: STREAMED }
+			{ kind: 'e2e', file: STREAM, title: STREAMED },
+			// Act 7, from six weeks logged through the screens: the weight answer's first fact is the
+			// latest weigh-in as stored, the squat answer's the last session's sets as stored, and a
+			// question the log cannot ground gets a note and no fact.
+			{ kind: 'e2e', file: SEASON, title: STORY }
 		]
 	},
 	{

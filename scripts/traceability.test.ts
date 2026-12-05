@@ -518,6 +518,40 @@ describe('traceability check', () => {
 		}
 	});
 
+	// The season's two specs run one story, titled by a const its module exports: no title was read.
+	it('reads a title a spec imports by name from a module of its own, and from nothing else', () => {
+		const title = 'a season: onboarding, the build, weeks of logging';
+		const cite = (spec: string, story: string) =>
+			errors(
+				[
+					{ ...proven, proof: [{ kind: 'e2e', file: 'e2e/season.e2e.ts', title }] },
+					timer,
+					criterion
+				],
+				false,
+				[],
+				{ tree: memoryTree({ ...files, 'e2e/season.e2e.ts': spec, 'e2e/story.ts': story }) }
+			);
+		const named = `export const STORY = '${title}';`;
+		expect(cite("import { STORY } from './story';\ntest(STORY, () => {});", named)).toEqual([]);
+		expect(
+			cite("import { STORY as S } from './story.ts';\ntest(S, () => {});", named),
+			'an alias, and a specifier with its extension'
+		).toEqual([]);
+		const none = [`7.1: e2e proof e2e/season.e2e.ts names no test: "${title}"`];
+		for (const [spec, story] of [
+			["import { STORY } from 'story';\ntest(STORY, () => {});", named],
+			["import { STORY } from './story';\ntest(STORY, () => {});", `const STORY = '${title}';`],
+			[
+				"import { STORY } from './story';\ntest(STORY, () => {});",
+				`export let STORY = '${title}';`
+			],
+			["import { STORY } from './missing';\ntest(STORY, () => {});", named]
+		]) {
+			expect(cite(spec!, story!), spec).toEqual(none);
+		}
+	});
+
 	// R5: a proof was a test that exists, not one that passes.
 	it('refuses a test the last full run failed as proof of a row with no gap', () => {
 		const failed: FullRun = {
