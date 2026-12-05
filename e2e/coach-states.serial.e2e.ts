@@ -328,7 +328,9 @@ test('a failure that lands while a sheet is open is said from inside the sheet',
 	page,
 	request
 }) => {
-	await setCoachFault(request, 'slow', { turnMs: 5_000 });
+	// A chunk every 2 s puts the whole answer near half a minute away, so the 5 s turn certainly
+	// times out first, with the sheet open by then.
+	await setCoachFault(request, 'slow', { turnMs: 5_000, chunkDelayMs: 2_000 });
 	await openThread(page, seeded.threads.bench!);
 	const sources = page.getByTestId('sources-sheet');
 	const opener = page.getByTestId('coach-message').getByTestId('answer-sources').first();
@@ -427,8 +429,9 @@ test.describe('on a desktop window', () => {
 	const states: [state: string, title: string, reach: Reach, testId?: string][] = [
 		['error', 'The coach service had a problem', faulted('error')],
 		['overloaded', 'The coach service had a problem', faulted('overloaded')],
-		['rate_limited', 'Too many questions in a short time', faulted('rate_limited')],
-		['budget', 'Today’s coach budget is used up', faulted('budget')],
+		// The coach's own words for these two (v2/19d), as the phone's tests read them.
+		['rate_limited', 'Give me a moment', faulted('rate_limited')],
+		['budget', 'I’ve reached today’s limit', faulted('budget')],
 		['unavailable', 'The coach is unavailable', faulted('unavailable')],
 		['refusal', 'The coach can’t help with that', faulted('refusal')],
 		['timeout', 'The answer took too long', faulted('slow', { turnMs: 1_000 })],

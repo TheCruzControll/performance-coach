@@ -225,6 +225,28 @@ export interface ComposerHold {
 	offline?: boolean;
 }
 
+/** What the composer reads of the conversation's last turn on this visit (CoachTurn). */
+export interface LastTurn {
+	readonly error: CoachErrorKind | null;
+	/** When a rate-limited turn may be asked again, in epoch milliseconds. */
+	readonly retryAt: number | null;
+}
+
+/** When a rate limit on the last turn ends (epoch milliseconds), or 0 when nothing waits. */
+export const waitUntilOf = (last: LastTurn | undefined): number =>
+	last?.error === 'rate_limited' ? (last.retryAt ?? 0) : 0;
+
+/** How the last turn and the connection hold the composer at `now` (epoch milliseconds). */
+export const composerHold = (
+	last: LastTurn | undefined,
+	now: number,
+	online: boolean
+): ComposerHold => ({
+	budget: last?.error === 'budget',
+	waitMs: Math.max(0, waitUntilOf(last) - now),
+	offline: !online
+});
+
 /** The last turn holds the composer shut: the daily limit, or a rate limit still counting down. */
 export const composerHeld = (hold: ComposerHold): boolean =>
 	Boolean(hold.budget) || (hold.waitMs ?? 0) > 0;

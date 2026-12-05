@@ -11,6 +11,12 @@ import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProposalCardView } from '#lib/domain/coach/cards.ts';
 import type { CompletedBlock } from '#lib/domain/coach/index.ts';
+import {
+	composerHeld,
+	composerHold,
+	composerPlaceholder,
+	type LastTurn
+} from '#lib/ui/coach/coach-notices.ts';
 import { outcomeTitle } from './proposal-thread.ts';
 import Thread from './Thread.svelte';
 import TopLine from './TopLine.svelte';
@@ -376,6 +382,22 @@ describe('how an answer ended, with this visit’s turns (v2/19d)', () => {
 			/^You can ask again at /
 		);
 		expect(text(html)).not.toContain('Try again');
+	});
+
+	it('a rate limit whose wait has ended: the composer opens, and the reply offers Try again', () => {
+		const limited = turn('c1', 'Again?', { error: 'rate_limited', retryAt: Date.now() - 1 });
+		const html = conversationWith([], [limited]);
+		const reply = element(html, /<div class="ending reply[^"]*"/);
+		expect(text(reply)).toMatch(/^Give me a moment\./);
+		// Its Try again is a quiet link under the reply, not a row.
+		expect(element(reply, /<p class="follow[^"]*"/)).toMatch(
+			/<button[^>]*class="text-link again[^"]*"[^>]*>Try again<\/button>/
+		);
+		expect(html.match(/>Try again</g)).toHaveLength(1);
+		// The page's composer reads the same turn (+page.svelte): open, with its usual words.
+		const hold = composerHold(limited as unknown as LastTurn, Date.now(), true);
+		expect(composerHeld(hold)).toBe(false);
+		expect(composerPlaceholder(null, false, hold)).toBe('Ask your coach');
 	});
 
 	it('the daily limit leads to Today’s workout and The week as rows', () => {

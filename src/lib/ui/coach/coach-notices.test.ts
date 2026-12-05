@@ -10,11 +10,13 @@ import {
 	COACH_NOTICES,
 	COMPOSER_PLACEHOLDER,
 	composerHeld,
+	composerHold,
 	composerPlaceholder,
 	ELSEWHERE,
 	MOCK_BADGE,
 	SCREEN_FAILURE_LABEL,
 	STOPPED,
+	waitUntilOf,
 	waitUntilWords,
 	waitWords,
 	type CoachNoticeKind
@@ -256,6 +258,35 @@ describe('composerPlaceholder', () => {
 		expect(composerPlaceholder(null, false, { waitMs: 40_000, offline: true })).toBe(
 			'Ask again in 40 seconds'
 		);
+	});
+});
+
+describe('composerHold', () => {
+	const now = Date.UTC(2026, 11, 5, 9, 0);
+
+	it('holds the composer after the daily limit, and while a rate limit waits', () => {
+		expect(composerHeld(composerHold({ error: 'budget', retryAt: null }, now, true))).toBe(true);
+		const limited = { error: 'rate_limited', retryAt: now + 40_000 } as const;
+		expect(waitUntilOf(limited)).toBe(now + 40_000);
+		expect(composerHold(limited, now, true)).toEqual({
+			budget: false,
+			waitMs: 40_000,
+			offline: false
+		});
+	});
+
+	it('opens once a rate limit’s wait has ended, or when the last turn ended otherwise', () => {
+		const ended = composerHold({ error: 'rate_limited', retryAt: now - 1 }, now, true);
+		expect(ended.waitMs).toBe(0);
+		expect(composerHeld(ended)).toBe(false);
+		expect(waitUntilOf({ error: 'timeout', retryAt: now + 40_000 })).toBe(0);
+		expect(composerHeld(composerHold(undefined, now, true))).toBe(false);
+	});
+
+	it('says offline with no connection, and stays open', () => {
+		const hold = composerHold(undefined, now, false);
+		expect(hold.offline).toBe(true);
+		expect(composerHeld(hold)).toBe(false);
 	});
 });
 

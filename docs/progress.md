@@ -294,9 +294,10 @@ and updates milestones.md.
   limit and an unavailable coach with rows to Today's workout and The week; busy and a stopped
   answer are a quiet line with its link. The composer says 'Offline' (still open), 'Back tomorrow'
   after the daily limit and counts a rate limit's wait down ('Ask again in 40 seconds'), shut.
-  A timeout is said once, under its stored partial; only the newest question's ending offers its
-  action; this visit's answers stay in the order asked above a later stopped one; a failure raised
-  while a sheet is open is said inside the sheet. The e2e run and the budgets are CI's to prove.
+  A timeout is said once, under its stored partial; a question asked again has one ending, its
+  newest Try again's; only the newest question's ending offers its action; this visit's answers
+  stay in the order asked above a later stopped one; a failure raised while a sheet is open is
+  said inside the sheet. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 a proposal's own page (`v2/19e`).** `/coach/proposals/<id>` on a phone is a page
   of its own: one back link ('‹ Coach' to the conversation that opened it, `?from=chat`, else
   '‹ History'), the title as its heading, one line that says where it stands, where it came from

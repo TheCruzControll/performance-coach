@@ -9,7 +9,8 @@
  *   said once, by the turn, right under that answer (`ends`). The turn keeps its place and its
  *   words when the stored messages arrive and when a later question is asked, so its ending is
  *   not drawn, or announced, a second time. When the server finished the answer after all (a
- *   dropped stream), the stored answer says it all.
+ *   dropped stream), the stored answer says it all. A question asked again (a Retry) has one
+ *   ending, its newest turn's: an older turn for it that ended says nothing of its own.
  * - Turns read in the order they were asked: each sits after the stored messages of its own
  *   question (a Retry after the answers it asks again), and a turn whose question is not stored
  *   before the next turn's that is, or last.
@@ -37,7 +38,7 @@ export interface AskedTurn {
 
 /**
  * How a turn shows: `whole` while it runs or once its answer is shown; `ended`, only how it ended;
- * null when what was stored says it all.
+ * null when what was stored says it all, or a newer turn for the same question says how it ended.
  */
 export type TurnMode = 'whole' | 'ended' | null;
 
@@ -88,7 +89,18 @@ export function conversation<T extends AskedTurn>(
 	turns: readonly T[]
 ): Conversation<T> {
 	const newest = turns.at(-1);
-	const modes = new Map(turns.map((turn) => [turn, modeOf(messages, turn)]));
+	// A Retry asks a stored question again under its id, beside the turn that asked it before: only
+	// the newest turn for a question says how it ended, and an older one says nothing of its own.
+	const latest = new Map(turns.map((turn) => [turn.request.clientMessageId, turn]));
+	const modes = new Map(
+		turns.map((turn) => {
+			const mode = modeOf(messages, turn);
+			return [
+				turn,
+				mode === 'ended' && latest.get(turn.request.clientMessageId) !== turn ? null : mode
+			];
+		})
+	);
 
 	const hidden = new Set(
 		turns.flatMap((turn) => {

@@ -36,6 +36,7 @@ const open = (over: Partial<ProposalCardView> = {}): ProposalCardView => ({
 
 type Props = Partial<{
 	card: ProposalCardView;
+	layout: 'thread' | 'page';
 	onaccept: () => void;
 	onreject: () => void;
 	onrevise: () => void;
@@ -136,6 +137,32 @@ describe('an open proposal', () => {
 				for (const target of described) {
 					expect(markup.match(new RegExp(`\\sid="${target}"`, 'g')), target).toHaveLength(1);
 				}
+			}
+		}
+	});
+
+	it('describes Accept by exactly one line on the page and in the conversation, busy or not', () => {
+		const states: Record<string, Props> = {
+			idle: {},
+			accepting: { accepting: true },
+			offline: { offline: true },
+			'a Not now that did not save': { failed: true, failedAccept: false, onretry: () => {} },
+			'accepting again after a failure': {
+				failed: true,
+				failedAccept: true,
+				accepting: true,
+				onretry: () => {}
+			}
+		};
+		for (const layout of ['page', 'thread'] as const) {
+			for (const [state, props] of Object.entries(states)) {
+				const markup = html({ layout, ...props });
+				const target = tagOf(markup, 'proposal-accept').match(/aria-describedby="([^"]+)"/)?.[1];
+				expect(target, `${layout}, ${state}`).toBeDefined();
+				expect(
+					markup.match(new RegExp(`\\sid="${target}"`, 'g')),
+					`${layout}, ${state}`
+				).toHaveLength(1);
 			}
 		}
 	});

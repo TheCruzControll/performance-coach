@@ -175,6 +175,32 @@ describe('each ending is said once', () => {
 		expect([...endedAt.keys()]).toEqual(['p2']);
 	});
 
+	it('an interrupted turn and its Retry, interrupted too: one ending, the Retry’s, under the newest partial', () => {
+		const messages = [asked('q1', 'c1'), answer('p1', 'Interrupted'), answer('p2', 'Interrupted')];
+		const dropped = ended('c1', 'interrupted');
+		const again = turn('c1', { retry: true, error: 'interrupted' });
+		const { modes, endedAt, entries, acting } = conversation(messages, [dropped, again]);
+		expect(modes.get(dropped)).toBeNull();
+		expect(modes.get(again)).toBe('ended');
+		expect([...endedAt]).toEqual([['p2', again]]);
+		expect(read(entries)).toEqual(['q1', 'p1', 'p2', 'turn:c1']);
+		expect(entries.at(-1)).toEqual({ turn: again, mode: 'ended', ends: 'p2' });
+		expect(acting).toEqual({ turn: again });
+	});
+
+	it('an interrupted turn whose Retry stored nothing and failed: one ending, the Retry’s, under the partial', () => {
+		const messages = [asked('q1', 'c1'), answer('p1', 'Interrupted')];
+		const dropped = ended('c1', 'interrupted');
+		const again = turn('c1', { retry: true, error: 'provider' });
+		const { modes, endedAt, entries, acting } = conversation(messages, [dropped, again]);
+		expect(modes.get(dropped)).toBeNull();
+		expect(modes.get(again)).toBe('ended');
+		expect([...endedAt]).toEqual([['p1', again]]);
+		expect(read(entries)).toEqual(['q1', 'p1', 'turn:c1']);
+		expect(entries.at(-1)).toEqual({ turn: again, mode: 'ended', ends: 'p1' });
+		expect(acting).toEqual({ turn: again });
+	});
+
 	it('an interrupted turn says its ending under its stored partial, so it is not drawn anew', () => {
 		const messages = [asked('q1', 'c1'), answer('p1', 'Interrupted')];
 		const dropped = ended('c1', 'interrupted');

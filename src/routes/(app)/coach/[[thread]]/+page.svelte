@@ -11,8 +11,10 @@
 		COACH_NOTICES,
 		CONVERSATION_FAILED,
 		composerHeld,
+		composerHold,
 		composerPlaceholder,
-		openingWords
+		openingWords,
+		waitUntilOf
 	} from '#lib/ui/coach/coach-notices.ts';
 	import ServedInPlace from '../../today/panels/ServedInPlace.svelte';
 	import ServedMarkup from '../../today/panels/ServedMarkup.svelte';
@@ -80,7 +82,7 @@
 	 * and says so (D12): a question asked then ends on the offline reply, with Try again.
 	 */
 	const last = $derived(live?.visible.at(-1));
-	const waitUntil = $derived(last?.error === 'rate_limited' ? (last.retryAt ?? 0) : 0);
+	const waitUntil = $derived(waitUntilOf(last));
 	let now = $state(Date.now());
 	$effect(() => {
 		const until = waitUntil;
@@ -92,12 +94,13 @@
 		}, 1000);
 		return () => clearInterval(tick);
 	});
+	/**
+	 * navigator.onLine and its events, read here rather than through client/connectivity, as the
+	 * review list reads them (ReviewList.svelte): sharing that module with the shell would split it
+	 * into a chunk of its own on every route.
+	 */
 	let online = $state(true);
-	const hold = $derived({
-		budget: last?.error === 'budget',
-		waitMs: Math.max(0, waitUntil - now),
-		offline: !online
-	});
+	const hold = $derived(composerHold(last, now, online));
 	/** Why the composer cannot send, or what asking now meets, in its placeholder (section 6). */
 	const placeholder = $derived(
 		composerPlaceholder(
