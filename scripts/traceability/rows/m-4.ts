@@ -49,12 +49,19 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/workout-prepaint.desktop.e2e.ts',
 				title: 'a reload paints the card in the main column before any script'
+			},
+			// #693: a whole workout logged and finished at 1440 × 900, moved through from the side list.
+			{
+				kind: 'e2e',
+				file: OFFLINE,
+				title:
+					'a whole workout with the network off in a 1440 × 900 window, moved through from the side list: every set synced once, and Postgres holds exactly those sets'
 			}
 		],
 		gap: {
-			why: "The journey runs on an iPhone only (a serial spec). For 'the same screens laid out for desktop too', desktop specs lay out the workout screen, the logger, the rest timer, the plate calculator and a reload, but none substitutes an exercise mid-workout, completes a workout or opens History (screens.desktop.e2e.ts opens /progress, not /progress/workouts).",
+			why: "The journey runs on an iPhone only (a serial spec). For 'the same screens laid out for desktop too', desktop specs lay out the workout screen, the logger, the rest timer, the plate calculator and a reload, and the offline journey's desktop case logs and finishes a whole workout at 1440 × 900; but none substitutes an exercise mid-workout or opens the finished workout in History (that case stops at the summary's View in History; screens.desktop.e2e.ts opens /progress, not /progress/workouts).",
 			closes:
-				'A desktop spec (or the journey in a desktop window) that substitutes an unavailable exercise, completes the workout and opens it in History at 1440 × 900',
+				'A desktop spec (or the journey in a desktop window) that substitutes an unavailable exercise and opens the finished workout in History at 1440 × 900',
 			who: 'agent'
 		}
 	},

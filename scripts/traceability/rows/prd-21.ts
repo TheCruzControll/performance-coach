@@ -78,9 +78,9 @@ export const ROWS: readonly Requirement[] = [
 		],
 		rests: criteria(4, 4),
 		gap: {
-			why: 'M4 is in progress: the owner has not reviewed the strength journey’s screenshots or run the workout item of the real-device checklist (plan/queue.md, m4-signoff). Rows M4.1, M4.3 and M4.4 carry gaps too: no desktop spec swaps an exercise, finishes a workout or opens History; the < 100 ms and INP figures come from one perf run on an older head, and the perf project does not run in CI',
+			why: 'M4 is in progress: the owner has not reviewed the strength journey’s screenshots or run the workout item of the real-device checklist (plan/queue.md, m4-signoff). Rows M4.1, M4.3 and M4.4 carry gaps too: no desktop spec swaps an exercise or opens a finished workout in History; the < 100 ms and INP figures come from one perf run on an older head, and the perf project does not run in CI',
 			closes:
-				'The owner’s screenshot review and device check recorded under M4 in docs/milestones.md, a desktop spec for the swap, the finish and History (row M4.1), and a second perf run on the current head recorded in docs/performance.md (rows M4.3, M4.4)',
+				'The owner’s screenshot review and device check recorded under M4 in docs/milestones.md, a desktop spec for the swap and History (row M4.1), and a second perf run on the current head recorded in docs/performance.md (rows M4.3, M4.4)',
 			who: 'owner'
 		}
 	},
