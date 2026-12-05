@@ -4,9 +4,10 @@
   same ones History shows: the duration, the sets done and skipped, the volume where it applies
   (reps, seconds and metres elsewhere), each exercise's best set with its e1RM marked estimated,
   the PRs ('New estimated best · Back squat'), and a run's or a session's totals.
-  - `editing`: the finish sheet's fields under it: the duration (from the stopwatch, in minutes,
-    nudged or typed), the session RPE chips 1–10 (one radio group) and the notes, each with the
-    server's error when a refused change is being fixed.
+  - `editing`: the finish sheet's fields under it: the duration (from the stopwatch, or the time
+    logged when that is more, as its hint says; in minutes, nudged or typed), the session RPE
+    chips 1–10 (one radio group) and the notes, each with the server's error when a refused
+    change is being fixed.
   - `completed`: the page's completed state, read-only: the session RPE and the notes, how the
     workout is saved ('Saved on this device — it syncs when you're back online', or synced, with
     'View in History'), 'Not saved on this device' with Retry, and Back to Today. It renders from
@@ -40,6 +41,8 @@
 		editing?: {
 			values: WorkoutFields;
 			errors?: FieldErrors;
+			/** Where the duration's first value came from (finish.ts durationHint). */
+			hint: string;
 			onchange: (change: Partial<WorkoutFields>) => void;
 		};
 		/** The completed state: the sync status, and what this device could not save (Retry). */
@@ -148,7 +151,7 @@
 				max={DURATION_MINUTES[1]}
 				bigStep={5}
 				chars={4}
-				hint="From the stopwatch, pauses left out"
+				hint={editing.hint}
 				error={fieldError(editing.errors, 'durationSeconds')}
 				onchange={(m) => editing?.onchange({ durationSeconds: m * 60 })}
 				data-testid="summary-duration"

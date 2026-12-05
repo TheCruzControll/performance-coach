@@ -4,13 +4,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { workoutDayKits } from '../../../tests/fixtures/workout-day';
 import { createStore, type WorkoutStore } from '#lib/client/workout/store.ts';
 import { estimateOneRepMax } from '#lib/domain/e1rm.ts';
+import { sessionLoad } from '#lib/domain/load.ts';
 import { formatWeight } from '#lib/domain/units.ts';
 import { createMutation } from '#lib/domain/workout/index.ts';
-import type { LoggedSet, Mutation, SyncResult } from '#lib/domain/workout/index.ts';
-import { project, replay } from '#lib/domain/workout/project.ts';
+import type {
+	LoggedSet,
+	Mutation,
+	OtherKit,
+	RunKit,
+	SyncResult,
+	WorkoutFields
+} from '#lib/domain/workout/index.ts';
+import { project, replay, type AnyTable } from '#lib/domain/workout/project.ts';
 import { initialDevice } from '#lib/domain/workout/reducers/device.ts';
+import { otherTable } from '#lib/domain/workout/reducers/other.ts';
+import { runTable } from '#lib/domain/workout/reducers/run.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import {
+	durationHint,
 	FINISH_SYNC_WAIT_MS,
 	finishMutation,
 	finishValues,
@@ -141,6 +152,129 @@ describe('finishing a workout', () => {
 			sessionRpe: 11,
 			notes: 'Heavy'
 		});
+	});
+});
+
+const KITS = workoutDayKits({ date: '2026-11-06' });
+
+/** A run's or a class's workout.start at T0. */
+const sessionStart = (kit: OtherKit | RunKit) =>
+	createMutation(
+		'workout.start',
+		{
+			workoutId: W,
+			at: at(),
+			payload: {
+				kind: kit.kind,
+				title: kit.title,
+				sessionType: kit.sessionType,
+				discipline: kit.discipline,
+				plannedSessionId: kit.plannedSessionId,
+				plannedLineage: kit.plannedLineage,
+				programId: kit.programId
+			}
+		},
+		fresh
+	);
+
+/** The class logged as the session page saves it: 90 minutes at RPE 7, say. */
+const classLog = (durationMinutes: number) =>
+	createMutation(
+		'other.log',
+		{
+			workoutId: W,
+			at: at(1),
+			payload: { kind: 'class', durationMinutes, rpe: 7, metrics: [], notes: null }
+		},
+		fresh
+	);
+
+/** A run's segment and the run's totals, as the run screen sends them. */
+const segmentLog = (position: number, distanceMetres: number, durationSeconds: number) =>
+	createMutation(
+		'run.segment',
+		{
+			workoutId: W,
+			at: at(1),
+			payload: { position, kind: 'easy', distanceMetres, durationSeconds, avgHr: null, rpe: null }
+		},
+		fresh
+	);
+const runTotalsLog = (distanceMetres: number, durationSeconds: number) =>
+	createMutation(
+		'run.log',
+		{ workoutId: W, at: at(1), payload: { distanceMetres, durationSeconds, avgHr: null } },
+		fresh
+	);
+
+/** A run's or a class's view after `pending`, its stopwatch started at T0 and running. */
+function sessionView(kit: OtherKit | RunKit, pending: Mutation[]) {
+	const table: AnyTable = kit.kind === 'run' ? runTable : otherTable;
+	return project(table, {
+		workoutId: W,
+		kit,
+		canonical: null,
+		pending: [sessionStart(kit), ...pending],
+		device: {
+			...initialDevice(),
+			stopwatch: { startedAt: T0, accumulatedMs: 0, runningSince: T0 }
+		}
+	})!;
+}
+
+describe('the duration of a session logged after it was done', () => {
+	const STOPWATCH = 'From the stopwatch, pauses left out';
+	const LOGGED = 'From the time you logged';
+
+	it('starts a class finished a minute after Start from its 90 minutes, and says so', () => {
+		const view = sessionView(KITS.other, [classLog(90)]);
+		const now = T0 + 60_000;
+		const values = finishValues(view, now);
+		expect(values).toEqual({ durationSeconds: 5400, sessionRpe: 7, notes: null });
+		expect(durationHint(view, now)).toBe(LOGGED);
+		// The summary's Duration line reads the field's value, and agrees with the class's minutes.
+		const words = summaryWords({
+			...summaryOf(view, now),
+			durationSeconds: values.durationSeconds
+		});
+		expect(words.stats).toEqual([
+			{ label: 'Duration', value: '1 h 30 min' },
+			{ label: 'Class', value: '90 min' }
+		]);
+	});
+
+	it('starts a run from its segments’ 36 minutes, added', () => {
+		const view = sessionView(KITS.run, [
+			segmentLog(1, 1800, 600),
+			segmentLog(2, 2000, 600),
+			segmentLog(3, 2400, 960),
+			runTotalsLog(6200, 2160)
+		]);
+		const now = T0 + 2 * 60_000;
+		expect(finishValues(view, now).durationSeconds).toBe(36 * 60);
+		expect(durationHint(view, now)).toBe(LOGGED);
+	});
+
+	it('keeps the stopwatch, and its words, when it ran at least the time logged', () => {
+		const view = sessionView(KITS.other, [classLog(90)]);
+		expect(finishValues(view, T0 + 90 * 60_000).durationSeconds).toBe(5400);
+		expect(durationHint(view, T0 + 90 * 60_000)).toBe(STOPWATCH);
+		expect(finishValues(view, T0 + 95 * 60_000).durationSeconds).toBe(95 * 60);
+		expect(durationHint(view, T0 + 95 * 60_000)).toBe(STOPWATCH);
+		// Nothing logged in a strength workout: the stopwatch.
+		expect(durationHint(viewOf([]), T0 + 52 * 60_000)).toBe(STOPWATCH);
+	});
+
+	it('starts at no less than the field’s minute, so the Duration line and the field agree', () => {
+		const view = viewOf([]);
+		const now = T0 + 20_000;
+		const values = finishValues(view, now);
+		expect(values.durationSeconds).toBe(60);
+		const words = summaryWords({
+			...summaryOf(view, now),
+			durationSeconds: values.durationSeconds
+		});
+		expect(words.stats[0]).toEqual({ label: 'Duration', value: '1 min' });
 	});
 });
 
@@ -326,5 +460,58 @@ describe('Done', () => {
 		expect(await done).toBe('stay');
 		expect(performance.now() - started).toBeLessThan(FINISH_SYNC_WAIT_MS);
 		expect(store.snapshot(W)!.view!.device.stopwatch.runningSince).toBeNull();
+	});
+});
+
+describe('Done on a class logged after it was done', () => {
+	let store: WorkoutStore;
+	const now = T0 + 60_000;
+
+	beforeEach(async () => {
+		vi.stubGlobal('indexedDB', new IDBFactory());
+		store = await createStore({ table: otherTable, channel: null });
+		const begun = store.dispatch(
+			sessionStart(KITS.other),
+			{ type: 'kit.attach', workoutId: W, kit: KITS.other },
+			{ type: 'stopwatch.start', workoutId: W, at: T0 }
+		);
+		expect(await begun.saved).toBe('saved');
+		expect(await store.dispatch(classLog(90)).saved).toBe('saved');
+	});
+
+	afterEach(() => vi.unstubAllGlobals());
+
+	/** Done at `now` with the fields as the sheet opened them, `edit` over them. */
+	async function done(edit: Partial<WorkoutFields> = {}) {
+		const values = { ...valuesOf(undefined, store.snapshot(W)!.view!, now), ...edit };
+		const finish = finishMutation(W, values, now);
+		expect(await finishWorkout(store, finish, { online: () => false, now: () => now })).toBe(
+			'stay'
+		);
+		return store.snapshot(W)!.view!;
+	}
+
+	const sent = async () =>
+		(await store.outbox()).find((e) => e.envelope.type === 'workout.finish')!.envelope.payload;
+
+	it('stores the class’s 90 minutes when Done is tapped a minute after Start, unedited', async () => {
+		const view = await done();
+		expect(view.workout).toMatchObject({
+			status: 'completed',
+			durationSeconds: 5400,
+			sessionRpe: 7
+		});
+		expect(await sent()).toMatchObject({ durationSeconds: 5400, sessionRpe: 7 });
+		expect(summaryOf(view, now)).toMatchObject({
+			durationSeconds: 5400,
+			sessionLoad: sessionLoad(90, 7)
+		});
+	});
+
+	it('stores a duration the owner set as given, under the class’s minutes too', async () => {
+		const view = await done({ durationSeconds: 45 * 60 });
+		expect(view.workout.durationSeconds).toBe(2700);
+		expect(await sent()).toMatchObject({ durationSeconds: 2700 });
+		expect(summaryOf(view, now).durationSeconds).toBe(2700);
 	});
 });
