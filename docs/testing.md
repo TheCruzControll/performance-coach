@@ -1523,7 +1523,7 @@ slot; serial specs only.
   `?new`, which start a workout.
 - Logging specs assert the outbox and read rows in the next animation frame; a quota error is
   faked by stubbing `IDBObjectStore.prototype.put`.
-- `workout-sync-wiring.e2e.ts` records keepalive fetch and `sendBeacon` calls in
+- `workout-sync-wiring.serial.e2e.ts` records keepalive fetch and `sendBeacon` calls in
   `sessionStorage`, because Chromium does not show pagehide keepalive traffic to Playwright.
 - A spec whose route handler reads `route.fetch()` responses for requests it does not own ends
   by unrouting with `{ behavior: 'ignoreErrors' }`: closing the context disposes those responses.
