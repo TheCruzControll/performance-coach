@@ -10,9 +10,9 @@
   discardInProgress, the start conflict's Discard). A BottomSheet: a centred dialog from 1024 px,
   Escape closes it and focus returns. Every action is a primitive Button (44 px, hover and
   :focus-visible states).
-  While the resting screen shows a rest, the menu's rows Pause or Resume it and Start the rest
-  again (v2/10b); a stale rest the device still holds (another device logged a newer set) gets
-  none.
+  While a rest runs, the menu's rows Pause or Resume it and Start the rest again (v2/10b), the
+  resting screen's rest and one behind the logger's 'Not saved on this device' alike; a stale rest
+  the device still holds (another device logged a newer set) gets none.
   Once a set is logged, a visible Finish (HeaderFinish.svelte, exported from here so it loads with
   the menu) sits at the end of the title's line too, so finishing never means hunting through the
   menu; the menu keeps Finish workout.
@@ -36,8 +36,8 @@
 		view: WorkoutView;
 		store: WorkoutStore;
 		/**
-		 * The rest the strength view's resting screen shows (ActiveWorkout.resting), null for none:
-		 * its rows are offered for it alone, never for a stale rest the device still holds.
+		 * The rest that is running (ActiveWorkout.resting), shown or behind the 'Not saved' notice,
+		 * null for none: its rows are offered for it alone, never for a stale rest the device holds.
 		 */
 		rest: RestState | null;
 		onfinish: () => void;

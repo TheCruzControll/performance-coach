@@ -262,13 +262,37 @@ describe('lineModel plain (the frame’s plain mode)', () => {
 				baseline: 80
 			})
 		);
-		expect(model.marks.map(({ index, kind }) => [index, kind])).toEqual([[3, 'end']]);
+		// The first point stands alone between a gap and the next point, so it gets a dot too.
+		expect(model.marks.map(({ index, kind }) => [index, kind])).toEqual([
+			[0, 'lone'],
+			[3, 'end']
+		]);
 		expect(model.legend).toBe(false);
 		expect(model.endLabels).toEqual([]);
 		expect(model.ticks).toEqual([]);
 		expect(model.shapes).toEqual({ estimated: false, measured: false, soFar: false });
 		expect(model.baseline).toBeNull();
-		expect(model.band).not.toBe('');
+		expect(model.band).toBe('');
+	});
+
+	it('draws a lone point between gaps as a dot, so a value is never drawn as nothing', () => {
+		const model = lineModel(
+			plain([series('strength', [p(100), null, p(120), null, p(130), p(140)])])
+		);
+		expect(model.marks.map(({ index, kind }) => [index, kind])).toEqual([
+			[0, 'lone'],
+			[2, 'lone'],
+			[5, 'end']
+		]);
+	});
+
+	it('names no kind in the tooltip and the live region, but keeps it in the table twin', () => {
+		const data = plain([series('strength', [p(100, 'estimated'), p(110, 'measured')])], {
+			unit: 'kg'
+		});
+		expect(readout(data, 0).rows[0]).toMatchObject({ value: '100 kg', kind: null });
+		expect(announce(data, 0)).toBe('Week of 1 Oct: strength 100 kg.');
+		expect(lineTable(data).rows[0]!.values).toEqual(['100, estimated']);
 	});
 
 	it('names no series at its end, even when it draws several', () => {

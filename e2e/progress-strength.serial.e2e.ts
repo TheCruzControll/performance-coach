@@ -67,13 +67,10 @@ async function routeTrendsChunk(
 	});
 }
 
-/** Open Progress's overview, then follow its Strength link (a client navigation). */
+/** Open Progress's home, then follow its Strength row (a client navigation). */
 async function navigateToStrength(page: Page) {
 	await gotoHydrated(page, '/progress');
-	await page
-		.getByRole('navigation', { name: 'Progress views' })
-		.getByRole('link', { name: 'Strength' })
-		.click();
+	await page.getByTestId('row-strength').click();
 	await expect(page).toHaveURL(/\/progress\?view=strength$/);
 }
 
@@ -247,14 +244,11 @@ test.describe('twelve weeks', () => {
 				await route.fulfill({ response });
 			});
 			await gotoHydrated(page, '/progress');
-			await page
-				.getByRole('navigation', { name: 'Progress views' })
-				.getByRole('link', { name: 'Strength' })
-				.click();
-			// Overview stays until Strength's trends have arrived, as it does for the view's own
+			await page.getByTestId('row-strength').click();
+			// The home stays until Strength's trends have arrived, as it does for the view's own
 			// code: no half-drawn view.
 			await requested;
-			await expect(page.getByTestId('verdict-card').first()).toBeVisible();
+			await expect(page.getByTestId('progress-statement')).toBeVisible();
 			await expect(page).toHaveURL(/\/progress$/);
 			await expect(page.getByTestId('strength')).toHaveCount(0);
 
@@ -343,18 +337,11 @@ test.describe('a new lifter', () => {
 		page,
 		request
 	}) => {
-		const seeded = await seedAnalytics(request, 'first-week');
+		// The fixture logs the week up to yesterday, and on a Monday today's Strength A too.
+		await seedAnalytics(request, 'first-week');
 		await gotoHydrated(page, STRENGTH);
 		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
 		const view = page.getByTestId('strength');
-		// On a Monday nothing is logged yet (the fixture logs up to yesterday).
-		if (seeded.today === seeded.weekStart) {
-			await expect(view).toHaveAttribute('data-stage', 'new');
-			await expect(
-				page.getByRole('heading', { name: 'Your strength trends start with your first lift' })
-			).toBeVisible();
-			return;
-		}
 		await expect(view).toHaveAttribute('data-stage', 'first_week');
 		await expect(
 			page.getByRole('heading', { name: 'Your first week of lifting is under way' })

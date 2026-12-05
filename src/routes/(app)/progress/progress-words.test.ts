@@ -217,12 +217,23 @@ describe('the Strength row', () => {
 		});
 	});
 
-	it('writes no lifts to judge as none in these weeks, with no change word', () => {
-		expect(w.strengthWords(discipline('not_enough_data', {}), 0)).toEqual({
+	it('writes lifting in the period with no lift to judge as no max yet, with no change word (D, R8)', () => {
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0, undefined, true)).toEqual({
+			value: 'No max yet',
+			change: null,
+			label: 'Strength, no estimated max yet in these weeks'
+		});
+	});
+
+	it('writes no lifting in the period as none in these weeks, with no change word (R8)', () => {
+		// The row shows once a strength set was ever logged: maxes from before the period still stand.
+		const none = {
 			value: 'None in these weeks',
 			change: null,
 			label: 'Strength, none in these weeks'
-		});
+		};
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0, undefined, false)).toEqual(none);
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0)).toEqual(none);
 	});
 
 	it('writes not enough data as the lifts, too soon, singular and plural', () => {
@@ -282,6 +293,20 @@ describe('the lead clause', () => {
 		expect(w.liftLead('Back squat', normal(), figures)).toBe(
 			`Your back squat is holding at 102.5${N}kg`
 		);
+	});
+
+	it('says the weeks a level lift’s verdict reads when they are not the period’s (A)', () => {
+		const figures = { delta: null, last: `102.5${N}kg` };
+		expect(w.liftLead('Back squat', normal(), figures, { sameAsPeriod: false, weeks: 12 })).toBe(
+			`Your back squat is holding at 102.5${N}kg over the last 12 weeks`
+		);
+	});
+
+	it('says the weeks a steady weekly lead’s verdict reads when they are not the period’s (A)', () => {
+		expect(w.weeklyLead('run', normal(), `24${N}km`, { sameAsPeriod: false, weeks: 12 })).toBe(
+			`You run a steady 24${N}km a week over the last 12 weeks`
+		);
+		expect(w.weeklyLead('run', normal(), `24${N}km`)).toBe(`You run a steady 24${N}km a week`);
 	});
 
 	it('says the change only when it shows and its sign is the trend’s, else the verdict alone', () => {
@@ -352,9 +377,27 @@ describe('the lead clause', () => {
 			label: 'Strength, 4 of 5 main lifts up over the last 12 weeks'
 		});
 		// With no lift to judge there is no verdict, so there is no window to say.
+		expect(w.strengthWords(discipline('not_enough_data', {}), 0, twelve, true).label).toBe(
+			'Strength, no estimated max yet in these weeks'
+		);
 		expect(w.strengthWords(discipline('not_enough_data', {}), 0, twelve).label).toBe(
 			'Strength, none in these weeks'
 		);
+	});
+
+	it('reads a too-soon Strength label properly over a window the period does not read (A)', () => {
+		const twelve = { sameAsPeriod: false, weeks: 12 };
+		expect(w.strengthWords(discipline('not_enough_data', { insufficient: 3 }), 3, twelve)).toEqual({
+			value: '3 lifts',
+			change: 'too soon',
+			label: 'Strength, 3 lifts, too soon for a trend over the last 12 weeks'
+		});
+		expect(
+			w.strengthWords(discipline('not_enough_data', { insufficient: 3 }), 3, {
+				sameAsPeriod: true,
+				weeks: 12
+			}).label
+		).toBe('Strength, 3 lifts, too soon');
 	});
 
 	it('says the shortfall the trend reports as more weeks, not the total it needs', () => {

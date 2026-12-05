@@ -396,6 +396,13 @@ test.describe('logging a set (IndexedDB only)', () => {
 		expect(await setLogs(page)).toEqual([]);
 		await captureScreen(page, testInfo, 'workout-not-saved');
 		expect(await audit(page)).toEqual([]);
+		// The rest still runs behind them (v2/10b), so the menu can still pause it.
+		await page.getByTestId('workout-menu-button').click();
+		const menu = page.getByTestId('workout-menu');
+		await expect(menu.getByTestId('menu-rest-pause')).toBeVisible();
+		await expect(menu.getByTestId('menu-rest-pause')).toHaveText('Pause the rest');
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeHidden();
 
 		await liftPut(page);
 		await notice.getByRole('button', { name: 'Try again' }).click();

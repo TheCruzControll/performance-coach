@@ -42,7 +42,8 @@ import { barTable, type BarChartData } from '#lib/ui/charts/bar-model.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { FURNITURE, SERIES_TOKEN, STACK_ORDER } from '#lib/ui/charts/palette.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
-import { LOAD_LABEL, slotOf, tileVerdict, type OverviewChart } from './load.ts';
+import type { OverviewChart } from './load.ts';
+import { LOAD_LABEL, slotWords, tileVerdictOf } from './progress-words.ts';
 import type { SectionContext } from './strength-data.ts';
 
 /** The ratio's zone in words, beside its number (the bands are ACWR_CAVEAT's rules of thumb). */
@@ -188,7 +189,7 @@ export function generalData(d: GeneralDashboard): GeneralData {
 				lastWeek: shown(f.metric, f.soFar.lastWeek),
 				through: window.inProgress.through
 			},
-			verdict: tileVerdict(f.trend.result, pointUnit),
+			verdict: tileVerdictOf(f.trend.result, pointUnit),
 			window: verdictWindow,
 			sparkline: sparkline(f.series)
 		};
@@ -222,7 +223,9 @@ export function generalData(d: GeneralDashboard): GeneralData {
 			group,
 			points: weekly(weeks, (w) => byGroup(w)[group] ?? 0)
 		})).filter(({ points }) => points.some((p) => (p.value ?? 0) > 0));
-		const slots = (series[0]?.points ?? weekly(weeks, () => null)).map((p) => slotOf(p, bucket));
+		const slots = (series[0]?.points ?? weekly(weeks, () => null)).map((p) =>
+			slotWords(p.at, bucket, p.inProgress)
+		);
 		return {
 			title,
 			unit,
@@ -276,7 +279,7 @@ export function generalData(d: GeneralDashboard): GeneralData {
 	const adherenceData: BarChartData = {
 		title: `Adherence by ${bucket}`,
 		unit: '%',
-		slots: figures.adherence.series.map((p) => slotOf(p, bucket)),
+		slots: figures.adherence.series.map((p) => slotWords(p.at, bucket, p.inProgress)),
 		series: [
 			{
 				key: 'adherence',
@@ -339,7 +342,7 @@ export function generalData(d: GeneralDashboard): GeneralData {
 	const ratio = d.acwr;
 	const ratioData: LineChartData = {
 		title: 'Acute:chronic load',
-		slots: ratio.series.map((p) => slotOf(p, 'week')),
+		slots: ratio.series.map((p) => slotWords(p.at, 'week', p.inProgress)),
 		series: [
 			{
 				key: 'acwr',
@@ -440,7 +443,7 @@ export function generalData(d: GeneralDashboard): GeneralData {
 				const f = figures[id];
 				const data: LineChartData = {
 					title: f.label,
-					slots: f.series.map((p) => slotOf(p, bucket)),
+					slots: f.series.map((p) => slotWords(p.at, bucket, p.inProgress)),
 					series: [
 						{
 							key: id,
