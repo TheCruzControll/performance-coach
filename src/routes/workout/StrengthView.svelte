@@ -50,8 +50,13 @@
     reads last time, the exercise's history (ExerciseHistorySheet; offline, the previous session
     this device holds). A chunk that cannot load turns the page to 'App updated'.
   - The clock's sheet (ClockSheet.svelte, in the Shell) gets this view's rows (ActiveWorkout.strength):
-    All exercises (ExercisesSheet: a goTo, stored with the workout) and Add an exercise
-    (ExercisePicker, over the library cached on this device).
+    All exercises and Add an exercise (ExercisePicker, over the library cached on this device).
+  - All exercises (v2/11d, ExercisesScreen.svelte) is a screen in the set's place, not a sheet: the
+    set's screens stay mounted under it, hidden, so its typed numbers, its rest and its hold go on.
+    The top line shows its way back ('‹ Back squat', ActiveWorkout.aside) with no status and no
+    clock. Back and Escape return to the set, the focus on the clock; a row is a goTo (stored with
+    the workout) and the focus lands on the set screen's heading. The page's title is the
+    screen's while it shows.
   - A substitute's or an added exercise's last session is not in the kit: when such a slot is
     current, its previous sets are fetched and attached to the workout (previous.ts, loaded then,
     or with the picker); offline, the hint says 'No earlier sets on this device'.
@@ -99,7 +104,8 @@
 	import {
 		exerciseStateWords,
 		lastSetWords,
-		notSavedLine
+		notSavedLine,
+		overviewRow
 	} from '#lib/ui/workout/set-screen-words.ts';
 	import { SET_STATE_WORDS, setRows } from '#lib/ui/workout/set-words.ts';
 	import { announcement, upNextWords } from '#lib/ui/workout/up-next-words.ts';
@@ -108,7 +114,7 @@
 	import type { PainDetails } from './actions.ts';
 	import type ExerciseActionsSheet from './ExerciseActionsSheet.svelte';
 	import type ExercisePicker from './ExercisePicker.svelte';
-	import type ExercisesSheet from './ExercisesSheet.svelte';
+	import type ExercisesScreen from './ExercisesScreen.svelte';
 	import { afterPaint } from './lazy.ts';
 	import { effortEdit } from './log.ts';
 	import type PainSheet from './PainSheet.svelte';
@@ -127,7 +133,7 @@
 		type SetScreen as SetScreenFacts
 	} from './set-screen.ts';
 	import type SetsSheet from './SetsSheet.svelte';
-	import type { PlatesRequest, SetsRow } from './sheet-rows.ts';
+	import type { ExerciseItem, PlatesRequest, SetsRow } from './sheet-rows.ts';
 	import type StepperSheet from './StepperSheet.svelte';
 	import type WhatHappenedSheet from './WhatHappenedSheet.svelte';
 
@@ -157,16 +163,21 @@
 	const nameOf = (exerciseId: string) => view.exercises[exerciseId]?.name ?? 'Exercise';
 
 	// All exercises: each exercise's planned sets and how many are logged or skipped (extra sets
-	// never count).
+	// never count), what became of it, its plan's scheme, and the set at hand on the current one.
+	// Read only while the screen shows.
 	const items = $derived(
-		view.slots.map((slot) => {
+		view.slots.map((slot): ExerciseItem => {
 			const total = slot.kit?.sets.length || slot.sets.length;
 			return {
 				position: slot.position,
 				label: labels.get(slot.position),
 				name: nameOf(slot.exerciseId),
 				done: Math.min(total, slot.sets.filter((set) => !set.isExtra).length),
-				total
+				total,
+				state: slot.state,
+				scheme: slot.kit ? overviewRow(slot.kit, null).sets : '',
+				added: slot.kit === null,
+				set: screen?.position === slot.position ? screen.title : undefined
 			};
 		})
 	);
@@ -650,14 +661,81 @@
 		};
 	}
 
-	// All exercises, from the clock's sheet.
-	let Exercises = $state.raw<typeof ExercisesSheet | null>(null);
-	let going = $state(false);
-	function openExercises() {
-		void load(() => import('./ExercisesSheet.svelte')).then((module) => {
-			if (module) Exercises = module.default;
-		});
-		going = true;
+	// ---- All exercises, a screen in the set's place (v2/11d) ------------------------------------
+
+	let Exercises = $state.raw<typeof ExercisesScreen | null>(null);
+	/** The screen in the set's place, once its chunk has loaded; null shows the set. */
+	let aside = $state<'exercises' | null>(null);
+	const asideShown = $derived(aside !== null && Exercises !== null);
+	/** The set's screens' headings, which a goTo lands on. */
+	const SET_HEADING = '[data-testid="set-name"], #last-title';
+
+	/**
+	 * Focuses what `find` names once it is there and no dialog holds the page: the clock's sheet
+	 * keeps its modal dialog through its closing motion, which leaves the page inert and the focus
+	 * where the dialog drops it. Each frame until it has landed, for about a second.
+	 */
+	async function focusWhenFree(find: () => HTMLElement | null) {
+		await tick();
+		for (let frame = 0; frame < 60; frame++) {
+			const target = find();
+			if (target && !document.querySelector('dialog[open]')) {
+				target.focus({ preventScroll: true });
+				if (document.activeElement === target) return;
+			}
+			await new Promise(requestAnimationFrame);
+		}
+	}
+
+	async function openExercises() {
+		const module = await load(() => import('./ExercisesScreen.svelte'));
+		if (!module) return;
+		Exercises = module.default;
+		aside = 'exercises';
+		void focusWhenFree(() => document.getElementById('exercises-title'));
+	}
+
+	/** Back to the set, from the top line's way back or Escape: the focus on the clock. */
+	function closeAside() {
+		if (aside === null) return;
+		aside = null;
+		void focusWhenFree(() => document.querySelector<HTMLElement>('[data-testid="workout-clock"]'));
+	}
+
+	/** A row: that exercise is the set, the focus on its heading. */
+	function goToExercise(position: number) {
+		if (aside === null) return;
+		aside = null;
+		goTo(position);
+		void focusWhenFree(
+			() => document.querySelector<HTMLElement>(SET_HEADING) ?? document.getElementById('main')
+		);
+	}
+
+	// The top line's way back while the screen shows (the Shell draws it, with no status or clock).
+	$effect(() => {
+		if (!asideShown) return;
+		active.aside = {
+			label: slot ? nameOf(slot.exerciseId) : 'Workout',
+			'data-testid': 'exercises-back',
+			onback: closeAside
+		};
+		return () => (active.aside = null);
+	});
+
+	// The page's title is the screen's while it shows. Not a <title> element: Svelte never puts a
+	// page's title back, and the workout's own must come back.
+	$effect(() => {
+		if (!asideShown) return;
+		const before = document.title;
+		document.title = 'All exercises · Performance Coach';
+		return () => (document.title = before);
+	});
+
+	/** Escape goes back, unless a dialog is open (it is Escape's) or something has handled the key. */
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !asideShown || event.defaultPrevented) return;
+		if (!document.querySelector('dialog[open]')) closeAside();
 	}
 
 	// Add an exercise: the picker, fetched on a button's first intent, opened afresh on each tap. The
@@ -681,7 +759,7 @@
 	$effect(() => {
 		active.strength = {
 			exercises: view.slots.length > 0,
-			onexercises: openExercises,
+			onexercises: () => void openExercises(),
 			onadd: openPicker,
 			onaddintent: prefetchPicker
 		};
@@ -857,136 +935,149 @@
 	);
 </script>
 
+<svelte:window {onkeydown} />
+
 <div class="main" data-testid="workout-main">
-	{#key screenKey}
-		{#if resting}
-			<RestScreen
-				rest={resting.rest}
-				effort={resting.set.rpe}
-				next={resting.next}
-				unsaved={unsaved ? notSavedLine(unsaved.reason) : null}
-				onadd={() => restAction('rest.add')}
-				onpick={pickEffort}
-				onnext={() => restAction('rest.clear')}
-				onretry={retry}
-			/>
-		{:else if screen}
-			<SetScreen
-				{screen}
-				hold={holding}
-				busy={waiting !== null}
-				ondone={done}
-				onmore={screen.extra ? notNow : openHappened}
-				onnumeral={(field, event) => openNumbers(field, event)}
-				onexercise={openOptions}
-				onexerciseintent={prefetchOptions}
-				ondashes={openSets}
-				onhistory={openHistory}
-				onhistoryintent={prefetchHistory}
-			/>
-		{:else if last}
-			<!-- That was the last set (L1, Paper B8): no rest, nothing left but Finish. -->
-			<section class="state" aria-labelledby="last-title" data-testid="last-set">
-				<div class="room" aria-hidden="true"></div>
-				<div class="block last">
-					<h2 id="last-title" class="statement">That was the last set</h2>
-					<p class="words" data-testid="last-set-count">{lastWords}</p>
-				</div>
-				<div class="action">
-					<Button
-						size="lg"
-						block
-						onclick={() => (active.finishing = true)}
-						data-testid="up-next-finish">Finish</Button
-					>
-					<button
-						type="button"
-						class="link"
-						aria-haspopup="dialog"
-						onpointerdown={prefetchPicker}
-						onfocus={prefetchPicker}
-						onclick={openPicker}
-						data-testid="add-exercise">Add an exercise</button
-					>
-				</div>
-			</section>
-		{:else if slot && exercise && stateWords}
-			<!-- An exercise with no set at hand (12, L1's shape): named for assistive tech by its
-			     name, as the set screen is. -->
-			<section class="state" aria-labelledby="state-name" data-testid="exercise-state">
-				<div class="room" aria-hidden="true"></div>
-				<div class="block">
-					<h2 id="state-name" class="visually-hidden" data-testid="set-name">{stateName}</h2>
-					<!-- Its options (swap, pain, Ask the coach) while it has not ended, as the set's label
-					     line opens them. -->
-					{#if ended}
-						<p class="label">{stateName}</p>
-					{:else}
-						<button
-							type="button"
-							class="label"
-							aria-haspopup="dialog"
-							onclick={openOptions}
-							onpointerenter={prefetchOptions}
-							onpointerdown={prefetchOptions}
-							onfocus={prefetchOptions}
-							data-testid="exercise-line"
-							>{stateName}<span class="visually-hidden">, options</span></button
-						>
-					{/if}
-					<button
-						type="button"
-						class="dashes"
-						aria-haspopup="dialog"
-						onclick={openSets}
-						data-testid="set-dashes"
-						>{#each exercise.dashes as dash, i (i)}<span class="dash" data-state={dash}
-							></span>{/each}<span class="visually-hidden">{exercise.dashesName}</span></button
-					>
-					<p class="statement" role="status" data-testid="exercise-done">{stateWords.title}</p>
-					{#if stateWords.count}<p class="words count">{stateWords.count}</p>{/if}
-				</div>
-				<div class="action">
-					{#if next}
-						<Button size="lg" block onclick={() => goTo(next.position)} data-testid="start-up-next"
-							>Start {next.name}</Button
-						>
-					{:else}
+	<!-- The set's screens stay mounted while All exercises shows, hidden: nothing in them is lost. -->
+	<div class="screens" hidden={asideShown || undefined}>
+		{#key screenKey}
+			{#if resting}
+				<RestScreen
+					rest={resting.rest}
+					effort={resting.set.rpe}
+					next={resting.next}
+					unsaved={unsaved ? notSavedLine(unsaved.reason) : null}
+					onadd={() => restAction('rest.add')}
+					onpick={pickEffort}
+					onnext={() => restAction('rest.clear')}
+					onretry={retry}
+				/>
+			{:else if screen}
+				<SetScreen
+					{screen}
+					hold={holding}
+					busy={waiting !== null}
+					ondone={done}
+					onmore={screen.extra ? notNow : openHappened}
+					onnumeral={(field, event) => openNumbers(field, event)}
+					onexercise={openOptions}
+					onexerciseintent={prefetchOptions}
+					ondashes={openSets}
+					onhistory={openHistory}
+					onhistoryintent={prefetchHistory}
+				/>
+			{:else if last}
+				<!-- That was the last set (L1, Paper B8): no rest, nothing left but Finish. -->
+				<section class="state" aria-labelledby="last-title" data-testid="last-set">
+					<div class="room" aria-hidden="true"></div>
+					<div class="block last">
+						<h2 id="last-title" class="statement" tabindex="-1">That was the last set</h2>
+						<p class="words" data-testid="last-set-count">{lastWords}</p>
+					</div>
+					<div class="action">
 						<Button
 							size="lg"
 							block
 							onclick={() => (active.finishing = true)}
 							data-testid="up-next-finish">Finish</Button
 						>
-					{/if}
-					{#if adds}
-						<button type="button" class="link" onclick={addSet} data-testid="add-set"
-							>Add a set</button
-						>
-					{/if}
-				</div>
-			</section>
-		{:else}
-			<div class="empty">
-				<EmptyState
-					icon="plate"
-					tone="strength"
-					title="No exercises yet"
-					description="Add one from your exercise list. It's saved on this device as you log, even offline."
-					data-testid="workout-no-exercises"
-				>
-					{#snippet actions()}
-						<Button
-							icon="plus"
+						<button
+							type="button"
+							class="link"
+							aria-haspopup="dialog"
 							onpointerdown={prefetchPicker}
+							onfocus={prefetchPicker}
 							onclick={openPicker}
-							data-testid="add-first-exercise">Add exercise</Button
+							data-testid="add-exercise">Add an exercise</button
 						>
-					{/snippet}
-				</EmptyState>
-			</div>
-		{/if}
-	{/key}
+					</div>
+				</section>
+			{:else if slot && exercise && stateWords}
+				<!-- An exercise with no set at hand (12, L1's shape): named for assistive tech by its
+			     name, as the set screen is. -->
+				<section class="state" aria-labelledby="state-name" data-testid="exercise-state">
+					<div class="room" aria-hidden="true"></div>
+					<div class="block">
+						<h2 id="state-name" class="visually-hidden" tabindex="-1" data-testid="set-name">
+							{stateName}
+						</h2>
+						<!-- Its options (swap, pain, Ask the coach) while it has not ended, as the set's label
+					     line opens them. -->
+						{#if ended}
+							<p class="label">{stateName}</p>
+						{:else}
+							<button
+								type="button"
+								class="label"
+								aria-haspopup="dialog"
+								onclick={openOptions}
+								onpointerenter={prefetchOptions}
+								onpointerdown={prefetchOptions}
+								onfocus={prefetchOptions}
+								data-testid="exercise-line"
+								>{stateName}<span class="visually-hidden">, options</span></button
+							>
+						{/if}
+						<button
+							type="button"
+							class="dashes"
+							aria-haspopup="dialog"
+							onclick={openSets}
+							data-testid="set-dashes"
+							>{#each exercise.dashes as dash, i (i)}<span class="dash" data-state={dash}
+								></span>{/each}<span class="visually-hidden">{exercise.dashesName}</span></button
+						>
+						<p class="statement" role="status" data-testid="exercise-done">{stateWords.title}</p>
+						{#if stateWords.count}<p class="words count">{stateWords.count}</p>{/if}
+					</div>
+					<div class="action">
+						{#if next}
+							<Button
+								size="lg"
+								block
+								onclick={() => goTo(next.position)}
+								data-testid="start-up-next">Start {next.name}</Button
+							>
+						{:else}
+							<Button
+								size="lg"
+								block
+								onclick={() => (active.finishing = true)}
+								data-testid="up-next-finish">Finish</Button
+							>
+						{/if}
+						{#if adds}
+							<button type="button" class="link" onclick={addSet} data-testid="add-set"
+								>Add a set</button
+							>
+						{/if}
+					</div>
+				</section>
+			{:else}
+				<div class="empty">
+					<EmptyState
+						icon="plate"
+						tone="strength"
+						title="No exercises yet"
+						description="Add one from your exercise list. It's saved on this device as you log, even offline."
+						data-testid="workout-no-exercises"
+					>
+						{#snippet actions()}
+							<Button
+								icon="plus"
+								onpointerdown={prefetchPicker}
+								onclick={openPicker}
+								data-testid="add-first-exercise">Add exercise</Button
+							>
+						{/snippet}
+					</EmptyState>
+				</div>
+			{/if}
+		{/key}
+	</div>
+	{#if Exercises && aside === 'exercises'}
+		<Exercises {view} {items} current={slot?.position} ongo={goToExercise} onadd={openPicker} />
+	{/if}
 	{#if Stepper && screen}
 		{@const set = screen}
 		<Stepper
@@ -1036,9 +1127,6 @@
 			onadd={addSet}
 		/>
 	{/if}
-	{#if Exercises}
-		<Exercises bind:open={going} {items} current={slot?.position} ongo={goTo} />
-	{/if}
 	{#if Editor && editing && active.store}
 		<Editor {view} {editing} store={active.store} />
 	{/if}
@@ -1067,6 +1155,19 @@
 		flex: 1;
 		flex-direction: column;
 		min-width: 0;
+	}
+
+	/* The set's screens as one box that fills the column, as they did under .main; hidden while All
+	   exercises shows. */
+	.screens {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.screens[hidden] {
+		display: none;
 	}
 
 	/* That was the last set (L1) and an exercise's state (12): anchored at the foot, as the set

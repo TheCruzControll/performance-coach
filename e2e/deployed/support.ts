@@ -341,18 +341,23 @@ async function closeSheet(page: Page, testId: string): Promise<void> {
 	await expect(page.getByTestId(testId)).toBeHidden();
 }
 
-/** Shows the exercise `name`: the clock sheet's All exercises, then its row (v2/10d, v2/11a). */
+/**
+ * Shows the exercise `name`: the clock sheet's All exercises, a screen beside the set (v2/11d),
+ * then its row (v2/10d, v2/11a).
+ */
 export async function showExercise(page: Page, name: string): Promise<void> {
 	const shown = (await exerciseHeading(page).allTextContents()).join().trim();
 	if (shown.endsWith(name)) return;
 	await page.getByTestId('workout-clock').click();
-	await page.getByTestId('clock-sheet').getByTestId('menu-exercises').click();
+	const sheet = page.getByTestId('clock-sheet');
+	await sheet.getByTestId('menu-exercises').click();
 	const list = page.getByTestId('workout-side');
+	await expect(sheet).toBeHidden();
 	await expect(list).toBeVisible();
 	const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	await list
-		.getByRole('button')
-		.filter({ hasText: new RegExp(`^\\s*(?:[A-Z]\\d )?${literal}\\s+\\d+ of \\d+ sets\\s*$`) })
+		.getByTestId('exercise-row')
+		.filter({ has: page.getByTestId('exercise-row-name').getByText(name, { exact: true }) })
 		.click();
 	await expect(list).toBeHidden();
 	await expect(exerciseHeading(page)).toHaveText(new RegExp(`${literal}\\s*$`));

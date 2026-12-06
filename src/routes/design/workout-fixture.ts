@@ -424,9 +424,44 @@ export function setsSoFar(logged: 1 | 2): SetsRow[] {
 	});
 }
 
-/** All exercises: the kit's session, one set of the superset done. */
+/** All exercises (v2/11d): the kit's session, one set of the superset done and the second of it at hand. */
 export const EXERCISE_ITEMS: readonly ExerciseItem[] = [
-	{ position: 1, label: null, name: 'Romanian deadlift', done: 2, total: 2 },
-	{ position: 2, label: 'A1', name: 'Pull-up', done: 1, total: 2 },
-	{ position: 3, label: 'A2', name: 'Plank', done: 0, total: 2 }
+	{
+		position: 1,
+		label: null,
+		name: 'Romanian deadlift',
+		done: 2,
+		total: 2,
+		state: 'planned',
+		scheme: '2 × 8',
+		added: false
+	},
+	{
+		position: 2,
+		label: 'A1',
+		name: 'Pull-up',
+		done: 1,
+		total: 2,
+		state: 'planned',
+		scheme: '2 × 6–10',
+		added: false,
+		set: 'Set 2 of 2'
+	},
+	{
+		position: 3,
+		label: 'A2',
+		name: 'Plank',
+		done: 0,
+		total: 2,
+		state: 'planned',
+		scheme: '2 × 0:45',
+		added: false
+	}
 ];
+
+/** The workout behind All exercises' specimen: three sets done, the clock paused at 12:40. */
+export function exercisesView(): WorkoutView {
+	const view = upNextView({ logged: [1, 1, 2], at: 2 });
+	const stopwatch = { startedAt: 0, accumulatedMs: 760_000, runningSince: null };
+	return { ...view, device: { ...view.device, stopwatch } };
+}

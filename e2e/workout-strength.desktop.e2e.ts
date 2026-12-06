@@ -1,7 +1,8 @@
 /**
  * The strength view in a desktop window (1440 × 900): the set screen alone in the main column
- * (v2/10d; v2/10e centres it), the session's exercises in the clock sheet's All exercises, the current
- * one marked aria-current, long names fitting both; 'Your plan changed' beside the column, so the
+ * (v2/10d; v2/10e centres it), the session's exercises on All exercises, a screen beside the set
+ * (v2/11d, the clock sheet's row opens it), the current one marked aria-current, long names fitting
+ * both; 'Your plan changed' beside the column, so the
  * centred set never moves as it arrives (v2/10f).
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -17,7 +18,7 @@ import {
 	closeSheet,
 	exerciseName,
 	gotoWorkout,
-	openClock,
+	openAllExercises,
 	seedWorkout,
 	setPosition,
 	workoutDay
@@ -25,15 +26,12 @@ import {
 
 const LONG = 'Single-arm dumbbell Bulgarian split squat with a three-second pause';
 
-/** All exercises, the clock sheet's row (the side list's interim home, v2/10d). */
+/** All exercises (v2/11d): a screen beside the set, opened from the clock sheet's row. */
 const side = (page: Page) => page.getByTestId('workout-side');
 const setScreen = (page: Page) => page.getByTestId('workout-main').getByTestId('set-logger');
 const heading = exerciseName;
 
-async function openExercises(page: Page) {
-	await (await openClock(page)).getByTestId('menu-exercises').click();
-	await expect(side(page)).toBeVisible();
-}
+const openExercises = openAllExercises;
 
 test.describe('the strength view on a desktop', () => {
 	// gotoWorkout holds /api/workouts/* with page.route, which WebKit applies only without a worker.
@@ -53,22 +51,46 @@ test.describe('the strength view on a desktop', () => {
 		await captureScreen(page, testInfo, 'workout-exercise');
 
 		await openExercises(page);
-		const rows = side(page).getByRole('listitem');
+		const rows = side(page).getByTestId('exercise-row');
 		await expect(rows).toHaveText([
-			/^Back squat\s*0 of 4 sets\s*$/,
-			/^Leg press\s*0 of 3 sets\s*$/,
-			/^Romanian deadlift\s*0 of 3 sets\s*$/,
-			/^A1 Pull-up\s*0 of 3 sets\s*$/,
-			/^A2 Plank\s*0 of 3 sets\s*$/
+			/^Back squat\s*Set 1 of 4\s*$/,
+			/^Leg press\s*3 × 10\s*$/,
+			/^Romanian deadlift\s*3 × 8\s*$/,
+			/^A1 Pull-up\s*3 × 6–10\s*$/,
+			/^A2 Plank\s*3 × 0:45\s*$/
 		]);
 		await expect(side(page).locator('[aria-current="step"]')).toHaveText(/Back squat/);
+
+		// A screen in the set's place, the 390 px column read from the top: its heading 40 under the
+		// top line, no clock in the line, the way back named for the exercise.
+		const title = side(page).getByRole('heading', { level: 1 });
+		await expect(title).toHaveText('Lower body & pull');
+		await expect(title).toBeFocused();
+		await expect(side(page).getByTestId('exercises-line')).toHaveText(/^0 of 16 sets · \d+:\d\d$/);
+		await expect(page.getByTestId('exercises-back')).toHaveText(/Back squat/);
+		await expect(page.getByTestId('workout-clock')).toHaveCount(0);
+		const [line, heading1, screen] = await Promise.all([
+			boxOf(page.getByTestId('workout-header')),
+			boxOf(title),
+			boxOf(page.getByTestId('workout-main'))
+		]);
+		expect(
+			Math.abs(heading1.y - (line.y + line.height) - 40),
+			'the heading 40 under the top line'
+		).toBeLessThanOrEqual(1);
+		expect(Math.abs(screen.width - 390), 'the 390 px column').toBeLessThanOrEqual(1);
+		await expectNoSideScroll(page);
+
 		await closeSheet(page, 'workout-side');
+		await expect(page.getByTestId('workout-clock')).toBeFocused();
 
 		await setPosition(page, workoutId, 4);
 		await page.reload();
 		await expect(heading(page)).toHaveText('A1 Pull-up');
 		await openExercises(page);
-		await expect(side(page).locator('[aria-current="step"]')).toHaveText(/^A1 Pull-up/);
+		await expect(side(page).locator('[aria-current="step"]')).toHaveText(
+			/^A1 Pull-up\s*Set 1 of 3\s*$/
+		);
 		await expect(side(page).locator('[aria-current]')).toHaveCount(1);
 	});
 
@@ -93,7 +115,7 @@ test.describe('the strength view on a desktop', () => {
 		}
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await openExercises(page);
-		const list = await boxOf(side(page).locator('.sheet'));
+		const list = await boxOf(side(page));
 		const name = await boxOf(side(page).getByText(LONG));
 		expect(name.x + name.width, 'the name inside All exercises').toBeLessThanOrEqual(
 			list.x + list.width + 1

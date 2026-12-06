@@ -20,6 +20,7 @@ import {
 	forceSafeArea,
 	gotoWorkout,
 	goToExercise,
+	openAllExercises,
 	openClock,
 	openSets,
 	readOutbox,
@@ -336,8 +337,8 @@ test.describe('logging a set (IndexedDB only)', () => {
 			states: ['now', 'todo', 'todo'],
 			exercise: 'A2 Plank'
 		});
-		await (await openClock(page)).getByTestId('menu-exercises').click();
-		await expect(page.getByTestId('workout-side').locator('[aria-current]')).toHaveText(/Plank/);
+		const list = await openAllExercises(page);
+		await expect(list.locator('[aria-current]')).toHaveText(/Plank/);
 		await closeSheet(page, 'workout-side');
 		// The plank logs a time, in m:ss, held (W6): its Done is Start, and held, Stop logs the
 		// seconds held (v2/10f).

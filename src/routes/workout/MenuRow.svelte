@@ -12,6 +12,9 @@
   danger colour (Discard it; never with a chevron), `disabled` holds it while a write is under
   way (dimmed), and `busy` marks the one doing it aria-busy (Discard it; Keep going beside it is
   only held). `describedby` names the sentence that says what the row does.
+  v2/11d (All exercises): `quiet` puts the words in the secondary colour (the list's last row,
+  Add an exercise), and `plus` draws a + in a 24 px slot where the chevron would be. The current
+  row's trailing words are in the text colour.
 -->
 <script lang="ts">
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -30,6 +33,10 @@
 		current?: boolean;
 		/** The words in the danger colour: a way out that cannot be taken back. No chevron. */
 		danger?: boolean;
+		/** The words in the secondary colour: a row that adds, after the list's own rows. */
+		quiet?: boolean;
+		/** A + in the chevron's place (Add an exercise). */
+		plus?: boolean;
 		/** Held while a write is under way: dimmed, not pressable. */
 		disabled?: boolean;
 		/** The row doing the write: aria-busy (the row held beside it is only disabled). */
@@ -56,6 +63,8 @@
 		trailing,
 		current = false,
 		danger = false,
+		quiet = false,
+		plus = false,
 		disabled = false,
 		busy = false,
 		describedby,
@@ -73,6 +82,7 @@
 	{href}
 	class="row"
 	class:danger
+	class:quiet
 	{onclick}
 	{onpointerdown}
 	disabled={href ? undefined : disabled}
@@ -84,7 +94,8 @@
 >
 	<span class="words">{@render children()}</span>
 	{#if trailing}<span class="trailing">{trailing}</span>{/if}
-	{#if opens || next}<span class="chevron"><Icon name="chevron-right" size={14} /></span>{/if}
+	{#if opens || next}<span class="chevron"><Icon name="chevron-right" size={14} /></span
+		>{:else if plus}<span class="chevron plus"><Icon name="plus" size={14} /></span>{/if}
 </svelte:element>
 
 <!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -125,6 +136,10 @@
 		color: var(--color-danger);
 	}
 
+	.quiet {
+		color: var(--color-text-secondary);
+	}
+
 	/* Held (the discard under way): the words go quiet, as Button's disabled. */
 	.row:disabled {
 		color: var(--color-text-disabled);
@@ -162,8 +177,18 @@
 		color: var(--color-text-secondary);
 	}
 
+	.row[aria-current] .trailing {
+		color: var(--color-text);
+	}
+
 	.chevron {
 		display: grid;
 		color: var(--color-text-tertiary);
+	}
+
+	/* The + sits in a 24 px slot, so the words end where a chevron's would. */
+	.plus {
+		justify-items: center;
+		width: 1.5rem; /* 24, Paper */
 	}
 </style>

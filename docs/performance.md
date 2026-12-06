@@ -1711,6 +1711,23 @@ the fix round cost 0.7 KB. Main at `ff82393b` is 1,094.9 KB (run 47673216834), w
 1.3 KB under 1,100 KB once the row merges. The deletions in v2/11d, v2/11f, v2/11h and v2/11i take the overage back; plan their
 headroom from the measured figure.
 
+v2/11d (All exercises is a screen) cannot be net zero as its spec expected: the screen is a
+heading, a ticking line, the row words, the aside plumbing in `StrengthView`, `Shell` and
+`TopLine`, and `MenuRow`'s `quiet` and `plus`, against a sheet of 1 KB. **This is an estimate, not
+a measurement** (no build runs on this machine): each changed file at HEAD and in the working tree
+was compiled with the Svelte compiler and minified with esbuild (JS) and its CSS, and the decoded
+sizes compared. Before the trim pass: +3.8 KB JS and +1.1 KB CSS (`ExercisesScreen` +1.5 and +0.7,
+`StrengthView` +1.4 and +0.07, `sheet-words.ts` +0.5, `MenuRow` +0.2 and +0.2, `Shell` +0.14,
+`+page.svelte` +0.11 CSS), **+4.95 KB**. After it (one shared padding on the screen's section, the
+heading's inherited rules dropped, `{@const}` for the current test, the aside's clean-up in its
+effect instead of an `onMount`): **+4.78 KB**. The rolldown build shortens the helper names the
+estimate leaves, so the true figure is probably 10 to 20 % lower, about +4 KB, from main's
+1,091 KB to about 1,095 KB. No file is added or removed from the precache (`ExerciseList.svelte`
+was never in the bundle); `sheet-words.ts` is now imported by two lazy chunks (the menu's and the
+screen's), which may make it a shared chunk (+1 file, about 0.15 KB). The owner accepted about
++4 KB for this row; `v2/11f`, `v2/11h` and `v2/11i`'s deletions take it back. Replace this
+paragraph with CI's figure from the pull request's `pnpm budgets` output.
+
 ### Headroom and the M4 workout-screen plan
 
 The tightest route was `/train` at 55.5 KB of 60 KB (4.5 KB headroom) when this plan was made;

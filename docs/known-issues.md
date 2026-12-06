@@ -547,10 +547,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   plan changed' reopens `/workout?start=`, which now stops at Before you start, so it needs a
   second Start. Back reads '‹ Today' (Paper) but goes back where the owner came from in the app,
   the session page. Both follow the spec's defaults. Closes on the owner's answer.
-- **`ExerciseList` is drawn nowhere since v2/10d.** It was the side column from 1024 px; focus
-  mode has none, and All exercises is `ExercisesSheet`'s rows (v2/10c), not this list, so
-  `src/routes/workout/ExerciseList.svelte` is kept but unused. Closes when it is drawn again or
-  deleted.
+- **All exercises counts a kit's warm-up sets in its totals (v2/11d, found while building it).**
+  `StrengthView`'s `ExerciseItem.total` is the kit's set count, warm-ups included, as `flow.ts`
+  counts a slot's planned sets, but the set screen's 'Set 2 of 4' counts working sets only. An
+  exercise with a warm-up set can read '1 of 5 sets' on All exercises and 'set 1 of 4' on its
+  set. Closes when both count the same sets (v2/11f or a later row), with a test over a kit that
+  has a warm-up.
 - **Paper's desktop plate words differ from the phone's** ('What goes on the bar', 'Plates at this
   gym'); the app uses the phone's ('Plates per side', 'Bar and plates'), at every width. Closes
   when Paper agrees, or with v2/25.
