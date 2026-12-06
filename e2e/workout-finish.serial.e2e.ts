@@ -345,6 +345,9 @@ test.describe('finishing a workout', () => {
 		await expect(header.getByTestId('stopwatch')).toHaveCount(0);
 		await expect(menuButton(page)).toHaveCount(0);
 		await expect(header.getByTestId('keep-going')).toHaveText(/Workout/);
+		// No clock, so no dot (v2/12a): the word, when there is one, stands alone.
+		await expect(header.locator('.dot')).toHaveCount(1);
+		await expect(header.locator('.dot')).toBeHidden();
 		await expect(page).toHaveTitle('Done · Workout · Performance Coach');
 		await captureScreen(page, testInfo, 'workout-done-plain');
 		await audit(page, 'Done, plain');

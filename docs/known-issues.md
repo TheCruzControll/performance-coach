@@ -40,6 +40,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   by a tap), so the same row reads as a write row and then as a review. Owner question: should one load write every due, covered week (last week too)? The
   default is one. Closed by: the owner's answer, or a change to the rules in
   `review-prompt.server.ts` and `load.ts`.
+- **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
+  `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
+  `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),
+  and it is not a button, since nothing waits (Q5; E1's legend says 'Tap any of them'). Offline
+  says its count, `Offline, 4 waiting` (Q6; Paper's R6 draws `Offline, will sync`), and just
+  `Offline` when none waits. `Sign in to sync` is red text, not a button, until `v2/12c` gives the
+  sheet its signed-out kind, so the signed-out page is the way in until then. Closed by: the
+  owner's answers, or each default confirmed when `v2/12`'s last sub-row merges.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
   and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'

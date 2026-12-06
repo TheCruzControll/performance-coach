@@ -351,6 +351,26 @@ and updates milestones.md.
   page takes back 2.7 KB: 289 files and 1,087.2 KB decoded (459.7 KB gzip), measured on the fix
   round's head (run 47660548288). The unit run, the e2e run (the strength focus specs
   prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
+- **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
+  four for `v2/12`.** The strength workout's top line says the sync status as one word of
+  tertiary text, no icon and no pill, then a dot and the clock: `Saved · 12:40`,
+  `Offline, 4 waiting · 12:40`. It is red only when the owner is needed (`1 needs attention`,
+  `Sign in to sync`, `Add a passkey to sync`). `SyncPill` gains `variant="word"` (the pill stays
+  the default, for the run and class pages' header and the resume line); `SyncStatus` passes it,
+  `Shell`'s one status snippet chooses it from `focus`, and `TopLine` draws the dot, only between
+  a word and a clock. `syncWords` takes Paper E1's words for both looks: `Saving`,
+  `Offline, N waiting` (`Offline` with none), `Can’t connect, N waiting`, `Sign in to sync` (no
+  count), `Add a passkey to sync`. The visible words are a new node on each change, inside the
+  same reserved box, so a change of words shifts nothing. Sync itself is untouched (no file under
+  `src/lib/client/workout` or the server changed). `/design` → Workout shows the word list
+  (`sync-words`) above the pill list (`sync-pills`). The signed-out word is still text until
+  `v2/12c`. The clock sheet's line (`clockLine`) keeps its own short words and reads the same
+  states. Precache, measured by the budgets job: this head 294 files and 1,091.4 KB decoded
+  (462.3 KB gzip, run 47669904078) against main 80c43cd2's 294 files and 1,089.5 KB (run
+  47666949116): +1.9 KB and no new file, against the spec's 1 KB share, so this row is 0.9 KB
+  over it (CSS +1.3, HTML +0.3, JS +0.3); `v2/12c`'s sheet rewrite is where it is taken back.
+  Known issue: the three open questions (`docs/known-issues.md`). The unit run, the e2e run and
+  the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

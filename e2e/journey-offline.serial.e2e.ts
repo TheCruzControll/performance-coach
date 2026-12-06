@@ -453,7 +453,7 @@ test.describe('journey 2: offline logging, reconnect sync and replays', () => {
 		await expect
 			.poll(async () => (await readOutbox(page)).map((e) => e.envelope.type))
 			.toEqual(['set.log', 'set.log', 'set.log', 'set.log', 'set.edit', 'set.delete']);
-		await expect(pill(page)).toHaveText('Offline · 6 pending');
+		await expect(pill(page)).toHaveText('Offline, 6 waiting');
 		const batch = (await readOutbox(page)).map((e) => e.envelope);
 		const logs = await queued(page, 'set.log');
 		expect(logs).toHaveLength(4);

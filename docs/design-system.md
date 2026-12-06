@@ -910,7 +910,7 @@ later-pass screen).
   (at most `--content-readable`). A session, the start flow and every state screen keep one
   readable column, centred. Below 1024 px one column, a run's logger in the thumb zone. With no
   workout, `/workout` has no header: 'What did you do' sits at
-  the foot of the window with its × at the top, the sync pill beside it once a change has waited
+  the foot of the window with its × at the top, the sync word beside it once a change has waited
   (a discard not yet synced), in the readable column from 1024 px.
 - **Workout history** (`/progress/workouts/[[id]]`): split. One line a session (its day word, the
   title and the length), grouped by week ('This week', 'Last week') then month, the workouts
@@ -1076,7 +1076,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 
 - **Focus mode** (v2/10d). The workout lives outside the shell: no tab bar, no rail and no header.
   The top line (`TopLine`) has the × at the left, the workout menu's trigger until `v2/11`'s
-  Leaving, and the sync status and the plain clock at the right; the workout's title is the page's
+  Leaving, and the sync word, a dot and the plain clock at the right; the workout's title is the page's
   heading for assistive tech only. Each place is kept while its piece loads, so the line never
   moves.
 - **Safe areas.** No shell applies them here, so the workout does: the top line `--safe-top` and
@@ -1144,7 +1144,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   is held, and Rest and sounds. The label line's menu is the exercise's options
   (`ExerciseActionsSheet`).
 - **Never colour alone.** Set states are words ('Now', 'Done', '2 missed', 'Not saved on this
-  device'), the sync status is an icon and words, a picked effort is the inverse fill with its
+  device'), the sync status is words, red only when the owner is needed, a picked effort is the inverse fill with its
   numeral, and a changed slot says so in a quiet line ('Swapped for this session, instead of Leg
   press').
 - **Targets.** At least 44 × 44 px at every width (the numbers sheet's ± are 60 px, Done 72 px
@@ -1187,10 +1187,10 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `EffortRow`                      | The effort after a set (v2/10a): 6 to 10 in five 52 px radios named by their numerals, in a fieldset; Easy and All out under them; picked is the inverse fill. `scale="ten"` (v2/13a): 1 to 10 in two rows, an `error` line, `clearable` with an underlined 'Leave it out'.                                 |
 | `HoldClock`                      | A timed set held (v2/10f): the label line, the time held counting up from 0:00 in 112 px numerals (a timer named Held), a 3 px bar filling to the target as one CSS animation, 'of 0:45'; 'Time' said politely as it is reached. The set screen's block while held.                                         |
 | `Stopwatch`                      | The workout's running time (a `timer`, not announced each second); the time is the Pause button; paused, it dims and opens Resume and Reset. `variant="plain"` (v2/10d) is the top line's clock, the time alone in a 44 × 44 button; with `onopen` (v2/11a) it opens the clock's sheet.                     |
-| `SyncPill`                       | Saved, Saving…, Offline · N pending, Retrying in n s, N need attention, Sign in to sync, Finish adding your passkey: icon and words, a fixed box, a 44 px button to the sync sheet.                                                                                                                         |
+| `SyncPill`                       | Saved, Saving, Offline, N waiting, Can’t connect, N waiting, Retrying in n s, N need attention, Sign in to sync, Add a passkey to sync. `variant="word"` (the strength top line, v2/12a): one quiet word, no icon; `pill`: icon and words. A fixed box, a 44 px button to the sync sheet.                   |
 | `ExerciseHistorySheet`           | A lift's last times (v2/16d): a lead, 'Best estimated max 123.5 kg', then a 60 px row a session (day, '4 × 5', heaviest load; not a link), Show older, See this lift in Progress, Ask the coach. A state is one line: empty rows loading, a red Try again, offline, gone. A 480 px dialog from 1024 px.     |
 | `SetScreen`                      | `src/routes/workout`, like the rest. The set as the whole screen (v2/10d): the label line (its options), the dashes (Sets so far), the XL and M numerals (each opens N1), the hint (last time opens the history), Done and one link. A set not saved keeps its values, a red line and Try again.            |
-| `TopLine`                        | Focus mode's top line (v2/10d): the × (the menu's trigger), or a back link in its place: '‹ Workout' on Done (v2/10g), or `backLabel`'s words (v2/13b). Then the sync status and the plain clock (none with a back, nor on a class); the title for assistive tech only; at a desk 40 px down, 48 px in.     |
+| `TopLine`                        | Focus mode's top line (v2/10d): the × (the menu's trigger), or a back link in its place: '‹ Workout' on Done (v2/10g), or `backLabel`'s words (v2/13b). Then the sync word, a dot and the plain clock (no clock with a back, nor on a class); the title for assistive tech; at a desk 40 px down, 48 px in. |
 | `RestScreen`                     | The resting screen (v2/10b, `src/routes/workout`): the time left in 112 px numerals over a 3 px bar, exact after a reload; Paused and Rest over; the effort's five radios; the Next row; Start next set (Start set n once over). Tapping the time adds 30 s. The clock sheet holds Pause, Resume and Reset. |
 | `StepperSheet`                   | Changing a number (v2/10c): N1, the set's load and amount as 60 px steppers in a dialog named by the set with no title drawn, and Use 102.5 × 5 (a hold's Log 0:40); N2, How many did you get?, the reps alone and Log 100 × 3.                                                                             |
 | `WhatHappenedSheet`              | What happened? (v2/10c): I got fewer reps (N2 over it), Skip this set, Skip this exercise and Something hurts (the pain sheet over it), each only where it applies; 60 px rows, a chevron on a row that opens a sheet.                                                                                      |

@@ -326,7 +326,7 @@ export const weightField = (page: Page) =>
 export const repsField = (page: Page) =>
 	numbers(page).getByRole('spinbutton', { name: 'Reps', exact: true });
 
-/** The workout's sync status in its top line: 'Saved', 'Offline · 3 pending'. */
+/** The workout's sync status in its top line: 'Saved', 'Offline, 3 waiting'. */
 export const syncPill = (page: Page) => page.getByTestId('sync-pill');
 
 /** Opens the set's numbers from its large numeral. */
