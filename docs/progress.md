@@ -600,6 +600,23 @@ and updates milestones.md.
   (docs/performance.md). The review's fix
   round counts Consistency's months by their complete weeks and the week in progress alone, and
   gives Muay Thai's and Consistency's rows their twin's every slot.
+- **Instrument v2 each Look closer row opens its page; Strength's are in words (`v2/15c`), the
+  third of eight for `v2/15`.** Under Strength, Running and Recovery the Look closer rows are links
+  (a title, its answer, the chevron) to `/progress/{view}/muscle-groups`, `volume`, `effort`,
+  `records`, `lifts` (All lifts), `efforts`, `heart-rate`, `paces` and `notes`, keeping the period,
+  where they were disclosures that closed again after Back. The page (`CloserPage.svelte`, the same
+  `[view]/[detail]` route) is titled by its row ('Weekly volume · Strength · Progress'), has a
+  back link to the view, then says a sentence, then its rows (a label over them where it has one),
+  lines, link rows and table twins in the kept test ids. Strength's four are in words: Muscle
+  groups ('Your chest gets less work than it needs. The rest is on target', rows with the hard sets
+  and 'low', 'on target' or 'high', the groups off target in 600, under 'Hard sets last week'),
+  Weekly volume ('You do 58 hard sets a week now, more than before'), Effort ('Your sets feel as
+  hard as planned') and New records ('Nine new records in the last 12 weeks'). Running's and
+  Recovery's pages say their title until `v2/15d`; All lifts' is the plain list under 'Lifts' until
+  `v2/15e`. A page the period has no closer for says the view's state words, else 'Nothing to show
+  here for the last 12 weeks'. `/progress` is sent each closer as its row (`summaryOf`), not its
+  rows, lines and twins. No schema change, no metric changes. CI proves the route budgets and the
+  e2e (the closer readers go to the page: `gotoCloser`); the leaf only loses the disclosure.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the

@@ -4,14 +4,14 @@
  * out, server-rendered from the strength service. On the twelve-weeks history each key lift's best
  * estimated 1RM, the weekly tonnage, the shown week's hard sets per muscle group, the RPE deviation
  * and the PRs equal the SQL oracles (e2e/oracles/), with and without JavaScript: each is read
- * through its kept hook, in its row or in the Look closer disclosure that holds it, opened first;
- * the deload week's range is its scaled one; a Look closer row opens and closes from the keyboard,
- * and one left open is not open on the next view (the rows are keyed by their own key, How it's
- * worked out by the view); the period
+ * through its kept hook, in its row or on the page its Look closer row opens (v2/15c: a link, not
+ * a disclosure); the deload week's range is its scaled one; a Look closer row opens its page from
+ * the keyboard and Back returns to it, each page says its sentence and is titled by its name; the
+ * period
  * sheet's links (and without JavaScript the links under the period line) keep the view, and lifts
  * open their page; a first week is told
- * that it is under way, with the week so far; axe is clean in both themes on a phone, every
- * disclosure open, and in a desktop window, where the list sits beside the view (v2/14g), its
+ * that it is under way, with the week so far; axe is clean in both themes on a phone, on every
+ * Look closer page too, and in a desktop window, where the list sits beside the view (v2/14g), its
  * Strength row the page, and Tab goes period, the list, then the view's chart, rows, Look closer
  * and How.
  *
@@ -66,16 +66,58 @@ const numberIn = async (locator: Locator) =>
 const tableRows = (frame: Locator) => frame.getByTestId('chart-table').locator('tbody tr');
 
 /**
- * Opens a disclosure by its own summary, its first child (the table twins inside it are
- * disclosures with summaries of their own), unless it is open already.
+ * Opens a disclosure by its own summary, its first child (the table twins are disclosures with
+ * summaries of their own), unless it is open already.
  */
 async function open(details: Locator) {
 	if ((await details.getAttribute('open')) === null)
 		await details.locator(':scope > summary').click();
 	await expect(details).toHaveAttribute('open', '');
 }
-/** A Look closer row: muscle-groups, volume, effort, records, all-lifts. */
-const openCloser = (page: Page, key: string) => open(page.getByTestId(`closer-${key}`));
+
+/** The page a Look closer row opens: its key, but All lifts' `all-lifts` is `lifts`. */
+const detailOf = (key: string) => (key === 'all-lifts' ? 'lifts' : key);
+/** What each page is called, in its title and its h1 (visually hidden but for Lifts'). */
+const CLOSER_NAME: Record<string, string> = {
+	'muscle-groups': 'Muscle groups',
+	volume: 'Weekly volume',
+	effort: 'Effort',
+	records: 'New records',
+	'all-lifts': 'Lifts'
+};
+
+/**
+ * Follows a Look closer row (a link, v2/15c) to its page, over the period the view shows, and waits
+ * for it to hydrate (without JavaScript the page is a document, and the wait is the network's).
+ * The page is named by one h1 and by its title.
+ */
+async function gotoCloser(page: Page, key: string) {
+	const period = new URL(page.url()).searchParams.get('period');
+	const link = page.getByTestId(`closer-${key}`);
+	// The link leaves the default 12 weeks out of its address.
+	const href = `/progress/strength/${detailOf(key)}${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the row keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+	await expect(page.getByTestId('closer-page')).toBeVisible();
+	await expect(
+		page.getByRole('heading', { level: 1, name: CLOSER_NAME[key]!, exact: true })
+	).toHaveCount(1);
+	await expect(page).toHaveTitle(`${CLOSER_NAME[key]} · Strength · Progress · Performance Coach`);
+	await page.waitForLoadState('networkidle');
+}
+/** Goes back from a page to the Strength view. */
+async function leaveCloser(page: Page) {
+	await page.goBack();
+	await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'strength');
+	await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+}
+/** Reads `read` on a Look closer's page, then goes back to the view. */
+async function onCloser(page: Page, key: string, read: () => Promise<void>) {
+	await gotoCloser(page, key);
+	await read();
+	await leaveCloser(page);
+}
 /**
  * Follows the Strength view's "How it’s worked out" link to its page (v2/15a), over the period the
  * view shows, and waits for it to hydrate.
@@ -126,14 +168,15 @@ const keyOf = (seeded: SeededAnalytics, id: string) =>
 
 /**
  * Each key lift's best estimated 1RM equals the oracle's over the period's complete weeks: the
- * first five are the screen's rows, a sixth sits under All lifts, each with its best-e1rm value.
+ * first five are the screen's rows, a sixth is on the Lifts page (expectLifts), each with its
+ * best-e1rm value.
  */
-async function expectBestE1rms(page: Page, seeded: SeededAnalytics, weeks: number) {
+async function expectBestE1rms(page: Page, seeded: SeededAnalytics, weeks: number, most = 5) {
 	const { from, to } = periodOf(seeded, weeks);
 	await expect(page.getByTestId('key-lift').first()).toBeVisible();
 	const lifts = await page.getByTestId('key-lift').all();
 	expect(lifts.length, 'key lifts are listed').toBeGreaterThan(0);
-	expect(lifts.length).toBeLessThanOrEqual(6);
+	expect(lifts.length).toBeLessThanOrEqual(most);
 	for (const lift of lifts) {
 		const key = keyOf(seeded, (await lift.getAttribute('data-exercise'))!);
 		const best = await bestE1rmBetween(key, from, to);
@@ -145,45 +188,115 @@ async function expectBestE1rms(page: Page, seeded: SeededAnalytics, weeks: numbe
 }
 
 /**
- * The tonnage table twin, under Look closer → Weekly volume (opened first, unless the page has no
- * JavaScript: the twin is in the markup): the period's complete weeks, then this week so far.
+ * The Lifts page (All lifts' row, when the period has a sixth key lift or another lift): a sixth key
+ * lift's best estimate equals the oracle's, as a row's does, and every other lift is a link to its
+ * page.
  */
-async function expectTonnage(page: Page, seeded: SeededAnalytics, weeks: number, reveal = true) {
-	if (reveal) await openCloser(page, 'volume');
-	const oracle = (await weeklyTonnage(seeded.today)).slice(-(weeks + 1));
-	const rows = tableRows(page.getByTestId('chart-tonnage'));
-	await expect(rows).toHaveCount(weeks + 1);
-	await expect(rows.last()).toHaveAttribute('data-in-progress', 'true');
-	for (const [i, week] of oracle.entries()) {
-		const cell = rows.nth(i).locator('td').first();
-		expect(await numberIn(cell), `tonnage, week of ${week.weekStart}`).toBeCloseTo(
-			week.tonnageKg,
-			-1
-		);
-	}
+async function expectLifts(page: Page, seeded: SeededAnalytics, weeks: number) {
+	if ((await page.getByTestId('closer-all-lifts').count()) === 0) return;
+	await onCloser(page, 'all-lifts', async () => {
+		const { from, to } = periodOf(seeded, weeks);
+		await expect(page.getByTestId('detail-title')).toHaveText('Lifts');
+		for (const lift of await page.getByTestId('key-lift').all()) {
+			const key = keyOf(seeded, (await lift.getAttribute('data-exercise'))!);
+			const best = await bestE1rmBetween(key, from, to);
+			expect(await valueOf(lift.getByTestId('best-e1rm')), `${key}, a sixth lift`).toBeCloseTo(
+				best!,
+				1
+			);
+		}
+		for (const other of await page.getByTestId('other-lift').all())
+			await expect(other).toHaveAttribute('href', /^\/progress\/exercises\/[^/]+$/);
+	});
 }
 
-/** The shown (last complete) week's hard sets per group, under Look closer → Muscle groups. */
-async function expectGroups(page: Page, seeded: SeededAnalytics, reveal = true) {
-	if (reveal) await openCloser(page, 'muscle-groups');
-	const week = addDays(seeded.weekStart, -7);
-	const oracle = (await hardSetsByGroup(seeded.today)).filter((row) => row.weekStart === week);
-	const rows = tableRows(page.getByTestId('chart-groups'));
-	expect(await rows.count(), 'the major groups are judged').toBeGreaterThan(0);
-	for (const row of await rows.all()) {
-		const label = (await row.locator('th').textContent())!.trim();
-		const group = Object.entries(MUSCLE_GROUP_LABEL).find(([, name]) => name === label)![0];
-		const expected = oracle.find((o) => o.group === group)?.hardSets ?? 0;
-		expect(await numberIn(row.locator('td').first()), `${label} hard sets`).toBeCloseTo(
-			expected,
-			1
+/**
+ * The tonnage table twin, on Weekly volume's page (gone to from its row and left after): the
+ * period's complete weeks, then this week so far.
+ */
+async function expectTonnage(page: Page, seeded: SeededAnalytics, weeks: number) {
+	await onCloser(page, 'volume', async () => {
+		const oracle = (await weeklyTonnage(seeded.today)).slice(-(weeks + 1));
+		const rows = tableRows(page.getByTestId('chart-tonnage'));
+		await expect(rows).toHaveCount(weeks + 1);
+		await expect(rows.last()).toHaveAttribute('data-in-progress', 'true');
+		// Its sentence is about the hard sets a week, the figure beside tonnage on this page.
+		await expect(page.getByTestId('detail-statement')).toHaveText(
+			/^(You do (a steady )?[\d.,]+ hard sets? a week|No hard sets in these weeks)/
 		);
-	}
+		for (const [i, week] of oracle.entries()) {
+			const cell = rows.nth(i).locator('td').first();
+			expect(await numberIn(cell), `tonnage, week of ${week.weekStart}`).toBeCloseTo(
+				week.tonnageKg,
+				-1
+			);
+		}
+	});
 }
 
-/** Every Look closer row, open: what an audit reads with them shown (How is a page of its own). */
-async function openEverything(page: Page) {
-	for (const closer of await page.locator('[data-testid^="closer-"]').all()) await open(closer);
+/**
+ * The shown (last complete) week's hard sets per group, on Muscle groups' page: each `group` row is
+ * the oracle's hard sets for it (as the twin's rows are), and the sentence names every low group, or
+ * counts them when there are three or more.
+ */
+async function expectGroups(page: Page, seeded: SeededAnalytics) {
+	await onCloser(page, 'muscle-groups', async () => {
+		const week = addDays(seeded.weekStart, -7);
+		const oracle = (await hardSetsByGroup(seeded.today)).filter((row) => row.weekStart === week);
+		const hardSets = (group: string) => oracle.find((o) => o.group === group)?.hardSets ?? 0;
+		const rows = tableRows(page.getByTestId('chart-groups'));
+		expect(await rows.count(), 'the major groups are judged').toBeGreaterThan(0);
+		for (const row of await rows.all()) {
+			const label = (await row.locator('th').textContent())!.trim();
+			const group = Object.entries(MUSCLE_GROUP_LABEL).find(([, name]) => name === label)![0];
+			expect(await numberIn(row.locator('td').first()), `${label} hard sets`).toBeCloseTo(
+				hardSets(group),
+				1
+			);
+		}
+		// The rows say the same: one per judged group, each its week's hard sets and its status.
+		const groups = page.getByTestId('group');
+		await expect(groups).toHaveCount(await rows.count());
+		await expect(page.getByText('Hard sets last week', { exact: true })).toBeVisible();
+		const low: string[] = [];
+		for (const row of await groups.all()) {
+			const group = (await row.getAttribute('data-group'))!;
+			expect(await valueOf(row), `${group} hard sets`).toBeCloseTo(hardSets(group), 1);
+			expect(['below', 'within', 'above']).toContain(await row.getAttribute('data-status'));
+			if ((await row.getAttribute('data-status')) === 'below')
+				low.push(MUSCLE_GROUP_LABEL[group as keyof typeof MUSCLE_GROUP_LABEL]);
+		}
+		const statement = page.getByTestId('detail-statement');
+		await expect(statement).toBeVisible();
+		if (low.length === 0) await expect(statement).not.toContainText('less work than');
+		else if (low.length >= 3) await expect(statement).toContainText('groups get less work than');
+		else
+			for (const name of low) {
+				// A group's name mid-sentence: its first letter lowered ('Glutes & hips' is 'glutes & hips').
+				await expect(statement).toContainText(name.charAt(0).toLowerCase() + name.slice(1));
+			}
+	});
+}
+
+/**
+ * Every Look closer page, in both themes at 393 px and at 320 px with nothing scrolling sideways:
+ * what an audit reads on a view's pages (How and the numbers are theirs).
+ */
+async function auditClosers(page: Page, label: string) {
+	const keys = await page
+		.locator('[data-testid^="closer-"]')
+		.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!.slice('closer-'.length)));
+	expect(keys.length, 'the view has Look closer rows').toBeGreaterThan(0);
+	for (const key of keys) {
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoCloser(page, key);
+		await auditBothThemes(page, `${label}, ${CLOSER_NAME[key]}`);
+		await expectNoSideScroll(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expectNoSideScroll(page);
+		await leaveCloser(page);
+	}
+	await page.setViewportSize({ width: 393, height: 659 });
 }
 
 test.describe('twelve weeks', () => {
@@ -204,20 +317,26 @@ test.describe('twelve weeks', () => {
 		await expectTonnage(page, seeded, 12);
 		await expectGroups(page, seeded);
 
-		await openCloser(page, 'effort');
-		const { from, to } = periodOf(seeded, 12);
-		const rpe = await rpeSummary(from, to);
-		expect(await valueOf(page.getByTestId('tile-rpe-deviation')), 'RPE deviation').toBeCloseTo(
-			rpe.deviation!,
-			1
-		);
-		expect(await valueOf(page.getByTestId('tile-avg-rpe')), 'average RPE').toBeCloseTo(
-			rpe.meanRpe!,
-			1
-		);
+		await onCloser(page, 'effort', async () => {
+			const { from, to } = periodOf(seeded, 12);
+			const rpe = await rpeSummary(from, to);
+			expect(await valueOf(page.getByTestId('tile-rpe-deviation')), 'RPE deviation').toBeCloseTo(
+				rpe.deviation!,
+				1
+			);
+			expect(await valueOf(page.getByTestId('tile-avg-rpe')), 'average RPE').toBeCloseTo(
+				rpe.meanRpe!,
+				1
+			);
+			// The sentence says how far the sets sit from their plan, in the words of one of the three.
+			await expect(page.getByTestId('detail-statement')).toHaveText(
+				/^(Your sets feel (as hard as planned|a little off what was planned|well off what was planned)|Effort is judged once a planned set has an RPE)$/
+			);
+		});
 
 		// Every record of the period and this week, against all earlier training.
-		await openCloser(page, 'records');
+		await gotoCloser(page, 'records');
+		const { from } = periodOf(seeded, 12);
 		const records = [];
 		for (const key of Object.keys(seeded.exercises))
 			records.push(...(await prRows(key)).filter((pr) => pr.day >= from && pr.day <= seeded.today));
@@ -234,11 +353,21 @@ test.describe('twelve weeks', () => {
 			).toBe(true);
 		}
 		await expect(items.filter({ hasText: 'Estimated 1RM' }).first()).toContainText('Estimated');
+		// Its sentence counts them: every record of the period, in words up to ten and digits after.
+		const COUNT = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+		const n = records.length;
+		const said =
+			n === 0 ? 'No new record' : `${COUNT[n - 1] ?? n} new ${n === 1 ? 'record' : 'records'}`;
+		await expect(page.getByTestId('detail-statement')).toHaveText(`${said} in the last 12 weeks`);
+		await leaveCloser(page);
+
+		// The Lifts page holds a sixth key lift, and every lift of the period beyond the five.
+		await expectLifts(page, seeded, 12);
 	});
 
 	test('the deload week’s range is the full range scaled by its volume', async ({ page }) => {
 		await gotoHydrated(page, STRENGTH);
-		await openCloser(page, 'muscle-groups');
+		await gotoCloser(page, 'muscle-groups');
 		const range = async (week: string) => {
 			const label = `Week of ${shortDate(week).split(' ').slice(1).join(' ')}`;
 			const row = tableRows(page.getByTestId('range-weeks')).filter({
@@ -262,50 +391,37 @@ test.describe('twelve weeks', () => {
 		);
 	});
 
-	test('a Look closer row opens and closes from the keyboard', async ({ page }) => {
-		await gotoHydrated(page, STRENGTH);
-		const volume = page.getByTestId('closer-volume');
-		const summary = volume.locator(':scope > summary');
-		await summary.focus();
-		await expect(summary).toBeFocused();
-		await page.keyboard.press('Enter');
-		await expect(volume).toHaveAttribute('open', '');
-		await expect(page.getByTestId('tile-tonnage')).toBeVisible();
-		await page.keyboard.press('Space');
-		await expect(volume).not.toHaveAttribute('open', '');
-	});
-
-	test('a Look closer row left open is not open on the next view: each row is its own closer', async ({
+	test('a Look closer row opens its page from the keyboard, and Back returns to it', async ({
 		page
 	}) => {
 		await gotoHydrated(page, STRENGTH);
-		const closers = page.locator('[data-testid^="closer-"]');
-		const first = closers.first();
-		const key = await first.getAttribute('data-testid');
-		await open(first);
-		// A link inside the app goes to Running without leaving the page, as the list beside a view
-		// will (v2/14g): the same screen takes Running's data. A row kept by its place, not its key,
-		// would keep the first row's `open` for Running's own first row.
-		await page.evaluate(() => {
-			const link = document.createElement('a');
-			link.href = '/progress?view=running';
-			link.textContent = 'Running';
-			link.dataset.testid = 'to-running';
-			document.querySelector('[data-testid="progress-screen"]')!.append(link);
-		});
-		await page.getByTestId('to-running').click();
-		await expect(page).toHaveURL(/\/progress\?view=running$/);
-		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
-		// The page was not loaded again: the link is still where it was put.
-		await expect(page.getByTestId('to-running')).toHaveCount(1);
-		await expect(page.getByTestId(key!)).toHaveCount(0);
-		await expect(closers.first()).toBeVisible();
-		await expect(page.locator('[data-testid^="closer-"][open]')).toHaveCount(0);
-		// How it’s worked out is a link to the view's own page, which the same screen now points at.
-		await expect(page.getByTestId('how-worked-out')).toHaveAttribute(
-			'href',
-			'/progress/running/how'
-		);
+		const volume = page.getByTestId('closer-volume');
+		// The row is a link: Tab reaches it, and Enter follows it (no disclosure, no Space).
+		await expect(volume).toHaveAttribute('href', '/progress/strength/volume');
+		await volume.focus();
+		await expect(volume).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/\/progress\/strength\/volume$/);
+		await expect(page.getByRole('heading', { level: 1, name: 'Weekly volume' })).toHaveCount(1);
+		await expect(page.getByTestId('tile-tonnage')).toBeVisible();
+		// Back lands on the view with the row it came from in view, not at the top of it.
+		await page.goBack();
+		await expect(page).toHaveURL(/\/progress\?view=strength$/);
+		await expect(page.getByTestId('closer-volume')).toBeInViewport();
+	});
+
+	test('each page is titled by its name, and says its sentence', async ({ page }) => {
+		await gotoHydrated(page, STRENGTH);
+		const keys = ['muscle-groups', 'volume', 'effort', 'records'];
+		for (const key of keys) {
+			await gotoCloser(page, key);
+			// A sentence of its own, not its row's title again.
+			const statement = page.getByTestId('detail-statement');
+			await expect(statement).toBeVisible();
+			await expect(statement).not.toHaveText(CLOSER_NAME[key]!);
+			await expect(page.getByTestId('progress-back')).toHaveText(/Strength/);
+			await leaveCloser(page);
+		}
 	});
 
 	test('a period link keeps the view, and a lift opens its page', async ({ page }) => {
@@ -327,17 +443,19 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId('exercise-detail')).toBeVisible();
 	});
 
-	test('axe is clean in both themes, every disclosure open; the phone screen is captured, and 320 px fits', async ({
+	test('axe is clean in both themes, on every Look closer page too; the phone screen is captured, and 320 px fits', async ({
 		page
 	}, testInfo) => {
 		await page.setViewportSize({ width: 393, height: 659 });
 		await gotoHydrated(page, STRENGTH);
 		await captureScreen(page, testInfo, 'progress-strength-phone');
-		await openEverything(page);
 		await auditBothThemes(page, 'Progress strength');
 		await expectNoSideScroll(page);
 		await page.setViewportSize({ width: 320, height: 640 });
 		await expectNoSideScroll(page);
+
+		// Each Look closer row's page, the same.
+		await auditClosers(page, 'Progress strength');
 
 		// Its How it’s worked out page, in both themes, and at 320 px.
 		await page.setViewportSize({ width: 393, height: 659 });
@@ -411,9 +529,7 @@ test.describe('twelve weeks', () => {
 				locator.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''));
 			const views = await ids(page.getByTestId('progress-views').locator('a'));
 			const lifts = await ids(page.getByTestId('progress-rows').locator('a'));
-			const closers = await ids(
-				page.getByTestId('progress-look-closer').locator(':scope > details')
-			);
+			const closers = await ids(page.getByTestId('progress-look-closer').locator(':scope > a'));
 			expect(lifts.length, 'the lifts are links').toBeGreaterThan(0);
 			const order = [
 				...views,
@@ -447,16 +563,17 @@ test.describe('twelve weeks', () => {
 			page
 		}) => {
 			await page.goto(STRENGTH);
-			// The disclosures are closed, and their figures and twins are in the markup.
+			// Each Look closer row is a link: followed without JavaScript, its page holds the figures and
+			// twins in the markup.
 			await expectBestE1rms(page, seeded, 12);
-			await expectTonnage(page, seeded, 12, false);
-			await expectGroups(page, seeded, false);
+			await expectTonnage(page, seeded, 12);
+			await expectGroups(page, seeded);
 			await expect(page.getByTestId('progress-chart').getByTestId('chart-no-js')).toHaveText(
 				'Chart needs JavaScript'
 			);
 			await tapPeriod(page, 'Last 4 weeks');
 			await expect(page).toHaveURL(/\/progress\?view=strength&period=4w$/);
-			await expectTonnage(page, seeded, 4, false);
+			await expectTonnage(page, seeded, 4);
 		});
 	});
 });
@@ -484,11 +601,23 @@ test.describe('a new lifter', () => {
 			'data-value',
 			/^\d+(\.\d+)?$/
 		);
-		// The week so far is said under the volume figures, in Look closer → Weekly volume.
-		await openCloser(page, 'volume');
+		// The week so far is said under the volume figures, on Look closer → Weekly volume's page; the
+		// other pages the view has no closer for say the view's own words.
+		await gotoCloser(page, 'volume');
 		await expect(page.getByTestId('tile-tonnage').getByTestId('so-far')).toContainText(
 			'This week so far:'
 		);
+		await leaveCloser(page);
+		await page.goto('/progress/strength/muscle-groups');
+		await expect(page.getByTestId('detail-statement')).toHaveText(
+			'Your first week of lifting is under way'
+		);
+		await expect(page.getByTestId('detail-empty')).toHaveAttribute(
+			'href',
+			'/progress?view=strength'
+		);
+		await expect(page).toHaveTitle('Muscle groups · Strength · Progress · Performance Coach');
+		await gotoHydrated(page, STRENGTH);
 		await auditBothThemes(page, 'Progress strength, first week');
 	});
 });

@@ -985,7 +985,19 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   numbers read is titled by its view ('Strength · Progress') while its hidden h1 says 'As numbers'.
   Only 'Everything' past two years buckets by month. Closes when the
   owner confirms these or asks for others, and when a detail page is held offline or Back offline falls back to
-  history; the later sub-rows of `v2/15` add their own Q and D items to this entry.
+  history; the later sub-rows of `v2/15` add their own Q and D items to this entry. `v2/15c` makes
+  each Look closer row a link to its page (`/progress/{view}/{detail}`) with these defaults: Q10,
+  Muscle groups' label over its rows is 'Hard sets last week' ('Hard sets this week so far' before
+  a week is complete), as the app judges the last complete week, not a mean week; Q12 and D6,
+  Weekly volume, Effort and New records, which Paper does not draw, take Muscle groups' shape (a
+  sentence, then rows); D7, a page the view has no closer for in the period (the view is in a
+  state, or the period holds nothing of it) says the view's state words, else 'Nothing to show
+  here for the last 12 weeks', with a row back to the view; All lifts' page is the plain list the
+  disclosure was, under the title 'Lifts' with no search, until `v2/15e`; Running's and Recovery's
+  pages say their title as their sentence, until `v2/15d`. Weekly volume's 'more' and 'fewer than
+  before' follow the hard sets' direction, not whether more is good. A Look closer page is read
+  from the server like How's, so offline it is the (app) error boundary's offline state, where the
+  disclosure was readable once Progress had loaded.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,
@@ -1054,13 +1066,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   "before" being seven weeks before they began. Found in the v2/14f review round, putting the one
   rule for "a week" into the running service's means, which now count from the first workout.
   Closes when the running trends start at the first workout too.
-- **Progress's Look closer rows close again after Back (`v2/14e`).** A record, the sixth key lift
-  and All lifts' other lifts are links inside a closed disclosure. Following one and going Back
-  remounts Progress with every disclosure closed, so the page is shorter than the scroll position
-  SvelteKit restores and the owner lands near How it's worked out, not at the row they left. Not
-  fixed in v2/14e: keeping the open rows in a SvelteKit snapshot adds code to the precached
-  Progress chunk, which is at its budget. Closes when v2/15 makes each Look closer row a link to
-  its own page, or a snapshot keeps the open rows.
 - **Progress shows its period line to a new owner (`v2/14d`).** Spec 7 (S1, "Nothing yet") draws
   no period line. The line stays in every state, as the chip row did, because `e2e/offline.e2e.ts`
   asserts it on an owner whose history that spec does not set. Closes when S1 drops it with that

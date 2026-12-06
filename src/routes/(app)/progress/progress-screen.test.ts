@@ -18,8 +18,12 @@ import ProgressScreen from './ProgressScreen.svelte';
 import type {
 	FigureRow,
 	ProgressList as ListData,
-	ProgressScreen as ScreenData
+	ProgressScreen as FullScreen,
+	ScreenSummary
 } from './screen.ts';
+
+/** A screen as /progress receives it, with the parts it is not sent (How, the numbers) in hand too. */
+type ScreenData = Omit<FullScreen, 'more'> & { more: ScreenSummary['more'] };
 
 const chartData: LineChartData = {
 	title: 'Back squat, estimated max',
@@ -201,6 +205,61 @@ describe('ProgressScreen as the server renders it', () => {
 		expect(body).toContain('data-testid="overview-intro"');
 		expect(body).toContain('Finish your first week');
 		expect(body).not.toContain('data-testid="progress-window"');
+	});
+});
+
+describe('Look closer, a link to each closer’s page (v2/15c)', () => {
+	const more = {
+		closers: [
+			{
+				key: 'muscle-groups',
+				title: 'Muscle groups',
+				answer: 'Chest is low',
+				href: '/progress/strength/muscle-groups?period=4w'
+			},
+			{
+				key: 'all-lifts',
+				title: 'All lifts',
+				answer: null,
+				href: '/progress/strength/lifts?period=4w'
+			}
+		]
+	};
+	const body = render(ProgressScreen, {
+		props: { period: '4w', screen: screen({ view: 'strength', label: 'Strength', more }) }
+	}).body;
+
+	it('draws each row as a link under its own test id, with its title, its answer and the chevron', () => {
+		const first =
+			/<a\b[^>]*href="\/progress\/strength\/muscle-groups\?period=4w"[^>]*data-testid="closer-muscle-groups"[^>]*>([\s\S]*?)<\/a>/.exec(
+				body
+			)!;
+		expect(first[1]).toContain('Muscle groups');
+		expect(first[1]).toContain('Chest is low');
+		expect(first[1]).toContain('class="chevron');
+		// All lifts says no answer, and is its page's `lifts`.
+		expect(body).toMatch(
+			/<a\b[^>]*href="\/progress\/strength\/lifts\?period=4w"[^>]*data-testid="closer-all-lifts"/
+		);
+		expect(body.match(/data-testid="closer-/g)).toHaveLength(2);
+	});
+
+	it('draws them under the heading "Look closer", in order, before How, and as no disclosure', () => {
+		const at = (id: string) => body.indexOf(`data-testid="${id}"`);
+		expect(body).toContain('>Look closer</p>');
+		expect(at('progress-look-closer')).toBeLessThan(at('closer-muscle-groups'));
+		expect(at('closer-muscle-groups')).toBeLessThan(at('closer-all-lifts'));
+		expect(at('closer-all-lifts')).toBeLessThan(at('how-worked-out'));
+		expect(body).not.toContain('<details');
+		expect(body).not.toContain('<summary');
+	});
+
+	it('draws none for a view with no closer', () => {
+		const none = render(ProgressScreen, {
+			props: { period: '12w', screen: screen({ view: 'strength', label: 'Strength', more: null }) }
+		}).body;
+		expect(none).not.toContain('data-testid="progress-look-closer"');
+		expect(none).not.toContain('data-testid="closer-');
 	});
 });
 

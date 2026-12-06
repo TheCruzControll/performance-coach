@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { PERIODS } from '#lib/domain/analytics/period-names.ts';
 import {
 	DETAILS,
+	closerDetail,
 	detailHref,
 	detailId,
 	detailOf,
@@ -14,9 +15,9 @@ import {
 	summaryOfHome,
 	viewOf
 } from './detail.ts';
-import { detailBack, detailName, detailTitle } from './detail-page.ts';
-import { PROGRESS_VIEWS } from './params.ts';
-import type { HomeData, ProgressScreen, Twin } from './screen.ts';
+import { closerEmpty, detailBack, detailName, detailTitle } from './detail-page.ts';
+import { PROGRESS_VIEWS, type ProgressView } from './params.ts';
+import type { Closer, HomeData, ProgressScreen, Twin } from './screen.ts';
 
 describe('which pages exist', () => {
 	const WITH_HOW = PROGRESS_VIEWS.filter((view) => view !== 'weight');
@@ -38,17 +39,37 @@ describe('which pages exist', () => {
 		expect(detailId('weight', 'numbers')).toBeNull();
 	});
 
-	it('is a 404 for anything else: an unknown detail, another case, an inherited key, a later sub-row’s', () => {
+	/** Each view's Look closer pages (v2/15c): the detail is the closer's key, All lifts' is `lifts`. */
+	const CLOSERS = {
+		strength: ['muscle-groups', 'volume', 'effort', 'records', 'lifts'],
+		running: ['efforts', 'heart-rate', 'paces'],
+		recovery: ['notes']
+	} as const;
+
+	it.each(Object.entries(CLOSERS))(
+		'%s has a page for each of its Look closer rows',
+		(view, ids) => {
+			for (const id of ids) expect(detailId(view as ProgressView, id), `${view}/${id}`).toBe(id);
+		}
+	);
+
+	it('gives a Look closer page to its own view only: another view’s is a 404', () => {
+		const all = Object.values(CLOSERS).flat();
 		for (const view of PROGRESS_VIEWS)
-			for (const id of [
-				'',
-				'How',
-				'Numbers',
-				'toString',
-				'__proto__',
-				'constructor',
-				'muscle-groups'
-			])
+			for (const id of all)
+				if (!(CLOSERS as Record<string, readonly string[]>)[view]?.includes(id))
+					expect(detailId(view, id), `${view}/${id}`).toBeNull();
+	});
+
+	it('opens a Look closer row’s page by its key, and All lifts’ by `lifts`', () => {
+		expect(closerDetail('volume')).toBe('volume');
+		expect(closerDetail('heart-rate')).toBe('heart-rate');
+		expect(closerDetail('all-lifts')).toBe('lifts');
+	});
+
+	it('is a 404 for anything else: an unknown detail, another case, an inherited key', () => {
+		for (const view of PROGRESS_VIEWS)
+			for (const id of ['', 'How', 'Numbers', 'Volume', 'toString', '__proto__', 'constructor'])
 				expect(detailId(view, id), `${view}/${id}`).toBeNull();
 	});
 
@@ -93,6 +114,32 @@ describe('addresses, titles and the way back', () => {
 		expect(detailTitle('running', 'numbers')).toBe('As numbers · Running · Progress');
 	});
 
+	it('names a Look closer page by its row’s title, and All lifts’ by Lifts, in every state', () => {
+		const names = {
+			'muscle-groups': 'Muscle groups',
+			volume: 'Weekly volume',
+			effort: 'Effort',
+			records: 'New records',
+			lifts: 'Lifts',
+			efforts: 'Best efforts and races',
+			'heart-rate': 'Heart rate',
+			paces: 'Pace by run type',
+			notes: 'Your notes'
+		} as const;
+		for (const [detail, name] of Object.entries(names)) {
+			expect(detailName(detail as keyof typeof names)).toBe(name);
+			// Failed or not, the title says the same as the h1 does (the page's name).
+			expect(detailTitle('strength', detail as keyof typeof names)).toBe(
+				`${name} · Strength · Progress`
+			);
+			expect(detailTitle('strength', detail as keyof typeof names, undefined, true)).toBe(
+				`${name} · Strength · Progress`
+			);
+		}
+		expect(detailTitle('running', 'efforts')).toBe('Best efforts and races · Running · Progress');
+		expect(detailTitle('recovery', 'notes')).toBe('Your notes · Recovery · Progress');
+	});
+
 	it('titles a numbers page whose read failed by its view, not as a screen with no chart', () => {
 		expect(detailTitle('strength', 'numbers', undefined, true)).toBe('Strength · Progress');
 		expect(detailTitle('overview', 'numbers', undefined, true)).toBe('Progress');
@@ -116,6 +163,29 @@ describe('addresses, titles and the way back', () => {
 			label: 'Progress'
 		});
 		expect(detailBack('overview', 'how', '12w').href).toBe('/progress');
+	});
+
+	it('goes back from a Look closer page to its view, over the period', () => {
+		expect(detailBack('strength', 'volume', '12w')).toEqual({
+			href: '/progress?view=strength',
+			label: 'Strength'
+		});
+		expect(detailBack('running', 'paces', 'all')).toEqual({
+			href: '/progress?view=running&period=all',
+			label: 'Running'
+		});
+	});
+
+	it('says an absent Look closer page in the view’s state words, else that there is nothing for the period', () => {
+		const state = { statement: 'Your first week of lifting is under way', lead: 'Here it is.' };
+		expect(closerEmpty('12w', state)).toBe(state);
+		expect(closerEmpty('12w', null)).toEqual({
+			statement: 'Nothing to show here for the last 12 weeks',
+			lead: 'It shows here once there is something to read.'
+		});
+		expect(closerEmpty('4w', null).statement).toBe('Nothing to show here for the last 4 weeks');
+		expect(closerEmpty('52w', null).statement).toBe('Nothing to show here for the last 12 months');
+		expect(closerEmpty('all', null).statement).toBe('Nothing to show here for everything');
 	});
 
 	it('goes back from the numbers to How, over the period, keeping the view’s path', () => {
@@ -159,9 +229,32 @@ const screen = {
 	state: null
 } satisfies ProgressScreen;
 
+const closer = (over: Partial<Closer> & Pick<Closer, 'key' | 'title'>): Closer => ({
+	answer: null,
+	statement: over.title,
+	heading: null,
+	rows: [],
+	lines: [],
+	links: [],
+	twins: [],
+	...over
+});
+
+const closers = [
+	closer({
+		key: 'volume',
+		title: 'Weekly volume',
+		answer: '58 hard sets',
+		testid: 'strength-volume',
+		statement: 'You do 58 hard sets a week now, more than before',
+		lines: [{ text: 'A line of its own' }]
+	}),
+	closer({ key: 'all-lifts', title: 'All lifts', statement: 'Lifts' })
+];
+
 describe('what /progress sends, and what a page draws', () => {
 	it('drops How and the numbers from a screen and keeps everything else, leaving the screen as it was', () => {
-		const summary = summaryOf(screen);
+		const summary = summaryOf(screen, '12w');
 		expect(summary).not.toHaveProperty('how');
 		expect(summary).not.toHaveProperty('numbers');
 		expect(Object.keys(summary).sort()).toEqual(
@@ -175,12 +268,35 @@ describe('what /progress sends, and what a page draws', () => {
 
 	it('keeps How on a view with no page of its own (Body weight), whose screen draws it', () => {
 		const weight = { ...screen, view: 'weight' } satisfies ProgressScreen;
-		expect(summaryOf(weight).how).toBe(how);
+		expect(summaryOf(weight, '12w').how).toBe(how);
 		// Its numbers are none: it has no page for them either.
-		expect(summaryOf(weight)).not.toHaveProperty('numbers');
+		expect(summaryOf(weight, '12w')).not.toHaveProperty('numbers');
 	});
 
-	it('sends the home as its list and the summary of its screen', () => {
+	it('sends a Look closer as its row, a link to its page over the period, and no body', () => {
+		const withClosers = { ...screen, more: { closers } } satisfies ProgressScreen;
+		expect(summaryOf(withClosers, '12w').more).toEqual({
+			closers: [
+				{
+					key: 'volume',
+					title: 'Weekly volume',
+					answer: '58 hard sets',
+					href: '/progress/strength/volume'
+				},
+				{ key: 'all-lifts', title: 'All lifts', answer: null, href: '/progress/strength/lifts' }
+			]
+		});
+		expect(summaryOf(withClosers, '4w').more!.closers.map((c) => c.href)).toEqual([
+			'/progress/strength/volume?period=4w',
+			'/progress/strength/lifts?period=4w'
+		]);
+		const sent = JSON.stringify(summaryOf(withClosers, '12w'));
+		for (const body of ['strength-volume', 'A line of its own', 'You do 58'])
+			expect(sent, body).not.toContain(body);
+		expect(summaryOf({ ...screen, more: null }, '12w').more).toBeNull();
+	});
+
+	it('sends the home as its list and the summary of its screen, over the list’s period', () => {
 		const home = { list: { period: '12w', rows: [] }, screen } as unknown as HomeData;
 		const sent = summaryOfHome(home);
 		expect(sent.list).toBe(home.list);
@@ -211,6 +327,40 @@ describe('what /progress sends, and what a page draws', () => {
 			detail: 'numbers',
 			numbers: null,
 			twins: []
+		});
+	});
+
+	it('hands a Look closer’s page that closer alone, All lifts’ by `lifts`, and the view’s state words', () => {
+		const withClosers = { ...screen, more: { closers } } satisfies ProgressScreen;
+		const part = detailOf(withClosers, 'volume');
+		expect(part).toEqual({ detail: 'volume', closer: closers[0], state: null });
+		expect(JSON.stringify(part)).not.toContain('Compared with before');
+		expect(detailOf(withClosers, 'lifts')).toEqual({
+			detail: 'lifts',
+			closer: closers[1],
+			state: null
+		});
+	});
+
+	it('hands a page the view has no closer for in this period no closer, with the view’s state', () => {
+		const state = {
+			kind: 'first_week',
+			statement: 'Your first week of lifting is under way',
+			lead: 'Here is the week so far.',
+			rows: [],
+			longer: null,
+			testid: 'strength-intro'
+		} satisfies NonNullable<ProgressScreen['state']>;
+		const inState = { ...screen, more: { closers: [closers[0]!] }, state } satisfies ProgressScreen;
+		expect(detailOf(inState, 'records')).toEqual({
+			detail: 'records',
+			closer: null,
+			state: { statement: state.statement, lead: state.lead }
+		});
+		expect(detailOf({ ...screen, more: null }, 'muscle-groups')).toEqual({
+			detail: 'muscle-groups',
+			closer: null,
+			state: null
 		});
 	});
 });
