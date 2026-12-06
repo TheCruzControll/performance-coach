@@ -491,6 +491,18 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await expect(clock.getByTestId('menu-rest-pause')).toHaveText('Pause the rest');
 		await page.keyboard.press('Escape');
 		await expect(clock).toBeHidden();
+		// All exercises hides the set and its Try again, so it says the same itself (v2/11d review):
+		// the set never reached the outbox, and the top line's word would say 'Saved'.
+		const list = await openAllExercises(page);
+		await expect(list.getByTestId('aside-not-saved')).toContainText(
+			'This device is out of space, so that set wasn’t saved.'
+		);
+		await expect(list.getByTestId('aside-not-saved')).toHaveAttribute('role', 'alert');
+		await expect(list.getByTestId('aside-try-again')).toBeVisible();
+		await expect(page.getByTestId('workout-header')).not.toContainText('Saved');
+		expect(await audit(page)).toEqual([]);
+		await page.keyboard.press('Escape');
+		await expect(list).toBeHidden();
 
 		await liftPut(page);
 		await retry.click();

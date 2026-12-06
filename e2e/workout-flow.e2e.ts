@@ -264,7 +264,7 @@ test.describe('the flow between exercises (IndexedDB only)', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
 	});
 
-	test('a rest keeps running under All exercises, and a second tap on a row logs nothing (v2/11d)', async ({
+	test('a rest keeps running under All exercises, and comes back with the way back (v2/11d)', async ({
 		page
 	}) => {
 		await open(page, LEG_PRESS);

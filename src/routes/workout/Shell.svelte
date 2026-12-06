@@ -216,14 +216,12 @@
 	let landed = $state(false);
 
 	/**
-	 * A failed save stays in the top line under a screen in the set's place (ActiveWorkout.aside),
-	 * which hides the set's own not-saved line and its Try again: the sync word, when a change needs a
-	 * look or a set this device could not save is waiting. (Departs from Paper D1, which draws none.)
+	 * A change the server refused stays in the top line under a screen in the set's place
+	 * (ActiveWorkout.aside): the sync word, when a change needs a look. (Departs from Paper D1, which
+	 * draws none.) A set this device could not save never reaches the outbox, so the word would say
+	 * 'Saved': the screen itself says so, with its Try again (ExercisesScreen `unsaved`).
 	 */
-	const asideNeedsLook = $derived(
-		sync?.state === 'attention' ||
-			(restore.phase === 'active' && restore.snapshot.notSaved.length > 0)
-	);
+	const asideNeedsLook = $derived(sync?.state === 'attention');
 
 	/**
 	 * The top line's way back, in the ×'s place (TopLine.svelte): Done's, else a screen in the set's

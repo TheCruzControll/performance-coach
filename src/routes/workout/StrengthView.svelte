@@ -677,7 +677,10 @@
 	 */
 	async function focusWhenFree(find: () => HTMLElement | null) {
 		await tick();
-		for (let frame = 0; frame < 60; frame++) {
+		// A second, by the clock: the set's screens are inert for 400 ms after the aside closes, and
+		// a count of frames runs out sooner on a 120 Hz or faster screen.
+		const until = performance.now() + 1000;
+		while (performance.now() < until) {
 			const target = find();
 			if (target && !document.querySelector('dialog[open]')) {
 				target.focus({ preventScroll: true });
@@ -705,6 +708,15 @@
 	function settle() {
 		settling = true;
 		setTimeout(() => (settling = false), 400);
+		// The top line's way back gives its place to the × as the aside closes: a double tap's second
+		// click there would open the workout menu, so it is swallowed for the same interval.
+		const swallow = (event: MouseEvent) => {
+			if (!(event.target as Element | null)?.closest('[data-testid="workout-menu-button"]')) return;
+			event.preventDefault();
+			event.stopPropagation();
+		};
+		window.addEventListener('click', swallow, { capture: true });
+		setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400);
 	}
 
 	/** Back to the set, from the top line's way back or Escape: the focus on the clock. */
@@ -1097,6 +1109,8 @@
 			ongo={goToExercise}
 			onadd={openPicker}
 			onaddintent={prefetchPicker}
+			unsaved={unsaved ? notSavedLine(unsaved.reason) : null}
+			onretry={retry}
 		/>
 	{/if}
 	{#if Stepper && screen}

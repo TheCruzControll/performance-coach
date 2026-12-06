@@ -372,11 +372,12 @@ and updates milestones.md.
   `/design` shows the screen inline under its own button. e2e: `goToExercise` and `showExercise`
   pick a row by `exercise-row-name`; new `openAllExercises` waits for the clock's sheet to settle;
   `workout-flow` gains the screen's behaviour test; the `workout-side` dialog walks became screen
-  walks. CI measured the precache at 293 files and 1,095.2 KB, +1 file and +4.3 KB (run 47682094337;
-  docs/performance.md), and `/workout`'s JS at 58.2 KB.
+  walks. CI measured the precache at 293 files and 1,095.7 KB, +1 file and +4.8 KB (run 47684502842;
+  docs/performance.md), and `/workout`'s JS at 58.3 KB.
   The e2e and unit runs are CI's to prove. Review round 1: the set's screens take no touch for 400
   ms after the screen closes (a double tap's second click logged a set or an effort), the sync word
-  stays while a change needs a look or a set is not saved, the screen's heading is the page's one
+  stays while a change needs a look (a set not saved on the device is said on the screen, with its
+  Try again, since the outbox never holds it), the screen's heading is the page's one
   h1, Add an exercise says it opens a dialog and fetches the picker on a first touch, and the
   /design specimen returns the focus to its button.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**

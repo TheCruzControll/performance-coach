@@ -33,9 +33,15 @@
 		onadd: (event: MouseEvent) => void;
 		/** Add an exercise's first touch: fetch the picker. */
 		onaddintent: () => void;
+		/**
+		 * A set this device could not save, in the set screen's words: the screen hides that set and
+		 * its Try again, so it says so here, with the same Try again.
+		 */
+		unsaved?: string | null;
+		onretry?: () => void;
 	}
 
-	let { view, items, current, ongo, onadd, onaddintent }: Props = $props();
+	let { view, items, current, ongo, onadd, onaddintent, unsaved = null, onretry }: Props = $props();
 
 	const started = $derived(Date.parse(view.workout.startedAt));
 	const stopwatch = $derived(
@@ -62,6 +68,14 @@
 	<header>
 		<h1 id="exercises-title" tabindex="-1">{view.workout.title}</h1>
 		<p data-testid="exercises-line">{line}</p>
+		{#if unsaved}
+			<p class="unsaved" role="alert" data-testid="aside-not-saved">
+				{unsaved}
+				<button type="button" class="retry" onclick={onretry} data-testid="aside-try-again"
+					>Try again</button
+				>
+			</p>
+		{/if}
 	</header>
 	<div class="list">
 		<ol>
@@ -103,6 +117,27 @@
 		flex-direction: column;
 		gap: var(--space-2);
 		padding-top: var(--space-10);
+	}
+
+	.unsaved {
+		font: var(--type-secondary);
+		color: var(--color-danger);
+	}
+
+	.retry {
+		min-height: 44px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--color-text);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+
+	.retry:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
 	}
 
 	h1 {
