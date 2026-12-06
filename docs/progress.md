@@ -158,7 +158,14 @@ and updates milestones.md.
   and sounds, which opens over it. `stopwatchTap` (`timers.ts`) is the one rule for what a
   stopwatch tap writes. The × menu keeps Come back to it later, Finish and Discard until
   `v2/11b`; the run and class pages' clock and More menu are unchanged. `/design` does not show
-  the sheet yet (known-issues). The e2e run, the budgets and the unit run are CI's to prove.
+  the sheet yet (known-issues). CI measured the precache at 286 files and 1,080.1 KB (run
+  47652827525), +3.3 KB over main's 1,076.8 KB: over the row's +1.5 KB per sub-row, and `v2/11`'s
+  net +3 KB now leans on the later deletions (`v2/11d`, `v2/11f`, `v2/11h`, `v2/11i`);
+  `/workout`'s initial JS is 57.5 KB (+0.1) and its route CSS and HTML are unchanged. Its first
+  head's e2e run failed six rest tests: a sheet closed before its first frame waited out a
+  transition that never began (`BottomSheet` now closes it at once), and a second tap on a
+  closing sheet's row undid the first (`ClockSheet` ignores it). The e2e run and the unit run
+  are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

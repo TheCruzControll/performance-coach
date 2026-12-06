@@ -445,6 +445,8 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		const dialog = page.getByRole('dialog', { name: 'Lower body & pull' });
 		await expect(dialog).toBeVisible();
 		// "{time} on the clock · {saved}", the time the top line shows, and ticking with it.
+		// Sync is held in this file, so the words read 'saved on this device'; 'everything saved' is
+		// pinned by sheet-words.test.ts (synced), which no e2e here can reach.
 		const line = (time: string) =>
 			new RegExp(`^${time} on the clock · (everything saved|saved on this device)$`);
 		const before = await stopwatchText(page);

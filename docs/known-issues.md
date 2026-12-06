@@ -311,7 +311,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   app on a phone has no hover and precaches these parts. Two e2e specs fetch them ahead to avoid
   it.
 - **Start rest is not in the workout (Q5, the default built by v2/10b).** Pause, Resume and Start
-  the rest again are the clock's sheet's rows (v2/11a; the × menu's until then) while a rest runs,
+  the rest again are the clock's sheet's rows (v2/11a) while a rest runs,
   on the resting screen, a set not saved included; with auto-start off, a set starts no rest and
   the workout offers none (Train's More keeps its rest timer). Closes on the owner's answer to Q5.
 - **`/design` → Workout does not show the clock's sheet (v2/11a).** Its spec (§20) asks for a

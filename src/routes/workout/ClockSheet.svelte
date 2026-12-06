@@ -18,6 +18,7 @@
   it. A BottomSheet: a centred dialog from 1024 px, Escape closes it and focus returns to the clock.
 -->
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import type { StrengthMenu, StoreWrite } from '#lib/client/workout/active.svelte.ts';
 	import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
 	import { formatDuration } from '#lib/domain/units.ts';
@@ -75,7 +76,10 @@
 		act(event);
 	};
 
+	// A closing sheet keeps its rows mounted and clickable until its transition ends, and a tap
+	// changes what a row means (Pause becomes Resume): a second click must not undo the first.
 	function tap(type: 'stopwatch.pause' | 'stopwatch.resume' | 'stopwatch.reset') {
+		if (!open) return;
 		const at = Date.now();
 		open = false;
 		write((store) => {
@@ -86,6 +90,7 @@
 
 	/** A rest's row: Pause or Resume, or Start the rest again, at the time of the tap. */
 	function restTap(type: 'rest.pause' | 'rest.resume' | 'rest.reset') {
+		if (!open) return;
 		const at = Date.now();
 		const workoutId = view.workout.id;
 		open = false;
@@ -102,7 +107,10 @@
 	async function settings(event: MouseEvent) {
 		const row = event.currentTarget as HTMLElement;
 		settingsFailed = false;
-		if (!(await loadSettings())) {
+		const loaded = await loadSettings();
+		// Closed while the chunk loaded: Settings must not open over a page with no sheet under it.
+		if (!open) return;
+		if (!loaded) {
 			settingsFailed = true;
 			return;
 		}
@@ -113,6 +121,12 @@
 
 	$effect(() => {
 		if (!open) settingsFailed = false;
+	});
+
+	// Unmounted while open (the workout ended on another device, or the page signed out): the
+	// bound state must not stay true, or the sheet pops open when it mounts again.
+	onDestroy(() => {
+		open = false;
 	});
 </script>
 

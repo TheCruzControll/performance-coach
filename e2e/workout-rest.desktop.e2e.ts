@@ -3,7 +3,7 @@
  * under the top line (v2/10d), the 390 px column centred both ways (v2/10e), and every control of
  * it and of the top line's stopwatch has hover and focus-visible states, in tab order. Its controls
  * are the time (+30 s), the effort's five radios and Start next set; Pause, Resume and Reset are
- * the × menu's rows.
+ * the clock sheet's rows.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { boxOf, expectNoSideScroll } from './desktop';

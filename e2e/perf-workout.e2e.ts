@@ -150,9 +150,8 @@ function observe() {
 		// The set's numbers (v2/10d): the numeral that opens N1, its steppers and its Use.
 		if (el?.closest('[data-testid="set-xl"], [data-testid="stepper-sheet"]')) return 'stepper';
 		if (el?.closest('[data-testid="rest-timer"]')) return 'rest';
-		// The rest's Pause and Resume are the × menu's rows (v2/10b).
-		if (el?.closest('[data-testid="workout-menu-button"], [data-testid="workout-menu"]'))
-			return 'rest';
+		// The rest's Pause and Resume are the clock sheet's rows (v2/11a), opened from the clock.
+		if (el?.closest('[data-testid="workout-clock"], [data-testid="clock-sheet"]')) return 'rest';
 		if (el?.closest('[data-testid="set-more"], [data-testid="what-happened"]')) return 'sheet';
 		return 'other';
 	};
