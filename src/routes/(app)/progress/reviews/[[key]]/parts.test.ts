@@ -1,5 +1,5 @@
 /**
- * The pages of a weekly review as the server renders them (what a browser without JavaScript
+ * The pages of a weekly or a block review as the server renders them (what a browser without JavaScript
  * shows; spec v2/17 section 9): the week in detail with a line for each section, Sessions with its
  * counts as rows, Trends with a row for each trend and its method under a disclosure, and a section
  * with its statement, its items, their figures and the chart's table twin under 'See the numbers'.
@@ -8,8 +8,13 @@
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import { METRICS } from '#lib/domain/analytics/metrics.ts';
+import { cycleReviewData, type CycleReviewData } from './cycle-data.ts';
+import { FINDINGS, PREVIEW, SNAPSHOT, view } from './cycle-fixtures.ts';
 import type { WeeklyReviewData } from './load.ts';
+import { nextCycleView } from './next-cycle-data.ts';
 import Parts from './Parts.svelte';
+import { backOf, detailLabel } from './review-links.ts';
 import type { SectionView } from './sections.ts';
 
 const RPE: SectionView = {
@@ -42,8 +47,7 @@ const RPE: SectionView = {
 			rowHeader: 'Exercise',
 			columns: [{ label: 'Actual', unit: 'RPE' }, { label: 'Status' }],
 			rows: [{ label: 'Bench press', values: ['7', 'Easier'] }]
-		},
-		height: '6rem'
+		}
 	}
 };
 
@@ -133,7 +137,7 @@ const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => ({
 	...parts
 });
 
-const html = (part: string, data = review()) =>
+const html = (part: string, data: WeeklyReviewData | CycleReviewData = review()) =>
 	render(Parts, { props: { review: data, part } }).body;
 const text = (fragment: string) =>
 	fragment
@@ -326,5 +330,214 @@ describe('a section', () => {
 		expect(thai).not.toContain('review-item');
 		expect(thai).not.toContain('chart-table');
 		expect(thai).not.toContain('section-words');
+	});
+});
+
+describe('the way back from a page', () => {
+	it('the detail leads to the review; every other page to the detail, by the week’s or the block’s name', () => {
+		expect(backOf('w-2026-10-26', 'detail')).toEqual({
+			href: '/progress/reviews/w-2026-10-26',
+			label: 'Review'
+		});
+		expect(backOf('w-2026-10-26', 'rpe')).toEqual({
+			href: '/progress/reviews/w-2026-10-26?part=detail',
+			label: 'The week'
+		});
+		expect(backOf('c-1', 'goals', 'Base').label).toBe('Base');
+		expect(detailLabel(review())).toBe('The week');
+		expect(detailLabel(block())).toBe('Base');
+		expect(detailLabel({ kind: 'cycle', name: null, title: 'Block of 5 October' })).toBe(
+			'Block of 5 October'
+		);
+	});
+});
+
+// ---- A block's pages, over what cycleReviewData builds --------------------------------------------
+
+const TODAY = '2026-11-23';
+const OPEN = view({ previews: [PREVIEW], decision: { state: 'undecided', proposalId: 'p' } });
+
+/** A block review as the load builds it, its next block's card from its view. */
+function block(shown: ReturnType<typeof view> = OPEN): CycleReviewData {
+	const next = nextCycleView(shown, { today: TODAY, programStartsOn: null });
+	return cycleReviewData(shown, [], { next, today: TODAY });
+}
+const KEY = `/progress/reviews/${block().key}`;
+
+describe('the block in detail', () => {
+	const data = block();
+	const body = html('detail', data);
+
+	it('is titled with the block, with the weeks it spans; its h2 is where the page puts the focus', () => {
+		expect(body).toMatch(/<h2 id="part-title" class="[^"]*" tabindex="-1">Base<\/h2>/);
+		expect(text(/<p class="subline[^>]*>[\s\S]*?<\/p>/.exec(body)![0])).toBe(data.span);
+		expect(tagOf(body, 'review-part')).toContain('data-part="detail"');
+		expect(tagOf(body, 'part-back')).toContain(`href="${KEY}"`);
+		expect(text(/<a[^>]*data-testid="part-back"[\s\S]*?<\/a>/.exec(body)![0])).toBe('Review');
+	});
+
+	it('has a line for each section, in order, each a link to its page with its value', () => {
+		const lines = [...body.matchAll(/<li[^>]*data-testid="detail-line"[\s\S]*?<\/li>/g)].map(
+			(m) => m[0]
+		);
+		expect(lines.map((li) => /href="([^"]*)"/.exec(li)![1])).toEqual(
+			data.detail.map((l) => `${KEY}?part=${l.part}`)
+		);
+		expect(lines.map(text)).toEqual(
+			data.detail.map((l) => `${l.name} ${l.value}`.replace(/\s+/g, ' '))
+		);
+		// Seven sections and Sessions: the block's rows, none a chart.
+		expect(data.detail.map((l) => l.name)).toEqual([
+			'Sessions',
+			'Goals',
+			'Strength',
+			'Running',
+			'Fatigue',
+			'Hard sets',
+			'Exercises',
+			'Easier week'
+		]);
+		const list = /<ul[^>]*data-testid="detail-lines"[\s\S]*?<\/ul>/.exec(body)![0];
+		expect(list.match(/<ul\b/g)).toHaveLength(1);
+		expect(list).not.toMatch(/<\/li>\s*<(div|section)\b/);
+	});
+});
+
+describe('a block’s Sessions', () => {
+	const data = block();
+	const body = html('sessions', data);
+
+	it('says its statement in the block, then each count as a row with its value', () => {
+		const words = data.parts.find((p) => p.id === 'sessions')!.statement;
+		expect(words).toMatch(/ in Base$/);
+		expect(body).toMatch(new RegExp(`<h2 id="part-title"[^>]*tabindex="-1">${words}</h2>`));
+		for (const count of data.adherence!.counts) {
+			const label = count.label.toLowerCase();
+			expect(tagOf(body, `review-count-${label}`)).toContain(`data-value="${count.value}"`);
+		}
+		expect(text(/<p[^>]*data-testid="review-adherence-words"[\s\S]*?<\/p>/.exec(body)![0])).toBe(
+			data.adherence!.words
+		);
+	});
+
+	it('goes back to the block, not the review', () => {
+		expect(tagOf(body, 'part-back')).toContain(`href="${KEY}?part=detail"`);
+		expect(text(/<a[^>]*data-testid="part-back"[\s\S]*?<\/a>/.exec(body)![0])).toBe('Base');
+	});
+});
+
+describe('Goals, as the block review sees them', () => {
+	it('its statement, then a static row for each goal with where it stands', () => {
+		const data = block();
+		const body = html('goals', data);
+		expect(tagOf(body, 'review-section')).toContain('data-section="goals"');
+		expect(body).toMatch(
+			new RegExp(`data-testid="section-verdict"[^>]*>\\s*${data.goals!.statement}\\s*</h2>`)
+		);
+		const rows = [...body.matchAll(/<li[^>]*data-testid="review-item"[\s\S]*?<\/li>/g)].map(
+			(m) => m[0]
+		);
+		expect(rows.map(text)).toEqual(data.goals!.rows.map((r) => `${r.label} ${r.value}`));
+		for (const row of rows) expect(row).not.toMatch(/<a |<button/);
+		expect(tagOf(body, 'part-back')).toContain(`href="${KEY}?part=detail"`);
+	});
+
+	it('a goal behind is a strong row, and the first behind is the lead', () => {
+		const goal = {
+			id: 'goals:g1:hypertrophy',
+			section: 'goals',
+			label: 'Bigger legs',
+			figures: [],
+			verdict: { level: 'watch', words: 'Hard sets within range in 1 of 4 group-weeks' },
+			window: null,
+			metricId: null,
+			sources: []
+		};
+		const behind = {
+			...SNAPSHOT,
+			brief: {
+				...SNAPSHOT.brief,
+				findings: [...FINDINGS.filter((f) => !f.id.startsWith('goals:')), goal]
+			}
+		};
+		const data = cycleReviewData(view({ snapshot: behind as never }), [], { today: TODAY });
+		const body = html('goals', data);
+		expect(body).toContain('data-strong');
+		expect(text(/<p[^>]*data-testid="section-words"[\s\S]*?<\/p>/.exec(body)![0])).toBe(
+			'Hard sets within range in 1 of 4 group-weeks'
+		);
+	});
+
+	it('with none, says where to set one, in a row to Profile’s goals', () => {
+		const none = { ...SNAPSHOT, brief: { ...SNAPSHOT.brief, findings: [] } };
+		const data = cycleReviewData(view({ snapshot: none as never }), [], { today: TODAY });
+		const body = html('goals', data);
+		expect(text(/<p[^>]*data-testid="section-words"[\s\S]*?<\/p>/.exec(body)![0])).toBe(
+			'Set one in Profile to see its progress here'
+		);
+		expect(body).toMatch(/<a[^>]*href="\/profile\/goals"/);
+	});
+});
+
+describe('Exercises to keep or swap', () => {
+	const data = block();
+	const body = html('effectiveness', data);
+
+	it('its statement, the swaps first and then the rest, each a static row (no taps until v2/17g)', () => {
+		expect(body).toMatch(
+			new RegExp(`data-testid="section-verdict"[^>]*>\\s*${data.exercises!.statement}\\s*</h2>`)
+		);
+		const rows = [...body.matchAll(/<li[^>]*data-exercise="[^"]*"[\s\S]*?<\/li>/g)].map(
+			(m) => m[0]
+		);
+		expect(rows.map(text)).toEqual(data.exercises!.rows.map((r) => `${r.name} ${r.value}`));
+		expect(rows[0]).toContain('data-testid="next-cycle-keep"');
+		expect(rows[1]).toContain('data-testid="review-item"');
+		for (const row of rows) expect(row).not.toMatch(/<a |<button/);
+		expect(text(/<p[^>]*data-testid="section-words"[\s\S]*?<\/p>/.exec(body)![0])).toBe(
+			data.exercises!.lead
+		);
+	});
+
+	it('the effectiveness table is under “See the numbers”, in words: how it did, then the next block', () => {
+		const numbers = /<details[^>]*data-testid="chart-table"[\s\S]*?<\/details>/.exec(body)![0];
+		expect(text(/<summary[\s\S]*?<\/summary>/.exec(numbers)![0])).toBe('See the numbers');
+		expect(numbers).toMatch(/How it did[\s\S]*?Next block/);
+		expect(numbers).toMatch(/Curl[\s\S]*?Held[\s\S]*?Rotate/);
+		expect(numbers).not.toMatch(/\bopen\b/);
+	});
+});
+
+describe('a block’s other sections', () => {
+	const data = block();
+
+	it('Strength: one “See the numbers” per lift, each under its chart’s title, and no chart drawn', () => {
+		const body = html('strength', data);
+		const twins = [...body.matchAll(/<details[^>]*data-testid="chart-table"[\s\S]*?<\/details>/g)];
+		const strength = data.sections.find((s) => s.id === 'strength')!;
+		expect(twins.map((m) => text(/<summary[\s\S]*?<\/summary>/.exec(m[0])![0]))).toEqual(
+			strength.charts!.map((c) => c.title)
+		);
+		expect(body).not.toMatch(/<figure|data-testid="(line|range|diverging)-chart"/);
+		// A lift's head shows what it changed by, and every figure is a value for a test to read.
+		const lift = /<li[^>]*data-id="progression:[^"]*"[\s\S]*?<\/li>/.exec(body)![0];
+		expect(lift).toMatch(/data-label="First session"/);
+		expect(text(/<span class="value[^"]*"[\s\S]*?<\/span>/.exec(lift)![0])).toMatch(/^\+/);
+		expect(tagOf(body, 'part-back')).toContain(`href="${KEY}?part=detail"`);
+	});
+
+	it('Running: its one chart’s numbers read “See the numbers”', () => {
+		const body = html('endurance', data);
+		const twins = [...body.matchAll(/<details[^>]*data-testid="chart-table"[\s\S]*?<\/details>/g)];
+		expect(twins).toHaveLength(1);
+		expect(text(/<summary[\s\S]*?<\/summary>/.exec(twins[0]![0])![0])).toBe('See the numbers');
+	});
+
+	it('Fatigue carries the ACWR’s caveat in view; the statement is the detail line’s value', () => {
+		const body = html('fatigue', data);
+		const acwr = /<li[^>]*data-id="fatigue:acwr"[\s\S]*?<\/li>/.exec(body)![0];
+		expect(text(acwr)).toContain(METRICS.acwr.caveat!);
+		expect(tagOf(body, 'review-section')).toContain('data-section="fatigue"');
+		expect(body).toMatch(/data-testid="section-verdict"[^>]*>\s*Building up\s*<\/h2>/);
 	});
 });

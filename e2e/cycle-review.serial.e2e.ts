@@ -1,19 +1,22 @@
 /**
- * The cycle review (src/routes/(app)/progress/reviews/[[key]]/CycleReview.svelte), on block-end:
+ * The block review (src/routes/(app)/progress/reviews/[[key]]/CycleReview.svelte), on block-end:
  * - the running block is not reviewable yet (week-almost-complete): the list's note says when its
  *   review comes; the finished block's review is written when the list loads, and when that write
  *   fails (`pc-test-fail=reviews-write`) its row writes it when tapped: busy while it posts, a
  *   second tap posts nothing, and it opens /progress/reviews/c-<id>
- * - each lift's estimated 1RM change over the block equals the strength oracle over the block's
- *   dates; planned against achieved hard sets per group equal the hard-set oracle and the stored
- *   snapshot; the block's planned, completed, skipped and missed sessions equal the adherence oracle
- * - the effectiveness table says each exercise's stored words, leading to Keep or Rotate
- * - an earlier cycle's link opens that review, read-only
- * - without JavaScript, /progress/reviews/c-<id> shows goal progress, the figures and each
- *   chart's table twin with the oracle values
- * - the sections are the markup the server sent until their code arrives after hydration
- *   (CycleBody, review-body.ts): one opened meanwhile stays open, and nothing moves as their code
- *   takes them over
+ * - the review is a statement, the coach's words and facts as rows (Sessions, the lift with the
+ *   most sessions), with a row to the block in detail, whose lines each open a page (`?part=`); each
+ *   lift's estimated 1RM change over the block equals the strength oracle over the block's dates;
+ *   planned against achieved hard sets per group equal the hard-set oracle and the stored snapshot;
+ *   the block's planned, completed, skipped and missed sessions (`?part=sessions`) equal the
+ *   adherence oracle
+ * - the effectiveness page says each exercise's stored words in its table, leading to Keep or Rotate
+ * - an earlier cycle's row on the list opens that review, read-only
+ * - without JavaScript, every page of /progress/reviews/c-<id> renders on the server: goal
+ *   progress, the figures and each chart's table twin with the oracle values
+ * - the next block's card loads after hydration (CycleReview): until its code arrives the review
+ *   says its title and words in its place, in the What changes row's place, and nothing above it
+ *   moves as the card takes the slot
  * - axe in both themes, and the screens at 393 × 659 and 1440 × 900
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -21,7 +24,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { METRICS } from '../src/lib/domain/analytics/metrics';
 import { addDays } from '../src/lib/domain/calendar';
-import { DESKTOP, expectNoShift, expectNoSideScroll } from './desktop';
+import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { adherence } from './oracles/general';
 import { cycleReviews } from './oracles/reviews';
 import { e1rmChange, hardSetsByGroup } from './oracles/strength';
@@ -44,13 +47,10 @@ const cycleCreate = (page: Page) =>
 const isCreateCycle = (url: URL) => url.pathname === LIST && url.search === '?/createCycle';
 const section = (page: Page, id: string) =>
 	page.locator(`[data-testid="review-section"][data-section="${id}"]`);
-// A section's own summary: its body's charts each carry a "Show as table" summary too.
-const opener = (page: Page, id: string) =>
-	section(page, id).locator('summary', { has: page.getByTestId('section-verdict') });
 const item = (page: Page, id: string) =>
 	page.locator(`[data-testid="review-item"][data-id="${id}"]`);
-/** The sections' chunk (CycleBody), by the effectiveness table's markup in its code. */
-const SECTIONS_CHUNK = /data-testid="section-table"/;
+/** The next block's card, loaded by the review after hydration: its code is this chunk's. */
+const CARD_CHUNK = /next-cycle-start-block/;
 
 /** A figure's canonical value (data-value), read whether or not its section is open. */
 async function figure(scope: Locator, label: string): Promise<number> {
@@ -81,13 +81,18 @@ async function stored(seeded: SeededReview): Promise<StoredCycle> {
 
 let seeded: SeededReview;
 const reviewUrl = async () => `${LIST}/c-${(await stored(seeded)).id}`;
+/** A page of the review, opened (`?part=`). */
+const partUrl = async (part: string) => `${await reviewUrl()}?part=${part}`;
+/** How a test opens a part: hydrated, or, with no JavaScript, as the server sent it. */
+type Open = (url: string) => Promise<unknown>;
 
-/** The figures on the screen equal the oracles: lifts, hard sets and the block's sessions. */
-async function expectFigures(page: Page) {
+/** The figures on the pages equal the oracles: lifts, hard sets and the block's sessions. */
+async function expectFigures(page: Page, open: Open) {
 	const review = await stored(seeded);
 	const { from, to } = review.snapshot.block;
 
 	// Each lift's estimated 1RM over the block, its first and last session and the change.
+	await open(await partUrl('strength'));
 	const lifts = Object.entries(seeded.exercises);
 	expect(lifts.length, 'the block lifts').toBeGreaterThan(0);
 	for (const [key, id] of lifts) {
@@ -103,6 +108,7 @@ async function expectFigures(page: Page) {
 	}
 
 	// Hard sets per group: achieved over the block equals the oracle, planned the snapshot's.
+	await open(await partUrl('volume'));
 	const weeks = (await hardSetsByGroup(to)).filter((w) => w.weekStart >= from && w.weekStart <= to);
 	const groups = [...new Set(review.snapshot.volume.map((r) => r.group))];
 	expect(groups.length, 'the block has hard sets').toBeGreaterThan(0);
@@ -119,6 +125,7 @@ async function expectFigures(page: Page) {
 	}
 
 	// The block's sessions: planned, completed, skipped and missed.
+	await open(await partUrl('sessions'));
 	const oracle = await adherence(from, to, seeded.today);
 	for (const label of ['planned', 'completed', 'skipped', 'missed'] as const) {
 		const total = oracle.reduce((n, w) => n + w[label], 0);
@@ -129,19 +136,25 @@ async function expectFigures(page: Page) {
 	}
 }
 
-/** The effectiveness table: each exercise's stored words, then Keep or Rotate. */
-async function expectEffectiveness(page: Page) {
+/** The effectiveness page: each exercise's stored words in its table, then Keep or Rotate. */
+async function expectEffectiveness(page: Page, open: Open) {
+	await open(await partUrl('effectiveness'));
 	const findings = (await stored(seeded)).snapshot.brief.findings.filter((f) =>
 		f.id.startsWith('effectiveness:')
 	);
 	expect(findings.length, 'the block judged its exercises').toBeGreaterThan(0);
-	const table = section(page, 'effectiveness').getByTestId('section-table');
+	const table = section(page, 'effectiveness').getByTestId('chart-table');
 	for (const f of findings) {
 		const row = table.locator('tr', { has: page.locator('th[scope="row"]', { hasText: f.label }) });
 		const cells = (await row.locator('td').allTextContents()).map((t) => t.trim());
 		expect(cells[0], f.label).toBe(f.verdict.words);
 		expect(cells[1], f.label).toMatch(/^(Keep|Rotate)\b/);
 	}
+	// Each exercise is a row of the page itself, the ones to swap first: it says what happens next.
+	await expect(
+		page.locator('[data-exercise]'),
+		'a row for each exercise the block judged'
+	).toHaveCount(findings.length);
 }
 
 test.afterAll(async ({ request }) => {
@@ -212,10 +225,26 @@ test.describe('block-end', () => {
 		page
 	}) => {
 		await gotoHydrated(page, await reviewUrl());
-		await expectFigures(page);
-		await expectEffectiveness(page);
-		await expect(section(page, 'goals')).toBeAttached();
+		// The review itself: what the block came to, the coach's words and the facts as rows.
+		await expect(page.getByTestId('review-statement')).toContainText('Base is done');
 		await expect(page.getByTestId('review-write-up')).toBeAttached();
+		const review = await stored(seeded);
+		const oracle = await adherence(
+			review.snapshot.block.from,
+			review.snapshot.block.to,
+			seeded.today
+		);
+		const [done, planned] = ['completed', 'planned'].map((k) =>
+			oracle.reduce((n, w) => n + w[k as 'completed' | 'planned'], 0)
+		);
+		await expect(page.getByTestId('review-adherence')).toContainText(`${done} of ${planned}`);
+		await expect(page.getByTestId('review-lead-lift')).toBeAttached();
+		await expect(section(page, 'goals')).toHaveCount(0);
+		const open: Open = (url) => gotoHydrated(page, url);
+		await expectFigures(page, open);
+		await expectEffectiveness(page, open);
+		await open(await partUrl('goals'));
+		await expect(section(page, 'goals').getByTestId('section-verdict')).not.toBeEmpty();
 	});
 
 	test('an earlier cycle’s link opens that review, read-only', async ({ page }) => {
@@ -230,14 +259,16 @@ test.describe('block-end', () => {
 			from cycle_reviews where id = $1::uuid returning id::text`,
 			[current.id, addDays(from, -28), addDays(to, -28)]
 		);
-		await gotoHydrated(page, await reviewUrl());
-		const link = page.getByTestId('earlier-cycles').getByTestId('review-row');
+		// An earlier block is a row of the list, which stays beside the review at a desk.
+		await gotoHydrated(page, LIST);
+		const link = page.locator(`[data-key="c-${older!.id}"] [data-testid="review-row"]`);
 		await expect(link).toHaveCount(1);
 		await link.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/c-${older!.id}$`));
 		const review = page.getByTestId('cycle-review');
-		await expect(review.getByTestId('review-summary')).toHaveText('An earlier block.');
+		await expect(review.getByTestId('review-statement')).toHaveText('An earlier block.');
 		await expect(review.locator('form, button')).toHaveCount(0);
+		await expect(review.getByTestId('review-detail-row')).toHaveCount(0);
 	});
 
 	test.describe('without JavaScript', () => {
@@ -246,12 +277,14 @@ test.describe('block-end', () => {
 		test('the server renders goal progress, the figures and each chart’s table twin', async ({
 			page
 		}) => {
-			await page.goto(await reviewUrl());
+			const open: Open = (url) => page.goto(url);
+			await open(await partUrl('goals'));
 			await expect(section(page, 'goals').getByTestId('section-verdict')).not.toBeEmpty();
-			await expectFigures(page);
-			await expectEffectiveness(page);
+			await expectFigures(page, open);
+			await expectEffectiveness(page, open);
 			// Each lift's chart: its table twin, the first and last session in the profile's kg.
 			const { from, to } = (await stored(seeded)).snapshot.block;
+			await open(await partUrl('strength'));
 			const strength = section(page, 'strength');
 			for (const key of Object.keys(seeded.exercises)) {
 				const oracle = await e1rmChange(key, from, to);
@@ -266,67 +299,187 @@ test.describe('block-end', () => {
 					])
 				);
 			}
+			await open(await partUrl('volume'));
 			const volume = section(page, 'volume').getByTestId('chart-table');
 			await expect(volume).toContainText('Hard sets a week by muscle group');
+			// The block in detail is a link for each section, as the review's row to it is.
+			await open(await reviewUrl());
+			await page.getByTestId('review-detail-row').click();
+			await expect(page.getByTestId('detail-line')).not.toHaveCount(0);
 		});
 	});
 
-	test.describe('while the sections’ code loads', () => {
+	test.describe('while the next block’s code loads', () => {
 		// page.route sees requests from a page the service worker controls only when it is blocked.
 		test.use({ serviceWorkers: 'block' });
 
-		test('the sections as sent are the sections that run: one opened meanwhile stays open, and nothing moves as their code takes over', async ({
+		test('the slot says the next block’s title and words, and the card that arrives says the same where nothing above it moves', async ({
 			page
 		}) => {
-			// A phone: the sections start closed to their verdicts, so a chart arriving in one moves
-			// nothing, and only the sections' takeover is measured.
 			await page.setViewportSize({ width: 393, height: 659 });
-			const { sections } = await holdChunks(page, { sections: SECTIONS_CHUNK });
+			const { card: held } = await holdChunks(page, { card: CARD_CHUNK });
 			// Not gotoHydrated: the held chunk keeps the network busy.
 			await page.goto(await reviewUrl(), { waitUntil: 'commit' });
-			await expect.poll(sections.seen, 'the load asks for the sections').toBe(true);
-			// The next block's card loads once the page has hydrated, the sections still held.
-			const next = page.getByTestId('next-cycle');
-			await expect(next).toBeVisible();
-			await expect(page.getByTestId('chart-plot')).toHaveCount(0);
-
-			// Opened as sent: the disclosure is the browser's own.
-			await opener(page, 'effectiveness').click();
-			const table = section(page, 'effectiveness').getByTestId('section-table');
-			await expect(table).toBeVisible();
-			await table.scrollIntoViewIfNeeded();
-			await page.waitForFunction(() => document.fonts.status === 'loaded');
-			await expectNoShift(page, {
-				boxes: [section(page, 'effectiveness'), table, section(page, 'fatigue'), next],
-				action: async () => {
-					sections.release();
-					// Their code has run once the sections have asked for the charts' code.
-					await expect(page.getByTestId('chart-plot').first()).toBeAttached();
-				}
+			await expect.poll(held.seen, 'the page asks for the card').toBe(true);
+			// Until its code arrives: the slot, busy, with the card's head, in the facts' list, and no Start.
+			const slot = page.getByTestId('next-cycle-slot');
+			await expect(slot).toHaveAttribute('aria-busy', 'true');
+			await expect(page.getByTestId('review-facts').getByTestId('next-cycle-slot')).toHaveCount(1);
+			await expect(page.getByTestId('next-cycle-start-block')).toHaveCount(0);
+			await expect(page.getByTestId('review-detail-row')).toBeVisible();
+			const title = (await slot.getByRole('heading').textContent())!.trim();
+			expect(title, 'the slot has a title').not.toBe('');
+			const words = await slot.locator('p').allTextContents();
+			// The reading is written, so its height is final, and the fonts are in.
+			await expect(page.getByTestId('review-write-up')).toHaveAttribute('data-state', 'written', {
+				timeout: 30_000
 			});
-			await expect(table).toBeVisible();
+			await page.waitForFunction(() => document.fonts.status === 'loaded');
+			const head = slot.getByRole('heading');
+			const [statement, sessions, slotHead] = [
+				await boxOf(page.getByTestId('review-statement')),
+				await boxOf(page.getByTestId('review-adherence')),
+				await boxOf(head)
+			];
+			held.release();
 
-			// Taken over: a section opens to its chart as before.
-			await opener(page, 'strength').click();
-			await expect(section(page, 'strength').getByTestId('line-chart').first()).toBeVisible();
+			// The card takes the slot: the same title and words, Start posting, the slot gone.
+			const next = page.getByTestId('next-cycle');
+			await expect(next).toHaveAttribute('data-state', 'open');
+			await expect(next.getByRole('heading', { level: 3 })).toHaveText(title);
+			expect(await next.getByTestId('next-cycle-words').allTextContents()).toEqual(words);
+			await expect(page.getByTestId('next-cycle-start-block')).toBeEnabled();
+			await expect(slot).toHaveCount(0);
+			// Nothing above the card, nor the card's own head, moved as it replaced the slot.
+			const settled = [
+				['the statement', statement, await boxOf(page.getByTestId('review-statement'))],
+				['the Sessions row', sessions, await boxOf(page.getByTestId('review-adherence'))],
+				['the card’s head', slotHead, await boxOf(next.getByRole('heading', { level: 3 }))]
+			] as const;
+			for (const [name, before, after] of settled)
+				expect(after.y, `${name} moved`).toBeCloseTo(before.y, 0);
 		});
 	});
 
-	test('on a phone: sections collapse to their verdicts; axe is clean and the screen captured', async ({
+	test('on a phone: the review reads top to bottom, a row opens the block in detail and each line its page; axe is clean and the screens captured', async ({
 		page
 	}, testInfo) => {
 		await page.setViewportSize({ width: 393, height: 659 });
-		await gotoHydrated(page, await reviewUrl());
+		const review = await reviewUrl();
+		await gotoHydrated(page, review);
 		await expect(page.getByTestId('cycle-review')).toBeVisible();
-		await expect(section(page, 'fatigue').getByTestId('section-verdict')).toBeVisible();
-		await expect(item(page, 'fatigue')).toBeHidden();
+		await expect(page.getByTestId('reviews-list')).toBeHidden();
+		const title = page.getByRole('heading', { level: 2, name: 'Base block' });
+		const [top, statement, reading, facts] = [
+			title,
+			page.getByTestId('review-statement'),
+			page.getByTestId('review-write-up'),
+			page.getByTestId('review-facts')
+		];
+		for (const part of [top, statement, reading, facts]) await expect(part).toBeVisible();
+		const boxes = await Promise.all([top, statement, reading, facts].map((part) => boxOf(part)));
+		for (const [above, below] of [
+			[0, 1],
+			[1, 2],
+			[2, 3]
+		] as const)
+			expect(boxes[below]!.y, `part ${below} below part ${above}`).toBeGreaterThanOrEqual(
+				boxes[above]!.y + boxes[above]!.height - 1
+			);
+		// The review holds no section and no chart: a row leads to the block in detail.
+		await expect(page.getByTestId('review-section')).toHaveCount(0);
+		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
+		// A hairline under every row of the facts but its last.
+		const lines = await facts
+			.locator(':scope > li > *')
+			.evaluateAll((rows) => rows.map((row) => getComputedStyle(row).borderBottomColor));
+		expect(lines.length).toBeGreaterThanOrEqual(2);
+		for (const [at, colour] of lines.entries())
+			expect(colour === 'rgba(0, 0, 0, 0)', `row ${at} of ${lines.length}`).toBe(
+				at === lines.length - 1
+			);
 		await expectNoSideScroll(page);
-		await auditBothThemes(page, 'Cycle review');
+		await auditBothThemes(page, 'Block review');
 		await captureScreen(page, testInfo, 'cycle-review-phone');
 
-		await opener(page, 'strength').click();
-		await expect(section(page, 'strength').getByTestId('line-chart').first()).toBeVisible();
-		await auditBothThemes(page, 'Cycle review, a section open');
+		// The block in detail: a line for each section, each a link to its page.
+		const requests: string[] = [];
+		page.on('request', (request) => requests.push(request.url()));
+		await page.getByTestId('review-detail-row').click();
+		await expect(page).toHaveURL(new RegExp(`${review}\\?part=detail$`));
+		await expect(page).toHaveTitle('The block in detail · Base block · Performance Coach');
+		await expect(page.getByRole('heading', { level: 2, name: 'Base', exact: true })).toBeFocused();
+		const lines2 = page.getByTestId('detail-line');
+		const parts = await lines2.evaluateAll((all) => all.map((li) => li.getAttribute('data-part')));
+		expect(parts).toEqual([
+			'sessions',
+			'goals',
+			'strength',
+			'endurance',
+			'fatigue',
+			'volume',
+			'effectiveness',
+			'adherence'
+		]);
+		await expect(page.getByTestId('part-back')).toHaveText('Review');
+		await expectNoSideScroll(page);
+		await auditBothThemes(page, 'Block in detail');
+		await captureScreen(page, testInfo, 'cycle-review-detail-phone');
+
+		await lines2.filter({ hasText: 'Goals' }).getByRole('link').click();
+		await expect(page).toHaveURL(new RegExp(`${review}\\?part=goals$`));
+		await expect(page).toHaveTitle('Goals · Base block · Performance Coach');
+		await expect(page.getByTestId('section-verdict')).toBeFocused();
+		await expect(page.getByTestId('part-back')).toHaveText('Base');
+		await auditBothThemes(page, 'Block goals');
+
+		await page.getByTestId('part-back').click();
+		await lines2.filter({ hasText: 'Exercises' }).getByRole('link').click();
+		await expect(page).toHaveURL(new RegExp(`${review}\\?part=effectiveness$`));
+		await expect(page).toHaveTitle('Exercises · Base block · Performance Coach');
+		await expect(page.locator('[data-exercise]').first()).toBeVisible();
+		// The effectiveness table is one tap away, and no chart is drawn.
+		const numbers = section(page, 'effectiveness').getByTestId('chart-table');
+		await numbers.getByText('See the numbers').click();
+		await expect(numbers.getByRole('table')).toBeVisible();
+		await expect(page.getByTestId('chart-plot')).toHaveCount(0);
+		await auditBothThemes(page, 'Block exercises');
+		await captureScreen(page, testInfo, 'cycle-review-exercises-phone');
+
+		// Back through the block to the review, on the same document: no request for the server load.
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(new RegExp(`${review}\\?part=detail$`));
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(new RegExp(`${review}$`));
+		await expect(page.getByRole('heading', { level: 2, name: 'Base block' })).toBeFocused();
+		expect(
+			requests.filter((url) => url.includes('__data.json')),
+			'moving between a review and its parts reads nothing on the server'
+		).toEqual([]);
+	});
+
+	test('on a phone 320 wide nothing scrolls sideways on the review or any of its pages', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 640 });
+		for (const url of [
+			await reviewUrl(),
+			...['detail', 'sessions', 'goals', 'strength', 'endurance', 'fatigue', 'volume'].map(partUrl),
+			await partUrl('effectiveness'),
+			await partUrl('adherence')
+		]) {
+			await gotoHydrated(page, await url);
+			await expectNoSideScroll(page);
+		}
+	});
+
+	test('an unknown part, and the next block’s page before v2/17g, are the 404 page', async ({
+		page
+	}) => {
+		for (const part of ['next', 'trends', 'unknown']) {
+			const response = await page.goto(await partUrl(part));
+			expect(response?.status(), part).toBe(404);
+		}
 	});
 
 	test.describe('in a desktop window', () => {
@@ -336,17 +489,73 @@ test.describe('block-end', () => {
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, await reviewUrl());
-			for (const id of ['goals', 'strength', 'endurance', 'fatigue', 'volume', 'effectiveness'])
-				await expect(section(page, id), id).toBeVisible();
-			// The ACWR, when the block had enough history for one, carries its caveat in view.
-			if (await item(page, 'fatigue:acwr').count())
-				await expect(item(page, 'fatigue:acwr')).toContainText(METRICS.acwr.caveat!);
-			await expect(section(page, 'volume').getByTestId('range-chart')).toBeVisible();
-			const reviews = page.getByRole('list', { name: 'Reviews', exact: true });
-			await expect(reviews.locator('[aria-current="page"]')).toHaveCount(1);
+			const list = await boxOf(page.getByRole('region', { name: 'Reviews' }));
+			const review = await boxOf(page.getByTestId('cycle-review'));
+			expect(Math.abs(list.y - review.y), 'one row').toBeLessThan(2);
+			expect(review.x, 'the review beside the list').toBeGreaterThan(list.x + list.width);
+			const current = page.locator('[data-testid="review-row"][aria-current="page"]');
+			await expect(current).toHaveCount(1);
+			await expect(current).toHaveAttribute('href', new URL(page.url()).pathname);
 			await expectNoSideScroll(page);
-			await auditBothThemes(page, 'Cycle review, desktop');
+			await auditBothThemes(page, 'Block review, desktop');
 			await captureScreen(page, testInfo, 'cycle-review-desktop');
+
+			// "Every section in full" is a line for each section of the block in detail, beside the
+			// list, and its page in the same pane.
+			await page.getByTestId('review-detail-row').click();
+			await expect(page.getByTestId('detail-line')).toHaveCount(8);
+			await expect(page.getByTestId('reviews-list')).toBeVisible();
+			await expect(current).toHaveCount(1);
+			await expectNoSideScroll(page);
+			await captureScreen(page, testInfo, 'cycle-review-detail-desktop');
+			for (const id of ['goals', 'strength', 'endurance', 'fatigue', 'volume', 'effectiveness']) {
+				await page
+					.locator(`[data-testid="detail-line"][data-part="${id}"]`)
+					.getByRole('link')
+					.click();
+				await expect(section(page, id), id).toBeVisible();
+				// The ACWR, when the block had enough history for one, carries its caveat in view.
+				if (id === 'fatigue' && (await item(page, 'fatigue:acwr').count()))
+					await expect(item(page, 'fatigue:acwr')).toContainText(METRICS.acwr.caveat!);
+				await page.getByTestId('part-back').click();
+			}
+		});
+
+		// Spec v2/17 12.3, the pane's half: x and y at 1440 × 900, ±2 px, relative to the column's top
+		// and left. The title is the pane's first line, at 48; the statement's text 40 below it, the
+		// reading 24 under the statement, the first fact 32 under the reading.
+		test('the review’s pane: the title, the statement, the reading and the first fact at Paper’s positions', async ({
+			page
+		}) => {
+			await gotoHydrated(page, await reviewUrl());
+			// Written, so the reading's height is final.
+			await expect(page.getByTestId('review-write-up')).toHaveAttribute('data-state', 'written', {
+				timeout: 30_000
+			});
+			const main = await boxOf(page.locator('main#main'));
+			const [pane, label, statement, reading, fact] = await Promise.all([
+				boxOf(page.locator('.pane')),
+				boxOf(page.getByRole('heading', { level: 2, name: 'Base block' })),
+				boxOf(page.getByTestId('review-statement')),
+				boxOf(page.getByTestId('review-write-up')),
+				boxOf(page.getByTestId('review-adherence'))
+			]);
+			const near = (actual: number, expected: number, what: string) =>
+				expect(
+					Math.abs(actual - expected),
+					`${what}: ${actual} against ${expected}`
+				).toBeLessThanOrEqual(2);
+			near(label.y - main.y, 48, 'the title');
+			near(statement.y - main.y + 40, 110, 'the statement’s text');
+			near(reading.y - (statement.y + statement.height), 0, 'the reading under the statement');
+			near(fact.y - (reading.y + reading.height), 32, 'the first fact under the reading');
+			for (const box of [label, statement, reading, fact])
+				near(box.x - pane.x, 57, 'the left edge');
+			near(fact.width, 520, 'the rows');
+			expect(statement.width, 'the statement’s measure').toBeLessThanOrEqual(481);
+			expect(reading.width, 'the reading’s measure').toBeLessThanOrEqual(481);
+			await expect(page.getByTestId('back-to-reviews')).toBeHidden();
+			await expectNoSideScroll(page);
 		});
 	});
 });

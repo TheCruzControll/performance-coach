@@ -147,16 +147,46 @@ function staticClosure(files: Iterable<string>): Set<string> {
 }
 
 /**
+ * What a universal load awaits through a helper of its own module, not through a literal `import()`
+ * in its source (which `loadImports` reads). The reviews route's `?part=` pages: the load awaits
+ * `importParts` (review-body.ts) before the page hydrates, so its literal import is part of the
+ * route's awaited JS as the view's own is. It stays in review-body.ts, beside the body's, which the
+ * hydrating load starts and does not await, so that the figure does not count that one.
+ */
+const AWAITED_THROUGH = [
+	{
+		load: 'src/routes/(app)/progress/reviews/[[key]]/+page.ts',
+		module: './review-body.ts',
+		name: 'importParts'
+	}
+] as const;
+
+/**
  * The chunks a universal load imports dynamically (string-literal `import('./…')` in its
  * source, resolved through the manifest). Each is a set of extra files the page waits for.
  */
 function loadImports(universalId: string | null): string[] {
 	if (!universalId || !existsSync(universalId)) return [];
-	const source = readFileSync(universalId, 'utf8');
 	const found: string[] = [];
-	for (const [, spec] of source.matchAll(/import\(\s*['"`](\.{1,2}\/[^'"`]+)['"`]\s*\)/g)) {
-		const key = path.posix.normalize(path.posix.join(path.posix.dirname(universalId), spec!));
-		if (vite[key]) found.push(vite[key].file);
+	const add = (from: string, source: string, pattern: RegExp) => {
+		for (const [, spec] of source.matchAll(pattern)) {
+			const key = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec!));
+			if (vite[key]) found.push(vite[key].file);
+		}
+	};
+	const source = readFileSync(universalId, 'utf8');
+	add(universalId, source, /import\(\s*['"`](\.{1,2}\/[^'"`]+)['"`]\s*\)/g);
+	for (const helper of AWAITED_THROUGH.filter((h) => h.load === universalId)) {
+		const module = path.posix.join(path.posix.dirname(universalId), helper.module);
+		const text = existsSync(module) ? readFileSync(module, 'utf8') : '';
+		// The helper's own body, up to the next top-level declaration: its literal dynamic import.
+		const body = new RegExp(
+			`export const ${helper.name}\\b[\\s\\S]*?(?=\\n(?:export|const)\\b|\\n/\\*\\*|$)`
+		).exec(text);
+		const literal = /import\(\s*['"`](\.{1,2}\/[^'"`]+)['"`]\s*\)/g;
+		if (!body || !literal.test(body[0]))
+			throw new Error(`${helper.name} in ${module} has no literal import: update AWAITED_THROUGH`);
+		add(module, body[0], /import\(\s*['"`](\.{1,2}\/[^'"`]+)['"`]\s*\)/g);
 	}
 	return found;
 }

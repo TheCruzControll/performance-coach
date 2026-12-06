@@ -301,8 +301,14 @@ const GROUPS: Group[] = [
 				await page.waitForURL(new RegExp(`/progress/reviews/w-${monday}$`));
 				await expect(page.getByTestId('weekly-review')).toBeVisible();
 			});
+			// The week in detail, a page of the same review.
+			await shot('progress', 'weekly-review-detail', async () => {
+				await visit(page, `/progress/reviews/w-${monday}?part=detail`);
+				await expect(page.getByTestId('detail-line').first()).toBeVisible();
+			});
 			await seedReview(request, 'block-end');
 			await shot('progress', 'cycle-review-ready', () => visit(page, '/progress/reviews'));
+			let cycle = '';
 			await shot('progress', 'cycle-review', async () => {
 				await resetReviews(request);
 				const seeded = await seedAnalytics(request, 'block-reviewed');
@@ -314,7 +320,18 @@ const GROUPS: Group[] = [
 				}
 				await visit(page, url);
 				await page.waitForLoadState('networkidle');
+				cycle = url;
 			});
+			// The block in detail, and the exercises to keep or swap, pages of the same review.
+			for (const [state, part] of [
+				['cycle-review-detail', 'detail'],
+				['cycle-review-exercises', 'effectiveness']
+			] as const)
+				await shot('progress', state, async () => {
+					if (!cycle) throw new NotOnMainYet('A stored cycle review has no screen to open it yet.');
+					await visit(page, `${cycle}?part=${part}`);
+					await page.waitForLoadState('networkidle');
+				});
 		}
 	},
 	{
