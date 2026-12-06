@@ -57,11 +57,22 @@ export const TAB_PAGES = [
  *   which is reached only through it, so the package needs no entry of its own; a key naming the
  *   package would also break on each version bump, as pnpm puts the version in the path.
  *
+ * - `src/lib/domain/validation.ts` and `src/lib/domain/workout/schemas.ts`: zod and the training and
+ *   workout schemas (about 55 KB), which the client loads only for the sync sheet's Fix, to check a
+ *   corrected change before it is re-queued. That import already fails quietly ('the server checks
+ *   it anyway'): offline with neither cached, the fix is re-queued unchecked and the server judges
+ *   it on the next sync, as it judges every change. Both keys are needed: `validation.ts` alone
+ *   reaches zod's util chunk.
+ *
  * A key the build does not have fails the build, and so does a listed chunk that precached code
  * imports statically (or that a server node lists): a rename or a new static import then cannot
  * quietly change what the precache holds.
  */
-export const CACHED_ON_FIRST_USE = ['src/lib/client/vitals.ts'] as const;
+export const CACHED_ON_FIRST_USE = [
+	'src/lib/client/vitals.ts',
+	'src/lib/domain/validation.ts',
+	'src/lib/domain/workout/schemas.ts'
+] as const;
 
 /** One chunk of Vite's client manifest (`.vite/manifest.json`, keyed by source). */
 export interface ViteChunk {
