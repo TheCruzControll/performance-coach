@@ -12,6 +12,7 @@
   reached from the address it goes to (a client navigation from the view), so the view comes back
   where the owner left it, the Look closer row in view; the installed app has no Back button. A
   deep link, a new tab, a modified click and no JavaScript follow the link's address as a link does.
+  A second tap while Back is on its way is ignored, and an empty page's row back is the same way.
 -->
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
@@ -36,10 +37,12 @@
 	let retrying = $state(false);
 	/** The top line: it opens the sheet, and takes the focus back from it when its button is gone. */
 	let line: ReturnType<typeof PeriodLine> | undefined;
-	/** The top line's box, which holds the way back: its click is read here, not in PeriodLine. */
-	let head: HTMLElement | undefined = $state();
+	/** The page's box, which holds both ways back (the top line's and an empty page's row): read here, not in PeriodLine. */
+	let root: HTMLElement | undefined = $state();
 	/** The entry before this one is the way back's address (the view this page was opened from). */
 	let fromBack = false;
+	/** The browser's Back is on its way: a second tap (or a held Enter) must not step back again. */
+	let leaving = false;
 
 	const back = $derived(detailBack(data.view, data.detail, data.period));
 	/** The numbers page is named by its rows ('Week by week'); a failed read has no part to name it. */
@@ -68,23 +71,40 @@
 		'period'
 	);
 
-	afterNavigate(({ from, type }) => {
-		// A link or a goto pushed this entry on top of `from`; a popstate says nothing of the entry before.
-		fromBack = !!from && (type === 'link' || type === 'goto') && cameFromBack(from.url, back.href);
+	afterNavigate((navigation) => {
+		leaving = false;
+		const { from, type } = navigation;
+		// A link or a goto pushed this entry on top of `from`, and a Forward one step (delta 1) came
+		// from the entry just before it. A Back (or a longer jump) says nothing of the entry before.
+		const before =
+			type === 'link' ||
+			type === 'goto' ||
+			(navigation.type === 'popstate' && navigation.delta === 1);
+		fromBack = !!from && before && cameFromBack(from.url, back.href);
 	});
 
-	/** The way back, when this page was opened from it: the browser's Back, which keeps the view's scroll. */
+	/**
+	 * The way back, when this page was opened from it: the browser's Back, which keeps the view's
+	 * scroll. The top line's link and an empty page's row go the same way.
+	 */
 	function goBack(event: MouseEvent) {
+		if (!(event.target instanceof Element)) return;
+		if (!event.target.closest('a.back-link, a[data-testid="detail-empty"]')) return;
 		const plain =
 			event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+		// A second tap while Back is on its way would step back past the view.
+		if (leaving && plain) {
+			event.preventDefault();
+			return;
+		}
 		if (!fromBack || !plain || event.defaultPrevented) return;
-		if (!(event.target instanceof Element) || !event.target.closest('a.back-link')) return;
 		event.preventDefault();
+		leaving = true;
 		history.back();
 	}
 
 	$effect(() => {
-		const box = head;
+		const box = root;
 		box?.addEventListener('click', goBack);
 		return () => box?.removeEventListener('click', goBack);
 	});
@@ -135,7 +155,13 @@
 
 <svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
 
-<div class="detail" data-testid="progress-detail" data-view={data.view} data-detail={data.detail}>
+<div
+	class="detail"
+	bind:this={root}
+	data-testid="progress-detail"
+	data-view={data.view}
+	data-detail={data.detail}
+>
 	<sheet.component
 		bind:open={sheet.open}
 		period={data.period}
@@ -144,7 +170,7 @@
 		onclosed={sheetClosed}
 	/>
 
-	<header class="head" bind:this={head}>
+	<header class="head">
 		<PeriodLine bind:this={line} {back} period={data.period} keep="" {offline} {sheet} />
 		<p class="visually-hidden" role="status">{busy ? 'Loading the period…' : ''}</p>
 	</header>

@@ -377,6 +377,8 @@ test.describe('twelve weeks', () => {
 		expect(before, 'the view is taller than the window').toBeGreaterThan(0);
 		await row.click();
 		await expect(page).toHaveURL(/\/progress\/running\/efforts$/);
+		// The URL changes before the page commits; the way back is read once it has.
+		await expect(page.getByTestId('closer-page')).toBeVisible();
 		await page.waitForLoadState('networkidle');
 		const entries = await page.evaluate(() => history.length);
 		// The link, not the browser's Back: it goes where the link says, and keeps the view where it was.
@@ -387,6 +389,23 @@ test.describe('twelve weeks', () => {
 		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 4);
 		// It went back an entry: the history did not grow.
 		expect(await page.evaluate(() => history.length)).toBe(entries);
+	});
+
+	test('a second tap on the way back does not step back past the view', async ({ page }) => {
+		await gotoHydrated(page, RUNNING);
+		await page.getByTestId('closer-efforts').click();
+		await expect(page).toHaveURL(/\/progress\/running\/efforts$/);
+		await expect(page.getByTestId('closer-page')).toBeVisible();
+		await page.waitForLoadState('networkidle');
+		// Two clicks in one task, as a double tap or a held Enter gives them while the view loads.
+		await page.getByTestId('progress-back').evaluate((link: HTMLElement) => {
+			link.click();
+			link.click();
+		});
+		await expect(page).toHaveURL(/\/progress\?view=running$/);
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
+		await page.waitForLoadState('networkidle');
+		await expect(page).toHaveURL(/\/progress\?view=running$/);
 	});
 
 	test('the page’s way back is a link when it was not opened from the view', async ({ page }) => {

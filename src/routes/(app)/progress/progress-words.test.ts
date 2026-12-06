@@ -1500,11 +1500,19 @@ describe('Running’s and Recovery’s Look closer pages’ sentences (v2/15 7.3
 		});
 
 		it('gives a day this week as its weekday, any other as its date', () => {
-			// 2026-11-16 is a Monday.
-			expect(w.effortDay('2026-11-16', '2026-11-16')).toBe('Monday');
-			expect(w.effortDay('2026-11-18', '2026-11-16')).toBe('Wednesday');
-			expect(w.effortDay('2026-11-07', '2026-11-16')).toBe('7 Nov');
-			expect(w.effortDay('2026-11-15', '2026-11-16')).toBe('15 Nov');
+			// 2026-11-16 is a Monday; the week in progress has come to Wednesday the 18th.
+			expect(w.effortDay('2026-11-16', '2026-11-16', today)).toBe('Monday');
+			expect(w.effortDay('2026-11-18', '2026-11-16', today)).toBe('Wednesday');
+			expect(w.effortDay('2026-11-07', '2026-11-16', today)).toBe('7 Nov');
+			expect(w.effortDay('2026-11-15', '2026-11-16', today)).toBe('15 Nov');
+			// A day still to come is its date, this week or not.
+			expect(w.effortDay('2026-11-20', '2026-11-16', today)).toBe('20 Nov');
+			expect(w.effortDay('2027-03-14', '2026-11-16', today)).toBe('14 Mar');
+		});
+
+		it('says a race with no day without a time or a month', () => {
+			const race = { kind: 'race' as const, label: '10K', day: null };
+			expect(w.effortsStatement(race, today, false, 'all', 90)).toBe('You raced a 10K');
 		});
 	});
 

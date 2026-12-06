@@ -222,24 +222,34 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 	const paceTwins = paces.map((p) => twin('chart-pace', p.view.chart));
 	// Best efforts and races (7.3): on a history, and whenever there is one (a reported race before a
 	// first run too), as the old view listed them. Each distance's best effort in the period, then
-	// each reported race, with its day in the third column; the newest by day is the row in 600.
+	// each reported race after them, with its day in the third column; the newest by day is the row in
+	// 600. A day after the period's last one (a race entered ahead of time) is not the newest and is
+	// read as its date, not as a weekday.
 	if (history || r.efforts.length > 0) {
-		const all = d.efforts.flatMap((x) =>
-			[
-				...(x.best ? [{ kind: 'best' as const, e: x.best }] : []),
-				...x.reported.map((e) => ({ kind: 'race' as const, e }))
-			].map((it) => ({ ...it, label: x.label }))
-		);
-		const dated = all.filter(({ e }) => e.day !== null);
+		const { weekStart, through } = win.inProgress;
+		const all = [
+			...d.efforts.flatMap((x) =>
+				x.best ? [{ kind: 'best' as const, label: x.label, e: x.best }] : []
+			),
+			...d.efforts.flatMap((x) =>
+				x.reported.map((e) => ({ kind: 'race' as const, label: x.label, e }))
+			)
+		];
+		const dated = all.filter(({ e }) => e.day !== null && e.day <= through);
 		const newest = dated.reduce<(typeof dated)[number] | undefined>(
 			(latest, it) => (!latest || it.e.day! > latest.e.day! ? it : latest),
 			undefined
 		);
-		const { weekStart } = win.inProgress;
+		// Over everything a race can have no day: with nothing dated, the sentence says the race.
+		const undated =
+			newest || win.period !== 'all'
+				? undefined
+				: all.find(({ kind, e }) => kind === 'race' && e.day === null);
+		const lead = newest ?? undated;
 		const easyHr = d.heartRate.byType.find((h) => h.sessionType === 'easy_run' && h.avgHr !== null);
 		const effortRows = all.map(({ kind, label, e }, i) => {
 			const name = kind === 'race' ? `${label} race` : label;
-			const day = e.day === null ? null : words.effortDay(e.day, weekStart);
+			const day = e.day === null ? null : words.effortDay(e.day, weekStart, through);
 			return row({
 				key: `effort-${i}`,
 				testid: 'effort',
@@ -257,11 +267,11 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 			closer({
 				key: 'efforts',
 				title: 'Best efforts and races',
-				answer: words.effortAnswer(newest ? { label: newest.label, time: newest.e.time } : null),
+				answer: words.effortAnswer(lead ? { label: lead.label, time: lead.e.time } : null),
 				testid: 'running-efforts',
 				statement: words.effortsStatement(
-					newest ? { kind: newest.kind, label: newest.label, day: newest.e.day! } : null,
-					win.inProgress.through,
+					lead ? { kind: lead.kind, label: lead.label, day: lead.e.day } : null,
+					through,
 					spansYears(win),
 					win.period,
 					win.weeks?.count ?? null
@@ -339,8 +349,9 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 			})
 		);
 		if (pacesCloser) {
-			// The first type with a real trend, in the order the page lists them.
-			const first = paces.find((p) => p.t.trend?.result.verdict === 'real_trend');
+			// The pace the view's clause names (the rowed types' order), else the first type with a real
+			// trend, in the order the page lists them.
+			const first = moving ?? paces.find((p) => p.t.trend?.result.verdict === 'real_trend');
 			const firstTrend = first?.t.trend?.result;
 			closers.push(
 				closer({

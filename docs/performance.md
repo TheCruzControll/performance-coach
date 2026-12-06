@@ -1514,6 +1514,23 @@ with the closers' bodies and table twins. CI's `pnpm budgets` on the pull reques
 - **`ChartTable`** is still in the leaf for Body weight's inline How (v2/18), the one screen that
   draws its twins itself; every other view's twins are on a page.
 
+## Running's and Recovery's pages (v2/15d)
+
+The row words the two views' Look closer pages (`screens/running.ts`, `progress-words.ts`, server
+side) and makes the page's way back the browser's Back when it was opened from the view
+(`afterNavigate`, `cameFromBack` and the page's click handler, in the detail route). CI's `pnpm
+budgets` on the pull request's first head (run 47693583083):
+
+- **`/(app)/progress` initial JS** 61.7 KB of its 62 KB (main 61.8 KB, no growth), CSS 11.1 KB of
+  14.5: **0.3 KB** of JS left, as `v2/15c` left it.
+- **`/(app)/progress/[view]/[detail]`** 59.7 KB JS (`v2/15c`: 59.1 KB, so **2.3 KB** under 62, not
+  2.9) and 9.5 KB CSS (unchanged): the way back's handler and `cameFromBack`, `parseView` and
+  `parsePeriod` come to the route. `v2/15e` and `v2/15g` read their headroom from here.
+- **Precache** 286 files and 1,036.8 KB decoded (442.2 KB gzip) of 300 and 1,100, with no new file;
+  the root layout's inlined CSS is 16,098 and AppShell's 3,347 of 16,384 characters.
+
+The fix round (a `leaving` flag, one more selector and the words' order) was not measured again.
+
 ## History as rows (v2/16b, v2/16c)
 
 v2/16b measured the list on CI: `/(app)/progress/workouts/[[id]]` went from 58.0 KB of initial

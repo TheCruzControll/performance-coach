@@ -917,7 +917,8 @@ export interface NewestEffort {
 	kind: 'best' | 'race';
 	/** The distance's label: '5K', 'Half marathon'. */
 	label: string;
-	day: IsoDate;
+	/** Null for a reported race with no day (over everything). */
+	day: IsoDate | null;
 }
 
 /**
@@ -934,10 +935,12 @@ export function effortsStatement(
 	weeks: number | null
 ): string {
 	if (!newest) return `No best effort ${overPeriod(period, weeks)}`;
+	const name = inSentence(newest.label);
+	// A race with no day is said without a time (the spec has no words for it: a 15d default).
+	if (newest.day === null) return `You raced a ${name}`;
 	const ago = monthsBefore(newest.day, today);
 	const when =
 		ago <= 0 ? 'this month' : ago === 1 ? 'last month' : `in ${monthOf(newest.day, withYear)}`;
-	const name = inSentence(newest.label);
 	return newest.kind === 'race'
 		? `You raced a ${name} ${when}`
 		: `Your fastest ${name} came ${when}`;
@@ -945,10 +948,13 @@ export function effortsStatement(
 
 /**
  * An effort's day in the third column (7.3): '7 Nov', or its weekday ('Monday') when it falls in
- * the week in progress, which starts on `weekStart`.
+ * the week in progress, which starts on `weekStart` and has come to `today`; a day still to come
+ * (a race entered ahead of time) is its date.
  */
-export function effortDay(day: IsoDate, weekStart: IsoDate): string {
-	return day >= weekStart ? WEEKDAY_INFO[weekdayOf(day)].label : dayMonth(day, true);
+export function effortDay(day: IsoDate, weekStart: IsoDate, today: IsoDate): string {
+	return day >= weekStart && day <= today
+		? WEEKDAY_INFO[weekdayOf(day)].label
+		: dayMonth(day, true);
 }
 
 /** A run type's name as a plural in a sentence: 'long runs', 'intervals' (already plural). */

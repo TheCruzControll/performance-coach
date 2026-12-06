@@ -787,12 +787,71 @@ describe('Running’s Look closer pages in words (v2/15 7.3)', () => {
 			heartRate: {
 				tracked: false,
 				text: 'Log a run with its average heart rate and it shows here by run type',
-				byType: base.heartRate.byType.map((h) => ({ ...h, avgHr: null }))
+				// The service says tracked when any run type carries a heart rate, so none is no rows.
+				byType: []
 			}
 		});
 		const hr = closer(runningScreen(untracked), 'heart-rate');
 		expect(hr.statement).toBe('Heart rate isn’t tracked on your runs yet');
 		expect(hr.answer).toBe('Not tracked');
+		expect(hr.rows).toEqual([]);
+		expect(hr.lines.map((l) => l.testid)).toEqual(['hr-hint']);
+	});
+
+	it('lists each distance’s best effort first, then each reported race after them', () => {
+		const five = { ...shape, distance: '5k' as const, label: '5K', metres: 5_000 };
+		const screen = runningScreen(
+			withEfforts([
+				{ ...five, reported: [race('2026-10-10')] },
+				{ ...shape, reported: [] }
+			])
+		);
+		expect(effortRows(screen).map((r) => r.name)).toEqual(['5K', '10K', '5K race']);
+	});
+
+	it('reads a race still to come as its date, and not as the newest', () => {
+		// Wednesday 4 Nov is today: a race entered for 14 Mar 2027 is neither a weekday nor "this month".
+		const screen = runningScreen(withEfforts([{ ...shape, reported: [race('2027-03-14')] }]));
+		const rows = effortRows(screen);
+		expect(rows.map((r) => [r.name, r.change])).toEqual([
+			['10K', '4 Oct'],
+			['10K race', '14 Mar']
+		]);
+		expect(closer(screen, 'efforts').statement).toBe('Your fastest 10K came last month');
+		expect(rows.map((r) => r.strong ?? false)).toEqual([true, false]);
+		// Later this week is still a day to come, not a weekday.
+		const later = runningScreen(withEfforts([{ ...shape, reported: [race('2026-11-06')] }]));
+		expect(effortRows(later)[1]!.change).toBe('6 Nov');
+	});
+
+	it('says an undated race when it is all there is, not that there is no best effort', () => {
+		const screen = runningScreen(
+			dashboard({ efforts: [{ ...shape, best: null, efforts: [], reported: [race(null)] }] }, 'all')
+		);
+		const efforts = closer(screen, 'efforts');
+		expect(efforts.statement).toBe('You raced a 10K');
+		expect(efforts.answer).toBe('10K in 48:00');
+		expect(effortRows(screen).map((r) => r.name)).toEqual(['10K race']);
+	});
+
+	it('names the pace the view names, then the first that moved', () => {
+		const long = pace('12w', 'long_run', 'pace_long', 330, `5:30${N}/km`);
+		const slowLong = { ...long, trend: { ...long.trend!, result: { ...faster, good: false } } };
+		// The service lists the long run before the tempo; the view's clause rows the tempo first.
+		const board = dashboard({ pace: [slowLong, TEMPO('12w'), RECOVERY('12w')] });
+		const screen = runningScreen(board);
+		expect(screen.statement).toMatch(/your tempo pace is quicker$/);
+		expect(closer(screen, 'paces').statement).toBe('Your tempo pace is quicker');
+		// A type the view has no row for (a recovery run) is named when it is the only one that moved.
+		const only = dashboard({
+			pace: [
+				{ ...TEMPO('12w'), trend: { ...TEMPO('12w').trend!, result: steady } },
+				{ ...RECOVERY('12w'), trend: { ...TEMPO('12w').trend!, result: faster } }
+			]
+		});
+		expect(closer(runningScreen(only), 'paces').statement).toBe(
+			'Your recovery run pace is quicker'
+		);
 	});
 
 	it('says Pace by run type’s sentence from the first pace that moved, else that the paces hold', () => {

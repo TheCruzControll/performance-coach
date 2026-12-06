@@ -1053,7 +1053,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   week says 'You’ve done 12 hard sets so far this week' and a mean under 0.05 a week says 'You do
   fewer than 0.1 hard sets a week', words the owner has not seen; Your notes counts the period's
   check-ins and the week in progress's, as its row does. Weekly volume's 'more' and 'fewer than
-  before' follow the hard sets' direction, not whether more is good. A Look closer page is read
+  before' follow the hard sets' direction, not whether more is good. Best efforts lists each distance's best
+  effort, then each reported race after them (all the races after all the best efforts, as the
+  spec reads); over Everything a reported race with no day and nothing dated says 'You raced a
+  10K' with no time, words the spec has not given; a race dated after today reads as its date,
+  is never the newest, and with nothing else the sentence says 'No best effort'. Pace by run
+  type names the pace the Running view's clause names (its rowed types' order), else the first
+  that moved. The way back is the browser's Back after a link, a goto or one step Forward from the
+  view; after a Back (a page returned to from the page after it, as How from its numbers) it is a
+  link, which opens the view at the top, as SvelteKit's `afterNavigate` does not say what the
+  entry before a Back arrival is. A Look closer page is read
   from the server like How's, so offline it is the (app) error boundary's offline state, where the
   disclosure was readable once Progress had loaded. `v2/15f` (the lift's words, drawn by `v2/15g`) adds: Q1, the
   lift's chart and sentence are the estimated max (so its change equals Strength's row), the best
