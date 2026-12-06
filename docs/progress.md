@@ -496,6 +496,18 @@ and updates milestones.md.
   `/progress` 60.8 KB of initial JS (59.6 on main), the new route 56.4 KB, the precache 292 files
   and 1,096.0 KB (288 and 1,094.4 on main), and `/progress/overview/how` at 225.6 ms median in the
   explain gate. The review's fix round leaves the review-prompt read out of the detail load.
+- **Instrument v2 one lift's screen and sub-screens are worded on the server (`v2/15f`), the sixth
+  of eight for `v2/15`; nothing draws them yet.** `exercises/[id]/lift.ts` builds a `LiftScreen`
+  (`lift-screen.ts`) from the exercise service's figures: the sentence (Strength's one-lift
+  sentence, with 'and still climbing' for a real rise ending at its highest estimate), the plain
+  estimated-max chart from two complete weekly estimates, the rows (Best set, Estimated max, Last
+  lifted), How it's worked out, Week by week (the best set of each week or month, gaps said), All
+  records (every rep count with a record, every record broken, newest first) and the recent
+  sessions. A lift is `ready`, `new` (it waits for a trend, in weeks), `empty` (the period holds
+  none of its sessions) or `no_estimate` (done without a load), and what a state says belongs to
+  that state alone in the type. `getExerciseAnalytics`' `prs` gains `repMax` and `mostReps`, the
+  `prTimeline` filters beside `e1rm` and `volume`. `lift.ts` is imported by no route file, so route
+  JS, CSS and the precache are unchanged; `v2/15g` draws it. No schema change, no metric changes.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the

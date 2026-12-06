@@ -928,7 +928,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   sub-rows. Focus after Try again and after a period switch whose read fails are as on
   `/progress`. Closes when the owner confirms these or asks for others, and when a detail page
   is held offline or Back offline falls back to history; the later sub-rows of `v2/15` add their
-  own Q and D items to this entry.
+  own Q and D items to this entry. `v2/15f` (the lift's words, drawn by `v2/15g`) adds: Q1, the
+  lift's chart and sentence are the estimated max (so its change equals Strength's row), the best
+  set of each week is Week by week; Q4, a new lift waits in weeks, as Strength says; Q11 and D12,
+  the profile's maxes and tags are in How, and a lift with no estimate says so. Where the spec's
+  states could say something untrue it is narrower: 'empty' needs no session of the lift in the
+  period (with one estimate and earlier sessions it is 'new'), and a new lift with a session but
+  no complete estimate says 'So far you have none', not 'You haven’t done it yet'. A lift's Week
+  by week lists every week of the period, so a long period of a lift begun last month has many
+  'No back squat this week' rows.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,
