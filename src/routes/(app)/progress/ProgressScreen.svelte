@@ -382,8 +382,10 @@
 	 * At a desk (8.2): the plot is 180 px tall at every desk width. Beside the list, the lead (the
 	 * home) or the view is the column right of it, 56 px in behind a hairline, drawn here because
 	 * the root's last child is the period's contents box, on which layout.css's hairline does not
-	 * draw; the home's How goes under the list (D16). In one column, nothing yet stands well down
-	 * the column (W2, Paper 13 "Progress empty").
+	 * draw; the home's How goes under the list (D16). The column is as tall as the list beside it,
+	 * and its parts keep to its top: a grid shares a taller box's height among its rows unless told
+	 * otherwise, which would open 8.2's 40 px gaps to a hundred. In one column, nothing yet stands
+	 * well down the column (W2, Paper 13 "Progress empty").
 	 */
 	@media (width >= 64rem) {
 		.lead,
@@ -406,6 +408,7 @@
 		:global([data-layout='split']) .lead,
 		:global([data-layout='split']) .screen {
 			align-self: stretch;
+			align-content: start;
 			padding-top: var(--space-12);
 			padding-left: var(--space-14);
 			border-left: 1px solid var(--color-hairline);
