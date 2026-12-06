@@ -15,12 +15,20 @@ import { NO_COMPARISON } from '#lib/ui/analytics/words.ts';
 import { generalData } from '../general-data.ts';
 import { VIEW_LABEL } from '../params.ts';
 import * as words from '../progress-words.ts';
-import type { Closer, FigureRow, ProgressScreen, ScreenChart, Twin } from '../screen.ts';
+import type {
+	Closer,
+	FigureRow,
+	ProgressScreen,
+	ScreenChart,
+	ScreenNumbers,
+	Twin
+} from '../screen.ts';
 import {
 	closer,
 	contextLine,
 	methodItem,
 	num,
+	numbersOf,
 	plainLine,
 	row,
 	spansYears,
@@ -89,6 +97,7 @@ export function recoveryScreen(d: GeneralDashboard): ProgressScreen {
 			)
 		: undefined;
 	let chart: ScreenChart | null = null;
+	let numbers: ScreenNumbers | null = null;
 	if (lead) {
 		const name = METRICS[lead].label;
 		const done = d.figures[lead].series.filter((p) => !p.inProgress && p.value !== null);
@@ -107,6 +116,19 @@ export function recoveryScreen(d: GeneralDashboard): ProgressScreen {
 			to: ends.to,
 			data: plainLine(multiples.get(lead)!.data)
 		};
+		// Every slot of the measure, the week in progress and the weeks with no check-in included.
+		numbers = numbersOf({
+			subject: 'recovery',
+			name,
+			bucket: win.bucket,
+			withYear: spansYears(win),
+			slots: d.figures[lead].series.map((p) => ({
+				at: p.at,
+				inProgress: p.inProgress,
+				value: p.value,
+				text: p.value === null ? null : measureText(lead, p.value)
+			}))
+		});
 	}
 
 	// ---- The rows (6.6): each measure's mean over the period, and the way it moved.
@@ -168,12 +190,7 @@ export function recoveryScreen(d: GeneralDashboard): ProgressScreen {
 			]
 		});
 	});
-	const recoveryTwin = (id: Measure) =>
-		twin(
-			`chart-recovery-${id}`,
-			multiples.get(id)!,
-			id === lead && chart ? 'See the numbers' : undefined
-		);
+	const recoveryTwin = (id: Measure) => twin(`chart-recovery-${id}`, multiples.get(id)!);
 	const twins: Twin[] = history
 		? [
 				...(lead ? [recoveryTwin(lead)] : []),
@@ -193,6 +210,7 @@ export function recoveryScreen(d: GeneralDashboard): ProgressScreen {
 		wide: false,
 		recent: [],
 		more: closers.length > 0 ? { closers } : null,
+		numbers,
 		how: {
 			method,
 			figures,

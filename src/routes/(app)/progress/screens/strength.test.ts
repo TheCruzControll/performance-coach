@@ -281,6 +281,44 @@ describe('strengthScreen, a history', () => {
 		expect(chart.data.slots.some((slot) => slot.inProgress)).toBe(false);
 	});
 
+	it('says the lead lift as numbers: every slot newest first, this week strong, a missed week a gap', () => {
+		const numbers = screen.numbers!;
+		expect(numbers.title).toBe('Week by week');
+		expect(numbers.lead).toBe('Your estimated back squat max each week');
+		// Twelve complete weeks, then this one: the chart's twin's slots, not the plain line's.
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows.every((r) => r.testid === 'numbers-row')).toBe(true);
+		const [now, last, ...older] = numbers.rows;
+		expect(now).toMatchObject({
+			name: 'This week',
+			value: `140${N}kg`,
+			label: `This week, 140${N}kg`,
+			dataValue: 140,
+			strong: true,
+			data: { 'in-progress': 'true' }
+		});
+		// Last week's Monday, as '26 October' (the period stays in one year).
+		expect(last).toMatchObject({ name: '26 October', value: `130${N}kg`, dataValue: 130 });
+		expect(last!.strong).toBeUndefined();
+		expect(older.some((r) => r.strong || r.data)).toBe(false);
+		// The missed week says what did not happen, quietly, and has no number.
+		const gap = numbers.rows.find((r) => r.dataValue === null)!;
+		expect(gap).toMatchObject({
+			name: '24 August',
+			value: 'No back squat this week',
+			valueTone: 'quiet'
+		});
+		// Each number is the twin's cell for that week, oldest first there.
+		const twin = screen.how.twins[0]!.table.rows;
+		expect(twin).toHaveLength(13);
+		[...numbers.rows].reverse().forEach((r, i) => {
+			const cell = twin[i]!.values[0];
+			expect(r.dataValue === null ? null : String(r.dataValue), r.name).toBe(
+				cell === null || cell === undefined ? null : cell.replace(/,.*$/, '')
+			);
+		});
+	});
+
 	it('lists each key lift as a link with its best and its change, under the kept hooks', () => {
 		expect(screen.wide).toBe(false);
 		const [squat, bench] = screen.rows;
@@ -379,7 +417,7 @@ describe('strengthScreen, a history', () => {
 			}
 		]);
 		expect(screen.how.twins.map((t) => [t.testid, t.label])).toEqual([
-			['chart-lift', 'See the numbers'],
+			['chart-lift', 'Back squat · estimated 1RM, as numbers'],
 			['chart-lift', 'Bench press · estimated 1RM, as numbers']
 		]);
 	});
@@ -452,6 +490,8 @@ describe('strengthScreen, a pound owner', () => {
 		});
 		expect(screen.how.twins[0]!.table.columns).toEqual([{ label: 'Back squat', unit: 'lb' }]);
 		expect(screen.how.twins[0]!.table.rows[0]!.values).toEqual(['220, estimated']);
+		// The numbers' rows say the same in the owner's unit, and their data-value is the chart's.
+		expect(screen.numbers!.rows[1]).toMatchObject({ value: `287${N}lb`, dataValue: 287 });
 	});
 });
 
@@ -546,6 +586,11 @@ describe('strengthScreen, the states', () => {
 		expect(tonnage).not.toContain('data-value');
 		expect(tonnage).toContain('No data yet');
 		expect(tonnage).not.toMatch(/>0</);
+	});
+
+	it('has no numbers in a state: its chart is the numbers’ subject', () => {
+		expect(strengthScreen(quiet(400)).numbers).toBeNull();
+		expect(strengthScreen(quiet(0, '12w', true)).numbers).toBeNull();
 	});
 
 	it('says no lifting yet to an owner who has never lifted', () => {

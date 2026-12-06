@@ -247,6 +247,38 @@ describe('runningScreen, a history', () => {
 		expect(screen.statement).toMatch(new RegExp(`^You run 10\\.7${N}km a week`));
 		expect(screen.chart).toMatchObject({ from: `0${N}km a week in August` });
 		expect(screen.chart!.data.slots).toHaveLength(13);
+		// The numbers say each of those weeks too: the four off are weeks without a run.
+		const numbers = screen.numbers!;
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows.filter((r) => r.value === 'No run this week')).toHaveLength(4);
+		expect(numbers.rows.filter((r) => r.value === `16${N}km`)).toHaveLength(8);
+	});
+
+	it('says the distance as numbers: this week first so far, then each week newest first', () => {
+		const numbers = screen.numbers!;
+		expect(numbers.title).toBe('Week by week');
+		expect(numbers.lead).toBe('How far you ran each week');
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows[0]).toMatchObject({
+			testid: 'numbers-row',
+			name: 'This week',
+			strong: true,
+			data: { 'in-progress': 'true' }
+		});
+		// The Monday before this one (2 November) is 26 October.
+		expect(numbers.rows[1]).toMatchObject({
+			name: '26 October',
+			value: `16${N}km`,
+			label: `26 October, 16${N}km`,
+			dataValue: 16
+		});
+		// Each is the twin's cell for its week, oldest first there.
+		const twin = screen.how.twins[0]!.table.rows;
+		expect(twin).toHaveLength(13);
+		[...numbers.rows].reverse().forEach((r, i) => {
+			const cell = twin[i]!.values[0];
+			expect(r.dataValue === null ? null : String(r.dataValue), r.name).toBe(cell ?? null);
+		});
 	});
 
 	it('draws weekly distance as plain bars, its ends in words', () => {
@@ -334,7 +366,7 @@ describe('runningScreen, a history', () => {
 		expect(screen.how.lines.map((l) => l.testid)).toEqual(['running-context', 'long-run-jumps']);
 		// The paces' twins are under Pace by run type, which lists every type: each twin once.
 		expect(screen.how.twins.map((t) => [t.testid, t.label])).toEqual([
-			['chart-mileage', 'See the numbers'],
+			['chart-mileage', 'Distance by week, as numbers'],
 			['chart-long-run', 'Long run by week, as numbers'],
 			['chart-runs', 'Runs by week, as numbers']
 		]);
@@ -424,6 +456,7 @@ describe('runningScreen, a mile owner', () => {
 		const chart = screen.chart!;
 		expect(chart.body === 'bar' && chart.data.series[0]!.values[0]).toMatchObject({ text: '9.9' });
 		expect(screen.how.twins[0]!.table.columns[0]).toMatchObject({ label: 'Distance', unit: 'mi' });
+		expect(screen.numbers!.rows[1]).toMatchObject({ value: `9.9${N}mi`, dataValue: 9.9 });
 		// A first week's distance so far, 5 km, is 3.1 miles.
 		const first = runningScreen(
 			dashboard({
@@ -496,6 +529,7 @@ describe('runningScreen, the states', () => {
 		// The week so far is said under the distance figure, in How.
 		expect(screen.how.figures[0]!.testid).toBe('tile-mileage');
 		expect(screen.how.twins).toEqual([]);
+		expect(screen.numbers).toBeNull();
 	});
 
 	it('says no runs yet, and keeps a reported race under Look closer', () => {
@@ -591,8 +625,9 @@ describe('the Running screen as the server renders it', () => {
 		expect(body).not.toMatch(/<details[^>]*\sopen[\s>]/);
 		// How it's worked out is a link to its page; its hooks are the page's (HowPage).
 		expect(body).toContain('href="/progress/running/how"');
-		const how = render(HowPage, { props: { how: runningScreen(dashboard()).how } }).body;
-		for (const id of ['tile-mileage', 'tile-runs', 'chart-mileage', 'running-pace'])
-			expect(how).toContain(`data-testid="${id}"`);
+		const { twins: _twins, ...how } = runningScreen(dashboard()).how;
+		const page = render(HowPage, { props: { how, numbersHref: '/progress/running/numbers' } }).body;
+		for (const id of ['tile-mileage', 'tile-runs', 'running-pace'])
+			expect(page).toContain(`data-testid="${id}"`);
 	});
 });

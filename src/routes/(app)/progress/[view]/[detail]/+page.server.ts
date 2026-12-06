@@ -13,8 +13,8 @@ export type DetailData =
 	| { view: ProgressView; detail: Detail; period: Period; failed: false; part: DetailPart };
 
 /**
- * A page behind a Progress view (spec v2/15 3, 4.3): How it's worked out for every view and the
- * home (/progress/overview/how). A view or a detail this route does not know, or one the view
+ * A page behind a Progress view (spec v2/15 3, 4.3): How it's worked out and a chart as numbers
+ * for every view and the home (/progress/overview/how, /progress/overview/numbers). A view or a detail this route does not know, or one the view
  * never has, is a 404. The view's own read runs as /progress's does, and the page is sent the part
  * it draws and nothing else of the screen (detail.ts `detailOf`). A failed read is recorded as
  * 'progressDetail' and gives no part: the page says it did not load, with Try again. The load
