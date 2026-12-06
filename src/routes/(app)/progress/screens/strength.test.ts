@@ -606,6 +606,18 @@ describe('strengthScreen, the states', () => {
 		});
 	});
 
+	it('tells an owner back this week after a longer break of the empty period, with the week so far', () => {
+		// Lifting long before these 4 weeks, none in them, 400 kg this week: not their first week.
+		const screen = strengthScreen(quiet(400, '4w', true));
+		expect(screen.stage).toBe('first_week');
+		expect(screen.state).toMatchObject({
+			kind: 'empty_period',
+			statement: 'No lifting in the last 4 weeks',
+			longer: { label: 'Look back over 12 weeks', href: '/progress?view=strength' }
+		});
+		expect(screen.state!.rows.map((r) => r.key)).toEqual(['tonnage-so-far', 'hard-sets-so-far']);
+	});
+
 	it('keys its Look closer rows apart at every stage, as the screen keys them (each_key_duplicate)', () => {
 		const names = ['Back squat', 'Bench press', 'Deadlift', 'Overhead press', 'Row', 'Split squat'];
 		const six = names.map((name, i) => ({ ...LIFTS[0]!, id: `lift-${i}`, name }));

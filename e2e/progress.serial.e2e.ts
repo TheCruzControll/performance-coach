@@ -14,7 +14,7 @@
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { addDays, weekdayOf } from '../src/lib/domain/calendar';
+import { addDays, daysBetween, mondayOf, weekdayOf } from '../src/lib/domain/calendar';
 import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
 import {
 	ANALYTICS_TZ,
@@ -24,7 +24,7 @@ import {
 	type SeededAnalytics
 } from './analytics-support';
 import { DESKTOP, boxOf, expectNoShift, expectNoSideScroll } from './desktop';
-import { figuresBetween, type OverviewFigures } from './oracles/overview';
+import { figuresBetween, firstWorkoutDay, type OverviewFigures } from './oracles/overview';
 import { e1rmChange } from './oracles/strength';
 import { settled } from './design-workout';
 import { captureScreen, gotoHydrated, ORIGIN } from './support';
@@ -76,6 +76,16 @@ const periodOf = (seeded: SeededAnalytics, weeks: number) => ({
 });
 
 /**
+ * The period's complete weeks a figure said "a week" counts: those from the Monday of the owner's
+ * first workout on (the twelve-weeks history began 12 weeks ago, so 12 of the 26 in six months).
+ */
+async function weeksSinceFirst(seeded: SeededAnalytics, weeks: number) {
+	const first = await firstWorkoutDay();
+	if (first === null) return 0;
+	return Math.min(weeks, Math.max(0, daysBetween(mondayOf(first), seeded.weekStart) / 7));
+}
+
+/**
  * Every KPI figure's data-value equals the oracle over the period's complete weeks. Reads How
  * first (`reveal`), unless the page has no JavaScript to open it: the values are in the markup.
  */
@@ -87,10 +97,10 @@ async function expectKpis(page: Page, seeded: SeededAnalytics, weeks: number, re
 		o.tonnageKg,
 		1
 	);
-	expect(await valueOf(tile(page, 'mileage')), 'mileage: the mean week').toBeCloseTo(
-		o.metres / weeks,
-		0
-	);
+	expect(
+		await valueOf(tile(page, 'mileage')),
+		'mileage: the mean week since the first workout'
+	).toBeCloseTo(o.metres / (await weeksSinceFirst(seeded, weeks)), 0);
 	expect(await valueOf(tile(page, 'sessions')), 'sessions').toBe(o.sessions);
 	expect(await valueOf(tile(page, 'srpe_load')), 'session-RPE load').toBeCloseTo(o.loadAu, 0);
 	expect(await valueOf(tile(page, 'adherence')), 'adherence').toBeCloseTo(o.adherencePct!, 1);

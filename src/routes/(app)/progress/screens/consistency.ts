@@ -3,8 +3,8 @@
  * done of those due in one sentence, adherence a week as plain bars, the period's counts as rows
  * (done, skipped on purpose, missed, moved, off the plan), then How it's worked out with adherence,
  * sessions and this week so far. Built on the server from the general service's dashboard and its
- * shaper's output (general-data.ts), which stay the source of every number. The coach's link to
- * General (`?view=general`) opens it (params.ts). ProgressScreen renders it.
+ * shaper's output (general-data.ts), which stay the source of every number. A coach link to
+ * General stored before v2/14f (`?view=general`) opens it (params.ts). ProgressScreen renders it.
  */
 import { addDays, type IsoDate } from '#lib/domain/calendar.ts';
 import type { GeneralDashboard } from '#lib/server/services/analytics/general.ts';
@@ -25,6 +25,7 @@ import {
 	twin,
 	UP_LEVEL_DOWN,
 	viewState,
+	weeksCounted,
 	weeksSince
 } from './parts.ts';
 
@@ -50,6 +51,8 @@ export function consistencyScreen(d: GeneralDashboard): ProgressScreen {
 	const due = total.completed + total.skipped + total.missed;
 	const stage = g.stage;
 	const history = stage === 'history';
+	// The one answer to "is there a plan?" for the sentence, the rows, How and the chart: one in
+	// these weeks or this one (general-data.ts noPlan).
 	const planned = g.noPlan === null;
 
 	// ---- The stage and its state (7): any workout counts, so its first day is the owner's first.
@@ -74,14 +77,21 @@ export function consistencyScreen(d: GeneralDashboard): ProgressScreen {
 	});
 
 	// ---- The sentence (6.5): sessions done of due, and every week trained (each complete week since
-	// the first had a session); with nothing due, the sessions a week and no plan.
+	// the owner's first workout had a session, a week off at the period's start included); with
+	// nothing due, the sessions a week over those weeks, and whether a plan is there to count.
 	const trained = weeksSince(
-		d.sessions.weeks.map((w) => ({ at: w.weekStart, value: w.sessions, inProgress: false }))
+		d.sessions.weeks.map((w) => ({ at: w.weekStart, value: w.sessions, inProgress: false })),
+		win,
+		d.firstActivity
 	).complete;
 	const sentence = words.consistencyStatement(
 		{ completed: total.completed, due },
 		trained.length > 0 && trained.every((w) => w.value > 0),
-		{ count: d.figures.sessions.value ?? 0, weeks: win.weeks?.count ?? 0 }
+		{
+			count: d.figures.sessions.value ?? 0,
+			weeks: weeksCounted(win, d.firstActivity),
+			planned
+		}
 	);
 
 	// ---- The chart (6.5): adherence a week as plain bars, from the first week with something due;

@@ -21,6 +21,7 @@ import {
 	contextLine,
 	methodItem,
 	num,
+	perWeek,
 	row,
 	spansYears,
 	tileRow,
@@ -29,6 +30,7 @@ import {
 	twin,
 	UP_LEVEL_DOWN,
 	viewState,
+	weeksCounted,
 	weeksSince
 } from './parts.ts';
 
@@ -52,7 +54,6 @@ export function loadScreen(d: GeneralDashboard): ProgressScreen {
 	const { window: win } = d;
 	const bucket = win.bucket;
 	const time = d.figures.training_time;
-	const weeks = win.weeks?.count ?? 0;
 	const stage = g.stage;
 	const history = stage === 'history';
 
@@ -76,17 +77,15 @@ export function loadScreen(d: GeneralDashboard): ProgressScreen {
 		];
 	});
 
-	// ---- The sentence (6.4): the time trained (its mean week over the weeks the chart reads, as the
-	// home's), the latest complete week the biggest when it is; then the ratio's zone.
-	const trained = weeksSince(time.series);
-	const meanWeek =
-		trained.trimmed && trained.mean !== null
-			? trained.mean
-			: time.value === null || weeks === 0
-				? null
-				: time.value / weeks;
+	// ---- The sentence (6.4): the time trained (its mean week over the weeks since the owner's first
+	// workout, the weeks the chart draws, as the home's), the latest complete week the biggest when
+	// it is; then the ratio's zone.
+	const trained = weeksSince(time.series, win, d.firstActivity);
+	const meanWeek = perWeek(time.value, weeksCounted(win, d.firstActivity));
 	const done = weeksSince(
-		d.time.weeks.map((w) => ({ at: w.weekStart, value: w.seconds, inProgress: false }))
+		d.time.weeks.map((w) => ({ at: w.weekStart, value: w.seconds, inProgress: false })),
+		win,
+		d.firstActivity
 	).complete;
 	const latest = done.at(-1);
 	const biggest =
@@ -112,7 +111,7 @@ export function loadScreen(d: GeneralDashboard): ProgressScreen {
 
 	// ---- The chart (6.4, 4.2.3): training time a week as plain bars, the week in progress after.
 	let chart: ScreenChart | null = null;
-	if (history && trained.complete.length >= 2) {
+	if (history && trained.own >= 2) {
 		const title = bucket === 'week' ? 'Training time a week' : 'Training time by month';
 		const data: BarChartData = {
 			title,

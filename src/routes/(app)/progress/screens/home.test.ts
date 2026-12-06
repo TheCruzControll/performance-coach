@@ -22,6 +22,7 @@ import {
 	type SoFarLine
 } from '#lib/domain/analytics/overview.ts';
 import {
+	countedWeeks,
 	periodWindow,
 	trendWindow,
 	weekStarts,
@@ -46,6 +47,8 @@ import type { GeneralFigure } from '#lib/server/services/analytics/general.ts';
 import { homeData, type HomeInput } from './home.ts';
 
 const TODAY = '2026-11-18';
+/** A first workout before every period the tests read. */
+const BEFORE = '2025-01-06';
 const N = ' ';
 
 /**
@@ -79,11 +82,14 @@ function tileOf(
 	id: OverviewKpiId,
 	window: PeriodWindow,
 	format: ReturnType<typeof formatIn>,
-	weekly: Weekly
+	weekly: Weekly,
+	first: string | null = BEFORE
 ): OverviewKpi {
 	const metric = METRICS[id];
 	const series = points(window, weekly.complete, weekly.soFar);
-	const value = averageOf(series);
+	// A mean week over the weeks since the owner's first workout, as the running service's.
+	const counted = countedWeeks(window.weeks, first);
+	const value = counted ? averageOf(series.filter((p) => p.at >= counted.from)) : null;
 	return {
 		metric: id,
 		label: metric.label,
@@ -218,6 +224,8 @@ interface Scenario {
 	energy?: (number | null)[];
 	readySections?: Partial<Record<OverviewSection, boolean>>;
 	timelineOn?: string | null;
+	/** The day of the owner's first workout; before every period unless given. */
+	first?: string | null;
 }
 
 const LIFT_BACK_SQUAT = [95, 95.5, 96, 97, 97.5, 98, 99, 99.5, 100, 101, 102, 102.5];
@@ -234,6 +242,7 @@ const WEEK_SESSIONS = [3, 3, 4, 4, 4, 4, 4, 5, 4, 4, 4, 4];
 function overviewOf(s: Scenario): ProgressOverview {
 	const period = s.period ?? '12w';
 	const window = periodWindow(TODAY, period, null);
+	const first = s.first === undefined ? BEFORE : s.first;
 	const format = formatIn(s.units);
 	const kpis = {
 		tonnage: tileOf(
@@ -242,7 +251,7 @@ function overviewOf(s: Scenario): ProgressOverview {
 			format,
 			s.tonnage ?? { complete: [], soFar: null, previous: null }
 		),
-		mileage: tileOf('mileage', window, format, s.mileage),
+		mileage: tileOf('mileage', window, format, s.mileage, first),
 		sessions: tileOf('sessions', window, format, s.sessions),
 		adherence: tileOf('adherence', window, format, {
 			complete: s.adherence[0] + s.adherence[1] + s.adherence[2] > 0 ? ADHERENCE_WEEKS : [],
@@ -296,6 +305,7 @@ function overviewOf(s: Scenario): ProgressOverview {
 	return {
 		period,
 		window,
+		firstActivity: first,
 		trendWindow: trendWindow(window),
 		units: s.units,
 		headline: headline(verdicts),
@@ -537,17 +547,43 @@ describe('the home of an owner with history', () => {
 		expect(home({ ...HISTORY, period: '12w' }).screen.window).toBeNull();
 	});
 
-	it('starts a weekly chart at its first week with a run, not at the period’s first week (C)', () => {
-		// Twelve weeks, the first four with no run: the chart's from-end names the first week that has one.
+	it('draws a weekly chart over every week since the owner’s first workout, a week without a run a 0', () => {
+		// Twelve weeks of training, the first four with no run: they are weeks the owner trained and
+		// did not run, so they are drawn, and the sentence and the row count them (one rule for "a week").
 		const km = [0, 0, 0, 0, 10000, 12000, 11000, 13000, 12000, 14000, 13000, 15000];
-		const { screen } = home({
+		const { screen, list } = home({
 			...HISTORY,
 			lifts: [],
 			mileage: { complete: km, soFar: 0, previous: 1 }
 		});
-		expect(screen.chart).toMatchObject({ body: 'bar' });
-		expect(screen.chart!.from).toMatch(new RegExp(`^10${N}km a week in `));
-		expect(screen.chart!.from).not.toMatch(/^0/);
+		expect(screen.chart).toMatchObject({
+			body: 'bar',
+			from: `0${N}km a week in August`,
+			to: `15${N}km last week`
+		});
+		expect(screen.chart!.data.slots).toHaveLength(13);
+		// 100 km over the 12 weeks: 8.3 km a week, in the sentence and on the row alike.
+		expect(screen.statement).toMatch(new RegExp(`^You run 8\\.3${N}km a week`));
+		expect(list.rows.find((r) => r.key === 'running')!.value).toBe(`8.3${N}km`);
+	});
+
+	it('leaves out of a weekly chart the weeks before the owner’s first workout', () => {
+		// The owner's first workout was 26 October, the period's tenth week: three weeks are counted.
+		const nulls = (n: number) => Array<null>(n).fill(null);
+		const { screen } = home({
+			...RUNS_ONLY,
+			first: '2026-10-28',
+			mileage: { complete: [...nulls(9), 20000, 20000, 20000], soFar: 0, previous: null },
+			sessions: { complete: [...nulls(9), 4, 4, 4], soFar: 1, previous: null },
+			time: { complete: [...nulls(9), 18000, 18000, 18000], soFar: 3600, previous: null }
+		});
+		expect(screen.chart!.data.slots.map((slot) => slot.label)).toEqual([
+			'Week of 26 Oct',
+			'Week of 2 Nov',
+			'Week of 9 Nov',
+			'Week of 16 Nov'
+		]);
+		expect(screen.chart).toMatchObject({ from: `20${N}km a week in October` });
 	});
 
 	it('writes the Strength row from the verdict, and the subline from the four verdicts', () => {
@@ -721,7 +757,9 @@ const FIRST_WEEK: Scenario = {
 	sessions: { complete: WEEK_KM.map(() => null), soFar: 2, previous: null },
 	time: { complete: WEEK_KM.map(() => null), soFar: 5400, previous: null },
 	adherence: [0, 0, 0],
-	planned: 3
+	planned: 3,
+	// This Monday: the owner's first workout is this week's.
+	first: '2026-11-16'
 };
 
 describe('the home of an owner in the first week', () => {
@@ -747,6 +785,25 @@ describe('the home of an owner in the first week', () => {
 	it('shows no sessions of a plan when the week has none', () => {
 		const { screen } = home({ ...firstWeek, planned: 0 });
 		expect(screen.state!.rows[0]).toMatchObject({ key: 'sessions', value: '2' });
+	});
+
+	it('says the period was empty, not a first week, to an owner back after a longer break', () => {
+		// Their first workout was long before these 4 weeks; nothing in them, two sessions this week.
+		const { screen } = home({ ...firstWeek, period: '4w', first: BEFORE });
+		expect(screen.stage).toBe('first_week');
+		expect(screen.state).toMatchObject({
+			kind: 'empty_period',
+			statement: 'Nothing logged in the last 4 weeks',
+			lead: 'Your earlier training is still here.',
+			longer: { label: 'Look back over 12 weeks', href: '?period=12w' }
+		});
+		expect(screen.statement).not.toContain('first week');
+		// The week so far is still said, as the first week's rows.
+		expect(screen.state!.rows.map((r) => [r.key, r.value])).toEqual([
+			['sessions', '2 of 3'],
+			['running', `9${N}km`],
+			['time-trained', `1${N}h 30`]
+		]);
 	});
 });
 
@@ -865,14 +922,22 @@ describe('the home of an owner who only runs', () => {
 		expect(bars.slice(2, 4)).toMatchObject([{ value: 0 }, { value: 0 }]);
 	});
 
-	it('reads the chart and the sentence over the same weeks for an owner who started running in week 9 of 12 (R7)', () => {
+	it('reads the chart, the sentence and the row over the same weeks for an owner who started in week 9 of 12 (R7)', () => {
 		const km = [0, 0, 0, 0, 0, 0, 0, 0, 10000, 12000, 11000, 13000];
+		const before = (values: readonly number[]) => [
+			...Array<null>(8).fill(null),
+			...values.slice(8)
+		];
 		const { screen, list } = home({
 			...runsOnly,
-			mileage: { complete: km, soFar: 0, previous: 0 }
+			// Their first workout, a run, on 19 October: the weeks before it are before they began.
+			first: '2026-10-19',
+			mileage: { complete: km, soFar: 0, previous: 0 },
+			sessions: { ...runsOnly.sessions, complete: before(WEEK_SESSIONS), previous: null },
+			time: { ...runsOnly.time, complete: before(WEEK_TIME), previous: null }
 		});
-		// The chart starts at the first week with a run (19 October), and so does the sentence's
-		// mean: 46 km over those 4 weeks, not over the 12 of the period.
+		// The chart starts at that week, and the sentence's mean and the row are over those 4 weeks
+		// too: 46 km, not over the 12 of the period.
 		expect(screen.chart).toMatchObject({
 			from: `10${N}km a week in October`,
 			to: `13${N}km last week`
@@ -885,8 +950,7 @@ describe('the home of an owner who only runs', () => {
 			'Week of 16 Nov'
 		]);
 		expect(screen.statement).toBe(`You run 11.5${N}km a week now, more than before`);
-		// The row is the period's figure, the mean of its 12 weeks (4.3).
-		expect(list.rows.find((r) => r.key === 'running')!.value).toBe(`3.8${N}km`);
+		expect(list.rows.find((r) => r.key === 'running')!.value).toBe(`11.5${N}km`);
 	});
 });
 
@@ -939,6 +1003,47 @@ describe('the rows’ words say what their numbers support', () => {
 			value: `8${N}h 16 a week`,
 			change: `+1${N}h 10`,
 			label: `Training load, 8${N}h 16 a week, up 1${N}h 10${N}min`
+		});
+	});
+
+	it('says "a week" over the weeks since the owner’s first workout, in the sentence and every row', () => {
+		// Their first workout was 28 October, the period's tenth week: 3 complete weeks, each 20 km,
+		// 4 sessions, 5 h and a class. Over the period's 12 weeks the rows said 5 km, 1 h 15 and 0.3.
+		const nulls = (n: number) => Array<null>(n).fill(null);
+		const { screen, list } = home({
+			...RUNS_ONLY,
+			first: '2026-10-28',
+			mileage: { complete: [...nulls(9), 20000, 20000, 20000], soFar: 0, previous: null },
+			sessions: { complete: [...nulls(9), 4, 4, 4], soFar: 1, previous: null },
+			time: { complete: [...nulls(9), 18000, 18000, 18000], soFar: 3600, previous: null },
+			muayThai: { sessions: 3, minutes: 270 }
+		});
+		const value = (key: string) => list.rows.find((r) => r.key === key)!.value;
+		expect(screen.statement).toContain(`You run 20${N}km a week`);
+		expect(value('running')).toBe(`20${N}km`);
+		expect(value('load')).toBe(`5${N}h a week`);
+		expect(value('muay-thai')).toBe('1 a week');
+		expect(list.rows.find((r) => r.key === 'muay-thai')!.dataValue).toBe(1);
+	});
+
+	it('changes the Training load row by the mean weeks, each over its weeks since the first workout', () => {
+		// The first workout 16 weeks ago: the previous 12 weeks hold 4 of its weeks, 5 h each (20 h).
+		const o = overviewOf({ ...HISTORY, first: '2026-07-29' });
+		o.general.figures.training_time = generalOf(
+			'training_time',
+			o.window,
+			formatIn(HISTORY.units),
+			{
+				complete: WEEK_LOAD.map(() => 18000),
+				soFar: 3600,
+				previous: 72000
+			}
+		);
+		const { list } = homeData({ overview: o, weight: null, review: null });
+		// 5 h a week now, 5 h a week then: no change, though the total grew from 20 h to 60 h.
+		expect(list.rows.find((r) => r.key === 'load')).toMatchObject({
+			value: `5${N}h a week`,
+			change: 'steady'
 		});
 	});
 

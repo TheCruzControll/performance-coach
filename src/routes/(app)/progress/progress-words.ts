@@ -742,24 +742,28 @@ export function loadStatement(
 
 /**
  * The Consistency sentence (6.5): 'You did 46 of 48 sessions and trained every week' (every
- * complete week since the first had a session), or without its clause; with nothing due, the
- * sessions a week: 'You train 6 sessions a week, with no plan to count against' ('You trained 2
- * sessions in these weeks, …' when a week rounds to nothing).
+ * complete week since the owner's first workout had a session), or without its clause; with
+ * nothing due, the sessions a week over those weeks: 'You train 6 sessions a week, with no plan to
+ * count against' ('You trained 2 sessions in these weeks, …' when a week rounds to nothing), or,
+ * when the plan starts this week (`planned`: the screen's one answer), '…, and your plan is counted
+ * after Sunday', as trends are.
  */
 export function consistencyStatement(
 	total: { completed: number; due: number },
 	everyWeek: boolean,
-	sessions: { count: number; weeks: number }
+	sessions: { count: number; weeks: number; planned: boolean }
 ): string {
 	const noun = (n: number | string) => (n === 1 || n === '1' ? 'session' : 'sessions');
 	if (total.due === 0) {
-		const { count, weeks } = sessions;
+		const { count, weeks, planned } = sessions;
 		const weekly = perWeekText(weeks > 0 ? count / weeks : 0);
 		const done =
 			weekly === '0'
 				? `You trained ${count} ${noun(count)} in these weeks`
 				: `You train ${weekly} ${noun(weekly)} a week`;
-		return `${done}, with no plan to count against`;
+		return planned
+			? `${done}, and your plan is counted after Sunday`
+			: `${done}, with no plan to count against`;
 	}
 	const did = `You did ${total.completed} of ${total.due} ${noun(total.due)}`;
 	return everyWeek ? `${did} and trained every week` : did;
@@ -840,8 +844,11 @@ export function rawChange(trend: TrendResult): string {
 	}
 }
 
-/** Your notes' answer (6.6): their count, '12 notes', '1 note'. */
-export const notesAnswer = (n: number) => `${n} ${n === 1 ? 'note' : 'notes'}`;
+/**
+ * Your notes' answer (6.6, "the count"): the check-ins, '12 check-ins', '1 check-in'. Not 'notes':
+ * a check-in can have no written note, and the row lists only the latest ones that do.
+ */
+export const checkInsAnswer = (n: number) => `${n} ${n === 1 ? 'check-in' : 'check-ins'}`;
 
 /** The Recovery row's value: 'Better', 'Steady', 'Mixed', 'Worse' or 'Too soon'. */
 export function recoveryWord(verdict: Verdict): string {

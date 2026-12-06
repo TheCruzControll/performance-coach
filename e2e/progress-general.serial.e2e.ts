@@ -249,9 +249,10 @@ async function expectRecovery(page: Page, seeded: SeededAnalytics, weeks: number
 	const oracle = await recoveryMeans(from, to);
 	for (const id of ['energy', 'sleep', 'soreness', 'stress'] as const)
 		expect(await valueOf(page.getByTestId(`row-recovery-${id}`)), id).toBeCloseTo(oracle[id]!, 2);
+	// Your notes counts the check-ins, the written notes among them listed under it.
 	const notes = (await recoveryMeans(from, seeded.today)).notes;
 	await expect(page.getByTestId('closer-notes').locator(':scope > summary')).toContainText(
-		`${notes} ${notes === 1 ? 'note' : 'notes'}`
+		`${notes} ${notes === 1 ? 'check-in' : 'check-ins'}`
 	);
 }
 

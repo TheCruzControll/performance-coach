@@ -37,6 +37,7 @@ import { recoveryScreen } from './recovery.ts';
 
 /** A Wednesday: Monday to Wednesday are the week in progress. */
 const TODAY = '2026-11-04';
+const THIS_MONDAY = '2026-11-02';
 const FIRST = '2025-01-06';
 const N = ' ';
 const MARKUP = '<b>Legs</b> heavy <img src=x onerror=alert(1)>';
@@ -413,6 +414,32 @@ describe('muayThaiScreen (6.3)', () => {
 		expect(muayThaiScreen(twice).statement).toBe('1.5 classes a week, at a steady effort');
 	});
 
+	it('says the classes a week over the weeks since the owner’s first workout, as the home’s row', () => {
+		// The first workout in the period's tenth week, a class in each of the three weeks since:
+		// one a week, not the 0.3 that dividing by all 12 weeks of the period said.
+		const { starts } = build('12w');
+		const three = dashboard({
+			firstActivity: starts[9]!,
+			muayThai: { ...dashboard().muayThai, total: mt(3, 18) }
+		});
+		expect(muayThaiScreen(three).statement).toBe('One class a week, at a steady effort');
+	});
+
+	it('draws the minutes of the classes its rows count (typed Muay Thai), not the combat discipline’s time', () => {
+		// A 45-minute conditioning session logged each week under a Muay Thai program is combat time
+		// by discipline, but no class: the line, as Classes and Time on the mat, leaves it out.
+		const d = dashboard();
+		const extra = (w: (typeof d.time.weeks)[number]) => ({
+			...w,
+			byDiscipline: { ...w.byDiscipline, muay_thai: 5400 + 2700 }
+		});
+		const time = { ...d.time, weeks: d.time.weeks.map(extra) };
+		expect(muayThaiScreen({ ...d, time }).chart).toMatchObject({
+			from: `1${N}h 30 a week in August`,
+			to: `1${N}h 30 last week`
+		});
+	});
+
 	it('draws the minutes a week as a plain line, complete weeks only, its ends in hours', () => {
 		const chart = muayThaiScreen(dashboard()).chart!;
 		expect(chart).toMatchObject({
@@ -464,7 +491,8 @@ describe('muayThaiScreen (6.3)', () => {
 	describe('its states', () => {
 		const q = quiet('12w');
 		it('says the first week of Muay Thai is under way, with the classes so far', () => {
-			const screen = muayThaiScreen(q.muayThai(1, FIRST));
+			// The first class is this week's (Monday's).
+			const screen = muayThaiScreen(q.muayThai(1, THIS_MONDAY));
 			expect(screen.stage).toBe('first_week');
 			expect(screen.state).toMatchObject({
 				kind: 'first_week',
@@ -476,6 +504,23 @@ describe('muayThaiScreen (6.3)', () => {
 				['Time on the mat so far', `1${N}h 30`]
 			]);
 			expect([screen.chart, screen.rows, screen.how.twins]).toEqual([null, [], []]);
+		});
+
+		it('says no Muay Thai in the period, not a first week, to an owner back after a longer break', () => {
+			// Classes long before these 12 weeks, none in them, one this week.
+			const screen = muayThaiScreen(q.muayThai(1, FIRST));
+			expect(screen.stage).toBe('first_week');
+			expect(screen.state).toMatchObject({
+				kind: 'empty_period',
+				statement: 'No Muay Thai in the last 12 weeks',
+				lead: 'Your earlier training is still here.',
+				longer: { href: '/progress?view=muay-thai&period=26w' }
+			});
+			expect(screen.statement).not.toContain('first week');
+			expect(screen.state!.rows.map((r) => [r.name, r.value])).toEqual([
+				['Classes so far', '1'],
+				['Time on the mat so far', `1${N}h 30`]
+			]);
 		});
 
 		it('says no Muay Thai in the period after earlier classes, with the next longer period', () => {
@@ -533,6 +578,65 @@ describe('loadScreen (6.4)', () => {
 		);
 		// Before 28 days there is no ratio: the first clause alone.
 		expect(said(zone(null))).toBe(`You’re training more, 5${N}h a week`);
+	});
+
+	it('says the mean week over every week since the owner’s first workout, a week off at the start too', () => {
+		// Months of training, then the period's first two weeks off and ten of 5 h: 50 h over the
+		// 12 weeks is 4 h 10 a week, as the home's Training load row says, not the 5 h of the ten.
+		const d = dashboard({}, '12w', { training_time: steady });
+		const off = <T extends { seconds: number | null }>(w: T, i: number) =>
+			i < 2 ? { ...w, seconds: 0, byDiscipline: {} } : w;
+		const time = d.figures.training_time;
+		const screen = loadScreen({
+			...d,
+			time: { ...d.time, weeks: d.time.weeks.map(off) },
+			figures: {
+				...d.figures,
+				training_time: {
+					...time,
+					value: 18_000 * 10,
+					series: time.series.map((p, i) => (i < 2 ? { ...p, value: 0 } : p))
+				}
+			}
+		});
+		expect(screen.statement).toBe(
+			`You train a steady 4${N}h 10 a week, and still inside what you can handle`
+		);
+		// The two weeks off are drawn, as 0.
+		expect(screen.chart).toMatchObject({ from: `0${N}min a week in August` });
+		expect(screen.chart!.data.slots).toHaveLength(13);
+	});
+
+	it('leaves the weeks before the owner’s first workout out of the mean and the chart', () => {
+		// The first workout in the period's tenth week: three weeks of 5 h are 5 h a week.
+		const { starts } = build('12w');
+		const d = dashboard({ firstActivity: starts[9]! }, '12w', { training_time: steady });
+		const time = d.figures.training_time;
+		const before = (i: number) => i < 9;
+		const screen = loadScreen({
+			...d,
+			time: {
+				...d.time,
+				weeks: d.time.weeks.map((w, i) => (before(i) ? { ...w, seconds: 0, byDiscipline: {} } : w))
+			},
+			figures: {
+				...d.figures,
+				training_time: {
+					...time,
+					value: 18_000 * 3,
+					series: time.series.map((p, i) => (before(i) ? { ...p, value: 0 } : p))
+				}
+			}
+		});
+		expect(screen.statement).toBe(
+			`You train a steady 5${N}h a week, and still inside what you can handle`
+		);
+		expect(screen.chart!.data.slots.map((s) => s.label)).toEqual([
+			'Week of 12 Oct',
+			'Week of 19 Oct',
+			'Week of 26 Oct',
+			'Week of 2 Nov'
+		]);
 	});
 
 	it('says a sharp rise alone, in place of both clauses', () => {
@@ -646,7 +750,7 @@ describe('loadScreen (6.4)', () => {
 
 	describe('its states', () => {
 		it('says the first week of training is under way, with the sessions and time so far', () => {
-			const screen = loadScreen(quiet().general(2, FIRST));
+			const screen = loadScreen(quiet().general(2, THIS_MONDAY));
 			expect(screen.state).toMatchObject({
 				kind: 'first_week',
 				statement: 'Your first week of training is under way',
@@ -658,6 +762,19 @@ describe('loadScreen (6.4)', () => {
 			]);
 			// The week so far is said under each figure, in How.
 			expect(screen.how.figures[0]!.testid).toBe('tile-time');
+		});
+
+		it('says nothing logged in the period, with the week so far, to an owner back after a break', () => {
+			const screen = loadScreen(quiet('4w').general(2, FIRST));
+			expect(screen.state).toMatchObject({
+				kind: 'empty_period',
+				statement: 'Nothing logged in the last 4 weeks',
+				longer: { href: '/progress?view=load' }
+			});
+			expect(screen.state!.rows.map((r) => r.name)).toEqual([
+				'Sessions so far',
+				'Time trained so far'
+			]);
 		});
 
 		it('says nothing logged in the period after earlier training, else nothing logged yet', () => {
@@ -687,6 +804,24 @@ describe('consistencyScreen (6.5)', () => {
 		);
 	});
 
+	it('does not say every week trained when the period opens with a week off after earlier training', () => {
+		// Months of training before the period (FIRST), then its first week missed whole: the bars
+		// draw it as 0 %, so the sentence must not say every week was trained.
+		const d = dashboard();
+		const off = (weeks: number[]) => ({
+			...d.sessions,
+			weeks: d.sessions.weeks.map((w, i) => (weeks.includes(i) ? { ...w, sessions: 0 } : w))
+		});
+		expect(consistencyScreen({ ...d, sessions: off([0]) }).statement).toBe(
+			'You did 57 of 60 sessions'
+		);
+		// The weeks before the owner's first workout are not weeks off: from it on, every week had one.
+		const { starts } = build('12w');
+		expect(
+			consistencyScreen({ ...d, firstActivity: starts[3]!, sessions: off([0, 1, 2]) }).statement
+		).toBe('You did 57 of 60 sessions and trained every week');
+	});
+
 	it('says the sessions a week with no plan to count against, and that adherence needs one', () => {
 		const d = dashboard();
 		const none = { ...counts(0, 0), through: '' };
@@ -706,6 +841,55 @@ describe('consistencyScreen (6.5)', () => {
 		expect(screen.how.figures.map((f) => f.testid)).toEqual(['tile-sessions']);
 		expect(screen.how.twins.map((t) => t.testid)).toEqual(['chart-sessions']);
 		expect(screen.chart).toBeNull();
+	});
+
+	it('says the sessions a week over the weeks since the owner’s first workout', () => {
+		// The first workout in the period's tenth week, 4 sessions in each of the three weeks since,
+		// no plan: 4 a week, not the 1 that dividing by all 12 weeks said.
+		const { starts } = build('12w');
+		const d = dashboard({ firstActivity: starts[9]! });
+		const none = { ...counts(0, 0), through: '' };
+		const screen = consistencyScreen({
+			...d,
+			adherence: {
+				weeks: d.adherence.weeks.map((w) => ({ ...w, ...none })),
+				inProgress: { ...d.adherence.inProgress, ...none },
+				total: { ...counts(0, 0), extra: 12 }
+			},
+			sessions: {
+				...d.sessions,
+				weeks: d.sessions.weeks.map((w, i) => ({ ...w, sessions: i < 9 ? 0 : 4 }))
+			},
+			figures: { ...d.figures, sessions: { ...d.figures.sessions, value: 12 } }
+		});
+		expect(screen.statement).toBe('You train 4 sessions a week, with no plan to count against');
+	});
+
+	it('says a plan that starts this week is counted after Sunday, as its rows count it (one answer)', () => {
+		// Off the plan for twelve weeks, then a program from this Monday: the rows and How count the
+		// plan, so the sentence must not say there is none.
+		const d = dashboard();
+		const none = { ...counts(0, 0), through: '' };
+		const screen = consistencyScreen({
+			...d,
+			adherence: {
+				weeks: d.adherence.weeks.map((w) => ({ ...w, ...none })),
+				inProgress: d.adherence.inProgress,
+				total: { ...counts(0, 0), extra: 60 }
+			}
+		});
+		expect(screen.statement).toBe(
+			'You train 5 sessions a week, and your plan is counted after Sunday'
+		);
+		expect(screen.rows.map((r) => r.data?.['key'])).toEqual([
+			'completed',
+			'skipped',
+			'missed',
+			'moved',
+			'extra'
+		]);
+		expect(screen.how.lines.map((l) => l.testid)).toContain('adherence-so-far');
+		expect(screen.how.lines.map((l) => l.testid)).not.toContain('general-no-plan');
 	});
 
 	it('draws adherence a week as plain bars, its ends the weeks’ own counts', () => {
@@ -754,7 +938,7 @@ describe('consistencyScreen (6.5)', () => {
 
 	describe('its states', () => {
 		it('says the first week of training is under way, with what is done of the plan so far', () => {
-			const screen = consistencyScreen(quiet().general(2, FIRST));
+			const screen = consistencyScreen(quiet().general(2, THIS_MONDAY));
 			expect(screen.state).toMatchObject({
 				kind: 'first_week',
 				statement: 'Your first week of training is under way',
@@ -845,10 +1029,11 @@ describe('recoveryScreen (6.6)', () => {
 		expect(rows[2]!.label).toBe(`Soreness, 2${N}/${N}5, down`);
 	});
 
-	it('looks closer at the notes: their count, and the latest as text', () => {
+	it('looks closer at the notes: the check-ins counted, and the latest written ones as text', () => {
 		const screen = recoveryScreen(dashboard());
+		// Twelve check-ins, two of them with words: the answer counts what it says it counts.
 		expect(screen.more?.closers.map((c) => [c.key, c.title, c.answer, c.testid])).toEqual([
-			['notes', 'Your notes', '12 notes', 'recovery-notes']
+			['notes', 'Your notes', '12 check-ins', 'recovery-notes']
 		]);
 		expect(screen.more!.closers[0]!.lines).toEqual([
 			{ text: `Mon 26 Oct · ${MARKUP}`, testid: 'recovery-note' },
@@ -908,14 +1093,20 @@ describe('recoveryScreen (6.6)', () => {
 				statement: 'No recovery notes in the last 12 weeks',
 				longer: { href: '/progress?view=recovery&period=26w' }
 			});
-			const first = recoveryScreen(quiet().recovery(1, FIRST));
+			const first = recoveryScreen(quiet().recovery(1, THIS_MONDAY));
 			expect(first.state).toMatchObject({
 				kind: 'first_week',
 				statement: 'Your first week of recovery notes is under way'
 			});
-			expect(first.state!.rows.map((r) => [r.name, r.value])).toEqual([['Notes so far', '1']]);
+			expect(first.state!.rows.map((r) => [r.name, r.value])).toEqual([['Check-ins so far', '1']]);
 			// This week's note is under Your notes already.
-			expect(first.more?.closers.map((c) => c.answer)).toEqual(['1 note']);
+			expect(first.more?.closers.map((c) => c.answer)).toEqual(['1 check-in']);
+			// Notes long before the period, none in it, one this week: back, not a first week.
+			expect(recoveryScreen(quiet().recovery(1, FIRST)).state).toMatchObject({
+				kind: 'empty_period',
+				statement: 'No recovery notes in the last 12 weeks',
+				rows: [expect.objectContaining({ name: 'Check-ins so far', value: '1' })]
+			});
 		});
 	});
 });

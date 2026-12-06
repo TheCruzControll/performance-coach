@@ -6,7 +6,11 @@
  * running-data.ts, general-data.ts) and the services return, and computes no metric.
  */
 import { METRICS, type MetricId } from '#lib/domain/analytics/metrics.ts';
-import type { PeriodWindow, TrendWindow } from '#lib/domain/analytics/periods.ts';
+import {
+	countedWeeks,
+	type PeriodWindow,
+	type TrendWindow
+} from '#lib/domain/analytics/periods.ts';
 import type { SeriesPoint } from '#lib/domain/analytics/types.ts';
 import type { IsoDate } from '#lib/domain/calendar.ts';
 import { cleanFloat } from '#lib/domain/units.ts';
@@ -65,8 +69,9 @@ export const trainedBefore = (window: PeriodWindow, first: IsoDate | null | unde
 
 /**
  * A view's own state (7): its first week, with the week so far as `rows`; an empty period after
- * its own earlier training (trainedBefore), with the next longer period; or nothing yet. Null
- * with history.
+ * its own earlier training (trainedBefore), with the next longer period, and this week's rows
+ * when the owner is back this week (not their first: spec 7 has no words for a return, so the
+ * period's); or nothing yet. Null with history.
  */
 export function viewState(
 	view: Exclude<ProgressView, 'overview'>,
@@ -78,7 +83,8 @@ export function viewState(
 	const own = words.VIEW_STATE[view];
 	const testid = `${view}-intro`;
 	if (stage === 'history') return null;
-	if (stage === 'first_week')
+	const before = trainedBefore(window, first);
+	if (stage === 'first_week' && !before)
 		return {
 			kind: 'first_week',
 			statement: own.firstWeek,
@@ -87,14 +93,13 @@ export function viewState(
 			longer: null,
 			testid
 		};
-	if (!trainedBefore(window, first))
-		return { kind: 'new', ...own.new, rows: [], longer: null, testid };
+	if (!before) return { kind: 'new', ...own.new, rows: [], longer: null, testid };
 	const next = words.longerPeriod(window.period);
 	return {
 		kind: 'empty_period',
 		statement: words.viewEmptyPeriod(own.none, window.period),
 		lead: 'Your earlier training is still here.',
-		rows: [],
+		rows: stage === 'first_week' ? rows() : [],
 		longer: next
 			? {
 					label: words.lookBackLabel(next),
@@ -175,23 +180,44 @@ export interface Done {
 }
 
 /**
- * The weeks a weekly chart reads (as the home's, decisions 2026-12-05): from the first complete
- * week with something in it to the last complete week, then the week in progress. Empty weeks
- * before the first are before the owner started and are left out; an empty week after it stays,
- * so the chart's "to" end can say "0 km last week".
+ * How many weeks a period total said "a week" is divided by (the one rule, decisions 2026-12-05,
+ * v2/14f): the period's complete weeks from the Monday of the owner's first workout on
+ * (countedWeeks), so the weeks before they began are not read as weeks off. 0 before any.
  */
-export function weeksSince(points: readonly SeriesPoint[]) {
-	const first = points.findIndex((p) => !p.inProgress && (p.value ?? 0) > 0);
-	const shown = first < 0 ? [] : points.slice(first);
+export const weeksCounted = (window: PeriodWindow, first: IsoDate | null | undefined) =>
+	countedWeeks(window.weeks, first ?? null)?.count ?? 0;
+
+/** A period total said "a week": over weeksCounted's weeks; null without a total or a week. */
+export const perWeek = (total: number | null, weeks: number) =>
+	total === null || weeks === 0 ? null : total / weeks;
+
+/**
+ * The weeks a weekly chart draws, and "trained every week" reads: the same weeks as a figure said
+ * "a week" counts (weeksCounted), then the week in progress. A week before the owner's first
+ * workout is left out; an empty week after it is a week off and stays, so a bar can be 0 and the
+ * chart's "to" end can say "0 km last week".
+ */
+export function weeksSince(
+	points: readonly SeriesPoint[],
+	window: PeriodWindow,
+	first: IsoDate | null | undefined
+) {
+	const counted = countedWeeks(window.weeks, first ?? null);
+	// By month (everything over two years) the period starts at the first workout already.
+	const shown =
+		counted === null
+			? []
+			: counted === window.weeks
+				? [...points]
+				: points.filter((p) => p.inProgress || p.at >= counted.from);
 	const complete = shown.filter((p) => !p.inProgress);
-	const values = complete.flatMap((p) => (p.value === null ? [] : [p.value]));
+	const start = complete.findIndex((p) => (p.value ?? 0) > 0);
 	return {
-		/** Whether an empty week was left out at the start: only then does the mean differ from the service's. */
-		trimmed: first > 0,
 		points: shown,
 		/** The complete weeks, a gap read as nothing: the chart's ends. */
 		complete: complete.map((p): Done => ({ at: p.at, value: p.value ?? 0 })),
-		mean: values.length === 0 ? null : values.reduce((sum, v) => sum + v, 0) / values.length
+		/** The complete weeks from the first with something in it: a chart needs two of its own (4.2). */
+		own: start < 0 ? 0 : complete.length - start
 	};
 }
 

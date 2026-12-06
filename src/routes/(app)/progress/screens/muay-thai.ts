@@ -8,7 +8,6 @@
 import { byMonth } from '#lib/domain/analytics/series.ts';
 import type { SeriesPoint } from '#lib/domain/analytics/types.ts';
 import { HARD_RPE } from '#lib/domain/analytics/workload.ts';
-import { DISCIPLINE_INFO, type Discipline } from '#lib/domain/profile/catalog.ts';
 import type { GeneralDashboard } from '#lib/server/services/analytics/general.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
@@ -26,16 +25,9 @@ import {
 	trendsCaption,
 	UP_LEVEL_DOWN,
 	viewState,
+	weeksCounted,
 	weeksSince
 } from './parts.ts';
-
-/** A week's minutes of Muay Thai: its disciplines in the combat group added, a week without any 0. */
-function minutesOf(byDiscipline: Partial<Record<Discipline, number | null>>): number {
-	let seconds = 0;
-	for (const [discipline, value] of Object.entries(byDiscipline) as [Discipline, number | null][])
-		if (DISCIPLINE_INFO[discipline].tone === 'combat' && value !== null) seconds += value;
-	return seconds / 60;
-}
 
 /** The Muay Thai view's screen from the general dashboard (read with `firstOf: 'muay_thai'`). */
 export function muayThaiScreen(d: GeneralDashboard): ProgressScreen {
@@ -77,17 +69,20 @@ export function muayThaiScreen(d: GeneralDashboard): ProgressScreen {
 		];
 	});
 
-	// ---- The sentence (6.3): classes a week, then the load's trend said as effort.
+	// ---- The sentence (6.3): classes a week, over the weeks since the owner's first workout (as
+	// the home's row), then the load's trend said as effort.
 	const sentence = words.muayThaiStatement(
-		words.classesWords(total.sessions, win.weeks?.count ?? 0),
+		words.classesWords(total.sessions, weeksCounted(win, d.firstActivity)),
 		load.trend.result
 	);
 
-	// ---- The chart (6.3): the minutes a week, the training-time chart's Muay Thai part, as one line
-	// from the first week with a class (D6: complete weeks only; this week is the twin's row).
-	const weekly: SeriesPoint[] = [...d.time.weeks, d.time.inProgress].map((w) => ({
+	// ---- The chart (6.3): the minutes a week of the classes the rows count (a session typed Muay
+	// Thai, as the counts, the load and the first class are), as one line over the weeks since the
+	// owner's first workout (D6: complete weeks only; this week is the twin's row). A week whose
+	// classes have no duration is a gap.
+	const weekly: SeriesPoint[] = [...mt.weeks, mt.inProgress].map((w) => ({
 		at: w.weekStart,
-		value: minutesOf(w.byDiscipline),
+		value: w.minutes,
 		inProgress: w.inProgress
 	}));
 	const points = bucket === 'month' ? byMonth(weekly) : weekly;
@@ -107,9 +102,9 @@ export function muayThaiScreen(d: GeneralDashboard): ProgressScreen {
 			}
 		]
 	});
-	const classes = weeksSince(points);
+	const classes = weeksSince(points, win, d.firstActivity);
 	let chart: ScreenChart | null = null;
-	if (history && classes.complete.length >= 2) {
+	if (history && classes.own >= 2) {
 		const first = classes.complete[0]!;
 		const last = classes.complete.at(-1)!;
 		chart = {

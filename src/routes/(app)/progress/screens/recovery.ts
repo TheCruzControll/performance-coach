@@ -57,7 +57,7 @@ export function recoveryScreen(d: GeneralDashboard): ProgressScreen {
 	const state = viewState('recovery', stage, win, d.firstOf, () => [
 		row({
 			key: 'notes-so-far',
-			name: 'Notes so far',
+			name: 'Check-ins so far',
 			value: String(r.inProgress.notes),
 			dataValue: r.inProgress.notes
 		})
@@ -125,14 +125,15 @@ export function recoveryScreen(d: GeneralDashboard): ProgressScreen {
 			})
 		: [];
 
-	// ---- Look closer (6.6): Your notes, the latest as text (never markup: Svelte escapes it).
+	// ---- Look closer (6.6): Your notes, the check-ins counted and the latest written notes as text
+	// (never markup: Svelte escapes it).
 	const closers: Closer[] =
 		notes > 0
 			? [
 					closer({
 						key: 'notes',
 						title: 'Your notes',
-						answer: words.notesAnswer(notes),
+						answer: words.checkInsAnswer(notes),
 						testid: 'recovery-notes',
 						lines:
 							g.recovery.notes.length > 0

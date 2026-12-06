@@ -68,11 +68,10 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 
 	// ---- The sentence (6.2): the distance, then the first pace of easy, tempo, interval and
 	// long run with a real trend.
-	// The mean week the sentence says: the service's, unless weeks before the first run were left
-	// out of the chart, then the mean over the weeks the chart counts (as the home's).
-	const run = weeksSince(m.points);
-	const week =
-		run.trimmed && run.mean !== null ? fmt(METRICS.mileage, run.mean, 'value') : m.mean?.text;
+	// The mean week the sentence says is the service's, over the weeks since the owner's first
+	// workout: the weeks the chart draws, the home's Running row and How's Weekly distance.
+	const run = weeksSince(m.points, win, d.firstActivity);
+	const week = m.mean?.text;
 	const moving = inRows.find((p) => p.t.trend?.result.verdict === 'real_trend');
 	const movingTrend = moving?.t.trend?.result;
 	const sentence = week
@@ -104,7 +103,7 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 
 	// ---- The chart (6.2, 4.2.2): weekly distance as plain bars, the plan left to the twin.
 	let chart: ScreenChart | null = null;
-	if (history && run.complete.length >= 2) {
+	if (history && run.own >= 2) {
 		const bucket = win.bucket;
 		const title = bucket === 'week' ? 'Weekly distance' : 'Distance by month';
 		const data: BarChartData = {

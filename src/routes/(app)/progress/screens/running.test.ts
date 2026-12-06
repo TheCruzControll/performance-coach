@@ -230,6 +230,24 @@ describe('runningScreen, a history', () => {
 		expect(runningScreen(board).statement).toBe(`You run 16${N}km a week now, more than before`);
 	});
 
+	it('says the service’s mean week, How’s Weekly distance, and draws every week it counts', () => {
+		// Months of training, the period's first four weeks without a run, then 16 km a week: the
+		// service's mean is over all 12 (10.7 km), which How's figure and the home's row say too,
+		// and the chart draws the four weeks as 0, not from the first run.
+		const { points } = build('12w');
+		const board = dashboard({
+			mileage: {
+				...dashboard().mileage,
+				points: points([0, 0, 0, 0, ...Array(8).fill(16_000), 8_000]),
+				mean: { text: `10.7${N}km`, value: 10_667 }
+			}
+		});
+		const screen = runningScreen(board);
+		expect(screen.statement).toMatch(new RegExp(`^You run 10\\.7${N}km a week`));
+		expect(screen.chart).toMatchObject({ from: `0${N}km a week in August` });
+		expect(screen.chart!.data.slots).toHaveLength(13);
+	});
+
 	it('draws weekly distance as plain bars, its ends in words', () => {
 		const chart = screen.chart!;
 		expect(chart.body).toBe('bar');
@@ -500,6 +518,18 @@ describe('runningScreen, the states', () => {
 			statement: 'No runs in the last 4 weeks',
 			longer: { label: 'Look back over 12 weeks', href: '/progress?view=running' }
 		});
+	});
+
+	it('tells an owner back running this week after a longer break of the empty period, with the week so far', () => {
+		// Runs long before these 4 weeks, none in them, one this week: not their first week of running.
+		const screen = runningScreen(quiet(1, '4w', true, false));
+		expect(screen.stage).toBe('first_week');
+		expect(screen.state).toMatchObject({
+			kind: 'empty_period',
+			statement: 'No runs in the last 4 weeks',
+			longer: { label: 'Look back over 12 weeks', href: '/progress?view=running' }
+		});
+		expect(screen.state!.rows.map((r) => r.name)).toEqual(['Distance so far', 'Runs so far']);
 	});
 
 	it('tells an owner whose runs are older than the weeks it reads of the empty period, not that there are none', () => {

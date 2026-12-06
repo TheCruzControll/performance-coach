@@ -1049,7 +1049,7 @@ describe('the Training load sentence (6.4)', () => {
 // ---- Consistency (6.5) ---------------------------------------------------------------------------
 
 describe('the Consistency sentence (6.5)', () => {
-	const sessions = { count: 72, weeks: 12 };
+	const sessions = { count: 72, weeks: 12, planned: false };
 
 	it('says the sessions done of those due, and every week trained when it was', () => {
 		expect(w.consistencyStatement({ completed: 46, due: 48 }, true, sessions)).toBe(
@@ -1067,11 +1067,22 @@ describe('the Consistency sentence (6.5)', () => {
 		expect(w.consistencyStatement({ completed: 0, due: 0 }, true, sessions)).toBe(
 			'You train 6 sessions a week, with no plan to count against'
 		);
-		expect(w.consistencyStatement({ completed: 0, due: 0 }, true, { count: 12, weeks: 12 })).toBe(
+		expect(w.consistencyStatement({ completed: 0, due: 0 }, true, { ...sessions, count: 12 })).toBe(
 			'You train 1 session a week, with no plan to count against'
 		);
-		expect(w.consistencyStatement({ completed: 0, due: 0 }, false, { count: 1, weeks: 26 })).toBe(
-			'You trained 1 session in these weeks, with no plan to count against'
+		expect(
+			w.consistencyStatement({ completed: 0, due: 0 }, false, { ...sessions, count: 1, weeks: 26 })
+		).toBe('You trained 1 session in these weeks, with no plan to count against');
+	});
+
+	it('says a plan that starts this week is counted after Sunday, never that there is none', () => {
+		const planned = { ...sessions, planned: true };
+		expect(w.consistencyStatement({ completed: 0, due: 0 }, true, planned)).toBe(
+			'You train 6 sessions a week, and your plan is counted after Sunday'
+		);
+		// With something due the plan is counted, whatever this week holds.
+		expect(w.consistencyStatement({ completed: 5, due: 6 }, false, planned)).toBe(
+			'You did 5 of 6 sessions'
 		);
 	});
 
@@ -1158,8 +1169,8 @@ describe('the Recovery sentence (6.6)', () => {
 		expect(w.rawChange(insufficient(1, 6))).toBe('too soon');
 	});
 
-	it('counts the notes: 12 notes, 1 note', () => {
-		expect(w.notesAnswer(12)).toBe('12 notes');
-		expect(w.notesAnswer(1)).toBe('1 note');
+	it('counts the check-ins, what it lists the written notes of: 12 check-ins, 1 check-in', () => {
+		expect(w.checkInsAnswer(12)).toBe('12 check-ins');
+		expect(w.checkInsAnswer(1)).toBe('1 check-in');
 	});
 });
