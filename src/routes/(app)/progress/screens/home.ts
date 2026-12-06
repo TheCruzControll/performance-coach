@@ -271,12 +271,20 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	let chart: ScreenChart | null = null;
 	let recent: FigureRow[] = [];
 	let twinOfLead: Twin | null = null;
+	// A recent week is not a view: its hook is its own, never a view row's `row-…`, though both are
+	// in the home's HTML at every width (v2/14g).
 	const recentOf = (points: Done[], name: (at: IsoDate) => string, value: (v: number) => string) =>
 		points
 			.slice(-4)
 			.reverse()
 			.map((p) =>
-				row({ key: `recent-${p.at}`, name: name(p.at), value: value(p.value), dataValue: p.value })
+				row({
+					key: `recent-${p.at}`,
+					testid: 'recent-week',
+					name: name(p.at),
+					value: value(p.value),
+					dataValue: p.value
+				})
 			);
 	const rowHeader = bucket === 'month' ? 'Month' : 'Week';
 	/**

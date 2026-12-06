@@ -22,7 +22,9 @@
  *   each start on offer, until cycle-review-screen gives the reviews page a cycle view) and the
  *   exercise page of the most-logged lift at 'all'. Each is timed with devalue's serialisation
  *   after WARM_UPS untimed runs; the median against PAGE_TARGET_MS is reported, and a median over
- *   PAGE_LIMIT_MS or page data over PAGE_DATA_LIMIT_BYTES gzip fails the run.
+ *   PAGE_LIMIT_MS or page data over PAGE_DATA_LIMIT_BYTES gzip fails the run. A view's deep link
+ *   (v2/14g: the home and the view in one response, Strength at 'all') is gated on its page data
+ *   alone, its time recorded: here its two reads run in turn, on the route side by side.
  * - The strength week rollups (services/analytics/strength-weeks.ts): their two reads are
  *   explained with the rest. The heavy loads are timed first with every week summed from the
  *   facts (recorded, not gated: the gated loads are the same pages read from the rollups), then
@@ -384,6 +386,30 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 	];
 
 	/**
+	 * A view's deep link (v2/14g): the route's layout reads the home and its page the view, and one
+	 * response carries both. Its page data is gated with the rest; its time is recorded, as here the
+	 * two reads run one after the other on one connection, where the route runs them side by side.
+	 */
+	const DEEP_LINK: Load = [
+		'/progress?view=strength, all, a deep link: the home and the view in one response',
+		async () => {
+			const home = await loadProgress(
+				owner,
+				{ view: 'overview', period: 'all', origin: ORIGIN, load: 'progressHome' },
+				NOW,
+				deps
+			);
+			const view = await loadProgress(
+				owner,
+				{ view: 'strength', period: 'all', origin: ORIGIN },
+				NOW,
+				deps
+			);
+			return [home, view];
+		}
+	];
+
+	/**
 	 * The heavy /progress loads, timed again with every week summed from the facts, as before the
 	 * rollups and until the first write after a deploy: recorded beside the gated loads, which read
 	 * the rollups.
@@ -606,6 +632,10 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 			time,
 			120_000
 		);
+
+		it(`times ${DEEP_LINK[0]}: its page data gated, its time recorded`, async () => {
+			await time(...DEEP_LINK, true);
+		}, 120_000);
 	});
 
 	return {

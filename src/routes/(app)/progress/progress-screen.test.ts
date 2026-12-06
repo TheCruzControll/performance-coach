@@ -1,10 +1,13 @@
 /**
  * The Progress home as the server renders it (ProgressScreen, ProgressList, FigureRows): the
  * sentence, the trends' caption, the plain chart with its ends in words, the list of views and
- * Look back, the states, and How it's worked out with its figures and table twins. The object is
+ * Look back, the states, and How it's worked out with its figures and table twins; one DOM at
+ * every width, the home's lead, list and How three boxes and a view one, and the list beside a
+ * view with that view's row the page (v2/14g). The object is
  * built by hand here, so a render that throws (a duplicate key, a prop the component does not get)
  * fails in the unit run rather than in CI's browser.
  */
+import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
@@ -241,17 +244,137 @@ describe('ProgressList as the server renders it', () => {
 
 	it('lists the views, then Look back with the two rows, whose answers the list gives', () => {
 		const { body } = render(ProgressList, { props: { list, views: true } });
-		expect(body).toContain('data-testid="progress-rows"');
+		expect(body).toContain('data-testid="progress-views"');
 		expect(body).toContain('href="/progress?view=muay-thai"');
-		expect(body).toContain('data-testid="progress-more"');
+		expect(body).toContain('data-testid="progress-look-back"');
 		expect(body).toContain('data-testid="workout-history-row"');
 		expect(body).toContain('data-testid="reviews-row"');
 		expect(body).toContain('One to read');
+		// On the home no row is the page, and the list is drawn at every width.
+		expect(body).not.toContain('aria-current');
+		expect(body).not.toMatch(/class="body[^"]*\bbeside\b/);
 	});
 
 	it('leaves the views out in a state that stands in for them, and keeps Look back', () => {
 		const { body } = render(ProgressList, { props: { list, views: false } });
-		expect(body).not.toContain('data-testid="progress-rows"');
+		expect(body).not.toContain('data-testid="progress-views"');
 		expect(body).toContain('data-testid="reviews-row"');
+	});
+
+	it('beside a view marks that view’s row as the page, and is drawn at a desk alone', () => {
+		const { body } = render(ProgressList, { props: { list, views: true, current: 'muay-thai' } });
+		expect(body).toMatch(/<a[^>]*aria-current="page"[^>]*data-testid="row-muay-thai"/);
+		expect(body).toMatch(/class="body[^"]*\bbeside\b/);
+	});
+});
+
+describe('one DOM at every width (8.1)', () => {
+	/** The order the boxes come in, by their test ids. */
+	const order = (body: string, ids: string[]) =>
+		ids
+			.map((id) => body.indexOf(`data-testid="${id}"`))
+			.every((at, i, all) => at >= 0 && (i === 0 || at > all[i - 1]!));
+
+	it('draws the home as its lead, the list, then How, each once', () => {
+		const recent = [
+			row({
+				key: 'recent-2026-11-09',
+				testid: 'recent-week',
+				name: 'Week of 9 November',
+				value: '102.5 kg'
+			})
+		];
+		const { body } = render(ProgressScreen, {
+			props: {
+				screen: screen({ recent }),
+				list: createRawSnippet(() => ({ render: () => '<div data-testid="progress-list"></div>' }))
+			}
+		});
+		expect(
+			order(body, [
+				'progress-lead',
+				'progress-statement',
+				'progress-chart',
+				'progress-recent',
+				'progress-list',
+				'how-worked-out'
+			])
+		).toBe(true);
+		for (const id of ['progress-lead', 'progress-recent', 'how-worked-out', 'progress-list'])
+			expect(body.split(`data-testid="${id}"`), id).toHaveLength(2);
+		// The subject over the sentence is drawn at a desk for the eye: the chart's title says it.
+		expect(body).toMatch(/<span class="label[^"]*" aria-hidden="true">Back squat<\/span>/);
+		expect(body).not.toContain('data-testid="progress-view"');
+		expect(body).not.toContain('data-testid="progress-look-closer"');
+	});
+
+	it('draws a view as one box, its name said once, inside the sentence', () => {
+		const { body } = render(ProgressScreen, {
+			props: {
+				screen: screen({
+					view: 'strength',
+					label: 'Strength',
+					rows: [row({ key: 'lift-squat', name: 'Back squat', value: '130 kg' })]
+				})
+			}
+		});
+		expect(
+			order(body, [
+				'progress-view',
+				'progress-statement',
+				'progress-chart',
+				'progress-rows',
+				'how-worked-out'
+			])
+		).toBe(true);
+		expect(body).toContain('<span class="visually-hidden">Strength: </span>');
+		expect(body).toMatch(/<span class="label[^"]*" aria-hidden="true">Strength<\/span>/);
+		expect(body).not.toContain('data-testid="progress-lead"');
+		expect(body).not.toContain('data-testid="progress-recent"');
+	});
+
+	it('names the home’s state, not its subject, with no line over the sentence', () => {
+		const { body } = render(ProgressScreen, {
+			props: {
+				screen: screen({
+					stage: 'new',
+					statement: 'Nothing to read yet',
+					chart: null,
+					state: {
+						kind: 'new',
+						statement: 'Nothing to read yet',
+						lead: 'Finish your first week and I’ll tell you here what is moving and what is not.',
+						rows: [],
+						longer: null,
+						testid: 'overview-intro'
+					}
+				})
+			}
+		});
+		expect(body).toMatch(/data-state="new"[^>]*data-testid="progress-lead"/);
+		expect(body).not.toContain('class="label');
+	});
+});
+
+describe('FigureRows beside the list and in the lead', () => {
+	it('marks the current row’s link as the page, and only a link', () => {
+		const rows = [
+			row({ key: 'strength', name: 'Strength', href: '/progress?view=strength' }),
+			row({ key: 'running', name: 'Running', href: '/progress?view=running' }),
+			row({ key: 'body-weight', name: 'Body weight' })
+		];
+		const page = render(FigureRows, { props: { rows, current: 'running' } }).body;
+		expect(page.match(/aria-current="page"/g)).toHaveLength(1);
+		expect(page).toMatch(/<a[^>]*aria-current="page"[^>]*data-testid="row-running"/);
+		const weight = render(FigureRows, { props: { rows, current: 'body-weight' } }).body;
+		expect(weight).not.toContain('aria-current');
+	});
+
+	it('draws quiet rows’ values in the secondary style', () => {
+		const rows = [row({ key: 'recent-1', name: 'Week of 9 November', value: '102.5 kg' })];
+		expect(render(FigureRows, { props: { rows, quiet: true } }).body).toMatch(
+			/<ul class="rows[^"]*\bquiet\b/
+		);
+		expect(render(FigureRows, { props: { rows } }).body).not.toMatch(/\bquiet\b/);
 	});
 });

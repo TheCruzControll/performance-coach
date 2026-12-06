@@ -16,7 +16,8 @@
  * - A program that started this week, mid-week with sessions to come: no review on Today.
  * - Progress: the prompt at the top of Overview creates and opens the review.
  * - On a phone and in a desktop window: in the day's column, nothing scrolls sideways, axe clean
- *   in both themes, the screens captured.
+ *   in both themes, the screens captured; on Progress at a desk the Reviews row sits in the list's
+ *   column, beside the home's lead (v2/14g).
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -404,14 +405,20 @@ test.describe('week-complete, on Progress', () => {
 	test.describe('in a desktop window', () => {
 		test.use({ ...DESKTOP });
 
-		test('the Reviews row sits in the page’s column, nothing scrolls sideways', async ({
+		test('the Reviews row sits in the list’s column, beside the home’s lead, nothing scrolls sideways', async ({
 			page
 		}, testInfo) => {
 			test.skip(isSunday(seeded), SUNDAY);
 			await gotoHydrated(page, '/progress');
+			await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-layout', 'split');
 			const row = await boxOf(reviewsRow(page));
-			const screen = await boxOf(page.getByTestId('progress-screen'));
-			expect(Math.abs(row.x - screen.x)).toBeLessThan(2);
+			const list = await boxOf(page.getByTestId('progress-list'));
+			const lead = await boxOf(page.getByTestId('progress-lead'));
+			expect(Math.abs(row.x - list.x), 'the row starts the list’s column').toBeLessThan(2);
+			expect(row.x + row.width, 'the row ends in it').toBeLessThanOrEqual(list.x + list.width + 1);
+			expect(lead.x, 'the lead is the column beside it').toBeGreaterThanOrEqual(
+				list.x + list.width
+			);
 			await expectNoSideScroll(page);
 			await auditBothThemes(page, 'Progress, a review to read, desktop');
 			await captureScreen(page, testInfo, 'review-entry-progress-desktop');

@@ -1,5 +1,4 @@
 import { version } from '$app/env';
-import { testRoutesEnabled } from '#lib/server/env.ts';
 import { ownerId } from '#lib/server/forms/read.ts';
 import {
 	clearGoalAction,
@@ -11,26 +10,22 @@ import {
 	setPhaseAction
 } from '#lib/server/forms/weight.ts';
 import type { Actions, PageServerLoad } from './$types';
-import { loadProgress, type ProgressDeps } from './load';
-import { progressParams } from './params';
+import { loadProgress, readsFor } from './load';
+import { DEFAULT_VIEW, progressParams } from './params';
 
 /**
- * TEST ONLY: with test routes enabled (never in production), this cookie set to 'progress' makes
- * the view's read throw, so e2e can show the load-failed notice and recover with Retry.
- */
-const FAIL_COOKIE = 'pc-test-fail';
-
-const failing = (): never => {
-	throw new Error('Forced failure (test routes)');
-};
-
-/**
- * Progress for the owner's today (worked out inside loadProgress, so it fails soft too), and the
- * view and period from the URL (load.ts, params.ts). The forced failure makes the read throw.
+ * The view and period from the URL (params.ts), and on a view its screen, read for the owner's
+ * today (worked out inside loadProgress, so it fails soft too), and that day (`viewDay`), which
+ * tells the page when the list beside it was read on another (home-read.ts). The home has no read
+ * of its own here: it is the layout's (+layout.server.ts), which keeps it beside every view at a
+ * desk, so a view switch reruns this load alone. A failed view is `failed`, with no screen; the
+ * test cookie makes the read throw (load.ts).
  */
 export const load: PageServerLoad = async ({ cookies, locals, request, route, url }) => {
-	const owner = ownerId(locals);
-	const forced = testRoutesEnabled() && cookies.get(FAIL_COOKIE) === 'progress';
+	const params = progressParams(url.searchParams);
+	if (params.view === DEFAULT_VIEW) {
+		return { ...params, failed: false as const, screen: null, viewDay: null };
+	}
 	const origin = {
 		requestId: locals.requestId,
 		method: request.method,
@@ -38,19 +33,22 @@ export const load: PageServerLoad = async ({ cookies, locals, request, route, ur
 		routeId: route.id,
 		appVersion: version
 	};
-	return loadProgress(
-		owner,
-		{ ...progressParams(url.searchParams), origin },
+	const data = await loadProgress(
+		ownerId(locals),
+		{ ...params, origin },
 		new Date(),
-		forced
-			? ({
-					overview: failing,
-					strength: failing,
-					running: failing,
-					general: failing
-				} satisfies ProgressDeps)
-			: {}
+		readsFor(cookies, 'view')
 	);
+	if (data.failed || data.view === 'overview') {
+		return { ...params, failed: true as const, screen: null, viewDay: null };
+	}
+	return {
+		view: data.view,
+		period: data.period,
+		failed: false as const,
+		screen: data.screen,
+		viewDay: data.today
+	};
 };
 
 /**
