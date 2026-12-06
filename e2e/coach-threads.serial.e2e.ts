@@ -8,11 +8,13 @@
  *   reload, over an open proposal too; a failed save adds a red line and Save sends it again
  * - the name is not a control while another conversation opens; a press waiting for the sheet's
  *   code never opens it on another conversation; an archive answered after the owner has gone
- *   elsewhere does not take them to History, and loads History's list again if that is where they
- *   went
+ *   elsewhere does not take them to History and offers Undo in a toast, and if they went to
+ *   History it shows the line there, which a reload keeps
  * - archive from the name goes to History, where the conversation is one line with Undo (v2/20f,
- *   no toast), and Undo brings it back to its place with focus on it; the 21st conversation,
- *   archived from its own page, is gone from History after Show older
+ *   no toast), which a reload keeps, and Undo brings it back to its place with focus on it and
+ *   clears the line from the entry too; the 21st conversation, archived from its own page, is gone
+ *   from History after Show older; an Undo answered after the owner has left History acts on
+ *   nothing where they are (no read of Usage), and on History again loads it without the line
  * - an archived conversation is under Archived (a page, v2/20e); it opens read-only (‹ Archived, no
  *   composer, the foot), and Bring it back returns it with the composer enabled and focused
  * - the Archived page pages ('Show older': busy while it loads, one red line when it fails with
@@ -32,7 +34,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { COACH_TZ, openThread, query, resetCoach, seedCoach } from './coach-support';
 import { DESKTOP, expectNoSideScroll } from './desktop';
-import { captureScreen, gotoHydrated, holdChunks, trackConsoleErrors } from './support';
+import { captureScreen, gotoHydrated, holdChunks, toastWith, trackConsoleErrors } from './support';
 
 test.use({ timezoneId: COACH_TZ });
 
@@ -237,6 +239,8 @@ test('archive from the name goes to History with the conversation as one line wi
 	await expect(threadRows(page).first()).toBeFocused();
 	await page.reload();
 	await expect(line).toHaveCount(0);
+	await expect(threadRows(page)).toHaveCount(1);
+	await expect(threadRows(page).first()).toContainText(BENCH_QUESTION);
 	const [row] = await query<{ archived: boolean }>(
 		`select archived_at is not null as archived from coach_threads`
 	);
@@ -302,6 +306,45 @@ test('an Undo answered after the owner has gone to Usage and back loads the list
 	await expect(threadRows(page).first()).toContainText(BENCH_QUESTION);
 });
 
+test('an Undo answered while the owner is still on Usage reloads nothing and leaves them there', async ({
+	page,
+	request
+}) => {
+	const seeded = await seedCoach(request, 'bench-month');
+	await openManageByName(page, seeded.threads.bench!);
+	await manageSheet(page).getByTestId('archive').click();
+	await expect(page.getByTestId('just-archived')).toBeVisible();
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(ACTION, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await page.getByTestId('archived-undo').click();
+	await expect(page.getByTestId('archived-undo')).toHaveAttribute('aria-busy', 'true');
+	await page.getByTestId('usage-link').click();
+	await expect(page.getByTestId('usage-screen')).toBeVisible();
+	const reads: string[] = [];
+	page.on('request', (r) => {
+		if (/\/coach\/(usage|history)\/__data\.json/.test(r.url())) reads.push(r.url());
+	});
+	release();
+	// The answer is the owner's on the page that sent it, which is gone: it acts on nothing here. An
+	// unguarded answer would load Usage again (invalidateAll reads the page the owner is on).
+	await expect
+		.poll(async () => {
+			const [row] = await query<{ archived: boolean }>(
+				`select archived_at is not null as archived from coach_threads`
+			);
+			return row!.archived;
+		})
+		.toBe(false);
+	await page.waitForTimeout(600);
+	expect(reads).toEqual([]);
+	await expect(page).toHaveURL(/\/coach\/usage$/);
+	await expect(page.getByTestId('usage-screen')).toBeVisible();
+});
+
 test('the name is a button in the conversation’s heading, and Manage is titled by it', async ({
 	page,
 	request
@@ -351,11 +394,12 @@ test('the name opens Manage from the keyboard, and Escape gives focus back to it
 test('archiving the 21st conversation from its own page takes it out of History after Show older', async ({
 	page
 }) => {
-	await manyOpen(21);
+	await manyOpen(22);
 	await gotoHydrated(page, '/coach/history');
 	await expect(threadRows(page)).toHaveCount(20);
 	await page.getByTestId('show-older').click();
-	await expect(threadRows(page)).toHaveCount(21);
+	await expect(threadRows(page)).toHaveCount(22);
+	await expect(page.getByTestId('show-older')).toHaveCount(0);
 	await threadRows(page).filter({ hasText: 'Question 21' }).click();
 	await expect(page).toHaveURL(/\/coach\/[0-9a-f-]{36}$/);
 	await threadName(page).click();
@@ -364,11 +408,27 @@ test('archiving the 21st conversation from its own page takes it out of History 
 	await expect(page).toHaveURL('/coach/history');
 	await expect(page.getByTestId('just-archived')).toContainText('Question 21, archived');
 	await expect(threadRows(page)).toHaveCount(20);
+	await expect(page.getByTestId('show-older')).toBeVisible();
 	await page.getByTestId('show-older').click();
-	// The 21st is archived: Show older finds nothing, and the line is the only trace of it.
-	await expect(page.getByTestId('show-older')).toHaveCount(0);
-	await expect(threadRows(page)).toHaveCount(20);
+	// The 21st is archived: the one conversation left below the first 20 is shown, Show older goes,
+	// and the line is the only trace of the archived one.
+	await expect(threadRows(page)).toHaveCount(21);
 	await expect(threadRows(page).filter({ hasText: 'Question 21' })).toHaveCount(0);
+	await expect(page.getByTestId('show-older')).toHaveCount(0);
+
+	// Undo brings it back below the first 20, where the list does not show it yet: the line goes
+	// with the answer, and not only until a reload (the entry's page state is cleared, not just the
+	// page's).
+	await page.getByTestId('archived-undo').click();
+	await expect(page.getByTestId('just-archived')).toHaveCount(0);
+	await page.reload();
+	await expect(page.getByTestId('just-archived')).toHaveCount(0);
+	await expect(threadRows(page)).toHaveCount(20);
+	await expect(page.getByTestId('show-older')).toBeVisible();
+	const [back] = await query<{ archived: boolean }>(
+		`select archived_at is not null as archived from coach_threads where title = 'Question 21'`
+	);
+	expect(back!.archived).toBe(false);
 });
 
 test('an archived conversation is under Archived, opens read-only, and Bring it back returns it', async ({
@@ -614,7 +674,7 @@ test.describe('with the network in the test’s hands', () => {
 		expect(answered).toBe(2);
 	});
 
-	test('an archive answered after the owner has gone elsewhere does not take them to History', async ({
+	test('an archive answered after the owner has gone elsewhere does not take them to History, and a toast offers Undo', async ({
 		page,
 		request
 	}) => {
@@ -639,22 +699,28 @@ test.describe('with the network in the test’s hands', () => {
 			.click();
 		await expect(page).toHaveURL(/\/today$/);
 		release();
-		await expect
-			.poll(
-				async () =>
-					(await query(`select 1 from coach_threads where archived_at is not null`)).length
-			)
-			.toBe(1);
+		// No line (History is not where they are): the toast is the way back, for this case only.
+		const toast = toastWith(page, 'Conversation archived');
+		await expect(toast).toBeVisible();
 		await expect(page).toHaveURL(/\/today$/);
-		await expect(page.locator('.toast')).toHaveCount(0);
 		await expect(page.getByTestId('just-archived')).toHaveCount(0);
 		const [row] = await query<{ archived: boolean }>(
 			`select archived_at is not null as archived from coach_threads`
 		);
 		expect(row!.archived).toBe(true);
+		await toast.getByRole('button', { name: 'Undo' }).click();
+		await expect
+			.poll(async () => {
+				const [after] = await query<{ archived: boolean }>(
+					`select archived_at is not null as archived from coach_threads`
+				);
+				return after!.archived;
+			})
+			.toBe(false);
+		await expect(page).toHaveURL(/\/today$/);
 	});
 
-	test('an archive answered after the owner has gone to History loads its list again, without the row', async ({
+	test('an archive answered after the owner has gone to History shows the line there, with Undo, over a reload', async ({
 		page,
 		request
 	}) => {
@@ -674,11 +740,18 @@ test.describe('with the network in the test’s hands', () => {
 		await expect(page).toHaveURL(`/coach/history?from=${seeded.threads.bench}`);
 		await expect(threadRows(page)).toHaveCount(1);
 		release();
-		// The answer lands on the page that shows the list it changed: the row goes, and the owner
-		// stays where they went (no line: it was not archived from the conversation they are on).
+		// The answer lands on the page that shows the list it changed: the row goes and the line
+		// says it, in place (the owner stays where they went), with Undo, and it survives a reload.
 		await expect(threadRows(page)).toHaveCount(0);
 		await expect(page).toHaveURL(`/coach/history?from=${seeded.threads.bench}`);
-		await expect(page.getByTestId('just-archived')).toHaveCount(0);
+		const line = page.getByTestId('just-archived');
+		await expect(line).toHaveText(`${BENCH_QUESTION}, archived Undo`);
+		await expect(page.locator('.toast')).toHaveCount(0);
+		await page.reload();
+		await expect(line).toBeVisible();
+		await page.getByTestId('archived-undo').click();
+		await expect(line).toHaveCount(0);
+		await expect(threadRows(page)).toHaveCount(1);
 	});
 
 	test('a press that is still waiting for the sheet’s code never opens it on another conversation', async ({

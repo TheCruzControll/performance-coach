@@ -901,6 +901,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   a state. The proposal's own page and card still say where it came from, and the list beside it at a
   desk keeps its label until `v2/20g` replaces that list. Closes with `v2/20g`, or when the owner
   asks for the label on History's rows.
+- **The Coach notices keep an `empty` kind only for `/design` (`v2/20f`, departure 2).** History
+  says 'No conversations yet' in its own line, so the app no longer draws the greeting-below notice
+  ('Ask about your training below…'), yet `coach-notices.ts` and `/design`'s `notice-empty` specimen
+  keep it, which the spec's 20f row allows 'if unused' to drop. It stays so the specimen counts do not
+  move in this row. Closes when a row drops the kind, the specimen and their design-coach count together.
+- **Past proposals are newest proposed first, not newest decided (`v2/20f`).** Spec 4.1 says 'past by
+  decision, newest first (the services' orders, unchanged)'; the service pages by created time, as
+  `get_coach_proposals` does, and a decided-time order would change both. The two differ only
+  when an older proposal is decided after a newer one. Closes when the owner asks for it (a
+  `closed_at` keyset, the `owner_closed_idx` index exists).
 - **A proposal's page at a desk still has its old list beside it (`v2/20f`).** `/coach/proposals`
   with no id goes to History and the filter nav is gone, but a proposal's page from 1024 px keeps
   `InboxList` (Waiting for you, Decided, 'Show more') until `v2/20g` puts History's list there.

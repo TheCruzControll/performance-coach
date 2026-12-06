@@ -48,14 +48,16 @@ and updates milestones.md.
   one list for Show older (`OlderPages`), which is its own retry with one red line when it fails; a
   row being opened is busy ('Opening…', one quiet line, no skeleton). `‹ Coach` goes back to the
   conversation History was opened from (`?from=`). Archive from a conversation's name now lands here
-  with the conversation as one line, '{name}, archived', and Undo (page state `justArchived`; no
-  toast); Undo stays busy until the list has loaded, and a late answer acts only on the page it was
-  sent from, loading History again if that is where the owner is. A load that fails is the statement
+  with the conversation as one line, '{name}, archived', and Undo (page state `justArchived`, kept
+  over a reload and cleared from the entry with Undo; no toast); Undo stays busy until the list has
+  loaded, and a late answer acts only on the page it was sent from: on History it loads the list
+  again (a late archive shows the line there), elsewhere it reads nothing, and a late archive offers
+  Undo in a toast. A load that fails is the statement
   'Your conversations didn’t load' with Try again. From 1024 px it is Profile's measure with an
   empty pane (`v2/20g` puts the picked proposal there). `/coach/proposals` goes to History (the
   filter nav is gone); a proposal's page keeps its address and, at a desk, its old list until
   `v2/20g`. `ThreadList`, `ProposalsLink` and `LoadingRows` are gone (with `/design`'s loading-rows
-  specimen); Manage's Archive no longer raises a toast. `coach-screens.ts` loses `inbox-empty` and
+  specimen); Manage's Archive raises a toast only for an answer that lands off its page and History. `coach-screens.ts` loses `inbox-empty` and
   `inbox-filter-empty` (52 states). The integration tests, the e2e run, axe and the budgets are CI's
   to prove.
 - Every workout the coach cites or a screen links opens, by its client id. The weekly summary,

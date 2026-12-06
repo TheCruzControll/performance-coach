@@ -99,6 +99,8 @@ export async function loadHistory(
 		const waiting =
 			page === 'all' ? await listProposals(ownerId, { status: 'proposed' }, { db, now }) : null;
 		const threads = page === 'past' ? null : await listThreads(ownerId, { before }, { db, now });
+		// Past proposals keep the service's order, newest proposed first (created, then id): spec 4.1
+		// says 'unchanged', and the keyset (and the coach's get_coach_proposals) is built on it.
 		const decided =
 			page === 'threads'
 				? null

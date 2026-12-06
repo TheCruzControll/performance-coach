@@ -11,8 +11,9 @@
     has loaded. Done, the sheet closes and the owner goes to History, which says it in one line
     with Undo (v2/20f; the page state `justArchived`, section 3.6), but only while they are still
     on that conversation's page when the answer comes: a late answer never pulls them off wherever
-    they have gone since, and loads the page they are on again, which may be History's list. A
-    failed archive adds the red line; the row stays and pressing it again is the retry.
+    they have gone since. If they are on History then, its list loads again with the line and its
+    Undo; anywhere else the page loads again and a toast offers Undo (the one place a toast still
+    does). A failed archive adds the red line; the row stays and pressing it again is the retry.
   - Start a new chat: a link to the greeting; the sheet closes with the navigation.
   A closing sheet stays modal and clickable through its transition, so every action here ignores a
   sheet that is not open. The top line fetches this on the first press, so it ships without it.
@@ -27,7 +28,9 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import TextField from '#lib/ui/components/TextField.svelte';
+	import { SCREEN_FAILURE_LABEL } from '#lib/ui/coach/coach-notices.ts';
 	import { returnFocus } from '#lib/ui/focus-return.ts';
+	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { manageThread, THREAD_TITLE_CHARS, type ThreadAction } from './manage';
 
 	interface Props {
@@ -40,6 +43,8 @@
 	}
 
 	let { open = $bindable(true), thread, opener }: Props = $props();
+
+	const HISTORY = resolve('/(app)/coach/history');
 
 	let renameOpen = $state(false);
 	// svelte-ignore state_referenced_locally
@@ -106,14 +111,39 @@
 				return;
 			}
 			if (!gone) open = false;
-			// Navigating is the owner's to be taken to only while they are still on this conversation;
-			// elsewhere the page they are on loads again (it may be History's list, which shows it gone).
+			// Navigating is the owner's to be taken to only while they are still on this conversation.
+			// Where they have gone since: on History, its list loads again with the line (in place, and
+			// kept over a reload); anywhere else the page loads again and a toast offers Undo.
 			if (page.params.thread === target.id) {
-				await goto(resolve('/(app)/coach/history'), { state: { justArchived: target } });
-			} else await invalidateAll();
+				await goto(HISTORY, { state: { justArchived: target }, persistState: true });
+			} else if (page.url.pathname === HISTORY) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- History as it is (its ?from=)
+				await goto(page.url.href, {
+					replace: true,
+					refreshAll: true,
+					state: { justArchived: target },
+					persistState: true
+				});
+			} else {
+				await invalidateAll();
+				toast.show('Conversation archived', {
+					duration: 6000,
+					action: { label: 'Undo', onclick: () => void undo(target.id) }
+				});
+			}
 		} finally {
 			sending = null;
 		}
+	}
+
+	/** The toast's Undo, for an archive answered somewhere other than the conversation or History. */
+	async function undo(id: string) {
+		if (await manageThread(id, { action: 'unarchive' })) return invalidateAll();
+		toast.show(SCREEN_FAILURE_LABEL.action_failed, {
+			tone: 'danger',
+			duration: 0,
+			action: { label: 'Try again', onclick: () => void undo(id) }
+		});
 	}
 
 	/** A tap on the closing sheet's link stays put; on the open one the sheet goes with the navigation. */

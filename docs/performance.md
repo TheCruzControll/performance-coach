@@ -632,7 +632,7 @@ Main thread at 4× CPU (`perf` project, median of 5; guard 250 ms, target 200 ms
 | Measure                                                   | Median | Runs                   |
 | --------------------------------------------------------- | -----: | ---------------------- |
 | `/coach/<long thread>` loading (`perf-coach-load.e2e.ts`) |  16 ms | 11, 11, 16, 25, 57     |
-| `/coach/proposals`, two waiting, loading                  |   0 ms | 0, 0, 0, 0, 3          |
+| `/coach/history`, two proposals waiting, loading          |   0 ms | 0, 0, 0, 0, 3          |
 | A 60-message conversation opening (`perf-coach.e2e.ts`)   | 104 ms | 92, 219, 100, 104, 105 |
 | Blocking while a 3,000-token answer streams               |   0 ms | 0, 0, 0, 0, 0          |
 

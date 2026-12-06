@@ -18,11 +18,13 @@ export class OlderPages<Row extends { id: string }> {
 	#kept = $state.raw<{ after: string; pages: Page<Row>[] } | null>(null);
 	/** An older page is on its way. */
 	loading = $state(false);
-	/** The last attempt failed: offline, a failed request or the load's own failure. */
-	failed = $state(false);
-	/** What the last page added, in words, once it has been read. */
-	status = $state('');
+	/** The first page's ids the last attempt failed under; null when it did not fail. */
+	#failedAfter = $state.raw<string | null>(null);
+	/** What the last page added, in words, and the first page's ids it was added to. */
+	#added = $state.raw<{ after: string; words: string } | null>(null);
 	#attempt = 0;
+	/** Counts the lists started again: a read that began before one of them is dropped. */
+	#generation = 0;
 	readonly #first: () => Page<Row>;
 	readonly #url: (cursor: string, attempt: number) => string;
 	readonly #pick: (data: unknown) => Page<Row> | null;
@@ -56,6 +58,17 @@ export class OlderPages<Row extends { id: string }> {
 		return kept && kept.after === this.#after ? kept.pages : [];
 	}
 
+	/** The last attempt failed: offline, a failed request or the load's own failure. */
+	get failed(): boolean {
+		return this.#failedAfter !== null && this.#failedAfter === this.#after;
+	}
+
+	/** What the last page added, in words, once it has been read. */
+	get status(): string {
+		const added = this.#added;
+		return added && added.after === this.#after ? added.words : '';
+	}
+
 	/** Every row shown: the first page's, then each older page's, each conversation once. */
 	get rows(): Row[] {
 		const seen: Record<string, true> = {};
@@ -69,9 +82,16 @@ export class OlderPages<Row extends { id: string }> {
 		return (this.pages.at(-1) ?? this.#first()).next;
 	}
 
-	/** Starts again from the first page: what changed made the older pages stale. */
+	/**
+	 * Starts again from the first page: what changed made the older pages stale, and so is what
+	 * they said (a failure, what was added). A read still on its way is dropped when it lands.
+	 */
 	reset() {
+		this.#generation += 1;
 		this.#kept = null;
+		this.#failedAfter = null;
+		this.#added = null;
+		this.loading = false;
 	}
 
 	/** Reads the next page and shows it; `failed` says when it could not. */
@@ -79,22 +99,27 @@ export class OlderPages<Row extends { id: string }> {
 		const cursor = this.cursor;
 		if (cursor === null || this.loading) return;
 		const after = this.#after;
+		const generation = this.#generation;
 		const shown = this.rows.length;
 		this.loading = true;
-		this.failed = false;
-		this.status = '';
+		this.#failedAfter = null;
+		this.#added = null;
 		const result = await preloadData(this.#url(cursor, ++this.#attempt)).catch(() => null);
+		// The list was started again meanwhile (reset reads `loading` as false already), or loaded
+		// again with another first page: this page belongs to a list that is gone.
+		if (generation !== this.#generation) return;
 		this.loading = false;
-		if (this.#after !== after) return; // the list was loaded again meanwhile
+		if (this.#after !== after) return;
 		const next = result?.type === 'loaded' ? this.#pick(result.data) : null;
 		if (!next) {
-			this.failed = true;
+			this.#failedAfter = after;
 			return;
 		}
 		this.#kept = { after, pages: [...this.pages, next] };
 		const added = this.rows.length - shown;
 		if (added > 0) {
-			this.status = `${added} older ${added === 1 ? this.#noun[0] : this.#noun[1]} shown`;
+			const noun = added === 1 ? this.#noun[0] : this.#noun[1];
+			this.#added = { after, words: `${added} older ${noun} shown` };
 		}
 	}
 }

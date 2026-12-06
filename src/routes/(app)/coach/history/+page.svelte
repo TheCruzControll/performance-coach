@@ -49,6 +49,7 @@
 	let failedAgain = $state(0);
 	let failure = $state<HTMLElement>();
 	async function retry() {
+		if (retrying) return;
 		retrying = true;
 		try {
 			await invalidateAll();
@@ -77,7 +78,7 @@
 				<p class="body">{CONVERSATION_FAILED.body}</p>
 			{/key}
 			<div class="again">
-				<Button variant="secondary" size="lg" block loading={retrying} onclick={retry}
+				<Button variant="secondary" size="lg" block busy={retrying} onclick={retry}
 					>Try again</Button
 				>
 			</div>

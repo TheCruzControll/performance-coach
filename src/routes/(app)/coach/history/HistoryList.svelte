@@ -16,13 +16,14 @@
     is the retry.
   - A conversation just archived from its own page (page state `justArchived`, which Manage's
     Archive sets) is one line first under Conversations with Undo, which brings it back. A pending
-    Undo stays busy until the list has loaded again; its late answer acts only on this page, and,
-    if History was left and opened again meanwhile, loads that list again.
+    Undo stays busy until the list has loaded again, and clears the line from the history entry
+    too, so a reload or Back does not bring it back; its late answer acts only on this page, and,
+    if History was left and opened again meanwhile, loads that list again and clears the line.
   The page draws the screen around it (the failed statement, the empty pane beside the list at a
   desk).
 -->
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -121,8 +122,9 @@
 		try {
 			const done = await manageThread(target.id, { action: 'unarchive' });
 			if (gone) {
-				// History was left. If it was opened again meanwhile, its list is the one that changed.
-				if (done && page.url.pathname === HISTORY) await invalidateAll();
+				// History was left. If it was opened again meanwhile, its list is the one that changed,
+				// and its entry, which may still hold the line, no longer should.
+				if (done && page.url.pathname === HISTORY) await reload(target.id);
 				return;
 			}
 			if (!done) {
@@ -130,9 +132,8 @@
 				return;
 			}
 			threads.reset();
-			await invalidateAll();
+			await reload(target.id);
 			if (gone) return;
-			if (page.state.justArchived?.id === target.id) replaceState('', {});
 			await tick();
 			const row = conversations?.querySelector<HTMLElement>(`a[href="${threadHref(target.id)}"]`);
 			(row ?? conversationsLabel)?.focus();
@@ -140,6 +141,22 @@
 			if (!gone) undoing = false;
 		}
 	}
+
+	/**
+	 * Loads the list again and clears the entry's page state of the line for `id`. Loading again
+	 * resets `page.state` without rewriting the history entry, so the line would come back on a
+	 * reload or Back (and, with persistState, a reload after Undo).
+	 */
+	async function reload(id: string) {
+		const line = page.state.justArchived?.id === id;
+		await invalidateAll();
+		if (line && page.url.pathname === HISTORY) replaceState('', {});
+	}
+
+	// A line over the list the owner had paged through: its older pages are from before it.
+	$effect(() => {
+		if (page.state.justArchived) untrack(() => threads.reset());
+	});
 
 	// ---- Show older --------------------------------------------------------------------------
 
