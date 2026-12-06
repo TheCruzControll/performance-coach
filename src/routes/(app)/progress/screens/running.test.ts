@@ -134,6 +134,7 @@ function dashboard(parts: Partial<RunningDashboard> = {}, period: Period = '12w'
 		period,
 		window,
 		firstActivity: FIRST,
+		firstOf: FIRST,
 		trendWindow: trendWindow(window),
 		units: { weight: 'kg', distance: 'km' },
 		mileage: {
@@ -227,6 +228,24 @@ describe('runningScreen, a history', () => {
 		const tempo = TEMPO('12w');
 		const board = dashboard({ pace: [{ ...tempo, trend: { ...tempo.trend!, result: steady } }] });
 		expect(runningScreen(board).statement).toBe(`You run 16${N}km a week now, more than before`);
+	});
+
+	it('says the service’s mean week, How’s Weekly distance, and draws every week it counts', () => {
+		// Months of training, the period's first four weeks without a run, then 16 km a week: the
+		// service's mean is over all 12 (10.7 km), which How's figure and the home's row say too,
+		// and the chart draws the four weeks as 0, not from the first run.
+		const { points } = build('12w');
+		const board = dashboard({
+			mileage: {
+				...dashboard().mileage,
+				points: points([0, 0, 0, 0, ...Array(8).fill(16_000), 8_000]),
+				mean: { text: `10.7${N}km`, value: 10_667 }
+			}
+		});
+		const screen = runningScreen(board);
+		expect(screen.statement).toMatch(new RegExp(`^You run 10\\.7${N}km a week`));
+		expect(screen.chart).toMatchObject({ from: `0${N}km a week in August` });
+		expect(screen.chart!.data.slots).toHaveLength(13);
 	});
 
 	it('draws weekly distance as plain bars, its ends in words', () => {
@@ -431,7 +450,8 @@ describe('runningScreen, a mile owner', () => {
 describe('runningScreen, the states', () => {
 	/**
 	 * No run in the period's weeks; `runs` this week; `earlier` runs before the period; `first` the
-	 * owner's first workout of any kind (none ever unless there were runs before).
+	 * day of the owner's first run (none ever unless there were runs before), as the view asks for
+	 * it (firstOf). Their first workout of any kind is FIRST.
 	 */
 	const quiet = (
 		runs: number,
@@ -444,7 +464,8 @@ describe('runningScreen, the states', () => {
 		const base = dashboard({}, period);
 		return dashboard(
 			{
-				firstActivity: first,
+				firstActivity: FIRST,
+				firstOf: first,
 				mileage: {
 					...base.mileage,
 					points: points([...Array(12).fill(0), runs ? 5_000 : 0]),
@@ -499,6 +520,18 @@ describe('runningScreen, the states', () => {
 		});
 	});
 
+	it('tells an owner back running this week after a longer break of the empty period, with the week so far', () => {
+		// Runs long before these 4 weeks, none in them, one this week: not their first week of running.
+		const screen = runningScreen(quiet(1, '4w', true, false));
+		expect(screen.stage).toBe('first_week');
+		expect(screen.state).toMatchObject({
+			kind: 'empty_period',
+			statement: 'No runs in the last 4 weeks',
+			longer: { label: 'Look back over 12 weeks', href: '/progress?view=running' }
+		});
+		expect(screen.state!.rows.map((r) => r.name)).toEqual(['Distance so far', 'Runs so far']);
+	});
+
 	it('tells an owner whose runs are older than the weeks it reads of the empty period, not that there are none', () => {
 		// No run in the 4 weeks or the 4 before: the owner's training began in 2025.
 		const screen = runningScreen(quiet(0, '4w', false, false, FIRST));
@@ -508,7 +541,7 @@ describe('runningScreen, the states', () => {
 			lead: 'Your earlier training is still here.',
 			longer: { label: 'Look back over 12 weeks', href: '/progress?view=running' }
 		});
-		// A first workout in the period means none before it: no runs yet.
+		// A first run in the period means none before it: no runs yet.
 		const lately = runningScreen(
 			quiet(0, '12w', false, false, addWeeks(build('12w').window.weeks!.from, 3))
 		);
@@ -518,6 +551,18 @@ describe('runningScreen, the states', () => {
 			kind: 'new',
 			statement: 'No runs yet'
 		});
+	});
+
+	it('says no runs yet at every period to an owner who trains but has never run', () => {
+		// Lifting since 2025 (their first workout), no run ever.
+		for (const period of ['4w', '12w', '26w', '52w', 'all'] as const) {
+			const screen = runningScreen(quiet(0, period, false, false, null));
+			expect(screen.state, period).toMatchObject({
+				kind: 'new',
+				statement: 'No runs yet',
+				longer: null
+			});
+		}
 	});
 
 	it('keys its Look closer rows apart at every stage, as the screen keys them (each_key_duplicate)', () => {

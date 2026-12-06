@@ -209,6 +209,9 @@ totals, averages, trends and comparisons never set part of a week against whole 
   - `previous`: as many complete weeks, ending the day before `weeks`; null for `all`.
   - `bucket`: `week`, or `month` once `all` holds more than `MONTHLY_AFTER_WEEKS` (104) weeks.
 - `weekStarts(range)` → each Monday of a range, oldest first.
+- `countedWeeks(range, firstActivityOn)` → the weeks of a range a figure said "a week" counts:
+  those from the Monday of the first activity on, so the weeks before the owner began are not
+  read as weeks off; null before any activity.
 - `trendWindow(window)` → the weeks a trend verdict reads: the period's own when it is at least
   `TREND_MIN_WEEKS` (12) weeks or `all`, otherwise the last 12 complete weeks, with
   `sameAsPeriod: false` and the label 'Trend over the last 12 weeks' for the tile to show.

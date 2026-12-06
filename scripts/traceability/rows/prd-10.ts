@@ -20,7 +20,10 @@ const VERDICTS = 'each verdict says its words and its window, at 12 weeks and at
 const STRENGTH_VIEW = 'src/routes/(app)/progress/screens/strength.ts';
 const EXERCISE_VIEW = 'src/routes/(app)/progress/exercises/[id]/ExerciseTrends.svelte';
 const RUNNING_VIEW = 'src/routes/(app)/progress/screens/running.ts';
-const GENERAL_VIEW = 'src/routes/(app)/progress/GeneralTrends.svelte';
+/** Training load, Consistency and Recovery (v2/14f): the General tab's figures, a view each. */
+const LOAD_VIEW = 'src/routes/(app)/progress/screens/load.ts';
+const CONSISTENCY_VIEW = 'src/routes/(app)/progress/screens/consistency.ts';
+const RECOVERY_VIEW = 'src/routes/(app)/progress/screens/recovery.ts';
 /** The home (v2/14c): one sentence, one chart and the list, drawn from screens/home.ts. */
 const HOME_SCREEN = 'src/routes/(app)/progress/ProgressScreen.svelte';
 const HOME_DATA = 'src/routes/(app)/progress/screens/home.ts';
@@ -182,7 +185,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '10.12',
 		quote: 'frequency.',
 		surface: 'screen',
-		meets: [RUNNING_VIEW, GENERAL_VIEW, 'src/lib/domain/analytics/running.ts'],
+		meets: [RUNNING_VIEW, CONSISTENCY_VIEW, 'src/lib/domain/analytics/running.ts'],
 		proof: [
 			{ kind: 'e2e', file: GENERAL, title: GENERAL_ORACLES },
 			{
@@ -197,7 +200,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '10.13',
 		quote: '**General**: weekly sessions',
 		surface: 'screen',
-		meets: [GENERAL_VIEW, 'src/lib/domain/analytics/adherence.ts'],
+		meets: [CONSISTENCY_VIEW, 'src/lib/domain/analytics/adherence.ts'],
 		proof: [
 			{ kind: 'e2e', file: GENERAL, title: GENERAL_ORACLES },
 			{ kind: 'e2e', file: OVERVIEW, title: KPIS }
@@ -207,14 +210,14 @@ export const ROWS: readonly Requirement[] = [
 		id: '10.14',
 		quote: 'total time',
 		surface: 'screen',
-		meets: [GENERAL_VIEW, 'src/lib/domain/analytics/adherence.ts'],
+		meets: [LOAD_VIEW, 'src/lib/domain/analytics/adherence.ts'],
 		proof: [{ kind: 'e2e', file: GENERAL, title: GENERAL_ORACLES }]
 	},
 	{
 		id: '10.15',
 		quote: 'adherence',
 		surface: 'screen',
-		meets: [GENERAL_VIEW, 'src/lib/domain/analytics/adherence.ts'],
+		meets: [CONSISTENCY_VIEW, 'src/lib/domain/analytics/adherence.ts'],
 		proof: [
 			{ kind: 'e2e', file: GENERAL, title: GENERAL_ORACLES },
 			{ kind: 'e2e', file: OVERVIEW, title: KPIS }
@@ -235,7 +238,7 @@ export const ROWS: readonly Requirement[] = [
 		gap: {
 			why: 'The dashboards show session RPE only multiplied into the training load (minutes × session RPE); no figure or trend of session RPE itself is drawn, and a single workout’s session RPE shows only on its history page.',
 			closes:
-				'The owner decides whether session-RPE load meets “session RPE”; if not, a General figure of the mean session RPE by week, and a progress-general assertion of it against the oracle.',
+				'The owner decides whether session-RPE load meets “session RPE”; if not, a Training load figure of the mean session RPE by week, and a progress-general assertion of it against the oracle.',
 			who: 'decision'
 		}
 	},
@@ -243,7 +246,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '10.17',
 		quote: 'workload trends',
 		surface: 'screen',
-		meets: [GENERAL_VIEW, 'src/lib/domain/analytics/workload.ts'],
+		meets: [LOAD_VIEW, 'src/lib/domain/analytics/workload.ts'],
 		proof: [
 			{ kind: 'e2e', file: GENERAL, title: GENERAL_ORACLES },
 			{
@@ -257,14 +260,14 @@ export const ROWS: readonly Requirement[] = [
 		id: '10.18',
 		quote: 'recovery notes',
 		surface: 'screen',
-		meets: [GENERAL_VIEW, 'src/lib/domain/analytics/workload.ts'],
+		meets: [RECOVERY_VIEW, 'src/lib/domain/analytics/workload.ts'],
 		proof: [
 			{ kind: 'e2e', file: GENERAL, title: 'a note with markup prints as text, never as markup' }
 		],
 		gap: {
-			why: 'Progress → General prints the recovery notes it is given, but only test fixtures write one: no route or component records a recovery note (S2 in docs/known-issues.md, marked in e2e/season-story.ts act 5), so the owner’s dashboard never holds one.',
+			why: 'Progress → Recovery prints the recovery notes it is given, but only test fixtures write one: no route or component records a recovery note (S2 in docs/known-issues.md, marked in e2e/season-story.ts act 5), so the owner’s dashboard never holds one.',
 			closes:
-				'S2 fixed: the owner records a recovery note (sleep, soreness, energy) on a screen, act 5’s knownDefect(‘S2’) marker becomes a plain assertion, and an e2e finds the note on Progress → General.',
+				'S2 fixed: the owner records a recovery note (sleep, soreness, energy) on a screen, act 5’s knownDefect(‘S2’) marker becomes a plain assertion, and an e2e finds the note on Progress → Recovery.',
 			who: 'agent'
 		}
 	},

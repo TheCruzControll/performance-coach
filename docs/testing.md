@@ -2031,9 +2031,10 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   one runs the end of a block to its cycle review, the next block, Train's week 1, History and the
   coach inbox.
 - The Progress views: `progress.serial`, `progress-strength`, `progress-running`,
-  `progress-general`, `progress-exercise` and `exercise-trends-link`. The figures are checked
-  against the SQL oracles in `e2e/oracles/`, and axe is clean in both themes on each
-  view. `offline.e2e.ts` checks Progress's designed offline state.
+  `progress-general` (Muay Thai, Training load, Consistency and Recovery, v2/14f),
+  `progress-exercise` and `exercise-trends-link`. The figures are checked against the SQL oracles
+  in `e2e/oracles/`, and axe is clean in both themes on each view, every disclosure open.
+  `offline.e2e.ts` checks Progress's designed offline state.
 - The reviews: `reviews`, `reviews-sections`, `review-entry`, `review-next-week`,
   `review-narrative`, `review-proposal-origin`, `cycle-review`, `next-cycle` and
   `train-review-notice`.

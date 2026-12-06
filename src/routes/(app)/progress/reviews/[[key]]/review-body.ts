@@ -7,8 +7,9 @@
  * the view's own, so the review arrives whole.
  *
  * Not in +page.ts: an import written in a universal load's own source counts as initial JS, and
- * the hydrating load only starts this one (as Progress's trends.ts does). The browser fetches it
- * alongside the view's chunk, from the same load, but nothing waits for it before hydrating.
+ * the hydrating load only starts this one (as the exercise page's trends.ts does). The browser
+ * fetches it alongside the view's chunk, from the same load, but nothing waits for it before
+ * hydrating.
  */
 import type { Component } from 'svelte';
 import type { CycleReviewData } from './cycle-data';

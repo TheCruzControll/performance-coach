@@ -92,4 +92,17 @@ describe('FigureRows', () => {
 		const noted = render(FigureRows, { props: { rows: [{ ...weight, notes: plain.notes }] } }).body;
 		expect(text(bare(noted).replace(HIDDEN, ''))).toContain('4 Oct · Riverside');
 	});
+
+	it('draws a list with no change as two columns, but keeps a wide list’s value column (3.2)', () => {
+		const still = [{ ...weight, change: null }];
+		const list = (wide: boolean) =>
+			/<ul\b[^>]*>/.exec(render(FigureRows, { props: { rows: still, wide } }).body)![0];
+		expect(list(false)).toMatch(/class="rows[^"]*\btwo\b/);
+		// Paces with no change line up in their 110 px column, as with one.
+		expect(list(true)).toMatch(/class="rows[^"]*\bwide\b/);
+		expect(list(true)).not.toMatch(/\btwo\b/);
+		// A list with a change keeps three columns.
+		const three = /<ul\b[^>]*>/.exec(render(FigureRows, { props: { rows: [weight] } }).body)![0];
+		expect(three).not.toMatch(/\btwo\b/);
+	});
 });

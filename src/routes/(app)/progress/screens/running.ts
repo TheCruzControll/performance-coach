@@ -12,28 +12,22 @@ import { formatIn } from '#lib/server/services/analytics/format.ts';
 import { PACE_METRIC, type RunningDashboard } from '#lib/server/services/analytics/running.ts';
 import type { BarChartData } from '#lib/ui/charts/bar-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
-import { progressQuery } from '../params.ts';
 import * as words from '../progress-words.ts';
 import { PACE_METHOD, runningData } from '../running-data.ts';
-import type {
-	Closer,
-	FigureRow,
-	ProgressScreen,
-	ScreenChart,
-	ScreenState,
-	Twin
-} from '../screen.ts';
+import type { Closer, FigureRow, ProgressScreen, ScreenChart, Twin } from '../screen.ts';
 import {
+	closer,
 	contextLine,
 	methodItem,
 	num,
 	row,
 	spansYears,
 	tileRow,
-	trainedBefore,
 	trendsCaption,
+	twin,
 	UP_LEVEL_DOWN,
 	verdictWindowOf,
+	viewState,
 	weeksSince
 } from './parts.ts';
 
@@ -44,11 +38,13 @@ const PACES_IN_ROWS = 3;
 /** The run types whose pace is a row, in this order (6.2): easy, tempo, interval, long run. */
 const ROW_TYPES: readonly SessionType[] = ['easy_run', 'tempo_run', 'interval_run', 'long_run'];
 
-/** The Running view's screen from the running dashboard (in the profile's units). */
+/**
+ * The Running view's screen from the running dashboard (in the profile's units), read with
+ * `firstOf: 'run'`: the day of the first run tells "No runs yet" from a period with none.
+ */
 export function runningScreen(d: RunningDashboard): ProgressScreen {
 	const r = runningData(d);
 	const { window: win, units } = d;
-	const period = win.period;
 	const unit = units.distance;
 	const fmt = formatIn(units);
 	const verdictWindow = verdictWindowOf(d.trendWindow);
@@ -72,11 +68,10 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 
 	// ---- The sentence (6.2): the distance, then the first pace of easy, tempo, interval and
 	// long run with a real trend.
-	// The mean week the sentence says: the service's, unless weeks before the first run were left
-	// out of the chart, then the mean over the weeks the chart counts (as the home's).
-	const run = weeksSince(m.points);
-	const week =
-		run.trimmed && run.mean !== null ? fmt(METRICS.mileage, run.mean, 'value') : m.mean?.text;
+	// The mean week the sentence says is the service's, over the weeks since the owner's first
+	// workout: the weeks the chart draws, the home's Running row and How's Weekly distance.
+	const run = weeksSince(m.points, win, d.firstActivity);
+	const week = m.mean?.text;
 	const moving = inRows.find((p) => p.t.trend?.result.verdict === 'real_trend');
 	const movingTrend = moving?.t.trend?.result;
 	const sentence = week
@@ -89,56 +84,26 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 			)
 		: words.VIEW_STATE.running.new.statement;
 
-	// ---- The stage and its state (7): an empty period after earlier training, or none ever.
-	let state: ScreenState | null = null;
-	if (r.stage === 'new' && trainedBefore(win, d.firstActivity)) {
-		const next = words.longerPeriod(period);
-		state = {
-			kind: 'empty_period',
-			statement: words.viewEmptyPeriod(words.VIEW_STATE.running.none, period),
-			lead: 'Your earlier training is still here.',
-			rows: [],
-			longer: next
-				? {
-						label: words.lookBackLabel(next),
-						href: `/progress${progressQuery({ view: 'running', period: next })}`
-					}
-				: null,
-			testid: 'running-intro'
-		};
-	} else if (r.stage === 'new') {
-		state = {
-			kind: 'new',
-			...words.VIEW_STATE.running.new,
-			rows: [],
-			longer: null,
-			testid: 'running-intro'
-		};
-	} else if (r.stage === 'first_week') {
+	// ---- The stage and its state (7): the first week, an empty period after earlier runs, or none
+	// ever.
+	const state = viewState('running', r.stage, win, d.firstOf, () => {
 		const metres = m.soFar.value ?? 0;
 		const runs = m.inProgress.runs;
-		state = {
-			kind: 'first_week',
-			statement: words.VIEW_STATE.running.firstWeek,
-			lead: words.HOME_STATE.firstWeek.lead,
-			rows: [
-				row({
-					key: 'distance-so-far',
-					name: 'Distance so far',
-					value: fmt(METRICS.mileage, metres, 'value'),
-					dataValue: metres
-				}),
-				row({ key: 'runs-so-far', name: 'Runs so far', value: String(runs), dataValue: runs })
-			],
-			longer: null,
-			testid: 'running-intro'
-		};
-	}
+		return [
+			row({
+				key: 'distance-so-far',
+				name: 'Distance so far',
+				value: fmt(METRICS.mileage, metres, 'value'),
+				dataValue: metres
+			}),
+			row({ key: 'runs-so-far', name: 'Runs so far', value: String(runs), dataValue: runs })
+		];
+	});
 	const history = r.stage === 'history';
 
 	// ---- The chart (6.2, 4.2.2): weekly distance as plain bars, the plan left to the twin.
 	let chart: ScreenChart | null = null;
-	if (history && run.complete.length >= 2) {
+	if (history && run.own >= 2) {
 		const bucket = win.bucket;
 		const title = bucket === 'week' ? 'Weekly distance' : 'Distance by month';
 		const data: BarChartData = {
@@ -227,13 +192,6 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 	const shownPaces = 1 + inRows.length + 1 > MAX_ROWS ? inRows.slice(0, PACES_IN_ROWS) : inRows;
 	const rows = history ? [longRow, ...shownPaces.map((p) => paceRow(p, true)), runsRow] : [];
 
-	/** A table twin of one of the shaper's charts: '{title}, as numbers' unless labelled. */
-	const twin = (
-		testid: string,
-		c: { title: string; table: Twin['table'] },
-		label = `${c.title}, as numbers`
-	): Twin => ({ testid, title: c.title, label, table: c.table });
-
 	// ---- Look closer (6.2).
 	const closers: Closer[] = [];
 	// Pace by run type: every type, when one of them has no row. Each type's pace twin is drawn
@@ -241,15 +199,6 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 	const rowed = new Set(shownPaces.map((p) => p.t.sessionType));
 	const pacesCloser = history && paces.some((p) => !rowed.has(p.t.sessionType));
 	const paceTwins = paces.map((p) => twin('chart-pace', p.view.chart));
-	const closer = (
-		c: Omit<Closer, 'rows' | 'lines' | 'links' | 'twins'> & Partial<Closer>
-	): Closer => ({
-		rows: [],
-		lines: [],
-		links: [],
-		twins: [],
-		...c
-	});
 	// Best efforts and races: on a history, and whenever there is one (a reported race before a
 	// first run too), as the old view listed them.
 	if (history || r.efforts.length > 0) {

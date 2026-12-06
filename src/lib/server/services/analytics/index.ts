@@ -74,7 +74,7 @@ export { ACUTE_DAYS, CHRONIC_DAYS };
 
 /** The most records a figure cites after its period's date, newest first. */
 export const SOURCES_MAX = 8;
-/** The days a training load reads, ending today: the General view's ratio window. */
+/** The days a training load reads, ending today: the Training load view's ratio window. */
 export const LOAD_WINDOW_DAYS = ACWR_WINDOW_DAYS;
 /** The complete weeks a trend reads unless asked otherwise, and the fewest and most it may. */
 export const TREND_WEEKS = 8;
@@ -91,13 +91,18 @@ export const TREND_PERIODS: readonly (readonly [Period, number])[] = [
 	['12w', 12],
 	['26w', MAX_TREND_WEEKS]
 ];
-/** Decision: the period whose General view the load is read from; today's ratio is the same in each. */
+/** Decision: the period whose general dashboard the load is read from; today's ratio is the same in each. */
 export const LOAD_PERIOD: Period = '4w';
 
 /** Shown with every ratio (PRD §10): what it can and cannot say, in M6's words. */
 export const ACWR_CAVEAT = M6_ACWR_CAVEAT.text;
 
-export type DashboardView = 'general' | 'running' | 'strength';
+/**
+ * The Progress views a coach figure links to, each the one that shows it (v2/14f): Consistency the
+ * sessions planned, done and skipped; Training load the minutes, the load in AU and the ratio.
+ * General is no longer a view: `?view=general` still opens Consistency, for links already sent.
+ */
+export type DashboardView = 'consistency' | 'load' | 'running' | 'strength';
 
 /** Where the owner sees a figure on Progress: the view and the period it was read for. */
 export const dashboardPath = (view: DashboardView, period: Period) =>
@@ -331,9 +336,10 @@ function periodHolding(monday: IsoDate, today: IsoDate): Period {
 }
 
 /**
- * The week from `week` (a Monday; today's week unless given) to its Sunday, as the General,
- * Running and Strength views give it for the shortest period that holds it. Insufficient data
- * when nothing was planned or logged. Refuses a week that has not begun.
+ * The week from `week` (a Monday; today's week unless given) to its Sunday, as the general,
+ * running and strength dashboards give it for the shortest period that holds it, linked to
+ * Consistency, which counts its sessions. Insufficient data when nothing was planned or logged.
+ * Refuses a week that has not begun.
  */
 export async function getWeeklyTrainingSummary(
 	ownerId: string,
@@ -445,7 +451,7 @@ export async function getWeeklyTrainingSummary(
 			),
 			about: metricAbout('group_sets')
 		},
-		dashboard: dashboardPath('general', period),
+		dashboard: dashboardPath('consistency', period),
 		review: review && {
 			type: 'review',
 			id: reviewKey({ kind: 'weekly', weekStartsOn: from }),
@@ -456,10 +462,10 @@ export async function getWeeklyTrainingSummary(
 }
 
 /**
- * The acute and chronic loads and their ratio as of today: the General view's ratio (M6's acwr
- * over the daily sRPE loads of completed workouts, from the later of the first activity and
- * LOAD_WINDOW_DAYS days ago). Insufficient data with nothing completed in that window, under
- * CHRONIC_DAYS days of history, and with no known load at all.
+ * The acute and chronic loads and their ratio as of today: the Training load view's ratio (M6's
+ * acwr over the daily sRPE loads of completed workouts, from the later of the first activity and
+ * LOAD_WINDOW_DAYS days ago), linked to that view. Insufficient data with nothing completed in
+ * that window, under CHRONIC_DAYS days of history, and with no known load at all.
  */
 export async function getTrainingLoad(
 	ownerId: string,
@@ -514,15 +520,16 @@ export async function getTrainingLoad(
 		),
 		unrated: figure('srpe_load', unrated.length, 'sessions', 1, METHOD.unrated, period, unrated),
 		caveat: ACWR_CAVEAT,
-		dashboard: dashboardPath('general', LOAD_PERIOD)
+		dashboard: dashboardPath('load', LOAD_PERIOD)
 	};
 }
 
 /**
  * Weekly sessions, minutes, sRPE load and running distance over the last `weeks` complete weeks
- * (TREND_WEEKS by default), from the first week with anything logged, as the General and Running
- * views give them for the shortest period that holds those weeks (TREND_PERIODS), each with that
- * view's verdict over its trend window. Insufficient data when nothing was logged in them.
+ * (TREND_WEEKS by default), from the first week with anything logged, as the general and running
+ * dashboards give them for the shortest period that holds those weeks (TREND_PERIODS), each with
+ * that dashboard's verdict over its trend window, linked to Training load, which shows the minutes
+ * and the load. Insufficient data when nothing was logged in them.
  */
 export async function getPerformanceTrends(
 	ownerId: string,
@@ -610,7 +617,7 @@ export async function getPerformanceTrends(
 					)
 				: [])
 		],
-		dashboard: dashboardPath('general', period)
+		dashboard: dashboardPath('load', period)
 	};
 }
 
@@ -685,6 +692,6 @@ export function trendsOf(
 					)
 				: [])
 		],
-		dashboard: dashboardPath('general', DEFAULT_PERIOD)
+		dashboard: dashboardPath('load', DEFAULT_PERIOD)
 	};
 }

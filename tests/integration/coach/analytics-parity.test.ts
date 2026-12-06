@@ -209,7 +209,7 @@ describe('the coach reads the dashboards’ engine', () => {
 				const value = (key: string) => (out[key] as FigureOut).value;
 				const adherence = at(general.adherence.weeks);
 				expect(out.status, period).toBe('ok');
-				expect(out.dashboard).toBe(`/progress?view=general&period=${period}`);
+				expect(out.dashboard).toBe(`/progress?view=consistency&period=${period}`);
 				expect(value('planned'), period).toBe(adherence.planned - adherence.skipped);
 				expect(value('completed'), period).toBe(adherence.completed);
 				expect(value('skipped'), period).toBe(adherence.skipped);
