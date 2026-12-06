@@ -1,7 +1,8 @@
 <!--
   @component
   The header's sync status, loaded on idle with the engine (sync-ui.ts), so none of it weighs on
-  the first render: the pill (SyncPill) follows the engine through outboxStatus, and opens the
+  the first render: the status (SyncPill, as the word beside the strength clock or the pill on the
+  run and class pages) follows the engine through outboxStatus, and opens the
   sync sheet (SyncIssuesSheet.svelte, fetched on the pill's first intent) whenever there is
   something to show. A chunk that is gone shows 'App updated — reload to continue'. A 401 closes
   the sheet and its editor at once: they show the changes' details.
@@ -19,9 +20,11 @@
 		/** The workout shown, for the sheet's words; null when none may be shown. */
 		view: WorkoutView | null;
 		load: ChunkLoad;
+		/** `word`: the strength top line's quiet word (v2/12a); `pill`: the run and class pages'. */
+		variant?: 'pill' | 'word';
 	}
 
-	let { store, view, load }: Props = $props();
+	let { store, view, load, variant = 'pill' }: Props = $props();
 	const status = $derived(outboxStatus.current);
 	const signedOut = $derived(status?.state === 'signed-out');
 	const quiet = $derived(!status || status.state === 'synced' || signedOut);
@@ -40,7 +43,7 @@
 	}
 </script>
 
-<SyncPill {status} onopen={quiet ? undefined : show} onintent={prefetch} />
+<SyncPill {status} {variant} onopen={quiet ? undefined : show} onintent={prefetch} />
 {#if Issues && !signedOut}
 	<Issues bind:open {store} {view} {status} />
 {/if}

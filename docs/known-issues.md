@@ -24,6 +24,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   by a tap), so the same row reads as a write row and then as a review. Owner question: should one load write every due, covered week (last week too)? The
   default is one. Closed by: the owner's answer, or a change to the rules in
   `review-prompt.server.ts` and `load.ts`.
+- **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
+  `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
+  `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),
+  and it is not a button, since nothing waits (Q5; E1's legend says 'Tap any of them'). Offline
+  says its count, `Offline, 4 waiting` (Q6; Paper's R6 draws `Offline, will sync`), and just
+  `Offline` when none waits. `Sign in to sync` is red text, not a button, until `v2/12c` gives the
+  sheet its signed-out kind, so the signed-out page is the way in until then. Closed by: the
+  owner's answers, or each default confirmed when `v2/12`'s last sub-row merges.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no

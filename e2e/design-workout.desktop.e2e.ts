@@ -101,7 +101,8 @@ test.describe('/design → Workout on a desktop', () => {
 			['history', panel.getByTestId('set-screen-specimen').getByTestId('set-hint')],
 			['link', panel.getByTestId('set-screen-specimen').getByTestId('set-more')],
 			['rest', panel.getByTestId('rest-running').getByRole('button').first()],
-			['sync', panel.getByTestId('sync-pills').getByRole('button').first()]
+			['sync', panel.getByTestId('sync-pills').getByRole('button').first()],
+			['sync word', panel.getByTestId('sync-words').getByRole('button').first()]
 		];
 		for (const [name, target] of targets) {
 			await target.scrollIntoViewIfNeeded();

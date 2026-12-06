@@ -85,6 +85,17 @@ const workoutRow = async (clientId: string) =>
 	)[0];
 
 const pill = (page: Page) => page.getByTestId('sync-pill');
+
+/** A colour token as the browser computes it, to compare with a computed colour. */
+const tokenColor = (page: Page, token: string) =>
+	page.evaluate((name) => {
+		const probe = document.createElement('span');
+		probe.style.color = `var(${name})`;
+		document.body.append(probe);
+		const color = getComputedStyle(probe).color;
+		probe.remove();
+		return color;
+	}, token);
 const sheet = (page: Page) => page.getByTestId('sync-sheet');
 const issue = (page: Page) => sheet(page).getByTestId('sync-issue');
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
@@ -241,7 +252,7 @@ test.describe('the workout sync status', () => {
 		await open(page);
 		// The third try waits at the gate: still out of reach, as far as the device knows.
 		await expect.poll(() => sent, { timeout: 15_000 }).toBe(3);
-		await expect(pill(page)).toHaveText(/^Can’t connect · \d+ waiting$/);
+		await expect(pill(page)).toHaveText(/^Can’t connect, \d+ waiting$/);
 		const waiting = (await readOutbox(page)) as unknown as {
 			attempts: number;
 			failingSince: number | null;
@@ -280,6 +291,28 @@ test.describe('the workout sync status', () => {
 		await injectMutation(page, logOf(workoutId, 1, { weight: 1001 }));
 		await expect(pill(page)).toHaveText('1 needs attention');
 		expect(await measure(), 'the sheet button keeps the quiet box').toEqual(quiet);
+	});
+
+	test('the word sits before the clock with one dot between', async ({ page }) => {
+		await syncedWorkout(page);
+		await expect(pill(page)).toHaveText('Saved');
+		const header = page.getByTestId('workout-header');
+		const words = await boxOf(pill(page).locator('.words'));
+		const dot = await boxOf(header.locator('.dot'));
+		const clock = await boxOf(header.getByRole('timer', { name: /^Workout time/ }));
+		await expect(header.locator('.dot')).toHaveText('·');
+		await expect(header.locator('.dot')).toHaveAttribute('aria-hidden', 'true');
+		// The dot's left edge meets the words' right edge; the gap to the clock is the dot's width.
+		expect(Math.abs(dot.x - (words.x + words.width))).toBeLessThanOrEqual(1);
+		const gap = clock.x - (words.x + words.width);
+		expect(gap).toBeGreaterThanOrEqual(8);
+		expect(gap).toBeLessThanOrEqual(16);
+		// One 44 px row from y = 12: the word's and the clock's centres at y = 34; the clock at the
+		// gutter, 28 px in.
+		expect(Math.abs(words.y + words.height / 2 - 34)).toBeLessThanOrEqual(1);
+		expect(Math.abs(clock.y + clock.height / 2 - 34)).toBeLessThanOrEqual(1);
+		const width = page.viewportSize()!.width;
+		expect(Math.abs(clock.x + clock.width - (width - 28))).toBeLessThanOrEqual(1);
 	});
 
 	test('an answer lost after the server committed: resent, answered duplicate, one row', async ({
@@ -470,7 +503,7 @@ test.describe('the workout sync status', () => {
 		);
 	});
 
-	test('offline: Offline · N pending, in words, then Saved once back', async ({
+	test('offline: Offline, N waiting, in words, then Saved once back', async ({
 		page,
 		context
 	}, testInfo) => {
@@ -480,7 +513,7 @@ test.describe('the workout sync status', () => {
 		await injectMutation(page, logOf(workoutId, 1));
 		await injectMutation(page, logOf(workoutId, 2));
 
-		await expect(pill(page)).toHaveText('Offline · 2 pending');
+		await expect(pill(page)).toHaveText('Offline, 2 waiting');
 		await captureScreen(page, testInfo, 'workout-offline');
 		await audit(page, 'offline');
 
@@ -570,7 +603,7 @@ test.describe('losing the session', () => {
 
 		await expect(page.getByTestId('workout-signed-out')).toContainText('Signed out on this device');
 		await expect(page.getByTestId('workout-signed-out')).toContainText('2 changes waiting');
-		await expect(pill(page)).toHaveText('Sign in to sync · 2 waiting');
+		await expect(pill(page)).toHaveText('Sign in to sync');
 		const main = page.locator('main#main');
 		await expect(main).not.toContainText(kit.title);
 		await expect(main).not.toContainText('Back squat');
@@ -643,15 +676,13 @@ test.describe('losing the session', () => {
 		expect(await page.evaluate(() => '__shown' in window)).toBe(false);
 	});
 
-	test('a recovery session: Finish adding your passkey, and nothing is deleted', async ({
-		page
-	}) => {
+	test('a recovery session: Add a passkey to sync, and nothing is deleted', async ({ page }) => {
 		const session = await mintSession(page);
 		await query("update auth_sessions set kind = 'recovery' where id = $1", [session]);
 		const workoutId = await seedWorkout(page, kit);
 		await open(page);
 
-		await expect(pill(page)).toHaveText('Finish adding your passkey');
+		await expect(pill(page)).toHaveText('Add a passkey to sync');
 		await pill(page).click();
 		await expect(sheet(page)).toContainText('Add a passkey');
 		await audit(page, 'a recovery session');
@@ -664,43 +695,52 @@ test.describe('losing the session', () => {
 test.describe('on a desktop window', () => {
 	test.use({ ...DESKTOP, serviceWorkers: 'block' });
 
-	test('Saved is quiet caption text with its check beside the clock, not an empty field', async ({
-		page
-	}) => {
+	test('Saved is one quiet word beside the clock', async ({ page }) => {
 		await syncedWorkout(page);
 		await expect(pill(page)).toHaveText('Saved');
 		const face = page.getByTestId('sync-status').locator('.pill');
-		const caption = await tokenPx(page, '--text-xs');
+		const [size, tertiary] = [
+			await tokenPx(page, '--text-sm'),
+			await tokenColor(page, '--color-text-tertiary')
+		];
 		expect(
 			await face.evaluate((el) => {
 				const style = getComputedStyle(el);
-				return [style.backgroundColor, style.borderTopColor, style.fontSize];
+				return [style.backgroundColor, style.borderTopColor, style.fontSize, style.color];
 			})
-		).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', `${caption}px`]);
-		await expect(face.locator('svg')).toBeVisible();
-		// The words sit at the end of the reserved box, so beside the clock at the top line's right
-		// (v2/10d, 3.2: the strength route draws no title), not across a gap.
+		).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', `${size}px`, tertiary]);
+		await expect(face.locator('svg')).toHaveCount(0);
+		// The word, a dot and the clock at the top line's right, on one line, the clock at the
+		// window's corner (v2/12a, 3.5): 40 down and 48 in, a 44 px row.
 		const words = await boxOf(face.locator('.words'));
 		const clock = await boxOf(
 			page.getByTestId('workout-header').getByRole('timer', { name: /^Workout time/ })
 		);
 		const gap = clock.x - (words.x + words.width);
-		expect(gap).toBeGreaterThanOrEqual(0);
-		expect(gap).toBeLessThanOrEqual(40);
+		expect(gap).toBeGreaterThanOrEqual(8);
+		expect(gap).toBeLessThanOrEqual(16);
+		expect(Math.abs(words.y + words.height / 2 - 62)).toBeLessThanOrEqual(1);
+		expect(Math.abs(clock.y + clock.height / 2 - 62)).toBeLessThanOrEqual(1);
+		expect(Math.abs(clock.x + clock.width - (1440 - 48))).toBeLessThanOrEqual(1);
 	});
 
-	test('the pill has hover and focus states, and the sheet is a dialog: focus moves in, Escape closes, focus returns', async ({
+	test('the word has hover and focus states, and the sheet is a dialog: focus moves in, Escape closes, focus returns', async ({
 		page
 	}, testInfo) => {
 		const workoutId = await syncedWorkout(page);
 		await injectMutation(page, logOf(workoutId, 1, { weight: 1001 }));
 		await expect(pill(page)).toHaveText('1 needs attention');
 
+		// A word has no field to fill: hover changes its colour (and underlines a red one).
 		const face = pill(page).locator('.pill');
-		const background = () => face.evaluate((el) => getComputedStyle(el).backgroundColor);
-		const resting = await background();
+		const look = () =>
+			face.evaluate((el) => {
+				const style = getComputedStyle(el);
+				return `${style.color} ${style.textDecorationLine}`;
+			});
+		const resting = await look();
 		await pill(page).hover();
-		await expect.poll(background).not.toBe(resting);
+		await expect.poll(look).not.toBe(resting);
 		await page.mouse.move(0, 0);
 
 		await page.locator('main#main').focus();
@@ -712,7 +752,10 @@ test.describe('on a desktop window', () => {
 			await page.keyboard.press('Tab');
 		}
 		await expect(pill(page)).toBeFocused();
-		expect(await face.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+		// The ring is on the words, not the box around them.
+		const words = face.locator('.words');
+		expect(await words.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+		expect(await face.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
 		const box = (await pill(page).boundingBox())!;
 		expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
 
