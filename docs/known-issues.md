@@ -568,6 +568,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   40 px down. This one matches About this app's, so a move between them keeps the list and the
   title still, and its e2e checks the list's x and the title's x and y against About's. Closes when
   the owner asks for Paper's 288, 800 and 110 px, which moves every Profile screen.
+- **A row of what the coach knows with no link never shows its reason (`v2/20b`).** A decision, and
+  a trend whose source is a date, has no sheet in 20b, so its `detail` (for a decision, the coach's
+  why) is drawn nowhere; on a phone its `from` (who decided it, and the day) sits under the words,
+  where spec 4.7.1 says the sheet says it. Closed by: v2/20c giving decisions their sheet, and the
+  owner's answer for link-less trends.
 - **`GET /api/coach/memory` has no reader in the app now (`v2/20b`).** The page reads the same view
   in its own load, so the endpoint, which answers `{ asOf, items }`, is kept only as the spec says
   (D20) and is covered by its integration test. Closes when the owner decides the endpoint goes,
