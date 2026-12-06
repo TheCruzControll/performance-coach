@@ -387,13 +387,21 @@ test.describe('/design → Coach', () => {
 		await expect(page.getByTestId('notice-disabled')).toContainText('The coach is off for now');
 		await expect(page.getByTestId('notice-budget')).toContainText('I’ve reached today’s limit');
 		await expect(page.getByTestId('notice-rate_limited')).toContainText('Give me a moment.');
-		// The daily limit and an unavailable coach lead to the rest of the app, as rows.
-		for (const kind of ['budget', 'unavailable']) {
-			const rows = page.getByTestId(`notice-${kind}`).getByRole('link');
-			await expect(rows, kind).toHaveText([/^Today’s workout\s*$/, /^The week\s*$/]);
-			await expect(rows.first()).toHaveAttribute('href', '/today');
-			await expect(rows.last()).toHaveAttribute('href', '/train');
-		}
+		// An unavailable coach leads to the rest of the app as two rows. The daily limit adds a third,
+		// Usage with the words Limit reached, which says why it is shown (v2/20a, section 4.11).
+		const unavailable = page.getByTestId('notice-unavailable').getByRole('link');
+		await expect(unavailable).toHaveText([/^Today’s workout\s*$/, /^The week\s*$/]);
+		await expect(unavailable.first()).toHaveAttribute('href', '/today');
+		await expect(unavailable.last()).toHaveAttribute('href', '/train');
+		const budget = page.getByTestId('notice-budget').getByRole('link');
+		await expect(budget).toHaveText([
+			/^Today’s workout\s*$/,
+			/^The week\s*$/,
+			/^Usage\s*Limit reached\s*$/
+		]);
+		await expect(budget.first()).toHaveAttribute('href', '/today');
+		await expect(budget.nth(1)).toHaveAttribute('href', '/train');
+		await expect(budget.last()).toHaveAttribute('href', '/coach/usage');
 		// Each notice says what happened in its words, with no mark. A row's chevron is its own.
 		await expect(page.getByTestId('notice-offline').locator('svg:not(button svg)')).toHaveCount(0);
 		await expect(page.getByTestId('notice-empty').getByRole('heading')).toHaveText(

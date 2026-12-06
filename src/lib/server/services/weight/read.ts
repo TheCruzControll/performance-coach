@@ -36,7 +36,7 @@ import {
 } from '../../../domain/analytics/weight-goal';
 import { periodWindow, type Period } from '../../../domain/analytics/periods';
 import { addDays, type IsoDate } from '../../../domain/calendar';
-import type { WeightSource } from '../../../domain/profile/catalog';
+import type { NutritionPhase, WeightSource } from '../../../domain/profile/catalog';
 import { cleanFloat, convertWeight, type WeightUnit } from '../../../domain/units';
 import {
 	createProfileRepository,
@@ -60,6 +60,9 @@ export interface WeightReadDeps {
 export const FACTS_STATS_DAYS = 30;
 /** The coach's facts list this many newest log rows. */
 export const FACTS_LOG_ROWS = 14;
+
+/** The Weight view lists this many of the owner's newest weigh-ins, in any period (`recent`). */
+export const RECENT_WEIGH_INS = 60;
 
 /** A figure in the owner's unit, rounded for display (as the domain rounds its own). */
 const shown = (value: number, from: WeightUnit, to: WeightUnit): number =>
@@ -92,6 +95,8 @@ function milestonesOf(rows: WeightMilestoneRow[]): Milestone[] {
 /** Everything the reads start from, loaded once per call. */
 interface Loaded {
 	unit: WeightUnit;
+	/** The nutrition phase on the profile; null when none is set (or there is no profile). */
+	phase: NutritionPhase | null;
 	/** Every weigh-in up to today, oldest first. */
 	rows: WeightEntryRow[];
 	weighIns: WeighIn[];
@@ -113,7 +118,15 @@ async function load(db: Executor, ownerId: string, today: IsoDate): Promise<Load
 	}));
 	const goal = await repo.getActiveGoal(ownerId);
 	const milestones = goal ? await repo.listMilestones(ownerId, goal.id) : [];
-	return { unit, rows, weighIns, series: dailyTrend(weighIns, unit), goal, milestones };
+	return {
+		unit,
+		phase: profile?.nutritionPhase ?? null,
+		rows,
+		weighIns,
+		series: dailyTrend(weighIns, unit),
+		goal,
+		milestones
+	};
 }
 
 /** The first day a period shows (Progress's own window, so the Monday is the same); null for All. */
@@ -187,12 +200,30 @@ function summaryOf(row: WeightGoalRow, unit: WeightUnit): WeightGoalSummary {
 	};
 }
 
+/** A weigh-in as the screens and their sheets take it: its id, its day and its weight in the owner's unit. */
+export interface RecentWeighIn {
+	id: number;
+	day: IsoDate;
+	weight: number;
+}
+
 export interface WeightView {
 	period: Period;
 	unit: WeightUnit;
 	today: IsoDate;
 	/** The window's first day; null for All. The window runs to today. */
 	from: IsoDate | null;
+	/** The day of the owner's first weigh-in ever (not only in the window); null with none. */
+	firstOn: IsoDate | null;
+	/** The trend today, held after the last weigh-in (it may be stale); null with no weigh-in. */
+	trend: number | null;
+	/** The nutrition phase on the profile, which a goal may suggest switching; null when none is set. */
+	phase: NutritionPhase | null;
+	/**
+	 * The owner's newest weigh-ins up to today, newest first, at most RECENT_WEIGH_INS, in any
+	 * period (the window cuts the figures, not this list), their weights in the owner's unit.
+	 */
+	recent: RecentWeighIn[];
 	stats: WeightStats;
 	/** The log book rows in the window, newest first. */
 	logBook: LogRow[];
@@ -229,6 +260,17 @@ export async function getWeightView(
 		unit,
 		today,
 		from,
+		firstOn: loaded.rows[0]?.measuredOn ?? null,
+		trend: trendOn(series, today)?.trend ?? null,
+		phase: loaded.phase,
+		recent: loaded.rows
+			.slice(-RECENT_WEIGH_INS)
+			.reverse()
+			.map((row) => ({
+				id: row.id,
+				day: row.measuredOn,
+				weight: shown(row.value, row.unit, unit)
+			})),
 		stats: weightStats(loaded.weighIns, unit, { from, to: today }),
 		logBook: logBook(loaded.weighIns, unit).filter((row) => inWindow(row.day)),
 		rateBars: weeklyRateBars(series, today).filter((bar) => from === null || bar.week >= from),

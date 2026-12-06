@@ -1,8 +1,9 @@
 /**
- * The coach's usage view (PRD §12, §15): what GET /api/coach/runs answers, and the words the
- * usage sheet shows for it. Every cost is an estimate at domain/coach/pricing.ts's rates; a run
- * served by a model with no price is 'Not priced', never a guess. Loaded with the sheet only, so
- * none of it weighs on the Coach screen's initial JavaScript.
+ * The coach's usage words (PRD §12, §15): the shapes GET /api/coach/runs answers with, and the words
+ * the usage pages show for them. Only the server calls the functions here: coach/usage/usage.server.ts
+ * composes every word in its loads, so none of it reaches the Coach screen's JavaScript. Every cost
+ * is an estimate at domain/coach/pricing.ts's rates; a run served by a model with no price is 'Not
+ * priced', never a guess.
  */
 import {
 	formatCost,
@@ -119,4 +120,21 @@ export function statusCounts(statuses: Record<RunStatus, number>) {
 		.filter(([, n]) => n > 0)
 		.sort((a, b) => b[1] - a[1])
 		.map(([status, n]) => ({ status, label: statusWords(status), runs: n }));
+}
+
+/**
+ * Every run's ending in three groups (v2/20, D10): finished, stopped by the owner, and every other
+ * status (running, declined, out of turns, interrupted, timed out, failed, abandoned).
+ */
+export function statusGroups(statuses: Record<RunStatus, number>): {
+	completed: number;
+	cancelled: number;
+	rest: number;
+} {
+	const total = Object.values(statuses).reduce((sum, n) => sum + n, 0);
+	return {
+		completed: statuses.completed,
+		cancelled: statuses.cancelled,
+		rest: total - statuses.completed - statuses.cancelled
+	};
 }

@@ -205,6 +205,12 @@ as data.
   plot; no legend, totals, ticks, plan or target band. Columns are 24 px on a phone and 44 px from
   1024 px, with 3 px rounded ends. A plain chart keeps its tooltip, arrow keys and live region. A
   failed plain chart says 'The numbers are in the table below.' when a table is given (v2/14c).
+  A plain line may carry a **guide** (`LineChartData.guide`, `v2/18a`): one value a slot, null
+  where it has none, drawn under the trend as a quiet 2 px line in `--chart-muted` (`GrayText` in
+  forced colours). It has no mark and no hit band, is not in the tooltip, the live region or the
+  table twin (the caller's own twin carries it), a null breaks it and a run of one point draws
+  nothing. The plain scale takes its values, so it never leaves the plot. Ignored unless `plain`.
+  Live on `/design` → Charts, 'Body weight against its goal'.
 - **Motion.** Marks do not animate in. Hover and scrub feedback uses `--duration-fast`, a
   refetch keeps the previous frame at reduced opacity with `aria-busy`, and under
   `prefers-reduced-motion` nothing moves.
@@ -716,9 +722,21 @@ later-pass screen).
   foot, with 14 px corners. From 1024 px a proposal in the conversation is one 60 px row (its title,
   'Proposal' or where it stands, a chevron) that opens it in the right-hand panel (v2/19g); below,
   the card. Both are in the page, switched in CSS.
-- **History** (`/coach/history`): readable, the holding page until v2/20. Its title, the header's
-  three actions (Proposals, What it knows, Usage), then the conversations, 'Show older' and
-  Archived conversations, as they were.
+- **History** (`/coach/history`): readable, the holding page until v2/20f. Its title, the header's
+  two actions (Proposals, What it knows), then the conversations, 'Show older' and Archived
+  conversations, as they were, and About your coach at the end: a Usage row (v2/20a), busy
+  ('Opening…') while its page loads.
+- **Usage** (`/coach/usage`, v2/20a): readable. A back link to History, the title, one 56/60
+  figure (what the daily cap counts today) over 'today, of a $5.00 daily limit', then four 60 px
+  rows (All time, Answers, Usual wait, and Every answer and the details, which has a chevron), a
+  13/18 caption saying the figures are estimates, and the unpriced caption when a model has no
+  price. With no runs yet the rows give way to one line. **Every answer**
+  (`/coach/usage/answers`): a 64 px row a run (60 px without its caption: its time, its model and
+  why it stopped under it in 13/18, a lookup's just 'No model call', how it went in a 90 px
+  column, its cost in an 84 px one, the time breaking inside its column at 320 px), Show older,
+  All time's rows, and 'Every number', a row that opens the rest (its chevron turns, not under
+  reduced motion). Show older, on its last page, hands focus to the first new row. A load that
+  fails is one statement as the page's heading, 'Your usage didn’t load', and Try again.
 - **Security** (`/profile/security`): one list. Passkeys: a row each with when it last signed in,
   opening its sheet (what it is, Rename it, Remove it; the only passkey's says why it has no
   Remove), and an 'Add a passkey' link under them, which asks for the new passkey's name at once
@@ -879,11 +897,14 @@ later-pass screen).
   workout, `/workout` has no header: 'What did you do' sits at
   the foot of the window with its × at the top, the sync pill beside it once a change has waited
   (a discard not yet synced), in the readable column from 1024 px.
-- **Workout history** (`/progress/workouts/[[id]]`): split. From 1024 px the list (waiting to sync,
-  then completed) beside the picked workout's detail on the same route (`aria-current`); with
-  none picked, a calm 'Pick a workout' card. Below 1024 px the list and the detail are separate
-  screens, and opening one moves focus to the detail's title. An exercise's name opens its history
-  as a centred dialog.
+- **Workout history** (`/progress/workouts/[[id]]`): split. One line a session (its day word, the
+  title and the length), grouped by week ('This week', 'Last week') then month, the workouts
+  waiting to send first as a group of rows that are not links; Show older is a text row. From
+  1024 px the list beside the picked workout's detail on the same route (`aria-current`); with
+  none picked, 'Pick a session and it shows here.' Below 1024 px the list and the detail are
+  separate screens, and opening one moves focus to the detail's title. Nothing finished, or a
+  failed read, is one readable column: a statement at the foot with one button. An exercise's name
+  opens its history as a centred dialog.
 
 ### Verification
 
@@ -975,7 +996,7 @@ later-pass screen).
 | `Notice`            | Inline line: `danger` is one red line (`role="alert"`); `positive`, `warning`, `neutral` plain words (`role="status"`). No box, no glyph (`icon` deprecated).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `ChartFrame`        | `ui/charts`. A chart's `<figure>`: title, context and summary server-rendered; the plot box reserved with a hairline grid; the body from a `CHART_BODIES` loader after hydration; a failed chunk: `Notice` and Retry; no JS: 'Chart needs JavaScript'; an `availability` slot. `plain` (v2/14a): on the canvas with no box or grid, its title and summary visually hidden, `from` and `to` as the ends in words, the table twin only when given (`table` is optional).                                                                                                                                                                                                                                                                  |
 | `ChartTable`        | `ui/charts`. The table twin: `<details>` 'Show as table' (≥ 44 px; `label` names it otherwise), a keyboard-scrollable table with scoped headers, units, every value ('No data' when missing), the week in progress marked 'so far'.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `LineChart`         | `ui/charts/bodies`, `CHART_BODIES.line`. Up to 4 series: 2 px lines with gaps, legend from 2, end labels with leaders (numbers < 18rem); 8 px end dot, hollow ring (estimated), diamond (measured), dashed ring 'so far'; crosshair and tooltip by pointer, touch or ←/→/Home/End. `plain` (v2/14a): one series in ink, its 10 px end dot and nothing else.                                                                                                                                                                                                                                                                                                                                                                             |
+| `LineChart`         | `ui/charts/bodies`, `CHART_BODIES.line`. Up to 4 series: 2 px lines with gaps, legend from 2, end labels with leaders (numbers < 18rem); 8 px end dot, hollow ring (estimated), diamond (measured), dashed ring 'so far'; crosshair and tooltip by pointer, touch or ←/→/Home/End. `plain` (v2/14a): one series in ink, its 10 px end dot and nothing else; `guide` (v2/18a) adds a quiet 2 px line under it.                                                                                                                                                                                                                                                                                                                           |
 | `BarChart`          | `ui/charts/bodies`, `CHART_BODIES.bar`. Columns ≤ 24 px, rounded data end; stacks in `STACK_ORDER`, 2 px gaps, rect keys, totals that fit; dashed plan outline, target band, outlined 'so far' week; each mark a button, tooltip by hover, tap or arrows; forced colours: hatches. `plain` (v2/14a, 14c): one series, muted columns with the latest complete week in ink, 3 px ends, 44 px from 1024 px, nothing around them but the outline of the week in progress (its word 'so far' is in the tooltip and the table twin, not on the plot).                                                                                                                                                                                         |
 | `RangeBars`         | `ui/charts/bodies`, `CHART_BODIES.range`. A horizontal bar a group in one hue, largest first (ties by name); range bracket (open past the axis), plan tick; status as icon and words (Below, Within, Above range); each row a ≥ 44 px button, tooltip by tap, hover or arrows.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `DivergingBars`     | `ui/charts/bodies`, `CHART_BODIES.diverging`. Actual − target RPE a row, bars from a centred zero: `--chart-diverge-cool` below, `-warm` above, `-mid` within ±0.5; signed value and Easier, On target or Harder in words; rows and tooltips as `RangeBars`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -1127,7 +1148,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 - **Run and class pages.** The header spans the page; under it the side column
   (`--content-list`) holds a run's segments beside the main column at the readable width
   (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13`.
-- **History.** The list beside the picked workout's detail, 'Pick a workout' when none is picked.
+- **History.** The list beside the picked workout's detail, 'Pick a session and it shows here.' when none is picked.
 - **The resume line.** On the rail layout it docks at the bottom of the content column, inset by
   the rail, and the content's bottom padding grows with it (`--resume-inset`), so it covers nothing.
 - Every control has a hover state for fine pointers and a `:focus-visible` ring; the steppers
@@ -1176,7 +1197,8 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `RunView`, `SegmentFields`       | The run: the current segment's distance, time and heart rate (nudged or typed, the pace worked out as they change), Log segment, the segments, the totals, RPE and notes. Options (the run's quick actions) beside Log segment.                                                                             |
 | `OtherView`                      | `src/routes/workout/session`. The plan's line or 'Today · your own session', a 52 px duration stepper, then What kind, Effort (`EffortScale`, 1 to 10), Notes, More to keep (`KeepRows`), Session options: rows opening sheets.                                                                             |
 | `SessionFields`                  | The Fix editor's fields (`OtherFixSheet`): type, duration, RPE chips, each metric's control (`MetricField`) and notes; unchanged until v2/12.                                                                                                                                                               |
-| `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History, newest first: waiting to sync (not links), then each workout's dot, title, date, duration and key number; one 44 px link, `aria-current`.                                                                                                                    |
+| `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History's groups: the workouts waiting to send (not links), then each week or month under its label, one `PastRows` each; Show older is the page's.                                                                                                                   |
+| `PastRows`                       | `src/routes/(app)/progress/workouts`. Route-local. A 60 px row with a hairline: its day, name and up to two values; a link, a button or a div. A list's figure is read out only; `aria-current` sets the name in 600.                                                                                       |
 | `WorkoutDetail`                  | One workout in words: its numbers, PRs, sets with RPE and states, a run's segments (`RunDetail`) or a session's metrics (`OtherDetail`); a name opens its history sheet.                                                                                                                                    |
 | `ResumeBar`                      | `src/routes/(app)`. One plain line on the tab bar: Resume {title} with the time, the sync pill and a chevron, N changes waiting to sync, or Continue here on Today; it raises `--resume-inset`, so it covers nothing.                                                                                       |
 | `HeldScreen`                     | `src/routes/(app)`. While another screen loads: its last copy dimmed to 40 %, else the tab's title and four short bars (aria-busy, 'Loading Train'); inert, fixed over the column under the nav.                                                                                                            |
@@ -1207,7 +1229,7 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `RecordedCard`                    | The weigh-in the coach logged, as one line (v2/19b): 'Logged 82.4 kg for today · Undo'. 'Undoing…', 'Undone', 'Nothing to undo', and a failure on one red line with 'Try again' as a strong text link.                                                                                                                                                                                              |
 | `ThreadList`, `ManageSheet`       | Recent conversations with 'Show older'; rename, and archive with an Undo toast.                                                                                                                                                                                                                                                                                                                     |
 | `ArchivedSheet`, `ArchivedBanner` | Archived conversations, a page at a time, with Unarchive; an archived conversation opens read-only under 'Archived · Unarchive to continue'.                                                                                                                                                                                                                                                        |
-| `KnowsSheet`, `UsageSheet`        | 'What the coach knows' from structured memory, section by section; usage as cards on a phone and a table in a `wide` dialog (`BottomSheet`'s `wide`: 56rem, centred, from 1024 px). Both loaded on the first press.                                                                                                                                                                                 |
+| `KnowsSheet`                      | 'What the coach knows' from structured memory, section by section, in the default sheet (a 480 px dialog from 1024 px), loaded on the first press. Usage is a page since v2/20a (above).                                                                                                                                                                                                            |
 | `Suggestions`, `ContextChip`      | The greeting and three questions (Paper's), one column; hidden while a prefilled question waits and while the coach cannot answer. `ContextChip`: its one line.                                                                                                                                                                                                                                     |
 | `TopLine`                         | The name, the screen's one heading ('Coach' or the conversation's), the practice coach's words beside it, History at the right. Not a control (Manage: v2/20).                                                                                                                                                                                                                                      |
 | `InboxList`, `Detail`             | `src/routes/(app)/coach/proposals/[[id]]`. Waiting for you, then Decided; the opened proposal beside the list from 1024 px. On a phone an open proposal is its own page (v2/19e): one back link (Coach, to the conversation that opened it, or History), its title (32/38) and the line that says where it stands, then `ProposalCard`'s `page` body.                                               |

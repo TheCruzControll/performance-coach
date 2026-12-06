@@ -4,8 +4,9 @@
   hydration as every chart body is, and a frame with nothing to draw yet showing its availability;
   then the line chart (CHART_BODIES.line) on each of its fixtures and an empty one, the bar
   chart (CHART_BODIES.bar) on each of its fixtures, the range bars (CHART_BODIES.range) and the
-  diverging bars (CHART_BODIES.diverging); then the plain line and the plain bars (Progress's
-  chart: on the canvas, its ends in words, the table twin under them); then the trend tiles
+  diverging bars (CHART_BODIES.diverging); then the plain line, the plain line with a guide (Body
+  weight against its goal) and the plain bars (Progress's chart: on the canvas, its ends in
+  words, the table twin under them); then the trend tiles
   (src/lib/ui/analytics) under a period picker that reads ?period, the context line of the first,
   and the loading frame. Loaded only in the browser, like the component groups, so none of its CSS
   blocks /design.
@@ -31,6 +32,7 @@
 		EMPTY_LINE,
 		LINE_FIXTURES,
 		PLAIN_LINE,
+		PLAIN_LINE_GUIDE,
 		lineFrame,
 		plainLineFrame
 	} from './line-fixture.ts';
@@ -101,7 +103,8 @@
 	<section class="plain-section" aria-labelledby="design-plain-title" data-testid="design-plain">
 		<h3 class="plain-title" id="design-plain-title">Plain</h3>
 		<p class="plain-note">
-			On the canvas, one series in ink, its ends in words. The table twin sits under each.
+			On the canvas, one series in ink, its ends in words. The table twin sits under each. The
+			second line carries a guide: Body weight against its goal.
 		</p>
 		<ChartFrame
 			{...plainLineFrame(PLAIN_LINE)}
@@ -109,6 +112,13 @@
 			props={{ data: PLAIN_LINE.data }}
 			height={PLAIN_LINE.height}
 			data-testid={PLAIN_LINE.id}
+		/>
+		<ChartFrame
+			{...plainLineFrame(PLAIN_LINE_GUIDE)}
+			body={CHART_BODIES.line}
+			props={{ data: PLAIN_LINE_GUIDE.data }}
+			height={PLAIN_LINE_GUIDE.height}
+			data-testid={PLAIN_LINE_GUIDE.id}
 		/>
 		<ChartFrame
 			{...plainBarFrame(PLAIN_BARS)}

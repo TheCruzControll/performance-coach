@@ -32,7 +32,7 @@ import {
 } from './client-secret-scan.ts';
 import { BODY_REGISTRIES, registryBodies } from './lib/body-registries.ts';
 import { precacheBreakdown, type PrecachedFile } from './lib/precache-breakdown.ts';
-import { latinExtFontProblem } from './lib/precache-scope.ts';
+import { inlinedStyles, latinExtFontProblem } from './lib/precache-scope.ts';
 import { PRELOADED_FONT_PATTERN } from '../src/lib/ui/fonts.ts';
 import { icons } from '../src/lib/ui/icons/icons.ts';
 import { precacheList } from '../src/lib/client/sw-precache.ts';
@@ -112,13 +112,14 @@ function readNode(index: number): NodeInfo & { universal: string | null } {
 		return (match ? JSON.parse(match[1]!) : []) as T;
 	};
 	const universal = /export const universal_id = ("[^"]*");/.exec(source);
-	const inline = /export const inline_styles = \(\) => \(\{([\s\S]*?)\}\);/.exec(source);
 	const component = /import\('\.\.\/entries\/pages\/(.+?)\.svelte\.js'\)/.exec(source);
+	const stylesheets = grab<string[]>('stylesheets');
 	return {
 		imports: grab('imports'),
-		stylesheets: grab('stylesheets'),
+		stylesheets,
 		fonts: grab('fonts'),
-		inlineStyles: [...(inline?.[1] ?? '').matchAll(/"([^"]+)":/g)].map((m) => m[1]!),
+		// The same reader the precache scope uses for the root layout (scripts/lib/precache-scope.ts).
+		inlineStyles: inlinedStyles(source, stylesheets, `server/nodes/${index}.js`),
 		component: component?.[1] ?? null,
 		universal: universal ? (JSON.parse(universal[1]!) as string) : null
 	};

@@ -6,7 +6,7 @@
  * exercise short, a swap, a pain report, records and a note; one logged off the plan; a planned
  * run and a planned class; and list rows across this week, last week, a month and a year.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { countedLoad } from '#lib/domain/analytics/workload.ts';
 import type { RunSegment } from '#lib/domain/training/types.ts';
 import { project, type AnyTable } from '#lib/domain/workout/project.ts';
@@ -29,7 +29,7 @@ import type {
 	WorkoutDetail,
 	WorkoutListItem
 } from '#lib/server/services/workouts/history.ts';
-import { pastDetail, pastRow, type Context } from './history.server.ts';
+import { detailView, pastDetail, pastRow, type Context } from './history.server.ts';
 
 const KG_KM: KitUnits = { weight: 'kg', distance: 'km' };
 const LB_MI: KitUnits = { weight: 'lb', distance: 'mi' };
@@ -381,7 +381,8 @@ describe('a planned strength session', () => {
 		]);
 		expect(view.numbers.planned?.title).toBe('Full body');
 		expect(view.numbers.planned?.lines.map((l) => [l.label, l.value])).toEqual([
-			['Back squat', '3 of 4 sets'],
+			// The plan's four sets hold a warm-up: the working sets done are counted against the three.
+			['Back squat', '3 of 3 sets'],
 			['Bench press', '3 of 3 sets'],
 			['Plank', '2 of 3 sets'],
 			['Lat pulldown', 'Done as Pull-up · 3 sets']
@@ -1002,5 +1003,344 @@ describe('pastRow', () => {
 	it('keeps a title as stored', () => {
 		const long = item('2026-11-10T07:00:00.000Z', { title: 'A session with a very long name' });
 		expect(pastRow(long, LONDON, TODAY).title).toBe('A session with a very long name');
+	});
+});
+
+// ---- The old detail, pinned until v2/16c deletes it ---------------------------------------------
+
+/**
+ * `detailView` draws the detail the page shows until v2/16c replaces it with `pastDetail`. These
+ * pin its output exactly, for a planned strength session, a planned run and a planned class, so
+ * 16c can prove what it keeps and what it changes against them.
+ */
+describe('detailView, as the page draws it until v2/16c', () => {
+	// The snapshots hold the fixtures' row ids: counted from 1 in each test, whatever ran before.
+	beforeEach(() => {
+		serial = 0;
+	});
+
+	it('says a planned strength session as it always has', () => {
+		expect(detailView(plannedStrength(), LONDON)).toMatchInlineSnapshot(`
+			{
+			  "exercises": [
+			    {
+			      "best": "Estimated 1RM · 123.3 kg",
+			      "exerciseId": "ex-back-squat",
+			      "key": "1:ex-back-squat",
+			      "name": "Back squat",
+			      "sets": [
+			        {
+			          "key": "row-1",
+			          "label": "Warm-up",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "60 kg × 5",
+			        },
+			        {
+			          "key": "row-2",
+			          "label": "Set 2",
+			          "mark": null,
+			          "rpe": "RPE 8",
+			          "value": "100 kg × 5",
+			        },
+			        {
+			          "key": "row-3",
+			          "label": "Set 3",
+			          "mark": null,
+			          "rpe": "RPE 8",
+			          "value": "100 kg × 5",
+			        },
+			        {
+			          "key": "row-4",
+			          "label": "Set 4",
+			          "mark": null,
+			          "rpe": "RPE 8",
+			          "value": "100 kg × 5",
+			        },
+			      ],
+			    },
+			    {
+			      "best": "Estimated 1RM · 99.01 kg",
+			      "exerciseId": "ex-bench-press",
+			      "key": "2:ex-bench-press",
+			      "name": "Bench press",
+			      "sets": [
+			        {
+			          "key": "row-5",
+			          "label": "Set 1",
+			          "mark": null,
+			          "rpe": "RPE 7",
+			          "value": "70 kg × 8",
+			        },
+			        {
+			          "key": "row-6",
+			          "label": "Set 2",
+			          "mark": null,
+			          "rpe": "RPE 7",
+			          "value": "70 kg × 8",
+			        },
+			        {
+			          "key": "row-7",
+			          "label": "Set 3",
+			          "mark": null,
+			          "rpe": "RPE 7",
+			          "value": "70 kg × 8",
+			        },
+			      ],
+			    },
+			    {
+			      "best": null,
+			      "exerciseId": "ex-plank",
+			      "key": "3:ex-plank",
+			      "name": "Plank",
+			      "sets": [
+			        {
+			          "key": "row-8",
+			          "label": "Set 1",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "0:45",
+			        },
+			        {
+			          "key": "row-9",
+			          "label": "Set 2",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "0:45",
+			        },
+			      ],
+			    },
+			    {
+			      "best": null,
+			      "exerciseId": "ex-pull-up",
+			      "key": "4:ex-pull-up",
+			      "name": "Pull-up",
+			      "sets": [
+			        {
+			          "key": "row-10",
+			          "label": "Set 1",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "6 reps",
+			        },
+			        {
+			          "key": "row-11",
+			          "label": "Set 2",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "6 reps",
+			        },
+			        {
+			          "key": "row-12",
+			          "label": "Set 3",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "6 reps",
+			        },
+			      ],
+			    },
+			  ],
+			  "eyebrow": "Powerlifting · Wednesday 18 November · 18:00",
+			  "id": "row-13",
+			  "metrics": [],
+			  "notes": [
+			    "Felt strong",
+			  ],
+			  "pain": [
+			    {
+			      "key": "row-15",
+			      "note": "A twinge at the bottom",
+			      "title": "Back squat · Knee · Mild · Switched to a gentler option",
+			    },
+			  ],
+			  "planned": {
+			    "lines": [
+			      {
+			        "key": "p1",
+			        "label": "Back squat",
+			        "value": "3 of 4 sets",
+			      },
+			      {
+			        "key": "p2",
+			        "label": "Bench press",
+			        "value": "3 of 3 sets",
+			      },
+			      {
+			        "key": "p3",
+			        "label": "Plank",
+			        "value": "2 of 3 sets",
+			      },
+			      {
+			        "key": "p4",
+			        "label": "Lat pulldown",
+			        "value": "Done as Pull-up · 3 sets",
+			      },
+			    ],
+			    "title": "Full body",
+			  },
+			  "prs": [
+			    "Back squat · Estimated 1RM 123.3 kg, was 100 kg",
+			    "Back squat · Rep max (5 reps) 100 kg, was 95 kg",
+			  ],
+			  "segments": [],
+			  "stats": [
+			    {
+			      "label": "Duration",
+			      "value": "58 min",
+			    },
+			    {
+			      "label": "Working sets",
+			      "value": "11",
+			    },
+			    {
+			      "label": "Volume",
+			      "value": "3,180 kg",
+			    },
+			    {
+			      "label": "Session RPE",
+			      "value": "7",
+			    },
+			    {
+			      "label": "Load",
+			      "value": "406 AU",
+			    },
+			  ],
+			  "substitutions": [
+			    "Lat pulldown → Pull-up · Equipment busy or missing",
+			  ],
+			  "title": "Full body",
+			  "tone": "strength",
+			}
+		`);
+	});
+
+	it('says a planned run as it always has', () => {
+		const planned = [planSegment('warm_up'), planSegment('interval'), planSegment('cool_down')];
+		const logged = [
+			segment(1, 'warm_up', { distanceMetres: 1500, durationSeconds: 540, paceSecondsPerKm: 360 }),
+			segment(2, 'interval', { distanceMetres: 400, durationSeconds: 96, paceSecondsPerKm: 240 })
+		];
+		expect(detailView(runDetail({ planned, segments: logged }), LONDON)).toMatchInlineSnapshot(`
+			{
+			  "exercises": [],
+			  "eyebrow": "Running · Tuesday 17 November · 07:00",
+			  "id": "row-3",
+			  "metrics": [],
+			  "notes": [],
+			  "pain": [],
+			  "planned": {
+			    "lines": [
+			      {
+			        "key": "run",
+			        "label": "Run",
+			        "value": "3 segments",
+			      },
+			    ],
+			    "title": "Intervals",
+			  },
+			  "prs": [],
+			  "segments": [
+			    {
+			      "key": "row-1",
+			      "label": "1. Warm-up",
+			      "value": "1.5 km · 9:00 · 6:00 /km",
+			    },
+			    {
+			      "key": "row-2",
+			      "label": "2. Interval",
+			      "value": "0.4 km · 1:36 · 4:00 /km",
+			    },
+			  ],
+			  "stats": [
+			    {
+			      "label": "Duration",
+			      "value": "38 min",
+			    },
+			    {
+			      "label": "Distance",
+			      "value": "7.3 km",
+			    },
+			    {
+			      "label": "Pace",
+			      "value": "5:12 /km",
+			    },
+			    {
+			      "label": "Avg HR",
+			      "value": "168 bpm",
+			    },
+			    {
+			      "label": "Session RPE",
+			      "value": "8",
+			    },
+			    {
+			      "label": "Load",
+			      "value": "304 AU",
+			    },
+			  ],
+			  "substitutions": [],
+			  "title": "Intervals",
+			  "tone": "running",
+			}
+		`);
+	});
+
+	it('says a planned class as it always has', () => {
+		expect(detailView(classDetail(), LONDON)).toMatchInlineSnapshot(`
+			{
+			  "exercises": [],
+			  "eyebrow": "Class · Thursday 12 November · 18:00",
+			  "id": "row-1",
+			  "metrics": [
+			    {
+			      "key": "rounds",
+			      "label": "Rounds",
+			      "value": "6",
+			    },
+			    {
+			      "key": "sparred",
+			      "label": "Sparred",
+			      "value": "Yes",
+			    },
+			    {
+			      "key": "round-length",
+			      "label": "Round length",
+			      "value": "3 min",
+			    },
+			  ],
+			  "notes": [
+			    "Pad rounds, then clinch",
+			  ],
+			  "pain": [],
+			  "planned": {
+			    "lines": [
+			      {
+			        "key": "other",
+			        "label": "Class",
+			        "value": "90 min · RPE 7",
+			      },
+			    ],
+			    "title": "Muay Thai",
+			  },
+			  "prs": [],
+			  "segments": [],
+			  "stats": [
+			    {
+			      "label": "Duration",
+			      "value": "1 h 30 min",
+			    },
+			    {
+			      "label": "Session RPE",
+			      "value": "7",
+			    },
+			    {
+			      "label": "Load",
+			      "value": "630 AU",
+			    },
+			  ],
+			  "substitutions": [],
+			  "title": "Muay Thai",
+			  "tone": "combat",
+			}
+		`);
 	});
 });
