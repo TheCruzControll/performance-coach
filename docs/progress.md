@@ -381,6 +381,29 @@ and updates milestones.md.
   spec planned about +0.3) and the precache 1,090.9 to 1,093.4 of 1,100 KB, so `v2/20e` puts its foot in the lazy
   Thread chunk from the start. No Q1 to Q11 touches this sub-row. The integration test, the e2e run,
   axe and the budgets are CI's to prove.
+- **Instrument v2 archived conversations as a page, and one quiet way to bring one back (`v2/20e`),
+  the fifth of seven for `v2/20`.** Archived is a page, `/coach/history/archived`, not a sheet: a
+  back link to History, the title, 'Kept to read. Open one to bring it back.', then a 60 px row a
+  conversation, newest archived first, with the day it was archived at its end (`listDay`: Today,
+  Sunday, 12 Oct), Show older 20 at a time (its own retry; one red line when it fails), and with none
+  'Nothing archived yet'. A row has no action: the conversation opens read-only, its top line
+  `‹ Archived` (no History link; the name stays as the page's one heading, hidden), no composer, and
+  at its foot 'Archived on 12 Oct. Bring it back to carry on.' over one quiet button, Bring it back.
+  That unarchives it, loads the page again and puts focus in the composer's field; a failure is one
+  red line, the button reads Try again and keeps focus, and a late answer acts on nothing once the
+  owner has left. The conversation's load carries `archivedOn` (`archivedOnWords`). A load that
+  fails is the statement 'Your archived conversations didn’t load' with Try again. `ThreadList`'s
+  Archived conversations is a link to the page; `ArchivedSheet` and `ArchivedBanner` are gone, and
+  `manage.ts` keeps `ArchivedPage` for the endpoint's GET. The foot is `ArchivedFoot`, drawn by
+  `Thread` so it ships in the conversation's lazy chunk (the Coach route was 60.8 of 62 KB after
+  `v2/20d`); the route itself gains the top line's archived branch and the composer's switch.
+  Measured in CI (run 47691479170): the Coach route 60.9 (main) to 61.1 KB (+0.2 KB, 0.9 KB under
+  the limit, the spec's 60.6 target missed), its CSS 11.6 to 11.4 KB, the Archived page 54.3 KB JS
+  and 7.3 KB CSS, the precache 286 files and 1,038.6 to 1,039.6 KB decoded. Fix round 1: Bring it
+  back stays busy until the page is back (a second press sends nothing), no composer shows while an
+  archived conversation is left for another, a late answer that lands on the Archived page lists it
+  again, and the Archived page's Show older failure, busy state and focus are proven. `coach-screens.ts` loses `archived-loading` (54 states). The
+  integration tests, the e2e run, axe and the budgets are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
@@ -496,6 +519,25 @@ and updates milestones.md.
   page takes back 2.7 KB: 289 files and 1,087.2 KB decoded (459.7 KB gzip), measured on the fix
   round's head (run 47660548288). The unit run, the e2e run (the strength focus specs
   prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
+- **Instrument v2 the run's screens and sheets, built and not wired (`v2/13c`), the third of seven
+  for `v2/13`.** Nothing the owner sees changes: no page imports them until `v2/13d` rewrites
+  `RunView`. `run/SegmentScreen` (the label and dashes that open Segments, the XL and M numerals as
+  buttons, the hint that keeps the room of the longest, Done, 'Something went differently'),
+  `run/RecoveryScreen` (the resting screen's engine over the recovery's rest: Last with Change,
+  Next, the button quiet until the recovery is over), `run/SegmentsScreen` (a MenuRow per
+  `segmentsRows` row), `run/RunEntrySheet` (distance and time steppers in the owner's unit, the
+  pace worked out as they are typed, one optional heart-rate row, one Use) and
+  `run/AddSegmentSheet` (the eight kinds, the last picked marked). Done and Start answer only
+  after 500 ms on their screen (`settled`, in `run-screen.ts`). `MenuRow` gains `dim` (not the
+  spec's `quiet`, which v2/11d already uses for secondary words), `column` and `data-state`; 2048
+  combinations of its old props render byte for byte as before (a scratch comparison against the
+  previous file, not kept). Their tests render with the server, from the real domain builders
+  (`tests/fixtures/run-view.ts`), with an always-open sheet standing in for BottomSheet
+  (`tests/fixtures/OpenSheet.svelte`), as the server never mounts a closed sheet's body. Not here,
+  for `v2/13d`: `ActiveWorkout.back` and `.resting`, the recovery's rest started on arrival,
+  prefetching each sheet, and every dispatch. The budgets line (about +9 KB JS and +3 KB CSS in
+  the run route's lazy chunks) is CI's to measure; nothing here is imported by the precached
+  `/workout` strength path.
 - **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
   four for `v2/12`.** The strength workout's top line says the sync status as one word of
   tertiary text, no icon and no pill, then a dot and the clock: `Saved · 12:40`,

@@ -15,6 +15,10 @@
   v2/11d (All exercises): `quiet` puts the words in the secondary colour (the list's last row,
   Add an exercise), and `plus` draws a + in a 24 px slot where the chevron would be. The current
   row's trailing words are in the text colour.
+  v2/13c (Segments): `dim` puts the words and the trailing words in the tertiary colour (a segment
+  still to run), `column` sets the trailing words in a 110 px column, right-aligned, so the rows
+  of one list line up, and `data-state` is the list's own state word (done, current, todo) for the
+  screens and tests that read it. None of the three changes a row that does not use it.
 -->
 <script lang="ts">
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -37,6 +41,10 @@
 		danger?: boolean;
 		/** The words in the secondary colour: a row that adds, after the list's own rows. */
 		quiet?: boolean;
+		/** The words and the trailing words in the tertiary colour: a row still to come (Segments' to-do rows). */
+		dim?: boolean;
+		/** The trailing words in a 110 px column at the row's end, right-aligned (Segments). */
+		column?: boolean;
 		/** A + in the chevron's place (Add an exercise). */
 		plus?: boolean;
 		/** Held while a write is under way: dimmed, not pressable. */
@@ -46,6 +54,8 @@
 		/** The id of the words that say what pressing it does (aria-describedby). */
 		describedby?: string;
 		'data-testid'?: string;
+		/** Left on the row as it is, for what reads it (Segments' done, current, todo). */
+		'data-state'?: string;
 		children: Snippet;
 	}
 
@@ -67,11 +77,14 @@
 		current = false,
 		danger = false,
 		quiet = false,
+		dim = false,
+		column = false,
 		plus = false,
 		disabled = false,
 		busy = false,
 		describedby,
 		'data-testid': testId,
+		'data-state': state,
 		children
 	}: Props = $props();
 </script>
@@ -86,6 +99,7 @@
 	class="row"
 	class:danger
 	class:quiet
+	class:dim
 	{onclick}
 	{onpointerdown}
 	disabled={href ? undefined : disabled}
@@ -94,9 +108,10 @@
 	aria-haspopup={opens || haspopup ? 'dialog' : undefined}
 	aria-current={current ? 'step' : undefined}
 	data-testid={testId}
+	data-state={state}
 >
 	<span class="words">{@render children()}</span>
-	{#if trailing}<span class="trailing">{trailing}</span>{/if}
+	{#if trailing}<span class="trailing" class:column>{trailing}</span>{/if}
 	{#if opens || next}<span class="chevron"><Icon name="chevron-right" size={14} /></span
 		>{:else if plus}<span class="chevron plus"><Icon name="plus" size={14} /></span>{/if}
 </svelte:element>
@@ -143,6 +158,12 @@
 		color: var(--color-text-secondary);
 	}
 
+	/* A row still to come: both its words in tertiary (a segment's trailing words too). */
+	.dim,
+	.dim .trailing {
+		color: var(--color-text-tertiary);
+	}
+
 	/* Held (the discard under way): the words go quiet, as Button's disabled. */
 	.row:disabled {
 		color: var(--color-text-disabled);
@@ -182,6 +203,12 @@
 
 	.row[aria-current] .trailing {
 		color: var(--color-text);
+	}
+
+	/* Paper's 110 px value column on Segments' rows. */
+	.trailing.column {
+		flex: 0 0 6.875rem;
+		text-align: end;
 	}
 
 	.chevron {

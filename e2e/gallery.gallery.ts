@@ -411,6 +411,9 @@ const GROUPS: Group[] = [
 			await shot('coach', 'usage', async () => {
 				await visit(page, '/coach/usage', 'Usage');
 			});
+			await shot('coach', 'archived', async () => {
+				await visit(page, '/coach/history/archived', 'Archived');
+			});
 			await shot('coach', 'proposals-inbox', async () => {
 				await visit(page, '/coach/history', 'History');
 				// History's header holds ProposalsLink, which renders nothing until the inbox lands.

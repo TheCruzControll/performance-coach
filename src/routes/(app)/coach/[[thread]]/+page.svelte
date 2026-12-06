@@ -73,7 +73,7 @@
 			}
 		));
 	// A misconfigured coach still answers lookups (askable); an archived conversation is
-	// read-only until unarchived (its banner, ArchivedBanner).
+	// read-only until brought back (Thread's foot, ArchivedFoot, stands where the composer would be).
 	const canAsk = $derived(data.askable && !ready?.thread?.archived);
 
 	/**
@@ -241,7 +241,21 @@
 	const streamingFirst = $derived(
 		Boolean(live?.visible.some((turn) => turn.request.threadId === null && turn.running))
 	);
-	const manageable = $derived(Boolean(threadId) && !ready?.thread?.archived && !streamingFirst);
+	/**
+	 * An archived conversation, opened: its top line is the way back to Archived. Not while another
+	 * conversation opens.
+	 */
+	const archived = $derived(Boolean(threadId) && Boolean(ready?.thread?.archived));
+	/**
+	 * An archived conversation has no composer: its foot (ArchivedFoot, drawn by Thread, whose chunk
+	 * already holds the conversation) stands in the composer's place. It follows the data on screen,
+	 * not the URL, so it holds until the next page's data lands (`archived` above is false while
+	 * another conversation opens, and a composer would show for the length of the switch). So the
+	 * composer's 'Archived' placeholder is never drawn: a composer is drawn only for an open
+	 * conversation.
+	 */
+	const footed = $derived(Boolean(ready?.thread?.archived));
+	const manageable = $derived(Boolean(threadId) && !archived && !streamingFirst);
 
 	/**
 	 * The daily limit or a rate limit shuts the composer as the coach's reply arrives: the field or
@@ -315,8 +329,13 @@
 	</section>
 {/snippet}
 
-<div class="coach" aria-busy={switching ? 'true' : undefined} data-testid="coach-screen">
-	<TopLine {name} practice={data.coach.mockBadge} {threadId} manage={manageable} />
+<div
+	class="coach"
+	class:archived={footed}
+	aria-busy={switching ? 'true' : undefined}
+	data-testid="coach-screen"
+>
+	<TopLine {name} practice={data.coach.mockBadge} {threadId} manage={manageable} {archived} />
 	{#if switching}
 		{#if opening}
 			<p class="opening" role="status" data-testid="coach-loading">{openingWords()}</p>
@@ -364,15 +383,17 @@
 	{/if}
 </div>
 
-<Composer
-	bind:value={draft}
-	{placeholder}
-	disabled={!canAsk || held}
-	running={live?.running}
-	onsend={send}
-	onstop={() => live?.stop()}
-	data-testid="composer"
-/>
+{#if !footed}
+	<Composer
+		bind:value={draft}
+		{placeholder}
+		disabled={!canAsk || held}
+		running={live?.running}
+		onsend={send}
+		onstop={() => live?.stop()}
+		data-testid="composer"
+	/>
+{/if}
 
 <style>
 	/* The column fills the screen's height, so a conversation sits over the composer and the
@@ -383,6 +404,11 @@
 		gap: var(--space-5);
 		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top));
 		padding-bottom: calc(var(--space-14) + var(--space-3-5) + var(--space-7));
+	}
+
+	/* No composer to reserve: the conversation's foot stands in its place and pads itself. */
+	.coach.archived {
+		padding-bottom: 0;
 	}
 
 	/* A split screen (its open proposal beside the conversation, v2/19g) takes the shell's grid:

@@ -148,6 +148,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   run's before-you-start screen follows v2/10's Q1 (Q15). 13a builds only the words, the kept
   time and the ten scale; no screen of the row shows yet. Closed by: the owner's answers, or
   each default confirmed when the row's last sub-row merges.
+- **The run's new screens exist and nothing shows them (v2/13c).** `SegmentScreen`,
+  `RecoveryScreen`, `SegmentsScreen`, `RunEntrySheet` and `AddSegmentSheet` are tested with the
+  server render alone: no click, no keyboard, no focus, no axe audit and no desk geometry has run
+  against them, and `/design` has no specimen of them (spec 16.2, which keeps them out of the
+  precache). Done's and Start's 500 ms guard has a unit test of its rule, not of the buttons.
+  Closed by: `v2/13d`, whose e2e walk the screens and audit them in both themes.
 - **A run's header pill can still reset its stopwatch until the run page takes focus mode
   (v2/13b).** The kept time is the stopwatch less what is logged, so a reset would read 0 until
   the run passed what was logged. The clock's sheet leaves Reset out for a run, but the run page's
@@ -384,9 +390,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   a phone every screen is anchored at the foot, so nothing moves (spec 15.3);
   `e2e/workout-flow.e2e.ts` checks that on the phone only. Found building v2/10e. Closes when the
   owner confirms the centred column, or asks for the phone's foot anchor at a desk too.
-- **Ten files still style their own underlined links; screen rows move them to `.text-link`.**
+- **Nine files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
-  ReplanNotice, ArchivedSheet, ThreadList, the proposal detail, and the three Train
+  ReplanNotice, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
 - **Adjust's v2 defaults the owner has not confirmed (`v2/08b2`; spec Q1, Q3, D8).** Adjust steps
@@ -807,6 +813,26 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **History is the old conversation list, moved as it was (`v2/19a`).** `/coach/history` holds the
   list, Show older, Archived conversations and the header's three actions, unrestyled, until
   `v2/20` draws History. Closes with `v2/20`.
+- **An archived conversation is brought back from its own page, not from a row (`v2/20e`, Q10).**
+  The old Archived sheet had Unarchive on each row; Paper's page draws no action on a row ('Open one
+  to bring it back'), so a row only opens the conversation, where Bring it back is the one button.
+  Bringing back several is one open and one press each. Closes when the owner answers Q10 (a
+  per-row action would be one more control on the page).
+- **An Archived page opened with a cursor that is no archived conversation reads 'Nothing archived
+  yet' (`v2/20e`).** `?before=` is the cursor Show older reads without navigating, so no link
+  leads there; a bookmarked URL whose conversation was brought back since lists nothing, as
+  History's does. Closes if the owner ever bookmarks one, or with a shared cursor rule in
+  `listThreads`.
+- **The Coach route is at 61.1 KB of its 62 KB gate, over the spec's 60.6 KB target (`v2/20e`).**
+  CI measured it at 61.1 KB after the row (run 47691479170), 60.9 KB on main: +0.2 KB for the top
+  line's archived branch and the composer's switch, with the foot already in `Thread`'s lazy chunk.
+  The next row that touches the route starts with 0.9 KB of room. Closes when a row takes weight
+  off the route (the conversation's code or its notices moved into a lazy chunk).
+- **A Bring it back answered on a page other than its conversation does not reach it (`v2/20e`).**
+  A late answer acts only on the conversation's own page, so no focus moves and nothing reloads
+  there; the one page it does load again is the Archived page (so the row goes). On another page, a
+  list read while the write was in flight (History's Recent) may keep a stale row until it is next
+  loaded: not data loss, and the next visit reads the stored state.
 - **Archive from a conversation's name still ends in a toast (`v2/20d`, D23).** The name's Manage
   sheet archives and goes to `/coach/history`, setting the page state `justArchived`, but History
   draws no line for it yet, so today's toast `Conversation archived` with Undo says it, and History's
