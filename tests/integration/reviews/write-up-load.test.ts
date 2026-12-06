@@ -54,7 +54,11 @@ async function seedWeek(db: Executor) {
 		{ weekStartsOn: REVIEWED, today: TODAY },
 		{ db, now }
 	);
-	return { owner, selected: { kind: 'weekly' as const, id: review.id, key: `w-${REVIEWED}` } };
+	const subject = { kind: 'weekly' as const, counts: { completed: 5, planned: 6 } };
+	return {
+		owner,
+		selected: { kind: 'weekly' as const, id: review.id, key: `w-${REVIEWED}`, subject }
+	};
 }
 
 describe('reviewNarration', () => {
@@ -63,6 +67,11 @@ describe('reviewNarration', () => {
 			const { owner, selected } = await seedWeek(db);
 			const first = await reviewNarration(owner, selected, { db });
 			expect(first.view).toEqual({ state: 'writing', ask: true });
+			// The sentence that says what is happening, from the review's counts (6.3).
+			expect(first.writing).toBe(
+				'I’m going through your five sessions. It takes about a minute, and you can leave.'
+			);
+			expect(first.lines).toEqual([first.writing]);
 			const discuss = new URL(first.discuss, 'https://coach.test');
 			expect(discuss.pathname).toBe('/coach');
 			expect(Object.fromEntries(discuss.searchParams)).toEqual({

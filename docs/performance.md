@@ -1310,6 +1310,27 @@ Measured by CI run 47642894203 at head 6244a4dc, against `ca9272c1` (main before
   hands the load an `ensure` that fails the timing if a write fails), so their medians read the new
   reads and no write. The gates are unchanged: a review and the list at most 300 ms median.
 
+## A weekly review is a statement, the coach's words and facts (v2/17c)
+
+Not yet measured: CI's `pnpm budgets` reads the head. Estimated from the compiled components (gzip
+of each file, not minified, so the real delta is smaller), against `b367fdd8` (main).
+
+- **Initial JS of `/(app)/progress/reviews/[[key]]`.** `WeeklyReview` grows from 2.8 to 5.1 KB (the
+  statement, the facts, the foot and the out-of-date line), `CycleReview` from 2.9 to 3.3 KB (its
+  hero's markup is inline now), `Reading`'s frame replaces `CoachWriteUp` and `ReviewHero` (1.1 KB
+  against 1.8 KB). About +2.0 KB before minifying, so the route should read near 60 KB against the
+  62 KB limit (58.8 KB at 17b). The words (`write-up.ts`, `write-up-client.ts`, `ReadingLive`) load
+  after hydration as before, and `review-words.ts` is server only.
+- **Route CSS** about +1.1 KB (`WeeklyReview` 0.4 to 1.7 KB with the desk values, less `ReviewHero`'s
+  and `CoachWriteUp`'s), so near 13 KB against 14.5 KB.
+- **Precache.** The reviews route is in neither `OFFLINE_PAGES` nor `TAB_PAGES`, and the new files
+  (`Reading`, `ReadingLive`, the inline hero) are imported by that route alone; `Button`, `ListRow`,
+  `Icon` and `Notice` are the chunks it already shared. `write-up.ts` pulls in no module a tab uses
+  (the being-written words are composed on the server, so `progress-words.ts` stays out of the
+  client). So the precache should stay at main's file count and size.
+- **`pnpm db:explain`.** No query changes; the page's data gains a few strings (`statement`,
+  `sessions`, `records`, `counts`, the reading's `writing` sentence).
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4

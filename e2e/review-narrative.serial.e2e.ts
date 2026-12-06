@@ -1,5 +1,5 @@
 /**
- * The coach's write-up on a review (src/routes/(app)/progress/reviews/[[key]]/CoachWriteUp.svelte,
+ * The coach's words on a review (src/routes/(app)/progress/reviews/[[key]]/Reading.svelte,
  * POST and GET /api/reviews/narrate), with the MockProvider:
  * - a weekly and a cycle review are written up once, on opening; the write-up's numbers equal the
  *   SQL oracle; the box it arrives in never moves or grows
@@ -123,8 +123,10 @@ test.describe('a weekly review', () => {
 		await written(page);
 		await expect(writeUp(page).getByTestId('answer-block').first()).toBeVisible();
 		const after = await boxOf(writeUp(page));
-		expect(after.y, 'the write-up moved').toBeCloseTo(before.y, 0);
-		expect(after.height, 'the write-up’s box grew').toBeCloseTo(before.height, 0);
+		// The reading holds six lines of room from the first paint: it never moves, and, once the
+		// words are there, it is no shorter (it grows only when they are longer than the room).
+		expect(after.y, 'the reading moved').toBeCloseTo(before.y, 0);
+		expect(after.height, 'the reading shrank').toBeGreaterThanOrEqual(before.height - 1);
 
 		const week = seeded.review.kind === 'weekly' ? seeded.review.weekStartsOn : '';
 		const [oracle] = await adherence(week, addDays(week, 6), seeded.today);
@@ -152,7 +154,8 @@ test.describe('a weekly review', () => {
 	test('Discuss opens a new conversation about the review, listed in Recent', async ({ page }) => {
 		await gotoHydrated(page, url);
 		await written(page);
-		await writeUp(page).getByTestId('review-discuss').click();
+		// The foot's link, or the last row when the foot holds a decision: one control either way.
+		await page.getByTestId('review-discuss').click();
 		await expect(page).toHaveURL(/\/coach\?/);
 		const ask = new URL(page.url());
 		const key = url.split('/').at(-1)!;
@@ -267,9 +270,9 @@ test.describe('a weekly review', () => {
 			await gotoHydrated(page, url);
 			const notice = writeUp(page).getByTestId('write-up-notice');
 			await expect(notice).toContainText(words, { timeout: 15_000 });
-			await expect(notice).toContainText('The figures above are complete.');
-			await expect(writeUp(page).getByTestId('write-up-retry')).toHaveCount(0);
-			await expect(page.getByTestId('review-summary')).toBeVisible();
+			await expect(notice).toContainText('The numbers are here');
+			await expect(page.getByTestId('write-up-retry')).toHaveCount(0);
+			await expect(page.getByTestId('review-statement')).toBeVisible();
 			await expect(page.getByTestId('review-count-completed')).toBeVisible();
 			expect(await runs()).toHaveLength(before);
 			expect(await narrative('weekly')).toBeNull();
@@ -280,12 +283,15 @@ test.describe('a weekly review', () => {
 		await setCoachFault(request, 'error');
 		await gotoHydrated(page, url);
 		const notice = writeUp(page).getByTestId('write-up-notice');
-		await expect(notice).toContainText('Couldn’t write this up', { timeout: 30_000 });
+		await expect(notice).toContainText('I couldn’t write this one', { timeout: 30_000 });
+		await expect(notice).toContainText('Your week is safe and the numbers are here');
 		await captureScreen(page, testInfo, 'review-write-up-failed');
 		await auditBothThemes(page, 'the write-up’s failure');
 
 		await setCoachFault(request, 'none');
-		await writeUp(page).getByTestId('write-up-retry').click();
+		// Try again is the review's own: the foot's, or the end of the notice when the foot holds a
+		// decision (so it is not inside the reading).
+		await page.getByTestId('write-up-retry').click();
 		await written(page);
 		expect(await narrative('weekly')).not.toBeNull();
 	});
@@ -308,7 +314,8 @@ test.describe('a weekly review', () => {
 		);
 		await gotoHydrated(page, url);
 		await written(page);
-		await page.getByTestId('review-stale').getByTestId('review-refresh').click();
+		await expect(page.getByTestId('review-stale')).toContainText('You’ve logged');
+		await page.getByTestId('review-refresh').click();
 		await expect(page.getByTestId('review-stale')).toHaveCount(0);
 		// The same page key, a new revision: its own write-up, asked for once.
 		await expect.poll(() => narrative('weekly'), { timeout: 30_000 }).not.toBeNull();
@@ -337,7 +344,7 @@ test.describe('a cycle review', () => {
 			oracle!.planned
 		]);
 		expect(await runs()).toEqual([{ status: 'completed', from: 'cycle_review_writeup' }]);
-		await expect(writeUp(page).getByTestId('review-discuss')).toHaveAttribute(
+		await expect(page.getByTestId('review-discuss')).toHaveAttribute(
 			'href',
 			/from=cycle_review&ref=review%3Ac-/
 		);

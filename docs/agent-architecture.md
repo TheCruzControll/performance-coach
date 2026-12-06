@@ -482,10 +482,10 @@ cost cap.
   `write-up.ts`).
 - **Degradation.** Every way the coach cannot answer is an outcome, never an error the review
   shows: `unavailable` (not launched, switched off, misconfigured, the daily budget, the rate limit
-  with its wait, or busy) or `failed`. The review's figures and proposal stand; the write-up's box
-  says why, with Retry where asking again can help. A superseded revision is never written up.
+  with its wait, or busy) or `failed`. The review's figures and proposal stand; the reading (v2/17c)
+  says why in one paragraph, 'The numbers are here', with Try again where asking again can help. A superseded revision is never written up.
 
-'Discuss with your coach' is a separate, visible conversation: `/coach` with `from` set to
+'Talk it over with the coach' (once 'Discuss with your coach') is a separate, visible conversation: `/coach` with `from` set to
 `weekly_review` or `cycle_review` and `ref` to `review:<key>`, an entry the Coach screen keeps only
 when the review is the owner's.
 

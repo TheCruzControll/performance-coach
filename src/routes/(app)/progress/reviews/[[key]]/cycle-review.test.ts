@@ -30,6 +30,7 @@ const review = (parts: Partial<CycleReviewData> = {}): CycleReviewData => ({
 	key: 'c-review-1',
 	title: 'Base',
 	dates: 'Mon 26 Oct – Sun 22 Nov',
+	weeks: 4,
 	summary: 'Base: 22 of 24 sessions done.',
 	legacy: false,
 	adherence: {
@@ -166,16 +167,23 @@ describe('the cycle review on the server', () => {
 		expect(body).not.toContain('data-testid="review-write-up"');
 	});
 
-	it('the write-up: the stored text, being written, or why there is none, with Discuss', () => {
+	it('the reading: the stored text, being written, or why there is none, with Talk it over', () => {
 		const discuss = '/coach?ask=Hi&from=cycle_review&ref=review%3Ac-review-1';
+		const writing =
+			'I’m going through the four weeks of Base. It takes about a minute, and you can leave.';
 		const writeUp = (view: NonNullable<CycleReviewData['narration']>['view']) => {
 			const target = { kind: 'cycle', id: 'review-1' } as const;
-			const body = html(review({ narration: { target, view, lines: linesOf(view), discuss } }));
+			const body = html(
+				review({ narration: { target, view, lines: linesOf(view, writing), writing, discuss } })
+			);
 			const at = body.indexOf('data-testid="review-write-up"');
 			expect(at).toBeGreaterThan(-1);
-			const section = body.slice(at, body.indexOf('</section>', at));
-			expect(section).toContain(`href="${discuss.replaceAll('&', '&amp;')}"`);
-			return text(`<${section}`);
+			// Until v2/17f gives the block its foot, the link to talk it over follows the reading.
+			expect(body.slice(at)).toContain(`href="${discuss.replaceAll('&', '&amp;')}"`);
+			expect(text(body.slice(body.indexOf('data-testid="review-discuss"')))).toContain(
+				'Talk it over with the coach'
+			);
+			return text(`<${body.slice(at, body.indexOf('</section>', at))}`);
 		};
 		const written = writeUp({
 			state: 'written',
@@ -185,15 +193,14 @@ describe('the cycle review on the server', () => {
 		expect(written).toContain(
 			'Fact: You completed 22 of 24 sessions. Recommendation: Keep the plan.'
 		);
-		expect(writeUp({ state: 'writing', ask: true })).toContain('Your coach is writing this up…');
+		expect(writeUp({ state: 'writing', ask: true })).toContain(writing);
 		expect(
 			writeUp({
 				state: 'notice',
-				title: 'The coach is switched off',
-				detail: 'Complete.',
+				words: 'The coach is off for now. The numbers are here.',
 				action: null
 			})
-		).toContain('The coach is switched off. Complete.');
+		).toContain('The coach is off for now. The numbers are here.');
 	});
 
 	it('earlier cycles: the version it planned in History, and the page’s list of them', () => {

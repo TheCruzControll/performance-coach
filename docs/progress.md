@@ -172,6 +172,24 @@ and updates milestones.md.
   Sunday specs count the loads (a Sunday's second load writes last week, which CI showed), the
   coach's proposal, source and answer links into Reviews do not preload either, and Try again on a
   phone with a review open focuses that review's title.
+- **Instrument v2 a weekly review is a statement, the coach's words and facts (`v2/17c`), the third of
+  eight for `v2/17`.** `WeeklyReview.svelte` opens with its top line (the way back, the week's title
+  'Week of 9 November'), then the statement in 32/38 (`weeklyStatement`, from the stored numbers:
+  'A full week, and two records'), the coach's words, one out-of-date line, the facts as static
+  `ListRow`s (Sessions, which says its percentage to a screen reader, and Records) and the foot,
+  which holds one thing: Refresh, Try again for the words, or the link to talk it over (a row
+  instead when the foot holds something else). `Reading` and `ReadingLive` replace `CoachWriteUp` and
+  `WriteUpLive`: no box and no heading, six lines of room until the words are there, one sentence
+  while they are written (`writingWords`, from the review's counts), and one paragraph of why there
+  are none ('The numbers are here'), through the same endpoint and `write-up-client.ts` (the
+  MockProvider in every test). The block review draws its words through `Reading` too and its hero
+  inline (`ReviewHero` is gone) until `v2/17f`. Nothing stored changes: the statement, the facts and
+  the words are composed on read from the snapshot, so a stored review reads in the new words with
+  no migration and no `ANALYTICS_VERSION` bump. Still below the facts until `v2/17d` and `v2/17e`:
+  the counts, the trends, the sections and next week's card, whose decision has no foot yet (its
+  card carries its own buttons, so Refresh is the strong link at the line's end while it is open).
+  A weekly review has its own way back, so the temporary 'All reviews' link stays for a block only.
+  The e2e specs, the budgets and the axe runs are CI's to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

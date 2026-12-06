@@ -1,5 +1,5 @@
 /**
- * The write-up's browser half (CoachWriteUp loads it after hydration, so none of it is initial
+ * The write-up's browser half (Reading loads it after hydration, so none of it is initial
  * JS): request the write-up once, on idle, for a review that has none; follow a run another
  * request started by polling; and load M5's AnswerBlocks to draw the run's display blocks.
  *
@@ -12,6 +12,7 @@
 import {
 	noticeOf,
 	pollDelaysMs,
+	unitOf,
 	viewOfPoll,
 	viewOfReply,
 	type NarrateReply,
@@ -52,9 +53,9 @@ async function poll(target: WriteUpTarget, io: FollowIo) {
 			.then((response) => read<NarrationPoll>(response))
 			.catch(() => null);
 		if (io.signal.aborted) return;
-		if (state && state.state !== 'running') return io.set(viewOfPoll(state));
+		if (state && state.state !== 'running') return io.set(viewOfPoll(state, unitOf(target.kind)));
 	}
-	io.set(noticeOf('failed'));
+	io.set(noticeOf('failed', unitOf(target.kind)));
 }
 
 /** Ask for the write-up now (first opening, or Retry), then follow it. */
@@ -68,7 +69,10 @@ export async function request(target: WriteUpTarget, io: FollowIo): Promise<void
 		.then((response) => read<NarrateReply>(response))
 		.catch(() => null);
 	if (io.signal.aborted) return;
-	const view = reply ? viewOfReply(reply) : noticeOf(navigator.onLine ? 'failed' : 'offline');
+	const unit = unitOf(target.kind);
+	const view = reply
+		? viewOfReply(reply, unit)
+		: noticeOf(navigator.onLine ? 'failed' : 'offline', unit);
 	io.set(view);
 	if (view.state === 'writing') await poll(target, io);
 }

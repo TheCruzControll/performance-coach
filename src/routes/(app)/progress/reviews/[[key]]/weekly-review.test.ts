@@ -1,11 +1,12 @@
 /**
- * The weekly review as the server renders it (what a browser without JavaScript shows): an
- * out-of-date review's notice with a Refresh form that posts the live revision's id, none once it
- * is decided, the body (ReviewBody: the trends, the sections and next week's card) as the markup
- * the load sent, each section a disclosure whose summary holds its title and verdict line, its
- * figures and chart (title, summary and, without JavaScript, its numbers) after it, and the
- * card's forms, which post as sent until its code takes them over, Propose again disabled until
- * then. The e2e spec covers the browser.
+ * The weekly review as the server renders it (what a browser without JavaScript shows): the title
+ * and the way back, the statement, the reading's frame, the facts as rows (Sessions says its
+ * percentage to a screen reader, Records), an out-of-date review's line with Refresh in the foot or,
+ * when the foot holds something else, at the line's end, the foot's one thing, and the body
+ * (ReviewBody: the trends, the sections and next week's card) as the markup the load sent, each
+ * section a disclosure whose summary holds its title and verdict line, its figures and chart (title,
+ * summary and, without JavaScript, its numbers) after it, and the card's forms, which post as sent
+ * until its code takes them over, Propose again disabled until then. The e2e specs cover the browser.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -48,10 +49,14 @@ const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => ({
 	id: 'review-2',
 	key: 'w-2026-10-26',
 	weekStartsOn: '2026-10-26',
-	title: 'Week of 26 Oct',
+	title: 'Week of 26 October',
 	dates: 'Mon 26 Oct – Sun 1 Nov',
 	summary: 'A solid week.',
 	legacy: false,
+	statement: 'Five of six sessions done',
+	counts: { completed: 5, planned: 6 },
+	sessions: '5 of 6',
+	records: 'Squat and bench press',
 	adherence: null,
 	trends: [],
 	notes: [],
@@ -62,11 +67,33 @@ const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => ({
 	...parts
 });
 
+const WRITING = 'I’m going through your five sessions. It takes about a minute, and you can leave.';
 const WRITTEN: NonNullable<WeeklyReviewData['narration']> = {
 	target: { kind: 'weekly', id: 'review-1' },
 	view: { state: 'written', text: 'Fact: You completed 5 of 6 sessions.', blocks: [] },
 	lines: ['Fact: You completed 5 of 6 sessions.'],
+	writing: WRITING,
 	discuss: '/coach?ask=Hi&from=weekly_review&ref=review%3Aw-2026-10-26'
+};
+
+const ADHERENCE: NonNullable<WeeklyReviewData['adherence']> = {
+	pct: 83.3,
+	text: '83%',
+	level: 'good',
+	words: '5 of 6 sessions done · On plan',
+	counts: [
+		{ label: 'Planned', value: 6, words: '6 sessions' },
+		{ label: 'Completed', value: 5, words: '5 sessions' }
+	]
+};
+
+const OPEN: NextWeekView = {
+	state: 'open',
+	title: 'Next week’s changes',
+	words: null,
+	items: [],
+	notProposed: [],
+	link: null
 };
 
 const html = (data: WeeklyReviewData) => render(WeeklyReview, { props: { review: data } }).body;
@@ -80,53 +107,251 @@ const text = (fragment: string) =>
 		.replace(/<[^>]+>/g, '')
 		.replace(/\s+/g, ' ')
 		.trim();
+const tagOf = (body: string, testId: string) =>
+	new RegExp(`<[^>]*data-testid="${testId}"[^>]*>`).exec(body)?.[0] ?? '';
 
 describe('the weekly review on the server', () => {
-	it('out of date and open: the notice, and Refresh posts the live revision', () => {
-		const body = html(review({ stale: staleNotice(3, true) }));
-		const form = /<form[^>]*data-testid="review-stale"[\s\S]*?<\/form>/.exec(body)?.[0] ?? '';
-		expect(form).toMatch(/method="POST"/);
-		expect(form).toMatch(/action="\?\/refresh"/);
-		expect(form).toMatch(/<input type="hidden" name="reviewId" value="review-2"/);
-		expect(text(form)).toContain('Computed before 3 later changes');
-		expect(form).toMatch(
-			/<button[^>]*type="submit"[^>]*data-testid="review-refresh"|data-testid="review-refresh"[^>]*type="submit"/
+	it('the top line: the way back to the reviews and the week’s title, which a phone focuses', () => {
+		const body = html(review());
+		expect(body).toMatch(/<h2 id="review-title" tabindex="-1"[^>]*>Week of 26 October<\/h2>/);
+		const back = tagOf(body, 'back-to-reviews');
+		expect(back).toContain('href="/progress/reviews"');
+		expect(back).toContain('data-sveltekit-preload-data="off"');
+		expect(text(/<a[^>]*data-testid="back-to-reviews"[^>]*>([\s\S]*?)<\/a>/.exec(body)![1]!)).toBe(
+			'Reviews'
+		);
+		expect(tagOf(body, 'weekly-review')).toContain('data-kind="weekly"');
+	});
+
+	it('says what the week came to as one statement, a paragraph under the title', () => {
+		const body = html(review({ statement: 'A full week, and two records' }));
+		expect(body).toMatch(
+			/<p class="[^"]*" data-testid="review-statement">A full week, and two records<\/p>/
+		);
+		expect(body).not.toMatch(/<h[1-6][^>]*data-testid="review-statement"/);
+	});
+
+	it('the stored summary stays as the article’s hidden description', () => {
+		const body = html(review());
+		expect(tagOf(body, 'weekly-review')).toContain('aria-describedby="review-summary"');
+		expect(body).toMatch(
+			/<p id="review-summary" class="visually-hidden" data-testid="review-summary">A solid week\.<\/p>/
 		);
 	});
 
-	it('out of date but decided: the notice says it stays, with no Refresh', () => {
-		const body = html(review({ stale: staleNotice(1, false) }));
-		expect(text(body)).toContain('You’ve decided on its changes, so it stays as it was.');
-		expect(body).not.toContain('review-refresh');
+	describe('the facts', () => {
+		const rows = (body: string) =>
+			/<ul[^>]*data-testid="review-facts"[\s\S]*?<\/ul>/.exec(body)?.[0] ?? '';
+
+		it('Sessions, which says its percentage to a screen reader, and Records, as static rows', () => {
+			const list = rows(html(review({ adherence: ADHERENCE })));
+			const sessions = /<li[^>]*data-testid="review-adherence"[\s\S]*?<\/li>/.exec(list)![0];
+			expect(sessions).toContain('data-value="83.3"');
+			expect(sessions).not.toMatch(/<a |<button/);
+			expect(text(sessions)).toBe('Sessions 5 of 6 , 83 %');
+			expect(sessions).toMatch(/<span class="visually-hidden">, 83 %<\/span>/);
+			const records = /<li[^>]*data-testid="review-records"[\s\S]*?<\/li>/.exec(list)![0];
+			expect(text(records)).toBe('Records Squat and bench press');
+			expect(records).not.toMatch(/<a |<button/);
+		});
+
+		it('with nothing due, Sessions says so and carries no percentage', () => {
+			const list = rows(
+				html(review({ sessions: '0 done', adherence: { ...ADHERENCE, pct: null, text: null } }))
+			);
+			expect(list).toContain(', nothing due');
+			expect(list).not.toContain('data-value=');
+		});
+
+		it('every row but the last has its hairline: each row is a list item of one list', () => {
+			const list = rows(html(review({ narration: WRITTEN, nextWeek: OPEN })));
+			expect(list.match(/<li\b/g)).toHaveLength(3);
+			expect(list.match(/<ul\b/g)).toHaveLength(1);
+			// ListRow's rule: a row is last when its item is the list's last item.
+			expect(list).not.toMatch(/<\/li>\s*<(div|section)\b/);
+		});
 	});
 
-	it('up to date: no notice', () => {
-		expect(html(review())).not.toContain('review-stale');
+	describe('the reading', () => {
+		it('the stored words as paragraphs, in a region a screen reader names, with no heading drawn', () => {
+			const body = html(review({ narration: WRITTEN }));
+			const section = /<section[^>]*data-testid="review-write-up"[\s\S]*?<\/section>/.exec(
+				body
+			)![0];
+			expect(section).toContain('data-state="written"');
+			expect(section).toMatch(/<h3[^>]*class="visually-hidden"[^>]*>What your coach says<\/h3>/);
+			expect(text(section)).toContain('Fact: You completed 5 of 6 sessions.');
+			expect(body).not.toContain('Your coach’s write-up');
+			expect(body).not.toContain('Read all');
+		});
+
+		it('comes after the statement and before the facts, with room held for six lines', () => {
+			const body = html(
+				review({ narration: { ...WRITTEN, view: { state: 'writing', ask: true } } })
+			);
+			const at = body.indexOf('data-testid="review-write-up"');
+			expect(at).toBeGreaterThan(body.indexOf('data-testid="review-statement"'));
+			expect(at).toBeLessThan(body.indexOf('data-testid="review-facts"'));
+			expect(tagOf(body, 'review-write-up')).toContain('data-state="writing"');
+			expect(tagOf(body, 'review-write-up')).toMatch(/class="[^"]*\bheld\b/);
+		});
+
+		it('being written: the sentence that says what is happening, no spinner', () => {
+			const body = html(
+				review({
+					narration: { ...WRITTEN, view: { state: 'writing', ask: true }, lines: [WRITING] }
+				})
+			);
+			expect(text(body)).toContain(WRITING);
+			expect(body).not.toMatch(/role="progressbar"|spinner/i);
+		});
+
+		it('no words: the notice is one paragraph, and the room it held is let go', () => {
+			const view = {
+				state: 'notice',
+				words: 'The coach is off for now. The numbers are here.',
+				action: null
+			} as const;
+			const body = html(review({ narration: { ...WRITTEN, view, lines: [view.words] } }));
+			expect(text(/<p[^>]*data-testid="write-up-notice"[\s\S]*?<\/p>/.exec(body)![0])).toBe(
+				'The coach is off for now. The numbers are here.'
+			);
+			expect(tagOf(body, 'review-write-up')).not.toMatch(/\bheld\b/);
+			expect(body).not.toContain('write-up-retry');
+		});
+
+		it('none without one (before M6, or a write-up that failed to read)', () => {
+			expect(html(review())).not.toContain('data-testid="review-write-up"');
+			expect(html(review())).not.toContain('review-discuss');
+		});
 	});
 
-	it('the write-up after the figures, with Discuss; none without one (before M6)', () => {
-		expect(html(review())).not.toContain('data-testid="review-write-up"');
-		const discuss = '/coach?ask=Hi&from=weekly_review&ref=review%3Aw-2026-10-26';
+	describe('the foot holds one thing, the first that applies', () => {
+		const foot = (body: string) =>
+			/<(div|form) class="[^"]*foot[^"]*"[\s\S]*$/.exec(body)?.[0] ?? '';
+
+		it('nothing else to do: the link to talk it over, at the foot, and no row for it', () => {
+			const body = html(review({ narration: WRITTEN }));
+			const tail = foot(body);
+			expect(tail).toContain('data-foot="link"');
+			expect(tail).toContain(`href="${WRITTEN.discuss.replaceAll('&', '&amp;')}"`);
+			expect(text(tail)).toBe('Talk it over with the coach');
+			expect(body.match(/data-testid="review-discuss"/g)).toHaveLength(1);
+			expect(/<ul[\s\S]*?<\/ul>/.exec(body)![0]).not.toContain('Talk it over');
+		});
+
+		it('a decision is open: the link is the last row, and the foot has nothing', () => {
+			const body = html(review({ narration: WRITTEN, nextWeek: OPEN }));
+			const list = /<ul[^>]*data-testid="review-facts"[\s\S]*?<\/ul>/.exec(body)![0];
+			expect(list.trimEnd().endsWith('</li></ul>') || list.endsWith('</ul>')).toBe(true);
+			expect(list.lastIndexOf('Talk it over')).toBeGreaterThan(list.indexOf('Records'));
+			expect(foot(body)).toBe('');
+			expect(body.match(/data-testid="review-discuss"/g)).toHaveLength(1);
+		});
+
+		it('out of date and nothing open: Refresh is the foot, posting the live revision', () => {
+			const body = html(review({ narration: WRITTEN, stale: staleNotice(3, true) }));
+			const tail = foot(body);
+			expect(tail).toMatch(
+				/^<form class="[^"]*foot[^"]*"[^>]*method="POST"[^>]*action="\?\/refresh"/
+			);
+			expect(tail).toMatch(/<input type="hidden" name="reviewId" value="review-2"/);
+			expect(tail).toMatch(/data-testid="review-refresh"/);
+			expect(text(tail)).toBe('Refresh');
+			// Talk it over is a row, since the foot holds Refresh.
+			expect(body).toMatch(/<a[^>]*data-testid="review-discuss"/);
+			expect(body).not.toContain('Refresh it');
+		});
+
+		it('the reading can ask again, nothing else to do: Try again is the foot, not an inline link', async () => {
+			// The server sends the frame; Try again comes with the live reading (ReadingLive).
+			const view = { state: 'notice', words: 'x', action: 'Try again' } as const;
+			const body = html(review({ narration: { ...WRITTEN, view, lines: ['x'] } }));
+			expect(body).not.toContain('write-up-retry');
+			expect(foot(body)).toContain('data-foot="link"');
+		});
+	});
+
+	it('legacy: the stored summary as the statement, and that the numbers were not kept; no facts, no foot', () => {
 		const body = html(
 			review({
-				narration: { ...WRITTEN, discuss }
+				legacy: true,
+				statement: 'A solid week.',
+				counts: null,
+				sessions: null,
+				records: null
 			})
 		);
-		const at = body.indexOf('data-testid="review-write-up"');
-		expect(at).toBeGreaterThan(body.indexOf('data-testid="review-adherence-words"'));
-		const section = body.slice(at, body.indexOf('</section>', at));
-		expect(text(`<${section}`)).toContain('Fact: You completed 5 of 6 sessions.');
-		expect(section).toContain(`href="${discuss.replaceAll('&', '&amp;')}"`);
+		expect(body).toMatch(/data-testid="review-statement">A solid week\.<\/p>/);
+		expect(text(body)).toContain(
+			'Written before reviews kept their numbers, so only this summary is here.'
+		);
+		expect(body).not.toContain('review-facts');
+		expect(body).not.toContain('review-discuss');
+		expect(body).not.toContain('review-write-up');
+		expect(body).not.toContain('aria-describedby');
 	});
 
-	it('sends the body as the markup the load rendered, between the counts and the write-up', () => {
+	describe('out of date', () => {
+		const line = (body: string) =>
+			/<p class="stale[^"]*"[^>]*data-testid="review-stale"[\s\S]*?<\/p>/.exec(body)?.[0] ?? '';
+
+		it('one line between the reading and the facts: what was logged since', () => {
+			const body = html(review({ narration: WRITTEN, stale: staleNotice(3, true) }));
+			expect(text(line(body))).toBe('You’ve logged 3 changes since this was written.');
+			expect(body.indexOf('review-stale')).toBeGreaterThan(body.indexOf('review-write-up'));
+			expect(body.indexOf('review-stale')).toBeLessThan(body.indexOf('review-facts'));
+			expect(text(line(html(review({ stale: staleNotice(1, true) }))))).toBe(
+				'You’ve logged 1 change since this was written.'
+			);
+		});
+
+		it('with a decision open, Refresh is the strong link at the line’s end, in its own form', () => {
+			const body = html(review({ stale: staleNotice(3, true), nextWeek: OPEN }));
+			const form = /<form[^>]*action="\?\/refresh"[\s\S]*?<\/form>/.exec(body)![0];
+			expect(form).toMatch(/method="POST"/);
+			expect(form).toMatch(/<input type="hidden" name="reviewId" value="review-2"/);
+			expect(text(line(form))).toBe('You’ve logged 3 changes since this was written. Refresh it');
+			const button = /<button[^>]*data-testid="review-refresh"[^>]*>/.exec(form)![0];
+			expect(button).toMatch(/type="submit"/);
+			expect(button).toMatch(/class="text-link[ "]/);
+			expect(button).toMatch(/data-strong/);
+			// The foot holds the decision's place, so there is no second Refresh.
+			expect(body.match(/data-testid="review-refresh"/g)).toHaveLength(1);
+		});
+
+		it('decided: the line says it stays as it was, with no Refresh', () => {
+			const body = html(review({ stale: staleNotice(1, false) }));
+			expect(text(line(body))).toBe(
+				'You’ve logged 1 change since this was written. You’ve decided on its changes, so it stays as it was.'
+			);
+			expect(body).not.toContain('review-refresh');
+		});
+
+		it('up to date: no line', () => {
+			expect(html(review())).not.toContain('review-stale');
+		});
+	});
+
+	it('keeps the counts below the facts, and sends the body as the markup the load rendered, after them', () => {
 		const sent = render(WeeklyReview, {
-			props: { review: review({ narration: WRITTEN }), served: '<section>the body</section>' }
+			props: {
+				review: review({ narration: WRITTEN, adherence: ADHERENCE }),
+				served: '<section>the body</section>'
+			}
 		}).body;
 		expect(sent).toMatch(
 			/<div data-served(="")? style="display: contents">(<!--[^>]*-->)?<section>the body<\/section>/
 		);
-		expect(sent.indexOf('the body')).toBeLessThan(sent.indexOf('data-testid="review-write-up"'));
+		const [facts, counts, served, writeUp] = [
+			'data-testid="review-facts"',
+			'data-testid="review-count-planned"',
+			'the body',
+			'data-testid="review-write-up"'
+		].map((needle) => sent.indexOf(needle));
+		expect(writeUp).toBeLessThan(facts!);
+		expect(facts).toBeLessThan(counts!);
+		expect(counts).toBeLessThan(served!);
 		expect(html(review())).not.toContain('data-served');
 	});
 

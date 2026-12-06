@@ -1,36 +1,46 @@
 <!--
   @component
-  One weekly review, scannable on an iPhone, every figure from its stored snapshot (load.ts):
+  One weekly review, read in a minute on an iPhone (Instrument v2, spec v2/17c; Paper "Weekly
+  review"): what the week came to as one statement, the coach's words under it, and facts as rows,
+  every figure from its stored snapshot (load.ts, review-words.ts).
 
-  - the hero: the week, the review's one-sentence summary and the adherence meter
-  - planned against completed, in words, each count with its canonical value in data-value
-  - the trends, the sections and next week's changes to take, change or skip, or what was decided
-    (ReviewBody, with NextWeekCard), in a chunk of their own: on the page the server rendered,
-    their markup is kept as sent and hydrated in place once their code arrives (review-body.ts),
-    so nothing is replaced, and a section opened or a change unticked meanwhile stays so. If the
-    code fails to load, they read as sent, with a notice and Retry, which reloads: Chromium keeps
-    a failed module fetch for the document's lifetime.
-  - the coach's write-up, or why there is none, and 'Discuss with your coach' (CoachWriteUp)
-  - out of date (training logged since): 'Computed before N later changes', with Refresh while
-    its decision is open. Refresh writes the next revision and keeps this one; like Create it is
-    busy while it posts (a second tap posts nothing), says why on a failure and resends as
-    Retry, and is disabled offline. Without JavaScript the form posts and the page reloads.
+  - the top line: the way back to the reviews and the week's title (the heading a phone focuses)
+  - the statement (weeklyStatement), then the reading (Reading, ReadingLive): the coach's words, or
+    the sentence that says they are being written, or why there are none
+  - out of date (training logged since): one line, with Refresh at the foot, or, when the foot holds
+    something else, 'Refresh it' at the line's end. Refresh writes the next revision and keeps this
+    one; it is busy while it posts (a second tap posts nothing), says why on a failure and resends
+    as Try again, and is disabled offline. Without JavaScript the form posts and the page reloads.
+  - the facts as rows: Sessions and Records, then 'Talk it over with the coach' when the foot holds
+    something else
+  - the foot holds one thing, the first that applies (6.2): a decision to make (until v2/17e its
+    card is below, in the body, and the foot is empty), Refresh, Try again, or the link to talk it
+    over with the coach
+  - below the rows, until v2/17d and v2/17e replace them: the counts, and the trends, sections and
+    next week's changes (ReviewBody, with NextWeekCard), in a chunk of their own: on the page the
+    server rendered, their markup is kept as sent and hydrated in place once their code arrives
+    (review-body.ts), so nothing is replaced, and a section opened or a change unticked meanwhile
+    stays so. If the code fails to load, they read as sent, with a notice and Retry, which reloads:
+    Chromium keeps a failed module fetch for the document's lifetime.
 
-  A review written before M6 shows its summary alone.
+  A review written before M6 says its summary alone, and that the numbers were not kept.
 -->
 <script lang="ts">
 	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { onMount, type Component } from 'svelte';
 	import Button from '#lib/ui/components/Button.svelte';
+	import Icon from '#lib/ui/components/Icon.svelte';
+	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import ServedInPlace from '../../../today/panels/ServedInPlace.svelte';
 	import ServedMarkup from '../../../today/panels/ServedMarkup.svelte';
 	import type { WeeklyReviewData } from './load';
-	import CoachWriteUp from './CoachWriteUp.svelte';
+	import Reading from './Reading.svelte';
 	import type { BodyProps } from './review-body';
 	import { takeOver } from './take-over';
-	import ReviewHero from './ReviewHero.svelte';
+	import type { ReadingState } from './write-up';
 
 	interface Props {
 		review: WeeklyReviewData;
@@ -73,15 +83,50 @@
 		)
 	);
 	const adherence = $derived(review.adherence);
+	const narration = $derived(review.narration);
 	let refreshing = $state<'pending' | 'failed'>();
+	/** Between the line's sentences and its control: a space the template would trim as a literal. */
+	const SPACE = ' ';
+	/** What the Sessions row adds for a screen reader: its percentage, or that nothing was due. */
+	const pctWords = $derived(
+		adherence ? (adherence.pct === null ? 'nothing due' : `${Math.round(adherence.pct)} %`) : null
+	);
 
-	/** What the notice says: offline, a failed Refresh, or the server's words (load.ts). */
-	const note = $derived(
-		!online && review.stale?.refreshable
+	/** What the live reading is doing, once its code has arrived: Try again waits for it. */
+	let reading = $state<ReadingState>();
+	const retry = $derived(reading?.retry ?? null);
+	const retryWords = $derived(reading?.view.state === 'notice' ? reading.view.action : null);
+
+	/** A decision is open: until v2/17e its card is in the body, and the foot has nothing of it. */
+	const deciding = $derived(
+		review.nextWeek !== null && ['open', 'partly_past', 'deload'].includes(review.nextWeek.state)
+	);
+	const refreshable = $derived(review.stale?.refreshable === true);
+	/**
+	 * The foot holds one thing, the first that applies (6.2): a decision, Refresh when nothing is
+	 * open, Try again for the reading, else the link to talk it over. A legacy review has none.
+	 */
+	const foot = $derived(
+		review.legacy
+			? null
+			: deciding
+				? 'decision'
+				: refreshable
+					? 'refresh'
+					: retry && retryWords
+						? 'retry'
+						: narration
+							? 'discuss'
+							: null
+	);
+
+	/** How the out-of-date line ends: offline, or a Refresh that failed. */
+	const ending = $derived(
+		!online && refreshable
 			? 'You’re offline.'
 			: refreshing === 'failed'
-				? 'Couldn’t refresh it. Try again.'
-				: review.stale?.detail
+				? 'Couldn’t refresh it.'
+				: null
 	);
 
 	const refresh: SubmitFunction = ({ cancel }) => {
@@ -99,109 +144,323 @@
 
 <svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
 
+{#snippet staleLine(link: boolean)}
+	<p class="stale" data-testid="review-stale">
+		{[review.stale?.words, review.stale?.detail].filter(Boolean).join(' ')}{#if ending}{SPACE}<span
+				class="ending"
+				role={refreshing === 'failed' ? 'alert' : undefined}>{ending}</span
+			>{/if}{#if link}{SPACE}<span class="inline"
+				><button
+					type="submit"
+					class="text-link"
+					data-strong
+					aria-busy={refreshing === 'pending' || undefined}
+					disabled={!online}
+					data-testid="review-refresh"
+					>{refreshing === 'pending'
+						? 'Refreshing…'
+						: refreshing === 'failed'
+							? 'Try again'
+							: 'Refresh it'}</button
+				></span
+			>{/if}
+	</p>
+{/snippet}
+
 <article
-	class="pc-weekly-review"
+	class="review"
 	aria-labelledby="review-title"
+	aria-describedby={review.legacy ? undefined : 'review-summary'}
 	data-testid="weekly-review"
+	data-kind="weekly"
 	bind:this={article}
 >
-	<ReviewHero
-		eyebrow="Weekly review · {review.dates}"
-		title={review.title}
-		summary={review.summary}
-		{adherence}
-	/>
-
-	{#if review.stale}
-		<form
-			class="stale"
-			method="POST"
-			action="?/refresh"
-			use:enhance={refresh}
-			data-testid="review-stale"
+	<div class="top">
+		<a
+			class="back-link"
+			href={resolve('/(app)/progress/reviews/[[key]]', {})}
+			data-sveltekit-preload-data="off"
+			data-testid="back-to-reviews"
 		>
-			<input type="hidden" name="reviewId" value={review.id} />
-			<Notice
-				tone={refreshing === 'failed' ? 'danger' : 'warning'}
-				icon="clock"
-				title={review.stale.words}>{note}</Notice
-			>
-			{#if review.stale.refreshable}
-				<Button
-					type="submit"
-					size="sm"
-					variant="secondary"
-					icon="refresh"
-					loading={refreshing === 'pending'}
-					disabled={!online}
-					data-testid="review-refresh">{refreshing === 'failed' ? 'Try again' : 'Refresh'}</Button
-				>
+			<Icon name="chevron-left" size={16} />Reviews
+		</a>
+		<h2 id="review-title" tabindex="-1">{review.title}</h2>
+	</div>
+
+	<p class="statement" data-testid="review-statement">{review.statement}</p>
+
+	{#if review.legacy}
+		<p class="note">Written before reviews kept their numbers, so only this summary is here.</p>
+	{:else}
+		<p id="review-summary" class="visually-hidden" data-testid="review-summary">{review.summary}</p>
+
+		{#if narration}
+			<div class="reading">
+				<Reading
+					{narration}
+					onstate={(state) => (reading = state)}
+					inlineRetry={foot !== 'retry'}
+				/>
+			</div>
+		{/if}
+
+		{#if review.stale}
+			<div class="stale-line">
+				{#if refreshable && foot !== 'refresh'}
+					<form method="POST" action="?/refresh" use:enhance={refresh}>
+						<input type="hidden" name="reviewId" value={review.id} />
+						{@render staleLine(true)}
+					</form>
+				{:else}
+					{@render staleLine(false)}
+				{/if}
+			</div>
+		{/if}
+
+		<ul class="rows" data-testid="review-facts">
+			{#if review.sessions}
+				<li data-testid="review-adherence" data-value={adherence?.pct}>
+					<ListRow static title="Sessions" value={review.sessions}>
+						{#snippet trailing()}{#if pctWords}<span class="visually-hidden">, {pctWords}</span
+								>{/if}{/snippet}
+					</ListRow>
+				</li>
 			{/if}
+			{#if review.records !== null}
+				<li data-testid="review-records">
+					<ListRow static title="Records" value={review.records} />
+				</li>
+			{/if}
+			{#if narration && foot !== 'discuss'}
+				<li>
+					<ListRow
+						title="Talk it over with the coach"
+						href={narration.discuss}
+						data-testid="review-discuss"
+					/>
+				</li>
+			{/if}
+		</ul>
+
+		{#if adherence}
+			<section class="counts" aria-labelledby="planned-title">
+				<h3 id="planned-title">Planned against completed</h3>
+				<p class="words" data-testid="review-adherence-words">{adherence.words}</p>
+				<dl class="count-tiles">
+					{#each adherence.counts as count (count.label)}
+						<div
+							class="count"
+							data-value={count.value}
+							data-testid="review-count-{count.label.toLowerCase()}"
+						>
+							<dt>{count.label}</dt>
+							<dd class="numeric">{count.words}</dd>
+						</div>
+					{/each}
+				</dl>
+			</section>
+		{/if}
+
+		{#if Body}
+			<Body {review} {online} />
+		{:else if served}
+			<Held markup={served} />
+		{/if}
+		{#if failed && !Body}
+			<div class="failed" data-testid="review-body-error">
+				<Notice tone="danger" title="Couldn’t load the rest of this review">
+					Your training is safe. Check your connection, then try again.
+				</Notice>
+				<Button variant="secondary" icon="refresh" onclick={() => location.reload()}
+					>Try again</Button
+				>
+			</div>
+		{/if}
+	{/if}
+
+	{#if foot === 'refresh'}
+		<form class="foot" method="POST" action="?/refresh" use:enhance={refresh} data-foot="button">
+			<input type="hidden" name="reviewId" value={review.id} />
+			<Button
+				type="submit"
+				variant="secondary"
+				size="lg"
+				block
+				busy={refreshing === 'pending'}
+				disabled={!online}
+				data-testid="review-refresh">{refreshing === 'failed' ? 'Try again' : 'Refresh'}</Button
+			>
 		</form>
-	{/if}
-
-	{#if adherence}
-		<section class="section" aria-labelledby="planned-title">
-			<h3 id="planned-title">Planned against completed</h3>
-			<p class="words" data-testid="review-adherence-words">{adherence.words}</p>
-			<dl class="counts">
-				{#each adherence.counts as count (count.label)}
-					<div
-						class="count"
-						data-value={count.value}
-						data-testid="review-count-{count.label.toLowerCase()}"
-					>
-						<dt>{count.label}</dt>
-						<dd class="numeric">{count.words}</dd>
-					</div>
-				{/each}
-			</dl>
-		</section>
-	{/if}
-
-	{#if Body}
-		<Body {review} {online} />
-	{:else if served}
-		<Held markup={served} />
-	{/if}
-	{#if failed && !Body}
-		<div class="failed" data-testid="review-body-error">
-			<Notice tone="danger" title="Couldn’t load the rest of this review">
-				Your training is safe. Check your connection, then try again.
-			</Notice>
-			<Button variant="secondary" icon="refresh" onclick={() => location.reload()}>Try again</Button
+	{:else if foot === 'retry'}
+		<div class="foot" data-foot="button">
+			<Button
+				variant="secondary"
+				size="lg"
+				block
+				onclick={() => retry?.()}
+				data-testid="write-up-retry">{retryWords}</Button
 			>
 		</div>
-	{/if}
-
-	{#if review.narration}
-		<CoachWriteUp narration={review.narration} />
+	{:else if foot === 'discuss' && narration}
+		<div class="foot" data-foot="link">
+			<Button variant="link" href={narration.discuss} data-testid="review-discuss"
+				>Talk it over with the coach</Button
+			>
+		</div>
 	{/if}
 </article>
 
 <style>
-	.pc-weekly-review {
+	/* The shell's column at least as tall as the window above the tab bar, so the foot can stand at
+	   the bottom of it on a phone (Today's rule). */
+	.review {
 		container-type: inline-size;
-		display: grid;
-		gap: var(--space-6);
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
+		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-12));
 	}
 
-	.section {
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4);
+		min-height: var(--touch-target);
+	}
+
+	.top .back-link {
+		margin-top: 0;
+	}
+
+	.back-link:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
+	}
+
+	h2 {
+		margin: 0;
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+		text-align: end;
+	}
+
+	h2:focus {
+		outline: none;
+	}
+
+	.statement {
+		margin: 0;
+		padding-top: var(--space-10);
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+		overflow-wrap: anywhere;
+	}
+
+	.reading {
+		padding-top: var(--space-6);
+	}
+
+	.note {
+		margin: 0;
+		padding-top: var(--space-6);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.stale-line {
+		padding-top: var(--space-4);
+	}
+
+	.stale {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.ending[role='alert'] {
+		color: var(--color-danger);
+	}
+
+	/* Refresh it, at the line's end: the words' own size, a 44 px hit area through ::after. */
+	.inline {
+		position: relative;
+		display: inline-block;
+	}
+
+	.inline .text-link {
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-weight: var(--weight-semibold);
+		cursor: pointer;
+	}
+
+	.inline .text-link:disabled {
+		color: var(--color-text-tertiary);
+		cursor: not-allowed;
+	}
+
+	.inline .text-link[aria-busy='true'] {
+		cursor: progress;
+	}
+
+	.inline .text-link::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		right: -0.5rem;
+		left: -0.5rem;
+		height: var(--touch-target);
+		transform: translateY(-50%);
+	}
+
+	.rows {
+		margin: 0;
+		padding: var(--space-7) 0 0;
+		list-style: none;
+	}
+
+	/* A value that is a list of lifts wraps at 320 px, ending at the row's edge, and never truncates
+	   (ListRow's own value does not shrink). */
+	.rows :global(.value) {
+		flex: 0 1 auto;
+		max-width: 65%;
+		text-align: end;
+		overflow-wrap: anywhere;
+	}
+
+	/* What the old views still draw, below the facts until v2/17d and v2/17e: spaced as the grid
+	   they stood in spaced them. */
+	.counts,
+	.failed {
 		display: grid;
 		gap: var(--space-3);
+		margin-top: var(--space-6);
+	}
+
+	.failed {
+		justify-items: start;
+	}
+
+	.review > :global([data-served]) > :global(*) {
+		margin-top: var(--space-6);
 	}
 
 	h3 {
+		margin: 0;
 		font-size: var(--text-lg);
 		font-weight: var(--weight-semibold);
 	}
 
 	.words {
+		margin: 0;
 		line-height: var(--leading-normal);
 	}
 
-	.counts {
+	.count-tiles {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-2);
@@ -226,17 +485,83 @@
 		font-weight: var(--weight-semibold);
 	}
 
-	.stale,
-	.failed {
-		display: grid;
-		gap: var(--space-3);
-		justify-items: start;
+	/* The foot: one thing, at the bottom of the screen. */
+	.foot {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		margin-top: auto;
+		padding-top: var(--space-9);
+	}
+
+	.foot[data-foot='button'] {
+		padding-bottom: var(--space-10);
+	}
+
+	.foot[data-foot='link'] {
+		align-items: center;
+		padding-bottom: var(--space-11);
 	}
 
 	/* A wide enough column: the four counts on one row. */
 	@container (width >= 36rem) {
-		.counts {
+		.count-tiles {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+	}
+
+	/* At a desk the review stands in the pane beside the list (Paper 13 "Reviews weekly"): its title
+	   is the pane's first line, at the start, and the way back is the list's own. */
+	@media (width >= 64rem) {
+		.review {
+			min-height: 0;
+			padding-top: var(--space-12);
+		}
+
+		.top {
+			min-height: 0;
+		}
+
+		.top .back-link {
+			display: none;
+		}
+
+		h2 {
+			text-align: start;
+		}
+
+		.statement {
+			max-width: 30rem; /* 480, Paper: no token */
+			padding: var(--space-10) 0 var(--space-6);
+		}
+
+		.reading {
+			max-width: 30rem; /* 480, Paper: no token */
+			padding-top: 0;
+			padding-bottom: var(--space-8);
+		}
+
+		.note {
+			padding-top: 0;
+		}
+
+		.rows {
+			padding-top: 0;
+		}
+
+		.foot {
+			margin-top: 0;
+			padding-top: var(--space-7);
+			align-items: start;
+		}
+
+		.foot[data-foot='button'] {
+			width: 16.25rem; /* 260, Paper: no token */
+			padding-bottom: 0;
+		}
+
+		.foot[data-foot='link'] {
+			padding-bottom: 0;
 		}
 	}
 </style>

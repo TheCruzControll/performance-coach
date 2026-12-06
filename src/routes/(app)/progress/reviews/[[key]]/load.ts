@@ -75,14 +75,19 @@ import {
 	listNote,
 	listSubline,
 	sessionsValue,
+	recordsValue,
 	toRead,
 	weekTitle,
-	type SessionCounts
+	weeklyStatement,
+	writingWords,
+	type SessionCounts,
+	type WritingSubject
 } from './review-words.ts';
 import { reviewSections, type SectionView } from './sections.ts';
 import {
 	linesOf,
 	noticeOf,
+	unitOf,
 	WRITE_UP_ON_OPEN,
 	type NarrationView,
 	type WriteUpTarget
@@ -155,12 +160,24 @@ export interface WeeklyReviewData {
 	id: string;
 	key: string;
 	weekStartsOn: IsoDate;
+	/** 'Week of 9 November' (review-words.ts weekTitle). */
 	title: string;
 	/** 'Mon 2 Nov – Sun 8 Nov'. */
 	dates: string;
 	summary: string;
 	/** Written before M6: only the summary is shown. */
 	legacy: boolean;
+	/**
+	 * What the week came to, one sentence (review-words.ts weeklyStatement): 'A full week, and two
+	 * records'; a legacy review's is its stored summary.
+	 */
+	statement: string;
+	/** Sessions done against planned, from the snapshot; null for a legacy review. */
+	counts: SessionCounts | null;
+	/** The Sessions row's value ('6 of 6'); null for a legacy review, which has no row. */
+	sessions: string | null;
+	/** The Records row's value ('Squat and bench', 'None this week'); null for a legacy review. */
+	records: string | null;
 	/** Planned against completed, from the snapshot; null for a legacy review. */
 	adherence: {
 		/** Completed of due, in percentage points; null with nothing due. */
@@ -181,7 +198,7 @@ export interface WeeklyReviewData {
 	 * next revision (only while the decision is open; a decided review never changes). Null when
 	 * it is up to date.
 	 */
-	stale: { words: string; detail: string; refreshable: boolean } | null;
+	stale: { words: string; detail: string | null; refreshable: boolean } | null;
 	/** The coach's stored write-up; null until written. */
 	writeUp: string | null;
 	/** The write-up as the screen first shows it (loadReviews); absent before M6. */
@@ -277,8 +294,10 @@ export interface Narration {
 	/** The review it is about, as the write-up endpoint takes it. */
 	target: WriteUpTarget;
 	view: NarrationView;
-	/** The frame's paragraphs (CoachWriteUp), before and without JavaScript. */
+	/** The frame's paragraphs (Reading), before and without JavaScript. */
 	lines: string[];
+	/** What the reading says while it is written (review-words.ts writingWords), on the server and live. */
+	writing: string;
 	discuss: string;
 }
 
@@ -405,13 +424,15 @@ export function findingVerdict(finding: Finding): TileVerdict {
 	return { verdict: 'normal_variation' };
 }
 
-/** An out-of-date review's notice: Refresh only while its decision is open. */
+/**
+ * An out-of-date review's line (spec v2/17, 6.4): what was logged since it was written, and, once
+ * its decision is made, that it stays as it was. Refresh only while the decision is open, so a
+ * refreshable line has nothing after the count.
+ */
 export function staleNotice(changes: number, refreshable: boolean) {
 	return {
-		words: `Computed before ${changes} later ${changes === 1 ? 'change' : 'changes'}`,
-		detail: refreshable
-			? 'You’ve logged training since. Refresh recomputes it and keeps this version.'
-			: 'You’ve decided on its changes, so it stays as it was.',
+		words: `You’ve logged ${changes} ${changes === 1 ? 'change' : 'changes'} since this was written.`,
+		detail: refreshable ? null : 'You’ve decided on its changes, so it stays as it was.',
 		refreshable
 	};
 }
@@ -630,15 +651,51 @@ export function weeklyReviewData(
 	const verdicts = findings.filter((f) => f.section === 'verdicts');
 	const pct = view.snapshot?.adherence.pct ?? null;
 	const changes = view.laterChanges;
+	const sections = view.snapshot ? reviewSections(view.snapshot) : [];
+	const trends = verdicts.flatMap((f): TrendView[] => {
+		if (f.metricId === null) return [];
+		const metric = METRICS[f.metricId];
+		const change = f.figures[0];
+		return [
+			{
+				id: f.id,
+				label: f.label,
+				verdict: findingVerdict(f),
+				words: f.verdict.words,
+				change: change && change.value !== null ? changeWords(change.value, change.words) : null,
+				context: {
+					period: f.window?.label ?? 'This week',
+					good: metric.good.words,
+					method: metric.method,
+					caveat: metric.caveat
+				}
+			}
+		];
+	});
+	const nextWeek = nextWeekView(view, offers, today);
+	const counts = view.snapshot?.adherence ?? null;
 	return {
 		kind: 'weekly',
 		id: view.review.id,
 		key: weeklyKey(weekStartsOn),
 		weekStartsOn,
-		title: titleOf(weekStartsOn),
+		title: weekTitle(weekStartsOn, today),
 		dates: `${shortDate(weekStartsOn)} – ${shortDate(addDays(weekStartsOn, 6))}`,
 		summary: view.review.summary,
 		legacy: view.legacy,
+		statement: weeklyStatement({
+			legacy: view.legacy,
+			summary: view.review.summary,
+			snapshot: view.snapshot,
+			trends,
+			sections,
+			nextWeek
+		}),
+		counts: counts && { completed: counts.completed, planned: counts.planned },
+		sessions: sessionsValue(counts),
+		records: view.snapshot
+			? recordsValue(sections.find((s) => s.id === 'prs')?.items.map((item) => item.label) ?? [])
+			: null,
 		adherence:
 			view.snapshot && adherence
 				? {
@@ -654,33 +711,14 @@ export function weeklyReviewData(
 							.map((f) => ({ label: f.label, value: f.value ?? 0, words: f.words }))
 					}
 				: null,
-		trends: verdicts.flatMap((f): TrendView[] => {
-			if (f.metricId === null) return [];
-			const metric = METRICS[f.metricId];
-			const change = f.figures[0];
-			return [
-				{
-					id: f.id,
-					label: f.label,
-					verdict: findingVerdict(f),
-					words: f.verdict.words,
-					change: change && change.value !== null ? changeWords(change.value, change.words) : null,
-					context: {
-						period: f.window?.label ?? 'This week',
-						good: metric.good.words,
-						method: metric.method,
-						caveat: metric.caveat
-					}
-				}
-			];
-		}),
+		trends,
 		notes: verdicts
 			.filter((f) => f.metricId === null)
 			.map((f) => ({ id: f.id, label: f.label, words: f.verdict.words })),
-		sections: view.snapshot ? reviewSections(view.snapshot) : [],
+		sections,
 		stale: view.stale ? staleNotice(changes, REFRESHABLE.includes(view.decision.state)) : null,
 		writeUp: view.writeUp.state === 'written' ? view.writeUp.text : null,
-		nextWeek: nextWeekView(view, offers, today)
+		nextWeek
 	};
 }
 
@@ -693,7 +731,10 @@ export function weeklyReviewData(
  */
 export async function reviewNarration(
 	ownerId: string,
-	review: Pick<WeeklyReviewData | CycleReviewData, 'kind' | 'id' | 'key'>,
+	review: Pick<WeeklyReviewData | CycleReviewData, 'kind' | 'id' | 'key'> & {
+		/** What the reading counts while it is written (review-words.ts writingWords). */
+		subject: WritingSubject;
+	},
 	deps: Pick<TrainingDeps, 'db'> = {}
 ): Promise<Narration> {
 	const discuss = askHref(ASK_QUESTIONS.review(review.kind), `${review.kind}_review`, {
@@ -707,10 +748,23 @@ export async function reviewNarration(
 		const blocks = await narrationBlocks(ownerId, state, deps);
 		view = { state: 'written', text: state.narrative, blocks };
 	} else if (state.state === 'running') view = { state: 'writing', ask: false };
-	else if (coach.status === 'unavailable') view = noticeOf(coach.reason);
+	else if (coach.status === 'unavailable') view = noticeOf(coach.reason, unitOf(review.kind));
 	else view = WRITE_UP_ON_OPEN ? { state: 'writing', ask: true } : noticeOf('ask');
-	return { target: { kind: review.kind, id: review.id }, view, lines: linesOf(view), discuss };
+	const writing = writingWords(review.subject);
+	return {
+		target: { kind: review.kind, id: review.id },
+		view,
+		lines: linesOf(view, writing),
+		writing,
+		discuss
+	};
 }
+
+/** What a review's being-written sentence counts: a week's sessions, a block's weeks and name. */
+export const writingSubject = (review: WeeklyReviewData | CycleReviewData): WritingSubject =>
+	review.kind === 'weekly'
+		? { kind: 'weekly', counts: review.counts }
+		: { kind: 'cycle', weeks: review.weeks, name: review.title };
 
 /** The decisions whose changes the card lists for deciding. */
 const OPEN: readonly string[] = ['undecided', 'partly_past'];
@@ -780,7 +834,11 @@ export async function loadReviews(
 		}
 		// The write-up never fails the review: a failed read is recorded and leaves it out.
 		if (selected && !selected.legacy)
-			selected.narration = await narration(ownerId, selected, { db }).catch(async (err) => {
+			selected.narration = await narration(
+				ownerId,
+				{ ...selected, subject: writingSubject(selected) },
+				{ db }
+			).catch(async (err) => {
 				await record(
 					{
 						error: err,

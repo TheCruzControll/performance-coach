@@ -1,5 +1,5 @@
 /**
- * The coach's write-up on a review (review-narrative-ui), as CoachWriteUp draws it: written (the
+ * The coach's write-up on a review (review-narrative-ui), as Reading draws it: written (the
  * stored released text, then the run's display blocks), being written, or a notice that says why
  * there is none. The server composes the first view (load.ts reviewNarration); the browser's
  * write-up-client.ts moves it on from POST /api/reviews/narrate's outcome and the polls of its
@@ -26,8 +26,8 @@ export type NarrationView =
 	| { state: 'written'; text: string; blocks: CompletedBlock[] }
 	/** ask: this page requests it (POST); otherwise another request runs it and the page polls. */
 	| { state: 'writing'; ask: boolean }
-	/** action: the button that asks again ('Try again'), or null when asking cannot help. */
-	| { state: 'notice'; title: string; detail: string; action: string | null };
+	/** words: one paragraph. action: what asks again ('Try again'), or null when asking cannot help. */
+	| { state: 'notice'; words: string; action: string | null };
 
 /** POST /api/reviews/narrate's answer (agent/reviews/narrate.ts NarrationOutcome, on the wire). */
 export type NarrateReply =
@@ -41,72 +41,92 @@ export type NarrationPoll =
 	| { state: 'running' }
 	| { state: 'none' };
 
-export const WRITING = 'Your coach is writing this up…';
+/** What a write-up is about: 'week' for a weekly review, 'block' for a block's. */
+export type WriteUpUnit = 'week' | 'block';
 
-const COMPLETE = 'The figures above are complete.';
+export const unitOf = (kind: WriteUpTarget['kind']): WriteUpUnit =>
+	kind === 'cycle' ? 'block' : 'week';
 
-const NOTICES: Record<string, [title: string, detail: string, action: string | null]> = {
-	not_launched: [
-		'Your coach is getting ready',
-		`${COMPLETE} Its write-up comes once it’s ready.`,
-		null
-	],
-	disabled: ['The coach is off for now', COMPLETE, null],
-	unavailable: ['The coach is unavailable', COMPLETE, null],
-	budget: [
-		'Today’s coach budget is used up',
-		`${COMPLETE} Open this review tomorrow for your coach’s write-up.`,
-		null
-	],
-	rate_limited: [
-		'Too many questions in a short time',
-		`${COMPLETE} Try again in a minute.`,
+/**
+ * The reading's words when there is none (spec v2/17, 6.3): each is one paragraph in the coach's
+ * voice, saying the numbers are there. `{unit}` is `week` or `block`. A key the table lacks is the
+ * coach being unavailable.
+ */
+const NOTICES: Record<string, (unit: WriteUpUnit) => [words: string, action: string | null]> = {
+	failed: (unit) => [
+		`I couldn’t write this one. Your ${unit} is safe and the numbers are here. Only my words are missing.`,
 		'Try again'
 	],
-	offline: ['You’re offline', `${COMPLETE} Try again once you’re back online.`, 'Try again'],
-	failed: ['Couldn’t write this up', `${COMPLETE} Try again in a moment.`, 'Try again'],
-	/** Refreshed elsewhere since this page loaded: asking again about this revision cannot help. */
-	superseded: [
-		'This review has been refreshed',
-		'Reload the page for its latest figures and your coach’s write-up.',
+	rate_limited: () => [
+		'I couldn’t write this one just now: too many questions in a short time. The numbers are here.',
+		'Try again'
+	],
+	offline: () => [
+		'You’re offline, so I couldn’t write this one. The numbers are here.',
+		'Try again'
+	],
+	budget: () => [
+		'Today’s coach budget is used up. The numbers are here, and my words come tomorrow.',
 		null
 	],
-	ask: [
-		'Your coach can write this up',
-		'What the figures above mean, and what to do next.',
-		'Ask your coach'
-	]
+	not_launched: () => [
+		'Your coach is getting ready. The numbers are here, and my words come once it’s ready.',
+		null
+	],
+	disabled: () => ['The coach is off for now. The numbers are here.', null],
+	unavailable: () => ['The coach is unavailable. The numbers are here.', null],
+	/** Refreshed elsewhere since this page loaded: asking again about this revision cannot help. */
+	superseded: () => [
+		'This review has been refreshed. Reload it for its latest numbers and my words.',
+		null
+	],
+	ask: () => ['I can write this up: what the numbers mean, and what to do next.', 'Ask your coach']
 };
 
 /**
  * Why there is no write-up, in words: a coach that is not launched or is switched off, the daily
  * budget, the rate limit, offline, a failure; any other reason is the coach being unavailable.
  */
-export function noticeOf(reason: string): NarrationView {
-	const [title, detail, action] = NOTICES[Object.hasOwn(NOTICES, reason) ? reason : 'unavailable']!;
-	return { state: 'notice', title, detail, action };
+export function noticeOf(reason: string, unit: WriteUpUnit = 'week'): NarrationView {
+	const [words, action] = NOTICES[Object.hasOwn(NOTICES, reason) ? reason : 'unavailable']!(unit);
+	return { state: 'notice', words, action };
 }
 
-/** The words the server renders for `view`: the write-up's paragraphs, or one line. */
-export function linesOf(view: NarrationView): string[] {
+/**
+ * The words the server renders for `view`: the write-up's paragraphs, or one line. `writing` is
+ * the being-written sentence (load.ts composes it from the review's counts, review-words.ts
+ * writingWords).
+ */
+export function linesOf(view: NarrationView, writing: string): string[] {
 	if (view.state === 'written') return view.text.split('\n\n');
-	return [view.state === 'writing' ? WRITING : `${view.title}. ${view.detail}`];
+	return [view.state === 'writing' ? writing : view.words];
+}
+
+/**
+ * What the live reading tells its review, which places the control that asks again (the foot's
+ * Try again, spec 6.2): the view as it is, and what asks again when asking can help.
+ */
+export interface ReadingState {
+	view: NarrationView;
+	retry: (() => void) | null;
 }
 
 /** What the page shows after its POST: busy means another request runs it, so poll. */
-export function viewOfReply(reply: NarrateReply): NarrationView {
+export function viewOfReply(reply: NarrateReply, unit: WriteUpUnit = 'week'): NarrationView {
 	if (reply.outcome === 'written')
 		return { state: 'written', text: reply.narrative, blocks: reply.blocks };
 	if (reply.outcome === 'unavailable')
-		return reply.reason === 'busy' ? { state: 'writing', ask: false } : noticeOf(reply.reason);
-	return noticeOf(reply.outcome);
+		return reply.reason === 'busy'
+			? { state: 'writing', ask: false }
+			: noticeOf(reply.reason, unit);
+	return noticeOf(reply.outcome, unit);
 }
 
 /** What a poll shows: the run ended with nothing stored is a failure, with Retry. */
-export function viewOfPoll(poll: NarrationPoll): NarrationView {
+export function viewOfPoll(poll: NarrationPoll, unit: WriteUpUnit = 'week'): NarrationView {
 	if (poll.state === 'written')
 		return { state: 'written', text: poll.narrative, blocks: poll.blocks };
-	return poll.state === 'running' ? { state: 'writing', ask: false } : noticeOf('failed');
+	return poll.state === 'running' ? { state: 'writing', ask: false } : noticeOf('failed', unit);
 }
 
 /** The waits between polls: POLL_STEPS_MS, then the last step until `maxS` has passed. */
