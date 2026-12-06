@@ -422,6 +422,33 @@ and updates milestones.md.
   Leaving's), the step's sentence is the safe control's description, a failed discard puts the
   focus back on Discard it, and S9 and Done count open sets with one function. The e2e and unit
   runs are CI's to prove.
+- **Instrument v2 All exercises is a screen beside the set (`v2/11d`), the third of eleven for
+  `v2/11`.** The clock sheet's All exercises row now shows `ExercisesScreen.svelte` (renamed from
+  `ExercisesSheet`) in the set's place, not a sheet: the workout's title, '3 of 16 sets · 12:40'
+  (the planned sets done and the clock, ticking, or the paused reading), then one row per
+  exercise with its superset label and, at the end, what it says (`exerciseRowWords`): 'Set 2 of
+  4' on the current one (600, `aria-current="step"`), 'Done', 'Skipped', 'Stopped', 'Swapped for
+  today', 'Swapped for good', '1 of 3 sets', the plan's '3 × 10', 'Added'. Add an exercise, after
+  the last row, opens the picker sheet over it (11e makes the picker a screen). The top line shows
+  '‹ Back squat' instead of the × and the clock, with no sync word (`ActiveWorkout.aside`, new;
+  `TopLine`'s `back` is now `{ label, testid, onclick }`). The set's screens stay mounted under it,
+  hidden, so typed numbers, a rest and a hold go on. Back and Escape return with the focus on the
+  clock; a row is a goTo and the focus lands on the set's heading (`tabindex="-1"` on the set
+  headings); the page's title is 'All exercises · Performance Coach' while it shows. At a desk it
+  is the 390 px column read from the top, its heading 40 px under the top line. `MenuRow` gains
+  `quiet` and `plus`; `sheet-words.ts` gains `exercisesLine` and `exerciseRowWords`;
+  `set-screen-words.ts` exports `overviewRow` (the scheme). `ExerciseList.svelte` is deleted.
+  `/design` shows the screen inline under its own button. e2e: `goToExercise` and `showExercise`
+  pick a row by `exercise-row-name`; new `openAllExercises` waits for the clock's sheet to settle;
+  `workout-flow` gains the screen's behaviour test; the `workout-side` dialog walks became screen
+  walks. CI measured the precache at 293 files and 1,095.7 KB, +1 file and +4.8 KB (run 47684502842;
+  docs/performance.md), and `/workout`'s JS at 58.3 KB.
+  The e2e and unit runs are CI's to prove. Review round 1: the set's screens take no touch for 400
+  ms after the screen closes (a double tap's second click logged a set or an effort), the sync word
+  stays while a change needs a look (a set not saved on the device is said on the screen, with its
+  Try again, since the outbox never holds it), the screen's heading is the page's one
+  h1, Add an exercise says it opens a dialog and fetches the picker on a first touch, and the
+  /design specimen returns the focus to its button.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
   Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
@@ -685,6 +712,23 @@ and updates milestones.md.
   (docs/performance.md). The review's fix
   round counts Consistency's months by their complete weeks and the week in progress alone, and
   gives Muay Thai's and Consistency's rows their twin's every slot.
+- **Instrument v2 each Look closer row opens its page; Strength's are in words (`v2/15c`), the
+  third of eight for `v2/15`.** Under Strength, Running and Recovery the Look closer rows are links
+  (a title, its answer, the chevron) to `/progress/{view}/muscle-groups`, `volume`, `effort`,
+  `records`, `lifts` (All lifts), `efforts`, `heart-rate`, `paces` and `notes`, keeping the period,
+  where they were disclosures that closed again after Back. The page (`CloserPage.svelte`, the same
+  `[view]/[detail]` route) is titled by its row ('Weekly volume · Strength · Progress'), has a
+  back link to the view, then says a sentence, then its rows (a label over them where it has one),
+  lines, link rows and table twins in the kept test ids. Strength's four are in words: Muscle
+  groups ('Your chest gets less work than it needs. The rest is on target', rows with the hard sets
+  and 'low', 'on target' or 'high', the groups off target in 600, under 'Hard sets last week'),
+  Weekly volume ('You do 58 hard sets a week now, more than before'), Effort ('Your sets feel as
+  hard as planned') and New records ('Nine new records in the last 12 weeks'). Running's and
+  Recovery's pages say their title until `v2/15d`; All lifts' is the plain list under 'Lifts' until
+  `v2/15e`. A page the period has no closer for says the view's state words, else 'Nothing to show
+  here for the last 12 weeks'. `/progress` is sent each closer as its row (`summaryOf`), not its
+  rows, lines and twins. No schema change, no metric changes. CI proves the route budgets and the
+  e2e (the closer readers go to the page: `gotoCloser`); the leaf only loses the disclosure.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the

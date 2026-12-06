@@ -415,22 +415,32 @@ export async function openClock(page: Page) {
 }
 
 /**
- * Goes to exercise `name` (v2/10d): the clock sheet's All exercises, then its row. Its set screen
- * (or its state, when it has no set at hand) is then the screen.
+ * All exercises (v2/11d), opened from the clock's sheet: a screen beside the set, with the top
+ * line's way back instead of the × and the clock. The clock's sheet keeps the page modal through
+ * its closing motion, so this waits for it to settle before the screen is touched (an Escape that
+ * came first would be the sheet's, and a click would land on the dialog).
+ */
+export async function openAllExercises(page: Page) {
+	const sheet = await openClock(page);
+	await sheet.getByTestId('menu-exercises').click();
+	await expect(sheet).toBeHidden();
+	const list = page.getByTestId('workout-side');
+	await expect(list).toBeVisible();
+	return list;
+}
+
+/**
+ * Goes to exercise `name` (v2/10d, v2/11d): All exercises, then its row. Its set screen (or its
+ * state, when it has no set at hand) is then the screen.
  */
 export async function goToExercise(page: Page, name: string) {
 	const current = exerciseName(page);
 	const shown = (await current.count()) > 0 ? (await current.textContent())?.trim() : null;
 	if (shown?.endsWith(name)) return;
-	const sheet = await openClock(page);
-	await sheet.getByTestId('menu-exercises').click();
-	const list = page.getByTestId('workout-side');
-	await expect(list).toBeVisible();
+	const list = await openAllExercises(page);
 	await list
-		.getByRole('button')
-		.filter({
-			hasText: new RegExp(`^\\s*(?:[A-Z]\\d )?${literal(name)}\\s*\\d+ of \\d+ sets\\s*$`)
-		})
+		.getByTestId('exercise-row')
+		.filter({ has: page.getByTestId('exercise-row-name').getByText(name, { exact: true }) })
 		.click();
 	await expect(list).toBeHidden();
 	await expect(current).toHaveText(new RegExp(`${literal(name)}\\s*$`));

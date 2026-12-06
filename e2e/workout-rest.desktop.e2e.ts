@@ -50,7 +50,8 @@ test.describe('the resting screen on a desktop', () => {
 		expect(Math.abs(rest.y - main.y), 'at the top of the main column').toBeLessThanOrEqual(1);
 		expect(Math.abs(rest.width - main.width), 'as wide as the column').toBeLessThanOrEqual(1);
 		await expectFocusColumn(page, pill(page));
-		// No side list beside it since v2/10d: All exercises is the clock sheet's row.
+		// No side list beside it since v2/10d: All exercises is a screen the clock sheet's row opens
+		// (v2/11d), and none shows now.
 		await expect(page.getByTestId('workout-side')).toBeHidden();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'workout-rest');

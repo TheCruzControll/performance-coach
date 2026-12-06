@@ -8,6 +8,7 @@ import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { detailHref, type Detail } from './detail.ts';
 import {
 	DEFAULT_VIEW,
+	PERIOD_WORDS,
 	VIEW_LABEL,
 	progressQuery,
 	progressTitle,
@@ -16,8 +17,10 @@ import {
 import type { ScreenNumbers } from './screen.ts';
 
 /**
- * A page's own name: the words of its title and of the link that opens it. The numbers page is
- * named by its chart's rows ('Week by week', 'Month by month'), and 'As numbers' with no chart.
+ * A page's own name: the words of its title and of its h1. The numbers page is named by its
+ * chart's rows ('Week by week', 'Month by month'), and 'As numbers' with no chart. A Look closer
+ * page is named by its row's title ('Muscle groups'), whatever the period reads: its title and its
+ * h1 are the same in every state, an empty or a failed page included; All lifts' page is 'Lifts'.
  */
 export const detailName = (detail: Detail, numbers?: ScreenNumbers['title']): string => {
 	switch (detail) {
@@ -25,6 +28,24 @@ export const detailName = (detail: Detail, numbers?: ScreenNumbers['title']): st
 			return 'How it’s worked out';
 		case 'numbers':
 			return numbers ?? 'As numbers';
+		case 'muscle-groups':
+			return 'Muscle groups';
+		case 'volume':
+			return 'Weekly volume';
+		case 'effort':
+			return 'Effort';
+		case 'records':
+			return 'New records';
+		case 'lifts':
+			return 'Lifts';
+		case 'efforts':
+			return 'Best efforts and races';
+		case 'heart-rate':
+			return 'Heart rate';
+		case 'paces':
+			return 'Pace by run type';
+		case 'notes':
+			return 'Your notes';
 	}
 };
 
@@ -49,8 +70,9 @@ export const detailTitle = (
 			].join(' · ');
 
 /**
- * The way back from a detail page: How goes to its view (over the period), the home's to Progress;
- * the numbers go to their How. The address is a path and query; the page draws it.
+ * The way back from a detail page: How and a Look closer's go to their view (over the period), the
+ * home's How to Progress; the numbers go to their How. The address is a path and query; the page
+ * draws it.
  */
 export function detailBack(
 	view: ProgressView,
@@ -62,5 +84,23 @@ export function detailBack(
 	return {
 		href: `/progress${progressQuery({ view, period })}`,
 		label: view === DEFAULT_VIEW ? 'Progress' : VIEW_LABEL[view]
+	};
+}
+
+/**
+ * What a Look closer page says when the view has no such closer in this period: the view's own
+ * state words when it has a state (its first week, an empty period), else that there is nothing to
+ * show here for the period ('Nothing to show here for the last 12 weeks', 'for everything'), and
+ * that it shows once there is something to read.
+ */
+export function closerEmpty(
+	period: Period,
+	state: { statement: string; lead: string } | null
+): { statement: string; lead: string } {
+	if (state) return state;
+	const over = period === 'all' ? 'everything' : `the ${PERIOD_WORDS[period].line.toLowerCase()}`;
+	return {
+		statement: `Nothing to show here for ${over}`,
+		lead: 'It shows here once there is something to read.'
 	};
 }

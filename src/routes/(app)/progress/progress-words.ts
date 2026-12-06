@@ -14,7 +14,7 @@ import {
 	type Verdict
 } from '#lib/domain/analytics/overview.ts';
 import { PERIODS, type Period } from '#lib/domain/analytics/period-names.ts';
-import type { MetricArea, MetricId } from '#lib/domain/analytics/metrics.ts';
+import type { GoodLevel, MetricArea, MetricId } from '#lib/domain/analytics/metrics.ts';
 import type { TrendResult } from '#lib/domain/analytics/trend.ts';
 import type { AcwrZone, LoadGroup } from '#lib/domain/analytics/workload.ts';
 import { weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
@@ -651,6 +651,134 @@ export function recordsAnswer(total: number, period: Period, weeks: number | nul
 	const count = total === 0 ? 'None' : String(total);
 	if (period === 'all') return total === 0 ? 'None yet' : `${count} in all`;
 	return weeks === null ? `${count} this week` : `${count} in ${weeks} weeks`;
+}
+
+// ---- Strength's Look closer pages (v2/15 7.2) ---------------------------------------------------
+
+/** The muscle groups whose names are plural ('Your quads get'), by id; the rest are singular. */
+const PLURAL_GROUPS: ReadonlySet<string> = new Set([
+	'shoulders',
+	'biceps',
+	'triceps',
+	'forearms',
+	'hips',
+	'quads',
+	'hamstrings',
+	'calves'
+]);
+
+/** A group as the sentence takes it: its id, its name ('Glutes & hips') and its week's status. */
+export interface GroupCall {
+	group: string;
+	name: string;
+	status: 'below' | 'within' | 'above' | 'no_target';
+}
+
+/**
+ * One side of the muscle groups' sentence: who it is about and whether it is plural. One or two
+ * groups are named ('Your chest', 'Your chest and back'), three or more counted ('Three groups').
+ */
+function groupsSubject(groups: readonly GroupCall[]): { subject: string; plural: boolean } {
+	if (groups.length >= 3)
+		return { subject: `${countWords(groups.length, true)} groups`, plural: true };
+	const names = groups.map((g) => inSentence(g.name)).join(' and ');
+	return {
+		subject: `Your ${names}`,
+		plural: groups.length === 2 || PLURAL_GROUPS.has(groups[0]!.group)
+	};
+}
+
+/**
+ * Muscle groups' sentence (7.2): the week's groups judged against their range, said by what they
+ * lack and what they have too much of. 'Your chest gets less work than it needs. The rest is on
+ * target', 'Your chest and back get less work than they need', 'Three groups get less work than
+ * they need', 'Your quads get more work than they need', 'Your chest gets less work than it needs.
+ * Your quads get more than they need. The rest is on target', 'Every group is on target', or with
+ * no group judged, that there is no range to judge them against yet. A group with no target is
+ * not judged.
+ */
+export function groupsStatement(groups: readonly GroupCall[]): string {
+	const judged = groups.filter((g) => g.status !== 'no_target');
+	if (judged.length === 0) return 'No range to judge these weeks against yet';
+	const low = judged.filter((g) => g.status === 'below');
+	const high = judged.filter((g) => g.status === 'above');
+	if (low.length === 0 && high.length === 0) return 'Every group is on target';
+	const sentences: string[] = [];
+	if (low.length > 0) {
+		const { subject, plural } = groupsSubject(low);
+		sentences.push(
+			`${subject} ${plural ? 'get' : 'gets'} less work than ${plural ? 'they need' : 'it needs'}`
+		);
+	}
+	if (high.length > 0) {
+		const { subject, plural } = groupsSubject(high);
+		const verb = plural ? 'get' : 'gets';
+		// After a sentence of what a group lacks, 'more than' is enough: 'Your quads get more than they need'.
+		const more = low.length > 0 ? 'more than' : 'more work than';
+		sentences.push(`${subject} ${verb} ${more} ${plural ? 'they need' : 'it needs'}`);
+	}
+	if (judged.length > low.length + high.length) sentences.push('The rest is on target');
+	return sentences.join('. ');
+}
+
+/**
+ * Weekly volume's sentence (7.2), from the hard-sets figure (a mean of the period's counted weeks,
+ * as its answer says it) and its trend: 'You do 58 hard sets a week now, more than before', 'You do
+ * a steady 58 hard sets a week', 'You do 52 hard sets a week now, fewer than before', 'You do 58
+ * hard sets a week so far', and 'No hard sets in these weeks' with none. Weeks the trend reads other
+ * than the period's are said as weeklyLead says them.
+ */
+export function volumeStatement(
+	trend: TrendResult,
+	value: string | null,
+	window?: VerdictWindow
+): string {
+	const shown = hardSetsAnswer(value);
+	if (shown === null || shown.startsWith('0 ')) return 'No hard sets in these weeks';
+	const over = overWindow(window);
+	switch (trend.verdict) {
+		case 'real_trend':
+			return `You do ${shown} a week now, ${trend.direction === 'up' ? 'more' : 'fewer'} than before${over ? `,${over}` : ''}`;
+		case 'normal_variation':
+			return `You do a steady ${shown} a week${over}`;
+		case 'insufficient_data':
+			return `You do ${shown} a week so far`;
+	}
+}
+
+/**
+ * Effort's sentence (7.2), from how far the sets' RPE sits from their plan (the goodness level of
+ * RPE against target): 'Your sets feel as hard as planned', 'a little off what was planned', 'well
+ * off what was planned'; with no judgement, when it is judged.
+ */
+export function effortStatement(level: GoodLevel | null): string {
+	switch (level) {
+		case 'good':
+			return 'Your sets feel as hard as planned';
+		case 'watch':
+			return 'Your sets feel a little off what was planned';
+		case 'low':
+			return 'Your sets feel well off what was planned';
+		case null:
+			return 'Effort is judged once a planned set has an RPE';
+	}
+}
+
+/**
+ * New records' sentence (7.2): 'Nine new records in the last 12 weeks', 'One new record in the last
+ * 6 months', '… in everything you’ve logged' over everything, '… this week' before a week is
+ * complete; 'No new record in the last 12 weeks' with none.
+ */
+export function recordsStatement(total: number, period: Period, weeks: number | null): string {
+	const over =
+		period === 'all'
+			? 'in everything you’ve logged'
+			: weeks === null
+				? 'this week'
+				: `in the ${PERIOD_WORDS[period].line.toLowerCase()}`;
+	return total === 0
+		? `No new record ${over}`
+		: `${countWords(total, true)} new ${total === 1 ? 'record' : 'records'} ${over}`;
 }
 
 // ---- Running (6.2) ------------------------------------------------------------------------------

@@ -1,20 +1,20 @@
 /**
  * Progress → Muay Thai, Training load, Consistency and Recovery (src/routes/(app)/progress,
  * screens/muay-thai.ts, load.ts, consistency.ts and recovery.ts; they were the General tab), each
- * one sentence, one chart and its rows, then Look closer (Recovery's notes) and How it's worked
- * out (a page of its own, v2/15a), server-rendered from the general service. On the twelve-weeks history Consistency's
+ * one sentence, one chart and its rows, then Look closer (Recovery's notes, a link to its page,
+ * v2/15c) and How it's worked out (a page of its own, v2/15a), server-rendered from the general service. On the twelve-weeks history Consistency's
  * sentence, adherence rate, counts (moved included) and each week's rate, and its sessions by
  * discipline; Training load's time by discipline, last week's groups and each week's load; Muay
  * Thai's classes, minutes, hard classes and rounds; and Recovery's mean of each measure and its
  * notes equal the SQL oracles (e2e/oracles/general.ts, recovery.ts), each read through its kept
- * hook (a Look closer row opened first, or the How page gone to), at 12 weeks and at 4; the ratio carries its caveat and
+ * hook (on the page its Look closer row opens, or the How page gone to), at 12 weeks and at 4; the ratio carries its caveat and
  * its twin the typical range in words; the time and load twins name every group in the one order,
  * then the total; a note with markup prints as text; the period sheet's links (and without
  * JavaScript the links under the period line) keep the view; a new owner and a first week are
  * told what appears and when, in each view's own words; axe is clean in both themes on a phone,
- * every disclosure open and on the How page, and in a desktop window, beside the list with its own row the page
+ * on the How page and the Look closer page, and in a desktop window, beside the list with its own row the page
  * (v2/14g); without JavaScript the figures, the twins and the notes are in the markup, and How it's
- * worked out is followed as a link.
+ * worked out and the notes are followed as links.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -123,6 +123,37 @@ async function leaveHow(page: Page) {
 	await expect(page.getByTestId('progress-screen')).toBeVisible();
 	await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 }
+/** What each Look closer page is called (Recovery's is the only one here), and its view's name in a title. */
+const CLOSER_NAME: Record<string, string> = { notes: 'Your notes' };
+/**
+ * Follows a Look closer row (a link, v2/15c) to its page, over the view and the period the URL
+ * names, and waits for it to hydrate (without JavaScript, for the network to settle). The page is
+ * named by one h1 and by its title. `leaveCloser` goes back to the view.
+ */
+async function gotoCloser(page: Page, key: string) {
+	const { searchParams } = new URL(page.url());
+	const [view, period] = [searchParams.get('view')!, searchParams.get('period')];
+	const link = page.getByTestId(`closer-${key}`);
+	// The link leaves the default 12 weeks out of its address.
+	const href = `/progress/${view}/${key}${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the row keeps the view and period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+	await expect(page.getByTestId('closer-page')).toBeVisible();
+	await expect(
+		page.getByRole('heading', { level: 1, name: CLOSER_NAME[key]!, exact: true })
+	).toHaveCount(1);
+	await expect(page).toHaveTitle(
+		new RegExp(`^${CLOSER_NAME[key]} · [^·]+ · Progress · Performance Coach$`)
+	);
+	await page.waitForLoadState('networkidle');
+}
+async function leaveCloser(page: Page) {
+	await page.goBack();
+	await expect(page.getByTestId('progress-screen')).toBeVisible();
+	await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+}
+
 /**
  * Follows How's "See the numbers" row to the view's numbers page (v2/15b), over the view and the
  * period the URL names, and waits for it to hydrate (without JavaScript, for the network to
@@ -161,10 +192,26 @@ async function onHowAndNumbers(
 const onNumbers = (page: Page, read: () => Promise<void>) =>
 	onHowAndNumbers(page, async () => {}, read);
 
-/** Every Look closer row and every table twin in them, open: what an audit reads on a view. */
-async function openEverything(page: Page) {
-	for (const closer of await page.locator('[data-testid^="closer-"]').all()) await open(closer);
-	for (const twin of await page.getByTestId('chart-table').all()) await open(twin);
+/**
+ * Every Look closer page the view has (Recovery's notes), in both themes at 393 px and at 320 px
+ * with nothing scrolling sideways, its table twins open: what an audit reads on a view's pages
+ * (How and the numbers are theirs).
+ */
+async function auditClosers(page: Page, label: string) {
+	const keys = await page
+		.locator('[data-testid^="closer-"]')
+		.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!.slice('closer-'.length)));
+	for (const key of keys) {
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoCloser(page, key);
+		for (const twin of await page.getByTestId('chart-table').all()) await open(twin);
+		await auditBothThemes(page, `${label}, ${CLOSER_NAME[key]}`);
+		await expectNoSideScroll(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expectNoSideScroll(page);
+		await leaveCloser(page);
+	}
+	await page.setViewportSize({ width: 393, height: 659 });
 }
 
 /** The period's complete weeks' Mondays, then this week's. */
@@ -342,7 +389,7 @@ async function expectRecovery(page: Page, seeded: SeededAnalytics, weeks: number
 		expect(await valueOf(page.getByTestId(`row-recovery-${id}`)), id).toBeCloseTo(oracle[id]!, 2);
 	// Your notes counts the check-ins, the written notes among them listed under it.
 	const notes = (await recoveryMeans(from, seeded.today)).notes;
-	await expect(page.getByTestId('closer-notes').locator(':scope > summary')).toContainText(
+	await expect(page.getByTestId('closer-notes')).toContainText(
 		`${notes} ${notes === 1 ? 'check-in' : 'check-ins'}`
 	);
 }
@@ -427,7 +474,8 @@ test.describe('twelve weeks', () => {
 		await query(`update recovery_notes set note = $1 where note = $2`, [MARKUP, NOTE]);
 		try {
 			await gotoHydrated(page, RECOVERY);
-			await open(page.getByTestId('closer-notes'));
+			await gotoCloser(page, 'notes');
+			await expect(page).toHaveURL(/\/progress\/recovery\/notes$/);
 			const note = page.getByTestId('recovery-note').filter({ hasText: 'heavy' });
 			await expect(note).toContainText(MARKUP);
 			await expect(note.locator('b, img')).toHaveCount(0);
@@ -469,11 +517,14 @@ test.describe('twelve weeks', () => {
 			await page.setViewportSize({ width: 393, height: 659 });
 			await gotoHydrated(page, url);
 			await captureScreen(page, testInfo, `progress-${id}-phone`);
-			await openEverything(page);
 			await auditBothThemes(page, `Progress ${name}`);
 			await expectNoSideScroll(page);
 			await page.setViewportSize({ width: 320, height: 640 });
 			await expectNoSideScroll(page);
+
+			// Its Look closer pages, the same (Recovery's notes).
+			await auditClosers(page, `Progress ${name}`);
+			await page.setViewportSize({ width: 320, height: 640 });
 
 			// Its How it’s worked out page, in both themes and at 320 px.
 			await gotoHow(page);
@@ -556,6 +607,8 @@ test.describe('twelve weeks', () => {
 			await expectMuayThai(page, seeded, 12);
 			await page.goto(RECOVERY);
 			await expectRecovery(page, seeded, 12);
+			// Its notes row is a link: followed without JavaScript, its page lists the written notes.
+			await gotoCloser(page, 'notes');
 			await expect(page.getByTestId('recovery-note').filter({ hasText: NOTE })).toHaveCount(1);
 
 			await page.goto(CONSISTENCY);

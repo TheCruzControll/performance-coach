@@ -28,7 +28,7 @@ export async function pick(panel: Locator, group: string, label: string): Promis
 /**
  * The set's sheets (v2/10c) by their opener on the panel, each with the dialog's name: N1 on a
  * barbell set and on a hold, N2, What happened?, Sets so far (with a set at hand, and with every
- * set done) and All exercises.
+ * set done). All exercises is a screen (v2/11d), shown inline by its own button.
  */
 export const SET_SHEETS = {
 	'open-numbers': 'Set 2 of 4',
@@ -36,8 +36,7 @@ export const SET_SHEETS = {
 	'open-fewer': 'How many did you get?',
 	'open-happened': 'What happened?',
 	'open-sets': 'Romanian deadlift',
-	'open-sets-done': 'Romanian deadlift',
-	'open-exercises': 'All exercises'
+	'open-sets-done': 'Romanian deadlift'
 } as const;
 
 /** A sheet has finished opening: nothing animates in its dialog. */

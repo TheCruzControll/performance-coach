@@ -5,6 +5,7 @@
  */
 import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
 import { numberWord, upperFirst } from '#lib/ui/workout/set-screen-words.ts';
+import type { ExerciseItem } from './sheet-rows.ts';
 
 /** What the clock's sheet says of the sync, in few words (§6.2). */
 function savedWords(status: OutboxStatus): string {
@@ -71,4 +72,37 @@ export function finishEarlyWords({ open, logged }: { open: number; logged: numbe
 	return logged === 0
 		? `${still} Nothing is logged yet, so it finishes with nothing done.`
 		: `${still} I’ll keep the ${numberWord(logged)} you logged and leave ${open === 1 ? 'it' : 'the rest'} as not done.`;
+}
+
+/**
+ * The line under All exercises' title (D1): the planned sets done and the clock. "1 of 17 sets ·
+ * 12:40", and with sets beyond the plan "1 of 17 sets, 2 extra · 12:40". `tally` is `setTally`'s,
+ * whose `done` counts the extra sets too.
+ */
+export function exercisesLine(
+	{ done, planned, extra }: { done: number; planned: number; extra: number },
+	time: string
+): string {
+	const sets = `${done - extra} of ${planned} sets${extra > 0 ? `, ${extra} extra` : ''}`;
+	return `${sets} · ${time}`;
+}
+
+/**
+ * What a row of All exercises says at its end (D1), the first that applies: the set at hand on the
+ * current exercise ("Set 1 of 4"), Skipped, Stopped, Done (every planned set logged or skipped),
+ * Swapped for today or for good with nothing logged, the sets logged ("1 of 3 sets"), the plan's
+ * scheme ("3 × 10"), Added. An added exercise has no plan to be done with: it says its sets.
+ */
+export function exerciseRowWords(item: ExerciseItem, current: boolean): string {
+	const { state, done, total, added } = item;
+	if (current && item.set) return item.set;
+	if (state === 'skipped') return 'Skipped';
+	if (state === 'stopped') return 'Stopped';
+	if (!added && total > 0 && done >= total) return 'Done';
+	if (done === 0) {
+		if (state === 'swapped') return 'Swapped for today';
+		if (state === 'wont_prescribe') return 'Swapped for good';
+	}
+	if (done > 0) return `${done} of ${total} sets`;
+	return added ? 'Added' : item.scheme;
 }

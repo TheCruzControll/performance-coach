@@ -6,12 +6,13 @@
  * own. The page's own words (its name, title and way back) are detail-page.ts: this module is in
  * the precached Progress leaf's chunk, so it holds only what the leaf needs.
  *
- * v2/15a: `how`; v2/15b: `numbers`. Each later sub-row adds its details to DETAILS and its part to
- * `DetailPart`.
+ * v2/15a: `how`; v2/15b: `numbers`; v2/15c: every Look closer's page (a closer's key is its
+ * detail, but All lifts' `all-lifts`, which is `lifts`). Each later sub-row words its own.
  */
 import { DEFAULT_PERIOD, type Period } from '#lib/domain/analytics/period-names.ts';
 import { PROGRESS_VIEWS, type ProgressView } from './params.ts';
 import type {
+	Closer,
 	HomeData,
 	HomeSummary,
 	ProgressScreen,
@@ -22,21 +23,27 @@ import type {
 
 /**
  * The details each view has. Every view has How but Body weight, whose How is drawn on its screen
- * (v2/18 3.7); the rest are the later sub-rows'.
+ * (v2/18 3.7); the three views with Look closer rows have a page for each.
  */
 export const DETAILS = {
 	overview: ['how', 'numbers'],
-	strength: ['how', 'numbers'],
-	running: ['how', 'numbers'],
+	strength: ['how', 'numbers', 'muscle-groups', 'volume', 'effort', 'records', 'lifts'],
+	running: ['how', 'numbers', 'efforts', 'heart-rate', 'paces'],
 	'muay-thai': ['how', 'numbers'],
 	load: ['how', 'numbers'],
 	consistency: ['how', 'numbers'],
-	recovery: ['how', 'numbers'],
+	recovery: ['how', 'numbers', 'notes'],
 	// Body weight (v2/18) keeps its How on the screen (ProgressScreen): no page, so a 404 here.
 	weight: []
 } as const satisfies Record<ProgressView, readonly string[]>;
 
 export type Detail = (typeof DETAILS)[ProgressView][number];
+
+/** A Look closer row's page: every detail but How and the numbers. */
+export type CloserDetail = Exclude<Detail, 'how' | 'numbers'>;
+
+/** The detail a Look closer row's key opens: its own, but All lifts' `all-lifts` is `lifts`. */
+export const closerDetail = (key: string): string => (key === 'all-lifts' ? 'lifts' : key);
 
 /**
  * The view an id names, exactly: no alias, no default. Anything else (another case, an inherited
@@ -59,14 +66,24 @@ export const periodQuery = (period: Period): string =>
 export const detailHref = (view: ProgressView, detail: Detail, period: Period): string =>
 	`/progress/${view}/${detail}${periodQuery(period)}`;
 
-/** What a detail page draws of its screen: How's part (the method, the figures and the lines) or the numbers'. */
+/**
+ * What a detail page draws of its screen: How's part (the method, the figures and the lines), the
+ * numbers' or a Look closer's. A closer is null when the view has none for this period (the view is
+ * in a state, or the detail is absent): the page then says so, in the view's state words when it has
+ * them (`state`).
+ */
 export type DetailPart =
 	| { detail: 'how'; how: Omit<ProgressScreen['how'], 'twins'> }
-	| { detail: 'numbers'; numbers: ScreenNumbers | null; twins: Twin[] };
+	| { detail: 'numbers'; numbers: ScreenNumbers | null; twins: Twin[] }
+	| {
+			detail: CloserDetail;
+			closer: Closer | null;
+			state: { statement: string; lead: string } | null;
+	  };
 
 /**
  * The part of `screen` that `detail`'s page draws, and nothing else of it: How's twins are the
- * numbers page's, so How is sent without them.
+ * numbers page's, so How is sent without them; a closer's page is sent that closer alone.
  */
 export function detailOf(screen: ProgressScreen, detail: Detail): DetailPart {
 	switch (detail) {
@@ -76,24 +93,45 @@ export function detailOf(screen: ProgressScreen, detail: Detail): DetailPart {
 		}
 		case 'numbers':
 			return { detail, numbers: screen.numbers, twins: screen.how.twins };
+		default: {
+			const closer = screen.more?.closers.find((c) => closerDetail(c.key) === detail) ?? null;
+			const { state } = screen;
+			return {
+				detail,
+				closer,
+				state: state ? { statement: state.statement, lead: state.lead } : null
+			};
+		}
 	}
 }
 
 /**
  * What /progress sends of a screen (D2): everything but what has a page of its own, so its page
- * data and the precached leaf stay small. `how` (with the chart tables) and the numbers are the
- * first; each closer's body follows in v2/15c. A view with no How page (Body weight) keeps its
- * `how`, which its screen draws as a disclosure.
+ * data and the precached leaf stay small. `how` (with the chart tables), the numbers and each
+ * closer's body are those; a closer is sent as its row, a link to its page over `period`. A view
+ * with no How page (Body weight) keeps its `how`, which its screen draws as a disclosure.
  */
-export function summaryOf(screen: ProgressScreen): ScreenSummary {
-	const { numbers: _numbers, ...rest } = screen;
-	if (detailId(screen.view, 'how') === null) return rest;
-	const { how: _how, ...summary } = rest;
-	return summary;
+export function summaryOf(screen: ProgressScreen, period: Period): ScreenSummary {
+	const { numbers: _numbers, more, ...rest } = screen;
+	const summary = {
+		...rest,
+		more: more && {
+			closers: more.closers.map(({ key, title, answer }) => ({
+				key,
+				title,
+				answer,
+				// A closer with no page would be a link to a 404: the detail test proves every one has.
+				href: `/progress/${screen.view}/${closerDetail(key)}${periodQuery(period)}`
+			}))
+		}
+	};
+	if (detailId(screen.view, 'how') === null) return summary;
+	const { how: _how, ...withoutHow } = summary;
+	return withoutHow;
 }
 
 /** The home's list and the summary of its screen. */
 export const summaryOfHome = (home: HomeData): HomeSummary => ({
 	list: home.list,
-	screen: summaryOf(home.screen)
+	screen: summaryOf(home.screen, home.list.period)
 });
