@@ -18,10 +18,13 @@
     session of the owner's own instead. Not saved: this browser refused the write.
   Ad-hoc links reload the page (data-sveltekit-reload): the flow reads the query once mounted.
   Every control is a primitive Button: 44 px, with hover and :focus-visible states.
+  The store this opens is closed when the flow goes: Back and Change leave it by client
+  navigation, which keeps the document. Where Start's write answers with anything but a started
+  workout, the new screen's heading takes the focus (the Start button it was on is gone).
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { preferences } from '#lib/client/preferences.svelte.ts';
 	import type { ChunkLoad } from '#lib/client/workout/active.svelte.ts';
 	import { workoutPath } from '#lib/client/workout/kinds.ts';
@@ -50,6 +53,9 @@
 	let writing = $state(false);
 	let starter: typeof Starter | null = null;
 	let store: WorkoutStore | null = null;
+	/** The flow has gone: a store still opening is closed as it opens. */
+	let gone = false;
+	let root: HTMLElement;
 
 	// Only ever rendered in the browser, once the page has read the query.
 	const next = encodeURIComponent(`${location.pathname}${location.search}`);
@@ -78,6 +84,7 @@
 		let outcome: StartOutcome;
 		try {
 			store ??= await starter.openStartStore();
+			if (gone) return store.close();
 			if ('lineage' in request) {
 				const planned = chosen ?? (await starter.planPlanned(request.lineage, { store }));
 				if (planned.status !== 'ready') outcome = planned;
@@ -102,7 +109,17 @@
 		}
 		writing = false;
 		shown = outcome;
+		if (chosen || direct) void focusHeading();
 		if (outcome.status === 'conflict') void openSheet();
+	}
+
+	/** The screen that replaced Start's: its heading, so the focus does not fall to the page. */
+	async function focusHeading() {
+		await tick();
+		const heading = root.querySelector<HTMLElement>('h2');
+		if (!heading) return;
+		heading.tabIndex = -1;
+		heading.focus({ preventScroll: true });
 	}
 
 	async function openSheet() {
@@ -118,12 +135,21 @@
 		discarding = false;
 		sheetOpen = false;
 		if (done) await begin(undefined, true);
-		else shown = { status: 'not-saved' };
+		else {
+			shown = { status: 'not-saved' };
+			void focusHeading();
+		}
 	}
 
 	const reload = () => location.reload();
 
-	onMount(() => void begin());
+	onMount(() => {
+		void begin();
+		return () => {
+			gone = true;
+			store?.close();
+		};
+	});
 </script>
 
 {#snippet adhoc()}
@@ -147,7 +173,13 @@
 	>
 {/snippet}
 
-<div class="start" data-sveltekit-reload data-testid="workout-start" data-status={shown.status}>
+<div
+	class="start"
+	data-sveltekit-reload
+	data-testid="workout-start"
+	data-status={shown.status}
+	bind:this={root}
+>
 	{#if shown.status === 'loading'}
 		<div class="loading" role="status" aria-busy="true" data-testid="workout-start-loading">
 			<p class="label">Getting your session ready</p>

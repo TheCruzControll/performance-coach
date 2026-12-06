@@ -9,15 +9,20 @@
     moving live (it needs the network: offline, the app's offline page).
   - The title, a line under it (`Five exercises · about 60 min`), then one 60 px row per exercise:
     its name, its sets and its load, in the words of the session page (overviewWords).
+  - The heading takes the focus as the overview replaces the skeleton, which a screen reader reads
+    out; while Start writes, Back and Change are inert, as Start is.
   - Start, the one filled button, stands at the foot of the window on a phone, Paper's 60 px; at a
     desk the overview is the readable column with no rail (D15), Start 260 px wide under the rows.
   - The Shell's top line has no place here: this screen draws its own (Back and Change), so while
     it shows the Shell's header is hidden and its body and foot pad nothing, as the set screen's
-    view does. The rules are here, in this lazy chunk, not in the Shell's stylesheet, which every
-    workout page inlines and precaches.
+    view does. The rules are here, in the start flow's chunk, not in the Shell's stylesheet, which
+    every workout page inlines and precaches. The chunk is kept out of the server build
+    (+page.svelte), so its stylesheet is precached once, as its file, and not inlined into the
+    prerendered page too.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { onMount } from 'svelte';
 	import type { StrengthKit } from '#lib/domain/workout/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -37,6 +42,9 @@
 
 	const words = $derived(overviewWords(kit));
 
+	let heading: HTMLElement;
+	onMount(() => heading.focus({ preventScroll: true }));
+
 	function back(event: MouseEvent) {
 		if (!inApp || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		event.preventDefault();
@@ -45,7 +53,7 @@
 </script>
 
 <div class="before-start" data-sveltekit-reload="off" data-testid="before-start">
-	<div class="top">
+	<div class="top" inert={busy}>
 		<a
 			class="back-link"
 			href={resolve('/(app)/today')}
@@ -59,9 +67,9 @@
 			>
 		{/if}
 	</div>
-	<h1>{kit.title}</h1>
+	<h1 tabindex="-1" bind:this={heading}>{kit.title}</h1>
 	<p>{words.subline}</p>
-	<ol>
+	<ol role="list">
 		{#each words.rows as row, i (i)}
 			<li>
 				<ListRow static title={row.label ? `${row.label} ${row.name}` : row.name} value={row.sets}>

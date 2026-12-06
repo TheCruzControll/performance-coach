@@ -1085,9 +1085,10 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   '3 × 0:45', and its prescribed load, 'find it' in tertiary on a baseline set, empty otherwise),
   and Start, the 60 px filled button at the window's foot, busy while it writes. It reads the kit
   saved on this device, so it opens with no signal. The Shell's top line is hidden while it shows
-  (rules in its own lazy stylesheet). At a desk it is the readable column with no rail, the
-  columns kept at the phone's 64 and 76 px (Paper draws 72 and 80), and Start 260 px wide under the
-  rows. A run, a class, an ad-hoc start
+  (rules in the start flow's own stylesheet, precached once). The heading takes the focus as it
+  replaces the skeleton, and Back and Change are inert while Start writes. At a desk it is the
+  readable column with no rail, the columns kept at the phone's 64 and 76 px (Paper draws 72 and
+  80), and Start 260 px wide under the rows. A run, a class, an ad-hoc start
   and a link to the workout already in progress go straight on, and a conflict answers first.
 - **The menus.** The × menu: Come back to it later (Today, where the resume bar waits), All
   exercises (`ExercisesSheet`), Add an exercise, the rest's Pause, Resume and Start again, Finish

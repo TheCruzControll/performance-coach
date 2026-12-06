@@ -23,6 +23,7 @@ import {
 	DESKTOP_WIDTHS,
 	expectNoShift,
 	expectNoSideScroll,
+	layoutShiftDuring,
 	layoutWidth,
 	tokenPx
 } from './desktop';
@@ -439,7 +440,16 @@ test.describe('the kit held or unreachable', () => {
 		const watched = [loading(page), page.getByTestId('workout-header')];
 		const before = [];
 		for (const box of watched) before.push(await boxOf(box));
-		await page.waitForTimeout(500);
+		// An observer installed now sees the shifts of the next 500 ms: Chromium does not put
+		// layout-shift entries on the performance timeline (getEntriesByType reads 0), and WebKit
+		// reports none, so there only the boxes are checked.
+		const reportsShift = await page.evaluate(() =>
+			PerformanceObserver.supportedEntryTypes.includes('layout-shift')
+		);
+		const settle = () => page.waitForTimeout(500);
+		const shift = reportsShift
+			? await layoutShiftDuring(page, settle)
+			: await settle().then(() => 0);
 		await fontsLoaded(page);
 		for (const [i, box] of watched.entries()) {
 			const after = await boxOf(box);
@@ -447,13 +457,6 @@ test.describe('the kit held or unreachable', () => {
 				expect(Math.abs(after[key] - before[i]![key]), `${key} of ${box}`).toBeLessThanOrEqual(1);
 			}
 		}
-		const shift = await page.evaluate(() =>
-			PerformanceObserver.supportedEntryTypes.includes('layout-shift')
-				? performance
-						.getEntriesByType('layout-shift')
-						.reduce((sum, e) => sum + (e as unknown as { value: number }).value, 0)
-				: 0
-		);
 		expect(shift, 'layout shift while starting').toBeLessThanOrEqual(0.01);
 
 		await page.waitForLoadState('load');

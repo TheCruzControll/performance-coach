@@ -375,15 +375,34 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   reads 'Five exercises' with no ' · about 60 min' until the device saves the kit again (Today
   does on idle; the workout page refreshes the kit it started from). `estMinutes` is optional, as
   every field added after v1. Closes by itself as kits are saved again.
-- **Before you start hides the Shell's top line by a rule in its own stylesheet (v2/10h).** The
-  rules (`main.workout:has(.before-start)` in `BeforeStart.svelte`) sit in the lazy chunk, not the
-  Shell's stylesheet, which every workout page inlines and precaches. They hold only while the
-  overview is the one screen of the body. Closes if the Shell grows a state for it.
-- **The precache has about 0.1 KB left by v2/10h's estimate (v2/10h).** Before you start adds
-  about 5.5 KB of the 5.6 KB the precache had left (288 files of 300, 1,094.4 of 1,100 KB on
-  main); the estimate, a minified compile of each changed module, is not a build, and CI's
-  `pnpm budgets` has the real figure. Closes with that figure in `docs/performance.md`, and a
-  decision on what leaves the precache before any later row grows it.
+- **Before you start hides the Shell's top line by a rule in the start flow's stylesheet
+  (v2/10h).** The rules (`main.workout:has(.before-start)` in `BeforeStart.svelte`) sit in the
+  start flow's chunk, not the Shell's stylesheet, which every workout page inlines and
+  precaches. The chunk is kept out of the server build (`+page.svelte`), so its stylesheet is
+  precached once, as its file, and not inlined into `/workout`'s page too. They hold only while
+  the overview is the one screen of the body. Closes if the Shell grows a state for it.
+- **The precache has little room left after v2/10h (v2/10h).** The first head measured 289
+  files and 1,101.3 KB against 1,100 KB, 1.3 KB over, because the stylesheet was inlined into
+  `/workout`'s page as well as precached; keeping the import out of the server build takes about
+  1.7 KB back by arithmetic, not a build (about 1,099.6 KB). Closes with CI's measured figure on
+  PR 794 in `docs/performance.md`, and a decision on what leaves the precache before any later
+  row grows it.
+- **Another tab can start the overview's session while it shows (v2/10h).** Start in tab A,
+  then Start in tab B: tab B's write is refused and it offers 'Discard and start' for the very
+  workout the owner is logging in tab A, where a fresh link would resume it. The overview can
+  stay open for minutes, which widens a window that was milliseconds. Closes when `StartFlow`
+  answers a conflict whose `plannedLineage` is the session's own by resuming it
+  (`workoutPath(active.kind)`), with an e2e over two tabs.
+- **After Change, the overview lists the session as the saved kit had it (v2/10h).** The kit
+  saved on this device is read without asking the server, and nothing re-saves it when the
+  session page edits the session, so Start from the session page's own Start lists the swapped
+  exercise as it was, and the workout page then offers 'Your plan changed'. Closes when the
+  overview fetches the fresh kit in the background once, online, and swaps it in while Start has
+  not been tapped, or the session page saves the lineage's kit after an edit.
+- **'Use the new plan' and Back's word (v2/10h, owner's call).** 'Use the new plan' on 'Your
+  plan changed' reopens `/workout?start=`, which now stops at Before you start, so it needs a
+  second Start. Back reads '‹ Today' (Paper) but goes back where the owner came from in the app,
+  the session page. Both follow the spec's defaults. Closes on the owner's answer.
 - **`ExerciseList` is drawn nowhere since v2/10d.** It was the side column from 1024 px; focus
   mode has none, and All exercises is `ExercisesSheet`'s rows (v2/10c), not this list, so
   `src/routes/workout/ExerciseList.svelte` is kept but unused. Closes when it is drawn again or
