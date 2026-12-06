@@ -459,6 +459,17 @@ and updates milestones.md.
   none only before one. `StrengthView`, `StrengthTrends`, `RunningView` and `RunningTrends` are
   deleted; General keeps its markup until `v2/14f`, and both views are one readable column until
   `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Progress Muay Thai, Training load, Consistency and Recovery (`v2/14f`).** The
+  General tab is four views in the same shape (`screens/muay-thai.ts`, `load.ts`,
+  `consistency.ts`, `recovery.ts`), each read from the general service: classes a week and their
+  effort with the minutes a week; the time trained and where the week sits against the owner's
+  usual, with last week by discipline; the sessions done of those due with adherence a week and
+  the five counts (moved too); the recovery verdict with the first measure's line, the four
+  measures and Look closer → Your notes. The home's rows open them, and `?view=general` opens
+  Consistency for the coach's links. Each view tells "nothing yet" from an empty period by its
+  own first day (a strength workout, a run, a class, a note), read once a view. `GeneralView`,
+  `GeneralTrends`, `view-layout.ts`, the route's `+page.ts` and its lazy sections are deleted. The
+  desktop list is `v2/14g`. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

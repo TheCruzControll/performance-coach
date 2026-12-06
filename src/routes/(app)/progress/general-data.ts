@@ -1,8 +1,9 @@
 /**
- * What Progress → General renders (GeneralView.svelte), arranged on the server from the general
- * service's figures (getGeneralDashboard), which come in the profile's units. Nothing is computed
- * again here: counts, loads, ratios, verdicts and notes are the service's; this module only
- * shapes them into tiles, chart data with table twins and words.
+ * What Progress's Muay Thai, Training load, Consistency and Recovery views draw on (screens/
+ * muay-thai.ts, load.ts, consistency.ts, recovery.ts, v2/14f; they were the General tab), arranged
+ * on the server from the general service's figures (getGeneralDashboard), which come in the
+ * profile's units. Nothing is computed again here: counts, loads, ratios, verdicts and notes are
+ * the service's; this module only shapes them into tiles, chart data with table twins and words.
  *
  * - Was the plan done? Adherence: its tile, the period's counts (completed, skipped, missed, off
  *   plan), each week's rate as a column against the good band, and this week so far.

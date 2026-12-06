@@ -501,18 +501,19 @@ describe('the home of an owner with history', () => {
 		expect(imperial.find((r) => r.key === 'running')!.value).toBe(`12.9${N}mi`);
 	});
 
-	it('opens something from every row: the four views not yet drawn open General (B, until v2/14f)', () => {
+	it('opens each row’s own view, keeping the period (v2/14f)', () => {
 		const { list } = home(HISTORY);
 		const hrefs = Object.fromEntries(list.rows.map((r) => [r.key, r.href]));
 		expect(hrefs).toEqual({
 			strength: '/progress?view=strength',
 			running: '/progress?view=running',
-			'muay-thai': '/progress?view=general',
-			load: '/progress?view=general',
-			consistency: '/progress?view=general',
-			recovery: '/progress?view=general'
+			'muay-thai': '/progress?view=muay-thai',
+			load: '/progress?view=load',
+			consistency: '/progress?view=consistency',
+			recovery: '/progress?view=recovery'
 		});
-		for (const r of list.rows) expect(r.href).toMatch(/^\/progress\?view=/);
+		const four = home({ ...HISTORY, period: '4w' }).list.rows;
+		for (const r of four) expect(r.href).toBe(`/progress?view=${r.key}&period=4w`);
 	});
 
 	it('says the trends’ window under the sentence when it is not the period’s, unless the sentence says it (A, R13)', () => {

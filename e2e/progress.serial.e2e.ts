@@ -3,10 +3,11 @@
  * built on the server from the overview service (screens/home.ts). On the twelve-weeks history its
  * numbers equal the SQL oracles (e2e/oracles/overview.ts) through data-value, which the How
  * section holds (it opens before its figures are read, as the home's own figures sit under it);
- * each verdict says its words and its window; each row opens its view (the four views not yet
- * drawn open General); the period is one line that opens the period sheet, whose links switch the
- * period and Back restores it; a refetch holds the frame, dimmed; the sheet's code failing to load
- * has Try again; offline the line says so, and a switch is cancelled; failed loads have a designed
+ * each verdict says its words and its window; each row opens its own view (v2/14f: Muay Thai,
+ * Training load, Consistency and Recovery too); the period is one line that opens the period
+ * sheet, whose links switch the period and Back restores it; a refetch holds the frame, dimmed;
+ * the sheet's code failing to load has Try again; offline the line says so, and a switch is
+ * cancelled; failed loads have a designed
  * state; a new owner and a first week are told what appears and when; the profile's units win
  * over the device's; axe is clean in both themes, the sheet open too.
  *
@@ -214,22 +215,28 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId('progress-window')).toHaveCount(0);
 	});
 
-	test('each row opens its view: the four not yet drawn open General, and none is a dead link', async ({
-		page
-	}) => {
+	test('each row opens its own view, and none is a dead link', async ({ page }) => {
 		await gotoHydrated(page, '/progress');
 		const rows = page.locator('[data-testid^="row-"]');
 		await expect(rows.first()).toBeVisible();
 		const hrefs = await rows.evaluateAll((els) =>
-			els.map((el) => [el.getAttribute('data-testid'), el.getAttribute('href')])
+			els.map((el) => ({
+				testid: el.getAttribute('data-testid') ?? '',
+				href: el.getAttribute('href')
+			}))
 		);
-		expect(hrefs.length, 'the home lists its views').toBeGreaterThan(0);
-		for (const [testid, href] of hrefs)
-			expect(href, `${testid} opens a view`).toMatch(
-				/^\/progress\?view=(strength|running|general)$/
+		const views = hrefs.map(({ testid }) => testid.slice('row-'.length));
+		// Twelve weeks of hybrid training: every view has a row.
+		for (const view of ['strength', 'running', 'muay-thai', 'load', 'consistency', 'recovery'])
+			expect(views, 'the home lists its views').toContain(view);
+		for (const { testid, href } of hrefs)
+			expect(href, `${testid} opens its own view`).toBe(
+				`/progress?view=${testid.slice('row-'.length)}`
 			);
+		const last = views.at(-1)!;
 		await rows.last().click();
-		await expect(page).toHaveURL(/\/progress\?view=(strength|running|general)$/);
+		await expect(page).toHaveURL(new RegExp(`/progress\\?view=${last}$`));
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', last);
 	});
 
 	test('a period link updates the numbers and the URL, and Back restores them', async ({

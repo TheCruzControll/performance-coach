@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { DisciplineVerdict, Verdict } from '#lib/domain/analytics/overview.ts';
 import type { EvidenceCall } from '#lib/domain/analytics/overview.ts';
 import type { TrendFigures, TrendResult } from '#lib/domain/analytics/trend.ts';
+import { NO_NOTES } from './general-data.ts';
 import * as w from './progress-words.ts';
 
 const N = ' ';
@@ -80,6 +81,14 @@ describe('bare', () => {
 		expect(w.bare(`+6${N}km`)).toBe('+6');
 		expect(w.bare(`−0.6${N}kg`)).toBe('−0.6');
 		expect(w.bare(`3${N}points`)).toBe('3');
+	});
+
+	it('drops a count’s word in the singular too: 1 run is 1, not 1 run (v2/14e review)', () => {
+		expect(w.bare(`1${N}run`)).toBe('1');
+		expect(w.bare(`2${N}runs`)).toBe('2');
+		expect(w.bare(`1${N}set`)).toBe('1');
+		expect(w.bare(`1${N}session`)).toBe('1');
+		expect(w.bare(`+1${N}point`)).toBe('+1');
 	});
 
 	it('keeps a duration’s hours: +1 h 10 min is +1 h 10, and +45 min keeps its unit', () => {
@@ -810,8 +819,10 @@ describe('the Strength view’s Look closer answers (6.1)', () => {
 		expect(w.groupsAnswer([g('Biceps', 'no_target')])).toBe('No ranges yet');
 	});
 
-	it('says the hard sets as hard sets, and nothing without a figure', () => {
+	it('says the hard sets as hard sets, one in the singular, and nothing without a figure', () => {
 		expect(w.hardSetsAnswer(`58${N}sets`)).toBe('58 hard sets');
+		expect(w.hardSetsAnswer(`1${N}set`)).toBe('1 hard set');
+		expect(w.hardSetsAnswer(`0${N}sets`)).toBe('0 hard sets');
 		expect(w.hardSetsAnswer(null)).toBeNull();
 	});
 
@@ -917,5 +928,238 @@ describe('a view’s own states (7, 10.4)', () => {
 		expect(w.viewEmptyPeriod(w.VIEW_STATE.strength.none, '52w')).toBe(
 			'No lifting in the last 12 months'
 		);
+	});
+
+	it.each([
+		[
+			'muay-thai',
+			'No Muay Thai yet',
+			'Log a class and it shows here.',
+			'Your first week of Muay Thai is under way',
+			'No Muay Thai in the last 4 weeks'
+		],
+		[
+			'load',
+			'Nothing logged yet',
+			'Finish a session and it shows here.',
+			'Your first week of training is under way',
+			'Nothing logged in the last 4 weeks'
+		],
+		[
+			'consistency',
+			'Nothing logged yet',
+			'Finish a session and it shows here.',
+			'Your first week of training is under way',
+			'Nothing logged in the last 4 weeks'
+		],
+		[
+			'recovery',
+			'No recovery notes yet',
+			NO_NOTES.description,
+			'Your first week of recovery notes is under way',
+			'No recovery notes in the last 4 weeks'
+		]
+	] as const)(
+		'says %s’s states: nothing yet, its first week, an empty period',
+		(view, none, lead, first, empty) => {
+			const own = w.VIEW_STATE[view];
+			expect(own.new).toEqual({ statement: none, lead });
+			expect(own.firstWeek).toBe(first);
+			expect(w.viewEmptyPeriod(own.none, '4w')).toBe(empty);
+		}
+	);
+});
+
+// ---- Muay Thai (6.3) -----------------------------------------------------------------------------
+
+describe('the Muay Thai sentence (6.3)', () => {
+	it('says the classes a week in words to ten, one decimal past, or the count when a week rounds to none', () => {
+		expect(w.classesWords(24, 12)).toBe('Two classes a week');
+		expect(w.classesWords(12, 12)).toBe('One class a week');
+		expect(w.classesWords(18, 12)).toBe('1.5 classes a week');
+		expect(w.classesWords(144, 12)).toBe('12 classes a week');
+		expect(w.classesWords(1, 26)).toBe('One class in these weeks');
+		expect(w.classesWords(2, 52)).toBe('Two classes in these weeks');
+	});
+
+	it('says the load as effort: a real rise harder, a fall lighter, steady, and nothing too soon', () => {
+		const two = 'Two classes a week';
+		expect(w.muayThaiStatement(two, real('up', null))).toBe(
+			'Two classes a week, and they are getting harder'
+		);
+		expect(w.muayThaiStatement(two, real('down', null))).toBe(
+			'Two classes a week, and they are getting lighter'
+		);
+		expect(w.muayThaiStatement(two, normal())).toBe('Two classes a week, at a steady effort');
+		expect(w.muayThaiStatement(two, insufficient(1, 6))).toBe(two);
+		expect(w.muayThaiStatement(two, null)).toBe(two);
+	});
+});
+
+// ---- Training load (6.4) -------------------------------------------------------------------------
+
+describe('the Training load sentence (6.4)', () => {
+	const time = (trend: TrendResult, biggest: 'period' | 'ever' | null = null) => ({
+		biggest,
+		trend,
+		shown: `8${N}h 20`
+	});
+
+	it('says the time trained more, steady, less or so far', () => {
+		expect(w.loadStatement(time(real('up', true)), null)).toBe(
+			`You’re training more, 8${N}h 20 a week`
+		);
+		expect(w.loadStatement(time(normal()), null)).toBe(`You train a steady 8${N}h 20 a week`);
+		expect(w.loadStatement(time(real('down', false)), null)).toBe(
+			`You’re training less, 8${N}h 20 a week`
+		);
+		expect(w.loadStatement(time(insufficient(2, 6)), null)).toBe(
+			`You trained 8${N}h 20 a week so far`
+		);
+	});
+
+	it('says the biggest week in these weeks, or yet over everything, before its verdict', () => {
+		expect(w.loadStatement(time(normal(), 'period'), null)).toBe(
+			'Your biggest week in these weeks'
+		);
+		expect(w.loadStatement(time(normal(), 'ever'), null)).toBe('Your biggest week yet');
+	});
+
+	it('adds where this week sits by the ratio’s zone: typical, low, raised', () => {
+		const more = time(real('up', true));
+		expect(w.loadStatement(more, 'typical')).toBe(
+			`You’re training more, 8${N}h 20 a week, and still inside what you can handle`
+		);
+		expect(w.loadStatement(more, 'low')).toBe(
+			`You’re training more, 8${N}h 20 a week, and well inside what you can handle`
+		);
+		expect(w.loadStatement(time(normal(), 'period'), 'raised')).toBe(
+			'Your biggest week in these weeks, a little above what you’re used to'
+		);
+	});
+
+	it('says a sharp rise alone, in place of both clauses (Paper, Row 4 "Load rising fast")', () => {
+		expect(w.loadStatement(time(real('up', true), 'period'), 'sharp')).toBe(
+			'This week jumped a lot. Next week should hold level'
+		);
+		expect(w.SHARP_RISE).toBe('This week jumped a lot. Next week should hold level');
+	});
+});
+
+// ---- Consistency (6.5) ---------------------------------------------------------------------------
+
+describe('the Consistency sentence (6.5)', () => {
+	const sessions = { count: 72, weeks: 12 };
+
+	it('says the sessions done of those due, and every week trained when it was', () => {
+		expect(w.consistencyStatement({ completed: 46, due: 48 }, true, sessions)).toBe(
+			'You did 46 of 48 sessions and trained every week'
+		);
+		expect(w.consistencyStatement({ completed: 46, due: 48 }, false, sessions)).toBe(
+			'You did 46 of 48 sessions'
+		);
+		expect(w.consistencyStatement({ completed: 1, due: 1 }, false, sessions)).toBe(
+			'You did 1 of 1 session'
+		);
+	});
+
+	it('says the sessions a week with nothing due, and their count when a week rounds to none', () => {
+		expect(w.consistencyStatement({ completed: 0, due: 0 }, true, sessions)).toBe(
+			'You train 6 sessions a week, with no plan to count against'
+		);
+		expect(w.consistencyStatement({ completed: 0, due: 0 }, true, { count: 12, weeks: 12 })).toBe(
+			'You train 1 session a week, with no plan to count against'
+		);
+		expect(w.consistencyStatement({ completed: 0, due: 0 }, false, { count: 1, weeks: 26 })).toBe(
+			'You trained 1 session in these weeks, with no plan to count against'
+		);
+	});
+
+	it('says the chart’s ends by each week’s own counts, last week or its month, by week or month', () => {
+		const first = { completed: 6, due: 6, at: '2026-09-21' };
+		expect(
+			w.adherenceEnds(
+				'week',
+				first,
+				{ completed: 5, due: 6, at: '2026-10-26', latest: true },
+				false
+			)
+		).toEqual({ from: '6 of 6 in September', to: '5 of 6 last week' });
+		expect(
+			w.adherenceEnds(
+				'week',
+				first,
+				{ completed: 5, due: 6, at: '2026-10-12', latest: false },
+				false
+			)
+		).toEqual({ from: '6 of 6 in September', to: '5 of 6 in October' });
+		expect(
+			w.adherenceEnds(
+				'month',
+				{ completed: 20, due: 24, at: '2025-09-01' },
+				{ completed: 18, due: 20, at: '2026-10-01', latest: true },
+				true
+			)
+		).toEqual({ from: '20 of 24 in September 2025', to: '18 of 20 last month' });
+	});
+});
+
+// ---- Recovery (6.6) ------------------------------------------------------------------------------
+
+describe('the Recovery sentence (6.6)', () => {
+	const m = (name: string, call: EvidenceCall, better: 'up' | 'down' = 'up'): w.MeasureCall => ({
+		name,
+		call,
+		better
+	});
+	const holding = [m('Energy', 'steady'), m('Sleep', 'steady')];
+
+	it.each([
+		['improving', 'Your recovery is getting better'],
+		['holding', 'You are recovering well'],
+		['mixed', 'Your recovery is mixed'],
+		['declining', 'Your recovery is slipping'],
+		['not_enough_data', 'A few more check-ins and your recovery has a trend']
+	] as const)('says %s as one sentence when nothing moved', (verdict, sentence) => {
+		expect(w.recoveryStatement(verdict, holding)).toBe(sentence);
+	});
+
+	it('adds up to two measures that moved, better first, then worse, then steady', () => {
+		expect(
+			w.recoveryStatement('holding', [
+				m('Energy', 'better'),
+				m('Sleep', 'steady'),
+				m('Stress', 'steady', 'down')
+			])
+		).toBe('You are recovering well. Energy is up and sleep is holding');
+		expect(
+			w.recoveryStatement('mixed', [
+				m('Energy', 'steady'),
+				m('Sleep', 'worse'),
+				m('Soreness', 'better', 'down')
+			])
+		).toBe('Your recovery is mixed. Soreness is down and sleep is down');
+	});
+
+	it('says a measure as its number moves: soreness and stress better are down, worse are up', () => {
+		expect(
+			w.recoveryStatement('declining', [m('Stress', 'worse', 'down'), m('Energy', 'worse')])
+		).toBe('Your recovery is slipping. Stress is up and energy is down');
+		expect(w.recoveryStatement('improving', [m('Soreness', 'better', 'down')])).toBe(
+			'Your recovery is getting better. Soreness is down'
+		);
+	});
+
+	it('says a row’s change as its number moved: up, down, steady, too soon', () => {
+		expect(w.rawChange(real('up', true))).toBe('up');
+		expect(w.rawChange(real('down', true))).toBe('down');
+		expect(w.rawChange(real('up', false))).toBe('up');
+		expect(w.rawChange(normal())).toBe('steady');
+		expect(w.rawChange(insufficient(1, 6))).toBe('too soon');
+	});
+
+	it('counts the notes: 12 notes, 1 note', () => {
+		expect(w.notesAnswer(12)).toBe('12 notes');
+		expect(w.notesAnswer(1)).toBe('1 note');
 	});
 });

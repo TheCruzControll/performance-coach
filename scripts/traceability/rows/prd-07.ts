@@ -180,7 +180,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '7.7',
 		quote: 'wider layouts where the width helps (analytics, a list beside its editor)',
 		surface: 'screen',
-		meets: ['src/routes/(app)/progress/view-layout.ts', 'src/routes/(app)/profile/[section]'],
+		meets: ['src/routes/(app)/progress/+page.svelte', 'src/routes/(app)/profile/[section]'],
 		proof: [
 			{
 				kind: 'e2e',

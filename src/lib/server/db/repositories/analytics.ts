@@ -15,6 +15,8 @@ import {
 	blockInputs,
 	exerciseMuscles,
 	firstActivity,
+	firstRecoveryNote,
+	firstWorkoutOf,
 	plannedFacts,
 	prescriptionFacts,
 	programsInRange,
@@ -208,6 +210,21 @@ export function createAnalyticsRepository(db: Executor) {
 		async firstActivity(ownerId: string): Promise<Date | null> {
 			const [row] = await firstActivity(db, ownerId);
 			return row?.at ?? null;
+		},
+
+		/** When the first counted workout of a kind or a session type started; null before any. */
+		async firstWorkoutOf(
+			ownerId: string,
+			of: Parameters<typeof firstWorkoutOf>[2]
+		): Promise<Date | null> {
+			const [row] = await firstWorkoutOf(db, ownerId, of);
+			return row?.at ?? null;
+		},
+
+		/** The day of the first recovery note; null before any. */
+		async firstRecoveryNote(ownerId: string): Promise<IsoDate | null> {
+			const [row] = await firstRecoveryNote(db, ownerId);
+			return row?.on ?? null;
 		}
 	};
 }

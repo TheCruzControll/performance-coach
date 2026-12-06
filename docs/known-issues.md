@@ -580,11 +580,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   spec are open owner questions, each with the default built (docs/decisions.md, 2026-12-05). Q14's
   two cited titles keep their names until the first full run after v2/14g; their bodies say what
   they check now.
-- **Progress is built in steps (`v2/14c`, `v2/14d`, `v2/14e`).** The home is one sentence, one
-  chart and the list of views, and the period is one line and a sheet on every screen; Strength
-  and Running are in the same shape (v2/14e); General keeps its markup under the top line
-  (v2/14f); the home, Strength and Running are one column on desktop, a view with no list beside
-  it (v2/14g). Closes with those rows.
+- **Progress is built in steps (`v2/14c` to `v2/14f`).** The home is one sentence, one chart and
+  the list of views, and the period is one line and a sheet on every screen; Strength and Running
+  (v2/14e), and Muay Thai, Training load, Consistency and Recovery (v2/14f), are in the same shape;
+  the home and every view are one column on desktop, a view with no list beside it (v2/14g).
+  Closes with that row.
 - **Progress's Strength and Running defaults, not yet confirmed (`v2/14e`).** Built from spec 6.1
   and 6.2 with these choices (docs/decisions.md, 2026-12-05): a lift short of a trend says "Two
   more weeks", not 6.1's "sessions", as its trend counts weekly estimates; the answer under Best
@@ -594,21 +594,34 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   row only, and holds the pace twins, which How then leaves out (each twin drawn once, not twice
   as 6.2 lists them); a pace row's change is per km or mile in the owner's unit; a muscle group's
   status sits in the 64 px change column and wraps; a view with nothing in the period says so of
-  the period ("No runs in the last 4 weeks", S3) whenever any workout was logged before it, and
-  "No runs yet" (S1) only when none was: no service says whether a view itself was ever logged,
-  so the dashboards give the day of the owner's first workout of any kind, and an owner who never
-  ran but trained before the period reads the empty period's words, which are true either way.
-  Running reads that day at every period now (one more query on its view and the coach's running
-  reads; the home's is shared). The Strength sentence reads the strength verdict over every key
+  the period ("No runs in the last 4 weeks", S3) when its own kind was logged before it, and "No
+  runs yet" (S1) when it never was (v2/14f: each view asks for its own first day, `firstOf`).
+  The running service still reads the first workout of any kind at every period, as v2/14e made
+  it (one query on the view and the coach's running reads), though the view now reads its own
+  day beside it. The Strength sentence reads the strength verdict over every key
   lift, without the overview's check that a strength session falls in the trend's weeks. Closes
   when the owner confirms them or asks for others.
 - **The service-worker precache is close to its cap (`v2/14e`).** Main measured 1,097.8 KB of
   the 1,100 KB install download; v2/14e's Look closer rows ride in the Progress chunk every tab
   precaches, and its first build measured 1,100.8 KB. The rows were folded into `ProgressScreen`
   and its CSS shared to bring it back under the cap, leaving about a kilobyte of room (CI's
-  budgets job reports the figure). v2/14f and v2/14g add to the same chunk, so each must win back
-  what it adds, or the owner raises `precacheKb` in `scripts/check-budgets.ts`. Closes when the
-  precache has room again.
+  budgets job reports the figure). v2/14f builds its four views on the server and deletes
+  General's client code (`GeneralView`, `GeneralTrends`, `SectionLoader`, the route's `+page.ts`
+  and `trends.ts`), so it should give room back; that is not measured here (no build on this
+  machine). v2/14g adds to the same chunk, so it must win back what it adds, or the owner raises
+  `precacheKb` in `scripts/check-budgets.ts`. Closes when the precache has room again.
+- **Progress's Muay Thai, Training load, Consistency and Recovery defaults, not yet confirmed
+  (`v2/14f`).** Built from spec 6.3 to 6.6 with these choices (docs/decisions.md, 2026-12-05):
+  Muay Thai's minutes are the combat group's share of the time by discipline, and with less than
+  one class a week its sentence says the count ("One class in these weeks"); Consistency with no
+  plan says the mean sessions a week where 6.5 says the sessions tile's value, a period total;
+  Recovery's second sentence names only measures that moved, and none when all hold; Training
+  load's and Consistency's How add "Up, level, down" (and Training load the time trained's
+  method) to the items 6.4 and 6.5 list; the rows of a list with no change column take the value
+  at the row's end, up to 60 % of it; a first week's rows are each view's own (classes, sessions,
+  time, notes so far, or done of due). The Look closer keying is proven by a switch from Strength
+  to Running, as no period of the twelve-weeks history changes a view's Look closer rows. Closes
+  when the owner confirms them or asks for others.
 - **Progress's Look closer rows close again after Back (`v2/14e`).** A record, the sixth key lift
   and All lifts' other lifts are links inside a closed disclosure. Following one and going Back
   remounts Progress with every disclosure closed, so the page is shorter than the scroll position
@@ -654,9 +667,10 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 - **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
   nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
-  Progress's views are Overview, Strength, Running and General: no Weight view, and no trend, rate
-  or target line anywhere on a screen. PRD §3 (physical goals: body weight, weight targets) and
-  §10 (easy to see whether the owner is improving). The Weight view's actions exist on `/progress`
+  Progress's views are Strength, Running, Muay Thai, Training load, Consistency and Recovery,
+  under its home (v2/14f): no Weight view, and no trend, rate or target line anywhere on a
+  screen. PRD §3 (physical goals: body weight, weight targets) and §10 (easy to see whether the
+  owner is improving). The Weight view's actions exist on `/progress`
   (`src/routes/(app)/progress/+page.server.ts`) and no screen posts to them; docs/progress.md
   ("Weight tracking, started") says the screens come after it. Reproduce: weigh in on Profile on
   two days, open Progress, look for the weight. Marked in act 6 (a Weight view on Progress).
@@ -964,11 +978,6 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   its own, reads whatever `backup_runs` holds. Closes when the a11y sweep or the gallery seeds a
   warning state, or the owner checks it on the phone.
   (`src/routes/(app)/profile/+page.svelte`)
-- **A ListRow with no action is a no-op button.** Progress's General trend rows
-  (`GeneralTrends.svelte`; Running's went with v2/14e) pass neither `href` nor `onclick`, so `ListRow`
-  (`src/lib/ui/components/ListRow.svelte`) renders a focusable button that does nothing, with a
-  chevron. Found building m9/52, which added `static` for its own row. Closes when those rows pass
-  `static`. Not fixed here: it changes Progress's roles and screenshots.
 - **Tests that leave their case to WebKit never run in CI.** Eight tests of the main group skip on
   Chromium for WebKit to cover, among them `e2e/signout.e2e.ts`'s sign-out,
   `e2e/launch-webkit.e2e.ts` and the three in `e2e/signout-pending.e2e.ts`, but CI runs WebKit for

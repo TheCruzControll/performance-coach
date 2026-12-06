@@ -13,7 +13,8 @@
   section's figures as plain rows (FigureRows), its lines, the rows that go to a page (ListRow)
   and its table twins, with no chart, under the test id of the section it replaces
   (strength-groups, running-hr …); v2/15 keeps its closer-{key}. The rows are keyed by that key,
-  so an open one stays with its own section when the period changes the list.
+  so an open one stays with its own section when the data changes the list (another period, or
+  another view drawn by this same screen).
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -45,6 +46,7 @@
 {#snippet twins(items: Twin[])}
 	{#each items as twin, i (i)}
 		<div class="twin" data-testid={twin.testid}>
+			{#if twin.note}<p class="line">{twin.note}</p>{/if}
 			<ChartTable title={twin.title} label={twin.label} {...twin.table} />
 		</div>
 	{/each}
@@ -95,7 +97,7 @@
 	{/if}
 
 	{#if screen.rows.length > 0}
-		<div class="rows">
+		<div class="rows" data-testid={screen.rowsTestid}>
 			<FigureRows rows={screen.rows} wide={screen.wide} data-testid="progress-rows" />
 		</div>
 	{/if}
@@ -268,6 +270,8 @@
 	}
 
 	.twin {
+		display: grid;
+		gap: var(--space-2);
 		min-width: 0;
 	}
 

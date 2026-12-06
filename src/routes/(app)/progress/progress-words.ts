@@ -16,7 +16,7 @@ import {
 import { PERIODS, type Period } from '#lib/domain/analytics/period-names.ts';
 import type { MetricArea, MetricId } from '#lib/domain/analytics/metrics.ts';
 import type { TrendResult } from '#lib/domain/analytics/trend.ts';
-import type { LoadGroup } from '#lib/domain/analytics/workload.ts';
+import type { AcwrZone, LoadGroup } from '#lib/domain/analytics/workload.ts';
 import { weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { NBSP } from '#lib/domain/units.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
@@ -26,7 +26,7 @@ import {
 	type TileVerdict,
 	type VerdictWindow
 } from '#lib/ui/analytics/verdict-words.ts';
-import { PERIOD_WORDS } from './params.ts';
+import { PERIOD_WORDS, type ProgressView } from './params.ts';
 
 export const MINUS = '−';
 
@@ -80,11 +80,14 @@ export function countWords(n: number, capital = false): string {
 
 /**
  * A delta as the change column shows it, without the unit the value column already carries:
- * '+6 km' → '+6', '−0.6 kg' → '−0.6'. Durations keep their hours: '+1 h 10 min' → '+1 h 10', '+45 min'
- * stays.
+ * '+6 km' → '+6', '−0.6 kg' → '−0.6', and a count's word in the singular too: '1 run' → '1'.
+ * Durations keep their hours: '+1 h 10 min' → '+1 h 10', '+45 min' stays.
  */
 export function bare(text: string): string {
-	const unitless = text.replace(/[\s\u00a0]+(kg|lb|km|mi|m|AU|sets|runs|sessions|points|RPE)$/, '');
+	const unitless = text.replace(
+		/[\s\u00a0]+(kg|lb|km|mi|m|AU|sets?|runs?|sessions?|points?|RPE)$/,
+		''
+	);
 	return /(^|\s)h(\s|$)/.test(unitless) ? unitless.replace(/[\s\u00a0]+min$/, '') : unitless;
 }
 
@@ -563,9 +566,14 @@ export function groupsAnswer(
 	return 'On target';
 }
 
-/** Weekly volume's answer (6.1): the hard-sets figure as 'hard sets', '58 hard sets'; null without one. */
+/**
+ * Weekly volume's answer (6.1): the hard-sets figure as 'hard sets', '58 hard sets', '1 hard set';
+ * null without one.
+ */
 export function hardSetsAnswer(value: string | null): string | null {
-	return value === null ? null : `${bare(value)} hard sets`;
+	if (value === null) return null;
+	const n = bare(value);
+	return `${n} hard ${n === '1' ? 'set' : 'sets'}`;
 }
 
 /**
@@ -660,6 +668,181 @@ export function heartRateAnswer(
 	return first ? `${first.bpm}, ${inSentence(first.type)}` : null;
 }
 
+// ---- Muay Thai (6.3) ----------------------------------------------------------------------------
+
+/**
+ * Classes a week (6.3): 'Two classes a week', 'One class a week', '1.5 classes a week' (one decimal,
+ * '.0' dropped), from the sessions over the period's complete weeks. A week that rounds to nothing
+ * says the count instead: 'One class in these weeks'.
+ */
+export function classesWords(sessions: number, weeks: number): string {
+	const noun = (n: number) => (n === 1 ? 'class' : 'classes');
+	const weekly = perWeekText(weeks > 0 ? sessions / weeks : 0);
+	if (weekly === '0') return `${countWords(sessions, true)} ${noun(sessions)} in these weeks`;
+	const n = Number(weekly);
+	return `${countWords(n, true)} ${noun(n)} a week`;
+}
+
+/**
+ * The Muay Thai sentence (6.3): the classes a week, then the load's trend said as effort: 'Two
+ * classes a week, and they are getting harder' (a real rise), '…, and they are getting lighter'
+ * (a real fall), '…, at a steady effort' (normal variation), and nothing more while the load has
+ * too little data for a trend (D10: no RPE trend per class is computed).
+ */
+export function muayThaiStatement(classes: string, load: TrendResult | null): string {
+	switch (load?.verdict) {
+		case 'real_trend':
+			return `${classes}, and they are getting ${load.direction === 'up' ? 'harder' : 'lighter'}`;
+		case 'normal_variation':
+			return `${classes}, at a steady effort`;
+		default:
+			return classes;
+	}
+}
+
+// ---- Training load (6.4) ------------------------------------------------------------------------
+
+/** Where this week's load sits against the owner's usual (6.4), by the acute:chronic zone. */
+const ZONE_CLAUSE: Readonly<Record<Exclude<AcwrZone, 'sharp'>, string>> = {
+	low: ', and well inside what you can handle',
+	typical: ', and still inside what you can handle',
+	raised: ', a little above what you’re used to'
+};
+
+/** A sharp rise says this alone, in place of both clauses (Paper, Row 4 "Load rising fast"). */
+export const SHARP_RISE = 'This week jumped a lot. Next week should hold level';
+
+/**
+ * The Training load sentence (6.4). Its first clause is training time: the latest complete week
+ * the period's biggest ('Your biggest week in these weeks'; 'Your biggest week yet' over
+ * everything), else its verdict on the mean week: 'You’re training more, 8 h 20 a week', 'You
+ * train a steady 8 h 20 a week', 'You’re training less, 6 h a week', 'You trained 8 h 20 a week so
+ * far'. Then the ratio's zone: ', and still inside what you can handle' (typical), ', and well
+ * inside …' (low), ', a little above what you’re used to' (raised); none before the ratio exists.
+ * A sharp rise replaces both (SHARP_RISE).
+ */
+export function loadStatement(
+	time: { biggest: 'period' | 'ever' | null; trend: TrendResult; shown: string },
+	zone: AcwrZone | null
+): string {
+	if (zone === 'sharp') return SHARP_RISE;
+	const { biggest, trend, shown } = time;
+	let lead: string;
+	if (biggest)
+		lead = biggest === 'ever' ? 'Your biggest week yet' : 'Your biggest week in these weeks';
+	else if (trend.verdict === 'real_trend') {
+		const less = trend.good === false || (trend.good === null && trend.direction === 'down');
+		lead = `You’re training ${less ? 'less' : 'more'}, ${shown} a week`;
+	} else if (trend.verdict === 'normal_variation') lead = `You train a steady ${shown} a week`;
+	else lead = `You trained ${shown} a week so far`;
+	return `${lead}${zone ? ZONE_CLAUSE[zone] : ''}`;
+}
+
+// ---- Consistency (6.5) --------------------------------------------------------------------------
+
+/**
+ * The Consistency sentence (6.5): 'You did 46 of 48 sessions and trained every week' (every
+ * complete week since the first had a session), or without its clause; with nothing due, the
+ * sessions a week: 'You train 6 sessions a week, with no plan to count against' ('You trained 2
+ * sessions in these weeks, …' when a week rounds to nothing).
+ */
+export function consistencyStatement(
+	total: { completed: number; due: number },
+	everyWeek: boolean,
+	sessions: { count: number; weeks: number }
+): string {
+	const noun = (n: number | string) => (n === 1 || n === '1' ? 'session' : 'sessions');
+	if (total.due === 0) {
+		const { count, weeks } = sessions;
+		const weekly = perWeekText(weeks > 0 ? count / weeks : 0);
+		const done =
+			weekly === '0'
+				? `You trained ${count} ${noun(count)} in these weeks`
+				: `You train ${weekly} ${noun(weekly)} a week`;
+		return `${done}, with no plan to count against`;
+	}
+	const did = `You did ${total.completed} of ${total.due} ${noun(total.due)}`;
+	return everyWeek ? `${did} and trained every week` : did;
+}
+
+/**
+ * Adherence's ends (6.5): a week's own counts, '6 of 6 in September' and '5 of 6 last week'; by
+ * month, '20 of 24 in September' and '18 of 20 last month'. `last` is not the latest complete
+ * week (or month) when nothing was due in it: then it says its month too.
+ */
+export function adherenceEnds(
+	bucket: 'week' | 'month',
+	first: { completed: number; due: number; at: IsoDate },
+	last: { completed: number; due: number; at: IsoDate; latest: boolean },
+	withYear: boolean
+): { from: string; to: string } {
+	const of = (c: { completed: number; due: number }) => `${c.completed} of ${c.due}`;
+	const when = last.latest
+		? bucket === 'week'
+			? 'last week'
+			: 'last month'
+		: `in ${monthOf(last.at, withYear)}`;
+	return { from: `${of(first)} in ${monthOf(first.at, withYear)}`, to: `${of(last)} ${when}` };
+}
+
+// ---- Recovery (6.6) -----------------------------------------------------------------------------
+
+/** The Recovery sentence's first clause, by the recovery verdict (6.6; Paper's 'well' for steady). */
+const RECOVERY_SENTENCE: Readonly<Record<Verdict, string>> = {
+	improving: 'Your recovery is getting better',
+	holding: 'You are recovering well',
+	mixed: 'Your recovery is mixed',
+	declining: 'Your recovery is slipping',
+	not_enough_data: 'A few more check-ins and your recovery has a trend'
+};
+
+/** A recovery measure as the Recovery sentence reads it: its call in the verdict, and its better way. */
+export interface MeasureCall {
+	name: string;
+	call: EvidenceCall;
+	/** Which way its number goes when it is better: energy and sleep up, soreness and stress down. */
+	better: 'up' | 'down';
+}
+
+/**
+ * The Recovery sentence (6.6): the verdict ('You are recovering well'), then, when any measure has
+ * a real trend, up to two measures, better first, then worse, then steady, said as their numbers
+ * move: 'Energy is up and sleep is holding' (soreness that is better 'is down'). `measures` is in
+ * the screen's order: energy, sleep, soreness, stress.
+ */
+export function recoveryStatement(verdict: Verdict, measures: readonly MeasureCall[]): string {
+	const first = RECOVERY_SENTENCE[verdict];
+	const of = (call: EvidenceCall) => measures.filter((m) => m.call === call);
+	if (of('better').length + of('worse').length === 0) return first;
+	const said = [...of('better'), ...of('worse'), ...of('steady')].slice(0, 2);
+	const moves = (m: MeasureCall) =>
+		m.call === 'steady'
+			? 'is holding'
+			: (m.call === 'better') === (m.better === 'up')
+				? 'is up'
+				: 'is down';
+	const parts = said.map((m, i) => `${i === 0 ? m.name : inSentence(m.name)} ${moves(m)}`);
+	return `${first}. ${parts.join(' and ')}`;
+}
+
+/**
+ * A recovery measure's change column (6.6): the way its number moved, as the row shows the number,
+ * not whether that is better: 'up', 'down', 'steady' or 'too soon'.
+ */
+export function rawChange(trend: TrendResult): string {
+	switch (trend.verdict) {
+		case 'real_trend':
+			return trend.direction === 'up' ? 'up' : 'down';
+		case 'normal_variation':
+			return 'steady';
+		case 'insufficient_data':
+			return 'too soon';
+	}
+}
+
+/** Your notes' answer (6.6): their count, '12 notes', '1 note'. */
+export const notesAnswer = (n: number) => `${n} ${n === 1 ? 'note' : 'notes'}`;
+
 /** The Recovery row's value: 'Better', 'Steady', 'Mixed', 'Worse' or 'Too soon'. */
 export function recoveryWord(verdict: Verdict): string {
 	const words: Record<Verdict, string> = {
@@ -710,9 +893,20 @@ export const HOME_STATE = {
 	}
 } as const;
 
+/** A view's own words for its states (7, 10.4). */
+interface ViewStateWords {
+	/** S1, nothing ever: the statement and what to log. */
+	new: { statement: string; lead: string };
+	/** S2's statement; its lead is the home's. */
+	firstWeek: string;
+	/** S3's start: 'No lifting' in 'No lifting in the last 4 weeks'. */
+	none: string;
+}
+
 /**
- * A view's own states (7, 10.4): nothing ever ('No lifting yet' with what to log), and its first
- * week, whose lead is the home's.
+ * A view's own states (7, 10.4): nothing ever ('No lifting yet' with what to log), its first
+ * week, whose lead is the home's, and an empty period's start. Training load and Consistency
+ * count any workout, so they say the same.
  */
 export const VIEW_STATE = {
 	strength: {
@@ -721,15 +915,38 @@ export const VIEW_STATE = {
 			lead: 'Log a strength session and your lifts show here.'
 		},
 		firstWeek: 'Your first week of lifting is under way',
-		/** S3: 'No lifting in the last 4 weeks'. */
 		none: 'No lifting'
 	},
 	running: {
 		new: { statement: 'No runs yet', lead: 'Log a run and your distance and pace show here.' },
 		firstWeek: 'Your first week of running is under way',
 		none: 'No runs'
+	},
+	'muay-thai': {
+		new: { statement: 'No Muay Thai yet', lead: 'Log a class and it shows here.' },
+		firstWeek: 'Your first week of Muay Thai is under way',
+		none: 'No Muay Thai'
+	},
+	load: {
+		new: { statement: 'Nothing logged yet', lead: 'Finish a session and it shows here.' },
+		firstWeek: 'Your first week of training is under way',
+		none: 'Nothing logged'
+	},
+	consistency: {
+		new: { statement: 'Nothing logged yet', lead: 'Finish a session and it shows here.' },
+		firstWeek: 'Your first week of training is under way',
+		none: 'Nothing logged'
+	},
+	recovery: {
+		new: {
+			statement: 'No recovery notes yet',
+			// General's words before any note (general-data.ts NO_NOTES), kept.
+			lead: 'Note how you slept and felt after a session, and your sleep, soreness, energy and stress show here by week.'
+		},
+		firstWeek: 'Your first week of recovery notes is under way',
+		none: 'No recovery notes'
 	}
-} as const;
+} as const satisfies Readonly<Record<Exclude<ProgressView, 'overview'>, ViewStateWords>>;
 
 /** S3 on a view, said of itself: 'No runs in the last 12 weeks'. */
 export const viewEmptyPeriod = (none: string, period: Period) =>

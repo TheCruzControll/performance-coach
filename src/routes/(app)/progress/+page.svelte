@@ -1,8 +1,9 @@
 <!--
-  Progress (Instrument v2, spec v2/14c, v2/14d, v2/14e). The home is one sentence, one chart and
-  the list of views (ProgressScreen, ProgressList), each built on the server (screens/home.ts).
-  Strength and Running are screens in the same shape (ProgressScreen, from screens/strength.ts and
-  screens/running.ts); General keeps its own markup under the top line until v2/14f. The top line
+  Progress (Instrument v2, spec v2/14c to v2/14f). The home is one sentence, one chart and the
+  list of views (ProgressScreen, ProgressList), each built on the server (screens/home.ts). Every
+  view is a screen in the same shape (ProgressScreen, from screens/*.ts): Strength, Running, Muay
+  Thai, Training load, Consistency and Recovery, one component, so a view or period switch keeps
+  it and swaps its data. The top line
   (PeriodLine) is the period as one quiet line, which opens the period sheet (PeriodSheet, fetched
   on intent, as Train's More); on a view the way back to the home is at its start. While another
   period loads, the screen holds its frame, dimmed and busy. A failed load is the "Your progress
@@ -16,11 +17,9 @@
 	import { navigating, page } from '$app/state';
 	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
 	import Button from '#lib/ui/components/Button.svelte';
-	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { LazySheet } from '../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
 	import type PeriodSheetType from './PeriodSheet.svelte';
-	import type { ViewComponent } from './screen.ts';
 	import { DEFAULT_VIEW, progressQuery } from './params';
 	import PeriodLine from './PeriodLine.svelte';
 	import ProgressList from './ProgressList.svelte';
@@ -36,15 +35,7 @@
 	/** The stage the page's data is in: the home's, or the view's (its markup says it too). */
 	function stageOf(d: PageProps['data']): string | undefined {
 		if (d.failed) return undefined;
-		switch (d.view) {
-			case 'overview':
-				return d.home.screen.stage;
-			case 'strength':
-			case 'running':
-				return d.screen.stage;
-			case 'general':
-				return d.general.stage;
-		}
+		return d.view === 'overview' ? d.home.screen.stage : d.screen.stage;
 	}
 
 	/** Another period on its way to this screen: the frame holds, dimmed, inert and busy. */
@@ -122,12 +113,9 @@
 
 <svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
 
-<!-- The home, Strength and Running are the readable column until v2/14g. General keeps its markup
-     and so its width: wide from 1024 px (docs/design-system.md, Responsive layout), which its tiles
-     and sections need to sit side by side. -->
+<!-- The home and every view are the readable column until v2/14g puts the list beside a view. -->
 <div
 	class="progress pc-progress-screen"
-	data-layout={data.view === 'general' ? 'wide' : undefined}
 	data-testid="progress-screen"
 	data-page={data.view === 'overview' ? 'home' : 'view'}
 	data-view={data.view}
@@ -163,27 +151,8 @@
 					<ProgressList list={data.home.list} views={!data.home.screen.state} />
 				{/snippet}
 			</ProgressScreen>
-		{:else if data.view === 'strength' || data.view === 'running'}
-			<ProgressScreen screen={data.screen} />
 		{:else}
-			{@const View = data.View as unknown as ViewComponent | null}
-			<div class="history">
-				<ListRow
-					title="Workout history"
-					icon="clock"
-					href={resolve('/(app)/progress/workouts/[[id]]', {})}
-					data-testid="workout-history-row"
-				/>
-				<ListRow
-					title="Reviews"
-					icon="sparkle"
-					href={resolve('/(app)/progress/reviews/[[key]]', {})}
-					data-testid="reviews-row"
-				/>
-			</div>
-			{#if View}
-				<View general={data.general} served={data.served} />
-			{/if}
+			<ProgressScreen screen={data.screen} />
 		{/if}
 	</div>
 
@@ -216,12 +185,6 @@
 	.period-content[aria-busy='true'] > :global(*) {
 		opacity: 0.55;
 		transition-delay: 150ms;
-	}
-
-	.history {
-		display: grid;
-		gap: var(--space-2);
-		padding-top: var(--space-5);
 	}
 
 	.failed {

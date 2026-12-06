@@ -10,20 +10,14 @@ import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import { disciplineVerdict, VERDICT_WORDS } from '#lib/domain/analytics/overview.ts';
 import { MUSCLE_GROUP_LABEL } from '#lib/domain/training/vocabulary.ts';
 import { cleanFloat, NBSP } from '#lib/domain/units.ts';
+import { formatIn } from '#lib/server/services/analytics/format.ts';
 import type { StrengthDashboard } from '#lib/server/services/analytics/strength.ts';
 import { RANGE_STATUS } from '#lib/ui/charts/bar-model.ts';
-import { progressQuery } from '../params.ts';
 import * as words from '../progress-words.ts';
-import type {
-	Closer,
-	FigureRow,
-	ProgressScreen,
-	ScreenChart,
-	ScreenState,
-	Twin
-} from '../screen.ts';
+import type { Closer, FigureRow, ProgressScreen, ScreenChart, Twin } from '../screen.ts';
 import { strengthData } from '../strength-data.ts';
 import {
+	closer,
 	contextLine,
 	ESTIMATED_MAX,
 	methodItem,
@@ -32,16 +26,20 @@ import {
 	row,
 	spansYears,
 	tileRow,
-	trainedBefore,
 	trendsCaption,
 	UP_LEVEL_DOWN,
-	verdictWindowOf
+	verdictWindowOf,
+	viewState
 } from './parts.ts';
 
 /** The key lifts drawn as rows; a sixth (KEY_LIFTS_MAX) goes under All lifts. */
 export const LIFT_ROWS = 5;
 
-/** The Strength view's screen from the strength dashboard (in the profile's units). */
+/**
+ * The Strength view's screen from the strength dashboard (in the profile's units), read with
+ * `firstOf: 'strength'`: the day of the first strength workout tells "No lifting yet" from a
+ * period with none.
+ */
 export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 	const s = strengthData(d);
 	const { window: win, units } = d;
@@ -96,57 +94,27 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 		verdictWindow
 	);
 
-	// ---- The stage and its state (7): an empty period after earlier training, or none ever.
-	let state: ScreenState | null = null;
-	if (s.stage === 'new' && trainedBefore(win, d.firstActivity)) {
-		const next = words.longerPeriod(period);
-		state = {
-			kind: 'empty_period',
-			statement: words.viewEmptyPeriod(words.VIEW_STATE.strength.none, period),
-			lead: 'Your earlier training is still here.',
-			rows: [],
-			longer: next
-				? {
-						label: words.lookBackLabel(next),
-						href: `/progress${progressQuery({ view: 'strength', period: next })}`
-					}
-				: null,
-			testid: 'strength-intro'
-		};
-	} else if (s.stage === 'new') {
-		state = {
-			kind: 'new',
-			...words.VIEW_STATE.strength.new,
-			rows: [],
-			longer: null,
-			testid: 'strength-intro'
-		};
-	} else if (s.stage === 'first_week') {
-		// A figure the week has none of yet reads "—" with "No data yet", not a zero it never had.
-		const soFar = (key: string, name: string, value: string | null, raw: number | null) =>
-			row({ key, name, value, dataValue: raw });
-		state = {
-			kind: 'first_week',
-			statement: words.VIEW_STATE.strength.firstWeek,
-			lead: words.HOME_STATE.firstWeek.lead,
-			rows: [
-				soFar(
-					'tonnage-so-far',
-					'Tonnage so far',
-					s.tonnage.tile.soFar?.value ?? null,
-					d.tonnage.soFar.value
-				),
-				soFar(
-					'hard-sets-so-far',
-					'Hard sets so far',
-					s.hardSets.tile.soFar?.value ?? null,
-					d.hardSets.soFar.value
-				)
-			],
-			longer: null,
-			testid: 'strength-intro'
-		};
-	}
+	// ---- The stage and its state (7): the first week, an empty period after earlier lifting, or
+	// none ever.
+	const state = viewState('strength', s.stage, win, d.firstOf, () => {
+		// A figure the week has none of reads "—" with "No data yet", not a zero it never had. The
+		// week has sets (its stage), so its hard sets are 0 when none was hard, never "—".
+		const hard = d.hardSets.soFar.value ?? 0;
+		return [
+			row({
+				key: 'tonnage-so-far',
+				name: 'Tonnage so far',
+				value: s.tonnage.tile.soFar?.value ?? null,
+				dataValue: d.tonnage.soFar.value
+			}),
+			row({
+				key: 'hard-sets-so-far',
+				name: 'Hard sets so far',
+				value: formatIn(units)(METRICS.hard_sets, hard, 'value'),
+				dataValue: hard
+			})
+		];
+	});
 	const history = s.stage === 'history';
 
 	// ---- The chart (6.1, 4.2.1): the first lift with a real improvement, else the first, of
@@ -200,15 +168,6 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 
 	// ---- Look closer (6.1), Paper's order.
 	const closers: Closer[] = [];
-	const closer = (
-		c: Omit<Closer, 'rows' | 'lines' | 'links' | 'twins'> & Partial<Closer>
-	): Closer => ({
-		rows: [],
-		lines: [],
-		links: [],
-		twins: [],
-		...c
-	});
 	if (history) {
 		// Muscle groups: the shown week (the last complete one, else this week) against its range.
 		const weeks = d.muscleGroups.weeks;

@@ -58,7 +58,7 @@ import type { SessionType } from '../../../domain/training/vocabulary';
 import { formatDuration } from '../../../domain/units';
 import type { Executor } from '../../db/types';
 import { getAthleteProfile } from '../profile/index';
-import { factsSource, type DashboardDeps } from './facts';
+import { factsSource, type DashboardDeps, type FirstOf } from './facts';
 import { displayUnits, distance, formatIn, pace, type DisplayUnits, type Shown } from './format';
 
 /** The pace metric each run type is judged by; a type without one is shown and never judged. */
@@ -121,11 +121,14 @@ export type ShownEfforts = Omit<DistanceEfforts, 'best' | 'efforts' | 'reported'
 export interface RunningDashboard {
 	period: Period;
 	window: PeriodWindow;
-	/**
-	 * The day of the owner's first counted workout of any kind; null before any. A period with no
-	 * run is the owner's first when nothing was logged before it (Progress's "No runs yet").
-	 */
+	/** The day of the owner's first counted workout of any kind; null before any. */
 	firstActivity: IsoDate | null;
+	/**
+	 * The day of the owner's first `query.firstOf` (their first run, for Progress), when asked;
+	 * null before any. A period with no run is the owner's first when none came before it
+	 * (Progress's "No runs yet").
+	 */
+	firstOf?: IsoDate | null;
 	/** The weeks every verdict reads, with the words a tile shows when they differ from the period. */
 	trendWindow: TrendWindow;
 	units: DisplayUnits;
@@ -163,7 +166,16 @@ const largest: Reduce = (values) => (values.length ? Math.max(...values) : null)
 export async function getRunningDashboard(
 	db: Executor,
 	ownerId: string,
-	{ period, today }: { period: Period; today: IsoDate },
+	{
+		period,
+		today,
+		firstOf
+	}: {
+		period: Period;
+		today: IsoDate;
+		/** Also the day of the owner's first of these (Progress → Running asks for 'run'). */
+		firstOf?: FirstOf;
+	},
 	deps: DashboardDeps = {}
 ): Promise<RunningDashboard> {
 	const profile = await getAthleteProfile(ownerId, { db });
@@ -287,10 +299,14 @@ export async function getRunningDashboard(
 	// ---- Heart rate
 	const hr = heartRateByType(runs, periodWeeks, timeZone);
 
+	// Asked for by Progress's view alone: its "No runs yet" against an empty period.
+	const firstOwn = firstOf ? { firstOf: await facts(today, today).firstOf(firstOf) } : {};
+
 	return {
 		period,
 		window,
 		firstActivity,
+		...firstOwn,
 		trendWindow: trend,
 		units,
 		mileage: {

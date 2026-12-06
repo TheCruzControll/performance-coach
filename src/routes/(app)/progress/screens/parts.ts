@@ -1,8 +1,9 @@
 /**
- * What the views' screens share (screens/strength.ts, screens/running.ts): a figure row's
- * defaults, a tile as How's figure row, a lift's plain line, the weeks a weekly chart reads, the
- * context line, the trends' caption and How's method items. Server-only, pure: it formats what the
- * shapers (strength-data.ts, running-data.ts) and the services return, and computes no metric.
+ * What the screens share (screens/home.ts and each view's): a figure row's defaults, a number in
+ * words, a tile as How's figure row, a Look closer row and a table twin, a view's own states, a
+ * lift's plain line, the weeks a weekly chart reads, the context line, the trends' caption and
+ * How's method items. Server-only, pure: it formats what the shapers (strength-data.ts,
+ * running-data.ts, general-data.ts) and the services return, and computes no metric.
  */
 import { METRICS, type MetricId } from '#lib/domain/analytics/metrics.ts';
 import type { PeriodWindow, TrendWindow } from '#lib/domain/analytics/periods.ts';
@@ -19,8 +20,16 @@ import {
 	type Tile
 } from '#lib/ui/analytics/words.ts';
 import type { LineChartData } from '#lib/ui/charts/line-model.ts';
-import { PERIOD_WORDS } from '../params.ts';
-import type { FigureNote, FigureRow } from '../screen.ts';
+import { PERIOD_WORDS, progressQuery, type ProgressView } from '../params.ts';
+import * as words from '../progress-words.ts';
+import type {
+	Closer,
+	FigureNote,
+	FigureRow,
+	ProgressScreen,
+	ScreenState,
+	Twin
+} from '../screen.ts';
 
 /** A figure row with nothing but its key and name set: no value, no change, no link. */
 export const row = (r: Pick<FigureRow, 'key' | 'name'> & Partial<FigureRow>): FigureRow => ({
@@ -43,16 +52,70 @@ export const verdictWindowOf = (trend: TrendWindow): VerdictWindow => ({
 });
 
 /**
- * Whether a period with nothing of a view's in it comes after earlier training (S3, "No lifting
- * in the last 4 weeks"), not before any (S1, "No lifting yet"): the owner's first workout of any
- * kind is before the period. Whether that training was the view's own the services do not say,
- * so a view then says the empty period's words, which are true either way; it says it has none
- * only when nothing at all was logged before the period, or over everything.
+ * Whether a period with nothing of a view's in it comes after the view's own earlier training (S3,
+ * "No lifting in the last 4 weeks"), not before any (S1, "No lifting yet"): `first` is the day of
+ * the view's own first (the first strength workout, run, Muay Thai class or recovery note, or any
+ * workout for Training load and Consistency), before the period. Over everything, nothing is
+ * nothing ever.
  */
-export const trainedBefore = (window: PeriodWindow, firstActivity: IsoDate | null) =>
+export const trainedBefore = (window: PeriodWindow, first: IsoDate | null | undefined) =>
 	window.period !== 'all' &&
-	firstActivity !== null &&
-	firstActivity < (window.weeks?.from ?? window.inProgress.weekStart);
+	first != null &&
+	first < (window.weeks?.from ?? window.inProgress.weekStart);
+
+/**
+ * A view's own state (7): its first week, with the week so far as `rows`; an empty period after
+ * its own earlier training (trainedBefore), with the next longer period; or nothing yet. Null
+ * with history.
+ */
+export function viewState(
+	view: Exclude<ProgressView, 'overview'>,
+	stage: ProgressScreen['stage'],
+	window: PeriodWindow,
+	first: IsoDate | null | undefined,
+	rows: () => FigureRow[] = () => []
+): ScreenState | null {
+	const own = words.VIEW_STATE[view];
+	const testid = `${view}-intro`;
+	if (stage === 'history') return null;
+	if (stage === 'first_week')
+		return {
+			kind: 'first_week',
+			statement: own.firstWeek,
+			lead: words.HOME_STATE.firstWeek.lead,
+			rows: rows(),
+			longer: null,
+			testid
+		};
+	if (!trainedBefore(window, first))
+		return { kind: 'new', ...own.new, rows: [], longer: null, testid };
+	const next = words.longerPeriod(window.period);
+	return {
+		kind: 'empty_period',
+		statement: words.viewEmptyPeriod(own.none, window.period),
+		lead: 'Your earlier training is still here.',
+		rows: [],
+		longer: next
+			? {
+					label: words.lookBackLabel(next),
+					href: `/progress${progressQuery({ view, period: next })}`
+				}
+			: null,
+		testid
+	};
+}
+
+/** A Look closer row (3.3): nothing in it but what is given. */
+export const closer = (
+	c: Omit<Closer, 'rows' | 'lines' | 'links' | 'twins'> & Partial<Closer>
+): Closer => ({ rows: [], lines: [], links: [], twins: [], ...c });
+
+/** A table twin of a shaper's chart, under How or a Look closer row: '{title}, as numbers' unless labelled. */
+export const twin = (
+	testid: string,
+	chart: { title: string; table: Twin['table'] },
+	label = `${chart.title}, as numbers`
+): Twin => ({ testid, title: chart.title, label, table: chart.table });
 
 /** Whether the chart's ends name a year: the period's weeks start in another year than today's. */
 export const spansYears = (window: PeriodWindow) =>
@@ -168,6 +231,10 @@ export const UP_LEVEL_DOWN = {
 export const ESTIMATED_MAX = {
 	term: 'Estimated max',
 	text: 'Worked out from your best set each week, so a heavy five and a lighter eight can be compared.'
+};
+export const TRAINING_LOAD = {
+	term: 'Training load',
+	text: 'Minutes trained, weighted by how hard you said each session felt. Only full weeks are counted.'
 };
 
 /** A metric's How item in the catalogue's words: its method, what counts as good, its caveat. */

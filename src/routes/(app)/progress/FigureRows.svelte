@@ -2,8 +2,10 @@
   @component
   Figure rows (Instrument v2, spec v2/14 3.2): a name, a value and a change, in three columns, one
   row a link when it has an href. A row whose change is null keeps the change column when another
-  row of the list has one. A row's label says its value and change in words and starts with its
-  name ("Running", WCAG 2.5.3), so "+6" is never read as it is drawn:
+  row of the list has one; a list with no change at all is two columns, its values at the row's
+  end as wide as they need (Muay Thai, Training load, Consistency). A row's label says its value
+  and change in words and starts with its name ("Running", WCAG 2.5.3), so "+6" is never read as
+  it is drawn:
   - A link is named by its label, the link's own text, visually hidden; its three drawn columns
     are hidden from assistive technology. It takes no aria-label: a name set that way must repeat
     the drawn words in order, which a sentence does not.
@@ -38,7 +40,7 @@
 		!row.href && row.label.startsWith(row.name) ? row.label.slice(row.name.length) : '';
 </script>
 
-<ul class="rows" class:wide data-testid={testId}>
+<ul class="rows" class:wide class:two={!hasChange} data-testid={testId}>
 	{#each rows as row, i (i)}
 		{@const rest = restOf(row)}
 		{@const drawn = row.href || rest ? 'true' : undefined}
@@ -133,6 +135,13 @@
 
 	.rows.wide .value {
 		width: 6.875rem; /* 110, the paces */
+	}
+
+	/* Two columns: no fixed width, at most 60 % of the row, apart from the name. */
+	.rows.two .value {
+		width: auto;
+		max-width: 60%;
+		padding-left: var(--space-3);
 	}
 
 	.change {
