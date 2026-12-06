@@ -102,9 +102,11 @@ export type ReviewKind = 'weekly' | 'cycle';
  * statement. Each side reads its own index from its own keyset, `limit` at most, and the merge
  * orders by period end (a week ends on its Sunday), a block's review before the week ending on
  * the same day. A cycle review written before M6 has no block dates: those come last, by id.
- * Each row also carries what the list says of it, read from the snapshot already fetched with the
- * row (no index is involved): the sessions completed and planned (null without them), and a
- * block's name (null for a week).
+ * Each row also carries what the list says of it: the sessions completed and planned (null without
+ * them) and a block's name (null for a week), read from the snapshot column this query now selects
+ * (it selected none before; only these three values leave the database, not the snapshot), and a
+ * block review's program and block lineage, which say whose block it is (null for a week). Each
+ * side's index and keyset are unchanged.
  */
 export function reviewsPage(
 	db: Executor,
@@ -122,7 +124,9 @@ export function reviewsPage(
 			summary: sql<string>`${w.summary}`.as('summary'),
 			completed: adherenceCount(sql`${w.snapshot}`, 'completed').as('completed'),
 			planned: adherenceCount(sql`${w.snapshot}`, 'planned').as('planned'),
-			blockName: sql<string | null>`null::text`.as('block_name')
+			blockName: sql<string | null>`null::text`.as('block_name'),
+			programId: sql<string | null>`null::text`.as('program_id'),
+			blockLineage: sql<string | null>`null::text`.as('block_lineage')
 		})
 		.from(w)
 		.where(
@@ -152,7 +156,9 @@ export function reviewsPage(
 			summary: sql<string>`${c.summary}`.as('summary'),
 			completed: adherenceCount(sql`${c.snapshot}`, 'completed').as('completed'),
 			planned: adherenceCount(sql`${c.snapshot}`, 'planned').as('planned'),
-			blockName: sql<string | null>`${c.snapshot}->'block'->>'name'`.as('block_name')
+			blockName: sql<string | null>`${c.snapshot}->'block'->>'name'`.as('block_name'),
+			programId: sql<string | null>`${c.programId}::text`.as('program_id'),
+			blockLineage: sql<string | null>`${c.blockLineageId}::text`.as('block_lineage')
 		})
 		.from(c)
 		.where(and(eq(c.ownerId, ownerId), isNull(c.supersededAt), cycleAfter))

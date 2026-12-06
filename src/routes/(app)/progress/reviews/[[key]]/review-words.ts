@@ -9,18 +9,19 @@
  *
  * Conventions (progress-words.ts): apostrophes are ’; one to ten in words (`countWords`), digits from
  * 11; a sentence of one clause has no full stop at its end, and two are joined by a full stop with
- * none at the end. A number and its unit are joined by a plain space here, as the spec writes them.
+ * none at the end. A number and its unit are joined by a no-break space (NBSP, as Progress and the
+ * stored findings join them), so a figure renders the same way on every screen and never wraps.
  */
 import { addDays, daysBetween, mondayOf, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import type { Finding } from '#lib/domain/programming/review/brief.ts';
 import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-snapshot.ts';
 import { directivesFrom } from '#lib/domain/programming/review/directives.ts';
 import type { WeeklyReviewSnapshot } from '#lib/domain/programming/review/snapshot.ts';
-import { cleanFloat } from '#lib/domain/units.ts';
+import { cleanFloat, NBSP } from '#lib/domain/units.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
 import type { ReviewListItem } from '#lib/server/services/reviews/index.ts';
 import { divergeTone, rangeStatus } from '#lib/ui/charts/bar-model.ts';
-import { SEE_REVIEW_DAYS } from '../../review-prompt.server.ts';
+import { coveredWeek, recentBlocks, type PromptProgram } from '../../review-prompt.server.ts';
 import { countWords, dayMonth, inSentence } from '../../progress-words.ts';
 import type { NextWeekView, TrendView } from './load.ts';
 import type { NextCycleView } from './next-cycle-data.ts';
@@ -83,10 +84,11 @@ export function blockSpan(from: IsoDate, to: IsoDate): string {
 
 /**
  * When a next block starts, in two forms: `row` for a row of the start sheet ('Today, 4 November',
- * 'This Wednesday, 4 November', 'Next Monday, 9 November') and `starting` for a subline ('starting
- * today', 'starting Monday', 'starting Monday 9 November'). Within the next six days it is 'This
- * {day}' and the day alone; further it is 'Next {day}' with its date. A first day that is not after
- * today starts today: a block does not start in the past.
+ * 'This Friday, 6 November', 'Next Monday, 9 November') and `starting` for a subline ('starting
+ * today', 'starting Friday', 'starting Monday 9 November'). Within the next six days it is 'This
+ * {day}' and the day alone; further it is 'Next {day}' with its date, and so is the Monday of the
+ * coming week whatever day today is (Paper B2 and START_LABEL's 'Next Monday'). A first day that is
+ * not after today starts today: a block does not start in the past.
  */
 export function startWords(
 	preview: { week: { first: IsoDate } },
@@ -95,7 +97,7 @@ export function startWords(
 	const first = preview.week.first;
 	if (first <= today) return { row: `Today, ${dayMonth(today)}`, starting: 'starting today' };
 	const [day, date] = [dayName(first), dayMonth(first)];
-	if (daysBetween(today, first) <= 6)
+	if (first !== addDays(mondayOf(today), 7) && daysBetween(today, first) <= 6)
 		return { row: `This ${day}, ${date}`, starting: `starting ${day}` };
 	return { row: `Next ${day}, ${date}`, starting: `starting ${day} ${date}` };
 }
@@ -281,13 +283,28 @@ export function nextBlockValue(
 	}
 }
 
+/**
+ * How a lift's Change moved, decided on the figure its words show (one decimal, in the profile's
+ * unit), so +0.03 kg, which they show as 0 kg, is level and never 'Up 0 kg'.
+ */
+function wayOf(change: { value: number | null; words: string }): 'up' | 'down' | 'level' {
+	const size = Number.parseFloat(change.words.replace(/^[+−-]/, '').replaceAll(',', ''));
+	if (change.value === null || !(size > 0)) return 'level';
+	return change.value > 0 ? 'up' : 'down';
+}
+
+const changeOf = (lift: {
+	figures: readonly { label: string; value: number | null; words: string }[];
+}) => lift.figures.find((f) => f.label === 'Change');
+
 /** A block's lead lift: its name and how it moved, 'Up 5 kg', 'Down 2.5 kg' or 'No change'. */
 export function leadLift(sections: readonly SectionView[]): { name: string; value: string } | null {
 	const lift = sectionOf(sections, 'strength')?.items.find((i) => i.id.startsWith('progression:'));
-	const change = lift?.figures.find((f) => f.label === 'Change');
+	const change = lift && changeOf(lift);
 	if (!lift || !change || change.value === null) return null;
 	const size = change.words.replace(/^[+−-]/, '');
-	const value = change.value > 0 ? `Up ${size}` : change.value < 0 ? `Down ${size}` : 'No change';
+	const way = wayOf(change);
+	const value = way === 'up' ? `Up ${size}` : way === 'down' ? `Down ${size}` : 'No change';
 	return { name: lift.label.replace(/ estimated 1RM$/, ''), value };
 }
 
@@ -349,13 +366,16 @@ export function hardSetsValue(section: SectionView): string {
 	return 'In range';
 }
 
-/** Running's value (a weekly review): '24 of 24 km' from '24 km of 24 km planned'; else its words. */
+/**
+ * Running's value (a weekly review): '24 of 24 km' from '24 km of 24 km planned'; else its words. The
+ * stored words join a number and its unit with a no-break space, so the pattern reads any space.
+ */
 export function runningValue(section: SectionView): string {
 	const words =
 		section.items.find((i) => i.id === 'running:mileage')?.words ??
 		afterColon(section.verdict.words);
-	const planned = /^([\d.,]+) (km|mi) of ([\d.,]+) \2 planned$/.exec(words);
-	return planned ? `${planned[1]} of ${planned[3]} ${planned[2]}` : words;
+	const planned = /^([\d.,]+)\s(km|mi) of ([\d.,]+)\s\2 planned$/.exec(words);
+	return planned ? `${planned[1]} of ${planned[3]}${NBSP}${planned[2]}` : words;
 }
 
 /** Muay Thai's value: '2 classes, 1 hard' from '2 sessions, 1 hard (RPE 8 or more)'. */
@@ -439,16 +459,21 @@ const DELOAD_NEED = {
 	needed: 'Needed'
 };
 
-/** Running's value (a block review): '18 to 24 km a week', '24 km a week' when they are equal. */
+/**
+ * Running's value (a block review): '18 to 24 km a week', '24 km a week' when they are equal, from the
+ * first and last of the weeks a figure said "a week" counts (the chart's `countedFrom`: Progress's
+ * rule, from the Monday of the owner's first activity). The chart itself draws every week.
+ */
 export function weeklyDistanceValue(section: SectionView): string {
 	const chart = section.charts?.find((c) => c.data.series[0]?.key === 'distance');
-	const points = chart?.data.series[0]?.points.filter((p) => p !== null) ?? [];
+	const points =
+		chart?.data.series[0]?.points.slice(chart.countedFrom ?? 0).filter((p) => p !== null) ?? [];
 	if (!chart || !points.length) return afterColon(section.verdict.words);
 	const [first, last] = [points[0]!.value, points.at(-1)!.value];
 	const unit = chart.data.unit ?? 'km';
 	return first === last
-		? `${num(first)} ${unit} a week`
-		: `${num(first)} to ${num(last)} ${unit} a week`;
+		? `${num(first)}${NBSP}${unit} a week`
+		: `${num(first)} to ${num(last)}${NBSP}${unit} a week`;
 }
 
 /**
@@ -469,7 +494,10 @@ export function blockDetailLines(review: BlockWords): DetailLine[] {
 
 	const strength = of('strength');
 	const lifts = strength?.items.filter((i) => i.id.startsWith('progression:')) ?? [];
-	const up = lifts.filter((i) => (i.figures.find((f) => f.label === 'Change')?.value ?? 0) > 0);
+	const up = lifts.filter((i) => {
+		const change = changeOf(i);
+		return change !== undefined && wayOf(change) === 'up';
+	});
 
 	const exercises = of('effectiveness');
 	const directives = exercises ? directivesFrom({ snapshot, running: null }, null, []) : null;
@@ -512,26 +540,38 @@ export function blockDetailLines(review: BlockWords): DetailLine[] {
 // ---- 3.4 and 4.8 The list's words ---------------------------------------------------------------
 
 /** The part of a list item `toRead` and the words read. */
-export type ListedReview = Pick<ReviewListItem, 'kind' | 'id' | 'startsOn' | 'endsOn' | 'name'>;
+export type ListedReview = Pick<
+	ReviewListItem,
+	'kind' | 'id' | 'startsOn' | 'endsOn' | 'name' | 'programId' | 'blockLineage'
+>;
 
 const keyOf = (item: Pick<ReviewListItem, 'kind' | 'id' | 'startsOn'>) =>
 	item.kind === 'cycle' ? `c-${item.id}` : `w-${item.startsOn}`;
 
 /**
- * The review to read, which Progress's Reviews row calls 'One to read' (3.4), as its key: (1) the
- * newest block review whose block ended on or after `today` less SEE_REVIEW_DAYS; else (2) this
- * week's review (written early); else (3) last week's. Null when none. No read state is stored.
+ * The review to read, which Progress's Reviews row calls 'One to read' (3.4), as its key, by the
+ * prompt's own rules (review-prompt.server.ts, whose functions it calls): with a current program,
+ * (1) the review of the newest planned block that has started and ended no more than SEE_REVIEW_DAYS
+ * ago (`recentBlocks`), the current program's own; else (2) this week's review (written early), else
+ * (3) last week's, each only for a week the plan covers (`coveredWeek`: never the week before week 1
+ * or a bridge week). Null when none, or without a program. No read state is stored.
  */
-export function toRead(items: readonly ListedReview[], today: IsoDate): string | null {
-	const since = addDays(today, -SEE_REVIEW_DAYS);
-	let block: ListedReview | null = null;
-	for (const item of items) {
-		if (item.kind !== 'cycle' || item.endsOn === null || item.endsOn < since) continue;
-		if (block === null || item.endsOn > block.endsOn!) block = item;
+export function toRead(
+	items: readonly ListedReview[],
+	today: IsoDate,
+	program: PromptProgram | null
+): string | null {
+	if (program === null) return null;
+	for (const block of recentBlocks(program, today)) {
+		const review = items.find(
+			(i) => i.kind === 'cycle' && i.programId === program.id && i.blockLineage === block.lineage
+		);
+		if (review) return keyOf(review);
 	}
-	if (block) return keyOf(block);
+	const covered = coveredWeek(program);
 	const thisWeek = mondayOf(today);
 	for (const monday of [thisWeek, addDays(thisWeek, -7)]) {
+		if (!covered(monday)) continue;
 		const week = items.find((i) => i.kind === 'weekly' && i.startsOn === monday);
 		if (week) return keyOf(week);
 	}
@@ -542,8 +582,12 @@ export function toRead(items: readonly ListedReview[], today: IsoDate): string |
 export const LIST_SUBLINE_IDLE = 'Your weeks and blocks, newest first';
 
 /** The subline: which review is ready to read, or what the list holds. */
-export function listSubline(items: readonly ListedReview[], today: IsoDate): string {
-	const key = toRead(items, today);
+export function listSubline(
+	items: readonly ListedReview[],
+	today: IsoDate,
+	program: PromptProgram | null
+): string {
+	const key = toRead(items, today, program);
 	const ready = key === null ? undefined : items.find((i) => keyOf(i) === key);
 	if (!ready) return LIST_SUBLINE_IDLE;
 	if (ready.kind === 'cycle') return `${ready.name?.trim() || 'Your block'} is ready to read`;

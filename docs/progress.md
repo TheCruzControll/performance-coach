@@ -576,14 +576,20 @@ and updates milestones.md.
   dates ('Week of 9 November', 'Base block', 'Monday 9 to Sunday 15 November', 'Four weeks, 5 October
   to 1 November', when a block starts), the weekly statement ('A full week, and two records') and the
   block's ('Base is done. Build is ready to start'), the Sessions and Records values, the detail
-  pages' lines, the review the list calls ready (`toRead`, the one Progress's Reviews row names), the
-  list's subline and note, the finished block's full screen (`readyWords`) and every document title.
-  Nothing renders them yet. `listReviews` reads each review's sessions done and planned, and a block's
-  name, in the same statement (`counts` and `name` on `ReviewListItem`; no index changes, null on a
-  review written before M6). A figure said "a week" on a block review (Hard sets, Weekly distance)
-  now counts the block's weeks from the first with anything logged (`firstLoggedWeek`), as Progress
-  does; the next-block preview carries its block's `name`. The integration test
-  `tests/integration/reviews/list-counts.test.ts` is CI's to prove.
+  pages' lines, the review the list calls ready (`toRead`, by the prompt's own rules: it calls
+  `recentBlocks` and `coveredWeek` from `review-prompt.server.ts`, which `loadReviewPrompt` calls
+  too), the list's subline and note, the finished block's full screen (`readyWords`) and every
+  document title. A number and its unit are joined by a no-break space, as Progress joins them.
+  Nothing renders them yet. `listReviews` reads each review's sessions done and planned, a block's
+  name, and a block review's program and block lineage, in the same statement (`counts`, `name`,
+  `programId` and `blockLineage` on `ReviewListItem`; no index changes, null on a review written
+  before M6). A figure said "a week" on a block review (Hard sets, Running's km a week) counts the
+  block's weeks as Progress does (`blockCountedWeeks`, over `countedWeeks`): from the Monday of the
+  owner's first activity ever (`firstActivity` on `CycleReviewView`), so a later block that opens
+  with a week off counts it as 0. Weekly distance's chart still draws every week of the block, as
+  the stored First week, Last week and Weekly mean beside it count them; `weeklyDistanceValue`
+  reads the counted ones (`countedFrom`). The next-block preview carries its block's `name`. The
+  integration test `tests/integration/reviews/list-counts.test.ts` is CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

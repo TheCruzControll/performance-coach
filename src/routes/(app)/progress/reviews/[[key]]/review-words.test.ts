@@ -7,10 +7,15 @@
  * document title.
  */
 import { describe, expect, it } from 'vitest';
+import { METRICS } from '#lib/domain/analytics/metrics.ts';
+import { addDays } from '#lib/domain/calendar.ts';
 import type { Finding, FindingLevel } from '#lib/domain/programming/review/brief.ts';
 import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-snapshot.ts';
 import type { WeeklyReviewSnapshot } from '#lib/domain/programming/review/snapshot.ts';
+import { NBSP } from '#lib/domain/units.ts';
+import { formatIn } from '#lib/server/services/analytics/format.ts';
 import type { CycleReviewView } from '#lib/server/services/reviews/index.ts';
+import type { PromptProgram } from '../../review-prompt.server.ts';
 import { cycleSections } from './cycle-data.ts';
 import type { NextWeekItemView, NextWeekView, TrendView } from './load.ts';
 import {
@@ -37,6 +42,7 @@ import {
 	toRead,
 	trendsValue,
 	UNNAMED_BLOCK,
+	weeklyDistanceValue,
 	weekSpan,
 	weekTitle,
 	weeklyDetailLines,
@@ -94,7 +100,14 @@ const group = (key: string, name: string, done: number, range: [number, number])
 const record = (n: number, lift: string, what = 'Estimated 1RM') =>
 	finding(`prs:w${n}:${lift}:e1rm`, `${lift}: ${what}`, 'good', 'A new record');
 
-const MILEAGE = finding('running:mileage', 'Distance', 'good', '24 km of 24 km planned');
+// The words the weekly review stores are made by the real formatter (weekly.ts: 'Done of Planned
+// planned'), which joins a number and its unit with a no-break space.
+const shownIn = formatIn({ weight: 'kg', distance: 'km' });
+const shownMi = formatIn({ weight: 'lb', distance: 'mi' });
+const metresOf = (metres: number, show = shownIn) => show(METRICS.mileage, metres, 'value');
+const ranOf = (done: number, planned: number, show = shownIn) =>
+	`${metresOf(done, show)} of ${metresOf(planned, show)} planned`;
+const MILEAGE = finding('running:mileage', 'Distance', 'good', ranOf(24000, 24000));
 const THAI = finding(
 	'muay_thai:load',
 	'Muay Thai load',
@@ -186,10 +199,18 @@ describe('titles and dates', () => {
 	it('startWords: today, within six days, further on', () => {
 		const at = (first: string) => startWords({ week: { first } }, '2026-11-04');
 		expect(at('2026-11-04')).toEqual({ row: 'Today, 4 November', starting: 'starting today' });
+		// From Wednesday the coming week's Monday is 'Next Monday' (Paper B2, START_LABEL), not 'This'.
 		expect(at('2026-11-09')).toEqual({
-			row: 'This Monday, 9 November',
-			starting: 'starting Monday'
+			row: 'Next Monday, 9 November',
+			starting: 'starting Monday 9 November'
 		});
+		expect(startWords({ week: { first: '2026-11-09' } }, '2026-11-08').row).toBe(
+			'Next Monday, 9 November'
+		);
+		// A Monday is Next only in the coming week: this week's own Monday has passed, so it is today.
+		expect(startWords({ week: { first: '2026-11-02' } }, '2026-11-04').row).toBe(
+			'Today, 4 November'
+		);
 		expect(at('2026-11-10')).toEqual({
 			row: 'This Tuesday, 10 November',
 			starting: 'starting Tuesday'
@@ -516,11 +537,17 @@ describe('the weekly detail’s lines', () => {
 	});
 
 	it('Running: planned as “of”, else the words as they are', () => {
-		expect(line({ findings: [MILEAGE] }, 'running')).toBe('24 of 24 km');
-		const mi = finding('running:mileage', 'Distance', 'good', '12.5 mi of 15 mi planned');
-		expect(line({ findings: [mi] }, 'running')).toBe('12.5 of 15 mi');
-		const unplanned = finding('running:mileage', 'Distance', 'neutral', '18 km');
-		expect(line({ findings: [unplanned] }, 'running')).toBe('18 km');
+		// The stored words hold a no-break space between a number and its unit.
+		expect(MILEAGE.verdict.words).toBe(`24${NBSP}km of 24${NBSP}km planned`);
+		expect(line({ findings: [MILEAGE] }, 'running')).toBe(`24 of 24${NBSP}km`);
+		const mi = finding('running:mileage', 'Distance', 'good', ranOf(20116.8, 24140.16, shownMi));
+		expect(mi.verdict.words).toBe(`12.5${NBSP}mi of 15${NBSP}mi planned`);
+		expect(line({ findings: [mi] }, 'running')).toBe(`12.5 of 15${NBSP}mi`);
+		const unplanned = finding('running:mileage', 'Distance', 'neutral', metresOf(18000));
+		expect(line({ findings: [unplanned] }, 'running')).toBe(`18${NBSP}km`);
+		// Plain spaces, as a hand-written fixture would have them, read the same.
+		const plain = finding('running:mileage', 'Distance', 'good', '24 km of 24 km planned');
+		expect(line({ findings: [plain] }, 'running')).toBe(`24 of 24${NBSP}km`);
 	});
 
 	it('Muay Thai: classes, with the hard ones and without the parenthesis', () => {
@@ -569,11 +596,13 @@ const FROM = '2026-10-05';
 
 function cycleView(
 	snapshot: Partial<CycleReviewSnapshot>,
-	distance: number[] | null = [16000, 24000]
+	distance: number[] | null = [16000, 24000],
+	firstActivity: string | null = FROM
 ) {
 	const base = { ...BLOCK_SNAPSHOT, ...snapshot } as CycleReviewSnapshot;
 	return {
 		snapshot: base,
+		firstActivity,
 		progression: {
 			lifts: [
 				{
@@ -595,15 +624,18 @@ function cycleView(
 				}
 			],
 			distance:
-				distance &&
-				distance.map((metres, i) => ({ weekStartsOn: `2026-10-${12 + 7 * i}`, metres })),
+				distance && distance.map((metres, i) => ({ weekStartsOn: addDays(FROM, 7 * i), metres })),
 			units: { weight: 'kg', distance: 'km' }
 		}
 	} as unknown as CycleReviewView;
 }
 
-function blockOf(snapshot: Partial<CycleReviewSnapshot>, distance?: number[] | null): BlockWords {
-	const view = cycleView(snapshot, distance);
+function blockOf(
+	snapshot: Partial<CycleReviewSnapshot>,
+	distance?: number[] | null,
+	firstActivity?: string | null
+): BlockWords {
+	const view = cycleView(snapshot, distance, firstActivity);
 	return block({ snapshot: view.snapshot, sections: cycleSections(view) });
 }
 
@@ -673,9 +705,33 @@ describe('the block detail’s lines', () => {
 	});
 
 	it('Running: the first and the last week’s distance a week, one number when equal, the verdict with none', () => {
-		expect(blockLine(blockOf(FULL), 'endurance')).toBe('16 to 24 km a week');
-		expect(blockLine(blockOf(FULL, [20000, 20000]), 'endurance')).toBe('20 km a week');
+		expect(blockLine(blockOf(FULL), 'endurance')).toBe(`16 to 24${NBSP}km a week`);
+		expect(blockLine(blockOf(FULL, [20000, 20000]), 'endurance')).toBe(`20${NBSP}km a week`);
 		expect(blockLine(blockOf(FULL, null), 'endurance')).toBe('Within normal variation');
+	});
+
+	it('Running counts the weeks from the owner’s first activity, the chart draws them all', () => {
+		// The block's four weeks (5, 12, 19 and 26 October) run 0, 0, 8 and 16 km.
+		const endurance = (first: string | null) =>
+			cycleSections(cycleView(FULL, [0, 0, 8000, 16000], first)).find((s) => s.id === 'endurance')!;
+		const value = (first: string | null) => weeklyDistanceValue(endurance(first));
+		// Its first week off counts when the owner began that week or before: 0 to 16 km.
+		expect(value('2026-10-05')).toBe(`0 to 16${NBSP}km a week`);
+		expect(value('2026-10-14')).toBe(`0 to 16${NBSP}km a week`);
+		// Began on Wed 21 October: its Monday (19 October) is the first counted week.
+		expect(value('2026-10-21')).toBe(`8 to 16${NBSP}km a week`);
+		// Began in the block's last week: that week alone, so one number.
+		expect(value('2026-10-30')).toBe(`16${NBSP}km a week`);
+		// Before the block, nothing ever logged, or after the block: every week of the block counts.
+		expect(value('2026-09-01')).toBe(`0 to 16${NBSP}km a week`);
+		expect(value(null)).toBe(`0 to 16${NBSP}km a week`);
+		expect(value('2026-11-03')).toBe(`0 to 16${NBSP}km a week`);
+		// The chart is never trimmed, and its summary says what the stored figures beside it say.
+		const section = endurance('2026-10-30');
+		expect(section.charts![0]!.data.slots).toHaveLength(4);
+		expect(section.charts![0]!.summary).toBe(
+			`24${NBSP}km over the block: 0${NBSP}km in its first week, 16${NBSP}km in its last.`
+		);
 	});
 
 	it('Fatigue, Hard sets and the easier week: each in words', () => {
@@ -699,6 +755,16 @@ describe('the block detail’s lines', () => {
 		]);
 	});
 
+	it('Strength counts a lift up only when its change shows as more than nothing', () => {
+		// Squat +5 kg is up; bench +0.03 kg shows as 0 kg, so it is not.
+		const view = cycleView(FULL);
+		view.progression!.lifts[1]!.points.at(-1)!.kg = 80.03;
+		const sections = cycleSections(view);
+		expect(blockLine(block({ snapshot: view.snapshot, sections }), 'strength')).toBe(
+			'1 of 2 lifts up'
+		);
+	});
+
 	it('Exercises: keep and swap in digits, or keep all', () => {
 		expect(blockLine(blockOf(FULL), 'effectiveness')).toBe('Keep 2, swap 1');
 		const kept = { ...FULL, effectiveness: [effectiveness('progressed', SQUAT)] };
@@ -711,9 +777,13 @@ describe('the block detail’s lines', () => {
 			view.progression!.lifts[0]!.points.at(-1)!.kg = kg;
 			return leadLift(cycleSections(view));
 		};
-		expect(lead(105)).toEqual({ name: 'Back squat', value: 'Up 5 kg' });
-		expect(lead(97.5)).toEqual({ name: 'Back squat', value: 'Down 2.5 kg' });
+		expect(lead(105)).toEqual({ name: 'Back squat', value: `Up 5${NBSP}kg` });
+		expect(lead(97.5)).toEqual({ name: 'Back squat', value: `Down 2.5${NBSP}kg` });
 		expect(lead(100)).toEqual({ name: 'Back squat', value: 'No change' });
+		// A change the words round to nothing is no change, in either direction and either unit.
+		expect(lead(100.03)).toEqual({ name: 'Back squat', value: 'No change' });
+		expect(lead(99.97)).toEqual({ name: 'Back squat', value: 'No change' });
+		expect(lead(100.1)).toEqual({ name: 'Back squat', value: `Up 0.1${NBSP}kg` });
 		expect(leadLift([])).toBeNull();
 	});
 });
@@ -724,60 +794,130 @@ const week = (monday: string): ListedReview => ({
 	kind: 'weekly',
 	id: `id-${monday}`,
 	startsOn: monday,
-	endsOn: `${monday.slice(0, 8)}${String(Number(monday.slice(8)) + 6).padStart(2, '0')}`,
-	name: null
+	endsOn: addDays(monday, 6),
+	name: null,
+	programId: null,
+	blockLineage: null
 });
-const cycle = (id: string, endsOn: string | null, name: string | null = 'Base'): ListedReview => ({
+/** A block's review: `lineage` of the program `programId` (the current program is P1). */
+const cycle = (
+	id: string,
+	lineage: string,
+	name: string | null = 'Base',
+	programId = 'p1'
+): ListedReview => ({
 	kind: 'cycle',
 	id,
-	startsOn: endsOn && '2026-10-05',
-	endsOn,
-	name
+	startsOn: '2026-10-05',
+	endsOn: '2026-11-15',
+	name,
+	programId,
+	blockLineage: lineage
 });
 
-describe('toRead', () => {
-	// 2026-11-18 is a Wednesday: this week starts 16 November, last week 9 November.
-	it('first: the newest block review that ended within seven days', () => {
-		expect(toRead([week('2026-11-09'), cycle('c1', '2026-11-11')], TODAY)).toBe('c-c1');
-		// Seven days ago is still in; eight is out.
-		expect(toRead([cycle('c1', '2026-11-11')], TODAY)).toBe('c-c1');
-		expect(toRead([cycle('c1', '2026-11-10')], TODAY)).toBeNull();
-		// Newest of two; the order of the page does not matter.
-		const two = [cycle('c1', '2026-11-12'), cycle('c2', '2026-11-15')];
-		expect(toRead(two, TODAY)).toBe('c-c2');
-		expect(toRead([...two].reverse(), TODAY)).toBe('c-c2');
-		// A legacy block has no end, so it is never the one to read.
-		expect(toRead([cycle('c0', null)], TODAY)).toBeNull();
+const planned = (lineage: string, startsOn: string, endsOn: string, plannedWeeks = 2) => ({
+	...{ lineage, startsOn, endsOn, plannedWeeks },
+	...{ phase: 'accumulation', name: lineage, outline: false, goalRefs: [] }
+});
+/** The current program: its blocks, its first planned day and its last. */
+const program = (
+	blocks: ReturnType<typeof planned>[],
+	[firstPlannedDay, lastPlannedDay] = ['2026-10-19', '2026-12-13']
+) => ({ id: 'p1', blocks, firstPlannedDay, lastPlannedDay }) as unknown as PromptProgram;
+
+// Wednesday 18 November: this week starts 16 November, last week 9 November. B1 ended on Sunday 15
+// November, B2 starts on the 16th (a week before it ends, so both are in the program's plan).
+const B1 = planned('b1', '2026-10-19', '2026-11-15', 4);
+const B2 = planned('b2', '2026-11-16', '2026-12-13', 4);
+const PLAN = program([B1, B2]);
+
+describe('toRead: the prompt’s rules over the list', () => {
+	it('first: the newest started block’s review, until seven days after it ends', () => {
+		expect(toRead([week('2026-11-09'), cycle('c1', 'b1')], TODAY, PLAN)).toBe('c-c1');
+		// B1 ended on the 15th: still the one to read on the 22nd, not on the 23rd.
+		expect(toRead([cycle('c1', 'b1')], '2026-11-22', PLAN)).toBe('c-c1');
+		expect(toRead([cycle('c1', 'b1')], '2026-11-23', PLAN)).toBeNull();
+		// Newest of two (B2 has started); the order of the page does not matter.
+		const two = [cycle('c1', 'b1'), cycle('c2', 'b2')];
+		expect(toRead(two, TODAY, PLAN)).toBe('c-c2');
+		expect(toRead([...two].reverse(), TODAY, PLAN)).toBe('c-c2');
+		// A block that has not started has nothing to read yet.
+		expect(toRead([cycle('c2', 'b2')], '2026-11-15', PLAN)).toBeNull();
+		// A block with no planned weeks (an outline block) is never read.
+		const outline = program([B1, planned('b3', '2026-11-16', '2026-12-13', 0)]);
+		expect(toRead([cycle('c3', 'b3')], TODAY, outline)).toBeNull();
+	});
+
+	it('a block of an earlier program, or of none the plan names, is not read', () => {
+		// The same block lineage in an earlier program is another review: the prompt asks the current one.
+		expect(toRead([cycle('c0', 'b1', 'Base', 'p0')], TODAY, PLAN)).toBeNull();
+		expect(toRead([cycle('c0', 'b1', 'Base', 'p0'), week('2026-11-16')], TODAY, PLAN)).toBe(
+			'w-2026-11-16'
+		);
+		expect(toRead([cycle('c9', 'elsewhere')], TODAY, PLAN)).toBeNull();
+		// A legacy block review has no lineage to name.
+		const legacy: ListedReview = { ...cycle('c1', 'b1'), blockLineage: null, programId: null };
+		expect(toRead([legacy], TODAY, PLAN)).toBeNull();
 	});
 
 	it('second: this week’s review, written early; third: last week’s', () => {
+		const plan = program([planned('b2', '2026-10-26', '2026-12-13', 7)]);
 		const items = [week('2026-11-16'), week('2026-11-09')];
-		expect(toRead(items, TODAY)).toBe('w-2026-11-16');
-		expect(toRead([week('2026-11-09'), week('2026-11-02')], TODAY)).toBe('w-2026-11-09');
-		expect(toRead([week('2026-11-02')], TODAY)).toBeNull();
-		expect(toRead([], TODAY)).toBeNull();
+		expect(toRead(items, TODAY, plan)).toBe('w-2026-11-16');
+		expect(toRead([week('2026-11-09'), week('2026-11-02')], TODAY, plan)).toBe('w-2026-11-09');
+		expect(toRead([week('2026-11-02')], TODAY, plan)).toBeNull();
+		expect(toRead([], TODAY, plan)).toBeNull();
 	});
 
 	it('a recent block review wins over this week’s', () => {
-		expect(toRead([week('2026-11-16'), cycle('c1', '2026-11-15')], TODAY)).toBe('c-c1');
+		expect(toRead([week('2026-11-16'), cycle('c1', 'b1')], TODAY, PLAN)).toBe('c-c1');
 	});
 
 	it('a week’s Monday is the owner’s, so on a Sunday this week is still the one that began on Monday', () => {
-		expect(toRead([week('2026-11-16')], '2026-11-22')).toBe('w-2026-11-16');
-		expect(toRead([week('2026-11-16')], '2026-11-23')).toBe('w-2026-11-16');
-		expect(toRead([week('2026-11-16')], '2026-11-30')).toBeNull();
+		const plan = program([planned('b2', '2026-11-16', '2026-12-13', 4)]);
+		expect(toRead([week('2026-11-16')], '2026-11-22', plan)).toBe('w-2026-11-16');
+		expect(toRead([week('2026-11-16')], '2026-11-23', plan)).toBe('w-2026-11-16');
+		expect(toRead([week('2026-11-16')], '2026-11-30', plan)).toBeNull();
+	});
+
+	it('a week the plan does not cover is not read: before week 1, a bridge week, after the plan', () => {
+		// Before week 1: the program's first planned day is Monday 23 November.
+		const early = program(
+			[planned('b1', '2026-11-23', '2026-12-20', 4)],
+			['2026-11-23', '2026-12-20']
+		);
+		expect(toRead([week('2026-11-16'), week('2026-11-09')], TODAY, early)).toBeNull();
+		// A bridge week (the transition block of a late start) between B1 and B2: Thursday 12 November,
+		// this week (9 November) is the bridge, last week (2 November) is B1's.
+		const bridge = { ...planned('bridge', '2026-11-09', '2026-11-15', 1), phase: 'transition' };
+		const late = program([planned('b1', '2026-10-05', '2026-11-08', 5), bridge, B2]);
+		const items = [week('2026-11-09'), week('2026-11-02')];
+		expect(toRead(items, '2026-11-12', late)).toBe('w-2026-11-02');
+		expect(toRead([week('2026-11-09')], '2026-11-12', late)).toBeNull();
+		// After everything planned: B1 only, last planned day Sunday 15 November. This week is not
+		// covered, last week still is.
+		const over = program([B1], ['2026-10-19', '2026-11-15']);
+		expect(toRead([week('2026-11-16')], TODAY, over)).toBeNull();
+		expect(toRead([week('2026-11-09')], TODAY, over)).toBe('w-2026-11-09');
+		expect(toRead([week('2026-11-09')], '2026-11-23', over)).toBeNull();
+	});
+
+	it('without a program there is nothing to read', () => {
+		expect(toRead([week('2026-11-16'), cycle('c1', 'b1')], TODAY, null)).toBeNull();
 	});
 });
 
 describe('the list’s words', () => {
 	it('subline: the review to read, or what the list holds', () => {
-		expect(listSubline([week('2026-11-16')], TODAY)).toBe('This week is ready to read');
-		expect(listSubline([week('2026-11-09')], TODAY)).toBe('Last week is ready to read');
-		expect(listSubline([cycle('c1', '2026-11-15', 'Base')], TODAY)).toBe('Base is ready to read');
-		expect(listSubline([cycle('c1', '2026-11-15', null)], TODAY)).toBe(
-			'Your block is ready to read'
-		);
-		expect(listSubline([week('2026-11-02')], TODAY)).toBe(LIST_SUBLINE_IDLE);
+		const at = (items: ListedReview[], plan: PromptProgram | null = PLAN) =>
+			listSubline(items, TODAY, plan);
+		const open = program([planned('b2', '2026-10-26', '2026-12-13', 7)]);
+		expect(at([week('2026-11-16')], open)).toBe('This week is ready to read');
+		expect(at([week('2026-11-09')], open)).toBe('Last week is ready to read');
+		expect(at([cycle('c1', 'b1', 'Base')])).toBe('Base is ready to read');
+		expect(at([cycle('c1', 'b1', null)])).toBe('Your block is ready to read');
+		expect(at([week('2026-11-02')], open)).toBe(LIST_SUBLINE_IDLE);
+		expect(at([week('2026-11-16')], null)).toBe(LIST_SUBLINE_IDLE);
 		expect(LIST_SUBLINE_IDLE).toBe('Your weeks and blocks, newest first');
 	});
 

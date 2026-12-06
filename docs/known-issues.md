@@ -13,9 +13,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   where Paper writes 'A strong week', which no rule judges. The review the list calls ready is the one
   Progress's Reviews row names 'One to read' (a recent block's, else this week's, else last week's),
   so no read state is stored and nothing marks a review as read. A start's words use the first
-  planned day's own name ('This Wednesday, 4 November'), where Paper's examples are Mondays. Nothing
-  shows them until `v2/17b` to `v2/17g`. Closed by: the owner's answer, or a change to the rules in
-  `review-words.ts`.
+  planned day's own name ('This Wednesday, 4 November'), where Paper's examples are Mondays, and
+  'Next Monday, 9 November' for the coming week's Monday from any day, where spec 4.1 says 'This
+  Monday' within six days. Nothing shows them until `v2/17b` to `v2/17g`. Closed by: the owner's
+  answer, or a change to the rules in `review-words.ts`.
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),

@@ -1,7 +1,7 @@
 /**
  * The reviews list's counts and names (v2/17a, spec 4.6) on real Postgres: `listReviews` reads a
  * weekly review's and a block review's sessions completed and planned, and a block's name, from the
- * stored snapshot in the same statement; a review written before M6 reads none of them (null), and
+ * stored snapshot in the same statement, and a block review's program and block lineage; a review written before M6 reads none of them (null), and
  * a row whose snapshot holds something else under those keys still lists instead of failing.
  */
 import { describe, expect, it } from 'vitest';
@@ -149,11 +149,12 @@ describe('the list’s counts and names', () => {
 				{ db, now }
 			);
 			const from = '2026-10-05';
+			const lineage = await s.block(1, from, addDays(from, 27), 'Base');
 			await storeCycleReview(
 				s.ownerId,
 				{
 					programId: s.programId,
-					blockLineageId: await s.block(1, from, addDays(from, 27), 'Base'),
+					blockLineageId: lineage,
 					snapshot: cycleSnapshot(from, 'Base', 24, 23) as never,
 					summary: 'Base: 23 of 24',
 					snapshotVersion: 1,
@@ -171,6 +172,13 @@ describe('the list’s counts and names', () => {
 				['weekly', week, { completed: 5, planned: 6 }, null],
 				['weekly', quiet, { completed: 0, planned: 0 }, null],
 				['cycle', from, { completed: 23, planned: 24 }, 'Base']
+			]);
+			// A block's review says whose block it is (what `toRead` matches against the current
+			// program); a week's names neither.
+			expect(items.map((i) => [i.kind, i.programId, i.blockLineage])).toEqual([
+				['weekly', null, null],
+				['weekly', null, null],
+				['cycle', s.programId, lineage]
 			]);
 		});
 	});

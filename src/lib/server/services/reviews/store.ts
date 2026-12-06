@@ -319,6 +319,9 @@ export interface ReviewListItem {
 	counts: { completed: number; planned: number } | null;
 	/** A block's name as the snapshot stored it; null for a week, or a block with none. */
 	name: string | null;
+	/** A block review's program and block lineage, which say whose block it is; null for a week. */
+	programId: string | null;
+	blockLineage: string | null;
 }
 
 function checkKeyset(before: ReviewsKeyset): void {
@@ -361,7 +364,9 @@ export async function listReviews(
 			summary: row.summary,
 			legacy,
 			counts: legacy || completed === null || planned === null ? null : { completed, planned },
-			name: row.blockName
+			name: row.blockName,
+			programId: row.programId,
+			blockLineage: row.blockLineage
 		};
 	});
 	if (rows.length <= limit) return { items, next: null };

@@ -407,7 +407,9 @@ describe('the load', () => {
 				summary: 'A solid week.',
 				legacy: false,
 				counts: { completed: 5, planned: 6 },
-				name: null
+				name: null,
+				programId: null,
+				blockLineage: null
 			},
 			{
 				kind: 'cycle',
@@ -418,7 +420,9 @@ describe('the load', () => {
 				summary: 'Block.',
 				legacy: false,
 				counts: { completed: 22, planned: 24 },
-				name: 'Base'
+				name: 'Base',
+				programId: 'p1',
+				blockLineage: 'b1'
 			}
 		],
 		next: null
@@ -644,11 +648,12 @@ describe('cycle reviews', () => {
 	const item = (id: string, startsOn: string, endsOn: string) => ({
 		...{ kind: 'cycle' as const, id, startsOn, endsOn },
 		...{ revision: 1, summary: `Block ${id}.`, legacy: false },
-		...{ counts: { completed: 22, planned: 24 }, name: 'Base' }
+		...{ counts: { completed: 22, planned: 24 }, name: 'Base' },
+		...{ programId: PROGRAM as string | null, blockLineage: LINEAGE as string | null }
 	});
 	const weekly = {
 		...item('w', LAST_WEEK, '2026-11-01'),
-		...{ kind: 'weekly' as const, name: null }
+		...{ kind: 'weekly' as const, name: null, programId: null, blockLineage: null }
 	};
 
 	it('rows: the running block, not reviewable yet, then each cycle review', () => {

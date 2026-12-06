@@ -80,7 +80,15 @@ export type ChartView =
 	| ({ body: 'range'; data: RangeBarsData } & Frame);
 
 /** A line chart in a section (the cycle review's progression). */
-export type LineChartView = { body: 'line'; data: LineChartData } & Frame;
+export type LineChartView = {
+	body: 'line';
+	data: LineChartData;
+	/**
+	 * The index of the first point a figure said "a week" counts (cycle-data.ts, countedWeeks); the
+	 * chart still draws every point. Absent: all of them.
+	 */
+	countedFrom?: number;
+} & Frame;
 
 export interface SectionView {
 	/** A weekly SectionId, or a cycle section's (cycle-data.ts). */
