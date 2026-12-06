@@ -27,19 +27,22 @@
   the draft as it was again if that save fails. The second tap of a double tap is not a skip of
   the question it showed. The body is told it is asked as a step (`setup`) and which question is
   shown (`question`), and lays itself out as Paper's first run draws it. `?q=` opens a question
-  of the step (the review's rows open Days, Where, Running or Muay Thai by it); it only shows it.
+  of the step (the review's rows open Days, Where, Running or Muay Thai by it), from the server's
+  render on; it only shows it.
   Back and Finish later save a step that differs from what the server holds first, without marking
   it done (Days with no day ticked as stored), and leave even when it cannot save yet; whether they
   save is decided before the days a week are set, so a week left as it was keeps them; what they
   save is posted as a copy, the screen left as it was until the page goes. Opened from
-  one of the review's rows, Back, Continue and Skip return to the review. The review's body is a
-  line per answer (steps/ReviewList.svelte), and what Start coaching needs and is missing (no open
-  goal, no days a week, or either named by its refusal) is its row's red line: the lede says how
-  many things are left, and the button says the first one's words ("Pick your days") and goes to
-  it, taking the focus when Start coaching was refused. A return visit's resume line and
-  its "Pick up there" link sit under the welcome's question. An editor may open sub-screens of its
-  own (subscreens.svelte.ts): while one is open, Back reads the sub-screen's back words and closes
-  it, and its title and lede take the question's place; another question closes them.
+  one of the review's rows, Back, Continue and Skip return to the review; opened at a later
+  question (`?q=muay-thai`), Back on that question returns to the review too. The review's body is
+  a line per answer (steps/ReviewList.svelte), and what Start coaching needs and is missing (no
+  open goal, no days a week, or either named by its refusal) is its row's red line: the lede says
+  how many things are left and describes the button, which says the first one's words ("Pick your
+  days") and goes to it, taking the focus when Start coaching was refused. A return visit's resume
+  line and its "Pick up there" link sit under the welcome's question. An editor may open
+  sub-screens of its own (subscreens.svelte.ts): while one is open, Back reads the sub-screen's
+  back words and closes it, and its title and lede take the question's place; another question
+  closes them.
 
   From 64 rem the step is a 480 px column centred across the window and anchored at its top, below
   the header band, with Back and Finish later at the window's corners, the segments 2 px tall and
@@ -51,7 +54,7 @@
   (7.5 rem): then the page scrolls, rather than the body shrinking to nothing (docs/known-issues.md).
 -->
 <script lang="ts">
-	import { onMount, tick, type Component, type ComponentProps } from 'svelte';
+	import { onMount, tick, untrack, type Component, type ComponentProps } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { SectionForm } from '#lib/client/section-form.svelte.ts';
 	import { previousStep, STEP_INFO, type OnboardingStep } from '#lib/domain/profile/onboarding.ts';
@@ -115,6 +118,7 @@
 		resume,
 		question
 	}: Props = $props();
+	const id = $props.id();
 
 	const index = $derived(steps.indexOf(step));
 	const previous = $derived(fromReview ? 'review' : previousStep(steps, step));
@@ -130,12 +134,20 @@
 	const inPlay: InPlay = $derived(
 		inPlayFor(context?.disciplines ?? [], key === 'specifics' ? saved : null)
 	);
-	const questions = new StepQuestions(() => questionsFor(step, inPlay));
-	// `?q=` opens its question, when the step asks it (again when the URL's question changes).
+	// `?q=` opens its question, when the step asks it: from the start, so the server renders it too,
+	// and again when the URL's question changes.
+	const questions = new StepQuestions(
+		() => questionsFor(step, inPlay),
+		untrack(() => question)
+	);
 	$effect.pre(() => questions.show(question));
 	const shown = $derived(questions.current);
-	/** Back goes to the question before on a step with several; to the step before otherwise. */
-	const hasBack = $derived(Boolean(subs.top) || !questions.first || previous !== null);
+	/**
+	 * Back shows the question before on a step with several, but not on its first, nor on the one
+	 * the review opened (`?q=`, spec §7): there it leaves the step, to the review.
+	 */
+	const backInStep = $derived(!questions.first && !(fromReview && shown.id === question));
+	const hasBack = $derived(Boolean(subs.top) || backInStep || previous !== null);
 
 	let Editor = $state<SectionEditor['Editor'] | null>(null);
 	let Review = $state<Component<ComponentProps<typeof ReviewList>> | null>(null);
@@ -195,7 +207,9 @@
 
 	/**
 	 * On review: what Start coaching needs and is missing, from the profile as it loaded and from
-	 * its refusal (§4.11). The lede counts them, and the button is the first one's way there.
+	 * its refusal (§4.11). The lede counts them, and the button is the first one's way there,
+	 * described by the lede: a refused Start coaching focuses it, and a screen reader then hears
+	 * what is left, not only the link's name (spec §10.1, 05g).
 	 */
 	const gaps = $derived(key === null && profile ? reviewGaps(profile, form?.errors) : []);
 	const gap = $derived(gaps[0] ?? null);
@@ -448,7 +462,7 @@
 			>
 				<Icon name="chevron-left" size={16} />{subs.top.back}
 			</button>
-		{:else if !questions.first}
+		{:else if backInStep}
 			<button
 				type="button"
 				class="back-link"
@@ -517,7 +531,9 @@
 			{#if subs.top?.lede}
 				<p class="lede">{subs.top.lede}</p>
 			{:else if lede}
-				<p class="lede" data-testid={resume ? 'resume-line' : undefined}>{lede}</p>
+				<p class="lede" id="{id}-lede" data-testid={resume ? 'resume-line' : undefined}>
+					{lede}
+				</p>
 			{/if}
 		{/if}
 	</div>
@@ -566,13 +582,15 @@
 					{messages.join(' ')}
 				</p>
 			{/if}
-			<!-- On review with something missing, a link to the first gap: it needs no body loaded. -->
+			<!-- On review with something missing, a link to the first gap: it needs no body loaded,
+			     and the lede, which says how many things are left, describes it. -->
 			<Button
 				size="lg"
 				block
 				loading={form?.busy}
 				disabled={gap ? false : blocked}
 				href={gap ? fromReviewHref(gap.step, gap.question) : undefined}
+				aria-describedby={gap ? `${id}-lede` : undefined}
 				onclick={gap ? undefined : () => go(key === null ? '?/complete' : '?/save')}
 				data-testid="step-continue">{label}</Button
 			>

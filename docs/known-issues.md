@@ -12,13 +12,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),
   then Not told. Not told is read from what is stored, not from the steps skipped: injuries has no
-  skip, and a skipped step Profile filled is told. Specifics' word there is "running and Muay
-  Thai" even with only one in play (the deployed journey's half marathon). Three goals or more
-  read "…, then 2 more"; injuries all better now read "Nothing to work around"; a lift's line is
-  its 1RM by name, an estimate marked ≈. A Start coaching refused for a change made elsewhere is
-  said by the red line and the focus on the button, with no alert. The Muay Thai line opens its
-  question (`?q=muay-thai`), whose Back is Running, as on any second question. Rows in
-  `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
+  skip, and a skipped step Profile filled is told. Specifics' word there names only the parts in
+  play, "running", "Muay Thai" or both, where the spec's word is "running and Muay Thai" (the
+  deployed journey's half marathon reads "Running"). Three goals read "A, then B, then 1 more",
+  and each goal past the second adds one; injuries all better now read "Nothing to work around";
+  a lift's line is its 1RM by name, an estimate marked ≈. A Start coaching refused for a change
+  made elsewhere is said by the red line and the focus on the button, which the lede describes
+  for a screen reader, with no alert. Rows in `docs/decisions.md`. Closed by: the owner's answer,
+  or a change to the rows.
 - **v2/05f defaults the owner has not confirmed change what injuries and the exercises offer
   (spec Q6, Q9, Q21).** Injuries has no skip link: with none told, Continue stores none and marks
   the step completed, where the old Skip marked it skipped (a crafted skip is still taken); the

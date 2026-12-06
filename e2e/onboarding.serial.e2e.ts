@@ -27,8 +27,8 @@
  * review is a line per answer, each a link to its step (and by `?q=` to its question, which saves
  * nothing) that returns to it (Back from there saves too, then returns to the review). Start
  * coaching needs a goal and a schedule: one missing is its line's red line, and the button goes to
- * it, taking the focus when Start coaching is refused. A return visit picks up at the furthest step
- * advanced, from
+ * it, described by the lede that says what is left and taking the focus when Start coaching is
+ * refused. A return visit picks up at the furthest step advanced, from
  * /onboarding and from Profile. Serial (one test at a time, after the functional suites): every
  * test starts from a blank training profile, which every browser and worker shares, and the last
  * one leaves it blank again, so later suites find onboarding open. The desktop window's layout is
@@ -348,7 +348,8 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 	]);
 	for (const [key, name] of [
 		['goals', 'Goals First Muay Thai fight, then Valencia marathon'],
-		// One save stored both, so they read in the catalogue's order.
+		// In the catalogue's order, whenever each was saved: the services sort experience into it
+		// (toExperienceList), and the line keeps their order.
 		['experience', 'Training Half / marathon, Muay Thai'],
 		['schedule', 'Week Four days, about an hour'],
 		['welcome', 'Name Niko · kg, km'],
@@ -2158,7 +2159,8 @@ test('review: a line per answer, the lifts by name with an estimate marked, each
 	await gotoHydrated(page, '/onboarding/review');
 	await stepReady(page, 'review');
 	// A strength goal only: no running or Muay Thai, so no specifics step and no line for it. The
-	// lifts were saved together, so they read in the catalogue's order, the estimate marked ≈.
+	// lifts read in the order stored (listCurrentBaselines: when recorded, then the lift's key): one
+	// save recorded both at once, so back_squat before weighted_pull_up, the estimate marked ≈.
 	expect(await reviewKeys(page)).toEqual(['goals', 'schedule', 'welcome', 'strength', 'not-told']);
 	await expect(reviewRow(page, 'goals')).toHaveAccessibleName('Goals Get stronger');
 	await expect(reviewRow(page, 'strength')).toHaveAccessibleName(
@@ -2212,7 +2214,7 @@ test('review: a line per answer, the lifts by name with an estimate marked, each
 	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
 });
 
-test('review: a line opens the question it answers by ?q=, which saves nothing, and Back is the question before', async ({
+test('review: a line opens the question it answers by ?q=, from the server’s render, which saves nothing, and Back there returns to the review', async ({
 	page,
 	request
 }) => {
@@ -2221,22 +2223,61 @@ test('review: a line opens the question it answers by ?q=, which saves nothing, 
 		title: 'Fight fit',
 		disciplines: ['muay_thai', 'running']
 	});
+	const url = '/onboarding/specifics?then=review&q=muay-thai';
+	// What opening a question could write: the step's answers, and the progress. The first page
+	// load makes the profile's row (ensureProfile), with no progress in it.
+	const answers = async () => ({
+		running: await query('select count(*)::int as n from running_profiles'),
+		muayThai: await query('select sessions_per_week::float8 as n from muay_thai_profiles')
+	});
 	const progress = () =>
 		query('select onboarding_step, onboarding_completed, onboarding_skipped from athlete_profiles');
-	const before = await progress();
-	await gotoHydrated(page, '/onboarding/specifics?then=review&q=muay-thai');
+	const none = [{ onboarding_step: null, onboarding_completed: [], onboarding_skipped: [] }];
+
+	// The server renders the question opened, so hydration swaps nothing in for the step's first.
+	const html = await (await request.get(url)).text();
+	expect(html).toContain('data-question="muay-thai"');
+	expect(html).not.toContain('How much do you run?');
+	await gotoHydrated(page, url);
 	await stepReady(page, 'specifics');
 	await questionShown(page, 'muay-thai');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('How much Muay Thai?');
 	// Opening a question only shows it.
-	expect(await query('select count(*)::int as n from muay_thai_profiles')).toEqual([{ n: 0 }]);
-	expect(await progress()).toEqual(before);
-	// Back is the question before, with no request; from there, the review.
-	await page.getByTestId('step-back').click();
-	await nextQuestion(page, 'running');
-	await expect(page).toHaveURL('/onboarding/specifics?then=review&q=muay-thai');
+	expect(await answers()).toEqual({ running: [{ n: 0 }], muayThai: [] });
+	expect(await progress()).toEqual(none);
+	// Opened there from the review, Back returns to the review (spec §7); unchanged, it saves
+	// nothing.
 	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
-	expect(await progress()).toEqual(before);
+	await page.getByTestId('step-back').click();
+	await expect(page).toHaveURL('/onboarding/review');
+	await stepReady(page, 'review');
+	expect(await answers()).toEqual({ running: [{ n: 0 }], muayThai: [] });
+	expect(await progress()).toEqual(none);
+
+	// Changed there, Back saves the step first, as an edit (the step not marked done): the review
+	// reads it, and its line opens the question again.
+	await gotoHydrated(page, url);
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'muay-thai');
+	const sessions = page.getByTestId('mt-sessions');
+	await sessions.click();
+	const sessionsSheet = page.getByRole('dialog', { name: 'How many sessions a week?' });
+	await sessionsSheet.getByRole('spinbutton').fill('3');
+	await sessionsSheet.getByRole('button', { name: 'Use 3', exact: true }).click();
+	await expect(sessionsSheet).toBeHidden();
+	await expect(sessions).toHaveAccessibleName(/^Sessions a week\s*3$/);
+	await page.getByTestId('step-back').click();
+	await expect(page).toHaveURL('/onboarding/review');
+	await stepReady(page, 'review');
+	const line = reviewRow(page, 'muay-thai');
+	await expect(line).toHaveAccessibleName('Muay Thai 3 sessions a week');
+	expect((await answers()).muayThai).toEqual([{ n: 3 }]);
+	expect(await progress()).toEqual(none);
+	await line.click();
+	await expect(page).toHaveURL(url);
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'muay-thai');
+	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
 
 	// A question the step does not ask is passed over: the step opens at its first.
 	await gotoHydrated(page, '/onboarding/specifics?then=review&q=days');
@@ -2301,6 +2342,9 @@ test('review: Start coaching refused for a week gone since it loaded turns the W
 	await expect(page.getByText('One thing left before I can plan.')).toBeVisible();
 	await expect(next(page)).toHaveText('Pick your days');
 	await expect(next(page)).toBeFocused();
+	// The refusal reaches a screen reader (spec §10.1): the lede describes the focused button, so
+	// its name comes with what is left.
+	await expect(next(page)).toHaveAccessibleDescription('One thing left before I can plan.');
 	await expect(next(page)).toHaveAttribute('href', '/onboarding/schedule?then=review&q=days');
 	await expect(page).toHaveURL('/onboarding/review');
 	expect(

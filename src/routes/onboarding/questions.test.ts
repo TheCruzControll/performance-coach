@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { WEEKDAYS, type Weekday } from '#lib/domain/profile/catalog.ts';
+import { WEEKDAYS, type Discipline, type Weekday } from '#lib/domain/profile/catalog.ts';
 import { ONBOARDING_STEPS, STEP_INFO } from '#lib/domain/profile/onboarding.ts';
 import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
-import type { Goal, Schedule } from '#lib/domain/profile/types.ts';
+import type {
+	ExperienceEntry,
+	Goal,
+	MuayThaiProfile,
+	RunningProfile,
+	Schedule
+} from '#lib/domain/profile/types.ts';
 import { bodyDraft } from '#lib/ui/profile/body.ts';
 import { daysFromTicks, scheduleDraft, tickedDays } from '#lib/ui/profile/schedule.ts';
 import { muayThaiDraft, runningDraft } from '#lib/ui/profile/specifics.ts';
 import { baselinesDraft, baselinesPayload, newLift } from '#lib/ui/profile/strength.ts';
+import { specificsUntold } from '#lib/ui/profile/summary.ts';
 import {
 	daysButton,
 	DONT_KNOW,
@@ -286,6 +293,35 @@ describe('inPlayFor', () => {
 		});
 		// Another step's section has no part of either.
 		expect(inPlayFor(['strength'], [{ id: 'goal' }])).toEqual({ running: false, muayThai: false });
+	});
+
+	it('is what the review’s Not told names of specifics (summary.ts): the parts the step asks', () => {
+		const words: Record<string, string> = { running: 'running', 'muay-thai': 'Muay Thai' };
+		const trained = (d: Discipline) => ({ discipline: d }) as ExperienceEntry;
+		const stored = { unit: 'km', races: [] } as unknown as RunningProfile;
+		const told = { sessionsPerWeek: null } as MuayThaiProfile;
+		// The specifics step applies: a running or Muay Thai discipline in play, or one of them stored.
+		const cases: [Discipline[], RunningProfile | null, MuayThaiProfile | null][] = [
+			[['distance_running'], null, null],
+			[['running'], null, null],
+			[['muay_thai'], null, null],
+			[['running', 'muay_thai'], null, null],
+			[['muay_thai'], stored, null],
+			[['distance_running'], null, told],
+			[['strength'], stored, told]
+		];
+		for (const [disciplines, running, muayThai] of cases) {
+			const asked = questionsFor('specifics', inPlayFor(disciplines, { running, muayThai }));
+			const said = specificsUntold({
+				goals: [],
+				experience: disciplines.map(trained),
+				running,
+				muayThai
+			});
+			expect(said, disciplines.join()).toBe(
+				asked.length === 2 ? 'running and Muay Thai' : words[asked[0]!.id]
+			);
+		}
 	});
 });
 
@@ -591,6 +627,20 @@ describe('the review’s gaps, what Start coaching needs', () => {
 			{ step: 'schedule', words: 'Pick your days', question: 'days' }
 		]);
 		expect(reviewGaps({ goals: [goal(1)], schedule: week(3) }, { '': 'Try again' })).toEqual([]);
+	});
+
+	it('finds the goal Start coaching was refused for: closed elsewhere since the review loaded', () => {
+		// The key and words the services refuse with (completeOnboarding, services/profile/profile.ts).
+		const refused = { goals: 'Add at least one goal' };
+		expect(reviewGaps({ goals: [goal(1)], schedule: week(3) }, refused)).toEqual([
+			{ step: 'goals', words: 'Add a goal' }
+		]);
+		// Both refused: the goal first, the button's.
+		const both = { ...refused, schedule: 'Tell your coach how many days you can train' };
+		expect(reviewGaps({ goals: [goal(1)], schedule: week(3) }, both).map((g) => g.step)).toEqual([
+			'goals',
+			'schedule'
+		]);
 	});
 
 	it('says how many things are left in the lede', () => {

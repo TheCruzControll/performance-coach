@@ -498,6 +498,30 @@ describe('reviewRows', () => {
 		expect(keys(reviewRows(p, ['exercises', 'review']))).toEqual(['exercises']);
 	});
 
+	it('names in Not told only the specifics parts in play: running, Muay Thai, or both', () => {
+		const notTold = (p: TrainingProfile) => reviewRows(p, ['specifics', 'review']).at(-1)!.value;
+		const aiming = (discipline: Goal['disciplines'][number], priority: number | null = 1) =>
+			({ ...titled(discipline, priority), disciplines: [discipline] }) as Goal;
+		// The deployed journey's: a half marathon and no Muay Thai.
+		expect(notTold({ ...blank(), goals: [aiming('distance_running')] })).toBe('Running');
+		expect(notTold({ ...blank(), experience: [trains('muay_thai')] })).toBe('Muay Thai');
+		expect(
+			notTold({ ...blank(), goals: [aiming('muay_thai')], experience: [trains('running')] })
+		).toBe('Running and Muay Thai');
+		// A goal achieved or dropped is not in play; a part stored with nothing told in it is asked.
+		expect(
+			notTold({ ...blank(), goals: [aiming('muay_thai', null)], experience: [trains('running')] })
+		).toBe('Running');
+		expect(notTold({ ...blank(), experience: [trains('running')], muayThai })).toBe(
+			'Running and Muay Thai'
+		);
+		// Among the others, in step order: "running" is not the first word there.
+		const p = { ...blank(), goals: [aiming('distance_running')] };
+		expect(reviewRows(p, onboardingSteps(['distance_running'])).at(-1)!.value).toBe(
+			'Best lifts, running, where you train, injuries, favourites, body weight'
+		);
+	});
+
 	it('has a Not told word for every optional step, and only for those', () => {
 		const optional = ONBOARDING_STEPS.filter((step) => STEP_INFO[step].optional);
 		expect(Object.keys(NOT_TOLD)).toEqual(optional);

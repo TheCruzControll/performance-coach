@@ -552,10 +552,11 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	await moveOn(page, 'continue', 'review');
 
 	// The review, a line per answer: six days ticked (Profile sets five, below), every 1RM blank,
-	// the weight and its target told; Running and Muay Thai, where and the rest skipped.
+	// the weight and its target told; Running and Muay Thai, where and the rest skipped. Training
+	// reads in the catalogue's order, which the services sort experience into (toExperienceList).
 	await expectReview(page, [
 		['goals', `Goals ${FIGHT}, then ${MARATHON}, then 1 more`],
-		['experience', 'Training Half / marathon, Muay Thai, Strength'],
+		['experience', 'Training Strength, Half / marathon, Muay Thai'],
 		['schedule', 'Week Six days, about an hour'],
 		['welcome', 'Name Niko · kg, km'],
 		['strength', 'Lifts Week one finds them'],

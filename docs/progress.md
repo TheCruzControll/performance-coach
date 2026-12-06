@@ -137,8 +137,8 @@ and updates milestones.md.
 ## In flight
 
 - **Instrument v2 rows open or being built.** Merged: `v2/05a` to `v2/05f`, every `v2/08` and
-  `v2/19` row, `v2/10a` to `v2/10e` and `v2/14a` to `v2/14f`. In flight: `v2/10f` (an open pull
-  request), `v2/05g` (the review as a line per answer, the last of the first run) and `v2/14g`.
+  `v2/19` row, `v2/10a` to `v2/10f` and `v2/14a` to `v2/14f`. In flight: `v2/05g` (the review as a
+  line per answer, the last of the first run) and `v2/14g` (the desktop list), open pull requests.
   After them come `v2/10g` and `v2/10h`, each after the one before. `v2/11` to `v2/13`, `v2/15` to
   `v2/18` and `v2/20` wait on specs written from Paper (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
@@ -442,11 +442,13 @@ and updates milestones.md.
 - **Instrument v2 first run, the review (`v2/05g`).** The last step is one line per answer, each
   a link to the step that asks it and back: Goals, Training, Week ('Six days, about an hour') and
   Where first, as drawn, then the name, lifts, running, Muay Thai, injuries, exercises and body
-  where answered, then Not told, the optional steps with nothing stored. With no goal or no days
-  a week, that line is the one red line ('Add a goal', 'Pick your days'), the lede says how many
-  things are left, and the button says the first and goes to it (Days through `?q=days`, which
-  only opens a question). A Start coaching refused for a change made elsewhere turns its line red
-  and moves the focus to the button. The old block per step is gone. From the review of `v2/05f`:
+  where answered, then Not told, the optional steps with nothing stored (of running and Muay
+  Thai, only the parts in play). With no goal or no days a week, that line is the one red line
+  ('Add a goal', 'Pick your days'), the lede says how many things are left, and the button says
+  the first and goes to it (Days through `?q=days`, which only opens a question, from the
+  server's render on; Back there returns to the review). A Start coaching refused for a change
+  made elsewhere turns its line red and moves the focus to the button, which the lede describes
+  for a screen reader. The old block per step is gone. From the review of `v2/05f`:
   a pick that fills a list of favourites to 30 leaves the focus on the list's last × (in Profile
   too), and the cap's note reads as Profile's. The desk frame stays bounded (Kit's whole list is
   taller than a window). The e2e run is CI's to prove.

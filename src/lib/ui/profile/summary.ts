@@ -11,7 +11,9 @@ import {
 	GYM_TYPE_INFO,
 	NUTRITION_PHASE_INFO,
 	RACE_DISTANCE_INFO,
-	SEVERITY_INFO
+	RUNNING_DISCIPLINES,
+	SEVERITY_INFO,
+	type Discipline
 } from '#lib/domain/profile/catalog.ts';
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 import type {
@@ -138,7 +140,10 @@ export function goalsWords(goals: readonly Goal[]): string | null {
 		.join(', then ');
 }
 
-/** What the owner trains: each discipline's short label ("Strength, Half / marathon"). */
+/**
+ * What the owner trains: each discipline's short label ("Strength, Half / marathon"), in the order
+ * given: the services list experience in the catalogue's order (toExperienceList).
+ */
 export function trainingWords(experience: readonly ExperienceEntry[]): string | null {
 	return orNull(
 		experience
@@ -179,7 +184,8 @@ export function nameWords(
 
 /**
  * The lifts: "Week one finds them" for "I don't know my numbers", else each lift's 1RM by name,
- * an estimate marked ≈ ("Back squat ≈ 117 kg, Weighted pull-up 40 kg"). Null with neither.
+ * an estimate marked ≈ ("Back squat ≈ 117 kg, Weighted pull-up 40 kg"), in the order given: the
+ * order stored (listCurrentBaselines: when recorded, then the lift's key). Null with neither.
  */
 export function liftsWords(
 	profile: Pick<AthleteProfile, 'baselinesUnknown'>,
@@ -235,7 +241,8 @@ export function bodyWords(
 /**
  * What the Not told row names for each optional step with nothing stored, in step order. Read
  * from what is stored, not from which steps were skipped: injuries has no skip (Continue with none
- * stores none), and a skipped step may hold what Profile stored.
+ * stores none), and a skipped step may hold what Profile stored. Specifics' word is for both of
+ * its parts; with one in play, Not told names that one (`specificsUntold`).
  */
 export const NOT_TOLD: Partial<Record<OnboardingStep, string>> = {
 	strength: 'best lifts',
@@ -245,6 +252,26 @@ export const NOT_TOLD: Partial<Record<OnboardingStep, string>> = {
 	exercises: 'favourites',
 	body: 'body weight'
 };
+
+/**
+ * Specifics in Not told: the parts the step asks, "running", "Muay Thai" or both (derived: the
+ * spec's word is "running and Muay Thai" whatever is in play). A part is asked while its
+ * discipline is in play, an open goal's or one trained, or something of it is stored, as the
+ * step's questions have it (routes/onboarding/questions.ts, inPlayFor).
+ */
+export function specificsUntold(
+	p: Pick<TrainingProfile, 'goals' | 'experience' | 'running' | 'muayThai'>
+): string {
+	const disciplines = new Set<Discipline>([
+		...rankedGoals(p.goals).flatMap((g) => g.disciplines),
+		...p.experience.map((e) => e.discipline)
+	]);
+	const running = p.running !== null || RUNNING_DISCIPLINES.some((d) => disciplines.has(d));
+	const muayThai = p.muayThai !== null || disciplines.has('muay_thai');
+	if (running && !muayThai) return 'running';
+	if (muayThai && !running) return 'Muay Thai';
+	return NOT_TOLD.specifics!;
+}
 
 /** A row's key: the row's test id is `review-{key}`, so each is the review's once. */
 export type ReviewKey =
@@ -337,7 +364,11 @@ export function reviewRows(p: TrainingProfile, steps: readonly OnboardingStep[])
 			key: 'not-told',
 			step: untold[0]!,
 			label: 'Not told',
-			value: capitalised(untold.map((step) => NOT_TOLD[step]).join(', ')),
+			value: capitalised(
+				untold
+					.map((step) => (step === 'specifics' ? specificsUntold(p) : NOT_TOLD[step]))
+					.join(', ')
+			),
 			untold: true
 		});
 	}

@@ -625,10 +625,11 @@ The desktop specs (most also run axe and take screenshots in both themes):
   only exercise hands the focus to its add line.
   The review (v2/05g): a line per answer in order with its words, each line opening its step (the
   week, Not told, the name) and coming back, the lifts by name with an estimate marked; `?q=`
-  opening Muay Thai, saving nothing, Back to Running, and a question the step does not ask passed
-  over; no days a week as the Week line's red line in `--color-danger`, not an alert, the button
-  'Pick your days' to Days; a Start coaching refused since the review loaded turning the line red
-  and focusing the button; axe in both themes.
+  opening Muay Thai in the server's HTML, saving nothing, Back there to the review (saving a
+  change first, as an edit), and a question the step does not ask passed over; no days a week as
+  the Week line's red line in `--color-danger`, not an alert, the button 'Pick your days' to Days;
+  a Start coaching refused since the review loaded turning the line red and focusing the button,
+  which the lede describes; axe in both themes.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
