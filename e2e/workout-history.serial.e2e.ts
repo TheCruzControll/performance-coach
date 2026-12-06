@@ -338,8 +338,8 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		await expect(shown.getByTestId('happened-plan')).toHaveCount(0);
 		await expect(shown.getByTestId('workout-notes')).toContainText('Your note');
 		await expect(shown.getByTestId('workout-notes')).toContainText('Felt strong');
-		// Fix is the next sub-row's: nothing offers it yet.
-		await expect(shown.getByTestId('fix-open')).toHaveCount(0);
+		// A session with sets to correct offers Fix once hydrated (history-fix.serial walks it).
+		await expect(shown.getByTestId('fix-open')).toHaveAccessibleName('Fix this session');
 
 		// Every number, one tap away: closed, then open.
 		await expect(numbers(page)).not.toHaveAttribute('open', '');

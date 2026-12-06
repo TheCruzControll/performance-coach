@@ -11,7 +11,11 @@
  * /api/coach/memory; the page and its sheet import only these types, and every word is composed
  * here, so none of it weighs on the page's JavaScript.
  */
-import type { MemorySnapshot } from '#lib/domain/coach/memory.ts';
+import {
+	FORGETTABLE_SOURCES,
+	type ForgettableRef,
+	type MemorySnapshot
+} from '#lib/domain/coach/memory.ts';
 import { sourceAction, type SourceRef } from '#lib/domain/coach/sources.ts';
 import { BODY_AREA_LABEL, SEVERITY_INFO, type Severity } from '#lib/domain/profile/catalog.ts';
 import {
@@ -55,8 +59,11 @@ export interface KnowsItem {
 	detail: string | null;
 	/** The place that opens or changes it, if there is one. A row with none is a plain fact. */
 	link: KnowsLink | null;
-	/** Forgetting is built in v2/20c: until then nothing can be forgotten. */
-	forget: null;
+	/**
+	 * The record to forget, when the owner can (v2/20c): what the coach picked up (a pain report,
+	 * a decision, a proposal turned down), not what Profile holds, which is changed in Profile.
+	 */
+	forget: ForgettableRef | null;
 }
 
 /** What GET /api/coach/memory answers and the page renders: the items, in KNOWS_SECTIONS' order. */
@@ -106,6 +113,12 @@ const open = (source: SourceRef, words: string): KnowsLink | null => {
 	return to === null ? null : { href: to, words };
 };
 
+/** The record behind a source, when the owner may forget it. */
+function forgettable(source: SourceRef): ForgettableRef | null {
+	const type = FORGETTABLE_SOURCES.find((known) => known === source.type);
+	return type === undefined ? null : { type, id: source.id };
+}
+
 /** What Profile holds is changed in Profile. */
 const changeInProfile = (section: string): KnowsLink => ({
 	href: `/profile/${section}`,
@@ -121,8 +134,9 @@ export function knowsView({ asOf, profile, records }: MemorySnapshot): KnowsView
 		title: string,
 		from: string,
 		detail: string | null,
-		link: KnowsLink | null = null
-	): KnowsItem => ({ key, title, from, detail, link, forget: null });
+		link: KnowsLink | null = null,
+		forget: ForgettableRef | null = null
+	): KnowsItem => ({ key, title, from, detail, link, forget });
 	const held = (key: KnowsSectionKey) => changeInProfile(PROFILE_SECTION[key]!);
 
 	const items: Record<KnowsSectionKey, KnowsItem[]> = {
@@ -202,7 +216,8 @@ export function knowsView({ asOf, profile, records }: MemorySnapshot): KnowsView
 				words(p.exercise, area(p.area)) ?? 'Pain',
 				`Workout, ${day(p.date)}`,
 				words(severity(p.severity), PAIN_ACTION_WORDS[p.action] ?? p.action),
-				open(p.source, 'See the workout')
+				open(p.source, 'See the workout'),
+				forgettable(p.source)
 			)
 		),
 		decisions: records.decisions.map((d) =>
@@ -210,7 +225,9 @@ export function knowsView({ asOf, profile, records }: MemorySnapshot): KnowsView
 				'decisions',
 				d.what,
 				`${DECIDED_BY[d.decider]}, ${day(d.date)}`,
-				words(DECIDER_LABEL[d.decider], d.why)
+				words(DECIDER_LABEL[d.decider], d.why),
+				null,
+				forgettable(d.source)
 			)
 		),
 		rejected: records.proposals
@@ -221,7 +238,8 @@ export function knowsView({ asOf, profile, records }: MemorySnapshot): KnowsView
 					p.title,
 					p.decidedOn === null ? 'Not now' : `Not now, ${day(p.decidedOn)}`,
 					p.decisionNote && `Your reason: ${p.decisionNote}`,
-					open(p.source, 'See the proposal')
+					open(p.source, 'See the proposal'),
+					forgettable(p.source)
 				)
 			)
 	};

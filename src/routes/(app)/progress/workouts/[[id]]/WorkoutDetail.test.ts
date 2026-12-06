@@ -127,6 +127,34 @@ const strength: WorkoutDetailView = {
 				{ key: 'p2', label: 'Plank', value: '2 of 3 sets' }
 			]
 		}
+	},
+	fix: {
+		groups: [
+			{
+				exercise: { name: 'Back squat', measure: 'reps', loadType: 'external' },
+				sets: [
+					{
+						id: 's2',
+						setIndex: 2,
+						label: 'Set 2',
+						what: '100 kg × 5',
+						rpe: 'RPE 8',
+						values: {
+							reps: 5,
+							seconds: null,
+							metres: null,
+							weight: 100,
+							assistance: null,
+							unit: 'kg',
+							rpe: 8,
+							missedReps: 1,
+							isWarmup: false,
+							isExtra: false
+						}
+					}
+				]
+			}
+		]
 	}
 };
 
@@ -144,6 +172,7 @@ const run: WorkoutDetailView = {
 	],
 	happened: [],
 	notes: [],
+	fix: null,
 	numbers: {
 		...NONE,
 		summary: 'Every number',
@@ -315,6 +344,15 @@ describe('a past class', () => {
 			'Your note Pad rounds, then clinch'
 		);
 		expect(text(within(page, 'details', 'workout-numbers'))).toContain('Every number');
+	});
+});
+
+describe('Fix', () => {
+	it('is not drawn on the server: it opens a sheet, which needs JavaScript (after hydration only)', () => {
+		const page = html(strength);
+		expect(strength.fix).not.toBeNull();
+		expect(page).not.toContain('fix-open');
+		expect(page).not.toContain('fix-sheet');
 	});
 });
 

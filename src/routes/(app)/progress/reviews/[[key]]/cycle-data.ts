@@ -69,6 +69,8 @@ export interface CycleReviewData {
 	title: string;
 	/** 'Mon 26 Oct – Sun 22 Nov'. */
 	dates: string;
+	/** How many weeks the block spans, for the reading's being-written words; null before M6. */
+	weeks: number | null;
 	summary: string;
 	legacy: boolean;
 	adherence: {
@@ -459,6 +461,7 @@ export function cycleReviewData(
 		key: cycleKey(review.id),
 		title: snapshot?.block.name ?? 'Cycle review',
 		dates: from && to ? `${shortDate(from)} – ${shortDate(to)}` : '',
+		weeks: snapshot?.block.weeks ?? null,
 		summary: review.summary,
 		legacy: view.legacy,
 		adherence:

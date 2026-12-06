@@ -1,6 +1,7 @@
 import { version } from '$app/env';
+import { fixSetAction } from '#lib/server/forms/fix.ts';
 import { ownerId } from '#lib/server/forms/read.ts';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 import { loadWorkoutHistory } from './history.server';
 
 /** The completed workouts (?before=<id> for older ones), and workout <id>'s detail (history.server.ts). */
@@ -16,3 +17,9 @@ export const load: PageServerLoad = ({ locals, params, request, route, url }) =>
 			appVersion: version
 		}
 	});
+
+/**
+ * Fix (spec v2/16 9.4): the owner corrects one set of this finished workout. Owner only, as
+ * every action (the deny-by-default guard and SvelteKit's origin check apply first).
+ */
+export const actions = { fixSet: fixSetAction } satisfies Actions;

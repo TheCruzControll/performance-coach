@@ -543,7 +543,7 @@ sequenceDiagram
 | ----------------------------------- | -------------------------------------------------------------------------------------------- |
 | `src/lib/domain/workout/`           | The contract, timers, the projection and its per-kind reducer tables, logging rules, schemas |
 | `src/lib/client/workout/`           | The store, the restore read, outbox rules, the sync engine, reconcile and tabs, start        |
-| `src/lib/server/services/workouts/` | The sync dispatcher (`sync.ts`), its `apply/*` handlers, canonical reads, kit, history       |
+| `src/lib/server/services/workouts/` | The sync dispatcher (`sync.ts`), its `apply/*` handlers, canonical reads, kit, history, fix  |
 | `src/lib/ui/workout/`               | The logging components (`SetRow`, `EffortRow`, `Stopwatch`, `SyncPill`…) and their words     |
 | `src/routes/workout/`               | The three pages, their `Shell.svelte`, views, sheets and the Fix registry (`fix/`)           |
 
@@ -617,7 +617,10 @@ docs/agent-architecture.md, ADR 0013 and ADR 0014; the tools catalogue is docs/c
 
 The agent never imports `server/db`, types included (ESLint): it reads only `serialTools` from
 `ToolContext`. Migrations `0023` to `0027` add the conversations, the proposals' columns, their
-guards and the coach indexes.
+guards and the coach indexes; `0039` adds `coach_memory_forgotten`, the records the owner told the
+coach to forget (a pain report, a decision or a proposal, named by type and id; owner-keyed, removed
+with the owner, no guards, and the backups take it with no edit): the memory snapshot leaves them
+out and the records themselves stay.
 
 ## Analytics (M6)
 
@@ -804,7 +807,8 @@ flowchart TD
   `SnapshotError` naming the path rather than show figures it cannot trust.
 - **Out of date**: `inputs_digest` (`digest.ts`) hashes every fact the review read with its
   `updated_at`, each workout's status and `ANALYTICS_VERSION`. When today's digest differs the
-  review says 'Computed before N later changes'. Refresh writes revision n + 1 and keeps the old
+  review says 'You’ve logged N changes since this was written' (the block review keeps 'Computed
+  before N later changes' until v2/17f). Refresh writes revision n + 1 and keeps the old
   row (`superseded_at`, `superseded_by`), only while its decision is open, and for a cycle review
   only while no next block is planned from it. An undecided head proposal is superseded as
   `review_refreshed` before the new one is proposed.
@@ -904,7 +908,8 @@ flowchart TD
   state as live. Workout data lives in IndexedDB instead ("Offline workouts (M4)"). Prerendered
   pages, the three workout pages among them, are served from the precache whatever their query
   string, so `/workout?start=…` reloads offline. It leaves out what no page requests: the root
-  layout's stylesheets that SvelteKit inlines into every page, the brand strokes.
+  layout's stylesheets that SvelteKit inlines into every page, the brand strokes, and
+  real-user monitoring (`CACHED_ON_FIRST_USE`: it only beacons, so it is cached on first use).
 - Offline UX: the `/offline` screen renders inside the app shell (tabs keep working), and
   `src/hooks.client.ts` marks network failures during client-side navigation (`__data.json`
   fetch errors) as `offline`, so `src/routes/ErrorView.svelte` shows the designed offline state

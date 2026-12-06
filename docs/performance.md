@@ -660,8 +660,8 @@ pages, proposals, decided-since, notes, runs, the day's cap cost), the slowest g
 (`COACH_MAX_DURATION_S`); a tool 10 s, a drafting tool 85 s, never past the turn; ≤ 8 chat calls,
 ≤ 2 drafts, ≤ 40K output and ≤ 300K input tokens a turn; tools three at a time, one at a time on a
 transaction, each result ≤ 8 KB and 20 items a page. A drafting tool makes one structured-output
-call at effort high ('Drafting the change…'). The coaching memory takes ≤ 17 queries (profile ≤ 9,
-records ≤ 8), one at a time, and is capped at 6 KB by section priority. A segment rolls at 60K
+call at effort high ('Drafting the change…'). The coaching memory takes ≤ 19 queries (profile ≤ 10,
+records ≤ 9), one at a time, and is capped at 6 KB by section priority. A segment rolls at 60K
 prompt tokens or 40 messages, costing one summary call at effort low (≤ 8K output tokens) and one
 cache miss on the next turn.
 
@@ -1357,6 +1357,31 @@ Measured by CI run 47642894203 at head 6244a4dc, against `ca9272c1` (main before
   hands the load an `ensure` that fails the timing if a write fails), so their medians read the new
   reads and no write. The gates are unchanged: a review and the list at most 300 ms median.
 
+## A weekly review is a statement, the coach's words and facts (v2/17c) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's first head 4c5eab80 (run 47666872070, job 'Build (Vercel + Node) &
+budgets'), against main at `b367fdd8`:
+
+| Measure                                 |       main `b367fdd8` |         Head 4c5eab80 | Limit or spec 17.4 target |
+| --------------------------------------- | --------------------: | --------------------: | ------------------------: |
+| Initial JS of `/(app)/progress/reviews` |               59.1 KB |               59.9 KB |       62 KB (target 60.0) |
+| JS the page's `load` awaits             |                3.8 KB |                4.5 KB |                target 4.0 |
+| Route CSS                               |               11.9 KB |               12.6 KB |     14.5 KB (target 12.5) |
+| Precache                                | 292 files, 1,084.6 KB | 292 files, 1,084.6 KB |       300 files, 1,100 KB |
+
+- **Limits.** All hold, and `/(app)/progress` is unchanged (61.1 KB, 10.9 KB). The precache is
+  unchanged to the file and the 0.1 KB: the reviews route is in neither `OFFLINE_PAGES` nor
+  `TAB_PAGES`, and `Reading` and `ReadingLive` replace `CoachWriteUp` and `WriteUpLive` in that
+  route's own chunks. `write-up.ts` pulls in no module a tab uses (the being-written words are
+  composed on the server, so `progress-words.ts` stays out of the client).
+- **Two of spec 17.4's per-sub-row soft targets are missed:** the awaited JS reads 4.5 KB against
+  4.0, and the route CSS 12.6 KB against 12.5. Initial JS (59.9 against 60.0) is met. Both overruns
+  are the new statement, facts, foot and desk values standing on top of the counts, trends and
+  sections that v2/17d and v2/17e remove, so they are accepted until those rows land. 17d adds
+  `Parts`, which loads only with `?part`, on top of an awaited figure already 0.5 KB over.
+- **`pnpm db:explain`.** No query changes; the page's data gains a few strings (`statement`,
+  `sessions`, `records`, `counts`, the reading's `writing` sentence).
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4
@@ -1876,6 +1901,26 @@ dropping routes.
   opening the app (LCP, on the start route when there were launches), answering a tap (INP) and
   things staying put (CLS). TTFB and FCP are recorded and not shown. Field data begins when the
   owner starts using the deployed app.
+
+### Real-user monitoring is not precached
+
+The service worker's precache stood at 1,094.9 KB of its 1,100 KB (CI run 47673216834), which left
+no room for two approved rows. `vitals.ts` and the `web-vitals` package only beacon to
+`/api/vitals`, so they do nothing offline, and the shell walk (`shellFiles`,
+`scripts/lib/precache-scope.ts`) had pulled them in as lazy imports of the layouts. The walk now
+leaves out what `CACHED_ON_FIRST_USE` lists; the service worker caches those chunks the first time
+they load online (cache-first, hashed), so they are available offline after an online launch under
+the current service worker (the very first visit usually loads them before the worker controls the
+page, and a deploy that changes their hash needs one more).
+`precacheKb` and `precacheFiles` are unchanged.
+
+- **Measured saving:** CI (run 47675541150, head `b8e4dd3e`) measured **292 files, 1,085.2 KB**
+  decoded (459.3 KB gzip) against main's 294 files and 1,094.9 KB: two files and **9.7 KB** less
+  (the `vitals.ts` chunk about 1.3 KB, the `web-vitals` chunk about 8.6 KB), 14.8 KB under
+  1,100 KB.
+- **Cost:** a phone that has never loaded the app online sends no vitals for an offline launch.
+- **Guard:** a listed key the build lacks, or a listed chunk precached code imports statically,
+  fails the build.
 
 ## Server timing
 

@@ -14,14 +14,20 @@
   An exercise row opens its last times (ExerciseHistorySheet.svelte, loaded on intent),
   shallow-routed (pushState) so Back closes it; a reload shows the detail without it, and clears
   the reloaded entry's sheet so a later Back does not reopen it.
+
+  Fix (spec v2/16 9) ends the top line on a strength session with a set to correct. It is drawn
+  after hydration only: it opens a sheet, which needs JavaScript (FixSheet.svelte, loaded when Fix
+  is pointed at, focused or pressed).
 -->
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { afterNavigate, pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import type ExerciseHistorySheet from '#lib/ui/workout/ExerciseHistorySheet.svelte';
+	import type FixSheet from './FixSheet.svelte';
 	import type { PastRow, WorkoutDetailView } from './history.server';
 	import PastRows from './PastRows.svelte';
 
@@ -46,6 +52,24 @@
 		else toast.show('Couldn’t open its history. Try again.', { tone: 'danger' });
 	}
 
+	// ---- Fix ---------------------------------------------------------------------------------
+
+	/** Drawn after hydration only: without JavaScript Fix would do nothing. */
+	let mounted = $state(false);
+	onMount(() => (mounted = true));
+
+	let Fix = $state.raw<typeof FixSheet | null>(null);
+	let fixOpen = $state(false);
+	let fixButton = $state<HTMLButtonElement | null>(null);
+	const loadFix = () => import('./FixSheet.svelte').then((m) => (Fix = m.default));
+
+	async function openFix(event: MouseEvent) {
+		// WebKit does not focus a clicked button: focus it, so closing the sheet returns focus here.
+		(event.currentTarget as HTMLElement).focus();
+		if (await loadFix().catch(() => null)) fixOpen = true;
+		else toast.show('Couldn’t open Fix. Try again.', { tone: 'danger' });
+	}
+
 	// A reload keeps an open sheet's state in its history entry, though not in page.state (SvelteKit
 	// restores it only with persistState): Back from the next sheet would bring it back. Clear it.
 	afterNavigate(({ type }) => {
@@ -63,6 +87,21 @@
 	<a class="back-link back" href={LIST} data-testid="back-to-list">
 		<Icon name="chevron-left" size={16} /> History
 	</a>
+	{#if mounted && detail.fix}
+		<button
+			type="button"
+			class="fix"
+			aria-haspopup="dialog"
+			bind:this={fixButton}
+			onpointerdown={() => void loadFix().catch(() => {})}
+			onpointerenter={() => void loadFix().catch(() => {})}
+			onfocus={() => void loadFix().catch(() => {})}
+			onclick={openFix}
+			data-testid="fix-open"
+		>
+			Fix<span class="visually-hidden"> this session</span>
+		</button>
+	{/if}
 	<h2 id="workout-title" class="title" tabindex="-1">{detail.title}</h2>
 	<p class="when" data-testid="workout-when">{detail.when}</p>
 
@@ -196,6 +235,10 @@
 	</details>
 </article>
 
+{#if Fix && detail.fix}
+	<Fix bind:open={fixOpen} fix={detail.fix} returnTo={() => fixButton} />
+{/if}
+
 {#if Sheet}
 	<Sheet request={page.state.exerciseHistory ?? null} onclose={() => history.back()} />
 {/if}
@@ -223,6 +266,45 @@
 
 	.back {
 		grid-area: back;
+	}
+
+	/* The top line's end: as tall as the back link beside it, a hit area wider than the word. */
+	.fix {
+		grid-area: fix;
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-self: end;
+		min-height: var(--touch-target);
+		margin: var(--space-3) 0 0;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+		cursor: pointer;
+	}
+
+	.fix::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: max(100%, var(--touch-target));
+		height: var(--touch-target);
+		transform: translate(-50%, -50%);
+	}
+
+	.fix:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.fix:hover {
+			color: var(--color-text);
+		}
 	}
 
 	.title {
@@ -487,6 +569,11 @@
 
 		.back {
 			display: none;
+		}
+
+		.fix {
+			align-self: center;
+			margin-top: 0;
 		}
 
 		.when {

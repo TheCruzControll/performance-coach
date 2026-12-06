@@ -24,6 +24,15 @@ export function createCoachMemoryRepository(db: Executor) {
 		recentDecisions: (ownerId: string, limit: number) => q.recentDecisions(db, ownerId, limit),
 		recentProposals: (ownerId: string, page: Parameters<typeof q.recentProposals>[2]) =>
 			q.recentProposals(db, ownerId, page),
+		/** The records the owner told the coach to forget. */
+		forgotten: (ownerId: string): Promise<{ type: string; id: string }[]> =>
+			q.forgotten(db, ownerId),
+		forget: async (ownerId: string, ref: { type: string; id: string }, at: Date) => {
+			await q.forget(db, ownerId, ref, at);
+		},
+		remember: async (ownerId: string, ref: { type: string; id: string }) => {
+			await q.remember(db, ownerId, ref);
+		},
 		recentNotes: (
 			ownerId: string,
 			kind: string,

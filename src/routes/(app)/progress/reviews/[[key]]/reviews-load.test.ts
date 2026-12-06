@@ -103,6 +103,7 @@ const TONNAGE = finding('verdicts:tonnage', {
 function view(parts: Partial<WeeklyReviewView> = {}, findings = [ADHERENCE, BENCH, TONNAGE]) {
 	const snapshot = {
 		adherence: { planned: 6, completed: 5, skipped: 1, missed: 0, pct: 83.3 },
+		fatigue: { level: 'none' },
 		brief: { kind: 'weekly', from: LAST_WEEK, to: '2026-11-01', summary: 'A solid week.', findings }
 	} as unknown as WeeklyReviewSnapshot;
 	return {
@@ -256,10 +257,14 @@ describe('a weekly review as the screen shows it', () => {
 		expect(data).toMatchObject({
 			kind: 'weekly',
 			key: `w-${LAST_WEEK}`,
-			title: 'Week of 26 Oct',
+			title: 'Week of 26 October',
 			dates: 'Mon 26 Oct – Sun 1 Nov',
 			summary: 'A solid week.',
 			legacy: false,
+			statement: 'Five of six sessions done',
+			counts: { completed: 5, planned: 6 },
+			sessions: '5 of 6',
+			records: 'None this week',
 			adherence: {
 				pct: 83.3,
 				text: '83%',
@@ -294,6 +299,29 @@ describe('a weekly review as the screen shows it', () => {
 				words: 'Not enough data yet: 2 more weeks'
 			})
 		]);
+	});
+
+	it('the statement and the facts are worded over the stored numbers: records, sessions', () => {
+		const record = (lift: string) =>
+			finding(`prs:w1:${lift}:e1rm`, {
+				label: `${lift}: Estimated 1RM (3 reps)`,
+				verdict: { level: 'good', words: 'A new record' }
+			});
+		const done = weeklyReviewData(view({}, [ADHERENCE, record('Squat'), record('Bench press')]));
+		expect(done.counts).toEqual({ completed: 5, planned: 6 });
+		expect(done.statement).toBe('Five of six sessions done, and two records');
+		expect(done.sessions).toBe('5 of 6');
+		expect(done.records).toBe('Squat and bench press');
+	});
+
+	it('a review written before M6: its summary is the statement, and it has no facts', () => {
+		const legacy = weeklyReviewData(view({ legacy: true, snapshot: null }));
+		expect(legacy).toMatchObject({
+			statement: 'A solid week.',
+			counts: null,
+			sessions: null,
+			records: null
+		});
 	});
 
 	it('a baseline week is a note, not a trend; a written write-up is shown', () => {
@@ -349,12 +377,12 @@ describe('an out-of-date review', () => {
 
 	it('says how many changes came after it, and offers Refresh while the decision is open', () => {
 		expect(stale('undecided')).toEqual({
-			words: 'Computed before 3 later changes',
-			detail: 'You’ve logged training since. Refresh recomputes it and keeps this version.',
+			words: 'You’ve logged 3 changes since this was written.',
+			detail: null,
 			refreshable: true
 		});
 		expect(stale('partly_past', 1)).toMatchObject({
-			words: 'Computed before 1 later change',
+			words: 'You’ve logged 1 change since this was written.',
 			refreshable: true
 		});
 		expect(
@@ -460,7 +488,8 @@ describe('the load', () => {
 	const NARRATION = {
 		target: { kind: 'weekly', id: ID },
 		view: { state: 'writing', ask: true },
-		lines: ['Your coach is writing this up…'],
+		lines: ['I’m going through your five sessions. It takes about a minute, and you can leave.'],
+		writing: 'I’m going through your five sessions. It takes about a minute, and you can leave.',
 		discuss: '/coach?ask=x&from=weekly_review'
 	} as const;
 
@@ -531,7 +560,7 @@ describe('the load', () => {
 		expect(data.selected).toMatchObject({
 			kind: 'weekly',
 			key: `w-${LAST_WEEK}`,
-			title: 'Week of 26 Oct'
+			title: 'Week of 26 October'
 		});
 		expect(d.ensure).toHaveBeenCalledWith('owner', TODAY, { db, errorsDb: undefined, origin });
 		expect(d.view).toHaveBeenCalledWith('owner', LAST_WEEK, { db });
@@ -539,7 +568,17 @@ describe('the load', () => {
 		expect(d.reviewable).toHaveBeenCalledWith('owner', TODAY, { db });
 		expect(d.block).toHaveBeenCalledWith('owner', TODAY, { db });
 		expect(d.current).toHaveBeenCalledWith('owner', TODAY, { db });
-		expect(d.narration).toHaveBeenCalledWith('owner', data.selected, { db });
+		// The reading counts what it is about while it is written (writingWords).
+		expect(d.narration).toHaveBeenCalledWith(
+			'owner',
+			expect.objectContaining({
+				kind: 'weekly',
+				id: data.selected?.id,
+				key: `w-${LAST_WEEK}`,
+				subject: { kind: 'weekly', counts: { completed: 5, planned: 6 } }
+			}),
+			{ db }
+		);
 		expect(data.selected?.narration).toEqual(NARRATION);
 		expect(calls.at(-1)).toBe('narration:end');
 		for (let i = 0; i < calls.length; i += 2)
