@@ -557,9 +557,17 @@ test.describe('with the network in the test’s hands', () => {
 		}, `/coach/${otherId}`);
 		await expect(page).toHaveURL(`/coach/${otherId}`);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(OPEN_TITLE);
+		// The held chunk is the only script still in flight: wait for it to land and run, then two
+		// frames, so a stale press would have mounted the sheet by the time it is asserted hidden.
+		const landed = page.waitForEvent(
+			'requestfinished',
+			(r) => r.resourceType() === 'script' && r.url().includes('/_app/immutable/')
+		);
 		sheet.release();
-		await page.waitForLoadState('networkidle');
-		await page.waitForTimeout(300);
+		await landed;
+		await page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
 		await expect(manageSheet(page)).toBeHidden();
 		// Its own press still opens it, on this conversation.
 		await threadName(page).click();
@@ -567,7 +575,7 @@ test.describe('with the network in the test’s hands', () => {
 		await expect(manageSheet(page)).toHaveAccessibleName(OPEN_TITLE);
 	});
 
-	test('while another conversation opens the name is not a control, and the greeting has none', async ({
+	test('while it goes back to the greeting the name is not a control, and the greeting has none', async ({
 		page,
 		request
 	}) => {
