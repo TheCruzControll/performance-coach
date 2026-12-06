@@ -114,9 +114,10 @@ const FULL_LEGS = [
 	'E2E main · chromium · 1/3',
 	'E2E main · chromium · 2/3',
 	'E2E main · chromium · 3/3',
-	'E2E serial · chromium · 1/3',
-	'E2E serial · chromium · 2/3',
-	'E2E serial · chromium · 3/3',
+	'E2E serial · chromium · 1/4',
+	'E2E serial · chromium · 2/4',
+	'E2E serial · chromium · 3/4',
+	'E2E serial · chromium · 4/4',
 	'E2E exclusive · chromium · 1/1',
 	'E2E serial · webkit · 1/1'
 ];
@@ -902,7 +903,7 @@ describe('traceability check', () => {
 		};
 		expect(refusals(light)).toEqual([
 			'its leg "E2E ${{ matrix.group }} · ${{ matrix.engine }} · ${{ matrix.shard }}/${{ matrix.of }}" ended skipped, so not all its tests ran',
-			`it has no job for 8 of the 8 legs a full run tests (legsFor in scripts/ci-legs.ts), so their tests did not run: ${legs.map((name) => `"${name}"`).join(', ')}`
+			`it has no job for 9 of the 9 legs a full run tests (legsFor in scripts/ci-legs.ts), so their tests did not run: ${legs.map((name) => `"${name}"`).join(', ')}`
 		]);
 		expect(refusals({ ...nightly, jobs: [...jobs('success', VITEST_JOBS), ...gate] })).toEqual([
 			'it has no e2e leg, no job named "E2E …"'
@@ -927,11 +928,12 @@ describe('traceability check', () => {
 			'it ended not yet, not in success or failure'
 		]);
 
-		// Run 47404061725: four legs failed five tests between them.
+		// Run 47404061725, on today's legs (it ran serial·chromium in three shards): four legs failed
+		// five tests between them.
 		const failing = [
-			'E2E serial · chromium · 1/3',
-			'E2E serial · chromium · 2/3',
-			'E2E serial · chromium · 3/3',
+			'E2E serial · chromium · 1/4',
+			'E2E serial · chromium · 2/4',
+			'E2E serial · chromium · 3/4',
 			'E2E main · chromium · 3/3'
 		];
 		const run47404061725 = {
@@ -942,6 +944,7 @@ describe('traceability check', () => {
 					...VITEST_JOBS,
 					'E2E main · chromium · 1/3',
 					'E2E main · chromium · 2/3',
+					'E2E serial · chromium · 4/4',
 					'E2E serial · webkit · 1/1',
 					'E2E exclusive · chromium · 1/1'
 				]),
@@ -1068,12 +1071,13 @@ describe('traceability check', () => {
 			'E2E main · chromium · 1/3',
 			'E2E main · chromium · 2/3',
 			'E2E main · chromium · 3/3',
-			'E2E serial · chromium · 1/3',
-			'E2E serial · chromium · 2/3',
-			'E2E serial · chromium · 3/3',
+			'E2E serial · chromium · 1/4',
+			'E2E serial · chromium · 2/4',
+			'E2E serial · chromium · 3/4',
+			'E2E serial · chromium · 4/4',
 			'E2E exclusive · chromium · 1/1'
 		];
-		const lacks = `it has no job for 7 of the 8 legs a full run tests (legsFor in scripts/ci-legs.ts), so their tests did not run: ${missing.map((name) => `"${name}"`).join(', ')}`;
+		const lacks = `it has no job for 8 of the 9 legs a full run tests (legsFor in scripts/ci-legs.ts), so their tests did not run: ${missing.map((name) => `"${name}"`).join(', ')}`;
 		expect(refusals(evidence)).toEqual([lacks]);
 		expect(() => recordRun(47495372972, evidence, () => '')).toThrow(
 			`run 47495372972 is not a full run: ${lacks}`
