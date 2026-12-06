@@ -16,6 +16,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { seedAnalytics } from './analytics-support';
 import { DESKTOP, expectNoSideScroll } from './desktop';
+import { changeRows, pickInSheet, rowsOffering } from './next-week-support';
 import { cycleReviews, programVersions } from './oracles/reviews';
 import { expectRightPanel, sheetPanel } from './program-support';
 import {
@@ -56,7 +57,7 @@ async function openNote(page: Page) {
 	await expect(note(page).getByTestId('review-notice')).toBeVisible();
 	await expect(note(page)).toContainText('Updated from your weekly review');
 }
-const items = (page: Page) => page.getByTestId('review-next-item');
+const HALF = 'Half step, 86.25 kg';
 const reviewPage = (s: Seeded) => `${LIST}/w-${s.review.weekStartsOn}`;
 
 /** Generate next week from the review's card, landing on Train's next week. */
@@ -128,12 +129,14 @@ test.describe('review-ahead: next week generated from the review', () => {
 
 	test('after a modified decision, it lists only the change applied', async ({ page }) => {
 		await generate(page, seeded, async (page) => {
-			const halved = items(page).filter({ hasText: 'Half step · 86.25 kg' }).first();
-			await halved.getByLabel('Half step · 86.25 kg').check();
-			const keep = await halved.locator('input[name="item"]').getAttribute('value');
-			for (const item of await items(page).all()) {
-				const box = item.locator('input[name="item"]');
-				if ((await box.getAttribute('value')) !== keep) await box.uncheck();
+			// The first bench change at its half step, every other change left out, each in its sheet.
+			const rows = await changeRows(page).all();
+			const [halved] = await rowsOffering(page, HALF);
+			await pickInSheet(page, halved!, HALF);
+			for (const row of rows) {
+				if ((await row.getAttribute('data-id')) === (await halved!.getAttribute('data-id')))
+					continue;
+				await pickInSheet(page, row, /^(Leave it|Keep it)/);
 			}
 		});
 		const { changes, review } = await applied(seeded);

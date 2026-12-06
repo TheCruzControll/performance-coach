@@ -1413,6 +1413,34 @@ CI's `pnpm budgets` on the row's head c0f9fee2 (run 47678496917), against main a
 - **`pnpm db:explain`.** No query changes; the page's data gains the week's span, its detail lines
   and its parts' words.
 
+## Next week's changes as rows, one sheet each and one Change (v2/17e) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's first head 9a7f5dbc (run 47688374917), against main in the same run:
+
+| Reading (reviews route)  |            Main |        `v2/17e` |         Limit | Per-sub-row target |
+| ------------------------ | --------------: | --------------: | ------------: | -----------------: |
+| Initial JS (gzip)        |         60.5 KB |         60.5 KB |         62 KB |            60.0 KB |
+| Awaited by `load` (gzip) |          4.3 KB |          4.3 KB |             - |             4.0 KB |
+| Route CSS (gzip)         |         12.4 KB |         12.1 KB |       14.5 KB |            12.5 KB |
+| Precache                 | 286, 1,036.0 KB | 286, 1,036.0 KB | 300, 1,100 KB |                  - |
+
+- **Initial JS.** 60.5 KB, as main reads: the facts' next-week rows in `WeeklyReview` (about +0.5 KB)
+  are paid for by the old card's `Notice` it no longer imports. Everything the decision does is in
+  chunks that are not initial JS: the rows, the foot and the deload in `NextWeek` (the body,
+  loaded after hydration), the two sheets in `NextWeekSheets` (the first tap on a row or on Keep),
+  the actions in `next-week-actions`. The 0.5 KB over the 60.0 KB target stays open
+  (`docs/known-issues.md`).
+- **Awaited by the load.** 4.3 KB, the view's chunk (`WeeklyReview`), against the 4.0 KB target: not
+  met, the known issue stays open.
+- **CSS.** 12.1 KB, inside the 12.5 KB target (`NextWeek` and `NextWeekSheets` replace
+  `NextWeekCard`'s and `KeepSheet`'s; the foot's rules moved to `:global` under `.review`).
+- **Precache.** 286 files and 1,036.0 KB, the same as main: the reviews route is in neither
+  `OFFLINE_PAGES` nor `TAB_PAGES`, so its lazy chunks are not reached from a precached page. The
+  fix round (rows worded from what changes, sheets closing on navigation, arrow keys) touches only
+  those lazy chunks, `load.ts` and `WeeklyReview`'s two guards, and moves no precached file; its
+  reading is CI's.
+- **`pnpm db:explain`.** No query changes; the page's data gains `nextFact` (a few strings).
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4

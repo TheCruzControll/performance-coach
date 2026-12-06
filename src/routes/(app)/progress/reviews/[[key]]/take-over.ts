@@ -9,7 +9,7 @@ import type { BodyProps, Review } from './review-body';
 /**
  * The body the server sent (the view's `[data-served]` child), hydrated in place with `props`
  * once its code arrives: the same nodes, so nothing moves, and what the owner did meanwhile (a
- * section opened, a change unticked) stays as they left it. `failed` runs if the code fails to
+ * section opened) stays as they left it. `failed` runs if the code fails to
  * load. For a view's effect: returns its cleanup, which unmounts the body.
  */
 export function takeOver<R extends Review>(

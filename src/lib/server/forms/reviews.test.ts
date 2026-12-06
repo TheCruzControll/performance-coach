@@ -8,7 +8,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { decideNextWeek, ReviewInputError, WHOLE_ONLY } from '../services/reviews/index';
 import type * as Programs from '../services/programs/index';
 import type * as Reviews from '../services/reviews/index';
-import { decideReview, NOTHING_TICKED } from './reviews';
+import { choicesOf, decideReview, NOTHING_TICKED } from './reviews';
 
 vi.mock('../services/reviews/index', async (importOriginal) => {
 	const actual = await importOriginal<typeof Reviews>();
@@ -106,5 +106,39 @@ describe('decideReview routes the next-week card', () => {
 			},
 			{}
 		);
+	});
+});
+
+describe('choicesOf reads the three ways a change is decided', () => {
+	const read = (fields: Record<string, string | string[]>) => choicesOf(form(fields)).items;
+
+	it('with JavaScript: each change taken is an item, at its half step when it posts one', () => {
+		expect(read({ item: ['a', 'b'], 'choice:b': 'half_step', 'choice:a': 'proposed' })).toEqual([
+			{ id: 'a', choice: 'proposed' },
+			{ id: 'b', choice: 'half_step' }
+		]);
+	});
+
+	it('without JavaScript: the radios post a choice alone, and leave takes the change out', () => {
+		expect(read({ 'choice:a': 'proposed', 'choice:b': 'half_step', 'choice:c': 'leave' })).toEqual([
+			{ id: 'a', choice: 'proposed' },
+			{ id: 'b', choice: 'half_step' }
+		]);
+	});
+
+	it('mixed: leave wins over an item posted for the same change, and a bad choice alone takes nothing', () => {
+		expect(
+			read({ item: ['a', 'b'], 'choice:a': 'leave', 'choice:b': 'bogus', 'choice:c': 'bogus' })
+		).toEqual([{ id: 'b', choice: 'proposed' }]);
+	});
+
+	it('an id nothing offers is passed on to be refused, never dropped or applied here', () => {
+		expect(read({ item: 'not-a-change' })).toEqual([{ id: 'not-a-change', choice: 'proposed' }]);
+	});
+
+	it('an id posted twice is one change, and ids with colons keep them', () => {
+		expect(read({ item: ['load:a', 'load:a'], 'choice:load:a': 'half_step' })).toEqual([
+			{ id: 'load:a', choice: 'half_step' }
+		]);
 	});
 });
