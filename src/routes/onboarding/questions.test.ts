@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { WEEKDAYS, type Weekday } from '#lib/domain/profile/catalog.ts';
 import { ONBOARDING_STEPS, STEP_INFO } from '#lib/domain/profile/onboarding.ts';
 import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
+import type { Schedule } from '#lib/domain/profile/types.ts';
+import { scheduleDraft, tickedDays } from '#lib/ui/profile/schedule.ts';
+import { muayThaiDraft, runningDraft } from '#lib/ui/profile/specifics.ts';
 import { baselinesDraft, baselinesPayload, newLift } from '#lib/ui/profile/strength.ts';
 import {
+	daysButton,
 	DONT_KNOW,
 	inPlayFor,
 	questionOf,
@@ -10,20 +15,24 @@ import {
 	restoreFields,
 	RESUME_WHERE,
 	resumeLine,
+	savedOnLeaving,
+	storeAfter,
+	storedThrough,
+	storeOf,
 	type InPlay
 } from './questions';
 
 const ALL: InPlay = { running: true, muayThai: true };
 const NONE: InPlay = { running: false, muayThai: false };
 
-/** The steps that ask several questions (v2/05d): specifics and equipment. */
-const SEVERAL = ['specifics', 'equipment'];
+/** The steps that ask several questions, and how many (v2/05d, v2/05e). */
+const SEVERAL: Partial<Record<string, number>> = { specifics: 2, equipment: 2, schedule: 4 };
 
 describe('questionsFor', () => {
-	it('asks every step but specifics and equipment one question, every question of its step', () => {
+	it('asks every step but specifics, equipment and the week one question, every question of its step', () => {
 		for (const step of ONBOARDING_STEPS) {
 			const questions = questionsFor(step, ALL);
-			expect(questions.length, step).toBe(SEVERAL.includes(step) ? 2 : 1);
+			expect(questions.length, step).toBe(SEVERAL[step] ?? 1);
 			for (const question of questions) expect(question.step, step).toBe(step);
 		}
 		const ids = ONBOARDING_STEPS.flatMap((step) => questionsFor(step, ALL).map((q) => q.id));
@@ -90,9 +99,49 @@ describe('questionsFor', () => {
 		expect(kit!.skip).toBeUndefined();
 	});
 
+	it('asks the week as Days, Session length, Time of day and Classes, none with a skip', () => {
+		const [days, length, times, classes] = questionsFor('schedule', NONE);
+		expect(days).toMatchObject({
+			id: 'days',
+			title: 'Which days?',
+			layout: 'top',
+			fields: ['availableDays', 'daysPerWeek']
+		});
+		expect(days!.lede).toBeUndefined();
+		expect(length).toMatchObject({
+			id: 'length',
+			title: 'How long is a session?',
+			lede: 'Warm-up included.',
+			layout: 'centre',
+			fields: ['sessionMinutes']
+		});
+		expect(times).toMatchObject({
+			id: 'times',
+			title: 'When in the day?',
+			layout: 'top',
+			fields: ['preferredTimes']
+		});
+		expect(times!.lede).toBeUndefined();
+		expect(classes).toMatchObject({
+			id: 'classes',
+			title: 'Anything fixed already?',
+			lede: 'Classes, club runs, team training. I build around them.',
+			layout: 'top',
+			fields: ['commitments', 'constraints']
+		});
+		for (const question of questionsFor('schedule', NONE)) {
+			expect(question.skip, question.id).toBeUndefined();
+		}
+		// Only Session length is centred; every other question but Name sits at the top.
+		const centred = ONBOARDING_STEPS.flatMap((step) => questionsFor(step, ALL)).filter(
+			(q) => q.layout === 'centre'
+		);
+		expect(centred.map((q) => q.id)).toEqual(['length']);
+	});
+
 	it('gives the other optional steps but strength a skip that is a plain Skip of the whole step', () => {
 		for (const step of ONBOARDING_STEPS) {
-			if (step === 'strength' || SEVERAL.includes(step)) continue;
+			if (step === 'strength' || SEVERAL[step]) continue;
 			const [question] = questionsFor(step, ALL);
 			if (STEP_INFO[step].optional) {
 				expect(question!.skip, step).toEqual({ label: 'Skip', does: 'step' });
@@ -124,6 +173,8 @@ describe('questionsFor', () => {
 		for (const step of ONBOARDING_STEPS.filter((s) => s !== 'review')) {
 			for (const question of questionsFor(step, ALL)) {
 				expect(question.button, question.id).toBeUndefined();
+				// Days alone says more, from the days ticked.
+				expect(Boolean(question.buttonFor), question.id).toBe(question.id === 'days');
 			}
 		}
 	});
@@ -191,6 +242,13 @@ describe('questionOf', () => {
 		expect(questionOf(equipment, ['gymType'])?.id).toBe('where');
 		expect(questionOf(equipment, ['equipment.3'])?.id).toBe('kit');
 		expect(questionOf(equipment, ['notes'])?.id).toBe('kit');
+		const week = questionsFor('schedule', NONE);
+		expect(questionOf(week, ['daysPerWeek'])?.id).toBe('days');
+		expect(questionOf(week, ['availableDays'])?.id).toBe('days');
+		expect(questionOf(week, ['sessionMinutes'])?.id).toBe('length');
+		expect(questionOf(week, ['preferredTimes.1'])?.id).toBe('times');
+		expect(questionOf(week, ['commitments.0.days'])?.id).toBe('classes');
+		expect(questionOf(week, ['constraints'])?.id).toBe('classes');
 	});
 
 	it('takes the first refused field a question holds, and nothing for a field none holds', () => {
@@ -219,6 +277,172 @@ describe('restoreFields', () => {
 		expect(draft.running.heartRate.max).toBeNull();
 		restoreFields(draft, { muayThai: null }, ['muayThai']);
 		expect(draft.muayThai).toBeNull();
+	});
+});
+
+describe('storedThrough', () => {
+	const specifics = questionsFor('specifics', ALL);
+
+	it('moves what is stored on for the questions up to the one shown, not for a later one', () => {
+		// Running's second Continue posts the whole section, the fights typed on Muay Thai and left
+		// by Back included: stored, but Muay Thai was not answered, so its skip still clears them.
+		const loaded = { running: runningDraft(null, 'km'), muayThai: muayThaiDraft(null) };
+		const sent = JSON.parse(JSON.stringify(loaded)) as typeof loaded;
+		sent.running!.longestRun = 16;
+		sent.muayThai!.fights = 3;
+		const stored = storedThrough(loaded, sent, specifics.slice(0, 1)) as typeof loaded;
+		expect(stored.running!.longestRun).toBe(16);
+		expect(stored.muayThai!.fights).toBeNull();
+		// Muay Thai's skip, from that: the fights go, Running's answer stays.
+		const draft = JSON.parse(JSON.stringify(sent)) as typeof loaded;
+		restoreFields(draft, stored, specifics[1]!.fields);
+		expect(draft.muayThai!.fights).toBeNull();
+		expect(draft.running!.longestRun).toBe(16);
+		// Neither what was stored nor what was sent changed.
+		expect(loaded.running!.longestRun).toBeNull();
+		expect(sent.muayThai!.fights).toBe(3);
+	});
+
+	it('takes every question up to the one shown as sent: on the week’s third, the first three', () => {
+		const week = questionsFor('schedule', NONE);
+		const nothing: Schedule = {
+			daysPerWeek: null,
+			availableDays: [],
+			preferredTimes: [],
+			sessionMinutes: null,
+			constraints: null,
+			commitments: [],
+			updatedAt: null
+		};
+		const loaded = scheduleDraft(nothing);
+		const sent = {
+			...scheduleDraft(nothing),
+			daysPerWeek: 2,
+			availableDays: ['tue', 'thu'] as Weekday[],
+			sessionMinutes: 75,
+			preferredTimes: ['evening' as const],
+			constraints: 'Night shifts'
+		};
+		expect(storedThrough(loaded, sent, week.slice(0, 3))).toEqual({
+			...sent,
+			constraints: null
+		});
+		expect(storedThrough(loaded, sent, week)).toEqual(sent);
+	});
+});
+
+describe('what a step holds as stored, and what Back and Finish later save', () => {
+	const week = questionsFor('schedule', NONE);
+	const days = week.slice(0, 1);
+	/** Three days a week on Monday, Wednesday and Friday, 75 minutes, as Profile stores it. */
+	const saved: Schedule = {
+		daysPerWeek: 3,
+		availableDays: ['mon', 'wed', 'fri'],
+		preferredTimes: [],
+		sessionMinutes: 75,
+		constraints: null,
+		commitments: [],
+		updatedAt: null
+	};
+	/** What a Continue posts: a copy of the draft as it stands. */
+	const sent = <T>(draft: T) => JSON.parse(JSON.stringify(draft)) as T;
+
+	it('saves an answer an earlier question’s Continue carried to the server, changed back', () => {
+		// Days, Continue. On Length, 90, Back: Days' next Continue posts the 90 along.
+		const draft = scheduleDraft(saved);
+		let store = storeOf(draft);
+		store = storeAfter(store, sent(draft), days);
+		draft.sessionMinutes = 90;
+		store = storeAfter(store, sent(draft), days);
+		expect(JSON.parse(store.held)).toMatchObject({ sessionMinutes: 90 });
+		// Length was not answered there: its skip would still put back the 75.
+		expect(JSON.parse(store.asStored)).toMatchObject({ sessionMinutes: 75 });
+		// Stepped back to 75, then Finish later: the server holds 90, so the 75 is saved.
+		draft.sessionMinutes = 75;
+		expect(savedOnLeaving(draft, week, store)).toEqual(draft);
+		// Left at 90, what the server holds: nothing to save.
+		draft.sessionMinutes = 90;
+		expect(savedOnLeaving(draft, week, store)).toBeNull();
+	});
+
+	it('saves Muay Thai’s answer taken back after Running’s Continue carried it along', () => {
+		const specifics = questionsFor('specifics', ALL);
+		const draft = { running: runningDraft(null, 'km'), muayThai: muayThaiDraft(null) };
+		let store = storeOf(draft);
+		draft.running!.longestRun = 16;
+		store = storeAfter(store, sent(draft), specifics.slice(0, 1));
+		// Fights told on Muay Thai, Back, and Running's Continue again: stored with Running's.
+		draft.muayThai!.fights = 3;
+		store = storeAfter(store, sent(draft), specifics.slice(0, 1));
+		// "I don't know" on fights, then Finish later: the fights go.
+		draft.muayThai!.fights = null;
+		expect(savedOnLeaving(draft, specifics, store)).toEqual(draft);
+	});
+
+	it('leaves Days with no day ticked as stored, and saves the rest of the step as it stands', () => {
+		const draft = scheduleDraft(saved);
+		const store = storeOf(draft);
+		draft.availableDays = [];
+		expect(savedOnLeaving(draft, week, store)).toBeNull();
+		draft.sessionMinutes = 90;
+		expect(savedOnLeaving(draft, week, store)).toEqual({
+			...scheduleDraft(saved),
+			sessionMinutes: 90
+		});
+		// The draft itself is as the owner left it.
+		expect(draft.availableDays).toEqual([]);
+		// After a Continue, as that Continue stored them.
+		const stayed = scheduleDraft(saved);
+		stayed.availableDays = ['tue', 'thu'];
+		stayed.daysPerWeek = 2;
+		const after = storeAfter(storeOf(scheduleDraft(saved)), sent(stayed), days);
+		stayed.availableDays = [];
+		expect(savedOnLeaving(stayed, week, after)).toBeNull();
+	});
+
+	it('decides on the week as left, before its days a week follow the days ticked', () => {
+		// Five of six, as Profile → Schedule stores them: left as it was, nothing is saved, so the
+		// five stay. Only a save sets the days a week to the six ticked (daysFromTicks).
+		const draft = scheduleDraft({
+			...saved,
+			daysPerWeek: 5,
+			availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+		});
+		const store = storeOf(draft);
+		expect(savedOnLeaving(draft, week, store)).toBeNull();
+		// A day unticked: saved, the days a week still as drafted until the save sets them.
+		draft.availableDays = ['mon', 'tue', 'wed', 'thu'];
+		expect(savedOnLeaving(draft, week, store)).toMatchObject({
+			daysPerWeek: 5,
+			availableDays: ['mon', 'tue', 'wed', 'thu']
+		});
+	});
+});
+
+describe('Days’ button', () => {
+	it('says the days ticked in words, one day or several, and goes on', () => {
+		expect(daysButton(1)).toBe('One day, continue');
+		expect(daysButton(4)).toBe('Four days, continue');
+		expect(daysButton(6)).toBe('Six days, continue');
+		expect(daysButton(7)).toBe('Seven days, continue');
+	});
+
+	it('waits for a day: with none ticked it is Continue, disabled', () => {
+		expect(daysButton(0)).toBeNull();
+	});
+
+	it('reads the days ticked from the section, saved or drafted, as the step stores them', () => {
+		const [days] = questionsFor('schedule', NONE);
+		const saved = { availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as Weekday[] };
+		expect(days!.buttonFor!(saved)).toBe('Six days, continue');
+		expect(days!.buttonFor!({ availableDays: [] })).toBeNull();
+		// Nothing loaded at all (no schedule): no day ticked.
+		expect(days!.buttonFor!(null)).toBeNull();
+		// The same count the step's save stores as the days a week (schedule.ts, tickedDays).
+		for (let n = 0; n <= WEEKDAYS.length; n++) {
+			const section = { availableDays: WEEKDAYS.slice(0, n) as Weekday[] };
+			expect(days!.buttonFor!(section), String(n)).toBe(daysButton(tickedDays(section)));
+		}
 	});
 });
 

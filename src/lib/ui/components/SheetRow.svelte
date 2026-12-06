@@ -6,7 +6,9 @@
   error shows as one red line under the row too, and marks the row invalid, so a refused save
   focuses the row; opening it shows the field with its error. A danger row last in the sheet
   ("Remove this race") has no hairline, and `children` is handed a `close` for it. `open` is
-  bindable, so the caller can open the sheet itself (a lift just added from "Add a lift").
+  bindable, so the caller can open the sheet itself (a lift just added from "Add a lift"). `muted`
+  sets the row's words in secondary, for a row that is a way in rather than a question waiting
+  for its answer (onboarding's "Tell me something else about your week" while it is empty).
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -21,6 +23,8 @@
 		value?: string;
 		placeholder?: string;
 		error?: string | null;
+		/** The row's words in secondary: a way in, not a question waiting for its answer. */
+		muted?: boolean;
 		/** Whether the sheet is open: bind it to open the sheet from outside the row. */
 		open?: boolean;
 		/** The fields, and a danger row last when the sheet removes something. */
@@ -35,6 +39,7 @@
 		value,
 		placeholder = 'Add',
 		error,
+		muted = false,
 		open = $bindable(false),
 		children,
 		'data-testid': testId
@@ -48,6 +53,7 @@
 		title={label}
 		value={value ?? placeholder}
 		valueTone={value ? undefined : 'muted'}
+		{muted}
 		onclick={() => (open = true)}
 		aria-haspopup="dialog"
 		aria-invalid={error ? 'true' : undefined}

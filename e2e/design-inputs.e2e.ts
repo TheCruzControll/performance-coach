@@ -1,8 +1,9 @@
 /**
  * The input primitives on /design → Inputs. NumberField, TextArea and the date TextField: phone
  * keypads, sanitising, blank-stays-blank, labels, descriptions and errors. NumberStepper: its
- * error, and a value off its step kept through a focus that types nothing. StepperRow: its
- * stepper's suggestion stored only by Use, I don't know. ChoiceGroup and
+ * error, and a value off its step kept through a focus that types nothing; its xl size, the
+ * numeral between the ± at its edges with its unit under it, three digits fitting at 320 px.
+ * StepperRow: its stepper's suggestion stored only by Use, I don't know. ChoiceGroup and
  * DayPicker: keyboard, value order, selection marks, errors and hit areas. Toggle: a switch
  * the whole row flips. TagInput: adding, refusing, removing, suggestions, limits and what it
  * announces.
@@ -316,6 +317,50 @@ test.describe('/design → Inputs: text and numbers', () => {
 		await expect(longRun).toHaveValue('25');
 		await expect(longRun).toHaveAttribute('aria-valuenow', '25');
 		await expect(stored).toHaveText('value: 25');
+		expect(errors).toEqual([]);
+	});
+
+	test('the xl stepper steps by its step and big step, and fits three digits between its ± on a 320 px phone', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await openInputs(page);
+		const stepper = page.getByTestId('stepper-xl');
+		const minutes = stepper.getByRole('spinbutton', { name: 'Session length', exact: true });
+		const stored = page.getByTestId('session-length-value');
+		await expect(minutes).toHaveValue('60');
+		await expect(minutes).toHaveAttribute('aria-valuetext', '60 minutes');
+
+		// − and + by 5 minutes; from the keyboard, End and PageDown (15).
+		await stepper.getByRole('button', { name: 'Increase Session length', exact: true }).click();
+		await expect(stored).toHaveText('value: 65');
+		await stepper.getByRole('button', { name: 'Decrease Session length', exact: true }).click();
+		await expect(stored).toHaveText('value: 60');
+		await minutes.focus();
+		await page.keyboard.press('End');
+		await expect(minutes).toHaveValue('300');
+		await page.keyboard.press('PageDown');
+		await expect(minutes).toHaveValue('285');
+		await expect(stored).toHaveText('value: 285');
+		await minutes.blur();
+
+		// Three digits at 320 px: the numeral is smaller than 112 px and its text is whole, between
+		// the ± and clear of them.
+		const box = (await stepper.boundingBox())!;
+		const size = parseFloat(await minutes.evaluate((el) => getComputedStyle(el).fontSize));
+		expect(size).toBeLessThan(112);
+		expect(size).toBeCloseTo(Math.min(112, (box.width - 120) / 1.9), 0);
+		expect(await minutes.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+		const field = (await minutes.boundingBox())!;
+		const minus = (await stepper
+			.getByRole('button', { name: 'Decrease Session length', exact: true })
+			.boundingBox())!;
+		const plus = (await stepper
+			.getByRole('button', { name: 'Increase Session length', exact: true })
+			.boundingBox())!;
+		expect(field.x).toBeGreaterThanOrEqual(minus.x + minus.width - 0.5);
+		expect(field.x + field.width).toBeLessThanOrEqual(plus.x + 0.5);
 		expect(errors).toEqual([]);
 	});
 });
@@ -971,6 +1016,45 @@ for (const theme of ['dark', 'light'] as const) {
 				expect(Math.round(box.width)).toBe(60);
 				expect(Math.round(box.height)).toBe(60);
 			}
+		});
+
+		test('the xl stepper puts its 600 numeral between 60 px ± at its edges, its unit in secondary under it', async ({
+			page
+		}) => {
+			await openInputsIn(page, theme);
+			const stepper = page.getByTestId('stepper-xl');
+			await expect(stepper).toHaveAttribute('data-size', 'xl');
+			const minutes = stepper.getByRole('spinbutton', { name: 'Session length', exact: true });
+			await expect(minutes).toHaveValue('60');
+			const box = (await stepper.boundingBox())!;
+			// 112 px where three digits fit between the ±, else the room there is (no token).
+			const size = parseFloat((await styleOf(minutes, 'fontSize')) ?? '');
+			expect(size).toBeCloseTo(Math.min(112, (box.width - 120) / 1.9), 0);
+			expect(await styleOf(minutes, 'fontWeight')).toBe('600');
+			expect(await styleOf(minutes, 'fontVariantNumeric')).toContain('tabular-nums');
+			const minus = (await stepper
+				.getByRole('button', { name: 'Decrease Session length', exact: true })
+				.boundingBox())!;
+			const plus = (await stepper
+				.getByRole('button', { name: 'Increase Session length', exact: true })
+				.boundingBox())!;
+			for (const control of [minus, plus]) {
+				expect(Math.round(control.width)).toBe(60);
+				expect(Math.round(control.height)).toBe(60);
+			}
+			expect(await styleOf(stepper.locator('.icon-btn svg').first(), 'strokeWidth')).toBe('1.75px');
+			// The ± at the stepper's edges; the numeral, then its unit under it, centred between them.
+			expect(Math.abs(minus.x - box.x)).toBeLessThanOrEqual(1);
+			expect(Math.abs(plus.x + plus.width - (box.x + box.width))).toBeLessThanOrEqual(1);
+			const unit = stepper.locator('.unit');
+			await expect(unit).toHaveText('minutes');
+			const [field, under] = [(await minutes.boundingBox())!, (await unit.boundingBox())!];
+			const centre = box.x + box.width / 2;
+			expect(Math.abs(field.x + field.width / 2 - centre)).toBeLessThanOrEqual(1);
+			expect(Math.abs(under.x + under.width / 2 - centre)).toBeLessThanOrEqual(1);
+			expect(under.y).toBeGreaterThanOrEqual(field.y + field.height - 1);
+			expect(await styleOf(unit, 'fontSize')).toBe('17px');
+			expect(await styleOf(unit, 'color')).toBe(c.secondary);
 		});
 
 		test('a card choice list has rows of at least 60 px on hairlines, no line under the last, and a check on the picked row', async ({

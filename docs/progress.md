@@ -403,6 +403,18 @@ and updates milestones.md.
   refused on its row instead of being set aside, and a strength skip that cannot save leaves the
   step as it was. `StepperRow` is on `/design`. Next: `v2/05e` to `v2/05g`. Its e2e run passed in
   `main`'s full run 47590411521.
+- **Instrument v2 first run, the week (`v2/05e`).** The schedule step asks four questions. Which
+  days: a tick list, its button saying how many ('Six days, continue') and waiting for one; the
+  days a week are the days ticked (the owner's decision; Profile keeps the two apart). How long:
+  one number on the new xl stepper, in the middle of the screen. When in the day: a tick list.
+  Anything fixed: a line per class, each opening Profile's class screen (now `ClassScreen`, which
+  Profile's Schedule renders as before), and a line for anything else. Every answer is saved as
+  Profile saves it, and Profile edits it. From the review of `v2/05d`: a later question's skip
+  clears what only an earlier question's Continue carried along, and a double tap on Back goes
+  back one question. From its own review: Back and Finish later save whatever differs from what
+  is stored, an answer an earlier Continue carried along included, Days with no day ticked is
+  left as stored, and the deployed journey answers four days, so its week 1 is the one it was.
+  The xl stepper is on `/design`. Next: `v2/05f` and `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with

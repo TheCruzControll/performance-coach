@@ -10,7 +10,8 @@
  * strength's are Profile's ExperienceEditor and BaselinesEditor in their setup layout (v2/05c),
  * which the frame asks every body for (`setup`): the same editors, drafts and saves as Profile's.
  * Running and Muay Thai, and equipment, are presentations of their own (v2/05d), a part per
- * question, on Profile's specifics and equipment drafts.
+ * question, on Profile's specifics and equipment drafts. The week is one too (v2/05e), on
+ * Profile's schedule draft, whose days a week every save of the step sets to the days ticked.
  */
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 import { EDITORS, type SectionEditor } from '#lib/ui/profile/editors.ts';
@@ -52,6 +53,19 @@ const OWN: Partial<Record<OnboardingStep, () => Promise<SectionEditor>>> = {
 			Editor: step.default as unknown as SectionEditor['Editor'],
 			draft: equipmentDraft as SectionEditor['draft'],
 			schema: 'equipment'
+		})),
+	// Profile's schedule, asked as Days, Session length, Time of day and Classes: the same draft,
+	// schema and payload. The days a week are the days ticked (spec Q2), set before each save.
+	schedule: () =>
+		Promise.all([
+			import('./steps/ScheduleStep.svelte'),
+			import('#lib/ui/profile/schedule.ts')
+		]).then(([step, { scheduleDraft, schedulePayload, daysFromTicks }]) => ({
+			Editor: step.default as unknown as SectionEditor['Editor'],
+			draft: scheduleDraft as SectionEditor['draft'],
+			schema: 'schedule',
+			payload: schedulePayload as SectionEditor['payload'],
+			settle: daysFromTicks as SectionEditor['settle']
 		}))
 };
 

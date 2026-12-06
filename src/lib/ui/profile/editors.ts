@@ -58,6 +58,12 @@ export interface SectionEditor {
 	 * date (specifics: whether a heart rate is), as in a draft built from what is stored now.
 	 */
 	stored?: (draft: unknown, sent: unknown) => void;
+	/**
+	 * Onboarding: what a save of the step sets in the draft first, from the answers given (the
+	 * week's days a week, which are the days ticked: the v2/05 spec Q2). Run on every save the step
+	 * makes, Continue's and the one Back or Finish later make on the way out.
+	 */
+	settle?: (draft: unknown) => void;
 }
 
 /**

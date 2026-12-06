@@ -368,7 +368,7 @@ export async function openSheet(
 	return sheet;
 }
 
-/** Schedule's two number fields, in Profile or onboarding. */
+/** Profile → Schedule's two number fields (onboarding asks the week as questions: answerWeek). */
 export const scheduleDays = (page: Page) =>
 	page.getByRole('textbox', { name: /^How many days a week/ });
 export const sessionMinutes = (page: Page) =>
@@ -403,9 +403,9 @@ export async function describeClass(page: Page, c: ClassAnswers): Promise<void> 
 }
 
 /**
- * Fill in Schedule (Profile, or onboarding's step) the way a thumb would: the days and times on
- * Days and times, then each class on its own screen under Classes. Back on Schedule's own screen
- * after, where the caller fills the two fields (the days a week follows the days free).
+ * Fill in Profile → Schedule the way a thumb would: the days and times on Days and times, then
+ * each class on its own screen under Classes. Back on Schedule's own screen after, where the
+ * caller fills the two fields (the days a week follows the days free).
  */
 export async function fillSchedule(
 	page: Page,
@@ -439,6 +439,75 @@ export async function fillSchedule(
 		await back.click();
 	}
 	await expect(page.getByTestId('sub-back')).toHaveCount(0);
+}
+
+/** One to seven in words, capitalised, as Days' button says them ("Six days, continue"). */
+const DAY_COUNT = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+
+/** Onboarding's week as the owner answers it (answerWeek): days by name, times by their words. */
+export interface WeekAnswers {
+	/** The days ticked, by name ("Monday"): their number is the days a week. */
+	days: string[];
+	/** Session length, typed over the stepper's number; left at the suggestion (60) without. */
+	minutes?: number;
+	/** The times ticked, as the list words them ("Evening", "It changes week to week"). */
+	times?: string[];
+	classes?: ClassAnswers[];
+	/** "Tell me something else about your week": the note, typed in its sheet. */
+	other?: string;
+}
+
+/**
+ * Answer onboarding's week (the v2/05 spec §4.9) as a thumb does: tick the days on Days, whose
+ * button then says how many ("Six days, continue"), and continue; type the session length over
+ * the stepper's number, or keep its suggestion, and continue; tick the times and continue; then on
+ * Classes add each class (Add a class or fixed session, its screen, back) and the note. It leaves
+ * the step on Classes, its last question, for the caller's Continue.
+ */
+export async function answerWeek(page: Page, week: WeekAnswers): Promise<void> {
+	const next = page.getByTestId('step-continue');
+	const question = (id: string) => page.locator(`.step[data-question="${id}"]`);
+	await expect(question('days')).toBeVisible();
+	const days = page.getByTestId('available-days');
+	for (const day of week.days) await days.getByRole('checkbox', { name: day, exact: true }).check();
+	const n = week.days.length;
+	await expect(next).toHaveText(`${DAY_COUNT[n]} ${n === 1 ? 'day' : 'days'}, continue`);
+	await next.click();
+
+	await expect(question('length')).toBeVisible();
+	if (week.minutes !== undefined) {
+		const minutes = page.getByRole('spinbutton', { name: 'How long is a session?', exact: true });
+		await minutes.fill(String(week.minutes));
+		await minutes.press('Enter');
+		await expect(minutes).toHaveValue(String(week.minutes));
+	}
+	await next.click();
+
+	await expect(question('times')).toBeVisible();
+	const times = page.getByTestId('preferred-times');
+	for (const time of week.times ?? []) {
+		await times.getByRole('checkbox', { name: time, exact: true }).check();
+	}
+	await next.click();
+
+	await expect(question('classes')).toBeVisible();
+	const back = page.getByTestId('sub-back');
+	for (const c of week.classes ?? []) {
+		await page.getByTestId('add-commitment').click();
+		await expect(page.getByRole('heading', { level: 1, name: 'New class' })).toBeVisible();
+		await describeClass(page, c);
+		await back.click();
+		await expect(back).toHaveCount(0);
+	}
+	if (week.other) {
+		const sheet = await openSheet(page, page, 'Tell me something else about your week');
+		await sheet
+			.getByRole('textbox', { name: /^Anything else about your schedule\?/ })
+			.fill(week.other);
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+	}
+	await expect(question('classes')).toBeVisible();
 }
 
 /**
