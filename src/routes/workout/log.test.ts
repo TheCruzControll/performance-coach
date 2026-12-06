@@ -78,14 +78,48 @@ describe('logSet', () => {
 		});
 	});
 
-	it('stays on a straight exercise, through its last set', () => {
+	it('stays on a straight exercise until its last set, then moves on to the next (v2/10, 4.6)', () => {
 		let state = started();
-		for (const setIndex of [1, 2, 3, 4]) {
+		for (const setIndex of [1, 2, 3]) {
 			const step = log(state, 1, setIndex, reps(5, 100));
 			expect(step.done.followUps).toEqual([]);
 			state = step.state;
 		}
+		// The squat's planned sets are done: the leg press is the next screen, no list in between.
+		const last = log(state, 1, 4, reps(5, 100));
+		expect(last.done.followUps).toEqual([goTo(2)]);
+		expect(last.view.device.position).toBe(2);
 	});
+
+	it('moves on from where the set was logged, whatever exercise is on screen', () => {
+		let state = started();
+		for (const setIndex of [1, 2, 3]) state = log(state, 1, setIndex, reps(5, 100)).state;
+		state = applyLocal(strengthTable, state, { type: 'goTo', workoutId: W, position: 3 });
+		expect(log(state, 1, 4, reps(5, 100)).done.followUps).toEqual([goTo(2)]);
+	});
+
+	it('never moves on after an extra set', () => {
+		let state = started();
+		for (const setIndex of [1, 2, 3, 4]) state = log(state, 1, setIndex, reps(5, 100)).state;
+		state = applyLocal(strengthTable, state, { type: 'goTo', workoutId: W, position: 1 });
+		const extra = log(state, 1, 5, { ...reps(5, 100), isExtra: true });
+		expect(extra.done.followUps).toEqual([]);
+		expect(extra.view.device.position).toBe(1);
+	});
+
+	/** Every planned set logged but the plank's last, the plank current. */
+	function allButTheLast(): WorkoutState {
+		let state = started();
+		for (const slot of viewOf(strengthTable, state)!.slots) {
+			const planned = slot.kit!.sets.length;
+			for (let setIndex = 1; setIndex <= planned; setIndex += 1) {
+				if (slot.position === 5 && setIndex === planned) continue;
+				const values = slot.position === 5 ? seconds(45) : reps(5);
+				state = log(state, slot.position, setIndex, values).state;
+			}
+		}
+		return applyLocal(strengthTable, state, { type: 'goTo', workoutId: W, position: 5 });
+	}
 
 	it('alternates a superset: A1 set 1 → A2, A2 set 1 → A1 set 2', () => {
 		let state = applyLocal(strengthTable, started(), { type: 'goTo', workoutId: W, position: 4 });
@@ -142,6 +176,22 @@ describe('logSet', () => {
 			expect(log(started(), 2, 1, reps(10, 120)).done.followUps).toEqual([]);
 		});
 
+		it('after an exercise’s last set: the move to the next exercise, then its rest', () => {
+			let state = started();
+			for (const setIndex of [1, 2, 3]) state = log(state, 1, setIndex, reps(5, 100)).state;
+			const { done, view } = log(state, 1, 4, reps(5, 100), AUTO);
+			expect(done.followUps).toEqual([goTo(2), restStart(180_000)]);
+			expect(view.device.position).toBe(2);
+			expect(view.device.rest?.durationMs).toBe(180_000);
+		});
+
+		it('none after the workout’s last set, and no move: nothing is left to rest for', () => {
+			const { done, view } = log(allButTheLast(), 5, 3, seconds(45), AUTO);
+			expect(done.followUps).toEqual([]);
+			expect(view.device.rest).toBeNull();
+			expect(view.device.position).toBe(5);
+		});
+
 		it('falls back to the device’s rest for the class when the prescription names none', () => {
 			const kit = structuredClone(KIT);
 			for (const set of kit.exercises[1]!.sets) set.restSeconds = null;
@@ -189,6 +239,15 @@ describe('skipSet', () => {
 		const a1 = skip(state, 4, 1);
 		expect(a1.done.followUps).toEqual([goTo(5)]);
 		expect(a1.view.device.position).toBe(5);
+	});
+
+	it('moves on like a logged set once the exercise’s last set is skipped', () => {
+		let state = started();
+		for (const setIndex of [1, 2]) state = skip(state, 2, setIndex).state;
+		state = applyLocal(strengthTable, state, { type: 'goTo', workoutId: W, position: 2 });
+		const last = skip(state, 2, 3);
+		expect(last.done.followUps).toEqual([goTo(3)]);
+		expect(last.view.device.position).toBe(3);
 	});
 });
 

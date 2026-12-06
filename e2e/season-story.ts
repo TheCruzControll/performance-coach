@@ -150,7 +150,15 @@ import {
 	trackConsoleErrors
 } from './support';
 import { travel } from './time-travel';
-import { afterDone, historyAfterDone, readOutbox, slidesEnded } from './workout-support';
+import {
+	afterDone,
+	closeSheet,
+	enterNumbers,
+	exerciseName,
+	goToExercise,
+	historyAfterDone,
+	readOutbox
+} from './workout-support';
 
 /** SEASON_EVIDENCE=1: every step's screen, and the story's video and trace. */
 const EVIDENCE = process.env.SEASON_EVIDENCE === '1';
@@ -1132,13 +1140,8 @@ const sessionExercises = (lineage: string) =>
 		[lineage]
 	);
 
-const workoutMain = (page: Page) => page.getByTestId('workout-main');
-const exerciseCard = (page: Page) => workoutMain(page).getByTestId('exercise');
-const exerciseHeading = (page: Page) => exerciseCard(page).getByRole('heading', { level: 2 });
-/** The card's logged sets: done, or done with reps missed. */
-const doneSets = (page: Page) =>
-	exerciseCard(page).locator('[data-testid="set"]:is([data-state="done"], [data-state="missed"])');
-const logger = (page: Page) => page.getByTestId('set-logger');
+/** The set at hand's screen (v2/10d): the set is the whole screen, with one Done. */
+const setScreen = (page: Page) => page.getByTestId('set-logger');
 const stepperIn = (scope: Locator, testId: string) =>
 	scope.getByTestId(testId).getByRole('spinbutton');
 
@@ -1173,59 +1176,86 @@ interface LogPlan {
 	runShare: number;
 }
 
-/** Shows the exercise `name` on the workout card, by Next or Previous. */
-async function showExercise(page: Page, names: string[], name: string) {
-	for (let i = 0; i < 20; i++) {
-		const shown = (await exerciseHeading(page).textContent())?.trim() ?? '';
-		if (shown === name) return;
-		const back = names.indexOf(shown) > names.indexOf(name);
-		const button = workoutMain(page).getByTestId(back ? 'exercise-prev' : 'exercise-next');
-		// As a thumb does: once the card has stopped sliding, with the button mid-screen, clear of
-		// the rest timer pinned above it; then the next card is shown.
-		await slidesEnded(page);
-		await button.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-		await button.click();
-		await expect(exerciseHeading(page)).not.toHaveText(shown);
-	}
-	await expect(exerciseHeading(page)).toHaveText(name);
-}
-
 /** More sets than any exercise of the plan holds: an exercise still open after them is stuck. */
 const MAX_SETS = 12;
 
-/** Logs every set of every exercise on the strength workout, as `log` says, until each is done. */
-async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
-	for (const name of names) {
-		for (let logged = 0; ; logged++) {
-			await showExercise(page, names, name);
-			if (await page.getByTestId('exercise-done').isVisible()) break;
-			if (logged === MAX_SETS) throw new Error(`${name} is not done after ${MAX_SETS} sets`);
-			const before = await doneSets(page).count();
-			const load = stepperIn(logger(page), 'logger-load');
-			const forced = log.force && log.loads[name] !== undefined;
-			if (forced) await enter(load, String(log.loads[name]));
-			else if ((await load.count()) > 0 && (await load.getAttribute('aria-valuenow')) === '0') {
-				const label = (await logger(page).getByTestId('logger-load').textContent()) ?? '';
-				if (!/Added weight/.test(label)) await enter(load, String(log.loads[name] ?? 40));
-			}
-			if (log.short?.names.includes(name)) {
-				const toggle = logger(page).getByTestId('missed-toggle');
-				if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-				await enter(stepperIn(logger(page), 'logger-missed'), String(log.short.missed));
-			}
-			await logger(page).getByTestId('complete-set').click();
-			await afterDone(page, { effort: effortOf(before === 0 ? log.rpe : log.rpe - 1) });
-			// Logged: one more set done here, or a superset's partner is current at once.
-			await expect
-				.poll(
-					async () =>
-						(await exerciseHeading(page).textContent())?.trim() !== name ||
-						(await doneSets(page).count()) > before,
-					{ message: `a ${name} set logged` }
-				)
-				.toBe(true);
-		}
+/**
+ * Logs the set at hand with fewer reps than planned, `missed` short (v2/10d): What happened? →
+ * I got fewer reps, and its Log. A set with no planned reps to fall short of is logged as it is.
+ */
+async function logShort(page: Page, missed: number) {
+	await setScreen(page).getByTestId('set-more').click();
+	const happened = page.getByTestId('what-happened');
+	await expect(happened).toBeVisible();
+	const fewer = happened.getByTestId('happened-fewer');
+	if ((await fewer.count()) === 0) {
+		await closeSheet(page, 'what-happened');
+		await setScreen(page).getByTestId('complete-set').click();
+		return;
 	}
+	await fewer.click();
+	const sheet = page.getByTestId('fewer-reps');
+	await expect(sheet).toBeVisible();
+	const planned = Number(/Of (\d+) planned/.exec((await sheet.textContent()) ?? '')?.[1]);
+	await enter(stepperIn(sheet, 'fewer-reps-count'), String(Math.max(0, planned - missed)));
+	await sheet.getByTestId('log-fewer').click();
+	await expect(sheet).toBeHidden();
+}
+
+/** The exercise on screen, by its heading, without a superset's label (`A2 Plank` is Plank). */
+const nameOnScreen = async (page: Page) =>
+	((await exerciseName(page).textContent()) ?? '').trim().replace(/^[A-Z]\d+ /, '');
+
+/**
+ * Logs every set of every exercise on the strength workout, as `log` says, until the last is done.
+ * The app moves on by itself after an exercise's last set (v2/10d, log.ts), as the owner sees it:
+ * the loop follows the screen, logging the set at hand by its exercise's name, and never goes to one.
+ */
+async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
+	const done = page.getByTestId('exercise-done');
+	const atHand = setScreen(page).or(done).first();
+	await expect(atHand).toBeVisible();
+	if ((await nameOnScreen(page)) !== names[0]) await goToExercise(page, names[0]!);
+	const logged = new Map(names.map((name) => [name, 0]));
+	// A superset's names come back in turn, so the loop runs to the end state, not to a new name.
+	for (let sets = 0; ; sets++) {
+		await expect(atHand).toBeVisible();
+		if (await done.isVisible()) break;
+		if (sets === names.length * MAX_SETS)
+			throw new Error(`the workout is not done after ${sets} sets`);
+		const name = await nameOnScreen(page);
+		expect(names, `the set at hand, ${name}, is a planned exercise's`).toContain(name);
+		const line = setScreen(page).getByTestId('exercise-line');
+		const before = (await line.textContent())?.trim() ?? '';
+		// Its first set (nothing logged in it yet) says the exercises' count on its line.
+		const first = before.startsWith('Exercise ');
+		const forced = log.force && log.loads[name] !== undefined;
+		// A weight the plan leaves to the owner reads a dash: typed into the numbers' sheet. A
+		// hold's numbers would log it (nothing was held), so a hold is logged as it stands.
+		const blank = (await setScreen(page).getByTestId('set-xl-value').textContent())?.trim() === '—';
+		const hold = /^Hold/.test(
+			(await setScreen(page).getByTestId('set-m').allTextContents()).join()
+		);
+		if (!hold && forced) await enterNumbers(page, { load: String(log.loads[name]) });
+		else if (!hold && blank) await enterNumbers(page, { load: String(log.loads[name] ?? 40) });
+		if (log.short?.names.includes(name)) await logShort(page, log.short.missed);
+		else await setScreen(page).getByTestId('complete-set').click();
+		await afterDone(page, { effort: effortOf(first ? log.rpe : log.rpe - 1) });
+		logged.set(name, logged.get(name)! + 1);
+		// Logged: the screen moved on, to the next set, the superset's partner, or the next
+		// exercise, or the last exercise's state.
+		await expect
+			.poll(async () => (await line.allTextContents()).map((t) => t.trim()).join() !== before, {
+				message: `a ${name} set logged`
+			})
+			.toBe(true);
+	}
+	// Only the workout's last exercise ends on its state: every other one moved on by itself.
+	await expect(
+		page.getByTestId('up-next-finish'),
+		'the exercise done is the last: nothing is left'
+	).toBeVisible();
+	for (const name of names) expect(logged.get(name), `${name}: its sets logged`).toBeGreaterThan(0);
 }
 
 /**

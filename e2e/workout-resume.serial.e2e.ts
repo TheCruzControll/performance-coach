@@ -36,7 +36,19 @@ import {
 	trackConsoleErrors
 } from './support';
 import { startFromKit } from './workout-start-support';
-import { afterDone, injectMutation, readOutbox, seedWorkout, workoutDay } from './workout-support';
+import {
+	afterDone,
+	enterNumbers,
+	exerciseName,
+	goToExercise,
+	injectMutation,
+	openMenu,
+	openSets,
+	readOutbox,
+	seedWorkout,
+	setRows,
+	workoutDay
+} from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
 
@@ -64,10 +76,17 @@ function adHoc<K extends StartKit>(kit: K): K {
 const bar = (page: Page) => page.getByTestId('resume-bar');
 const resumeLink = (page: Page) => page.getByTestId('resume-link');
 const continueHere = (page: Page) => page.getByTestId('continue-here');
-const heading = (page: Page) =>
-	page.getByTestId('workout-main').getByTestId('exercise').getByRole('heading', { level: 2 });
-const setRows = (page: Page) => page.getByTestId('workout-main').getByTestId('set');
+/** The set screen's exercise (v2/10d), and its first row in Sets so far. */
+const heading = exerciseName;
 const logger = (page: Page) => page.getByTestId('set-logger');
+async function firstRow(page: Page) {
+	await openSets(page);
+	return setRows(page).first();
+}
+/** Minimise: the × menu's Come back to it later (v2/10d). */
+async function minimise(page: Page) {
+	await (await openMenu(page)).getByTestId('menu-minimise').click();
+}
 
 /** The bar has looked on `path` (it loads on idle after hydration): what it shows is settled. */
 const looked = (page: Page, path: string) =>
@@ -215,12 +234,11 @@ test.describe('a workout in progress on this device', () => {
 	}, testInfo) => {
 		const errors = trackConsoleErrors(page);
 		const { kit } = await startFromKit(page, request);
-		await page.getByTestId('exercise-next').click();
-		const second = (await heading(page).textContent())!.trim();
-		expect(second).not.toBe('');
+		const second = (kit as StrengthKit).exercises[1]!.exercise.name;
+		await goToExercise(page, second);
 		await expect(bar(page)).toHaveCount(0); // never on the workout pages
 
-		await page.getByRole('link', { name: 'Minimise' }).click();
+		await minimise(page);
 		await expect(page).toHaveURL(/\/today$/);
 		await expect(bar(page)).toBeVisible({ timeout: 10_000 });
 		await expect(bar(page)).toContainText(`Resume ${kit.title}`);
@@ -377,13 +395,10 @@ test.describe('another device', () => {
 			await expect(other.page.locator('main#main[data-store]')).toBeAttached();
 
 			// This device logs the first set, and it lands.
-			const load = logger(other.page).getByTestId('logger-load').getByRole('spinbutton');
-			await load.click();
-			await load.fill('100');
-			await load.press('Enter');
+			await enterNumbers(other.page, { load: '100' });
 			await logger(other.page).getByTestId('complete-set').click();
 			await afterDone(other.page);
-			await expect(setRows(other.page).first()).toHaveAttribute('data-state', 'done');
+			await expect(await firstRow(other.page)).toHaveAttribute('data-state', 'done');
 			await expect.poll(() => readOutbox(other.page), { timeout: 15_000 }).toEqual([]);
 			const landed = await query<{ n: number }>(
 				`select count(*)::int as n from set_records s join workouts w on w.id = s.workout_id
@@ -396,12 +411,12 @@ test.describe('another device', () => {
 		}
 
 		// The first device comes back to its workout: it shows the other device's set.
-		await page.getByRole('link', { name: 'Minimise' }).click();
+		await minimise(page);
 		await looked(page, '/today');
 		await resumeLink(page).click();
 		await expect(page).toHaveURL(/\/workout$/);
 		await expect(heading(page)).toHaveText(first);
-		await expect(setRows(page).first()).toHaveAttribute('data-state', 'done');
+		await expect(await firstRow(page)).toHaveAttribute('data-state', 'done');
 	});
 });
 
@@ -539,7 +554,7 @@ test.describe('the app started offline', () => {
 		await resumeLink(page).click();
 		await expect(page).toHaveURL(/\/workout$/);
 		await expect(heading(page)).toHaveText(strength.exercises[1]!.exercise.name);
-		await expect(setRows(page).first()).toHaveAttribute('data-state', 'done');
+		await expect(await firstRow(page)).toHaveAttribute('data-state', 'done');
 		await expect(page.getByTestId('workout-header').getByTestId('stopwatch')).toHaveText(
 			/^\s*2[3-9]:\d\d$/
 		);

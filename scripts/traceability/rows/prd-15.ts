@@ -110,9 +110,9 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{
 				kind: 'e2e',
-				file: 'e2e/workout-navigation.e2e.ts',
+				file: 'e2e/workout-flow.e2e.ts',
 				title:
-					'the card follows the mouse 1:1, resists past the first exercise, and springs back when let go short'
+					'Done keeps its place from an exercise’s last set, through the rest, to the next exercise’s first set, and nothing shifts'
 			},
 			{ kind: 'measured', file: PERF, text: '**INP p75** on `/workout`: **88 ms**' }
 		],
@@ -242,7 +242,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '15.11',
 		quote: 'Logging a set',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/SetLogger.svelte', 'src/lib/client/workout/store.ts'],
+		meets: ['src/routes/workout/SetScreen.svelte', 'src/lib/client/workout/store.ts'],
 		proof: [
 			{
 				kind: 'e2e',
@@ -283,13 +283,13 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{
 				kind: 'e2e',
-				file: 'e2e/workout-navigation.e2e.ts',
-				title: 'Next and Previous move in workout order, each disabled at its end'
+				file: 'e2e/workout-flow.e2e.ts',
+				title: 'All exercises goes to an exercise, and it survives a reload'
 			}
 		],
 		gap: {
 			...STALE_WORKOUT,
-			why: `The functional spec checks that Next, Previous and swipes move, not how soon. ${STALE_WORKOUT.why}`
+			why: `The functional spec checks that All exercises and the flow move, not how soon. ${STALE_WORKOUT.why}`
 		}
 	},
 	{

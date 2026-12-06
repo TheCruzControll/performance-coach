@@ -27,12 +27,13 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'e2e',
 				file: 'e2e/workout-shell.desktop.e2e.ts',
-				title: 'the side and main columns sit side by side, centred, with no sideways scroll'
+				title:
+					'the main column has the set alone, under a top line that spans the page, with no sideways scroll'
 			},
 			{
 				kind: 'e2e',
 				file: 'e2e/workout-log.desktop.e2e.ts',
-				title: 'the logger sits in the main column under the set rows, not fixed'
+				title: 'the set screen sits in the main column, not fixed'
 			},
 			{
 				kind: 'e2e',
@@ -97,7 +98,7 @@ export const ROWS: readonly Requirement[] = [
 		quote:
 			'Logging a set is optimistic (< 100 ms to visual confirmation, measured) and never depends on the agent.',
 		surface: 'screen',
-		meets: ['src/lib/client/workout/store.ts', 'src/lib/ui/workout/SetLogger.svelte'],
+		meets: ['src/lib/client/workout/store.ts', 'src/routes/workout/SetScreen.svelte'],
 		proof: [
 			{
 				kind: 'e2e',
@@ -105,7 +106,7 @@ export const ROWS: readonly Requirement[] = [
 				title:
 					'logging never waits for the network: with every /api request aborted, rows complete in the same frame'
 			},
-			{ kind: 'e2e', file: PERF, title: 'with swipes, sheets and rest controls' },
+			{ kind: 'e2e', file: PERF, title: 'with sheets and rest controls' },
 			{
 				kind: 'measured',
 				file: PERFORMANCE,
@@ -128,7 +129,7 @@ export const ROWS: readonly Requirement[] = [
 				file: PERFORMANCE,
 				text: '**INP p75** on `/workout`: **88 ms** from Event Timing'
 			},
-			{ kind: 'e2e', file: PERF, title: 'with swipes, sheets and rest controls' }
+			{ kind: 'e2e', file: PERF, title: 'with sheets and rest controls' }
 		],
 		gap: {
 			why: 'The 88 ms INP p75 comes from one green perf run (42939723798, 2026-11-10) on an older head; the perf project does not run in CI, and #370 asks for a second run that is not recorded.',

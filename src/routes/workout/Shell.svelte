@@ -46,6 +46,18 @@
     waiting to sync, offline or not), and stays, so the sync sheet stays reachable.
   - Layout: one column below 1024 px; from there the header spans the page, and the view's side
     and main columns sit side by side, centred, at --content-list beside --content-readable.
+  - Each route passes the line at its top: the run and class pages their `header`
+    (WorkoutHeader.svelte), the strength route its `focus` top line. The Shell imports neither,
+    so no workout page carries the other's code or styles: the Shell's stylesheet is inlined into
+    all three prerendered pages and precached once more (docs/performance.md).
+  - focus (the strength route, v2/10d, spec 3.1): the top line (TopLine.svelte: the menu's ghost ×,
+    the sync status, the plain clock; no title drawn, no Minimise, no visible Finish) in the
+    header's place, the 28 px gutter, and, while the view (or its prepainted set) is on screen, a
+    body that is one full-height column with no padding of its own, so the view's screens pad
+    themselves and anchor at the foot; every other state keeps the body's gutter and the foot's
+    inset, and from 1024 px the readable column inside them. Those rules are the strength route's
+    (workout/+page.svelte), for the same reason. The run and class pages keep the header, the
+    20 px gutter and their columns until v2/13.
 -->
 <script module lang="ts">
 	// The header's stopwatch, which the first paint waits for: asked as the module is evaluated,
@@ -76,11 +88,19 @@
 	import type Summary from './Summary.svelte';
 	import { afterPaint, chunkLoader } from './lazy.ts';
 	import type * as SyncUi from './sync-ui.ts';
+	import type TopLine from './TopLine.svelte';
 	import type WorkoutClock from './WorkoutClock.svelte';
-	import WorkoutHeader from './WorkoutHeader.svelte';
+	import type WorkoutHeader from './WorkoutHeader.svelte';
 	import type WorkoutMenu from './WorkoutMenu.svelte';
 
 	interface Props {
+		/**
+		 * The strength route's focus mode (v2/10d): its top line (TopLine.svelte), drawn in the
+		 * header's place, and the view's own full screen.
+		 */
+		focus?: typeof TopLine;
+		/** The run and class pages' header (WorkoutHeader.svelte); without focus. */
+		header?: typeof WorkoutHeader;
 		/** Loads the route's reducer table (reducers/tables.ts): it decides the kind this page shows. */
 		table: () => Promise<AnyTable>;
 		/** The view: its side column (if any), then its main column, as siblings. */
@@ -93,7 +113,8 @@
 		prepaint?: Snippet;
 	}
 
-	let { table, children, ready, start, prepaint }: Props = $props();
+	let { focus: Focus, header: Header, table, children, ready, start, prepaint }: Props = $props();
+	const focus = $derived(!!Focus);
 
 	// A route's table never changes: read once.
 	const active = new ActiveWorkout(untrack(() => table));
@@ -143,6 +164,9 @@
 	/** kit-refresh.ts once the fresh kit pins an edited plan's session (replanned). */
 	let replanned = $state.raw<typeof KitRefresh | null>(null);
 	const offerFresh = $derived(!!replanned && !!shown && replanned.untouched(shown));
+	/** The view is on screen: in focus mode its screens pad themselves (every other state keeps the
+	 * body's gutter and the foot's inset). */
+	const viewShown = $derived(restore.phase === 'active' && viewReady && !hidden && !starting);
 
 	const idle = (run: () => void) => {
 		if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 2000 });
@@ -172,7 +196,7 @@
 		afterPaint(async () => {
 			if (start) return;
 			const opened = await active.connect(load);
-			// Once per page, as pc:logger-ready (Logger.svelte): the first load's figure.
+			// Once per page, as pc:logger-ready (set-actions.ts): the first load's figure.
 			if (opened && performance.getEntriesByName('pc:store-open', 'mark').length === 0)
 				performance.mark('pc:store-open');
 			const shownId = 'snapshot' in active.current ? active.current.snapshot.workoutId : null;
@@ -242,9 +266,35 @@
 	data-ready={waiting ? undefined : ''}
 	data-store={active.store ? '' : undefined}
 	data-bare={bare ? '' : undefined}
+	data-focus={focus ? '' : undefined}
 >
-	{#if !bare}
-		<WorkoutHeader title={waiting ? null : (shown?.workout.title ?? 'Workout')}>
+	<!-- The empty page (bare) draws its own ×. -->
+	{#if !bare && Focus}
+		<Focus title={waiting ? null : (shown?.workout.title ?? 'Workout')}>
+			{#snippet close()}
+				{#if shown && restore.phase === 'active' && Menu && active.store}
+					<Menu
+						view={shown}
+						store={active.store}
+						rest={active.resting}
+						onfinish={() => (active.finishing = true)}
+						trigger="close"
+						strength={active.strength}
+					/>
+				{/if}
+			{/snippet}
+			{#snippet status()}{@render syncStatus()}{/snippet}
+			{#snippet time()}
+				{#if shown && Clock && restore.phase === 'active'}<Clock
+						view={shown}
+						write={active.write}
+						{load}
+						variant="plain"
+					/>{/if}
+			{/snippet}
+		</Focus>
+	{:else if !bare && Header}
+		<Header title={waiting ? null : (shown?.workout.title ?? 'Workout')}>
 			{#snippet time()}
 				{#if shown && Clock && restore.phase === 'active'}<Clock
 						view={shown}
@@ -272,15 +322,15 @@
 					<HeaderFinish view={shown} onfinish={() => (active.finishing = true)} />
 				{/if}
 			{/snippet}
-		</WorkoutHeader>
+		</Header>
 	{/if}
 
-	<div class="body">
+	<div class="body" data-view={focus && viewShown ? '' : undefined}>
 		{#if starting && Start}
 			<Start {load} />
 		{:else if ui && signedOut !== null}
 			<ui.SignedOutState waiting={signedOut} />
-		{:else if restore.phase === 'active' && viewReady && !hidden && !starting}
+		{:else if restore.phase === 'active' && viewShown}
 			{#if offerFresh}
 				<div class="replanned">
 					<Notice icon="refresh" title="Your plan changed" data-testid="workout-replanned">
@@ -346,10 +396,6 @@
 
 <style>
 	.workout {
-		/* v2/03: the workout keeps the 20 px gutter until v2/10 redesigns the set. At 28 px a 393 px
-		   phone gives the logger 337 px, under SetLogger's 22 rem one-row steppers, and the logger
-		   grows over the exercise header (docs/known-issues.md). */
-		--gutter: 1.25rem;
 		/* The two columns from 1024 px: the side list beside a readable column. */
 		--workout-width: calc(var(--content-list) + var(--space-8) + var(--content-readable));
 		display: grid;
@@ -358,15 +404,21 @@
 		outline: none;
 	}
 
+	/* v2/03: the run and class pages keep the 20 px gutter until v2/13 redesigns them
+	   (docs/known-issues.md). The strength route's focus mode has the app's 28 px (v2/10d). */
+	.workout:not([data-focus]) {
+		--gutter: 1.25rem;
+	}
+
 	/* No header on the empty page: the body takes the room. */
 	.workout[data-bare] {
 		grid-template-rows: 1fr auto;
 	}
 
-	/* v2/03c: the workout keeps the 640 px readable column from 1024 px (the shell's is 616) until
-	   v2/10 designs its focus mode on a desk. On the root, so --content-column, the header and a
-	   spec's token probe all read the width the workout lays out. */
-	:global(:root:has(main.workout)) {
+	/* v2/03c: the run and class pages keep the 640 px readable column from 1024 px (the shell's is
+	   616) until v2/13. On the root, so --content-column, the header and a spec's token probe all
+	   read the width the workout lays out. */
+	:global(:root:has(main.workout:not([data-focus]))) {
 		--content-readable: 40rem;
 	}
 
@@ -412,6 +464,9 @@
 		padding-bottom: var(--safe-bottom);
 	}
 
+	/* Focus mode's rules are the strength route's (workout/+page.svelte): here, they would be
+	   inlined into the run and class pages too. */
+
 	@media (width >= 64rem) {
 		.body {
 			max-width: calc(var(--workout-width) + 2 * var(--gutter));
@@ -440,11 +495,6 @@
 		.restoring {
 			max-width: var(--content-readable);
 			margin: 0 auto;
-		}
-
-		/* A prepainted card takes the view's columns (Prepaint.svelte). */
-		.restoring:has(> :global(.prepaint:not([hidden], [data-rest]))) {
-			max-width: none;
 		}
 	}
 </style>

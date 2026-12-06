@@ -21,7 +21,17 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, profileAction, query, resetTrainingProfile, SAME_ORIGIN } from './support';
-import { afterDone, readOutbox } from './workout-support';
+import {
+	afterDone,
+	closeSheet,
+	enterNumbers,
+	exerciseName,
+	goToExercise,
+	openMenu,
+	openSets,
+	readOutbox,
+	setRows
+} from './workout-support';
 import { startFromKit } from './workout-start-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
@@ -31,15 +41,14 @@ test.beforeEach(async () => {
 });
 
 const main = (page: Page) => page.getByTestId('workout-main');
-const card = (page: Page) => main(page).getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
+/** The set screen (v2/10d), named by its exercise. */
+const setScreen = (page: Page) => main(page).getByTestId('set-logger');
+const heading = exerciseName;
 const picker = (page: Page) => page.getByTestId('exercise-picker');
 const search = (page: Page) => picker(page).getByTestId('picker-search');
 const options = (page: Page) => picker(page).getByTestId('picker-option');
 // The open form: the picker's and the sync sheet's Fix each mount one.
 const form = (page: Page) => page.getByTestId('custom-exercise').filter({ visible: true });
-const logger = (page: Page) => page.getByTestId('set-logger');
-const stepper = (page: Page, id: string) => logger(page).getByTestId(id).getByRole('spinbutton');
 const sheet = (page: Page) => page.getByTestId('exercise-actions-sheet');
 
 /** Starts a strength session of the owner's own from the empty workout screen. */
@@ -58,9 +67,11 @@ async function startAdHocStrength(page: Page): Promise<string> {
 	return row!.client_id;
 }
 
+/** Opens the picker from the empty session's button or the × menu's Add an exercise (v2/10d). */
 async function openPicker(page: Page) {
 	const first = main(page).getByTestId('add-first-exercise');
-	await ((await first.isVisible()) ? first : main(page).getByTestId('add-exercise')).click();
+	if (await first.isVisible()) await first.click();
+	else await (await openMenu(page)).getByTestId('menu-add-exercise').click();
 	await expect(picker(page)).toBeVisible();
 	await expect(search(page)).toBeVisible();
 }
@@ -94,19 +105,19 @@ async function fill(
 	if (pattern) await choose(page, 'custom-pattern', pattern);
 }
 
-async function enter(page: Page, id: string, value: string) {
-	const field = stepper(page, id);
-	await field.click();
-	await field.fill(value);
-	await field.press('Enter');
-}
-
+/** Logs `count` sets with Done; Sets so far then lists them (an added exercise's rows). */
 async function logSets(page: Page, count: number) {
 	for (let i = 1; i <= count; i++) {
-		await logger(page).getByTestId('complete-set').click();
+		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
-		await expect(card(page).getByTestId('set')).toHaveCount(i);
 	}
+	await expectRows(page, count);
+}
+
+async function expectRows(page: Page, count: number) {
+	await openSets(page);
+	await expect(setRows(page)).toHaveCount(count);
+	await closeSheet(page, 'sets-sheet');
 }
 
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
@@ -158,11 +169,18 @@ async function audit(page: Page, what: string) {
 
 const offline = (context: BrowserContext, on: boolean) => context.setOffline(on);
 
-/** Loads the picker's and the form's code online, as a device with them precached has them. */
+/**
+ * Loads the picker's and the form's code online, as a device with them precached has them; the set
+ * screen's sheets (its numbers, Sets so far: v2/10d) come from the worker's precache, so it waits
+ * for the worker to control the page.
+ */
 async function warm(page: Page) {
 	await openForm(page);
 	await form(page).getByRole('button', { name: 'Close' }).click();
 	await expect(form(page)).toBeHidden();
+	await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
+		timeout: 15_000
+	});
 }
 
 test.describe('from the picker', () => {
@@ -190,8 +208,7 @@ test.describe('from the picker', () => {
 		await expect(form(page)).toBeHidden();
 		await expect(heading(page)).toHaveText('Sandbag shouldering');
 
-		await enter(page, 'logger-load', '40');
-		await enter(page, 'logger-amount', '5');
+		await enterNumbers(page, { load: '40', amount: '5' });
 		await logSets(page, 2);
 		const created = (await readOutbox(page)).find((e) => e.envelope.type === 'exercise.create')!;
 		expect(created.envelope.id).toBe(created.envelope.entityId);
@@ -235,10 +252,11 @@ test.describe('from the picker', () => {
 		await form(page).getByTestId('custom-save').click();
 		await expect(heading(page)).toHaveText('Bulgarian bag spin');
 
-		// A multiple of the exercise's 2.5 kg increment, which the stepper snaps to.
-		await enter(page, 'logger-load', '12.5');
-		await enter(page, 'logger-amount', '40');
-		await logSets(page, 1);
+		// A multiple of the exercise's 2.5 kg increment, which the stepper snaps to. A timed set's
+		// numbers log it (N1's Log 0:40), since nothing was held.
+		await enterNumbers(page, { load: '12.5', amount: '40' });
+		await afterDone(page);
+		await expectRows(page, 1);
 		await synced(page);
 		const [row] = await ownExercise('Bulgarian bag spin');
 		expect(row).toMatchObject({ measure: 'time', pattern: 'rotation', default_seconds: 40 });
@@ -281,11 +299,8 @@ test.describe('when nothing fits', () => {
 			fixture: 'hybrid',
 			pick: (p) => p.sessions.find((s) => s.title === 'Full body')
 		});
-		for (let i = 0; i < 6 && (await heading(page).textContent())?.trim() !== 'Power clean'; i++) {
-			await main(page).getByTestId('exercise-next').click();
-		}
-		await expect(heading(page)).toHaveText('Power clean');
-		await card(page).getByTestId('exercise-actions').click();
+		await goToExercise(page, 'Power clean');
+		await setScreen(page).getByTestId('exercise-line').click();
 		await sheet(page).getByTestId('action-suggest_alternative').click();
 		const empty = sheet(page).getByTestId('alternatives-empty');
 		await expect(empty).toContainText('Nothing fits right now');
@@ -378,8 +393,7 @@ test.describe('a name the owner retired', () => {
 		});
 		await form(page).getByTestId('custom-save').click();
 		await expect(heading(page)).toHaveText('Sandbag carry');
-		await enter(page, 'logger-load', '30');
-		await enter(page, 'logger-amount', '8');
+		await enterNumbers(page, { load: '30', amount: '8' });
 		await logSets(page, 1);
 		const created = (await readOutbox(page)).find((e) => e.envelope.type === 'exercise.create')!;
 

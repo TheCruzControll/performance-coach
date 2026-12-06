@@ -250,8 +250,8 @@
 	--safe-right: env(safe-area-inset-right, 0px);
 	--safe-bottom: env(safe-area-inset-bottom, 0px);
 	--safe-left: env(safe-area-inset-left, 0px);
-	/* 28px: every v2 phone board pads its content this far. The workout keeps 20 px until v2/10
-	   (workout/Shell.svelte). */
+	/* 28px: every v2 phone board pads its content this far. A run's and a class's workout keep
+	   20 px until v2/13 (workout/Shell.svelte). */
 	--gutter: var(--space-7);
 	--content-max: 34rem;
 	/* The tab bar: 58 px of tabs (12 above the 46 px items), then its foot, 12 px or the home

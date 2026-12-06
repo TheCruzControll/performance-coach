@@ -1,17 +1,20 @@
 <!--
   @component
-  One set of the current exercise, as a list item (set-words.ts's setRows): its number, what it
-  asks for (or what was done), and its state in words, never by colour alone.
-  - to do: the target, quiet; current: the target, ringed in the accent, marked aria-current
-  - done: what was done, with a tick; missed: what was done and how many reps were missed
-  - skipped, extra and not saved: said in words ('Not saved on this device' in the danger tone)
-  A logged or skipped set given `onedit` is a button that opens its editor, named 'Edit set 2 …';
-  its first hover or touch (a touch enters it first) calls `onintent`; a key press loads it as it opens, so the editor's code is on its way before the
-  tap lands. From a desktop pointer it strengthens its border on hover; the keyboard gets a ring.
-  Given `onplates` (a set of an exercise loaded with a bar or plates), a plate button beside it
-  opens the plate calculator at the set's weight; its first touch calls `onplatesintent`.
+  One set of the exercise, as a list item (set-words.ts's setRows), as Sets so far draws it (v2/10d,
+  Paper "C2 Sets so far"): 'Set 2' in its column, what it asks for (or what was done), and its
+  state in words at the end, never by colour alone.
+  - to do: quiet; current: 'Now' in 600, marked aria-current
+  - done ('Done'), missed ('2 missed'), skipped, extra: said in words; 'Not saved on this device'
+    in the danger tone
+  A logged or skipped set given `onedit` is a button that opens its editor, named 'Edit set 2 …',
+  with a chevron; its first hover or touch (a touch enters it first) calls `onintent`, so the
+  editor's code is on its way before the tap lands. From a desktop pointer it tints on hover; the
+  keyboard gets the amber ring. Given `onplates` (a set of an exercise loaded with a bar or
+  plates), a plate button beside it opens the plate calculator at the set's weight; its first
+  touch calls `onplatesintent`. Rows are 60 px, a hairline under each but the last.
 -->
 <script lang="ts">
+	import Icon from '#lib/ui/components/Icon.svelte';
 	import IconButton from '#lib/ui/components/IconButton.svelte';
 	import type { SetRowWords } from './set-words.ts';
 
@@ -31,27 +34,27 @@
 </script>
 
 <li
-	class:plated={!!onplates}
 	data-state={row.state}
 	aria-current={row.state === 'current' ? 'step' : undefined}
 	data-testid="set"
 >
 	<!-- One element either way (Surface's way): a button to edit, else a plain row. The
 	     handlers go through a spread: a row without them is not interactive. No form encloses it,
-	     so the button needs no type. The space after 'Edit set' sits inside its span, so a
-	     display-only row starts with its number, not a space. -->
+	     so the button needs no type. A button's name starts 'Edit set 2': the drawn 'Set' is the
+	     hidden words' own. -->
 	<svelte:element
 		this={onedit ? 'button' : 'div'}
 		class="set"
 		{...{ onclick: onedit, onpointerenter: onintent }}
 	>
-		{#if onedit}<span class="visually-hidden">Edit set&nbsp;</span>{/if}<span class="index tabular"
-			>{row.setIndex}</span
+		{#if onedit}<span class="visually-hidden">Edit set&nbsp;</span>{/if}<span class="index"
+			><span aria-hidden={onedit ? 'true' : undefined}>Set&nbsp;</span>{row.setIndex}</span
 		>
 		<span class="text">{row.text}</span>
-		<span class="state">
-			<span>{row.word}</span>
-		</span>
+		<span class="state">{row.word}</span>
+		{#if onedit}<span class="chevron" aria-hidden="true"
+				><Icon name="chevron-right" size={14} /></span
+			>{/if}
 	</svelte:element><!-- No space between: the row's text ends with its state word. -->{#if onplates}
 		<IconButton
 			icon="plate"
@@ -67,118 +70,95 @@
 	li {
 		display: flex;
 		align-items: center;
-		gap: var(--space-1);
+		gap: var(--space-2);
+		min-height: 3.75rem; /* 60, Paper (WeekLines' convention) */
+		border-bottom: 1px solid var(--color-hairline);
+	}
+
+	li:last-child {
+		border-bottom-color: transparent;
 	}
 
 	.set {
 		flex: 1;
 		min-width: 0;
-		position: relative;
 		display: grid;
-		grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+		grid-template-columns: 4.5rem minmax(0, 1fr) auto; /* 72, Paper's Set column */
 		align-items: center;
-		gap: var(--space-3);
-		min-height: 2.75rem;
-		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-md);
-		border: 1px solid transparent;
-		font-size: var(--text-base);
-	}
-
-	/* Beside a plate button the row gives up spare spacing, not its text's width: a done set
-	   ('100 kg × 5 reps · RPE 9') still fits one line at 393 px, so completing it shifts nothing. */
-	.plated .set {
-		grid-template-columns: 1rem minmax(0, 1fr) auto;
-		column-gap: var(--space-2);
-		padding-inline: var(--space-2);
+		column-gap: var(--space-3);
+		min-height: 3.75rem;
+		margin: 0;
+		padding: var(--space-2) 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-text);
+		font: var(--type-row);
+		text-align: start;
 	}
 
 	button.set {
-		width: 100%;
-		margin: 0;
-		border-color: var(--color-hairline);
-		background: none;
-		color: inherit;
-		font: inherit;
-		text-align: start;
+		grid-template-columns: 4.5rem minmax(0, 1fr) auto auto;
 		cursor: pointer;
-		transition: border-color var(--duration-fast) var(--ease-standard);
+	}
+
+	/* MenuRow's tint, 8 px past the words (the box-shadow spread), so it never moves the layout. */
+	button.set:active {
+		background: var(--color-surface-2);
+		box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		button.set:hover {
-			border-color: var(--color-border-strong);
+			background: var(--color-surface-2);
+			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 		}
 	}
 
+	button.set:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
+	}
+
 	.index {
-		color: var(--color-text-tertiary);
-		font-size: var(--text-sm);
+		font: var(--type-row);
+		/* After the shorthand, which resets the numerals' variant. */
+		font-variant-numeric: lining-nums tabular-nums;
+		color: var(--color-text-secondary);
 	}
 
 	.text {
 		overflow-wrap: anywhere;
-		color: var(--color-text-secondary);
 	}
 
-	/* As wide as 'To do', so a row turning Now or Done keeps its words in place. */
-	.state {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		min-width: 2.75rem;
-		font-size: var(--text-sm);
+	/* What is still to come reads quiet. */
+	[data-state='todo'] .text {
 		color: var(--color-text-tertiary);
 	}
 
-	[data-state='current'] .set {
-		border-color: var(--color-accent);
-		background: var(--color-surface-2);
+	.state {
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+		text-align: end;
 	}
 
-	[data-state='current'] .text,
-	[data-state='done'] .text,
-	[data-state='missed'] .text,
-	[data-state='extra'] .text {
-		color: var(--color-text);
-		font-weight: var(--weight-medium);
+	[data-state='todo'] .state,
+	[data-state='skipped'] .state {
+		color: var(--color-text-tertiary);
 	}
 
 	[data-state='current'] .state {
-		color: var(--color-accent-text);
+		color: var(--color-text);
 		font-weight: var(--weight-semibold);
-	}
-
-	[data-state='done'] .state {
-		color: var(--color-positive);
-	}
-
-	/* Done is a tick drawn in CSS (no icon to load per row), and the word for assistive technology. */
-	[data-state='done'] .state::before {
-		content: '';
-		width: 0.4rem;
-		height: 0.8rem;
-		margin: 0 0.3rem 0.2rem;
-		border: solid currentColor;
-		border-width: 0 2px 2px 0;
-		transform: rotate(45deg);
-	}
-
-	[data-state='done'] .state > span {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-	}
-
-	[data-state='missed'] .state {
-		color: var(--color-warning);
 	}
 
 	[data-state='not-saved'] .state {
 		color: var(--color-danger);
 		font-weight: var(--weight-semibold);
+	}
+
+	.chevron {
+		display: grid;
+		color: var(--color-text-tertiary);
 	}
 </style>

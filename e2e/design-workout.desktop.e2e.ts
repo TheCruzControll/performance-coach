@@ -1,12 +1,12 @@
 /**
  * /design → Workout in a desktop window (1440 × 900): the section takes its column beside Charts,
  * about a phone column wide and never wider than the readable column, so no workout component
- * stretches; the logger is a card in the column, not stuck to the window; nothing scrolls sideways
+ * stretches; the set screen (v2/10d) sits in the column, not stuck to the window; nothing scrolls sideways
  * at any desktop width; every control answers the mouse with a hover state and the keyboard with
  * a visible ring, each screenshotted, in both themes.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openSheet, openWorkoutPanel, pick, SET_SHEETS } from './design-workout';
+import { openSheet, openWorkoutPanel, SET_SHEETS } from './design-workout';
 import {
 	boxOf,
 	DESKTOP,
@@ -72,7 +72,7 @@ test.describe('/design → Workout on a desktop', () => {
 			const charts = await boxOf(page.getByRole('heading', { name: 'Charts', exact: true }));
 			expect(box.x, 'beside Charts').toBeGreaterThan(charts.x + charts.width);
 
-			// The logger is a card in the column, not full-bleed and not stuck to the window.
+			// The set screen sits in the column, not full-bleed and not stuck to the window.
 			const logger = page.getByTestId('set-logger');
 			expect(await logger.evaluate((el) => getComputedStyle(el).position)).toBe('static');
 			const card = await boxOf(logger);
@@ -93,12 +93,15 @@ test.describe('/design → Workout on a desktop', () => {
 		const targets: [string, Locator][] = [
 			['set-row', panel.getByTestId('set-rows').getByRole('button', { name: /^Edit set\s1\b/ })],
 			['plates', panel.getByRole('button', { name: 'Plates for set 4' })],
-			['choice', panel.getByTestId('logger-kind').locator('label').nth(1)],
-			['effort', panel.getByTestId('effort').locator('label').first()],
-			['complete', panel.getByTestId('complete-set')],
+			['choice', panel.getByTestId('set-kind').locator('label').nth(1)],
+			['effort', panel.getByTestId('effort-state').getByTestId('effort').locator('label').first()],
+			['complete', panel.getByTestId('set-screen-specimen').getByTestId('complete-set')],
+			['label', panel.getByTestId('set-screen-specimen').getByTestId('exercise-line')],
+			['numeral', panel.getByTestId('set-screen-specimen').getByTestId('set-xl')],
+			['history', panel.getByTestId('set-screen-specimen').getByTestId('set-hint')],
+			['link', panel.getByTestId('set-screen-specimen').getByTestId('set-more')],
 			['rest', panel.getByTestId('rest-running').getByRole('button').first()],
-			['sync', panel.getByTestId('sync-pills').getByRole('button').first()],
-			['history', panel.getByTestId('exercise-history-open')]
+			['sync', panel.getByTestId('sync-pills').getByRole('button').first()]
 		];
 		for (const [name, target] of targets) {
 			await target.scrollIntoViewIfNeeded();
@@ -144,8 +147,7 @@ test.describe('/design → Workout on a desktop', () => {
 	});
 
 	test('Tab reaches every control in order, each with a visible ring', async ({ page }) => {
-		const panel = await openWorkoutPanel(page);
-		await pick(panel, 'up-next-kind', 'Between exercises');
+		await openWorkoutPanel(page);
 		// From the section's toggle, into the panel by the keyboard alone.
 		await page.getByTestId('toggle-workout').focus();
 		const seen: string[] = [];
@@ -157,16 +159,18 @@ test.describe('/design → Workout on a desktop', () => {
 			seen.push(focused.name);
 			if (seen.length === 1) await captureScreen(page, test.info(), 'design-workout-focus');
 		}
-		// The set rows, the logger, the timers, the pills, Up next and the card, in reading order.
+		// The set rows, the set screen (its label line, its numerals, Done and its link, 3.3), the
+		// timers, the pills and the history's button, in reading order.
 		const order = [
-			/^Edit set\s1/,
+			// Its drawn 'Set' is in its text (only its name drops it): 'Edit set Set 1 …'.
+			/^Edit set\sSet\s1/,
 			/^Barbell/,
-			/Increase Weight/,
-			/Complete set/,
+			/^Back squat · set 2 of 4/,
+			/^102\.5/,
+			/^Done$/,
+			/^Something went differently$/,
 			/Pause/,
 			/attention/,
-			/Start Pull-up/,
-			/Back squat/,
 			/Exercise history/
 		].map((name) => seen.findIndex((s) => name.test(s)));
 		for (const index of order) expect(index, seen.join(' → ')).toBeGreaterThanOrEqual(0);

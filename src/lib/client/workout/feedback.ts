@@ -1,8 +1,8 @@
 /**
  * What the rest timer does besides showing the time (PRD §8): a vibration and a short tone when a
- * rest is over, and the screen kept awake during rest; on an iPhone, a haptic tap on Complete set
- * (not at rest's end: a timer has no user activation). Whether each is wanted is the device's
- * settings (settings.ts); `feedbackSupport` tells the settings sheet which to hide.
+ * rest is over, and the screen kept awake during rest; on an iPhone, a haptic tap on Done
+ * (haptic.ts; not at rest's end: a timer has no user activation). Whether each is wanted is the
+ * device's settings (settings.ts); `feedbackSupport` tells the settings sheet which to hide.
  *
  * - Each fails silently where the platform lacks it or refuses it, so a screen calls them without
  *   checking first: iOS Safari has no Vibration API, its silent switch mutes the tone, and the
@@ -67,40 +67,12 @@ export function vibrate(
 
 // ---- The iPhone's haptic -------------------------------------------------------------------
 
-/**
- * A light haptic tap on an iPhone, which has no Vibration API: iOS 18 taps the haptic engine when
- * a switch (`<input type=checkbox switch>`) is toggled, so a hidden one is toggled through its
- * label and removed. iOS does so only inside a user activation (a tap's handler), and nothing else
- * happens: the switch is out of the page and the accessibility tree. False, doing nothing, where
- * navigator.vibrate exists (vibrate is that platform's way), without a touch screen or a switch
- * control, or where it throws; true says only that the switch was toggled, not that the phone
- * tapped.
- */
-export function haptic(platform: FeedbackPlatform = page): boolean {
-	const doc = platform.document;
-	if (!hasHaptic(platform) || !doc?.body) return false;
-	try {
-		const label = doc.createElement('label');
-		label.ariaHidden = 'true';
-		label.style.display = 'none';
-		const input = doc.createElement('input');
-		input.type = 'checkbox';
-		input.setAttribute('switch', '');
-		input.tabIndex = -1;
-		label.append(input);
-		doc.body.append(label);
-		try {
-			label.click();
-		} finally {
-			label.remove();
-		}
-		return true;
-	} catch {
-		return false;
-	}
-}
+// The haptic itself is haptic.ts's, in the strength view's chunk: Done taps it in the tap.
 
-/** A touch screen, no Vibration API and a switch control: an iPhone, not desktop Safari. */
+/**
+ * A touch screen, no Vibration API and a switch control: an iPhone, not desktop Safari. The same
+ * test as haptic.ts's hasHaptic, kept here so the settings sheet loads none of the strength view.
+ */
 function hasHaptic(platform: FeedbackPlatform): boolean {
 	const { navigator, HTMLInputElement } = platform;
 	return (

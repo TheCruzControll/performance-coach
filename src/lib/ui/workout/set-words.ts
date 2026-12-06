@@ -1,25 +1,11 @@
 /**
- * The words the strength view shows for an exercise and its sets (PRD §7): what a set asks for,
- * what was done, the rest, the load to use, and each set row's state. The prescription lines
- * themselves are the kit's (M3's describePrescription headlines), never rebuilt here, so no
- * describe code reaches the workout pages. Pure and Intl-free.
+ * The words of a set row (PRD §7): what a set asks for, what was done, and each row's state, for
+ * Sets so far (v2/10d) and the set editor. The set screen's own words are set-screen-words.ts's.
+ * Pure and Intl-free.
  */
-import type { IsoDate } from '#lib/domain/calendar.ts';
-import type { LoadType } from '#lib/domain/training/vocabulary.ts';
 import { formatDuration, formatWeight } from '#lib/domain/units.ts';
 import type { KitSet, LoggedSet, PrescribedWeight } from '#lib/domain/workout/index.ts';
 import type { PlannedSet } from '#lib/domain/workout/selectors.ts';
-
-/**
- * What a load type tells the owner when the plan gives no weight (the M4 plan's open question 23,
- * load types): a bodyweight exercise may take added weight, and an assisted one logs its help,
- * where less help is harder. External loads say nothing here: their weight is the prescribed one
- * or the baseline instruction, never an invented number. Change the words here.
- */
-export const LOAD_NOTE: Readonly<Partial<Record<LoadType, string>>> = {
-	bodyweight: 'Bodyweight · add weight if you like',
-	assisted: 'Assistance · less is harder'
-};
 
 /** A set row's state, each shown in words, never by colour alone. */
 export type SetRowState =
@@ -70,49 +56,6 @@ export function doneText(set: LoggedSet): string {
 				? `${done} · ${formatWeight(set.assistance, set.unit)} assist`
 				: done;
 	return set.rpe !== null ? `${load} · RPE ${set.rpe}` : load;
-}
-
-/** A set's rest: 'Rest 2:00', 'No rest' (the next exercise follows straight on), or none given. */
-export const restText = (seconds?: number | null): string | null =>
-	seconds == null ? null : seconds === 0 ? 'No rest' : `Rest ${formatDuration(seconds)}`;
-
-/**
- * The previous session's heading, counted from the workout's day: 'Last time · 7 days ago',
- * 'yesterday', 'today'. Whole calendar days between two IsoDates, so no time zone enters it.
- * Without the workout's day (a workout from another device, before its kit), 'Last time'.
- */
-export function lastTimeText(date: IsoDate, today?: IsoDate): string {
-	if (!today) return 'Last time';
-	const days = Math.round((Date.parse(today) - Date.parse(date)) / 86_400_000);
-	return `Last time · ${days < 1 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`}`;
-}
-
-/** How to load a set: its prescribed weight, else its instruction, else its load type's note. */
-export type LoadLine = { kind: 'weight' | 'instruction' | 'note'; text: string };
-
-export function loadLine(set: KitSet | undefined, loadType?: LoadType): LoadLine | null {
-	if (set?.prescribedWeight) return { kind: 'weight', text: weightText(set.prescribedWeight) };
-	if (set?.instruction) return { kind: 'instruction', text: set.instruction };
-	const note = loadType && LOAD_NOTE[loadType];
-	return note ? { kind: 'note', text: note } : null;
-}
-
-/** What ExerciseCard shows of the current exercise. */
-export interface ExerciseWords {
-	name: string;
-	/** 'A1' in a superset; none for a straight exercise. */
-	label?: string | null;
-	/** 'Exercise 4 of 5'. */
-	place: string;
-	/** The kit's prescription lines, each once, in order (shown joined by ' · '). */
-	lines: string[];
-	load: LoadLine | null;
-	rest: string | null;
-	/** Every planned set's load and rest: the card keeps the tallest's room, so nothing moves. */
-	loads: (LoadLine | null)[];
-	rests: (string | null)[];
-	/** 'Last time · 7 days ago' and its sets in words; null when nothing was logged before. */
-	previous: { heading: string; sets: string[] } | null;
 }
 
 export interface SetRowWords {

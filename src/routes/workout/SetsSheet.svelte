@@ -9,8 +9,9 @@
     plate calculator at that set's weight, focus coming back to the button.
   - Add a set, once every planned set is done or skipped and the exercise has not ended: closes,
     then `onadd` shows the extra set.
-  Its rows keep their look until v2/10d restyles SetRow, which the card still shows. A BottomSheet,
-  a centred 480 px dialog from 1024 px; `open` is bindable. Code-split: the caller loads it.
+  Its rows are SetRow's, in Paper's row (v2/10d): 60 px, a hairline under each but the last. A
+  BottomSheet, a centred 480 px dialog from 1024 px; `open` is bindable. Code-split: the caller
+  loads it.
 -->
 <script lang="ts">
 	import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
@@ -59,6 +60,8 @@
 	}
 
 	function add() {
+		// A tap landing while the sheet closes does nothing: it was closed without adding.
+		if (!open) return;
 		open = false;
 		onadd();
 	}
@@ -84,7 +87,6 @@
 <style>
 	.rows {
 		display: grid;
-		gap: var(--space-1);
 		margin: 0;
 		padding: 0;
 		list-style: none;
