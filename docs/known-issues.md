@@ -656,11 +656,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   spec are open owner questions, each with the default built (docs/decisions.md, 2026-12-05). Q14's
   two cited titles keep their names until the first full run after v2/14g; their bodies say what
   they check now.
-- **Progress is built in steps (`v2/14c` to `v2/14f`).** The home is one sentence, one chart and
-  the list of views, and the period is one line and a sheet on every screen; Strength and Running
-  (v2/14e), and Muay Thai, Training load, Consistency and Recovery (v2/14f), are in the same shape;
-  the home and every view are one column on desktop, a view with no list beside it (v2/14g).
-  Closes with that row.
+- **Progress at a desk, defaults not yet confirmed (`v2/14g`).** Built from spec 8
+  (docs/decisions.md, 2026-12-05). A view at a desk has no back link, as Paper draws none: the
+  list is beside it, and the rail's Progress is the way home, which opens the home over 12 weeks,
+  not the period shown. The list names the views at every width, not Paper's lifts (Q10), and the
+  home's recent rows are weekly points, not sessions' top sets (D14). The home in a state (nothing
+  yet, the first week, an empty period), a home that failed to load, and a view whose home failed
+  or is in a state are one readable column with no list; nothing yet stands 272 px down that
+  column, under the period line Paper does not draw (`v2/14d`, below). The view's or the
+  lead's subject is a line over the sentence at a desk only, and the column starts 48 px down at
+  every desk width, as Today's. Closes when the owner confirms them or asks for others.
+- **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
+  a view is the layout's read of the home, which runs on every load of `/progress` and on a period
+  switch, on a phone too, where the list is not drawn. The overview service reads the strength,
+  running and general dashboards inside it, so a view's own dashboard is read twice in that
+  request, once for the list and once for the view. A view picked from the list reads the view
+  alone. Closes if the two reads share one facts loader per request, or the owner prefers a phone
+  that reads only what it draws.
 - **Progress's Strength and Running defaults, not yet confirmed (`v2/14e`).** Built from spec 6.1
   and 6.2 with these choices (docs/decisions.md, 2026-12-05): a lift short of a trend says "Two
   more weeks", not 6.1's "sessions", as its trend counts weekly estimates; the answer under Best

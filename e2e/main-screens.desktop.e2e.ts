@@ -1,7 +1,7 @@
 /**
  * The screens on main that M2 and M3 are not rewriting, in a desktop window
- * (docs/design-system.md, Responsive layout → Screens): Progress is wide, This week over its view
- * nav and period picker, which share one row over the view (whose own layout e2e/progress.serial.e2e.ts checks); Coach keeps the readable column, Coach's suggestions in one
+ * (docs/design-system.md, Responsive layout → Screens): Progress is its list beside the lead with
+ * history, one readable column before it (whose own layout e2e/progress.serial.e2e.ts checks); Coach keeps the readable column, Coach's suggestions in one
  * column under the greeting; Security, its Devices and Recent activity, and You're back in open in Profile's columns, beside its list;
  * the design gallery widens with its groups side by side; error and offline states stay
  * centred, inside the shell and outside it.
@@ -72,15 +72,32 @@ test.describe('Progress', () => {
 	test('is wide: the view nav and the period picker share one row over the view', async ({
 		page
 	}) => {
-		// Until v2/14g the home is one readable column: the period line over the statement.
+		// The title is kept for the traceability matrix (spec v2/14 Q14). With history the list is
+		// the column at Profile's measure and the lead the one beside it, behind a hairline, the
+		// period line over the list's title (v2/14g); nothing yet or a first week, which is what this
+		// project's owner may have, is one readable column, the period line over the statement.
 		await gotoHydrated(page, '/progress');
-		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
-		const periods = await boxOf(page.getByTestId('progress-period'));
-		const statement = await boxOf(page.getByTestId('progress-statement'));
-		expect(
-			periods.y + periods.height,
-			'the period line sits over the statement'
-		).toBeLessThanOrEqual(statement.y);
+		const period = await boxOf(page.getByTestId('progress-period'));
+		if ((await page.getByTestId('progress-screen').getAttribute('data-layout')) === 'split') {
+			await expectMainCentred(page, await tokenPx(page, '--content-profile'));
+			const list = await boxOf(page.getByTestId('progress-list'));
+			const lead = page.getByTestId('progress-lead');
+			expect((await boxOf(lead)).x, 'the lead sits right of the list').toBeGreaterThanOrEqual(
+				list.x + list.width
+			);
+			await expect(lead).toHaveCSS('border-left-style', 'solid');
+			const title = await boxOf(page.getByRole('heading', { level: 1, name: 'Progress' }));
+			expect(period.y + period.height, 'the period line sits over the title').toBeLessThanOrEqual(
+				title.y
+			);
+		} else {
+			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+			const statement = await boxOf(page.getByTestId('progress-statement'));
+			expect(
+				period.y + period.height,
+				'the period line sits over the statement'
+			).toBeLessThanOrEqual(statement.y);
+		}
 		await expectNoSideScroll(page);
 	});
 });

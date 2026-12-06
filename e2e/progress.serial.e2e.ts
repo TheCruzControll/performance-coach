@@ -9,11 +9,14 @@
  * the sheet's code failing to load has Try again; offline the line says so, and a switch is
  * cancelled; failed loads have a designed
  * state; a new owner and a first week are told what appears and when; the profile's units win
- * over the device's; axe is clean in both themes, the sheet open too.
+ * over the device's; axe is clean in both themes, the sheet open too. At a desk (v2/14g) the list
+ * is the column left of the home's lead, behind a hairline, from 1024 to 1920 px; a view picked
+ * from it swaps the column beside it, the list kept and its read not run again; Tab goes period,
+ * chart, the views, Look back, How; nothing yet is one column.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 import { addDays, daysBetween, mondayOf, weekdayOf } from '../src/lib/domain/calendar';
 import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
 import {
@@ -23,7 +26,16 @@ import {
 	seedAnalytics,
 	type SeededAnalytics
 } from './analytics-support';
-import { DESKTOP, boxOf, expectNoShift, expectNoSideScroll } from './desktop';
+import {
+	BELOW_DESKTOP_WIDTH,
+	DESKTOP,
+	DESKTOP_WIDTHS,
+	boxOf,
+	expectMainCentred,
+	expectNoShift,
+	expectNoSideScroll,
+	tokenPx
+} from './desktop';
 import { figuresBetween, firstWorkoutDay, type OverviewFigures } from './oracles/overview';
 import { e1rmChange } from './oracles/strength';
 import { settled } from './design-workout';
@@ -67,6 +79,30 @@ async function openHow(page: Page) {
 	if (!(await how.evaluate((el) => (el as HTMLDetailsElement).open)))
 		await how.locator(':scope > summary').click();
 }
+
+/**
+ * Where the focus lands on each of `count` Tabs from `from`: the test id of the focused element or
+ * of its nearest ancestor with one, the chart's own stops read as 'chart'.
+ */
+async function tabsFrom(page: Page, from: Locator, count: number): Promise<string[]> {
+	await from.focus();
+	const stops: string[] = [];
+	for (let i = 0; i < count; i++) {
+		await page.keyboard.press('Tab');
+		stops.push(
+			await page.evaluate(() => {
+				const at = document.activeElement;
+				if (at?.closest('[data-testid="progress-chart"]')) return 'chart';
+				return at?.closest('[data-testid]')?.getAttribute('data-testid') ?? String(at?.tagName);
+			})
+		);
+	}
+	return stops;
+}
+
+/** The test ids of the links in `list`, in order. */
+const linksIn = (list: Locator) =>
+	list.locator('a').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''));
 
 /** The period's complete weeks: `weeks` weeks ending the Sunday before this week. */
 const periodOf = (seeded: SeededAnalytics, weeks: number) => ({
@@ -355,7 +391,7 @@ test.describe('twelve weeks', () => {
 				boxes: [
 					periodLine(page),
 					page.getByTestId('progress-statement'),
-					page.getByTestId('progress-rows')
+					page.getByTestId('progress-views')
 				],
 				action: async () => {
 					await link.click();
@@ -442,9 +478,13 @@ test.describe('twelve weeks', () => {
 			await expect(page).toHaveURL(/\/progress\?period=12w$/);
 			await expect(content(page)).toHaveAttribute('aria-busy', 'false');
 
-			const late = page.waitForEvent('requestfinished', (request) =>
-				request.url().includes('period=4w')
-			);
+			// Released, the held request finishes, or fails when the router has dropped it: either way
+			// its answer has had its chance to land.
+			const isLate = (request: Request) => request.url().includes('period=4w');
+			const late = Promise.race([
+				page.waitForEvent('requestfinished', isLate),
+				page.waitForEvent('requestfailed', isLate)
+			]);
 			release();
 			await late;
 			// The late response has had its chance to land: for half a second after it, the address and
@@ -606,11 +646,32 @@ test.describe('twelve weeks', () => {
 			await expectWorkoutStatsFit(page);
 		});
 
-		test('the figures stack in one column, nothing scrolls sideways', async ({
+		test('the list sits left of the lead behind a hairline, from 1024 to 1920 px, nothing scrolls sideways', async ({
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, '/progress');
+			await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-layout', 'split');
+			await expectMainCentred(page, await tokenPx(page, '--content-profile'));
+			const list = page.getByTestId('progress-list');
+			const lead = page.getByTestId('progress-lead');
+			await expect(lead).toHaveCSS('border-left-style', 'solid');
+			await expect(lead).toHaveCSS('border-left-width', '1px');
+			// The list's column: the period line over the title, the subline, the views, Look back,
+			// then How under them (D16).
+			const title = await boxOf(page.getByRole('heading', { level: 1, name: 'Progress' }));
+			const period = await boxOf(periodLine(page));
+			expect(period.y + period.height, 'the period line sits over the title').toBeLessThanOrEqual(
+				title.y
+			);
+			await expect(page.getByTestId('progress-subline')).toBeVisible();
 			await openHow(page);
+			const how = await boxOf(page.getByTestId('how-worked-out'));
+			const lookBack = await boxOf(page.getByTestId('progress-look-back'));
+			expect(how.y, 'How sits under Look back').toBeGreaterThanOrEqual(
+				lookBack.y + lookBack.height - 1
+			);
+			expect(Math.abs(how.x - lookBack.x), 'How is in the list’s column').toBeLessThanOrEqual(1);
+			// Its figures stack in that column, one under another.
 			const boxes = [];
 			for (const id of KPIS) boxes.push(await boxOf(tile(page, id)));
 			for (const [i, box] of boxes.entries())
@@ -618,9 +679,95 @@ test.describe('twelve weeks', () => {
 					expect(box.y, `${KPIS[i]} is under the one before`).toBeGreaterThan(
 						boxes[i - 1]!.y + boxes[i - 1]!.height - 1
 					);
+			// The lead: the chart's last weeks under it, newest first, four at most.
+			const recent = page.getByTestId('recent-week');
+			await expect(recent.first()).toBeVisible();
+			expect(await recent.count()).toBeLessThanOrEqual(4);
+			await expect(recent.first()).toContainText('Week of ');
+			for (const width of DESKTOP_WIDTHS) {
+				await page.setViewportSize({ width, height: 900 });
+				const [l, r] = [await boxOf(list), await boxOf(lead)];
+				expect(r.x, `${width} px: the lead sits right of the list`).toBeGreaterThanOrEqual(
+					l.x + l.width
+				);
+				await expectNoSideScroll(page);
+			}
+			// Just below a desk, one column: the list under the lead, its subline and recent weeks not drawn.
+			await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
 			await expectNoSideScroll(page);
+			expect((await boxOf(list)).y).toBeGreaterThan((await boxOf(lead)).y);
+			await expect(page.getByTestId('progress-subline')).toBeHidden();
+			await expect(recent.first()).toBeHidden();
+			await page.setViewportSize(DESKTOP.viewport);
 			await auditBothThemes(page, 'Progress overview, desktop');
 			await captureScreen(page, testInfo, 'progress-overview-desktop');
+		});
+
+		test('Tab goes from the period to the chart, the views, Look back, then How', async ({
+			page
+		}) => {
+			await gotoHydrated(page, '/progress');
+			// The chart's body is code-split: its one stop is there once it has loaded.
+			await expect(
+				page
+					.getByTestId('progress-chart')
+					.locator('[data-testid="line-chart"], [data-testid="bar-chart"]')
+			).toBeVisible();
+			const views = await linksIn(page.getByTestId('progress-views'));
+			expect(views.length, 'the views are links').toBeGreaterThan(0);
+			const order = ['chart', ...views, 'workout-history-row', 'reviews-row', 'how-worked-out'];
+			expect(await tabsFrom(page, periodLine(page), order.length)).toEqual(order);
+		});
+
+		test.describe('with the requests seen', () => {
+			// page.waitForResponse sees a page's own data requests when no service worker serves them.
+			test.use({ serviceWorkers: 'block' });
+
+			test('a view picked from the list swaps the column beside it: the list stays, its read not run again', async ({
+				page
+			}) => {
+				await gotoHydrated(page, '/progress');
+				const list = page.getByTestId('progress-list');
+				const dataFor = (search: string) =>
+					page.waitForResponse(
+						(response) => response.url().includes('/__data.json') && response.url().includes(search)
+					);
+				const running = dataFor('view=running');
+				await expectNoShift(page, {
+					boxes: [
+						periodLine(page),
+						page.getByRole('heading', { level: 1, name: 'Progress' }),
+						list.getByTestId('row-strength'),
+						page.getByTestId('reviews-row')
+					],
+					action: async () => {
+						await list.getByTestId('row-running').click();
+						await expect(page.getByTestId('progress-screen')).toHaveAttribute(
+							'data-view',
+							'running'
+						);
+					}
+				});
+				// The data request carries the page's load alone: the layout's, the list, is skipped.
+				const nodes = (await (await running).json()).nodes as ({ type: string } | null)[];
+				expect(nodes.at(-1)?.type, 'the view’s own load').toBe('data');
+				expect(
+					nodes.slice(0, -1).map((node) => node?.type ?? 'none'),
+					'the layouts are not run again'
+				).not.toContain('data');
+				await expect(list.getByTestId('row-running')).toHaveAttribute('aria-current', 'page');
+				await expect(list.locator('[aria-current="page"]')).toHaveCount(1);
+				await expect(page.getByTestId('progress-view')).toBeVisible();
+				await expect(page.getByTestId('progress-back')).toBeHidden();
+
+				// Another period is another list: the layout's read runs with it.
+				const later = dataFor('period=4w');
+				await (await periodLink(page, 'Last 4 weeks')).click();
+				await expect(page).toHaveURL(/\/progress\?view=running&period=4w$/);
+				const again = (await (await later).json()).nodes as ({ type: string } | null)[];
+				expect(again.at(-2)?.type, 'the list’s load, for the new period').toBe('data');
+				await expect(list.getByTestId('row-running')).toHaveAttribute('aria-current', 'page');
+			});
 		});
 	});
 
@@ -700,5 +847,32 @@ test.describe('a new owner', () => {
 		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-stage', 'first_week');
 		await expect(page.getByRole('heading', { name: 'Your first week is under way' })).toBeVisible();
 		await expect(tile(page, 'sessions').getByTestId('so-far')).toContainText('This week so far:');
+	});
+
+	test.describe('in a desktop window', () => {
+		test.use({ ...DESKTOP });
+
+		test('nothing yet is one column, its sentence well down it, axe clean in both themes', async ({
+			page,
+			request
+		}, testInfo) => {
+			await seedAnalytics(request, 'new-user');
+			await gotoHydrated(page, '/progress');
+			const screen = page.getByTestId('progress-screen');
+			await expect(screen).toHaveAttribute('data-stage', 'new');
+			await expect(screen).not.toHaveAttribute('data-layout', /./);
+			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+			await expect(page.getByTestId('progress-statement')).toHaveText('Nothing to read yet');
+			await expect(page.getByTestId('progress-statement')).toHaveCSS('padding-top', '272px');
+			await expect(page.getByTestId('progress-subline')).toHaveCount(0);
+			await expect(page.getByTestId('progress-list')).toBeVisible();
+			for (const width of DESKTOP_WIDTHS) {
+				await page.setViewportSize({ width, height: 900 });
+				await expectNoSideScroll(page);
+			}
+			await page.setViewportSize(DESKTOP.viewport);
+			await auditBothThemes(page, 'Progress, new owner, desktop');
+			await captureScreen(page, testInfo, 'progress-new-desktop');
+		});
 	});
 });

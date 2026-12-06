@@ -554,8 +554,10 @@ The desktop specs (most also run axe and take screenshots in both themes):
   order and a ring of at least 2 px in dark, light
   and forced colours; hover on every primitive; no hover and 44 px targets on a 1180 × 820 touch
   screen; a phone swipe; and Security's stacked step-up over Remove passkey.
-- `main-screens.desktop.e2e.ts`: Progress's home in the readable column until `v2/14g`, its period
-  line over the sentence (whose own layout `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
+- `main-screens.desktop.e2e.ts`: Progress's home split with history (`v2/14g`: the list at
+  Profile's measure, the lead beside it behind a hairline, the period line over the title), or
+  before it the readable column with its period line over the sentence (whose own layout
+  `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
   readable column (the same at 1023 px); Security in the readable column beside the rail, its four
   sections and Sign out read and Tab in order; /design up to `--content-wide` with Color beside
   Type (one column at 1023 px); a 404 inside the shell, a 404 outside it and /offline centred.

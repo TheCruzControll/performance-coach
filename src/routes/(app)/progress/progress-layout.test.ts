@@ -1,0 +1,199 @@
+/**
+ * Who reads what on /progress (spec v2/14 8.1, v2/14g): the layout reads the home, once, for the
+ * home and every view, and only on Progress itself; the page reads a view's screen and nothing on
+ * the home. The layout reads `route.id` and the `period` parameter and nothing else of the URL, so
+ * SvelteKit, which reruns a load for what it read, does not run it again when only ?view changes:
+ * the list beside a view stays as it is. loadProgress itself is tested in progress-load.test.ts.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as Load from './load.ts';
+import type { ProgressData } from './load.ts';
+import type { HomeData, ProgressScreen } from './screen.ts';
+
+vi.mock('$app/env', () => ({ version: 'test' }));
+const env = vi.hoisted(() => ({ testRoutes: false }));
+vi.mock('#lib/server/env.ts', () => ({ testRoutesEnabled: () => env.testRoutes }));
+const loadProgress = vi.hoisted(() => vi.fn());
+vi.mock('./load.ts', async (original) => ({ ...(await original<typeof Load>()), loadProgress }));
+
+const { load: layoutLoad } = await import('./+layout.server.ts');
+const { load: pageLoad } = await import('./+page.server.ts');
+const { readsFor } = await import('./load.ts');
+
+const HOME = { list: { rows: [] }, screen: { view: 'overview' } } as unknown as HomeData;
+const SCREEN = { view: 'strength' } as unknown as ProgressScreen;
+const PROGRESS = '/(app)/progress';
+
+/**
+ * A load's event, as SvelteKit's is for what this file reads, recording every read of the URL
+ * that is not inside `untrack`: what SvelteKit would rerun the load for.
+ */
+function eventAt(href: string, routeId = PROGRESS, cookie?: string) {
+	const reads: string[] = [];
+	let tracking = true;
+	const url = new URL(href, 'https://coach.example.test');
+	const searchParams = new Proxy(url.searchParams, {
+		get(target, key) {
+			const value = Reflect.get(target, key) as unknown;
+			if (key !== 'get' || typeof value !== 'function') return value;
+			return (name: string) => {
+				if (tracking) reads.push(`?${name}`);
+				return target.get(name);
+			};
+		}
+	});
+	const tracked = new Proxy(url, {
+		get(target, key) {
+			if (key === 'searchParams') return searchParams;
+			if (tracking) reads.push(String(key));
+			const value = Reflect.get(target, key) as unknown;
+			return typeof value === 'function' ? value.bind(target) : value;
+		}
+	});
+	const event = {
+		cookies: { get: (name: string) => (name === 'pc-test-fail' ? cookie : undefined) },
+		locals: { requestId: 'req-1', session: { kind: 'owner', ownerId: 'owner-1' } },
+		request: { method: 'GET' },
+		route: { id: routeId },
+		url: tracked,
+		untrack: <T>(fn: () => T): T => {
+			tracking = false;
+			try {
+				return fn();
+			} finally {
+				tracking = true;
+			}
+		}
+	};
+	return { event: event as unknown as Parameters<typeof layoutLoad>[0], reads };
+}
+
+const asPage = (event: Parameters<typeof layoutLoad>[0]) =>
+	event as unknown as Parameters<typeof pageLoad>[0];
+
+beforeEach(() => {
+	loadProgress.mockReset();
+	env.testRoutes = false;
+});
+
+describe('the layout: the home, beside every view', () => {
+	it('reads the home for the period, named progressHome, and reads no more of the URL', async () => {
+		loadProgress.mockResolvedValue({
+			failed: false,
+			view: 'overview',
+			period: '4w',
+			home: HOME
+		} satisfies ProgressData);
+		const { event, reads } = eventAt('/progress?view=strength&period=4w');
+		expect(await layoutLoad(event)).toEqual({ home: HOME });
+		expect(loadProgress).toHaveBeenCalledExactlyOnceWith(
+			'owner-1',
+			{
+				view: 'overview',
+				period: '4w',
+				load: 'progressHome',
+				origin: {
+					requestId: 'req-1',
+					method: 'GET',
+					path: '/progress',
+					routeId: PROGRESS,
+					appVersion: 'test'
+				}
+			},
+			expect.any(Date),
+			{}
+		);
+		// ?view is never read: another view leaves this load's data as it is.
+		expect(reads).toEqual(['?period']);
+	});
+
+	it('gives no home when its read failed, so the home says so and a view stands alone', async () => {
+		loadProgress.mockResolvedValue({ failed: true, view: 'overview', period: '12w' });
+		const { event } = eventAt('/progress');
+		expect(await layoutLoad(event)).toEqual({ home: null });
+	});
+
+	it('reads nothing for the pages under Progress', async () => {
+		for (const id of [
+			'/(app)/progress/exercises/[id]',
+			'/(app)/progress/workouts/[[id]]',
+			'/(app)/progress/reviews/[[key]]'
+		]) {
+			const { event, reads } = eventAt('/progress/workouts?period=4w', id);
+			expect(await layoutLoad(event), id).toEqual({});
+			expect(reads, id).toEqual([]);
+		}
+		expect(loadProgress).not.toHaveBeenCalled();
+	});
+});
+
+describe('the page: a view’s screen, and nothing on the home', () => {
+	it('reads nothing on the home: its screen is the layout’s', async () => {
+		const { event } = eventAt('/progress?period=26w');
+		expect(await pageLoad(asPage(event))).toEqual({
+			view: 'overview',
+			period: '26w',
+			failed: false,
+			screen: null
+		});
+		expect(loadProgress).not.toHaveBeenCalled();
+	});
+
+	it('reads the view asked for, and gives its screen', async () => {
+		loadProgress.mockResolvedValue({
+			failed: false,
+			view: 'strength',
+			period: '12w',
+			screen: SCREEN
+		} satisfies ProgressData);
+		const { event } = eventAt('/progress?view=strength');
+		expect(await pageLoad(asPage(event))).toEqual({
+			view: 'strength',
+			period: '12w',
+			failed: false,
+			screen: SCREEN
+		});
+		expect(loadProgress).toHaveBeenCalledExactlyOnceWith(
+			'owner-1',
+			expect.objectContaining({ view: 'strength', period: '12w' }),
+			expect.any(Date),
+			{}
+		);
+		expect(loadProgress.mock.calls[0]![1]).not.toHaveProperty('load');
+	});
+
+	it('says a view that failed, with no screen', async () => {
+		loadProgress.mockResolvedValue({ failed: true, view: 'recovery', period: '4w' });
+		const { event } = eventAt('/progress?view=recovery&period=4w');
+		expect(await pageLoad(asPage(event))).toEqual({
+			view: 'recovery',
+			period: '4w',
+			failed: true,
+			screen: null
+		});
+	});
+});
+
+describe('the test cookie', () => {
+	it('fails every read, the layout’s and the page’s, only with test routes on', async () => {
+		const reads = readsFor({ get: () => 'progress' });
+		expect(reads).toEqual({});
+		env.testRoutes = true;
+		const failing = readsFor({ get: () => 'progress' });
+		expect(Object.keys(failing).sort()).toEqual(['general', 'overview', 'running', 'strength']);
+		expect(() => (failing.overview as () => never)()).toThrow('Forced failure (test routes)');
+		// Another page's failure cookie leaves Progress alone.
+		expect(readsFor({ get: () => 'progress-exercise' })).toEqual({});
+
+		loadProgress.mockResolvedValue({ failed: true, view: 'overview', period: '12w' });
+		await layoutLoad(eventAt('/progress', PROGRESS, 'progress').event);
+		await pageLoad(asPage(eventAt('/progress?view=load', PROGRESS, 'progress').event));
+		for (const [, , , deps] of loadProgress.mock.calls)
+			expect(Object.keys(deps as object).sort()).toEqual([
+				'general',
+				'overview',
+				'running',
+				'strength'
+			]);
+	});
+});
