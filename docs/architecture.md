@@ -894,7 +894,7 @@ flowchart TD
   state as live. Workout data lives in IndexedDB instead ("Offline workouts (M4)"). Prerendered
   pages, the three workout pages among them, are served from the precache whatever their query
   string, so `/workout?start=…` reloads offline. It leaves out what no page requests: the root
-  layout's stylesheets that SvelteKit inlines into every page, the brand strokes and `robots.txt`.
+  layout's stylesheets that SvelteKit inlines into every page, the brand strokes.
 - Offline UX: the `/offline` screen renders inside the app shell (tabs keep working), and
   `src/hooks.client.ts` marks network failures during client-side navigation (`__data.json`
   fetch errors) as `offline`, so `src/routes/ErrorView.svelte` shows the designed offline state

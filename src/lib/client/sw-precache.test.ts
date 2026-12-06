@@ -89,7 +89,7 @@ describe('precacheList', () => {
 		expect(precacheList(SCOPE, ['icons/icon-512.png', 'favicon.svg'])).toEqual(['/favicon.svg']);
 	});
 
-	it('leaves out the brand mark strokes and robots.txt, which nothing in the app asks for', () => {
+	it('leaves out the brand mark strokes, which nothing in the app asks for', () => {
 		expect(
 			precacheList(SCOPE, [
 				'brand/mark-arc.svg',
@@ -98,7 +98,7 @@ describe('precacheList', () => {
 				'favicon.svg',
 				'manifest.webmanifest'
 			])
-		).toEqual(['/favicon.svg', '/manifest.webmanifest']);
+		).toEqual(['/robots.txt', '/favicon.svg', '/manifest.webmanifest']);
 	});
 
 	it('keeps the latin fonts and leaves out the latin-ext ones, whatever their hash', () => {

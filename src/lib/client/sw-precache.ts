@@ -28,16 +28,10 @@ export const LATIN_EXT_FONT = /\/[^/]+-latin-ext-[^/]*\.woff2$/;
 /**
  * Kept out of the install download: the home-screen/manifest icons (~280 KB of PNGs), fetched by
  * the OS when the app is installed and never displayed by the running app, the latin-ext fonts, and
- * the static files no page, manifest or script of the app asks for: the brand mark's strokes
- * (static/brand/mark-*.svg, which no screen draws since v2/03c) and robots.txt, which crawlers
- * read online (the server still serves both).
+ * the brand mark's strokes (static/brand/mark-*.svg), which no page, manifest or script of the
+ * app asks for since v2/03c (the server still serves them).
  */
-const NOT_PRECACHED = [
-	/^\/icons\//,
-	LATIN_EXT_FONT,
-	/^\/brand\/mark-[^/]*\.svg$/,
-	/^\/robots\.txt$/
-];
+const NOT_PRECACHED = [/^\/icons\//, LATIN_EXT_FONT, /^\/brand\/mark-[^/]*\.svg$/];
 
 /** The pathnames to precache: `paths` (relative to the worker's scope) without NOT_PRECACHED's. */
 export function precacheList(scope: string, paths: Iterable<string>): string[] {

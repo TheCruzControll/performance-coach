@@ -396,7 +396,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   289 files and 1,099.6 KB (run 47637889323), 0.4 KB under. The precache rows
   below it were held back. Returned since, with nothing offline changed: the root layout's
   stylesheet, which every page inlines and none requests, `/offline`'s inlined copy of
-  `OfflineToday`'s CSS, and the unused brand strokes and `robots.txt`, about 22 KB and 4 files
+  `OfflineToday`'s CSS, and the unused brand strokes, about 22 KB and 3 files
   (docs/performance.md; the measured figure is the budgets job's on that pull request). What is
   left to choose from is the owner's: the form validators (zod and the profile schemas) and
   web-vitals are precached for offline use. Closes with that decision, or when a later row needs

@@ -144,8 +144,8 @@ and updates milestones.md.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
-  of CSS; the brand strokes and `robots.txt` are left out of `precacheList`. About 22 KB and 4
-  files come back (estimated 285 files, 1,077.5 KB; the budgets job's figure on the pull request is
+  of CSS; the brand strokes are left out of `precacheList`. About 22 KB and 3
+  files come back (estimated 286 files, 1,077.6 KB; the budgets job's figure on the pull request is
   the measured one). The form validators and web-vitals stay precached, the owner's to decide
   (known-issues). The budgets job and the offline e2e specs are CI's to prove.
 - **Instrument v2 before you start (`v2/10h`), the eighth of eight for `v2/10`.** A planned

@@ -1305,12 +1305,12 @@ never uses. None changes what works offline, and `precacheKb` and `precacheFiles
   prerendered page though the server renders only the pending branch. The import now sits behind
   `import.meta.env.SSR`, as `/workout`'s start flow does. The five files stay precached and load
   through the client.
-- **`static/brand/mark-*.svg` and `robots.txt` (427 B, 3 files).** Nothing in `src/`, the manifest
-  or `app.html` asks for them (the rail stopped drawing the mark in v2/03c). `precacheList` leaves
-  them out; the server still serves both.
+- **`static/brand/mark-*.svg` (365 B, 2 files).** Nothing in `src/`, the manifest or `app.html`
+  asks for them (the rail stopped drawing the mark in v2/03c). `precacheList` leaves them out; the
+  server still serves them. `robots.txt` stays precached: e2e helpers open it to reach the origin.
 
-Expected from the audit's byte counts: 16,098 + 6,063 + 427 = 22,588 B, 22.1 KB, so 285 files and
-about 1,077.5 KB. The measured figure is whatever the budgets job prints on this PR ("measured in
+Expected from the audit's byte counts: 16,098 + 6,063 + 365 = 22,526 B, 22.0 KB, so 286 files and
+about 1,077.6 KB. The measured figure is whatever the budgets job prints on this PR ("measured in
 CI on this PR"), not this estimate. Still precached, and the owner's to decide: the form validators
 (zod and the profile schemas) and web-vitals, which would change what runs offline.
 
