@@ -105,4 +105,74 @@ describe('FigureRows', () => {
 		const three = /<ul\b[^>]*>/.exec(render(FigureRows, { props: { rows: [weight] } }).body)![0];
 		expect(three).not.toMatch(/\btwo\b/);
 	});
+	describe('options (v2/15 4.1)', () => {
+		/** The list's opening tag, and its inline style. */
+		const list = (props: Record<string, unknown>) => {
+			const tag = /<ul\b[^>]*>/.exec(
+				render(FigureRows, { props: { rows: [weight], ...props } }).body
+			)![0];
+			return { tag, style: /style="([^"]*)"/.exec(tag)?.[1] ?? '' };
+		};
+
+		it('sets the columns as custom properties on the list, and leaves the defaults to the stylesheet', () => {
+			expect(list({}).style).toBe('');
+			expect(list({ valueWidth: 'narrow' }).style).toContain('--value-w: 3.5rem');
+			expect(list({ valueWidth: 'wide' }).style).toContain('--value-w: 6.875rem');
+			expect(list({ changeWidth: 'date' }).style).toContain('--change-w: 5.5rem');
+			expect(list({ changeWidth: 'word' }).style).toContain('--change-w: 6rem');
+			const both = list({ valueWidth: 'narrow', changeWidth: 'word' }).style;
+			expect(both).toContain('--value-w: 3.5rem');
+			expect(both).toContain('--change-w: 6rem');
+		});
+
+		it('keeps `wide` as the alias of the 110 px value column, and the option over it', () => {
+			expect(list({ wide: true }).style).toContain('--value-w: 6.875rem');
+			expect(list({ wide: true }).tag).toMatch(/class="rows[^"]*\bwide\b/);
+			expect(list({ wide: true, valueWidth: 'narrow' }).style).toContain('--value-w: 3.5rem');
+			expect(list({ wide: true, valueWidth: 'narrow' }).tag).not.toMatch(/\bwide\b/);
+		});
+
+		it('keeps a list with a width asked for in its columns when it has no change', () => {
+			const still = [{ ...weight, change: null }];
+			const tag = (props: Record<string, unknown>) =>
+				/<ul\b[^>]*>/.exec(render(FigureRows, { props: { rows: still, ...props } }).body)![0];
+			expect(tag({})).toMatch(/\btwo\b/);
+			expect(tag({ valueWidth: 'narrow' })).not.toMatch(/\btwo\b/);
+		});
+
+		it('makes a compact list’s rows 56 px', () => {
+			expect(list({}).tag).not.toMatch(/\bcompact\b/);
+			expect(list({ compact: true }).tag).toMatch(/class="rows[^"]*\bcompact\b/);
+		});
+
+		it('marks a strong row, and only that row', () => {
+			const body = bare(
+				render(FigureRows, { props: { rows: [{ ...weight, strong: true }, running] } }).body
+			);
+			const rows = [...body.matchAll(/<(?:div|a)\b[^>]*class="row[^"]*"[^>]*>/g)].map(
+				([tag]) => tag
+			);
+			expect(rows).toHaveLength(2);
+			expect(rows[0]).toMatch(/class="row[^"]*\bstrong\b/);
+			expect(rows[1]).not.toMatch(/\bstrong\b/);
+		});
+
+		it('marks a value’s tone, quiet or note, and leaves another row’s value as it is', () => {
+			const body = bare(
+				render(FigureRows, {
+					props: {
+						rows: [
+							{ ...weight, key: 'a', valueTone: 'quiet' },
+							{ ...weight, key: 'b', valueTone: 'note' },
+							{ ...weight, key: 'c' }
+						]
+					}
+				}).body
+			);
+			const values = [...body.matchAll(/<span\b[^>]*class="value([^"]*)"/g)].map(([, c]) => c);
+			expect(values[0]).toMatch(/\btone-quiet\b/);
+			expect(values[1]).toMatch(/\btone-note\b/);
+			expect(values[2]).not.toMatch(/tone-/);
+		});
+	});
 });

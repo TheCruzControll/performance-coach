@@ -284,6 +284,22 @@ and updates milestones.md.
   summary's estimates are rounded as Progress rounds them. Carried from v2/10f's review: a hold
   is dropped as the navigation leaving the workout starts, so a navigation SvelteKit turns into a
   full load drops it too. The e2e run, the nightly specs and the budgets are CI's to prove.
+- **Instrument v2 How it's worked out is a page of its own (`v2/15a`), the first of eight for
+  `v2/15`.** Under every view and the home the disclosure is one quiet link, 'How it’s worked out',
+  to `/progress/{view}/how` (the home's `/progress/overview/how`), keeping the period. The page
+  (`src/routes/(app)/progress/[view]/[detail]/`, `HowPage.svelte`) has its own title ('How it’s
+  worked out · Strength · Progress'), a back link to the view (Progress on the home) and the period,
+  which opens the period sheet, then 'How the numbers are worked out', the method in terms, 'The
+  figures' as static rows, the lines and, until `v2/15b` moves them, the table twins. It is one
+  readable column at every width; a view or detail the route does not know is a 404 (`detail.ts`),
+  a failed read is 'Your progress didn’t load' with Try again, and the period switch is cancelled
+  offline as on `/progress`. `/progress` and its layout send each screen's summary (`summaryOf`):
+  no How in their page data. `FigureRows` gains `compact`, `valueWidth`, `changeWidth`, `strong` and
+  `valueTone`, and `PeriodLine` takes any back link, its own `keep`, or no period, for the pages
+  after this one. No schema change, no metric changes. CI measured it (docs/performance.md):
+  `/progress` 60.8 KB of initial JS (59.6 on main), the new route 56.4 KB, the precache 292 files
+  and 1,096.0 KB (288 and 1,094.4 on main), and `/progress/overview/how` at 225.6 ms median in the
+  explain gate. The review's fix round leaves the review-prompt read out of the detail load.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
