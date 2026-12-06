@@ -242,6 +242,58 @@
 		min-width: 0;
 	}
 
+	/* The shell of a part of a review, which Parts and What changes (two chunks, each linked on every
+	   review page) share: said once here, so neither stylesheet repeats it. */
+	.reviews :global(.part) {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.reviews :global(.part > .top) {
+		display: flex;
+		align-items: center;
+		min-height: var(--touch-target);
+	}
+
+	.reviews :global(.part > .top > .back-link) {
+		margin-top: 0;
+	}
+
+	.reviews :global(.part .back-link:focus-visible) {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
+	}
+
+	.reviews :global(.part h2:focus) {
+		outline: none;
+	}
+
+	.reviews :global(.part > .head) {
+		display: grid;
+		gap: var(--space-2);
+		padding-top: var(--space-10);
+	}
+
+	.reviews :global(.part > .head > .title) {
+		margin: 0;
+		font: var(--type-title);
+		letter-spacing: var(--tracking-display);
+		color: var(--color-text);
+	}
+
+	.reviews :global(.part > .head > .subline) {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* A value that is a list wraps at 320 px, ending at the row's edge, and never truncates. */
+	.reviews :global(.part .rows .value) {
+		flex: 0 1 auto;
+		max-width: 65%;
+		text-align: end;
+	}
+
 	.part-failed .top {
 		display: flex;
 		align-items: center;
@@ -314,8 +366,9 @@
 			margin-top: calc(var(--space-12) - 0.6875rem);
 		}
 
-		/* The pane's first line at 48, as a part's (Parts' .part). */
-		.part-failed {
+		/* The pane's first line at 48: the link's text, not its 44 px box, as the list's (12.2). */
+		.part-failed,
+		.reviews :global(.part) {
 			padding-top: calc(var(--space-12) - 0.6875rem);
 		}
 

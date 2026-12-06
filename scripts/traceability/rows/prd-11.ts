@@ -358,14 +358,21 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'unit',
 				file: 'src/lib/domain/programming/review/cycle.test.ts',
 				title: 'needs a deload when fatigue is high and lifts regressed'
+			},
+			// A block whose squat regressed plans an easier week: What changes says where it is, its
+			// sheet moves or skips it, and Start says the pick and plans it so.
+			{
+				kind: 'e2e',
+				file: NEXT_CYCLE,
+				title:
+					'skipped: the sheet’s Skip it is in the URL, says Skipped, and the block is planned without it'
+			},
+			{
+				kind: 'e2e',
+				file: NEXT_CYCLE,
+				title: 'moved: Move it to week 1 is planned as the block’s first week'
 			}
-		],
-		gap: {
-			why: 'The deload verdict (fatigue:deload in Adherence and deload) and the next block’s easier week (its row and sheet, next-cycle-deload) are read by no Playwright test over a block that has one to move: block-end’s next block has none, so the row says so; the evaluation is proven only below the screen.',
-			closes:
-				'A cycle-review.serial.e2e.ts or next-cycle.serial.e2e.ts case on a fatigued block-end fixture: the review says a deload is needed and What changes opens with its easier week, which the sheet moves or skips.',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '11.21',

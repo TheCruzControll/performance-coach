@@ -89,15 +89,25 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   version. Earlier versions stay in History.' The start sheet's rows read 'Today, 18 November' and
   'Next Monday, 23 November' (`startWords`). Closed by: the owner's
   answers, or each default confirmed when `v2/17` merges its last sub-row.
-- **The easier week's sheet and a kept exercise's tap have no e2e over a block whose next block has a
-  deload.** `block-end` and `block-end-late` plan the next block with no deload (the rules place one
-  when the review says it needs or is worth one, or, with no season, for a block of five weeks or
-  more), so `next-cycle.serial` reads the
-  'No easier week' row and the unit tests (`parts.test.ts`, `next-cycle.test.ts`, `review-links.test.ts`)
-  cover the sheet's links and the three places, and `tests/integration/reviews/next-cycle-card.test.ts`
-  plans a deload placed first or last. Closed by: a review fixture whose block needs a deload, and a
-  case in `next-cycle.serial.e2e.ts` that moves it and skips it, which also closes the 11.20 gap in
-  `docs/traceability.md`.
+- **The easier week's sheet offers 'Skip it' for a deload the rules place in the block's first week,
+  and the planner keeps that deload (found at `v2/17g`, and on `main` too).** `deloadChoices` in
+  `next-cycle-data.ts` offers `none` for a `first` placement, but `placedDeload`
+  (`src/lib/domain/programming/review/directives.ts`) keeps a first-week deload whatever the owner
+  chose, so the row reads 'Skipped' and Start posts `deload=none` while the planned block still
+  opens with the easier week. A last-week deload is skipped as the row says (`next-cycle.serial`,
+  'skipped: …'). Closed by: not offering 'Skip it' for a first-week placement, or the planner
+  honouring it.
+- **The picks for the next block live in the URL only.** A tap that keeps an exercise or moves the
+  easier week replaces the page's history entry (spec v2/17 9.6 and 9.8), so the browser's Back
+  goes to the entries behind it, which do not hold the pick; the in-app way back carries it. The
+  review says what Start will post in a line above it ('Keeping Bench press · Easier week: Skipped',
+  `pickWords`), so a pick Back dropped is seen before Start posts. Closed by: the owner asking for
+  the picks to survive Back (kept per review in `sessionStorage`).
+- **Week 7's exercises are checked as a subset, not as an equality, in `season-story.ts`.** The
+  Exercises page lists the exercises the block judged, and the next block plans accessories the
+  block never judged, so `checkNextBlock` asserts that each exercise the page says stays or comes in
+  is planned and each it says goes is not, and not that week 7 holds nothing else. Closed by: the
+  page listing what the next block plans, or the rows keeping the generator's own list.
 - **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
   `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
   `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),

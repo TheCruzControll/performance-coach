@@ -234,7 +234,7 @@ test.describe('a cycle review’s next cycle', () => {
 		await expect(page).toHaveURL(new RegExp(`${LIST}/c-${reviewId}$`));
 		// The review is where the start is chosen: its amber says which, and starts it.
 		await expect(page.getByTestId('next-cycle-start-block')).toHaveText(
-			/^Start .+ (on \w+|today)$/
+			/^\s*Start .+ (on \w+|today)\s*$/
 		);
 	});
 

@@ -1486,41 +1486,48 @@ main 5c04c68f in run 47697172334; the fix, which puts the card back behind a dyn
 - **`pnpm db:explain`.** No query changes; the page's data gains the block's statement, counts,
   detail lines and parts' words (a few strings).
 
-## One Start, its sheet, and what changes next block (v2/17g) — estimated, CI not yet read
+## One Start, its sheet, and what changes next block (v2/17g) — measured 2026-12-06
 
-Against main 9684bfe9 (the row's base), whose reading was 60.5 KB initial JS, 4.4 KB awaited and
-12.5 KB of route CSS on 287 files and 1,043.9 KB (run 47704170989). Nothing builds on the machine
-this row was written on, so these are compiled sizes (Svelte's client output, gzip, comments
-dropped: about 7 % over what the build prints) and CI's `pnpm budgets` line replaces them.
+CI's `pnpm budgets` on the row's first head b6335984 (run 47712823410), against main 9684bfe9
+(run 47707464610 for the CSS; run 47704170989 for the rest): 60.5 KB initial JS, 4.4 KB awaited and
+12.5 KB of route CSS on 287 files.
 
 | Piece (gzip, compiled)    |      Main |  `v2/17g` | Where it loads                                        |
 | ------------------------- | --------: | --------: | ----------------------------------------------------- |
-| `Parts` (JS / CSS)        | 3.9 / 1.2 | 4.3 / 1.2 | the awaited chunk of a `?part=` load                  |
-| `WhatChanges` (JS / CSS)  |         - | 2.5 / 1.1 | the awaited chunk of `?part=next`, not of the others  |
+| `Parts` (JS / CSS)        | 3.9 / 1.2 | 4.3 / 1.0 | the awaited chunk of a `?part=` load                  |
+| `WhatChanges` (JS / CSS)  |         - | 2.5 / 0.8 | the awaited chunk of `?part=next`, not of the others  |
 | `CycleReview` (JS / CSS)  | 3.3 / 1.6 | 4.2 / 1.6 | the awaited view of a block review                    |
 | `NextBlock` (JS / CSS)    |         - | 2.3 / 0.3 | after hydration, behind `import.meta.env.SSR`         |
 | `NextBlockSheets`         |         - | 1.7 / 0.7 | the first tap on Start (two starts) or on Easier week |
 | `NextCycleCard` (deleted) | 3.2 / 0.5 |         - | after hydration, as `NextBlock` is                    |
 
-- **Initial JS.** The awaited figure is the largest chunk a load waits for, not their sum
-  (`scripts/check-budgets.ts`), and `importParts` now chooses between `Parts` and `WhatChanges`, so
-  the biggest page is not in the others' way. `Parts` gains the keep taps (about +0.4 KB) and stays
-  near `WeeklyReview`'s 4.4 KB; `CycleReview` gains the server's Start form (+0.8 KB) and loses the
-  card's slot, and stays under `WeeklyReview`; `+page.svelte` gains the picks' props (+0.1 KB, in
-  the static part). The estimate is 60.6 to 61.0 KB initial JS against the 62 KB limit, and 4.4
-  to 4.8 KB awaited, so the 60.0 and 4.0 KB per-sub-row targets stay missed, as at `v2/17c` to
-  `v2/17f` (`docs/known-issues.md`).
-- **Route CSS.** `WhatChanges` is one dynamic hop from the route (`review-body.ts`), as `Parts` is, so
-  its stylesheet is render-blocking on every review page: about +0.8 KB, estimated 13.2 KB against
-  the 14.5 KB limit and the 12.5 KB target. `NextBlock` and `NextBlockSheets` are two hops away
-  (`CycleReview` and `WhatChanges` import them behind `import.meta.env.SSR`, which the server build
-  removes), so neither their styles nor `BottomSheet`'s are linked into the route, as the card's
-  were not.
-- **Precache.** `NextCycleCard` (JS and CSS) is replaced by `NextBlock` (JS and CSS), and the row
-  adds `WhatChanges` and `NextBlockSheets` (JS and CSS each): four files in, two out, the reviews
-  route in neither `OFFLINE_PAGES` nor `TAB_PAGES`, so none is reached from a precached page and
-  the precache should read as main's, 287 files and 1,043.9 KB. `precacheKb` and `precacheFiles` are
-  not touched.
+(Compiled sizes, Svelte's client output, comments dropped: about 7 % over what the build prints.
+`Parts` and `WhatChanges` CSS are after the shell trim below.)
+
+- **Initial JS, measured.** 60.9 KB initial JS (main 60.5; the 62 KB limit holds, the 60.0 KB
+  per-sub-row target is missed as it has been since `v2/17c`) and 4.3 KB awaited (main 4.4; the 4.0
+  KB target is missed too, `docs/known-issues.md`). The awaited figure is the largest chunk a load
+  waits for, not their sum (`scripts/check-budgets.ts`), and `importParts` chooses between `Parts`
+  and `WhatChanges`, so the biggest page is not in the others' way.
+- **Route CSS, measured: 13.9 KB** against the 14.5 KB limit and the 12.5 KB target (main 12.5), so
+  the target was missed by 1.4 KB, not the 0.8 KB estimated. `WhatChanges` is one dynamic hop from
+  the route (`review-body.ts`), as `Parts` is, so its stylesheet (and `WeekLines`', which it imports)
+  is render-blocking on every review page, a weekly one and the list included. `NextBlock` and
+  `NextBlockSheets` are two hops away (`CycleReview` and `WhatChanges` import them behind
+  `import.meta.env.SSR`, which the server build removes), so neither their styles nor
+  `BottomSheet`'s are linked into the route, as the card's were not.
+- **The trim after the first read.** `Parts` and `WhatChanges` each carried the same shell (the part,
+  its way back, its head, a row's value, the desk's first line at 48). It is now the page's, once
+  (`+page.svelte`, under `.reviews`): `WhatChanges`' stylesheet is 1.1 to 0.8 KB, `Parts`' 1.2 to 1.0 KB
+  and the page's 1.1 to 1.3 KB. The estimate, from compiled CSS, is about 0.15 KB off the route, 13.7
+  KB, so the 12.5 KB target stays missed: the rest is `WhatChanges`' own rules and `WeekLines`'
+  (0.8 KB), which a no-JavaScript Week 1 needs on the server's first paint. CI's next `pnpm budgets`
+  line replaces the estimate.
+- **Precache, measured.** 287 files and 1,044.7 KB (the run's base, 287 and 1,044.8 KB):
+  `NextCycleCard` (JS and CSS) is replaced by `NextBlock` (JS and CSS), and the row adds
+  `WhatChanges` and `NextBlockSheets` (JS and CSS each); the reviews route is in neither
+  `OFFLINE_PAGES` nor `TAB_PAGES`, so none is reached from a precached page. `precacheKb` and
+  `precacheFiles` are not touched.
 - **`pnpm db:explain`.** No query changes; the page's data gains the next block's words (each
   start's button and row, the default start's changes, targets, loads, week 1's lines and the easier
   week's places), a few KB before gzip, inside the 32 KB gate.

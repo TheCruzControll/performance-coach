@@ -36,7 +36,14 @@
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import type { CycleReviewData } from './cycle-data';
 	import Reading from './Reading.svelte';
-	import { DETAIL, NO_CHOICES, partHref, withChoices, type Choices } from './review-links';
+	import {
+		DETAIL,
+		NO_CHOICES,
+		partHref,
+		pickWords,
+		withChoices,
+		type Choices
+	} from './review-links';
 	import type { ReadingState } from './write-up';
 
 	interface Props {
@@ -54,6 +61,17 @@
 	const start = import.meta.env.SSR ? never() : import('./NextBlock.svelte');
 	/** The next block, while it is still to decide: its row and the foot's Start. */
 	const next = $derived(review.next?.state === 'open' ? review.next : null);
+	/** What the owner's picks say above Start: the exercises kept, the easier week moved or skipped. */
+	const picks = $derived(
+		next
+			? pickWords(
+					(review.exercises?.rows ?? [])
+						.filter((row) => choices.keep.includes(row.id))
+						.map((row) => row.name),
+					next.plan?.deload?.find((place) => place.value === choices.deload)?.row ?? null
+				)
+			: null
+	);
 	const nextTitle = $derived(review.parts.find((p) => p.id === 'next')?.title ?? 'What changes');
 	/** The server's Start had the focus when the live one arrived: the live one takes it. */
 	let startFocused = $state(false);
@@ -126,6 +144,7 @@
 						>
 					</p>
 				{/if}
+				{#if picks}<p class="line" data-testid="next-cycle-picks">{picks}</p>{/if}
 				<Button type="submit" size="lg" block data-testid="next-cycle-start-block"
 					>{next.previews[0]?.button}</Button
 				>
@@ -253,7 +272,7 @@
 		{#await start}
 			{@render server(false)}
 		{:then { default: NextBlock }}
-			<NextBlock {next} reviewId={review.id} {choices} refocus={startFocused} />
+			<NextBlock {next} reviewId={review.id} {choices} {picks} refocus={startFocused} />
 		{:catch}
 			{@render server(true)}
 		{/await}

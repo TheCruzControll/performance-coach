@@ -16,7 +16,10 @@
  * - block-end-late (ended weeks ago): two starts on offer, so Start opens a sheet; 'This week' says it
  *   starts today, the lived-through weeks read as an unplanned bridge and the next block's dates
  *   follow it; its row starts this week, which plans the bridge and the block from this Monday
- * - without JavaScript Start posts the start the rules chose
+ * - a block with an easier week (a regressed squat): the Easier week row opens its sheet, whose
+ *   Skip it and Move it to week 1 are in the URL, said above Start, posted, and planned
+ * - offline, Start is disabled and says why; without JavaScript Start posts the start the rules chose;
+ *   with its posting code failing to load a row of the sheet still posts the start it names
  * - axe in both themes, and the screens at 393 × 659 and 1440 × 900
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -136,7 +139,7 @@ test.describe('block-end', () => {
 		await createReview(page);
 		const end = seeded.review.kind === 'cycle' ? seeded.review.blockEndsOn : '';
 		// The review has one amber, in the foot, and Not now under it; one start on offer, so no sheet.
-		await expect(start(page)).toHaveText(/^Start .+ on Monday$/);
+		await expect(start(page)).toHaveText(/^\s*Start .+ on Monday\s*$/);
 		await expect(page.getByTestId('next-cycle-not-now')).toHaveAttribute('href', LIST);
 		await expect(page.getByTestId('next-cycle-start')).toHaveCount(0);
 		await expect(page.getByTestId('start-sheet')).toHaveCount(0);
@@ -270,6 +273,25 @@ test.describe('block-end', () => {
 		await startOnAChangedProfile(page, seeded);
 	});
 
+	test('offline: Start is disabled and says why, and is the same Start once back online', async ({
+		page,
+		context,
+		browserName
+	}) => {
+		test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
+		await createReview(page);
+		await expect(page.getByTestId('next-cycle-offline')).toHaveCount(0);
+		await context.setOffline(true);
+		await expect(start(page)).toBeDisabled();
+		await expect(page.getByTestId('next-cycle-offline')).toHaveText(
+			'You’re offline. Start it once you’re back online.'
+		);
+		await context.setOffline(false);
+		await expect(start(page)).toBeEnabled();
+		await expect(page.getByTestId('next-cycle-offline')).toHaveCount(0);
+		expect(await programVersions(seeded.programId!)).toHaveLength(1);
+	});
+
 	test.describe('without JavaScript', () => {
 		test.use({ javaScriptEnabled: false });
 
@@ -278,7 +300,7 @@ test.describe('block-end', () => {
 			await blockRow(page).click();
 			await expect(page).toHaveURL(new RegExp(`${LIST}/c-[0-9a-f-]{36}$`));
 			// The server's form: the same amber, and Not now under it.
-			await expect(start(page)).toHaveText(/^Start .+ on Monday$/);
+			await expect(start(page)).toHaveText(/^\s*Start .+ on Monday\s*$/);
 			await expect(page.getByTestId('next-cycle-not-now')).toBeVisible();
 			await expect(form(page)).not.toHaveAttribute('data-live', '');
 			// What changes is a link, and so is each pick.
@@ -384,6 +406,97 @@ test.describe('block-end', () => {
 	});
 });
 
+/**
+ * A block whose next block plans an easier week: the squat's later weeks are lighter than its
+ * first, so it has regressed and the rules plan a lighter last week. Seeded as the bench is, in the
+ * training data before the review is first written, never in a stored review.
+ */
+test.describe('block-end, a regressed squat', () => {
+	let seeded: SeededReview;
+
+	test.beforeEach(async ({ request }) => {
+		seeded = await seedReview(request, 'block-end');
+		await query(
+			`update set_records set weight = 100 - 5 * ((performed_at::date - (
+				select min(performed_at)::date from set_records where exercise_id = $1::uuid)) / 7)
+			where exercise_id = $1::uuid`,
+			[seeded.exercises.back_squat]
+		);
+	});
+
+	/** The next block's week kinds, in order, from the version Start planned. */
+	async function plannedKinds() {
+		const end = seeded.review.kind === 'cycle' ? seeded.review.blockEndsOn : '';
+		const rows = await query<{ kind: string }>(
+			`select w.kind from program_versions v
+			join program_version_weeks vw on vw.version_id = v.id
+			join program_weeks w on w.id = vw.week_id
+			where v.program_id = $1::uuid and v.number = 2 and w.starts_on > $2::date
+			order by w.starts_on`,
+			[seeded.programId, end]
+		);
+		return rows.map((r) => r.kind);
+	}
+
+	/** To the What changes page and its Easier week row, whose sheet is open. */
+	async function openSheet(page: Page) {
+		await createReview(page);
+		await page.getByTestId('next-cycle-preview-row').click();
+		await expect(preview(page)).toBeVisible();
+		const row = preview(page).getByTestId('next-cycle-deload');
+		await expect(row).toHaveText(/Easier week\s*Week \d+/);
+		await row.click();
+		const sheet = page.getByTestId('easier-sheet');
+		await expect(sheet).toBeVisible();
+		await expect(sheet.getByRole('heading', { level: 2 })).toHaveText('When is the easier week?');
+		const places = sheet.getByTestId('next-cycle-deload-place');
+		await expect(places).toHaveCount(3);
+		// As planned is the one chosen.
+		await expect(places.first()).toHaveAttribute('data-value', 'planned');
+		await expect(places.first()).toContainText(', chosen');
+		return { row, sheet, places };
+	}
+
+	test('skipped: the sheet’s Skip it is in the URL, says Skipped, and the block is planned without it', async ({
+		page
+	}, testInfo) => {
+		const { row, sheet, places } = await openSheet(page);
+		await auditBothThemes(page, 'What changes, the easier week’s sheet');
+		await captureScreen(page, testInfo, 'next-cycle-easier-week-phone');
+		await places.nth(2).getByRole('link').click();
+		await expect(page).toHaveURL(/\?part=next&deload=none$/);
+		await expect(sheet).toBeHidden();
+		await expect(row).toHaveText(/Easier week\s*Skipped/);
+		// Back to the review: Start says what it will post, and posts it.
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(new RegExp(`${LIST}/c-[0-9a-f-]{36}\\?deload=none$`));
+		await expect(form(page)).toHaveAttribute('data-live', '');
+		await expect(page.getByTestId('next-cycle-picks')).toHaveText('Easier week: Skipped');
+		await expect(page.locator('input[name="deload"]')).toHaveValue('none');
+		await start(page).click();
+		await expect(page).toHaveURL(/\/train\/plan$/);
+		const kinds = await plannedKinds();
+		expect(kinds.length, 'the next block is planned').toBeGreaterThan(0);
+		expect(kinds, 'no easier week planned').not.toContain('deload');
+	});
+
+	test('moved: Move it to week 1 is planned as the block’s first week', async ({ page }) => {
+		const { row, places } = await openSheet(page);
+		await expect(places.nth(1)).toContainText('Move it to week 1');
+		await places.nth(1).getByRole('link').click();
+		await expect(page).toHaveURL(/\?part=next&deload=first$/);
+		await expect(row).toHaveText(/Easier week\s*Week 1/);
+		await page.getByTestId('part-back').click();
+		await expect(form(page)).toHaveAttribute('data-live', '');
+		await expect(page.getByTestId('next-cycle-picks')).toHaveText('Easier week: Week 1');
+		await start(page).click();
+		await expect(page).toHaveURL(/\/train\/plan$/);
+		const kinds = await plannedKinds();
+		expect(kinds[0], 'the easier week opens the block').toBe('deload');
+		expect(kinds.slice(1)).not.toContain('deload');
+	});
+});
+
 test.describe('block-end-late', () => {
 	test('this week: starts today after an unplanned bridge, and a row of the sheet starts it, creating both', async ({
 		page,
@@ -403,7 +516,7 @@ test.describe('block-end-late', () => {
 
 		await createReview(page);
 		// Two starts on offer: the amber says the rules' own, today, and opens the sheet.
-		await expect(start(page)).toHaveText(/^Start .+ today$/);
+		await expect(start(page)).toHaveText(/^\s*Start .+ today\s*$/);
 		await expect(page.getByTestId('start-sheet')).toHaveCount(0);
 		// The page of what changes is the default start's: this week, with its bridge.
 		await page.getByTestId('next-cycle-preview-row').click();
@@ -449,6 +562,39 @@ test.describe('block-end-late', () => {
 			{ phase: 'transition', startsOn: next, endsOn: addDays(thisMonday, -1) },
 			{ outline: false, startsOn: thisMonday }
 		]);
+	});
+
+	test.describe('with the posting code failing to load', () => {
+		// page.route sees requests from a page the service worker controls only when it is blocked.
+		test.use({ serviceWorkers: 'block' });
+
+		test('a row of the sheet still starts the block it names, posted as the form is', async ({
+			page,
+			request
+		}) => {
+			const seeded = await seedReview(request, 'block-end-late');
+			if (seeded.review.kind !== 'cycle') throw new Error('a cycle review');
+			const thisMonday = mondayOf(seeded.today);
+			const next = addDays(seeded.review.blockEndsOn, 1);
+			await createReview(page);
+			// The module that posts in place (next-week-actions.svelte.ts) is the one that does not load.
+			await page.route('**/_app/immutable/**/*.js', async (route) => {
+				const response = await route.fetch();
+				const body = await response.text();
+				if (/keepTitle/.test(body)) return route.abort();
+				await route.fulfill({ response, body });
+			});
+			await start(page).click();
+			// The form's own start is this week's; the row says next Monday, and that is the one posted
+			// (the sheet's rows are controls named start as well, so the form's `start` is not one element).
+			await page.locator('[data-testid="next-cycle-start"][data-start="next_monday"]').click();
+			await expect(page).toHaveURL(/\/train\/plan$/);
+			const blocks = await blocksOf(seeded.programId!, 2);
+			expect(blocks.slice(1, 3)).toMatchObject([
+				{ phase: 'transition', startsOn: next, endsOn: addDays(thisMonday, 6) },
+				{ outline: false, startsOn: addDays(thisMonday, 7) }
+			]);
+		});
 	});
 
 	test('next Monday: its row starts the block a week later, with one more unplanned week', async ({

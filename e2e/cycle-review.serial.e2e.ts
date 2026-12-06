@@ -474,13 +474,24 @@ test.describe('block-end', () => {
 		}
 	});
 
-	test('an unknown part, and the next block’s page before v2/17g, are the 404 page', async ({
+	test('an unknown part is the 404 page, and so is the next block’s page once the block has started', async ({
 		page
 	}) => {
-		for (const part of ['next', 'trends', 'unknown']) {
+		for (const part of ['trends', 'unknown']) {
 			const response = await page.goto(await partUrl(part));
 			expect(response?.status(), part).toBe(404);
 		}
+		// While the next block is still to decide, What changes is a page of the review.
+		const open = await page.goto(await partUrl('next'));
+		expect(open?.status(), 'next, while it is to decide').toBe(200);
+		await expect(page.getByTestId('next-cycle-preview')).toBeVisible();
+		// Once the block has started there is nothing left to change: the page is gone.
+		await gotoHydrated(page, await reviewUrl());
+		await expect(page.getByTestId('next-cycle-form')).toHaveAttribute('data-live', '');
+		await page.getByTestId('next-cycle-start-block').click();
+		await expect(page).toHaveURL(/\/train\/plan$/);
+		const gone = await page.goto(await partUrl('next'));
+		expect(gone?.status(), 'next, once it has started').toBe(404);
 	});
 
 	test.describe('in a desktop window', () => {

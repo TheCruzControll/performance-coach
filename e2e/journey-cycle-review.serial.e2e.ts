@@ -153,10 +153,16 @@ async function onTime(page: Page, seeded: SeededReview, testInfo: TestInfo) {
 	await page.getByTestId('next-cycle-preview-row').click();
 	await expect(page).toHaveURL(/\?part=next$/);
 	await expect(preview(page)).toBeVisible();
+	// Always a row: a significant change, or 'Nothing changes much'. A change opens its why.
+	await expect(
+		preview(page).getByTestId('next-cycle-changes').getByRole('listitem').first()
+	).not.toBeEmpty();
 	const change = preview(page).getByTestId('next-cycle-change').first();
-	await expect(change.locator('summary')).not.toBeEmpty();
-	await change.locator('summary').click();
-	await expect(change.locator('.why')).not.toBeEmpty();
+	if ((await preview(page).getByTestId('next-cycle-change').count()) > 0) {
+		await expect(change.locator('summary')).not.toBeEmpty();
+		await change.locator('summary').click();
+		await expect(change.locator('.why')).not.toBeEmpty();
+	}
 	await capture(page, testInfo, '2-review-what-changes');
 	await page.getByTestId('part-back').click();
 	await expect(page.getByTestId('cycle-review')).toBeVisible();

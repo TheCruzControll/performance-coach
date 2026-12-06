@@ -360,7 +360,12 @@ and updates milestones.md.
   reading Try again (the line says to), `titleWhenFree` sits after its interface, the block's
   words in the docs say 'the lift with the most sessions', and `next-cycle.serial` refuses a Start
   after a full load of the review. Nothing stored changes. The e2e specs, the budgets and the axe
-  runs are CI's to prove.
+  runs are CI's to prove. CI's first run (47712823410) read 60.9 KB initial JS, 4.3 KB awaited and
+  13.9 KB route CSS, and failed on padded Button text in three specs, the starting loads' closed
+  disclosure in the season story, and a 404 test that the new page made false; the fix round
+  repairs those, shows what Start will post above it (the Back button drops a pick, which lives in the
+  URL), proves the easier week's sheet and the offline Start on a block whose squat regressed, and
+  trims the shell `WhatChanges` shared with `Parts` from the route's CSS.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

@@ -2605,9 +2605,12 @@ interface Preview {
 	days: { title: string; minutes: number }[][];
 	/**
 	 * The Exercises page's swaps: each rotated in for another, as the page says them (the exercise
-	 * coming in is in a sentence's case: 'Swap for floor press').
+	 * coming in is in a sentence's case: 'Swap for floor press'); a swap with nothing named in its
+	 * place ('Swap it') has no `in`.
 	 */
-	rotated: { in: string; out: string }[];
+	rotated: { in: string | null; out: string }[];
+	/** The exercises the page says stay ('Stays', or 'Stays, your pick'): each is in week 7. */
+	kept: string[];
 	/** The Starting loads: each main lift's 1RM, and the share and reps its sets start at. */
 	loads: { name: string; basis: string; oneRepMax: number; pct: number; reps: number }[];
 }
@@ -2628,6 +2631,10 @@ async function readPreview(page: Page, monday: IsoDate): Promise<Preview> {
 	await expect(preview).toBeVisible();
 	const week = preview.getByTestId('next-cycle-week');
 	await week.locator('summary').click();
+	// The starting loads are a closed disclosure too: its rows are hidden until it is opened.
+	const loadsList = preview.getByTestId('next-cycle-loads');
+	await loadsList.locator('summary').click();
+	await expect(loadsList.getByRole('listitem').first()).toBeVisible();
 	await expect(week.getByTestId('week-lines')).toBeVisible();
 	const days: Preview['days'] = [];
 	for (let i = 0; i < 7; i += 1) {
@@ -2645,7 +2652,7 @@ async function readPreview(page: Page, monday: IsoDate): Promise<Preview> {
 	// The week's seven days are on its lines: a rest day is one, a session a line each.
 	await expect(week.locator('[data-date]')).not.toHaveCount(0);
 	const loads: Preview['loads'] = [];
-	for (const item of await preview.getByTestId('next-cycle-loads').getByRole('listitem').all()) {
+	for (const item of await loadsList.getByRole('listitem').all()) {
 		const label = (await item.locator('.title').textContent())?.trim() ?? '';
 		const words = (await item.textContent()) ?? '';
 		const from = /^(.+): your (estimated|measured) 1RM of ([\d.]+) kg$/.exec(label);
@@ -2662,29 +2669,40 @@ async function readPreview(page: Page, monday: IsoDate): Promise<Preview> {
 	}
 	await back(new RegExp(`${REVIEWS}/c-[0-9a-f-]{36}$`));
 	await expect(review).toBeVisible();
-	// The Exercises page: the lifts the rules swap, each naming what takes its place.
+	// The Exercises page: the lifts the rules swap, each naming what takes its place, and the ones
+	// that stay. The block has its Exercises line, or this story's review is not what it was.
 	const rotated: Preview['rotated'] = [];
+	const kept: Preview['kept'] = [];
 	await page.getByTestId('review-detail-row').click();
 	await expect(page).toHaveURL(/\?part=detail$/);
 	const line = page.locator('[data-testid="detail-line"][data-part="effectiveness"] a');
-	if (await line.count()) {
-		await line.click();
-		await expect(page).toHaveURL(/\?part=effectiveness$/);
-		for (const row of await page.getByTestId('next-cycle-keep').all()) {
-			const out = (await row.locator('.title').textContent())?.trim() ?? '';
-			const value = (await row.locator('.value').textContent())?.trim() ?? '';
-			// A swap with nothing to name in its place reads 'Swap it': there is no one to look for.
-			if (value === 'Swap it') continue;
-			const swap = /^Swap for (.+)$/.exec(value);
-			expect(swap, `a swap the Exercises page says: ${out}, ${value}`).not.toBeNull();
-			rotated.push({ in: swap![1]!, out });
+	await expect(line, 'the block in detail has its Exercises line').toHaveCount(1);
+	await line.click();
+	await expect(page).toHaveURL(/\?part=effectiveness$/);
+	await expect(page.getByTestId('section-verdict')).not.toBeEmpty();
+	for (const row of await page.getByTestId('next-cycle-keep').all()) {
+		const out = (await row.locator('.title').textContent())?.trim() ?? '';
+		const value = (await row.locator('.value').textContent())?.trim() ?? '';
+		// A swap with nothing to name in its place reads 'Swap it': it still leaves week 7.
+		if (value === 'Swap it') {
+			rotated.push({ in: null, out });
+			continue;
 		}
-		await back(/\?part=detail$/);
+		const swap = /^Swap for (.+)$/.exec(value);
+		expect(swap, `a swap the Exercises page says: ${out}, ${value}`).not.toBeNull();
+		rotated.push({ in: swap![1]!, out });
 	}
+	for (const row of await page.getByTestId('review-item').all()) {
+		const name = (await row.locator('.title').textContent())?.trim() ?? '';
+		const value = (await row.locator('.value').textContent())?.trim() ?? '';
+		expect(value, `an exercise that stays: ${name}`).toBe('Stays');
+		kept.push(name);
+	}
+	await back(/\?part=detail$/);
 	await back(new RegExp(`${REVIEWS}/c-[0-9a-f-]{36}$`));
 	await expect(review).toBeVisible();
 	await expect(page.getByTestId('next-cycle-form')).toHaveAttribute('data-live', '');
-	return { days, rotated, loads };
+	return { days, rotated, kept, loads };
 }
 
 /**
@@ -2742,8 +2760,18 @@ async function checkNextBlock(preview: Preview, week7: IsoDate) {
 	const names = [...new Set(lines.map((line) => line.name))].sort();
 	// The page says a swap's exercise in a sentence's case: compared as it is, whatever its case.
 	const lower = names.map((name) => name.toLowerCase());
+	// Week 7 is what the page said: every exercise it says stays is in it, and every one it says
+	// comes in. (Not an equality: the page lists the exercises the block judged, and week 7 plans
+	// accessories the block never judged.)
+	expect(
+		preview.kept.length + preview.rotated.length,
+		'the Exercises page lists lifts'
+	).toBeGreaterThan(0);
+	for (const name of preview.kept)
+		expect(lower, `${name} stays in week 7`).toContain(name.toLowerCase());
 	for (const { in: added } of preview.rotated)
-		expect(lower, `${added} rotated into week 7`).toContain(added.toLowerCase());
+		if (added !== null)
+			expect(lower, `${added} rotated into week 7`).toContain(added.toLowerCase());
 	for (const { out } of preview.rotated)
 		expect(names, `${out} rotated out of week 7`).not.toContain(out);
 	const tops = lines.filter((line) => line.role === 'top');

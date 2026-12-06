@@ -639,8 +639,13 @@ describe('What changes next block', () => {
 		expect(text(row)).toBe(`Easier week ${plan.deload![0]!.row}`);
 		const links = [...body.matchAll(/<noscript>[\s\S]*?<\/noscript>/g)].map((m) => m[0]);
 		expect(links).toHaveLength(1);
+		// Each a row of the sheet's look (ListRow, 60 px), named for what it does; the one chosen says so.
+		const anchors = [...links[0]!.matchAll(/<a [^>]*href="([^"]*)"[\s\S]*?<\/a>/g)];
+		expect(anchors.map((m) => text(m[0]).replaceAll(' ,', ','))).toEqual(
+			plan.deload!.map((place, i) => `${place.label}, easier week${i === 0 ? ', chosen' : ''}`)
+		);
 		expect(
-			[...links[0]!.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((m) => [m[1], m[2]])
+			anchors.map((m) => [m[1], /<span class="title[^>]*>([^<]*)<\/span>/.exec(m[0])![1]])
 		).toEqual([
 			[`${KEY}?part=next`, plan.deload![0]!.label],
 			[`${KEY}?part=next&amp;deload=${plan.deload![1]!.value}`, plan.deload![1]!.label],

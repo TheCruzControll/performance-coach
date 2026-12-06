@@ -289,54 +289,16 @@
 </section>
 
 <style>
-	.part {
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.top {
-		display: flex;
-		align-items: center;
-		min-height: var(--touch-target);
-	}
-
-	.top .back-link {
-		margin-top: 0;
-	}
-
-	.back-link:focus-visible {
-		outline: 2px solid var(--color-accent-ring);
-		outline-offset: 2px;
-	}
-
-	h2:focus {
-		outline: none;
-	}
-
-	.head {
-		display: grid;
-		gap: var(--space-2);
-		padding-top: var(--space-10);
-	}
-
-	.title,
+	/* The shell a part shares with What changes (the part, its way back, its head, a row's value) is
+	   the page's (+page.svelte), once. */
 	.statement {
 		margin: 0;
-		color: var(--color-text);
-	}
-
-	.title {
-		font: var(--type-title);
-		letter-spacing: var(--tracking-display);
-	}
-
-	.statement {
 		padding-top: var(--space-10);
+		color: var(--color-text);
 		font: var(--type-statement);
 		letter-spacing: var(--tracking-statement);
 	}
 
-	.subline,
 	.lead,
 	.body {
 		margin: 0;
@@ -377,13 +339,6 @@
 	.tables {
 		display: grid;
 		gap: var(--space-2);
-	}
-
-	/* A value that is a list wraps at 320 px, ending at the row's edge, and never truncates. */
-	.rows :global(.value) {
-		flex: 0 1 auto;
-		max-width: 65%;
-		text-align: end;
 	}
 
 	.item {
@@ -494,11 +449,6 @@
 	}
 
 	@media (width >= 64rem) {
-		/* The pane's first line at 48: the link's text, not its 44 px box, as the list's (12.2). */
-		.part {
-			padding-top: calc(var(--space-12) - 0.6875rem);
-		}
-
 		.statement,
 		.lead {
 			max-width: 30rem; /* 480, Paper: no token */

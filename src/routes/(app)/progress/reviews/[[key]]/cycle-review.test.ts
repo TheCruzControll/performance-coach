@@ -11,7 +11,7 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { cycleReviewData, type CycleReviewData } from './cycle-data.ts';
-import { PLANNED, PREVIEW, view } from './cycle-fixtures.ts';
+import { CURL, PLANNED, PREVIEW, view } from './cycle-fixtures.ts';
 import type { Narration } from './load.ts';
 import { nextCycleView } from './next-cycle-data.ts';
 import CycleReview from './CycleReview.svelte';
@@ -360,6 +360,19 @@ describe('the next block, while it is to decide', () => {
 		expect(body).toContain('name="keep" value="bench"');
 		expect(body).toContain('name="deload" value="first"');
 		expect(html(data())).not.toContain('name="deload"');
+	});
+
+	it('says what Start will post, above it: the exercises kept and the easier week', () => {
+		const shown = data();
+		expect(html(shown)).not.toContain('next-cycle-picks');
+		const kept = html(shown, { choices: { keep: [CURL], deload: null } });
+		expect(text(/<p[^>]*data-testid="next-cycle-picks"[^>]*>[\s\S]*?<\/p>/.exec(kept)![0])).toBe(
+			'Keeping Curl'
+		);
+		expect(kept.indexOf('next-cycle-picks')).toBeLessThan(kept.indexOf('next-cycle-start-block'));
+		expect(kept.indexOf('next-cycle-picks')).toBeGreaterThan(
+			kept.indexOf('data-testid="review-facts"')
+		);
 	});
 
 	it('Talk it over is the last row of the list, not the foot', () => {

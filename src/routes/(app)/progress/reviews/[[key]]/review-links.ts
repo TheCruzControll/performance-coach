@@ -15,7 +15,10 @@ export const partHref = (key: string, part: string) => `${reviewHref(key)}?part=
  * What the owner picked for the next block, which travels in the URL (spec v2/17, 9.8): the
  * exercises to keep instead of rotating them (`?keep=<id>`, repeatable) and where the easier week
  * goes (`?deload=first|last|none`; none given is as planned). The Start form posts them as hidden
- * inputs, so a pick works without JavaScript, survives Back and leaves with the review.
+ * inputs, so a pick works without JavaScript and leaves with the review. A pick replaces the page's
+ * history entry (replaceState), so the entries behind it do not hold it: the in-app way back carries
+ * the picks, but the browser's Back does not. What Start will post is therefore said above it
+ * (`pickWords`), where a pick that Back dropped is seen.
  */
 export interface Choices {
 	keep: string[];
@@ -53,6 +56,19 @@ export function withChoices(href: string, { keep, deload }: Choices): string {
 	for (const id of keep) params.append('keep', id);
 	if (deload) params.set('deload', deload);
 	return `${path}?${params}`;
+}
+
+/**
+ * What the picks say above Start (spec v2/17 9.8), the words of what it will post: 'Keeping Bench
+ * press, Squat · Easier week: Skipped'. `kept` is the names of the exercises kept, `easier` the
+ * easier week's place as its row says it ('Week 1', 'Skipped'); null with nothing picked.
+ */
+export function pickWords(kept: readonly string[], easier: string | null): string | null {
+	const words = [
+		...(kept.length ? [`Keeping ${kept.join(', ')}`] : []),
+		...(easier ? [`Easier week: ${easier}`] : [])
+	];
+	return words.length ? words.join(' · ') : null;
 }
 
 /** The picks with the exercise `id` kept, or, when it was, left to rotate again. */

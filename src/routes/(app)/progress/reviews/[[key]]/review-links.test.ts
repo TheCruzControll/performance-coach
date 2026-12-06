@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	choicesIn,
 	NO_CHOICES,
+	pickWords,
 	toggledKeep,
 	withChoices,
 	withDeload,
@@ -95,5 +96,19 @@ describe('a tap', () => {
 		toggledKeep(picks, 'curl');
 		withDeload(picks, 'none');
 		expect(picks).toEqual({ keep: ['bench'], deload: null });
+	});
+});
+
+describe('what the picks say above Start', () => {
+	it('says each exercise kept, then the easier week', () => {
+		expect(pickWords(['Bench press', 'Squat'], 'Skipped')).toBe(
+			'Keeping Bench press, Squat · Easier week: Skipped'
+		);
+		expect(pickWords(['Bench press'], null)).toBe('Keeping Bench press');
+		expect(pickWords([], 'Week 1')).toBe('Easier week: Week 1');
+	});
+
+	it('says nothing with nothing picked', () => {
+		expect(pickWords([], null)).toBeNull();
 	});
 });

@@ -386,6 +386,27 @@ describe('the Start form', () => {
 		expect(body).not.toContain('next-cycle-offline');
 	});
 
+	it('the line that says a refusal stands in the foot empty, as a status, before it has words', () => {
+		const region =
+			/<div role="status"[^>]*data-testid="next-cycle-status"[^>]*>([\s\S]*?)<\/div>/.exec(
+				html(open())
+			)!;
+		expect(region[1]!.replace(/<!--[\s\S]*?-->/g, '')).toBe('');
+	});
+
+	it('says the picks above the amber, and nothing without them', () => {
+		const render1 = (picks?: string) =>
+			render(NextBlock, {
+				props: { next: open(), reviewId: 'review-1', choices: NO_CHOICES, picks }
+			}).body;
+		expect(render1()).not.toContain('next-cycle-picks');
+		const body = render1('Keeping Bench press · Easier week: Skipped');
+		expect(body).toMatch(
+			/data-testid="next-cycle-picks">Keeping Bench press · Easier week: Skipped</
+		);
+		expect(body.indexOf('next-cycle-picks')).toBeLessThan(body.indexOf('next-cycle-start-block'));
+	});
+
 	it('the owner’s picks are posted as named fields: each exercise kept, and the easier week when moved', () => {
 		const body = html(open(), { keep: [BENCH, 'other'], deload: 'none' });
 		expect(inputs(body).filter(([name]) => ['keep', 'deload'].includes(name!))).toEqual([
