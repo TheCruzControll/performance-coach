@@ -1,8 +1,9 @@
 /**
  * Starting a workout from /workout?start=<lineage> and ?new=run|other against the real server
  * (StartFlow.svelte, client/workout/start.ts): M3's 'workout-day' program, seeded this week, has
- * a strength session, an interval run and a Muay Thai class today. Each starts by URL and shows
- * its plan on its own route, and Postgres gets the workout pinned to its planned session; the
+ * a strength session, an interval run and a Muay Thai class today. The strength session opens
+ * Before you start (BeforeStart.svelte, v2/10h), which starts nothing until its Start; the run
+ * and the class start by URL. Each shows its plan on its own route, and Postgres gets the workout pinned to its planned session; the
  * loading, signed-out, conflict, offline and missing states are designed, axe-clean and
  * captured; with no kit saved, a kit that never comes is given up on within 1.5 s; a kit saved
  * earlier starts at once, offline too, syncs later, and is replaced by the fresh kit in the
@@ -20,13 +21,15 @@ import {
 	boxOf,
 	DESKTOP,
 	DESKTOP_WIDTHS,
+	expectNoShift,
 	expectNoSideScroll,
+	layoutShiftDuring,
 	layoutWidth,
 	tokenPx
 } from './desktop';
 import { PROGRAM_TZ, seedProgram, type SeededProgram, type SeededSession } from './program-support';
-import { captureScreen, query, SAME_ORIGIN, signedOut } from './support';
-import { readOutbox } from './workout-support';
+import { captureScreen, gotoHydrated, query, SAME_ORIGIN, signedOut } from './support';
+import { beforeStart, readOutbox, startFromOverview } from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
 
@@ -130,10 +133,10 @@ async function landed(page: Page, clientId: string, status = 'in_progress') {
 	return (await workoutRows(clientId))[0]!;
 }
 
-/** Starts today's strength session by URL and waits for its route. */
+/** Starts today's strength session by URL: Before you start, its Start, then the workout's route. */
 async function startStrength(page: Page) {
 	await page.goto(startUrl(strength()));
-	await expect(page).toHaveURL(/\/workout$/);
+	await startFromOverview(page);
 	await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 	return (await activeWorkout(page))!;
 }
@@ -204,6 +207,114 @@ test.describe('starting a planned session', () => {
 			session: kit!.plannedSessionId,
 			session_lineage: strength().lineage
 		});
+	});
+
+	test('a planned strength session opens Before you start: the whole session, and nothing started', async ({
+		page
+	}, testInfo) => {
+		await page.goto(startUrl(strength()));
+		const overview = beforeStart(page);
+		await expect(overview).toBeVisible();
+		// Read from the kit, with the workout not yet written: the query stays and nothing is stored.
+		await expect(page).toHaveURL(startUrl(strength()));
+		expect(await activeWorkout(page)).toBeNull();
+		await expect(overview.getByRole('heading', { level: 1 })).toHaveText('Lower body & pull');
+		await expect(overview).toContainText('Five exercises · about 60 min');
+		// One row per exercise: its name, its sets and its load; a pair reads A1 and A2 (workout-day's
+		// baseline week gives the squat's top set no weight yet).
+		const rows = overview.getByRole('listitem');
+		await expect(rows).toHaveCount(5);
+		const row = (name: string) => rows.filter({ hasText: name });
+		await expect(row('Back squat')).toContainText('1 × 5');
+		await expect(row('Back squat')).toContainText('find it');
+		await expect(row('Leg press')).toContainText('3 × 10');
+		await expect(row('Romanian deadlift')).toContainText('3 × 8');
+		await expect(row('A1 Pull-up')).toContainText('3 × 6–10');
+		await expect(row('A2 Plank')).toContainText('3 × 0:45');
+		// The Shell's top line gives way: this screen's own is Back and Change.
+		await expect(page.getByTestId('workout-header')).toBeHidden();
+
+		// One 44 px target each, and Start the 60 px button at the foot of the window.
+		for (const id of ['before-start-back', 'change-session', 'start-workout']) {
+			const box = await boxOf(overview.getByTestId(id));
+			expect(box.width, `${id} wide`).toBeGreaterThanOrEqual(44);
+			expect(box.height, `${id} tall`).toBeGreaterThanOrEqual(44);
+		}
+		const start = await boxOf(overview.getByTestId('start-workout'));
+		expect(start.height).toBeGreaterThanOrEqual(59);
+		await expectNoSideScroll(page);
+		// Nothing moves once it shows (the swap from the skeleton is a new subtree, which scores
+		// nothing): its text, its rows and its Start keep their boxes, with no layout shift.
+		await expectNoShift(page, {
+			action: async () => {
+				await fontsLoaded(page);
+				await page.waitForTimeout(500);
+			},
+			boxes: [
+				overview.getByRole('heading', { level: 1 }),
+				overview.getByRole('listitem').first(),
+				overview.getByTestId('start-workout')
+			]
+		});
+		await captureScreen(page, testInfo, 'workout-before-start');
+		await audit(page, 'Before you start');
+
+		// Start writes the one workout.start, and the workout opens at its first set.
+		await overview.getByTestId('start-workout').click();
+		await expect(page).toHaveURL(/\/workout$/);
+		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
+		const { id } = (await activeWorkout(page))!;
+		expect(await landed(page, id)).toMatchObject({ lineage: strength().lineage });
+		// The one workout this device holds, written by the one Start.
+		expect(await page.evaluate(countWorkouts, { name: DB_NAME, store: STORES.workouts })).toBe(1);
+		expect(await workoutRows(id)).toHaveLength(1);
+	});
+
+	test('Back goes where the owner came from in the app, else to Today; Change opens the session', async ({
+		page
+	}) => {
+		// Opened directly (a link, a reload): Back is Today.
+		await page.goto(startUrl(strength()));
+		const back = beforeStart(page).getByTestId('before-start-back');
+		await expect(back).toHaveText(/^\s*Today\s*$/);
+		await expect(back).toHaveAttribute('href', '/today');
+		const change = beforeStart(page).getByTestId('change-session');
+		await expect(change).toHaveText('Change');
+		await expect(change).toHaveAttribute('href', `/train/session/${strength().lineage}`);
+		await back.click();
+		await expect(page).toHaveURL(/\/today$/);
+		expect(await activeWorkout(page).catch(() => null)).toBeNull();
+
+		// Arrived from the session's own page: Back returns to it, and Change is it again.
+		const session = `/train/session/${strength().lineage}`;
+		await gotoHydrated(page, session);
+		await page.getByTestId('start-workout').click();
+		await expect(beforeStart(page)).toBeVisible();
+		await beforeStart(page).getByTestId('before-start-back').click();
+		await expect(page).toHaveURL(session);
+		// The overview is gone before the session's own Start is tapped, so the tap cannot land on it.
+		await expect(beforeStart(page)).toHaveCount(0);
+		await page.getByTestId('start-workout').click();
+		await beforeStart(page).getByTestId('change-session').click();
+		await expect(page).toHaveURL(session);
+		await expect(page.getByTestId('session-detail')).toBeVisible();
+		expect(await activeWorkout(page).catch(() => null)).toBeNull();
+	});
+
+	test('a workout in progress is answered before Before you start', async ({ page }) => {
+		await page.goto(startUrl(run()));
+		await expect(page).toHaveURL(/\/workout\/run$/);
+		await page.goto(startUrl(strength()));
+		await expect(sheet(page)).toBeVisible();
+		await expect(beforeStart(page)).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('workout-start-conflict')).toBeVisible();
+		await expect(beforeStart(page)).toHaveCount(0);
+		// Discard and start starts what was asked for, at once: the owner has just said so.
+		await page.getByTestId('start-conflict-options').click();
+		await page.getByTestId('start-discard').click();
+		await expect(page).toHaveURL(/\/workout$/);
+		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 	});
 
 	test('the run starts on its own route with its planned segments', async ({ page }) => {
@@ -302,7 +413,7 @@ test.describe('the kit held or unreachable', () => {
 		await page.goto(startUrl(strength()));
 		await expect.poll(() => requests.length).toBe(1);
 		release();
-		await expect(page).toHaveURL(/\/workout$/);
+		await startFromOverview(page);
 		await expect(page.getByTestId('set-logger')).toBeVisible();
 	});
 
@@ -331,7 +442,16 @@ test.describe('the kit held or unreachable', () => {
 		const watched = [loading(page), page.getByTestId('workout-header')];
 		const before = [];
 		for (const box of watched) before.push(await boxOf(box));
-		await page.waitForTimeout(500);
+		// An observer installed now sees the shifts of the next 500 ms: Chromium does not put
+		// layout-shift entries on the performance timeline (getEntriesByType reads 0), and WebKit
+		// reports none, so there only the boxes are checked.
+		const reportsShift = await page.evaluate(() =>
+			PerformanceObserver.supportedEntryTypes.includes('layout-shift')
+		);
+		const settle = () => page.waitForTimeout(500);
+		const shift = reportsShift
+			? await layoutShiftDuring(page, settle)
+			: await settle().then(() => 0);
 		await fontsLoaded(page);
 		for (const [i, box] of watched.entries()) {
 			const after = await boxOf(box);
@@ -339,13 +459,6 @@ test.describe('the kit held or unreachable', () => {
 				expect(Math.abs(after[key] - before[i]![key]), `${key} of ${box}`).toBeLessThanOrEqual(1);
 			}
 		}
-		const shift = await page.evaluate(() =>
-			PerformanceObserver.supportedEntryTypes.includes('layout-shift')
-				? performance
-						.getEntriesByType('layout-shift')
-						.reduce((sum, e) => sum + (e as unknown as { value: number }).value, 0)
-				: 0
-		);
 		expect(shift, 'layout shift while starting').toBeLessThanOrEqual(0.01);
 
 		await page.waitForLoadState('load');
@@ -369,7 +482,7 @@ test.describe('the kit held or unreachable', () => {
 		expect(await activeWorkout(page)).toBeNull();
 	});
 
-	test('a kit saved earlier starts the session at once, and the fresh kit replaces it in the background', async ({
+	test('a kit saved earlier is read at once, and the fresh kit replaces it in the background once started', async ({
 		page
 	}) => {
 		await page.goto('/workout');
@@ -391,8 +504,11 @@ test.describe('the kit held or unreachable', () => {
 
 		const { release, requests } = await holdKits(page);
 		await page.goto(startUrl(strength()));
-		// No wait on the server: the workout shows the saved kit while the fresh one is held.
-		await expect(page).toHaveURL(/\/workout$/);
+		// No wait on the server: Before you start reads the saved kit, and asks the server nothing.
+		await expect(beforeStart(page).getByRole('listitem').first()).toContainText('Stale squat');
+		expect(requests).toHaveLength(0);
+		// Start writes the workout from it, and the workout page asks for the fresh kit, which is held.
+		await startFromOverview(page);
 		const heading = page.getByTestId('set-logger').getByTestId('set-name');
 		await expect(heading).toHaveText('Stale squat');
 		await expect.poll(() => requests.length).toBe(1);
@@ -432,7 +548,7 @@ test.describe('the kit held or unreachable', () => {
 		await audit(page, 'offline with no kit');
 	});
 
-	test('a kit saved earlier starts the session offline, and it syncs later', async ({ page }) => {
+	test('a kit saved earlier is read and started offline, and it syncs later', async ({ page }) => {
 		// The empty screen's store creates the database; the kit is saved as Today saves it.
 		await page.goto('/workout');
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
@@ -442,7 +558,10 @@ test.describe('the kit held or unreachable', () => {
 
 		await page.route('**/api/workouts/**', (route) => route.abort('internetdisconnected'));
 		await page.goto(startUrl(strength()));
-		await expect(page).toHaveURL(/\/workout$/);
+		// Before you start opens from the saved kit with the network gone, and Start writes the
+		// workout all the same.
+		await expect(beforeStart(page).getByRole('listitem')).toHaveCount(5);
+		await startFromOverview(page);
 		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 		const { id } = (await activeWorkout(page))!;
 		await expect
@@ -479,7 +598,8 @@ test.describe('signed out', () => {
 		const minted = await page.request.post('/api/test-support/session', { headers: SAME_ORIGIN });
 		expect(minted.status()).toBe(200);
 		await page.reload();
-		await expect(page).toHaveURL(/\/workout$/);
+		// Before you start, then Start.
+		await startFromOverview(page);
 		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 		const { id } = (await activeWorkout(page))!;
 		expect(await landed(page, id)).toMatchObject({ lineage: strength().lineage });
@@ -560,7 +680,25 @@ test.describe('on a desktop window', () => {
 		await expect(loading(page)).toBeVisible();
 		await expectReadableAndCentred(page);
 		release();
-		await expect(page).toHaveURL(/\/workout$/);
+		// Before you start: the readable column, centred, with no rail; its Start is 260 px wide, at
+		// the start of the column, with hover and focus states.
+		await expect(beforeStart(page)).toBeVisible();
+		await expectReadableAndCentred(page);
+		await expectNoSideScroll(page);
+		const overviewStart = beforeStart(page).getByTestId('start-workout');
+		const startBox = await boxOf(overviewStart);
+		expect(Math.abs(startBox.width - 260)).toBeLessThanOrEqual(1);
+		expect(startBox.height).toBeGreaterThanOrEqual(59);
+		const column = await boxOf(beforeStart(page));
+		expect(startBox.x - column.x).toBeLessThanOrEqual(40);
+		const paint = () => overviewStart.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const resting = await paint();
+		await overviewStart.hover();
+		await expect.poll(paint).not.toBe(resting);
+		await page.mouse.move(0, 0);
+		await overviewStart.focus();
+		await expect(overviewStart).toHaveCSS('outline-style', 'solid');
+		await startFromOverview(page);
 		await expect(page.getByTestId('set-logger')).toBeVisible();
 
 		await page.goto(startUrl(run()));
