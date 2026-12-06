@@ -9,6 +9,7 @@
  *   show it. The week in progress is a dashed ring labelled 'so far', whatever its kind.
  * - The line runs through complete points; a gap (null) breaks it. The point in progress joins it
  *   by a quieter link, never as part of the line.
+ * - A plain line may carry a guide: a quiet line under it (guidePath), with no mark and no words.
  * - Every string a tooltip or the live region shows comes from pointText, which the table twin
  *   (lineTable) uses too, so a tooltip never holds a value the table lacks.
  */
@@ -79,6 +80,14 @@ export interface LineChartData {
 	 * figures are estimated); the table twin keeps them. The frame carries the ends in words.
 	 */
 	plain?: boolean;
+	/**
+	 * A guide drawn under a plain line (the goal's line on Body weight): one value per slot, null
+	 * where it has none. It is a quiet line through its complete runs with no mark, no hit band and
+	 * no place in the tooltip, the live region or the table twin (the caller's own twin carries it),
+	 * and a run of one point draws nothing. The plain scale takes its values too, so it never
+	 * leaves the plot. Ignored unless `plain`.
+	 */
+	guide?: readonly (number | null)[];
 }
 
 /** What a mark draws: a point's kind, the end dot, a lone point's dot, or the week in progress. */
@@ -125,6 +134,8 @@ export interface LineModel {
 	band: string;
 	/** The baseline's height in percent, null without one. */
 	baseline: number | null;
+	/** A plain line's guide as an SVG path, '' without one (or when no run has two points). */
+	guide: string;
 }
 
 /** A value in words, the same in the table, the tooltip and the live region: '142.5, estimated'. */
@@ -142,11 +153,11 @@ export function lineModel(data: LineChartData): LineModel {
 	const plain = data.plain === true;
 	const n = data.slots.length;
 	const values = data.series.flatMap((s) => s.points.map((p) => p?.value ?? null));
-	// A plain line's axis is its series' own range; a target or a baseline it does not draw does not
-	// widen it.
+	// A plain line's axis is its series' own range and its guide's; a target or a baseline it does
+	// not draw does not widen it.
 	const scale = linearScale(
 		plain
-			? values
+			? [...values, ...(data.guide ?? [])]
 			: [
 					...values,
 					...(data.target ?? []),
@@ -252,8 +263,29 @@ export function lineModel(data: LineChartData): LineModel {
 						[0, 100].map((x) => ({ x, y: scale.at(data.target![0]) }))
 					)
 				: '',
-		baseline: plain || data.baseline === undefined ? null : scale.at(data.baseline)
+		baseline: plain || data.baseline === undefined ? null : scale.at(data.baseline),
+		guide: plain && data.guide ? guidePath(data.guide, xs, scale.at) : ''
 	};
+}
+
+/**
+ * The guide's path: each run of two or more consecutive values is a line, a null breaks it, and a
+ * lone value draws nothing (a round cap would show it as a dot, and a guide has no marks).
+ */
+function guidePath(
+	guide: readonly (number | null)[],
+	xs: readonly number[],
+	at: (value: number) => number
+): string {
+	const runs: Point[][] = [[]];
+	guide.forEach((value, i) => {
+		if (value === null || xs[i] === undefined) runs.push([]);
+		else runs.at(-1)!.push({ x: xs[i]!, y: at(value) });
+	});
+	return runs
+		.filter((run) => run.length >= 2)
+		.map((run) => linePath(run))
+		.join('');
 }
 
 const box = (point: Point) => ({ left: point.x, bottom: point.y });

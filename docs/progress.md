@@ -141,6 +141,14 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **Instrument v2 a plain line's guide (`v2/18a`), the first of six for `v2/18`.** A plain line
+  chart can carry a quiet guide under it (`guide` on `LineChartData`, drawn by `LineChart`): a 2 px
+  line in `--chart-muted`, one value a slot, with no mark, no hit band, and no place in the tooltip,
+  the live region or the table twin. A null breaks it and a lone point draws nothing; the plain
+  scale takes its values; it is ignored when the line is not plain. Nothing uses it yet: Body weight
+  (`v2/18b` to `v2/18f`) draws the goal's line with it. `/design` → Charts shows it ('Body weight
+  against its goal'). It adds only to the line body, a lazy chunk the precache does not hold. The
+  e2e run and the budgets are CI's to prove.
 - **Instrument v2 before you start (`v2/10h`), the eighth of eight for `v2/10`.** A planned
   strength session's link (`/workout?start=`) now opens the whole session, read once, before the
   workout is written (`src/routes/workout/BeforeStart.svelte`, in `StartFlow`): Back and Change
