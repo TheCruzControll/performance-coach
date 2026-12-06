@@ -9,8 +9,9 @@
  * - the name is not a control while another conversation opens; a press waiting for the sheet's
  *   code never opens it on another conversation; an archive answered after the owner has gone
  *   elsewhere does not take them to History and offers Undo in a toast, and if they went to
- *   History it shows the line there, which a reload keeps, unless a row there is opening (its
- *   tap is not cancelled: the toast)
+ *   History it shows the line there, which a reload keeps, unless a row there is opening or the
+ *   owner is on the way off the conversation (that tap is not cancelled: the toast), or an
+ *   earlier line is there (it is kept: the toast)
  * - archive from the name goes to History, where the conversation is one line with Undo (v2/20f,
  *   no toast), which a reload keeps, and Undo brings it back to its place with focus on it and
  *   clears the line from the entry too; the 21st conversation, archived from its own page, is gone
@@ -33,7 +34,7 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { COACH_TZ, openThread, query, resetCoach, seedCoach } from './coach-support';
+import { COACH_TZ, openThread, postTurn, query, resetCoach, seedCoach } from './coach-support';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { captureScreen, gotoHydrated, holdChunks, toastWith, trackConsoleErrors } from './support';
 
@@ -801,6 +802,109 @@ test.describe('with the network in the test’s hands', () => {
 				return after!.archived;
 			})
 			.toBe(false);
+	});
+
+	test('an archive answered while the owner is on the way off the conversation leaves that tap alone, and a toast offers Undo', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'bench-month');
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(ACTION, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await openManageByName(page, seeded.threads.bench!);
+		await manageSheet(page).getByTestId('archive').click();
+		await expect(manageSheet(page).getByTestId('archive')).toHaveAttribute('aria-busy', 'true');
+		await page.keyboard.press('Escape');
+		await expect(manageSheet(page)).toBeHidden();
+
+		// Today is on its way (its data is held) when the answer lands.
+		let arrive!: () => void;
+		const arriving = new Promise<void>((resolve) => (arrive = resolve));
+		let asked = false;
+		await page.route('**/today/__data.json*', async (route) => {
+			asked = true;
+			await arriving;
+			await route.continue();
+		});
+		await page
+			.getByRole('navigation', { name: 'Primary' })
+			.getByRole('link', { name: 'Today', exact: true })
+			.click();
+		await expect.poll(() => asked).toBe(true);
+		release();
+		await expect
+			.poll(async () => {
+				const [row] = await query<{ archived: boolean }>(
+					`select archived_at is not null as archived from coach_threads`
+				);
+				return row!.archived;
+			})
+			.toBe(true);
+		// The answer does not take over the navigation: it waits for it, and the owner arrives at
+		// Today, not at History.
+		await expect(page).toHaveURL(`/coach/${seeded.threads.bench}`);
+		arrive();
+		await expect(page).toHaveURL(/\/today$/);
+		const toast = toastWith(page, 'Conversation archived');
+		await expect(toast).toBeVisible();
+		await expect(page).toHaveURL(/\/today$/);
+		await expect(page.getByTestId('just-archived')).toHaveCount(0);
+		await toast.getByRole('button', { name: 'Undo' }).click();
+		await expect
+			.poll(async () => {
+				const [after] = await query<{ archived: boolean }>(
+					`select archived_at is not null as archived from coach_threads`
+				);
+				return after!.archived;
+			})
+			.toBe(false);
+	});
+
+	test('an archive answered back on a History that shows an earlier archived line keeps that line, and a toast offers Undo', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'bench-month');
+		await postTurn(request, 'Is my week on track?');
+		// The first is archived from its own page: History says so, with Undo.
+		await openManageByName(page, seeded.threads.bench!);
+		await manageSheet(page).getByTestId('archive').click();
+		const line = page.getByTestId('just-archived');
+		await expect(line).toHaveText(`${BENCH_QUESTION}, archived Undo`);
+		await expect(threadRows(page)).toHaveCount(1);
+
+		// The other is opened and archived, and the owner is back on History (its entry, with the
+		// line) before the answer lands.
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(ACTION, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await threadRows(page).first().click();
+		await expect(page).toHaveURL(/\/coach\/[0-9a-f-]{36}$/);
+		await threadName(page).click();
+		await expect(manageSheet(page)).toBeVisible();
+		await manageSheet(page).getByTestId('archive').click();
+		await expect(manageSheet(page).getByTestId('archive')).toHaveAttribute('aria-busy', 'true');
+		await page.keyboard.press('Escape');
+		await expect(manageSheet(page)).toBeHidden();
+		await page.goBack();
+		await expect(page).toHaveURL('/coach/history');
+		await expect(line).toBeVisible();
+		release();
+
+		// The earlier line and its Undo stay: the answer loads the page again without resetting what
+		// it shows, and the toast is the way back for the second.
+		const toast = toastWith(page, 'Conversation archived');
+		await expect(toast).toBeVisible();
+		await expect(line).toHaveText(`${BENCH_QUESTION}, archived Undo`);
+		await expect(page.getByTestId('archived-undo')).toBeVisible();
+		await expect(threadRows(page)).toHaveCount(0);
 	});
 
 	test('a press that is still waiting for the sheet’s code never opens it on another conversation', async ({

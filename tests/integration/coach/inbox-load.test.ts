@@ -4,6 +4,7 @@
  * - /coach/proposals/<id> is that proposal's detail, with the owner's reason for a rejection and
  *   its dates in words in the owner's zone
  * - the list is History's (v2/20f), so /coach/proposals goes there and the load reads no list
+ * - the list beside a proposal leads back to the conversation that opened it (`?from=chat`)
  * - a malformed or unknown id, or someone else's proposal, is the 404 page
  * - a read that fails is the screen's load-failed state, recorded
  *
@@ -18,6 +19,7 @@ import { saveBasics } from '../../../src/lib/server/services/profile/index';
 import { createProposal, rejectProposal } from '../../../src/lib/server/services/coach/proposals';
 import type { CoachDeps } from '../../../src/lib/server/services/coach/shared';
 import {
+	historySearch,
 	leaveForHistory,
 	loadInbox,
 	type InboxData
@@ -100,6 +102,23 @@ describe('the list of proposals, which is History’s', () => {
 		expect(isRedirect(thrown)).toBe(true);
 		expect(thrown).toMatchObject({ status: 307, location: '/coach/history' });
 		expect(() => leaveForHistory(crypto.randomUUID())).not.toThrow();
+	});
+});
+
+describe('the list beside a proposal', () => {
+	const detail = (threadId: string | null) =>
+		({
+			state: 'ready',
+			detail: { card: {}, kind: 'workout_update', dates: [], note: null, threadId }
+		}) as unknown as InboxData;
+
+	it('leads back to the conversation that opened the proposal, and otherwise to the greeting', () => {
+		const thread = crypto.randomUUID();
+		expect(historySearch('chat', detail(thread)).get('from')).toBe(thread);
+		// Not opened from a conversation, a review's proposal with none, or a read that failed.
+		expect(historySearch(null, detail(thread)).get('from')).toBeNull();
+		expect(historySearch('chat', detail(null)).get('from')).toBeNull();
+		expect(historySearch('chat', { state: 'failed' }).get('from')).toBeNull();
 	});
 });
 

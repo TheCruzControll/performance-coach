@@ -267,11 +267,12 @@ test.describe('a cycle review’s next cycle', () => {
 	test.describe('on a desktop window', () => {
 		test.use(DESKTOP);
 
-		test('the list beside the review’s card, labelled, with nothing scrolling sideways', async ({
+		test('History’s list beside the review’s card, the picked row marked, with nothing scrolling sideways', async ({
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, `${INBOX}/${planned}`);
-			await expect(page.getByTestId('inbox-origin').first()).toBeVisible();
+			await expect(row(page, planned)).toHaveAttribute('aria-current', 'page');
+			await expect(card(page)).toBeVisible();
 			await expect(reviewLink(page)).toBeVisible();
 			await reviewLink(page).hover();
 			await expectNoSideScroll(page);

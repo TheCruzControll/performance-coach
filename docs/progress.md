@@ -40,9 +40,10 @@ and updates milestones.md.
 
 - **Instrument v2 at a desk History sits beside the proposal you picked (`v2/20g`), the last of
   seven for `v2/20`.** `/coach/proposals/<id>` is Profile's measure from 1024 px: History's list
-  (`HistoryList`, its title an `h2`, the picked proposal's row `aria-current`) at x = 288 and the
-  proposal behind a hairline at x = 744 with its content at x = 800, the proposal's title the page's
-  one `h1`. The page's load reads History's first page after the proposal (`history`), so a phone
+  (`HistoryList`, its title an `h2`, the picked proposal's row `aria-current`) and the proposal
+  behind a hairline, at the x of Profile's own page (288, 744 and 800 at 1440 px), the proposal's
+  title the page's one `h1`. A proposal the conversation opened (`?from=chat`) has the list's `‹ Coach`
+  lead back to that conversation. The page's load reads History's first page after the proposal (`history`), so a phone
   reads it too and hides it. `InboxList`, `Pending`, the filters, `PageHeader` and the inbox's list
   paging (`INBOX_PAGE`, `?more=`, `?show=`) are gone; `inbox.server.ts` keeps the detail. While the
   proposal's code loads the pane says 'Opening {title}' (one quiet line, no skeleton); a failed
@@ -53,10 +54,13 @@ and updates milestones.md.
   `reset: false` and only when no row is opening and no line is there already (else the toast), and
   a Bring it back answered while the owner is on the way to Archived loads that page again once it
   is open. Precache: `precacheKb` and `precacheFiles` are unchanged; the row adds no file and, by
-  estimate, about 0.1 KB (`ArchivedFoot`'s two imports, in the conversation's lazy chunk) to
-  main's 1,048 of 1,100 KB, and the proposal route's script stays near its 54.8 KB (the list in,
-  the inbox's list and skeleton out). The integration tests, the e2e run, axe and the budgets are
-  CI's to prove.
+  CI measured 291 files and 1,048.8 KB decoded of 1,100 KB. The proposal route's initial script is
+  **57.9 KB** against main's 54.8 KB (+3.1 KB, under the 62 KB limit; the spec expected about flat)
+  and `/coach/history` is 57.0 KB against 56.4: `HistoryList` is about 4.9 KB gzip compiled, with
+  `OlderPages` and the Manage client, against about 2 KB for `InboxList` and `Pending`, not the 1.5
+  KB the spec counted (docs/performance.md). Loading the list lazily would give that back at the cost
+  of a server-rendered list at a desk, so it is not done. The e2e run, axe and the budgets after the
+  review's fixes are CI's to prove.
 - **Instrument v2 History holds the conversations, the proposals and what to know about your coach
   (`v2/20f`), the sixth of seven for `v2/20`.** `/coach/history` is one list under `‹ Coach` and New
   chat: Waiting for you (the proposals waiting, each day proposed, semibold), Conversations (each its

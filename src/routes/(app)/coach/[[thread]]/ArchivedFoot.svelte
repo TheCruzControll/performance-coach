@@ -39,8 +39,8 @@
 	let sending = $state(false);
 	let failed = $state(false);
 
-	/** The owner is still on the page this was sent from, and is not on their way to the list. */
-	const here = () => page.params.thread === id && navigating.to?.route.id !== ARCHIVED;
+	/** The owner is still on the page this was sent from, and is not on their way anywhere else. */
+	const here = () => page.params.thread === id && !navigating.to;
 
 	/**
 	 * The Archived page, open or opening, loads again: it may have been read before the write

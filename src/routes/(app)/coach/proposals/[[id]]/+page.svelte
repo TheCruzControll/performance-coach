@@ -7,8 +7,9 @@
     "Coach, history"): History's list (HistoryList, its title an `h2`, the proposal open beside it
     `aria-current`) at the left and the proposal at the right, behind a hairline, whose title is
     the page's one `h1`. A row of the list opens another proposal in place, keeping the list's
-    scroll and the focus. The list's own `‹ Coach` and New chat stay; this page's back links are
-    hidden.
+    scroll and the focus. The list's own `‹ Coach` and New chat stay, this page's back links are
+    hidden, and when the conversation opened the proposal (`?from=chat`) the list's `‹ Coach` leads
+    back to that conversation (the load gives the list its id).
   - Below it a proposal is its own page (Instrument v2, v2/19e), with one back link and no list
     (the list is in the page for the desk, hidden), whose column fills the screen so its Accept
     sits at the foot. Its back link is '‹ Coach', to the conversation, when the conversation
@@ -47,41 +48,67 @@
 			: null
 	);
 
+	/** The list's `‹ Coach`: the conversation that opened this proposal (`?from=chat`), else the greeting. */
+	const listBack = $derived(
+		data.history.back === '/coach'
+			? COACH
+			: resolve('/(app)/coach/[[thread]]', { thread: data.history.back.slice('/coach/'.length) })
+	);
+
 	// ---- The failed statements ---------------------------------------------------------------
 
 	/** Which statement's Try again is on its way: the list's or the proposal's. */
 	let retrying = $state<'list' | 'proposal' | null>(null);
+	/** Counts the attempts that failed again: each says its statement afresh, so it is announced. */
+	let listAgain = $state(0);
+	let proposalAgain = $state(0);
 
-	/** The list's load failed again (it says so afresh, so it is announced), or arrived. */
+	const statement = (testId: string) =>
+		document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+	/** The list: loaded, focus goes to its heading; failed again, it is said again. */
 	async function retryList() {
 		if (retrying) return;
 		retrying = 'list';
+		const before = statement('load-failed');
 		try {
 			await invalidateAll();
 			await tick();
 		} finally {
 			retrying = null;
 		}
-		// Loaded: the statement is gone with its button, and focus goes to the list's heading.
-		document.getElementById('history-title')?.focus();
+		await tick();
+		const now = statement('load-failed');
+		if (now && now === before) listAgain += 1;
+		else document.getElementById('history-title')?.focus();
 	}
 
-	/** The proposal: its code again, or, when its read failed, the page's load. */
+	/**
+	 * The proposal: its code again, or, when its read failed, the page's load. Once the proposal's
+	 * code has arrived (it renders after it) focus goes to its title; failed again, the statement
+	 * is said again and Try again keeps the focus.
+	 */
 	async function retryProposal() {
 		if (retrying) return;
 		retrying = 'proposal';
+		const before = statement('detail-failed');
 		try {
-			if (detail) {
-				detailAttempt++;
-				await detailCode?.catch(() => {});
-			} else {
-				await invalidateAll();
-			}
+			if (detail) detailAttempt++;
+			else await invalidateAll();
+			await tick();
+			await detailCode?.catch(() => {});
 			await tick();
 		} finally {
 			retrying = null;
 		}
-		document.getElementById('proposal-title')?.focus();
+		await tick();
+		const title = document.getElementById('proposal-title');
+		const now = statement('detail-failed');
+		if (title && !now) title.focus();
+		else if (now) {
+			if (now === before) proposalAgain += 1;
+			now.querySelector('button')?.focus();
+		}
 	}
 
 	// ---- The proposal's code ----------------------------------------------------------------
@@ -134,10 +161,19 @@
 <!-- The failed statement (spec 4.10): the words, the shared line under them and Try again. At the
      foot of a phone's screen, at the top of a desk's column. `level` is the heading it is: the
      page's one h1 for the proposal, an h2 for the list beside it. -->
-{#snippet failure(words: string, testId: string, level: 1 | 2, busy: boolean, onretry: () => void)}
+{#snippet failure(
+	words: string,
+	testId: string,
+	level: 1 | 2,
+	busy: boolean,
+	again: number,
+	onretry: () => void
+)}
 	<section class="failed" role="alert" data-testid={testId}>
-		<svelte:element this={level === 1 ? 'h1' : 'h2'} class="statement">{words}</svelte:element>
-		<p class="body">{CONVERSATION_FAILED.body}</p>
+		{#key again}
+			<svelte:element this={level === 1 ? 'h1' : 'h2'} class="statement">{words}</svelte:element>
+			<p class="body">{CONVERSATION_FAILED.body}</p>
+		{/key}
 		<div class="again">
 			<Button variant="secondary" size="lg" block {busy} onclick={onretry}>Try again</Button>
 		</div>
@@ -162,7 +198,7 @@
 	<!-- History's list: at a desk only, beside the proposal. -->
 	<div class="list" bind:this={list}>
 		{#if data.history.failed}
-			<a class="back-link" href={COACH} data-testid="coach-back">
+			<a class="back-link" href={listBack} data-testid="coach-back">
 				<Icon name="chevron-left" size={16} /> Coach
 			</a>
 			{@render failure(
@@ -170,6 +206,7 @@
 				'load-failed',
 				2,
 				retrying === 'list',
+				listAgain,
 				retryList
 			)}
 		{:else}
@@ -184,6 +221,7 @@
 				'detail-failed',
 				1,
 				retrying === 'proposal',
+				proposalAgain,
 				retryProposal
 			)}
 		{:else}
@@ -203,6 +241,7 @@
 					'detail-failed',
 					1,
 					retrying === 'proposal',
+					proposalAgain,
 					retryProposal
 				)}
 			{/await}
@@ -211,13 +250,9 @@
 </div>
 
 <style>
-	/* One column below 1024 px, where an open proposal is a page of its own; from 1024 px a split
-	   screen's two in Profile's measure (layout.css), the list beside the proposal. */
-	.inbox {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-	}
-
+	/* Below 1024 px an open proposal is a page of its own (the flex column below); from 1024 px
+	   the split screen's two columns are Profile's measure (layout.css), the list beside the
+	   proposal. No grid rule here: a scoped one would outrank layout.css's columns. */
 	.list {
 		min-width: 0;
 	}
@@ -304,7 +339,12 @@
 			padding-top: calc(var(--space-12) + 1.375rem);
 		}
 
-		.opening,
+		/* The line's own box starts at the title's top, so it is a margin, not padding. */
+		.opening {
+			padding-top: 0;
+			margin-top: var(--space-10);
+		}
+
 		.failed {
 			padding-top: var(--space-10);
 		}

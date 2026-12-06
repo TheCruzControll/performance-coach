@@ -29,6 +29,15 @@ export function leaveForHistory(id: string | undefined): asserts id is string {
 	if (id === undefined) redirect(307, '/coach/history');
 }
 
+/**
+ * The query History's list is read with beside a proposal: the conversation that opened the
+ * proposal (`?from=chat` on its page) is the list's way back (`‹ Coach`), else the greeting.
+ */
+export function historySearch(from: string | null, inbox: InboxData): URLSearchParams {
+	const threadId = from === 'chat' && inbox.state === 'ready' ? inbox.detail.threadId : null;
+	return new URLSearchParams(threadId ? { from: threadId } : {});
+}
+
 /** What each kind of proposal is called on its page. */
 const KIND_WORDS: Record<string, string> = {
 	program_adjustment: 'Program change',

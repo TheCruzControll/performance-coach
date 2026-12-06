@@ -21,7 +21,7 @@
 -->
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
@@ -111,14 +111,17 @@
 				return;
 			}
 			if (!gone) open = false;
-			// Navigating is the owner's to be taken to only while they are still on this conversation.
-			// Where they have gone since: on History, its list loads again with the line (in place, and
-			// kept over a reload); anywhere else the page loads again and a toast offers Undo.
-			if (page.params.thread === target.id) {
+			// Navigating is the owner's to be taken to only while they are still on this conversation
+			// and not already on their way off it. Where they have gone since: on History, its list
+			// loads again with the line (in place, and kept over a reload); anywhere else the page
+			// loads again and a toast offers Undo. An answer acts on the page it finds and keeps what
+			// that page shows (its page state, the navigation under way), so it never goes anywhere.
+			if (page.params.thread === target.id && !navigating.to) {
 				await goto(HISTORY, { state: { justArchived: target }, persistState: true });
 			} else if (page.url.pathname === HISTORY && !navigating.to && !page.state.justArchived) {
 				// In place, and not over anything: a row tapped and on its way is not cancelled by it, and
-				// an earlier line, with its Undo, is not replaced by it (both take the toast below).
+				// an earlier line, with its Undo, is not replaced by it (both take the toast below, which
+				// loads the page again with refreshAll, since invalidateAll would drop that line).
 				// reset: false keeps the scroll and the focus where the owner has them.
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- History as it is (its ?from=)
 				await goto(page.url.href, {
@@ -129,7 +132,9 @@
 					persistState: true
 				});
 			} else {
-				await invalidateAll();
+				// A navigation under way is let finish, then the page it lands on loads again.
+				if (navigating.to) await navigating.complete?.catch(() => {});
+				await refreshAll();
 				toast.show('Conversation archived', {
 					duration: 6000,
 					action: { label: 'Undo', onclick: () => void undo(target.id) }
