@@ -200,7 +200,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '1.12',
 		quote: 'log sessions',
 		surface: 'screen',
-		meets: ['src/routes/workout/Logger.svelte', 'src/lib/server/services/workouts/sync.ts'],
+		meets: ['src/routes/workout/set-actions.ts', 'src/lib/server/services/workouts/sync.ts'],
 		proof: [
 			{ kind: 'e2e', file: 'e2e/journey-strength.serial.e2e.ts', title: STRENGTH_JOURNEY },
 			{
@@ -257,7 +257,8 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'e2e',
 				file: 'e2e/workout-shell.desktop.e2e.ts',
-				title: 'the side and main columns sit side by side, centred, with no sideways scroll'
+				title:
+					'the main column has the set alone, under a top line that spans the page, with no sideways scroll'
 			},
 			{
 				kind: 'e2e',

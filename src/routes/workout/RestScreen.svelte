@@ -12,6 +12,9 @@
   animation of transform on the compositor, restarted from the timestamps on each change, phase
   and return to the page; with motion reduced it steps once a second. Everything said is in
   set-screen-words.ts (restNext, restButton, restHint, restTimeName) and rest-words.ts.
+  The set this rest follows not saved on this device (`unsaved`, v2/10d): as the set screen says
+  it (W8), the hint is the one red line and the button reads Try again (`onretry`), while the rest
+  runs on above them; once saved, it is Start next set again.
 -->
 <script lang="ts">
 	import type { RestState } from '#lib/domain/workout/types.ts';
@@ -40,9 +43,22 @@
 		onpick: (effort: number) => void;
 		/** Start next set, or Start set 3 once over: the rest clears, the next set's screen shows. */
 		onnext: () => void;
+		/** What this device could not save, in words (set-screen-words.ts's notSavedLine), or null. */
+		unsaved?: string | null;
+		/** Try again, while something is not saved. */
+		onretry?: () => void;
 	}
 
-	let { rest, effort, next, onadd, onpick, onnext }: Props = $props();
+	let {
+		rest,
+		effort,
+		next,
+		onadd,
+		onpick,
+		onnext,
+		unsaved = null,
+		onretry = () => {}
+	}: Props = $props();
 
 	let now = $state(Date.now());
 
@@ -111,7 +127,11 @@
 				></div>
 			{/key}
 		</div>
-		<p class="hint">{restHint(reading.phase)}</p>
+		{#if unsaved}
+			<p class="hint error" role="alert" data-testid="not-saved">{unsaved}</p>
+		{:else}
+			<p class="hint">{restHint(reading.phase)}</p>
+		{/if}
 		<span class="visually-hidden" role="status">{over ? 'Rest over' : ''}</span>
 	</div>
 	<div class="effort">
@@ -123,13 +143,14 @@
 		<span class="next-trailing">{following.trailing}</span>
 	</div>
 	<div class="action">
-		<!-- One button that changes its words and weight, so the focus stays on it once over. -->
+		<!-- One button that changes its words and weight, so the focus stays on it once over, and
+		     while something is not saved, when it is Try again. -->
 		<Button
-			variant={over ? 'primary' : 'secondary'}
+			variant={over || unsaved ? 'primary' : 'secondary'}
 			size="lg"
 			block
-			onclick={onnext}
-			data-testid="start-next">{button}</Button
+			onclick={unsaved ? onretry : onnext}
+			data-testid="start-next">{unsaved ? 'Try again' : button}</Button
 		>
 	</div>
 </section>
@@ -214,6 +235,10 @@
 		padding-top: var(--space-3-5);
 		font: var(--type-secondary);
 		color: var(--color-text-tertiary);
+	}
+
+	.hint.error {
+		color: var(--color-danger);
 	}
 
 	.effort {

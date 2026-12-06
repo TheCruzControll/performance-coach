@@ -193,7 +193,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '3.14',
 		quote: 'owner records weight, reps, RPE',
 		surface: 'screen',
-		meets: ['src/routes/workout/Logger.svelte', 'src/lib/server/services/workouts/sync.ts'],
+		meets: ['src/routes/workout/set-actions.ts', 'src/lib/server/services/workouts/sync.ts'],
 		proof: [
 			{
 				kind: 'e2e',

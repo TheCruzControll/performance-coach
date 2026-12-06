@@ -1,7 +1,7 @@
 /**
- * /workout's current exercise before the app starts, in a desktop window (1440 × 900): the card
- * this device kept is painted where the view's main column puts it, beside the side list's empty
- * place, and the app's card replaces it there (workout-prepaint.e2e.ts has the rest).
+ * /workout's current set before the app starts, in a desktop window (1440 × 900): the set screen
+ * this device kept is painted where the view's column puts it (v2/10e centres it), and the app's
+ * set screen replaces it there (workout-prepaint.e2e.ts has the rest).
  */
 import { test } from '@playwright/test';
 import { expectCardBeforeTheApp } from './workout-prepaint-support';

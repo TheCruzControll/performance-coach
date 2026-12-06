@@ -6,11 +6,15 @@
     one button. Use 102.5 × 5 keeps the numbers for this set only (`onuse`), as the logger keeps
     what the owner changes, and closes; Done then logs them. A timed set's button logs at once
     instead (`onlog`, Log 0:40), since nothing was held. Opened on a numeral, that field's value
-    has the focus; opened by Done with a value missing, it shows that field's error.
+    has the focus; opened by Done with a value missing (a weight, or reps not given yet), it
+    shows that field's error. Use and Log ask for what is still missing the same way
+    (set-input.ts's missingToLog): reps not given yet, which their stepper draws as 0, are never
+    taken as 0 until the owner gives a number.
   - N2, `mode="fewer"`: How many did you get? The reps alone, from the planned reps less one up to
     them, and Log 100 × 3, which logs the set at once with the reps missed (`onlog`).
   Each opening starts from the set's values; Escape, the ×, the backdrop or a drag down close it
-  without taking anything. If another device or tab logs this set meanwhile, its key changes and
+  without taking anything, Escape from a value too unless something is being typed there: then
+  the first Escape cancels the edit and the second closes. If another device or tab logs this set meanwhile, its key changes and
   the sheet closes, as the logger's edits are dropped. What it hands back is valuesOf's ten
   fields; a logged set has no effort, which the resting screen asks after it. A BottomSheet, a
   centred 480 px dialog from 1024 px. Code-split: the caller loads it from its opener.
@@ -27,7 +31,7 @@
 	import {
 		AMOUNT_STEPS,
 		MISSED_REPS_MAX,
-		missingInput,
+		missingToLog,
 		NEEDS_AMOUNT,
 		NEEDS_WEIGHT,
 		parseTime
@@ -82,14 +86,18 @@
 	let missing = $state<Field | null>(null);
 	/** The set the sheet opened for. */
 	let openedFor = '';
+	/** Something was typed into the value that has the focus, since it took it. */
+	let typed = false;
 
-	// Each opening starts again from the set's values, with the error it was opened for.
+	// Each opening starts again from the set's values, with the error it was opened for, and
+	// nothing typed.
 	$effect.pre(() => {
 		if (!open) return;
 		untrack(() => {
 			draft = mode === 'fewer' ? { reps: Math.max(0, top - 1) } : {};
 			missing = error;
 			openedFor = setKey;
+			typed = false;
 		});
 	});
 
@@ -122,8 +130,38 @@
 		});
 	}
 
+	/**
+	 * Escape closes the sheet without taking anything (5.1), from a value too, which the sheet
+	 * opens in: a value keeps Escape only to cancel what is being typed into it (NumberStepper), so
+	 * there the first Escape cancels the edit and the second closes.
+	 */
+	function escape(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || typed || !(event.target instanceof HTMLInputElement)) return;
+		// The value's own Escape still leaves its edit; the dialog takes none of it.
+		event.preventDefault();
+		open = false;
+	}
+
+	/**
+	 * The steppers' box hears Escape before the values do, and a value taking the focus. Attached
+	 * before focusTapped, so it hears the focus the sheet opens with too.
+	 */
+	function listen(body: HTMLElement) {
+		const focused = () => (typed = false);
+		body.addEventListener('keydown', escape, { capture: true });
+		body.addEventListener('focusin', focused);
+		return () => {
+			body.removeEventListener('keydown', escape, { capture: true });
+			body.removeEventListener('focusin', focused);
+		};
+	}
+
 	function take(event: MouseEvent) {
-		const lacking = missingInput(fields, set);
+		// A tap landing while the sheet closes does nothing: it was closed without taking.
+		if (!open) return;
+		// Reps not given yet are asked for, as a weight is: the 0 their stepper draws is not a
+		// number the owner gave, so nothing is kept or logged with it.
+		const lacking = missingToLog(fields, set);
 		if (lacking) {
 			missing = lacking;
 			return;
@@ -134,7 +172,7 @@
 					? Math.min(MISSED_REPS_MAX, defaultMissedReps({ repsMin: top }, set.reps))
 					: 0;
 			// As Done logs a set: with no effort, which the resting screen asks after it.
-			onlog(valuesOf({ ...set, [amount]: set[amount] ?? 0, missedReps, rpe: null }), event);
+			onlog(valuesOf({ ...set, missedReps, rpe: null }), event);
 		} else {
 			onuse(valuesOf(set));
 		}
@@ -148,7 +186,7 @@
 	hideTitle={mode === 'numbers'}
 	data-testid={mode === 'fewer' ? 'fewer-reps' : 'stepper-sheet'}
 >
-	<div class="steppers" data-mode={mode} {@attach focusTapped}>
+	<div class="steppers" data-mode={mode} {@attach listen} {@attach focusTapped}>
 		{#if mode === 'fewer'}
 			<NumberStepper
 				label="Reps"
@@ -157,6 +195,7 @@
 				unit={AMOUNT_STEPS.reps.unit}
 				chars={AMOUNT_STEPS.reps.chars}
 				onchange={(v) => edit({ reps: v })}
+				ondraft={() => (typed = true)}
 				data-testid="fewer-reps-count"
 			/>
 			{#if missing === 'load'}
@@ -177,6 +216,7 @@
 					chars={5}
 					error={missing === 'load' ? NEEDS_WEIGHT : null}
 					onchange={(v) => edit({ [column]: fields.load === 'weight' || v > 0 ? v : null })}
+					ondraft={() => (typed = true)}
 					data-testid="edit-xl"
 				/>
 			{/if}
@@ -191,8 +231,9 @@
 				format={amount === 'seconds' ? formatDuration : undefined}
 				chars={AMOUNT_STEPS[amount].chars}
 				parse={amount === 'seconds' ? parseTime : undefined}
-				error={missing === 'amount' && amount !== 'reps' ? NEEDS_AMOUNT[amount] : null}
+				error={missing === 'amount' ? NEEDS_AMOUNT[amount] : null}
 				onchange={(v) => edit({ [amount]: v })}
+				ondraft={() => (typed = true)}
 				data-testid="edit-m"
 			/>
 		{/if}

@@ -1,15 +1,13 @@
 <!--
-  /design → Workout (loaded when its section opens): every src/lib/ui/workout component in each
-  of its states, from workout-fixture.ts, so each can be audited and screenshotted on its own.
-  Components that hold a fixed id (ExerciseCard, SetLogger, UpNext: one per page) show one state
-  at a time, picked above them. The timers run and their controls work; the history sheet asks
-  the real endpoint, so its specs answer it. The set's sheets (v2/10c), which the workout opens
-  from v2/10d, open from buttons, each code-split as the workout will load it, and say under them
-  what they handed back.
+  /design → Workout (loaded when its section opens): every workout component in each of its
+  states, from workout-fixture.ts, so each can be audited and screenshotted on its own. The set
+  screen holds fixed ids (one per page), so it shows one kind of set at a time, picked above it.
+  The timers run and their controls work; the history sheet asks the real endpoint, so its specs
+  answer it. The set's sheets (v2/10c), which the workout opens from the set screen (v2/10d), open
+  from buttons, each code-split as the workout loads it, and say under them what they handed back.
 -->
 <script lang="ts">
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
-	import { defaultMissedReps } from '#lib/domain/workout/prefill.ts';
 	import {
 		addRest,
 		pauseRest,
@@ -24,45 +22,37 @@
 	import ChoiceGroup from '#lib/ui/components/ChoiceGroup.svelte';
 	import Section from '#lib/ui/components/Section.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
-	import ExerciseCard from '#lib/ui/workout/ExerciseCard.svelte';
 	import EffortRow from '#lib/ui/workout/EffortRow.svelte';
 	import ExerciseHistorySheet from '#lib/ui/workout/ExerciseHistorySheet.svelte';
-	import SetLogger from '#lib/ui/workout/SetLogger.svelte';
 	import SetRow from '#lib/ui/workout/SetRow.svelte';
 	import Stopwatch from '#lib/ui/workout/Stopwatch.svelte';
 	import SyncPill from '#lib/ui/workout/SyncPill.svelte';
-	import UpNext from '#lib/ui/workout/UpNext.svelte';
 	import type { LoggedSet } from '#lib/domain/workout/index.ts';
 	import { targetWords } from '#lib/ui/workout/set-screen-words.ts';
 	import type ExercisesSheet from '../workout/ExercisesSheet.svelte';
 	import RestScreen from '../workout/RestScreen.svelte';
+	import SetScreen from '../workout/SetScreen.svelte';
 	import type SetsSheet from '../workout/SetsSheet.svelte';
 	import type StepperSheet from '../workout/StepperSheet.svelte';
 	import type WhatHappenedSheet from '../workout/WhatHappenedSheet.svelte';
 	import {
-		CARDS,
-		type CardFixture,
 		EXERCISE_ITEMS,
 		HISTORY_FALLBACK,
 		HOLD,
-		LOGGERS,
 		NUMBERS,
 		SET_ROWS,
+		SET_SCREENS,
 		setsSoFar,
-		SYNC_STATES,
-		UP_NEXT,
-		upNextView
+		SYNC_STATES
 	} from './workout-fixture.ts';
 
 	const choices = <K extends string>(record: Record<K, { label: string }>) =>
 		(Object.keys(record) as K[]).map((value) => ({ value, label: record[value].label }));
 
-	let loggerKind = $state<keyof typeof LOGGERS>('weight');
-	let cardKind = $state<keyof typeof CARDS>('baseline');
-	let upNextKind = $state<keyof typeof UP_NEXT>('partner');
-	const logger = $derived(LOGGERS[loggerKind]);
-	const card: CardFixture = $derived(CARDS[cardKind]);
-	const view = $derived(upNextView(UP_NEXT[upNextKind]));
+	let setKind = $state<keyof typeof SET_SCREENS>('barbell');
+	const setScreen = $derived(SET_SCREENS[setKind].screen);
+	/** What the set screen's last tap asked for, in words. */
+	let tapped = $state('nothing yet');
 
 	const now = Date.now();
 	const MINUTE = 60_000;
@@ -109,6 +99,8 @@
 	/** As a coach answer's exercise source opens it: by exercise id alone. */
 	const openHistoryById = () => (history = { exerciseId: '00000000-0000-4000-8000-0000000d0101' });
 	const logged = () => toast.show('Set logged', { tone: 'positive' });
+	/** A set screen's tap, said under it. */
+	const saying = (words: string) => () => (tapped = words);
 	/** The effort scale picks one value at a time; it starts unpicked, as a set just logged does. */
 	let effort = $state<number | null>(null);
 
@@ -194,26 +186,25 @@
 		</ol>
 	</Section>
 
-	<Section title="Set logger" gap="md">
+	<Section title="Set screen" gap="md">
 		<ChoiceGroup
-			legend="Measure and load"
-			options={choices(LOGGERS)}
-			bind:value={loggerKind}
-			data-testid="logger-kind"
+			legend="Kind of set"
+			options={choices(SET_SCREENS)}
+			bind:value={setKind}
+			data-testid="set-kind"
 		/>
-		<div class="thumb">
-			<SetLogger
-				setKey={loggerKind}
-				heading={logger.heading}
-				fields={logger.fields}
-				values={logger.values}
-				increment={logger.increment}
-				loadHint={logger.loadHint}
-				oncomplete={logged}
-				missedFor={(reps) => defaultMissedReps({ repsMin: logger.values.reps }, reps)}
-				secondary={{ label: 'Skip set', icon: 'arrow-right', onclick: () => {} }}
+		<div class="screen" data-testid="set-screen-specimen">
+			<SetScreen
+				screen={setScreen}
+				ondone={logged}
+				onmore={saying(setScreen.extra ? 'not now' : 'what happened')}
+				onnumeral={(field) => (tapped = `change the ${field}`)}
+				onexercise={saying('the exercise’s options')}
+				ondashes={saying('sets so far')}
+				onhistory={openHistory}
 			/>
 		</div>
+		<p class="caption" data-testid="set-tapped">Tapped: {tapped}</p>
 	</Section>
 
 	<Section title="Effort scale" gap="md">
@@ -347,6 +338,17 @@
 				/>
 			{/each}
 		</div>
+		<!-- The strength workout's top line (v2/10d): the time alone, running and paused. -->
+		<div class="inline" data-testid="stopwatches-plain">
+			{#each stopwatches as stopwatch, i (i)}
+				<Stopwatch
+					{stopwatch}
+					variant="plain"
+					onpause={() => (stopwatches[i] = pauseStopwatch(stopwatch, Date.now()))}
+					onoptions={() => ((chosen = i), (options = true))}
+				/>
+			{/each}
+		</div>
 		<BottomSheet bind:open={options} title="Workout time paused">
 			{#snippet footer()}
 				<div class="choice">
@@ -368,40 +370,6 @@
 				<li><SyncPill {status} onopen={status.state === 'synced' ? undefined : () => {}} /></li>
 			{/each}
 		</ul>
-	</Section>
-
-	<Section title="Up next" gap="md">
-		<ChoiceGroup
-			legend="Moment"
-			options={choices(UP_NEXT)}
-			bind:value={upNextKind}
-			data-testid="up-next-kind"
-		/>
-		<UpNext {view} onstart={() => {}} onfinish={() => {}} onadd={() => {}} />
-	</Section>
-
-	<Section title="Exercise card" gap="md">
-		<ChoiceGroup
-			legend="Card state"
-			options={choices(CARDS)}
-			bind:value={cardKind}
-			data-testid="card-kind"
-		/>
-		<ExerciseCard
-			exercise={card.exercise}
-			status={card.status}
-			noPrevious={card.noPrevious}
-			onhistory={openHistory}
-		>
-			{#snippet actions()}
-				{#if !card.status || card.status.text !== 'Stopped'}
-					<Button variant="secondary" icon="refresh" aria-label="Exercise options">Options</Button>
-				{/if}
-			{/snippet}
-			{#each card.rows as row (row.setIndex)}
-				<SetRow {row} />
-			{/each}
-		</ExerciseCard>
 	</Section>
 
 	<Section title="Exercise history" gap="md">
@@ -461,18 +429,9 @@
 		gap: var(--space-4);
 	}
 
-	/*
-	 * The logger as it sits in the thumb zone: full-bleed below 1024 px, its negative foot margin
-	 * paid back here, and sticky only within this box, so it never floats over the gallery.
-	 */
-	.thumb {
-		display: flow-root;
-		padding-bottom: calc(var(--space-8) + var(--safe-bottom));
-	}
-
-	@media (width >= 64rem) {
-		.thumb {
-			padding-bottom: 0;
-		}
+	/* The set screen as the workout's column shows it: the phone's 390 px at most. */
+	.screen {
+		display: flex;
+		max-width: 24.375rem; /* 390, Paper */
 	}
 </style>

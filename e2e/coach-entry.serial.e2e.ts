@@ -1,7 +1,7 @@
 /**
- * Ask the coach (src/lib/ui/ask-link.ts): from a workout (the exercise's Options sheet,
- * ExerciseActionsSheet) and from an exercise's history (ExerciseHistorySheet, opened from the
- * workout); Today no longer has one, Coach is a tab (v2/06b). Each opens Coach on a new conversation with its
+ * Ask the coach (src/lib/ui/ask-link.ts): from a workout (the exercise's options, which the set's
+ * label line opens: ExerciseActionsSheet) and from an exercise's history (ExerciseHistorySheet,
+ * opened from the workout by the set's hint when it reads last time, v2/10d); Today no longer has one, Coach is a tab (v2/06b). Each opens Coach on a new conversation with its
  * question in the composer under its context chip; a workout's question names the workout, and
  * the turn it starts reads that workout. Offline, the link is Coach's designed offline state,
  * which loads the question once back online. The history sheet a coach answer opens (by exercise
@@ -10,13 +10,15 @@
  * Serial: the program, the workout and the coach rows are the one owner's (e2e/coach-support.ts).
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { addDays } from '../src/lib/domain/calendar';
 import type { StrengthKit } from '../src/lib/domain/workout';
 import { lastRun, openThread, query, resetCoach, seedCoach } from './coach-support';
 import { DESKTOP, expectMainCentred, expectNoSideScroll } from './desktop';
-import { PROGRAM_TZ } from './program-support';
+import { PROGRAM_TZ, seedProgram } from './program-support';
 import { captureScreen, trackConsoleErrors } from './support';
 import { startFromKit } from './workout-start-support';
+import { gotoWorkout, seedWorkout } from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
 
@@ -32,14 +34,49 @@ const WORKOUT_QUESTION = 'Can we change today’s workout?';
 
 const composer = (page: Page) => page.getByRole('form', { name: 'Message your coach' });
 const message = (page: Page) => composer(page).getByRole('textbox', { name: 'Message' });
-const card = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise');
+const setScreen = (page: Page) => page.getByTestId('workout-main').getByTestId('set-logger');
 const actionsSheet = (page: Page) => page.getByTestId('exercise-actions-sheet');
 const historySheet = (page: Page) => page.getByTestId('exercise-history-sheet');
 
-/** The card's Options sheet, open. */
+/** The exercise's options, opened from the set's label line (v2/10d). */
 async function openActions(page: Page) {
-	await card(page).getByTestId('exercise-actions').click();
+	await setScreen(page).getByTestId('exercise-line').click();
 	await expect(actionsSheet(page).getByTestId('action-skip')).toBeVisible();
+}
+
+/**
+ * Today's planned workout started from its kit, as startFromKit does, with the first exercise's
+ * session of a week ago in the kit (as the server sends it once there is one): the set screen's
+ * hint then reads last time, and opens the exercise's history (v2/10d).
+ */
+async function startWithLastTime(page: Page, request: APIRequestContext) {
+	const program = await seedProgram(request, { fixture: 'workout-day', start: 'this_week' });
+	const session = program.sessions.find((s) => s.date === program.today)!;
+	const response = await request.get(`/api/workouts/kit?lineage=${session.lineage}`);
+	expect(response.status(), `the kit of '${session.title}'`).toBe(200);
+	const kit = (await response.json()) as StrengthKit;
+	const first = kit.exercises[0]!;
+	first.previous = {
+		date: addDays(kit.date, -7),
+		sets: [
+			{
+				reps: 5,
+				seconds: null,
+				metres: null,
+				weight: 100,
+				assistance: null,
+				unit: 'kg',
+				rpe: 8,
+				missedReps: 0,
+				isWarmup: false,
+				isExtra: false
+			}
+		]
+	};
+	await seedWorkout(page, kit, { startedMinutesAgo: 5 });
+	await gotoWorkout(page, 'strength', { sync: 'real' });
+	await expect(page.locator('main#main[data-store]')).toBeAttached();
+	return first.exercise;
 }
 
 /** Coach, opened by an entry: its question waiting under its chip, about `ref` (or nothing). */
@@ -126,11 +163,13 @@ test('from an exercise’s history on the workout: how that exercise has progres
 	page,
 	request
 }, testInfo) => {
-	const { kit } = await startFromKit(page, request);
-	const name = (await card(page).getByRole('heading', { level: 2 }).textContent())!.trim();
-	const exercise = (kit as StrengthKit).exercises.find((e) => e.exercise.name === name)!.exercise;
+	const exercise = await startWithLastTime(page, request);
+	const { name } = exercise;
+	await expect(setScreen(page).getByTestId('set-name')).toHaveText(name);
 
-	await card(page).getByTestId('exercise-history-open').click();
+	await setScreen(page)
+		.getByRole('button', { name: /last week/i })
+		.click();
 	const ask = historySheet(page).getByTestId('ask-coach');
 	await expect(ask).toContainText(`How has my ${name} progressed?`);
 	await captureScreen(page, testInfo, 'coach-entry-history-sheet');

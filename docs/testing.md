@@ -367,14 +367,14 @@ a second device taking over, a failed passkey and recovery, a stale proposal, co
 should refuse or cannot ground) and the spec files that drive it. Each path is driven on the
 iPhone viewport and in a 1440 × 900 window, on Chromium. The desktop cases:
 
-| Failure path                     | Its desktop case                                                                                                                                                                                                                                          |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A whole workout logged offline   | `journey-offline.serial.e2e.ts`, "in a desktop window": the phone case's steps through one helper, moving between the exercises with the side list (the row keeps the focus, its count reads every set); `offline.e2e.ts` also runs in `desktop-chromium` |
-| The app killed mid-set           | `persistence-matrix.serial.e2e.ts`, "in a desktop window": the same SIGKILL and relaunch in a Desktop Chrome window at 1440 × 900 on its own profile; the side list marks the exercise and the rest timer docks atop the main column                      |
-| A second device taking over      | `workout-start.serial.e2e.ts` (the conflict sheet as a dialog) and `workout-resume.serial.e2e.ts` (the resume line beside the rail)                                                                                                                       |
-| A failed passkey and recovery    | `auth-screens.desktop.e2e.ts`, in `desktop-chromium`                                                                                                                                                                                                      |
-| A stale proposal                 | `review-next-week.serial.e2e.ts` (a plan changed since the review) and `next-cycle.serial.e2e.ts` (a profile changed since the preview): the card or notice in the review's column, beside the reviews list with this review current                      |
-| A coach message it cannot ground | `review-narrative.serial.e2e.ts` (the policy's replacement in the review's column, beside the list) and `coach-states.serial.e2e.ts` (each coach state in a desktop window)                                                                               |
+| Failure path                     | Its desktop case                                                                                                                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A whole workout logged offline   | `journey-offline.serial.e2e.ts`, "in a desktop window": the phone case's steps through one helper, All exercises reading every set each exercise logged; `offline.e2e.ts` also runs in `desktop-chromium`                            |
+| The app killed mid-set           | `persistence-matrix.serial.e2e.ts`, "in a desktop window": the same SIGKILL and relaunch in a Desktop Chrome window at 1440 × 900 on its own profile; the resting screen heads the main column and All exercises marks the exercise  |
+| A second device taking over      | `workout-start.serial.e2e.ts` (the conflict sheet as a dialog) and `workout-resume.serial.e2e.ts` (the resume line beside the rail)                                                                                                  |
+| A failed passkey and recovery    | `auth-screens.desktop.e2e.ts`, in `desktop-chromium`                                                                                                                                                                                 |
+| A stale proposal                 | `review-next-week.serial.e2e.ts` (a plan changed since the review) and `next-cycle.serial.e2e.ts` (a profile changed since the preview): the card or notice in the review's column, beside the reviews list with this review current |
+| A coach message it cannot ground | `review-narrative.serial.e2e.ts` (the policy's replacement in the review's column, beside the list) and `coach-states.serial.e2e.ts` (each coach state in a desktop window)                                                          |
 
 Start it on a branch whose `ci.yml` has the `evidence` input:
 
@@ -1550,9 +1550,9 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 | Spec                                                    | What it proves                                                                          |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `workout-shell`                                         | Restored from IndexedDB alone; empty, no-storage and 'App updated' states               |
-| `workout-strength`, `workout-log`                       | The current exercise mid-set; a set prefilled, logged in one tap, done in the frame     |
+| `workout-strength`, `workout-log`                       | The set as the screen, prefilled; one Done logs it in the frame, the same box each set  |
 | `workout-sets`                                          | Edit, delete, skip, missed reps and extra sets, the outbox in order                     |
-| `workout-navigation`                                    | Swipe, Previous and Next, the side list by keyboard, Up next                            |
+| `workout-flow`                                          | On by itself after a last set, said; All exercises kept on reload (phone only)          |
 | `workout-rest`, `workout-plates`, `workout-settings`    | The rest timer after a reload, the plate calculator from a set, settings, Train's timer |
 | `workout-sync-wiring`, `workout-sync`                   | One engine to Postgres; Fix, Try again and Discard; a 401 and a recovery session        |
 | `workout-start`, `workout-entry`, `workout-resume`      | Start by URL, offline from a saved kit, from Today and Train; Resume and Continue here  |
@@ -2098,12 +2098,12 @@ Authentication guards it):
    full window width and at about 1024 px; hover and Tab focus visible on the rail, rows and
    buttons; the new-goal sheet (Profile → Goals) opens as a centred dialog and Escape closes it;
    nothing scrolls sideways.
-8. Workout (M4), on the iPhone: log a whole session one-handed (steppers, RPE chips, Complete
-   set); lock the phone during a rest and reopen: the timer reads the right time, or 'Rest over'
-   with how long ago; airplane mode in the middle of a session: sets keep logging, a reload
-   restores the workout, and back online the sync pill reads Saved; installed to the home
-   screen (Safari), the workout header sits under the status bar and the logger and the rest
-   pill above the home indicator.
+8. Workout (M4, the set screen since v2/10d), on the iPhone: log a whole session one-handed
+   (Done, the numbers sheet, the effort on the resting screen); lock the phone during a rest and
+   reopen: the timer reads the right time, or 'Rest over' with how long ago; airplane mode in the
+   middle of a session: sets keep logging, a reload restores the workout, and back online the sync
+   pill reads Saved; installed to the home screen (Safari), the top line sits under the status bar
+   and Done and Start next set above the home indicator.
 9. Coach (M5), a streamed answer and Stop, on the iPhone: on the Coach tab, ask a question about
    your training. The question appears at once with 'Thinking…' under it; that one quiet line names
    each step as it runs, and gives way to the words, which arrive block by block while the page

@@ -14,8 +14,11 @@ import { expect, test, type Page } from '@playwright/test';
 import type { StrengthKit } from '../src/lib/domain/workout';
 import { captureScreen } from './support';
 import {
+	enterNumbers,
+	exerciseName,
 	forceSafeArea,
 	gotoWorkout,
+	goToExercise,
 	readOutbox,
 	readWorkout,
 	seedWorkout,
@@ -27,10 +30,13 @@ test.beforeAll(async () => {
 	kit = (await workoutDay()).strength;
 });
 
-const card = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
+/** The leg press, at 120 kg (its kit has no weight for it: the set screen shows a dash). */
+const LEG_PRESS = { load: '120' };
+
+/** The set screen (v2/10d): its exercise (a superset's with its label: 'A2 Plank'), its label line. */
+const heading = exerciseName;
 const logger = (page: Page) => page.getByTestId('set-logger');
-const next = (page: Page) => page.getByTestId('exercise-next');
+const line = (page: Page) => logger(page).getByTestId('exercise-line');
 /** The resting screen (v2/10b): the whole screen while a rest is held after a set. */
 const pill = (page: Page) => page.getByTestId('rest-timer');
 const time = (page: Page) => pill(page).getByTestId('rest-time');
@@ -56,17 +62,25 @@ const readBar = (page: Page) =>
 		written: (el as HTMLElement).style.transform
 	}));
 
-/** Seeds the workout, opens /workout with the clock installed, and goes to exercise `name`. */
-async function open(page: Page, name = 'Back squat', { pause = true } = {}): Promise<string> {
+/**
+ * Seeds the workout, opens /workout with the clock installed, goes to exercise `name` (All
+ * exercises) and, given `load`, sets its weight (N1): its sheets run on the page's frames, so
+ * before the clock is paused.
+ */
+async function open(
+	page: Page,
+	name = 'Back squat',
+	{ pause = true, load }: { pause?: boolean; load?: string } = {}
+): Promise<string> {
 	await page.clock.install();
 	const workoutId = await seedWorkout(page, kit);
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await expect(logger(page)).toBeVisible();
+	await goToExercise(page, name);
+	if (load) await enterNumbers(page, { load });
 	// Time stands still from here: each step moves it on by hand.
 	if (pause) await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
-	while ((await heading(page).textContent())?.trim() !== name) await next(page).click();
-	await expect(heading(page)).toHaveText(name);
 	return workoutId;
 }
 
@@ -82,16 +96,8 @@ async function connect(page: Page) {
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 }
 
-/** Completes the leg press's set at hand at 120 kg. */
-async function logLegPress(page: Page) {
-	const load = logger(page).getByTestId('logger-load').getByRole('spinbutton');
-	if ((await load.inputValue()) !== '120') {
-		await load.click();
-		await load.fill('120');
-		await load.press('Enter');
-	}
-	await logger(page).getByTestId('complete-set').click();
-}
+/** Completes the leg press's set at hand, at the 120 kg `open` set: Done. */
+const logLegPress = (page: Page) => logger(page).getByTestId('complete-set').click();
 
 const outboxTypes = async (page: Page) =>
 	(await readOutbox(page)).map((entry) => entry.envelope.type);
@@ -112,7 +118,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('a leg press set starts its 2:00; it counts down, survives a reload, pauses, adds 30 s, resets and skips', async ({
 		page
 	}) => {
-		const workoutId = await open(page, 'Leg press');
+		const workoutId = await open(page, 'Leg press', LEG_PRESS);
 		await expect(pill(page)).toHaveCount(0);
 		await logLegPress(page);
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
@@ -156,7 +162,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the effort after a set is one set.edit of that set, and it survives a reload', async ({
 		page
 	}) => {
-		await open(page, 'Leg press');
+		await open(page, 'Leg press', LEG_PRESS);
 		await logLegPress(page);
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(pill(page).getByRole('group', { name: 'How hard was that set?' })).toBeVisible();
@@ -185,7 +191,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		});
 		const vibrations = () => page.evaluate(() => (window as { vibrations?: unknown[] }).vibrations);
 
-		await open(page, 'Leg press');
+		await open(page, 'Leg press', LEG_PRESS);
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
 		await page.clock.fastForward(120_000 + 42_000);
@@ -217,7 +223,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the bar is one CSS animation from the timestamps: it fills on its own, holds while paused, takes +30 s into its length, and over it is full at the same height', async ({
 		page
 	}) => {
-		await open(page, 'Leg press');
+		await open(page, 'Leg press', LEG_PRESS);
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
 		expect(await readBar(page)).toMatchObject({
@@ -256,7 +262,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 
 	test('with reduced motion the bar has no animation and steps with the time', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await open(page, 'Leg press');
+		await open(page, 'Leg press', LEG_PRESS);
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
 		await page.clock.fastForward(30_000);
@@ -269,7 +275,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the stopwatch changes on the rest timer’s frame, never between its ticks', async ({
 		page
 	}) => {
-		await open(page, 'Leg press');
+		await open(page, 'Leg press', LEG_PRESS);
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
 		// Half a second into the rest, the stopwatch from 0:00 (paused, reset, then resumed): on
@@ -308,7 +314,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await page.addInitScript(() =>
 			localStorage.setItem('pc:workout:v1', JSON.stringify({ autoStartRest: false }))
 		);
-		await open(page, 'Leg press');
+		await open(page, 'Leg press', LEG_PRESS);
 		await logLegPress(page);
 		await expect(pill(page)).toHaveCount(0);
 		await expect(page.getByTestId('start-rest')).toHaveCount(0);
@@ -320,18 +326,18 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	}) => {
 		await open(page, 'Pull-up');
 		await logger(page).getByTestId('complete-set').click();
-		await expect(heading(page)).toHaveText('Plank');
+		await expect(heading(page)).toHaveText('A2 Plank');
 		await expect(pill(page)).toHaveCount(0);
 		await logger(page).getByTestId('complete-set').click();
 		await expect(time(page)).toHaveText('1:30');
 		await startNext(page).click();
-		await expect(heading(page)).toHaveText('Pull-up');
+		await expect(heading(page)).toHaveText('A1 Pull-up');
 	});
 
 	test('the resting screen fills the phone: its Start next set clears the safe area, and it is in view', async ({
 		page
 	}) => {
-		await open(page, 'Leg press');
+		await open(page, 'Leg press', LEG_PRESS);
 		await forceSafeArea(page, { bottom: 34 });
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
@@ -350,7 +356,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('Start next set, from the keyboard, clears the rest and focuses Complete set', async ({
 		page
 	}) => {
-		await open(page, 'Leg press');
+		await open(page, 'Leg press', LEG_PRESS);
 		await logLegPress(page);
 		await startNext(page).press('Enter');
 		await expect(pill(page)).toHaveCount(0);
@@ -360,7 +366,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the rest is the exercise’s own: its Next row names the exercise’s next set, and Start next set goes on to it', async ({
 		page
 	}) => {
-		await open(page, 'Leg press');
+		await open(page, 'Leg press', LEG_PRESS);
 		await logLegPress(page);
 		// Reached from the exercise with no step away from it: the set's Done shows the rest, which
 		// names the leg press's next set.
@@ -370,7 +376,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await startNext(page).click();
 		await expect(pill(page)).toHaveCount(0);
 		await expect(heading(page)).toHaveText('Leg press');
-		await expect(logger(page)).toContainText('Set 2 of 3');
+		await expect(line(page)).toContainText('Leg press · set 2 of 3');
 	});
 
 	test('the stopwatch pauses and resumes, each surviving a reload', async ({ page }) => {
@@ -416,7 +422,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 				theme
 			);
 			// The clock runs here: axe has timers of its own.
-			await open(page, 'Leg press', { pause: false });
+			await open(page, 'Leg press', { ...LEG_PRESS, pause: false });
 			await logLegPress(page);
 			await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 			expect(await audit(page), 'resting').toEqual([]);

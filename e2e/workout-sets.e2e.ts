@@ -1,7 +1,9 @@
 /**
  * Set actions on /workout (PRD §7–§8): edit a logged set, delete it after a confirmation, skip
  * the set at hand, record missed reps, and add an extra set. Each is a mutation the outbox keeps
- * in order. From the shared kit fixture seeded in IndexedDB; sync is held ('hold'), so nothing
+ * in order. Since v2/10d the rows are Sets so far's (M2, from the dashes), where a row opens its
+ * editor and Add a set asks for an extra set; Skip this set and I got fewer reps are What
+ * happened?'s (M1, from the set's link). From the shared kit fixture seeded in IndexedDB; sync is held ('hold'), so nothing
  * here writes Postgres: the outbox is the assertion. The desktop dialog and the keyboard are
  * workout-sets.desktop.e2e.ts.
  */
@@ -15,10 +17,15 @@ import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { captureScreen } from './support';
 import {
 	afterDone,
+	closeSheet,
+	enterNumbers,
 	gotoWorkout,
+	goToExercise,
 	injectMutation,
+	openSets,
 	readOutbox,
 	seedWorkout,
+	setRows,
 	workoutDay
 } from './workout-support';
 
@@ -78,13 +85,22 @@ async function open(
 }
 
 const logger = (page: Page) => page.getByTestId('set-logger');
-const rows = (page: Page) => page.getByTestId('workout-main').getByTestId('set');
+const line = (page: Page) => logger(page).getByTestId('exercise-line');
+/** The exercise's rows, in Sets so far: open it first (openSets). */
+const rows = setRows;
 const editButton = (page: Page, index: number) =>
 	rows(page)
 		.nth(index)
 		.getByRole('button', { name: /^Edit set/ });
 const editor = (page: Page) => page.getByTestId('set-editor');
 const stepper = (page: Page, id: string) => page.getByTestId(id).getByRole('spinbutton');
+/** What happened? (M1), from the set's link. */
+async function happened(page: Page) {
+	await logger(page).getByTestId('set-more').click();
+	const sheet = page.getByTestId('what-happened');
+	await expect(sheet).toBeVisible();
+	return sheet;
+}
 
 /** Types a value into a stepper, as the owner does by tapping it. */
 async function enter(page: Page, id: string, value: string) {
@@ -126,6 +142,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		const workoutId = await open(page);
 		// Done logs no RPE (v2/10b): the effort is asked on the resting screen, and none is picked.
 		await complete(page);
+		await openSets(page);
 		await expect(rows(page).first()).toContainText('100 kg × 5 reps');
 		await expect(rows(page).first()).not.toContainText('RPE');
 		await expect.poll(async () => (await outboxOf(page, 'set.log')).length).toBe(1);
@@ -140,6 +157,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		await enter(page, 'edit-amount', '4');
 		await editor(page).getByTestId('save-set').click();
 		await expect(editor(page)).toBeHidden();
+		await openSets(page);
 		await expect(rows(page).first()).toContainText('100 kg × 4 reps');
 		await expect(rows(page).first()).not.toContainText('RPE');
 
@@ -170,7 +188,8 @@ test.describe('set actions (IndexedDB only)', () => {
 		});
 
 		await page.reload();
-		await expect(page.locator('main#main[data-ready]')).toBeAttached();
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await openSets(page);
 		await expect(rows(page).first()).toContainText('100 kg × 4 reps');
 	});
 
@@ -178,12 +197,15 @@ test.describe('set actions (IndexedDB only)', () => {
 		page
 	}, testInfo) => {
 		const workoutId = await open(page, LEG_PRESS);
-		await expect(logger(page).getByTestId('logger-secondary')).toHaveText('Skip set');
-		await logger(page).getByTestId('logger-secondary').click();
+		const sheet = await happened(page);
+		await expect(sheet.getByTestId('logger-secondary')).toHaveText('Skip this set');
+		await sheet.getByTestId('logger-secondary').click();
+		await expect(sheet).toBeHidden();
+		await expect(line(page)).toHaveText(/^Leg press · set 2 of 3/);
+		await openSets(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'skipped');
 		await expect(rows(page).first()).toContainText('Skipped');
 		await expect(rows(page).nth(1)).toHaveAttribute('data-state', 'current');
-		await expect(logger(page)).toContainText('Set 2 of 3');
 
 		await expect.poll(async () => (await outboxOf(page, 'set.skip')).length).toBe(1);
 		const [skip] = await outboxOf(page, 'set.skip');
@@ -196,14 +218,12 @@ test.describe('set actions (IndexedDB only)', () => {
 			exerciseId: press.exercise.id,
 			unit: 'kg'
 		});
-		// The row above the logger, as the owner scrolls to it.
-		await rows(page)
-			.first()
-			.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+		// The row in Sets so far, as the owner opens it.
 		await captureScreen(page, testInfo, 'workout-set-skipped');
 
 		await page.reload();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await openSets(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'skipped');
 
 		// A skipped set has nothing to edit: its sheet offers Delete skip, after a confirmation.
@@ -216,32 +236,34 @@ test.describe('set actions (IndexedDB only)', () => {
 		);
 		await editor(page).getByTestId('confirm-delete').click();
 		await expect(editor(page)).toBeHidden();
+		await openSets(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'current');
+		await closeSheet(page, 'sets-sheet');
+		await expect(line(page)).toHaveText(/^Exercise 2 of 5 · set 1 of 3/);
 		const [remove] = await outboxOf(page, 'set.delete');
 		expect(remove).toMatchObject({ entityId: skip!.id, payload: {} });
 	});
 
-	test('3 of 5 reps: Missed reps opens prefilled from the target, and the set.log records 2', async ({
+	test('3 of 5 reps: I got fewer reps asks how many, from one under the target, and the set.log records 2 missed', async ({
 		page
 	}) => {
 		await open(page);
-		const toggle = logger(page).getByTestId('missed-toggle');
-		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-		await expect(page.getByTestId('logger-missed')).toHaveCount(0);
-		await enter(page, 'logger-amount', '3');
-		await toggle.click();
-		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-		await expect(stepper(page, 'logger-missed')).toHaveAttribute('aria-valuenow', '2');
-		// It follows the reps until the owner sets it.
-		await enter(page, 'logger-amount', '4');
-		await expect(stepper(page, 'logger-missed')).toHaveAttribute('aria-valuenow', '1');
-		await enter(page, 'logger-amount', '3');
-		await complete(page);
+		// What happened? → I got fewer reps (N2): the reps alone, one under the plan's 5.
+		await (await happened(page)).getByTestId('happened-fewer').click();
+		const fewer = page.getByTestId('fewer-reps');
+		await expect(fewer).toBeVisible();
+		await expect(stepper(page, 'fewer-reps-count')).toHaveAttribute('aria-valuenow', '4');
+		await enter(page, 'fewer-reps-count', '3');
+		// Its Log logs the set at once, with the reps missed.
+		await expect(fewer.getByTestId('log-fewer')).toHaveText(/^\s*Log 100 × 3\s*$/);
+		await fewer.getByTestId('log-fewer').click();
+		await afterDone(page);
+		await openSets(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'missed');
 		await expect(rows(page).first()).toContainText('2 missed');
+		await closeSheet(page, 'sets-sheet');
 
-		// The next set starts with it closed: a set records no misses unless asked.
-		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		// The next set's Done records no misses: a set has none unless asked.
 		await complete(page);
 		await expect.poll(async () => (await outboxOf(page, 'set.log')).length).toBe(2);
 		const logs = await outboxOf(page, 'set.log');
@@ -255,31 +277,43 @@ test.describe('set actions (IndexedDB only)', () => {
 		page
 	}) => {
 		await open(page, LEG_PRESS);
-		await enter(page, 'logger-load', '100');
+		await enterNumbers(page, { load: '100' });
 		for (let set = 0; set < 3; set += 1) await complete(page);
-		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
+		// The flow moved on (v2/10d): back to the leg press, whose sets are all done.
+		await goToExercise(page, 'Leg press');
+		const state = page.getByTestId('exercise-state');
+		await expect(state.getByTestId('exercise-done')).toHaveText('All sets logged');
+		await openSets(page);
 		await expect(rows(page)).toHaveCount(3);
 
-		await page.getByTestId('add-set').click();
-		await expect(logger(page)).toContainText('Set 4 · Extra');
-		await expect(page.locator('#logger-heading')).toBeFocused();
-		await expect(stepper(page, 'logger-load')).toHaveAttribute('aria-valuenow', '100');
-		// Cancel puts it away; Add a set brings it back.
-		await logger(page).getByTestId('logger-secondary').click();
-		await expect(logger(page)).toBeHidden();
-		await expect(page.getByTestId('add-set')).toBeFocused();
-		await page.getByTestId('add-set').click();
+		// Sets so far's Add a set: the extra set is the screen (W7).
+		await page.getByTestId('sets-sheet').getByTestId('add-set').click();
+		await expect(page.getByTestId('sets-sheet')).toBeHidden();
+		await expect(line(page)).toHaveText(/^Leg press · extra set/);
+		await expect(logger(page).getByTestId('set-xl-value')).toHaveText('100');
+		// Not now puts it away; the exercise's Add a set brings it back.
+		await expect(logger(page).getByTestId('set-more')).toHaveText('Not now');
+		await logger(page).getByTestId('set-more').click();
+		await expect(logger(page)).toHaveCount(0);
+		await expect(state.getByTestId('add-set')).toBeFocused();
+		await state.getByTestId('add-set').click();
 		// By keyboard (v2/10b): the extra set starts its rest, whose Start next set takes the focus
-		// from Complete set; Enter there ends the rest and hands it on to Add a set, for another.
+		// from Done. An extra set never moves on by itself, so its rest names the next exercise
+		// (6.3): Enter there ends the rest and goes to it, its Done taking the focus, never to the
+		// leg press's every-set-done state.
 		await logger(page).getByTestId('complete-set').press('Enter');
 		await expect(page.getByTestId('rest-timer')).toBeVisible();
+		await expect(page.getByTestId('rest-next')).toContainText('Romanian deadlift');
 		await expect(page.getByTestId('start-next')).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(page.getByTestId('rest-timer')).toHaveCount(0);
+		await expect(logger(page).getByTestId('set-name')).toHaveText('Romanian deadlift');
+		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
+		await goToExercise(page, 'Leg press');
+		await openSets(page);
 		await expect(rows(page)).toHaveCount(4);
 		await expect(rows(page).nth(3)).toHaveAttribute('data-state', 'extra');
 		await expect(rows(page).nth(3)).toContainText('Extra set');
-		await expect(page.getByTestId('add-set')).toBeFocused();
 
 		await expect.poll(async () => (await outboxOf(page, 'set.log')).length).toBe(4);
 		const extra = (await outboxOf(page, 'set.log'))[3]!;
@@ -297,6 +331,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		await editor(page).getByTestId('delete-set').click();
 		await editor(page).getByTestId('confirm-delete').click();
 		await expect(editor(page)).toBeHidden();
+		await openSets(page);
 		await expect(rows(page)).toHaveCount(3);
 
 		await expect.poll(async () => (await outboxOf(page, 'set.delete')).length).toBe(1);
@@ -306,8 +341,31 @@ test.describe('set actions (IndexedDB only)', () => {
 		expect(remove!.id).not.toBe(extra.id);
 
 		await page.reload();
-		await expect(page.locator('main#main[data-ready]')).toBeAttached();
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await openSets(page);
 		await expect(rows(page)).toHaveCount(3);
+	});
+
+	test('every set logged, the exercise keeps its options: its Exercise options opens them, as the label line did', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '100' });
+		for (let set = 0; set < 3; set += 1) await complete(page);
+		await goToExercise(page, 'Leg press');
+		const state = page.getByTestId('exercise-state');
+		await expect(state.getByTestId('exercise-done')).toHaveText('All sets logged');
+		// No set screen, so no label line: the state's own button opens the exercise's options.
+		await expect(logger(page)).toHaveCount(0);
+		const options = state.getByTestId('exercise-line');
+		await expect(options).toHaveText('Exercise options');
+		await options.click();
+		const sheet = page.getByTestId('exercise-actions-sheet');
+		await expect(sheet.getByRole('heading', { name: 'Exercise options' })).toBeVisible();
+		await expect(sheet).toContainText('Leg press');
+		await expect(sheet.getByTestId('action-machine_unavailable')).toBeVisible();
+		await expect(sheet.getByTestId('ask-coach')).toBeVisible();
+		await closeSheet(page, 'exercise-actions-sheet');
 	});
 
 	test("the plank's editor offers its time and an added weight, never a weight, reps or missed reps", async ({
@@ -339,6 +397,7 @@ test.describe('set actions (IndexedDB only)', () => {
 				})
 			)
 		);
+		await openSets(page);
 		await expect(rows(page).first()).toContainText('0:45');
 		await editButton(page, 0).click();
 		await expect(editor(page).getByTestId('edit-amount')).toContainText('Time');
@@ -351,6 +410,8 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(editor(page).getByTestId('edit-missed')).toHaveCount(0);
 		await enter(page, 'edit-amount', '1:00');
 		await editor(page).getByTestId('save-set').click();
+		await expect(editor(page)).toBeHidden();
+		await openSets(page);
 		await expect(rows(page).first()).toContainText('1:00');
 		await expect.poll(async () => (await outboxOf(page, 'set.edit')).length).toBe(1);
 		const [edit] = await outboxOf(page, 'set.edit');
@@ -367,6 +428,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		});
 		await open(page);
 		await complete(page);
+		await openSets(page);
 		await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
 		expect(fetched).toEqual([]);
 
@@ -393,6 +455,7 @@ test.describe('set actions (IndexedDB only)', () => {
 			);
 			await open(page);
 			await complete(page);
+			await openSets(page);
 			await editButton(page, 0).click();
 			await expect(editor(page).getByRole('heading', { name: 'Edit set 1' })).toBeVisible();
 			expect(await audit(page), 'editor').toEqual([]);
@@ -404,6 +467,7 @@ test.describe('set actions (IndexedDB only)', () => {
 			await expect(page.locator('main#main[data-store]')).toBeAttached();
 			await expect(logger(page)).toBeVisible();
 			await page.route(`**/${editorChunk()}`, (route) => route.abort());
+			await openSets(page);
 			// The tap alone: a pointer moved onto the row first asks for the chunk too, and its failure
 			// can replace the row before the click lands (WebKit).
 			await editButton(page, 0).dispatchEvent('click');
@@ -417,6 +481,7 @@ test.describe('set actions (IndexedDB only)', () => {
 			await page.unroute(`**/${editorChunk()}`);
 			await updated.getByRole('button', { name: 'Reload' }).click();
 			await expect(page.locator('main#main[data-store]')).toBeAttached();
+			await openSets(page);
 			await expect(rows(page).first()).toHaveAttribute('data-state', 'done');
 		});
 	}

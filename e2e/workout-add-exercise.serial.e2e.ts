@@ -6,8 +6,10 @@
  *   their exercise id and position once back online
  * - a planned workout adds an exercise after its plan and logs it; the search finds an alias
  *   ('RDL'); an added exercise with no sets is kept on this device across a reload
- * - an added exercise shows its last session inline once online, or 'No previous sets on this
- *   device' offline
+ * - an added exercise shows its last session in the set's hint once online, or 'No earlier sets
+ *   on this device' offline
+ * Exercises are added from the × menu's Add an exercise, and moved between with All exercises
+ * (v2/10d).
  * - with no library on this device and offline, the picker says so; with the server unreachable,
  *   that it couldn't load
  * - axe in both themes, the screens, and the desktop dialog with its keyboard and hover.
@@ -23,7 +25,16 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, query, resetTrainingProfile, SAME_ORIGIN } from './support';
-import { afterDone, readOutbox } from './workout-support';
+import {
+	afterDone,
+	enterNumbers,
+	exerciseName,
+	goToExercise,
+	openMenu,
+	openSets,
+	readOutbox,
+	setRows
+} from './workout-support';
 import { startFromKit } from './workout-start-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
@@ -35,13 +46,14 @@ test.beforeEach(async () => {
 const DAY = 24 * 60 * 60 * 1000;
 
 const main = (page: Page) => page.getByTestId('workout-main');
-const card = (page: Page) => main(page).getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
+/** The set screen (v2/10d): its label line, its hint and Done. */
+const setScreen = (page: Page) => main(page).getByTestId('set-logger');
+const heading = exerciseName;
+const line = (page: Page) => setScreen(page).getByTestId('exercise-line');
+const hint = (page: Page) => setScreen(page).getByTestId('set-hint');
 const picker = (page: Page) => page.getByTestId('exercise-picker');
 const search = (page: Page) => picker(page).getByTestId('picker-search');
 const options = (page: Page) => picker(page).getByTestId('picker-option');
-const logger = (page: Page) => page.getByTestId('set-logger');
-const stepper = (page: Page, id: string) => logger(page).getByTestId(id).getByRole('spinbutton');
 
 /** The id of the catalogue exercise with this key. */
 async function exerciseId(key: string): Promise<string> {
@@ -70,10 +82,11 @@ async function startAdHocStrength(page: Page): Promise<string> {
 	return row!.client_id;
 }
 
-/** Opens the picker from the empty session's button or Up next's. */
+/** Opens the picker from the empty session's button or the × menu's Add an exercise. */
 async function openPicker(page: Page) {
 	const first = main(page).getByTestId('add-first-exercise');
-	await ((await first.isVisible()) ? first : main(page).getByTestId('add-exercise')).click();
+	if (await first.isVisible()) await first.click();
+	else await (await openMenu(page)).getByTestId('menu-add-exercise').click();
 	await expect(picker(page)).toBeVisible();
 }
 
@@ -88,19 +101,19 @@ async function add(page: Page, text: string, name: string) {
 	await expect(heading(page)).toHaveText(name);
 }
 
-/** Loads the picker's code online, so it opens offline as a device with it precached does. */
+/**
+ * Loads the picker's code online, so it opens offline as a device with it precached does; the set
+ * screen's sheets (its numbers, Sets so far: v2/10d) come from the worker's precache, so it waits
+ * for the worker to control the page.
+ */
 async function warmPicker(page: Page) {
 	await openPicker(page);
 	await expect(options(page).first()).toBeVisible();
 	await picker(page).getByRole('button', { name: 'Close' }).click();
 	await expect(picker(page)).toBeHidden();
-}
-
-async function enter(page: Page, id: string, value: string) {
-	const field = stepper(page, id);
-	await field.click();
-	await field.fill(value);
-	await field.press('Enter');
+	await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
+		timeout: 15_000
+	});
 }
 
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
@@ -226,18 +239,19 @@ test.describe('ad hoc', () => {
 		await audit(page, 'the picker');
 		await options(page).first().click();
 		await expect(heading(page)).toHaveText('Goblet squat');
-		await expect(card(page).getByTestId('exercise-previous')).toHaveText(
-			'No previous sets on this device'
-		);
+		await expect(hint(page)).toHaveText('No earlier sets on this device');
 
-		await enter(page, 'logger-load', '24');
-		await enter(page, 'logger-amount', '10');
-		await logger(page).getByTestId('complete-set').click();
+		// A weight on the exercise's 2.5 kg step: a typed weight snaps to it (NumberStepper).
+		await enterNumbers(page, { load: '25', amount: '10' });
+		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
-		await expect(card(page).getByTestId('set')).toHaveCount(1);
-		await logger(page).getByTestId('complete-set').click();
+		await expect(line(page)).toHaveText(/^Goblet squat · set 2/);
+		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
-		await expect(card(page).getByTestId('set')).toHaveCount(2);
+		await openSets(page);
+		// An added exercise's rows are its logged sets alone.
+		await expect(setRows(page)).toHaveCount(2);
+		await expect(setRows(page).filter({ hasText: '25 kg × 10 reps' })).toHaveCount(2);
 		await expect
 			.poll(async () => (await readOutbox(page)).map((e) => e.envelope.type))
 			.toEqual(expect.arrayContaining(['set.log', 'set.log']));
@@ -255,9 +269,7 @@ test.describe('ad hoc', () => {
 		await history(page, 'goblet_squat', 24, 10);
 		await startAdHocStrength(page);
 		await add(page, 'goblet', 'Goblet squat');
-		const previous = card(page).getByTestId('exercise-previous');
-		await expect(previous).toContainText(/Last time · (yesterday|today|\d+ days ago)/);
-		await expect(previous).toContainText('24 kg × 10');
+		await expect(hint(page)).toHaveText(/^(Yesterday|Earlier today|Last time) 24 kg × 10$/);
 	});
 
 	test('an added exercise with no sets is kept on this device across a reload', async ({
@@ -272,9 +284,8 @@ test.describe('ad hoc', () => {
 		await page.reload();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 		await expect(heading(page)).toHaveText('Romanian deadlift');
-		await expect(card(page)).toContainText('Exercise 2 of 2');
-		await main(page).getByTestId('exercise-prev').click();
-		await expect(heading(page)).toHaveText('Goblet squat');
+		await expect(line(page)).toContainText('Exercise 2 of 2');
+		await goToExercise(page, 'Goblet squat');
 	});
 });
 
@@ -284,12 +295,11 @@ test.describe('a planned workout', () => {
 		const exercises = (kit as StrengthKit).exercises;
 		const last = Math.max(...exercises.map((e) => e.position));
 		await add(page, 'goblet', 'Goblet squat');
-		await expect(card(page)).toContainText(
+		await expect(line(page)).toContainText(
 			`Exercise ${exercises.length + 1} of ${exercises.length + 1}`
 		);
-		await enter(page, 'logger-load', '20');
-		await enter(page, 'logger-amount', '12');
-		await logger(page).getByTestId('complete-set').click();
+		await enterNumbers(page, { load: '20', amount: '12' });
+		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page);
 		await synced(page);
 		const goblet = await exerciseId('goblet_squat');
@@ -351,9 +361,8 @@ test.describe('desktop', () => {
 		request
 	}, testInfo) => {
 		await startFromKit(page, request);
-		const sideAdd = page.getByTestId('workout-side').getByTestId('side-add-exercise');
-		await expect(sideAdd).toBeVisible();
-		await sideAdd.click();
+		// The × menu's Add an exercise (v2/10d: no side list).
+		await (await openMenu(page)).getByTestId('menu-add-exercise').click();
 		const dialog = page.getByRole('dialog', { name: 'Add exercise' });
 		await expect(dialog).toBeVisible();
 		await expect(search(page)).toBeFocused();
@@ -390,6 +399,7 @@ test.describe('desktop', () => {
 		await page.keyboard.press('Enter');
 		await expect(dialog).toBeHidden();
 		await expect(heading(page)).toHaveText(first);
+		await (await openMenu(page)).getByTestId('menu-exercises').click();
 		await expect(page.getByTestId('workout-side').locator('[aria-current]')).toContainText(first);
 	});
 });

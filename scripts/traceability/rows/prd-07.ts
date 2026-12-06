@@ -6,9 +6,9 @@ const J1 =
 	'journey 1: Today → log with weight, reps and RPE → rest → plates → a machine swap → a refresh restores exactly → finish → History, exercise history and Done';
 const STRENGTH = 'e2e/workout-strength.e2e.ts';
 const BACK_SQUAT =
-	'the back squat asks to work up to a set of 5 @ RPE 7, with no weight, and shows last time';
+	'the back squat asks for effort 7 and starts from last week’s set, never an invented weight; Sets so far lists the plan';
 const LEG_PRESS =
-	'the leg press shows 3 × 10 @ RPE 7 and its rest, and says it has no previous sets';
+	'the leg press, with no weight yet, asks for one that feels like 7 of 10; its 3 sets of 10 in Sets so far';
 const LOG = 'e2e/workout-log.e2e.ts';
 const THREE_SETS =
 	'three leg-press sets: weight, reps and RPE, each done in the frame after the tap';
@@ -29,9 +29,9 @@ const PERFORMANCE = 'docs/performance.md';
 
 const STRENGTH_VIEW = [
 	'src/routes/workout/StrengthView.svelte',
-	'src/lib/ui/workout/ExerciseCard.svelte'
+	'src/routes/workout/set-screen.ts'
 ];
-const LOGGER = ['src/lib/ui/workout/SetLogger.svelte', 'src/routes/workout/Logger.svelte'];
+const LOGGER = ['src/routes/workout/SetScreen.svelte', 'src/routes/workout/set-actions.ts'];
 const SET_EDITOR = [
 	'src/routes/workout/SetEditor.svelte',
 	'src/routes/workout/SetEditSheet.svelte'
@@ -98,7 +98,7 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/persistence-matrix.serial.e2e.ts',
 				title:
-					'killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the side list marks the exercise with its planned sets done, the rest timer docks atop the main column, and it syncs exactly 6 rows'
+					'killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the resting screen heads the main column, All exercises marks the exercise with its planned sets done, and it syncs exactly 6 rows'
 			},
 			{
 				kind: 'e2e',
@@ -343,12 +343,13 @@ export const ROWS: readonly Requirement[] = [
 		id: '7.20',
 		quote: 'record missed reps',
 		surface: 'screen',
-		meets: SET_EDITOR,
+		meets: ['src/routes/workout/StepperSheet.svelte', ...SET_EDITOR],
 		proof: [
 			{
 				kind: 'e2e',
 				file: SETS,
-				title: '3 of 5 reps: Missed reps opens prefilled from the target, and the set.log records 2'
+				title:
+					'3 of 5 reps: I got fewer reps asks how many, from one under the target, and the set.log records 2 missed'
 			}
 		]
 	},
@@ -374,7 +375,7 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'e2e',
 				file: 'e2e/perf-workout.e2e.ts',
-				title: 'with swipes, sheets and rest controls'
+				title: 'with sheets and rest controls'
 			},
 			{
 				kind: 'measured',

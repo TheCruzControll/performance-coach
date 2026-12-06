@@ -25,6 +25,8 @@
 	let { open = $bindable(), items, current, ongo }: Props = $props();
 
 	function go(position: number) {
+		// A tap landing while the sheet closes does nothing: it was closed without a choice.
+		if (!open) return;
 		open = false;
 		ongo(position);
 	}
