@@ -84,7 +84,7 @@ request when the merges changed what it says.
 
 ### 2. Merge what is ready, as a train
 
-A merge needs CI to have passed on the tree that lands, and a full run is 28 jobs. Merging rows
+A merge needs CI to have passed on the tree that lands, and a full run is 14 jobs. Merging rows
 one by one costs a rebase and a full run per row. So rows merge together: a train is one branch
 that holds several ready rows on top of the current `main`, tested once and merged once. One
 train is one CI run, one deploy and one post-deploy check, for up to six rows.

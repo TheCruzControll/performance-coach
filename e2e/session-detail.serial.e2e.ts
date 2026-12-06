@@ -22,7 +22,7 @@ import { createDatabase, createPool } from '../src/lib/server/db/client';
 import { skipSession } from '../src/lib/server/services/programs/edits';
 import { BASELINE_CALLOUT } from '../src/lib/ui/program/session-words';
 import { longDate } from '../src/lib/ui/program/words';
-import { boxOf, DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
+import { boxOf, DESKTOP, expectMainCentred, expectNoSideScroll } from './desktop';
 import {
 	PROGRAM_TZ,
 	seedProgram,
@@ -580,29 +580,36 @@ test.describe('a program that starts next week', () => {
 	test.describe('on a desktop window', () => {
 		test.use(DESKTOP);
 
-		// The session is a readable screen until the desk's split (v2/08c): one column, centred
-		// beside the rail. train-detail-desktop.serial.e2e.ts lays out its states.
-		test('the session sits centred in the readable column, with hover and focus states', async ({
+		// From 1024 px the session sits beside its week (v2/08c), in a measure of its own: <main>
+		// 65.5 rem, centred beside the rail. Back is not drawn there: the rail is the way back.
+		// train-detail-desktop.serial.e2e.ts lays out its columns and states.
+		test('the session sits beside its week in its own measure, with hover and focus states', async ({
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, open(titled('Full body')));
-			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+			await expectMainCentred(page, 65.5 * 16);
 			await expectNoSideScroll(page);
+			await expect(page.getByTestId('session-week')).toBeVisible();
+			await expect(page.getByTestId('back-to-train')).toBeHidden();
 
-			// Back has a hover state for the mouse, and a focus ring from the keyboard, where Tab
-			// reaches it first after the rail.
-			const back = page.getByTestId('back-to-train');
-			const colour = () => back.evaluate((a) => getComputedStyle(a).color);
+			// Change has a hover state for the mouse, and a focus ring from the keyboard, where Tab
+			// reaches it after the rail and the week.
+			const change = page.getByTestId('change-session');
+			const colour = () => change.evaluate((el) => getComputedStyle(el).color);
 			const resting = await colour();
-			await back.hover();
+			await change.hover();
 			await expect.poll(colour).not.toBe(resting);
 			await page.mouse.move(720, 880);
-			for (let i = 0; i < 10 && !(await back.evaluate((a) => a === document.activeElement)); i++) {
+			for (
+				let i = 0;
+				i < 24 && !(await change.evaluate((el) => el === document.activeElement));
+				i++
+			) {
 				await page.keyboard.press('Tab');
 			}
-			await expect(back).toBeFocused();
-			expect(await back.evaluate((a) => a.matches(':focus-visible'))).toBe(true);
-			expect(await back.evaluate((a) => getComputedStyle(a).outlineStyle)).not.toBe('none');
+			await expect(change).toBeFocused();
+			expect(await change.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+			expect(await change.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
 			await captureScreen(page, testInfo, 'session-strength-desktop');
 		});
 	});

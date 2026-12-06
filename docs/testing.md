@@ -618,10 +618,18 @@ The desktop specs (most also run axe and take screenshots in both themes):
   Every designed state at the column's top: a week loading (`expectNoShift`), a failed load and
   Try again, offline, no program, rest day, not started, beyond the plan, block complete, and the
   plate calculator's chunk failing with Retry under its row in More.
-- `train-detail-desktop.serial.e2e.ts`: the session detail (one readable column until v2/08c,
-  Change at its top right, nothing moving as Swap's alternatives stream in, centred edit sheets)
-  and Changes (split: the list in its column, the change in the URL beside it behind a hairline,
-  closed with ×), with every designed state.
+- `train-detail-desktop.serial.e2e.ts`: the session beside its week (v2/08c) at 1024, 1280, 1440
+  and 1920 px: the week's head and lines with the session's picked (600, text colour) and today's
+  at 400, the session's column behind its hairline (when and Change on one line, the statement
+  title, 72 and 80 px row columns, Start 260 px under the rows), nothing sideways, the week hidden
+  and Back drawn at 1023 px; hover on Change, a row and a line; Tab from the rail through the
+  week's arrow and lines to Change, the rows and Start; axe in dark and light per discipline.
+  Change as the right-hand panel and an edit as a dialog centred over it (axe on both, Escape
+  closes the dialog only); a move and a skip redraw the picked line, and a skip hands the focus to
+  the title; a tapped Train card, History week and week line held busy; a 500 and Try again,
+  offline, an older version (no week, one readable column) and 404s. Then Changes (split: the list
+  in its column, the change in the URL beside it behind a hairline, closed with ×), with every
+  designed state; the test that resizes after Back waits for Back's cross-fade to end first.
 - `today-desktop.serial.e2e.ts`: Today in every state (setup, ready, the program's session day,
   rest day, starts Monday and block complete, a failed read, offline, a panel's chunk failing) and
   Build my program's pending, generator-failure, profile, library, new-day and offline states;
@@ -1290,11 +1298,15 @@ The Train week, the whole plan, session detail and the edit sheets.
   screen's) returning to the same week and day; 404 for a random uuid, `sample`, `?v=abc` and
   `?v=9`; `?v=1` read-only after a skip, its exercise's step open read-only; a 500 from
   `__data.json` showing the shell's error view with Try again, and offline showing the designed
-  offline state; axe in dark and light per discipline, no layout shift, and the desktop column
-  centred beside the rail at the readable width. The load's words, 404s and fail-soft error are covered on real
-  Postgres in `tests/integration/training/session-load.test.ts`;
+  offline state; axe in dark and light per discipline, no layout shift, and at a desk the session
+  beside its week, centred beside the rail in its 65.5 rem measure. The load's words, 404s and
+  fail-soft error are covered on real Postgres in `tests/integration/training/session-load.test.ts`,
+  with the load's `week` (its first, next and last week, a done and a skipped line, none on an
+  older version, none and one recorded error when its read fails, its reads together on the pool);
   `src/lib/ui/program/session-words.test.ts` covers the composed words, the zones in bpm included
-  (`effortWords`, `stepsInZones`); `src/lib/domain/programming/hr-zones.test.ts` covers the plan's
+  (`effortWords`, `stepsInZones`), and `sessionWeek` (every status, the first and last week's
+  arrows, a week of another block); `src/lib/ui/program/WeekLines.test.ts` marks the `current`
+  line only; `src/lib/domain/programming/hr-zones.test.ts` covers the plan's
   `hr_zones_set` decision and pins that plans without heart rate do not change.
 - **Move** (`e2e/move-session.serial.e2e.ts`, the hybrid fixture seeded `next_week`, so every day is
   ahead):
@@ -1341,17 +1353,19 @@ The Train week, the whole plan, session detail and the edit sheets.
   stepper, shown, announced, and nothing is posted (service worker blocked); with Adjust's code
   held, its title is its question and its loading line passes axe. Save is busy and posts once; Close and
   Escape return focus to the trigger, from a tap or from an `?edit=` arrival. After a skip, focus
-  stays on Change while the reload is held, and goes to Back when the reload takes Change away.
+  stays on Change while the reload is held, and goes to Back when the reload takes Change away (to
+  the title at a desk, in `e2e/train-detail-desktop.serial.e2e.ts`).
   Adjust left open while another tab skips the session says 'Your plan changed', and Load the
   latest closes it onto the skipped state. A load the planner set at 72.5 % reads so and stays so
   when its row is only looked at, and steps by half a percent; a number typed, then another row
   tapped with the focus left in it, is kept. A distance between its steps (1609 m, another tab's),
-  only looked at, posts as stored: 'Nothing has changed' (this one needs `NumberStepper` to commit
-  only what was typed). axe in dark and light on every sheet variant (strength
+  only looked at, posts as stored: 'Nothing has changed', as `NumberStepper` commits only what was
+  typed (#758). axe in dark and light on every sheet variant (strength
   with a row made the stepper) and on the skipped state, and in a test of its own on the Change
   menu's three steps. `src/lib/ui/program/adjust-fields.test.ts` covers every field's row, unit,
-  question and Save words, that each step holds what the planner writes, and when a draft starts
-  again; `AdjustSheet.test.ts` the body each kind opens on.
+  question and Save words, that each step holds what the planner writes, a pace's 15 s jump on
+  Page Up and Page Down, and when a draft starts again; `AdjustSheet.test.ts` the body each kind
+  opens on.
   `tests/integration/training/session-adjust.test.ts`: the session load's `adjust` values (none when
   locked or on an older version), and the `adjust`, `adjustSegment`, `adjustDetails` and `skip`
   actions on real Postgres; each saves the next version with its decision; a 400 is a field error,
