@@ -238,12 +238,14 @@ describe('the workouts a source or a link names', () => {
 				{ db }
 			);
 			expect(detail.failed).toBe(false);
-			// The screen links each recent session to /progress/workouts/<its id>.
+			// The Sessions screen links each recent session to /progress/workouts/<its client id>.
 			outputs.set(
 				'exercise detail',
 				detail.failed
 					? null
-					: detail.detail.recent.map((s) => `/progress/workouts/${encodeURIComponent(s.id)}`)
+					: detail.lift.sessions.kind === 'some'
+						? detail.lift.sessions.rows.map((s) => `/progress/workouts/${encodeURIComponent(s.id)}`)
+						: []
 			);
 
 			const seen = new Map<string, { refs: number; workouts: number; links: number }>();

@@ -573,7 +573,9 @@ function sessionsOf(a: ExerciseAnalytics): LiftSessions {
 		kind: 'some',
 		lead: n === 1 ? `Your last ${name} session` : `Your last ${countWords(n)} ${name} sessions`,
 		rows: a.recent.map((session) => ({
-			id: session.workoutId,
+			// The workout's client id: what History's link names it by. `workoutId` is the row's own and
+			// opens 'Nothing here'.
+			id: session.clientId,
 			title: shortDate(session.on),
 			on: session.on,
 			summary: sessionSummary(session, a.units, a.exercise.measure)

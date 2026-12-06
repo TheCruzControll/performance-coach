@@ -1,45 +1,117 @@
 <!--
-  Progress → one exercise (M6): is this lift going up? The header names it with its tags and its
-  e1RM verdict over the period picker; then the best estimated 1RM with its context, the e1RM
-  chart (estimates as rings, the profile's maxes as their own marks, server-rendered with its
-  table twin) beside the 1–10 rep-max table on a desktop window, top sets, every PR with its date,
-  RPE against target and the recent sessions, each linking to its workout.
+  Progress → one lift (Instrument v2, spec v2/15 9 and 10): is this lift going up? One sentence, its
+  chart and its rows (LiftMain), with its records behind them. The lift is one read, worded on the
+  server (lift.ts); the page formats nothing. Its four sub-screens are this same page at another
+  `?show=`: Records and Sessions (RecordsPage, SessionsPage), How it's worked out and Week by week
+  (HowPage and NumbersPage, the views' own). The load reads the id and the period alone, so a
+  sub-screen opens with no request and works offline once the lift is loaded.
 
-  - The verdict (before trends, when they appear) answers the question in the page's own chunk;
-    everything under it (ExerciseTrends) loads after hydration, served as static markup until it
-    has (trends.ts, TrendsLoader), so only the header's code counts towards initial JS.
-  - Before TREND_SESSIONS sessions of the lift, a designed empty state says when trends appear.
-  - A period switch is a link: the frame holds, dimmed, until the numbers arrive (PeriodPicker).
-    Offline it is cancelled and the numbers stay, with a notice; a client navigation here offline
-    is the (app) error boundary's offline state.
-  - A failed load is a notice with Retry inside the screen; an unknown id is the 404 page.
+  - The frame is the views' pages' (PeriodLine, PeriodSheet): the way back, then the period as one
+    quiet line that opens the period sheet. Records and Sessions are all-time and draw no period.
+  - A period switch is a link: the page holds, dimmed and busy, until the numbers arrive. Offline
+    it is cancelled and the line says what is still shown; a client navigation here offline is the
+    (app) error boundary's offline state.
+  - A failed load is "This lift didn’t load" with Try again, inside the screen; an unknown id is the
+    404 page. Every screen has its own title (lift-page.ts), and the failed one the h1 it is titled by.
 -->
 <script lang="ts">
-	import { beforeNavigate, invalidateAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
-	import PeriodPicker from '#lib/ui/analytics/PeriodPicker.svelte';
-	import VerdictBadge from '#lib/ui/analytics/VerdictBadge.svelte';
-	import Badge from '#lib/ui/components/Badge.svelte';
+	import { onMount, type ComponentProps } from 'svelte';
+	import { beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
+	import { navigating, page } from '$app/state';
+	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
 	import Button from '#lib/ui/components/Button.svelte';
-	import EmptyState from '#lib/ui/components/EmptyState.svelte';
-	import Icon from '#lib/ui/components/Icon.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
-	import PageHeader from '#lib/ui/components/PageHeader.svelte';
+	import { LazySheet } from '../../../train/lazy-sheet.svelte.ts';
+	import HowPage from '../../HowPage.svelte';
+	import NumbersPage from '../../NumbersPage.svelte';
+	import PeriodLine from '../../PeriodLine.svelte';
+	import type PeriodSheetType from '../../PeriodSheet.svelte';
 	import type { PageProps } from './$types';
-	import TrendsLoader from './TrendsLoader.svelte';
+	import {
+		followsPeriod,
+		liftBack,
+		liftHref,
+		liftKeep,
+		liftTitle,
+		parseFrom,
+		parseShow,
+		type LiftAt
+	} from './lift-page.ts';
+	import LiftMain from './LiftMain.svelte';
+	import RecordsPage from './RecordsPage.svelte';
+	import SessionsPage from './SessionsPage.svelte';
 
 	let { data }: PageProps = $props();
 
-	const detail = $derived(data.failed ? null : data.detail);
 	let offline = $state(false);
 	let retrying = $state(false);
+	/** The top line: it opens the sheet, and takes the focus back from it when its button is gone. */
+	let line: ReturnType<typeof PeriodLine> | undefined;
 
-	// A period switch made offline would fail to load: keep the frame and the numbers.
+	const lift = $derived(data.failed ? null : data.lift);
+	/** The screen `?show=` names; a lift that did not load has the one screen. */
+	const show = $derived(data.failed ? null : parseShow(page.url.searchParams.get('show')));
+	/** The lift, its period and where it was opened from: what every link on the page is built from. */
+	const at = $derived<LiftAt>({
+		id: lift?.id ?? page.params.id ?? '',
+		period: data.period,
+		from: parseFrom(page.url.searchParams.get('from'))
+	});
+	const back = $derived(liftBack(at, show, lift?.name ?? ''));
+	/** This page's own address, for dropping an arrival's `?tool=period`. */
+	const here = $derived(liftHref(at, show));
+
+	/** Another period on its way to this page: it holds, dimmed, inert and busy. */
+	const busy = $derived(
+		navigating.to?.url.pathname === page.url.pathname &&
+			parsePeriod(navigating.to.url.searchParams.get('period')) !== data.period
+	);
+
+	/**
+	 * The period sheet, code-split with the BottomSheet it opens in and fetched on intent
+	 * (lazy-sheet.svelte.ts). Left out of the server build, which never renders it: SvelteKit links
+	 * into a page the CSS of every dynamic import its server build can reach (check-budgets.ts).
+	 */
+	const sheet = new LazySheet<ComponentProps<typeof PeriodSheetType>>(
+		() =>
+			import.meta.env.SSR
+				? Promise.reject(new Error('client only'))
+				: import('../../PeriodSheet.svelte'),
+		'period'
+	);
+
+	onMount(() => {
+		if (!navigator.onLine) offline = true;
+		// The sheet asked for on arrival: a Try again whose code failed again reloads this page with
+		// ?tool=period (lazy-sheet.svelte.ts), and the sheet opens once its code has arrived.
+		if (page.url.searchParams.get('tool') === 'period' && !offline) line?.open();
+		return () => sheet.leave();
+	});
+
+	/** The sheet has closed and given the focus back: the line's current control takes it if it is nowhere. */
+	function sheetClosed() {
+		line?.focusLine();
+	}
+
+	/**
+	 * The sheet closed, or a period picked in it: an arrival's ?tool=period goes from this entry, so
+	 * Back lands on the page, not on a request for the sheet.
+	 */
+	function closeSheet() {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `here` is built by liftHref
+		if (page.url.searchParams.has('tool')) replaceState(here, {});
+	}
+
+	// A period switch made offline would fail to load: keep the page and its numbers. A sub-screen is
+	// the page at another `?show=`, which needs no request, so it still opens.
 	beforeNavigate(({ to, cancel }) => {
-		if (to?.url.pathname !== page.url.pathname || navigator.onLine) return;
-		cancel();
-		offline = true;
+		if (
+			to?.url.pathname === page.url.pathname &&
+			parsePeriod(to.url.searchParams.get('period')) !== data.period &&
+			!navigator.onLine
+		) {
+			cancel();
+			offline = true;
+		}
 	});
 
 	async function retry() {
@@ -53,101 +125,130 @@
 </script>
 
 <svelte:head>
-	<title>{detail?.name ?? 'Exercise'} · Progress · Performance Coach</title>
+	<title>{liftTitle(lift, show)} · Performance Coach</title>
 </svelte:head>
 
-<svelte:window ononline={() => (offline = false)} />
+<svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
 
-<div data-layout="wide" class="screen" data-testid="exercise-detail">
-	<a class="back-link" href={resolve('/(app)/progress')}
-		><Icon name="chevron-left" size={16} />Progress</a
-	>
-	<PageHeader title={detail?.name ?? 'Exercise'} eyebrow="Exercise" />
-	{#if detail}
-		<div class="meta">
-			<ul class="tags" aria-label="About this lift" data-testid="exercise-tags">
-				{#each detail.tags as tag (tag)}<li><Badge>{tag}</Badge></li>{/each}
-			</ul>
-			{#if !detail.waiting}<VerdictBadge verdict={detail.verdict} window={detail.window} />{/if}
-		</div>
-	{/if}
+<div
+	class="detail"
+	data-testid="exercise-detail"
+	data-state={lift?.state ?? 'failed'}
+	data-show={show ?? 'main'}
+>
+	<sheet.component
+		bind:open={sheet.open}
+		period={data.period}
+		keep={liftKeep(at.from, show)}
+		onclose={closeSheet}
+		onclosed={sheetClosed}
+	/>
 
-	{#if offline}
-		<Notice tone="warning" icon="wifi-off" data-testid="exercise-offline">
-			You’re offline — showing what was loaded
-		</Notice>
-	{/if}
+	<header class="head">
+		<PeriodLine
+			bind:this={line}
+			{back}
+			period={followsPeriod(show) ? data.period : null}
+			keep={liftKeep(at.from, show)}
+			{offline}
+			{sheet}
+		/>
+		<p class="visually-hidden" role="status">{busy ? 'Loading the period…' : ''}</p>
+	</header>
 
-	<PeriodPicker current={data.period} data-testid="exercise-period">
-		{#if !detail}
-			<div class="failed" data-testid="exercise-failed">
-				<Notice tone="danger" title="Couldn’t load this exercise">
-					Your training is safe. Try again in a moment.
-				</Notice>
-				<Button variant="secondary" icon="refresh" loading={retrying} onclick={retry}
-					>Try again</Button
+	<!-- Its children are the page's own boxes (display: contents); while another period loads they
+	     hold their place, dimmed after a beat, so a fast switch shows nothing. -->
+	<div class="period-content" inert={busy} aria-busy={busy} data-testid="period-content">
+		{#if !lift}
+			<section class="failed" data-testid="exercise-failed">
+				<h1 class="visually-hidden">Exercise</h1>
+				<!-- It replaced a Notice, which was an alert: a screen reader is told when the lift fails. -->
+				<div class="said" role="alert">
+					<h2 class="statement">This lift didn’t load</h2>
+					<p class="lead">Your training is safe. Try again in a moment.</p>
+				</div>
+				<Button
+					variant="secondary"
+					size="lg"
+					block
+					loading={retrying}
+					onclick={retry}
+					data-testid="progress-retry"
 				>
-			</div>
+					Try again
+				</Button>
+			</section>
+		{:else if show === 'records'}
+			<RecordsPage records={lift.records} sessionsHref={liftHref(at, 'sessions')} />
+		{:else if show === 'sessions'}
+			<SessionsPage sessions={lift.sessions} />
+		{:else if show === 'how'}
+			<HowPage how={lift.how} numbersHref={liftHref(at, 'numbers')} />
+		{:else if show === 'numbers'}
+			<NumbersPage numbers={lift.numbers} twins={lift.numbers.twin ? [lift.numbers.twin] : []} />
 		{:else}
-			<div class="pc-exercise-view" data-state={detail.waiting ? 'waiting' : 'ready'}>
-				{#if detail.waiting}
-					<EmptyState
-						icon="progress"
-						tone="strength"
-						title="Trends appear after {detail.waiting.need} sessions with this lift"
-						description="{detail.waiting.have} of {detail.waiting
-							.need} so far. Log it again and its estimated 1RM, verdict and records fill in."
-						data-testid="exercise-waiting"
-					/>
-				{/if}
-
-				<TrendsLoader {detail} served={data.served} />
-			</div>
+			<LiftMain
+				{lift}
+				recordsHref={lift.records.kind === 'some' ? liftHref(at, 'records') : null}
+				longerHref={lift.state === 'empty' ? liftHref({ ...at, period: lift.longer.period }) : null}
+				howHref={liftHref(at, 'how')}
+			/>
 		{/if}
-	</PeriodPicker>
+	</div>
 </div>
 
 <style>
-	.screen {
-		display: grid;
-		gap: var(--space-4);
+	.detail {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
 	}
 
-	.meta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2) var(--space-3);
-		margin-top: calc(var(--space-3) * -1);
+	/* The children stay the page's own boxes; the wrapper only carries busy and inert. */
+	.period-content {
+		display: contents;
 	}
 
-	.tags {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-		margin: 0;
-		padding: 0;
-		list-style: none;
+	.period-content > :global(*) {
+		transition: opacity var(--duration-fast) var(--ease-standard);
+	}
+
+	.period-content[aria-busy='true'] > :global(*) {
+		opacity: 0.55;
+		transition-delay: 150ms;
 	}
 
 	.failed {
 		display: grid;
 		justify-items: start;
+		align-content: start;
+		gap: var(--space-3);
+		padding-top: var(--space-10);
+		padding-bottom: var(--space-11);
+	}
+
+	.said {
+		display: grid;
 		gap: var(--space-3);
 	}
 
-	.pc-exercise-view {
-		container-type: inline-size;
-		display: grid;
-		gap: var(--space-6);
-		min-width: 0;
+	.statement {
+		margin: 0;
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
 	}
 
-	/* A desktop window: the period picker keeps a control's width instead of the column's. */
+	.lead {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* From 1024 px the column starts 48 px down (Today's rule). */
 	@media (width >= 64rem) {
-		.screen :global(.period-view > .picker) {
-			justify-self: start;
-			inline-size: 24rem;
+		.head :global(.top) {
+			margin-top: var(--space-12);
 		}
 	}
 </style>

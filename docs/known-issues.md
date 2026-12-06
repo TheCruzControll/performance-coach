@@ -1028,6 +1028,20 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   draw one and the words are a default. A record from
   another year says the year ('2 Nov 2025'), a derived choice. 'Best set so far' for an empty
   period is the heaviest set of the lift's latest five sessions, which can be below its best.
+  `v2/15g` (the lift drawn) adds: Q5, Records and Sessions are all-time and draw no period line;
+  Q3, the lift has no Next planned row until `v2/15h`; derived, a hairline over All records (it
+  is a row of the list above it), Sessions' row on the records page even for a lift with no
+  record, and a period picked on How or Week by week stays on it (`?show=` is kept).
+- **The lift's chart ends stand 26 px (phone) and 28 px (desk) below its plot, not 10 and 12
+  (`v2/15g`).** It is the plain chart's known gap above, which the lift's chart shares, so
+  `progress-exercise.serial` checks the sentence, the plot and the rows at spec 13's distances and
+  leaves 'plot to ends' out. Closes with that entry.
+- **The lift's thin, empty and no-estimate states have no browser test (`v2/15g`).** No seeded
+  history reaches them (the twelve-weeks lifts are weekly and loaded; a lift with no session in
+  the period but earlier ones, or a bodyweight lift, is not seeded), so each is a server render
+  in `lift-render.test.ts` and its words are `lift.test.ts`'s, and axe has not run on them.
+  Closes when a fixture seeds a lift for each and `progress-exercise.serial` audits it in both
+  themes.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,

@@ -26,3 +26,32 @@ export async function bestE1rmBetween(
 	);
 	return row?.best ?? null;
 }
+
+/** One week's heaviest working set of a lift: its Monday, its load in kg and its reps. */
+export interface WeekTopSet {
+	week: string;
+	weightKg: number;
+	reps: number;
+}
+
+/**
+ * The heaviest working set (no warm-up, no skipped set, with a load) of `key` in each week that
+ * has one, oldest first: the most weight, then the most reps, among the week's sets. Weeks run
+ * Monday to Sunday on the owner's local day, and the week in progress is a week like any other.
+ */
+export function topSetsByWeek(key: string): Promise<WeekTopSet[]> {
+	return query<WeekTopSet>(
+		`select distinct on (week) week, "weightKg", reps from (
+			select to_char(date_trunc('week', (s.performed_at at time zone p.time_zone)::date)::date, 'YYYY-MM-DD') as week,
+				s.weight_kg::float8 as "weightKg", coalesce(s.reps, 0) as reps
+			from set_records s
+			join workouts w on w.id = s.workout_id
+			join exercises e on e.id = s.exercise_id
+			join athlete_profiles p on p.owner_id = s.owner_id
+			where w.status = 'completed' and w.deleted_at is null and s.deleted_at is null
+				and not s.is_warmup and not s.is_skipped and s.weight_kg > 0 and e.key = $1
+		) sets
+		order by week, "weightKg" desc, reps desc`,
+		[key]
+	);
+}

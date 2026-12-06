@@ -742,12 +742,14 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
   reads `?part=` (an unknown one is a 404) and loads `Parts.svelte` for it, through `review-body.ts`;
   the server load reads nothing of the query, so moving between a review and its parts does not run
   it. Their addresses are `review-links.ts`'s.
-- What is not the answer in words loads after hydration in a chunk of its own: the exercise
-  page's trends (General's left with `v2/14f`, Strength's and Running's with `v2/14e`) and each
-  review's body (the weekly review's next week's card; the cycle review's sections) (`trends.ts`,
-  `review-body.ts`). The server sends that part as static markup, which the
-  page keeps as sent (`ServedInPlace`) until its code arrives and hydrates it in place; a failed
-  chunk keeps the markup readable, with a notice and Retry.
+- What is not the answer in words loads after hydration in a chunk of its own: each review's body
+  (the weekly review's next week's card; the cycle review's sections) (`review-body.ts`). The
+  exercise page's trends were one too, until a lift became a sentence, its chart and rows
+  (`v2/15g`): the page is small now, and its Records, Sessions, How it’s worked out and Week by
+  week are `?show=` of the one page, worded on the server (`exercises/[id]/lift.ts`, `LiftScreen`
+  in `lift-screen.ts`, its links and titles `lift-page.ts`). The server sends the review part as
+  static markup, which the page keeps as sent (`ServedInPlace`) until its code arrives and
+  hydrates it in place; a failed chunk keeps the markup readable, with a notice and Retry.
 - Charts are hand-built (ADR 0016): `ChartFrame` server-renders the title, the context, the
   one-sentence summary and the table twin and reserves the plot box; the body (`CHART_BODIES` in
   `ui/charts/bodies.ts`, behind `import.meta.env.SSR`) draws into it after hydration, so no chart

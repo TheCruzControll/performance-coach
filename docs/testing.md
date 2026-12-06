@@ -2061,7 +2061,8 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
 - The Progress views: `progress.serial`, `progress-strength`, `progress-running`,
   `progress-general` (Muay Thai, Training load, Consistency and Recovery, v2/14f),
   `progress-weight` (Body weight, v2/18c: the sentence and the line for a steady, empty, first-week,
-  stale and behind weight, read against words the spec writes out), `progress-exercise` and
+  stale and behind weight, read against words the spec writes out), `progress-exercise` (one lift's sentence, rows and four
+  sub-screens, v2/15g; its states are `lift-render.test.ts`'s) and
   `exercise-trends-link`. The figures are checked against the SQL oracles
   in `e2e/oracles/`, and axe is clean in both themes on each view, every disclosure open, and on
   each view's How it's worked out page (v2/15a) and its numbers page (v2/15b). A figure under How is
