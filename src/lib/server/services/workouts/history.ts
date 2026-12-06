@@ -43,7 +43,7 @@ import type {
 	WorkoutView
 } from '../../../domain/workout/index';
 import { countedLoad } from '../../../domain/analytics/workload';
-import { bestE1rm, personalRecords } from '../../../domain/training/metrics';
+import { bestE1rm, NON_WORKING_ROLES, personalRecords } from '../../../domain/training/metrics';
 import { createHistoryRepository } from '../../db/repositories/history';
 import type { CompletedWorkoutRow, HistorySetRow } from '../../db/repositories/history';
 import { createProfileRepository } from '../../db/repositories/profile';
@@ -122,6 +122,8 @@ export interface PlannedExerciseResult {
 	name: string;
 	/** The sets the plan asked for, warm-ups included. */
 	sets: number;
+	/** Of them, the working sets: those whose line's role is not a warm-up or a ramp. */
+	working: number;
 	/** The slot's state as the workout ended; 'missed' when nothing was logged or reported in it. */
 	state: SlotState | 'missed';
 	/** What was performed there: the planned exercise or its substitute; null when missed. */
@@ -325,6 +327,10 @@ async function plannedAgainstDone(
 			exerciseId: e.exerciseId,
 			name: names.get(e.exerciseId)?.name ?? view.exercises[e.exerciseId]?.name ?? '',
 			sets: e.sets.reduce((total, line) => total + line.sets, 0),
+			working: e.sets.reduce(
+				(total, line) => total + (NON_WORKING_ROLES.includes(line.role) ? 0 : line.sets),
+				0
+			),
 			// A planned slot's rows written without its lineage (M3's own writers) read as added.
 			state: !slot
 				? stopped
