@@ -165,6 +165,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   600 and its trailing words the text colour, not the weight; Segments' Now and All exercises'
   current row follow it. Paper's F4 draws both in 600. Closed by: reading Paper's All exercises
   and giving `.row[aria-current] .trailing` the weight.
+- **Add a segment's picked row says `aria-current="step"`, not `"true"` (v2/13c, spec 7.2).**
+  MenuRow's `current` sets `step`, as Segments and All exercises do, and an axe audit of the open
+  sheet passes with it. Closed by: a value for `current` on MenuRow, if the owner wants `true`.
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch

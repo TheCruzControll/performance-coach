@@ -8,7 +8,7 @@
   Tapping the time adds 30 seconds, in any phase. Below: the last segment run (Last, with Change,
   which opens its entry sheet for a correction) and the one coming (Next), and the one button:
   quiet while the recovery runs or is paused, amber once it is over. All of it is said by
-  run-screen.ts's recoveryWords. Pause, Resume and Start the recovery again are the × menu's rows,
+  run-screen.ts's recoveryWords. Pause, Resume and Start the recovery again are the clock sheet's rows,
   not this screen's. The bar is one CSS animation of transform on the compositor, restarted from
   the timestamps on each change, phase and return to the page; with motion reduced it steps once a
   second. Start answers once the store is open (`disabled`); the view draws each recovery keyed and

@@ -4,9 +4,10 @@
  * - Today leads with the strength session (one Start a day); with a goal set, its one line is the
  *   run, later today. The run is opened from that line and started from its session page, then
  *   run on /workout/run one segment to a screen (v2/13d), on Playwright's clock: each Done and
- *   Start logs the time the app kept, and the run is finished from Done with its effort. Today then shows it done under the strength session; the class is started from its
- *   session page and logged on /workout/session with its minutes, RPE, rounds and sparring, then
- *   finished.
+ *   Start logs the time the app kept, and the run is finished from Done with its effort and a
+ *   note, both read back from Postgres. Today then shows it done under the strength session; the
+ *   class is started from its session page and logged on /workout/session with its minutes, RPE,
+ *   rounds and sparring, then finished.
  * - Both sync: Postgres has the run's record and its 14 segments, each with its pace, and the
  *   class's record with rounds 6 and sparred true.
  * - Both are in History: the list, the run's detail with its segments and the class's with its
@@ -38,6 +39,9 @@ const HISTORY = '/progress/workouts';
 const finished = { run: '', thai: '' };
 
 const STRENGTH = 'Lower body & pull';
+
+/** The note the run is finished with, from Done's 'Add a note'. */
+const RUN_NOTE = 'Even splits until the fifth interval';
 
 /** The session still to come today, as the one line under the day: the link to its page. */
 const laterLine = (page: Page) => page.locator('[data-testid="today-line"][data-kind="later"]');
@@ -96,10 +100,18 @@ async function finishRun(
 		fact('Interval pace', '3:45 per km')
 	]);
 	await done.getByRole('radio', { name: String(effort), exact: true }).check();
+	// The note, kept for Finish.
+	await done.getByTestId('summary-notes').click();
+	const noteSheet = page.getByTestId('finish-note-sheet');
+	await noteSheet.getByRole('textbox', { name: /Note/ }).fill(RUN_NOTE);
+	await noteSheet.getByTestId('save-note').click();
+	await expect(noteSheet).toBeHidden();
+	await expect(done.getByTestId('summary-notes')).toHaveText('Change the note');
 	await captureScreen(page, testInfo, name);
 	await done.getByTestId('finish-done').click();
 	await historyAfterDone(page);
 	await expect(page.getByTestId('workout-detail')).toBeVisible();
+	await expect(page.getByTestId('workout-notes')).toContainText(RUN_NOTE);
 	return new URL(page.url()).pathname.split('/').at(-1)!;
 }
 
@@ -138,6 +150,14 @@ const statusOf = async (clientId: string) =>
 	(
 		await query<{ status: string }>('select status from workouts where client_id = $1', [clientId])
 	)[0]?.status;
+
+/** The workout's stored note. */
+const notesOf = async (clientId: string) =>
+	(
+		await query<{ notes: string | null }>('select notes from workouts where client_id = $1', [
+			clientId
+		])
+	)[0]?.notes;
 
 /** The workout's stored duration, in seconds. */
 const durationOf = async (clientId: string) =>
@@ -227,6 +247,8 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 	await test.step('the run finished; Postgres has it and its 14 segments, each with its time', async () => {
 		finished.run = await finishRun(page, testInfo, 'journey-run-summary', 8);
 		expect(await statusOf(finished.run)).toBe('completed');
+		// Done's note is the workout's, read back from Postgres with the run's effort below.
+		expect(await notesOf(finished.run)).toBe(RUN_NOTE);
 		// The segments' 38:00, not the seconds the stopwatch ran while they were typed.
 		expect(await durationOf(finished.run)).toBe(2280);
 		const runs = await query<{ distance: number; duration: number; pace: number; rpe: number }>(
@@ -371,10 +393,11 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 		const detail = page.getByTestId('workout-detail');
 		const segments = detail.getByTestId('workout-segment');
 		await expect(segments).toHaveCount(14);
-		await expect(segments.nth(0)).toContainText('Warm-up');
+		// A segment with a time and no distance reads its time alone (no pace to say).
+		await expect(segments.nth(0)).toHaveText(/^\s*Warm-up\s*10:00\s*$/);
 		await expect(segments.nth(1)).toHaveText(/^\s*Interval\s*0\.4 km\s*3:45 per km\s*$/);
-		await expect(segments.nth(2)).toContainText('Recovery');
-		await expect(segments.nth(13)).toContainText('Cool-down');
+		await expect(segments.nth(2)).toHaveText(/^\s*Recovery\s*1:30\s*$/);
+		await expect(segments.nth(13)).toHaveText(/^\s*Cool-down\s*10:00\s*$/);
 		await expect(detail.getByTestId('workout-when')).toContainText('2.4 km in');
 		// Every number, one tap away: each segment's time and heart rate too.
 		await detail.getByTestId('workout-numbers').locator('summary').click();

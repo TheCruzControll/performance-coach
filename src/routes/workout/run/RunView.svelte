@@ -30,13 +30,15 @@
   - A change this device could not save is the one red line on the segment screen, with Try again
     (4.9).
   - A screen a tap swaps in takes no touch for half a second (settle.ts, D9): the second click of a
-    double tap lands on nothing, never on the next segment's Done. Keys and focus never wait.
+    double tap lands on nothing, never on the next segment's Done; the Shell holds Done, when the
+    last Done opens it, the same way. Keys and focus never wait, but a key held down presses
+    nothing again (the Shell, settle.ts isHeldPress): the focus has moved to the next Done.
   - The focus never falls to the page: after a screen changes (or its sheet closes) it lands on
     the new screen's Done, Start or title, once no dialog holds the page.
   Escape on Segments goes back. One column at every width: the Shell's focus layout.
 -->
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import type {
 		ActiveSnapshot,
 		ActiveWorkout,
@@ -249,6 +251,21 @@
 		active.write((store) => store.dispatch({ type: 'rest.start', workoutId: id, at, durationMs }));
 	});
 
+	// A recovery left behind unlogged (skipped past through What happened?, or a Done on a logged
+	// segment that goes to the next to log) takes its rest with it: the next recovery reached by
+	// goTo starts its own, never the held one's countdown.
+	let recoveryShown: { key: string; position: number } | null = null;
+	$effect(() => {
+		const before = recoveryShown;
+		recoveryShown = recovery ? { key, position: recovery.position } : null;
+		if (!before || before.key === key) return;
+		const left = untrack(() => items.find((i) => i.position === before.position));
+		if (left && !left.logged && untrack(() => view.device.rest) !== null) {
+			const id = workoutId;
+			active.write((store) => store.dispatch({ type: 'rest.clear', workoutId: id }));
+		}
+	});
+
 	// The clock's sheet's rest rows follow the recovery that is running, never a stale rest.
 	$effect(() => {
 		active.resting = recovery ? view.device.rest : null;
@@ -285,14 +302,19 @@
 			if (module) Entry = module.default;
 		});
 
-	/** Opens the sheet on `target`: from what it logged, else its target's, the kept time filling a blank. */
+	/**
+	 * Opens the sheet on `target`: from what it logged, else from the screen's values (6.2), the
+	 * target's distance and the time kept, as Done logs them: the target's time only while none is
+	 * kept. Use would otherwise log the plan's time, and the rest of the kept time would fall into
+	 * the next segment.
+	 */
 	function openEntry(target: SegmentItem, focus: Field) {
 		prefetchEntry();
 		const prefill = prefillOf(target);
 		const seconds = keptSeconds(view, Date.now());
 		const initial = target.logged
 			? prefill
-			: { ...prefill, durationSeconds: prefill.durationSeconds ?? (seconds > 0 ? seconds : null) };
+			: { ...prefill, durationSeconds: seconds > 0 ? seconds : prefill.durationSeconds };
 		entry = { position: target.position, item: target, initial, focus };
 		entering = true;
 	}
@@ -399,6 +421,9 @@
 	 * the focus when Finish shows.
 	 */
 	async function focusScreen() {
+		// Read once, before any early return: the wish is for this change alone.
+		const wanted = prefer;
+		prefer = null;
 		await tick();
 		const until = performance.now() + 1000;
 		while (performance.now() < until) {
@@ -407,11 +432,10 @@
 				const at = document.activeElement;
 				if (at && at !== document.body && at.isConnected) return;
 				const selector =
-					prefer ??
+					wanted ??
 					(screen === 'segments'
 						? '#segments-title'
 						: '[data-testid="log-segment"], [data-testid="start-next"]');
-				prefer = null;
 				const target =
 					document.querySelector<HTMLElement>(selector) ??
 					document.querySelector<HTMLElement>(
@@ -430,6 +454,17 @@
 		const before = focusedFor;
 		focusedFor = current;
 		if (before !== null && before !== current) void focusScreen();
+	});
+
+	// A sheet closed with the screen unchanged (a correction through What happened?, which takes its
+	// opener with it; Done on a segment of your own): the focus is on no one unless the sheet gave it
+	// back, and focusScreen only acts when it is.
+	let sheetOpen = false;
+	$effect(() => {
+		const open = entering || adding || acting !== null;
+		const was = sheetOpen;
+		sheetOpen = open;
+		if (was && !open) void focusScreen();
 	});
 </script>
 
@@ -473,7 +508,10 @@
 					{unsaved}
 					disabled={!active.store}
 					{ghosts}
-					ondone={done}
+					ondone={(event) => {
+						focusTapped(event);
+						done();
+					}}
 					onmore={openActions}
 					onmoreintent={prefetchActions}
 					onnumber={(field, event) => {

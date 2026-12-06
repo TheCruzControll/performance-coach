@@ -87,10 +87,14 @@ test.describe('the run’s kept time and its recovery (IndexedDB only)', () => {
 		expect(await dashes(page)).toEqual(['current', ...Array(5).fill('todo')]);
 		await expect(page.getByTestId('run-hint')).toHaveText('0:00 so far');
 
-		// 3. The interval at 1:30: 400 m in 90 s, and the recovery is the resting screen.
+		// 3. The interval at 1:30: 400 m in 90 s, and the recovery is the resting screen. Done is
+		// double-tapped: the second click lands on the recovery's Start, and the half second after a
+		// tap holds it, so it logs the interval once and the recovery not at all.
 		await page.clock.fastForward(90_000);
-		await entry(page).getByTestId('log-segment').click();
+		const before = (await logged(page)).length;
+		await entry(page).getByTestId('log-segment').dblclick();
 		await expect(recovery(page)).toBeVisible();
+		await expect.poll(async () => (await logged(page)).length).toBe(before + 1);
 		expect((await logged(page)).at(-1)!.payload).toMatchObject({
 			position: 2,
 			distanceMetres: 400,
@@ -121,11 +125,16 @@ test.describe('the run’s kept time and its recovery (IndexedDB only)', () => {
 		await expect(time(page)).toHaveText('0:05');
 		await expect(hint(page)).toHaveText('Time since it ended. Tap it to add 30 seconds');
 		await expect(startNext(page)).toHaveAttribute('data-variant', 'primary');
-		expect(await painted(page)).toBe(await accent(page));
+		// Its colour eases to the primary: read once it has (CSS transitions run on the document's
+		// timeline, which the page's clock leaves alone).
+		const primary = await accent(page);
+		await expect.poll(() => painted(page)).toBe(primary);
 
-		// 6. Start: the recovery is logged with the 125 s it took, and the next interval shows.
+		// 6. Start: the recovery is logged with the 125 s it took, and the next interval shows, the
+		// focus on its Done.
 		await startNext(page).click();
 		await expect(heading(page)).toHaveText('Interval 2 of 6');
+		await expect(entry(page).getByTestId('log-segment')).toBeFocused();
 		expect((await logged(page)).at(-1)!.payload).toMatchObject({
 			position: 3,
 			kind: 'recovery',

@@ -73,6 +73,11 @@
     exercises. The top line holds its way back ('‹ Back squat') in the ×'s place, with no clock
     and no title of its own (the screen's heading is the page's one h1), and the sync word only
     while a change needs a look or a set is not saved; the set is kept under it, hidden.
+  - Holding a key down on a control presses it once (FocusGuards.svelte, loaded with the menu, so no
+    page's initial JS carries it): the repeats are ignored, so a held Enter on Done never goes on to
+    the next screen's Done or Start, where the focus has moved. A tap that opens Done holds its
+    pointer for half a second (D9, `finishSettling`), so a double tap's second click never lands
+    on Finish.
   - focus, a view's own back (v2/13, ActiveWorkout.back): a screen that is not the workout's main
     one (the run's Segments, a class's How was it?) takes the ×'s place for a back link worded as
     it asks ('‹ Interval 3'), with no clock. A class has no clock in the line at all, whatever it
@@ -105,6 +110,7 @@
 	import EmptyWorkout from './EmptyWorkout.svelte';
 	import type ClockSheetComponent from './ClockSheet.svelte';
 	import type FinishScreenComponent from './FinishScreen.svelte';
+	import type FocusGuardsComponent from './FocusGuards.svelte';
 	import type FinishSheet from './FinishSheet.svelte';
 	import type HeaderFinishComponent from './HeaderFinish.svelte';
 	import type Summary from './Summary.svelte';
@@ -262,6 +268,13 @@
 		wasReviewing = now;
 	});
 
+	/**
+	 * FocusGuards.svelte, loaded with the menu (no page's initial JS carries it): a held key presses
+	 * once, and a tap that opens Done holds its pointer for half a second (`finishSettling`).
+	 */
+	let Guards = $state.raw<typeof FocusGuardsComponent | null>(null);
+	let finishSettling = $state(false);
+
 	/** Done's Finish went through: Finished, with its own title, takes Done's place. */
 	function finished() {
 		[landed, active.finishing, titleBeforeDone] = [true, false, null];
@@ -325,6 +338,7 @@
 			Menu = menu?.default ?? null;
 			ClockSheet = menu?.ClockSheet ?? null;
 			HeaderFinish = menu?.HeaderFinish ?? null;
+			Guards = menu?.Guards ?? null;
 		});
 	});
 
@@ -475,7 +489,7 @@
 				{@render children(restore.snapshot, load, active)}
 			</div>
 			{#if reviewing && Finished}
-				<div class="columns">
+				<div class="columns" class:settling={finishSettling}>
 					<Finished
 						view={restore.snapshot.view}
 						write={active.write}
@@ -545,6 +559,9 @@
 			strength={active.strength}
 		/>
 	{/if}
+	{#if Guards && focus}
+		<Guards {reviewing} bind:settling={finishSettling} />
+	{/if}
 	{#if Finish && shown && !focus}
 		<Finish bind:open={active.finishing} view={shown} store={active.store} />
 	{/if}
@@ -601,6 +618,11 @@
 		display: flex;
 		flex: 1;
 		flex-direction: column;
+	}
+
+	/* Done, a fresh tap's half second (D9): no pointer reaches it; a key or a focus move still does. */
+	.columns.settling {
+		pointer-events: none;
 	}
 
 	.replanned {

@@ -53,8 +53,13 @@
 			</li>
 		{/each}
 		<li>
-			<MenuRow quiet haspopup onpointerdown={onaddintent} onclick={onadd} data-testid="add-segment"
-				>Add a segment</MenuRow
+			<MenuRow
+				quiet
+				haspopup
+				onpointerdown={onaddintent}
+				onfocus={onaddintent}
+				onclick={onadd}
+				data-testid="add-segment">Add a segment</MenuRow
 			>
 		</li>
 	</ul>

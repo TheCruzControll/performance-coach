@@ -577,9 +577,23 @@ and updates milestones.md.
   run's journey, the weekly review's easy run, the season story's `logRunSegments` and finish,
   `workout-start`, `workout-entry`, `workout-rest` (the run's clock sheet), `perf-workout` and the
   gallery's new shots. Unit: `RunView.test.ts` (which screen), `settle.test.ts`. Not touched: the
-  offline sync's model-checked files, `precacheKb`, `precacheFiles`. The budgets line (the layout
-  rules four times in the precache, about +2.8 KB net; the screens' +9 KB, less the form's, as
-  spec 16.2 says) is CI's to measure.
+  offline sync's model-checked files, `precacheKb`, `precacheFiles`. CI measured the budgets (run
+  47706600469, against main's 47703661256): precache 287 files and 1,044.8 KB decoded to 292 files
+  and 1,069.8 KB (+5 files, +25.0 KB: HTML +2.3, CSS +5.2, JS +17.4), over spec 16.2's +9 KB,
+  because 13c's components were never in main's build and the form's give-back is smaller than the
+  table's (`docs/performance.md`); `/workout` initial JS 58.3 to 58.6 KB, `/workout/run` and
+  `/workout/session` 58.3 to 58.2 KB.
+  Fix round 1 (the review of the pull request): the entry sheet opens an unlogged segment with the
+  kept time, as Done logs it (the plan's time only while none is kept), so Use no longer leaves the
+  difference for the next segment; a key held down on a control presses it once, and a tap that
+  opens Done holds its pointer for 500 ms, both in `FocusGuards.svelte` (loaded with the menu, so
+  the strength page has them too); a recovery left behind unlogged clears its rest; the focus is
+  put back after a sheet closes with the screen unchanged, and Segments' wish for it is read once;
+  Add a segment fetches on focus; the run's tests: the entry sheet's kept time, a held Enter, a
+  double tap on the last Done, Pause the recovery, Add a segment and a segment of your own, the
+  note on Done read back from Postgres (row 7.28), exact History lines for time-only segments,
+  Start's colour polled after its transition, the desk column measured against the layout width,
+  and the run's clock sheet holding Rest and sounds.
 - **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
   four for `v2/12`.** The strength workout's top line says the sync status as one word of
   tertiary text, no icon and no pill, then a dot and the clock: `Saved · 12:40`,

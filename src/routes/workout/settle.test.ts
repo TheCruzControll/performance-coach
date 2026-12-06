@@ -3,6 +3,7 @@ import {
 	createSettle,
 	FRESH_TAP_MS,
 	followsTap,
+	isHeldPress,
 	pageWait,
 	SETTLE_MS,
 	type Wait
@@ -121,5 +122,34 @@ describe('the page’s wait', () => {
 		pageWait(5, () => (done += 1));
 		await new Promise((resolve) => setTimeout(resolve, 30));
 		expect(done).toBe(1);
+	});
+});
+
+describe('a held key', () => {
+	/** An element that is, or is not, one of the workout's controls. */
+	const target = (control: boolean) => ({ closest: () => (control ? {} : null) });
+	const press = (over: Partial<Parameters<typeof isHeldPress>[0]> = {}) => ({
+		repeat: false,
+		key: 'Enter',
+		target: target(true),
+		...over
+	});
+
+	it('is ignored on a control: Enter and Space repeating press nothing', () => {
+		expect(isHeldPress(press({ repeat: true }))).toBe(true);
+		expect(isHeldPress(press({ repeat: true, key: ' ' }))).toBe(true);
+	});
+
+	it('is a deliberate press when it is fresh: a second Enter never waits', () => {
+		expect(isHeldPress(press())).toBe(false);
+		expect(isHeldPress(press({ key: ' ' }))).toBe(false);
+	});
+
+	it('leaves every other key and every other element alone', () => {
+		expect(isHeldPress(press({ repeat: true, key: 'ArrowDown' }))).toBe(false);
+		expect(isHeldPress(press({ repeat: true, key: 'Tab' }))).toBe(false);
+		expect(isHeldPress(press({ repeat: true, target: target(false) }))).toBe(false);
+		expect(isHeldPress(press({ repeat: true, target: null }))).toBe(false);
+		expect(isHeldPress(press({ repeat: true, target: {} as EventTarget }))).toBe(false);
 	});
 });
