@@ -208,6 +208,41 @@ test.describe('review-ahead: every change still ahead', () => {
 		await expect(page.getByTestId('review-next-link')).toHaveAttribute('href', '/train/history/2');
 	});
 
+	test('a change left out stays out while the week in detail is read, and Generate applies only the rest', async ({
+		page
+	}) => {
+		const review = new RegExp(`${pageOf(seeded)}$`);
+		/** The detail and back: the card is mounted anew, as the sections are pages of their own. */
+		async function readTheWeek() {
+			await page.getByTestId('review-detail-row').click();
+			await expect(page).toHaveURL(/\?part=detail$/);
+			await expect(page.getByTestId('review-part')).toBeVisible();
+			await page.getByTestId('part-back').click();
+			await expect(page).toHaveURL(review);
+			await expect(card(page)).toBeVisible();
+		}
+		await gotoHydrated(page, pageOf(seeded));
+		// Once through, so the card below is the one the page mounts itself (not the server's).
+		await readTheWeek();
+		const [first, second] = [0, 1].map((i) => items(page).nth(i).locator('input[name="item"]'));
+		await first!.uncheck();
+		await readTheWeek();
+		await expect(first!).not.toBeChecked();
+		await expect(second!).toBeChecked();
+
+		// Left out when it is posted, too: Generate sends the rest and not the change left out.
+		const [leftOut, kept] = await Promise.all([
+			first!.getAttribute('value'),
+			second!.getAttribute('value')
+		]);
+		const posted = page.waitForRequest((r) => r.method() === 'POST' && isDecide(new URL(r.url())));
+		await generate(page).click();
+		const body = (await posted).postData() ?? '';
+		expect(body, 'the second change is posted').toContain(kept!);
+		expect(body, 'the change left out is not').not.toContain(leftOut!);
+		await expect(page).toHaveURL(/\/train\?week=4$/);
+	});
+
 	test('keep as planned: the reason is stored, and no version is made', async ({ page }) => {
 		await gotoHydrated(page, pageOf(seeded));
 		await keep(page).click();
@@ -322,18 +357,13 @@ test.describe('review-ahead: every change still ahead', () => {
 		test('the card as sent is the card that runs: a change unticked meanwhile stays so, nothing moves as its code takes over, and Keep then opens its sheet', async ({
 			page
 		}) => {
-			// A phone: each section is closed to its verdict line, so a chart arriving in one moves
-			// nothing, and only the card's takeover is measured.
+			// A phone: only the card's takeover is measured.
 			await page.setViewportSize({ width: 393, height: 659 });
 			const { body } = await holdChunks(page, { body: BODY_CHUNK });
 			// Not gotoHydrated: the held chunk keeps the network busy.
 			await page.goto(pageOf(seeded), { waitUntil: 'commit' });
 			await expect.poll(body.seen, 'the load asks for the body').toBe(true);
 			await expect(card(page)).toHaveAttribute('data-state', 'open');
-			// The sections' code starts the charts' own: none has come while the body is held.
-			const slots = page.locator('[data-testid="review-section"] figure[aria-busy="true"]');
-			expect(await slots.count(), 'a chart waits for the body').toBeGreaterThan(0);
-			await expect(page.getByTestId('chart-plot')).toHaveCount(0);
 
 			const first = items(page).first().locator('input[name="item"]');
 			await first.uncheck();
@@ -343,8 +373,12 @@ test.describe('review-ahead: every change still ahead', () => {
 				boxes: [card(page), items(page).first(), generate(page), keep(page)],
 				action: async () => {
 					body.release();
-					// The body's code has run once its sections have asked for the charts' code.
-					await expect(page.getByTestId('chart-plot').first()).toBeAttached();
+					// The body's code has arrived once the network is idle, and has taken the card over
+					// a frame or two after (Keep opening its sheet below proves it did).
+					await page.waitForLoadState('networkidle');
+					await page.evaluate(
+						() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+					);
 				}
 			});
 			await expect(first).not.toBeChecked();

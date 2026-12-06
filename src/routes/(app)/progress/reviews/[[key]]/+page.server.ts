@@ -35,20 +35,34 @@ const failingWrite: ReviewsDeps['ensure'] = (ownerId, today, deps) =>
 		createCycle: () => Promise.reject(new Error('Forced failure (test routes)'))
 	});
 
-/** The request as a recorded failure carries it: its id, method, path, route and app version. */
-const originOf = ({ locals, request, route, url }: RequestEvent): ReviewsRequest['origin'] => ({
+/**
+ * The request as a recorded failure carries it: its id, method, path, route and app version. The
+ * load passes `path` read without tracking: SvelteKit reruns a load for any change of a URL it
+ * reads, and reading the path tracks the whole URL, so a part of a review (`?part=`, +page.ts)
+ * would run the server load again. The route and the key are what the load depends on.
+ */
+const originOf = (
+	{ locals, request, route, url }: RequestEvent,
+	path = url.pathname
+): ReviewsRequest['origin'] => ({
 	requestId: locals.requestId,
 	method: request.method,
-	path: url.pathname,
+	path,
 	routeId: route.id,
 	appVersion: version
 });
 
-/** The reviews and the one the key selects (load.ts); a bad key is a 404. */
+/**
+ * The reviews and the one the key selects (load.ts); a bad key is a 404. It reads nothing of the
+ * URL's query, so moving between a review and its parts (`?part=`) does not run it again.
+ */
 export const load: PageServerLoad = async (event) => {
-	const { cookies, locals, params } = event;
+	const { cookies, locals, params, untrack } = event;
 	const forced = testRoutesEnabled() ? cookies.get(FAIL_COOKIE) : undefined;
-	const origin = originOf(event);
+	const origin = originOf(
+		event,
+		untrack(() => event.url.pathname)
+	);
 	return loadReviews(
 		ownerId(locals),
 		{ key: params.key, origin },

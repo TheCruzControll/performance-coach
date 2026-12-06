@@ -1,8 +1,8 @@
 /**
  * One exercise's figures (PRD §10, the exercise detail screen) in one call: its e1RM trend with a
  * verdict and the profile's maxes marked apart, top sets, the 1–10 rep-max table with each
- * record's date and the record it beat, its e1RM and volume PRs, its RPE against target and its
- * recent sessions. Every number comes from domain/analytics on the facts loader's rows, as the
+ * record's date and the record it beat, its PRs by kind (e1RM, volume, rep max, most reps), its
+ * RPE against target and its recent sessions. Every number comes from domain/analytics on the facts loader's rows, as the
  * strength dashboard reads them (strength.ts); nothing is redefined.
  *
  * - Only completed, undeleted workouts count (the facts loader's rule), for every figure and for
@@ -118,8 +118,16 @@ export interface ExerciseAnalytics {
 	topSets: FigureContext & { sessions: ShownTopSet[] };
 	/** One row for each rep count from 1 to PR_MAX_REPS. */
 	repMaxes: RepMaxRow[];
-	/** Every e1RM and session-volume PR, oldest first. */
-	prs: { e1rm: ExercisePr[]; volume: ExercisePr[] };
+	/**
+	 * Every PR of the lift by kind, oldest first, each list a filter of the one prTimeline: e1RM
+	 * and session volume, rep maxes (each with its `reps`) and a bodyweight lift's most reps.
+	 */
+	prs: {
+		e1rm: ExercisePr[];
+		volume: ExercisePr[];
+		repMax: ExercisePr[];
+		mostReps: ExercisePr[];
+	};
 	rpeDeviation: Figure;
 	recent: RecentSession[];
 }
@@ -329,7 +337,9 @@ export async function getExerciseAnalytics(
 		}),
 		prs: {
 			e1rm: prs.filter((pr) => pr.kind === 'e1rm'),
-			volume: prs.filter((pr) => pr.kind === 'volume')
+			volume: prs.filter((pr) => pr.kind === 'volume'),
+			repMax: prs.filter((pr) => pr.kind === 'rep_max'),
+			mostReps: prs.filter((pr) => pr.kind === 'most_reps')
 		},
 		rpeDeviation,
 		recent: performances

@@ -11,16 +11,15 @@
     something else, 'Refresh it' at the line's end. Refresh writes the next revision and keeps this
     one; it is busy while it posts (a second tap posts nothing), says why on a failure and resends
     as Try again, and is disabled offline. Without JavaScript the form posts and the page reloads.
-  - the facts as rows: Sessions and Records, then 'Talk it over with the coach' when the foot holds
-    something else
+  - the facts as rows: Sessions and Records, the week in detail (a row to its page, and from there each
+    section is a page: Parts), then 'Talk it over with the coach' when the foot holds something else
   - the foot holds one thing, the first that applies (6.2): a decision to make (until v2/17e its
     card is below, in the body, and the foot is empty), Refresh, Try again, or the link to talk it
     over with the coach
-  - below the rows, until v2/17d and v2/17e replace them: the counts, and the trends, sections and
-    next week's changes (ReviewBody, with NextWeekCard), in a chunk of their own: on the page the
-    server rendered, their markup is kept as sent and hydrated in place once their code arrives
-    (review-body.ts), so nothing is replaced, and a section opened or a change unticked meanwhile
-    stays so. If the code fails to load, they read as sent, with a notice and Retry, which reloads:
+  - below the rows, until v2/17e replaces it: next week's changes (ReviewBody, with NextWeekCard), in a
+    chunk of its own: on the page the server rendered, its markup is kept as sent and hydrated in
+    place once its code arrives (review-body.ts), so nothing is replaced, and a change unticked
+    meanwhile stays so. If the code fails to load, they read as sent, with a notice and Retry, which reloads:
     Chromium keeps a failed module fetch for the document's lifetime.
 
   A review written before M6 says its summary alone, and that the numbers were not kept.
@@ -39,6 +38,7 @@
 	import type { WeeklyReviewData } from './load';
 	import Reading from './Reading.svelte';
 	import type { BodyProps } from './review-body';
+	import { DETAIL, partHref } from './review-links';
 	import { takeOver } from './take-over';
 	import type { ReadingState } from './write-up';
 
@@ -231,6 +231,15 @@
 					<ListRow static title="Records" value={review.records} />
 				</li>
 			{/if}
+			{#if review.detail.length}
+				<li>
+					<ListRow
+						title="The week in detail"
+						href={partHref(review.key, DETAIL)}
+						data-testid="review-detail-row"
+					/>
+				</li>
+			{/if}
 			{#if narration && foot !== 'discuss'}
 				<li>
 					<ListRow
@@ -241,25 +250,6 @@
 				</li>
 			{/if}
 		</ul>
-
-		{#if adherence}
-			<section class="counts" aria-labelledby="planned-title">
-				<h3 id="planned-title">Planned against completed</h3>
-				<p class="words" data-testid="review-adherence-words">{adherence.words}</p>
-				<dl class="count-tiles">
-					{#each adherence.counts as count (count.label)}
-						<div
-							class="count"
-							data-value={count.value}
-							data-testid="review-count-{count.label.toLowerCase()}"
-						>
-							<dt>{count.label}</dt>
-							<dd class="numeric">{count.words}</dd>
-						</div>
-					{/each}
-				</dl>
-			</section>
-		{/if}
 
 		{#if Body}
 			<div class="rest"><Body {review} {online} /></div>
@@ -436,9 +426,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* What the old views still draw, below the facts until v2/17d and v2/17e: spaced as the grid
-	   they stood in spaced them. */
-	.counts,
+	/* What the review still draws below the facts until v2/17e: spaced as the grid it stood in spaced it. */
 	.failed {
 		display: grid;
 		gap: var(--space-3);
@@ -453,42 +441,6 @@
 	.review > :global([data-served]) > :global(*),
 	.review > .rest > :global(*) {
 		margin-top: var(--space-6);
-	}
-
-	h3 {
-		margin: 0;
-		font-size: var(--text-lg);
-		font-weight: var(--weight-semibold);
-	}
-
-	.words {
-		margin: 0;
-		line-height: var(--leading-normal);
-	}
-
-	.count-tiles {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--space-2);
-		margin: 0;
-	}
-
-	.count {
-		display: grid;
-		gap: var(--space-0-5);
-		padding: var(--space-3) var(--space-4);
-		border-radius: var(--radius-lg);
-		background: var(--color-surface-1);
-	}
-
-	dt {
-		font-size: var(--text-xs);
-		color: var(--color-text-secondary);
-	}
-
-	dd {
-		margin: 0;
-		font-weight: var(--weight-semibold);
 	}
 
 	/* The foot: one thing, at the bottom of the screen. */
@@ -507,13 +459,6 @@
 	.foot[data-foot='link'] {
 		align-items: center;
 		padding-bottom: var(--space-11);
-	}
-
-	/* A wide enough column: the four counts on one row. */
-	@container (width >= 36rem) {
-		.count-tiles {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-		}
 	}
 
 	/* At a desk the review stands in the pane beside the list (Paper 13 "Reviews weekly"): its title

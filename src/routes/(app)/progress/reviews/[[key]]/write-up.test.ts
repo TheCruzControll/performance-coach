@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COACH_MAX_DURATION_S } from '#lib/domain/coach/budgets.ts';
 import type { CompletedBlock } from '#lib/domain/coach/events.ts';
-import { follow, request } from './write-up-client';
+import { follow, forgetViews, request, startView } from './write-up-client';
 import {
 	linesOf,
 	noticeOf,
@@ -21,7 +21,10 @@ const TARGET = { kind: 'weekly', id: '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b' } as
 const BLOCKS = [{ block: 0, kind: 'fact', grounded: true, ast: [] }] as unknown as CompletedBlock[];
 const WRITTEN = { narrative: 'Fact: You completed 5 of 6 sessions.', blocks: BLOCKS };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	forgetViews();
+});
 
 describe('pollDelaysMs', () => {
 	it('waits 2, 4 and 8 s, then every 8 s, up to the coach’s duration and no further', () => {
@@ -177,6 +180,8 @@ function io(fetch: typeof globalThis.fetch, stop = new AbortController()) {
 }
 
 describe('write-up-client', () => {
+	const ASK = { state: 'writing', ask: true } as const;
+
 	it('requests a review with none once, on idle, and shows what was written', async () => {
 		const api = endpoint([{ body: { outcome: 'written', runId: 'r', ...WRITTEN } }]);
 		const t = io(api.fetch);
@@ -258,5 +263,81 @@ describe('write-up-client', () => {
 		await follow(TARGET, { state: 'writing', ask: true }, t.io);
 		expect(api.calls).toEqual([]);
 		expect(t.views).toEqual([]);
+	});
+
+	describe('back from one of the review’s parts, the reading starts where it was', () => {
+		it('a review not seen yet starts from the view the server rendered', () => {
+			expect(startView(TARGET, ASK)).toEqual(ASK);
+		});
+
+		it('a write-up already shown comes back written, and asks nothing', async () => {
+			const first = io(endpoint([{ body: { outcome: 'written', runId: 'r', ...WRITTEN } }]).fetch);
+			await follow(TARGET, startView(TARGET, ASK), first.io);
+
+			const api = endpoint([]);
+			const back = io(api.fetch);
+			const view = startView(TARGET, ASK);
+			expect(view).toEqual({ state: 'written', text: WRITTEN.narrative, blocks: BLOCKS });
+			await follow(TARGET, view, back.io);
+			expect(api.calls).toEqual([]);
+			expect(back.views).toEqual([]);
+		});
+
+		it('one that was leaving while it was written is followed, not asked for again', async () => {
+			const away = new AbortController();
+			const running = { body: { state: 'running', runId: 'r' } };
+			const api = endpoint([
+				{ body: { outcome: 'unavailable', reason: 'busy', runId: 'r' } },
+				running
+			]);
+			const left = io(api.fetch, away);
+			// The page leaves while the first poll is out: nothing more is asked or shown.
+			left.io.wait = async () => {
+				away.abort();
+			};
+			await follow(TARGET, startView(TARGET, ASK), left.io);
+			expect(api.calls.map((c) => c.method)).toEqual(['POST']);
+
+			const next = endpoint([{ body: { state: 'written', ...WRITTEN } }]);
+			const back = io(next.fetch);
+			const view = startView(TARGET, ASK);
+			expect(view).toEqual({ state: 'writing', ask: false });
+			await follow(TARGET, view, back.io);
+			expect(next.calls.map((c) => c.method)).toEqual(['GET']);
+			expect(back.views.at(-1)).toMatchObject({ state: 'written' });
+		});
+
+		it('a failure comes back as the notice, with no new run until it is asked for', async () => {
+			vi.stubGlobal('navigator', { onLine: true });
+			startView(TARGET, ASK);
+			await request(TARGET, io(endpoint([{ status: 500, body: {} }]).fetch).io);
+			const api = endpoint([]);
+			const back = io(api.fetch);
+			const view = startView(TARGET, ASK);
+			expect(view).toEqual(noticeOf('failed'));
+			await follow(TARGET, view, back.io);
+			expect(api.calls).toEqual([]);
+		});
+
+		it('a load that runs again starts from what it serves, not a notice from earlier', async () => {
+			vi.stubGlobal('navigator', { onLine: false });
+			startView(TARGET, ASK);
+			await request(TARGET, io(endpoint([]).fetch).io);
+			expect(startView(TARGET, ASK)).toEqual(noticeOf('offline'));
+			// Back online, Today and then the review: the load runs again and serves a new view.
+			const fresh: NarrationView = { state: 'writing', ask: true };
+			expect(startView(TARGET, fresh)).toBe(fresh);
+		});
+
+		it('each review keeps its own, and what the server says is written wins', async () => {
+			startView(TARGET, ASK);
+			await request(TARGET, io(endpoint([{ body: { outcome: 'written', ...WRITTEN } }]).fetch).io);
+			const other = { kind: 'weekly', id: 'another-review' } as const;
+			expect(startView(other, ASK)).toEqual(ASK);
+			// A later load that finds it stored is the newer word, whatever this visit last saw.
+			const stored: NarrationView = { state: 'written', text: 'Later.', blocks: [] };
+			expect(startView(TARGET, stored)).toEqual(stored);
+			expect(startView({ ...TARGET, kind: 'cycle' }, ASK)).toEqual(ASK);
+		});
 	});
 });

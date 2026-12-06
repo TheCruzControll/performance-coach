@@ -39,7 +39,8 @@ const nodeChunk = (i: number): string => `_app/immutable/nodes/${i}.js`;
  * A small build: every node imports a shared chunk; the app entry imports every node lazily; the
  * workout page and a tab each have a lazy sheet; the root layout has a stylesheet with a font;
  * one route (/design) is outside the scope with its own chunk; real-user monitoring (vitals.ts and
- * its package) is imported lazily by the app layout and the workout page, and is cached on first use.
+ * its package) is imported lazily by the app layout and the workout page, and is cached on first use;
+ * so are zod and the workout schemas, which only the workout's sheet (the sync sheet's Fix) imports.
  */
 function graph(): BuildGraph {
 	const vite: Record<string, ViteChunk> = {
@@ -60,8 +61,19 @@ function graph(): BuildGraph {
 		'src/routes/workout/Sheet.svelte': {
 			file: '_app/immutable/chunks/workout-sheet.js',
 			imports: ['_sheet-dep.js'],
+			dynamicImports: ['src/lib/domain/validation.ts', 'src/lib/domain/workout/schemas.ts'],
 			css: ['_app/immutable/assets/workout-sheet.css']
 		},
+		'src/lib/domain/validation.ts': {
+			file: '_app/immutable/chunks/validation.js',
+			imports: ['_zod-util.js']
+		},
+		'src/lib/domain/workout/schemas.ts': {
+			file: '_app/immutable/chunks/workout-schemas.js',
+			imports: ['_zod-core.js', '_zod-util.js']
+		},
+		'_zod-core.js': { file: '_app/immutable/chunks/zod-core.js' },
+		'_zod-util.js': { file: '_app/immutable/chunks/zod-util.js' },
 		'_sheet-dep.js': { file: '_app/immutable/chunks/sheet-dep.js' },
 		'src/routes/(app)/train/Plates.svelte': { file: '_app/immutable/chunks/train-plates.js' },
 		'_design-only.js': { file: '_app/immutable/chunks/design-only.js' },
@@ -193,6 +205,19 @@ describe('shellFiles', () => {
 
 		it('lists the real-user monitoring module', () => {
 			expect(CACHED_ON_FIRST_USE).toContain('src/lib/client/vitals.ts');
+		});
+
+		it('leaves out zod and the workout schemas, which only the sync sheet’s Fix loads', () => {
+			expect(CACHED_ON_FIRST_USE).toEqual(
+				expect.arrayContaining([
+					'src/lib/domain/validation.ts',
+					'src/lib/domain/workout/schemas.ts'
+				])
+			);
+			for (const chunk of ['validation', 'workout-schemas', 'zod-core', 'zod-util'])
+				expect(files).not.toContain(`_app/immutable/chunks/${chunk}.js`);
+			// The sheet itself stays: offline logging opens it.
+			expect(files).toContain('_app/immutable/chunks/workout-sheet.js');
 		});
 
 		it('fails when precached code imports it statically', () => {
