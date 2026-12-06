@@ -9,6 +9,15 @@
   opened from gone, the line's current one takes the focus (`focusLine`); without JavaScript the
   five periods are links under it. A sheet whose code fails to load says so under the line, with
   Try again. Route-local to Progress.
+
+  Body weight (v2/18) draws no period button on a phone: `periodAt="desk"` shows the button only in
+  the desk's list column (from 1024 px with the list beside the view), where it is the list's line.
+  The weight view's Goal at the line's end (an `end` snippet, left out of that column, which has its
+  own) comes with v2/18d to v2/18f, within the page's 62 KB. Offline the line's words are drawn at
+  every width, the one sign of it on a phone. The noscript links stay: without JavaScript they are
+  the only way to change the period.
+  The focus only goes to what is drawn: where the button is not (a phone's weight view), to the way
+  back, else it stays where it is.
 -->
 <script lang="ts">
 	import { PERIODS, type Period } from '#lib/domain/analytics/period-names.ts';
@@ -31,12 +40,28 @@
 		/** No connection: the line says what is still shown, and opens nothing. */
 		offline: boolean;
 		sheet: Sheet;
+		/**
+		 * Where the period control is drawn: always, or (the weight view) only in the desk's list
+		 * column, from 1024 px with the list beside the view.
+		 */
+		periodAt?: 'always' | 'desk';
 	}
 
-	let { back, period, keep, offline, sheet }: Props = $props();
+	let { back, period, keep, offline, sheet, periodAt = 'always' }: Props = $props();
 
 	let button: HTMLButtonElement | undefined = $state();
 	let words: HTMLParagraphElement | undefined = $state();
+	let backLink: HTMLAnchorElement | undefined = $state();
+
+	/** Whether the element is in the page and drawn: a `display: none` control cannot take focus. */
+	const drawn = (node: HTMLElement | undefined) =>
+		!!node?.isConnected && (node.checkVisibility?.() ?? true);
+
+	/** What takes the focus: the line's current control, else the way back, when each is drawn. */
+	function target() {
+		const control = offline ? words : button;
+		return drawn(control) ? control : drawn(backLink) ? backLink : undefined;
+	}
 
 	/**
 	 * Open the sheet with the focus on the line first: BottomSheet gives the focus back to what held
@@ -45,7 +70,7 @@
 	 * otherwise be the page's body.
 	 */
 	export function open() {
-		button?.focus({ preventScroll: true });
+		target()?.focus({ preventScroll: true });
 		sheet.show();
 	}
 
@@ -58,21 +83,22 @@
 	/**
 	 * The sheet has closed: when the focus is nowhere, the line's current control takes it.
 	 * BottomSheet gives it back to the button the sheet opened from, which is gone when the line went
-	 * to words as the sheet was open (offline), or was drawn anew as the connection came back.
+	 * to words as the sheet was open (offline), was drawn anew as the connection came back, or is
+	 * not drawn (a phone's weight view): then the way back takes it, when there is one.
 	 */
 	export function focusLine() {
-		const control = offline ? words : button;
-		if (control?.isConnected && nowhere()) returnFocus(control, nowhere);
+		const control = target();
+		if (control && nowhere()) returnFocus(control, nowhere);
 	}
 
 	/** The notice can appear under the bottom navigation: bring it into view. */
 	const reveal = (node: HTMLElement) => node.scrollIntoView({ block: 'nearest' });
 </script>
 
-<div class="top">
+<div class="top" class:at-desk={periodAt === 'desk'}>
 	{#if back}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- the href is built by the page (progressQuery, detail.ts) -->
-		<a class="back-link" href={back.href} data-testid="progress-back"
+		<a bind:this={backLink} class="back-link" href={back.href} data-testid="progress-back"
 			><Icon name="chevron-left" size={16} />{back.label}</a
 		>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -152,6 +178,18 @@
 	/* After the way back, at the line's end: words that wrap (offline) keep to that end. */
 	.back-link + .period {
 		text-align: end;
+	}
+
+	/* The weight view's phone has no period button (3.2); the desk's list column shows it as every
+	   view's. The offline words stay at every width: on a phone they are the one sign of it. */
+	.at-desk button.period {
+		display: none;
+	}
+
+	@media (width >= 64rem) {
+		:global([data-layout='split']) .at-desk button.period {
+			display: block;
+		}
 	}
 
 	button.period {

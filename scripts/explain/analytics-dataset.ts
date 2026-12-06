@@ -21,8 +21,11 @@
  *   revision 2) and REVISED_SHARE of the proposals revised ('Ask for changes'). Their computed
  *   columns are copied from reviews the services wrote on this data (ReviewTemplates), so each row
  *   is as large as a real one; the reviews a page load reads are those real ones.
+ * - Its weight history (v2/18c, generateWeightHistory): two years of weigh-ins, five a week, and an
+ *   active goal with its milestones, so Body weight's read and the home's Body weight row are
+ *   explained on a real record.
  */
-import { addDays, type IsoDate } from '../../src/lib/domain/calendar';
+import { addDays, daysBetween, type IsoDate } from '../../src/lib/domain/calendar';
 import { LIFTS } from '../../src/lib/domain/profile/catalog';
 import type { ProgrammingInput } from '../../src/lib/domain/programming/input';
 import { seededRandom } from '../../src/lib/domain/programming/random';
@@ -170,11 +173,90 @@ export function generateAnalyticsDataset(ownerId: string, seed: string = ANALYTI
 	return d;
 }
 
-/** Truncates the owner's training and program rows, inserts the analytics history, analyses. */
+/** The last day of the weigh-ins: the explain run's today (analytics.cases.ts TODAY), a Wednesday. */
+export const WEIGHED_THROUGH: IsoDate = addDays(FIRST_MONDAY, (WEEKS - 1) * 7 + 2);
+/** Weigh-ins a week, on the week's first days: Monday to Friday. */
+export const WEIGH_INS_A_WEEK = 5;
+
+/** The owner's weigh-ins and active goal, as rows to insert. */
+export interface WeightHistory {
+	ownerId: string;
+	/** Oldest first, one a day at most, in kg. */
+	entries: { measuredOn: IsoDate; value: number }[];
+	goal: { startOn: IsoDate; startWeight: number; targetOn: IsoDate; targetWeight: number };
+	/** Strictly between the goal's start and target. */
+	milestones: { onDate: IsoDate; weight: number }[];
+}
+
+/**
+ * Two years of weigh-ins (WEIGH_INS_A_WEEK a week up to WEIGHED_THROUGH), a slow drift down with a
+ * weekly wobble, and an active loss goal from 12 weeks before the last weigh-in to 10 weeks after
+ * it, with a milestone every 2 kg. Deterministic: no random numbers.
+ */
+export function generateWeightHistory(ownerId: string): WeightHistory {
+	const entries: WeightHistory['entries'] = [];
+	for (let week = 0; week < WEEKS; week++) {
+		for (let n = 0; n < WEIGH_INS_A_WEEK; n++) {
+			const measuredOn = addDays(FIRST_MONDAY, week * 7 + n);
+			if (measuredOn > WEIGHED_THROUGH) break;
+			const value = 86 - week * 0.04 + 0.6 * Math.sin(week / 3) + ((week * 7 + n * 3) % 5) * 0.1;
+			entries.push({ measuredOn, value: Math.round(value * 100) / 100 });
+		}
+	}
+	const startOn = addDays(WEIGHED_THROUGH, -84);
+	const targetOn = addDays(WEIGHED_THROUGH, 70);
+	const startWeight = [...entries].reverse().find((e) => e.measuredOn <= startOn)!.value;
+	const targetWeight = Math.floor(startWeight) - 4;
+	const milestones: WeightHistory['milestones'] = [];
+	for (let weight = Math.floor(startWeight / 2) * 2; weight > targetWeight; weight -= 2) {
+		if (weight >= startWeight) continue;
+		const fraction = (startWeight - weight) / (startWeight - targetWeight);
+		milestones.push({
+			onDate: addDays(startOn, Math.round(fraction * daysBetween(startOn, targetOn))),
+			weight
+		});
+	}
+	return { ownerId, entries, goal: { startOn, startWeight, targetOn, targetWeight }, milestones };
+}
+
+/** Inserts the weight history: the weigh-ins, the active goal and its milestones. */
+export async function loadWeightHistory(client: pg.ClientBase, h: WeightHistory): Promise<void> {
+	await client.query(
+		`insert into body_weight_entries (owner_id, value, unit, measured_on, source)
+		 select $1::uuid, v, 'kg', d, 'log'
+		 from unnest($2::numeric[], $3::date[]) as entry(v, d)`,
+		[h.ownerId, h.entries.map((e) => e.value), h.entries.map((e) => e.measuredOn)]
+	);
+	const goal = await client.query<{ id: string }>(
+		`insert into weight_goals
+		   (owner_id, unit, start_on, start_weight, target_weight, target_on, source)
+		 values ($1, 'kg', $2, $3, $4, $5, 'log') returning id`,
+		[h.ownerId, h.goal.startOn, h.goal.startWeight, h.goal.targetWeight, h.goal.targetOn]
+	);
+	await client.query(
+		`insert into weight_goal_milestones (goal_id, owner_id, on_date, weight, source)
+		 select $1::uuid, $2::uuid, d, w, 'generated' from unnest($3::date[], $4::numeric[]) as m(d, w)`,
+		[
+			goal.rows[0]!.id,
+			h.ownerId,
+			h.milestones.map((m) => m.onDate),
+			h.milestones.map((m) => m.weight)
+		]
+	);
+	await client.query('analyze body_weight_entries, weight_goals, weight_goal_milestones');
+}
+
+/**
+ * Truncates the owner's training, program and weight rows, inserts the analytics history and the
+ * weight history, analyses.
+ */
 export async function loadAnalyticsDataset(client: pg.ClientBase, d: Dataset): Promise<void> {
 	// The week rollups are summed from the workouts: truncated with them (TRUNCATE fires no trigger).
-	await client.query('truncate programs, workouts, recovery_notes, strength_week_rollups cascade');
+	await client.query(
+		'truncate programs, workouts, recovery_notes, strength_week_rollups, body_weight_entries, weight_goals cascade'
+	);
 	await loadDataset(client, d, { owner: false });
+	await loadWeightHistory(client, generateWeightHistory(d.owner.id!));
 }
 
 /** The share of reviews refreshed once: a superseded revision 1 beside the live revision 2. */

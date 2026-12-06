@@ -957,36 +957,60 @@ describe('the home of an owner who only runs', () => {
 });
 
 describe('the body weight row', () => {
-	const weight = (latest: string, change: number | null): WeightStats => ({
+	const weight = (latest: string, change: number | null, trend = 78.4): WeightStats => ({
 		latest: { day: latest, weight: 78.4 },
-		trend: 78.4,
+		trend,
 		highest: null,
 		lowest: null,
 		change,
 		weeklyRate: null
 	});
+	const bodyWeight = (rows: { key: string }[]) => rows.find((r) => r.key === 'weight');
 
-	it('shows the trend today and its change over the weeks', () => {
+	it('shows the trend today and its change over the weeks, a link to its view', () => {
 		const { list } = home(HISTORY, { weight: weight('2026-11-17', -0.6) });
-		expect(list.rows.find((r) => r.key === 'body-weight')).toMatchObject({
+		expect(bodyWeight(list.rows)).toMatchObject({
+			key: 'weight',
 			value: `78.4${N}kg`,
 			change: '−0.6',
 			label: `Body weight, 78.4${N}kg, down 0.6${N}kg in these weeks`,
-			href: null
+			href: '/progress?view=weight'
 		});
+	});
+
+	it('writes a body weight with one decimal, a whole one too: 80.0 kg, not 80 kg (v2/18 Q14)', () => {
+		const { list } = home(HISTORY, { weight: weight('2026-11-17', null, 80) });
+		expect(bodyWeight(list.rows)).toMatchObject({
+			value: `80.0${N}kg`,
+			change: null,
+			label: `Body weight, 80.0${N}kg`
+		});
+		const changed = home(HISTORY, { weight: weight('2026-11-17', 1, 80) });
+		expect(bodyWeight(changed.list.rows)).toMatchObject({
+			change: '+1.0',
+			label: `Body weight, 80.0${N}kg, up 1.0${N}kg in these weeks`
+		});
+	});
+
+	it('keeps the period in its link, and leaves the default out', () => {
+		const { list } = home({ ...HISTORY, period: '4w' }, { weight: weight('2026-11-17', -0.6) });
+		expect(bodyWeight(list.rows)!).toMatchObject({ href: '/progress?view=weight&period=4w' });
 	});
 
 	it('says the day of the last weigh-in in place of the change when it is stale', () => {
 		const { list } = home(HISTORY, { weight: weight('2026-11-05', -0.6) });
-		expect(list.rows.find((r) => r.key === 'body-weight')).toMatchObject({
+		expect(bodyWeight(list.rows)).toMatchObject({
 			change: '5 Nov',
 			label: `Body weight, 78.4${N}kg, last weighed 5 Nov`
 		});
 	});
 
 	it('leaves the row out when there is no weigh-in', () => {
-		const { list } = home(HISTORY, { weight: null });
-		expect(list.rows.map((r) => r.key)).not.toContain('body-weight');
+		const { list, screen } = home(HISTORY, { weight: null });
+		expect(rowKeys(list.rows)).not.toContain('weight');
+		const none = home(NOTHING, { weight: null }).screen.state!;
+		expect(rowKeys(none.rows)).not.toContain('weight');
+		expect(screen.state).toBeNull();
 	});
 
 	it('writes the trend in lb when the owner is in pounds', () => {
@@ -994,7 +1018,24 @@ describe('the body weight row', () => {
 			{ ...HISTORY, units: { weight: 'lb', distance: 'mi' } },
 			{ weight: weight('2026-11-17', -0.6) }
 		);
-		expect(list.rows.find((r) => r.key === 'body-weight')!.value).toBe(`78.4${N}lb`);
+		expect(bodyWeight(list.rows)!).toMatchObject({ value: `78.4${N}lb` });
+	});
+
+	// A state stands in for the views (D18), so the row goes with the state's own rows: an owner who
+	// only weighs in has a way in (v2/14 D13).
+	it.each([
+		['a new owner', NOTHING, 'new'],
+		['the first week', FIRST_WEEK, 'first_week'],
+		['an empty period', { ...NOTHING, period: '4w', readySections: { prs: true } }, 'empty_period']
+	] as const)('stays in the state of %s, after the state’s own rows', (_name, scenario, kind) => {
+		const { screen } = home(scenario, { weight: weight('2026-11-17', -0.6) });
+		expect(screen.state!.kind).toBe(kind);
+		const rows = screen.state!.rows;
+		expect(rows.at(-1)).toMatchObject({
+			key: 'weight',
+			href: scenario.period === '4w' ? '/progress?view=weight&period=4w' : '/progress?view=weight'
+		});
+		expect(rowKeys(rows).filter((key) => key === 'weight')).toHaveLength(1);
 	});
 });
 

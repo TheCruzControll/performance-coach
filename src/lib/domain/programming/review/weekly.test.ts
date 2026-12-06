@@ -742,6 +742,42 @@ describe('composeWeeklyReview with body weight (the goals finding)', () => {
 		}
 	});
 
+	it('says a target the trend is a hair short of is reached, as the screen and the coach do (isReached)', () => {
+		const verdict = (value: number) =>
+			bodyFinding(composeWeeklyReview(weighed(weighIns(value, '2026-10-01', day(6)))))?.verdict;
+		// 0.03 kg above a 78 kg loss target is 0.0 at one decimal: reached, with no rate and no date.
+		expect(verdict(78.03)).toEqual({ level: 'good', words: '4.1 kg ahead · target reached' });
+		// 0.1 kg short is not.
+		expect(verdict(78.1)?.words).toContain(' · needs ');
+		expect(verdict(78.1)?.words).not.toContain('reached');
+	});
+
+	it('says a maintain goal’s gap rounded up, as the screen does: 0.52 kg off the line is 0.6, never the tolerance', () => {
+		const hold: WeightGoal = { ...LOSS, startWeight: 82, targetWeight: 82 };
+		const verdict = (value: number) =>
+			bodyFinding(composeWeeklyReview(weighed(weighIns(value, '2026-10-01', day(6)), hold)))
+				?.verdict;
+		expect(verdict(82.52)?.level).toBe('watch');
+		expect(verdict(82.52)?.words).toMatch(/^0\.6 kg behind/);
+		expect(verdict(81.48)?.words).toMatch(/^0\.6 kg behind/);
+		// Within the tolerance it is on track, with no gap said.
+		expect(verdict(82.5)?.words).toBe('0 kg this week · on track');
+		// A loss goal still rounds to the nearest: its gap is a figure, not a tolerance's edge.
+		expect(
+			bodyFinding(composeWeeklyReview(weighed(weighIns(84.02, '2026-10-01', day(6)))))?.verdict
+				.words
+		).toMatch(/^1\.9 kg behind/);
+	});
+
+	it('says no verdict on a stale trend: the held number is not called ahead or behind', () => {
+		// The last weigh-in is 14 days before the Sunday: the trend is held.
+		const review = composeWeeklyReview(weighed(weighIns(84, '2026-10-01', day(-8))));
+		expect(bodyFinding(review)?.verdict).toEqual({
+			level: 'not_enough_data',
+			words: 'No weigh-in in the last 7 days'
+		});
+	});
+
 	it('reads the change as the trend on this Sunday less the trend on the Sunday before', () => {
 		// The trend holds 84 to 1 November, then moves a tenth of each day's gap to 82: 82 + 2 × 0.9^7.
 		const entries = [...weighIns(84, '2026-10-01', day(-1)), ...weighIns(82, day(0), day(6))];

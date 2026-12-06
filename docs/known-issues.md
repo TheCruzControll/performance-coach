@@ -230,10 +230,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Stored weekly reviews keep a weight goal's old rate words.** A weight goal now has no weekly
   rate in its final week, nor once the trend has reached its target (`goalStatus` in
   `src/lib/domain/analytics/weight-goal.ts`), where the review used to say "needs −14 kg/week" or,
-  to a loss goal's owner already under the target, "needs +0.3 kg/week". Neither change bumped
-  `ANALYTICS_VERSION` (`src/lib/domain/analytics/version.ts`), though docs/architecture.md asks for
-  a bump with any definition change, so a review stored before them keeps those words until a new
-  fact makes it stale. Found fixing S9. Closes when `ANALYTICS_VERSION` is bumped in its own change.
+  to a loss goal's owner already under the target, "needs +0.3 kg/week". Since `v2/18c` a maintain
+  goal's gap is said rounded up (`roundUp`), where the review said it to the nearest tenth (a gap
+  of 0.52 kg read "0.5 kg behind", and reads "0.6 kg behind"), and a trend 0.03 kg short of a
+  target reads "target reached". None of these bumped `ANALYTICS_VERSION` (`src/lib/domain/analytics/version.ts`),
+  though docs/architecture.md asks for a bump with any definition change, so a review stored
+  before them keeps those words until a new fact makes it stale. Found fixing S9. Owner question:
+  bump it in its own change? PR 675 (draft, held for the owner) is that bump, and a bump marks every
+  stored review stale, M3's included. Closes when `ANALYTICS_VERSION` is bumped in its own change.
 - **The coach cannot ground a negative figure, so a signed change may be flagged.** The grounding check (`src/lib/domain/coach/grounding.ts`, the number pattern) reads a figure as written and has no minus sign, so `get_performance_trends`' signed delta and percentage can be flagged as ungrounded when the model quotes them with the sign. `get_body_weight` avoids this: it returns each change as an unsigned size with a direction (up, down or flat), and the answer says "down 0.4 kg a week".
 - During a run, This hurts on segment 51 or later is refused, because a pain report's position is
   capped at 50 (`src/lib/domain/workout/schemas.ts`); the owner can only discard it. Runs plan up
@@ -857,18 +861,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   and the 'so far' outline follow it). Past bars take `--chart-muted`, 3.7:1 dark and 3.1:1 light
   on the canvas, not Paper's `#55555C` at 2.7:1 (Q13). Closes when the owner confirms both, or
   asks for others (docs/decisions.md, 2026-12-05).
-- **Progress's Body weight row is not on the home (`v2/14c`, item G).** Spec 10.3 asks the home to
-  read `getWeightView` beside the overview and show Body weight as a row. v2/14c leaves the read
-  out, to add no read to the home in this row, so the row is still owed. The read is windowed to
-  the period (`weightStats` takes the period's weigh-ins only), so when it is wired a weigh-in older
-  than the period hides the row, and a weigh-in in the period more than 7 days old shows its day.
-  The owner sees no weight on Progress, as before v2/14c; v2/14d (the period sheet) does not add
-  the read either. Closes when the home reads it, by `v2/18` at the latest.
-- **Progress's Body weight screen is built and not shown (`v2/18b`).** `weightScreen` and its words
-  exist and are tested, but `/progress?view=weight` is not a view yet (`params.ts` lists it from
-  `v2/18c`), so until then `ProgressScreen.view` also allows `'weight'` and the guide's type is
-  `GuidedLineData` in `screen.ts`. Closes when `v2/18c` lists the view (drop the `| 'weight'`) and
-  `v2/18a` is merged (use `LineChartData` for the guide).
 - **`getWeekSoFar` has no screen (`v2/14c`).** Progress's This week left the page; the service stays
   for Today to use later. Closes when a screen reads it, or the service is removed.
 - **Progress's v2/14 questions and contradictions (`v2/14c`).** Q1 to Q14 and C1 to C4 of the v2/14
@@ -1003,9 +995,9 @@ Found by the season journey (`e2e/season-story.ts`, run by `e2e/season.serial.e2
 `e2e/season-desktop.serial.e2e.ts`). The story marks each open one where it meets it with
 `knownDefect` (`e2e/known-defect.ts`): the marker asserts the right behaviour, passes while that
 fails, and fails the story with "defect S… looks fixed: remove this marker" once it holds. Delete
-the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by #668, S7 by #669,
-S8 by the change that has the results stage restate the starting load of each lift it moves
-(`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
+the entry and its marker in the change that fixes it. Closed: S1 by v2/18c (Progress's Body weight
+view), S4 by #670, S5 by #668, S7 by #669, S8 by the change that has the results stage restate the
+starting load of each lift it moves (`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
 the block starts at, and S3 by the change that has the weekly review's running rule judge each run
 in the unit it is planned in (`src/lib/domain/programming/review/next-week.ts`), so a week run
 short of its runs planned by time shortens next week's runs, in whole minutes, and S10 by the change
@@ -1019,16 +1011,6 @@ across its start on as one block (`kept` in `src/lib/domain/programming/periodis
 stored under the block's lineage from its first Monday (`src/lib/server/services/programs/replan.ts`),
 so the plan lists the block once, Today counts all its weeks and its cycle review reads it whole.
 
-- **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
-  nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
-  Progress's views are Strength, Running, Muay Thai, Training load, Consistency and Recovery,
-  under its home (v2/14f): no Weight view, and no trend, rate or target line anywhere on a
-  screen. PRD §3 (physical goals: body weight, weight targets) and §10 (easy to see whether the
-  owner is improving). The Weight view's actions exist on `/progress`
-  (`src/routes/(app)/progress/+page.server.ts`) and no screen posts to them; docs/progress.md
-  ("Weight tracking, started") says the screens come after it. Reproduce: weigh in on Profile on
-  two days, open Progress, look for the weight. Marked in act 6 (a Weight view on Progress).
-  Closes when Progress shows the trend against its target.
 - **S2. No screen records recovery notes (sleep, soreness, energy).** `recordRecoveryNote`
   (`src/lib/server/services/training/log.ts`) is called only by test fixtures
   (`src/lib/server/test-support/analytics-fixtures/dashboards.ts`); no route or component writes
@@ -1168,6 +1150,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `progress.serial` checks the home's period switch and a view picked from the list for layout
   shift, but not a period switch made on a view beside the list. Closes when that test measures it.
 
+- **A plain chart's ends stand 26 px (phone) and 28 px (desk) below its plot, not Paper's 10 and 12.**
+  `ChartFrame`'s `.frame` is a grid with `gap: var(--space-4)` and `.frame.plain` does not reset it,
+  so the 16 px gap adds to the ends' own `margin-top` (`.ends`, and `ProgressScreen`'s split rule).
+  Every plain chart on Progress has it since `v2/14`, Body weight's among them (`v2/18c` left it
+  out of its `expectGaps`, which measure the other gaps of its spec). Closes when its own row sets
+  the plain frame's gap to 0 (keeping the twin table's spacing) and `progress.serial` and
+  `progress-weight.serial` add 'plot to ends' (10 on a phone, 12 at a desk) to their `expectGaps`.
 - **The coach's weigh-in Undo card has no e2e test.** The mock provider has no script that logs a
   weigh-in, so no e2e turn can reach the card. Integration tests cover the event, the Undo answers
   and the card on reload (tests/integration/coach/weight-log.test.ts and screen-load.test.ts); the
