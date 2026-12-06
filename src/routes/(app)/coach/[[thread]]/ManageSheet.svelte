@@ -11,9 +11,9 @@
     has loaded. Done, the sheet closes and the owner goes to History, which says it in one line
     with Undo (v2/20f; the page state `justArchived`, section 3.6), but only while they are still
     on that conversation's page when the answer comes: a late answer never pulls them off wherever
-    they have gone since. If they are on History then, its list loads again with the line and its
-    Undo; anywhere else the page loads again and a toast offers Undo (the one place a toast still
-    does). A failed archive adds the red line; the row stays and pressing it again is the retry.
+    they have gone since. If they are on History then, with no row opening and no line there
+    already, its list loads again in place (scroll and focus kept) with the line and its Undo;
+    anywhere else the page loads again and a toast offers Undo (the one place a toast still does). A failed archive adds the red line; the row stays and pressing it again is the retry.
   - Start a new chat: a link to the greeting; the sheet closes with the navigation.
   A closing sheet stays modal and clickable through its transition, so every action here ignores a
   sheet that is not open. The top line fetches this on the first press, so it ships without it.
@@ -23,7 +23,7 @@
 	import { onDestroy, tick } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
@@ -116,10 +116,14 @@
 			// kept over a reload); anywhere else the page loads again and a toast offers Undo.
 			if (page.params.thread === target.id) {
 				await goto(HISTORY, { state: { justArchived: target }, persistState: true });
-			} else if (page.url.pathname === HISTORY) {
+			} else if (page.url.pathname === HISTORY && !navigating.to && !page.state.justArchived) {
+				// In place, and not over anything: a row tapped and on its way is not cancelled by it, and
+				// an earlier line, with its Undo, is not replaced by it (both take the toast below).
+				// reset: false keeps the scroll and the focus where the owner has them.
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- History as it is (its ?from=)
 				await goto(page.url.href, {
 					replace: true,
+					reset: false,
 					refreshAll: true,
 					state: { justArchived: target },
 					persistState: true

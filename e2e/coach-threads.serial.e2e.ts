@@ -9,7 +9,8 @@
  * - the name is not a control while another conversation opens; a press waiting for the sheet's
  *   code never opens it on another conversation; an archive answered after the owner has gone
  *   elsewhere does not take them to History and offers Undo in a toast, and if they went to
- *   History it shows the line there, which a reload keeps
+ *   History it shows the line there, which a reload keeps, unless a row there is opening (its
+ *   tap is not cancelled: the toast)
  * - archive from the name goes to History, where the conversation is one line with Undo (v2/20f,
  *   no toast), which a reload keeps, and Undo brings it back to its place with focus on it and
  *   clears the line from the entry too; the 21st conversation, archived from its own page, is gone
@@ -23,8 +24,8 @@
  * - a failed load of the Archived page says so with Try again, which lists them; a failed archive
  *   says so in Manage, and the row sends it again; a failed unarchive says so on the foot, whose
  *   button reads Try again and keeps focus; Bring it back stays busy until the page is back, and an
- *   answer that lands after the owner has left reads nothing again, except on the Archived page,
- *   which lists again without the row; no composer shows while an archived conversation is left
+ *   answer that lands after the owner has left reads nothing again, except on the Archived page
+ *   (or on the way to it, once it is open), which lists again without the row; no composer shows while an archived conversation is left
  * - axe in both themes, on an iPhone and on a desktop window, where the sheets are centred
  *   dialogs with focus rings and hover and the Archived page is the readable column
  *
@@ -754,6 +755,54 @@ test.describe('with the network in the test’s hands', () => {
 		await expect(threadRows(page)).toHaveCount(1);
 	});
 
+	test('an archive answered while a row on History is opening leaves that tap alone, and a toast offers Undo', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'bench-month');
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(ACTION, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await openManageByName(page, seeded.threads.bench!);
+		await manageSheet(page).getByTestId('archive').click();
+		await expect(manageSheet(page).getByTestId('archive')).toHaveAttribute('aria-busy', 'true');
+		await page.keyboard.press('Escape');
+		await expect(manageSheet(page)).toBeHidden();
+		await page.getByTestId('coach-history').click();
+		await expect(page).toHaveURL(`/coach/history?from=${seeded.threads.bench}`);
+
+		// A tap on a row of History is on its way when the answer lands.
+		let arrive!: () => void;
+		const arriving = new Promise<void>((resolve) => (arrive = resolve));
+		await page.route('**/coach/usage/__data.json*', async (route) => {
+			await arriving;
+			await route.continue();
+		});
+		await page.getByTestId('usage-link').click();
+		await expect(page.getByTestId('usage-link')).toHaveAttribute('aria-busy', 'true');
+		release();
+
+		// The answer does not start a navigation of its own, which would cancel the tap: the page
+		// loads again and the toast is the way back. The tap then arrives where it was going.
+		const toast = toastWith(page, 'Conversation archived');
+		await expect(toast).toBeVisible();
+		await expect(page.getByTestId('just-archived')).toHaveCount(0);
+		arrive();
+		await expect(page).toHaveURL(/\/coach\/usage$/);
+		await toast.getByRole('button', { name: 'Undo' }).click();
+		await expect
+			.poll(async () => {
+				const [after] = await query<{ archived: boolean }>(
+					`select archived_at is not null as archived from coach_threads`
+				);
+				return after!.archived;
+			})
+			.toBe(false);
+	});
+
 	test('a press that is still waiting for the sheet’s code never opens it on another conversation', async ({
 		page,
 		request
@@ -946,6 +995,51 @@ test.describe('with the network in the test’s hands', () => {
 		await expect(archivedRows(page)).toHaveCount(2);
 		await expect(archivedRows(page).filter({ hasText: OLDEST_ARCHIVED })).toHaveCount(0);
 		await expect(page).toHaveURL('/coach/history/archived');
+		await expect(page.getByTestId('composer')).toHaveCount(0);
+	});
+
+	test('a Bring it back answered while the owner is on the way to the Archived page lists it again once it is open', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'archived-threads');
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(ACTION, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await openThread(page, seeded.threads.archived1!);
+		// The page's data is read now, before the write commits, and arrives after the answer.
+		let arrive!: () => void;
+		const arriving = new Promise<void>((resolve) => (arrive = resolve));
+		let read = false;
+		await page.route('**/coach/history/archived/__data.json*', async (route) => {
+			const response = await route.fetch();
+			read = true;
+			await arriving;
+			await route.fulfill({ response });
+		});
+		const bring = page.getByTestId('archived-foot').getByRole('button', { name: 'Bring it back' });
+		await bring.click();
+		await expect(bring).toHaveAttribute('aria-busy', 'true');
+		await page.getByTestId('back-to-archived').click();
+		await expect.poll(() => read).toBe(true);
+		await expect(page).toHaveURL(`/coach/${seeded.threads.archived1}`);
+		release();
+		await expect
+			.poll(async () => {
+				const [row] = await query<{ archived: boolean }>(
+					`select archived_at is not null as archived from coach_threads where id = $1`,
+					[seeded.threads.archived1!]
+				);
+				return row!.archived;
+			})
+			.toBe(false);
+		arrive();
+		await expect(page).toHaveURL('/coach/history/archived');
+		await expect(archivedRows(page)).toHaveCount(2);
+		await expect(archivedRows(page).filter({ hasText: OLDEST_ARCHIVED })).toHaveCount(0);
 		await expect(page.getByTestId('composer')).toHaveCount(0);
 	});
 

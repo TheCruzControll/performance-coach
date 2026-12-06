@@ -1938,13 +1938,16 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
   `coach-journey.serial.e2e.ts` decides its desktop journeys in the panel.
 - `coach-inbox.serial.e2e.ts`: History's proposals (Waiting for you, then Past proposals with Show
   older and its failed line; `/coach/proposals` landing on History, its old `?show=` filter
-  ignored), a proposal's own page and its decisions, the desktop split; a decision on a proposal's
+  ignored), a proposal's own page and its decisions; at 1440 × 900 (v2/20g) History and a proposal's
+  page in Profile's measure (x and y values, the picked row `aria-current`, one `h1`), the pane's
+  'Opening {title}' and its failed statements, axe in both themes; a decision on a proposal's
   page leaves focus where the owner moved it, and after a key its line draws the focus ring.
 - `coach-threads.serial.e2e.ts`: rename, archive from the name to History's just-archived line
   (Undo, kept over a reload and cleared with the answer, a failed Undo, a late Undo or archive
   answered elsewhere: nothing read on Usage, a toast with Undo off History, the line on it), Show
   older past 20 conversations, the Archived page (paged, empty, failed with Try again), read-only
-  archived threads with their foot, Bring it back.
+  archived threads with their foot, Bring it back (an answer that lands mid-navigation to Archived loads
+  it again; a late archive on History with a row opening leaves the tap alone and toasts).
 - `coach-memory-panel.serial.e2e.ts`: 'What the coach knows' (`/profile/coach`): a dislike persists
   into a new conversation through structured memory, not chat; each row's sheet, Back by where it
   was opened from, the failed statement, Profile's split and the sheet's dialog at a desk; Forget
