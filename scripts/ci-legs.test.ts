@@ -16,7 +16,9 @@ import {
 	type Leg,
 	JOURNEYS_CHROMIUM,
 	JOURNEYS_WEBKIT,
-	legsFor
+	legsFor,
+	NIGHTLY_WEBKIT,
+	SEASON_PHONE
 } from './ci-legs.ts';
 import { CEILING_MINUTES } from './e2e-timing.ts';
 
@@ -101,6 +103,20 @@ function selected(only: string): string[] {
 		.sort();
 }
 
+it('NIGHTLY_WEBKIT runs the PRD journeys and the season on an iPhone, never its desktop twin', () => {
+	expect(NIGHTLY_WEBKIT).toMatchObject({ group: 'serial', engine: 'webkit', shard: 1, of: 1 });
+	expect(NIGHTLY_WEBKIT.evidence).toBeUndefined();
+	expect(NIGHTLY_WEBKIT.minutes).toBeGreaterThanOrEqual(5);
+	expect(NIGHTLY_WEBKIT.minutes).toBeLessThanOrEqual(Math.ceil(1.5 * CEILING_MINUTES));
+	const journeys = readdirSync(path.join(ROOT, 'e2e'))
+		.filter((file) => /^journey-.*\.e2e\.ts$/.test(file))
+		.map((file) => `e2e/${file}`);
+	expect(journeys.length).toBeGreaterThan(0);
+	expect(SEASON_PHONE).toBe('e2e/season.serial.e2e.ts');
+	expect(selected(NIGHTLY_WEBKIT.only!)).toEqual([...journeys, SEASON_PHONE].sort());
+	expect(selected(NIGHTLY_WEBKIT.only!)).not.toContain('e2e/season-desktop.serial.e2e.ts');
+});
+
 const failureFiles = [...new Set(FAILURE_PATHS.flatMap((p) => p.files))].sort();
 const isSerial = (file: string) => file.endsWith('.serial.e2e.ts');
 
@@ -172,10 +188,10 @@ describe('EVIDENCE_LEGS', () => {
 });
 
 describe('legsFor', () => {
-	it('runs every Chromium leg and the journeys on WebKit on a scheduled or manual run', () => {
-		expect(legsFor('schedule')).toEqual([...CHROMIUM_LEGS, JOURNEYS_WEBKIT]);
-		expect(legsFor('workflow_dispatch')).toEqual([...CHROMIUM_LEGS, JOURNEYS_WEBKIT]);
-		expect(legsFor('schedule').filter((leg) => leg.engine === 'webkit')).toEqual([JOURNEYS_WEBKIT]);
+	it('runs every Chromium leg, and the journeys and the season on WebKit, on a scheduled or manual run', () => {
+		expect(legsFor('schedule')).toEqual([...CHROMIUM_LEGS, NIGHTLY_WEBKIT]);
+		expect(legsFor('workflow_dispatch')).toEqual([...CHROMIUM_LEGS, NIGHTLY_WEBKIT]);
+		expect(legsFor('schedule').filter((leg) => leg.engine === 'webkit')).toEqual([NIGHTLY_WEBKIT]);
 	});
 
 	it('runs only the journeys on Chromium on a pull request or a push', () => {
@@ -185,8 +201,8 @@ describe('legsFor', () => {
 
 	it('runs only the evidence legs on a manual run with evidence, and ignores it on other events', () => {
 		expect(legsFor('workflow_dispatch', true)).toEqual([...EVIDENCE_LEGS]);
-		expect(legsFor('workflow_dispatch', false)).toEqual([...CHROMIUM_LEGS, JOURNEYS_WEBKIT]);
-		expect(legsFor('schedule', true)).toEqual([...CHROMIUM_LEGS, JOURNEYS_WEBKIT]);
+		expect(legsFor('workflow_dispatch', false)).toEqual([...CHROMIUM_LEGS, NIGHTLY_WEBKIT]);
+		expect(legsFor('schedule', true)).toEqual([...CHROMIUM_LEGS, NIGHTLY_WEBKIT]);
 		expect(legsFor('pull_request', true)).toEqual([JOURNEYS_CHROMIUM]);
 		for (const event of ['schedule', 'workflow_dispatch', 'pull_request', 'push']) {
 			expect(
@@ -205,7 +221,7 @@ describe('scripts/ci-scope.ts legs output', () => {
 			env: { ...process.env, EVENT_NAME: 'workflow_dispatch' }
 		});
 		expect(result.status, result.stderr).toBe(0);
-		const legs = JSON.stringify({ include: [...CHROMIUM_LEGS, JOURNEYS_WEBKIT] });
+		const legs = JSON.stringify({ include: [...CHROMIUM_LEGS, NIGHTLY_WEBKIT] });
 		expect(result.stdout.split('\n')).toEqual(['scope=full', `legs=${legs}`, '']);
 	});
 
@@ -225,7 +241,7 @@ describe('scripts/ci-scope.ts legs output', () => {
 		]);
 		const plain = run('false');
 		expect(plain.stdout).toContain(
-			`legs=${JSON.stringify({ include: [...CHROMIUM_LEGS, JOURNEYS_WEBKIT] })}`
+			`legs=${JSON.stringify({ include: [...CHROMIUM_LEGS, NIGHTLY_WEBKIT] })}`
 		);
 	});
 });

@@ -141,6 +141,15 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
+  `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
+  iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin
+  stays on Chromium), and the season logs and annotates the day it ran on (`[season] today:`, the
+  `season-day` annotation). One integration test previews the season owner's build on seven
+  consecutive days and gets the same plan
+  (`tests/integration/periodisation/fight-week-strength.test.ts`). Pull requests do not run the
+  season or the WebKit leg. The new leg's first run, its step time and the other five weekdays are
+  CI's to show; `m7/57c` records them once Friday 11 December has passed.
 - **The coach's scripted turns cover all three PRD §5 clashes (`m7/57a`).** Beside S2, heavy
   squats before hard Muay Thai, `tests/integration/coach/tools-periodisation.test.ts` now runs the
   long run (S3, legs the day before it) and the intervals (S4, the day after hard sparring), each on
