@@ -6,8 +6,9 @@
  * - Pace by run type, long-run progression, best efforts and reported races, runs per week, and
  *   heart rate when it was tracked.
  *
- * Rules (m6-plan): totals, means, comparisons and trends use complete weeks only; the week in
- * progress is shown apart and never in a mean (TREND_MIN_WEEKS and sameDaysLastWeek in
+ * Rules (m6-plan): totals, means, comparisons and trends use complete weeks only; a mean week
+ * (distance, runs) counts the weeks since the owner's first workout (countedWeeks, v2/14f); the
+ * week in progress is shown apart and never in a mean (TREND_MIN_WEEKS and sameDaysLastWeek in
  * periods.ts hold the owner's choices). Verdicts read trendWindow(period), so 4w judges the last
  * 12 complete weeks and says so. Values stay canonical (metres, seconds, s/km); every display
  * string comes through format.ts in the profile's units (UNITS_FROM). Every figure carries its
@@ -26,6 +27,7 @@ import {
 	type SoFarLine
 } from '../../../domain/analytics/overview';
 import {
+	countedWeeks,
 	periodWindow,
 	sameDaysLastWeek,
 	trendWindow,
@@ -138,7 +140,10 @@ export interface RunningDashboard {
 		inProgress: MileageWeek;
 		/** Metres per complete week (by month for a long 'all'), the week in progress last, flagged. */
 		points: SeriesPoint[];
-		/** The average complete week; null without one. */
+		/**
+		 * The average complete week, of the period's weeks since the owner's first workout
+		 * (countedWeeks); null without one.
+		 */
 		mean: Shown | null;
 		/** The period's longest run; null without one. */
 		longestRun: Shown | null;
@@ -206,6 +211,14 @@ export async function getRunningDashboard(
 	const bucketed = (points: SeriesPoint[], reduce?: Reduce) =>
 		window.bucket === 'month' ? byMonth(points, reduce) : points;
 	const figure = (value: number | null, weeks: WeekRange | null) => ({ value, weeks });
+	/**
+	 * The mean week of a weekly series over `weeks`, counting the weeks since the owner's first
+	 * workout only (countedWeeks): a week before it is before they began, not a week without a run.
+	 */
+	const meanWeek = (points: readonly SeriesPoint[], weeks: WeekRange | null) => {
+		const counted = countedWeeks(weeks, firstActivity);
+		return counted ? averageOf(points.filter((p) => p.at >= counted.from)) : null;
+	};
 
 	// ---- Mileage
 	const mileage = weeklyRunning(runs, periodWeeks, units.distance, timeZone);
@@ -222,9 +235,10 @@ export async function getRunningDashboard(
 			plannedByTime: plan.byTime
 		};
 	};
-	const mean = averageOf(mileage.points);
-	const previousMean = averageOf(
-		weeklyRunning(runs, previousWeeks, units.distance, timeZone).points
+	const mean = meanWeek(mileage.points, window.weeks);
+	const previousMean = meanWeek(
+		weeklyRunning(runs, previousWeeks, units.distance, timeZone).points,
+		window.previous
 	);
 	const longest = mileage.weeks.flatMap((w) => w.longestMetres ?? []);
 	const metresSoFar = runs.flatMap((run) => {
@@ -290,7 +304,11 @@ export async function getRunningDashboard(
 			value: w.runs,
 			inProgress: false
 		}));
-	const frequency = runFrequency(runs, periodWeeks, timeZone);
+	// Runs a week over the weeks since the owner's first workout, as the mileage's mean week.
+	const frequency = {
+		...runFrequency(runs, periodWeeks, timeZone),
+		perWeek: meanWeek(runsPerWeek(periodWeeks), window.weeks)
+	};
 	const countPoints = [
 		...runsPerWeek(periodWeeks),
 		{ at: inProgress.weekStart, value: frequency.inProgress, inProgress: true }
@@ -344,7 +362,7 @@ export async function getRunningDashboard(
 			kpi: kpi(
 				'run_frequency',
 				figure(frequency.perWeek, window.weeks),
-				figure(runFrequency(runs, previousWeeks, timeZone).perWeek, window.previous),
+				figure(meanWeek(runsPerWeek(previousWeeks), window.previous), window.previous),
 				format
 			),
 			trend: trendOf('run_frequency', bucketed(runsPerWeek(trendWeeks)), window)

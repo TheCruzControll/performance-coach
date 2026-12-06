@@ -98,6 +98,7 @@ export interface GeneralQuery {
 	/**
 	 * Also the day of the owner's first of these (Progress → Muay Thai asks for 'muay_thai',
 	 * Recovery for 'recovery'): one more read, so only a view that says "nothing yet" asks for it.
+	 * The first note also starts 'all' when it comes before the first workout.
 	 */
 	firstOf?: FirstOf;
 }
@@ -125,8 +126,8 @@ export interface GeneralDashboard {
 	period: Period;
 	window: PeriodWindow;
 	/**
-	 * The day of the owner's first counted workout of any kind (the one the window reads); null
-	 * before any.
+	 * The day of the owner's first counted workout of any kind (the one the window reads, but for
+	 * Recovery's when its first note is earlier); null before any.
 	 */
 	firstActivity: IsoDate | null;
 	/** The day of the owner's first `query.firstOf`, when asked; null before any. */
@@ -197,7 +198,12 @@ export async function getGeneralDashboard(
 
 	// The first activity sets 'all''s weeks, so it is read before the range is known.
 	const first = await source(today, today).firstActivity();
-	const window = periodWindow(today, period, first);
+	// Asked for by a Progress view alone: its "nothing yet" against an empty period.
+	const own = firstOf ? await source(today, today).firstOf(firstOf) : undefined;
+	// Recovery's 'all' starts at the earlier of the first workout and the first note: a note can
+	// come before any workout, or without one (v2/14f). Every other figure is 0 before the first.
+	const start = firstOf === 'recovery' && own && (first === null || own < first) ? own : first;
+	const window = periodWindow(today, period, start);
 	const trend = trendWindow(window);
 	const { inProgress } = window;
 	// The complete weeks any figure reads, previous and trend weeks included, to last Sunday.
@@ -345,14 +351,12 @@ export async function getGeneralDashboard(
 		return acwr(ratioLoads.slice(offset(startOf(day, first)), offset(day) + 1));
 	};
 	const ratios = ratioDays.map((day) => ({ day, ratio: ratioOn(day) }));
-	// Asked for by a Progress view alone: its "nothing yet" against an empty period.
-	const firstOwn = firstOf ? { firstOf: await source(today, today).firstOf(firstOf) } : {};
 
 	return {
 		period,
 		window,
 		firstActivity: first,
-		...firstOwn,
+		...(own !== undefined && { firstOf: own }),
 		trendWindow: trend,
 		previous: window.previous,
 		units,

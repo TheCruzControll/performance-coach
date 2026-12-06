@@ -113,6 +113,24 @@ export function periodWindow(
 	return { period, weeks, inProgress, previous, bucket };
 }
 
+/**
+ * The weeks of `range` a figure said "a week" counts (decisions 2026-12-05, v2/14f): those from
+ * the Monday of the owner's first activity on. A week before it is before the owner began, not a
+ * week off, so it is left out; a week off after it counts. The whole range when the first
+ * activity is on or before its first week ('all' starts there); null before any activity, or when
+ * the first is after the range.
+ */
+export function countedWeeks(
+	range: WeekRange | null,
+	firstActivityOn: IsoDate | null
+): WeekRange | null {
+	if (range === null || firstActivityOn === null) return null;
+	const monday = mondayOf(firstActivityOn);
+	if (monday <= range.from) return range;
+	if (monday > range.to) return null;
+	return { from: monday, to: range.to, count: (daysBetween(monday, range.to) + 1) / 7 };
+}
+
 /** Each Monday of `range`, oldest first; none for null. */
 export function weekStarts(range: WeekRange | null): IsoDate[] {
 	if (range === null) return [];

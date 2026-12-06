@@ -101,8 +101,13 @@ describe('getRunningDashboard', () => {
 			expect(board.mileage.longestRun!.text).toBe('17\u00a0km');
 			expect(board.mileage.about).toMatchObject({ metric: 'mileage', kind: 'calculated' });
 			const previous = weeksOf(1, 4).map((m) => oracle.get(m)?.metres ?? 0);
-			// 12 weeks before week 5 hold only weeks 1–4: zero-filled, so the mean is of 12 weeks.
-			expect(board.mileage.kpi.previous).toBeCloseTo(mean([...Array(8).fill(0), ...previous]), 6);
+			// The 12 weeks before week 5 hold the owner's first workout in week 1: the mean week is of
+			// weeks 1–4, the weeks since, not of 12 with eight before the owner began read as 0.
+			expect(board.mileage.kpi.previous).toBeCloseTo(mean(previous), 6);
+			const runs = (first: number, last: number) =>
+				weeksOf(first, last).map((m) => oracle.get(m)?.runs ?? 0);
+			expect(board.frequency.perWeek).toBeCloseTo(mean(runs(5, 16)), 6);
+			expect(board.frequency.kpi.previous).toBeCloseTo(mean(runs(1, 4)), 6);
 
 			const paces = await paceOracle(db, data.owner, weekOf(5), LAST_DAY);
 			expect(board.pace.map((p) => p.sessionType)).toEqual([

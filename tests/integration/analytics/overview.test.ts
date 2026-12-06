@@ -88,6 +88,9 @@ describe('getProgressOverview', () => {
 				const general = await getGeneralDashboard(db, owner, query);
 				expect(o.window, period).toEqual(strength.window);
 				expect(o.trendWindow, period).toEqual(general.trendWindow);
+				// The day the home's "a week" counts from is the views' own.
+				expect(o.firstActivity, period).toBe(general.firstActivity);
+				expect(o.firstActivity, period).toBe(running.firstActivity);
 
 				const t = kpiOf(o, 'tonnage');
 				expect(t.value, period).toBe(strength.tonnage.value!.value);
@@ -260,8 +263,9 @@ describe('getProgressOverview', () => {
 			const today = '2026-11-05';
 			const bare = await getProgressOverview(db, owner, { period: '12w', today });
 			expect(bare.headline.verdict).toBe('not_enough_data');
-			// Nothing to total is no number; a count of nothing is 0, as the dashboards give it.
-			expect(bare.kpis.map((k) => k.value)).toEqual([null, 0, 0, null, 0]);
+			// Nothing to total is no number, and neither is a mean week with no week since a first
+			// workout to count (mileage); a count of nothing is 0, as the dashboards give it.
+			expect(bare.kpis.map((k) => k.value)).toEqual([null, null, 0, null, 0]);
 			expect(bare.verdicts.every((v) => v.verdict === 'not_enough_data')).toBe(true);
 			// With nothing to judge, each verdict still names the weeks it would read.
 			const short = await getProgressOverview(db, owner, { period: '4w', today });
