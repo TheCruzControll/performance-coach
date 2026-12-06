@@ -3,12 +3,14 @@
  * end through the real onboarding, generator and screens, with no fixture program.
  *
  * 1. Onboarding through M2's screens with every 1RM blank: a Muay Thai fight, a marathon and
- *    keeping strength, around Muay Thai classes on Tuesday and Thursday evenings, 5 days a week
- *    (the generator's 'journey' scenario). Today → Build → preview → Start with Next Monday, so
- *    every session is ahead on any weekday. Train's week 1 holds strength, running and Muay Thai,
- *    the classes on Tue/Thu, and breaks no 'avoid' interference rule; a strength session works up
- *    to RPE-based top sets with the baseline instructions. A move and a one-off swap make versions
- *    2 and 3, which History lists with their why; after reloads, every screen and Postgres agree.
+ *    keeping strength, around Muay Thai classes on Tuesday and Thursday evenings, Monday to
+ *    Saturday, then 5 days a week set in Profile → Schedule (the generator's 'journey' scenario;
+ *    onboarding's days a week are the days ticked). Today → Build → preview → Start with Next
+ *    Monday, so every session is ahead on any weekday. Train's week 1 holds strength, running and
+ *    Muay Thai, the classes on Tue/Thu, and breaks no 'avoid' interference rule; a strength
+ *    session works up to RPE-based top sets with the baseline instructions. A move and a one-off
+ *    swap make versions 2 and 3, which History lists with their why; after reloads, every screen
+ *    and Postgres agree.
  * 2. A powerlifter with measured 1RMs, set up through the profile actions and built from Today:
  *    every main lift is a percentage of the measured 1RM with a load in kg, never RPE alone.
  *
@@ -39,8 +41,8 @@ import {
 	weekViolations
 } from './program-support';
 import {
+	answerWeek,
 	captureScreen,
-	fillSchedule,
 	gotoHydrated,
 	profileAction,
 	query,
@@ -227,9 +229,10 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 		await moveOn(page, 'skip', to);
 	}
 
-	// Monday to Saturday, mornings or evenings, 5 days, Muay Thai on Tuesday and Thursday evenings.
-	await fillSchedule(page, {
-		available: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+	// Monday to Saturday (onboarding's days a week are the days ticked: six), mornings or evenings,
+	// Muay Thai on Tuesday and Thursday evenings. Five of the six are set in Profile, below.
+	await answerWeek(page, {
+		days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
 		times: ['Morning', 'Evening'],
 		classes: [
 			{
@@ -240,12 +243,10 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 			}
 		]
 	});
-	const days = scheduleDays(page);
-	await expect(days).toHaveValue('4');
-	await days.fill('5');
-	await expect(days).toHaveValue('5');
-	await expect(page.getByTestId('commitments')).toHaveAccessibleName(
-		/^Classes already in your week\s*1$/
+	// The Classes question's one class, its days and time on its line.
+	await expect(page.getByTestId('commitment')).toHaveCount(1);
+	await expect(page.getByTestId('commitment')).toHaveAccessibleName(
+		/^Muay Thai class\s*Tue, Thu, evening\s*$/
 	);
 	await captureScreen(page, testInfo, 'journey-onboarding-schedule');
 	await moveOn(page, 'continue', 'body');
@@ -254,11 +255,10 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	await expect(page.getByTestId('summary-strength').getByTestId('summary-week-one')).toContainText(
 		'Week one'
 	);
-	await expect(page.getByTestId('summary-schedule')).toContainText('5 days a week');
+	await expect(page.getByTestId('summary-schedule')).toContainText('6 days a week');
 	await captureScreen(page, testInfo, 'journey-onboarding-review');
 	await page.getByTestId('step-continue').click();
 	await expect(page).toHaveURL('/today');
-	await gotoHydrated(page, '/today');
 
 	expect(
 		await query(
@@ -268,6 +268,19 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	expect(await query('select count(*)::int as lifts from strength_baselines')).toEqual([
 		{ lifts: 0 }
 	]);
+
+	// Profile keeps the days a week apart from the days free (the v2/05 spec Q2): 5 of the 6, so the
+	// build is the generator's 'journey' scenario, as before.
+	await gotoHydrated(page, '/profile/schedule');
+	await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
+	const days = scheduleDays(page);
+	await expect(days).toHaveValue('6');
+	await days.fill('5');
+	await expect(days).toHaveValue('5');
+	await page.getByTestId('save-section').click();
+	await expect(toastWith(page, 'Saved')).toBeVisible();
+	expect(await query('select days_per_week from schedules')).toEqual([{ days_per_week: 5 }]);
+	await gotoHydrated(page, '/today');
 }
 
 // ---- Build ----------------------------------------------------------------------------------

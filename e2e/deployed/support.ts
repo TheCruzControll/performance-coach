@@ -191,6 +191,38 @@ export async function addGoal(page: Page, goal: NewGoal): Promise<void> {
 	await expect(sheet).toBeHidden();
 }
 
+/** One to seven in words, capitalised, as Days' button says them ("Six days, continue"). */
+const DAY_COUNT = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+
+/**
+ * Onboarding's week, as ../support.ts's answerWeek answers it (which this may not import): tick
+ * the days on Days, whose button says how many, and continue; keep Session length's suggestion and
+ * continue; tick the times and continue. It leaves the step on Classes, its last question, with no
+ * class, for the caller's Continue.
+ */
+export async function answerWeek(
+	page: Page,
+	week: { days: string[]; times?: string[] }
+): Promise<void> {
+	const next = page.getByTestId('step-continue');
+	const question = (id: string) => page.locator(`.step[data-question="${id}"]`);
+	await expect(question('days')).toBeVisible();
+	const days = page.getByTestId('available-days');
+	for (const day of week.days) await days.getByRole('checkbox', { name: day, exact: true }).check();
+	const n = week.days.length;
+	await expect(next).toHaveText(`${DAY_COUNT[n]} ${n === 1 ? 'day' : 'days'}, continue`);
+	await next.click();
+	await expect(question('length')).toBeVisible();
+	await next.click();
+	await expect(question('times')).toBeVisible();
+	const times = page.getByTestId('preferred-times');
+	for (const time of week.times ?? []) {
+		await times.getByRole('checkbox', { name: time, exact: true }).check();
+	}
+	await next.click();
+	await expect(question('classes')).toBeVisible();
+}
+
 /** An Experience row's level: open its sheet, pick the level, close it with Escape. */
 export async function setLevel(page: Page, entry: Locator, level: string): Promise<void> {
 	await entry.click();

@@ -9,11 +9,15 @@
   loads the body is empty and marked busy, and when it cannot load the step says so, with a way on.
 
   Continue on a question that is not the step's last saves it with `then=stay` and shows the next
-  one (Running then Muay Thai, Where then Kit); what it sent is then what the step holds as stored.
-  On the last it saves as before, marks the step done and goes on (or back to the review). Back on
-  a question that is not the first shows the one before, with no request. A refused save opens the
-  question that holds the field, and closes a sub-screen that hides it. On goals Continue is
-  disabled until a goal is open: each goal saves on its own, from its sheet. The skip link
+  one (Running then Muay Thai, Where then Kit, the week's Days to Classes); the answers it sent for
+  that question and the ones before it are then what the step holds as stored. On the last it
+  saves as before, marks the step done and goes on (or back to the review). Every save sets what
+  the body says follows from the answers first (the week's days a week, the days ticked). Back on
+  a question that is not the first shows the one before, with no request; the second tap of a
+  double tap does not go back a question more. A refused save opens the question that holds the
+  field, and closes a sub-screen that hides it. On goals Continue is disabled until a goal is
+  open: each goal saves on its own, from its sheet; on Days until a day is ticked, and it says how
+  many ("Six days, continue"). The skip link
   (questions.ts) skips the whole step, or once a Continue on this visit stored part of it (Where's,
   before Kit) puts the step back as it loaded and saves it; or skips the question, its own fields
   put back as stored (as they loaded, or as a Continue on this visit stored them), and on the last
@@ -56,6 +60,7 @@
 		questionsFor,
 		restoreFields,
 		resumeLine,
+		storedThrough,
 		ticksUsualKit,
 		type InPlay
 	} from '../questions';
@@ -127,12 +132,14 @@
 	let afterSave: SectionEditor['afterSave'];
 	/** What a save that stays brings up to date in the draft about what is stored (bodies.ts). */
 	let afterStore: SectionEditor['stored'];
+	/** What every save of the step sets in the draft first (the week's days a week: bodies.ts). */
+	let settle: SectionEditor['settle'];
 	/** The body's draft as it loaded (JSON): what a skip of the whole step puts back (skipStep). */
 	let loaded = '';
 	/**
-	 * The body's draft as stored (JSON): as it loaded, then as each Continue that stays stored it.
-	 * A skipped question's fields go back to it, and Back and Finish later save a draft only when
-	 * it differs from it.
+	 * The body's draft as stored (JSON): as it loaded, then, as each Continue that stays stores it,
+	 * the answers of the questions up to that one (storedThrough). A skipped question's fields go
+	 * back to it, and Back and Finish later save a draft only when it differs from it.
 	 */
 	let asStored = '';
 	/** A question of the step has been saved on this visit (`then=stay`). */
@@ -150,8 +157,14 @@
 		if (key !== 'goals') return false;
 		return Array.isArray(section) && (section as Goal[]).some((g) => g.priority !== null);
 	});
-	/** Continue waits for the body, and on goals for an open goal. */
-	const blocked = $derived(!form || (key === 'goals' && !hasOpenGoal));
+	/**
+	 * The button's words for the section as it stands, where the question says more than Continue
+	 * (Days: "Six days, continue"), or null while it cannot go on (no day ticked). Read from what
+	 * was saved until the body loads, so the words do not change as it arrives.
+	 */
+	const fitted = $derived(shown.buttonFor ? shown.buttonFor(section) : undefined);
+	/** Continue waits for the body, on goals for an open goal, and on Days for a day ticked. */
+	const blocked = $derived(!form || (key === 'goals' && !hasOpenGoal) || fitted === null);
 
 	/**
 	 * A skip link that is an answer of the step's own (strength's "I don't know my numbers"): read
@@ -174,7 +187,7 @@
 						? shown.ledeUnticked
 						: shown.lede
 	);
-	const label = $derived(shown.button ?? 'Continue');
+	const label = $derived(fitted ?? shown.button ?? 'Continue');
 
 	// A new question or sub-screen opens at its top. At a desk the body is what scrolls (the page
 	// does not, so `window.scrollTo` cannot reach it), and it would keep the last one's scroll.
@@ -201,6 +214,7 @@
 			Summary = summary?.default ?? null;
 			afterSave = editor?.afterSave;
 			afterStore = editor?.stored;
+			settle = editor?.settle;
 			warmValidation();
 		} catch {
 			failed = true;
@@ -243,9 +257,12 @@
 	 */
 	async function go(action: '?/save' | '?/skip' | '?/complete', leaves = false): Promise<boolean> {
 		if (!form) return false;
+		// The answers a save stores as the step says them: the week's days a week, the days ticked.
+		if (action === '?/save') settle?.(form.value);
 		const sent = JSON.parse(JSON.stringify(form.value)) as unknown;
 		// A question that is not the step's last is saved as it stands; the step is not done yet.
 		const stay = action === '?/save' && !questions.last && !leaves;
+		const asked = questions.list.slice(0, questions.list.indexOf(shown) + 1);
 		const outcome = await form.submit(target(action), stay ? { then: 'stay' } : undefined, {
 			validate: action === '?/save' && savesSection
 		});
@@ -253,10 +270,12 @@
 		if (outcome.ok && action === '?/save') afterSave?.(sent);
 		if (outcome.ok && stay) {
 			// What was sent is stored now. The draft knows it (a heart rate stored is cleared by
-			// blanking it), and a question's skip puts back this, not what loaded.
+			// blanking it), and a question's skip puts back what is stored, not what loaded: for the
+			// questions up to this one. A later one's answers went along in the post, but it was not
+			// answered yet, so its skip still puts back what it held (storedThrough).
 			afterStore?.(form.value, sent);
 			afterStore?.(sent, sent);
-			asStored = JSON.stringify(sent);
+			asStored = JSON.stringify(storedThrough(JSON.parse(asStored), sent, asked));
 			stored = true;
 			await showQuestion(() => questions.next());
 			return true;
@@ -322,6 +341,18 @@
 	}
 
 	/**
+	 * Back inside a step (a sub-screen's, or a question's to the one before), once a tap. The second
+	 * tap of a double tap (or a double click) lands where the first one's Back still is, now the
+	 * Back of the question before: it would go back a question more, skipping the one the first tap
+	 * showed. Back makes no request, so it never goes busy to stop it. `detail` counts a mouse's
+	 * clicks (e2e: a double click); whether a phone's quick second tap counts as one is not proven.
+	 */
+	function backTap(event: MouseEvent, back: () => unknown) {
+		if (event.detail > 1) return;
+		void back();
+	}
+
+	/**
 	 * Back and Finish later: a step changed since it was stored saves first, as an edit (the step
 	 * is not marked done). A half-filled step that cannot save yet leaves all the same, quietly:
 	 * its errors neither show nor take focus on the way out. Unchanged, the link simply goes.
@@ -329,10 +360,18 @@
 	 * before.
 	 */
 	async function leave(event: MouseEvent, then: 'back' | 'later', href: string) {
+		// The second tap of a double tap (or a double click): the first one went, or was Back on a
+		// step's second question, which showed its first and put this link under the finger. It
+		// leaves nothing (backTap).
+		if (event.detail > 1) {
+			event.preventDefault();
+			return;
+		}
 		const newTab = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey;
 		if (!form || !savesSection || JSON.stringify(form.value) === asStored || newTab) return;
 		event.preventDefault();
 		if (form.busy) return;
+		settle?.(form.value);
 		const sent = JSON.parse(JSON.stringify(form.value)) as unknown;
 		const outcome = await form.submit(target('?/save'), { then }, { quiet: true });
 		if (outcome.ok) afterSave?.(sent);
@@ -356,14 +395,19 @@
 	<header class="top" class:solo={!hasBack}>
 		{#if subs.top}
 			<!-- A sub-screen of the step's editor: back to the screen under it, inside the step. -->
-			<button type="button" class="back-link" onclick={() => subs.close()} data-testid="sub-back">
+			<button
+				type="button"
+				class="back-link"
+				onclick={(event) => backTap(event, () => subs.close())}
+				data-testid="sub-back"
+			>
 				<Icon name="chevron-left" size={16} />{subs.top.back}
 			</button>
 		{:else if !questions.first}
 			<button
 				type="button"
 				class="back-link"
-				onclick={() => showQuestion(() => questions.previous())}
+				onclick={(event) => backTap(event, () => showQuestion(() => questions.previous()))}
 				data-testid="step-back"
 			>
 				<Icon name="chevron-left" size={16} />Back

@@ -8,13 +8,25 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **The schedule asks one question, which days, above the whole schedule editor (v2/05a).**
-  Specifics (Running, Muay Thai) and equipment (Where, Kit) ask theirs since v2/05d; the schedule's
-  four (days, session length, times, classes) wait for v2/05e. The skip links of injuries,
-  exercises and body read "Skip" for the whole step until v2/05f, and the review's gap states
-  ("Pick your days", "Add a goal") wait for v2/05g. Found while building the frame:
-  `src/routes/onboarding/questions.ts` lists one question for those steps. Closed by: the v2/05
-  sub-rows.
+- **Injuries, exercises and body are still their Profile editors under the v2 frame (v2/05a).**
+  Specifics, equipment and the week ask their own questions since v2/05d and v2/05e. The skip
+  links of injuries, exercises and body read "Skip" for the whole step until v2/05f, and the
+  review is still one block per step, its gap states ("Pick your days", "Add a goal") and its
+  "Six days, about an hour" line waiting for v2/05g: until then it says "6 days a week". Found
+  while building the frame: `src/routes/onboarding/questions.ts` lists one question for those
+  steps. Closed by: the v2/05 sub-rows.
+- **v2/05e defaults the owner has not confirmed change what the week stores (spec Q2, Q6).**
+  Onboarding's days a week are the days ticked: every save of the step (each Continue, and Back
+  or Finish later on the way out) stores their number, so ticking all seven means seven
+  sessions, and a schedule Profile saved as five of six days becomes six once onboarding's week
+  is saved again (the review's Edit). Profile → Schedule keeps both fields; the journeys set five
+  of six there after onboarding. A class is Profile's class screen as a sub-screen (Q6), every
+  field kept; its line reads its days and time as Profile's does ("Thursday, evening"), where the
+  spec writes "Thursday evening". "Tell me something else about your week" is muted while empty,
+  with no "Add" (derived), and "It varies" reads "It changes week to week" in Time of day only.
+  On a stepper under about 21 rem (a 320 px phone) the session length's numeral is smaller than
+  112 px, so 300 fits between the ± (derived). Rows in `docs/decisions.md`. Closed by: the owner's
+  answer, or a change to the rows.
 - **v2/05d defaults the owner has not confirmed change what running, Muay Thai and equipment store
   (spec Q7, Q10).** Kit opens with the gym type's usual kit ticked while nothing is ticked, so
   Continue stores that list (`GYM_PRESETS`), where the old step stored only what the owner ticked;
@@ -29,11 +41,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Each number in Running and Muay Thai is whole (the stepper's step: 1, or 5 s for the pace), so a
   decimal typed is rounded to it, though Profile's fields keep one decimal; one Profile saved off
   the step (24.5 km, a 5:47 pace) is kept, and steps by its own last place. A question's skip puts
-  its own answers back as stored, as they loaded or as a Continue on this visit stored them (spec
-  §3.9 says as loaded, which let the step's last save write the loaded answers over stored ones):
-  it keeps what is stored and drops what changed since. Where's skip after its own Continue
-  stored a gym type puts the step back as it loaded and saves it, so the step reads done, not
-  skipped. Rows in `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
+  its own answers back as stored, as they loaded or as a Continue on it (or on a later question)
+  stored them on this visit (spec §3.9 says as loaded, which let the step's last save write the
+  loaded answers over stored ones): it keeps what is stored and drops what changed since, and
+  what a Continue on an earlier question only carried along (v2/05e). Where's skip after its own
+  Continue stored a gym type puts the step back as it loaded and saves it, so the step reads done,
+  not skipped. Rows in `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's

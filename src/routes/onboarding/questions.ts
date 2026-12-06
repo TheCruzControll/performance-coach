@@ -9,9 +9,12 @@
  * v2/05d: the specifics step asks Running and Muay Thai, each only while in play or saved, each with
  * a skip of its own (`does: 'question'`); equipment asks Where, then Kit (§4.5, §4.6). A step with
  * several questions shares one segment.
+ * v2/05e: the schedule asks Days, Session length, Time of day and Classes (§4.9); Days' button says
+ * how many days are ticked, and waits for one.
  */
 import { RUNNING_DISCIPLINES, type Discipline } from '#lib/domain/profile/catalog.ts';
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
+import { inWords } from '#lib/ui/count-words.ts';
 
 export type QuestionId =
 	| 'name'
@@ -81,6 +84,12 @@ export interface Question {
 	layout: QuestionLayout;
 	/** The Continue label, when it is not "Continue". */
 	button?: string;
+	/**
+	 * The Continue label for the step's section as it stands, where it says more than "Continue"
+	 * (Days: "Six days, continue"); null while the question cannot go on yet (no day ticked): the
+	 * button then reads "Continue" and is disabled.
+	 */
+	buttonFor?: (section: unknown) => string | null;
 	skip?: Skip;
 	/** Dotted field-path prefixes this question holds: a save's error there opens it. */
 	fields: string[];
@@ -141,6 +150,24 @@ export function restoreFields(draft: unknown, was: unknown, fields: readonly str
 		const into = at(draft);
 		if (into) into[last] = at(was)?.[last];
 	}
+}
+
+/**
+ * What a step holds as stored once a Continue that stays has stored `sent` (the whole section, as
+ * a save posts it): the answers of `asked`, the questions up to and including the one shown, as
+ * sent; every later question's as `stored` held them before. A later question's answers went
+ * along in the post, but nothing was answered there yet, so its skip still puts back what it held
+ * (Muay Thai's fights, typed and left by Back, then carried by Running's next Continue). A copy:
+ * neither argument changes.
+ */
+export function storedThrough(stored: unknown, sent: unknown, asked: readonly Question[]): unknown {
+	const next = JSON.parse(JSON.stringify(stored)) as unknown;
+	restoreFields(
+		next,
+		JSON.parse(JSON.stringify(sent)),
+		asked.flatMap((q) => q.fields)
+	);
+	return next;
 }
 
 /**
@@ -279,12 +306,59 @@ const FAVOURITES: Question = {
 	fields: ['likes', 'dislikes']
 };
 
+/**
+ * The days the week's section has ticked, each weekday once: what it was saved with until the body
+ * loads, its draft after. Counted here, not with schedule.ts's `tickedDays` (the same count, held
+ * to it by questions.test.ts), which reaches a browser only with the step's body.
+ */
+function daysTicked(section: unknown): number {
+	const days = (section as { availableDays?: unknown } | null)?.availableDays;
+	return Array.isArray(days) ? new Set(days).size : 0;
+}
+
+/**
+ * Days' button (§3.10): the days ticked in words, "Six days, continue", "One day, continue"; null
+ * with none ticked, when it reads "Continue" and is disabled (Paper, "Goals empty"'s rule).
+ */
+export function daysButton(ticked: number): string | null {
+	if (ticked === 0) return null;
+	const n = inWords(ticked);
+	return `${n.charAt(0).toUpperCase()}${n.slice(1)} ${ticked === 1 ? 'day' : 'days'}, continue`;
+}
+
 const DAYS: Question = {
 	id: 'days',
 	step: 'schedule',
 	title: 'Which days?',
 	layout: 'top',
+	buttonFor: (section) => daysButton(daysTicked(section)),
 	fields: ['availableDays', 'daysPerWeek']
+};
+
+const LENGTH: Question = {
+	id: 'length',
+	step: 'schedule',
+	title: 'How long is a session?',
+	lede: 'Warm-up included.',
+	layout: 'centre',
+	fields: ['sessionMinutes']
+};
+
+const TIMES: Question = {
+	id: 'times',
+	step: 'schedule',
+	title: 'When in the day?',
+	layout: 'top',
+	fields: ['preferredTimes']
+};
+
+const CLASSES: Question = {
+	id: 'classes',
+	step: 'schedule',
+	title: 'Anything fixed already?',
+	lede: 'Classes, club runs, team training. I build around them.',
+	layout: 'top',
+	fields: ['commitments', 'constraints']
 };
 
 const BODY: Question = {
@@ -335,7 +409,7 @@ export function questionsFor(step: OnboardingStep, inPlay: InPlay): Question[] {
 		case 'exercises':
 			return [FAVOURITES];
 		case 'schedule':
-			return [DAYS];
+			return [DAYS, LENGTH, TIMES, CLASSES];
 		case 'body':
 			return [BODY];
 		case 'review':

@@ -301,7 +301,10 @@ Specs:
   blank or filled. Errors set `aria-invalid`, are announced (`role=alert`) and replace the hint,
   and every id in `aria-describedby` exists. StepperRow: an empty row's stepper opens at its
   suggestion, which Escape leaves untold; a typed number is said on Use and stored by it; I don't
-  know clears an answer. ChoiceGroup: the legend names the group, a single
+  know clears an answer. The xl stepper: ± move by its step, End and PageDown by its max and big
+  step; at 320 px three digits fit between its ± (the numeral under 112 px, no sideways scroll); in
+  both themes a 600 tabular numeral between 60 px ± at its edges, the unit under it in 17 px
+  secondary. ChoiceGroup: the legend names the group, a single
   choice is one tab stop that arrow keys move, Space toggles each of several, the value keeps the
   options' order whatever order they were tapped in, an optional choice's "Any" stores `null`, a
   selected pill shows its tick and a selected card its filled mark, every option is ≥ 44 px, and
@@ -577,6 +580,9 @@ The desktop specs (most also run axe and take screenshots in both themes):
   form and each of its lines' sheets are too, Escape handing the focus back to the line; axe in both
   themes. A sub-screen (an injury) opened from a body scrolled down to its row opens at its top.
   Strength's four main lifts, then its skip link, the answer "I don't know my numbers", by Enter.
+  The week by the keyboard alone: Space ticks Monday to Friday ('Five days, continue'), the
+  length's 112 px numeral stepped to 75 by the arrow keys, Evening ticked, then Classes; axe in both
+  themes on each question.
   Running's easy pace from the keyboard: its number sheet is the 480 px dialog, the arrow keys step
   the stepper and Use hands the focus back to the row. `onboarding.serial.e2e.ts` (on a phone)
   holds the welcome's and the goals' body chunks and checks that their arrival moves neither the
@@ -595,6 +601,12 @@ The desktop specs (most also run axe and take screenshots in both themes):
   skip leaving its answer as it was. Equipment: Where, then Kit with the gym's usual kit ticked, the
   home kit and a note, stored and read by Profile, a saved kit never ticked over; Kit asking for a
   tick with no gym type or No gym, and Where's skip after its Continue keeping no gym type.
+  Muay Thai's skip after Running's Continue clears the answers only that Continue carried along.
+  The week (v2/05e): Days, Length, Times and Classes a question each, axe in both themes on each;
+  Days' button counting the days ticked and waiting for one, the length's 112 px numeral with as
+  much room above it as below, a class through Profile's class screen and a note, stored as Profile
+  stores them and read by Profile; Back the question before, a double tap going back one question;
+  Days unticked below the days a week stored, Back storing the days ticked as the number.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
@@ -1374,7 +1386,9 @@ dates the route returns.
 - **The M3 journeys** (`e2e/program-journey.serial.e2e.ts`), end to end with no fixture: blank-1RM
   onboarding → Build from Today (Next Monday) → Train week 1 (strength, running, Muay Thai Tue/Thu;
   `weekViolations()` finds no 'avoid') → baseline session → move + one-off swap → History, then
-  reloads and SQL. A second journey checks measured-1RM percentage loads in kg. A desktop case
+  reloads and SQL. Onboarding's week is its four questions (`answerWeek` in `e2e/support.ts`), six
+  days ticked, and Profile → Schedule then sets five days a week, the number the week is built
+  on. A second journey checks measured-1RM percentage loads in kg. A desktop case
   checks the built screens beside the rail. `weekViolations(weekStart)` in `e2e/program-support.ts`
   runs domain `checkWeek` over the stored week through the repository and the row mapping.
 
@@ -1719,8 +1733,9 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
 - The season journey, `e2e/season-story.ts`, run by `e2e/season.serial.e2e.ts` on an iPhone and
   `e2e/season-desktop.serial.e2e.ts` in a desktop window, runs the multi-discipline chain
   (milestones.md, M7). Onboarding enters a fight, a marathon and a strength goal around a Muay
-  Thai class on Tuesday and Thursday evenings. Every week of the camp it builds is checked on Train
-  and in Postgres against that schedule: its training days, the class on its days and time,
+  Thai class on Tuesday and Thursday evenings, the week as its four questions (`answerWeek`), and
+  Profile → Schedule sets five of the six days ticked. Every week of the camp it builds is checked
+  on Train and in Postgres against that schedule: its training days, the class on its days and time,
   nothing on Sunday, strength, runs and Muay Thai each week, and no heavy lower-body session right
   before a class without a stated trade-off. Week 1 is logged in all three disciplines, and its
   weekly review's strength, running and Muay Thai figures equal the oracles. A priority change

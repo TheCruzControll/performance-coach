@@ -7,7 +7,9 @@
  * editor (or the review) is taller, while the page never scrolls and the actions stay in the window.
  * The welcome's units sheet is the 480 px dialog, worked from the keyboard (expectUnitsSheet), as
  * is the goal form, its lines' sheets over it, and Running's number sheet, its stepper stepped by
- * the arrow keys; a sub-screen opened from a scrolled body opens at its top. The designed states keep that layout: no connection says so in the column above the
+ * the arrow keys; the week's four questions in the same column, the days ticked with Space and the
+ * session length (the xl stepper, 112 px) with the arrow keys; a sub-screen opened from a scrolled
+ * body opens at its top. The designed states keep that layout: no connection says so in the column above the
  * button, and with no goal yet Continue is disabled under the two ways in. Serial, like
  * onboarding.serial.e2e.ts: every test starts from a blank training profile, and the last one
  * leaves it blank again.
@@ -28,7 +30,6 @@ import {
 	gotoHydrated,
 	profileAction,
 	resetTrainingProfile,
-	scheduleDays,
 	trackConsoleErrors
 } from './support';
 
@@ -201,6 +202,22 @@ async function checkStep(page: Page, testInfo: TestInfo, step: string) {
 	await auditBothThemes(page, step);
 }
 
+/** A question of a step with several (the week's): its layout, its screenshot, axe in both themes. */
+async function checkQuestion(page: Page, testInfo: TestInfo, id: string) {
+	await expect(page.locator(`.step[data-question="${id}"]`)).toBeVisible();
+	await expectColumn(page);
+	await captureScreen(page, testInfo, `onboarding-desktop-question-${id}`);
+	await auditBothThemes(page, id);
+}
+
+/** Continue from the keyboard on a question that is not the step's last: the next one, its title focused. */
+async function continueTo(page: Page, id: string) {
+	await tabTo(page, next(page));
+	await page.keyboard.press('Enter');
+	await expect(page.locator(`.step[data-question="${id}"]`)).toBeVisible();
+	await expect(page.locator('[data-question-title]')).toBeFocused();
+}
+
 test.beforeEach(async () => {
 	await resetTrainingProfile();
 });
@@ -341,13 +358,38 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 		});
 	}
 
+	// The week, a question at a time, from the keyboard. Days: Continue waits for a day; Space
+	// ticks Monday to Friday, and the button says five.
 	await checkStep(page, testInfo, 'schedule');
-	// From the keyboard: Tab to the days field, and type over its suggestion.
-	const days = scheduleDays(page);
-	await tabTo(page, days);
-	await page.keyboard.press('ControlOrMeta+A');
-	await page.keyboard.type('5');
-	await expect(days).toHaveValue('5');
+	await expect(next(page)).toBeDisabled();
+	const week = page.getByTestId('available-days');
+	for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
+		const box = week.getByRole('checkbox', { name: day, exact: true });
+		await tabTo(page, box);
+		await page.keyboard.press('Space');
+		await expect(box).toBeChecked();
+	}
+	await expect(next(page)).toHaveText('Five days, continue');
+	await checkQuestion(page, testInfo, 'days');
+	await continueTo(page, 'length');
+	// Session length: the xl stepper, its numeral 112 px in the 480 px column; the arrow keys step
+	// it by 5 minutes.
+	const minutes = page.getByRole('spinbutton', { name: 'How long is a session?', exact: true });
+	expect(await minutes.evaluate((el) => getComputedStyle(el).fontSize)).toBe('112px');
+	await tabTo(page, minutes);
+	for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+	await expect(minutes).toHaveValue('75');
+	await checkQuestion(page, testInfo, 'length');
+	await continueTo(page, 'times');
+	const evening = page
+		.getByTestId('preferred-times')
+		.getByRole('checkbox', { name: 'Evening', exact: true });
+	await tabTo(page, evening);
+	await page.keyboard.press('Space');
+	await expect(evening).toBeChecked();
+	await checkQuestion(page, testInfo, 'times');
+	await continueTo(page, 'classes');
+	await checkQuestion(page, testInfo, 'classes');
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'body');
 
@@ -358,12 +400,13 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	// The review is in the same column: its blocks one under another.
 	await checkStep(page, testInfo, 'review');
 
-	// Edit from the review comes back to it.
+	// Edit from the review comes back to it, through the week's questions.
 	await tabTo(page, block(page, 'schedule').getByRole('link', { name: 'Edit Schedule' }));
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('/onboarding/schedule?then=review');
 	await stepReady(page, 'schedule');
 	await expectColumn(page);
+	for (const id of ['length', 'times', 'classes']) await continueTo(page, id);
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'review');
 	await expect(block(page, 'schedule')).toContainText('5 days a week');
