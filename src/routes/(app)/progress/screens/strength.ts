@@ -2,15 +2,14 @@
  * Progress → Strength as one screen (spec v2/14, 6.1 and 7): its sentence, the lead lift's estimated
  * max as a plain line, the first five key lifts as rows, then Look closer (muscle groups, weekly
  * volume, effort, new records, all lifts: each row opens its page, drawn from the closer built here,
- * v2/15c) and How it's worked out. Built on the server from the
- * strength service's dashboard and its shaper's output (strength-data.ts), which stay the source
- * of every number; the sentence reads the strength verdict the overview reads, disciplineVerdict
- * over the key lifts. ProgressScreen renders it.
+ * v2/15c; All lifts' page, with its search, is screens/lifts.ts, v2/15e) and How it's worked out.
+ * Built on the server from the strength service's dashboard and its shaper's output
+ * (strength-data.ts), which stay the source of every number; the sentence reads the strength
+ * verdict the overview reads, disciplineVerdict over the key lifts. ProgressScreen renders it.
  */
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import { disciplineVerdict, VERDICT_WORDS } from '#lib/domain/analytics/overview.ts';
 import { MUSCLE_GROUP_LABEL } from '#lib/domain/training/vocabulary.ts';
-import { cleanFloat } from '#lib/domain/units.ts';
 import { formatIn } from '#lib/server/services/analytics/format.ts';
 import type { StrengthDashboard } from '#lib/server/services/analytics/strength.ts';
 import * as words from '../progress-words.ts';
@@ -23,6 +22,7 @@ import type {
 	Twin
 } from '../screen.ts';
 import { strengthData } from '../strength-data.ts';
+import { estimateChange, liftChange, liftsPage } from './lifts.ts';
 import {
 	closer,
 	contextLine,
@@ -40,7 +40,7 @@ import {
 	viewState
 } from './parts.ts';
 
-/** The key lifts drawn as rows; a sixth (KEY_LIFTS_MAX) goes under All lifts. */
+/** The key lifts drawn as rows; a sixth (KEY_LIFTS_MAX) is on All lifts' page. */
 export const LIFT_ROWS = 5;
 
 /** A muscle group's week against its range, as the third column says it (v2/15 7.2). */
@@ -77,10 +77,8 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 				? [{ at: at.at, value: point.value, text: at.text ?? point.text }]
 				: [];
 		});
-		const first = done[0];
-		const last = done.at(-1);
 		/** The chart's change, its last complete estimate less its first, as the estimates are shown. */
-		const change = first && last ? cleanFloat(last.value - first.value, 2) : null;
+		const change = estimateChange(done);
 		return { lift, view, done, change, trend: lift.trend.result, call: callOf(lift.name) };
 	});
 	type Lift = (typeof lifts)[number];
@@ -170,13 +168,7 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 	const liftRow = (lift: Lift): FigureRow => {
 		const { lift: figure, view } = lift;
 		// The chart's change is said when the verdict is a real trend and the change goes its way.
-		const real =
-			lift.trend.verdict === 'real_trend' &&
-			lift.change !== null &&
-			Math.sign(lift.change) === (lift.trend.direction === 'up' ? 1 : -1);
-		const delta = real ? changeOf(lift) : null;
-		const said = { delta, trend: lift.trend, flat: 'level' as const };
-		const spoken = words.spokenChange(said);
+		const { column, spoken } = liftChange({ change: lift.change, trend: lift.trend, units });
 		const best = view.best?.text ?? null;
 		return row({
 			key: `lift-${figure.exerciseId}`,
@@ -184,7 +176,7 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 			valueTestid: 'best-e1rm',
 			name: figure.name,
 			value: best,
-			change: words.changeWords(said),
+			change: column,
 			label: [figure.name, best ? `best ${best}` : 'no estimate yet', spoken]
 				.filter(Boolean)
 				.join(', '),
@@ -361,23 +353,11 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 							: []
 			})
 		);
-		// All lifts: a sixth key lift first, keeping its row, then every other lift of the period.
-		const sixth = lifts.slice(LIFT_ROWS).map(liftRow);
-		if (sixth.length > 0 || s.others.length > 0)
+		// All lifts: its row when there is more than the five rows say (a sixth key lift, or another
+		// lift of the period); its page, with every lift and one search, is screens/lifts.ts.
+		if (d.keyLifts.length > LIFT_ROWS || s.others.length > 0)
 			closers.push(
-				closer({
-					key: 'all-lifts',
-					title: 'All lifts',
-					answer: null,
-					// Its page is titled by its name, Lifts; v2/15e redraws it with its search.
-					statement: 'Lifts',
-					rows: sixth,
-					links: s.others.map((other) => ({
-						title: other.name,
-						href: exercise(other.id),
-						testid: 'other-lift'
-					}))
-				})
+				closer({ key: 'all-lifts', title: 'All lifts', answer: null, statement: 'Lifts' })
 			);
 	}
 
@@ -440,6 +420,7 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 		recent: [],
 		more: closers.length > 0 ? { closers } : null,
 		numbers,
+		...(d.allLifts && { lifts: liftsPage(d, d.allLifts, state) }),
 		how: {
 			method,
 			figures,

@@ -1042,6 +1042,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   draw one and the words are a default. A record from
   another year says the year ('2 Nov 2025'), a derived choice. 'Best set so far' for an empty
   period is the heaviest set of the lift's latest five sessions, which can be below its best.
+  `v2/15e` redraws All lifts' page (the plain list above is gone) with these defaults: Q6, a lift
+  done without a load is a row of its sessions in the period ('3 sessions') with no change;
+  Q9, `TextField` gains an optional leading icon (its magnifier is drawn at 18 px with a 2.33
+  stroke in the 24 grid, which is Paper's 1.75 px at 18 px) and the sprite a `search` icon; D13,
+  the search ignores case and accents and its count is announced. The list is every lift of the
+  weeks the key lifts are read from (the period's, the trend's when longer, and this week), so at
+  4 weeks it can hold a lift whose only sessions are in the 12-week trend, shown with its
+  sessions; the first week of lifting has no list (the view's words, no search). A search that
+  finds nothing offers the list over Everything, a period with no lift the next longer one.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,

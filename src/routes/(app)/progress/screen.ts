@@ -101,7 +101,7 @@ export interface Closer {
 	/** The rows' third column, when not the default. */
 	changeWidth?: ChangeWidth;
 	lines: { text: string; testid?: string }[];
-	/** Rows that go to a page, drawn as ListRows (3.3): All lifts' other lifts. */
+	/** Rows that go to a page, drawn as ListRows (3.3). */
 	links: PageLink[];
 	twins: Twin[];
 }
@@ -115,13 +115,33 @@ export interface CloserLink {
 	href: string;
 }
 
-/** A row that goes to a page, drawn as a ListRow with its chevron: "Romanian deadlift" ›. */
+/** A row that goes to a page, drawn as a ListRow with its chevron. */
 export interface PageLink {
 	title: string;
 	href: string;
-	/** Its kept test id: other-lift. */
+	/** Its kept test id. */
 	testid: string;
 }
+
+/**
+ * All lifts' page (v2/15e 8, LiftsPage.svelte): every lift of the period as a row with one search,
+ * or, with no lift to list, a sentence and a lead and the way to a longer period.
+ */
+export type LiftsPage =
+	| {
+			kind: 'lifts';
+			/** Alphabetical; each a link to its lift. */
+			rows: FigureRow[];
+			/** 'Look back over everything' (this page over every period) for a search that finds none; null at Everything. */
+			lookBack: { label: string; href: string } | null;
+	  }
+	| {
+			kind: 'none';
+			statement: string;
+			lead: string;
+			/** 'Look back over 6 months': this page over the next longer period; null when there is none. */
+			longer: { label: string; href: string } | null;
+	  };
 
 /** A state's block: S1 to S3 (section 7). */
 export interface ScreenState {
@@ -202,6 +222,8 @@ export interface ProgressScreen {
 	more: { closers: Closer[] } | null;
 	/** The lead chart as numbers; null with no chart. Its page is /progress/{view}/numbers (v2/15b). */
 	numbers: ScreenNumbers | null;
+	/** Strength's All lifts page (v2/15e): set only when the read asked for every lift. */
+	lifts?: LiftsPage;
 	how: {
 		method: { term: string; text: string; testid?: string }[];
 		figures: FigureRow[];
@@ -224,7 +246,7 @@ export interface ProgressScreen {
  * 15c): a closer is its row, a link. A view with no How page (Body weight, v2/18) keeps its `how`,
  * which its screen draws.
  */
-export type ScreenSummary = Omit<ProgressScreen, 'how' | 'numbers' | 'more'> & {
+export type ScreenSummary = Omit<ProgressScreen, 'how' | 'numbers' | 'lifts' | 'more'> & {
 	how?: ProgressScreen['how'];
 	more: { closers: CloserLink[] } | null;
 };

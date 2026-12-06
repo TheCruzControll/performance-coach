@@ -65,6 +65,7 @@
 	// several).
 	let fieldFilled = $state('Romanian deadlift');
 	let fieldHint = $state('');
+	let fieldSearch = $state('');
 	let setWeight = $state(102.5);
 	let setRepetitions = $state(5);
 	let longRun = $state(24.5);
@@ -347,6 +348,16 @@
 				<TextField label="Name, with a hint" bind:value={fieldHint} hint="Shown under the field." />
 				<TextField label="Name, with an error" error="Give the exercise a name" />
 				<TextField label="Name, disabled" value="Set by the plan" disabled />
+				<TextField
+					label="Search, with an icon"
+					type="search"
+					placeholder="Search lifts"
+					icon="search"
+					autocomplete="off"
+					enterkeyhint="search"
+					bind:value={fieldSearch}
+					data-testid="field-search"
+				/>
 			</div>
 		</Surface>
 	</Section>

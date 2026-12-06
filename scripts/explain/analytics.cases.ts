@@ -18,7 +18,8 @@
  *   small, so their plans are recorded (narrativeMessages is not: no review here has a write-up,
  *   so it would plan on empty input).
  * - Then the page loads the owner waits for, on two years of data (page-load.ts): /progress for
- *   each view at 'all' and 12 weeks (This week left the page in v2/14c), the weekly review page, the cycle review (its service, which runs the next block generator for
+ *   each view at 'all' and 12 weeks (This week left the page in v2/14c), the home's How and
+ *   numbers pages and Strength's All lifts at 'all' (v2/15), the weekly review page, the cycle review (its service, which runs the next block generator for
  *   each start on offer, until cycle-review-screen gives the reviews page a cycle view) and the
  *   exercise page of the most-logged lift at 'all'. Each is timed with devalue's serialisation
  *   after WARM_UPS untimed runs; the median against PAGE_TARGET_MS is reported, and a median over
@@ -397,6 +398,28 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 				return data.failed || data.view !== 'overview' ? data : detailOf(data.home.screen, detail);
 			}
 		]),
+		/**
+		 * Strength's All lifts (v2/15e): the one read that asks for every lift of the period, each with
+		 * its figure, at 'all', its heaviest; its page data is gated with the rest.
+		 */
+		[
+			'/progress/strength/lifts, all',
+			async () => {
+				const data = await loadProgress(
+					owner,
+					{
+						view: 'strength',
+						period: 'all',
+						origin: ORIGIN,
+						load: 'progressDetail',
+						detail: 'lifts'
+					},
+					NOW,
+					deps
+				);
+				return data.failed || data.view === 'overview' ? data : detailOf(data.screen, 'lifts');
+			}
+		],
 		[
 			`/progress/reviews/${weeklyKey(week)}`,
 			() => loadReviews(owner, { key: weeklyKey(week), origin: ORIGIN }, NOW, deps)

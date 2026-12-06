@@ -667,6 +667,26 @@ and updates milestones.md.
   (docs/performance.md). The review's fix
   round counts Consistency's months by their complete weeks and the week in progress alone, and
   gives Muay Thai's and Consistency's rows their twin's every slot.
+- **Instrument v2 All lifts, every lift of the period with one search (`v2/15e`), the fifth of
+  eight for `v2/15`.** `/progress/strength/lifts` is a page of its own (`LiftsPage.svelte`, the
+  `[view]/[detail]` route): the title 'Lifts', one search field with a magnifier, and every lift of
+  the period and this week as a row, alphabetical, each a link to its lift (`?from=lifts`, then the
+  period). A lift with an estimate says its best and its change in the words of a Strength row
+  (`liftChange`, shared); a lift done without a load says its sessions ('3 sessions'). Typing
+  filters the rows as it goes, by name, ignoring case and accents, with a count in a polite status
+  ('7 lifts'); a search that finds none says 'No lift called “squt” in the last 12 weeks' and offers
+  the list over everything. The text is the page's: a period switch or Back starts it empty, and
+  without JavaScript the field filters nothing and every row is there. A view in a state says its
+  words with no search, and a period with no lift 'No lifts in the last 4 weeks' with the next
+  longer one. The strength service gains `allLifts` (asked for by this page alone, so no other read
+  changes), each lift with its own estimated-1RM figure built as a key lift's is. `TextField` gains
+  `icon`, the sprite `search`, and /design → Inputs the search field. The explain gate reads
+  `/progress/strength/lifts` at 'all'. No schema change, no metric changes. The review of `v2/15c`
+  left follow-ups, closed here in the e2e: the keyboard test Tabs to the Look closer row instead
+  of focusing it; axe runs in both themes on a closer page's empty state and on a page that did
+  not load; the list's switch from Strength to Running is checked to move How and the closer links
+  to Running's; Strength's planned time in `e2e/timings.json` is CI's measured 47 s. CI proves the
+  route budgets, the explain gate and the e2e.
 - **Instrument v2 each Look closer row opens its page; Strength's are in words (`v2/15c`), the
   third of eight for `v2/15`.** Under Strength, Running and Recovery the Look closer rows are links
   (a title, its answer, the chevron) to `/progress/{view}/muscle-groups`, `volume`, `effort`,
