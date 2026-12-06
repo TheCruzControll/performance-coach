@@ -155,6 +155,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **The run and class pages keep the 20 px gutter until v2/13.** The strength workout has the
   app's 28 px since v2/10d; `src/routes/workout/Shell.svelte` keeps 20 px, and the 40 rem
   readable column from 1024 px, for the pages without focus mode. Closes when v2/13 redesigns them.
+- **At a desk the workout's screens are centred, so Done moves between them (`v2/10e`).** Paper
+  11 "Workout" centres the 390 px column down the room under the top line (spec 3.1), so each
+  screen sits by its own height: an exercise's first set, whose name is drawn, puts Done 27 px
+  lower than its later sets do, and the resting screen's Start next set sits elsewhere again. On
+  a phone every screen is anchored at the foot, so nothing moves (spec 15.3);
+  `e2e/workout-flow.e2e.ts` checks that on the phone only. Found building v2/10e. Closes when the
+  owner confirms the centred column, or asks for the phone's foot anchor at a desk too.
 - **Eleven files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
@@ -612,13 +619,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   reads; the home's is shared). The Strength sentence reads the strength verdict over every key
   lift, without the overview's check that a strength session falls in the trend's weeks. Closes
   when the owner confirms them or asks for others.
-- **The service-worker precache is close to its cap (`v2/14e`).** Main measured 1,097.8 KB of
-  the 1,100 KB install download; v2/14e's Look closer rows ride in the Progress chunk every tab
-  precaches, and its first build measured 1,100.8 KB. The rows were folded into `ProgressScreen`
-  and its CSS shared to bring it back under the cap, leaving about a kilobyte of room (CI's
-  budgets job reports the figure). v2/14f and v2/14g add to the same chunk, so each must win back
-  what it adds, or the owner raises `precacheKb` in `scripts/check-budgets.ts`. Closes when the
-  precache has room again.
 - **Progress's Look closer rows close again after Back (`v2/14e`).** A record, the sixth key lift
   and All lifts' other lifts are links inside a closed disclosure. Following one and going Back
   remounts Progress with every disclosure closed, so the page is shorter than the scroll position
@@ -1005,22 +1005,6 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `OWNER_EMAIL` and `RESEND_API_KEY`, which the app no longer reads. Closes when the owner approves
   a migration that drops the table and trims both lists, and removes the three variables from Vercel
   if they were ever set.
-- **The service-worker precache is 0.3 KB under its 1,100 KB cap since v2/10d.** In CI,
-  `pnpm budgets` on the set screen's head 0803a3c8 (run 47584038926) measured 293 files and
-  1,099.7 KB decoded, 484.3 KB gzip (main: 289 files, 1,097.8 KB): the set's sheets, precached so an offline workout opens them, are about
-  10 KB of it. A row that adds precached code makes room first, or asks the owner for the cap. The
-  largest room left is the empty page: `EmptyWorkout.svelte` is a static import of the workout
-  Shell, so its CSS and `ListRow`'s (about 3.4 KB) are inlined into all three prerendered workout
-  pages; a lazy import, as `Summary.svelte` has, would take back about 10 KB for one more request
-  before the empty page draws. docs/performance.md has the arithmetic. Closes when the precache has
-  room again.
-- **A signed-out test in `e2e/workout-start.serial.e2e.ts` fails when it is the first its worker
-  runs.** The file's `beforeAll` seeds the program through the `request` fixture, which takes the
-  describe's `storageState`: in 'signed out, on a desktop window' (and 'signed out') that is the
-  signed-out state, so seeding gets a 401 and the test fails in 0 ms. A full run of the file passes,
-  as the signed-in tests seed first; it fails when a test before it fails (the worker restarts, as
-  in run 47578153805) or when it runs alone (`:619`, 2026-12-05). Closes when the seed uses a
-  signed-in request of its own.
 - **The unit project's 15 s test timeout is still a stopgap.** Three plan generator tests passed 5 s
   in one CI run, so `vite.config.ts` gives unit tests 15 s. The generator's schedule stage now takes
   half the time (docs/performance.md, "Plan generator"): the slowest generator test fell from 2.7 s

@@ -1566,6 +1566,14 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 The serial ones (`*.serial.e2e.ts`) write Postgres and assert only their own workout's rows by
 client id.
 
+At a desk (v2/10e), `workout-shell.desktop.e2e.ts` holds the set in the 390 px focus column,
+centred both ways, at 1024, 1280, 1440 and 1920 px under a top line at the window's corners, and
+at 150 % text; it opens the set's sheets as 480 px dialogs centred in the window and runs axe on
+the set and the resting screen in both themes. `expectFocusColumn` (`e2e/workout-support.ts`) is
+the column's check, shared by the log, rest and prepaint desktop specs and by the persistence
+matrix's desktop crash; `workout-prepaint.desktop.e2e.ts` paints and swaps the set at every desk
+width with no layout shift.
+
 ### Performance
 
 `e2e/perf-workout.e2e.ts` runs in the `perf` project (which also runs `perf-*.e2e.ts`; the
