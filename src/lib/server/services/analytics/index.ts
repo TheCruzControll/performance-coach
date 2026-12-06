@@ -273,7 +273,8 @@ export const metricAbout = (id: MetricId): About => {
 	return { metric: id, kind, definition: method, ...(caveat !== null && { caveat }) };
 };
 
-type Recorded = { id: string; title: string; date: IsoDate };
+/** A workout a figure rests on: `clientId` is what the ref names it by, `id` stays internal. */
+type Recorded = { clientId: string; title: string; date: IsoDate };
 
 const dateRef = (date: IsoDate, label: string): SourceRef => ({
 	type: 'date',
@@ -283,7 +284,7 @@ const dateRef = (date: IsoDate, label: string): SourceRef => ({
 });
 const workoutRef = (w: Recorded): SourceRef => ({
 	type: 'workout',
-	id: w.id,
+	id: w.clientId,
 	label: w.title,
 	date: w.date
 });
@@ -644,7 +645,7 @@ export function trendsOf(
 		metric: TrendMetric,
 		unit: string,
 		step: number,
-		records: readonly LoggedSession[],
+		records: readonly Recorded[],
 		valueOf: (week: IsoDate) => number
 	): Trend[] => {
 		if (records.length === 0) return [];

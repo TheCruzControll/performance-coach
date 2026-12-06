@@ -37,7 +37,18 @@ import { TrainingInputError } from '../../../src/lib/server/services/training/sh
 import { programFixture } from '../../../src/lib/server/test-support/program-fixtures';
 import { withRollback } from '../helpers';
 import { makeOwner, makeSecondOwner } from '../profile/fixtures';
-import { exerciseIds, logOther, logRun, logStrength, utc } from '../training/fixtures/history';
+import {
+	exerciseIds,
+	logOther,
+	logOtherIds,
+	logRun,
+	logRunIds,
+	logStrength,
+	utc
+} from '../training/fixtures/history';
+
+// A source ref names a workout by its client id, never by the row id the tables join on: the
+// fixtures return both, and these tests use the client id.
 
 /** A Wednesday: its week (Monday 9 November) is in progress. */
 const TODAY = '2026-11-11';
@@ -112,7 +123,7 @@ describe('getWeeklyTrainingSummary', () => {
 			]
 		);
 		// 60 min at RPE 7: 420 AU.
-		const muayThai = await logOther(db, owner, {
+		const muayThai = await logOtherIds(db, owner, {
 			startedAt: utc('2026-11-10', '19:00'),
 			title: 'Muay Thai class',
 			planned: planned(tuesday),
@@ -120,7 +131,7 @@ describe('getWeeklyTrainingSummary', () => {
 			sessionRpe: 7
 		});
 		// Off the plan, 30 min and 5 km, with no session RPE: no load.
-		const easyRun = await logRun(db, owner, {
+		const easyRun = await logRunIds(db, owner, {
 			startedAt: utc('2026-11-10', '07:00'),
 			title: 'Easy run',
 			durationSeconds: 1800,
@@ -136,7 +147,7 @@ describe('getWeeklyTrainingSummary', () => {
 		});
 		await logRun(db, owner, { startedAt: utc(TODAY, '06:00'), metres: 6000, deleted: true });
 		// Last week: 40 min at RPE 6 (240 AU) and 8 km.
-		const longRun = await logRun(db, owner, {
+		const longRun = await logRunIds(db, owner, {
 			startedAt: utc('2026-11-08', '09:00'),
 			title: 'Long run',
 			durationSeconds: 2400,
@@ -151,10 +162,10 @@ describe('getWeeklyTrainingSummary', () => {
 		return {
 			sessions: { monday, tuesday, wednesday, thursdayRun, thursdayClass },
 			session,
-			strength: workoutRef(strength.workoutId, 'Full body', WEEK),
-			muayThai: workoutRef(muayThai, 'Muay Thai class', '2026-11-10'),
-			easyRun: workoutRef(easyRun, 'Easy run', '2026-11-10'),
-			longRun: workoutRef(longRun, 'Long run', '2026-11-08')
+			strength: workoutRef(strength.clientId, 'Full body', WEEK),
+			muayThai: workoutRef(muayThai.clientId, 'Muay Thai class', '2026-11-10'),
+			easyRun: workoutRef(easyRun.clientId, 'Easy run', '2026-11-10'),
+			longRun: workoutRef(longRun.clientId, 'Long run', '2026-11-08')
 		};
 	}
 
@@ -313,7 +324,7 @@ describe('getTrainingLoad', () => {
 				durationSeconds: 2400,
 				sessionRpe: rpe(day)
 			};
-			ids.push((await logStrength(db, owner, spec, [])).workoutId);
+			ids.push((await logStrength(db, owner, spec, [])).clientId);
 		}
 		return ids.map((id, day) => workoutRef(id, `Session ${day + 1}`, addDays(FIRST, day)));
 	}
@@ -322,7 +333,7 @@ describe('getTrainingLoad', () => {
 		await withRollback(async (db) => {
 			const owner = await makeOwner(db);
 			const sessions = await seedLoad(db, owner);
-			const { workoutId: unrated } = await logStrength(
+			const { clientId: unrated } = await logStrength(
 				db,
 				owner,
 				{ startedAt: utc('2026-11-10', '07:00'), title: 'Open mat', sessionRpe: null },
@@ -430,21 +441,21 @@ describe('getPerformanceTrends', () => {
 	async function seedWeeks(db: Executor, owner: string) {
 		// 50 min at RPE 6: 300 AU each.
 		const lift = (date: string) =>
-			logOther(db, owner, {
+			logOtherIds(db, owner, {
 				startedAt: utc(date, '07:00'),
 				title: `Lift ${date}`,
 				durationSeconds: 3000,
 				sessionRpe: 6
-			});
+			}).then((w) => w.clientId);
 		// 30 min with no RPE: a session and its minutes, but no load.
 		const run = (date: string, metres: number) =>
-			logRun(db, owner, {
+			logRunIds(db, owner, {
 				startedAt: utc(date, '07:00'),
 				title: `Run ${date}`,
 				durationSeconds: 1800,
 				sessionRpe: null,
 				metres
-			});
+			}).then((w) => w.clientId);
 		await lift('2026-09-01'); // before the 8 weeks
 		const ids = {
 			l1: await lift('2026-10-06'),

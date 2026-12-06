@@ -38,6 +38,13 @@ and updates milestones.md.
 
 ## Recently merged
 
+- Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
+  training load and performance trends, the coaching memory's recent days, the coach's session
+  volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a
+  workout by its row id, so a link opened "Nothing here" and the coach's own lookups found nothing.
+  Each now carries `workouts.client_id`, in a field called `clientId`, and one integration test
+  (`tests/integration/coach/source-links.test.ts`) opens every ref and link every producer hands
+  out. The pain report's source is v2/20c's.
 - Real-user monitoring (`vitals.ts` and `web-vitals`) is no longer precached: it is cached on first
   use (`CACHED_ON_FIRST_USE`, `scripts/lib/precache-scope.ts`), which frees 9.7 KB and two files of
   the precache (CI run 47675541150: 292 files, 1,085.2 KB decoded against main's 294 and 1,094.9), and

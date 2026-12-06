@@ -383,7 +383,13 @@ describe('the coach reads the dashboards’ engine', () => {
 				expect.objectContaining({ reps: 5, weightKg: 300 })
 			]);
 			for (const ref of cited(theirs)) expect(ownerSets.has(ref.id)).toBe(false);
-			const theirWorkouts = new Set(workouts.other);
+			// A workout ref names a workout by its client id (row ids stay in the database), so the
+			// second owner's workouts are known by both, or this check could never fail.
+			const theirClientIds = await db.execute<{ id: string }>(
+				sql`select client_id::text as id from workouts where owner_id = ${other}`
+			);
+			const theirWorkouts = new Set([...workouts.other, ...theirClientIds.rows.map((r) => r.id)]);
+			expect(theirWorkouts.size).toBe(workouts.other.length * 2);
 			for (const ref of cited(ours)) {
 				expect(ownerSets.has(ref.id) || ref.type === 'workout').toBe(true);
 				expect(theirWorkouts.has(ref.id)).toBe(false);

@@ -41,6 +41,7 @@ export const factTime = (date: IsoDate, minutes = 0) =>
 export const workoutFact = (
 	row: Pick<ReviewWorkout, 'id' | 'sessionType' | 'startedAt'> & Partial<ReviewWorkout>
 ): ReviewWorkout => ({
+	clientId: `client-${row.id}`,
 	title: row.id,
 	durationSeconds: 3600,
 	sessionRpe: 7,
