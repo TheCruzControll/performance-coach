@@ -1071,11 +1071,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   done without a load is a row of its sessions in the period ('3 sessions') with no change;
   Q9, `TextField` gains an optional leading icon (its magnifier is drawn at 18 px with a 2.33
   stroke in the 24 grid, which is Paper's 1.75 px at 18 px) and the sprite a `search` icon; D13,
-  the search ignores case and accents and its count is announced. The list is every lift of the
-  weeks the key lifts are read from (the period's, the trend's when longer, and this week), so at
-  4 weeks it can hold a lift whose only sessions are in the 12-week trend, shown with its
-  sessions; the first week of lifting has no list (the view's words, no search). A search that
-  finds nothing offers the list over Everything, a period with no lift the next longer one.
+  the search ignores case and accents and its count is announced. The list and its counts are
+  the period's weeks and this week, at 4 weeks too (the 12-week trend only shapes a lift's figure).
+  The first week of lifting, and a period with no lift after lifting before it, say the view's
+  words with this week's lifts under them and no search; a lifter who has not lifted has none. A
+  loaded lift with too few estimates in the period reads as Strength's row does ('no estimate
+  yet'), not as a lift done without a load. A search that finds nothing offers the list over
+  Everything, a period with no lift the next longer one. A 'Look back over …' row of this page
+  hands the focus to the new page's title; the home's `look-back-longer` row, and the others
+  that replace a page, still leave it on the body.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,

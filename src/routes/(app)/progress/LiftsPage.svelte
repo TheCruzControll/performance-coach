@@ -41,7 +41,7 @@
 
 <div class="lifts-page" data-testid="closer-page" data-detail="lifts">
 	{#if lifts?.kind === 'lifts'}
-		<h1 class="title" data-testid="lifts-title">{name}</h1>
+		<h1 class="title" data-testid="lifts-title" tabindex="-1">{name}</h1>
 		<div class="search">
 			<!-- A search is not a form: nothing is sent, and Enter does nothing more. -->
 			<TextField
@@ -79,9 +79,15 @@
 			{/if}
 		{/if}
 	{:else}
-		<h1 class="visually-hidden">{name}</h1>
+		<h1 class="visually-hidden" tabindex="-1">{name}</h1>
 		<h2 class="statement" data-testid="detail-statement">{empty.statement}</h2>
 		<p class="lead">{empty.lead}</p>
+		{#if lifts?.kind === 'none' && lifts.rows.length > 0}
+			<!-- This week's lifts, under the state's lead: no search, as the page has no period of them. -->
+			<div class="rows">
+				<FigureRows rows={lifts.rows} data-testid="lifts-rows" />
+			</div>
+		{/if}
 		<div class="back">
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- built on the server (screens/lifts.ts) and by detail-page.ts (detailBack) -->
 			{#if lifts?.kind === 'none' && lifts.longer}
@@ -130,6 +136,12 @@
 		padding-top: var(--space-3);
 		font: var(--type-body);
 		color: var(--color-text-secondary);
+	}
+
+	/* The title takes the focus a "Look back over …" row's link leaves (the route); a key presses it. */
+	.title:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
 	}
 
 	/* 28 under the title, as Paper's All lifts. */

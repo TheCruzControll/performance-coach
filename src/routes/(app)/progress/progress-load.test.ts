@@ -320,6 +320,35 @@ describe('loadProgress, a view', () => {
 		}
 	);
 
+	it.each([
+		['lifts', true],
+		['volume', false],
+		['muscle-groups', false],
+		['how', false],
+		['numbers', false],
+		[undefined, false]
+	] as const)(
+		'asks the strength service for every lift on the %s detail: %s (only All lifts’ page does)',
+		async (detail, asked) => {
+			const deps = services();
+			await loadProgress(
+				'owner-1',
+				{ ...request('strength'), load: 'progressDetail', detail },
+				NOW,
+				{ ...deps, db, today } as unknown as Parameters<typeof loadProgress>[3]
+			);
+			const [, , query] = deps.strength.mock.calls[0] as unknown as [unknown, unknown, object];
+			expect(query).toEqual({
+				period: '12w',
+				today: TODAY,
+				lastGroupWeeks: RANGE_WEEKS,
+				firstOf: 'strength',
+				...(asked && { allLifts: true })
+			});
+			expect('allLifts' in query).toBe(asked);
+		}
+	);
+
 	it('reads Body weight from the weight read, on the owner’s day and the same handle, and builds its screen', async () => {
 		const weight = vi.fn(async () => weightView());
 		const data = await loadProgress('owner-1', request('weight'), NOW, { db, weight, today });

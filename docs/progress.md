@@ -727,8 +727,10 @@ and updates milestones.md.
   ('7 lifts'); a search that finds none says 'No lift called “squt” in the last 12 weeks' and offers
   the list over everything. The text is the page's: a period switch or Back starts it empty, and
   without JavaScript the field filters nothing and every row is there. A view in a state says its
-  words with no search, and a period with no lift 'No lifts in the last 4 weeks' with the next
-  longer one. The strength service gains `allLifts` (asked for by this page alone, so no other read
+  words with no search and this week's lifts under them, and a period with no lift 'No lifts in
+  the last 4 weeks' with the next longer one. The list and its counts are the period's weeks and
+  this week (at 4 weeks too), a loaded lift with too few estimates reads 'no estimate yet' as
+  Strength's row does, and a 'Look back over …' row hands the focus to the new page's title. The strength service gains `allLifts` (asked for by this page alone, so no other read
   changes), each lift with its own estimated-1RM figure built as a key lift's is. `TextField` gains
   `icon`, the sprite `search`, and /design → Inputs the search field. The explain gate reads
   `/progress/strength/lifts` at 'all'. No schema change, no metric changes. The review of `v2/15c`

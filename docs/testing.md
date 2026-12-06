@@ -2063,8 +2063,13 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   `progress-weight` (Body weight, v2/18c: the sentence and the line for a steady, empty, first-week,
   stale and behind weight, read against words the spec writes out), `progress-exercise` and
   `exercise-trends-link`. The figures are checked against the SQL oracles
-  in `e2e/oracles/`, and axe is clean in both themes on each view, every disclosure open, and on
-  each view's How it's worked out page (v2/15a) and its numbers page (v2/15b). A figure under How is
+  in `e2e/oracles/`, and axe is clean in both themes on each view and on each Look closer row's page
+  (v2/15c), on each view's How it's worked out page (v2/15a) and its numbers page (v2/15b), with
+  every table twin open. `progress-strength` also walks All lifts (v2/15e): the search finds a lift
+  as typed and says its count, a word no lift has says so and offers the list over everything
+  (the focus lands on the new page's title), a period switch and Back start it empty, a failed
+  read is clean and retries, desk geometry and the search field's icon are measured, and without
+  JavaScript every row is there; `design-inputs` measures the search field's own geometry. A figure under How is
   read by following the view's link to `/progress/{view}/how` (`gotoHow`, in each spec), a chart's
   table twin by following How's 'See the numbers' row on from there (`gotoNumbers`), and by going
   back after (a client navigation, or a link without JavaScript). `offline.e2e.ts` checks Progress's designed offline state. The test cookie `pc-test-fail` fails

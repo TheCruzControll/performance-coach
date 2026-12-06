@@ -91,8 +91,8 @@ export const liftsEmpty = (period: StrengthDashboard['window']['period']) => ({
  * All lifts' page. Every lift of the period and this week is a row, alphabetical, with a search:
  * a lift that gives estimates says its best and its change as a key lift's row does, a lift done
  * without a load says its sessions in the period. The view in a state (never lifted, its first
- * week) says its own words and has no search, and a period with no lift after lifting before it
- * says so and offers the next longer one.
+ * week) says its own words and has no search, with this week's lifts under its lead; a period
+ * with no lift after lifting before it says so, offers the next longer one and lists this week's.
  */
 export function liftsPage(
 	d: StrengthDashboard,
@@ -105,8 +105,8 @@ export function liftsPage(
 	const rows: FigureRow[] = allLifts
 		.map(({ exerciseId, name, sessions, figure }): FigureRow => {
 			const href = liftHref(exerciseId, period);
-			const best = figure?.value ?? null;
-			if (!figure || !best) {
+			// A lift done without a load has no figure and says its sessions (Q6).
+			if (!figure) {
 				const said = `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`;
 				return row({
 					key: `lift-${exerciseId}`,
@@ -118,6 +118,9 @@ export function liftsPage(
 					data: { exercise: exerciseId }
 				});
 			}
+			// A lift that gives estimates reads as Strength's row does (liftRow), with or without a
+			// value in the period: one with too few estimates there says "no estimate yet".
+			const best = figure.value;
 			const change = estimateChange(estimatesOf(figure.series, units));
 			const { column, spoken } = liftChange({ change, trend: figure.trend.result, units });
 			return row({
@@ -125,24 +128,34 @@ export function liftsPage(
 				testid: key.has(exerciseId) ? 'key-lift' : 'other-lift',
 				...(key.has(exerciseId) && { valueTestid: 'best-e1rm' }),
 				name,
-				value: best.text,
+				value: best?.text ?? null,
 				change: column,
-				label: [name, `best ${best.text}`, spoken].filter(Boolean).join(', '),
+				label: [name, best ? `best ${best.text}` : 'no estimate yet', spoken]
+					.filter(Boolean)
+					.join(', '),
 				href,
-				dataValue: best.value,
+				dataValue: best?.value ?? null,
 				data: { exercise: exerciseId }
 			});
 		})
 		.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 
-	// A view in a state says its own words and has no search, but an empty period, which says it in
-	// the lifts' words and offers the next longer period here.
+	// A view in a state says its own words and has no search, and its period's lifts, if any, are
+	// this week's: they come under its lead. An empty period says it in the lifts' words and offers
+	// the next longer period here.
+	const listed = state?.kind === 'new' ? [] : rows;
 	if (state && state.kind !== 'empty_period')
-		return { kind: 'none', statement: state.statement, lead: state.lead, longer: null };
+		return {
+			kind: 'none',
+			statement: state.statement,
+			lead: state.lead,
+			longer: null,
+			rows: listed
+		};
 	if (state || rows.length === 0) {
 		const next = words.longerPeriod(period);
 		const longer = next ? { label: words.lookBackLabel(next), href: liftsHref(next) } : null;
-		return { kind: 'none', ...liftsEmpty(period), longer };
+		return { kind: 'none', ...liftsEmpty(period), longer, rows: listed };
 	}
 	return {
 		kind: 'lifts',

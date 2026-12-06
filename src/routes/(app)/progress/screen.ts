@@ -139,6 +139,8 @@ export type LiftsPage =
 			kind: 'none';
 			statement: string;
 			lead: string;
+			/** This week's lifts, under the lead of a view's state with some (its first week, back after a break); no search. */
+			rows: FigureRow[];
 			/** 'Look back over 6 months': this page over the next longer period; null when there is none. */
 			longer: { label: string; href: string } | null;
 	  };

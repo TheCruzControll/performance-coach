@@ -513,6 +513,9 @@ test.describe('twelve weeks', () => {
 	test('axe is clean in both themes; the phone screen is captured, and 320 px fits', async ({
 		page
 	}, testInfo) => {
+		// Four views, each with its closers, How and numbers pages, in both themes: it took 24 to 26 s
+		// on main's green runs against the 30 s limit, and a slower runner went over (v2/15e's run).
+		test.slow();
 		for (const [id, url, name] of VIEWS) {
 			await page.setViewportSize({ width: 393, height: 659 });
 			await gotoHydrated(page, url);

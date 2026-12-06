@@ -173,7 +173,7 @@ export interface LiftRpe {
 export interface AllLift {
 	exerciseId: string;
 	name: string;
-	/** Its workouts in the weeks read for the lifts (the period's, the trend's and this week). */
+	/** Its workouts in the period's weeks and this week. */
 	sessions: number;
 	/** Built as a key lift's `e1rm` figure is; a lift done without a load gives none. */
 	figure: Figure | null;
@@ -429,15 +429,18 @@ export async function getStrengthDashboard(
 			};
 		}
 	);
-	// Every lift of the weeks shown, each with the figure a key lift has when it gives estimates.
+	// Every lift of the period's weeks and this week, with the sessions it had in them and the
+	// figure a key lift has when it gives estimates (the trend's earlier weeks are not the period's).
 	const everyLift =
 		allLifts && !headline
-			? shownLifts.map(([id, { workouts, e1rm }]): AllLift => ({
-					exerciseId: id,
-					name: nameOf(id),
-					sessions: workouts.size,
-					figure: e1rm ? e1rmFigure(id) : null
-				}))
+			? liftsFrom(weeks.filter((week) => week.weekStart >= periodFrom)).map(
+					([id, { workouts, e1rm }]): AllLift => ({
+						exerciseId: id,
+						name: nameOf(id),
+						sessions: workouts.size,
+						figure: e1rm ? e1rmFigure(id) : null
+					})
+				)
 			: undefined;
 
 	// ---- tonnage, all the overview needs besides the key lifts

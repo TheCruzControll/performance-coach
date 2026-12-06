@@ -1355,7 +1355,9 @@ the kit's `design-charts-*` and `design-tiles-*` (`e2e/design-charts*.e2e.ts`: 3
   `src/lib/ui/icons/icons.ts`. `<Icon>` draws them with `<use>` from one generated sprite, so they
   cost no JavaScript: after adding or changing one, run `pnpm icons:sprite` and commit
   `sprite.svg` and `names.ts` (a unit test fails while they are stale; `pnpm budgets` fails if path
-  data reaches a client chunk). `search` is a magnifier, drawn by `TextField`'s `icon` at 18 px.
+  data reaches a client chunk). `search` is a magnifier, drawn by `TextField`'s `icon` at 18 px with a 2.33 stroke on the 24 grid,
+  which is Paper's 1.75 px at that size (as `ChartTable`, `RangeBars` and `Composer` compensate the
+  stroke of their small icons): keep 2.33 at 18 px and do not set it back to 1.75.
 
 ## Advanced coaching (M7)
 

@@ -11,8 +11,8 @@
   its own title, which SvelteKit announces.
 -->
 <script lang="ts">
-	import { onMount, type ComponentProps } from 'svelte';
-	import { beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
+	import { onMount, tick, type ComponentProps } from 'svelte';
+	import { afterNavigate, beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
@@ -90,6 +90,18 @@
 			cancel();
 			offline = true;
 		}
+	});
+
+	// All lifts' "Look back over …" rows follow a link to this same page over another period, which
+	// replaces the page (it is keyed by its period) and takes the focus with it: it lands on the new
+	// page's title, which says what it is, not on the body. A period picked in the sheet is a goto and
+	// has its own focus (sheetClosed).
+	afterNavigate(({ type, from, to }) => {
+		if (type !== 'link' || from?.url.pathname !== to?.url.pathname) return;
+		if (data.part?.detail !== 'lifts') return;
+		void tick().then(() =>
+			document.querySelector<HTMLElement>('[data-testid="closer-page"] h1')?.focus()
+		);
 	});
 
 	async function retry() {

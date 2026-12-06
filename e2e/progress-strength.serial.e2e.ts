@@ -502,7 +502,8 @@ test.describe('twelve weeks', () => {
 		const box = await boxOf(field);
 		expect(Math.round(box.height)).toBe(56);
 		await expect(field).toHaveCSS('padding-left', '48px');
-		const icon = await boxOf(field.locator('xpath=following-sibling::*[1]//svg'));
+		// The icon is in the box beside the input (an XPath name test cannot match an SVG element).
+		const icon = await boxOf(field.locator('xpath=following-sibling::*[1]').locator('svg'));
 		expect(Math.round(icon.width)).toBe(18);
 		expect(Math.abs(icon.x - (box.x + 18))).toBeLessThanOrEqual(1);
 		expect(Math.abs(icon.y + icon.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
@@ -569,6 +570,18 @@ test.describe('twelve weeks', () => {
 			'No lift called “zzz” in everything you’ve logged'
 		);
 		await expect(page.getByTestId('lifts-look-back')).toHaveCount(0);
+	});
+
+	test('a Look back row hands the focus to the new page’s title, not the body', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/progress/strength/lifts?period=4w');
+		await page.getByTestId('lift-search').fill('zzz');
+		await page.getByTestId('lifts-look-back').click();
+		await expect(page).toHaveURL(/\/progress\/strength\/lifts\?period=all$/);
+		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+		await expect(page.getByTestId('lifts-title')).toBeFocused();
+		await expect(page.getByTestId('lift-search')).toHaveValue('');
 	});
 
 	test('a page whose read fails is clean in both themes, and Try again brings it back', async ({
@@ -859,12 +872,14 @@ test.describe('a new lifter', () => {
 		await expect(page).toHaveTitle('Muscle groups · Strength · Progress · Performance Coach');
 		// A page the view has no closer for is clean in both themes: its sentence, lead and way back.
 		await auditBothThemes(page, 'Progress strength, muscle groups, first week');
-		// All lifts says the view's own words too, with no search.
+		// All lifts says the view's own words too, with no search, and the week's lifts under them.
 		await page.goto('/progress/strength/lifts');
 		await expect(page.getByTestId('detail-statement')).toHaveText(
 			'Your first week of lifting is under way'
 		);
 		await expect(page.getByTestId('lift-search')).toHaveCount(0);
+		await expect(page.getByTestId('lifts-rows')).toBeVisible();
+		expect(await liftRows(page).count(), 'the week so far has lifts').toBeGreaterThan(0);
 		await expect(page.getByTestId('detail-empty')).toHaveAttribute(
 			'href',
 			'/progress?view=strength'

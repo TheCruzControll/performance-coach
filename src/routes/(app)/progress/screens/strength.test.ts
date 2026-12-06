@@ -728,7 +728,8 @@ describe('strengthScreen, All lifts’ page', () => {
 			kind: 'none',
 			statement: 'No lifting yet',
 			lead: 'Log a strength session and your lifts show here.',
-			longer: null
+			longer: null,
+			rows: []
 		});
 		expect(strengthScreen(quietBoard(400, TODAY_MONDAY)).lifts).toMatchObject({
 			kind: 'none',
@@ -740,6 +741,16 @@ describe('strengthScreen, All lifts’ page', () => {
 			kind: 'none',
 			statement: 'No lifts in the last 12 weeks'
 		});
+		// This week's lifts come under either state's lead, as rows with no search.
+		const week: AllLift = { exerciseId: 'pull', name: 'Pull-up', sessions: 1, figure: null };
+		for (const [first, statement] of [
+			[TODAY_MONDAY, 'Your first week of lifting is under way'],
+			[FIRST, 'No lifts in the last 12 weeks']
+		] as const) {
+			const screen = strengthScreen({ ...quietBoard(400, first), allLifts: [week] });
+			expect(screen.lifts).toMatchObject({ kind: 'none', statement });
+			expect(screen.lifts).toMatchObject({ rows: [{ name: 'Pull-up', value: '1 session' }] });
+		}
 	});
 
 	it('says a period with no lift in the lifts’ words after earlier lifting, with the next longer period here', () => {
@@ -769,7 +780,8 @@ describe('strengthScreen, All lifts’ page', () => {
 			kind: 'none',
 			statement: 'No lifts in the last 4 weeks',
 			lead: 'Your earlier lifts are still here.',
-			longer: { label: 'Look back over 12 weeks', href: '/progress/strength/lifts' }
+			longer: { label: 'Look back over 12 weeks', href: '/progress/strength/lifts' },
+			rows: []
 		});
 		expect(strengthScreen(board('12w')).lifts).toMatchObject({
 			longer: { label: 'Look back over 6 months', href: '/progress/strength/lifts?period=26w' }
@@ -781,7 +793,8 @@ describe('strengthScreen, All lifts’ page', () => {
 			kind: 'none',
 			statement: 'No lifts in the last 12 weeks',
 			lead: 'Your earlier lifts are still here.',
-			longer: { label: 'Look back over 6 months', href: '/progress/strength/lifts?period=26w' }
+			longer: { label: 'Look back over 6 months', href: '/progress/strength/lifts?period=26w' },
+			rows: []
 		});
 		expect(strengthScreen(dashboard({ allLifts: [] }, 'all')).lifts).toMatchObject({
 			kind: 'none',
