@@ -1020,8 +1020,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   sentence, then rows); D7, a page the view has no closer for in the period (the view is in a
   state, or the period holds nothing of it) says the view's state words, else 'Nothing to show
   here for the last 12 weeks', with a row back to the view; All lifts' page is the plain list the
-  disclosure was, under the title 'Lifts' with no search, until `v2/15e`; Running's and Recovery's
-  pages say their title as their sentence, until `v2/15d`. Weekly volume's 'more' and 'fewer than
+  disclosure was, under the title 'Lifts' with no search, until `v2/15e`. `v2/15d` words Running's and
+  Recovery's pages with these defaults: Q8, Best efforts' Easy heart rate is '146 bpm' with no
+  change; D9, Longest run has no day (the service gives the period's longest distance, not its
+  run); Heart rate tracked on too few runs to average says 'Heart rate needs a few more runs to
+  average', the spec having no words for it ('isn’t tracked' would be untrue); Weekly volume's first
+  week says 'You’ve done 12 hard sets so far this week' and a mean under 0.05 a week says 'You do
+  fewer than 0.1 hard sets a week', words the owner has not seen; Your notes counts the period's
+  check-ins and the week in progress's, as its row does. Weekly volume's 'more' and 'fewer than
   before' follow the hard sets' direction, not whether more is good. A Look closer page is read
   from the server like How's, so offline it is the (app) error boundary's offline state, where the
   disclosure was readable once Progress had loaded. `v2/15f` (the lift's words, drawn by `v2/15g`) adds: Q1, the

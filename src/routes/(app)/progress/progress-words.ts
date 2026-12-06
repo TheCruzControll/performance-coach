@@ -721,20 +721,38 @@ export function groupsStatement(groups: readonly GroupCall[]): string {
 	return sentences.join('. ');
 }
 
+/** The hard-sets figure as the volume sentence takes it. */
+export interface HardSetsFigure {
+	/** The figure formatted for the owner ('58 sets'); null: no complete week yet. */
+	value: string | null;
+	/** The number behind `value`: the mean of the counted weeks. Null with no value. */
+	canonical: number | null;
+	/** The week in progress's hard sets formatted ('12 sets'), and the number behind it. */
+	soFar?: { value: string | null; canonical: number | null } | null;
+}
+
 /**
  * Weekly volume's sentence (7.2), from the hard-sets figure (a mean of the period's counted weeks,
  * as its answer says it) and its trend: 'You do 58 hard sets a week now, more than before', 'You do
  * a steady 58 hard sets a week', 'You do 52 hard sets a week now, fewer than before', 'You do 58
  * hard sets a week so far', and 'No hard sets in these weeks' with none. Weeks the trend reads other
- * than the period's are said as weeklyLead says them.
+ * than the period’s are said as weeklyLead says them. It decides on the numbers, not on how they
+ * print: with no complete week yet (no value) but sets this week it says the week so far, as the
+ * rows under it do ('You’ve done 12 hard sets so far this week'), and a mean too small to print
+ * (under 0.05 a week) is said as under a tenth, not as none.
  */
 export function volumeStatement(
 	trend: TrendResult,
-	value: string | null,
+	figure: HardSetsFigure,
 	window?: VerdictWindow
 ): string {
-	const shown = hardSetsAnswer(value);
-	if (shown === null || shown.startsWith('0 ')) return 'No hard sets in these weeks';
+	const { canonical, soFar } = figure;
+	if (canonical === null || canonical === 0) {
+		const week = soFar?.canonical && soFar.canonical > 0 ? hardSetsAnswer(soFar.value) : null;
+		return week ? `You’ve done ${week} so far this week` : 'No hard sets in these weeks';
+	}
+	const shown = hardSetsAnswer(figure.value);
+	if (shown === null || canonical < 0.05) return 'You do fewer than 0.1 hard sets a week';
 	const over = overWindow(window);
 	switch (trend.verdict) {
 		case 'real_trend':
@@ -765,17 +783,24 @@ export function effortStatement(level: GoodLevel | null): string {
 }
 
 /**
+ * What a period says it covers after a count or a none: 'in the last 12 weeks', 'in everything
+ * you’ve logged' over everything, 'this week' before a week is complete (`weeks` null).
+ */
+export function overPeriod(period: Period, weeks: number | null): string {
+	return period === 'all'
+		? 'in everything you’ve logged'
+		: weeks === null
+			? 'this week'
+			: `in the ${PERIOD_WORDS[period].line.toLowerCase()}`;
+}
+
+/**
  * New records' sentence (7.2): 'Nine new records in the last 12 weeks', 'One new record in the last
  * 6 months', '… in everything you’ve logged' over everything, '… this week' before a week is
  * complete; 'No new record in the last 12 weeks' with none.
  */
 export function recordsStatement(total: number, period: Period, weeks: number | null): string {
-	const over =
-		period === 'all'
-			? 'in everything you’ve logged'
-			: weeks === null
-				? 'this week'
-				: `in the ${PERIOD_WORDS[period].line.toLowerCase()}`;
+	const over = overPeriod(period, weeks);
 	return total === 0
 		? `No new record ${over}`
 		: `${countWords(total, true)} new ${total === 1 ? 'record' : 'records'} ${over}`;
@@ -799,6 +824,23 @@ export function runningStatement(
 	return pace.better
 		? `${lead}, and your ${name} is quicker`
 		: `${lead}, but your ${name} is slower`;
+}
+
+/** A pace that moved, as a page's sentence says it (7.3): 'Your easy pace is quicker'. */
+export interface MovingPace {
+	name: string;
+	/** Quicker, else slower. */
+	better: boolean;
+}
+
+/**
+ * Pace by run type's sentence (7.3): the first type with a real trend, as Running's pace clause
+ * says it ('Your easy pace is quicker', 'Your tempo pace is slower'); 'Your paces are holding' with
+ * none.
+ */
+export function pacesStatement(moving: MovingPace | null): string {
+	if (!moving) return 'Your paces are holding';
+	return `Your ${inSentence(moving.name)} is ${moving.better ? 'quicker' : 'slower'}`;
 }
 
 /**
@@ -861,6 +903,77 @@ export function heartRateAnswer(
 	if (easy) return easy.bpm;
 	const first = averages.find((a) => a.bpm !== null);
 	return first ? `${first.bpm}, ${inSentence(first.type)}` : null;
+}
+
+/** The months between two days' months: 0 the same month, 1 the one before. */
+const monthsBefore = (day: IsoDate, today: IsoDate) =>
+	(Number(today.slice(0, 4)) - Number(day.slice(0, 4))) * 12 +
+	Number(today.slice(5, 7)) -
+	Number(day.slice(5, 7));
+
+/** The newest best effort or race, as Best efforts' sentence takes it. */
+export interface NewestEffort {
+	/** A race the owner reported, or the fastest of their runs. */
+	kind: 'best' | 'race';
+	/** The distance's label: '5K', 'Half marathon'. */
+	label: string;
+	day: IsoDate;
+}
+
+/**
+ * Best efforts and races' sentence (7.3): the newest best effort or race, by day, and when: 'Your
+ * fastest 5K came this month', '… last month', '… in September' (with the year when the period
+ * spans two), 'You raced a 10K this month'; 'No best effort in the last 12 weeks' with none (over
+ * everything, '… in everything you’ve logged').
+ */
+export function effortsStatement(
+	newest: NewestEffort | null,
+	today: IsoDate,
+	withYear: boolean,
+	period: Period,
+	weeks: number | null
+): string {
+	if (!newest) return `No best effort ${overPeriod(period, weeks)}`;
+	const ago = monthsBefore(newest.day, today);
+	const when =
+		ago <= 0 ? 'this month' : ago === 1 ? 'last month' : `in ${monthOf(newest.day, withYear)}`;
+	const name = inSentence(newest.label);
+	return newest.kind === 'race'
+		? `You raced a ${name} ${when}`
+		: `Your fastest ${name} came ${when}`;
+}
+
+/**
+ * An effort's day in the third column (7.3): '7 Nov', or its weekday ('Monday') when it falls in
+ * the week in progress, which starts on `weekStart`.
+ */
+export function effortDay(day: IsoDate, weekStart: IsoDate): string {
+	return day >= weekStart ? WEEKDAY_INFO[weekdayOf(day)].label : dayMonth(day, true);
+}
+
+/** A run type's name as a plural in a sentence: 'long runs', 'intervals' (already plural). */
+const pluralType = (type: string) => {
+	const name = inSentence(type);
+	return name.endsWith('s') ? name : `${name}s`;
+};
+
+/**
+ * Heart rate's sentence (7.3), from the same averages as its answer: the easy runs' ('Your easy
+ * runs average 146 bpm'), else the first run type's that has one ('Your long runs average 151
+ * bpm'); 'Heart rate isn’t tracked on your runs yet' when no run carries one, and that a few more
+ * runs are needed when some do but too few for an average.
+ */
+export function heartRateStatement(
+	tracked: boolean,
+	averages: readonly { type: string; easy: boolean; bpm: string | null }[]
+): string {
+	if (!tracked) return 'Heart rate isn’t tracked on your runs yet';
+	const easy = averages.find((a) => a.easy && a.bpm !== null);
+	if (easy) return `Your easy runs average ${easy.bpm}`;
+	const first = averages.find((a) => a.bpm !== null);
+	return first
+		? `Your ${pluralType(first.type)} average ${first.bpm}`
+		: 'Heart rate needs a few more runs to average';
 }
 
 // ---- Muay Thai (6.3) ----------------------------------------------------------------------------
@@ -1044,6 +1157,13 @@ export function rawChange(trend: TrendResult): string {
  * a check-in can have no written note, and the row lists only the latest ones that do.
  */
 export const checkInsAnswer = (n: number) => `${n} ${n === 1 ? 'check-in' : 'check-ins'}`;
+
+/**
+ * Your notes' sentence (7.3): the check-ins counted over the period, '12 check-ins in the last 12
+ * weeks', 'One check-in in the last 12 weeks', '… in everything you’ve logged' over everything.
+ */
+export const notesStatement = (n: number, period: Period, weeks: number | null) =>
+	`${countWords(n, true)} ${n === 1 ? 'check-in' : 'check-ins'} ${overPeriod(period, weeks)}`;
 
 /** The Recovery row's value: 'Better', 'Steady', 'Mixed', 'Worse' or 'Too soon'. */
 export function recoveryWord(verdict: Verdict): string {

@@ -319,10 +319,17 @@ describe('runningScreen, a history', () => {
 			['paces', undefined, null]
 		]);
 		const efforts = closer(screen, 'efforts');
-		expect(efforts.rows.map((r) => [r.testid, r.name, r.dataValue, r.data])).toEqual([
-			['effort', '10K · Best effort', 3300, { label: 'Best effort' }],
-			['effort', '10K · Reported', 2880, { label: 'Reported' }]
+		// Each distance's best effort, each reported race after them, then the longest run: the
+		// best effort's day is the third column, the race has none in this fixture.
+		expect(
+			efforts.rows.map((r) => [r.testid, r.name, r.value, r.change, r.dataValue, r.data])
+		).toEqual([
+			['effort', '10K', '55:00', '4 Oct', 3300, { label: 'Best effort' }],
+			['effort', '10K race', '48:00', null, 2880, { label: 'Reported' }],
+			['efforts-longest', 'Longest run', `10${N}km`, null, 10_000, undefined]
 		]);
+		expect(efforts.changeWidth).toBe('date');
+		expect(efforts.rows[1]!.notes).toEqual([{ text: 'Riverside 10K' }]);
 		const hr = closer(screen, 'heart-rate');
 		expect(hr.rows.map((r) => [r.name, r.value])).toEqual([
 			['Long run', `146${N}bpm`],
@@ -544,7 +551,7 @@ describe('runningScreen, the states', () => {
 		expect(screen.more?.closers.map((c) => [c.key, c.answer])).toEqual([
 			['efforts', 'None in these weeks']
 		]);
-		expect(closer(screen, 'efforts').rows.map((r) => r.name)).toEqual(['10K · Reported']);
+		expect(closer(screen, 'efforts').rows.map((r) => r.name)).toEqual(['10K race']);
 		expect(runningScreen(quiet(0, '12w', false, false)).more).toBeNull();
 	});
 
@@ -653,10 +660,17 @@ describe('the Running screen as the server renders it', () => {
 		const efforts = page('efforts');
 		expect(efforts).toContain('data-testid="running-efforts"');
 		expect(efforts.match(/data-testid="effort"/g)).toHaveLength(2);
-		// Until v2/15d words them, its sentence is its title.
-		expect(efforts).toMatch(/<h2[^>]*data-testid="detail-statement"[^>]*>Best efforts and races</);
+		expect(efforts).toMatch(
+			/<h2[^>]*data-testid="detail-statement"[^>]*>Your fastest 10K came last month</
+		);
 		expect(page('heart-rate')).toContain('data-testid="running-hr"');
+		expect(page('heart-rate')).toMatch(
+			new RegExp(`<h2[^>]*data-testid="detail-statement"[^>]*>Your long runs average 146${N}bpm<`)
+		);
 		const paces = page('paces');
+		expect(paces).toMatch(
+			/<h2[^>]*data-testid="detail-statement"[^>]*>Your tempo pace is quicker</
+		);
 		expect(paces).toMatch(/<ul class="rows[^"]*\swide[\s"]/);
 		expect(paces.match(/data-testid="pace-type"/g)).toHaveLength(1);
 		expect(paces.match(/data-testid="pace"/g)).toHaveLength(1);
@@ -666,5 +680,136 @@ describe('the Running screen as the server renders it', () => {
 	it('gives every Look closer row a page of its own, a detail Running has', () => {
 		for (const c of runningScreen(dashboard()).more!.closers)
 			expect(detailId('running', closerDetail(c.key)), c.key).not.toBeNull();
+	});
+});
+
+describe('Running’s Look closer pages in words (v2/15 7.3)', () => {
+	const base = dashboard();
+	const shape = base.efforts[0]!;
+	/** A reported race of the same 10K on `day`, 48:00, and the best effort of 4 Oct. */
+	const race = (day: string | null, extra: Partial<ShownEffort> = {}): ShownEffort => ({
+		...shape.reported[0]!,
+		day,
+		on: day,
+		...extra
+	});
+	const withEfforts = (efforts: RunningDashboard['efforts']) => dashboard({ efforts });
+	const effortRows = (screen: ProgressScreen) =>
+		closer(screen, 'efforts').rows.filter((r) => r.testid === 'effort');
+
+	it('says the newest best effort or race by day: its row is in 600, its day the third column', () => {
+		// Tuesday of this week (Monday 2 Nov is its start): a race, newer than 4 Oct's best effort.
+		const screen = runningScreen(withEfforts([{ ...shape, reported: [race('2026-11-03')] }]));
+		const efforts = closer(screen, 'efforts');
+		expect(efforts.statement).toBe('You raced a 10K this month');
+		expect(efforts.answer).toBe('10K in 48:00');
+		const [best, reported] = effortRows(screen);
+		expect(reported).toMatchObject({ change: 'Tuesday', strong: true });
+		expect(best).toMatchObject({ change: '4 Oct' });
+		expect(best!.strong).toBeUndefined();
+		// Its name carries the day for a screen reader, in order.
+		expect(reported!.label).toBe('10K race, 48:00, Tuesday');
+	});
+
+	it('says the best effort when it is the newest, and its month when it is further back', () => {
+		const screen = runningScreen(withEfforts([{ ...shape, reported: [race('2026-09-01')] }]));
+		expect(closer(screen, 'efforts').statement).toBe('Your fastest 10K came last month');
+		expect(effortRows(screen).map((r) => [r.name, r.strong ?? false])).toEqual([
+			['10K', true],
+			['10K race', false]
+		]);
+		const older = runningScreen(
+			withEfforts([{ ...shape, best: { ...shape.best!, day: '2026-09-20' }, reported: [] }])
+		);
+		expect(closer(older, 'efforts').statement).toBe('Your fastest 10K came in September');
+	});
+
+	it('names the year in the sentence when the period spans two', () => {
+		const board = dashboard({}, '52w');
+		const screen = runningScreen({
+			...board,
+			efforts: [{ ...shape, best: { ...shape.best!, day: '2025-12-14' }, reported: [] }]
+		});
+		expect(closer(screen, 'efforts').statement).toBe('Your fastest 10K came in December 2025');
+	});
+
+	it('says the race line, tertiary, only when no race is reported in the period', () => {
+		const none = runningScreen(withEfforts([{ ...shape, reported: [] }]));
+		expect(closer(none, 'efforts').lines).toEqual([
+			{ text: 'No race in these weeks. Log one as a run and it shows here.', tone: 'note' }
+		]);
+		expect(closer(runningScreen(base), 'efforts').lines).toEqual([]);
+	});
+
+	it('says none with no effort, and still lists the longest run', () => {
+		const screen = runningScreen(
+			withEfforts([{ ...shape, best: null, efforts: [], reported: [] }])
+		);
+		const efforts = closer(screen, 'efforts');
+		expect(efforts.statement).toBe('No best effort in the last 12 weeks');
+		expect(efforts.answer).toBe('None in these weeks');
+		expect(efforts.rows.map((r) => r.testid)).toEqual(['efforts-longest']);
+	});
+
+	it('lists the easy heart rate when easy runs have an average, with no day', () => {
+		const withEasy = dashboard({
+			heartRate: {
+				...base.heartRate,
+				byType: [
+					{ sessionType: 'easy_run', tracked: 9, availability: { ready: true }, avgHr: 146.4 },
+					...base.heartRate.byType
+				]
+			}
+		});
+		const rows = closer(runningScreen(withEasy), 'efforts').rows;
+		expect(rows.at(-1)).toMatchObject({
+			testid: 'efforts-hr',
+			name: 'Easy heart rate',
+			value: `146${N}bpm`,
+			change: null,
+			dataValue: 146.4
+		});
+		// The fixture has no easy average: no row.
+		expect(closer(runningScreen(base), 'efforts').rows.map((r) => r.testid)).not.toContain(
+			'efforts-hr'
+		);
+		// The same words say it on Heart rate's page.
+		expect(closer(runningScreen(withEasy), 'heart-rate').statement).toBe(
+			`Your easy runs average 146${N}bpm`
+		);
+	});
+
+	it('says Heart rate’s sentence from the first run type with an average, and when none is tracked', () => {
+		expect(closer(runningScreen(base), 'heart-rate').statement).toBe(
+			`Your long runs average 146${N}bpm`
+		);
+		const untracked = dashboard({
+			heartRate: {
+				tracked: false,
+				text: 'Log a run with its average heart rate and it shows here by run type',
+				byType: base.heartRate.byType.map((h) => ({ ...h, avgHr: null }))
+			}
+		});
+		const hr = closer(runningScreen(untracked), 'heart-rate');
+		expect(hr.statement).toBe('Heart rate isn’t tracked on your runs yet');
+		expect(hr.answer).toBe('Not tracked');
+	});
+
+	it('says Pace by run type’s sentence from the first pace that moved, else that the paces hold', () => {
+		expect(closer(runningScreen(base), 'paces').statement).toBe('Your tempo pace is quicker');
+		const slower = dashboard({
+			pace: [
+				{ ...TEMPO('12w'), trend: { ...TEMPO('12w').trend!, result: { ...faster, good: false } } },
+				RECOVERY('12w')
+			]
+		});
+		expect(closer(runningScreen(slower), 'paces').statement).toBe('Your tempo pace is slower');
+		const holding = dashboard({
+			pace: [
+				{ ...TEMPO('12w'), trend: { ...TEMPO('12w').trend!, result: steady } },
+				RECOVERY('12w')
+			]
+		});
+		expect(closer(runningScreen(holding), 'paces').statement).toBe('Your paces are holding');
 	});
 });

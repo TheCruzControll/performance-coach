@@ -8,11 +8,14 @@
   another period loads the page holds, dimmed and busy; offline the line says what is still shown
   and a period switch is cancelled; a failed read is "Your progress didn’t load" with Try again, as
   Progress's own. The page is one readable column at every width: no list beside it. Each page has
-  its own title, which SvelteKit announces.
+  its own title, which SvelteKit announces. The way back is the browser's Back when the page was
+  reached from the address it goes to (a client navigation from the view), so the view comes back
+  where the owner left it, the Look closer row in view; the installed app has no Back button. A
+  deep link, a new tab, a modified click and no JavaScript follow the link's address as a link does.
 -->
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
-	import { beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
@@ -20,7 +23,7 @@
 	import { LazySheet } from '../../../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
 	import { detailHref, periodQuery } from '../../detail';
-	import { detailBack, detailName, detailTitle } from '../../detail-page';
+	import { cameFromBack, detailBack, detailName, detailTitle } from '../../detail-page';
 	import CloserPage from '../../CloserPage.svelte';
 	import HowPage from '../../HowPage.svelte';
 	import NumbersPage from '../../NumbersPage.svelte';
@@ -33,6 +36,10 @@
 	let retrying = $state(false);
 	/** The top line: it opens the sheet, and takes the focus back from it when its button is gone. */
 	let line: ReturnType<typeof PeriodLine> | undefined;
+	/** The top line's box, which holds the way back: its click is read here, not in PeriodLine. */
+	let head: HTMLElement | undefined = $state();
+	/** The entry before this one is the way back's address (the view this page was opened from). */
+	let fromBack = false;
 
 	const back = $derived(detailBack(data.view, data.detail, data.period));
 	/** The numbers page is named by its rows ('Week by week'); a failed read has no part to name it. */
@@ -60,6 +67,27 @@
 				: import('../../PeriodSheet.svelte'),
 		'period'
 	);
+
+	afterNavigate(({ from, type }) => {
+		// A link or a goto pushed this entry on top of `from`; a popstate says nothing of the entry before.
+		fromBack = !!from && (type === 'link' || type === 'goto') && cameFromBack(from.url, back.href);
+	});
+
+	/** The way back, when this page was opened from it: the browser's Back, which keeps the view's scroll. */
+	function goBack(event: MouseEvent) {
+		const plain =
+			event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+		if (!fromBack || !plain || event.defaultPrevented) return;
+		if (!(event.target instanceof Element) || !event.target.closest('a.back-link')) return;
+		event.preventDefault();
+		history.back();
+	}
+
+	$effect(() => {
+		const box = head;
+		box?.addEventListener('click', goBack);
+		return () => box?.removeEventListener('click', goBack);
+	});
 
 	onMount(() => {
 		if (!navigator.onLine) offline = true;
@@ -116,7 +144,7 @@
 		onclosed={sheetClosed}
 	/>
 
-	<header class="head">
+	<header class="head" bind:this={head}>
 		<PeriodLine bind:this={line} {back} period={data.period} keep="" {offline} {sheet} />
 		<p class="visually-hidden" role="status">{busy ? 'Loading the period…' : ''}</p>
 	</header>

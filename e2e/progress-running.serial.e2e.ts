@@ -349,7 +349,52 @@ test.describe('twelve weeks', () => {
 			await expect(item, `${e.distance} ${label}`).toHaveCount(1);
 			if (e.eventName) await expect(item).toContainText(e.eventName);
 		}
-		await expect(items.filter({ hasText: 'Riverside 10K' })).toContainText('10K · Reported');
+		await expect(items.filter({ hasText: 'Riverside 10K' })).toContainText('10K race');
+		// The sentence says the newest of them, by day.
+		await expect(page.getByTestId('detail-statement')).toHaveText(/^(Your fastest |You raced )/);
+		// The newest effort is the one row in 600, and its day is the third column.
+		const newestDay = oracle
+			.flatMap((e) => (e.day ? [e.day] : []))
+			.sort()
+			.at(-1)!;
+		const newest = oracle.filter((e) => e.day === newestDay).map((e) => String(e.seconds));
+		const strong = page.locator('[data-testid="effort"].strong');
+		await expect(strong).toHaveCount(1);
+		expect(newest).toContain(await strong.getAttribute('data-value'));
+		await expect(strong.locator('.name')).toHaveCSS('font-weight', '600');
+		// Longest run and the race line (a tertiary note) close the page.
+		await expect(page.getByTestId('efforts-longest')).toBeVisible();
+	});
+
+	test('the page’s own way back returns the view to the row it was opened from', async ({
+		page
+	}) => {
+		await gotoHydrated(page, RUNNING);
+		const row = page.getByTestId('closer-efforts');
+		await row.scrollIntoViewIfNeeded();
+		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+		const before = await page.evaluate(() => window.scrollY);
+		expect(before, 'the view is taller than the window').toBeGreaterThan(0);
+		await row.click();
+		await expect(page).toHaveURL(/\/progress\/running\/efforts$/);
+		await page.waitForLoadState('networkidle');
+		const entries = await page.evaluate(() => history.length);
+		// The link, not the browser's Back: it goes where the link says, and keeps the view where it was.
+		await page.getByTestId('progress-back').click();
+		await expect(page).toHaveURL(/\/progress\?view=running$/);
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
+		await expect(page.getByTestId('closer-efforts')).toBeInViewport();
+		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 4);
+		// It went back an entry: the history did not grow.
+		expect(await page.evaluate(() => history.length)).toBe(entries);
+	});
+
+	test('the page’s way back is a link when it was not opened from the view', async ({ page }) => {
+		// A deep link has no view before it: the link goes there, as it does without JavaScript.
+		await gotoHydrated(page, '/progress/running/efforts');
+		await page.getByTestId('progress-back').click();
+		await expect(page).toHaveURL(/\/progress\?view=running$/);
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
 	});
 
 	test('a period link keeps the view and the figures follow', async ({ page }) => {

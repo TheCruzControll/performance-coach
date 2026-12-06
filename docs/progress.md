@@ -684,6 +684,22 @@ and updates milestones.md.
   here for the last 12 weeks'. `/progress` is sent each closer as its row (`summaryOf`), not its
   rows, lines and twins. No schema change, no metric changes. CI proves the route budgets and the
   e2e (the closer readers go to the page: `gotoCloser`); the leaf only loses the disclosure.
+- **Instrument v2 Running's and Recovery's pages are in words (`v2/15d`), the fourth of eight for
+  `v2/15`.** Best efforts and races says its newest ('Your fastest 5K came this month', 'You raced
+  a 10K last month') over a row for each distance's best effort and each reported race (its time,
+  and its day in the third column, a day this week as its weekday, the newest in 600), then the
+  longest run and the easy heart rate, with 'No race in these weeks' as a quiet note when none is
+  reported. Heart rate ('Your easy runs average 146 bpm'), Pace by run type ('Your tempo pace is
+  quicker', 'Your paces are holding') and Your notes ('12 check-ins in the last 12 weeks', each
+  note as text with its day under it) say theirs over their own rows. The review of `v2/15c` closes
+  here: Weekly volume's sentence decides on the number (a first week says 'You’ve done 12 hard sets
+  so far this week' and a mean too small to print says 'fewer than 0.1', not 'No hard sets'); a
+  page's own back link is the browser's Back when the page was opened from the view, so the Look
+  closer row is in view again (the link still works for a deep link and without JavaScript); a
+  closer page the first week has no closer for draws the week's rows its lead points at; a long
+  Look closer answer wraps at 320 px; and `docs/performance.md` and `docs/testing.md` and
+  `e2e/timings.json` carry 15c's measures. No schema change, no metric changes. CI proves the route
+  budgets and the e2e.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
