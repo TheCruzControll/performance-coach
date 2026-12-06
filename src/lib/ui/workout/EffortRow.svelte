@@ -225,6 +225,8 @@
 		background: none;
 		font: var(--type-secondary);
 		color: var(--color-text-secondary);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 		cursor: pointer;
 	}
 
@@ -241,6 +243,10 @@
 	@media (hover: hover) and (pointer: fine) {
 		.circle:not(:has(.input:checked)):hover {
 			background: var(--color-surface-2);
+		}
+
+		.clear:hover {
+			color: var(--color-text);
 		}
 	}
 

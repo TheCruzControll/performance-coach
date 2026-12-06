@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { workoutDayKits } from '../../../../tests/fixtures/workout-day';
+import { RECORD_LIMITS } from '#lib/domain/training/schemas.ts';
 import type { RunSegment } from '#lib/domain/training/types.ts';
 import type { DeviceState, RunKit, WorkoutView } from '#lib/domain/workout/index.ts';
 import { createMutation } from '#lib/domain/workout/mutations.ts';
@@ -10,6 +11,7 @@ import { freeItem, segmentItems, type SegmentItem } from './run-log.ts';
 import {
 	FREE_HINT,
 	intensityWords,
+	KEPT_MAX_SECONDS,
 	keptSeconds,
 	lastLogged,
 	LOGGED_HINT,
@@ -158,6 +160,13 @@ describe('the kept time', () => {
 	it('is 0, never negative, when a correction makes the segments longer than the run', () => {
 		const view = viewOf([[1, null, 600]], { stopwatch: running(STARTED) });
 		expect(keptSeconds(view, STARTED + 120_000)).toBe(0);
+	});
+
+	it('is never more than a day, what a segment may be logged with', () => {
+		const view = viewOf([], { stopwatch: running(STARTED) });
+		expect(keptSeconds(view, STARTED + 86_400_000)).toBe(86_400);
+		expect(keptSeconds(view, STARTED + 90_000_000)).toBe(86_400);
+		expect(KEPT_MAX_SECONDS).toBe(RECORD_LIMITS.seconds[1]);
 	});
 });
 
@@ -494,7 +503,7 @@ describe('the recovery screen', () => {
 });
 
 describe('Segments', () => {
-	it('is seven rows for two intervals of six done: recoveries stay out until logged', () => {
+	it('is eight rows for two intervals of six done: recoveries stay out until logged', () => {
 		const view = viewOf(throughPosition(5), { position: 6 });
 		const { title, subline, rows } = segmentsRows(view, segmentItems(view), 6, 'km');
 		expect(title).toBe('Intervals');
@@ -564,11 +573,50 @@ describe('Segments', () => {
 			kitOf('Run', [])
 		);
 		const { subline, rows } = segmentsRows(view, segmentItems(view), 3, 'km');
+		expect(subline).toBe('2 done');
+		expect(rows.map((r) => [r.name, r.trailing, r.state, r.position])).toEqual([
+			['Easy', '27:30', 'done', 1],
+			['Easy', '1 km', 'done', 2],
+			['Easy', 'Now', 'current', 3]
+		]);
+	});
+
+	it('shows the free segment at hand as a Now row of its kind, once, and counts only the plan', () => {
+		const view = viewOf(
+			[
+				[1, null, 600],
+				[2, 5000, 1650]
+			],
+			{ position: 3 },
+			kitOf('Steady', [
+				seg('warm_up', { durationSeconds: 600 }),
+				seg('steady', { distanceMetres: 5000 })
+			])
+		);
+		const items = segmentItems(view);
+		const { subline, rows } = segmentsRows(view, items, 3, 'km', 'tempo');
 		expect(subline).toBe('2 of 2 done');
 		expect(rows.map((r) => [r.name, r.trailing, r.state])).toEqual([
-			['Easy', '27:30', 'done'],
-			['Easy', '1 km', 'done']
+			['Warm-up', '10:00', 'done'],
+			['Steady', '27:30', 'done'],
+			['Tempo', 'Now', 'current']
 		]);
+		// A planned segment at hand gets no extra row.
+		expect(segmentsRows(viewOf(), segmentItems(viewOf()), 1, 'km', 'tempo').rows).toHaveLength(3);
+		// A logged free segment is a done row, never counted against the plan.
+		const logged = viewOf(
+			[
+				[1, null, 600],
+				[2, 5000, 1650],
+				[3, 1000, 300]
+			],
+			{ position: 4 },
+			kitOf('Steady', [
+				seg('warm_up', { durationSeconds: 600 }),
+				seg('steady', { distanceMetres: 5000 })
+			])
+		);
+		expect(segmentsRows(logged, segmentItems(logged), 4, 'km').subline).toBe('2 of 2 done');
 	});
 
 	it('does not fold rounds that ask for different things, only the ones that match', () => {

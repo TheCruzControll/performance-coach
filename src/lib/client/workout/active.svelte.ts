@@ -60,6 +60,16 @@ export interface StrengthMenu {
 	onaddintent: () => void;
 }
 
+/**
+ * The class view's rows in the × menu, while its live screen shows (v2/13, F7, Q12): Swap to a
+ * lighter session when a lighter format exists (`onswap`, which opens the swap), and Ask the coach
+ * (`askHref`).
+ */
+export interface SessionMenu {
+	onswap: (() => void) | null;
+	askHref: string;
+}
+
 export class ActiveWorkout {
 	current = $state.raw<Restore>({ phase: 'loading' });
 	/**
@@ -78,6 +88,10 @@ export class ActiveWorkout {
 	resting = $state.raw<RestState | null>(null);
 	/** The strength view's rows in the clock's sheet, while it shows (v2/10d); null otherwise. */
 	strength = $state.raw<StrengthMenu | null>(null);
+	/** A view's own screen asks the top line for a back link in the ×'s place (v2/13); null for none. */
+	back = $state.raw<{ label: string; go: () => void } | null>(null);
+	/** The class view's rows in the × menu, while its live screen shows (v2/13); null otherwise. */
+	session = $state.raw<SessionMenu | null>(null);
 	readonly #loadTable: () => Promise<AnyTable>;
 	/** The route's reducer table, once restore() has loaded it. */
 	#table: AnyTable | null = null;

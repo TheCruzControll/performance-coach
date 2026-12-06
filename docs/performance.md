@@ -1549,6 +1549,15 @@ prerendered page at 42.6 KB (run 47637889323). If a later row needs room, the cu
 bytes back, in order, are the desk block of `BeforeStart`'s stylesheet (0.2 KB), its Back handler with the Shell's
 `inApp` (0.15 KB) and the tertiary 'find it' (0.1 KB), each counted once.
 
+v2/13b moves focus mode's layout from `/workout`'s page CSS into the Shell, so the run and class
+pages have it when they take `focus`. By compiling and minifying each file apart (the Svelte
+compiler and Lightning CSS), the rules are 1.4 KB: the Shell's stylesheet, inlined into all three
+workout pages and precached once more, gains 1.4 KB four times (5.7 KB) and `/workout`'s page,
+inlined once and precached once more, loses 1.4 KB twice (2.9 KB): a net 2.8 KB of CSS. The run's
+Done (`FinishScreen`: 1.3 KB of JavaScript, 0.2 KB of CSS, and `EffortRow`, which the chunk now
+shares with the set screen) and the × menu's two rows add about 2 KB more, less what the sheet's
+removed detail rules give back: an estimate of 1,094 KB against main's 1,090, not a build.
+
 ### Headroom and the M4 workout-screen plan
 
 The tightest route was `/train` at 55.5 KB of 60 KB (4.5 KB headroom) when this plan was made;

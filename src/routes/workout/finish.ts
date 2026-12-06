@@ -399,6 +399,20 @@ export function averageEffort(view: WorkoutView): number | null {
 	return Math.floor(cleanFloat(mean) + 0.5);
 }
 
+/** The question a run's Done asks, once (spec 9.2): its answer is the run's effort, 1 to 10. */
+export const RUN_EFFORT_LEGEND = 'How hard was the run?';
+
+/**
+ * The session RPE Finish carries (spec Q2, 9.3): a strength workout's average effort; a run's the
+ * one effort it was asked, and a class's its own. Null for none.
+ */
+export function finishRpe(view: WorkoutView): number | null {
+	const { kind } = view.workout;
+	if (kind === 'run') return view.run?.rpe ?? null;
+	if (kind === 'other') return view.other?.rpe ?? null;
+	return averageEffort(view);
+}
+
 /** The kinds of new best, in the order the finish names one (D14). */
 const RECORD_ORDER: readonly Pr['kind'][] = ['e1rm', 'rep_max', 'most_reps'];
 

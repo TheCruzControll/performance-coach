@@ -202,6 +202,27 @@ and updates milestones.md.
   transition that never began (`BottomSheet` now closes it at once), and a second tap on a
   closing sheet's row undid the first (`ClockSheet` ignores it). The e2e run and the unit run
   are CI's to prove.
+- **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
+  Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
+  places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
+  (plain rows with no detail lines, 'Something hurts', Skip worded by the segment, 'Skip to the
+  cool-down'; 'I ran it differently' waits for the run view that gives `ondifferent`), and the
+  effort scale's 'Leave it out' is underlined. Under the screens: focus mode's layout moved from
+  `/workout`'s page into the Shell, so the run and class pages get it when they take `focus`;
+  the Shell hides the clock while a view's own back shows (`ActiveWorkout.back`, which `TopLine`
+  words with `backLabel`) and always on a class, and leaves a class's Finish to its view
+  (`ActiveWorkout.session` carries the class's × menu rows, which `WorkoutMenu` draws).
+  `FinishScreen` has the run's Done (Distance, Time, Interval pace; the open-segments sentence;
+  'How hard was the run?', 1 to 10, written as the run's own effort at once and carried by Finish
+  as the session RPE), a class's Finished facts, and its own document title ('Done · Run' and so
+  on). Departures: the rest rows' words live in `ClockSheet` since v2/11a moved them, so they say
+  'the recovery' there, and a run's clock sheet has no Reset (the kept time would read 0). From
+  13a's review: the kept time is at most a day, Segments shows a free segment at hand as a Now row
+  and counts only the plan, 'Leave it out' has its underline and hover. Estimated precache +4 KB
+  (1,094 KB of 1,100: focus CSS in the Shell four times and `/workout`'s page twice less, the
+  run variant, the sheet's rows; the budgets job's figure on the pull request is the measured
+  one). The unit run, the e2e run (the strength focus specs prove the moved CSS) and the budgets
+  are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

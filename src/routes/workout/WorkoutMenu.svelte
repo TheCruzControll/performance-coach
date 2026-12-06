@@ -20,6 +20,9 @@
   (ClockSheet.svelte, v2/11a, exported from here so it loads with the menu): the strength view's
   All exercises and Add an exercise, Pause the rest and Start the rest again, and Rest and sounds.
   The run and class pages' More menu keeps Finish, Settings and Discard.
+  While a class's live screen shows (v2/13, ActiveWorkout.session, Q12) the sheet's first rows are
+  its own: Swap to a lighter session (when a lighter format exists), which closes the menu as the
+  swap opens, and Ask the coach, a link.
 -->
 <script module lang="ts">
 	export { default as ClockSheet } from './ClockSheet.svelte';
@@ -28,14 +31,18 @@
 
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import type { SessionMenu } from '#lib/client/workout/active.svelte.ts';
 	import type { InProgress } from '#lib/client/workout/start.ts';
 	import type { WorkoutStore } from '#lib/client/workout/store.ts';
 	import type { WorkoutView } from '#lib/domain/workout/index.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import IconButton from '#lib/ui/components/IconButton.svelte';
+	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { tick } from 'svelte';
+	import MenuRow from './MenuRow.svelte';
 	import type SettingsSheet from './SettingsSheet.svelte';
+	import { sessionMenuRows } from './sheet-words.ts';
 
 	interface Props {
 		view: WorkoutView;
@@ -43,9 +50,11 @@
 		onfinish: () => void;
 		/** The header's More button, or the strength top line's ghost × (focus mode). */
 		trigger?: 'more' | 'close';
+		/** The class's live screen's rows (ActiveWorkout.session); null for none. */
+		session?: SessionMenu | null;
 	}
 
-	let { view, store, onfinish, trigger = 'more' }: Props = $props();
+	let { view, store, onfinish, trigger = 'more', session = null }: Props = $props();
 
 	let open = $state(false);
 
@@ -86,6 +95,13 @@
 	function finish() {
 		open = false;
 		onfinish();
+	}
+
+	/** Swap to a lighter session: the menu closes as the swap's sheet opens. */
+	function swap() {
+		if (!open) return;
+		open = false;
+		session?.onswap?.();
 	}
 
 	async function ask() {
@@ -129,6 +145,17 @@
 	data-testid="workout-menu"
 >
 	<div bind:this={body}>
+		{#if session && !discarding}
+			<div class="rows">
+				{#each sessionMenuRows(session) as row (row.id)}
+					{#if row.href}
+						<ListRow icon="coach" title={row.label} href={row.href} data-testid={row.id} />
+					{:else}
+						<MenuRow opens onclick={swap} data-testid={row.id}>{row.label}</MenuRow>
+					{/if}
+				{/each}
+			</div>
+		{/if}
 		{#if discarding}
 			<p class="consequence" data-testid="discard-consequence">
 				{discarding.startParked === 'refused'
