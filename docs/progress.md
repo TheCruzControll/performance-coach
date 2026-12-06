@@ -136,21 +136,24 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** `v2/14g` (Progress at a desk) and `v2/10g` (the last
-  set, Done and Finished) are open pull requests in review, and `v2/10h` (before you start) comes
-  next. Every `v2/05`, `v2/08` and `v2/19` row is merged. `v2/11` to `v2/13`, `v2/15` to `v2/18`
-  and `v2/20` wait on specs written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** The open pull requests are `v2/14g` (Progress at a
+  desk, PR 783, merging) and `v2/10g` (the last set, Done and Finished, PR 787). `v2/10h` (before
+  you start) comes after `v2/10g`. `v2/05`, `v2/08` and `v2/19` are complete. `v2/11` to `v2/13`,
+  `v2/15` to `v2/18` and `v2/20` wait on specs written from Paper (`plan/queue.md`).
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
   (`src/routes/workout/FinishScreen.svelte`) in the view's place: the title and the duration (its
-  minutes a button that changes it), the planned sets Finish leaves open or a new best in a
-  sentence, then three facts (the sets against the plan, the heaviest weight or the new best by
-  e1RM, to 0.5 kg, and the average effort) over Finish and Add a note. The top line's back link
-  and Escape return to the workout. Finish sends the workout.finish as before, the average effort
-  as its session RPE (Q2). Finished is the same screen saying where the workout is (saved on this
-  device, synced with See it in history, or not saved with Try again), so strength no longer opens
-  `FinishSheet` or `Summary`, which stay for runs, classes and Fix. An exercise reached again with
+  minutes a button that changes it), the planned working sets Finish leaves open (warm-ups and
+  ramps aside, as the Sets fact counts them) or a new best in a sentence, then three facts (the
+  sets against the plan, the heaviest weight or the new best by e1RM, to 0.5 kg, and the average
+  effort) over Finish and Add a note. The top line's back link and Escape return to the workout,
+  and take back a Finish still waiting for the store. Finish sends the workout.finish as before,
+  the average effort as its session RPE (Q2). Finished is the same screen saying where the workout
+  is (saved on this device, synced with See it in history, or not saved with Try again, which
+  then puts the focus on the heading), and says nothing until this device's write answers.
+  Strength no longer opens `FinishSheet` or `Summary`, which stay for runs, classes and Fix. At a
+  desk Done fills the centred 390 px column. An exercise reached again with
   no set at hand shows its dashes, Skipped or Stopped with its count, or 'All 4 sets done'. The
   summary's estimates are rounded as Progress rounds them. Carried from v2/10f's review: a hold
   is dropped as the navigation leaving the workout starts, so a navigation SvelteKit turns into a

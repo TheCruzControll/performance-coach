@@ -855,9 +855,21 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   the row built them in the workout only. L1 is markup in `src/routes/workout/StrengthView.svelte`,
   not a component a panel can show, and `FinishScreen` focuses its heading as it mounts. axe runs
   on each screen, both themes, in the real workout (`e2e/workout-finish.serial.e2e.ts`), but the
-  a11y suite and the design specs do not see them. Found building v2/10g. Closes when L1 is a
-  component and `src/routes/design/WorkoutPanel.svelte` shows both, one at a time, with
+  a11y suite and the design specs do not see them, and nothing in CI asks for them. Found building
+  v2/10g. The follow-up is a row of its own after v2/10g: make L1 a component, let `FinishScreen`
+  mount without taking the focus, and show L1, Done plain, Done with a new best and each Finished
+  state in `src/routes/design/WorkoutPanel.svelte`. Closes when that row merges with
   `e2e/design-workout.e2e.ts` and `e2e/a11y-suite.ts` covering them.
+
+- **The exercise state's heading is the exercise's name, not its statement (v2/10g).** Spec 12
+  draws 'Stopped', 'Skipped' or 'All 4 sets done' as the screen's `h2` (Hubot 32/38); the build
+  draws it the same way but in a `p` with `role="status"`, and gives the `h2` to the exercise's
+  name, visually hidden, as the set screen names its region
+  (`src/routes/workout/StrengthView.svelte`). It looks as drawn; a screen reader moving by heading
+  hears 'Back squat' rather than 'Stopped'. Found in v2/10g's review. Closes when
+  the owner picks one, or a later row makes the statement the `h2` and names the region with
+  `aria-label`, with `e2e/workout-substitute.serial.e2e.ts` and `e2e/workout-pain.serial.e2e.ts`
+  reading it.
 
 - **No test shows a phone's quick double tap on onboarding's Back counting as one (`v2/05e`).**
   Back on a question that is not the first, a sub-screen's Back, the step's Back link and the

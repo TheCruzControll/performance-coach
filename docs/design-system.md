@@ -1060,13 +1060,15 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 - **The last set and the finish** (`FinishScreen`, v2/10g). After the workout's last planned set
   the screen says 'That was the last set' over its count, with Finish in Done's place and 'Add an
   exercise'. Finish opens Done in the same column: 'Done' at the display size, the title and the
-  minutes (a button to the Duration sheet, 'Use 55 min'), a sentence (the planned sets Finish
-  leaves open, or a new best's), three facts as rows (Sets, the new best or Heaviest, Average
-  effort), Finish and 'Add a note'. The top line's × becomes '‹ Workout', which goes back, as
-  Escape does. Finished keeps the heading, the facts and the filled button's place and says where
-  the workout is: synced, with 'See it in history'; saved on this device and why it waits; or one
-  red line and Try again. The line keeps the room of its tallest words, so nothing moves as the
-  sync confirms, and the heading takes the focus on each.
+  minutes (a button to the Duration sheet, 'Use 55 min'), a sentence (the planned working sets
+  Finish leaves open, as the Sets fact counts them, or a new best's), three facts as rows (Sets,
+  the new best or Heaviest, Average effort), Finish and 'Add a note'. The top line's × becomes
+  '‹ Workout', which goes back, as Escape does. Finished keeps the heading, the facts and the
+  filled button's place and says where the workout is: synced, with 'See it in history'; saved on
+  this device and why it waits; or one red line ('…couldn’t save the finish.', or '…a change.'
+  for another change refused) and Try again. Until this device's write answers the line says
+  nothing. The line keeps the room of its tallest words, so nothing moves as the sync confirms,
+  and the heading takes the focus on each, and again once Try again lands.
 - **The menus.** The × menu: Come back to it later (Today, where the resume bar waits), All
   exercises (`ExercisesSheet`), Add an exercise, the rest's Pause, Resume and Start again, Finish
   workout, Settings and Discard. The label line's menu is the exercise's options

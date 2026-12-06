@@ -1434,13 +1434,17 @@ gzip) on c6bd2206 (run 47605192051), `/workout` still 56.7 KB of initial JavaScr
 route CSS; the four files fewer are the refactor's, not the row's.
 
 v2/10g adds one lazy chunk an offline workout needs, `FinishScreen` (Done and Finished), with its
-stylesheet: the worker precaches everything a workout page can load, so the expected figures are
-about 287 files (one more if the bundler splits `set-screen-words.ts` out of the strength view's
-chunk, which `finish.ts` now also imports) and about 1,078 KB decoded, under the 300 files and
-1,100 KB. The Shell gains a dynamic import and a few lines (initial JavaScript within 0.3 KB);
-`TopLine` gains the back link's button reset and `/workout`'s page CSS one rule, in its route
-CSS; the Shell's stylesheet, inlined into all three pages, gains nothing. CI's `pnpm budgets`
-measures the row.
+stylesheet: the worker precaches everything a workout page can load. CI's `pnpm budgets` measured
+**287 files and 1,086.8 KB** decoded (456.8 KB gzip) on its head 37c144ba (run 47627014694), two
+files and 18.4 KB over main's 285 files and 1,068.4 KB. `/workout`'s initial JavaScript is 57.3 KB
+(0.6 KB more: the Shell's dynamic import and its few lines, which `/workout/run`, now 57.3 KB, and
+`/workout/session`, 57.4 KB, carry too) and its route CSS 8.9 KB (0.1 KB more: `TopLine`'s back
+link and one page rule); the Shell's stylesheet, inlined into all three pages, gains nothing (the
+root layout's inline stylesheet is 16,098 of 16,384 characters). That leaves 13 files and 13.2 KB
+of the precache's 300 files and 1,100 KB. With v2/14g, which brings main to about 286 files and
+1,075 KB, the two together come to about 288 files and 1,093 KB: about 7 KB left for v2/10h. The
+review's fixes (one CSS line, `finishedLine` and a few lines in the finish's lazy chunk, a few in
+the Shell and `active.svelte.ts`) await the next run.
 
 ### Headroom and the M4 workout-screen plan
 
