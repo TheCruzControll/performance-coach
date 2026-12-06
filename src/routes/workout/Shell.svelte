@@ -62,14 +62,20 @@
     inset, and from 1024 px the readable column inside them. At a desk (v2/10e) the view and its
     prepainted set are one 390 px column centred across the window and down the room under the
     top line, which sits at the window's corners. Those rules are the strength route's
-    (workout/+page.svelte, TopLine.svelte), for the same reason. The run and class pages keep the
-    header, the 20 px gutter and their columns until v2/13.
+    (workout/+page.svelte, TopLine.svelte), for the same reason: the Shell's would be inlined into
+    the run and class pages too, so they move here when those pages take `focus` (the run v2/13d, the class v2/13f).
+    Until then the run and class pages keep the header, the 20 px gutter and their columns.
   - focus, finishing (v2/10g, spec 9): no finish sheet and no summary. Finish asked for shows Done
     (FinishScreen.svelte, loaded then) in the view's place, the view kept hidden under it so a rest
     or a hold it runs goes on, with the top line's way back in the ×'s place and no clock; once
     finished, the completed state is FinishScreen's Finished, the top line showing the sync status
     alone once a change has waited. Both are the view's full-height column, at a desk its centred
     one.
+  - focus, a view's own back (v2/13, ActiveWorkout.back): a screen that is not the workout's main
+    one (the run's Segments, a class's How was it?) takes the ×'s place for a back link worded as
+    it asks ('‹ Interval 3'), with no clock. A class has no clock in the line at all, whatever it
+    shows: its clock is its screen. Finish asked for on a class is the view's to answer, never
+    Done's.
 -->
 <script module lang="ts">
 	// The header's stopwatch, which the first paint waits for: asked as the module is evaluated,
@@ -189,8 +195,15 @@
 	/** The view is on screen: in focus mode its screens pad themselves (every other state keeps the
 	 * body's gutter and the foot's inset). */
 	const viewShown = $derived(restore.phase === 'active' && viewReady && !hidden && !starting);
+	// The view's seams (ActiveWorkout.back, .session) end with the view: one that forgot to clear
+	// them on its way out never leaves a back link or class rows on the next screen.
+	$effect(() => {
+		if (!viewShown) active.leaveView();
+	});
 	/** Focus mode's Done (v2/10g, F1): Finish asked for, in the view's place, which it keeps. */
-	const reviewing = $derived(focus && viewShown && active.finishing && Finished !== null);
+	const reviewing = $derived(
+		focus && viewShown && active.finishing && Finished !== null && view?.workout.kind !== 'other'
+	);
 	/** Focus mode's Finished (F3): the completed state, as the view's screens draw. */
 	const finishedShown = $derived(
 		focus && restore.phase === 'completed' && Finished !== null && !hidden && !starting
@@ -198,10 +211,47 @@
 	/** Finished came from this page's Finish: its heading takes the focus. */
 	let landed = $state(false);
 
+	/**
+	 * The page's title as Done found it. Svelte's <title> sets document.title and never puts it back
+	 * (a static one runs once, at mount), so FinishScreen's own title would outlast it. Saved by the
+	 * pre-effect as Done is drawn; restored by keepGoing, or by the effect below when Done closes any
+	 * other way; never by FinishScreen (Done's swap for Finished sets its title).
+	 */
+	let titleBeforeDone: string | null = null;
+
+	// Done can also close with no keepGoing or Finish (the workout discarded elsewhere, signed out):
+	// the page's title comes back then too, once Done's title effect has gone.
+	let wasReviewing = false;
+	$effect(() => {
+		const now = reviewing;
+		if (wasReviewing && !now && titleBeforeDone !== null) {
+			// Finished elsewhere (another tab): the completed screen keeps its own title.
+			if (untrack(() => restore.phase) === 'completed') {
+				titleBeforeDone = null;
+				wasReviewing = now;
+				return;
+			}
+			void tick().then(() => {
+				if (titleBeforeDone === null) return;
+				document.title = titleBeforeDone;
+				titleBeforeDone = null;
+			});
+		}
+		wasReviewing = now;
+	});
+
+	/** Done's Finish went through: Finished, with its own title, takes Done's place. */
+	function finished() {
+		[landed, active.finishing, titleBeforeDone] = [true, false, null];
+	}
+
 	/** Done's way back: the workout again, the focus on what opened Done. */
 	async function keepGoing() {
 		active.finishing = false;
 		await tick();
+		// Done is gone, with its title effect: put the page's title back.
+		if (titleBeforeDone !== null) document.title = titleBeforeDone;
+		titleBeforeDone = null;
 		const opener =
 			document.querySelector<HTMLElement>('[data-testid="up-next-finish"]') ??
 			document.querySelector<HTMLElement>('[data-testid="workout-menu-button"]') ??
@@ -256,13 +306,22 @@
 		});
 	});
 
+	// Save the page's title before Done mounts. A pre-effect runs ahead of the template's blocks in
+	// the same flush, so once FinishScreen is loaded (a second Done) it still reads the page's title,
+	// not Done's: a plain $effect runs after Done's head effect has set it.
+	$effect.pre(() => {
+		if (reviewing && titleBeforeDone === null) titleBeforeDone = document.title;
+	});
+
 	// The finish sheet once Finish is asked for; the summary once the workout is finished. In focus
 	// mode, the finish's screen for both (v2/10g).
 	$effect(() => {
 		if (!active.finishing && restore.phase !== 'completed') return;
-		if (focus)
+		// A class's Finish is its view's (How was it?), which ends it: Done is not drawn for it.
+		if (focus && restore.phase !== 'completed' && view?.workout.kind === 'other') return;
+		if (focus) {
 			void load(() => import('./FinishScreen.svelte')).then((m) => m && (Finished = m.default));
-		else if (active.finishing)
+		} else if (active.finishing)
 			void load(() => import('./FinishSheet.svelte')).then((m) => m && (Finish = m.default));
 	});
 	$effect(() => {
@@ -316,11 +375,13 @@
 >
 	<!-- The empty page (bare) draws its own ×. -->
 	{#if !bare && Focus}
-		<!-- Done has the way back in the ×'s place, and no clock; Finished, the sync status alone,
-		     once a change has waited (v2/10g). -->
+		<!-- Done, and a view's own screen (ActiveWorkout.back), have the way back in the ×'s place, and
+		     no clock; Finished, the sync status alone, once a change has waited (v2/10g). A class has
+		     no clock in the line (v2/13, F7). -->
 		<Focus
 			title={waiting ? null : (shown?.workout.title ?? 'Workout')}
-			back={reviewing ? keepGoing : undefined}
+			back={reviewing ? keepGoing : active.back?.go}
+			backLabel={reviewing ? undefined : active.back?.label}
 		>
 			{#snippet close()}
 				{#if shown && restore.phase === 'active' && Menu && active.store}
@@ -329,6 +390,7 @@
 						store={active.store}
 						onfinish={() => (active.finishing = true)}
 						trigger="close"
+						session={active.session}
 					/>
 				{/if}
 			{/snippet}
@@ -336,7 +398,7 @@
 				{#if restore.phase !== 'completed' || syncWaited}{@render syncStatus()}{/if}
 			{/snippet}
 			{#snippet time()}
-				{#if shown && Clock && restore.phase === 'active' && !reviewing}<Clock
+				{#if shown && Clock && restore.phase === 'active' && !reviewing && !active.back && shown.workout.kind !== 'other'}<Clock
 						view={shown}
 						write={active.write}
 						{load}
@@ -396,7 +458,7 @@
 						view={restore.snapshot.view}
 						write={active.write}
 						onback={keepGoing}
-						onfinish={() => ([landed, active.finishing] = [true, false])}
+						onfinish={finished}
 					/>
 				</div>
 			{/if}
@@ -544,7 +606,7 @@
 	}
 
 	/* Focus mode's rules are the strength route's (workout/+page.svelte): here, they would be
-	   inlined into the run and class pages too. */
+	   inlined into the run and class pages too (they move here when the run, v2/13d, and the class, v2/13f, take focus). */
 
 	@media (width >= 64rem) {
 		.body {

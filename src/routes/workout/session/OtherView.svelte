@@ -12,10 +12,10 @@
     it synced too.
   - A value Save cannot send is marked at its row (and in its sheet), and the first such row takes
     the focus; a change this device could not save says so, with Retry.
-  - Session options opens the session's quick actions (SessionActionsSheet.svelte, loaded on its
-    first intent): This hurts, which ends the session, and Swap to a lighter session, where Muay
-    Thai has a lighter format: the type it picks sets What kind here (a draft, as any change), and
-    Save sends it.
+  - Session options opens the session's quick actions, What happened? (SessionActionsSheet.svelte,
+    loaded on its first intent): Something hurts, which ends the session, Swap to a lighter
+    session, where Muay Thai has a lighter format (the type it picks sets What kind here, a draft
+    as any change, and Save sends it), and Ask the coach.
   One column at every width: from 1024 px the Shell centres it at the readable width. Every control
   has hover and :focus-visible states (the primitives').
 -->

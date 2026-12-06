@@ -32,6 +32,7 @@ import {
 	finishFacts,
 	FINISH_SYNC_WAIT_MS,
 	finishMutation,
+	finishRpe,
 	finishStart,
 	finishValues,
 	finishWorkout,
@@ -45,6 +46,7 @@ import {
 	recordLine,
 	recordOf,
 	recordSentence,
+	RUN_EFFORT_LEGEND,
 	runFacts,
 	summaryOf,
 	summaryWords,
@@ -1122,5 +1124,42 @@ describe('a run’s and a class’s finish (v2/13)', () => {
 			'Sparred'
 		]);
 		expect(otherFacts(sessionView(KITS.other, []))).toEqual([]);
+	});
+});
+
+describe('the session RPE Finish carries (9.3, Q2)', () => {
+	const rate = (rpe: number | null) =>
+		createMutation('run.log', { workoutId: W, at: at(1), payload: { rpe } }, fresh);
+	const felt = (rpe: number | null) =>
+		createMutation(
+			'other.log',
+			{
+				workoutId: W,
+				at: at(1),
+				payload: { kind: 'class', durationMinutes: 90, rpe, metrics: [], notes: null }
+			},
+			fresh
+		);
+
+	it('is the one effort a run was asked, which a pick and a Leave it out write as the run’s own', () => {
+		expect(RUN_EFFORT_LEGEND).toBe('How hard was the run?');
+		expect(finishRpe(sessionView(KITS.run, [rate(7)]))).toBe(7);
+		expect(finishRpe(sessionView(KITS.run, [rate(7), rate(null)]))).toBeNull();
+		expect(finishRpe(sessionView(KITS.run, []))).toBeNull();
+	});
+
+	it('is a class’s own effort', () => {
+		expect(finishRpe(sessionView(KITS.other, [felt(8)]))).toBe(8);
+		expect(finishRpe(sessionView(KITS.other, [felt(null)]))).toBeNull();
+	});
+
+	it('stays the average effort of a strength workout', () => {
+		const view = viewOf([
+			log(1, 1, { reps: 5, weight: 100, rpe: 7 }),
+			log(1, 2, { reps: 5, weight: 100, rpe: 8 })
+		]);
+		expect(finishRpe(view)).toBe(averageEffort(view));
+		expect(finishRpe(view)).toBe(8);
+		expect(finishRpe(viewOf([]))).toBeNull();
 	});
 });

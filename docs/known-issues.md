@@ -35,6 +35,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   run's before-you-start screen follows v2/10's Q1 (Q15). 13a builds only the words, the kept
   time and the ten scale; no screen of the row shows yet. Closed by: the owner's answers, or
   each default confirmed when the row's last sub-row merges.
+- **A run's header pill can still reset its stopwatch until the run page takes focus mode
+  (v2/13b).** The kept time is the stopwatch less what is logged, so a reset would read 0 until
+  the run passed what was logged. The clock's sheet leaves Reset out for a run, but the run page's
+  header pill, whose paused sheet has it, stays until `v2/13d`; nothing reads the kept time before
+  then. Closed by: `v2/13d` putting the run on the top line's clock.
+- **Done for a run and What happened?'s 'I ran it differently' are not reachable yet (v2/13b).**
+  `FinishScreen` has the run's Done, but the run and class pages are still in header mode, which
+  finish through the finish sheet; 'I ran it differently' needs the run view's entry sheet. The
+  clock sheet's run words ('the recovery', no Reset) cannot render either: the Shell mounts
+  ClockSheet only for a strength view. And focus mode's CSS is `/workout`'s page CSS, so the run
+  page needs it before it takes focus. Closed by: `v2/13d` (the run) and `v2/13f` (the class).
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch

@@ -1,9 +1,19 @@
 <!--
   @component
-  The strength workout's finish (v2/10g, spec 9.2 and 9.3), the whole screen in focus mode, loaded
-  by the Shell when Finish is asked for or the workout is finished (it replaces FinishSheet and
-  Summary there; both stay for the run and class pages and for Fix). Anchored at the foot, as the
-  set screen: 'Done', a line, three facts and one filled button with one link.
+  The workout's finish (v2/10g, spec 9.2 and 9.3; a run's and a class's, v2/13b), the whole screen
+  in focus mode, loaded by the Shell when Finish is asked for or the workout is finished (it
+  replaces FinishSheet and Summary there; both stay for the run and class pages until they take
+  focus mode, and for Fix). Anchored at the foot, as the set screen: 'Done', a line, three facts
+  and one filled button with one link. By kind (v2/13b):
+  - strength: the facts above, its open sets and new-best sentences, the average effort as the
+    session RPE;
+  - a run: its Distance, Time and Interval pace (or Pace), the open-segments sentence, and between
+    the facts and Finish the one effort question, 'How hard was the run?' (1 to 10, Leave it out):
+    a pick is the run's own run.log at once, so a reload keeps it, and Finish carries it as the
+    session RPE;
+  - a class has no Done (its How was it? ends it); its Finished shows its Effort and first two
+    metrics.
+  The document's title is its own, 'Done · Workout' (or Run, Session) · Performance Coach.
   - Done (F1, no `completed`), before Finish: the line is the title and the duration (the
     stopwatch's, or the time logged when that is more; its minutes a button that changes it, D13),
     then a sentence: how many planned working sets Finish leaves open (counted as the Sets fact
@@ -38,6 +48,7 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import NumberStepper from '#lib/ui/components/NumberStepper.svelte';
 	import TextArea from '#lib/ui/components/TextArea.svelte';
+	import EffortRow from '#lib/ui/workout/EffortRow.svelte';
 	import {
 		FINISHED_WORDS,
 		minutesLabel,
@@ -46,7 +57,6 @@
 	} from '#lib/ui/workout/set-screen-words.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import {
-		averageEffort,
 		DURATION_MINUTES,
 		durationHint,
 		durationWords,
@@ -54,15 +64,23 @@
 		finishedLine,
 		finishFacts,
 		finishMutation,
+		finishRpe,
 		finishValues,
 		finishWorkout,
 		noteOf,
 		NOTES_MAX,
+		openSegments,
+		openSegmentsLine,
 		openWorkingSets,
+		otherFacts,
 		recordLine,
+		RUN_EFFORT_LEGEND,
+		runFacts,
 		summaryOf,
+		unitsOf,
 		type FinishedFrom
 	} from './finish.ts';
+	import { runFieldMutation } from './run/run-log.ts';
 
 	interface Props {
 		view: WorkoutView;
@@ -87,15 +105,45 @@
 	const opened = Date.now();
 	const start = untrack(() => finishValues(view, opened));
 	const summary = $derived(summaryOf(view, opened));
-	const facts = $derived(finishFacts(view, summary));
+	const kind = $derived(view.workout.kind);
+	const facts = $derived(
+		kind === 'run'
+			? runFacts(view, unitsOf(view).distance)
+			: kind === 'other'
+				? otherFacts(view)
+				: finishFacts(view, summary)
+	);
 	const title = $derived(view.workout.title);
+	/** The page's title for this screen, whichever kind of workout it ends. */
+	const documentTitle = $derived(
+		`Done · ${kind === 'run' ? 'Run' : kind === 'other' ? 'Session' : 'Workout'} · Performance Coach`
+	);
 
 	// ---- Done (F1) ----------------------------------------------------------------------------
 
 	let durationSeconds = $state(start.durationSeconds);
 	let note = $state(start.notes);
-	const left = $derived(completed ? 0 : openWorkingSets(view));
-	const sentence = $derived(left > 0 ? openSetsLine(left) : recordLine(summary));
+	/** What Finish leaves open: the working sets of a workout, the planned segments of a run. */
+	const left = $derived(
+		completed
+			? 0
+			: kind === 'run'
+				? openSegments(view)
+				: kind === 'strength'
+					? openWorkingSets(view)
+					: 0
+	);
+	const sentence = $derived(
+		kind === 'run'
+			? left > 0
+				? openSegmentsLine(left)
+				: null
+			: kind === 'strength'
+				? left > 0
+					? openSetsLine(left)
+					: recordLine(summary)
+				: null
+	);
 
 	let sending = false;
 	/** Finish's write while it waits for the store: taken back as Done goes (Escape, the back link). */
@@ -105,7 +153,7 @@
 		sending = true;
 		const { id } = view.workout;
 		takeBack = write((store) => {
-			const fields = { durationSeconds, sessionRpe: averageEffort(view), notes: noteOf(note) };
+			const fields = { durationSeconds, sessionRpe: finishRpe(view), notes: noteOf(note) };
 			// The finish is in the store as this returns: the page shows Finished in the same frame.
 			const outcome = finishWorkout(store, finishMutation(id, fields, Date.now()));
 			onfinish?.();
@@ -113,6 +161,17 @@
 				if (where === 'history') await goto(resolve('/(app)/progress/workouts/[[id]]', { id }));
 			});
 		}, 'finish');
+	}
+
+	/**
+	 * A run's effort, the one question (spec 9.3): a pick, or Leave it out, is the run's own run.log
+	 * at once, through the store, now or as it opens, so a reload keeps it; Finish carries it.
+	 */
+	function rate(rpe: number | null) {
+		write?.((store) => {
+			const change = runFieldMutation(view, { rpe }, new Date().toISOString());
+			if (change) store.dispatch(change);
+		});
 	}
 
 	/** Safari never focuses a tapped button: a sheet returns focus to what has it. */
@@ -194,6 +253,10 @@
 	});
 </script>
 
+<svelte:head>
+	<title>{documentTitle}</title>
+</svelte:head>
+
 <svelte:window onkeydown={escape} />
 
 <section
@@ -250,7 +313,7 @@
 			</p>
 		{/if}
 	</div>
-	<ul class="facts" data-testid="finish-facts">
+	<ul class="facts" class:before-effort={kind === 'run' && !completed} data-testid="finish-facts">
 		{#each facts as fact, i (i)}
 			<li class="fact" data-testid="finish-fact">
 				<span class="label">{fact.label}</span>
@@ -258,6 +321,18 @@
 			</li>
 		{/each}
 	</ul>
+	{#if kind === 'run' && !completed}
+		<div class="effort-block">
+			<EffortRow
+				scale="ten"
+				clearable
+				legend={RUN_EFFORT_LEGEND}
+				value={view.run?.rpe ?? null}
+				onpick={rate}
+				onclear={() => rate(null)}
+			/>
+		</div>
+	{/if}
 	<div
 		class="action"
 		data-link={!line || line.state === 'synced' || line.state === 'not-saved' ? '' : undefined}
@@ -407,6 +482,17 @@
 	/* Paper › Facts: rows 56 tall, a hairline under each but the last, 40 under them. */
 	.facts {
 		padding: 0 max(var(--gutter), var(--safe-right)) var(--space-10)
+			max(var(--gutter), var(--safe-left));
+	}
+
+	/* A run's Done: Paper's facts are 200 tall, so 32 under them, the effort question following. */
+	.facts.before-effort {
+		padding-bottom: var(--space-8);
+	}
+
+	/* Paper › Effort: the question under the facts, 36 above the action. */
+	.effort-block {
+		padding: 0 max(var(--gutter), var(--safe-right)) var(--space-9)
 			max(var(--gutter), var(--safe-left));
 	}
 
