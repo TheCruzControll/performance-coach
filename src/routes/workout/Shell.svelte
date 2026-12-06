@@ -50,9 +50,8 @@
     and main columns sit side by side, centred, at --content-list beside --content-readable.
   - Each route passes the line at its top: the run and class pages their `header`
     (WorkoutHeader.svelte), the strength route its `focus` top line. The Shell imports neither,
-    so no workout page carries the other's code: the Shell's stylesheet is inlined into all three
-    prerendered pages and precached once more (docs/performance.md), the focus layout's rules
-    among it (v2/13b).
+    so no workout page carries the other's code or styles: the Shell's stylesheet is inlined into
+    all three prerendered pages and precached once more (docs/performance.md).
   - focus (the strength route, v2/10d, spec 3.1): the top line (TopLine.svelte: the menu's ghost ×,
     the sync status, the plain clock, which opens the clock's sheet, ClockSheet.svelte, loaded with
     the menu and rendered here while the strength view is on screen; no title drawn, no Minimise,
@@ -62,9 +61,10 @@
     themselves and anchor at the foot; every other state keeps the body's gutter and the foot's
     inset, and from 1024 px the readable column inside them. At a desk (v2/10e) the view and its
     prepainted set are one 390 px column centred across the window and down the room under the
-    top line, which sits at the window's corners. Those rules are at the foot of this file since
-    v2/13b, so the run and class pages get them when they take `focus` (13d, 13f); until then they
-    keep the header, the 20 px gutter and their columns.
+    top line, which sits at the window's corners. Those rules are the strength route's
+    (workout/+page.svelte, TopLine.svelte), for the same reason: the Shell's would be inlined into
+    the run and class pages too, so they move here only when those pages take `focus` (v2/13f).
+    Until then the run and class pages keep the header, the 20 px gutter and their columns.
   - focus, finishing (v2/10g, spec 9): no finish sheet and no summary. Finish asked for shows Done
     (FinishScreen.svelte, loaded then) in the view's place, the view kept hidden under it so a rest
     or a hold it runs goes on, with the top line's way back in the ×'s place and no clock; once
@@ -195,6 +195,11 @@
 	/** The view is on screen: in focus mode its screens pad themselves (every other state keeps the
 	 * body's gutter and the foot's inset). */
 	const viewShown = $derived(restore.phase === 'active' && viewReady && !hidden && !starting);
+	// The view's seams (ActiveWorkout.back, .session) end with the view: one that forgot to clear
+	// them on its way out never leaves a back link or class rows on the next screen.
+	$effect(() => {
+		if (!viewShown) active.leaveView();
+	});
 	/** Focus mode's Done (v2/10g, F1): Finish asked for, in the view's place, which it keeps. */
 	const reviewing = $derived(
 		focus && viewShown && active.finishing && Finished !== null && view?.workout.kind !== 'other'
@@ -206,10 +211,25 @@
 	/** Finished came from this page's Finish: its heading takes the focus. */
 	let landed = $state(false);
 
+	/**
+	 * The page's title as Done found it. Svelte's <title> sets document.title and never puts it back
+	 * (a static one runs once, at mount), so FinishScreen's own title would outlast it: kept here
+	 * and restored by keepGoing, never by FinishScreen (Done's swap for Finished sets its title).
+	 */
+	let titleBeforeDone: string | null = null;
+
+	/** Done's Finish went through: Finished, with its own title, takes Done's place. */
+	function finished() {
+		[landed, active.finishing, titleBeforeDone] = [true, false, null];
+	}
+
 	/** Done's way back: the workout again, the focus on what opened Done. */
 	async function keepGoing() {
 		active.finishing = false;
 		await tick();
+		// Done is gone, with its title effect: put the page's title back.
+		if (titleBeforeDone !== null) document.title = titleBeforeDone;
+		titleBeforeDone = null;
 		const opener =
 			document.querySelector<HTMLElement>('[data-testid="up-next-finish"]') ??
 			document.querySelector<HTMLElement>('[data-testid="workout-menu-button"]') ??
@@ -270,9 +290,11 @@
 		if (!active.finishing && restore.phase !== 'completed') return;
 		// A class's Finish is its view's (How was it?), which ends it: Done is not drawn for it.
 		if (focus && restore.phase !== 'completed' && view?.workout.kind === 'other') return;
-		if (focus)
+		if (focus) {
+			// Before Done mounts: its head effect sets the title as it does.
+			if (active.finishing && titleBeforeDone === null) titleBeforeDone = document.title;
 			void load(() => import('./FinishScreen.svelte')).then((m) => m && (Finished = m.default));
-		else if (active.finishing)
+		} else if (active.finishing)
 			void load(() => import('./FinishSheet.svelte')).then((m) => m && (Finish = m.default));
 	});
 	$effect(() => {
@@ -409,7 +431,7 @@
 						view={restore.snapshot.view}
 						write={active.write}
 						onback={keepGoing}
-						onfinish={() => ([landed, active.finishing] = [true, false])}
+						onfinish={finished}
 					/>
 				</div>
 			{/if}
@@ -556,41 +578,8 @@
 		padding-bottom: var(--safe-bottom);
 	}
 
-	/* Focus mode's layout (spec 3.1), moved here from the strength route's page (v2/13b) so the run
-	   and class pages have it too. Qualified by data-focus, as a stylesheet stays in the document
-	   after the app navigates to another workout page. */
-	:global {
-		/* While the view (or the set prepainted for it), or Finished (v2/10g), is on screen: one
-		   full-height column with no padding of its own. Each screen's blocks pad themselves by the
-		   gutter and keep the home indicator's inset, anchored at the foot. Every other state (the
-		   start flow, the empty page, signed out, App updated, no storage, the skeleton) keeps the
-		   body's gutter and the foot's inset, as without focus. */
-		main.workout[data-focus] > .body[data-view],
-		main.workout[data-focus] > .body:has(> .restoring > .prepaint:not([hidden])) {
-			padding: 0;
-		}
-
-		main.workout[data-focus]:has(> .body[data-view]) > .foot,
-		main.workout[data-focus]:has(> .body > .restoring > .prepaint:not([hidden])) > .foot {
-			padding-bottom: 0;
-		}
-
-		main.workout[data-focus] > .body > .replanned {
-			margin: var(--space-2) max(var(--gutter), var(--safe-right)) 0
-				max(var(--gutter), var(--safe-left));
-		}
-
-		main.workout[data-focus] > .body > .restoring:has(> .prepaint:not([hidden])) {
-			display: flex;
-			flex: 1;
-			flex-direction: column;
-		}
-
-		/* The view kept under Done (v2/10g): hidden, at every width. */
-		main.workout[data-focus] > .body > .columns[hidden] {
-			display: none;
-		}
-	}
+	/* Focus mode's rules are the strength route's (workout/+page.svelte): here, they would be
+	   inlined into the run and class pages too (v2/13f moves them when those pages take focus). */
 
 	@media (width >= 64rem) {
 		.body {
@@ -620,56 +609,6 @@
 		.restoring {
 			max-width: var(--content-readable);
 			margin: 0 auto;
-		}
-	}
-
-	/* One column at every width. At a desk the view, or the set prepainted for it, is Paper's 390 px
-	   column (11 "Workout" › Centre, v2/10e): centred across the window and down the room under the
-	   top line, 40 above its foot, its blocks padding themselves as on the phone. Taller than the
-	   room (a short window, large text), it starts under the top line and the page scrolls. Every
-	   other state keeps the readable column inside the body's gutters. No positioned ancestor: the
-	   plan's notice is placed in the window. */
-	@media (width >= 64rem) {
-		:global {
-			main.workout[data-focus] {
-				--workout-focus: 24.375rem; /* 390, Paper */
-			}
-
-			main.workout[data-focus] > .body {
-				max-width: calc(var(--content-readable) + 2 * var(--gutter));
-			}
-
-			main.workout[data-focus] > .body[data-view],
-			main.workout[data-focus] > .body:has(> .restoring > .prepaint:not([hidden])) {
-				max-width: var(--workout-focus);
-				padding-bottom: var(--space-10);
-			}
-
-			main.workout[data-focus] > .body > .columns {
-				display: flex;
-			}
-
-			/* Its own height, centred by the room it leaves above and under it. */
-			main.workout[data-focus] > .body[data-view] > .columns,
-			main.workout[data-focus] > .body > .restoring:has(> .prepaint:not([hidden])) {
-				flex: none;
-				max-width: none;
-				margin: auto 0;
-			}
-
-			/* 'Your plan changed' arrives after the set has painted: above the centred column it would
-			   move the set down by half its height. It sits out of the flow instead, under the × in the
-			   room left of the column (64rem wide at least: that room is 15rem or more). */
-			main.workout[data-focus] > .body[data-view] > .replanned {
-				position: absolute;
-				top: calc(var(--safe-top) + var(--space-10) + var(--touch-target) + var(--space-4));
-				left: max(var(--space-12), var(--safe-left));
-				width: min(
-					20rem,
-					calc((100% - var(--workout-focus)) / 2 - var(--space-12) - var(--space-6))
-				);
-				margin: 0;
-			}
 		}
 	}
 </style>

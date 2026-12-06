@@ -60,6 +60,21 @@ afterEach(() => {
 });
 
 describe('the active workout', () => {
+	it('lets the view go with its back and session seams, even when the view forgot them', () => {
+		const page = new ActiveWorkout(async () => strengthTable);
+		page.back = { label: 'Interval 3', go: () => {} };
+		page.session = { onswap: null, askHref: '/coach' };
+		page.leaveView();
+		expect(page.back).toBeNull();
+		expect(page.session).toBeNull();
+
+		page.back = { label: 'Interval 3', go: () => {} };
+		page.session = { onswap: null, askHref: '/coach' };
+		page.close();
+		expect(page.back).toBeNull();
+		expect(page.session).toBeNull();
+	});
+
 	it('shows a workout another tab starts while this page shows none', async () => {
 		const page = new ActiveWorkout(async () => strengthTable);
 		await page.restore((code) => code());

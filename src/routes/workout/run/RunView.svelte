@@ -10,9 +10,10 @@
     opens one after the others.
   - The run's RPE (1 to 10) and notes are a run.log each, sent when they change.
   - A change this device could not save says so, with Retry.
-  - Options opens the run's quick actions (SessionActionsSheet.svelte, loaded on its first intent):
-    This hurts, Swap to a zone 2 bike (the run ends here and the bike session starts), and Skip
-    this segment while another is still to log.
+  - Options opens the run's quick actions, What happened? (SessionActionsSheet.svelte, loaded on
+    its first intent): Skip this interval (or the warm-up, by the segment at hand) while another
+    is still to log, Skip to the cool-down, Swap to a zone 2 bike (the run ends here and the bike
+    session starts), Something hurts, and Ask the coach.
   Below 1024 px one column: the entry, the segments, the totals, the effort. From 1024 px the
   segments sit beside the rest (the Shell's columns), the list sticky. Every control has hover
   and :focus-visible states; the list's rows move focus with the arrow keys.

@@ -207,9 +207,7 @@ and updates milestones.md.
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
   (plain rows with no detail lines, 'Something hurts', Skip worded by the segment, 'Skip to the
   cool-down'; 'I ran it differently' waits for the run view that gives `ondifferent`), and the
-  effort scale's 'Leave it out' is underlined. Under the screens: focus mode's layout moved from
-  `/workout`'s page into the Shell, so the run and class pages get it when they take `focus`;
-  the Shell hides the clock while a view's own back shows (`ActiveWorkout.back`, which `TopLine`
+  effort scale's 'Leave it out' is underlined. Under the screens: the Shell hides the clock while a view's own back shows (`ActiveWorkout.back`, which `TopLine`
   words with `backLabel`) and always on a class, and leaves a class's Finish to its view
   (`ActiveWorkout.session` carries the class's × menu rows, which `WorkoutMenu` draws).
   `FinishScreen` has the run's Done (Distance, Time, Interval pace; the open-segments sentence;
@@ -218,11 +216,17 @@ and updates milestones.md.
   on). Departures: the rest rows' words live in `ClockSheet` since v2/11a moved them, so they say
   'the recovery' there, and a run's clock sheet has no Reset (the kept time would read 0). From
   13a's review: the kept time is at most a day, Segments shows a free segment at hand as a Now row
-  and counts only the plan, 'Leave it out' has its underline and hover. Estimated precache +4 KB
-  (1,094 KB of 1,100: focus CSS in the Shell four times and `/workout`'s page twice less, the
-  run variant, the sheet's rows; the budgets job's figure on the pull request is the measured
-  one). The unit run, the e2e run (the strength focus specs prove the moved CSS) and the budgets
-  are CI's to prove.
+  and counts only the plan, 'Leave it out' has its underline and hover. Fix round 1 (review): Done's
+  document title goes back to the workout's when Done is left (the Shell keeps it, as Svelte never
+  restores a `<title>`), the Shell clears `ActiveWorkout.back` and `.session` when the view goes,
+  the sheet's Back link is 44 px wide, and focus mode's layout stays in `/workout`'s page CSS
+  (v2/13f moves it when the run and class pages take focus): in the Shell it was inlined into all
+  three workout pages. Precache: the budgets job on the first head measured 289 files and
+  1,089.9 KB decoded (460.0 KB gzip; run 47658250596), 10.3 KB over main's 1,079.6 KB, including
+  v2/11a's +3.3 KB, so 13b cost about +7 KB, not the +4.5 KB estimated. Keeping the CSS in the
+  page takes back 2.8 KB: an estimate of 1,087.1 KB, 289 files (not a build; the job's figure
+  on the pull request is the measured one). The unit run, the e2e run (the strength focus specs
+  prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

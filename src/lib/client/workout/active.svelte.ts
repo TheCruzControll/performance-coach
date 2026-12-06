@@ -192,7 +192,17 @@ export class ActiveWorkout {
 		this.current = { phase: 'app-updated' };
 	}
 
+	/**
+	 * The view is gone (or hidden by the Shell): its seams go with it, so a view that forgot to
+	 * clear `back` or `session` never leaves a stale back link or class rows on the next screen.
+	 */
+	leaveView(): void {
+		this.back = null;
+		this.session = null;
+	}
+
 	close(): void {
+		this.leaveView();
 		this.#stop?.();
 		this.#stop = null;
 		this.#early = [];

@@ -224,10 +224,12 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* Back, a text link under the options: a 44 px box, the words where the line is. */
+	/* Back, a text link under the options: a 44 px box each way, the words where the line is. */
 	.back {
 		justify-self: start;
+		min-width: var(--touch-target);
 		min-height: var(--touch-target);
+		text-align: start;
 		margin: var(--space-2) 0 0;
 		padding: 0;
 		border: 0;
