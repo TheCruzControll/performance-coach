@@ -91,15 +91,6 @@ export const COACH_A11Y: readonly CoachA11yCase[] = [
 		}
 	},
 	{
-		name: '/coach/proposals, the Proposals inbox: empty, or the list',
-		open: async (page) => {
-			await gotoHydrated(page, '/coach/proposals');
-			await expect(
-				page.getByTestId('inbox-empty').or(page.getByTestId('filter-all'))
-			).toBeVisible();
-		}
-	},
-	{
 		name: '/profile/coach, What the coach knows: nothing known yet (the rows and the sheet are audited in coach-memory-panel)',
 		open: async (page) => {
 			await gotoHydrated(page, '/profile/coach');

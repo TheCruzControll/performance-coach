@@ -20,11 +20,9 @@
 		rows: readonly InboxRow[];
 		/** The proposal shown beside the list. */
 		selected: string | null;
-		/** The query the list was opened with (its filter), kept by each row's link. */
-		search: string;
 	}
 
-	let { rows, selected, search }: Props = $props();
+	let { rows, selected }: Props = $props();
 
 	const TONE: Record<ProposalStatus, 'accent' | 'positive' | 'neutral' | 'warning'> = {
 		proposed: 'accent',
@@ -58,7 +56,7 @@
 				<li>
 					<a
 						class="row"
-						href="{path}{search}"
+						href={path}
 						aria-current={row.id === selected ? 'page' : undefined}
 						aria-busy={pending ? 'true' : undefined}
 						data-sveltekit-reset="false"

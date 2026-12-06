@@ -34,7 +34,6 @@
 
 	type Sheet = Component<{
 		thread: { id: string; title: string };
-		archiveTo: 'history';
 		opener: () => HTMLElement | undefined;
 	}>;
 
@@ -133,7 +132,7 @@
 </header>
 {#if Manage && pressed && threadId}
 	{#key pressed}
-		<Manage thread={{ id: threadId, title: name }} archiveTo="history" opener={() => button} />
+		<Manage thread={{ id: threadId, title: name }} opener={() => button} />
 	{/key}
 {/if}
 

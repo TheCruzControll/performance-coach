@@ -12,7 +12,7 @@
  *
  * Preference proposals need no program: each differs by its reason, so none is a duplicate.
  */
-import { isHttpError } from '@sveltejs/kit';
+import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
 import type { Executor } from '../../../src/lib/server/db';
 import { findErrorsByRequestId } from '../../../src/lib/server/services/errors';
@@ -22,6 +22,7 @@ import { createProposal, rejectProposal } from '../../../src/lib/server/services
 import type { CoachDeps } from '../../../src/lib/server/services/coach/shared';
 import {
 	INBOX_PAGE,
+	leaveForHistory,
 	loadInbox,
 	type InboxData
 } from '../../../src/routes/(app)/coach/proposals/[[id]]/inbox.server';
@@ -93,6 +94,20 @@ async function status(promise: Promise<unknown>): Promise<number> {
 	if (!isHttpError(error)) throw new Error(`expected an HTTP error, got ${String(error)}`);
 	return error.status;
 }
+
+describe('the list of proposals, which is History’s', () => {
+	it('sends /coach/proposals, with or without ?show=, to History, and keeps a proposal’s own page', () => {
+		let thrown: unknown;
+		try {
+			leaveForHistory(undefined);
+		} catch (err) {
+			thrown = err;
+		}
+		expect(isRedirect(thrown)).toBe(true);
+		expect(thrown).toMatchObject({ status: 307, location: '/coach/history' });
+		expect(() => leaveForHistory(crypto.randomUUID())).not.toThrow();
+	});
+});
 
 describe('the Proposals inbox load', () => {
 	it('lists the waiting proposals first, then the decided ones, each newest first, in words', async () => {
