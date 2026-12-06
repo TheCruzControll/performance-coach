@@ -233,6 +233,9 @@ test('a suggestion starts a conversation whose answer streams: chips, words, the
 		await expect(message(page)).toHaveValue('');
 		await expect(composer(page).getByRole('button', { name: 'Stop' })).toBeVisible();
 		await expect(live(page).getByTestId('activity')).toHaveAttribute('data-state', 'running');
+		// Its page is open already, but while the first answer streams the name is not a control.
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await expect(page.getByTestId('thread-name')).toHaveCount(0);
 		await captureScreen(page, testInfo, 'coach-stream-chips');
 	} finally {
 		await release();
@@ -243,6 +246,8 @@ test('a suggestion starts a conversation whose answer streams: chips, words, the
 		timeout: 20_000
 	});
 	await expect(answer).not.toHaveAttribute('aria-busy', 'true');
+	// The answer has ended: the name is the button that manages the conversation.
+	await expect(page.getByTestId('thread-name')).toBeVisible({ timeout: 10_000 });
 	// A step that finished leaves no trace once the words have come (section 5.2).
 	await expect(answer.getByTestId('activity')).toHaveCount(0);
 	await expect(answer.getByTestId('activity-failed')).toHaveCount(0);

@@ -148,4 +148,17 @@ describe('outcomeTitle', () => {
 		).toBe('Replace A');
 		expect(outcomeTitle('Replace them', [shown('Replace A', 'rejected')])).toBe('Replace them');
 	});
+
+	it('is the owner’s own name over any proposal’s title (v2/20d)', () => {
+		expect(outcomeTitle('Bench block', [shown('Replace A'), shown('Move B')], true)).toBe(
+			'Bench block'
+		);
+		expect(outcomeTitle('Bench block', [shown('Replace A', 'applied')], true)).toBe('Bench block');
+		expect(outcomeTitle('Bench block', [], true)).toBe('Bench block');
+	});
+
+	it('leaves a title the conversation was given to its proposals, named or not given', () => {
+		expect(outcomeTitle('Replace them', [shown('Replace A')], false)).toBe('Replace A');
+		expect(outcomeTitle('Replace them', [shown('Replace A')])).toBe('Replace A');
+	});
 });

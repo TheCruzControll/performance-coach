@@ -344,6 +344,26 @@ and updates milestones.md.
   the workout's client id, the one `/progress/workouts/<id>` and every other ref take; a late forget
   answer no longer takes focus the owner moved. The integration tests, the e2e run, the budgets and
   the explain timings are CI's to prove.
+- **Instrument v2 tap a conversation's name to rename or archive it (`v2/20d`), the fourth of seven
+  for `v2/20`.** On a stored, open conversation the name in the top line is a button inside the one
+  heading, with a quiet chevron and a hidden line saying what it does; it is plain text on `/coach`,
+  on an archived conversation, while another opens and on a failed load. It opens Manage, titled by
+  the name: Rename, Archive ('Kept, read only') and Start a new chat. Rename closes Manage and opens
+  its own sheet (one at a time) with the name as shown, a field and one filled Save, the only way to
+  save: a refusal adds one red line and Save sends it again; done, the page loads again and focus
+  goes back to the name. Archive is busy ('Archiving…'), a failure adds the red line and the row is
+  the retry; done, the owner lands on History (the page state `justArchived` is set for `v2/20f`) and
+  today's toast offers Undo. A name the owner gave now shows over a proposal's title (`named` in the
+  conversation's load, `outcomeTitle(…, named)`). History's per-row options open the same Manage, and
+  its link carries `?from=<id>` for `v2/20f`. The sheet is lazy (fetched on first touch or press),
+  every action ignores a closed sheet, and a late answer lands on the conversation it was sent for:
+  a late Archive answer takes the owner to History only while they are still on that conversation's
+  page, and a press never opens the sheet on another conversation. The name is plain text too while a
+  new conversation's first answer streams. Save stays busy until Rename has closed. Measured in CI
+  (run 47681682191): the Coach route's initial JavaScript 60.1 (main) to 60.8 KB gzip (+0.7 KB, the
+  spec planned about +0.3) and the precache 1,090.9 to 1,093.4 of 1,100 KB, so `v2/20e` puts its foot in the lazy
+  Thread chunk from the start. No Q1 to Q11 touches this sub-row. The integration test, the e2e run,
+  axe and the budgets are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

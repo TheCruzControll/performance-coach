@@ -629,7 +629,6 @@ async function failOnce(page: Page, url: string | ((url: URL) => boolean), held?
 
 const THREAD_ACTION = (url: URL) => url.pathname.startsWith('/api/coach/threads/');
 const THREAD_LIST = (url: URL) => url.pathname === '/api/coach/threads';
-const BENCH_THREAD = 'How is my bench press going?';
 const NEWEST_ARCHIVED = 'Can I run the day after heavy squats?';
 /** A sheet's loading and failed screens, by its test ids' prefix. */
 const SHEET_STATES = {
@@ -767,20 +766,26 @@ test.describe('on a desktop window', () => {
 			});
 		}
 
-		test('rename: saving, then failed with Retry', async ({ page, request }, testInfo) => {
-			await seedCoach(request, 'bench-month');
+		test('rename: saving, then failed with Save to send it again', async ({
+			page,
+			request
+		}, testInfo) => {
+			const seeded = await seedCoach(request, 'bench-month');
 			let release!: () => void;
 			await failOnce(page, THREAD_ACTION, new Promise<void>((resolve) => (release = resolve)));
-			await gotoHydrated(page, '/coach/history');
-			await page.getByRole('button', { name: `Manage ${BENCH_THREAD}` }).click();
-			const sheet = page.getByTestId('manage-sheet');
+			await openThread(page, seeded.threads.bench!);
+			// The conversation's name is the way in: Manage, then Rename's own sheet.
+			await page.getByTestId('thread-name').click();
+			await page.getByTestId('manage-sheet').getByTestId('rename-thread').click();
+			const sheet = page.getByTestId('rename-sheet');
 			await sheet.getByRole('textbox', { name: 'Name' }).fill('Bench block');
-			const save = sheet.getByRole('button', { name: 'Save name' });
+			const save = sheet.getByRole('button', { name: 'Save', exact: true });
 			await save.click();
 			await expect(save).toHaveAttribute('aria-busy', 'true');
 			await shoot(page, testInfo, 'rename-pending', { light: false });
 			release();
 			await expect(page.getByTestId('rename-failed')).toContainText('That didn’t go through');
+			await expect(save).toBeEnabled();
 			await shoot(page, testInfo, 'rename-failed', { light: false });
 		});
 

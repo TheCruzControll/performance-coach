@@ -10,7 +10,8 @@
  *   stood in the answer, even as its opening line;
  * - every other block stays as it is: facts, numbers, safety, and any block with sources or
  *   'Not checked against your data'.
- * The conversation is titled by its outcome: its newest proposal's title, unless declined.
+ * The conversation is titled by its outcome: its newest proposal's title, unless declined, and
+ * unless the owner named it (v2/20d: a name they gave is theirs, whatever it proposed).
  */
 import type { ProposalCardView } from '#lib/domain/coach/cards.ts';
 import type { CompletedBlock } from '#lib/domain/coach/index.ts';
@@ -71,10 +72,15 @@ export function proposalRuns(messages: readonly ShownMessage[]): ProposalRuns {
 	return { answers, footnotes };
 }
 
-/** The conversation's title: its newest proposal's that was not declined, else the one it was given. */
+/**
+ * The conversation's title: the owner's own name when `named`, else its newest proposal's that was
+ * not declined, else the one it was given.
+ */
 export function outcomeTitle(
 	title: string,
-	cards: readonly Pick<ProposalCardView, 'title' | 'status'>[]
+	cards: readonly Pick<ProposalCardView, 'title' | 'status'>[],
+	named = false
 ): string {
+	if (named) return title;
 	return cards.findLast((card) => card.status !== 'rejected')?.title ?? title;
 }
