@@ -49,7 +49,8 @@ import {
 	openMenu,
 	openSets,
 	readOutbox,
-	setRows
+	setRows,
+	startFromOverview
 } from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ, serviceWorkers: 'block' });
@@ -150,7 +151,8 @@ async function startFromToday(page: Page, testInfo: TestInfo, shot: string): Pro
 	await expect(start).toHaveText('Start');
 	await shoot(page, testInfo, shot);
 	await start.click();
-	await expect(page).toHaveURL(/\/workout$/);
+	// Before you start (v2/10h): the session read once; its Start writes the workout.
+	await startFromOverview(page);
 	await expect(heading(page)).toHaveText('Back squat');
 	await expect
 		.poll(async () => (await activeWorkout(page))?.id ?? null, { message: 'a workout in progress' })
@@ -851,7 +853,7 @@ test('a week 1 the generator built: its first strength session asks for a load b
 
 	await test.step('its first strength session starts from /workout?start=<lineage>', async () => {
 		await page.goto(`/workout?start=${lineage}`);
-		await expect(page).toHaveURL(/\/workout$/);
+		await startFromOverview(page);
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
 		await expect(setScreen(page)).toBeVisible();
 		await goToExercise(page, lift.name);

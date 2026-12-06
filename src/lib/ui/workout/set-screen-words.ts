@@ -8,11 +8,12 @@
  * here reads the store or the DOM. Pure and Intl-free, so it loads with the set screen's first
  * render. Change the words here, and the test beside it says each one.
  */
-import { cleanFloat, formatDuration, type WeightUnit } from '#lib/domain/units.ts';
+import { cleanFloat, formatDuration, formatWeight, type WeightUnit } from '#lib/domain/units.ts';
 import { daysBetween, type IsoDate } from '#lib/domain/calendar.ts';
 import { SLOT_STATE_COPY } from '#lib/domain/workout/copy.ts';
+import { groups } from '#lib/domain/workout/groups.ts';
 import type { LoadField } from '#lib/domain/workout/logging.ts';
-import type { SlotState } from '#lib/domain/workout/types.ts';
+import type { KitExercise, KitSet, SlotState, StrengthKit } from '#lib/domain/workout/types.ts';
 import type { RestPhase, RestReading } from './rest-words.ts';
 
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -668,3 +669,74 @@ export const FINISHED_WORDS = {
 	/** The one red line, when this device refused another change of the workout (derived). */
 	changeNotSaved: 'This device couldn’t save a change.'
 } as const;
+
+// ---------------------------------------------------------------------------------------------
+// Before you start (10, v2/10h)
+// ---------------------------------------------------------------------------------------------
+
+/** One exercise of the overview: its name, its sets and its load, each as the row says it. */
+export interface OverviewRow {
+	/** The superset label, `A1`, or null for a straight exercise. */
+	label: string | null;
+	name: string;
+	/** The first working set's `4 × 5`, `3 × 8–12`, `3 × 0:45`, `2 × 400 m`. */
+	sets: string;
+	/** The prescribed weight (`72.5 kg`), `find it` on a baseline set, else empty. */
+	load: string;
+	/** `find it`: said quietly (tertiary), since it asks for something. */
+	quiet: boolean;
+}
+
+export interface Overview {
+	/** `Five exercises · about 60 min`: the minutes only when the kit carries them. */
+	subline: string;
+	rows: OverviewRow[];
+}
+
+/** What one set counts, as a plan says it: `5`, `8–12`, `0:45`, `400 m`. */
+function amountOf(set: KitSet): string {
+	if (set.seconds !== null) return formatDuration(set.seconds);
+	if (set.metres !== null) return `${set.metres} m`;
+	const [min, max] = [set.repsMin ?? set.repsMax, set.repsMax ?? set.repsMin];
+	return min === max ? `${min}` : `${min}–${max}`;
+}
+
+/** The exercise's row (10): its first working or top set, else its first, and the sets like it. */
+function overviewRow({ exercise, sets }: KitExercise, label: string | null): OverviewRow {
+	const at = Math.max(
+		0,
+		sets.findIndex((set) => set.role === 'working' || set.role === 'top')
+	);
+	const main = sets[at];
+	const row = { label, name: exercise.name, sets: '', load: '', quiet: false };
+	if (!main) return row;
+	// The kit lists a prescription's sets one after another, each with its own words (`line`).
+	let count = 1;
+	while (sets[at + count]?.role === main.role && sets[at + count]?.line === main.line) count++;
+	const weight = main.prescribedWeight;
+	// A baseline set (describePrescription's instruction) has its load found by effort.
+	row.quiet = !weight && main.instruction !== null && main.seconds === null && main.metres === null;
+	row.sets = `${count} × ${amountOf(main)}`;
+	row.load = weight ? formatWeight(weight.value, weight.unit) : row.quiet ? 'find it' : '';
+	return row;
+}
+
+/**
+ * The whole session in the words of Before you start (10): the line under the title and one row
+ * per exercise. v2/08's session page says the same rows from the plan on the server; this reads the
+ * kit on the device, so the overview opens with no signal. Supersets read `A1 Pull-up`.
+ */
+export function overviewWords({
+	exercises,
+	estMinutes
+}: Pick<StrengthKit, 'exercises' | 'estMinutes'>): Overview {
+	const labelOf = new Map(
+		groups({ exercises }).flatMap((group) => group.members.map((m) => [m.position, m.label]))
+	);
+	const count = exercises.length;
+	const minutes = estMinutes ? ` · about ${estMinutes} min` : '';
+	return {
+		subline: `${upperFirst(numberWord(count))} ${count === 1 ? 'exercise' : 'exercises'}${minutes}`,
+		rows: exercises.map((exercise) => overviewRow(exercise, labelOf.get(exercise.position) ?? null))
+	};
+}

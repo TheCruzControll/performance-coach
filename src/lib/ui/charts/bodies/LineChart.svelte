@@ -15,6 +15,8 @@
 
   `data.plain` draws the one series as Paper's plain line (ChartFrame's plain mode): in ink, with
   its end dot, and none of the furniture above; the crosshair, tooltip and live region stay.
+  `data.guide` adds a quiet 2 px line under it (the goal's line on Body weight): no mark, no hit
+  band and not in the tooltip or the live region, which only the series answer.
 -->
 <script lang="ts">
 	import '../marks.css';
@@ -141,6 +143,9 @@
 				{#each model.endLabels as label (label.series)}
 					{#if label.leader}<path class="leader" d={label.leader} />{/if}
 				{/each}
+				{#if model.guide}
+					<path class="guide" d={model.guide} data-testid="line-guide" />
+				{/if}
 				{#each model.paths as path, i (data.series[i]!.key)}
 					<path d={path.line} style:stroke={color(i)} data-testid="line-path" />
 					{#if path.link}<path class="link" d={path.link} style:stroke={color(i)} />{/if}
@@ -286,6 +291,17 @@
 
 	.link {
 		opacity: 0.5;
+	}
+
+	/* The guide's width, caps and non-scaling stroke are marks.css's; only its colour is its own. */
+	.guide {
+		stroke: var(--chart-muted);
+	}
+
+	@media (forced-colors: active) {
+		.guide {
+			stroke: GrayText;
+		}
 	}
 
 	/* Direct labels in a column right of the plot: the series' number under 18rem (the legend

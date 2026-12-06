@@ -210,7 +210,7 @@ describe('the plain charts without JavaScript', () => {
 	};
 
 	it('draw on the canvas: no box, the title and summary kept for the reader, no context line', () => {
-		for (const id of ['line-plain', 'bar-plain']) {
+		for (const id of ['line-plain', 'line-plain-guide', 'bar-plain']) {
 			const frame = figure(id);
 			// Svelte adds a scoping class to each element, so the classes are matched as words.
 			expect(frame.whole).toMatch(/^<figure class="[^"]*\bplain\b/);
