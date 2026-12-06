@@ -13,6 +13,7 @@ import { DEFAULT_PERIOD, type Period } from '#lib/domain/analytics/period-names.
 import { PROGRESS_VIEWS, type ProgressView } from './params.ts';
 import type {
 	Closer,
+	FigureRow,
 	HomeData,
 	HomeSummary,
 	ProgressScreen,
@@ -78,7 +79,7 @@ export type DetailPart =
 	| {
 			detail: CloserDetail;
 			closer: Closer | null;
-			state: { statement: string; lead: string } | null;
+			state: { statement: string; lead: string; rows: FigureRow[] } | null;
 	  };
 
 /**
@@ -99,7 +100,7 @@ export function detailOf(screen: ProgressScreen, detail: Detail): DetailPart {
 			return {
 				detail,
 				closer,
-				state: state ? { statement: state.statement, lead: state.lead } : null
+				state: state ? { statement: state.statement, lead: state.lead, rows: state.rows } : null
 			};
 		}
 	}

@@ -340,6 +340,13 @@
 		padding-bottom: var(--space-2);
 	}
 
+	/* A long answer ('Half marathon in 1:45:30') wraps at the row's end, as the old answer did, and
+	   leaves the title room at 320 px. ListRow's own value is unchanged. */
+	.look-closer :global(.value) {
+		max-width: 60%;
+		text-align: end;
+	}
+
 	.state-lead {
 		font: var(--type-body);
 	}

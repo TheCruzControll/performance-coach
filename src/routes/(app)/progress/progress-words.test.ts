@@ -919,37 +919,70 @@ describe('Strength’s Look closer pages’ sentences (v2/15 7.2)', () => {
 	});
 
 	describe('weekly volume', () => {
+		/** The hard-sets figure of a mean of `sets` a week: its words and its number. */
+		const fig = (sets: number | null, soFar?: number): w.HardSetsFigure => ({
+			value: sets === null ? null : `${sets}${N}sets`,
+			canonical: sets,
+			soFar: soFar === undefined ? null : { value: `${soFar}${N}sets`, canonical: soFar }
+		});
+
 		it('says an improving figure as more than before, and a declining one as fewer', () => {
-			expect(w.volumeStatement(real('up', true), `58${N}sets`)).toBe(
+			expect(w.volumeStatement(real('up', true), fig(58))).toBe(
 				'You do 58 hard sets a week now, more than before'
 			);
-			expect(w.volumeStatement(real('down', false), `52${N}sets`)).toBe(
+			expect(w.volumeStatement(real('down', false), fig(52))).toBe(
 				'You do 52 hard sets a week now, fewer than before'
 			);
 		});
 
 		it('says a holding figure as steady, and one with too little data as so far', () => {
-			expect(w.volumeStatement(normal(), `58${N}sets`)).toBe('You do a steady 58 hard sets a week');
-			expect(w.volumeStatement(insufficient(2, 6), `58${N}sets`)).toBe(
+			expect(w.volumeStatement(normal(), fig(58))).toBe('You do a steady 58 hard sets a week');
+			expect(w.volumeStatement(insufficient(2, 6), fig(58))).toBe(
 				'You do 58 hard sets a week so far'
 			);
-			expect(w.volumeStatement(normal(), `1${N}set`)).toBe('You do a steady 1 hard set a week');
+			expect(w.volumeStatement(normal(), fig(1))).toBe('You do a steady 1 hard set a week');
 		});
 
-		it('says no hard sets with no figure, and with none counted', () => {
-			expect(w.volumeStatement(normal(), null)).toBe('No hard sets in these weeks');
-			expect(w.volumeStatement(real('up', true), `0${N}sets`)).toBe('No hard sets in these weeks');
+		it('says no hard sets with no figure and none this week, and with none counted', () => {
+			expect(w.volumeStatement(normal(), fig(null))).toBe('No hard sets in these weeks');
+			expect(w.volumeStatement(normal(), fig(null, 0))).toBe('No hard sets in these weeks');
+			expect(w.volumeStatement(real('up', true), fig(0))).toBe('No hard sets in these weeks');
+		});
+
+		it('says the week so far in a first week, when no week is complete but sets are done, as its rows do', () => {
+			expect(w.volumeStatement(insufficient(0, 6), fig(null, 12))).toBe(
+				'You’ve done 12 hard sets so far this week'
+			);
+			expect(w.volumeStatement(insufficient(0, 6), fig(null, 1))).toBe(
+				'You’ve done 1 hard set so far this week'
+			);
+			// A mean of zero with sets this week is the same week.
+			expect(w.volumeStatement(normal(), fig(0, 4))).toBe(
+				'You’ve done 4 hard sets so far this week'
+			);
+		});
+
+		it('decides on the number, not on how it prints: a mean too small to print is not none', () => {
+			// 0.04 a week prints as '0 sets' at one decimal; some sets were logged.
+			const tiny: w.HardSetsFigure = { value: `0${N}sets`, canonical: 0.04, soFar: null };
+			expect(w.volumeStatement(insufficient(2, 6), tiny)).toBe(
+				'You do fewer than 0.1 hard sets a week'
+			);
+			// The least that prints is a figure like any other.
+			expect(w.volumeStatement(normal(), { value: `0.1${N}sets`, canonical: 0.05 })).toBe(
+				'You do a steady 0.1 hard sets a week'
+			);
 		});
 
 		it('says the weeks the trend reads when they are not the period’s, as a weekly lead does', () => {
 			const twelve = { sameAsPeriod: false, weeks: 12 };
-			expect(w.volumeStatement(real('up', true), `58${N}sets`, twelve)).toBe(
+			expect(w.volumeStatement(real('up', true), fig(58), twelve)).toBe(
 				'You do 58 hard sets a week now, more than before, over the last 12 weeks'
 			);
-			expect(w.volumeStatement(normal(), `58${N}sets`, twelve)).toBe(
+			expect(w.volumeStatement(normal(), fig(58), twelve)).toBe(
 				'You do a steady 58 hard sets a week over the last 12 weeks'
 			);
-			expect(w.volumeStatement(normal(), `58${N}sets`, { sameAsPeriod: true, weeks: 12 })).toBe(
+			expect(w.volumeStatement(normal(), fig(58), { sameAsPeriod: true, weeks: 12 })).toBe(
 				'You do a steady 58 hard sets a week'
 			);
 		});
@@ -1405,5 +1438,132 @@ describe('a chart as numbers (v2/15 6)', () => {
 		expect(w.gapWords('muay-thai', 'week')).toBe('No class this week');
 		expect(w.gapWords('adherence', 'week')).toBe('Nothing planned this week');
 		expect(w.gapWords('recovery', 'month')).toBe('No check-in this month');
+	});
+});
+
+describe('Running’s and Recovery’s Look closer pages’ sentences (v2/15 7.3)', () => {
+	describe('best efforts and races', () => {
+		const today = '2026-11-18';
+		const best = (label: string, day: string) => ({ kind: 'best' as const, label, day });
+
+		it('says when the newest best effort came: this month, last month, or in its month', () => {
+			expect(w.effortsStatement(best('5K', '2026-11-07'), today, false, '12w', 12)).toBe(
+				'Your fastest 5K came this month'
+			);
+			expect(w.effortsStatement(best('5K', '2026-10-30'), today, false, '12w', 12)).toBe(
+				'Your fastest 5K came last month'
+			);
+			expect(w.effortsStatement(best('10K', '2026-09-05'), today, false, '12w', 12)).toBe(
+				'Your fastest 10K came in September'
+			);
+			expect(w.effortsStatement(best('Half marathon', '2026-11-02'), today, false, '12w', 12)).toBe(
+				'Your fastest half marathon came this month'
+			);
+		});
+
+		it('counts last month across a new year, and names the year when the period spans two', () => {
+			expect(w.effortsStatement(best('5K', '2025-12-28'), '2026-01-06', false, '12w', 12)).toBe(
+				'Your fastest 5K came last month'
+			);
+			expect(w.effortsStatement(best('5K', '2025-09-14'), '2026-01-06', true, '26w', 26)).toBe(
+				'Your fastest 5K came in September 2025'
+			);
+		});
+
+		it('says a race as raced, with the same tails', () => {
+			const race = { kind: 'race' as const, label: '10K', day: '2026-11-15' };
+			expect(w.effortsStatement(race, today, false, '12w', 12)).toBe('You raced a 10K this month');
+			expect(w.effortsStatement({ ...race, day: '2026-10-04' }, today, false, '12w', 12)).toBe(
+				'You raced a 10K last month'
+			);
+			expect(
+				w.effortsStatement(
+					{ ...race, label: 'Half marathon', day: '2026-08-23' },
+					today,
+					false,
+					'12w',
+					12
+				)
+			).toBe('You raced a half marathon in August');
+		});
+
+		it('says there is no best effort over the period’s words, with none', () => {
+			expect(w.effortsStatement(null, today, false, '12w', 12)).toBe(
+				'No best effort in the last 12 weeks'
+			);
+			expect(w.effortsStatement(null, today, false, '4w', 4)).toBe(
+				'No best effort in the last 4 weeks'
+			);
+			expect(w.effortsStatement(null, today, false, 'all', 90)).toBe(
+				'No best effort in everything you’ve logged'
+			);
+		});
+
+		it('gives a day this week as its weekday, any other as its date', () => {
+			// 2026-11-16 is a Monday; the week in progress has come to Wednesday the 18th.
+			expect(w.effortDay('2026-11-16', '2026-11-16', today)).toBe('Monday');
+			expect(w.effortDay('2026-11-18', '2026-11-16', today)).toBe('Wednesday');
+			expect(w.effortDay('2026-11-07', '2026-11-16', today)).toBe('7 Nov');
+			expect(w.effortDay('2026-11-15', '2026-11-16', today)).toBe('15 Nov');
+			// A day still to come is its date, this week or not.
+			expect(w.effortDay('2026-11-20', '2026-11-16', today)).toBe('20 Nov');
+			expect(w.effortDay('2027-03-14', '2026-11-16', today)).toBe('14 Mar');
+		});
+
+		it('says a race with no day without a time or a month', () => {
+			const race = { kind: 'race' as const, label: '10K', day: null };
+			expect(w.effortsStatement(race, today, false, 'all', 90)).toBe('You raced a 10K');
+		});
+	});
+
+	describe('heart rate', () => {
+		const bpm = (n: number) => `${n}${N}bpm`;
+
+		it('says the easy runs’ average, else the first type with one, named in the plural', () => {
+			expect(
+				w.heartRateStatement(true, [
+					{ type: 'Long run', easy: false, bpm: bpm(151) },
+					{ type: 'Easy run', easy: true, bpm: bpm(146) }
+				])
+			).toBe(`Your easy runs average 146${N}bpm`);
+			expect(
+				w.heartRateStatement(true, [
+					{ type: 'Easy run', easy: true, bpm: null },
+					{ type: 'Long run', easy: false, bpm: bpm(151) }
+				])
+			).toBe(`Your long runs average 151${N}bpm`);
+			expect(w.heartRateStatement(true, [{ type: 'Intervals', easy: false, bpm: bpm(168) }])).toBe(
+				`Your intervals average 168${N}bpm`
+			);
+		});
+
+		it('says it is not tracked with no heart rate on any run, and that it needs more runs with too few', () => {
+			expect(w.heartRateStatement(false, [])).toBe('Heart rate isn’t tracked on your runs yet');
+			expect(w.heartRateStatement(true, [{ type: 'Easy run', easy: true, bpm: null }])).toBe(
+				'Heart rate needs a few more runs to average'
+			);
+		});
+	});
+
+	describe('pace by run type', () => {
+		it('says the first pace that moved, quicker or slower, and that paces hold with none', () => {
+			expect(w.pacesStatement({ name: 'Easy pace', better: true })).toBe(
+				'Your easy pace is quicker'
+			);
+			expect(w.pacesStatement({ name: 'Tempo pace', better: false })).toBe(
+				'Your tempo pace is slower'
+			);
+			expect(w.pacesStatement(null)).toBe('Your paces are holding');
+		});
+	});
+
+	describe('your notes', () => {
+		it('counts the check-ins over the period, one in the singular, and says everything at All', () => {
+			expect(w.notesStatement(12, '12w', 12)).toBe('12 check-ins in the last 12 weeks');
+			expect(w.notesStatement(3, '4w', 4)).toBe('Three check-ins in the last 4 weeks');
+			expect(w.notesStatement(1, '12w', 12)).toBe('One check-in in the last 12 weeks');
+			expect(w.notesStatement(40, 'all', 60)).toBe('40 check-ins in everything you’ve logged');
+			expect(w.notesStatement(2, '12w', null)).toBe('Two check-ins this week');
+		});
 	});
 });

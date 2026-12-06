@@ -7,8 +7,11 @@
   screen.ts): this formats nothing. The page's name is its h1, visually hidden under the sentence
   (All lifts' page, which has no sentence, draws it as its title), and the same in every state, so
   the title SvelteKit announces and the h1 agree. A closer this period does not have (the view is in
-  a state, or it has nothing of it) is the view's state words when it has them, else "Nothing to
-  show here for the last 12 weeks", and a row back to the view. The frame around it (the top line,
+  a state, or it has nothing of it) is the view's state words when it has them, with the rows they
+  point at (the first week's "Here is the week so far"), else "Nothing to show here for the last 12
+  weeks", and a row back to the view. A line is secondary under its rows, tertiary when it is a
+  note under them (Best efforts' race line), and a written note (Your notes) is a text line in body
+  size with its day under it. The frame around it (the top line,
   the period sheet, the failed state) is the route's. Route-local to Progress.
 -->
 <script lang="ts">
@@ -18,14 +21,14 @@
 	import type { CloserDetail } from './detail.ts';
 	import { closerEmpty, detailName } from './detail-page.ts';
 	import FigureRows from './FigureRows.svelte';
-	import type { Closer } from './screen.ts';
+	import type { Closer, FigureRow } from './screen.ts';
 
 	interface Props {
 		detail: CloserDetail;
 		/** The closer, or null when the view has none for this period. */
 		closer: Closer | null;
 		/** The view's own state words, for a page with no closer. */
-		state: { statement: string; lead: string } | null;
+		state: { statement: string; lead: string; rows: FigureRow[] } | null;
 		/** The way back to the view: its row names it. */
 		back: { href: string; label: string };
 		period: Period;
@@ -61,9 +64,18 @@
 				/>
 			{/if}
 			{#if closer.lines.length > 0}
-				<div class="lines">
+				<div class="lines" class:written={closer.lines.some((line) => line.day)}>
 					{#each closer.lines as line, i (i)}
-						<p class="line" data-testid={line.testid}>{line.text}</p>
+						{#if line.day}
+							<div class="written-note" data-testid={line.testid}>
+								<p class="note">{line.text}</p>
+								<p class="day">{line.day}</p>
+							</div>
+						{:else}
+							<p class="line" class:quiet={line.tone === 'note'} data-testid={line.testid}>
+								{line.text}
+							</p>
+						{/if}
 					{/each}
 				</div>
 			{/if}
@@ -92,6 +104,11 @@
 		<h1 class="visually-hidden">{name}</h1>
 		<h2 class="statement" data-testid="detail-statement">{empty.statement}</h2>
 		<p class="lead">{empty.lead}</p>
+		{#if empty.rows.length > 0}
+			<div class="week">
+				<FigureRows rows={empty.rows} />
+			</div>
+		{/if}
 		<div class="back">
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- built by detail-page.ts (detailBack) -->
 			<ListRow title={back.label} href={back.href} data-testid="detail-empty" />
@@ -145,10 +162,33 @@
 	}
 
 	.label,
-	.line {
+	.line,
+	.day {
 		margin: 0;
 		font: var(--type-secondary);
 		color: var(--color-text-secondary);
+	}
+
+	/* A note under rows (Best efforts' race line) is quieter than a line that says what the rows are. */
+	.line.quiet {
+		color: var(--color-text-tertiary);
+	}
+
+	/* A written note: its words as text in body size (17/26), its day under it. Never markup. */
+	.note {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text);
+		overflow-wrap: anywhere;
+	}
+
+	.written-note {
+		display: grid;
+		gap: var(--space-1);
+	}
+
+	.lines.written {
+		gap: var(--space-6);
 	}
 
 	.label {
@@ -177,6 +217,10 @@
 		display: grid;
 		gap: var(--space-2);
 		min-width: 0;
+	}
+
+	.week {
+		padding-top: var(--space-8);
 	}
 
 	.back {

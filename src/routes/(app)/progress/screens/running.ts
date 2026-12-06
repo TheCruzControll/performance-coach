@@ -220,54 +220,116 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 	const rowed = new Set(shownPaces.map((p) => p.t.sessionType));
 	const pacesCloser = history && paces.some((p) => !rowed.has(p.t.sessionType));
 	const paceTwins = paces.map((p) => twin('chart-pace', p.view.chart));
-	// Best efforts and races: on a history, and whenever there is one (a reported race before a
-	// first run too), as the old view listed them.
+	// Best efforts and races (7.3): on a history, and whenever there is one (a reported race before a
+	// first run too), as the old view listed them. Each distance's best effort in the period, then
+	// each reported race after them, with its day in the third column; the newest by day is the row in
+	// 600. A day after the period's last one (a race entered ahead of time) is not the newest and is
+	// read as its date, not as a weekday.
 	if (history || r.efforts.length > 0) {
-		const newest = d.efforts
-			.flatMap((x) =>
-				[...(x.best ? [x.best] : []), ...x.reported].map((e) => ({ label: x.label, e }))
+		const { weekStart, through } = win.inProgress;
+		const all = [
+			...d.efforts.flatMap((x) =>
+				x.best ? [{ kind: 'best' as const, label: x.label, e: x.best }] : []
+			),
+			...d.efforts.flatMap((x) =>
+				x.reported.map((e) => ({ kind: 'race' as const, label: x.label, e }))
 			)
-			.filter(({ e }) => e.day !== null)
-			.sort((a, b) => (a.e.day! < b.e.day! ? 1 : a.e.day! > b.e.day! ? -1 : 0))[0];
+		];
+		const dated = all.filter(({ e }) => e.day !== null && e.day <= through);
+		const newest = dated.reduce<(typeof dated)[number] | undefined>(
+			(latest, it) => (!latest || it.e.day! > latest.e.day! ? it : latest),
+			undefined
+		);
+		// Over everything a race can have no day: with nothing dated, the sentence says the race.
+		const undated =
+			newest || win.period !== 'all'
+				? undefined
+				: all.find(({ kind, e }) => kind === 'race' && e.day === null);
+		const lead = newest ?? undated;
+		const easyHr = d.heartRate.byType.find((h) => h.sessionType === 'easy_run' && h.avgHr !== null);
+		const effortRows = all.map(({ kind, label, e }, i) => {
+			const name = kind === 'race' ? `${label} race` : label;
+			const day = e.day === null ? null : words.effortDay(e.day, weekStart, through);
+			return row({
+				key: `effort-${i}`,
+				testid: 'effort',
+				name,
+				value: e.time,
+				change: day,
+				label: [name, e.time, day].filter(Boolean).join(', '),
+				dataValue: e.durationSeconds,
+				data: { label: kind === 'race' ? 'Reported' : 'Best effort' },
+				notes: e.eventName ? [{ text: e.eventName }] : [],
+				...(e === newest?.e ? { strong: true } : {})
+			});
+		});
 		closers.push(
 			closer({
 				key: 'efforts',
 				title: 'Best efforts and races',
-				answer: words.effortAnswer(newest ? { label: newest.label, time: newest.e.time } : null),
+				answer: words.effortAnswer(lead ? { label: lead.label, time: lead.e.time } : null),
 				testid: 'running-efforts',
-				rows: r.efforts.map((effort) =>
-					row({
-						key: `effort-${effort.key}`,
-						testid: 'effort',
-						name: effort.title,
-						value: effort.time,
-						dataValue: effort.seconds,
-						data: { label: effort.label },
-						notes: [{ text: effort.subtitle }]
-					})
+				statement: words.effortsStatement(
+					lead ? { kind: lead.kind, label: lead.label, day: lead.e.day } : null,
+					through,
+					spansYears(win),
+					win.period,
+					win.weeks?.count ?? null
 				),
-				lines:
-					r.efforts.length === 0
-						? [{ text: 'No race in these weeks. Log one as a run and it shows here.' }]
-						: []
+				rows: [
+					...effortRows,
+					...(longest
+						? [
+								row({
+									key: 'efforts-longest',
+									testid: 'efforts-longest',
+									name: 'Longest run',
+									value: longest.text,
+									label: `Longest run, ${longest.text}`,
+									dataValue: longest.value
+								})
+							]
+						: []),
+					...(easyHr
+						? [
+								row({
+									key: 'efforts-hr',
+									testid: 'efforts-hr',
+									name: 'Easy heart rate',
+									value: `${num(easyHr.avgHr!, 0)}${NBSP}bpm`,
+									label: `Easy heart rate, ${num(easyHr.avgHr!, 0)} bpm`,
+									dataValue: easyHr.avgHr
+								})
+							]
+						: [])
+				],
+				changeWidth: 'date',
+				lines: d.efforts.some((x) => x.reported.length > 0)
+					? []
+					: [
+							{
+								text: 'No race in these weeks. Log one as a run and it shows here.',
+								tone: 'note'
+							}
+						]
 			})
 		);
 	}
 	if (history) {
 		const hr = r.heartRate;
+		// Heart rate's sentence and answer read the same averages.
+		const averages = d.heartRate.byType.map((h) => ({
+			type: SESSION_TYPE_LABEL[h.sessionType],
+			easy: h.sessionType === 'easy_run',
+			bpm: h.avgHr === null ? null : `${num(h.avgHr, 0)}${NBSP}bpm`
+		}));
 		closers.push(
 			closer({
 				key: 'heart-rate',
 				title: 'Heart rate',
-				answer: words.heartRateAnswer(
-					hr.tracked,
-					d.heartRate.byType.map((h) => ({
-						type: SESSION_TYPE_LABEL[h.sessionType],
-						easy: h.sessionType === 'easy_run',
-						bpm: h.avgHr === null ? null : `${num(h.avgHr, 0)}${NBSP}bpm`
-					}))
-				),
+				answer: words.heartRateAnswer(hr.tracked, averages),
 				testid: 'running-hr',
+				statement: words.heartRateStatement(hr.tracked, averages),
 				rows: d.heartRate.byType.map((h) =>
 					row({
 						key: `hr-${h.sessionType}`,
@@ -286,17 +348,27 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 				lines: hr.tracked ? [] : [{ text: hr.text, testid: 'hr-hint' }]
 			})
 		);
-		if (pacesCloser)
+		if (pacesCloser) {
+			// The pace the view's clause names (the rowed types' order), else the first type with a real
+			// trend, in the order the page lists them.
+			const first = moving ?? paces.find((p) => p.t.trend?.result.verdict === 'real_trend');
+			const firstTrend = first?.t.trend?.result;
 			closers.push(
 				closer({
 					key: 'paces',
 					title: 'Pace by run type',
 					answer: null,
+					statement: words.pacesStatement(
+						first && firstTrend?.verdict === 'real_trend'
+							? { name: first.name, better: firstTrend.good === true }
+							: null
+					),
 					rows: paces.map((p) => paceRow(p, !rowed.has(p.t.sessionType))),
 					wide: true,
 					twins: paceTwins
 				})
 			);
+		}
 	}
 
 	// ---- How it's worked out (6.2, 3.5).
