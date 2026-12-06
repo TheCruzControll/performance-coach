@@ -146,7 +146,7 @@ and updates milestones.md.
   load, the when-line and the sentences of a session and a run, What happened, a class's rows),
   and `history.server.ts` has two builders over them, `pastRow` and `pastDetail`, unit-tested over
   real rows. The page does not use either yet, so History looks and reads as before; `v2/16b`
-  draws the list from them. `listWorkouts`' planned exercises gain `working`, the planned sets
+  draws the list from them. `getWorkoutDetail`'s planned exercises gain `working`, the planned sets
   that are not a warm-up or a ramp. Nothing is added to a route's script, styles or the precache.
   The integration test and the unit tests are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
