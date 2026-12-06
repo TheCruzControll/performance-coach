@@ -6,6 +6,7 @@
  */
 import type { CustomMetric } from '#lib/domain/training/types.ts';
 import type { OtherSessionKind } from '#lib/domain/training/vocabulary.ts';
+import type { WorkoutView } from '#lib/domain/workout/index.ts';
 
 /** The "What kind" list, in Paper's order and words. */
 export const KIND_CHOICES: readonly { value: OtherSessionKind; label: string }[] = [
@@ -92,3 +93,27 @@ export function ownSessionLine(startedAt: string, now: number): string {
 				: `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 	return `${words} · your own session`;
 }
+
+/** What the class's live screen says under the clock, once the plan's words have run out. */
+const FINISH_WHEN_OUT = 'Finish when you’re out.';
+
+/**
+ * The hint under the class clock (Paper F7): a planned class's minutes and effort, `90 min planned
+ * at effort 7. Finish when you’re out.`, or a session of your own's `The clock is all there is to do.
+ * Finish when you’re out.` The plan's target intensity stays on screen (spec Q7).
+ */
+export function classHint(view: WorkoutView): string {
+	const plan = view.kit?.kind === 'other' ? view.kit.other : null;
+	if (view.workout.plannedSessionId === null || !plan) {
+		return `The clock is all there is to do. ${FINISH_WHEN_OUT}`;
+	}
+	const effort = plan.targetRpe !== null ? ` at effort ${plan.targetRpe}` : '';
+	return `${plan.durationMinutes} min planned${effort}. ${FINISH_WHEN_OUT}`;
+}
+
+/** The class clock's hint while its stopwatch is paused (the × menu's Pause). */
+export const CLASS_PAUSED_HINT = 'Paused. The × menu resumes it.';
+
+/** How was it?'s Save, which ends the session: `Save class`, or `Save session` for any other kind. */
+export const saveWords = (kind: OtherSessionKind): string =>
+	kind === 'class' ? 'Save class' : 'Save session';

@@ -119,6 +119,7 @@
 	}
 	/** The effort scale picks one value at a time; it starts unpicked, as a set just logged does. */
 	let effort = $state<number | null>(null);
+	let effortTen = $state<number | null>(null);
 
 	// ---- The set's sheets (v2/10c), each fetched on its first opening ------------------------
 
@@ -235,6 +236,18 @@
 		<div class="state" data-testid="effort-state">
 			<p class="caption">Picked: {effort ?? 'none'}</p>
 			<EffortRow value={effort} onpick={(value) => (effort = value)} />
+		</div>
+		<!-- A run's and a class's effort (v2/13a): 1 to 10, the pick taken back with Leave it out. -->
+		<div class="state" data-testid="effort-ten-state">
+			<p class="caption">Picked: {effortTen ?? 'none'}</p>
+			<EffortRow
+				scale="ten"
+				legend="How hard was the run?"
+				value={effortTen}
+				clearable
+				onpick={(value) => (effortTen = value)}
+				onclear={() => (effortTen = null)}
+			/>
 		</div>
 	</Section>
 

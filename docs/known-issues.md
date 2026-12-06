@@ -8,6 +8,28 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
+  class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
+  done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no
+  distance (Q4); Done has no coach sentence and says 'saved' only on Finished (Q5); last week's
+  segments are not shown (Q6); the target intensity stays in the hint (Q7); 'Add something to
+  track' is for a session of your own (Q8); F9's start is not rebuilt (Q9); What kind is How was
+  it?'s first row (Q10); Save ends the class (Q11); Swap and Ask the coach move to the class's ×
+  menu (Q12) and stay in What happened? on a run (Q13); Leave it out clears an effort (Q14); a
+  run's before-you-start screen follows v2/10's Q1 (Q15). 13a builds only the words, the kept
+  time and the ten scale; no screen of the row shows yet. Closed by: the owner's answers, or
+  each default confirmed when the row's last sub-row merges.
+- **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
+  The kept time is the run's stopwatch less every logged segment's time, with no stored
+  per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch
+  (the × menu's Pause) pauses it. The run's total time stays the stopwatch's. Closed by: a stored
+  segment start, if the owner wants the exact time kept.
+- **A run's stored pace counts time-only segments with no distance (v2/13a, Q4).** A warm-up, a
+  timed recovery or a cool-down logs its time and no distance, so `run_records`' generated pace
+  (time over distance) reads slower than any segment run. Done shows 'Interval pace' for an
+  interval run, from the intervals alone, but History and the stored row keep the run's. Closed
+  by: a separate row that leaves time-only segments out of the stored pace (a migration).
+
 - **v2/17a's words rest on defaults the owner has not confirmed (spec Q5, Q11).** The weekly
   statement is composed from the stored numbers by rule ('A full week. Two things should change'),
   where Paper writes 'A strong week', which no rule judges. The review the list calls ready is the one
@@ -23,6 +45,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   saved on this device' where Paper's words say 'phone' (the app says 'device', as v2/10 does).
   Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change to
   `past-list.ts` (the figure) and `WorkoutList.svelte` (the label).
+- **v2/16c's past session rests on defaults the owner has not confirmed (spec Q5, Q7).** Paper draws
+  a past session with no stat cells, so every figure the page showed (duration, working sets,
+  volume, pace, heart rate, session RPE, load in AU, each set's RPE and marks, the estimated 1RM,
+  every record with what it beat, swap reasons, pain actions and notes, the plan line by line) is
+  under 'Every set and number' / 'Every number', closed (Q5). A run's repeats are one row per
+  segment as logged, where Paper groups six 800 m repeats into one row and leaves the recoveries
+  out (Q7). Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change
+  to `pastDetail` (`history.server.ts`) and `WorkoutDetail.svelte`.
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),
@@ -135,14 +165,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   format is 24 characters, which is not true of it. The default is Q9 in docs/decisions.md.
   Closes when the owner picks the alternative (naming the older set too) or replaces the set.
 - **A body save from a second source fails briefly during the weight-tracking deploy.** For the few minutes before the new code is live, or after a rollback past it, the old body save meets the one-per-day index (`body_weight_entries_owner_day_uq`): a Profile save on a day that already has an onboarding weigh-in answers 500 and saves nothing. It closes once the new code serves, which replaces the day's entry.
-- **A workout's History page shows an estimated 1RM to 0.01 kg; the finish, the rest of Progress
-  and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads 'Estimated 1RM ·
-  123.3 kg' on the workout's History page (`detailView` in
-  `src/routes/(app)/progress/workouts/[[id]]/history.server.ts`), which formats it as a logged
-  weight, while the finish (`src/routes/workout/finish.ts`, since v2/10g), the exercise detail,
-  the strength dashboard, the exercise-history sheet and the coach's history tools say 123.5 kg
-  (`roundEstimate` in `src/lib/domain/units.ts`). Found fixing S5, the coach quoting an unrounded
-  e1RM. Closes when the History page rounds an estimate with `roundEstimate`.
 - **Sessions logged after they were done, and finished before S4's fix, keep the stopwatch's
   seconds as their duration.** Finish used to start the duration from the stopwatch alone, so a
   Muay Thai class logged as 90 minutes and finished a minute after Start stored 60 seconds
@@ -1217,12 +1239,6 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   in the nightly serial legs only, not on pull requests. Its path differs by weekday and it has
   passed only on a Saturday in London; WebKit has not run it. Closes when it has passed on all
   seven weekdays.
-
-- **The coach's scenario tests cover one of the three PRD §5 examples.** Only the squats before
-  hard Muay Thai runs through `runTurn` with the MockProvider
-  (`tests/integration/coach/tools-periodisation.test.ts`); the long run and the intervals are
-  tested as domain rules only. Found writing M7's status. Closes when the coach's scripted turns
-  cover those two as well.
 
 - **A deload's review still points at the stale proposal after Propose again.** The review keeps
   naming the proposal it was made from, so going back shows "This deload is out of date" for as long as

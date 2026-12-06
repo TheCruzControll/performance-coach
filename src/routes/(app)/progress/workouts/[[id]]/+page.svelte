@@ -188,9 +188,6 @@
 		</div>
 	{:else if split}
 		<div class="pane" aria-busy={opening ? 'true' : undefined}>
-			<a class="back-link to-list" href={LIST} data-testid="back-to-list">
-				<Icon name="chevron-left" size={16} /> History
-			</a>
 			{#if detail}
 				{#key detail.id}<WorkoutDetail {detail} />{/key}
 			{:else}
@@ -314,12 +311,8 @@
 		padding-bottom: var(--space-10);
 	}
 
-	.to-list {
-		display: none;
-	}
-
 	/* Below 1024 px the list and a workout are separate screens: with one open, only the title
-	   (for a screen reader) stays of the list, and the pane brings its own way back. */
+	   (for a screen reader) stays of the list, and the workout brings its own way back. */
 	@media (width < 64rem) {
 		/* :global reaches the groups WorkoutList draws as the list's children (its own scope). */
 		.selected .list > :global(:not(h1)) {
@@ -337,10 +330,6 @@
 
 		.history:not(.selected) .pane {
 			display: none;
-		}
-
-		.selected .to-list {
-			display: inline-flex;
 		}
 	}
 

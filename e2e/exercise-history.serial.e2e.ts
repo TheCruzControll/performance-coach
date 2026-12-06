@@ -33,6 +33,7 @@ import { gotoWorkout, seedWorkout, workoutDay } from './workout-support';
 
 const HISTORY = '/progress/workouts';
 const DAY = 24 * 60 * 60 * 1000;
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const HISTORY_API = '**/api/exercises/*/history*';
 
 // page.route never sees a request from a page the service worker controls on WebKit.
@@ -183,7 +184,8 @@ test.describe('with two synced workouts of back squat', () => {
 		const detail = `${HISTORY}/${latest.workoutId}`;
 		await gotoHydrated(page, detail);
 		const open = page.getByTestId('workout-detail').getByTestId('exercise-history-open');
-		await expect(open).toHaveText(latest.name);
+		// The name comes first (WCAG 2.5.3): the row's drawn words, then the sets and the load.
+		await expect(open).toHaveText(new RegExp(`^\\s*${escapeRegExp(latest.name)}`));
 		await open.click();
 		await expectBothSessions(page);
 		await expect(page).toHaveURL(detail);

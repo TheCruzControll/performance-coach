@@ -898,8 +898,13 @@ later-pass screen).
   1024 px the list beside the picked workout's detail on the same route (`aria-current`); with
   none picked, 'Pick a session and it shows here.' Below 1024 px the list and the detail are
   separate screens, and opening one moves focus to the detail's title. Nothing finished, or a
-  failed read, is one readable column: a statement at the foot with one button. An exercise's name
-  opens its history as a centred dialog.
+  failed read, is one readable column: a statement at the foot with one button. A past workout is
+  its rows, not cards: the title and when-line (a day and its length), one row per exercise (sets
+  and heaviest load; it opens its last times as a centred dialog), a run's row per segment, a
+  class's rows, one sentence, What happened (a row each for a record, a swap, pain and the plan)
+  and the owner's note; every other number is under 'Every set and number' (a run's and class's
+  'Every number'), a closed disclosure at the foot. A phone's top line is 'History' back to the
+  list; with the list beside it the when-line leads the row and there is no back link.
 
 ### Verification
 
@@ -1155,7 +1160,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SetRow`                         | `src/lib/ui/workout`, like the next six. One set, a row of Sets so far (v2/10d): number, target or what was done, its state in words (to do, now, done, missed, skipped, extra, not saved); a logged one is a button to its editor.                                                                         |
 | `RpeChips`                       | RPE 6–10 in halves and 'No RPE', two rows of native radios in a fieldset: one Tab stop, arrows move the choice, a tick beside the ring. Since v2/10d the set editor, a run's and a class's `Summary` and Fix only.                                                                                          |
-| `EffortRow`                      | The effort after a set (v2/10a): 6 to 10 in five 52 px native radios, each named by its numeral in a fieldset; Easy and All out under the ends. Picked, the inverse fill.                                                                                                                                   |
+| `EffortRow`                      | The effort after a set (v2/10a): 6 to 10 in five 52 px radios named by their numerals, in a fieldset; Easy and All out under them; picked is the inverse fill. `scale="ten"` (v2/13a, a run's or class's effort): 1 to 10 in two rows, an `error` line, `clearable` with 'Leave it out'.                    |
 | `HoldClock`                      | A timed set held (v2/10f): the label line, the time held counting up from 0:00 in 112 px numerals (a timer named Held), a 3 px bar filling to the target as one CSS animation, 'of 0:45'; 'Time' said politely as it is reached. The set screen's block while held.                                         |
 | `Stopwatch`                      | The workout's running time (a `timer`, not announced each second); the time is the Pause button; paused, it dims and opens Resume and Reset. `variant="plain"` (v2/10d) is the top line's clock: the time alone in its 44 × 44 button.                                                                      |
 | `SyncPill`                       | Saved, Saving…, Offline · N pending, Retrying in n s, N need attention, Sign in to sync, Finish adding your passkey: icon and words, a fixed box, a 44 px button to the sync sheet.                                                                                                                         |
@@ -1194,7 +1199,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `SessionFields`                  | The Fix editor's fields (`OtherFixSheet`): type, duration, RPE chips, each metric's control (`MetricField`) and notes; unchanged until v2/12.                                                                                                                                                               |
 | `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History's groups: the workouts waiting to send (not links), then each week or month under its label, one `PastRows` each; Show older is the page's.                                                                                                                   |
 | `PastRows`                       | `src/routes/(app)/progress/workouts`. Route-local. A 60 px row with a hairline: its day, name and up to two values; a link, a button or a div. A list's figure is read out only; `aria-current` sets the name in 600.                                                                                       |
-| `WorkoutDetail`                  | One workout in words: its numbers, PRs, sets with RPE and states, a run's segments (`RunDetail`) or a session's metrics (`OtherDetail`); a name opens its history sheet.                                                                                                                                    |
+| `WorkoutDetail`                  | `src/routes/(app)/progress/workouts`. A past workout as rows (`PastRows`): title, when-line, exercises, segments or a class's facts, a sentence, What happened, the note, and Every set and number, a closed `details` with every figure; an exercise row opens its history sheet.                          |
 | `ResumeBar`                      | `src/routes/(app)`. One plain line on the tab bar: Resume {title} with the time, the sync pill and a chevron, N changes waiting to sync, or Continue here on Today; it raises `--resume-inset`, so it covers nothing.                                                                                       |
 | `HeldScreen`                     | `src/routes/(app)`. While another screen loads: its last copy dimmed to 40 %, else the tab's title and four short bars (aria-busy, 'Loading Train'); inert, fixed over the column under the nav.                                                                                                            |
 
