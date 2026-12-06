@@ -15,13 +15,25 @@ export const partHref = (key: string, part: string) => `${reviewHref(key)}?part=
 export const DETAIL = 'detail';
 
 /**
- * Where a part's back link goes, and what it says: the week in detail leads back to the review
- * (`Review`), every other part to the detail (`The week`, 9.1's table).
+ * What a review's detail is called as a way back from one of its sections: 'The week' for a weekly
+ * review, the block's name for a block's ('Base'; its title with none).
  */
-export function backOf(key: string, part: string): { href: string; label: string } {
+export const detailLabel = (
+	review: { kind: 'weekly' } | { kind: 'cycle'; name: string | null; title: string }
+) => (review.kind === 'weekly' ? 'The week' : review.name?.trim() || review.title);
+
+/**
+ * Where a part's back link goes, and what it says: the detail leads back to the review (`Review`),
+ * every other part to the detail, named `detail` (`The week`, or the block's name, 9.1's table).
+ */
+export function backOf(
+	key: string,
+	part: string,
+	detail = 'The week'
+): { href: string; label: string } {
 	return part === DETAIL
 		? { href: reviewHref(key), label: 'Review' }
-		: { href: partHref(key, DETAIL), label: 'The week' };
+		: { href: partHref(key, DETAIL), label: detail };
 }
 
 /** The section a part opens: the part 'muay-thai' is the section 'muay_thai'. */

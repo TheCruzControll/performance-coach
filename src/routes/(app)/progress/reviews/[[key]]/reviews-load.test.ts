@@ -924,7 +924,8 @@ describe('cycle reviews', () => {
 			kind: 'cycle',
 			key: `c-${ID}`,
 			summary: 'Old block.',
-			dates: 'Mon 5 Oct – Sun 1 Nov'
+			statement: 'Old block.',
+			span: 'Four weeks, 5 October to 1 November'
 		});
 		// The block's rows lead; the week after them is the one nobody reviewed.
 		expect(data.rows.map((r) => r.state)).toEqual(['due', 'reviewed', 'not_reviewed']);

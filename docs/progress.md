@@ -274,6 +274,23 @@ and updates milestones.md.
   while a post is on its way, Change next week keeps the focus when it fails, a Keep refused after
   its sheet closed says so on the page, and Keep's success focuses the review's title. Nothing
   stored changes. The e2e specs, the budgets and the axe runs are CI's to prove.
+- **Instrument v2 a block review is a statement, its facts and its detail (`v2/17f`), the sixth of
+  eight for `v2/17`.** `CycleReview.svelte` opens as a week does: its top line ('Base block'), the
+  statement in 32/38 (`blockStatement`: 'Base is done. Build is ready to start'), the coach's words,
+  one out-of-date line (no Refresh: it shows the block as it was), and the facts as static rows
+  (Sessions, the lift that moved most, 'Up 5 kg') over a row to 'The block in detail', whose eight
+  lines (Sessions, Goals, Strength, Running, Fatigue, Hard sets, Exercises, Easier week) each open
+  a page of the same route (`?part=`, `Parts.svelte`; `next` is `v2/17g`'s and is the 404 page
+  until then). Goals says how many are on course, a row each; Exercises lists the swaps first ('Swap
+  for cable curl'), then those that stay, with no keep taps yet; every other section is its
+  statement, its items with their figures and each chart's numbers under 'See the numbers'. No
+  chart is drawn. Once the next block is decided the facts say it ('Next block' 'Planned, version
+  3', 'Not planned' or 'Out of date', then 'See it in your plan' or a line saying why), where
+  the card and 'See version 3 in History' were; while it is to decide the old card stands under
+  the facts, now sent as markup and hydrated in place (`CycleBody`), until `v2/17g`. The earlier
+  cycles' list is the reviews list's rows. `ReviewSections` and `ChartBlock` are deleted, and
+  `sections.ts` loses its chart heights. Nothing stored changes. The e2e specs, the budgets and the
+  axe runs are CI's to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

@@ -1,10 +1,10 @@
 import { error } from '@sveltejs/kit';
 import { browser } from '$app/env';
 import { resolve } from '$app/paths';
-import type { Component, Snippet } from 'svelte';
+import type { Component } from 'svelte';
 import type { PageLoad } from './$types';
 import type { CycleReviewData } from './cycle-data';
-import type { ReviewRow, WeeklyReviewData } from './load';
+import type { WeeklyReviewData } from './load';
 import {
 	importBody,
 	importParts,
@@ -27,7 +27,6 @@ const VIEWS = {
 /** Each kind's view takes that kind's review, which is the one selected, and its own props. */
 type View = Component<{
 	review: WeeklyReviewData | CycleReviewData;
-	earlierCycles?: Snippet<[ReviewRow[]]>;
 	Body?: Component<BodyProps>;
 	body?: Promise<Component<BodyProps>>;
 	served?: string;
@@ -59,10 +58,9 @@ export const load: PageLoad = async ({ data, url }) => {
 	}
 	const { selected } = data;
 	if (part !== null) {
-		// Only the parts the review has (a block's come with v2/17f); the server load does not run
-		// again to move between a review and its parts, as it reads nothing of the query.
-		if (selected.kind !== 'weekly' || !selected.parts.some((p) => p.id === part))
-			error(404, 'Not found');
+		// Only the parts the review has (a block's `next` comes with v2/17g); the server load does not
+		// run again to move between a review and its parts, as it reads nothing of the query.
+		if (!selected.parts.some((p) => p.id === part)) error(404, 'Not found');
 		// The part's code, awaited as the view is, only for a part; a failure is the page's to say
 		// (it stays on the review's way back, with Try again), never the (app) error boundary's.
 		const Parts = await importParts().catch((failed: unknown): PartsView | null => {

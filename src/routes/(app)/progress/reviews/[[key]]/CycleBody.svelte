@@ -1,63 +1,30 @@
 <!--
   @component
-  The cycle review's sections after its hero (CycleReview), in a chunk of their own that loads
-  after hydration (review-body.ts): the server sends them as static markup, which the page keeps
-  and hydrates in place, so first paint and no-JS never wait for them, and a section opened
-  meanwhile stays open.
+  The block review under its facts (CycleReview), in a chunk of its own that loads after hydration
+  (review-body.ts): the server sends it as static markup, which the page keeps and hydrates in place,
+  so first paint and no-JS never wait for it, and only the facts' code counts towards initial JS.
 
-  Goal progress, strength and endurance progression (lazy LineCharts labelled estimated),
-  accumulated fatigue, volume and intensity, exercise effectiveness leading to Keep or Rotate (its
-  table after its rows), and adherence with the deload need (ReviewSections). Its one part is a
-  row of the review's grid, as if CycleReview rendered it itself.
+  - The next block, while there is one to decide (NextCycleCard, until v2/17g replaces it with one
+    Start and its sheet): what it will be and why it changes, when it starts, then Start. Until the
+    code has taken the markup over, the form posts as sent, as it does without JavaScript. What was
+    decided, or why nothing is, is a row of the facts (next-block-facts.ts).
+
+  Every section is a page of its own (Parts, spec v2/17f).
 -->
 <script lang="ts">
 	import type { CycleReviewData } from './cycle-data';
+	import NextCycleCard from './NextCycleCard.svelte';
 	import type { BodyProps } from './review-body';
-	import ReviewSections from './ReviewSections.svelte';
-	import type { SectionView } from './sections';
 
 	let { review }: BodyProps<CycleReviewData> = $props();
 </script>
 
-{#snippet after({ table }: SectionView)}
-	{#if table}
-		<table data-testid="section-table">
-			<thead>
-				<tr>
-					<th scope="col">{table.rowHeader}</th>
-					{#each table.columns as column (column.label)}<th scope="col">{column.label}</th>{/each}
-				</tr>
-			</thead>
-			<tbody>
-				{#each table.rows as row, i (i)}
-					<tr>
-						<th scope="row">{row.label}</th>
-						{#each row.values as value, j (j)}<td>{value}</td>{/each}
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	{/if}
-{/snippet}
-
-<div class="sections"><ReviewSections sections={review.sections} {after} /></div>
+{#if review.next?.state === 'open'}
+	<div class="next-slot"><NextCycleCard next={review.next} reviewId={review.id} /></div>
+{/if}
 
 <style>
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: var(--text-sm);
-		line-height: var(--leading-normal);
-	}
-
-	th,
-	td {
-		padding: var(--space-2);
-		text-align: start;
-		vertical-align: top;
-	}
-
-	.sections:empty {
-		display: none;
+	.next-slot {
+		padding-top: var(--space-7);
 	}
 </style>

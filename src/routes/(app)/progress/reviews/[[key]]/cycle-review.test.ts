@@ -1,239 +1,321 @@
 /**
- * The cycle review as the server renders it (what a browser without JavaScript shows): the hero
- * with each count's value in data-value, every section a disclosure with its verdict line, each
- * progression chart's room holding its table twin, the effectiveness table with Keep or Rotate
- * (the sections are CycleBody, sent as the markup the load rendered), the out-of-date notice, the
- * History link, the earlier cycles the page passes in, and the coach's write-up: absent before
- * M6, being written, why there is none, or the stored text with 'Discuss with your coach'. The
- * e2e spec covers the browser.
+ * The block review as the server renders it (what a browser without JavaScript shows), over data the
+ * real builders make (cycleReviewData and nextCycleView over cycle-fixtures.ts): the top line and the
+ * way back, the statement, the reading's frame, the facts as rows (Sessions says its percentage to a
+ * screen reader, the lift that moved most, what the next block came to), the row to the block in
+ * detail (every section is a page of its own: parts.test.ts), the out-of-date line, the foot's one
+ * thing, and the next block's card as the markup the load sent while it is still to decide
+ * (CycleBody). The e2e specs cover the browser.
  */
-import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import type { CycleReviewData } from './cycle-data.ts';
-import type { NextCycleView } from './next-cycle-data.ts';
+import { cycleReviewData, type CycleReviewData } from './cycle-data.ts';
+import { PREVIEW, view } from './cycle-fixtures.ts';
+import type { Narration } from './load.ts';
+import { nextCycleView } from './next-cycle-data.ts';
 import { servedBody } from './review-body.ts';
 import CycleBody from './CycleBody.svelte';
 import CycleReview from './CycleReview.svelte';
-import type { ReviewRow } from './load.ts';
 import { linesOf } from './write-up.ts';
 
-const table = (label: string, value: string) => ({
-	rowHeader: 'Session',
-	columns: [{ label: 'Back squat', unit: 'kg' }],
-	rows: [{ label, values: [value] }]
+const TODAY = '2026-11-23';
+type View = Parameters<typeof view>[0];
+
+/** A review as the load builds it: its next block's card and facts come from its view. */
+const review = (shown: View = {}, parts: Partial<CycleReviewData> = {}): CycleReviewData => {
+	const seen = view(shown);
+	const next = nextCycleView(seen, { today: TODAY, programStartsOn: null });
+	return { ...cycleReviewData(seen, [], { next, today: TODAY }), ...parts };
+};
+const OPEN: View = { previews: [PREVIEW], decision: { state: 'undecided', proposalId: 'p' } };
+const APPLIED: View = {
+	decision: { state: 'applied', proposalId: 'p', versionId: 'v', versionNumber: 2 }
+};
+
+const DISCUSS = '/coach?ask=Hi&from=cycle_review&ref=review%3Ac-review-1';
+const writing =
+	'I’m going through the four weeks of Base. It takes about a minute, and you can leave.';
+const narration = (view: Narration['view']): Narration => ({
+	target: { kind: 'cycle', id: 'review-1' },
+	view,
+	lines: linesOf(view, writing),
+	writing,
+	discuss: DISCUSS
+});
+const WRITTEN = narration({
+	state: 'written',
+	text: 'Fact: You completed 22 of 24 sessions.\n\nRecommendation: Keep the plan.',
+	blocks: []
 });
 
-const review = (parts: Partial<CycleReviewData> = {}): CycleReviewData => ({
-	kind: 'cycle',
-	id: 'review-1',
-	key: 'c-review-1',
-	title: 'Base',
-	dates: 'Mon 26 Oct – Sun 22 Nov',
-	weeks: 4,
-	summary: 'Base: 22 of 24 sessions done.',
-	legacy: false,
-	adherence: {
-		...{ pct: 91.7, text: '92%', level: 'good', words: '22 of 24 sessions done · On plan' },
-		counts: [
-			{ label: 'Planned', value: 24, words: '24 sessions' },
-			{ label: 'Missed', value: 1, words: '1 session' }
-		]
-	},
-	sections: [
-		{
-			id: 'strength',
-			title: 'Strength progression',
-			verdict: { level: 'good', words: 'Strength progression: 1 of 1 main lift progressed' },
-			items: [],
-			chart: null,
-			charts: [
-				{
-					body: 'line',
-					data: { title: 'Back squat estimated 1RM', slots: [], series: [] },
-					title: 'Back squat estimated 1RM',
-					context: ['The block', 'Estimated'],
-					summary: 'Up 7.5 kg from the first session to the last: 120 to 127.5 kg.',
-					table: table('Session on Mon 26 Oct', '120'),
-					height: '9rem'
-				}
-			]
-		},
-		{
-			id: 'effectiveness',
-			title: 'Exercise effectiveness',
-			verdict: { level: 'watch', words: '1 exercise to keep, 1 to rotate' },
-			items: [],
-			chart: null,
-			table: {
-				rowHeader: 'Exercise',
-				columns: [{ label: 'How it did' }, { label: 'Next block' }],
-				rows: [{ label: 'Curl', values: ['Held. Stalled', 'Rotate · a fresh stimulus'] }]
-			}
-		}
-	],
-	stale: null,
-	earlier: [],
-	history: null,
-	writeUp: null,
-	next: null,
-	...parts
-});
-
-/** The page as the server sends it: the view, with the sections the load rendered (+page.ts). */
 const html = (data: CycleReviewData, props = {}) =>
-	render(CycleReview, {
-		props: { review: data, served: render(CycleBody, { props: { review: data } }).body, ...props }
-	}).body;
+	render(CycleReview, { props: { review: data, ...props } }).body;
 const text = (fragment: string) =>
 	fragment
 		.replace(/<!--[\s\S]*?-->/g, '')
 		.replace(/<[^>]+>/g, ' ')
 		.replace(/\s+/g, ' ')
 		.trim();
-/** One section's markup: from its element to the next section's (its body follows its details). */
-const sectionOf = (body: string, id: string) => {
-	const rest = body.slice(body.search(new RegExp(`<div[^>]*data-section="${id}"`)));
-	const next = rest.slice(1).search(/<div[^>]*data-testid="review-section"/);
-	return next < 0 ? rest : rest.slice(0, next + 1);
-};
+const tagOf = (body: string, testId: string) =>
+	new RegExp(`<[^>]*data-testid="${testId}"[^>]*>`).exec(body)?.[0] ?? '';
+const rows = (body: string) =>
+	/<ul[^>]*data-testid="review-facts"[\s\S]*?<\/ul>/.exec(body)?.[0] ?? '';
 
-describe('the cycle review on the server', () => {
-	it('the hero: the block, its summary, adherence and each count’s value', () => {
-		const body = html(review());
-		expect(body).toMatch(/<h2 id="review-title"[^>]*>Base<\/h2>/);
-		expect(text(body)).toContain('Cycle review · Mon 26 Oct – Sun 22 Nov');
-		expect(body).toMatch(/data-value="91.7"[^>]*data-testid="review-adherence"/);
+describe('the block review on the server', () => {
+	it('the top line: the way back to the reviews and the block’s title, which a phone focuses', () => {
+		const data = review();
+		const body = html(data);
+		expect(body).toMatch(/<h2 id="review-title" tabindex="-1"[^>]*>Base block<\/h2>/);
+		const back = tagOf(body, 'back-to-reviews');
+		expect(back).toContain('href="/progress/reviews"');
+		expect(back).toContain('data-sveltekit-preload-data="off"');
+		expect(text(/<a[^>]*data-testid="back-to-reviews"[^>]*>([\s\S]*?)<\/a>/.exec(body)![1]!)).toBe(
+			'Reviews'
+		);
+		expect(tagOf(body, 'cycle-review')).toContain('data-kind="cycle"');
+		expect(body).not.toContain('Cycle review ·');
+		expect(body).not.toContain('role="meter"');
+	});
+
+	it('says what the block came to as one statement, a paragraph under the title', () => {
+		const data = review(OPEN);
+		const body = html(data);
+		expect(data.statement).toBe('Base is done. Build is ready to start');
 		expect(body).toMatch(
-			/data-value="24"[^>]*data-testid="review-count-planned"[^>]*>24 sessions planned</
+			/<p class="[^"]*" data-testid="review-statement">Base is done\. Build is ready to start<\/p>/
 		);
+		expect(body).not.toMatch(/<h[1-6][^>]*data-testid="review-statement"/);
+	});
+
+	it('the stored summary stays as the article’s hidden description', () => {
+		const body = html(review());
+		expect(tagOf(body, 'cycle-review')).toContain('aria-describedby="review-summary"');
 		expect(body).toMatch(
-			/data-value="1"[^>]*data-testid="review-count-missed"[^>]*>1 session missed</
+			/<p id="review-summary" class="visually-hidden" data-testid="review-summary">Base: 22 of 24 sessions done\.<\/p>/
 		);
 	});
 
-	it('each section with its verdict line; a chart’s room holds its table twin', () => {
-		const body = html(review());
-		const strength = sectionOf(body, 'strength');
-		expect(text(strength)).toContain('Strength progression: 1 of 1 main lift progressed');
-		const twin = /<noscript>([\s\S]*?)<\/noscript>/.exec(strength)![1]!;
-		expect(text(twin)).toContain('Back squat estimated 1RM: Up 7.5 kg');
-		expect(text(twin)).toContain('Session on Mon 26 Oct 120');
-	});
-
-	it('effectiveness: a table in words, leading to Keep or Rotate', () => {
-		const body = html(review());
-		const section = sectionOf(body, 'effectiveness');
-		const found = /<table[^>]*data-testid="section-table"[\s\S]*?<\/table>/.exec(section)![0];
-		expect(text(found)).toBe(
-			'Exercise How it did Next block Curl Held. Stalled Rotate · a fresh stimulus'
-		);
-		expect(found).toMatch(/<th scope="row"[^>]*>Curl<\/th>/);
-	});
-
-	it('sends the sections as the markup the load rendered, after the notice and before the next block', async () => {
-		const next = {
-			...{ state: 'applied', title: 'Next block planned · version 2', words: 'In your plan.' },
-			...{ folded: false, previews: [], rotated: [], deload: null, link: null }
-		} as NextCycleView;
-		const data = review({
-			stale: { words: 'Computed before 2 later changes', detail: 'Since.' },
-			next
+	describe('the facts', () => {
+		it('Sessions, which says its percentage to a screen reader, and the lift that moved most, as static rows', () => {
+			const data = review();
+			const list = rows(html(data));
+			const sessions = /<li[^>]*data-testid="review-adherence"[\s\S]*?<\/li>/.exec(list)![0];
+			expect(sessions).toContain('data-value="91.7"');
+			expect(sessions).not.toMatch(/<a |<button/);
+			expect(text(sessions)).toBe('Sessions 22 of 24 , 92 %');
+			const lift = /<li[^>]*data-testid="review-lead-lift"[\s\S]*?<\/li>/.exec(list)![0];
+			expect(lift).not.toMatch(/<a |<button/);
+			expect(text(lift)).toBe(
+				`${data.leadLift!.name} ${data.leadLift!.value}`.replace(/\s+/g, ' ')
+			);
+			expect(text(lift)).toMatch(/^Back squat Up /);
 		});
-		const served = await servedBody({ review: data });
-		expect(served).toContain('data-section="strength"');
-		expect(served).toContain('data-testid="section-table"');
-		const sent = render(CycleReview, { props: { review: data, served } }).body;
-		expect(sent).toMatch(
-			/<div data-served(="")? style="display: contents">(<!--[^>]*-->)*<div class="sections/
-		);
+
+		it('with nothing due, Sessions says so and carries no percentage', () => {
+			const seen = view();
+			const none = { ...seen.snapshot!, adherence: { ...seen.snapshot!.adherence, pct: null } };
+			const data = cycleReviewData(view({ snapshot: none }), [], { today: TODAY });
+			const list = rows(html(data));
+			expect(list).toContain(', nothing due');
+			expect(list).not.toContain('data-value=');
+		});
+
+		it('the block in detail is the last row, and opens its page: the same route with ?part=detail', () => {
+			const body = html(review());
+			const link = /<a[^>]*data-testid="review-detail-row"[\s\S]*?<\/a>/.exec(body)![0];
+			expect(link).toContain(
+				'href="/progress/reviews/c-6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b?part=detail"'
+			);
+			expect(text(link)).toBe('The block in detail');
+			expect(body.indexOf('review-lead-lift')).toBeLessThan(body.indexOf('review-detail-row'));
+			expect(rows(body).lastIndexOf('<li')).toBeGreaterThan(rows(body).indexOf('review-lead-lift'));
+		});
+
+		it('every row but the last has its hairline: each row is a list item of one list', () => {
+			const list = rows(html(review(APPLIED)));
+			// Sessions, the lift, Next block, See it in your plan, the block in detail.
+			expect(list.match(/<li\b/g)).toHaveLength(5);
+			expect(list.match(/<ul\b/g)).toHaveLength(1);
+			expect(list).not.toMatch(/<\/li>\s*<(div|section)\b/);
+		});
+
+		it('takes the counts and every section off the review: they are pages now', () => {
+			const body = html(review());
+			for (const gone of [
+				'review-count-',
+				'review-section',
+				'earlier-cycles',
+				'review-history',
+				'next-cycle-slot'
+			])
+				expect(body).not.toContain(gone);
+			expect(body).not.toContain('Computed before');
+		});
+	});
+
+	describe('the next block, decided: rows of the facts', () => {
+		it('planned: its version, then the row to it in the plan', () => {
+			const body = html(review(APPLIED));
+			const next = /<li[^>]*data-testid="next-cycle"[\s\S]*?<\/li>/.exec(body)![0];
+			expect(next).toContain('data-state="applied"');
+			expect(text(next)).toBe('Next block Planned, version 2');
+			const link = /<a[^>]*data-testid="next-cycle-link"[\s\S]*?<\/a>/.exec(body)![0];
+			expect(link).toContain('href="/train/history/2"');
+			expect(text(link)).toBe('See it in your plan');
+			// The row after Next block, in the same list.
+			expect(body.indexOf('next-cycle-link')).toBeGreaterThan(
+				body.indexOf('data-testid="next-cycle"')
+			);
+			expect(body).not.toContain('See version 2 in History');
+		});
+
+		it('turned down elsewhere, or out of date: the row and a line saying why', () => {
+			const elsewhere = html(review({ decision: { state: 'rejected', proposalId: 'p' } }));
+			expect(tagOf(elsewhere, 'next-cycle')).toContain('data-state="decided_elsewhere"');
+			expect(text(/<li[^>]*data-testid="next-cycle"[\s\S]*?<\/li>/.exec(elsewhere)![0])).toBe(
+				'Next block Not planned'
+			);
+			expect(text(/<p[^>]*data-testid="next-cycle-words"[\s\S]*?<\/p>/.exec(elsewhere)![0])).toBe(
+				'You turned it down from your coach inbox, so your plan stays as it is.'
+			);
+			const old = html(
+				review({ decision: { state: 'superseded', proposalId: 'p', reason: 'plan changed' } })
+			);
+			expect(text(/<li[^>]*data-testid="next-cycle"[\s\S]*?<\/li>/.exec(old)![0])).toBe(
+				'Next block Out of date'
+			);
+		});
+
+		it('still to decide: no row, the card stands in its place', () => {
+			const body = html(review(OPEN));
+			expect(rows(body)).not.toContain('Next block');
+			expect(rows(body)).not.toContain('data-testid="next-cycle"');
+		});
+	});
+
+	describe('out of date', () => {
+		it('one line between the reading and the facts, with no Refresh', () => {
+			const body = html(review({ stale: true, laterChanges: 2 }));
+			expect(text(/<p[^>]*data-testid="review-stale"[\s\S]*?<\/p>/.exec(body)![0])).toBe(
+				'You’ve logged training in this block since. It shows the block as it was then.'
+			);
+			expect(body.indexOf('review-stale')).toBeLessThan(body.indexOf('data-testid="review-facts"'));
+			expect(body).not.toContain('review-refresh');
+			expect(body).not.toContain('<form');
+		});
+
+		it('an up-to-date review has none', () => {
+			expect(html(review())).not.toContain('review-stale');
+		});
+	});
+
+	describe('the reading and the foot', () => {
+		it('the stored text as paragraphs after the statement and before the facts; Talk it over is the foot', () => {
+			const body = html(review({}, { narration: WRITTEN }));
+			const section = /<section[^>]*data-testid="review-write-up"[\s\S]*?<\/section>/.exec(
+				body
+			)![0];
+			expect(section).toContain('data-state="written"');
+			expect(text(section)).toContain(
+				'Fact: You completed 22 of 24 sessions. Recommendation: Keep the plan.'
+			);
+			const at = body.indexOf('data-testid="review-write-up"');
+			expect(at).toBeGreaterThan(body.indexOf('data-testid="review-statement"'));
+			expect(at).toBeLessThan(body.indexOf('data-testid="review-facts"'));
+			const discuss = tagOf(body, 'review-discuss');
+			expect(discuss).toContain(`href="${DISCUSS.replaceAll('&', '&amp;')}"`);
+			expect(body.indexOf('review-discuss')).toBeGreaterThan(
+				body.indexOf('data-testid="review-facts"')
+			);
+			const foot = /<div class="foot[^"]*"[^>]*data-foot="link"[\s\S]*?<\/div>/.exec(body)![0];
+			expect(text(foot)).toBe('Talk it over with the coach');
+		});
+
+		it('being written, or why there is none: the sentence, with the numbers still there', () => {
+			const held = html(review({}, { narration: narration({ state: 'writing', ask: true }) }));
+			expect(tagOf(held, 'review-write-up')).toContain('data-state="writing"');
+			expect(
+				text(/<section[^>]*data-testid="review-write-up"[\s\S]*?<\/section>/.exec(held)![0])
+			).toContain(writing);
+			expect(held).toContain('data-testid="review-facts"');
+			const off = html(
+				review(
+					{},
+					{
+						narration: narration({
+							state: 'notice',
+							words: 'The coach is off for now. The numbers are here.',
+							action: null
+						})
+					}
+				)
+			);
+			expect(
+				text(
+					tagOf(off, 'write-up-notice') +
+						/<p[^>]*data-testid="write-up-notice"[\s\S]*?<\/p>/.exec(off)![0]
+				)
+			).toContain('The coach is off for now. The numbers are here.');
+		});
+
+		it('no write-up before M6, and no foot with nothing to say', () => {
+			const body = html(review());
+			expect(body).not.toContain('data-testid="review-write-up"');
+			expect(body).not.toContain('class="foot');
+		});
+	});
+
+	describe('a review written before M6', () => {
+		const legacy = () => {
+			const data = cycleReviewData(view({ legacy: true, snapshot: null }), [], { today: TODAY });
+			return html(data);
+		};
+
+		it('says its summary as the statement, and that the numbers were not kept; no rows, no foot', () => {
+			const body = legacy();
+			expect(text(/<p[^>]*data-testid="review-statement"[\s\S]*?<\/p>/.exec(body)![0])).toBe(
+				'Base: 22 of 24 sessions done.'
+			);
+			expect(body).toContain(
+				'Written before reviews kept their numbers, so only this summary is here.'
+			);
+			expect(body).not.toContain('review-facts');
+			expect(body).not.toContain('class="foot');
+			expect(body).not.toContain('<form');
+			expect(tagOf(body, 'cycle-review')).not.toContain('aria-describedby');
+		});
+	});
+});
+
+describe('the next block, while it is to decide', () => {
+	const data = () => review(OPEN);
+
+	it('is the body’s: the card as the markup the load sent, after the facts and before the foot', async () => {
+		const shown = review(OPEN, { narration: WRITTEN });
+		const served = await servedBody({ review: shown });
+		expect(served).toContain('data-testid="next-cycle"');
+		expect(served).toContain('data-state="open"');
+		expect(served).toContain('data-testid="next-cycle-start-block"');
+		const sent = html(shown, { served });
+		expect(sent).toMatch(/<div data-served(="")? style="display: contents">/);
 		const at = sent.indexOf('data-served');
-		expect(at).toBeGreaterThan(sent.indexOf('data-testid="review-stale"'));
-		expect(at).toBeLessThan(sent.indexOf('data-testid="next-cycle-slot"'));
-		// The view's own markup has no sections: their code is the body's, loaded after hydration.
-		const view = render(CycleReview, { props: { review: data } }).body;
-		expect(view).not.toContain('review-section');
+		expect(at).toBeGreaterThan(sent.indexOf('data-testid="review-facts"'));
+		expect(at).toBeLessThan(sent.indexOf('data-testid="review-discuss"'));
+		// The view's own markup has no card: its code is the body's, loaded after hydration.
+		const view = html(shown);
+		expect(view).not.toContain('next-cycle-start-block');
 		expect(view).not.toContain('data-served');
 	});
 
-	it('out of date: the notice; nothing earlier: no earlier cycles; no write-up before M6', () => {
-		const body = html(
-			review({ stale: { words: 'Computed before 2 later changes', detail: 'Since.' } })
-		);
-		expect(text(/data-testid="review-stale"[\s\S]*?<\/div>\s*<\/div>/.exec(body)![0])).toContain(
-			'Computed before 2 later changes'
-		);
-		expect(body).not.toContain('data-testid="earlier-cycles"');
-		expect(body).not.toContain('data-testid="review-write-up"');
+	it('the card posts to ?/startCycle as it does without JavaScript', () => {
+		const card = render(CycleBody, { props: { review: data() } }).body;
+		expect(card).toMatch(/<form[^>]*action="\?\/startCycle"/);
+		expect(card).toContain(`name="reviewId" value="${data().id}"`);
+		expect(card).toContain(`name="fingerprint:${PREVIEW.start}"`);
 	});
 
-	it('the reading: the stored text, being written, or why there is none, with Talk it over', () => {
-		const discuss = '/coach?ask=Hi&from=cycle_review&ref=review%3Ac-review-1';
-		const writing =
-			'I’m going through the four weeks of Base. It takes about a minute, and you can leave.';
-		const writeUp = (view: NonNullable<CycleReviewData['narration']>['view']) => {
-			const target = { kind: 'cycle', id: 'review-1' } as const;
-			const body = html(
-				review({ narration: { target, view, lines: linesOf(view, writing), writing, discuss } })
-			);
-			const at = body.indexOf('data-testid="review-write-up"');
-			expect(at).toBeGreaterThan(-1);
-			// Until v2/17f gives the block its foot, the link to talk it over follows the reading.
-			expect(body.slice(at)).toContain(`href="${discuss.replaceAll('&', '&amp;')}"`);
-			expect(text(body.slice(body.indexOf('data-testid="review-discuss"')))).toContain(
-				'Talk it over with the coach'
-			);
-			return text(`<${body.slice(at, body.indexOf('</section>', at))}`);
-		};
-		const written = writeUp({
-			state: 'written',
-			text: 'Fact: You completed 22 of 24 sessions.\n\nRecommendation: Keep the plan.',
-			blocks: []
-		});
-		expect(written).toContain(
-			'Fact: You completed 22 of 24 sessions. Recommendation: Keep the plan.'
-		);
-		expect(writeUp({ state: 'writing', ask: true })).toContain(writing);
-		expect(
-			writeUp({
-				state: 'notice',
-				words: 'The coach is off for now. The numbers are here.',
-				action: null
-			})
-		).toContain('The coach is off for now. The numbers are here.');
-	});
-
-	it('earlier cycles: the version it planned in History, and the page’s list of them', () => {
-		const rows: ReviewRow[] = [
-			{
-				...{ state: 'reviewed', key: 'c-older', weekStartsOn: '2026-09-28', title: 'Older' },
-				...{ value: null, ready: false }
-			}
-		];
-		const earlierCycles = createRawSnippet((list: () => ReviewRow[]) => ({
-			render: () =>
-				`<ol data-testid="earlier-list">${list()
-					.map((r) => r.key)
-					.join(',')}</ol>`
-		}));
-		const body = html(
-			review({ earlier: rows, history: { version: 3, label: 'See version 3 in History' } }),
-			{ earlierCycles }
-		);
-		expect(body).toMatch(/href="\/train\/history\/3"[^>]*>|data-testid="review-history"/);
-		expect(body).toContain('href="/train/history/3"');
-		expect(body).toContain('<ol data-testid="earlier-list">c-older</ol>');
-	});
-
-	it('the next block: its title and words hold the card’s place until it loads', () => {
-		const next = {
-			...{ state: 'applied', title: 'Next block planned · version 2', words: 'In your plan.' },
-			...{ folded: false, previews: [], rotated: [], deload: null, link: null }
-		} as NextCycleView;
-		const body = html(review({ next }));
-		const slot = /<section[^>]*data-testid="next-cycle-slot"[\s\S]*?<\/section>/.exec(body)![0];
-		expect(slot).toContain('aria-busy="true"');
-		expect(text(slot)).toBe('Next block planned · version 2 In your plan.');
-		expect(html(review())).not.toContain('next-cycle-slot');
+	it('is nothing once decided, or with no next block', () => {
+		for (const shown of [review(APPLIED), review()])
+			expect(render(CycleBody, { props: { review: shown } }).body).not.toContain('next-cycle');
 	});
 });

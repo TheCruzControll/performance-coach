@@ -1,64 +1,55 @@
 <!--
   @component
-  One cycle review, scannable on an iPhone, every figure from the server (cycle-data.ts):
+  One block review, read in a minute on an iPhone (Instrument v2, spec v2/17f; Paper "Block review"):
+  what the block came to as one statement, the coach's words under it, and facts as rows, every
+  figure from its stored snapshot (cycle-data.ts, review-words.ts).
 
-  - the hero (its markup is here until v2/17f replaces it): the block, its dates, the one-sentence
-    summary, the adherence meter and the block's planned, completed, skipped and missed sessions in
-    a line, each with its value in data-value
-  - goal progress, strength and endurance progression (lazy LineCharts labelled estimated),
-    accumulated fatigue, volume and intensity, exercise effectiveness leading to Keep or Rotate,
-    and adherence with the deload need (CycleBody's ReviewSections: each collapses to its verdict
-    line on a phone; from 1024 px every section shows in full; without JavaScript each chart is
-    its table), in a chunk of their own: on the page the server rendered, their markup is kept as
-    sent and hydrated in place once their code arrives (review-body.ts), so nothing is replaced
-    and a section opened meanwhile stays open. If the code fails to load, they read as sent, with
-    a notice and Retry, which reloads: Chromium keeps a failed module fetch for the document's
+  - the top line: the way back to the reviews and the block's title (the heading a phone focuses)
+  - the statement (blockStatement: 'Base is done. Build is ready to start'), then the reading
+    (Reading, ReadingLive): the coach's words, or the sentence that says they are being written, or
+    why there are none
+  - out of date (training logged in the block since): one line. There is no Refresh: the block shows
+    as it was then.
+  - the facts as rows: Sessions, the lift that moved most, then what the next block came to once
+    decided ('Next block', and the row after it: the link to the plan, or a line saying why not),
+    then the block in detail (a row to its page; from there each section is a page: Parts)
+  - the foot holds one thing: Try again for the reading when asking again can help, else the link to
+    talk it over with the coach
+  - below the rows, while the next block is still to decide: its card (CycleBody, NextCycleCard, until
+    v2/17g replaces it with one Start and its sheet) in a chunk of its own: on the page the server
+    rendered, its markup is kept as sent and hydrated in place once its code arrives (review-body.ts),
+    so nothing is replaced. If the code fails to load, the card reads as sent, inert, with one red
+    line and Try again, which reloads: Chromium keeps a failed module fetch for the document's
     lifetime.
-  - out of date (training logged in the block since): 'Computed before N later changes'
-  - the next block: what it will be, why it changes and when it starts, then Start (NextCycleCard,
-    loaded after hydration as a chart's frame is, so its code and styles, with ChoiceGroup's and
-    WeekStrip's, are neither initial JS nor render-blocking CSS; until then, and without
-    JavaScript, its title and words)
-  - earlier cycles, each linking to its review (the page's ReviewList), and the version this one
-    planned, in History
-  - the coach's words, or the sentence that says they are being written, or why there are none
-    (Reading), and 'Talk it over with the coach' (until v2/17f gives the block review its foot)
 
-  A review written before M6 shows its summary alone.
+  A review written before M6 says its summary alone, and that the numbers were not kept.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Component, Snippet } from 'svelte';
+	import type { Component } from 'svelte';
 	import Button from '#lib/ui/components/Button.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
+	import Icon from '#lib/ui/components/Icon.svelte';
+	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import ServedInPlace from '../../../today/panels/ServedInPlace.svelte';
 	import ServedMarkup from '../../../today/panels/ServedMarkup.svelte';
 	import type { CycleReviewData } from './cycle-data';
-	import type { ReviewRow } from './load';
 	import Reading from './Reading.svelte';
 	import type { BodyProps } from './review-body';
+	import { DETAIL, partHref } from './review-links';
 	import { takeOver } from './take-over';
+	import type { ReadingState } from './write-up';
 
 	interface Props {
 		review: CycleReviewData;
-		/**
-		 * The page's list, for the earlier cycles: passed in, so the list's code stays in the
-		 * page's chunk rather than splitting into one this view shares (about 0.9 KB gzip).
-		 */
-		earlierCycles?: Snippet<[ReviewRow[]]>;
-		/** The sections' code, when the load waited for it (+page.ts, review-body.ts). */
+		/** The body's code (the next block's card), when the load waited for it (+page.ts, review-body.ts). */
 		Body?: Component<BodyProps<CycleReviewData>>;
-		/** The sections' code while the page the server rendered hydrates. */
+		/** The body's code while the page the server rendered hydrates. */
 		body?: Promise<Component<BodyProps<CycleReviewData>>>;
-		/** The sections as the server rendered them, kept as sent until their code arrives. */
+		/** The body as the server rendered it, kept as sent until its code arrives. */
 		served?: string;
 	}
 
-	let { review, earlierCycles, Body, body, served }: Props = $props();
-	const adherence = $derived(review.adherence);
-	// The m6-plan budget lever: the card's styles move into the lazily loaded part that uses them.
-	const never = () => new Promise<never>(() => {});
-	const card = import.meta.env.SSR ? never() : import('./NextCycleCard.svelte');
+	let { review, Body, body, served }: Props = $props();
 
 	/** The markup on the server; in the browser, the same element kept as sent (no props). */
 	const Held: Component<{ markup: string }> = import.meta.env.SSR
@@ -66,8 +57,12 @@
 		: (ServedInPlace as Component<{ markup: string }>);
 	let article = $state<HTMLElement>();
 	let failed = $state(false);
+	/** The body (CycleBody) has something to show: the next block, still to decide. */
+	const hasBody = () => review.next?.state === 'open';
+	/** Between the line's sentence and its control: a space the template would trim as a literal. */
+	const SPACE = ' ';
 
-	// The sections the server sent, hydrated in place once their code arrives.
+	// The body the server sent, hydrated in place once its code arrives.
 	$effect(() =>
 		takeOver(
 			article,
@@ -77,209 +72,385 @@
 					return review;
 				}
 			},
-			() => (failed = true)
+			() => {
+				// Nothing to load when the review has no next block to decide: the body renders nothing.
+				if (!hasBody()) return;
+				// The card as sent reads, but nothing in it posts: its code is what decides.
+				article?.querySelector(':scope > [data-served]')?.setAttribute('inert', '');
+				failed = true;
+			}
 		)
+	);
+	const adherence = $derived(review.adherence);
+	const narration = $derived(review.narration);
+	/** What the Sessions row adds for a screen reader: its percentage, or that nothing was due. */
+	const pctWords = $derived(
+		adherence ? (adherence.pct === null ? 'nothing due' : `${Math.round(adherence.pct)} %`) : null
+	);
+
+	/** What the live reading is doing, once its code has arrived: Try again waits for it. */
+	let reading = $state<ReadingState>();
+	const retry = $derived(reading?.retry ?? null);
+	const retryWords = $derived(reading?.view.state === 'notice' ? reading.view.action : null);
+	/**
+	 * Try again was pressed on the foot (its words), and the reading is writing again: the foot stays
+	 * where it is, busy, so a second tap has nothing else to land on, until the reading ends.
+	 */
+	let asked = $state<string | null>(null);
+	let writing = false;
+	$effect(() => {
+		if (asked === null) writing = false;
+		else if (reading?.view.state === 'writing') writing = true;
+		else if (writing) asked = null;
+	});
+	/** The foot holds one thing, the first that applies (6.2): Try again for the reading, else Talk it over. */
+	const foot = $derived(
+		review.legacy
+			? null
+			: asked !== null || (retry && retryWords)
+				? 'retry'
+				: narration
+					? 'discuss'
+					: null
 	);
 </script>
 
 <article
-	class="pc-cycle-review"
+	class="review"
 	aria-labelledby="review-title"
+	aria-describedby={review.legacy ? undefined : 'review-summary'}
 	data-testid="cycle-review"
+	data-kind="cycle"
 	bind:this={article}
 >
-	<header class="hero">
-		<p class="eyebrow">Cycle review · {review.dates}</p>
+	<div class="top">
+		<a
+			class="back-link"
+			href={resolve('/(app)/progress/reviews/[[key]]', {})}
+			data-sveltekit-preload-data="off"
+			data-testid="back-to-reviews"
+		>
+			<Icon name="chevron-left" size={16} />Reviews
+		</a>
 		<h2 id="review-title" tabindex="-1">{review.title}</h2>
-		<p class="summary" data-testid="review-summary">{review.summary}</p>
-		{#if adherence}
-			<div class="meter-row">
-				<div
-					class="meter"
-					role="meter"
-					aria-label="Adherence"
-					aria-valuemin={0}
-					aria-valuemax={100}
-					aria-valuenow={adherence.pct ?? 0}
-					aria-valuetext={adherence.text ?? 'Nothing due'}
-					data-level={adherence.level}
-					style:--fill="{adherence.pct ?? 0}%"
-				>
-					<span class="fill"></span>
-				</div>
-				<p class="pct numeric" data-value={adherence.pct} data-testid="review-adherence">
-					{adherence.text ?? '—'}
-				</p>
+	</div>
+
+	<p class="statement" data-testid="review-statement">{review.statement}</p>
+
+	{#if review.legacy}
+		<p class="note">Written before reviews kept their numbers, so only this summary is here.</p>
+	{:else}
+		<p id="review-summary" class="visually-hidden" data-testid="review-summary">{review.summary}</p>
+
+		{#if narration}
+			<div class="reading">
+				<Reading
+					{narration}
+					onstate={(state) => (reading = state)}
+					inlineRetry={foot !== 'retry'}
+				/>
 			</div>
-			<p data-testid="review-adherence-words">{adherence.words}</p>
-			<p>
-				{#each adherence.counts as count, i (count.label)}{i ? ' · ' : ''}<span
-						class="numeric"
-						data-value={count.value}
-						data-testid="review-count-{count.label.toLowerCase()}"
-						>{count.words} {count.label.toLowerCase()}</span
-					>{/each}
+		{/if}
+
+		{#if review.stale}
+			<div class="stale-line">
+				<p class="stale" data-testid="review-stale">{review.stale}</p>
+			</div>
+		{/if}
+
+		<ul class="rows" data-testid="review-facts">
+			{#if review.sessions}
+				<li data-testid="review-adherence" data-value={adherence?.pct}>
+					<ListRow static title="Sessions" value={review.sessions}>
+						{#snippet trailing()}{#if pctWords}<span class="visually-hidden">, {pctWords}</span
+								>{/if}{/snippet}
+					</ListRow>
+				</li>
+			{/if}
+			{#if review.leadLift}
+				<li data-testid="review-lead-lift">
+					<ListRow static title={review.leadLift.name} value={review.leadLift.value} />
+				</li>
+			{/if}
+			{#if review.nextFact && review.nextFact.value !== null}
+				<!-- What the next block came to, as rows of this list (spec 6.1: one row to a li, nothing between). -->
+				<li data-testid="next-cycle" data-state={review.nextFact.state}>
+					<ListRow static title="Next block" value={review.nextFact.value} />
+				</li>
+				{#each review.nextFact.rows as row, i (i)}
+					{#if 'line' in row}
+						<li class="said"><p data-testid={row.testId}>{row.line}</p></li>
+					{:else}
+						<li>
+							<ListRow
+								title={row.title}
+								href={row.href}
+								data-sveltekit-preload-data={row.preload}
+								data-testid={row.testId}
+							/>
+						</li>
+					{/if}
+				{/each}
+			{/if}
+			{#if review.detail.length}
+				<li>
+					<ListRow
+						title="The block in detail"
+						href={partHref(review.key, DETAIL)}
+						data-testid="review-detail-row"
+					/>
+				</li>
+			{/if}
+		</ul>
+
+		<!-- The card's code failed to load: one red line over the card as sent, and a way out. -->
+		{#if failed && !Body && hasBody()}
+			<p class="failed" role="alert" data-testid="review-body-error">
+				Couldn’t load the rest of this review. Check your connection, then try again.{SPACE}<span
+					class="inline"
+					><button type="button" class="text-link" data-strong onclick={() => location.reload()}
+						>Try again</button
+					></span
+				>
 			</p>
 		{/if}
-	</header>
-
-	{#if review.stale}
-		<div data-testid="review-stale">
-			<Notice tone="warning" icon="clock" title={review.stale.words}>{review.stale.detail}</Notice>
-		</div>
+		{#if Body}
+			<div class="rest"><Body {review} /></div>
+		{:else if served}
+			<Held markup={served} />
+		{/if}
 	{/if}
 
-	{#if Body}
-		<Body {review} />
-	{:else if served}
-		<Held markup={served} />
-	{/if}
-	{#if failed && !Body}
-		<div class="failed" data-testid="review-body-error">
-			<Notice tone="danger" title="Couldn’t load the rest of this review">
-				Your training is safe. Check your connection, then try again.
-			</Notice>
-			<Button variant="secondary" icon="refresh" onclick={() => location.reload()}>Try again</Button
-			>
-		</div>
-	{/if}
-
-	{#if review.next}
-		{#await card}
-			<section class="next" aria-busy="true" data-testid="next-cycle-slot">
-				<h3>{review.next.title}</h3>
-				{#if review.next.words}<p>{review.next.words}</p>{/if}
-			</section>
-		{:then { default: NextCycleCard }}
-			<NextCycleCard next={review.next} reviewId={review.id} />
-		{:catch}
-			<section class="next">
-				<p>Couldn’t load your next block.</p>
-				<Button variant="secondary" icon="refresh" onclick={() => location.reload()}
-					>Try again</Button
-				>
-			</section>
-		{/await}
-	{/if}
-
-	{#if review.history || review.earlier.length}
-		<section class="earlier" aria-label="Earlier cycles" data-testid="earlier-cycles">
-			{#if review.history}
-				<p>
-					<Button
-						variant="secondary"
-						size="sm"
-						href={resolve('/(app)/train/history/[[version]]', {
-							version: String(review.history.version)
-						})}
-						data-testid="review-history">{review.history.label}</Button
-					>
-				</p>
-			{/if}
-			{@render earlierCycles?.(review.earlier)}
-		</section>
-	{/if}
-
-	{#if review.narration}
-		<Reading narration={review.narration} />
-		<div>
+	{#if foot === 'retry'}
+		<div class="foot" data-foot="button">
 			<Button
 				variant="secondary"
-				size="sm"
-				icon="coach"
-				href={review.narration.discuss}
-				data-testid="review-discuss">Talk it over with the coach</Button
+				size="lg"
+				block
+				busy={asked !== null}
+				onclick={() => {
+					if (asked !== null || !retry) return;
+					asked = retryWords;
+					retry();
+				}}
+				data-testid="write-up-retry">{asked ?? retryWords}</Button
+			>
+		</div>
+	{:else if foot === 'discuss' && narration}
+		<div class="foot" data-foot="link">
+			<Button variant="link" href={narration.discuss} data-testid="review-discuss"
+				>Talk it over with the coach</Button
 			>
 		</div>
 	{/if}
 </article>
 
 <style>
-	.pc-cycle-review,
-	.earlier,
-	.next {
-		display: grid;
-		gap: var(--space-6);
+	/* The shell's column at least as tall as the window above the tab bar, so the foot can stand at
+	   the bottom of it on a phone (Today's rule). */
+	.review {
+		container-type: inline-size;
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
+		min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-12));
 	}
 
-	.earlier,
-	.failed {
-		gap: var(--space-3);
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4);
+		min-height: var(--touch-target);
 	}
 
-	.failed {
-		display: grid;
-		justify-items: start;
+	.top .back-link {
+		margin-top: 0;
 	}
 
-	/* The block's hero, as the weekly review had it before v2/17c: until v2/17f. */
-	.hero {
-		display: grid;
-		gap: var(--space-2);
-		padding: var(--space-5);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-xl);
-		background: var(--color-surface-1);
-	}
-
-	.eyebrow {
-		font-size: var(--text-xs);
-		font-weight: var(--weight-semibold);
-		color: var(--color-text-tertiary);
+	.back-link:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
 	}
 
 	h2 {
-		font-size: var(--text-2xl);
-		font-weight: var(--weight-bold);
-		letter-spacing: var(--tracking-tight);
-		line-height: var(--leading-tight);
+		margin: 0;
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+		text-align: end;
 	}
 
 	h2:focus {
 		outline: none;
 	}
 
-	.summary {
-		max-width: 60ch;
-		line-height: var(--leading-normal);
+	.statement {
+		margin: 0;
+		padding-top: var(--space-10);
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+		overflow-wrap: anywhere;
+	}
+
+	.reading {
+		padding-top: var(--space-6);
+	}
+
+	.rest {
+		display: contents;
+	}
+
+	.note,
+	.stale {
+		margin: 0;
+		font: var(--type-body);
 		color: var(--color-text-secondary);
 	}
 
-	.meter-row {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+	.note {
+		padding-top: var(--space-6);
+	}
+
+	.stale-line {
+		padding-top: var(--space-4);
+	}
+
+	/* The button at a line's end: the words' own size, a 44 px hit area through ::after. */
+	.inline {
+		position: relative;
+		display: inline-block;
+	}
+
+	.inline .text-link {
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-weight: var(--weight-semibold);
+		cursor: pointer;
+	}
+
+	.inline .text-link::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		right: -0.5rem;
+		left: -0.5rem;
+		height: var(--touch-target);
+		transform: translateY(-50%);
+	}
+
+	.rows {
+		margin: 0;
+		padding: var(--space-7) 0 0;
+		list-style: none;
+	}
+
+	/* A value that is a lift or a list wraps at 320 px, ending at the row's edge, and never truncates
+	   (ListRow's own value does not shrink). */
+	.rows :global(.value) {
+		flex: 0 1 auto;
+		max-width: 65%;
+		text-align: end;
+		overflow-wrap: anywhere;
+	}
+
+	/* A line the facts say, under the row it belongs to (8.4): a hairline under it like a row's. */
+	.said {
+		padding-block: var(--space-3);
+		border-bottom: 1px solid var(--color-hairline);
+	}
+
+	.said:last-child {
+		border-bottom: 0;
+	}
+
+	.said p {
+		margin: 0;
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+		overflow-wrap: anywhere;
+	}
+
+	/* The card's code could not load: one red line over the card as sent. */
+	.failed {
+		margin: 0;
+		padding-top: var(--space-6);
+		font: var(--type-secondary);
+		color: var(--color-danger);
+	}
+
+	/* The foot: one thing, at the bottom of the screen. */
+	.foot {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		margin-top: auto;
+		padding-top: var(--space-9);
+	}
+
+	.foot[data-foot='button'] {
+		padding-bottom: var(--space-10);
+	}
+
+	.foot[data-foot='link'] {
 		align-items: center;
-		gap: var(--space-3);
-		margin-top: var(--space-2);
+		padding-bottom: var(--space-11);
 	}
 
-	.meter {
-		height: 0.5rem;
-		overflow: hidden;
-		border-radius: var(--radius-full);
-		background: var(--color-surface-3);
-	}
+	/* At a desk the review stands in the pane beside the list (Paper 13 "Reviews block"): its title is
+	   the pane's first line, at the start, and the way back is the list's own. */
+	@media (width >= 64rem) {
+		.review {
+			min-height: 0;
+			padding-top: var(--space-12);
+		}
 
-	.fill {
-		display: block;
-		width: var(--fill);
-		height: 100%;
-		border-radius: inherit;
-		background: var(--color-text-secondary);
-	}
+		.top {
+			min-height: 0;
+		}
 
-	.meter[data-level='good'] .fill {
-		background: var(--color-positive);
-	}
+		.top .back-link {
+			display: none;
+		}
 
-	.meter[data-level='watch'] .fill,
-	.meter[data-level='low'] .fill {
-		background: var(--color-warning);
-	}
+		h2 {
+			text-align: start;
+		}
 
-	.pct {
-		font-size: var(--text-2xl);
-		font-weight: var(--weight-bold);
+		.statement {
+			max-width: 30rem; /* 480, Paper: no token */
+			padding: var(--space-10) 0 var(--space-6);
+		}
+
+		.reading {
+			max-width: 30rem; /* 480, Paper: no token */
+			padding-top: 0;
+			padding-bottom: var(--space-8);
+		}
+
+		.note {
+			padding-top: 0;
+		}
+
+		.rows {
+			padding-top: 0;
+		}
+
+		.foot {
+			margin-top: 0;
+			padding-top: var(--space-7);
+			align-items: start;
+		}
+
+		.foot[data-foot='button'] {
+			width: 16.25rem; /* 260, Paper: no token */
+			padding-bottom: 0;
+		}
+
+		.foot[data-foot='link'] {
+			padding-bottom: 0;
+		}
 	}
 </style>

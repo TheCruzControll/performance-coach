@@ -221,7 +221,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.13',
 		quote: 'progress to primary goals',
 		surface: 'screen',
-		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
+		meets: [SECTIONS_SCREEN, CYCLE_DOMAIN],
 		proof: [
 			{ kind: 'e2e', file: CYCLE_JOURNEY, title: CYCLE_LOOP },
 			{
@@ -241,7 +241,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.14',
 		quote: 'strength &',
 		surface: 'screen',
-		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
+		meets: [SECTIONS_SCREEN, CYCLE_DOMAIN],
 		proof: [
 			{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES },
 			{
@@ -256,7 +256,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.15',
 		quote: '& endurance progression',
 		surface: 'screen',
-		meets: [CYCLE_SCREEN, `${REVIEW_DIR}/cycle-data.ts`],
+		meets: [SECTIONS_SCREEN, `${REVIEW_DIR}/cycle-data.ts`],
 		proof: [
 			{ kind: 'e2e', file: CYCLE, title: CYCLE_DESKTOP },
 			{
@@ -277,7 +277,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.16',
 		quote: 'accumulated fatigue',
 		surface: 'screen',
-		meets: [CYCLE_SCREEN, `${REVIEW_DIR}/cycle-data.ts`, CYCLE_DOMAIN],
+		meets: [SECTIONS_SCREEN, `${REVIEW_DIR}/cycle-data.ts`, CYCLE_DOMAIN],
 		proof: [
 			{ kind: 'e2e', file: CYCLE, title: CYCLE_DESKTOP },
 			{
@@ -297,7 +297,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.17',
 		quote: 'fatigue, volume/intensity',
 		surface: 'screen',
-		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
+		meets: [SECTIONS_SCREEN, CYCLE_DOMAIN],
 		proof: [{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES }],
 		gap: {
 			why: 'Half the pair: planned against achieved hard sets per group equal the oracle and the snapshot, but the cycle review’s intensity is asserted by no Playwright test (tests/integration/reviews/cycle.test.ts asserts its verdict).',
@@ -310,7 +310,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.18',
 		quote: 'exercise effectiveness',
 		surface: 'screen',
-		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
+		meets: [SECTIONS_SCREEN, CYCLE_DOMAIN],
 		proof: [
 			// The effectiveness table says each exercise's stored verdict (the screen is compared with the
 			// snapshot, not an oracle, and its Keep or Rotate cell is matched by shape only); the
@@ -328,7 +328,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.19',
 		quote: 'effectiveness, adherence',
 		surface: 'screen',
-		meets: [CYCLE_SCREEN, CYCLE_DOMAIN],
+		meets: [SECTIONS_SCREEN, CYCLE_DOMAIN],
 		proof: [
 			{ kind: 'e2e', file: CYCLE, title: CYCLE_FIGURES },
 			// Act 6 (checkCycleReview): on the camp re-planned in act 4, the review's planned,

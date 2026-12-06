@@ -18,6 +18,7 @@ import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-s
 import { directivesFrom } from '#lib/domain/programming/review/directives.ts';
 import type { WeeklyReviewSnapshot } from '#lib/domain/programming/review/snapshot.ts';
 import { cleanFloat, NBSP } from '#lib/domain/units.ts';
+import type { DecisionPlan } from '#lib/domain/training/types.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
 import type { ReviewListItem } from '#lib/server/services/reviews/index.ts';
 import { divergeTone, rangeStatus } from '#lib/ui/charts/bar-model.ts';
@@ -531,6 +532,26 @@ export interface PartWords {
 const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /**
+ * A section's page (9.4): its statement is its detail line's value in sentence case, and its lead
+ * what the section's verdict says beyond it, when that is not the same words.
+ */
+function sectionWords(
+	sections: readonly SectionView[],
+	line: DetailLine,
+	title: string
+): PartWords {
+	const statement = sentence(line.value);
+	const section = sectionOf(sections, sectionOfPart(line.part));
+	const said = section ? afterColon(section.verdict.words) : null;
+	return {
+		id: line.part,
+		title,
+		statement,
+		lead: said !== null && sentence(said) !== statement ? sentence(said) : null
+	};
+}
+
+/**
  * Every page of a weekly review (9.2 to 9.4), in the detail's order: the detail itself, then one per
  * detail line. A part a review has no line for is not here, so it is a 404 (9.1). A legacy review has
  * none.
@@ -543,17 +564,9 @@ export function weeklyParts(review: WeeklyWords): PartWords[] {
 		{ id: 'detail', title: partName('weekly', 'detail')!, statement: 'The week', lead: null },
 		...lines.map((line): PartWords => {
 			const title = partName('weekly', line.part)!;
-			const statement = sentence(line.value);
 			if (line.part === 'sessions')
 				return { id: line.part, title, statement: sessionsStatement(counts), lead: null };
-			const section = sectionOf(review.sections, sectionOfPart(line.part));
-			const said = section ? afterColon(section.verdict.words) : null;
-			return {
-				id: line.part,
-				title,
-				statement,
-				lead: said !== null && sentence(said) !== statement ? sentence(said) : null
-			};
+			return sectionWords(review.sections, line, title);
 		})
 	];
 }
@@ -640,6 +653,189 @@ export function blockDetailLines(review: BlockWords): DetailLine[] {
 			'Easier week',
 			of('adherence') ? DELOAD_NEED[snapshot.deloadNeed.verdict] : null
 		)
+	];
+}
+
+// ---- 8.1 and 9.3 to 9.6 What a block review's pages say -----------------------------------------
+
+/** The block review's out-of-date line: no Refresh, as it has always been (8.1). */
+export const BLOCK_STALE_WORDS =
+	'You’ve logged training in this block since. It shows the block as it was then.';
+
+/**
+ * The Sessions page's statement for a block (9.3): the week's words with 'in {Base}' appended
+ * ('23 of 24 sessions done in Base'); a block with nothing planned or done says so, since 'a week
+ * off' is not a block's.
+ */
+export function blockSessionsStatement(counts: SessionCounts, name: string | null): string {
+	const where = name?.trim() ? ` in ${name.trim()}` : '';
+	if (counts.planned === 0 && counts.completed === 0) return `Nothing planned or done${where}`;
+	return `${sessionsStatement(counts)}${where}`;
+}
+
+/** One goal as the block review sees it (9.5): its words, its figure and where it stands. */
+export interface GoalRow {
+	id: string;
+	label: string;
+	/** '127.5 kg · too soon': the first figure's words, then where it stands. */
+	value: string;
+	/** Behind: the page draws it in the row's strong weight. */
+	behind: boolean;
+}
+
+export interface GoalsPage {
+	statement: string;
+	rows: GoalRow[];
+	/** The first goal behind, in its verdict's words; with no goal, where to set one. */
+	lead: string | null;
+}
+
+/** What a goal's verdict level says: good is on course, low and watch behind, the rest too soon. */
+const goalState = (level: Finding['verdict']['level']) =>
+	level === 'good' ? 'on course' : level === 'low' || level === 'watch' ? 'behind' : 'too soon';
+
+/** Goals, as the block review sees them (9.5): how many are on course, and a row for each. */
+export function goalsPage(snapshot: Pick<CycleReviewSnapshot, 'brief'>): GoalsPage {
+	const found = snapshot.brief.findings.filter(
+		(f) => f.id === 'goals' || f.id.startsWith('goals:')
+	);
+	if (found.length === 0)
+		return {
+			statement: 'No active goals',
+			rows: [],
+			lead: 'Set one in Profile to see its progress here'
+		};
+	const rows = found.map((f): GoalRow => {
+		const state = goalState(f.verdict.level);
+		const figure = f.figures[0]?.words;
+		return {
+			id: f.id,
+			label: f.label,
+			value: figure ? `${figure} · ${state}` : state,
+			behind: state === 'behind'
+		};
+	});
+	const on = found.filter((f) => f.verdict.level === 'good').length;
+	const [n, m] = [on, found.length];
+	let statement: string;
+	if (m === 1) statement = n === 1 ? 'Your goal is on course' : 'Your goal is not on course yet';
+	else if (n === m) statement = 'All your goals are on course';
+	else if (n === 0) statement = 'None of your goals is on course yet';
+	else statement = `${countWords(n, true)} of your ${countWords(m)} goals are on course`;
+	const behind = found.find((f) => goalState(f.verdict.level) === 'behind');
+	return { statement, rows, lead: behind ? behind.verdict.words : null };
+}
+
+/** One exercise the block judged, and what happens to it next block (9.6). */
+export interface ExerciseRow {
+	id: string;
+	name: string;
+	/** 'Swap for cable curl', 'Swap it', 'Stays'. */
+	value: string;
+	swap: boolean;
+}
+
+export interface ExercisesPage {
+	statement: string;
+	/** The exercises to swap first, then the ones that stay. */
+	rows: ExerciseRow[];
+	/** Each swapped exercise's reason, in a sentence each; null with none swapped. */
+	lead: string | null;
+}
+
+/**
+ * Exercises to keep or swap (9.6), over every exercise the block judged with `directivesFrom`'s keep
+ * and rotate. A swap names what takes the exercise's place when the next block's preview says
+ * (`decisions`: the default preview's `exercise_rotated`, whose evidence names both), else 'Swap it'.
+ * `nextName` is the next block's name, 'your next block' with none.
+ */
+export function exercisesPage(
+	snapshot: CycleReviewSnapshot,
+	decisions: readonly Pick<DecisionPlan, 'kind' | 'evidence'>[],
+	nextName: string | null
+): ExercisesPage | null {
+	const judged = snapshot.brief.findings.filter((f) => f.id.startsWith('effectiveness:'));
+	if (judged.length === 0) return null;
+	const { rotate } = directivesFrom({ snapshot, running: null }, null, []);
+	const reasons = new Map(rotate.map((r) => [r.exercise, r.reason]));
+	const all = judged.map((f) => {
+		const id = f.id.slice('effectiveness:'.length);
+		return { id, name: f.label.replace(/ \(main lift\)$/, ''), swap: reasons.has(id) };
+	});
+	const replacement = (name: string) => {
+		const found = decisions.find(
+			(d) => d.kind === 'exercise_rotated' && String(d.evidence['previous']) === name
+		);
+		return found ? String(found.evidence['exercise']) : null;
+	};
+	const rows = [...all.filter((e) => e.swap), ...all.filter((e) => !e.swap)].map(
+		(e): ExerciseRow => {
+			const next = e.swap ? replacement(e.name) : null;
+			return {
+				id: e.id,
+				name: e.name,
+				swap: e.swap,
+				value: !e.swap ? 'Stays' : next ? `Swap for ${inSentence(next)}` : 'Swap it'
+			};
+		}
+	);
+	const swapped = rows.filter((r) => r.swap);
+	const kept = rows.length - swapped.length;
+	const to = nextName?.trim() || 'your next block';
+	let statement: string;
+	if (swapped.length === 0)
+		statement =
+			kept === 1
+				? `The lift stays for ${to}`
+				: kept === 2
+					? `Both lifts stay for ${to}`
+					: `All ${countWords(kept)} lifts stay for ${to}`;
+	else if (kept === 0) statement = `Every lift should change for ${to}`;
+	else
+		statement = `${countWords(kept, true)} ${kept === 1 ? 'lift stays' : 'lifts stay'} for ${to}. ${countWords(swapped.length, true)} should change`;
+	const lead = swapped.length
+		? swapped
+				.map((r) => `${r.name}: ${inSentence(reasons.get(r.id)!).replaceAll(': ', ', ')}`)
+				.join('. ')
+		: null;
+	return { statement, rows, lead };
+}
+
+/**
+ * Every page of a block review (9.2 to 9.6), in the detail's order: the detail ('Base'), then one per
+ * detail line. Sessions, Goals and Exercises say what their own page does; the others, as a week's
+ * section does. A legacy review has none.
+ */
+export function blockParts(
+	review: BlockWords,
+	pages: { goals: GoalsPage | null; exercises: ExercisesPage | null }
+): PartWords[] {
+	const lines = blockDetailLines(review);
+	const { snapshot } = review;
+	if (lines.length === 0 || snapshot === null) return [];
+	const name = snapshot.block.name.trim();
+	return [
+		{ id: 'detail', title: partName('cycle', 'detail')!, statement: name, lead: null },
+		...lines.map((line): PartWords => {
+			const title = partName('cycle', line.part)!;
+			if (line.part === 'sessions')
+				return {
+					id: line.part,
+					title,
+					statement: blockSessionsStatement(snapshot.adherence, name),
+					lead: null
+				};
+			if (line.part === 'goals' && pages.goals)
+				return { id: line.part, title, statement: pages.goals.statement, lead: pages.goals.lead };
+			if (line.part === 'effectiveness' && pages.exercises)
+				return {
+					id: line.part,
+					title,
+					statement: pages.exercises.statement,
+					lead: pages.exercises.lead
+				};
+			return sectionWords(review.sections, line, title);
+		})
 	];
 }
 

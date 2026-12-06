@@ -1441,6 +1441,32 @@ CI's `pnpm budgets` on the row's first head 9a7f5dbc (run 47688374917), against 
   reading is CI's.
 - **`pnpm db:explain`.** No query changes; the page's data gains `nextFact` (a few strings).
 
+## A block review is a statement, its facts and its detail (v2/17f) — not yet measured
+
+Nothing here builds, so this row has no figure of its own: CI's `pnpm budgets` on the pull request
+is its reading, against main's 60.6 KB initial JS, 4.4 KB awaited by the load (limit 62 KB, spec
+17.4's per-sub-row target 60.0 and 4.0) and 12.1 KB of route CSS (limit 14.5 KB). What moves, from
+the sources:
+
+- **Initial JS.** `CycleReview` (the view's chunk, so initial JS and awaited) loses the hero's
+  meter, the count line, the `Notice`, the `Button`s of the earlier cycles and History, the card's
+  `import()` and its placeholder, and gains the statement, the facts' rows and the foot, as
+  `WeeklyReview` has them. The card's code is now `CycleBody`'s, a chunk `review-body.ts` imports
+  and `scripts/check-budgets.ts` does not count, so it stays out of both figures; it is sent as
+  markup and hydrated in place.
+- **Not initial JS.** `Parts` gains the block's goals and exercises and the shared section pages'
+  tables (`ChartTable`, no chart), and loads only with `?part=`: a `?part=` load awaits it before
+  hydrating, and the script does not count it, so the awaited figure under-reports a part's load by
+  however much `Parts` has grown past `WeeklyReview`'s (`docs/known-issues.md`).
+- **CSS.** The route loses `ReviewSections`' and the hero's rules and gains the block's facts, which
+  copy `WeeklyReview`'s.
+- **Precache.** `ReviewSections` and `ChartBlock` (JS and CSS) are deleted and nothing is added but
+  `CycleBody`'s chunk, which the card's own `import()` chunk was: the reviews route is in neither
+  `OFFLINE_PAGES` nor `TAB_PAGES`, so no precached page reaches them. `precacheKb` and
+  `precacheFiles` are not touched.
+- **`pnpm db:explain`.** No query changes; the page's data gains the block's statement, counts,
+  detail lines and parts' words (a few strings).
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4

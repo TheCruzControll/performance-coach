@@ -1,10 +1,10 @@
 /**
  * Each review's body in a chunk of its own, so its code is not initial JS (scripts/check-budgets.ts
- * counts what +page.ts awaits): the weekly review's next week's decision
- * (ReviewBody, with NextWeek), and the cycle review's sections (CycleBody). The server renders the body as static
- * markup (`servedBody`), which the page keeps as sent while it hydrates, and the view hydrates that
- * markup in place once the chunk arrives (take-over.ts). Any other load waits for the chunk with
- * the view's own, so the review arrives whole.
+ * counts what +page.ts awaits): the weekly review's next week's decision (ReviewBody, with
+ * NextWeek), and the cycle review's next block, still to decide (CycleBody). The server renders the
+ * body as static markup (`servedBody`), which the page keeps as sent while it hydrates, and the
+ * view hydrates that markup in place once the chunk arrives (take-over.ts). Any other load waits
+ * for the chunk with the view's own, so the review arrives whole.
  *
  * Not in +page.ts: an import written in a universal load's own source counts as initial JS, and
  * the hydrating load only starts this one (as the exercise page's trends.ts does). The browser
@@ -38,7 +38,7 @@ export const importBody = async <R extends Review>(
 	(await BODIES[kind]()).default as unknown as Component<BodyProps<R>>;
 
 /** A review's parts (spec v2/17 9.1): the page every `?part=` shows. */
-export type PartsView = Component<{ review: WeeklyReviewData; part: string }>;
+export type PartsView = Component<{ review: WeeklyReviewData | CycleReviewData; part: string }>;
 
 /**
  * The parts' code, for a part only: a review's own page never asks for it. On a `?part=` load
