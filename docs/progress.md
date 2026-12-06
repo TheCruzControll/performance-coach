@@ -302,9 +302,14 @@ and updates milestones.md.
   today's toast offers Undo. A name the owner gave now shows over a proposal's title (`named` in the
   conversation's load, `outcomeTitle(…, named)`). History's per-row options open the same Manage, and
   its link carries `?from=<id>` for `v2/20f`. The sheet is lazy (fetched on first touch or press),
-  every action ignores a closed sheet, and a late answer lands on the conversation it was sent for. No
-  Q1 to Q11 touches this sub-row. The integration test, the e2e run, axe, the budgets and the precache
-  figure (estimated +2.7 KB decoded in the Coach tab) are CI's to prove.
+  every action ignores a closed sheet, and a late answer lands on the conversation it was sent for:
+  a late Archive answer takes the owner to History only while they are still on that conversation's
+  page, and a press never opens the sheet on another conversation. The name is plain text too while a
+  new conversation's first answer streams. Save stays busy until Rename has closed. Measured in CI
+  (run 47681682191): the Coach route's initial JavaScript 60.1 (main) to 60.8 KB gzip (+0.7 KB, the
+  spec planned about +0.3) and the precache 1,090.9 to 1,093.4 of 1,100 KB, so `v2/20e` puts its foot in the lazy
+  Thread chunk from the start. No Q1 to Q11 touches this sub-row. The integration test, the e2e run,
+  axe and the budgets are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

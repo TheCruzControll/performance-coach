@@ -3,8 +3,11 @@
  * ManageSheet, ArchivedSheet and ArchivedBanner in src/routes/(app)/coach/[[thread]]; api/coach/threads):
  * - the conversation's name is a button in its heading (v2/20d): it opens Manage, titled by the
  *   name, whose Rename hands over to a sheet of its own, one at a time; Start a new chat opens /coach
- * - rename is busy while it saves, then the new name persists after a reload, over an open
- *   proposal too; a failed save adds a red line and Save sends it again
+ * - rename is busy while it saves and until its sheet has closed, then the new name persists after a
+ *   reload, over an open proposal too; a failed save adds a red line and Save sends it again
+ * - the name is not a control while another conversation opens; a press waiting for the sheet's
+ *   code never opens it on another conversation; an archive answered after the owner has gone
+ *   elsewhere does not take them to History
  * - archive from the name goes to History with an Undo toast, and Undo brings it back; archiving
  *   one shown by 'Show older' (through History's per-row options, until v2/20f) takes it out of the
  *   list too
@@ -24,7 +27,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { COACH_TZ, openThread, query, resetCoach, seedCoach } from './coach-support';
 import { DESKTOP, expectNoSideScroll } from './desktop';
-import { captureScreen, gotoHydrated, trackConsoleErrors } from './support';
+import { captureScreen, gotoHydrated, holdChunks, trackConsoleErrors } from './support';
 
 test.use({ timezoneId: COACH_TZ });
 
@@ -400,6 +403,44 @@ test.describe('with the network in the test’s hands', () => {
 		await expect(threadRows(page).first()).not.toContainText(BENCH_QUESTION);
 	});
 
+	test('Save stays busy until the Rename sheet has closed: nothing is sent while the page loads again', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'bench-month');
+		let posts = 0;
+		await page.route(ACTION, (route) => {
+			posts += 1;
+			return route.continue();
+		});
+		await openManageByName(page, seeded.threads.bench!);
+		await openRename(page);
+		const field = renameSheet(page).getByRole('textbox', { name: 'Name' });
+		await field.fill('Bench block');
+		// The page's read after the save is held, so the sheet is open while the page loads again.
+		let reading!: () => void;
+		const asked = new Promise<void>((resolve) => (reading = resolve));
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(`**/coach/${seeded.threads.bench}/__data.json*`, async (route) => {
+			reading();
+			await held;
+			await route.continue();
+		});
+		const save = renameSheet(page).getByRole('button', { name: 'Save', exact: true });
+		await save.click();
+		await asked;
+		await expect(renameSheet(page)).toBeVisible();
+		await expect(save).toHaveAttribute('aria-busy', 'true');
+		await expect(save).toBeDisabled();
+		await field.press('Enter');
+		expect(posts, 'a second Save or Enter sends nothing').toBe(1);
+		release();
+		await expect(renameSheet(page)).toBeHidden();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bench block');
+		expect(posts).toBe(1);
+	});
+
 	test('a failed rename says so, and Save sends it again', async ({ page, request }, testInfo) => {
 		const seeded = await seedCoach(request, 'bench-month');
 		let answered = 0;
@@ -461,6 +502,91 @@ test.describe('with the network in the test’s hands', () => {
 		await expect(page).toHaveURL('/coach/history');
 		await expect(threadRows(page)).toHaveCount(0);
 		expect(answered).toBe(2);
+	});
+
+	test('an archive answered after the owner has gone elsewhere does not take them to History', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'bench-month');
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(ACTION, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await openManageByName(page, seeded.threads.bench!);
+		const archive = manageSheet(page).getByTestId('archive');
+		await archive.click();
+		await expect(archive).toContainText('Archiving…');
+		await expect(archive).toHaveAttribute('aria-busy', 'true');
+		// Escape closes the sheet, not the archive; the owner goes to Today before it is answered.
+		await page.keyboard.press('Escape');
+		await expect(manageSheet(page)).toBeHidden();
+		await page
+			.getByRole('navigation', { name: 'Primary' })
+			.getByRole('link', { name: 'Today', exact: true })
+			.click();
+		await expect(page).toHaveURL(/\/today$/);
+		release();
+		await expect(page.locator('.toast', { hasText: 'Conversation archived' })).toBeVisible();
+		await expect(page).toHaveURL(/\/today$/);
+		const [row] = await query<{ archived: boolean }>(
+			`select archived_at is not null as archived from coach_threads`
+		);
+		expect(row!.archived).toBe(true);
+	});
+
+	test('a press that is still waiting for the sheet’s code never opens it on another conversation', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'bench-month');
+		const otherId = await oneOpen();
+		const { sheet } = await holdChunks(page, { sheet: /rename-thread/ });
+		await openThread(page, seeded.threads.bench!);
+		await threadName(page).click();
+		await expect.poll(sheet.seen, 'the press asks for the sheet’s code').toBe(true);
+		// Another conversation opens in this page, by a link as the page's own would be.
+		await page.evaluate((href) => {
+			const link = document.createElement('a');
+			link.href = href;
+			document.body.append(link);
+			link.click();
+			link.remove();
+		}, `/coach/${otherId}`);
+		await expect(page).toHaveURL(`/coach/${otherId}`);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(OPEN_TITLE);
+		sheet.release();
+		await page.waitForLoadState('networkidle');
+		await page.waitForTimeout(300);
+		await expect(manageSheet(page)).toBeHidden();
+		// Its own press still opens it, on this conversation.
+		await threadName(page).click();
+		await expect(manageSheet(page)).toBeVisible();
+		await expect(manageSheet(page)).toHaveAccessibleName(OPEN_TITLE);
+	});
+
+	test('while another conversation opens the name is not a control, and the greeting has none', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'bench-month');
+		await openManageByName(page, seeded.threads.bench!);
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route('**/coach/__data.json*', async (route) => {
+			await held;
+			await route.continue();
+		});
+		await manageSheet(page).getByTestId('new-chat-row').click();
+		await expect(page.getByTestId('coach-screen')).toHaveAttribute('aria-busy', 'true');
+		await expect(threadName(page)).toHaveCount(0);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Coach');
+		release();
+		await expect(page).toHaveURL('/coach');
+		await expect(page.getByTestId('coach-screen')).not.toHaveAttribute('aria-busy');
+		await expect(threadName(page)).toHaveCount(0);
 	});
 
 	test('loading rows while the Archived list is held; a 500 offers Retry, which lists them', async ({

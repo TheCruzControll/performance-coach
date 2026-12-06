@@ -273,8 +273,9 @@ test('a stored conversation opens from Recent conversations and survives a reloa
 	await expect(page.getByTestId('owner-message')).toHaveText(new RegExp(BENCH_QUESTION));
 	await expect(page.getByTestId('coach-message')).toContainText('Bench press');
 
+	// History leads back to the conversation it was opened from (v2/20d).
 	await page.getByTestId('coach-history').click();
-	await expect(page).toHaveURL('/coach/history');
+	await expect(page).toHaveURL(`/coach/history?from=${seeded.threads.bench}`);
 	await expect(threadRows(page)).toHaveCount(1);
 });
 

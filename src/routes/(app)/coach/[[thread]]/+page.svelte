@@ -234,10 +234,14 @@
 
 	/**
 	 * The stored conversation the top line belongs to: History's link leads back to it, and its name
-	 * opens Manage while it is open (an archived one is read-only), not while another opens.
+	 * opens Manage while it is open (an archived one is read-only), not while another opens and not
+	 * while a new conversation's first answer still streams (its page opened under it, at once).
 	 */
 	const threadId = $derived(page.params.thread && !switching ? ready?.thread?.id : undefined);
-	const manageable = $derived(Boolean(threadId) && !ready?.thread?.archived);
+	const streamingFirst = $derived(
+		Boolean(live?.visible.some((turn) => turn.request.threadId === null && turn.running))
+	);
+	const manageable = $derived(Boolean(threadId) && !ready?.thread?.archived && !streamingFirst);
 
 	/**
 	 * The daily limit or a rate limit shuts the composer as the coach's reply arrives: the field or

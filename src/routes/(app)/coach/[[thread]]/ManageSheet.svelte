@@ -7,20 +7,22 @@
     is shown and one filled Save, the only way to save. Save is busy while it is sent; done, the
     page loads again, the sheet closes and focus goes back to what opened Manage (`opener`). A
     refused or failed save adds one red line and changes nothing; Save sends it again.
-  - Archive ('Kept, read only'): busy while it is sent ('Archiving…'). Done, the sheet closes, the
-    caller says where the owner goes next (`onarchived`: the page loads again by default, the
-    conversation's own page goes to History) and a toast offers Undo, which unarchives it (a failed
-    Undo offers Try again). A failed archive adds the red line; the row stays and pressing it again
-    is the retry. Until History draws the line itself (v2/20f) the toast is the way back.
+  - Archive ('Kept, read only'): busy while it is sent ('Archiving…'). Done, the sheet closes and
+    a toast offers Undo, which unarchives it (a failed Undo offers Try again). The page loads again,
+    or, from the conversation's own name (`archiveTo`), goes to History, but only while the owner
+    is still on that conversation's page when the answer comes: a late answer never pulls them off
+    wherever they have gone since. A failed archive adds the red line; the row stays and pressing
+    it again is the retry. Until History draws the line itself (v2/20f) the toast is the way back.
   - Start a new chat: a link to the greeting; the sheet closes with the navigation.
   A closing sheet stays modal and clickable through its transition, so every action here ignores a
   sheet that is not open. The top line and History's rows fetch this on the first press, so neither
-  ships with it.
+  ships with it. Unbound, the sheet is open as it mounts (the top line mounts a fresh one per press).
 -->
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
@@ -31,21 +33,23 @@
 	import { manageThread, THREAD_TITLE_CHARS, type ThreadAction } from './manage';
 
 	interface Props {
-		open: boolean;
+		/** Bound by History's rows; left unbound, open from the start. */
+		open?: boolean;
 		/** The conversation, and its name as it is shown now (Manage's title, Rename's start). */
 		thread: { id: string; title: string };
 		/** Called before the page loads again after a change (History's older pages go stale). */
 		onchanged?: () => void;
 		/**
-		 * Where the owner goes once it is archived, which the sheet waits for before offering Undo.
-		 * Left out, the page loads again (History's row: the list shows it gone).
+		 * Where the owner goes once it is archived, if still on this conversation's page: History,
+		 * which the sheet waits for before offering Undo. Left out, the page loads again (History's
+		 * row: the list shows it gone).
 		 */
-		onarchived?: (thread: { id: string; title: string }) => Promise<unknown> | void;
+		archiveTo?: 'history';
 		/** What opened Manage: Rename's close puts focus back there, as the sheet's own would. */
 		opener?: () => HTMLElement | null | undefined;
 	}
 
-	let { open = $bindable(), thread, onchanged, onarchived, opener }: Props = $props();
+	let { open = $bindable(true), thread, onchanged, archiveTo, opener }: Props = $props();
 
 	let renameOpen = $state(false);
 	// svelte-ignore state_referenced_locally
@@ -73,14 +77,19 @@
 		sending = 'rename';
 		failed = null;
 		const done = await manageThread(thread.id, { action: 'rename', title: name });
-		sending = null;
 		if (!done) {
+			sending = null;
 			if (!gone) failed = 'rename';
 			return;
 		}
-		onchanged?.();
-		await invalidateAll();
-		if (!gone) renameOpen = false;
+		// Busy until the sheet has closed: a second Save, or Enter, sends nothing while the page loads.
+		try {
+			onchanged?.();
+			await invalidateAll();
+			if (!gone) renameOpen = false;
+		} finally {
+			sending = null;
+		}
 	}
 
 	/** Rename has closed, by any means: focus goes back to what opened Manage. */
@@ -110,7 +119,11 @@
 		if (!gone) open = false;
 		const changed = onchanged; // Undo runs after the sheet has gone
 		changed?.();
-		await (onarchived ? onarchived(target) : invalidateAll());
+		// Navigating is the owner's to be taken to only while they are still on this conversation.
+		const stays = archiveTo === 'history' && page.params.thread === target.id;
+		await (stays
+			? goto(resolve('/(app)/coach/history'), { state: { justArchived: target } })
+			: invalidateAll());
 		toast.show('Conversation archived', {
 			duration: 6000,
 			action: { label: 'Undo', onclick: () => void undo(target.id, changed) }
@@ -209,6 +222,11 @@
 		padding-top: var(--space-3);
 		font: var(--type-secondary);
 		color: var(--color-danger);
+	}
+
+	/* Paper: 24 between the title and the label: the body's 16 and these 8. */
+	form {
+		padding-top: var(--space-2);
 	}
 
 	.save {

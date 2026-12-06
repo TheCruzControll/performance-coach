@@ -12,7 +12,6 @@
 -->
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import { MOCK_BADGE, SCREEN_FAILURE_LABEL } from '#lib/ui/coach/coach-notices.ts';
@@ -30,10 +29,9 @@
 	let { name, practice = false, threadId, manage = false }: Props = $props();
 
 	type Sheet = Component<{
-		open: boolean;
 		thread: { id: string; title: string };
-		onarchived?: (thread: { id: string; title: string }) => Promise<unknown>;
-		opener?: () => HTMLElement | null | undefined;
+		archiveTo: 'history';
+		opener: () => HTMLElement | undefined;
 	}>;
 
 	const HISTORY = resolve('/(app)/coach/history');
@@ -42,10 +40,16 @@
 
 	let Manage = $state.raw<Sheet | null>(null);
 	let button = $state<HTMLButtonElement>();
-	let open = $state(false);
-	/** Each press opens a fresh sheet, with the name as it now stands. */
-	let opened = $state(0);
+	/** Presses so far on this conversation: each mounts a fresh sheet, open, with the name as it is. */
+	let pressed = $state(0);
 	let failed = false;
+
+	// Another conversation (or none, while one opens) has no press of its own: a sheet asked for on
+	// one never opens on the next.
+	$effect.pre(() => {
+		void threadId;
+		pressed = 0;
+	});
 
 	// Client only: left out of the server build, which never renders it, as SvelteKit links into a
 	// page the CSS of every dynamic import its server build can reach. Kept apart from .then(): Vite
@@ -54,42 +58,31 @@
 		import.meta.env.SSR
 			? Promise.reject(new Error('client only'))
 			: (import('./ManageSheet.svelte') as Promise<{ default: Sheet }>);
+	const take = (module: { default: Sheet }) => (Manage ??= module.default);
 
 	/** On first touch: the code starts arriving before the press lands. Quiet if it fails. */
 	function warm() {
-		if (!Manage)
-			load().then(
-				(module) => (Manage ??= module.default),
-				() => {}
-			);
+		if (!Manage) load().then(take, () => {});
 	}
 
-	/** A press opens the sheet; while its code is on the way it waits for it. */
+	/** A press mounts the sheet, open; while its code is on the way it waits for it. */
 	function show() {
-		if (!threadId) return;
-		opened += 1;
-		open = true;
-		if (Manage) return;
-		load().then(
-			(module) => (Manage ??= module.default),
-			() => {
-				// Nothing is open without its code: it must not mount later, already open.
-				open = false;
+		const id = threadId;
+		pressed += 1;
+		if (!Manage)
+			load().then(take, () => {
+				// Nothing waits on its code: it must not mount later, already open.
+				pressed = 0;
 				// A second failure while online is a deploy that moved the chunk: a reload gets it.
 				if (failed && navigator.onLine) return location.reload();
 				failed = true;
 				toast.show(SCREEN_FAILURE_LABEL.chunk_failed, {
 					tone: 'danger',
 					duration: 0,
-					action: { label: 'Try again', onclick: show }
+					action: { label: 'Try again', onclick: () => threadId === id && show() }
 				});
-			}
-		);
+			});
 	}
-
-	/** Archived from here: History opens, where the conversation is gone from its rows. */
-	const archived = (thread: { id: string; title: string }) =>
-		goto(HISTORY, { state: { justArchived: thread } });
 </script>
 
 <header class="top">
@@ -126,14 +119,9 @@
 	<a class="history" href={`${HISTORY}${from}`} data-testid="coach-history">History</a>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 </header>
-{#if Manage && threadId}
-	{#key opened}
-		<Manage
-			bind:open
-			thread={{ id: threadId, title: name }}
-			onarchived={archived}
-			opener={() => button}
-		/>
+{#if Manage && pressed && threadId}
+	{#key pressed}
+		<Manage thread={{ id: threadId, title: name }} archiveTo="history" opener={() => button} />
 	{/key}
 {/if}
 
