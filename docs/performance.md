@@ -1310,24 +1310,28 @@ Measured by CI run 47642894203 at head 6244a4dc, against `ca9272c1` (main before
   hands the load an `ensure` that fails the timing if a write fails), so their medians read the new
   reads and no write. The gates are unchanged: a review and the list at most 300 ms median.
 
-## A weekly review is a statement, the coach's words and facts (v2/17c)
+## A weekly review is a statement, the coach's words and facts (v2/17c) — measured 2026-12-06
 
-Not yet measured: CI's `pnpm budgets` reads the head. Estimated from the compiled components (gzip
-of each file, not minified, so the real delta is smaller), against `b367fdd8` (main).
+CI's `pnpm budgets` on the row's first head 4c5eab80 (run 47666872070, job 'Build (Vercel + Node) &
+budgets'), against main at `b367fdd8`:
 
-- **Initial JS of `/(app)/progress/reviews/[[key]]`.** `WeeklyReview` grows from 2.8 to 5.1 KB (the
-  statement, the facts, the foot and the out-of-date line), `CycleReview` from 2.9 to 3.3 KB (its
-  hero's markup is inline now), `Reading`'s frame replaces `CoachWriteUp` and `ReviewHero` (1.1 KB
-  against 1.8 KB). About +2.0 KB before minifying, so the route should read near 60 KB against the
-  62 KB limit (58.8 KB at 17b). The words (`write-up.ts`, `write-up-client.ts`, `ReadingLive`) load
-  after hydration as before, and `review-words.ts` is server only.
-- **Route CSS** about +1.1 KB (`WeeklyReview` 0.4 to 1.7 KB with the desk values, less `ReviewHero`'s
-  and `CoachWriteUp`'s), so near 13 KB against 14.5 KB.
-- **Precache.** The reviews route is in neither `OFFLINE_PAGES` nor `TAB_PAGES`, and the new files
-  (`Reading`, `ReadingLive`, the inline hero) are imported by that route alone; `Button`, `ListRow`,
-  `Icon` and `Notice` are the chunks it already shared. `write-up.ts` pulls in no module a tab uses
-  (the being-written words are composed on the server, so `progress-words.ts` stays out of the
-  client). So the precache should stay at main's file count and size.
+| Measure                                 |       main `b367fdd8` |         Head 4c5eab80 | Limit or spec 17.4 target |
+| --------------------------------------- | --------------------: | --------------------: | ------------------------: |
+| Initial JS of `/(app)/progress/reviews` |               59.1 KB |               59.9 KB |       62 KB (target 60.0) |
+| JS the page's `load` awaits             |                3.8 KB |                4.5 KB |                target 4.0 |
+| Route CSS                               |               11.9 KB |               12.6 KB |     14.5 KB (target 12.5) |
+| Precache                                | 292 files, 1,084.6 KB | 292 files, 1,084.6 KB |       300 files, 1,100 KB |
+
+- **Limits.** All hold, and `/(app)/progress` is unchanged (61.1 KB, 10.9 KB). The precache is
+  unchanged to the file and the 0.1 KB: the reviews route is in neither `OFFLINE_PAGES` nor
+  `TAB_PAGES`, and `Reading` and `ReadingLive` replace `CoachWriteUp` and `WriteUpLive` in that
+  route's own chunks. `write-up.ts` pulls in no module a tab uses (the being-written words are
+  composed on the server, so `progress-words.ts` stays out of the client).
+- **Two of spec 17.4's per-sub-row soft targets are missed:** the awaited JS reads 4.5 KB against
+  4.0, and the route CSS 12.6 KB against 12.5. Initial JS (59.9 against 60.0) is met. Both overruns
+  are the new statement, facts, foot and desk values standing on top of the counts, trends and
+  sections that v2/17d and v2/17e remove, so they are accepted until those rows land. 17d adds
+  `Parts`, which loads only with `?part`, on top of an awaited figure already 0.5 KB over.
 - **`pnpm db:explain`.** No query changes; the page's data gains a few strings (`statement`,
   `sessions`, `records`, `counts`, the reading's `writing` sentence).
 

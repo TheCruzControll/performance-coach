@@ -279,8 +279,8 @@ test.describe('out of date', () => {
 		await gotoHydrated(page, reviewUrl());
 		const stale = page.getByTestId('review-stale');
 		await expect(stale).toContainText('You’ve logged 1 change since this was written.');
-		// Refresh is the review's foot, or the end of this line while a decision is open: its own
-		// control either way, not inside the line.
+		// Refresh is the review's foot, or 'Refresh it' inside this line while a decision is open: one
+		// control either way, so it is found on the whole page.
 		const refresh = page.getByTestId('review-refresh');
 
 		let posts = 0;

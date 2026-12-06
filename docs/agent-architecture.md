@@ -480,14 +480,15 @@ cost cap.
   visit running it answers `busy`, and the page polls the GET at 2, 4 and 8 s, then every 8 s up to
   `COACH_MAX_DURATION_S` (`write-up-client.ts`; `WRITE_UP_ON_OPEN` and `POLL_STEPS_MS` are in
   `write-up.ts`).
-- **Degradation.** Every way the coach cannot answer is an outcome, never an error the review
-  shows: `unavailable` (not launched, switched off, misconfigured, the daily budget, the rate limit
-  with its wait, or busy) or `failed`. The review's figures and proposal stand; the reading (v2/17c)
-  says why in one paragraph, 'The numbers are here', with Try again where asking again can help. A superseded revision is never written up.
+- **Degradation.** Every way the coach cannot answer is an outcome, never an error the review shows:
+  `unavailable` (not launched, switched off, misconfigured, the daily budget, the rate limit with
+  its wait, or busy) or `failed`. The review's figures and proposal stand; the reading (v2/17c) says
+  why in one paragraph, 'The numbers are here', with Try again where asking again can help. A
+  superseded revision is never written up.
 
-'Talk it over with the coach' (once 'Discuss with your coach') is a separate, visible conversation: `/coach` with `from` set to
-`weekly_review` or `cycle_review` and `ref` to `review:<key>`, an entry the Coach screen keeps only
-when the review is the owner's.
+'Talk it over with the coach' (once 'Discuss with your coach') is a separate, visible conversation:
+`/coach` with `from` set to `weekly_review` or `cycle_review` and `ref` to `review:<key>`, an entry
+the Coach screen keeps only when the review is the owner's.
 
 ### Review origins in memory and `get_coach_proposals`
 

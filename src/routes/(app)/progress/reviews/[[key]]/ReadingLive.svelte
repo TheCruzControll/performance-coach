@@ -3,7 +3,8 @@
   The reading's live part (review-narrative-ui; spec v2/17, 6.3), loaded after hydration by Reading
   in place of the frame the server rendered, with the same layout, so none of it is initial JS:
 
-  - room held for six lines until the words are there, so nothing shifts when they arrive
+  - room held for six lines until the words are written (being written, or a notice), so nothing
+    shifts when they arrive; written, it grows with its text
   - written: M5's AnswerBlocks draw the run's display blocks over the stored released text,
     loaded on demand (write-up-client.ts)
   - being written: one sentence that says what is happening and how long, requested once on idle
@@ -27,7 +28,8 @@
 		inlineRetry = true
 	}: {
 		narration: Narration;
-		onstate?: (state: ReadingState) => void;
+		/** Called with what the reading is doing, and with nothing once it is gone. */
+		onstate?: (state: ReadingState | undefined) => void;
 		inlineRetry?: boolean;
 	} = $props();
 	// svelte-ignore state_referenced_locally
@@ -41,6 +43,8 @@
 	const openExercise = (id: string) => goto(resolve('/(app)/progress/exercises/[id]', { id }));
 	let region = $state<HTMLElement>();
 	const stop = new AbortController();
+	/** Between the notice's words and its control: a space the template would trim as a literal. */
+	const SPACE = ' ';
 	const io = { set: (next: NarrationView) => (view = next), signal: stop.signal };
 
 	/**
@@ -56,7 +60,11 @@
 
 	onMount(() => {
 		follow(narration.target, view, io);
-		return () => stop.abort();
+		return () => {
+			stop.abort();
+			// The review's foot must not keep asking through a reading that is gone.
+			onstate?.(undefined);
+		};
 	});
 
 	$effect(() => {
@@ -70,9 +78,21 @@
 	});
 </script>
 
+{#snippet again(action: string)}
+	<span class="again"
+		><button
+			type="button"
+			class="text-link"
+			data-strong
+			data-testid="write-up-retry"
+			onclick={retry}>{action}</button
+		></span
+	>
+{/snippet}
+
 <section
 	class="reading"
-	class:held={view.state !== 'notice'}
+	class:held={view.state !== 'written'}
 	aria-labelledby="reading-title"
 	data-testid="review-write-up"
 	data-state={view.state}
@@ -91,16 +111,7 @@
 			<p class="quiet">{narration.writing}</p>
 		{:else}
 			<p class="quiet" data-testid="write-up-notice">
-				{view.words}{#if view.action && inlineRetry}
-					<span class="again"
-						><button
-							type="button"
-							class="text-link"
-							data-strong
-							data-testid="write-up-retry"
-							onclick={retry}>{view.action}</button
-						></span
-					>{/if}
+				{view.words}{#if view.action && inlineRetry}{SPACE}{@render again(view.action)}{/if}
 			</p>
 		{/if}
 	</div>

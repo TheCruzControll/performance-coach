@@ -206,7 +206,7 @@ describe('the weekly review on the server', () => {
 			expect(body).not.toMatch(/role="progressbar"|spinner/i);
 		});
 
-		it('no words: the notice is one paragraph, and the room it held is let go', () => {
+		it('no words: the notice is one paragraph, in the room still held until written', () => {
 			const view = {
 				state: 'notice',
 				words: 'The coach is off for now. The numbers are here.',
@@ -216,8 +216,15 @@ describe('the weekly review on the server', () => {
 			expect(text(/<p[^>]*data-testid="write-up-notice"[\s\S]*?<\/p>/.exec(body)![0])).toBe(
 				'The coach is off for now. The numbers are here.'
 			);
-			expect(tagOf(body, 'review-write-up')).not.toMatch(/\bheld\b/);
+			// Spec 6.3: held from the first paint until written, a notice before that included.
+			expect(tagOf(body, 'review-write-up')).toMatch(/class="[^"]*\bheld\b/);
 			expect(body).not.toContain('write-up-retry');
+		});
+
+		it('written: the room is let go, and it grows with its text', () => {
+			expect(tagOf(html(review({ narration: WRITTEN })), 'review-write-up')).not.toMatch(
+				/\bheld\b/
+			);
 		});
 
 		it('none without one (before M6, or a write-up that failed to read)', () => {

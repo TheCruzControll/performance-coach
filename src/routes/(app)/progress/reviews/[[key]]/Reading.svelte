@@ -23,7 +23,7 @@
 		inlineRetry = true
 	}: {
 		narration: Narration;
-		onstate?: (state: ReadingState) => void;
+		onstate?: (state: ReadingState | undefined) => void;
 		inlineRetry?: boolean;
 	} = $props();
 	// The m6-plan budget lever: the live part's code and styles load after hydration.
@@ -35,7 +35,7 @@
 {#snippet frame()}
 	<section
 		class="reading"
-		class:held={view.state !== 'notice'}
+		class:held={view.state !== 'written'}
 		aria-labelledby="reading-title"
 		data-testid="review-write-up"
 		data-state={view.state}
@@ -65,7 +65,7 @@
 		align-content: start;
 	}
 
-	/* Room for six lines of 26 until the words are there: nothing below moves on the first open. */
+	/* Room for six lines of 26 until the words are written (a notice too): nothing below moves. */
 	.held {
 		min-height: 9.75rem; /* six lines of 26, no token */
 	}

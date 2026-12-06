@@ -38,6 +38,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   the end of the out-of-date line while a decision is open. The block review keeps its M6 hero and a
   secondary 'Talk it over with the coach' button until `v2/17f`. Closed by: the owner's answers, or
   each default confirmed when `v2/17` merges its last sub-row.
+- **v2/17c reads over two of spec 17.4's per-sub-row targets.** The reviews route's JS awaited by
+  `load` is 4.5 KB against 4.0, and its route CSS 12.6 KB against 12.5 (initial JS 59.9 KB against
+  60.0, the limits 62 and 14.5 KB hold, the precache is unchanged at 292 files and 1,084.6 KB;
+  `docs/performance.md`). The new statement, facts and foot stand on top of the counts, trends and
+  sections that `v2/17d` and `v2/17e` remove. Closed by: the route reading at most 4.0 KB awaited and
+  12.5 KB of CSS once `v2/17e` merges.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no

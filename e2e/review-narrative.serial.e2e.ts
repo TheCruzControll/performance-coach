@@ -2,7 +2,7 @@
  * The coach's words on a review (src/routes/(app)/progress/reviews/[[key]]/Reading.svelte,
  * POST and GET /api/reviews/narrate), with the MockProvider:
  * - a weekly and a cycle review are written up once, on opening; the write-up's numbers equal the
- *   SQL oracle; the box it arrives in never moves or grows
+ *   SQL oracle; the box it arrives in never moves, and is no shorter once the words are there
  * - 'review-ungrounded': the policy's replacement shows, never the fact as the model stated it,
  *   on the phone and in a desktop window beside the reviews list
  * - the 'slow' fault: closing the page mid-run and reopening the review shows the stored
@@ -41,6 +41,8 @@ const UNGROUNDED_FACT = 'You squatted 312 kg for 9 reps on Tuesday.';
 const UNCHECKED = 'Not checked against your data.';
 
 const writeUp = (page: Page) => page.getByTestId('review-write-up');
+/** The being-written sentence for 'week-complete' (all six sessions done; review-words.ts writingWords). */
+const WRITING = 'I’m going through all six sessions. It takes about a minute, and you can leave.';
 const written = (page: Page) =>
 	expect(writeUp(page)).toHaveAttribute('data-state', 'written', { timeout: 30_000 });
 
@@ -248,7 +250,7 @@ test.describe('a weekly review', () => {
 		const second = await browser.newPage();
 		await second.goto(url);
 		await expect(writeUp(second)).toHaveAttribute('data-state', 'writing');
-		await expect(writeUp(second)).toContainText('Your coach is writing this up…');
+		await expect(writeUp(second)).toContainText(WRITING);
 		await written(first);
 		await written(second);
 		expect(await runs()).toHaveLength(1);
@@ -292,8 +294,41 @@ test.describe('a weekly review', () => {
 		// Try again is the review's own: the foot's, or the end of the notice when the foot holds a
 		// decision (so it is not inside the reading).
 		await page.getByTestId('write-up-retry').click();
+		// The control that was pressed goes with the notice, in the foot or inline: the reading, which
+		// says what is happening, takes the focus (spec 6.3), never the body.
+		await expect(writeUp(page)).toBeFocused();
 		await written(page);
 		expect(await narrative('weekly')).not.toBeNull();
+	});
+
+	test.describe('on a 320 px phone', () => {
+		test.use({ viewport: { width: 320, height: 640 } });
+
+		test('the being-written sentence fits, then the words replace it', async ({
+			page,
+			request
+		}) => {
+			await setCoachFault(request, 'slow');
+			await page.goto(url); // not gotoHydrated: it would wait the run out
+			await expect(writeUp(page)).toHaveAttribute('data-state', 'writing');
+			await expect(writeUp(page)).toContainText(WRITING);
+			await expectNoSideScroll(page);
+			await written(page);
+			await expectNoSideScroll(page);
+		});
+
+		test('a failure and its Try again fit', async ({ page, request }) => {
+			await setCoachFault(request, 'error');
+			await gotoHydrated(page, url);
+			await expect(writeUp(page).getByTestId('write-up-notice')).toContainText(
+				'I couldn’t write this one',
+				{ timeout: 30_000 }
+			);
+			const retry = await boxOf(page.getByTestId('write-up-retry'));
+			expect(retry.x, 'Try again inside the column').toBeGreaterThanOrEqual(0);
+			expect(retry.x + retry.width, 'Try again inside the column').toBeLessThanOrEqual(320);
+			await expectNoSideScroll(page);
+		});
 	});
 
 	test('refreshed, the live revision is written up in its place', async ({ page }) => {

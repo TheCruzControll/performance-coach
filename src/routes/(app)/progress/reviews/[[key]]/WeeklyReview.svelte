@@ -262,7 +262,7 @@
 		{/if}
 
 		{#if Body}
-			<Body {review} {online} />
+			<div class="rest"><Body {review} {online} /></div>
 		{:else if served}
 			<Held markup={served} />
 		{/if}
@@ -362,6 +362,10 @@
 		padding-top: var(--space-6);
 	}
 
+	.rest {
+		display: contents;
+	}
+
 	.note {
 		margin: 0;
 		padding-top: var(--space-6);
@@ -445,7 +449,9 @@
 		justify-items: start;
 	}
 
-	.review > :global([data-served]) > :global(*) {
+	/* The body as the server sent it, and as a client navigation draws it: spaced alike. */
+	.review > :global([data-served]) > :global(*),
+	.review > .rest > :global(*) {
 		margin-top: var(--space-6);
 	}
 
