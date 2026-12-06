@@ -320,20 +320,6 @@ export const COACH_SCREENS = [
 		'Nothing archived yet',
 		'coach-threads.serial.e2e.ts',
 		'coach-archived-empty'
-	),
-	phoneOwned(
-		'inbox-empty',
-		EMPTY,
-		'No proposals yet',
-		'coach-inbox.serial.e2e.ts',
-		'coach-inbox-empty'
-	),
-	phoneOwned(
-		'inbox-filter-empty',
-		EMPTY,
-		'Proposals: nothing decided yet',
-		'coach-inbox.serial.e2e.ts',
-		'coach-inbox-filter-empty'
 	)
 ] as const satisfies readonly CoachScreen[];
 

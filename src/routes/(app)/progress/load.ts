@@ -96,7 +96,7 @@ export interface ProgressRequest extends ProgressParams {
 	 * the layout's read of the home is 'progressHome', a view's detail page's (v2/15) 'progressDetail'.
 	 */
 	load?: 'progress' | 'progressHome' | 'progressDetail';
-	/** The detail page this read is for (how, …): a failure names it; later sub-rows ask by it. */
+	/** The detail page this read is for (how, lifts …): a failure names it; Strength's All lifts asks by it. */
 	detail?: string;
 }
 
@@ -175,7 +175,11 @@ export async function loadProgress(
 		const today = await dayOf(ownerId, now, { db });
 		const executor = resolveDeps({ db }).db;
 		if (view === 'strength') {
-			const query = { period, today, lastGroupWeeks: RANGE_WEEKS, firstOf: 'strength' as const };
+			const query = {
+				...{ period, today, lastGroupWeeks: RANGE_WEEKS, firstOf: 'strength' as const },
+				// Only All lifts' page lists every lift (v2/15e): no other read pays for them.
+				...(detail === 'lifts' && { allLifts: true })
+			};
 			const d = await strength(executor, ownerId, query);
 			return { failed: false, view, period, screen: strengthScreen(d), today };
 		}

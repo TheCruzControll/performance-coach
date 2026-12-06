@@ -223,12 +223,11 @@ test.describe('/design → Coach on a desktop', () => {
 			const parts = [
 				...(await page.getByRole('form', { name: 'Message your coach' }).all()),
 				page.getByTestId('thinking'),
-				page.getByTestId('loading-rows'),
 				...(await page
 					.locator('[data-testid^="notice-"]:not([data-testid="notice-readout"])')
 					.all())
 			];
-			expect(parts.length).toBe(4 + 2 + 20);
+			expect(parts.length).toBe(4 + 1 + 20);
 			for (const part of parts) {
 				const box = await boxOf(part);
 				expect(box.x, `${part} starts in the panel`).toBeGreaterThanOrEqual(panel.x - 1);

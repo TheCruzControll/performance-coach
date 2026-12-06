@@ -17,7 +17,7 @@ import {
 } from './detail.ts';
 import { cameFromBack, closerEmpty, detailBack, detailName, detailTitle } from './detail-page.ts';
 import { PROGRESS_VIEWS, type ProgressView } from './params.ts';
-import type { Closer, HomeData, ProgressScreen, Twin } from './screen.ts';
+import type { Closer, HomeData, LiftsPage, ProgressScreen, Twin } from './screen.ts';
 import { row } from './screens/parts.ts';
 
 describe('which pages exist', () => {
@@ -372,11 +372,21 @@ describe('what /progress sends, and what a page draws', () => {
 		const part = detailOf(withClosers, 'volume');
 		expect(part).toEqual({ detail: 'volume', closer: closers[0], state: null });
 		expect(JSON.stringify(part)).not.toContain('Compared with before');
-		expect(detailOf(withClosers, 'lifts')).toEqual({
-			detail: 'lifts',
-			closer: closers[1],
-			state: null
-		});
+	});
+
+	it('hands All lifts’ page the lifts it was read with, or none when the read did not ask', () => {
+		const lifts = { kind: 'lifts', rows: [], lookBack: null } satisfies LiftsPage;
+		expect(detailOf({ ...screen, lifts }, 'lifts')).toEqual({ detail: 'lifts', lifts });
+		expect(detailOf(screen, 'lifts')).toEqual({ detail: 'lifts', lifts: null });
+		// Nothing of the screen but the lifts goes with it.
+		expect(JSON.stringify(detailOf({ ...screen, lifts }, 'lifts'))).not.toContain('Compared');
+	});
+
+	it('does not send the lifts to /progress: only their page asks for them', () => {
+		const lifts = { kind: 'lifts', rows: [], lookBack: null } satisfies LiftsPage;
+		const withLifts = { ...screen, lifts } satisfies ProgressScreen;
+		expect(summaryOf(withLifts, '12w')).not.toHaveProperty('lifts');
+		expect(withLifts.lifts).toBe(lifts);
 	});
 
 	it('hands a page the view has no closer for in this period no closer, with the view’s state', () => {

@@ -33,7 +33,6 @@
 	import LiveAnnouncer from '#lib/ui/coach/LiveAnnouncer.svelte';
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
 	import Composer from '#lib/ui/coach/Composer.svelte';
-	import LoadingRows from '#lib/ui/coach/LoadingRows.svelte';
 	import MockBadge from '#lib/ui/coach/MockBadge.svelte';
 	import StepLine from '#lib/ui/coach/StepLine.svelte';
 	import { COACH_ERROR_KINDS, COACH_UNAVAILABLE_REASONS } from '#lib/domain/coach/index.ts';
@@ -451,7 +450,6 @@
 
 	<Section title="Waiting" gap="md">
 		<StepLine running steps={[]} answering={false} />
-		<LoadingRows label="Loading your conversations…" data-testid="loading-rows" />
 	</Section>
 
 	<Section title="Coach unavailable" gap="md">

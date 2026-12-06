@@ -13,6 +13,7 @@ import { periodWindow, trendWindow, type Period } from '#lib/domain/analytics/pe
 import type { TrendFigures, TrendResult } from '#lib/domain/analytics/trend.ts';
 import { convertWeight, roundEstimate } from '#lib/domain/units.ts';
 import type {
+	AllLift,
 	Figure,
 	GroupWeekFigure,
 	KeyLiftFigure,
@@ -492,24 +493,313 @@ describe('strengthScreen, a history', () => {
 });
 
 describe('strengthScreen, more lifts than rows', () => {
-	it('draws five lifts as rows and puts a sixth under All lifts, first, keeping its hooks', () => {
+	const names = ['Back squat', 'Bench press', 'Deadlift', 'Overhead press', 'Row', 'Split squat'];
+	const six = names.map((name, i) => ({ ...LIFTS[0]!, id: i === 0 ? 'squat' : `lift-${i}`, name }));
+
+	it('draws five lifts as rows and leaves a sixth to All lifts, whose row has no body', () => {
+		const screen = strengthScreen(dashboard({}, '12w', six));
+		expect(screen.rows).toHaveLength(LIFT_ROWS);
+		expect(screen.statement).toBe('All six of your main lifts are up');
+		// The view says there is more to see; its page has the lifts (screens/lifts.ts).
+		expect(closer(screen, 'all-lifts')).toMatchObject({
+			title: 'All lifts',
+			statement: 'Lifts',
+			rows: [],
+			links: []
+		});
+		// Nothing asks for the lifts here: they are the page's read.
+		expect(screen.lifts).toBeUndefined();
+	});
+
+	it('has an All lifts row only when there is more than the five rows say', () => {
+		const five = strengthScreen(dashboard({}, '12w', six.slice(0, 5)));
+		expect(five.more?.closers.map((c) => c.key)).toEqual([
+			'muscle-groups',
+			'volume',
+			'effort',
+			'records',
+			// Dumbbell curl, a lift of the period whose RPE was read, is not a key lift.
+			'all-lifts'
+		]);
+		const none = dashboard({ rpe: { ...dashboard().rpe, byLift: [] } }, '12w', six.slice(0, 5));
+		expect(
+			strengthScreen(none).more?.closers.map((c) => c.key),
+			'five key lifts and no other lift'
+		).not.toContain('all-lifts');
+	});
+});
+
+/** A lift of the period as the service gives it for All lifts: its figure, or none, and its sessions. */
+const entry = (period: Period, input: LiftInput, sessions: number): AllLift => ({
+	exerciseId: input.id,
+	name: input.name,
+	sessions,
+	figure: liftOf(period, input)
+});
+const withoutLoad = (id: string, name: string, sessions: number): AllLift => ({
+	exerciseId: id,
+	name,
+	sessions,
+	figure: null
+});
+const CURL: LiftInput = {
+	id: 'curl',
+	name: 'Dumbbell curl',
+	values: [20, 20, 22, 22, 22, 24, 24, 24, 26, 26, 26, 28, null]
+};
+
+describe('strengthScreen, All lifts’ page', () => {
+	const every = (period: Period = '12w') =>
+		dashboard(
+			{
+				allLifts: [
+					...[...LIFTS, CURL].map((lift) => entry(period, lift, 12)),
+					withoutLoad('pull', 'Pull-up', 3),
+					withoutLoad('wheel', 'Ab wheel', 1)
+				]
+			},
+			period
+		);
+
+	it('lists every lift of the period, alphabetical, each a link to its page', () => {
+		const lifts = strengthScreen(every()).lifts!;
+		expect(lifts.kind).toBe('lifts');
+		if (lifts.kind !== 'lifts') return;
+		expect(lifts.rows.map((r) => r.name)).toEqual([
+			'Ab wheel',
+			'Back squat',
+			'Bench press',
+			'Dumbbell curl',
+			'Pull-up'
+		]);
+		// The lift's page, and where the way back goes (the period only when it is not 12 weeks).
+		expect(lifts.rows.map((r) => r.href)).toEqual([
+			'/progress/exercises/wheel?from=lifts',
+			'/progress/exercises/squat?from=lifts',
+			'/progress/exercises/bench?from=lifts',
+			'/progress/exercises/curl?from=lifts',
+			'/progress/exercises/pull?from=lifts'
+		]);
+		const keys = lifts.rows.map((r) => r.key);
+		expect(new Set(keys).size, 'each row is keyed apart').toBe(keys.length);
+		const short = strengthScreen(every('4w')).lifts!;
+		expect(short.kind === 'lifts' && short.rows[1]!.href).toBe(
+			'/progress/exercises/squat?from=lifts&period=4w'
+		);
+	});
+
+	it('says a key lift as the Strength view does, and another lift’s estimate in the same words', () => {
+		const screen = strengthScreen(every());
+		const lifts = screen.lifts!;
+		if (lifts.kind !== 'lifts') throw new Error('no lifts');
+		const at = (name: string) => lifts.rows.find((r) => r.name === name)!;
+		// A key lift keeps its hooks and reads as its row on the view, but for where it goes.
+		const [squat, bench] = screen.rows;
+		expect(at('Back squat')).toEqual({ ...squat, href: '/progress/exercises/squat?from=lifts' });
+		expect(at('Bench press')).toEqual({ ...bench, href: '/progress/exercises/bench?from=lifts' });
+		expect(at('Back squat')).toMatchObject({
+			testid: 'key-lift',
+			valueTestid: 'best-e1rm',
+			value: `130${N}kg`,
+			change: '+30',
+			dataValue: 130,
+			data: { exercise: 'squat' }
+		});
+		// Not a key lift: the same words, its own hooks (its value is on the row).
+		expect(at('Dumbbell curl')).toMatchObject({
+			testid: 'other-lift',
+			value: `28${N}kg`,
+			change: '+8',
+			label: `Dumbbell curl, best 28${N}kg, up 8${N}kg`,
+			dataValue: 28,
+			data: { exercise: 'curl' }
+		});
+		expect(at('Dumbbell curl').valueTestid).toBeUndefined();
+	});
+
+	it('says a lift done without a load by its sessions in the period, with no change', () => {
+		const lifts = strengthScreen(every()).lifts!;
+		if (lifts.kind !== 'lifts') throw new Error('no lifts');
+		expect(lifts.rows.find((r) => r.name === 'Pull-up')).toMatchObject({
+			testid: 'other-lift',
+			value: '3 sessions',
+			change: null,
+			label: 'Pull-up, 3 sessions in these weeks',
+			dataValue: null
+		});
+		expect(lifts.rows.find((r) => r.name === 'Ab wheel')).toMatchObject({
+			value: '1 session',
+			label: 'Ab wheel, 1 session in these weeks'
+		});
+	});
+
+	it('gives a sixth key lift its row, hooks and all', () => {
 		const names = ['Back squat', 'Bench press', 'Deadlift', 'Overhead press', 'Row', 'Split squat'];
-		const lifts = names.map((name, i) => ({
+		const six = names.map((name, i) => ({
 			...LIFTS[0]!,
 			id: i === 0 ? 'squat' : `lift-${i}`,
 			name
 		}));
-		const screen = strengthScreen(dashboard({}, '12w', lifts));
-		expect(screen.rows).toHaveLength(LIFT_ROWS);
-		expect(screen.statement).toBe('All six of your main lifts are up');
-		const all = closer(screen, 'all-lifts');
-		expect(all.rows.map((r) => [r.testid, r.valueTestid, r.name])).toEqual([
-			['key-lift', 'best-e1rm', 'Split squat']
-		]);
-		// The rest of the period's lifts are links to their pages.
-		expect(all.links).toEqual([
-			{ testid: 'other-lift', title: 'Dumbbell curl', href: '/progress/exercises/curl' }
-		]);
+		const board = dashboard({}, '12w', six);
+		const screen = strengthScreen({
+			...board,
+			allLifts: six.map((lift) => entry('12w', lift, 12))
+		});
+		const lifts = screen.lifts!;
+		if (lifts.kind !== 'lifts') throw new Error('no lifts');
+		expect(lifts.rows.map((r) => [r.testid, r.valueTestid, r.name])).toEqual(
+			names.toSorted().map((name) => ['key-lift', 'best-e1rm', name])
+		);
+		expect(lifts.rows.find((r) => r.name === 'Split squat')).toMatchObject({
+			value: `130${N}kg`,
+			change: '+30'
+		});
+	});
+
+	it('says a pound owner’s lifts in lb, with the same change as the view', () => {
+		const lb = (kg: number) => roundEstimate(convertWeight(kg, 'kg', 'lb'), 'lb');
+		const squat = liftOf('12w', LIFTS[0]!);
+		const inLb = {
+			...squat,
+			value: { text: `${lb(130)}${N}lb`, value: 130 },
+			series: squat.series.map((p) => ({
+				...p,
+				text: p.value === null ? null : `${lb(p.value)}${N}lb`
+			}))
+		};
+		const board = dashboard(
+			{
+				units: { weight: 'lb', distance: 'mi' },
+				keyLifts: [inLb],
+				allLifts: [{ exerciseId: 'squat', name: 'Back squat', sessions: 12, figure: inLb }]
+			},
+			'12w',
+			[LIFTS[0]!]
+		);
+		const screen = strengthScreen(board);
+		const lifts = screen.lifts!;
+		if (lifts.kind !== 'lifts') throw new Error('no lifts');
+		expect(lifts.rows[0]).toMatchObject({
+			value: `287${N}lb`,
+			change: '+67',
+			label: `Back squat, best 287${N}lb, up 67${N}lb`
+		});
+	});
+
+	it('offers the lifts over everything to a search that finds none, but at Everything', () => {
+		const lifts = strengthScreen(every()).lifts!;
+		expect(lifts).toMatchObject({
+			kind: 'lifts',
+			lookBack: { label: 'Look back over everything', href: '/progress/strength/lifts?period=all' }
+		});
+		expect(strengthScreen(every('all')).lifts).toMatchObject({ kind: 'lifts', lookBack: null });
+	});
+
+	it('says nothing of lifts when the read did not ask for them', () => {
+		expect(strengthScreen(dashboard()).lifts).toBeUndefined();
+		expect('lifts' in strengthScreen(dashboard())).toBe(false);
+	});
+
+	it('is the view’s own words with no search for an owner who has not lifted, or only this week', () => {
+		const quietBoard = (soFar: number, first: string | null, period: Period = '12w') => {
+			const d = dashboard({}, period);
+			return dashboard(
+				{
+					firstOf: first,
+					keyLifts: [],
+					allLifts: [],
+					tonnage: {
+						...d.tonnage,
+						value: null,
+						series: weekly(period, [...Array(12).fill(0), soFar]),
+						soFar: { ...d.tonnage.soFar, value: soFar }
+					},
+					hardSets: {
+						...d.hardSets,
+						value: null,
+						series: weekly(period, [...Array(12).fill(0), soFar ? 3 : 0], 'sets'),
+						soFar: { ...d.hardSets.soFar, value: soFar ? 3 : 0 }
+					}
+				},
+				period
+			);
+		};
+		expect(strengthScreen(quietBoard(0, null)).lifts).toEqual({
+			kind: 'none',
+			statement: 'No lifting yet',
+			lead: 'Log a strength session and your lifts show here.',
+			longer: null,
+			rows: []
+		});
+		expect(strengthScreen(quietBoard(400, TODAY_MONDAY)).lifts).toMatchObject({
+			kind: 'none',
+			statement: 'Your first week of lifting is under way',
+			longer: null
+		});
+		// Back this week after a break is an empty period, in the lifts' words.
+		expect(strengthScreen(quietBoard(400, FIRST)).lifts).toMatchObject({
+			kind: 'none',
+			statement: 'No lifts in the last 12 weeks'
+		});
+		// This week's lifts come under either state's lead, as rows with no search.
+		const week: AllLift = { exerciseId: 'pull', name: 'Pull-up', sessions: 1, figure: null };
+		for (const [first, statement] of [
+			[TODAY_MONDAY, 'Your first week of lifting is under way'],
+			[FIRST, 'No lifts in the last 12 weeks']
+		] as const) {
+			const screen = strengthScreen({ ...quietBoard(400, first), allLifts: [week] });
+			expect(screen.lifts).toMatchObject({ kind: 'none', statement });
+			expect(screen.lifts).toMatchObject({ rows: [{ name: 'Pull-up', value: '1 session' }] });
+		}
+	});
+
+	it('says a period with no lift in the lifts’ words after earlier lifting, with the next longer period here', () => {
+		const d = dashboard({}, '4w');
+		const board = (period: Period): StrengthDashboard => {
+			const base = dashboard({}, period);
+			return {
+				...base,
+				allLifts: [],
+				keyLifts: [],
+				firstOf: FIRST,
+				tonnage: {
+					...base.tonnage,
+					value: null,
+					series: weekly(period, Array(13).fill(0)),
+					soFar: { ...d.tonnage.soFar, value: 0 }
+				},
+				hardSets: {
+					...base.hardSets,
+					value: null,
+					series: weekly(period, Array(13).fill(0), 'sets'),
+					soFar: { ...d.hardSets.soFar, value: 0 }
+				}
+			};
+		};
+		expect(strengthScreen(board('4w')).lifts).toEqual({
+			kind: 'none',
+			statement: 'No lifts in the last 4 weeks',
+			lead: 'Your earlier lifts are still here.',
+			longer: { label: 'Look back over 12 weeks', href: '/progress/strength/lifts' },
+			rows: []
+		});
+		expect(strengthScreen(board('12w')).lifts).toMatchObject({
+			longer: { label: 'Look back over 6 months', href: '/progress/strength/lifts?period=26w' }
+		});
+	});
+
+	it('says no lifts, when a history has none to list, rather than draws an empty search', () => {
+		expect(strengthScreen(dashboard({ allLifts: [] })).lifts).toEqual({
+			kind: 'none',
+			statement: 'No lifts in the last 12 weeks',
+			lead: 'Your earlier lifts are still here.',
+			longer: { label: 'Look back over 6 months', href: '/progress/strength/lifts?period=26w' },
+			rows: []
+		});
+		expect(strengthScreen(dashboard({ allLifts: [] }, 'all')).lifts).toMatchObject({
+			kind: 'none',
+			longer: null
+		});
 	});
 });
 

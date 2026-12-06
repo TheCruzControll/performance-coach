@@ -547,12 +547,6 @@ test.describe('/design → Coach', () => {
 		// It is not a live region; a hidden status says it once.
 		await expect(thinking).not.toHaveAttribute('role', /./);
 		await expect(page.getByRole('status').filter({ hasText: /^Thinking…$/ })).toHaveCount(1);
-
-		const loading = page.getByTestId('loading-rows');
-		await expect(loading).toHaveAttribute('aria-busy', 'true');
-		await expect(loading).toHaveAttribute('role', 'status');
-		await expect(loading).toContainText('Loading your conversations…');
-		await expect(loading.locator('.row')).toHaveCount(3);
 		await thinking.scrollIntoViewIfNeeded();
 		await captureScreen(page, testInfo, 'design-coach-waiting');
 	});

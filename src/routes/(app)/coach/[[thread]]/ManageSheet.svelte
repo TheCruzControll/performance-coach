@@ -7,16 +7,17 @@
     is shown and one filled Save, the only way to save. Save is busy while it is sent; done, the
     page loads again, the sheet closes and focus goes back to what opened Manage (`opener`). A
     refused or failed save adds one red line and changes nothing; Save sends it again.
-  - Archive ('Kept, read only'): busy while it is sent ('Archiving…'). Done, the sheet closes and
-    a toast offers Undo, which unarchives it (a failed Undo offers Try again). The page loads again,
-    or, from the conversation's own name (`archiveTo`), goes to History, but only while the owner
-    is still on that conversation's page when the answer comes: a late answer never pulls them off
-    wherever they have gone since. A failed archive adds the red line; the row stays and pressing
-    it again is the retry. Until History draws the line itself (v2/20f) the toast is the way back.
+  - Archive ('Kept, read only'): busy while it is sent ('Archiving…') and until the page it goes to
+    has loaded. Done, the sheet closes and the owner goes to History, which says it in one line
+    with Undo (v2/20f; the page state `justArchived`, section 3.6), but only while they are still
+    on that conversation's page when the answer comes: a late answer never pulls them off wherever
+    they have gone since. If they are on History then, its list loads again with the line and its
+    Undo; anywhere else the page loads again and a toast offers Undo (the one place a toast still
+    does). A failed archive adds the red line; the row stays and pressing it again is the retry.
   - Start a new chat: a link to the greeting; the sheet closes with the navigation.
   A closing sheet stays modal and clickable through its transition, so every action here ignores a
-  sheet that is not open. The top line and History's rows fetch this on the first press, so neither
-  ships with it. Unbound, the sheet is open as it mounts (the top line mounts a fresh one per press).
+  sheet that is not open. The top line fetches this on the first press, so it ships without it.
+  Unbound, the sheet is open as it mounts (the top line mounts a fresh one per press).
 -->
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
@@ -33,23 +34,17 @@
 	import { manageThread, THREAD_TITLE_CHARS, type ThreadAction } from './manage';
 
 	interface Props {
-		/** Bound by History's rows; left unbound, open from the start. */
+		/** Left unbound, open from the start. */
 		open?: boolean;
 		/** The conversation, and its name as it is shown now (Manage's title, Rename's start). */
 		thread: { id: string; title: string };
-		/** Called before the page loads again after a change (History's older pages go stale). */
-		onchanged?: () => void;
-		/**
-		 * Where the owner goes once it is archived, if still on this conversation's page: History,
-		 * which the sheet waits for before offering Undo. Left out, the page loads again (History's
-		 * row: the list shows it gone).
-		 */
-		archiveTo?: 'history';
 		/** What opened Manage: Rename's close puts focus back there, as the sheet's own would. */
 		opener?: () => HTMLElement | null | undefined;
 	}
 
-	let { open = $bindable(true), thread, onchanged, archiveTo, opener }: Props = $props();
+	let { open = $bindable(true), thread, opener }: Props = $props();
+
+	const HISTORY = resolve('/(app)/coach/history');
 
 	let renameOpen = $state(false);
 	// svelte-ignore state_referenced_locally
@@ -84,7 +79,6 @@
 		}
 		// Busy until the sheet has closed: a second Save, or Enter, sends nothing while the page loads.
 		try {
-			onchanged?.();
 			await invalidateAll();
 			if (!gone) renameOpen = false;
 		} finally {
@@ -110,35 +104,45 @@
 		const target = { id: thread.id, title: thread.title };
 		sending = 'archive';
 		failed = null;
-		const done = await manageThread(target.id, { action: 'archive' });
-		sending = null;
-		if (!done) {
-			if (!gone) failed = 'archive';
-			return;
+		try {
+			const done = await manageThread(target.id, { action: 'archive' });
+			if (!done) {
+				if (!gone) failed = 'archive';
+				return;
+			}
+			if (!gone) open = false;
+			// Navigating is the owner's to be taken to only while they are still on this conversation.
+			// Where they have gone since: on History, its list loads again with the line (in place, and
+			// kept over a reload); anywhere else the page loads again and a toast offers Undo.
+			if (page.params.thread === target.id) {
+				await goto(HISTORY, { state: { justArchived: target }, persistState: true });
+			} else if (page.url.pathname === HISTORY) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- History as it is (its ?from=)
+				await goto(page.url.href, {
+					replace: true,
+					refreshAll: true,
+					state: { justArchived: target },
+					persistState: true
+				});
+			} else {
+				await invalidateAll();
+				toast.show('Conversation archived', {
+					duration: 6000,
+					action: { label: 'Undo', onclick: () => void undo(target.id) }
+				});
+			}
+		} finally {
+			sending = null;
 		}
-		if (!gone) open = false;
-		const changed = onchanged; // Undo runs after the sheet has gone
-		changed?.();
-		// Navigating is the owner's to be taken to only while they are still on this conversation.
-		const stays = archiveTo === 'history' && page.params.thread === target.id;
-		await (stays
-			? goto(resolve('/(app)/coach/history'), { state: { justArchived: target } })
-			: invalidateAll());
-		toast.show('Conversation archived', {
-			duration: 6000,
-			action: { label: 'Undo', onclick: () => void undo(target.id, changed) }
-		});
 	}
 
-	async function undo(id: string, changed?: () => void) {
-		if (await manageThread(id, { action: 'unarchive' })) {
-			changed?.();
-			return invalidateAll();
-		}
+	/** The toast's Undo, for an archive answered somewhere other than the conversation or History. */
+	async function undo(id: string) {
+		if (await manageThread(id, { action: 'unarchive' })) return invalidateAll();
 		toast.show(SCREEN_FAILURE_LABEL.action_failed, {
 			tone: 'danger',
 			duration: 0,
-			action: { label: 'Try again', onclick: () => void undo(id, changed) }
+			action: { label: 'Try again', onclick: () => void undo(id) }
 		});
 	}
 

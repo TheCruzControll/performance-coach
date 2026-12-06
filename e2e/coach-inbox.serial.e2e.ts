@@ -1,21 +1,23 @@
 /**
- * The Proposals inbox (src/routes/(app)/coach/proposals/[[id]]): every change the coach proposed,
- * in one place, reached from Coach's header.
- * - The proposals waiting for the owner come first, from every conversation, then every decision.
- *   Accept and Reject work from the inbox as on the card in the conversation; a decided proposal
- *   moves under Decided, and a reload keeps it, with the owner's reason.
+ * Proposals (src/routes/(app)/coach/history for the list, coach/proposals/[[id]] for a proposal's
+ * page): every change the coach proposed, in History with the conversations (v2/20f).
+ * - The proposals waiting for the owner come first under Waiting for you, from every conversation,
+ *   then the decided ones under Past proposals ('Accepted', 'Not now'). Accept and Reject work
+ *   from the proposal's page as on the card in the conversation; a decided proposal moves under
+ *   Past proposals, and a reload keeps it, with the owner's reason.
  * - A proposal opened is its own page (v2/19e): its title as the heading, a line that says where
  *   it stands, what changes as a table, Accept and Not now; decided, its rows and what it would
  *   have changed in a <details>. Its back link is History, or the conversation that opened it
  *   (`?from=chat`). A decision that lands moves focus to the line under the title, unless the
  *   owner moved it elsewhere meanwhile; after a key the line draws the focus ring.
- * - The filter lives in the URL, so a reload keeps it; an empty filter and no proposal at all have
- *   their designed empty states.
+ * - /coach/proposals, with or without the old `?show=` filter, lands on History; a fresh owner's
+ *   History has no proposal group at all.
  * - Not now opens one sheet (v2/19f): Keep my plan rejects it with the owner's words as its
  *   reason; Ask for a new version opens the conversation the proposal came from with that sheet
  *   and the words typed, where the coach is asked.
- * - On a desktop window it is a split screen: the list beside the proposal, which sits in the
- *   readable column. Opening another is busy until it renders; a failed load offers Try again.
+ * - On a desktop window a proposal's page is a split screen: the list beside the proposal, which
+ *   sits in the readable column (until v2/20g puts History's list there). Opening another is busy
+ *   until it renders; a failed load offers Try again.
  *
  * The split-squat-week fixture plans Bulgarian split squats: 'I hate Bulgarian split squats, so
  * replace them' proposes swapping them, and 'Plan my next cycle' drafts the next block, each in a
@@ -119,24 +121,26 @@ async function auditThemes(page: Page, label: string) {
 	await page.evaluate(() => delete document.documentElement.dataset.theme);
 }
 
-test('waiting proposals from two conversations come first; Accept and Reject from the inbox move them under Decided, and a reload keeps them', async ({
+test('waiting proposals from two conversations come first; Accept and Reject from a proposal’s page move them under Past proposals, and a reload keeps them', async ({
 	page,
 	request
 }, testInfo) => {
 	const errors = trackConsoleErrors(page);
 	const { swap, cycle } = await twoProposals(request);
 
-	// The inbox's link is in History's header.
+	// The proposals are History's: waiting for the owner, newest first, each with the day proposed.
 	await gotoHydrated(page, '/coach/history');
-	await page.getByRole('link', { name: 'Proposals' }).click();
-	await expect(page).toHaveURL(/\/coach\/proposals$/);
+	await expect(
+		page.getByTestId('inbox-waiting').getByRole('heading', { level: 2, name: 'Waiting for you' })
+	).toBeVisible();
 	await expect(waiting(page)).toHaveCount(2);
 	await expect(waiting(page).nth(0)).toContainText(cycle.title);
 	await expect(waiting(page).nth(1)).toContainText(swap.title);
-	await expect(waiting(page).first()).toContainText('Waiting for you');
+	await expect(waiting(page).first()).toHaveText(/Today\s*$/);
 	await expect(decided(page)).toHaveCount(0);
+	await expect(page.getByTestId('inbox-decided')).toHaveCount(0);
 	await captureScreen(page, testInfo, 'coach-inbox');
-	await auditThemes(page, 'inbox');
+	await auditThemes(page, 'History with proposals');
 
 	// The swap: its conversation, then Accept, by id.
 	await waiting(page).nth(1).click();
@@ -169,10 +173,12 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 	await expect.poll(async () => (await stored(swap.id))?.status).toBe('applied');
 
 	await page.getByTestId('all-proposals').click();
+	await expect(page).toHaveURL(/\/coach\/history$/);
 	await expect(waiting(page)).toHaveCount(1);
 	await expect(waiting(page).first()).toContainText(cycle.title);
 	await expect(decided(page)).toHaveCount(1);
-	await expect(decided(page).first()).toContainText('Applied as version 2');
+	await expect(decided(page).first()).toContainText(swap.title);
+	await expect(decided(page).first()).toHaveText(/Accepted\s*$/);
 
 	// The next cycle, from the other conversation: Reject, with a reason.
 	await waiting(page).first().click();
@@ -206,10 +212,10 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 	await expect(changes.getByTestId('proposal-impact')).toBeVisible();
 
 	await page.getByTestId('all-proposals').click();
-	await expect(waiting(page)).toHaveCount(0);
+	await expect(page.getByTestId('inbox-waiting')).toHaveCount(0);
 	await expect(decided(page)).toHaveCount(2);
-	await expect(decided(page).nth(0)).toContainText('Declined');
-	await expect(decided(page).nth(1)).toContainText('Applied as version 2');
+	await expect(decided(page).nth(0)).toHaveText(/Not now\s*$/);
+	await expect(decided(page).nth(1)).toHaveText(/Accepted\s*$/);
 	expect(errors).toEqual([]);
 });
 
@@ -255,52 +261,113 @@ test('a decision that lands leaves focus where the owner moved it, and from the 
 	await page.unroute(`**/api/coach/proposals/${swap.id}`);
 });
 
-test('the filter lives in the URL, so a reload keeps it; an empty filter says so', async ({
+test('the old list and its filter land on History, which holds every proposal', async ({
 	page,
 	request
-}, testInfo) => {
+}) => {
 	const { swap } = await twoProposals(request);
-	await gotoHydrated(page, '/coach/proposals');
-
-	await page.getByTestId('filter-decided').click();
-	await expect(page).toHaveURL(/\?show=decided$/);
-	await expect(page.getByTestId('filter-decided')).toHaveAttribute('aria-current', 'page');
-	const empty = page.getByTestId('inbox-filter-empty');
-	await expect(empty).toContainText('Nothing decided yet');
-	await page.reload();
-	await expect(page.getByTestId('filter-decided')).toHaveAttribute('aria-current', 'page');
-	await expect(empty).toContainText('Nothing decided yet');
-	await captureScreen(page, testInfo, 'coach-inbox-filter-empty');
-	await auditThemes(page, 'empty filter');
-
-	await page.getByTestId('filter-waiting').click();
-	await expect(page).toHaveURL(/\?show=waiting$/);
-	await expect(waiting(page)).toHaveCount(2);
-	// A row keeps the filter: back from the proposal is the same list.
-	await waiting(page).nth(1).click();
+	for (const path of [
+		'/coach/proposals',
+		'/coach/proposals?show=decided',
+		'/coach/proposals?show=waiting'
+	]) {
+		await gotoHydrated(page, path);
+		await expect(page).toHaveURL(/\/coach\/history$/);
+		await expect(waiting(page)).toHaveCount(2);
+		await expect(waiting(page).nth(1)).toContainText(swap.title);
+	}
+	// A proposal's page keeps its address, and the old filter does nothing to it.
+	await gotoHydrated(page, `/coach/proposals/${swap.id}?show=decided`);
 	await expect(detail(page)).toBeVisible();
-	await page.getByTestId('all-proposals').click();
-	await expect(page).toHaveURL(/\/coach\/proposals\?show=waiting$/);
-
-	await page.getByTestId('filter-all').click();
-	await expect(page).toHaveURL(/\/coach\/proposals$/);
-	await expect(waiting(page)).toHaveCount(2);
-	await expect(waiting(page).nth(1)).toContainText(swap.title);
+	await expect(title(page)).toHaveText(swap.title);
+	await expect(page.getByTestId('all-proposals')).toHaveAttribute('href', '/coach/history');
 });
 
-test('with no proposal at all, the inbox says what it is for and points to the coach', async ({
+test('Past proposals shows the newest five; Show older is busy, says so when it fails, and is its own retry', async ({
+	page,
+	request
+}) => {
+	const { swap } = await twoProposals(request);
+	// Six decided ones, as copies of the swap a minute apart (Past 1 the newest), beside the two waiting.
+	const ids: string[] = [];
+	for (let n = 1; n <= 6; n++) {
+		const [copy] = await query<{ id: string }>(
+			`insert into coach_proposals
+			select (jsonb_populate_record(null::coach_proposals, to_jsonb(p) || jsonb_build_object(
+				'id', gen_random_uuid(), 'title', $2::text, 'revision_of', null,
+				'created_at', now() - ($3::int * interval '1 minute'), 'updated_at', now()))).*
+			from coach_proposals p where p.id = $1::uuid
+			returning id::text`,
+			[swap.id, `Past ${n}`, n]
+		);
+		ids.push(copy!.id);
+	}
+	await query(
+		`update coach_proposals set status = 'rejected', closed_at = now() where id = any($1::uuid[])`,
+		[ids]
+	);
+
+	await gotoHydrated(page, '/coach/history');
+	await expect(waiting(page)).toHaveCount(2);
+	await expect(decided(page)).toHaveCount(5);
+	await expect(decided(page).first()).toContainText('Past 1');
+	await expect(decided(page).first()).toHaveText(/Not now\s*$/);
+	await expect(decided(page).last()).toContainText('Past 5');
+	const older = page.getByTestId('past-older');
+	await expect(older).toHaveText('Show older');
+	// Conversations has its own control: there is none there, only the one for proposals.
+	await expect(page.getByTestId('show-older')).toHaveCount(0);
+
+	const isPast = (url: URL) =>
+		url.pathname === '/coach/history/__data.json' && url.searchParams.has('past');
+	await page.route(
+		isPast,
+		(route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
+		{ times: 1 }
+	);
+	await older.click();
+	const failed = page.getByTestId('past-older-failed');
+	await expect(failed).toHaveText('Couldn’t load your proposals.');
+	await expect(failed).toHaveAttribute('role', 'alert');
+	await expect(failed.getByRole('button')).toHaveCount(0);
+	await expect(decided(page)).toHaveCount(5);
+
+	// Show older is the retry: busy while it loads, its words unchanged, one quiet status line.
+	let release!: () => void;
+	const held = new Promise<void>((done) => (release = done));
+	await page.route(isPast, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await older.click();
+	await expect(older).toHaveAttribute('aria-busy', 'true');
+	await expect(older).toHaveText('Show older');
+	await expect(page.getByRole('status').filter({ hasText: 'Loading older proposals' })).toHaveCount(
+		1
+	);
+	release();
+	await expect(decided(page)).toHaveCount(6);
+	await expect(decided(page).last()).toContainText('Past 6');
+	await expect(failed).toHaveCount(0);
+	await expect(older).toHaveCount(0);
+	// The last page took the button and its focus: focus is on the first new row.
+	await expect(decided(page).nth(5)).toBeFocused();
+	await expectNoSideScroll(page);
+});
+
+test('a fresh owner’s History has no proposal group, and says so only in its empty conversations line', async ({
 	page,
 	request
 }, testInfo) => {
 	await resetCoach(request);
-	await gotoHydrated(page, '/coach/proposals');
-	const empty = page.getByTestId('inbox-empty');
-	await expect(empty).toContainText('No proposals yet');
-	await expect(page.getByTestId('inbox')).not.toHaveAttribute('data-layout');
+	await gotoHydrated(page, '/coach/history');
+	await expect(page.getByTestId('coach-empty')).toContainText('No conversations yet');
+	await expect(page.getByTestId('inbox-waiting')).toHaveCount(0);
+	await expect(page.getByTestId('inbox-decided')).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 2, name: 'Waiting for you' })).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 2, name: 'Past proposals' })).toHaveCount(0);
 	await captureScreen(page, testInfo, 'coach-inbox-empty');
-	await auditThemes(page, 'empty');
-	await empty.getByRole('link', { name: 'Ask the coach' }).click();
-	await expect(page).toHaveURL(/\/coach$/);
+	await auditThemes(page, 'empty History');
 });
 
 test('Ask for changes opens the conversation the proposal came from, with its sheet', async ({
@@ -353,7 +420,7 @@ test('the proposal’s code failing to load says so, and its Try again opens the
 	request
 }, testInfo) => {
 	const { cycle } = await twoProposals(request);
-	await gotoHydrated(page, '/coach/proposals');
+	await gotoHydrated(page, '/coach/history');
 	const chunk = `**/${detailChunk()}`;
 	await page.route(chunk, (route) => route.abort());
 

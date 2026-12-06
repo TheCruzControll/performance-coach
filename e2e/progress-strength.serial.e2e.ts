@@ -6,10 +6,10 @@
  * and the PRs equal the SQL oracles (e2e/oracles/), with and without JavaScript: each is read
  * through its kept hook, in its row or on the page its Look closer row opens (v2/15c: a link, not
  * a disclosure); the deload week's range is its scaled one; a Look closer row opens its page from
- * the keyboard and Back returns to it, each page says its sentence and is titled by its name; the
- * period
- * sheet's links (and without JavaScript the links under the period line) keep the view, and lifts
- * open their page; a first week is told
+ * the keyboard and Back returns to it, each page says its sentence and is titled by its name;
+ * All lifts lists every lift of the period, alphabetical, and one search finds one (v2/15e); the
+ * period sheet's links (and without JavaScript the links under the period line) keep the view, and
+ * lifts open their page; a first week is told
  * that it is under way, with the week so far; axe is clean in both themes on a phone, on every
  * Look closer page too, and in a desktop window, where the list sits beside the view (v2/14g), its
  * Strength row the page, and Tab goes period, the list, then the view's chart, rows, Look closer
@@ -33,13 +33,14 @@ import {
 	DESKTOP,
 	DESKTOP_WIDTHS,
 	boxOf,
+	expectGaps,
 	expectMainCentred,
 	expectNoSideScroll,
 	tokenPx
 } from './desktop';
 import { bestE1rmBetween } from './oracles/exercise';
 import { hardSetsByGroup, prRows, rpeSummary, weeklyTonnage } from './oracles/strength';
-import { captureScreen, gotoHydrated } from './support';
+import { captureScreen, gotoHydrated, ORIGIN } from './support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
@@ -187,26 +188,38 @@ async function expectBestE1rms(page: Page, seeded: SeededAnalytics, weeks: numbe
 	}
 }
 
+/** Every lift's row on the Lifts page: a key lift's and another's. */
+const liftRows = (page: Page) =>
+	page.locator('[data-testid="key-lift"], [data-testid="other-lift"]');
+
+/** A lift row's name, as drawn. */
+const nameOf = async (row: Locator) => (await row.locator('.name').textContent())!.trim();
+
 /**
- * The Lifts page (All lifts' row, when the period has a sixth key lift or another lift): a sixth key
- * lift's best estimate equals the oracle's, as a row's does, and every other lift is a link to its
- * page.
+ * The Lifts page (All lifts' row, when the period has a sixth key lift or another lift): every lift
+ * of the period is a row linking to its page, and a lift with an estimate says its best, which equals
+ * the oracle's, a sixth key lift's as a row's does.
  */
 async function expectLifts(page: Page, seeded: SeededAnalytics, weeks: number) {
 	if ((await page.getByTestId('closer-all-lifts').count()) === 0) return;
 	await onCloser(page, 'all-lifts', async () => {
 		const { from, to } = periodOf(seeded, weeks);
-		await expect(page.getByTestId('detail-title')).toHaveText('Lifts');
-		for (const lift of await page.getByTestId('key-lift').all()) {
+		await expect(page.getByTestId('lifts-title')).toHaveText('Lifts');
+		const rows = await liftRows(page).all();
+		expect(rows.length, 'the period has lifts').toBeGreaterThan(0);
+		for (const lift of rows) {
+			await expect(lift).toHaveAttribute('href', /^\/progress\/exercises\/[^/?]+\?from=lifts/);
+			// A lift done without a load has no estimate to check (its row says its sessions).
+			if ((await lift.getAttribute('data-value')) === null) continue;
 			const key = keyOf(seeded, (await lift.getAttribute('data-exercise'))!);
 			const best = await bestE1rmBetween(key, from, to);
-			expect(await valueOf(lift.getByTestId('best-e1rm')), `${key}, a sixth lift`).toBeCloseTo(
-				best!,
-				1
-			);
+			expect(await valueOf(lift), `${key} over ${weeks} weeks`).toBeCloseTo(best!, 1);
+			if ((await lift.getAttribute('data-testid')) === 'key-lift')
+				expect(await valueOf(lift.getByTestId('best-e1rm')), `${key}, a sixth lift`).toBeCloseTo(
+					best!,
+					1
+				);
 		}
-		for (const other of await page.getByTestId('other-lift').all())
-			await expect(other).toHaveAttribute('href', /^\/progress\/exercises\/[^/]+$/);
 	});
 }
 
@@ -396,10 +409,15 @@ test.describe('twelve weeks', () => {
 	}) => {
 		await gotoHydrated(page, STRENGTH);
 		const volume = page.getByTestId('closer-volume');
-		// The row is a link: Tab reaches it, and Enter follows it (no disclosure, no Space).
+		// The row is a link: Tab reaches it from the last lift's row, and Enter follows it (no
+		// disclosure, no Space).
 		await expect(volume).toHaveAttribute('href', '/progress/strength/volume');
-		await volume.focus();
-		await expect(volume).toBeFocused();
+		await page.getByTestId('key-lift').last().focus();
+		for (let tabs = 0; tabs < 40; tabs++) {
+			if (await volume.evaluate((el) => el === document.activeElement)) break;
+			await page.keyboard.press('Tab');
+		}
+		await expect(volume, 'Tab reaches the row').toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(page).toHaveURL(/\/progress\/strength\/volume$/);
 		await expect(page.getByRole('heading', { level: 1, name: 'Weekly volume' })).toHaveCount(1);
@@ -441,6 +459,153 @@ test.describe('twelve weeks', () => {
 		await page.getByTestId('key-lift').filter({ hasText: 'Back squat' }).first().click();
 		await expect(page).toHaveURL(new RegExp(`/progress/exercises/${seeded.exercises.back_squat}$`));
 		await expect(page.getByTestId('exercise-detail')).toBeVisible();
+	});
+
+	test('All lifts lists every lift of the period, alphabetical, and one search finds one', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/progress/strength/lifts');
+		const { from, to } = periodOf(seeded, 12);
+		await expect(page.getByRole('heading', { level: 1, name: 'Lifts', exact: true })).toHaveCount(
+			1
+		);
+		await expect(page.getByTestId('lifts-title')).toHaveText('Lifts');
+		await expect(page).toHaveTitle('Lifts · Strength · Progress · Performance Coach');
+		await expect(page.getByTestId('progress-back')).toHaveText(/Strength/);
+		await expect(page.getByTestId('progress-back')).toHaveAttribute(
+			'href',
+			'/progress?view=strength'
+		);
+
+		// Every lift of the period, alphabetical, each a link to its page; the best of one with an
+		// estimate is the oracle's, a key lift's and another's alike.
+		const rows = liftRows(page);
+		const names = await Promise.all((await rows.all()).map(nameOf));
+		expect(names.length, 'the period has lifts').toBeGreaterThan(2);
+		expect(names).toEqual(names.toSorted((a, b) => a.localeCompare(b)));
+		let estimated = 0;
+		for (const lift of await rows.all()) {
+			await expect(lift).toHaveAttribute('href', /^\/progress\/exercises\/[^/?]+\?from=lifts$/);
+			if ((await lift.getAttribute('data-value')) === null) continue;
+			estimated++;
+			const key = keyOf(seeded, (await lift.getAttribute('data-exercise'))!);
+			expect(await valueOf(lift), key).toBeCloseTo((await bestE1rmBetween(key, from, to))!, 1);
+		}
+		expect(estimated, 'lifts with an estimate').toBeGreaterThan(0);
+		await expect(page.getByTestId('lifts-count')).toHaveText(`${names.length} lifts`);
+
+		// The field: 56 px, its icon 18 px from its start inside it, the text starting 48 px in.
+		const field = page.getByTestId('lift-search');
+		await expect(field).toHaveRole('searchbox');
+		await expect(field).toHaveAccessibleName('Search lifts');
+		await expect(field).toHaveAttribute('placeholder', 'Search lifts');
+		const box = await boxOf(field);
+		expect(Math.round(box.height)).toBe(56);
+		await expect(field).toHaveCSS('padding-left', '48px');
+		// The icon is in the box beside the input (an XPath name test cannot match an SVG element).
+		const icon = await boxOf(field.locator('xpath=following-sibling::*[1]').locator('svg'));
+		expect(Math.round(icon.width)).toBe(18);
+		expect(Math.abs(icon.x - (box.x + 18))).toBeLessThanOrEqual(1);
+		expect(Math.abs(icon.y + icon.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
+
+		// Typing filters as it goes: case aside, and the status says how many are left.
+		const squats = names.filter((name) => name.toLowerCase().includes('squ'));
+		expect(squats.length, 'the history has a squat').toBeGreaterThan(0);
+		await field.pressSequentially('SQU');
+		await expect(rows).toHaveCount(squats.length);
+		expect(await Promise.all((await rows.all()).map(nameOf))).toEqual(squats);
+		await expect(page.getByTestId('lifts-count')).toHaveText(
+			`${squats.length} ${squats.length === 1 ? 'lift' : 'lifts'}`
+		);
+		await expect(page.getByTestId('lifts-none')).toHaveCount(0);
+		// Enter does nothing more: no form, no request, the page where it was.
+		await field.press('Enter');
+		await expect(page).toHaveURL(/\/progress\/strength\/lifts$/);
+		await expect(rows).toHaveCount(squats.length);
+
+		// A word no lift has: the rows give way to what was looked for, and a way to look wider.
+		await field.fill('zzz');
+		await expect(rows).toHaveCount(0);
+		await expect(page.getByTestId('lifts-none')).toHaveText(
+			'No lift called “zzz” in the last 12 weeks'
+		);
+		await expect(page.getByTestId('lifts-count')).toHaveText('No lifts');
+		await expect(page.getByTestId('lifts-look-back')).toHaveAttribute(
+			'href',
+			'/progress/strength/lifts?period=all'
+		);
+		await expect(page.getByTestId('lifts-look-back')).toContainText('Look back over everything');
+		await auditBothThemes(page, 'Progress strength, All lifts, no match');
+
+		// Clearing it brings every lift back.
+		await field.fill('');
+		await expect(rows).toHaveCount(names.length);
+		await expect(page.getByTestId('lifts-none')).toHaveCount(0);
+	});
+
+	test('the search is the page’s alone: a period switch and Back start it empty', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/progress/strength/lifts');
+		const field = page.getByTestId('lift-search');
+		await field.fill('squ');
+		await (await periodLink(page, 'Last 4 weeks')).click();
+		await expect(page).toHaveURL(/\/progress\/strength\/lifts\?period=4w$/);
+		// The sheet stays a modal while it slides away, and the page behind it is inert till then.
+		await expect(page.getByTestId('period-sheet')).toBeHidden();
+		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+		await expect(field).toHaveValue('');
+		// Each lift opens its page over this period, and Back returns to the list, not to the search.
+		await field.fill('squ');
+		const lift = liftRows(page).first();
+		await expect(lift).toHaveAttribute('href', /\?from=lifts&period=4w$/);
+		await lift.click();
+		await expect(page).toHaveURL(/\/progress\/exercises\/[^/?]+\?from=lifts&period=4w$/);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/progress\/strength\/lifts\?period=4w$/);
+		await expect(page.getByTestId('lift-search')).toHaveValue('');
+		// Over everything, a search that finds nothing has no wider period to offer.
+		await (await periodLink(page, 'Everything')).click();
+		await expect(page).toHaveURL(/\/progress\/strength\/lifts\?period=all$/);
+		await expect(page.getByTestId('period-sheet')).toBeHidden();
+		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+		await page.getByTestId('lift-search').fill('zzz');
+		await expect(page.getByTestId('lifts-none')).toHaveText(
+			'No lift called “zzz” in everything you’ve logged'
+		);
+		await expect(page.getByTestId('lifts-look-back')).toHaveCount(0);
+	});
+
+	test('a Look back row hands the focus to the new page’s title, not the body', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/progress/strength/lifts?period=4w');
+		await page.getByTestId('lift-search').fill('zzz');
+		await page.getByTestId('lifts-look-back').click();
+		await expect(page).toHaveURL(/\/progress\/strength\/lifts\?period=all$/);
+		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+		await expect(page.getByTestId('lifts-title')).toBeFocused();
+		await expect(page.getByTestId('lift-search')).toHaveValue('');
+	});
+
+	test('a page whose read fails is clean in both themes, and Try again brings it back', async ({
+		page,
+		context
+	}) => {
+		await context.addCookies([{ name: 'pc-test-fail', value: 'progress-view', url: ORIGIN }]);
+		try {
+			await gotoHydrated(page, '/progress/strength/lifts');
+			const failed = page.getByTestId('progress-failed');
+			await expect(failed).toContainText('Your progress didn’t load');
+			await expect(page).toHaveTitle('Lifts · Strength · Progress · Performance Coach');
+			await auditBothThemes(page, 'Progress strength, All lifts, did not load');
+			await expectNoSideScroll(page);
+		} finally {
+			await context.clearCookies({ name: 'pc-test-fail' });
+		}
+		await page.getByTestId('progress-retry').click();
+		await expect(page.getByTestId('progress-failed')).toHaveCount(0);
+		await expect(page.getByTestId('lifts-title')).toBeVisible();
 	});
 
 	test('axe is clean in both themes, on every Look closer page too; the phone screen is captured, and 320 px fits', async ({
@@ -554,6 +719,84 @@ test.describe('twelve weeks', () => {
 			}
 			expect(stops).toEqual(order);
 		});
+
+		test('the list switches the view, and How and Look closer follow it to the new view', async ({
+			page
+		}) => {
+			await gotoHydrated(page, STRENGTH);
+			await expect(page.getByTestId('how-worked-out')).toHaveAttribute(
+				'href',
+				'/progress/strength/how'
+			);
+			await expect(page.getByTestId('closer-volume')).toHaveAttribute(
+				'href',
+				'/progress/strength/volume'
+			);
+			// A client navigation to Running, from the list beside the view: the same screen takes
+			// Running's data, and its links must not keep Strength's (a list keyed by place would).
+			await page.getByTestId('progress-list').getByTestId('row-running').click();
+			await expect(page).toHaveURL(/\/progress\?view=running$/);
+			await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
+			await expect(page.getByTestId('how-worked-out')).toHaveAttribute(
+				'href',
+				'/progress/running/how'
+			);
+			await expect(page.getByTestId('closer-volume')).toHaveCount(0);
+			const closers = page.locator('[data-testid^="closer-"]');
+			expect(await closers.count(), 'Running has Look closer rows').toBeGreaterThan(0);
+			for (const closer of await closers.all())
+				await expect(closer).toHaveAttribute('href', /^\/progress\/running\/[a-z-]+$/);
+			if ((await page.getByTestId('closer-efforts').count()) > 0)
+				await expect(page.getByTestId('closer-efforts')).toHaveAttribute(
+					'href',
+					'/progress/running/efforts'
+				);
+		});
+
+		test('All lifts is one readable column: the title, the field and the rows 40, 28 and 16 px apart, nothing scrolls sideways', async ({
+			page
+		}, testInfo) => {
+			await gotoHydrated(page, '/progress/strength/lifts');
+			const detail = page.getByTestId('progress-detail');
+			// No list beside it, and the back link shows at a desk.
+			await expect(detail).not.toHaveAttribute('data-layout', /./);
+			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+			await expect(page.getByTestId('progress-back')).toBeVisible();
+			// The top line starts 48 px down (Today's rule); then 40 to the title, 28 to the field, 16
+			// to the first row, which is 60 tall.
+			await expect(detail.locator('.top')).toHaveCSS('margin-top', '48px');
+			await expectGaps(detail, [
+				[
+					'top line to title',
+					{ at: '.top', by: 'box' },
+					{ at: '[data-testid="lifts-title"]', by: 'words' },
+					40
+				],
+				[
+					'title to field',
+					{ at: '[data-testid="lifts-title"]', by: 'words' },
+					{ at: '[data-testid="lift-search"]', by: 'box' },
+					28
+				],
+				[
+					'field to first row',
+					{ at: '[data-testid="lift-search"]', by: 'box' },
+					{ at: '[data-testid="lifts-rows"] li', by: 'box' },
+					16
+				]
+			]);
+			const row = await boxOf(liftRows(page).first());
+			expect(Math.round(row.height)).toBe(60);
+			for (const width of DESKTOP_WIDTHS) {
+				await page.setViewportSize({ width, height: 900 });
+				await expectNoSideScroll(page);
+			}
+			await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
+			await expectNoSideScroll(page);
+			await page.setViewportSize(DESKTOP.viewport);
+			await auditBothThemes(page, 'Progress strength, All lifts, desktop');
+			await captureScreen(page, testInfo, 'progress-lifts-desktop');
+		});
 	});
 
 	test.describe('without JavaScript', () => {
@@ -574,6 +817,20 @@ test.describe('twelve weeks', () => {
 			await tapPeriod(page, 'Last 4 weeks');
 			await expect(page).toHaveURL(/\/progress\?view=strength&period=4w$/);
 			await expectTonnage(page, seeded, 4);
+		});
+
+		test('All lifts has its field and every row, and the field filters nothing', async ({
+			page
+		}) => {
+			await page.goto('/progress/strength/lifts');
+			const rows = liftRows(page);
+			const lifts = await rows.count();
+			expect(lifts, 'every lift of the period is in the markup').toBeGreaterThan(0);
+			const field = page.getByTestId('lift-search');
+			await expect(field).toBeVisible();
+			await field.fill('zzz');
+			await expect(rows).toHaveCount(lifts);
+			await expect(page.getByTestId('lifts-none')).toHaveCount(0);
 		});
 	});
 });
@@ -617,6 +874,21 @@ test.describe('a new lifter', () => {
 			'/progress?view=strength'
 		);
 		await expect(page).toHaveTitle('Muscle groups · Strength · Progress · Performance Coach');
+		// A page the view has no closer for is clean in both themes: its sentence, lead and way back.
+		await auditBothThemes(page, 'Progress strength, muscle groups, first week');
+		// All lifts says the view's own words too, with no search, and the week's lifts under them.
+		await page.goto('/progress/strength/lifts');
+		await expect(page.getByTestId('detail-statement')).toHaveText(
+			'Your first week of lifting is under way'
+		);
+		await expect(page.getByTestId('lift-search')).toHaveCount(0);
+		await expect(page.getByTestId('lifts-rows')).toBeVisible();
+		expect(await liftRows(page).count(), 'the week so far has lifts').toBeGreaterThan(0);
+		await expect(page.getByTestId('detail-empty')).toHaveAttribute(
+			'href',
+			'/progress?view=strength'
+		);
+		await auditBothThemes(page, 'Progress strength, All lifts, first week');
 		await gotoHydrated(page, STRENGTH);
 		await auditBothThemes(page, 'Progress strength, first week');
 	});

@@ -159,7 +159,7 @@
 	};
 
 	// Client only, and apart from .then(): Vite moves `import(…).then(…)` whole into its preloader,
-	// whose own failures would skip the handlers (as ThreadList's sheets explain).
+	// whose own failures would skip the handlers (as TopLine's sheet explains).
 	const load = (): Promise<Loaded> =>
 		import.meta.env.SSR
 			? Promise.reject(new Error('client only'))

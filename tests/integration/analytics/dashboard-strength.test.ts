@@ -192,7 +192,7 @@ async function logStrength(
 	db: Executor,
 	owner: string,
 	at: { date: IsoDate; time: string },
-	lifts: { exerciseId: string; weight: number; reps: number; rpe: number }[]
+	lifts: { exerciseId: string; weight: number | null; reps: number; rpe: number }[]
 ) {
 	const startedAt = atLocal(at.date, at.time, TZ);
 	const [row] = await db
@@ -554,6 +554,103 @@ describe('the week in progress', () => {
 			expect(d.hardSets.soFar).toMatchObject({ value: 3 });
 			// The week in progress keeps its PRs.
 			expect(d.prs.items[0]).toMatchObject({ exerciseId: squat, on: monday, kind: 'e1rm' });
+		});
+	});
+});
+
+describe('every lift of the period', () => {
+	it('is given only when asked: each key lift’s figure again, and none for a lift done without a load', async () => {
+		await withRollback(async (db) => {
+			const data = await seedDataset(db);
+			const pullUp = (await resolveKeys(['pull_up'], { db })).get('pull_up')!.id;
+			// Bodyweight work in the last complete week: it counts as a lift, and gives no estimate.
+			await logStrength(db, data.owner, { date: addDays(weekOf(16), 1), time: '18:00' }, [
+				{ exerciseId: pullUp, weight: null, reps: 8, rpe: 8 }
+			]);
+			const asked = { period: 'all', today: TODAY } as const;
+			const plain = await getStrengthDashboard(db, data.owner, asked);
+			expect(plain.allLifts, 'only the page that lists them asks').toBeUndefined();
+
+			const d = await getStrengthDashboard(db, data.owner, { ...asked, allLifts: true });
+			const lifts = d.allLifts!;
+			expect(lifts.length).toBeGreaterThan(d.keyLifts.length);
+			// Everything else is what it was.
+			const { allLifts: _all, ...rest } = d;
+			expect(rest).toEqual(plain);
+			expect(new Set(lifts.map((l) => l.exerciseId)).size, 'each lift once').toBe(lifts.length);
+
+			// A key lift's entry is its figure, and its sessions are SQL's distinct counted workouts.
+			const counted = await rows<{ id: string; sessions: number }>(
+				db,
+				sql`with ${SETS(data.owner)} select exercise_id as id, count(distinct workout_id)::int as sessions
+					from sets where working and day between ${WEEK_ONE}::date and ${TODAY}::date
+					group by exercise_id`
+			);
+			expect(new Map(lifts.map((l) => [l.exerciseId, l.sessions]))).toEqual(
+				new Map(counted.map((c) => [c.id, c.sessions]))
+			);
+			for (const key of d.keyLifts) {
+				const { exerciseId, name, baselineLift: _b, markers: _m, ...figure } = key;
+				const entry = lifts.find((l) => l.exerciseId === exerciseId)!;
+				expect(entry.name).toBe(name);
+				expect(entry.figure).toEqual(figure);
+			}
+
+			// Done without a load: listed, with its sessions, and no estimate to speak of.
+			const bodyweight = lifts.find((l) => l.exerciseId === pullUp)!;
+			expect(bodyweight).toMatchObject({ name: 'Pull-up', sessions: 1, figure: null });
+		});
+	});
+
+	it('at Last 4 weeks lists and counts the period’s weeks and this week, not the 12 weeks its trend reads', async () => {
+		await withRollback(async (db) => {
+			const data = await seedDataset(db);
+			const pullUp = (await resolveKeys(['pull_up'], { db })).get('pull_up')!.id;
+			const dip = (await resolveKeys(['dip'], { db })).get('dip')!.id;
+			const press = (await resolveKeys(['overhead_press'], { db })).get('overhead_press')!.id;
+			const bodyweight = (on: IsoDate, exerciseId: string) =>
+				logStrength(db, data.owner, { date: on, time: '18:00' }, [
+					{ exerciseId, weight: null, reps: 8, rpe: 8 }
+				]);
+			// Pull-ups in weeks 5 to 12 (the trend's) and in the last complete week and this week (the
+			// period's); dips only in week 8, which the 4 weeks never reach.
+			for (const n of [5, 8, 11]) await bodyweight(addDays(weekOf(n), 1), pullUp);
+			await bodyweight(addDays(weekOf(8), 3), dip);
+			await bodyweight(addDays(weekOf(16), 1), pullUp);
+			await bodyweight(mondayOf(TODAY), pullUp);
+			// A loaded lift done this week only: it gives estimates, and has none in a complete week yet.
+			await logStrength(db, data.owner, { date: mondayOf(TODAY), time: '07:00' }, [
+				{ exerciseId: press, weight: 50, reps: 5, rpe: 8 }
+			]);
+
+			const d = await getStrengthDashboard(db, data.owner, {
+				period: '4w',
+				today: TODAY,
+				allLifts: true
+			});
+			// The period's first Monday: four complete weeks back from the week in progress.
+			const from = weekOf(13);
+			const counted = await rows<{ id: string; sessions: number }>(
+				db,
+				sql`with ${SETS(data.owner)} select exercise_id as id, count(distinct workout_id)::int as sessions
+					from sets where working and day between ${from}::date and ${TODAY}::date
+					group by exercise_id`
+			);
+			expect(new Map(d.allLifts!.map((l) => [l.exerciseId, l.sessions]))).toEqual(
+				new Map(counted.map((c) => [c.id, c.sessions]))
+			);
+			const sessions = (id: string) => d.allLifts!.find((l) => l.exerciseId === id)?.sessions;
+			expect(sessions(pullUp), 'the last complete week and this week, not weeks 5 to 12').toBe(2);
+			expect(sessions(dip), 'a lift of the trend’s weeks only is not listed').toBeUndefined();
+			const thisWeek = d.allLifts!.find((l) => l.exerciseId === press)!;
+			expect(thisWeek.sessions).toBe(1);
+			expect(thisWeek.figure, 'it gives estimates').not.toBeNull();
+			expect(thisWeek.figure!.value, 'and has no value in the period yet').toBeNull();
+			// A key lift keeps its figure, which the trend's 12 weeks still shape.
+			for (const key of d.keyLifts) {
+				const { exerciseId, name: _n, baselineLift: _b, markers: _m, ...figure } = key;
+				expect(d.allLifts!.find((l) => l.exerciseId === exerciseId)?.figure).toEqual(figure);
+			}
 		});
 	});
 });

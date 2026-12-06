@@ -5,7 +5,7 @@
  * numeral between the ± at its edges with its unit under it, three digits fitting at 320 px.
  * StepperRow: its stepper's suggestion stored only by Use, I don't know. ChoiceGroup and
  * DayPicker: keyboard, value order, selection marks, errors and hit areas. Toggle: a switch
- * the whole row flips. TagInput: adding, refusing, removing, suggestions, limits and what it
+ * the whole row flips. SwitchRow: a switch row with On or Off at its end. TagInput: adding, refusing, removing, suggestions, limits and what it
  * announces.
  * Runs on Chromium and WebKit; axe for the same panel lives in a11y-suite.ts.
  */
@@ -706,6 +706,35 @@ test.describe('/design → Inputs: toggle and tags', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('a SwitchRow is a named switch row with On or Off at its end, one tap or Space flips', async ({
+		page
+	}) => {
+		const errors = trackConsoleErrors(page);
+		await openInputs(page);
+		const sound = page.getByRole('switch', { name: 'Sound when rest ends' });
+		const vibration = page.getByRole('switch', { name: 'Vibration' });
+		const value = page.getByTestId('switch-row-value');
+		await sound.scrollIntoViewIfNeeded();
+
+		// One on, one off; the drawn On or Off is not part of the name, aria-checked says it.
+		await expect(sound).toBeChecked();
+		await expect(sound).toHaveText(/^\s*Sound when rest ends\s*On\s*$/);
+		await expect(sound).toHaveAccessibleName('Sound when rest ends');
+		await expect(vibration).not.toBeChecked();
+		await expect(vibration).toHaveText(/^\s*Vibration\s*Off\s*$/);
+		await expect(value).toHaveText('value: {"soundOn":true,"vibrationOn":false}');
+		expect((await sound.boundingBox())!.height).toBeGreaterThanOrEqual(60);
+
+		await vibration.click();
+		await expect(vibration).toBeChecked();
+		await expect(vibration).toHaveText(/On\s*$/);
+		await sound.focus();
+		await page.keyboard.press('Space');
+		await expect(sound).not.toBeChecked();
+		await expect(value).toHaveText('value: {"soundOn":false,"vibrationOn":true}');
+		expect(errors).toEqual([]);
+	});
+
 	test('TagInput adds a trimmed item with Return or Add and clears the field; Add waits for text', async ({
 		page
 	}) => {
@@ -937,13 +966,21 @@ type Theme = 'dark' | 'light';
 /** The Instrument v2 input colours each theme resolves to, as getComputedStyle reports them. */
 const INPUT_COLOUR: Record<
 	Theme,
-	{ surface2: string; inverse: string; onInverse: string; secondary: string; danger: string }
+	{
+		surface2: string;
+		inverse: string;
+		onInverse: string;
+		secondary: string;
+		danger: string;
+		tertiary: string;
+	}
 > = {
 	dark: {
 		surface2: 'rgb(25, 25, 28)',
 		inverse: 'rgb(242, 242, 238)',
 		onInverse: 'rgb(17, 17, 19)',
 		secondary: 'rgb(163, 163, 168)',
+		tertiary: 'rgb(134, 134, 142)',
 		danger: 'rgb(255, 90, 82)'
 	},
 	light: {
@@ -951,6 +988,7 @@ const INPUT_COLOUR: Record<
 		inverse: 'rgb(17, 17, 19)',
 		onInverse: 'rgb(242, 242, 238)',
 		secondary: 'rgb(85, 85, 92)',
+		tertiary: 'rgb(102, 102, 110)',
 		danger: 'rgb(187, 44, 40)'
 	}
 };
@@ -1001,6 +1039,28 @@ for (const theme of ['dark', 'light'] as const) {
 			expect(await styleOf(failing, 'borderTopColor')).toBe(NO_COLOUR);
 			const error = page.getByRole('alert').filter({ hasText: 'Give the exercise a name' });
 			expect(await styleOf(error, 'color')).toBe(c.danger);
+		});
+
+		test('a search field keeps the 56 px field and draws its 18 px icon 18 px in, its text starting 48 px in', async ({
+			page
+		}) => {
+			await openInputsIn(page, theme);
+			const search = page.getByRole('searchbox', { name: 'Search, with an icon' });
+			const field = (await search.boundingBox())!;
+			expect(Math.round(field.height)).toBe(56);
+			expect(await styleOf(search, 'backgroundColor')).toBe(c.surface2);
+			expect(await styleOf(search, 'paddingLeft')).toBe('48px');
+			// The icon sits inside the field, 18 px from its start and centred, in tertiary.
+			const icon = faceOf(search).locator('svg');
+			const glyph = (await icon.boundingBox())!;
+			expect(Math.round(glyph.width)).toBe(18);
+			expect(Math.round(glyph.height)).toBe(18);
+			expect(Math.abs(glyph.x - (field.x + 18))).toBeLessThanOrEqual(1);
+			const [centre, middle] = [glyph.y + glyph.height / 2, field.y + field.height / 2];
+			expect(Math.abs(centre - middle)).toBeLessThanOrEqual(1);
+			expect(await styleOf(icon, 'color')).toBe(c.tertiary);
+			// A decoration: the label names the field, not the icon.
+			await expect(icon).toHaveAttribute('aria-hidden', 'true');
 		});
 
 		test('the stepper shows a 64 px tabular value between two round 60 px controls', async ({

@@ -9,7 +9,7 @@
  *   Review the block; the review says what the block came to, its goal progress is the page the
  *   block in detail opens, and the review shows what changes and why; the next block starts from its preview (Next
  *   Monday, the only start on offer); Train opens its week 1, whose loads read as a share of the
- *   estimated 1RM; History lists version 2 and the previous version 1, read-only; M5's inbox lists
+ *   estimated 1RM; History lists version 2 and the previous version 1, read-only; History lists
  *   the next_cycle as applied, labelled 'Cycle review'.
  * - Late (block-end-late: the block ended weeks ago, nothing planned since): Train says the
  *   block is done and leads to the review; the preview names the unplanned weeks; starting this
@@ -198,15 +198,17 @@ async function onTime(page: Page, seeded: SeededReview, testInfo: TestInfo) {
 		[2, true]
 	]);
 
-	// 6. M5's inbox: the review's next_cycle applied as version 2, labelled 'Cycle review'.
+	// 6. History's Past proposals: the review's next_cycle applied as version 2, reading 'Accepted',
+	// and its page, whose card says 'From your cycle review'.
 	const [applied] = await query<{ id: string }>(
 		`select id::text from coach_proposals where kind = 'next_cycle' and status = 'applied'`
 	);
 	expect(applied, 'the next_cycle is applied').toBeDefined();
-	await gotoHydrated(page, INBOX);
-	const row = page.locator(`[data-testid="inbox-row"][href^="${INBOX}/${applied!.id}"]`);
-	await expect(row.getByTestId('inbox-origin')).toHaveText('Cycle review');
-	await expect(row).toContainText('Applied as version 2');
+	await gotoHydrated(page, '/coach/history');
+	const row = page
+		.getByTestId('inbox-decided')
+		.locator(`[data-testid="inbox-row"][href^="${INBOX}/${applied!.id}"]`);
+	await expect(row).toHaveText(/Accepted\s*$/);
 	await row.click();
 	const proposal = page.getByTestId('inbox-detail').getByTestId('proposal-card');
 	await expect(proposal.getByTestId('proposal-origin')).toHaveText('From your cycle review');

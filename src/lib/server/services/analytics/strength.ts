@@ -104,6 +104,12 @@ export interface StrengthDashboardOptions {
 	 * one more read, so only the view that says "No lifting yet" asks for it.
 	 */
 	firstOf?: FirstOf;
+	/**
+	 * Also every lift of the period and this week as `allLifts`, each with its own estimated-1RM
+	 * figure (Progress's All lifts page asks, v2/15e): the Strength view, the overview and the coach
+	 * do not, so their reads and page data are what they were.
+	 */
+	allLifts?: boolean;
 }
 
 export interface StrengthDashboardDeps extends DashboardDeps {
@@ -163,6 +169,16 @@ export interface LiftRpe {
 	againstTarget: { actual: number; target: number } | null;
 }
 
+/** A lift of the period (or this week) with the figure its estimates give: null when it gives none. */
+export interface AllLift {
+	exerciseId: string;
+	name: string;
+	/** Its workouts in the period's weeks and this week. */
+	sessions: number;
+	/** Built as a key lift's `e1rm` figure is; a lift done without a load gives none. */
+	figure: Figure | null;
+}
+
 export type DashboardPr = StrengthPr & {
 	exerciseId: string;
 	name: string;
@@ -186,6 +202,8 @@ export interface StrengthDashboard {
 	trendWindow: TrendWindow;
 	units: DisplayUnits;
 	keyLifts: KeyLiftFigure[];
+	/** Every lift of the period and this week; only when `options.allLifts` asked. */
+	allLifts?: AllLift[];
 	tonnage: WeeklyFigure;
 	hardSets: WeeklyFigure;
 	muscleGroups: FigureContext & { weeks: GroupWeekFigure[] };
@@ -279,7 +297,7 @@ export async function getStrengthDashboard(
 export async function getStrengthDashboard(
 	db: Executor,
 	ownerId: string,
-	{ period, today, headline = false, lastGroupWeeks, firstOf }: StrengthDashboardOptions,
+	{ period, today, headline = false, lastGroupWeeks, firstOf, allLifts }: StrengthDashboardOptions,
 	deps: StrengthDashboardDeps = {}
 ): Promise<StrengthHeadline | StrengthDashboard> {
 	const profile = await getAthleteProfile(ownerId, { db });
@@ -386,27 +404,44 @@ export async function getStrengthDashboard(
 	const stats = shownLifts.map(
 		([id, { workouts, last, e1rm }]) => [id, { last, e1rm, sessions: workouts.size }] as const
 	);
+	/** A lift's estimated-1RM figure: its best estimate of each week, as a key lift's chart reads it. */
+	const e1rmFigure = (id: string): Figure => {
+		const points = (loadedLifts.get(id)?.sessions ?? []).flatMap((session) =>
+			session.point ? [session.point] : []
+		);
+		const weekly = fillWeeks(weeklyBest(points), loaded.weeks, 'gap', inProgress);
+		const valueOf = (range: WeekRange) =>
+			points
+				.filter((p) => within(p.on, range))
+				.reduce<number | null>((top, p) => Math.max(top ?? p.value, p.value), null);
+		const have = (range: WeekRange | null) => points.filter((p) => within(p.on, range)).length;
+		return figure('e1rm', weekly, valueOf, have);
+	};
 	const lifts = pickKeyLifts(stats, exercises).map(
 		({ exercise: id, baselineLift }): KeyLiftFigure => {
 			const lift = exercises.get(id)!;
-			const points = (loadedLifts.get(id)?.sessions ?? []).flatMap((session) =>
-				session.point ? [session.point] : []
-			);
-			const weekly = fillWeeks(weeklyBest(points), loaded.weeks, 'gap', inProgress);
-			const valueOf = (range: WeekRange) =>
-				points
-					.filter((p) => within(p.on, range))
-					.reduce<number | null>((top, p) => Math.max(top ?? p.value, p.value), null);
-			const have = (range: WeekRange | null) => points.filter((p) => within(p.on, range)).length;
 			const markers = measuredMaxes(baselines)
 				.filter((max) => baselineLift !== null && max.lift === baselineLift)
 				.map((max) => ({ ...max, text: weight(max.kg, units).text }));
 			return {
-				...figure('e1rm', weekly, valueOf, have),
+				...e1rmFigure(id),
 				...{ exerciseId: id, name: lift.name, baselineLift, markers }
 			};
 		}
 	);
+	// Every lift of the period's weeks and this week, with the sessions it had in them and the
+	// figure a key lift has when it gives estimates (the trend's earlier weeks are not the period's).
+	const everyLift =
+		allLifts && !headline
+			? liftsFrom(weeks.filter((week) => week.weekStart >= periodFrom)).map(
+					([id, { workouts, e1rm }]): AllLift => ({
+						exerciseId: id,
+						name: nameOf(id),
+						sessions: workouts.size,
+						figure: e1rm ? e1rmFigure(id) : null
+					})
+				)
+			: undefined;
 
 	// ---- tonnage, all the overview needs besides the key lifts
 	const tonnage = fillWeeks(
@@ -555,6 +590,7 @@ export async function getStrengthDashboard(
 		trendWindow: trend,
 		units,
 		keyLifts: lifts,
+		...(everyLift && { allLifts: everyLift }),
 		tonnage: tonnageFigure,
 		hardSets: weeklyFigure('hard_sets', hardWeekly, hard),
 		muscleGroups: { ...contextOf('group_sets', activeWeeks), weeks: groupWeeks },

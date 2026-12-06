@@ -52,7 +52,7 @@
  *   the test-only route (/api/test-support/coach, so the seeded server enables test routes) after
  *   emptying the owner's programs, workouts and conversations, which a fixture requires: a long
  *   conversation (long-thread, a full page of the thread view and one more exchange) and the
- *   Proposals inbox with two proposals waiting (split-squat-week, then the composer's real turns
+ *   History with two proposals waiting (split-squat-week, then the composer's real turns
  *   'I hate Bulgarian split squats, so replace them' and 'Plan my next cycle', as
  *   e2e/coach-inbox.serial.e2e.ts proposes them). They come after every other seeded screen,
  *   since the reset removes the program and the workouts those are audited on.
@@ -131,7 +131,7 @@ const HISTORY_WORKOUTS = 20;
 /** Mutations per sync request, under the protocol's 25 (SYNC_LIMITS). */
 const SYNC_BATCH = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** What the inbox is audited with: the swap and the next cycle, each proposed in its own turn. */
+/** What History is audited with: the swap and the next cycle, each proposed in its own turn. */
 const COACH_PROPOSALS = [
 	'I hate Bulgarian split squats, so replace them',
 	'Plan my next cycle'
@@ -611,9 +611,9 @@ async function seedCoachScreen(label: CoachRoute): Promise<string> {
 		)
 	);
 	if (waiting.rows[0]?.n !== COACH_PROPOSALS.length) {
-		throw new Error(`The inbox has ${waiting.rows[0]?.n} waiting proposals`);
+		throw new Error(`History has ${waiting.rows[0]?.n} waiting proposals`);
 	}
-	return '/coach/proposals';
+	return '/coach/history';
 }
 
 /** The program screens --seed audits after the routes, in this order, by label. */
@@ -642,7 +642,7 @@ type WorkoutRoute = (typeof WORKOUT_ROUTES)[number];
  * empties the program and the workouts, so they follow every other seeded screen; a shard keeps
  * the list's order, so this holds in every shard.
  */
-const COACH_ROUTES = ['/coach/[thread] · long', '/coach/proposals · inbox'] as const;
+const COACH_ROUTES = ['/coach/[thread] · long', '/coach/history · proposals'] as const;
 type CoachRoute = (typeof COACH_ROUTES)[number];
 
 const SEEDED_ROUTES = [...PROGRAM_ROUTES, ...WORKOUT_ROUTES, ...COACH_ROUTES] as const;

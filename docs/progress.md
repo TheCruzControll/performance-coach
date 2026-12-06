@@ -38,6 +38,41 @@ and updates milestones.md.
 
 ## Recently merged
 
+- **Instrument v2 History holds the conversations, the proposals and what to know about your coach
+  (`v2/20f`), the sixth of seven for `v2/20`.** `/coach/history` is one list under `‹ Coach` and New
+  chat: Waiting for you (the proposals waiting, each day proposed, semibold), Conversations (each its
+  day, 'No conversations yet' with none), Past proposals (the newest five, then Show older: Accepted,
+  Not now, Out of date) and About your coach (What it knows about you, Usage with today's spend,
+  Archived conversations, the only rows with a chevron). A group with nothing is left out. One load
+  (`history.server.ts`, five reads on the first page) says every word; `?before=` and `?past=` read
+  one list for Show older (`OlderPages`), which is its own retry with one red line when it fails; a
+  row being opened is busy ('Opening…', one quiet line, no skeleton). `‹ Coach` goes back to the
+  conversation History was opened from (`?from=`). Archive from a conversation's name now lands here
+  with the conversation as one line, '{name}, archived', and Undo (page state `justArchived`, kept
+  over a reload and cleared from the entry with Undo; no toast); Undo stays busy until the list has
+  loaded, and a late answer acts only on the page it was sent from: on History it loads the list
+  again (a late archive shows the line there), elsewhere it reads nothing, and a late archive offers
+  Undo in a toast. A load that fails is the statement
+  'Your conversations didn’t load' with Try again. From 1024 px it is Profile's measure with an
+  empty pane (`v2/20g` puts the picked proposal there). `/coach/proposals` goes to History (the
+  filter nav is gone); a proposal's page keeps its address and, at a desk, its old list until
+  `v2/20g`. `ThreadList`, `ProposalsLink` and `LoadingRows` are gone (with `/design`'s loading-rows
+  specimen); Manage's Archive raises a toast only for an answer that lands off its page and History. `coach-screens.ts` loses `inbox-empty` and
+  `inbox-filter-empty` (52 states). The integration tests, the e2e run, axe and the budgets are CI's
+  to prove.
+- **Instrument v2 Rest and sounds is values you tap (`v2/11c`), the fourth of eleven for `v2/11`.**
+  `SettingsSheet.svelte` (the clock sheet's Rest and sounds, and the run and class pages' More) is
+  titled 'Rest and sounds', 'Kept on this device. A rest your plan sets always wins.': four rows
+  (Main lifts, Other compounds, Isolation, Timed holds) with their length at the end ('3:00'),
+  each a `StepperRow` whose sheet is 'Rest for isolation', a stepper and 'Use 1:00' with no 'I
+  don't know'; then a `SwitchRow` per feedback the browser has ('Start rest after each set',
+  'Sound when rest ends', 'Vibration', 'Keep the screen awake'), On in secondary or Off in
+  tertiary at the end. The sentences under each row are gone, `REST_CLASS_WORDS` lost its unread
+  `hint`, and a settings write that fails is one red alert line. New `SwitchRow.svelte`
+  (`src/lib/ui/components`, shown on `/design` → Inputs, one on and one off); `StepperRow` gains
+  `canClear` (default true). Storage and the values are unchanged. e2e: `workout-settings` edits a
+  rest through its row and the sheet; the desktop walk goes row, sheet and switch by keyboard;
+  `design-inputs` gains the switch row. The e2e and unit runs are CI's to prove.
 - Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
   training load and performance trends, the coaching memory's recent days, the coach's session
   volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a
@@ -573,6 +608,17 @@ and updates milestones.md.
   over it (CSS +1.3, HTML +0.3, JS +0.3); `v2/12c`'s sheet rewrite is where it is taken back.
   Known issue: the three open questions (`docs/known-issues.md`). The unit run, the e2e run and
   the budgets are CI's to prove.
+- **Instrument v2 the sync sheet's words (`v2/12b`), the second of four for `v2/12`.** Nothing
+  draws them yet: `v2/12c` wires them into the one sheet. `changeRow` and `problemSentence`
+  (`src/lib/domain/workout/describe.ts`) say one waiting or refused change as a label and its
+  values (`Back squat, set 3` and `100 kg × 5`; an edit that only moved the effort says
+  `Effort 9`) and its reason as a sentence with a full stop. The new
+  `src/lib/ui/workout/sync-sheet-words.ts` has the sheet's kind (`sheetKind`), its titles and
+  sentences for a change that did not save, the discard question, the calm list, signing out and
+  the passkey, and `beforeOf`, which finds a set's earlier values in the outbox. `describeMutation`
+  stays until `v2/12c` removes its last caller. Sync itself is untouched (no file under
+  `src/lib/client/workout` or the server changed). The unit tests are the proof; the app's
+  precache does not move, as nothing imports the new words.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
@@ -791,6 +837,28 @@ and updates milestones.md.
   (docs/performance.md). The review's fix
   round counts Consistency's months by their complete weeks and the week in progress alone, and
   gives Muay Thai's and Consistency's rows their twin's every slot.
+- **Instrument v2 All lifts, every lift of the period with one search (`v2/15e`), the fifth of
+  eight for `v2/15`.** `/progress/strength/lifts` is a page of its own (`LiftsPage.svelte`, the
+  `[view]/[detail]` route): the title 'Lifts', one search field with a magnifier, and every lift of
+  the period and this week as a row, alphabetical, each a link to its lift (`?from=lifts`, then the
+  period). A lift with an estimate says its best and its change in the words of a Strength row
+  (`liftChange`, shared); a lift done without a load says its sessions ('3 sessions'). Typing
+  filters the rows as it goes, by name, ignoring case and accents, with a count in a polite status
+  ('7 lifts'); a search that finds none says 'No lift called “squt” in the last 12 weeks' and offers
+  the list over everything. The text is the page's: a period switch or Back starts it empty, and
+  without JavaScript the field filters nothing and every row is there. A view in a state says its
+  words with no search and this week's lifts under them, and a period with no lift 'No lifts in
+  the last 4 weeks' with the next longer one. The list and its counts are the period's weeks and
+  this week (at 4 weeks too), a loaded lift with too few estimates reads 'no estimate yet' as
+  Strength's row does, and a 'Look back over …' row hands the focus to the new page's title. The strength service gains `allLifts` (asked for by this page alone, so no other read
+  changes), each lift with its own estimated-1RM figure built as a key lift's is. `TextField` gains
+  `icon`, the sprite `search`, and /design → Inputs the search field. The explain gate reads
+  `/progress/strength/lifts` at 'all'. No schema change, no metric changes. The review of `v2/15c`
+  left follow-ups, closed here in the e2e: the keyboard test Tabs to the Look closer row instead
+  of focusing it; axe runs in both themes on a closer page's empty state and on a page that did
+  not load; the list's switch from Strength to Running is checked to move How and the closer links
+  to Running's; Strength's planned time in `e2e/timings.json` is CI's measured 47 s. CI proves the
+  route budgets, the explain gate and the e2e.
 - **Instrument v2 each Look closer row opens its page; Strength's are in words (`v2/15c`), the
   third of eight for `v2/15`.** Under Strength, Running and Recovery the Look closer rows are links
   (a title, its answer, the chevron) to `/progress/{view}/muscle-groups`, `volume`, `effort`,
