@@ -9,11 +9,10 @@
 -->
 <script lang="ts">
 	import type { ProfileDistanceUnit } from '#lib/domain/profile/types.ts';
-	import { formatDuration, parseDuration } from '#lib/domain/units.ts';
+	import { formatDuration } from '#lib/domain/units.ts';
 	import NumberField from '#lib/ui/components/NumberField.svelte';
 	import NumberStepper from '#lib/ui/components/NumberStepper.svelte';
-	import { parseTime } from '#lib/ui/workout/set-input.ts';
-	import { ENTRY_ERRORS, inUnit, paceOf, toStoredMetres } from './run-log.ts';
+	import { ENTRY_ERRORS, inUnit, paceOf, parseClock, toStoredMetres } from './run-log.ts';
 	import type { EntryError, SegmentValues } from './run-log.ts';
 
 	interface Props {
@@ -36,8 +35,6 @@
 		drafts = next;
 	}
 	const metres = (v: number) => (v > 0 ? toStoredMetres(v, unit) : null);
-	// A phone's decimal keypad has no colon: '1.32' reads as 1:32, and '92' as 92 seconds.
-	const clock = (text: string) => parseDuration(text.replaceAll('.', ':')) ?? parseTime(text);
 	const amountError = $derived(error === 'amount' ? ENTRY_ERRORS.amount : null);
 </script>
 
@@ -69,7 +66,7 @@
 			hint="Type it as mm:ss"
 			error={amountError}
 			format={formatDuration}
-			parse={clock}
+			parse={parseClock}
 			ondraft={(v) => draft('durationSeconds', v === null ? undefined : v || null)}
 			onchange={(v) => {
 				draft('durationSeconds', undefined);

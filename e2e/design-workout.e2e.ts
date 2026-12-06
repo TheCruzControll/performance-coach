@@ -247,6 +247,53 @@ test.describe('/design → Workout', () => {
 		await shoot(page, effort, 'effort');
 	});
 
+	test('the effort scale for a run: ten radios in two rows, and Leave it out takes the pick back (v2/13a)', async ({
+		page
+	}) => {
+		const panel = await openWorkoutPanel(page);
+		const state = panel.getByTestId('effort-ten-state');
+		const effort = state.getByTestId('effort');
+		await expect(effort).toHaveRole('group');
+		await expect(effort).toHaveAccessibleName('How hard was the run?');
+		const radios = effort.getByRole('radio');
+		await expect(radios).toHaveCount(10);
+		await expect(radios.nth(0)).toHaveAccessibleName('1');
+		await expect(radios.nth(9)).toHaveAccessibleName('10');
+		await expect(state).toContainText('Picked: none');
+
+		// Two rows of five circles, at least the 44 px target each; Easy and All out are drawn, not named.
+		const boxes = [];
+		for (const radio of await radios.all()) boxes.push((await radio.boundingBox())!);
+		for (const box of boxes) {
+			expect(box.width).toBeGreaterThanOrEqual(43.5);
+			expect(box.height).toBeGreaterThanOrEqual(43.5);
+		}
+		for (const i of [1, 2, 3, 4]) expect(Math.abs(boxes[i]!.y - boxes[0]!.y)).toBeLessThan(1);
+		for (const i of [6, 7, 8, 9]) expect(Math.abs(boxes[i]!.y - boxes[5]!.y)).toBeLessThan(1);
+		expect(boxes[5]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height);
+		await expect(effort).toContainText('Easy');
+		await expect(effort).toContainText('All out');
+
+		// Leave it out keeps its room while none is picked, and is there once one is.
+		const clear = effort.getByTestId('effort-clear');
+		await expect(clear).toBeHidden();
+		await radios.nth(6).check();
+		await expect(radios.nth(6)).toBeChecked();
+		await expect(radios.nth(0)).not.toBeChecked();
+		await expect(state).toContainText('Picked: 7');
+		await expect(clear).toBeVisible();
+		await expect(clear).toHaveText('Leave it out');
+		expect((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+		await expectNoSideScroll(page);
+		await shoot(page, effort, 'effort-ten');
+
+		await clear.click();
+		await expect(state).toContainText('Picked: none');
+		await expect(radios.nth(6)).not.toBeChecked();
+		await expect(clear).toBeHidden();
+		await expect(radios.nth(0)).toBeFocused();
+	});
+
 	test('What happened? lists its four rows, and I got fewer reps opens N2 over it (v2/10c)', async ({
 		page
 	}) => {

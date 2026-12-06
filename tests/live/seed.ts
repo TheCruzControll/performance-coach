@@ -106,7 +106,7 @@ const planned = (date: IsoDate, title: string, minutes: number, rpe: number, eve
 });
 
 /** A strength session of `lifts`: [key, sets, reps, RPE]. */
-function lifting(
+export function lifting(
 	date: IsoDate,
 	title: string,
 	intensity: 'moderate' | 'hard',
@@ -135,7 +135,11 @@ const segment = (kind: RunSessionPlan['segments'][number]['kind'], seconds: numb
 	...{ paceMinSecondsPerKm: null, paceMaxSecondsPerKm: null, hrZone: null, targetRpe: null }
 });
 
-function running(date: IsoDate, type: 'easy_run' | 'long_run', minutes: number): RunSessionPlan {
+export function running(
+	date: IsoDate,
+	type: 'easy_run' | 'long_run',
+	minutes: number
+): RunSessionPlan {
 	return {
 		...planned(date, type === 'long_run' ? 'Long run' : 'Easy run', minutes, 4),
 		...{ kind: 'run', type, discipline: 'running', intensity: 'easy' },
@@ -144,7 +148,7 @@ function running(date: IsoDate, type: 'easy_run' | 'long_run', minutes: number):
 }
 
 /** 6 × 800 m with 2 minutes between, a warm-up and a cool-down. */
-function intervals(date: IsoDate, title: string): RunSessionPlan {
+export function intervals(date: IsoDate, title: string): RunSessionPlan {
 	const repeat = { repeatGroup: 1, repeats: 6 };
 	return {
 		...planned(date, title, 50, 8),
@@ -158,7 +162,7 @@ function intervals(date: IsoDate, title: string): RunSessionPlan {
 	};
 }
 
-function sparring(date: IsoDate, title: string): OtherSessionPlan {
+export function sparring(date: IsoDate, title: string): OtherSessionPlan {
 	return {
 		...planned(date, title, 60, 8, true),
 		...{ kind: 'other', type: 'muay_thai', discipline: 'muay_thai', intensity: 'hard' },
@@ -166,7 +170,7 @@ function sparring(date: IsoDate, title: string): OtherSessionPlan {
 	};
 }
 
-const upperBody = (date: IsoDate) =>
+export const upperBody = (date: IsoDate) =>
 	lifting(date, 'Upper body', 'moderate', [
 		['bench_press', 3, 8, 7],
 		['barbell_row', 3, 8, 7]

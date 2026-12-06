@@ -1767,6 +1767,10 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
   Lower A to the day before Tuesday's hard Muay Thai (S2). Its scripted turns run `runTurn` with the
   MockProvider: the week-repair script proposes the engine's repair exactly as computed; 'Does next
   week clash?' and 'Why is my week shaped like this?' are answered with grounded metrics and facts.
+  Two more weeks of their own hold PRD §5's long-run (S3) and intervals (S4) clashes: 'Does next
+  week clash?' names the clash as one grounded fact citing both sessions and offers the engine's
+  fix, and 'Fix next week' proposes the engine's one move as computed; once accepted, next week has
+  no avoid finding.
   `replan-proposals.test.ts`, `propose-again.test.ts` and `propose-again-action.test.ts`: the replan
   proposal's lifecycle, staleness at accept and Propose again. `turn.test.ts` ("the week block")
   carries the week's block into every turn.
