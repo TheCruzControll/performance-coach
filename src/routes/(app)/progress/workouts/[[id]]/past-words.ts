@@ -9,7 +9,7 @@
  * Conventions: apostrophes are ’; a range runs from the least to the most with an en dash; a
  * minus is U+2212.
  */
-import { addDays, mondayOf, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
+import type { IsoDate } from '#lib/domain/calendar.ts';
 import { BODY_AREA_LABEL, SEVERITY_INFO } from '#lib/domain/profile/catalog.ts';
 import {
 	OTHER_SESSION_KIND_LABEL,
@@ -24,26 +24,12 @@ import {
 	type WeightUnit
 } from '#lib/domain/units.ts';
 import type { BodyArea, Severity } from '#lib/domain/profile/catalog.ts';
-import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
 import type { SetFields } from '#lib/domain/workout/logging.ts';
 import { longDate } from '#lib/ui/program/words.ts';
+import { durationWords } from './past-days.ts';
 
 export const MINUS = '−';
 
-const MONTHS = [
-	'January',
-	'February',
-	'March',
-	'April',
-	'May',
-	'June',
-	'July',
-	'August',
-	'September',
-	'October',
-	'November',
-	'December'
-];
 const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
 const capitalise = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
@@ -68,58 +54,10 @@ export function countWords(n: number, capital = false): string {
 /** ', and 2 more' after the first of several; nothing for one. */
 const more = (n: number) => (n > 1 ? `, and ${n - 1} more` : '');
 
-// ---- Durations ----------------------------------------------------------------------------------
+// ---- Durations, groups and days of the list (4.2, 4.3) -----------------------------------------
 
-/**
- * A length of time: '58 min', '1 h', '1 h 02', '1 h 30', '2 h 05'. Minutes are rounded; the
- * minutes after an hour are two digits; the spaces are plain.
- */
-export function durationWords(seconds: number): string {
-	const minutes = Math.round(seconds / 60);
-	if (minutes < 60) return `${minutes} min`;
-	const rest = minutes % 60;
-	return rest === 0
-		? `${minutes / 60} h`
-		: `${Math.floor(minutes / 60)} h ${String(rest).padStart(2, '0')}`;
-}
-
-// ---- Groups and days of the list (4.2, 4.3) -----------------------------------------------------
-
-export interface WorkoutGroup {
-	/** 'this-week', 'last-week', '2026-11', '2025-10'. */
-	key: string;
-	/** 'This week', 'Last week', 'November', 'October 2025'. */
-	label: string;
-}
-
-/**
- * The group a workout's day belongs to, weeks starting Monday: this week, the week before, then
- * its month (named alone in today's year, with its year in another). `day` and `today` are the
- * owner's calendar days.
- */
-export function groupOf(day: IsoDate, today: IsoDate): WorkoutGroup {
-	const monday = mondayOf(today);
-	if (day >= monday) return { key: 'this-week', label: 'This week' };
-	if (day >= addDays(monday, -7)) return { key: 'last-week', label: 'Last week' };
-	const [year, month] = day.split('-').map(Number) as [number, number];
-	const name = MONTHS[month - 1]!;
-	return {
-		key: day.slice(0, 7),
-		label: year === Number(today.slice(0, 4)) ? name : `${name} ${year}`
-	};
-}
-
-/**
- * The day column of a row: 'Today'; in 'This week' and 'Last week' the short weekday ('Wed'); in
- * a month group the short weekday and the date ('Sat 3').
- */
-export function dayLead(day: IsoDate, today: IsoDate, groupKey: string): string {
-	if (day === today) return 'Today';
-	const weekday = WEEKDAY_INFO[weekdayOf(day)].short;
-	return groupKey === 'this-week' || groupKey === 'last-week'
-		? weekday
-		: `${weekday} ${Number(day.slice(8, 10))}`;
-}
+// Said in the browser too (the waiting rows), so they live in past-days.ts, which imports nothing.
+export { dayLead, durationWords, groupOf, type WorkoutGroup } from './past-days.ts';
 
 // ---- An exercise's row (5.2) --------------------------------------------------------------------
 
@@ -144,11 +82,13 @@ const isWorking = (set: Pick<WordedSet, 'isWarmup' | 'isSkipped'>) =>
 
 /**
  * The working sets of an exercise: '4 × 5' (all the same), '2 × 5–8' (least to most), '2 × 0:45'
- * (a time), '2 × 400 m' (a distance); 'Not done' when no set was worked (every one skipped).
+ * (a time), '2 × 400 m' (a distance); 'Warm-up only' when only warm-ups were done, 'Not done' when
+ * no set was done at all (every one skipped).
  */
 export function setsWords(sets: readonly WordedSet[], measure: Measure): string {
 	const working = sets.filter(isWorking);
-	if (working.length === 0) return 'Not done';
+	if (working.length === 0)
+		return sets.some((set) => set.isWarmup && !set.isSkipped) ? 'Warm-up only' : 'Not done';
 	const amount = (set: WordedSet) =>
 		measure === 'reps' ? set.reps : measure === 'time' ? set.seconds : set.metres;
 	const amounts = working.map(amount).filter((value): value is number => value !== null);

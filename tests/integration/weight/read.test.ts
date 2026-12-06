@@ -5,6 +5,7 @@
  * repository, since its service arrives with goals.ts.
  */
 import { describe, expect, it } from 'vitest';
+import { addDays } from '../../../src/lib/domain/calendar';
 import { dailyTrend } from '../../../src/lib/domain/analytics/weight';
 import { createWeightRepository, type Executor } from '../../../src/lib/server/db';
 import { saveBasics } from '../../../src/lib/server/services/profile';
@@ -13,6 +14,8 @@ import {
 	getWeightToday,
 	getWeightView,
 	logWeight,
+	RECENT_WEIGH_INS,
+	setNutritionPhase,
 	windowFrom
 } from '../../../src/lib/server/services/weight';
 import { withRollback } from '../helpers';
@@ -212,6 +215,112 @@ describe('the Weight view', () => {
 		expect(windowFrom('12w', TODAY)).toBe('2026-08-24');
 		expect(windowFrom('52w', TODAY)).toBe('2025-11-17');
 		expect(windowFrom('all', TODAY)).toBeNull();
+	});
+});
+
+describe('what the Weight screen adds: the newest weigh-ins, the first day and the phase', () => {
+	it('lists the newest weigh-ins first, in any period, with their ids', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await seed(db, owner);
+			// 4w starts on 19 October; the weigh-ins of 1 October and before are outside its window.
+			const view = await getWeightView(owner, '4w', TODAY, { db });
+			expect(view.recent.map((entry) => [entry.day, entry.weight])).toEqual(
+				[...WEIGH_INS].reverse().map(([day, value]) => [day, value])
+			);
+			const ids = view.recent.map((entry) => entry.id);
+			expect(new Set(ids).size).toBe(WEIGH_INS.length);
+			expect(ids.every((id) => Number.isInteger(id))).toBe(true);
+			// The same list over All: the period cuts the figures, not the entries.
+			const all = await getWeightView(owner, 'all', TODAY, { db });
+			expect(all.recent).toEqual(view.recent);
+		});
+	});
+
+	it('lists at most RECENT_WEIGH_INS, the newest ones', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const total = RECENT_WEIGH_INS + 5;
+			for (let n = 0; n < total; n++) {
+				await logWeight(
+					owner,
+					{ value: 80 + n / 10, unit: 'kg', measuredOn: addDays('2026-08-01', n) },
+					{ db, now: NOW }
+				);
+			}
+			const view = await getWeightView(owner, 'all', '2026-11-22', { db });
+			expect(RECENT_WEIGH_INS).toBe(60);
+			expect(view.recent).toHaveLength(RECENT_WEIGH_INS);
+			expect(view.recent[0]!.day).toBe(addDays('2026-08-01', total - 1));
+			expect(view.recent.at(-1)!.day).toBe(addDays('2026-08-01', 5));
+			// The first day is the owner's first ever, not the oldest of the sixty.
+			expect(view.firstOn).toBe('2026-08-01');
+		});
+	});
+
+	it('shows each weight in the owner’s unit, whichever unit it was entered in', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await saveBasics(owner, { name: 'Niko', weightUnit: 'lb', distanceUnit: 'km' }, { db });
+			await logWeight(owner, { value: 80, unit: 'kg', measuredOn: '2026-11-20' }, { db, now: NOW });
+			await logWeight(
+				owner,
+				{ value: 176, unit: 'lb', measuredOn: '2026-11-21' },
+				{ db, now: NOW }
+			);
+			const view = await getWeightView(owner, '12w', TODAY, { db });
+			expect(view.recent.map((entry) => [entry.day, entry.weight])).toEqual([
+				['2026-11-21', 176],
+				['2026-11-20', lb(80)]
+			]);
+		});
+	});
+
+	it('names the first weigh-in’s day and the profile’s phase', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await seed(db, owner);
+			const none = await getWeightView(owner, '12w', TODAY, { db });
+			expect(none.firstOn).toBe('2026-10-01');
+			expect(none.phase).toBeNull();
+			// The trend today, whatever the period: 4 weeks holds the weigh-ins too.
+			const series = dailyTrend(
+				WEIGH_INS.map(([measuredOn, value]) => ({ measuredOn, value, unit: 'kg' as const })),
+				'kg'
+			);
+			expect(none.trend).toBe(series.at(-1)!.trend);
+			expect((await getWeightView(owner, '4w', TODAY, { db })).trend).toBe(none.trend);
+			await setNutritionPhase(owner, 'cut', { db, now: NOW });
+			const cut = await getWeightView(owner, '12w', TODAY, { db });
+			expect(cut.phase).toBe('cut');
+		});
+	});
+
+	it('reads empty with no weigh-in: no entries, no first day', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			const view = await getWeightView(owner, '12w', TODAY, { db });
+			expect(view).toMatchObject({ recent: [], firstOn: null, trend: null, phase: null });
+		});
+	});
+
+	it('keeps one owner’s entries out of another’s list', async () => {
+		await withRollback(async (db) => {
+			const owner = await makeOwner(db);
+			await seed(db, owner);
+			const someoneElse = await makeSecondOwner(db);
+			await logWeight(
+				someoneElse,
+				{ value: 150, unit: 'kg', measuredOn: '2026-11-21' },
+				{ db, now: NOW }
+			);
+			const mine = await getWeightView(owner, 'all', TODAY, { db });
+			expect(mine.recent).toHaveLength(WEIGH_INS.length);
+			expect(mine.recent.map((entry) => entry.weight)).not.toContain(150);
+			const theirs = await getWeightView(someoneElse, 'all', TODAY, { db });
+			expect(theirs.recent.map((entry) => entry.weight)).toEqual([150]);
+			expect(theirs.firstOn).toBe('2026-11-21');
+		});
 	});
 });
 

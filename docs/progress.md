@@ -141,6 +141,17 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
+  Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
+  (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
+  sentence of 22 cases (`weight-words.ts`: nothing logged, an empty period, the first week, a stale
+  weight, a goal reached, past its day, held, on course, ahead and behind, then the weight's own
+  change), the trend as a plain line with a point a week (a month past two years), the goal's line
+  as its guide, the two newest weigh-ins as rows, and How with the figures, the milestones and the
+  table. A weight is one decimal everywhere (`bodyWeightText`). `getWeightView` gains `recent` (the
+  newest 60 weigh-ins with their ids), `firstOn`, `trend` and `phase`; nothing else in the read
+  changes. The guide's type is `GuidedLineData` in `screen.ts` until `v2/18a` puts `guide` on
+  `LineChartData`. The integration run, the unit run and the budgets are CI's to prove.
 - **Instrument v2 a plain line's guide (`v2/18a`), the first of six for `v2/18`.** A plain line
   chart can carry a quiet guide under it (`guide` on `LineChartData`, drawn by `LineChart`): a 2 px
   line in `--chart-muted`, one value a slot, with no mark, no hit band, and no place in the tooltip,
@@ -174,6 +185,21 @@ and updates milestones.md.
   draws the list from them. `getWorkoutDetail`'s planned exercises gain `working`, the planned sets
   that are not a warm-up or a ramp. Nothing is added to a route's script, styles or the precache.
   The integration test and the unit tests are CI's to prove.
+- **Instrument v2 History's list (`v2/16b`), the second of five for `v2/16`.** One line a session,
+  grouped by week and month: its day word ('Today', 'Wed', 'Sat 3'), the title and the length
+  ('58 min', '1 h 02'), the figure ('3 sets', '1.4 km') read out only, from `pastRow` and the
+  new route-local `PastRows`. The workouts finished on this device and not sent yet are the first
+  group, 'Waiting to send, saved on this device', each with its length (the finish still waiting
+  to send, else the server's row), read by `waiting.ts`, split from `probe.ts` so the shell,
+  which the service worker precaches, carries none of it; the day and length words the browser
+  says live in `past-days.ts`, which takes its week from `calendar.ts`, the one rule. Show older
+  is a text row, busy and still focused while it loads, with a one-line failure. Nothing finished, and a failed read, are a statement at the foot with one button;
+  nothing picked at a desk reads 'Pick a session and it shows here.'. The detail beside the list
+  is still the old one (`v2/16c`). Carried from `v2/16a`'s review: an exercise with only a warm-up
+  reads 'Warm-up only', a session's planned line counts the planned working sets, `detailView`'s
+  output is pinned by snapshots until `v2/16c` deletes it, and `docs/decisions.md` has the three
+  defaults `v2/16a` built. `workout-history.serial` and `workout-resume.serial` (its words)
+  changed; the e2e run, the budgets and the integration test are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
