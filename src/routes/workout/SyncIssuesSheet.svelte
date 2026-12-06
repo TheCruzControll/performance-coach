@@ -64,6 +64,7 @@
 	import { fixFor, type FixEntry } from './fix/registry.ts';
 	import { discardOffer, sentAgain } from './fix/workout.ts';
 	import SetEditSheet from './SetEditSheet.svelte';
+	import { createSettle, followsTap, type SettleMode } from './settle.ts';
 	import type { SyncSheetStore } from './sync-store.ts';
 
 	interface Props {
@@ -90,6 +91,20 @@
 	/** An answer is on its way: a second tap waits for it. */
 	let working = $state(false);
 	let list: HTMLDivElement | undefined = $state();
+
+	/**
+	 * The rows take no touch for a double tap's interval after a tap draws new ones (settle.ts): the
+	 * second click of a double tap on Discard it would land on the red row drawn in its place, or
+	 * on the next change's first row once an answer has gone, and discard or rewrite what nobody
+	 * chose. Pointer only: focus and keys are never held back.
+	 */
+	let settling = $state<SettleMode | null>(null);
+	const settle = createSettle((mode) => (settling = mode));
+	/** When the last pointerdown came (performance.now()); nothing is drawn from it. */
+	let lastPointerDown: number | null = null;
+	const drawn = () => {
+		if (followsTap(lastPointerDown, performance.now())) settle.start();
+	};
 
 	interface Editing {
 		seq: number;
@@ -133,6 +148,7 @@
 		const stop = store.onChange(() => void read());
 		return () => {
 			gone = true;
+			settle.stop();
 			stop();
 		};
 	});
@@ -214,38 +230,48 @@
 		(first ?? list?.closest<HTMLElement>('.sheet'))?.focus({ preventScroll: true });
 	}
 
-	/** Runs an answer, then puts focus on what is left: the store shows the change. */
-	async function act(run: () => Promise<void>) {
-		if (!open || working) return;
-		confirming = null;
+	/**
+	 * Runs an answer and reads the outbox again, then puts focus on what is left. The sheet stays
+	 * busy until then (its rows inert, the question still drawn), so nothing taps a row of a change
+	 * that is going away. False when it could not run: the sheet has gone, or another answer is
+	 * still on its way.
+	 */
+	async function act(run: () => Promise<void>): Promise<boolean> {
+		if (gone || working) return false;
 		working = true;
 		try {
 			await run();
+			await read();
 		} catch (error) {
 			// Discard refused: it would bring a workout back into progress beside the one in progress.
 			// The sheet closes first: under its modal the toast is dimmed and never announced.
 			if (error instanceof ActiveWorkoutError) {
 				open = false;
 				toast.show('Finish or end the workout in progress first.', { tone: 'danger' });
-				return;
+				return true;
 			}
 			// Otherwise the store closed: the page shows why.
 		} finally {
+			if (!gone) drawn();
+			confirming = null;
 			working = false;
 		}
 		if (open && !gone) await refocus();
+		return true;
 	}
 
 	/** Discard it: asked once, in place, with the safe choice focused. */
 	async function ask(seq: number) {
-		if (!open) return;
+		if (!open || working) return;
+		drawn();
 		confirming = seq;
 		await tick();
 		list?.querySelector<HTMLElement>('[data-testid="keep-change"]')?.focus();
 	}
 
 	async function keep() {
-		if (!open) return;
+		if (!open || working) return;
+		drawn();
 		confirming = null;
 		await tick();
 		list?.querySelector<HTMLElement>('[data-testid="discard-change"]')?.focus();
@@ -275,7 +301,7 @@
 	};
 
 	function fix(entry: OutboxEntry, how: FixEntry, event: MouseEvent) {
-		if (!open) return;
+		if (!open || working) return;
 		// Safari never focuses a tapped row: the editor returns focus to what has it.
 		(event.currentTarget as HTMLElement).focus();
 		const m = entry.envelope;
@@ -328,7 +354,6 @@
 	 * `then`, a change it brings (a segment's new totals), queued after every older one.
 	 */
 	async function requeue(seq: number, next: Mutation, then?: Mutation) {
-		if (!open) return;
 		try {
 			const [{ validate }, { envelopeSchema }] = await Promise.all([
 				import('#lib/domain/validation.ts'),
@@ -343,12 +368,15 @@
 		} catch {
 			// The schemas' chunk is gone after a deploy: the server checks it anyway.
 		}
-		if (!open || gone) return;
+		// A Save the owner pressed goes through even once the sheet is closed; it is dropped, aloud,
+		// only when the sheet is gone or another answer is still running.
+		if (gone) return void toast.show(SHEET_WORDS.notSaved, { tone: 'danger' });
 		notes = { ...notes, [seq]: undefined };
-		await act(async () => {
+		const ran = await act(async () => {
 			await store.fix(seq, next);
 			if (then) await store.dispatch(then).saved;
 		});
+		if (!ran) toast.show(SHEET_WORDS.notSaved, { tone: 'danger' });
 	}
 
 	const exerciseOf = (id: string) => view?.exercises[id];
@@ -356,19 +384,28 @@
 
 {#snippet plain()}{/snippet}
 
+<svelte:window onpointerdown={() => (lastPointerDown = performance.now())} />
+
 <!-- One parked change: its rows (what the sheet offers for it), or the question about Discard. -->
 {#snippet attention(entry: OutboxEntry, lead?: string)}
 	<div class="attention" data-testid="sync-issue">
 		{#if lead}<p class="line">{lead}</p>{/if}
+		<!-- Empty until asked, then filled: a dialog's title and description are not read again when
+		     they change under a focus already inside it, so the question is said here. -->
+		<p class="visually-hidden" role="alert" data-testid="sync-question">{asking ? sentence : ''}</p>
 		{#if notes[entry.seq] && !asking}
 			<p class="invalid" role="alert">{SHEET_WORDS.stillInvalid(notes[entry.seq]!)}</p>
 		{/if}
-		<div class="rows">
+		<div
+			class="rows"
+			class:settling={settling === 'pointer'}
+			inert={working || undefined}
+			aria-busy={working}
+		>
 			{#if asking}
 				<ListRow
 					danger
 					title={rows.discard}
-					aria-busy={working}
 					onclick={() => act(() => store.discard(entry.seq))}
 					data-testid="confirm-discard"
 				/>
@@ -379,7 +416,6 @@
 						<ListRow
 							title={how.label}
 							trailing={plain}
-							aria-busy={working}
 							onclick={(event) => fix(entry, how, event)}
 							data-testid="fix-change"
 						/>
@@ -396,7 +432,6 @@
 					<ListRow
 						title={SHEET_WORDS.tryAgain}
 						trailing={plain}
-						aria-busy={working}
 						onclick={() => act(() => store.tryAgain(entry.seq))}
 						data-testid="try-again"
 					/>
@@ -404,7 +439,6 @@
 					<ListRow
 						title={SHEET_WORDS.tryAgain}
 						trailing={plain}
-						aria-busy={working}
 						onclick={() =>
 							requeue(entry.seq, sentAgain(entry.envelope, entry.parked!.errors, new Date()))}
 						data-testid="try-again"
@@ -521,6 +555,11 @@
 		margin: calc(var(--space-3) - var(--space-4)) 0 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	/* A fresh tap's window (settle.ts): no pointer reaches the rows; a key or a focus move still does. */
+	.rows.settling {
+		pointer-events: none;
 	}
 
 	.line,

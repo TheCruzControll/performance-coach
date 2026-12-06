@@ -376,14 +376,24 @@ test.describe('the workout sync status', () => {
 		await expect(issue(page).getByTestId('keep-change')).toHaveText('Keep it');
 		await expect(issue(page).getByTestId('keep-change')).toBeFocused();
 		await audit(page, 'the confirmation');
+		// Keep goes back, with the focus on Discard it; asking again puts it back on Keep.
+		await issue(page).getByTestId('keep-change').click();
+		await expect(sheet(page)).toHaveAccessibleName('A change didn’t save');
+		await expect(issue(page).getByTestId('discard-change')).toBeFocused();
+		await issue(page).getByTestId('discard-change').click();
+		await expect(issue(page).getByTestId('keep-change')).toBeFocused();
 		await issue(page).getByTestId('confirm-discard').click();
 
 		await expect(issue(page)).toHaveCount(0);
 		await synced(page);
 		await expect(sheet(page)).toHaveAccessibleName('Saved');
+		await expect(sheet(page)).toHaveAccessibleDescription('Everything on this device is saved.');
 		await expect(pill(page)).toHaveText('Saved');
+		// The word is no longer a button, so a closed sheet leaves the focus on the page's main.
+		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toBeHidden();
+		await expect(page.locator('main#main')).toBeFocused();
 		// The set's row, in Sets so far (v2/10d), once the sync sheet is closed.
-		if (await page.getByTestId('sync-sheet').isVisible()) await closeSheet(page, 'sync-sheet');
 		await openSets(page);
 		await expect(setRows(page).first()).not.toContainText('1,001');
 		await closeSheet(page, 'sets-sheet');
@@ -392,6 +402,41 @@ test.describe('the workout sync status', () => {
 			.poll(() => query('select type from sync_mutations where mutation_id = $1', [bad.id]))
 			.toEqual([{ type: 'discarded' }]);
 		expect(await rowsOf([bad.id])).toEqual([]);
+	});
+
+	test('a double tap on Discard it only asks: the change and the one behind it stay, and the question shows', async ({
+		page
+	}) => {
+		const workoutId = await syncedWorkout(page);
+		const first = logOf(workoutId, 1, { weight: 1001 });
+		await injectMutation(page, first);
+		await expect(pill(page)).toHaveText('1 needs attention');
+		// An effort edit of set 1 waits behind it: the footnote under the rows, which leaves the
+		// layout while the question shows, moving the red row under the finger.
+		await injectMutation(
+			page,
+			createMutation('set.edit', {
+				workoutId,
+				entityId: first.entityId,
+				at: new Date().toISOString(),
+				payload: { ...DONE, weight: 1001, rpe: 8 }
+			})
+		);
+		await pill(page).click();
+		await expect(issue(page).getByTestId('sync-more')).toHaveText('1 waits for this one.');
+
+		await issue(page).getByTestId('discard-change').dblclick();
+		await expect(sheet(page)).toHaveAccessibleName('Discard 2 changes?');
+		await expect(issue(page).getByTestId('confirm-discard')).toBeVisible();
+		// Past the window, with time for a discard to have gone through the store.
+		await page.waitForTimeout(800);
+		expect((await readOutbox(page)).map((e) => e.envelope.type)).toEqual(['set.log', 'set.edit']);
+		await expect(sheet(page)).toHaveAccessibleName('Discard 2 changes?');
+
+		// A press after it does discard both.
+		await issue(page).getByTestId('confirm-discard').click();
+		await synced(page);
+		expect(await rowsOf([first.id])).toEqual([]);
 	});
 
 	test('a refused set, fixed in the set editor: re-queued under its id, one row with the fix', async ({
@@ -593,6 +638,22 @@ test.describe('the workout sync status', () => {
 		context
 	}, testInfo) => {
 		const workoutId = await syncedWorkout(page);
+		// The sheet loads on the word's first tap, and no service worker precaches it here (the built
+		// app does: scripts/lib/precache-scope.ts): open it once online, with a change on its way.
+		let hold = true;
+		const held: Route[] = [];
+		await page.route(`**${SYNC_URL}`, (route) => (hold ? void held.push(route) : route.continue()));
+		await injectMutation(page, logOf(workoutId, 3));
+		const word = page.locator('button[data-testid="sync-pill"]');
+		await word.click();
+		await expect(sheet(page)).toHaveAccessibleName('Kept on this device');
+		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toBeHidden();
+		hold = false;
+		await Promise.all(held.map((route) => route.continue()));
+		await synced(page);
+		await expect(pill(page)).toHaveText('Saved');
+
 		await context.setOffline(true);
 		await page.waitForFunction(() => !navigator.onLine);
 		await injectMutation(page, logOf(workoutId, 1));

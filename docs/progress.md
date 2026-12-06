@@ -635,11 +635,23 @@ Up to 1000 kg.`), then plain rows, Fix it, Try again and Discard it, for the old
   in-memory outbox. The Fix editors keep today's `Not synced · …` and `Save` until `v2/12d`. Sync
   itself is untouched (no file under `src/lib/client/workout` or the server changed;
   `verification/workout-sync/check.sh` is not needed). Known issue: Q2, Q3 and Q4 (`docs/known-issues.md`).
-  Precache: the rewrite drops the old sheet's markup, its `Notice` and button rows and
-  `describeMutation`, and takes in the sheet's words (`sync-sheet-words.ts`, `changeRow`), which no
-  chunk held until now; the estimate is within +1.5 KB decoded and no new file (a type-only module
-  adds none), the budgets job's number is CI's. The unit run, the e2e run and the budgets are CI's
-  to prove.
+  The review's first round: the sheet's rows take no touch for 400 ms after a tap draws new ones
+  (`createSettle` and `followsTap`, `src/routes/workout/settle.ts`, as the set's screens do), so
+  the second tap of a double tap on Discard it never reaches the red row drawn in its place, with
+  or without a footnote or another row; the question stays drawn, and the rows inert and
+  `aria-busy`, until an answer has run and the outbox is read again, and only then does focus
+  move; the question is said through an empty alert filled when it is asked; a Save the sheet
+  could not take shows a toast, and one pressed after the sheet closed still goes through. The
+  offline test now opens the sheet once online: the built app precaches its chunk
+  (`scripts/lib/precache-scope.ts` walks the workout pages' lazy imports and the sheet is not in
+  `CACHED_ON_FIRST_USE`), and the e2e blocks the service worker, so it was the test that could not
+  fetch it, not the product.
+  Precache, measured by CI's budgets on the first head (main's run 47714092949): **291 files and
+  1,053.0 KB decoded, +0 files and +4.3 KB over main's 1,048.7 KB**, about three times this row's
+  1.5 KB in the spec's 10.2 (its chunk is 15.8 KB, from 11.4 KB). Routes are unchanged
+  (`/workout` 58.3 KB JS and 8.8 KB CSS; `/design` 56.9 and 8.6). The overrun comes out of
+  `v2/12d`'s 0.5 KB and the shared headroom, which leaves 47.0 KB under the 1,100 KB limit for the
+  rest of the redesign. The unit run, the e2e run and the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

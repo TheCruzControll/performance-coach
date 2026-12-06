@@ -176,5 +176,7 @@ export const SHEET_WORDS = {
 		line: 'You signed in with a recovery code. Until you add a passkey, everything stays on this device.',
 		action: 'Add a passkey'
 	},
-	stillInvalid: (why: string) => `Still not valid. ${why}`
+	stillInvalid: (why: string) => `Still not valid. ${why}`,
+	/** A Save that could not go ahead (the sheet was gone, or another answer was still running). */
+	notSaved: 'That fix wasn’t saved. The change still needs a look.'
 } as const;

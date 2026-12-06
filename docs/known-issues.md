@@ -97,6 +97,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   forbids after a 401). A rest is not listed under Kept on this device (Q4; E6 lists
   `Rest after set 2 · 3:12`, but a rest is device state and is never sent). Closed by: the
   owner's answers, or each default confirmed when `v2/12`'s last sub-row merges.
+- **The sync sheet's fix editor and the sign-out still leave two gaps (found in `v2/12c`'s review,
+  both older than it).** The `Still not valid.` alert lands in the sheet while the Fix editor's
+  dialog is still modal through its closing motion (up to 420 ms), so a screen reader may not
+  announce it, and the active-workout toast has the same timing; `v2/12d` rebuilds that red line
+  and is where it belongs. A 401 while the sheet is open destroys it through the key block in
+  `SyncStatus.svelte`, and the dialog closes without returning focus, so it stays on the page's
+  body until the next key; the word is a button now (`Sign in to sync`) and could take it. Closed
+  by: `v2/12d` for the first, a focus move after `open = false` for the second.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
   and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'
