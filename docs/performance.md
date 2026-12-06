@@ -1413,6 +1413,34 @@ CI's `pnpm budgets` on the row's head c0f9fee2 (run 47678496917), against main a
 - **`pnpm db:explain`.** No query changes; the page's data gains the week's span, its detail lines
   and its parts' words.
 
+## Next week's changes as rows, one sheet each and one Change (v2/17e) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's first head 9a7f5dbc (run 47688374917), against main in the same run:
+
+| Reading (reviews route)  |            Main |        `v2/17e` |         Limit | Per-sub-row target |
+| ------------------------ | --------------: | --------------: | ------------: | -----------------: |
+| Initial JS (gzip)        |         60.5 KB |         60.5 KB |         62 KB |            60.0 KB |
+| Awaited by `load` (gzip) |          4.3 KB |          4.3 KB |             - |             4.0 KB |
+| Route CSS (gzip)         |         12.4 KB |         12.1 KB |       14.5 KB |            12.5 KB |
+| Precache                 | 286, 1,036.0 KB | 286, 1,036.0 KB | 300, 1,100 KB |                  - |
+
+- **Initial JS.** 60.5 KB, as main reads: the facts' next-week rows in `WeeklyReview` (about +0.5 KB)
+  are paid for by the old card's `Notice` it no longer imports. Everything the decision does is in
+  chunks that are not initial JS: the rows, the foot and the deload in `NextWeek` (the body,
+  loaded after hydration), the two sheets in `NextWeekSheets` (the first tap on a row or on Keep),
+  the actions in `next-week-actions`. The 0.5 KB over the 60.0 KB target stays open
+  (`docs/known-issues.md`).
+- **Awaited by the load.** 4.3 KB, the view's chunk (`WeeklyReview`), against the 4.0 KB target: not
+  met, the known issue stays open.
+- **CSS.** 12.1 KB, inside the 12.5 KB target (`NextWeek` and `NextWeekSheets` replace
+  `NextWeekCard`'s and `KeepSheet`'s; the foot's rules moved to `:global` under `.review`).
+- **Precache.** 286 files and 1,036.0 KB, the same as main: the reviews route is in neither
+  `OFFLINE_PAGES` nor `TAB_PAGES`, so its lazy chunks are not reached from a precached page. The
+  fix round (rows worded from what changes, sheets closing on navigation, arrow keys) touches only
+  those lazy chunks, `load.ts` and `WeeklyReview`'s two guards, and moves no precached file; its
+  reading is CI's.
+- **`pnpm db:explain`.** No query changes; the page's data gains `nextFact` (a few strings).
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4
@@ -1768,6 +1796,20 @@ CI measured **294 files, 1,098.2 KB**, +3.8 KB over that run's main (1,094.4 KB,
 the fix round cost 0.7 KB. Main at `ff82393b` is 1,094.9 KB (run 47673216834), which leaves about
 1.3 KB under 1,100 KB once the row merges. The deletions in v2/11d, v2/11f, v2/11h and v2/11i take the overage back; plan their
 headroom from the measured figure.
+
+v2/11d (All exercises is a screen) could not be net zero as its spec expected: the screen is a
+heading, a ticking line, the row words, the aside plumbing in `StrengthView`, `Shell` and
+`TopLine`, and `MenuRow`'s `quiet`, `plus` and `haspopup`, against a sheet of 1 KB. CI measured it
+(run 47682094337, head `39eeeda5`): **293 files, 1,095.2 KB** decoded (462.7 KB gzip), against
+main's 292 files and 1,090.9 KB (run 47679998955): **+1 file and +4.3 KB**, over the spec's +1.5 KB
+per sub-row (its +3 KB for all of v2/11 is gone with this row); `/workout`'s initial JS is 58.2 KB
+(limit 62). Its review's fix round measured 293 files and 1,095.7 KB (+4.8 KB) and 58.3 KB (run
+47684502842, head `89990cc1`). The builder's estimate before the build, from compiling and minifying each changed
+file, was +4.8 KB (+4.95 KB before a trim pass), so the estimate ran 0.5 KB high. The extra file is
+`sheet-words.ts`, now imported by two lazy chunks. The +4 KB was accepted by the loop's lead (not
+the owner). PR 838 (zod and the schemas out of the precache) has since taken main to 286 files and
+1,036.0 KB (run 47682057830), so this row lands near 1,041 KB, and `v2/11f`, `v2/11h` and
+`v2/11i`'s deletions take some of this back; plan their headroom from the measured figure.
 
 ### Headroom and the M4 workout-screen plan
 

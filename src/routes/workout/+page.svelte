@@ -122,6 +122,14 @@
 				margin: auto 0;
 			}
 
+			/* A screen beside the set (All exercises, v2/11d, its root is `data-aside`) is read from the
+			   top: the column starts under the top line, and the screen's own heading pads it 40. */
+			main.workout[data-focus]
+				> .body[data-view]
+				> .columns:has(> [data-testid='workout-main'] > [data-aside]) {
+				margin: 0 0 auto;
+			}
+
 			/* 'Your plan changed' arrives after the set has painted: above the centred column it would
 			   move the set down by half its height. It sits out of the flow instead, under the × in the
 			   room left of the column (64rem wide at least: that room is 15rem or more). */

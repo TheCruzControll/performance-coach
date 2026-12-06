@@ -152,7 +152,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '11.10',
 		quote: 'recommended adjustments for next week',
 		surface: 'screen',
-		meets: [`${REVIEW_DIR}/NextWeekCard.svelte`, 'src/lib/domain/programming/review/next-week.ts'],
+		meets: [`${REVIEW_DIR}/NextWeek.svelte`, 'src/lib/domain/programming/review/next-week.ts'],
 		proof: [
 			{ kind: 'e2e', file: WEEKLY_JOURNEY, title: WEEKLY_LOOP },
 			{

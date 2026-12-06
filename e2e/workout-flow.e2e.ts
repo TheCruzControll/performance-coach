@@ -18,6 +18,7 @@ import {
 	exerciseName,
 	gotoWorkout,
 	goToExercise,
+	openAllExercises,
 	readOutbox,
 	readWorkout,
 	seedWorkout,
@@ -176,6 +177,132 @@ test.describe('the flow between exercises (IndexedDB only)', () => {
 		await expect(line(page)).toHaveText(/^Exercise 3 of 5 · set 1 of 3/);
 		// Moving is device state: nothing is sent for it.
 		expect(await outboxTypes(page)).toEqual(['workout.start']);
+	});
+
+	test('All exercises is a screen beside the set: it keeps the set under it, and Escape and the way back return to the clock (v2/11d)', async ({
+		page
+	}, testInfo) => {
+		await open(page);
+		await expect(page).toHaveTitle('Workout · Performance Coach');
+		// The numbers typed on the set are kept under the screen.
+		await enterNumbers(page, { load: '110' });
+		await expect(setScreen(page).getByTestId('set-xl')).toContainText('110');
+		const list = await openAllExercises(page);
+		await expect(page).toHaveTitle('All exercises · Performance Coach');
+		await expect(list.getByRole('heading', { level: 1 })).toBeFocused();
+		await expect(setScreen(page)).toBeHidden();
+		await expect(page.getByTestId('workout-clock')).toHaveCount(0);
+		await expect(page.getByTestId('exercises-back')).toHaveText(/^\s*Back squat\s*$/);
+		await expect(list.getByTestId('exercise-row-name')).toHaveText([
+			'Back squat',
+			'Leg press',
+			'Romanian deadlift',
+			'Pull-up',
+			'Plank'
+		]);
+		await expectNoSideScroll(page);
+		await captureScreen(page, testInfo, 'workout-exercises');
+		expect(await audit(page), 'All exercises, dark').toEqual([]);
+		await page.evaluate(async () => {
+			document.documentElement.dataset.theme = 'light';
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+			await Promise.all(
+				document
+					.getAnimations()
+					.filter((animation) => animation instanceof CSSTransition)
+					.map((animation) => animation.finished.catch(() => null))
+			);
+		});
+		expect(await audit(page), 'All exercises, light').toEqual([]);
+
+		// Escape goes back: the set as it was, the focus on the clock, the page's own title.
+		await page.keyboard.press('Escape');
+		await expect(list).toBeHidden();
+		await expect(setScreen(page)).toBeVisible();
+		await expect(setScreen(page).getByTestId('set-xl')).toContainText('110');
+		await expect(page.getByTestId('workout-clock')).toBeFocused();
+		await expect(page).toHaveTitle('Workout · Performance Coach');
+
+		// The top line's way back does the same.
+		await openAllExercises(page);
+		await page.getByTestId('exercises-back').click();
+		await expect(list).toBeHidden();
+		await expect(page.getByTestId('workout-clock')).toBeFocused();
+
+		// A row goes to that exercise, the focus on the set screen's heading.
+		await openAllExercises(page);
+		await list
+			.getByTestId('exercise-row')
+			.filter({
+				has: page.getByTestId('exercise-row-name').getByText('Leg press', { exact: true })
+			})
+			.click();
+		await expect(list).toBeHidden();
+		await expect(heading(page)).toHaveText('Leg press');
+		await expect(heading(page)).toBeFocused();
+		await expect(page).toHaveTitle('Workout · Performance Coach');
+	});
+
+	test('All exercises has the page’s one h1, and Escape with the picker over it closes only the picker (v2/11d)', async ({
+		page
+	}) => {
+		await open(page);
+		await openAllExercises(page);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lower body & pull');
+		const add = page.getByTestId('exercise-list-add');
+		await expect(add).toHaveAttribute('aria-haspopup', 'dialog');
+		await add.click();
+		const picker = page.getByTestId('exercise-picker');
+		await expect(picker).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(picker).toBeHidden();
+		await expect(page.getByTestId('workout-side')).toBeVisible();
+		// Escape again, with nothing open over it, goes back.
+		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('workout-side')).toBeHidden();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+	});
+
+	test('a rest keeps running under All exercises, and comes back with the way back (v2/11d)', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '120' });
+		await done(page).click();
+		const time = page.getByTestId('rest-timer').getByTestId('rest-time');
+		await expect(time).toBeVisible();
+		const before = await time.textContent();
+		const list = await openAllExercises(page);
+		await expect(page.getByTestId('rest-timer')).toBeHidden();
+		await expect.poll(() => time.textContent(), { timeout: 5000 }).not.toBe(before);
+		await page.getByTestId('exercises-back').click();
+		await expect(list).toBeHidden();
+		await expect(page.getByTestId('rest-timer')).toBeVisible();
+	});
+
+	test('the click that follows a row tap, a double tap’s second, reaches nothing under it (v2/11d)', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '120' });
+		const target = await boxOf(done(page));
+		const before = await outboxTypes(page);
+		const list = await openAllExercises(page);
+		await list
+			.getByTestId('exercise-row')
+			.filter({
+				has: page.getByTestId('exercise-row-name').getByText('Leg press', { exact: true })
+			})
+			.click();
+		// The second click of a double tap, on what is now under the pointer: Done.
+		await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+		await page.waitForTimeout(600);
+		await expect(list).toBeHidden();
+		expect(await outboxTypes(page), 'nothing was logged').toEqual(before);
+		// A tap once the interval is over does log it.
+		await done(page).click();
+		await expect.poll(() => outboxTypes(page)).toEqual([...before, 'set.log']);
 	});
 
 	test('an exercise reached again once its sets are done says so, and offers the next one or a set more', async ({
