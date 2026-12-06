@@ -58,12 +58,21 @@
 
 	const addLine = (list: List) => () =>
 		document.querySelector<HTMLElement>(`[data-testid="add-${list.key}"]`);
+	/** The list's last ×: where the focus goes once the list is full and its add line is not. */
+	const lastRemove = (list: List) =>
+		[...(root?.querySelectorAll<HTMLElement>(`.remove[data-list="${list.key}"] button`) ?? [])].at(
+			-1
+		);
 
 	function search(list: List) {
 		subs?.open({ id: SCREEN + list.key, title: list.question, back: 'Favourites' });
 	}
 
-	/** The picked name joins the list, once in any case; the search closes on its add line. */
+	/**
+	 * The picked name joins the list, once in any case; the search closes on its add line, or on
+	 * the list's last × once the pick has filled it (the add line is then no control to focus, and
+	 * opens nothing).
+	 */
 	function pick(list: List, name: string) {
 		const names = value[list.key];
 		const held = names.some((n) => n.toLowerCase() === name.toLowerCase());
@@ -72,7 +81,7 @@
 			names.push(name);
 			announce(`Added ${name}`);
 		}
-		subs?.close(addLine(list));
+		subs?.close(() => lastRemove(list) ?? addLine(list)());
 	}
 
 	/** The line goes: the focus to the next one's remove, the one before, or the list's add line. */
@@ -128,7 +137,7 @@
 					trailing={plain}
 					disabled={full}
 					onclick={() => search(list)}
-					data-opens={SCREEN + list.key}
+					data-opens={full ? undefined : SCREEN + list.key}
 					data-testid="add-{list.key}"
 				/>
 				{#if full}<p class="note">That’s the most a list holds.</p>{/if}
@@ -157,11 +166,11 @@
 		flex: none;
 	}
 
-	/* Under the add line, as the week's note under its add line. */
+	/* Under the add line, in Profile's words and type (ExercisesEditor's note). */
 	.note {
 		padding: var(--space-2) 0;
-		font: var(--type-secondary);
-		color: var(--color-text-secondary);
+		font: var(--type-caption);
+		color: var(--color-text-tertiary);
 	}
 
 	/* One red line under the list it is about. */

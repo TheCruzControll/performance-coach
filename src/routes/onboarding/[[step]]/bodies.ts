@@ -13,7 +13,8 @@
  * question, on Profile's specifics and equipment drafts. The week is one too (v2/05e), on
  * Profile's schedule draft, whose days a week every save of the step sets to the days ticked.
  * Injuries is Profile's InjuriesEditor in its setup layout, the exercises a presentation of their
- * own on Profile's draft, and body Profile's BodyEditor as it is (v2/05f).
+ * own on Profile's draft, and body Profile's BodyEditor as it is (v2/05f). The review's body is its
+ * list of answers (v2/05g, `loadReview`), which edits no section.
  */
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 import { EDITORS, type SectionEditor } from '#lib/ui/profile/editors.ts';
@@ -86,3 +87,6 @@ const OWN: Partial<Record<OnboardingStep, () => Promise<SectionEditor>>> = {
 /** The body of `step`, which edits Profile's section `key`. */
 export const bodyFor = (step: OnboardingStep, key: SectionKey): Promise<SectionEditor> =>
 	(OWN[step] ?? EDITORS[key])();
+
+/** The review's body: a line per answer, each a link to its step (steps/ReviewList.svelte). */
+export const loadReview = () => import('./steps/ReviewList.svelte');

@@ -141,6 +141,7 @@ import { fightNight, firstMonday, week1Ahead, weekOf } from './season-calendar';
 import {
 	answerWeek,
 	captureScreen,
+	expectReview,
 	gotoHydrated,
 	openProfile,
 	query,
@@ -550,12 +551,23 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	await shoot(page, testInfo, '1-onboarding-body');
 	await moveOn(page, 'continue', 'review');
 
-	await expect(page.getByTestId('summary-strength').getByTestId('summary-week-one')).toContainText(
-		'Week one'
-	);
-	await expect(page.getByTestId('summary-schedule')).toContainText(
-		`${OPEN_DAYS.length} days a week`
-	);
+	// The review, a line per answer: six days ticked (Profile sets five, below), every 1RM blank,
+	// the weight and its target told; Running and Muay Thai, where and the rest skipped. Training
+	// reads in the catalogue's order, which the services sort experience into (toExperienceList).
+	await expectReview(page, [
+		['goals', `Goals ${FIGHT}, then ${MARATHON}, then 1 more`],
+		['experience', 'Training Strength, Half / marathon, Muay Thai'],
+		['schedule', 'Week Six days, about an hour'],
+		['welcome', 'Name Niko · kg, km'],
+		['strength', 'Lifts Week one finds them'],
+		[
+			'body',
+			new RegExp(
+				`^\\s*Body ${START_WEIGHT} kg · target ${TARGET_WEIGHT} kg by \\d+ \\w+ \\d{4}\\s*$`
+			)
+		],
+		['not-told', 'Not told Running and Muay Thai, where you train, injuries, favourites']
+	]);
 	await shoot(page, testInfo, '1-onboarding-review');
 	await page.getByTestId('step-continue').click();
 	await expect(page).toHaveURL('/today');

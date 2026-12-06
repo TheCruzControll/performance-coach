@@ -10,9 +10,14 @@ export class StepQuestions {
 	/** The id shown; null (or an id the step does not ask) shows the first question. */
 	#shown = $state<QuestionId | null>(null);
 
-	/** @param all the step's questions, read when used (they depend on what is in play). */
-	constructor(all: () => Question[]) {
+	/**
+	 * @param all the step's questions, read when used (they depend on what is in play).
+	 * @param opening the question to open at (`?q=`), shown from the start if the step asks it, so
+	 *   the server renders it too, and hydration does not swap the first question for it.
+	 */
+	constructor(all: () => Question[], opening: string | null = null) {
 		this.#all = all;
+		this.show(opening);
 	}
 
 	get list(): Question[] {
