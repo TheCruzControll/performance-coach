@@ -1398,19 +1398,46 @@ Limits: initial JS ≤ 62 KB, route CSS ≤ 14.5 KB, so `/progress` has 1.2 KB o
 precache went from 288 files and 1,094.4 KB decoded (458.9 KB gzip) to **292 files and
 1,096.0 KB** (460.7 KB gzip): two JS files (194 to 196, 684.2 to 685.5 KB) and two CSS files (82
 to 84, 157.2 to 157.5 KB). That leaves 8 files and 4.0 KB of the precache's 300 files and 1,100 KB
-for `v2/15b` to `v2/15h`, not the 5.6 KB the spec counted on. The row did not net lower: the
-precached Progress leaf (`nodes/22`) shrank from 15.5 to 11.2 KB decoded, but `FigureRows`,
-`PeriodLine` and `detail.ts` are now imported by two leaves, so they moved into chunks both share
-(and the new route's own JS and stylesheet are precached too), which is the likely source of the extra files and
-the 1.2 KB of `/progress`'s initial JS come from. The root layout's inlined CSS is unchanged at
-16,098 of 16,384 characters. The next sub-row of `v2/15` that touches the Progress leaf reads
-`pnpm budgets`'s precache breakdown first.
+for `v2/15b` to `v2/15h`, not the 5.6 KB the spec counted on. The row did not net lower, and the
+new route's own JavaScript and stylesheet are not in the precache: `scripts/lib/precache-scope.ts`
+walks only the offline pages and the tab leaves, so a route's node is an entry it skips. The +1.6 KB
+and four files are shared chunks the app entry pulls in: the route table in the app entry (+0.45 KB
+for the new route), the shared `detail` chunk (`detail.ts`, `PeriodLine` and `FigureRows`, which
+two leaves import now, with 3.69 KB of CSS) and `ChartTable`, split out of `ChartFrame`. The
+precached Progress leaf (`nodes/22`) shrank from 15.5 to 11.2 KB decoded, and the 1.2 KB of
+`/progress`'s initial JS comes from those shared chunks too. The root layout's inlined CSS is
+unchanged at 16,098 of 16,384 characters. The next sub-row of `v2/15` that touches the Progress
+leaf reads `pnpm budgets`'s precache breakdown first.
 
-`pnpm db:explain` on the same head: `/progress/overview/how` at 'all' (the home's read, sending
-its How alone) 225.6 ms median, p95 241.3 ms, page data 5.7 KB gzip (22.6 KB), within the 300 ms
-and 32 KB gates; `/progress` overview at 'all' 225.1 ms median, 7.1 KB gzip (27.0 KB). That case
-still read the review prompt, which How never draws; the fix round leaves that read out of the
-detail load, so its time is the overview's alone and CI measures it on the next head.
+`pnpm db:explain`: `/progress/overview/how` at 'all' (the home's read, sending its How alone) 132.7
+ms median, p95 145.6 ms, page data 5.7 KB gzip, within the 300 ms and 32 KB gates, measured on the
+fixed head (run 47638308106): the first head's 225.6 ms still read the review prompt, which How
+never draws, and the fix round left that read out of the detail load.
+`/progress` overview at 'all' 225.1 ms median, 7.1 KB gzip (27.0 KB).
+
+## A chart as numbers (v2/15b) — estimated before CI, filled in from CI's run
+
+The row adds `NumbersPage.svelte` to the detail route and moves the table twins from How's page to
+it. Read before building, from the chunks (CI's `pnpm budgets` and `pnpm db:explain` give the
+measured numbers, to be written here from the pull request's run):
+
+- **`/(app)/progress` initial JS** (61.7 of 62 KB on main): not larger. `ProgressScreen` still draws
+  the Look closer rows' twins (they move with `v2/15c`), so it keeps `ChartTable`; the row adds
+  `'numbers'` to `DETAILS` (seven short strings, about +0.03 KB gzip) in `detail.ts`, which the leaf
+  shares, and takes `detailName`, `detailTitle` and `detailBack` (about 0.2 KB gzip) out of it into
+  `detail-page.ts`, which only the detail route imports. Expected: 0.1 to 0.2 KB lower.
+- **Precache** (about 1,092 of 1,100 KB with `v2/11a` and `v2/18c` waiting): no new file. The route's
+  own nodes are not precached (`scripts/lib/precache-scope.ts` walks the offline pages and the tab
+  leaves), `NumbersPage`, `detail-page.ts` and the twins' code are imported by that route alone or
+  by chunks that exist already (`ChartTable`, `FigureRows`, `ListRow`), and `detail.ts` in the shared
+  chunk is about 0.3 KB smaller. Expected: a little under the figure on main.
+- **`/(app)/progress/[view]/[detail]`**: `HowPage` swaps `ChartTable` for one `ListRow` and the
+  numbers page brings `ChartTable` and a compact `FigureRows` back, so about the same JS and +0.4 KB
+  of CSS (its own rules); the 15a figures were 56.4 KB and 8.6 KB.
+- **`pnpm db:explain`**: `/progress/overview/numbers` at 'all' is gated beside How's. It reads the
+  home as How does and sends the numbers' rows and every table twin (the twins left How's data), so
+  its page data is How's 5.7 KB gzip plus the rows (13 short ones) and the twins, well inside the
+  32 KB gate; its time is the overview's.
 
 ## History as rows (v2/16b, v2/16c)
 

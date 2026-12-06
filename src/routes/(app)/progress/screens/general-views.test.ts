@@ -456,6 +456,29 @@ describe('muayThaiScreen (6.3)', () => {
 		expect(chart.data.unit).toBe('min');
 	});
 
+	it('says the minutes as numbers: this week with nothing yet, then each week in hours', () => {
+		const screen = muayThaiScreen(dashboard());
+		const numbers = screen.numbers!;
+		expect(numbers.title).toBe('Week by week');
+		expect(numbers.lead).toBe('Your Muay Thai minutes each week');
+		// Every week the chart draws, and this one so far: the twin's thirteen.
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows[0]).toMatchObject({
+			name: 'This week',
+			value: 'Nothing yet',
+			valueTone: 'quiet',
+			strong: true,
+			dataValue: null
+		});
+		expect(numbers.rows[1]).toMatchObject({
+			name: '26 October',
+			value: `1${N}h 30`,
+			label: `26 October, 1${N}h 30`,
+			dataValue: 90
+		});
+		expect(screen.how.twins[0]!.table.rows).toHaveLength(13);
+	});
+
 	it('lists the classes, the time on the mat, the hard ones and the rounds, two columns, under mt-count', () => {
 		const { rows } = muayThaiScreen(dashboard());
 		expect(rows.map((r) => [r.name, r.value, r.change, r.data, r.dataValue])).toEqual([
@@ -484,7 +507,7 @@ describe('muayThaiScreen (6.3)', () => {
 		expect(how.figures.map((f) => f.testid)).toEqual(['tile-muay-thai']);
 		expect(how.lines.map((l) => l.testid)).toEqual(['muay-thai-context']);
 		expect(how.twins.map((t) => [t.testid, t.label])).toEqual([
-			['chart-muay-thai', 'See the numbers']
+			['chart-muay-thai', 'Muay Thai minutes a week, as numbers']
 		]);
 		// Every week of the period and this one so far.
 		expect(how.twins[0]!.table.rows).toHaveLength(13);
@@ -505,7 +528,12 @@ describe('muayThaiScreen (6.3)', () => {
 				['Classes so far', '1'],
 				['Time on the mat so far', `1${N}h 30`]
 			]);
-			expect([screen.chart, screen.rows, screen.how.twins]).toEqual([null, [], []]);
+			expect([screen.chart, screen.numbers, screen.rows, screen.how.twins]).toEqual([
+				null,
+				null,
+				[],
+				[]
+			]);
 		});
 
 		it('says no Muay Thai in the period, not a first week, to an owner back after a longer break', () => {
@@ -673,6 +701,24 @@ describe('loadScreen (6.4)', () => {
 		expect(chart.data.unit).toBe('h');
 	});
 
+	it('says the time trained as numbers: this week so far, then each week in hours', () => {
+		const numbers = loadScreen(dashboard()).numbers!;
+		expect(numbers.lead).toBe('How long you trained each week');
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows[0]).toMatchObject({
+			name: 'This week',
+			value: `1${N}h 45`,
+			strong: true,
+			dataValue: 1.8,
+			data: { 'in-progress': 'true' }
+		});
+		expect(numbers.rows[1]).toMatchObject({
+			name: '26 October',
+			value: `5${N}h`,
+			dataValue: 5
+		});
+	});
+
 	it('lists last week by discipline, largest first, then against your usual, two columns', () => {
 		const { rows } = loadScreen(dashboard());
 		expect(rows.map((r) => [r.name, r.value, r.change])).toEqual([
@@ -728,7 +774,7 @@ describe('loadScreen (6.4)', () => {
 			'load-missing'
 		]);
 		expect(how.twins.map((t) => [t.testid, t.label, t.note])).toEqual([
-			['chart-time', 'See the numbers', undefined],
+			['chart-time', 'Training time by week, as numbers', undefined],
 			['chart-load', 'Training load by week, as numbers', undefined],
 			['chart-acwr', 'Acute:chronic load, as numbers', 'Typical range 0.8 to 1.3']
 		]);
@@ -790,6 +836,8 @@ describe('loadScreen (6.4)', () => {
 				statement: 'Nothing logged yet',
 				lead: 'Finish a session and it shows here.'
 			});
+			// No chart, so no numbers.
+			expect(loadScreen(quiet('4w').general(0, FIRST)).numbers).toBeNull();
 		});
 	});
 });
@@ -843,6 +891,8 @@ describe('consistencyScreen (6.5)', () => {
 		expect(screen.how.figures.map((f) => f.testid)).toEqual(['tile-sessions']);
 		expect(screen.how.twins.map((t) => t.testid)).toEqual(['chart-sessions']);
 		expect(screen.chart).toBeNull();
+		// With no chart, only the table twin: the numbers page has the twin alone.
+		expect(screen.numbers).toBeNull();
 	});
 
 	it('says the sessions a week over the weeks since the owner’s first workout', () => {
@@ -906,6 +956,21 @@ describe('consistencyScreen (6.5)', () => {
 		expect(chart.body === 'bar' && chart.data.target).toBeUndefined();
 	});
 
+	it('says each week’s sessions done of those planned as numbers, this week so far', () => {
+		const numbers = consistencyScreen(dashboard()).numbers!;
+		expect(numbers.lead).toBe('Sessions done of those planned, each week');
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows[0]).toMatchObject({
+			name: 'This week',
+			value: `2 of 3`,
+			strong: true,
+			data: { 'in-progress': 'true' }
+		});
+		// The last complete week's own counts, as the chart's last end says them ('2 of 5').
+		expect(numbers.rows[1]).toMatchObject({ name: '26 October', value: '2 of 5', dataValue: 40 });
+		expect(numbers.rows[2]).toMatchObject({ name: '19 October', value: '5 of 5', dataValue: 100 });
+	});
+
 	it('lists the period’s counts as two columns under adherence-counts, moved among them', () => {
 		const screen = consistencyScreen(dashboard());
 		expect(screen.rowsTestid).toBe('adherence-counts');
@@ -933,7 +998,7 @@ describe('consistencyScreen (6.5)', () => {
 			}
 		]);
 		expect(how.twins.map((t) => [t.testid, t.label])).toEqual([
-			['chart-adherence', 'See the numbers'],
+			['chart-adherence', 'Adherence by week, as numbers'],
 			['chart-sessions', 'Sessions by week, as numbers']
 		]);
 	});
@@ -1014,6 +1079,32 @@ describe('recoveryScreen (6.6)', () => {
 		});
 	});
 
+	it('says the first measure as numbers, in its own words, this week with no check-in yet', () => {
+		const numbers = recoveryScreen(dashboard()).numbers!;
+		expect(numbers.lead).toBe('Your average energy each week');
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows[0]).toMatchObject({
+			name: 'This week',
+			value: 'Nothing yet',
+			valueTone: 'quiet',
+			strong: true
+		});
+		expect(numbers.rows[1]).toMatchObject({ name: '26 October', value: '4 of 5', dataValue: 4 });
+		expect(numbers.rows[2]).toMatchObject({ value: '3.5 of 5', dataValue: 3.5 });
+		// Sleep, when it leads, is in hours and lowered in the lead.
+		const d = dashboard();
+		const sleep = recoveryScreen({
+			...d,
+			figures: {
+				...d.figures,
+				energy: { ...d.figures.energy, series: build('12w').points(Array(13).fill(null)) }
+			}
+		}).numbers!;
+		expect(sleep.lead).toBe('Your average sleep each week');
+		expect(sleep.rows[1]!.value).toBe('7.5 h');
+		expect(sleep.rows.find((r) => r.dataValue === null && !r.strong)).toBeUndefined();
+	});
+
 	it('lists the four measures with their means and the way each moved', () => {
 		const { rows } = recoveryScreen(
 			dashboard({}, '12w', {
@@ -1070,7 +1161,7 @@ describe('recoveryScreen (6.6)', () => {
 		]);
 		expect(how.figures[0]!.notes?.map((n) => n.testid)).toEqual([undefined, 'verdict']);
 		expect(how.twins.map((t) => [t.testid, t.label])).toEqual([
-			['chart-recovery-energy', 'See the numbers'],
+			['chart-recovery-energy', 'Energy, as numbers'],
 			['chart-recovery-sleep', 'Sleep, as numbers'],
 			['chart-recovery-soreness', 'Soreness, as numbers'],
 			['chart-recovery-stress', 'Stress, as numbers']
@@ -1081,6 +1172,7 @@ describe('recoveryScreen (6.6)', () => {
 		it('says no recovery notes yet in General’s words, at every period, to an owner who never wrote one', () => {
 			for (const period of ['4w', '12w', 'all'] as const) {
 				const screen = recoveryScreen(quiet(period).recovery(0, null));
+				expect(screen.numbers, period).toBeNull();
 				expect(screen.state, period).toMatchObject({
 					kind: 'new',
 					statement: 'No recovery notes yet',

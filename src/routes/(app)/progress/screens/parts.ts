@@ -31,6 +31,7 @@ import type {
 	FigureNote,
 	FigureRow,
 	ProgressScreen,
+	ScreenNumbers,
 	ScreenState,
 	Twin
 } from '../screen.ts';
@@ -121,6 +122,54 @@ export const twin = (
 	chart: { title: string; table: Twin['table'] },
 	label = `${chart.title}, as numbers`
 ): Twin => ({ testid, title: chart.title, label, table: chart.table });
+
+/** One slot of a lead chart, as the numbers page says it. */
+export interface NumbersSlot {
+	at: IsoDate;
+	inProgress: boolean;
+	/** The number the chart plots (its twin's cell), as data-value; null for a gap. */
+	value: number | null;
+	/** The value as the chart's ends word it ('102.5 kg', '8 h 20', '5 of 6'); null for a gap. */
+	text: string | null;
+}
+
+/**
+ * A chart as numbers (v2/15 6): one row per slot, newest first. The week in progress is first, in
+ * 600 as "This week", and says "Nothing yet" when it has nothing; a complete week names its Monday
+ * and a gap says what the subject did not do ('No back squat this week'), both in the value column
+ * in secondary. `slots` are oldest first, as the chart's data. Server-only, pure.
+ */
+export function numbersOf(a: {
+	subject: words.NumbersSubject;
+	/** A lift's or a measure's name. */
+	name?: string;
+	bucket: 'week' | 'month';
+	withYear: boolean;
+	slots: readonly NumbersSlot[];
+}): ScreenNumbers {
+	const gap = words.gapWords(a.subject, a.bucket, a.name);
+	const rows = a.slots
+		.map((slot) => {
+			const name = words.numbersName(slot.at, a.bucket, slot.inProgress, a.withYear);
+			const said = slot.text ?? (slot.inProgress ? 'Nothing yet' : gap);
+			return row({
+				key: `numbers-${slot.at}`,
+				testid: 'numbers-row',
+				name,
+				value: said,
+				label: `${name}, ${said}`,
+				dataValue: slot.text === null ? null : slot.value,
+				...(slot.text === null ? { valueTone: 'quiet' as const } : {}),
+				...(slot.inProgress ? { strong: true, data: { 'in-progress': 'true' } } : {})
+			});
+		})
+		.reverse();
+	return {
+		title: words.numbersTitle(a.bucket),
+		lead: words.numbersLead(a.subject, a.bucket, a.name),
+		rows
+	};
+}
 
 /** Whether the chart's ends name a year: the period's weeks start in another year than today's. */
 export const spansYears = (window: PeriodWindow) =>

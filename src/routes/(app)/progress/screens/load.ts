@@ -10,17 +10,19 @@ import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import { goodness } from '#lib/domain/analytics/overview.ts';
 import { ACWR_CAVEAT, type LoadGroup } from '#lib/domain/analytics/workload.ts';
 import { DISCIPLINE_INFO, type Discipline } from '#lib/domain/profile/catalog.ts';
+import { cleanFloat } from '#lib/domain/units.ts';
 import type { GeneralDashboard } from '#lib/server/services/analytics/general.ts';
 import type { BarChartData } from '#lib/ui/charts/bar-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import { generalData, ZONE_WORDS } from '../general-data.ts';
 import { VIEW_LABEL } from '../params.ts';
 import * as words from '../progress-words.ts';
-import type { FigureRow, ProgressScreen, ScreenChart, Twin } from '../screen.ts';
+import type { FigureRow, ProgressScreen, ScreenChart, ScreenNumbers, Twin } from '../screen.ts';
 import {
 	contextLine,
 	methodItem,
 	num,
+	numbersOf,
 	perWeek,
 	row,
 	spansYears,
@@ -111,6 +113,7 @@ export function loadScreen(d: GeneralDashboard): ProgressScreen {
 
 	// ---- The chart (6.4, 4.2.3): training time a week as plain bars, the week in progress after.
 	let chart: ScreenChart | null = null;
+	let numbers: ScreenNumbers | null = null;
 	if (history && trained.own >= 2) {
 		const title = bucket === 'week' ? 'Training time a week' : 'Training time by month';
 		const data: BarChartData = {
@@ -143,6 +146,17 @@ export function loadScreen(d: GeneralDashboard): ProgressScreen {
 			),
 			data
 		};
+		numbers = numbersOf({
+			subject: 'time',
+			bucket,
+			withYear: spansYears(win),
+			slots: trained.points.map((p) => ({
+				at: p.at,
+				inProgress: p.inProgress,
+				value: p.value === null || p.value <= 0 ? null : cleanFloat(p.value / 3600, 1),
+				text: p.value === null || p.value <= 0 ? null : words.hoursWords(p.value)
+			}))
+		});
 	}
 
 	// ---- The rows (6.4), two columns: last week's time by discipline group, largest first, then
@@ -220,11 +234,11 @@ export function loadScreen(d: GeneralDashboard): ProgressScreen {
 	];
 	if (g.time.missing) lines.push({ text: g.time.missing, testid: 'time-missing' });
 	if (g.load.missing) lines.push({ text: g.load.missing, testid: 'load-missing' });
-	// "See the numbers": time and load per group with their totals, then the ratio, whose band a
+	// The chart tables: time and load per group with their totals, then the ratio, whose band a
 	// table cannot shade, so it is said above it.
 	const twins: Twin[] = history
 		? [
-				twin('chart-time', g.time.chart, chart ? 'See the numbers' : undefined),
+				twin('chart-time', g.time.chart),
 				twin('chart-load', g.load.chart),
 				...(acwr
 					? [
@@ -249,6 +263,7 @@ export function loadScreen(d: GeneralDashboard): ProgressScreen {
 		wide: false,
 		recent: [],
 		more: null,
+		numbers,
 		how: { method, figures, lines, twins },
 		state
 	};

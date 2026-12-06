@@ -37,12 +37,14 @@ import type {
 	ProgressList,
 	ProgressScreen,
 	ScreenChart,
+	ScreenNumbers,
 	ScreenState,
 	Twin
 } from '../screen.ts';
 import {
 	ESTIMATED_MAX,
 	num,
+	numbersOf,
 	perWeek,
 	plainLine,
 	row,
@@ -272,6 +274,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 	let chart: ScreenChart | null = null;
 	let recent: FigureRow[] = [];
 	let twinOfLead: Twin | null = null;
+	let numbers: ScreenNumbers | null = null;
 	// A recent week is not a view: its hook is its own, never a view row's `row-…`, though both are
 	// in the home's HTML at every width (v2/14g).
 	const recentOf = (points: Done[], name: (at: IsoDate) => string, value: (v: number) => string) =>
@@ -338,9 +341,22 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		twinOfLead = {
 			testid: 'chart-lift',
 			title,
-			label: 'See the numbers',
+			label: `${title}, as numbers`,
 			table: lineTable(all, rowHeader)
 		};
+		// Every slot of the lead's twin, the week in progress and the weeks with no estimate included.
+		numbers = numbersOf({
+			subject: 'lift',
+			name: leadLift.name,
+			bucket,
+			withYear,
+			slots: leadLift.points.map((p) => ({
+				at: p.at,
+				inProgress: p.inProgress,
+				value: p.value === null ? null : display(p.value),
+				text: p.value === null ? null : fmt(METRICS.e1rm, p.value, 'value')
+			}))
+		});
 	} else if (chartKind === 'distance') {
 		const unit = units.distance;
 		const title = bucket === 'week' ? 'Weekly distance' : 'Distance by month';
@@ -384,9 +400,20 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		twinOfLead = {
 			testid: 'chart-mileage',
 			title,
-			label: 'See the numbers',
+			label: `${title}, as numbers`,
 			table: barTable(data, rowHeader)
 		};
+		numbers = numbersOf({
+			subject: 'distance',
+			bucket,
+			withYear,
+			slots: run.points.map((p) => ({
+				at: p.at,
+				inProgress: p.inProgress,
+				value: p.value === null || p.value <= 0 ? null : cleanFloat(fromMetres(p.value, unit), 1),
+				text: p.value === null || p.value <= 0 ? null : fmt(METRICS.mileage, p.value, 'value')
+			}))
+		});
 	} else if (chartKind === 'time') {
 		const title = bucket === 'week' ? 'Training time a week' : 'Training time by month';
 		const data: BarChartData = {
@@ -427,9 +454,20 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		twinOfLead = {
 			testid: 'chart-time',
 			title,
-			label: 'See the numbers',
+			label: `${title}, as numbers`,
 			table: barTable(data, rowHeader)
 		};
+		numbers = numbersOf({
+			subject: 'time',
+			bucket,
+			withYear,
+			slots: trained.points.map((p) => ({
+				at: p.at,
+				inProgress: p.inProgress,
+				value: p.value === null || p.value <= 0 ? null : cleanFloat(p.value / 3600, 1),
+				text: p.value === null || p.value <= 0 ? null : words.hoursWords(p.value)
+			}))
+		});
 	}
 
 	// ---- The rows (4.3): the views, each shown when it has something, each a link to its own.
@@ -702,7 +740,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		}))
 	];
 
-	// "See the numbers": the lead's twin, then the load chart's and each lift's (the lead's not repeated).
+	// The chart tables: the lead's twin, then the load chart's and each lift's (the lead's not repeated).
 	const twins: Twin[] = twinOfLead ? [twinOfLead] : [];
 	const loadSlots = o.series.load[0]?.points ?? [];
 	const totals = loadSlots.flatMap((p, i) =>
@@ -758,6 +796,7 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 		wide: false,
 		recent,
 		more: null,
+		numbers,
 		how: {
 			method,
 			figures: [...kpiFigures, ...verdictFigures, ...timelineFigures],

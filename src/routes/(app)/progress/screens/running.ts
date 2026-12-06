@@ -7,19 +7,27 @@
  */
 import { METRICS, type MetricId } from '#lib/domain/analytics/metrics.ts';
 import { SESSION_TYPE_LABEL, type SessionType } from '#lib/domain/training/vocabulary.ts';
-import { convertPace, fromMetres, NBSP } from '#lib/domain/units.ts';
+import { cleanFloat, convertPace, fromMetres, NBSP } from '#lib/domain/units.ts';
 import { formatIn } from '#lib/server/services/analytics/format.ts';
 import { PACE_METRIC, type RunningDashboard } from '#lib/server/services/analytics/running.ts';
 import type { BarChartData } from '#lib/ui/charts/bar-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import * as words from '../progress-words.ts';
 import { PACE_METHOD, runningData } from '../running-data.ts';
-import type { Closer, FigureRow, ProgressScreen, ScreenChart, Twin } from '../screen.ts';
+import type {
+	Closer,
+	FigureRow,
+	ProgressScreen,
+	ScreenChart,
+	ScreenNumbers,
+	Twin
+} from '../screen.ts';
 import {
 	closer,
 	contextLine,
 	methodItem,
 	num,
+	numbersOf,
 	row,
 	spansYears,
 	tileRow,
@@ -103,6 +111,7 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 
 	// ---- The chart (6.2, 4.2.2): weekly distance as plain bars, the plan left to the twin.
 	let chart: ScreenChart | null = null;
+	let numbers: ScreenNumbers | null = null;
 	if (history && run.own >= 2) {
 		const bucket = win.bucket;
 		const title = bucket === 'week' ? 'Weekly distance' : 'Distance by month';
@@ -138,6 +147,18 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 			),
 			data
 		};
+		// Every slot of the chart, the week in progress and the weeks off included.
+		numbers = numbersOf({
+			subject: 'distance',
+			bucket,
+			withYear: spansYears(win),
+			slots: run.points.map((p) => ({
+				at: p.at,
+				inProgress: p.inProgress,
+				value: p.value === null || p.value <= 0 ? null : cleanFloat(fromMetres(p.value, unit), 1),
+				text: p.value === null || p.value <= 0 ? null : fmt(METRICS.mileage, p.value, 'value')
+			}))
+		});
 	}
 
 	// ---- The rows (6.2): the long run, the paces, runs a week; at most five.
@@ -303,12 +324,12 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 		});
 	if (m.weeks.some((w) => w.plannedByTime > 0))
 		lines.push({ text: 'Runs planned by time aren’t in the planned distance' });
-	// "See the numbers" once a week is complete: the distance twin (its Planned column kept), then
+	// The chart tables, once a week is complete: the distance twin (its Planned column kept), then
 	// the long run, runs and each pace unless Pace by run type holds them: each twin is drawn once,
 	// so no two regions share a name.
 	const twins: Twin[] = history
 		? [
-				twin('chart-mileage', r.mileage.chart, chart ? 'See the numbers' : undefined),
+				twin('chart-mileage', r.mileage.chart),
 				twin('chart-long-run', r.longRuns.chart),
 				twin('chart-runs', r.frequency.chart),
 				...(pacesCloser ? [] : paceTwins)
@@ -327,6 +348,7 @@ export function runningScreen(d: RunningDashboard): ProgressScreen {
 		wide: true,
 		recent: [],
 		more: closers.length > 0 ? { closers } : null,
+		numbers,
 		how: { method, figures, lines, twins },
 		state
 	};

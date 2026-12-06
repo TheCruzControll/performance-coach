@@ -106,6 +106,30 @@ async function onHow(page: Page, read: () => Promise<void>) {
 	await read();
 	await leaveHow(page);
 }
+/**
+ * Follows How's "See the numbers" row to the view's numbers page (v2/15b), over the period shown,
+ * and waits for it to hydrate: the chart tables are on it.
+ */
+async function gotoNumbers(page: Page) {
+	const period = new URL(page.url()).searchParams.get('period');
+	const link = page.getByTestId('see-numbers');
+	// The row leaves the default 12 weeks out of its address.
+	const href = `/progress/running/numbers${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the row keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+	await expect(page.getByTestId('numbers-page')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+}
+/** Reads `read` on the view's numbers page (through How), then goes back to the view. */
+async function onNumbers(page: Page, read: () => Promise<void>) {
+	await gotoHow(page);
+	await gotoNumbers(page);
+	await read();
+	await page.goBack();
+	await expect(page.getByTestId('how-title')).toBeVisible();
+	await leaveHow(page);
+}
 
 /** The period's complete weeks: `weeks` weeks ending the Sunday before this week. */
 const periodOf = (seeded: SeededAnalytics, weeks: number) => ({
@@ -114,9 +138,9 @@ const periodOf = (seeded: SeededAnalytics, weeks: number) => ({
 });
 
 /**
- * The mileage table twin, on the view's How page (gone to first and left after, unless the page has
- * no JavaScript and is on it already: the twin is in the markup): the period's complete weeks,
- * then this week so far, in `unit`.
+ * The mileage table twin, on the view's numbers page (gone to through How and left after, unless
+ * the page has no JavaScript and is on it already: the twin is in the markup): the period's
+ * complete weeks, then this week so far, in `unit`.
  */
 async function expectMileage(
 	page: Page,
@@ -140,7 +164,7 @@ async function expectMileage(
 			);
 		}
 	};
-	if (reveal) await onHow(page, read);
+	if (reveal) await onNumbers(page, read);
 	else await read();
 }
 
@@ -216,7 +240,7 @@ test.describe('twelve weeks', () => {
 		await expectPaces(page, seeded, 12, 'km');
 		await expectLongest(page, seeded, 12, 'km');
 		// The plan stays beside each week's distance in its twin, and heart rate is given by run type.
-		await onHow(page, () =>
+		await onNumbers(page, () =>
 			expect(
 				page.getByTestId('chart-mileage').getByTestId('chart-table').locator('thead')
 			).toContainText('Planned')
@@ -292,6 +316,14 @@ test.describe('twelve weeks', () => {
 		await expectNoSideScroll(page);
 		await page.setViewportSize({ width: 320, height: 640 });
 		await expectNoSideScroll(page);
+
+		// Its numbers page, the same.
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoNumbers(page);
+		await auditBothThemes(page, 'Progress running, as numbers');
+		await expectNoSideScroll(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expectNoSideScroll(page);
 	});
 
 	test.describe('in a desktop window', () => {
@@ -340,14 +372,16 @@ test.describe('twelve weeks', () => {
 			await expect(page.getByTestId('progress-chart').getByTestId('chart-no-js')).toHaveText(
 				'Chart needs JavaScript'
 			);
-			// How it’s worked out is a link: followed without JavaScript, its twins are in the markup.
+			// How it’s worked out is a link, and its "See the numbers" row another: followed without
+			// JavaScript, the numbers page holds the twins in the markup.
 			await page.getByTestId('how-worked-out').click();
 			await expect(page).toHaveURL(/\/progress\/running\/how$/);
 			await expectPaceMethod(page, 'km');
+			await gotoNumbers(page);
 			await expectMileage(page, seeded, 12, 'km', false);
 			// The period links on the page keep its path.
 			await tapPeriod(page, 'Last 4 weeks');
-			await expect(page).toHaveURL(/\/progress\/running\/how\?period=4w$/);
+			await expect(page).toHaveURL(/\/progress\/running\/numbers\?period=4w$/);
 			await expectMileage(page, seeded, 4, 'km', false);
 		});
 	});

@@ -393,6 +393,72 @@ export function recentName(bucket: 'week' | 'month', at: IsoDate): string {
 	return bucket === 'week' ? `Week of ${dayMonth(at)}` : `Month of ${monthOf(at, false)}`;
 }
 
+// ---- A chart as numbers (v2/15 6) -----------------------------------------------------------------
+
+/** What a lead chart is about, as the numbers page words it: its lead, and the gap in its rows. */
+export type NumbersSubject = 'lift' | 'distance' | 'time' | 'muay-thai' | 'adherence' | 'recovery';
+
+/** The page's title: the chart's rows by week or by month. */
+export const numbersTitle = (bucket: 'week' | 'month') =>
+	bucket === 'month' ? ('Month by month' as const) : ('Week by week' as const);
+
+/**
+ * The chart in words, under the title: 'Your estimated back squat max each week', 'How far you ran
+ * each week'. `name` is a lift's or a recovery measure's, said mid-sentence.
+ */
+export function numbersLead(subject: NumbersSubject, bucket: 'week' | 'month', name = ''): string {
+	const each = bucket === 'month' ? 'each month' : 'each week';
+	switch (subject) {
+		case 'lift':
+			return `Your estimated ${inSentence(name)} max ${each}`;
+		case 'distance':
+			return `How far you ran ${each}`;
+		case 'time':
+			return `How long you trained ${each}`;
+		case 'muay-thai':
+			return `Your Muay Thai minutes ${each}`;
+		case 'adherence':
+			return `Sessions done of those planned, ${each}`;
+		case 'recovery':
+			return `Your average ${inSentence(name)} ${each}`;
+	}
+}
+
+/**
+ * A row's name: 'This week' for the slot in progress ('This month'), a complete week by its Monday
+ * ('9 November'), a complete month by its name ('November'); with the year ('9 November 2025',
+ * 'November 2025') when the period spans two years.
+ */
+export function numbersName(
+	at: IsoDate,
+	bucket: 'week' | 'month',
+	inProgress: boolean,
+	withYear: boolean
+): string {
+	if (inProgress) return bucket === 'month' ? 'This month' : 'This week';
+	if (bucket === 'month') return monthOf(at, withYear);
+	return withYear ? `${dayMonth(at)} ${at.slice(0, 4)}` : dayMonth(at);
+}
+
+/** What a row says for a slot with nothing in it: 'No back squat this week', 'No run this month'. */
+export function gapWords(subject: NumbersSubject, bucket: 'week' | 'month', name = ''): string {
+	const when = bucket === 'month' ? 'this month' : 'this week';
+	switch (subject) {
+		case 'lift':
+			return `No ${inSentence(name)} ${when}`;
+		case 'distance':
+			return `No run ${when}`;
+		case 'time':
+			return `No training ${when}`;
+		case 'muay-thai':
+			return `No class ${when}`;
+		case 'adherence':
+			return `Nothing planned ${when}`;
+		case 'recovery':
+			return `No check-in ${when}`;
+	}
+}
+
 // ---- The home's rows (4.3) ----------------------------------------------------------------------
 
 /**

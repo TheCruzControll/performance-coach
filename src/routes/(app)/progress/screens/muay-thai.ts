@@ -8,17 +8,19 @@
 import { byMonth } from '#lib/domain/analytics/series.ts';
 import type { SeriesPoint } from '#lib/domain/analytics/types.ts';
 import { HARD_RPE } from '#lib/domain/analytics/workload.ts';
+import { cleanFloat } from '#lib/domain/units.ts';
 import type { GeneralDashboard } from '#lib/server/services/analytics/general.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import { generalData } from '../general-data.ts';
 import { VIEW_LABEL } from '../params.ts';
 import * as words from '../progress-words.ts';
-import type { FigureRow, ProgressScreen, ScreenChart, Twin } from '../screen.ts';
+import type { FigureRow, ProgressScreen, ScreenChart, ScreenNumbers, Twin } from '../screen.ts';
 import {
 	contextLine,
 	methodItem,
 	num,
+	numbersOf,
 	row,
 	spansYears,
 	tileRow,
@@ -104,6 +106,7 @@ export function muayThaiScreen(d: GeneralDashboard): ProgressScreen {
 	});
 	const classes = weeksSince(points, win, d.firstActivity);
 	let chart: ScreenChart | null = null;
+	let numbers: ScreenNumbers | null = null;
 	if (history && classes.own >= 2) {
 		const first = classes.complete[0]!;
 		const last = classes.complete.at(-1)!;
@@ -122,6 +125,18 @@ export function muayThaiScreen(d: GeneralDashboard): ProgressScreen {
 				true
 			)
 		};
+		// The weeks since the owner's first workout, the week in progress included.
+		numbers = numbersOf({
+			subject: 'muay-thai',
+			bucket,
+			withYear: spansYears(win),
+			slots: classes.points.map((p) => ({
+				at: p.at,
+				inProgress: p.inProgress,
+				value: p.value === null || p.value <= 0 ? null : cleanFloat(p.value, 0),
+				text: p.value === null || p.value <= 0 ? null : words.hoursWords(p.value * 60)
+			}))
+		});
 	}
 
 	// ---- The rows (6.3), two columns: the classes, the time on the mat, the hard ones, the rounds.
@@ -173,7 +188,7 @@ export function muayThaiScreen(d: GeneralDashboard): ProgressScreen {
 				{
 					testid: 'chart-muay-thai',
 					title,
-					label: chart ? 'See the numbers' : `${title}, as numbers`,
+					label: `${title}, as numbers`,
 					table: lineTable(line(points, false), rowHeader)
 				}
 			]
@@ -191,6 +206,7 @@ export function muayThaiScreen(d: GeneralDashboard): ProgressScreen {
 		wide: false,
 		recent: [],
 		more: null,
+		numbers,
 		how: {
 			method,
 			figures: [tileRow(tile, 'muay-thai-load', 'tile-muay-thai')],

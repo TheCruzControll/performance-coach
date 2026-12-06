@@ -2060,9 +2060,10 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   stale and behind weight, read against words the spec writes out), `progress-exercise` and
   `exercise-trends-link`. The figures are checked against the SQL oracles
   in `e2e/oracles/`, and axe is clean in both themes on each view, every disclosure open, and on
-  each view's How it's worked out page (v2/15a). A figure under How is read by following the
-  view's link to `/progress/{view}/how` (`gotoHow`, in each spec), and by going back after (a
-  client navigation, or a link without JavaScript). `offline.e2e.ts` checks Progress's designed offline state. The test cookie `pc-test-fail` fails
+  each view's How it's worked out page (v2/15a) and its numbers page (v2/15b). A figure under How is
+  read by following the view's link to `/progress/{view}/how` (`gotoHow`, in each spec), a chart's
+  table twin by following How's 'See the numbers' row on from there (`gotoNumbers`), and by going
+  back after (a client navigation, or a link without JavaScript). `offline.e2e.ts` checks Progress's designed offline state. The test cookie `pc-test-fail` fails
   Progress's reads when test routes are on (`src/routes/(app)/progress/load.ts`): `progress`
   every read, `progress-home` the layout's read of the home alone, `progress-view` the page's read
   of a view alone.
