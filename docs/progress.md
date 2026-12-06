@@ -158,6 +158,13 @@ and updates milestones.md.
   to the first new row; Try again, once it loads, focuses the page's heading, and says its
   statement afresh when it fails again; a run's time breaks inside its column at 320 px; the
   design page's budget notice expects its third row.
+- **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
+  stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
+  `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
+  of CSS; the brand strokes are left out of `precacheList`. About 22 KB and 3
+  files come back (estimated 286 files, 1,077.6 KB; the budgets job's figure on the pull request is
+  the measured one). The form validators and web-vitals stay precached, the owner's to decide
+  (known-issues). The budgets job and the offline e2e specs are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

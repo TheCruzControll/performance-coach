@@ -9,6 +9,7 @@ import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { precacheList } from '../../src/lib/client/sw-precache.ts';
 import {
+	inlinedStyles,
 	latinExtFontProblem,
 	OFFLINE_PAGES,
 	readBuildGraph,
@@ -85,7 +86,8 @@ function graph(): BuildGraph {
 			route('/design', OTHER_LEAF),
 			{ id: '/api/health', page: null }
 		],
-		nodeFiles: (i) => [nodeChunk(i), ...(i === 0 ? ['_app/immutable/assets/0.css'] : [])]
+		nodeFiles: (i) => [nodeChunk(i), ...(i === 0 ? ['_app/immutable/assets/0.css'] : [])],
+		inlinedEverywhere: []
 	};
 }
 
@@ -137,6 +139,33 @@ describe('shellFiles', () => {
 		expect(precached).toContain(`/${latin}`);
 		expect(precached).not.toContain(`/${latinExt}`);
 		expect(precached).toHaveLength(walked.length - 1);
+	});
+
+	describe('a stylesheet the root layout inlines into every page', () => {
+		const ROOT_SHEET = '_app/immutable/assets/0.css';
+		const FONT = '_app/immutable/assets/mona.woff2';
+		const build = graph();
+		build.inlinedEverywhere = [ROOT_SHEET];
+		const walked = shellFiles(build);
+
+		it('is left out, since no page requests it', () => {
+			expect(files).toContain(ROOT_SHEET);
+			expect(walked).not.toContain(ROOT_SHEET);
+			expect(walked).toHaveLength(files.length - 1);
+		});
+
+		it('keeps the font it names, and every other stylesheet', () => {
+			expect(walked).toContain(FONT);
+			expect(walked).toContain('_app/immutable/assets/workout-sheet.css');
+		});
+
+		it('leaves the latin-ext fonts in the walk, where latinExtFontProblem looks for them', () => {
+			const latinExt = '_app/immutable/assets/mona-sans-latin-ext-wght-normal.BqSk0Z3x.woff2';
+			build.vite['src/routes/+layout.css']!.assets = [FONT, latinExt];
+			const paths = shellFiles(build);
+			expect(paths).not.toContain(ROOT_SHEET);
+			expect(latinExtFontProblem('https://precache.invalid/', paths)).toBeUndefined();
+		});
 	});
 
 	it("leaves out a tab's on-demand code and every other route's", () => {
@@ -219,5 +248,77 @@ describe('readBuildGraph', () => {
 		);
 		const build = await readBuildGraph(out);
 		expect(() => build.nodeFiles(0)).toThrow('precache: server/nodes/0.js has no imports export');
+	});
+
+	describe('the root layout inline_styles', () => {
+		/** A build whose node 0 is `source` (a root layout with a stylesheet and a font). */
+		async function rootNode(source: string) {
+			const out = mkdtempSync(path.join(tmpdir(), 'precache-scope-'));
+			onTestFinished(() => rmSync(out, { recursive: true }));
+			mkdirSync(path.join(out, 'client/.vite'), { recursive: true });
+			mkdirSync(path.join(out, 'server/nodes'), { recursive: true });
+			writeFileSync(path.join(out, 'client/.vite/manifest.json'), '{}');
+			writeFileSync(
+				path.join(out, 'server/manifest-full.js'),
+				'export const manifest = { client: { imports: [], stylesheets: [] }, routes: [] };'
+			);
+			writeFileSync(path.join(out, 'server/nodes/0.js'), source);
+			return readBuildGraph(out);
+		}
+		const node = (inline: string) =>
+			[
+				"export const component = async () => (await import('../entries/pages/_layout.svelte.js')).default;",
+				'export const imports = [];',
+				'export const stylesheets = ["_app/immutable/assets/Icon.A.css","_app/immutable/assets/0.B.css"];',
+				'export const fonts = [];',
+				inline
+			].join('\n');
+
+		it('is what the server node inlines, as written by SvelteKit', async () => {
+			const build = await rootNode(
+				node(
+					'export const inline_styles = () => ({\n\t"_app/immutable/assets/Icon.A.css": stylesheet_0,\n\t"_app/immutable/assets/0.B.css": stylesheet_1\n});'
+				)
+			);
+			expect(build.inlinedEverywhere).toEqual([
+				'_app/immutable/assets/Icon.A.css',
+				'_app/immutable/assets/0.B.css'
+			]);
+		});
+
+		it('is empty when SvelteKit inlined nothing (it writes no export then)', async () => {
+			expect((await rootNode(node(''))).inlinedEverywhere).toEqual([]);
+		});
+
+		it('fails when it inlines a file that is not one of its stylesheets', async () => {
+			const build = await rootNode(
+				node('export const inline_styles = () => ({\n\t"_app/immutable/assets/Other.css": s\n});')
+			);
+			expect(() => build.inlinedEverywhere).toThrow(
+				'precache: server/nodes/0.js inlines _app/immutable/assets/Other.css, not among its stylesheets'
+			);
+		});
+
+		it('fails when the export is in a form it cannot read, rather than precaching more or less quietly', async () => {
+			const build = await rootNode(node('export const inline_styles = async () => styles;'));
+			expect(() => build.inlinedEverywhere).toThrow(
+				'inline_styles export in a form this cannot read'
+			);
+		});
+
+		it('fails when node 0 is not the root layout', async () => {
+			const build = await rootNode(node('').replace('_layout.svelte.js', 'page.svelte.js'));
+			expect(() => build.inlinedEverywhere).toThrow('server/nodes/0.js is not the root layout');
+		});
+	});
+
+	it('inlinedStyles names the node it fails on', () => {
+		expect(() =>
+			inlinedStyles(
+				'export const inline_styles = () => ({\n"x.css": a\n});',
+				[],
+				'server/nodes/7.js'
+			)
+		).toThrow('precache: server/nodes/7.js inlines x.css');
 	});
 });
