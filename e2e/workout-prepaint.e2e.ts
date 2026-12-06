@@ -1,7 +1,8 @@
 /**
  * /workout paints the current exercise before the app starts, from the card this device kept
- * (src/lib/client/workout/prepaint.ts): with every script held, the card is there; let through,
- * the app's card replaces it where it stands. A workout finished or discarded never paints one.
+ * (src/lib/client/workout/prepaint.ts): with every script held, the set screen is there (v2/10d);
+ * let through, the app's set screen replaces it where it stands. A workout finished or discarded
+ * never paints one.
  * The desktop layout is workout-prepaint.desktop.e2e.ts.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -27,7 +28,7 @@ async function expectNoCardBeforeTheApp(page: Page) {
 	const release = await reloadBeforeTheApp(page);
 	await expect(page.getByTestId('workout-restoring').locator('.skeleton').first()).toBeVisible();
 	await expect(page.locator('.prepaint')).toBeHidden();
-	await expect(page.locator('.prepaint .card')).toHaveCount(0);
+	await expect(page.locator('.prepaint .set')).toHaveCount(0);
 	await expect(page.getByText('Back squat')).toHaveCount(0);
 	return release;
 }
@@ -159,7 +160,7 @@ test.describe('the current exercise before the app starts', () => {
 		await expect(page.getByTestId('workout-restoring')).toBeAttached();
 		await page.waitForFunction(() => document.fonts.status === 'loaded');
 		await expect(page.locator('.prepaint')).toBeHidden();
-		await expect(page.locator('.prepaint .card')).toHaveCount(0);
+		await expect(page.locator('.prepaint .set')).toHaveCount(0);
 		await release();
 	});
 });

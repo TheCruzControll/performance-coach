@@ -448,14 +448,18 @@ Of `/(app)/progress`'s initial JS, 3.8 KB is a chunk its `load` awaits; of
   projection, the route's reducer table, the strength view and the header stopwatch moved into
   chunks fetched while the Shell restores (#249). The store's write path and the sync engine load
   on idle (`online.ts`); the outbox order (`order.ts`, about 0.25 KB) stays out of
-  `mutations.ts`; the logger and the prefill rules load right after first render; the set
-  editor, every sheet, `CustomExerciseSheet` and each Fix module load on intent. New workout UI that
+  `mutations.ts`; the set screen, its words and the prefill rules come with the strength view's
+  chunk (with Done's haptic, `src/lib/client/workout/haptic.ts`, so a tap before the handlers
+  still has it), and Done's handlers (`src/routes/workout/set-actions.ts`, v2/10d) right after
+  first render; the set editor, every sheet, `CustomExerciseSheet` and each Fix module load on intent. New workout UI that
   is not on the restoring skeleton belongs in a lazy chunk too. The resume bar is one idle import
   from AppShell (at most 0.15 KB on every app route).
-- **Prepaint.** /workout paints the current exercise before the app starts, from the card it
-  keeps in localStorage (`src/lib/client/workout/prepaint.ts`, `pc:workout-prepaint:v1`, #410).
-  The inline script is allowed by its CSP hash and is 1.34 KB gzipped (a unit test caps it at
-  1.5 KB). The store drops the copy on every change; a 401 blocks it; sign-out deletes it.
+- **Prepaint.** /workout paints the set at hand before the app starts, from the set screen it
+  keeps in localStorage (`src/lib/client/workout/prepaint.ts`, `pc:workout-prepaint:v1`, #410;
+  its `v` is 2 since v2/10d, so a kept v1 card is ignored). With a rest shown it paints nothing
+  and the restoring skeleton waits for the app. The inline script is allowed by its CSP hash and
+  is 1,064 B gzipped since v2/10d (1.34 KB as the card; a unit test caps it at 1.5 KB). The store
+  drops the copy on every change; a 401 blocks it; sign-out deletes it.
 - **Svelte runtime rules.** A runtime feature the app does not already use joins the runtime
   chunk every route loads, so none goes onto a workout page without a measured reason (one
   `$state.snapshot` measured 230 B). In a component that calls `$state()`, a prop named `state`
@@ -464,7 +468,11 @@ Of `/(app)/progress`'s initial JS, 3.8 KB is a chunk its `load` awaits; of
   fixture with real taps over five fresh loads of `/workout`, with swipes, sheets and the rest
   timer between them): a set shows as done in a median of **36.5 ms, p95 42.4 ms** (gate: p95
   under 100 ms), with no layout shift while logging. Run 42802588785, before #370's fixes,
-  measured a median of 22.9 ms and p95 32.5 ms.
+  measured a median of 22.9 ms and p95 32.5 ms. Since v2/10d the spec logs each set through the
+  numbers sheet and Done, with What happened? and the resting screen between sets and no swipe;
+  the set screen's figures (`pc:set-confirmed` median and p95, INP p75, the blocking and usable
+  medians) are still to record from a local run of `e2e/perf-workout.e2e.ts`,
+  `e2e/perf-workout-load.e2e.ts` and `e2e/perf-launch.e2e.ts`, one at a time.
 - **INP p75** on `/workout`: **88 ms** from Event Timing (loads 80, 88, 96, 88, 56) and 88 ms
   from web-vitals, the library RUM beacons with `route_id` `/workout` (gate: 200 ms or less);
   `/workout/run` 80 ms and `/workout/session` 56 ms. Run 42802588785 measured 56 ms on
@@ -1371,6 +1379,40 @@ Service-worker install download (precache): only what the shell, `/workout` and 
 assets are cached on first use. `pnpm budgets` caps it at **300 files and 1,100 KB** decoded, room
 above the measured size like the route budgets (owner, 2026-11-11). Home-screen icons are
 excluded; the OS fetches them once at install.
+
+The latin-ext font files are excluded too (2026-12-05): Mona Sans 15.2 KB and Hubot Sans 18.1 KB,
+matched by name whatever their hash (`LATIN_EXT_FONT` in `src/lib/client/sw-precache.ts`, which the
+worker and `pnpm budgets` share). The browser fetches one only to draw a character of its
+`unicode-range`, and no text the app ships has one. Online it is fetched then, and the worker
+caches it on first use like any build file; offline that character draws in the metric-matched
+fallback. `pnpm budgets` fails when the rule matches no file of the build, so a rename cannot
+quietly put the fonts back. On production at 504ee6b the precache was 289 files and 1,097.8 KB
+decoded; without the two files it is expected at **287 files and 1,064.5 KB**, until CI's
+`pnpm budgets` measures it.
+
+Under its precache line `pnpm budgets` prints where those bytes go, in the log and in CI's job
+summary (`scripts/lib/precache-breakdown.ts`): the 25 largest precached files by decoded size,
+each with the `src/` modules bundled into it (from `.vite/chunk-modules.json`: five named, the
+rest counted; "none from src/" for a chunk of dependency or framework code), then the files and
+decoded size of each kind (HTML, CSS, JS, fonts, other).
+
+More room, not taken (measured on production at 504ee6b): zod and the validators (6 files,
+54.9 KB) are in the precache only because the walk reaches them from
+`src/routes/workout/SyncIssuesSheet.svelte`, which loads them on demand and already carries on when
+their chunk is missing; leaving them out of the walk would save that. Leaving out the RUM chunk
+(2 files, about 9.7 KB) would save a little more.
+
+A stylesheet a prerendered page renders with is inlined into it and precached once more as its
+file. The workout Shell's is inlined into all three workout pages, so a byte of it costs four in
+the install download, and a byte of one route's page CSS two. Since v2/10d each workout route
+passes the Shell the line at its top (`TopLine` from `/workout`, `WorkoutHeader` from the run and
+class pages), and focus mode's layout is `/workout`'s page CSS: in the Shell they took the
+precache to 292 files and 1,103.7 KB (run 47578153805). Moved, it is **293 files, 1,099.7 KB**
+decoded (484.3 KB gzip) in CI on the row's head 0803a3c8 (run 47584038926), against main's 289
+files and 1,097.8 KB (both measured before the latin-ext fonts left the precache). The set's sheets, precached since v2/10d so an offline workout opens them, are about
+10 KB of it. The empty page's static import (`EmptyWorkout`, which brings `ListRow`) inlines about
+3.4 KB of CSS into each workout page; loading it lazily would take back about 10 KB
+(known-issues.md).
 
 ### Headroom and the M4 workout-screen plan
 

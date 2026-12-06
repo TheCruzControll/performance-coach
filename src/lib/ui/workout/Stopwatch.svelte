@@ -6,7 +6,10 @@
   timer role, which is not announced every second. With its handlers, the time itself is the
   Pause button while it runs; once paused (the time dimmed and called paused) it opens Resume and
   Reset (onoptions), so the header never gains a control. The button lies over the time, 44 px
-  tall, so the time keeps its width and the header's row its height in both states.
+  tall and at least 44 px wide, so the time keeps its width and the header's row its height in both
+  states.
+  `variant="plain"` (the strength workout's top line, v2/10d): the time alone, 15/22 tertiary, with
+  no icon, pill or border; paused, it reads the same, and says so in its name.
 -->
 <script lang="ts">
 	import { formatDuration } from '#lib/domain/units.ts';
@@ -21,9 +24,11 @@
 		onpause?: () => void;
 		/** Paused, the time opens Resume and Reset. */
 		onoptions?: () => void;
+		/** A pill with its icon (the resume bar, the run and class pages), or the time alone. */
+		variant?: 'pill' | 'plain';
 	}
 
-	let { stopwatch, label = 'Workout time', onpause, onoptions }: Props = $props();
+	let { stopwatch, label = 'Workout time', onpause, onoptions, variant = 'pill' }: Props = $props();
 
 	let now = $state(Date.now());
 
@@ -46,9 +51,12 @@
 			role="timer"
 			aria-label={paused ? `${label}, paused` : label}
 			data-paused={paused ? '' : undefined}
+			data-variant={variant}
 			data-testid="stopwatch"
 		>
-			<Icon name={!onpause ? 'clock' : paused ? 'play' : 'pause'} size={16} />
+			{#if variant === 'pill'}
+				<Icon name={!onpause ? 'clock' : paused ? 'play' : 'pause'} size={16} />
+			{/if}
 			<span class="time">{elapsed}</span>
 		</span>
 		{#if onpause && onoptions}
@@ -75,11 +83,14 @@
 		display: inline-flex;
 	}
 
+	/* 44 × 44 at least, centred on the time: the plain time alone is narrower than a target. */
 	.toggle {
 		position: absolute;
-		inset: 50% 0 auto;
+		top: 50%;
+		left: 50%;
+		width: max(100%, var(--touch-target));
 		height: var(--touch-target);
-		translate: 0 -50%;
+		translate: -50% -50%;
 		/* Its hover paints the time's pill only, not the whole 44 px. */
 		padding-block: calc((var(--touch-target) - 2rem) / 2);
 		background-clip: content-box;
@@ -113,5 +124,19 @@
 
 	.stopwatch[data-paused] .time {
 		color: var(--color-text-secondary);
+	}
+
+	/* The time alone, tertiary in both states (Paper's clock): its name says when it is paused. */
+	.stopwatch[data-variant='plain'] {
+		padding: var(--space-1) 0;
+		border: 0;
+		background: none;
+	}
+
+	.stopwatch[data-variant='plain'] .time {
+		font: var(--type-secondary);
+		/* After the shorthand, which resets the numerals' variant. */
+		font-variant-numeric: lining-nums tabular-nums;
+		color: var(--color-text-tertiary);
 	}
 </style>

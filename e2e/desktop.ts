@@ -116,10 +116,20 @@ async function boxesOf(locators: Locator[]): Promise<Box[]> {
 	return boxes;
 }
 
-/** What moved or resized between two measurements of the same elements, by more than 1 px. */
-function moved(locators: Locator[], before: Box[], after: Box[], when: string): string[] {
+/**
+ * What moved or resized between two measurements of the same elements, by more than 1 px; the
+ * width of an element in `sized` (one whose width follows its words) is not compared.
+ */
+function moved(
+	locators: Locator[],
+	before: Box[],
+	after: Box[],
+	when: string,
+	sized: readonly Locator[] = []
+): string[] {
 	return locators.flatMap((locator, i) =>
 		(['x', 'y', 'width', 'height'] as const)
+			.filter((key) => key !== 'width' || !sized.includes(locator))
 			.filter((key) => Math.abs(after[i]![key] - before[i]![key]) > 1)
 			.map(
 				(key) =>
@@ -131,12 +141,14 @@ function moved(locators: Locator[], before: Box[], after: Box[], when: string): 
 /**
  * Each element's bounding box stays put (x, y, width and height within 1 px) across `action`,
  * and again once fonts and hydration have settled: the geometry a skeleton reserves, measured on
- * any engine.
+ * any engine. `sizedByWords` names those among them whose width follows their words (a numeral,
+ * a line of text): their place and height must hold, their width may change.
  */
 export async function expectStableBoxes(
 	page: Page,
 	locators: Locator[],
-	action: () => Promise<unknown>
+	action: () => Promise<unknown>,
+	{ sizedByWords = [] }: { sizedByWords?: readonly Locator[] } = {}
 ): Promise<void> {
 	if (locators.length === 0) throw new Error('expectStableBoxes needs the boxes to measure');
 	const before = await boxesOf(locators);
@@ -148,8 +160,8 @@ export async function expectStableBoxes(
 	await nextFrames(page);
 	const settled = await boxesOf(locators);
 	expect([
-		...moved(locators, before, after, 'after the action'),
-		...moved(locators, before, settled, 'once the page settled')
+		...moved(locators, before, after, 'after the action', sizedByWords),
+		...moved(locators, before, settled, 'once the page settled', sizedByWords)
 	]).toEqual([]);
 }
 

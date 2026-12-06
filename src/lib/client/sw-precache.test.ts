@@ -88,6 +88,24 @@ describe('precacheList', () => {
 	it('leaves out the home-screen icons', () => {
 		expect(precacheList(SCOPE, ['icons/icon-512.png', 'favicon.svg'])).toEqual(['/favicon.svg']);
 	});
+
+	it('keeps the latin fonts and leaves out the latin-ext ones, whatever their hash', () => {
+		const assets = '_app/immutable/assets';
+		expect(
+			precacheList(SCOPE, [
+				`${assets}/mona-sans-latin-wght-normal.Pz49MTQZ.woff2`,
+				`${assets}/mona-sans-latin-ext-wght-normal.BqSk0Z3x.woff2`,
+				`${assets}/hubot-sans-latin-wght-normal.4x4LLvEw.woff2`,
+				`${assets}/hubot-sans-latin-ext-wght-normal.HZLZm8wG.woff2`,
+				`${assets}/hubot-sans-latin-ext-wght-normal.x4W-Lu__.woff2`,
+				`${assets}/framework.Bf9XTej-.css`
+			])
+		).toEqual([
+			`/${assets}/mona-sans-latin-wght-normal.Pz49MTQZ.woff2`,
+			`/${assets}/hubot-sans-latin-wght-normal.4x4LLvEw.woff2`,
+			`/${assets}/framework.Bf9XTej-.css`
+		]);
+	});
 });
 
 describe('isHashed', () => {

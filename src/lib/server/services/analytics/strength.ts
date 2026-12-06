@@ -167,6 +167,11 @@ export type DashboardPr = StrengthPr & {
 
 export interface StrengthDashboard {
 	window: PeriodWindow;
+	/**
+	 * The day of the owner's first counted workout of any kind (the one the window reads); null
+	 * before any. A period with no lifting is the owner's first when nothing was logged before it.
+	 */
+	firstActivity: IsoDate | null;
 	trendWindow: TrendWindow;
 	units: DisplayUnits;
 	keyLifts: KeyLiftFigure[];
@@ -531,6 +536,7 @@ export async function getStrengthDashboard(
 
 	return {
 		window,
+		firstActivity: first,
 		trendWindow: trend,
 		units,
 		keyLifts: lifts,

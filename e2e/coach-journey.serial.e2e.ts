@@ -42,7 +42,7 @@ import { DESKTOP, isDesktopPage } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, gotoHydrated, trackConsoleErrors } from './support';
 import { startFromKit } from './workout-start-support';
-import { afterDone, gotoWorkout } from './workout-support';
+import { afterDone, enterNumbers, gotoWorkout, openSets, setRows } from './workout-support';
 
 test.use({ timezoneId: COACH_TZ });
 
@@ -491,12 +491,9 @@ function journeys() {
 				`select id::text from exercises where key = 'leg_press' and owner_id is null`
 			);
 
-			// Asked from the workout: its Options sheet opens Coach about this workout.
-			await page
-				.getByTestId('workout-main')
-				.getByTestId('exercise')
-				.getByTestId('exercise-actions')
-				.click();
+			// Asked from the workout: the set's label line opens its options, and Coach about this
+			// workout.
+			await page.getByTestId('workout-main').getByTestId('exercise-line').click();
 			await page.getByTestId('exercise-actions-sheet').getByTestId('ask-coach').click();
 			await expect(page).toHaveURL(/\/coach\?/);
 			await expect(message(page)).toHaveValue(CHANGE);
@@ -548,19 +545,11 @@ function journeys() {
 
 			await gotoWorkout(page, 'strength', { sync: 'real' });
 			// The kit invents no weight (the squat is set by RPE), so the set needs the one used.
-			const load = page
-				.getByTestId('set-logger')
-				.getByTestId('logger-load')
-				.getByRole('spinbutton');
-			await load.click();
-			await load.fill('100');
-			await load.press('Enter');
+			await enterNumbers(page, { load: '100' });
 			await page.getByTestId('set-logger').getByTestId('complete-set').click();
 			await afterDone(page);
-			await expect(page.getByTestId('workout-main').getByTestId('set').first()).toHaveAttribute(
-				'data-state',
-				'done'
-			);
+			await openSets(page);
+			await expect(setRows(page).first()).toHaveAttribute('data-state', 'done');
 			await expect
 				.poll(
 					async () =>

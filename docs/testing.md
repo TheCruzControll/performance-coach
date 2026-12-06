@@ -367,14 +367,14 @@ a second device taking over, a failed passkey and recovery, a stale proposal, co
 should refuse or cannot ground) and the spec files that drive it. Each path is driven on the
 iPhone viewport and in a 1440 × 900 window, on Chromium. The desktop cases:
 
-| Failure path                     | Its desktop case                                                                                                                                                                                                                                          |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A whole workout logged offline   | `journey-offline.serial.e2e.ts`, "in a desktop window": the phone case's steps through one helper, moving between the exercises with the side list (the row keeps the focus, its count reads every set); `offline.e2e.ts` also runs in `desktop-chromium` |
-| The app killed mid-set           | `persistence-matrix.serial.e2e.ts`, "in a desktop window": the same SIGKILL and relaunch in a Desktop Chrome window at 1440 × 900 on its own profile; the side list marks the exercise and the rest timer docks atop the main column                      |
-| A second device taking over      | `workout-start.serial.e2e.ts` (the conflict sheet as a dialog) and `workout-resume.serial.e2e.ts` (the resume line beside the rail)                                                                                                                       |
-| A failed passkey and recovery    | `auth-screens.desktop.e2e.ts`, in `desktop-chromium`                                                                                                                                                                                                      |
-| A stale proposal                 | `review-next-week.serial.e2e.ts` (a plan changed since the review) and `next-cycle.serial.e2e.ts` (a profile changed since the preview): the card or notice in the review's column, beside the reviews list with this review current                      |
-| A coach message it cannot ground | `review-narrative.serial.e2e.ts` (the policy's replacement in the review's column, beside the list) and `coach-states.serial.e2e.ts` (each coach state in a desktop window)                                                                               |
+| Failure path                     | Its desktop case                                                                                                                                                                                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A whole workout logged offline   | `journey-offline.serial.e2e.ts`, "in a desktop window": the phone case's steps through one helper, All exercises reading every set each exercise logged; `offline.e2e.ts` also runs in `desktop-chromium`                            |
+| The app killed mid-set           | `persistence-matrix.serial.e2e.ts`, "in a desktop window": the same SIGKILL and relaunch in a Desktop Chrome window at 1440 × 900 on its own profile; the resting screen heads the main column and All exercises marks the exercise  |
+| A second device taking over      | `workout-start.serial.e2e.ts` (the conflict sheet as a dialog) and `workout-resume.serial.e2e.ts` (the resume line beside the rail)                                                                                                  |
+| A failed passkey and recovery    | `auth-screens.desktop.e2e.ts`, in `desktop-chromium`                                                                                                                                                                                 |
+| A stale proposal                 | `review-next-week.serial.e2e.ts` (a plan changed since the review) and `next-cycle.serial.e2e.ts` (a profile changed since the preview): the card or notice in the review's column, beside the reviews list with this review current |
+| A coach message it cannot ground | `review-narrative.serial.e2e.ts` (the policy's replacement in the review's column, beside the list) and `coach-states.serial.e2e.ts` (each coach state in a desktop window)                                                          |
 
 Start it on a branch whose `ci.yml` has the `evidence` input:
 
@@ -1308,19 +1308,34 @@ The Train week, the whole plan, session detail and the edit sheets.
     at its field (400), a page with no version (404), and a session whose day has passed by the
     owner's clock.
 - **Swap** (`e2e/swap-exercise.serial.e2e.ts`): this-session-only and never-again swaps with
-  database checks, the empty state, the busy state while the swap posts, focus return to Swap, axe
-  in dark and light, and a desktop window. `tests/integration/training/session-swap.test.ts` covers
+  database checks (the sheet's title, 'Swap for …', the switch's words once on, the reason in Add a
+  reason's step), Nothing fits, the busy state while the swap posts, focus return to Swap, axe in
+  dark and light, and a desktop window. A swap from a page another tab changed is 'Your plan
+  changed', and Load the latest brings the alternatives back with nothing picked and the switch
+  off. `src/lib/ui/program/SwapSheet.test.ts` renders its streaming, failed, Nothing fits and
+  choice bodies on the server, and `src/lib/ui/program/names.test.ts` keeps a word in capitals in
+  a name ('Swap RDL for'). `tests/integration/training/session-swap.test.ts` covers
   the session's swap load and actions on real Postgres.
 - **Adjust and skip** (`e2e/adjust-skip.serial.e2e.ts`, serial, Chromium + WebKit + a desktop
-  describe, `PROGRAM_TZ`, hybrid seeded `next_week`): adjust a strength set (sets and RPE), an
-  interval's repeats and a Muay Thai class's length, and skip with a reason. Each is a new version
-  with its decision in the database and survives a reload. RPE 11 is shown on its stepper,
-  announced, and nothing is posted (service worker blocked). Save is busy and posts once; Close and
+  describe, `PROGRAM_TZ`, hybrid seeded `next_week`): every field Adjust offers is stepped and
+  saved once per kind (a set's sets, effort, weight, reps, rest and a range's two ends; a run part's
+  repeats, distance, paces, time and effort; a class's length and effort), each from its row made
+  the stepper, with each sheet's title and Save's words; and skip with a reason. Each is a new version with
+  its decision in the database and survives a reload. RPE 11 brings its field back as the
+  stepper, shown, announced, and nothing is posted (service worker blocked); with Adjust's code
+  held, its title is its question and its loading line passes axe. Save is busy and posts once; Close and
   Escape return focus to the trigger, from a tap or from an `?edit=` arrival. After a skip, focus
   stays on Change while the reload is held, and goes to Back when the reload takes Change away.
-  Adjust left open while another tab skips the session closes onto the skipped state. axe in dark
-  and light on every sheet variant and on the skipped state, and in a test of its own on the
-  Change menu's three steps.
+  Adjust left open while another tab skips the session says 'Your plan changed', and Load the
+  latest closes it onto the skipped state. A load the planner set at 72.5 % reads so and stays so
+  when its row is only looked at, and steps by half a percent; a number typed, then another row
+  tapped with the focus left in it, is kept. A distance between its steps (1609 m, another tab's),
+  only looked at, posts as stored: 'Nothing has changed' (this one needs `NumberStepper` to commit
+  only what was typed). axe in dark and light on every sheet variant (strength
+  with a row made the stepper) and on the skipped state, and in a test of its own on the Change
+  menu's three steps. `src/lib/ui/program/adjust-fields.test.ts` covers every field's row, unit,
+  question and Save words, that each step holds what the planner writes, and when a draft starts
+  again; `AdjustSheet.test.ts` the body each kind opens on.
   `tests/integration/training/session-adjust.test.ts`: the session load's `adjust` values (none when
   locked or on an older version), and the `adjust`, `adjustSegment`, `adjustDetails` and `skip`
   actions on real Postgres; each saves the next version with its decision; a 400 is a field error,
@@ -1535,9 +1550,9 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 | Spec                                                    | What it proves                                                                          |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `workout-shell`                                         | Restored from IndexedDB alone; empty, no-storage and 'App updated' states               |
-| `workout-strength`, `workout-log`                       | The current exercise mid-set; a set prefilled, logged in one tap, done in the frame     |
+| `workout-strength`, `workout-log`                       | The set as the screen, prefilled; one Done logs it in the frame, the same box each set  |
 | `workout-sets`                                          | Edit, delete, skip, missed reps and extra sets, the outbox in order                     |
-| `workout-navigation`                                    | Swipe, Previous and Next, the side list by keyboard, Up next                            |
+| `workout-flow`                                          | On by itself after a last set, said; All exercises kept on reload (phone only)          |
 | `workout-rest`, `workout-plates`, `workout-settings`    | The rest timer after a reload, the plate calculator from a set, settings, Train's timer |
 | `workout-sync-wiring`, `workout-sync`                   | One engine to Postgres; Fix, Try again and Discard; a 401 and a recovery session        |
 | `workout-start`, `workout-entry`, `workout-resume`      | Start by URL, offline from a saved kit, from Today and Train; Resume and Continue here  |
@@ -2091,12 +2106,12 @@ Authentication guards it):
    nothing scrolls sideways. In a conversation with a proposal, the proposal is a row; Tab to it
    and Enter opens it in the panel at the window's right, Not now opens its dialog over the panel,
    Escape closes that dialog and then the panel, and focus lands back on the row.
-8. Workout (M4), on the iPhone: log a whole session one-handed (steppers, RPE chips, Complete
-   set); lock the phone during a rest and reopen: the timer reads the right time, or 'Rest over'
-   with how long ago; airplane mode in the middle of a session: sets keep logging, a reload
-   restores the workout, and back online the sync pill reads Saved; installed to the home
-   screen (Safari), the workout header sits under the status bar and the logger and the rest
-   pill above the home indicator.
+8. Workout (M4, the set screen since v2/10d), on the iPhone: log a whole session one-handed
+   (Done, the numbers sheet, the effort on the resting screen); lock the phone during a rest and
+   reopen: the timer reads the right time, or 'Rest over' with how long ago; airplane mode in the
+   middle of a session: sets keep logging, a reload restores the workout, and back online the sync
+   pill reads Saved; installed to the home screen (Safari), the top line sits under the status bar
+   and Done and Start next set above the home indicator.
 9. Coach (M5), a streamed answer and Stop, on the iPhone: on the Coach tab, ask a question about
    your training. The question appears at once with 'Thinking…' under it; that one quiet line names
    each step as it runs, and gives way to the words, which arrive block by block while the page

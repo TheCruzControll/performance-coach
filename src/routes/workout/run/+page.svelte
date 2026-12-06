@@ -11,6 +11,7 @@
 
 <script lang="ts">
 	import Shell from '../Shell.svelte';
+	import WorkoutHeader from '../WorkoutHeader.svelte';
 	import type RunViewComponent from './RunView.svelte';
 
 	// The route's reducer table: loaded while the Shell restores, with the projection.
@@ -23,7 +24,7 @@
 	<title>Run · Performance Coach</title>
 </svelte:head>
 
-<Shell {table} {ready}>
+<Shell header={WorkoutHeader} {table} {ready}>
 	{#snippet children(snapshot, load, active)}
 		{#if RunView}
 			<RunView {snapshot} {load} {active} />

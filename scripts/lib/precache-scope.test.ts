@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { precacheList } from '../../src/lib/client/sw-precache.ts';
 import {
 	OFFLINE_PAGES,
 	readBuildGraph,
@@ -121,6 +122,20 @@ describe('shellFiles', () => {
 		expect(files).toEqual(
 			expect.arrayContaining(['_app/immutable/assets/0.css', '_app/immutable/assets/mona.woff2'])
 		);
+	});
+
+	it('holds the latin-ext fonts too, which the precache list leaves out (sw-precache.ts)', () => {
+		const build = graph();
+		const latin = '_app/immutable/assets/mona-sans-latin-wght-normal.Pz49MTQZ.woff2';
+		const latinExt = '_app/immutable/assets/mona-sans-latin-ext-wght-normal.BqSk0Z3x.woff2';
+		build.vite['src/routes/+layout.css']!.assets = [latin, latinExt];
+		const walked = shellFiles(build);
+		expect(walked).toEqual(expect.arrayContaining([latin, latinExt]));
+
+		const precached = precacheList('https://coach.test/', walked);
+		expect(precached).toContain(`/${latin}`);
+		expect(precached).not.toContain(`/${latinExt}`);
+		expect(precached).toHaveLength(walked.length - 1);
 	});
 
 	it("leaves out a tab's on-demand code and every other route's", () => {

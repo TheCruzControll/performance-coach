@@ -1,9 +1,11 @@
 /**
  * Adjusting and skipping a planned session (src/routes/(app)/train/session/[key], EditSheetHost,
  * AdjustSheet and SkipSheet): the last owner edits in the UI.
- * - Adjust is a sheet of NumberSteppers shaped by discipline: an exercise's sets, reps, RPE, load
- *   and rest; a run segment's repeats, distance, duration, pace and RPE; a class's length and RPE.
- *   A value out of range is shown on its stepper, announced, and nothing is posted.
+ * - Adjust is one stepper and rows (v2/08b2), shaped by discipline: an exercise's weight, sets,
+ *   reps, effort and rest; a run segment's repeats, distance, time, paces and effort; a class's
+ *   length and effort. Tapping a row makes it the stepper; Save says what it saves; Add a reason
+ *   takes the reason in a step of its own. A value out of range is shown on its stepper,
+ *   announced, and nothing is posted; a stale version is 'Your plan changed' with Load the latest.
  * - Skip takes an optional reason; the session then shows its designed skipped state, and Train
  *   shows it Skipped on its day.
  * Each saves the next version with its decision; a reload keeps it. Save is busy while it posts;
@@ -14,6 +16,8 @@
  * The program is seeded next week (PROGRAM_TZ), so every one of its days is ahead on any weekday.
  * Serial: programs are the one owner's (e2e/program-support.ts).
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { weekdayOf } from '../src/lib/domain/calendar';
@@ -44,12 +48,32 @@ test.beforeEach(async () => {
 	await resetTrainingProfile();
 });
 
-const adjustSheet = (page: Page) => page.getByRole('dialog', { name: 'Adjust' });
+const CLIENT = path.resolve(import.meta.dirname, '../.svelte-kit/output/client');
+const ADJUST_SHEET = 'src/lib/ui/program/AdjustSheet.svelte';
+
+/** A module's chunk in the build under test (`_app/immutable/chunks/….js`), from Vite's manifest. */
+function chunkFile(source: string): string {
+	const manifest = JSON.parse(readFileSync(`${CLIENT}/.vite/manifest.json`, 'utf8')) as Record<
+		string,
+		{ file: string } | undefined
+	>;
+	const chunk = manifest[source];
+	if (!chunk) throw new Error(`${source} is not in the build under test`);
+	return chunk.file;
+}
+
+/**
+ * Adjust's sheet, titled by its exercise ('Barbell row') or, for a run or a class, by its stepper's
+ * question ('How far instead'): the one edit sheet open.
+ */
+const adjustSheet = (page: Page) => page.getByTestId('edit-sheet');
+/** A field of Adjust's that is not the stepper: a row with its value, which makes it the stepper. */
+const field = (page: Page, key: string) => adjustSheet(page).getByTestId(`adjust-row-${key}`);
 /** Skip's sheet, titled by its session ('Skip Saturday’s run'): the one edit sheet open. */
 const skipSheet = (page: Page) => page.getByTestId('edit-sheet');
 /** Skip's own reason field (Paper, "Skip it"). */
 const skipReason = (page: Page) => skipSheet(page).getByLabel(/^Why, if you want to say/);
-const saveIn = (sheet: ReturnType<Page['getByRole']>) => sheet.getByTestId('edit-save');
+const saveIn = (sheet: ReturnType<Page['getByTestId']>) => sheet.getByTestId('edit-save');
 const stepper = (page: Page, name: string) =>
 	adjustSheet(page).getByRole('spinbutton', { name, exact: true });
 /** Change, the session's one menu (ChangeSheet), and an exercise's row, which opens it on that exercise. */
@@ -131,6 +155,22 @@ async function exerciseLineage(session: string, name: string) {
 	return row!.lineage;
 }
 
+/**
+ * Adjust a run's segment through the screen's own action, as another tab of the app would: version
+ * 2, with the values `change` gives.
+ */
+async function adjustSegmentThroughAction(
+	request: APIRequestContext,
+	lineage: string,
+	change: Record<string, number>
+) {
+	const response = await request.post(`/train/session/${lineage}?/adjustSegment`, {
+		headers: { ...SAME_ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' },
+		multipart: { payload: JSON.stringify({ sessionLineage: lineage, version: 1, ...change }) }
+	});
+	expect(await response.json()).toMatchObject({ type: 'success' });
+}
+
 /** Skip a session through the screen's own action, as another tab of the app would. */
 async function skipThroughAction(request: APIRequestContext, lineage: string) {
 	const response = await request.post(`/train/session/${lineage}?/skip`, {
@@ -176,19 +216,33 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, open(full));
 		await expect(exercise(page, 'Barbell row')).toContainText('3 × 8–10');
 		await openAdjust(page, 'Barbell row');
-		await expect(adjustSheet(page)).toContainText('Barbell row');
+		// Titled by the exercise; a set with no load opens on Sets, 'Planned 3' under it, and every
+		// other field a row with its value.
+		await expect(adjustSheet(page)).toHaveAccessibleName('Barbell row');
+		await expect(adjustSheet(page).getByRole('spinbutton')).toHaveCount(1);
 		await expect(stepper(page, 'Sets')).toHaveAttribute('aria-valuenow', '3');
-		await expect(stepper(page, 'Target RPE')).toHaveAttribute('aria-valuenow', '7');
+		await expect(adjustSheet(page).getByText('Planned 3', { exact: true })).toBeVisible();
+		await expect(field(page, 'targetRpe')).toHaveAccessibleName(/^Effort\s+RPE 7$/);
 		await expect(saveIn(adjustSheet(page))).toHaveText('Save');
 
 		await adjustSheet(page).getByRole('button', { name: 'Increase Sets' }).click();
-		await adjustSheet(page).getByRole('button', { name: 'Increase Target RPE' }).click();
 		await expect(stepper(page, 'Sets')).toHaveAttribute('aria-valuenow', '4');
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save 4 sets');
+		// The Effort row becomes the stepper, its input focused; Sets keeps its step as a row.
+		await field(page, 'targetRpe').click();
+		await expect(stepper(page, 'Target RPE')).toBeFocused();
+		await expect(stepper(page, 'Target RPE')).toHaveAttribute('aria-valuenow', '7');
+		await expect(field(page, 'sets')).toHaveAccessibleName(/^Sets\s+4$/);
+		await adjustSheet(page).getByRole('button', { name: 'Increase Target RPE' }).click();
 		await expect(stepper(page, 'Target RPE')).toHaveAttribute('aria-valuenow', '7.5');
-		await adjustSheet(page)
-			.getByLabel(/^Reason/)
-			.fill('Feeling strong');
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save changes');
 		await captureScreen(page, testInfo, 'session-adjust');
+		// The reason in a step of its own, the steppers kept under it.
+		await adjustSheet(page).getByRole('button', { name: 'Add a reason' }).click();
+		await expect(adjustSheet(page)).toHaveAccessibleName('Why');
+		await adjustSheet(page)
+			.getByLabel(/^Kept with the change/)
+			.fill('Feeling strong');
 
 		await saveIn(adjustSheet(page)).click();
 		await expect(toastWith(page, 'Adjusted Barbell row · version 2')).toBeVisible();
@@ -210,6 +264,85 @@ test.describe('a program that starts next week', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('strength: a set’s weight, reps and rest, and a range’s two ends, each step and save', async ({
+		page
+	}) => {
+		await gotoHydrated(page, open(titled('Full body')));
+		// A loaded set opens on its weight, a share of its 1RM, which steps by half a percent.
+		await openAdjust(page, 'Bench press');
+		await expect(stepper(page, 'Load')).toHaveValue('70');
+		await expect(adjustSheet(page).getByText('Planned 70% of 1RM', { exact: true })).toBeVisible();
+		await adjustSheet(page).getByRole('button', { name: 'Increase Load' }).click();
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save 70.5% of 1RM');
+		await field(page, 'repsMin').click();
+		await adjustSheet(page).getByRole('button', { name: 'Increase Reps' }).click();
+		await field(page, 'restSeconds').click();
+		await adjustSheet(page).getByRole('button', { name: 'Increase Rest' }).click();
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save changes');
+		await saveIn(adjustSheet(page)).click();
+		await expect(toastWith(page, 'Adjusted Bench press · version 2')).toBeVisible();
+		await expect(exercise(page, 'Bench press')).toContainText('3 × 6');
+
+		// Read back from the stored prescription.
+		await openAdjust(page, 'Bench press');
+		await expect(stepper(page, 'Load')).toHaveValue('70.5');
+		await expect(field(page, 'repsMin')).toHaveAccessibleName(/^Reps\s+6$/);
+		await expect(field(page, 'restSeconds')).toHaveAccessibleName(/^Rest\s+2:15$/);
+		// Closed, then the menu: Escape once the sheet has gone and handed the focus back, since an
+		// Escape while it is still closing is the closing sheet's own.
+		await adjustSheet(page).getByRole('button', { name: 'Close' }).click();
+		await expect(adjustSheet(page)).toBeHidden();
+		await expect(menuRow(page, 'adjust-exercise')).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(menu(page)).toBeHidden();
+
+		// A range's two ends, each its own field.
+		await openAdjust(page, 'Barbell row');
+		await field(page, 'repsMin').click();
+		await adjustSheet(page).getByRole('button', { name: 'Increase Reps, at least' }).click();
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save at least 9 reps');
+		await field(page, 'repsMax').click();
+		await adjustSheet(page).getByRole('button', { name: 'Increase Reps, at most' }).click();
+		await saveIn(adjustSheet(page)).click();
+		await expect(toastWith(page, 'Adjusted Barbell row · version 3')).toBeVisible();
+		await expect(exercise(page, 'Barbell row')).toContainText('3 × 9–11');
+	});
+
+	test('run: a part’s distance, paces, time and effort each step and save', async ({ page }) => {
+		await gotoHydrated(page, open(titled('Intervals')));
+		// The repeated part opens on its distance; its paces are rows, each stepping by a second.
+		await openAdjust(page);
+		await adjustSheet(page).getByRole('button', { name: 'Increase Distance' }).click();
+		await expect(saveIn(adjustSheet(page))).toHaveText('Run 450 m instead');
+		await field(page, 'paceMinSecondsPerKm').click();
+		await expect(adjustSheet(page)).toHaveAccessibleName('How fast instead');
+		await adjustSheet(page).getByRole('button', { name: 'Increase Pace, fastest' }).click();
+		await field(page, 'paceMaxSecondsPerKm').click();
+		await adjustSheet(page).getByRole('button', { name: 'Increase Pace, slowest' }).click();
+		await saveIn(adjustSheet(page)).click();
+		await expect(toastWith(page, 'Adjusted Intervals · version 2')).toBeVisible();
+		await expect(facts(page).nth(1)).toContainText('6 × 450 m');
+		await expect(facts(page).nth(1)).toContainText('3:46 to 4:01 per km');
+
+		// The warm-up, picked: its time leads, stepping by 30 s from 10 min, then its effort.
+		await openAdjust(page);
+		await adjustSheet(page)
+			.getByRole('group', { name: 'Segment' })
+			.getByRole('radio')
+			.first()
+			.check();
+		await expect(adjustSheet(page)).toHaveAccessibleName('How long instead');
+		await adjustSheet(page).getByRole('button', { name: 'Increase Duration' }).click();
+		await expect(saveIn(adjustSheet(page))).toHaveText('Run 10:30 instead');
+		await field(page, 'targetRpe').click();
+		await expect(adjustSheet(page)).toHaveAccessibleName('How hard instead');
+		await adjustSheet(page).getByRole('button', { name: 'Increase Target RPE' }).click();
+		await saveIn(adjustSheet(page)).click();
+		await expect(toastWith(page, 'Adjusted Intervals · version 3')).toBeVisible();
+		await expect(facts(page).nth(0)).toContainText('10:30');
+		await expect(facts(page).nth(0)).toContainText('RPE 3.5');
+	});
+
 	test('run: the intervals’ repeats 6 → 5 change the whole repeat group and the run’s minutes', async ({
 		page
 	}, testInfo) => {
@@ -224,9 +357,18 @@ test.describe('a program that starts next week', () => {
 		await expect(segments).toHaveCount(4);
 		await expect(segments.nth(1)).toBeChecked();
 		await expect(segments.nth(1)).toHaveAccessibleName(/^6 × Interval 400 m/);
+		// It opens on the distance, asked as a question; the repeats and paces are rows.
+		await expect(adjustSheet(page)).toHaveAccessibleName('How far instead');
+		await expect(stepper(page, 'Distance')).toHaveAttribute('aria-valuenow', '400');
+		await expect(field(page, 'paceMinSecondsPerKm')).toHaveAccessibleName(
+			/^Fastest pace\s+3:45 per km$/
+		);
+		await field(page, 'repeats').click();
+		await expect(adjustSheet(page)).toHaveAccessibleName('How many times instead');
 		await expect(stepper(page, 'Repeats')).toHaveAttribute('aria-valuenow', '6');
-		await expect(stepper(page, 'Pace, fastest')).toHaveValue('3:45');
 		await adjustSheet(page).getByRole('button', { name: 'Decrease Repeats' }).click();
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save 5 times');
+		await expect(field(page, 'distanceMetres')).toHaveAccessibleName(/^Distance\s+400 m$/);
 		await captureScreen(page, testInfo, 'session-adjust-run');
 
 		await saveIn(adjustSheet(page)).click();
@@ -239,17 +381,30 @@ test.describe('a program that starts next week', () => {
 		await expect(facts(page).nth(1)).toContainText('5 × 400 m');
 	});
 
-	test('Muay Thai: 90 → 60 min updates the detail and Train’s card', async ({ page }) => {
+	test('Muay Thai: 90 → 60 min at RPE 7.5 updates the detail and Train’s card', async ({
+		page
+	}) => {
 		const thai = titled('Muay Thai class');
 		await gotoHydrated(page, open(thai));
 		await openAdjust(page);
-		await expect(adjustSheet(page).getByRole('spinbutton')).toHaveCount(2);
+		// Its length is the stepper, asked as a question; its effort is a row.
+		await expect(adjustSheet(page)).toHaveAccessibleName('How long instead');
+		await expect(adjustSheet(page).getByRole('spinbutton')).toHaveCount(1);
+		await expect(field(page, 'targetRpe')).toHaveAccessibleName(/^Effort\s+RPE 7$/);
 		await stepper(page, 'Duration').fill('60');
 		await stepper(page, 'Duration').press('Enter');
 		await expect(stepper(page, 'Duration')).toHaveAttribute('aria-valuenow', '60');
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save 60 min');
+		// Its effort, a row until tapped, steps too.
+		await field(page, 'targetRpe').click();
+		await expect(adjustSheet(page)).toHaveAccessibleName('How hard instead');
+		await adjustSheet(page).getByRole('button', { name: 'Increase Target RPE' }).click();
+		await expect(field(page, 'durationMinutes')).toHaveAccessibleName(/^Length\s+60 min$/);
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save changes');
 		await saveIn(adjustSheet(page)).click();
 		await expect(toastWith(page, 'Adjusted Muay Thai class · version 2')).toBeVisible();
 		await expect(when(page)).toContainText('Evening · 60 min');
+		await expect(facts(page).first()).toContainText('Hard · RPE 7.5');
 		expect(await ownerDecisions()).toMatchObject([{ number: 2, kind: 'prescription_adjusted' }]);
 
 		await expect(await trainCard(page, thai)).toHaveAttribute(
@@ -258,6 +413,71 @@ test.describe('a program that starts next week', () => {
 		);
 		await gotoHydrated(page, open(thai));
 		await expect(when(page)).toContainText('Evening · 60 min');
+	});
+
+	test('a load the planner set at 72.5 % reads so, stays so when only looked at, and steps by half a percent; a number typed is kept when another row is tapped', async ({
+		page
+	}) => {
+		// Week 2's bench press is 2.5 % up on week 1's: 72.5 % of its 1RM.
+		await gotoHydrated(page, open(titled('Full body', 1)));
+		await openAdjust(page, 'Bench press');
+		await expect(stepper(page, 'Load')).toHaveValue('72.5');
+		await expect(
+			adjustSheet(page).getByText('Planned 72.5% of 1RM', { exact: true })
+		).toBeVisible();
+		// Its row tapped only to look at it, then another: as stored, and nothing to save.
+		await field(page, 'sets').click();
+		await field(page, 'loadValue').click();
+		await expect(stepper(page, 'Load')).toBeFocused();
+		await field(page, 'sets').click();
+		await expect(field(page, 'loadValue')).toHaveAccessibleName(/^Weight\s+72\.5% of 1RM$/);
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save');
+		// Stepped from it by half a percent: one up is 73 %, two down from there 72 %.
+		await field(page, 'loadValue').click();
+		await adjustSheet(page).getByRole('button', { name: 'Increase Load' }).click();
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save 73% of 1RM');
+		await adjustSheet(page).getByRole('button', { name: 'Decrease Load' }).click();
+		await adjustSheet(page).getByRole('button', { name: 'Decrease Load' }).click();
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save 72% of 1RM');
+		// A number typed, then another row tapped with the focus left in the number (iOS Safari
+		// does not focus a tapped button): the weight keeps what was typed, and Sets is untouched.
+		await stepper(page, 'Load').fill('75');
+		await field(page, 'sets').dispatchEvent('click');
+		await expect(stepper(page, 'Sets')).toBeFocused();
+		await expect(stepper(page, 'Sets')).toHaveAttribute('aria-valuenow', '3');
+		await expect(field(page, 'loadValue')).toHaveAccessibleName(/^Weight\s+75% of 1RM$/);
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save 75% of 1RM');
+		await saveIn(adjustSheet(page)).click();
+		await expect(toastWith(page, 'Adjusted Bench press · version 2')).toBeVisible();
+	});
+
+	// Needs NumberStepper to commit only what was typed (on main before this row): until then, an
+	// untouched number is read back on blur and rounded to its step.
+	test('a distance between its steps, only looked at, is posted as stored, and Save says nothing has changed', async ({
+		page,
+		request
+	}) => {
+		// A mile repeat, as another tab's Adjust stores it: 1609 m, between Distance's 100 m steps.
+		const intervals = titled('Intervals');
+		await adjustSegmentThroughAction(request, intervals.lineage, {
+			position: 2,
+			distanceMetres: 1609
+		});
+		await gotoHydrated(page, open(intervals));
+		await openAdjust(page);
+		await expect(stepper(page, 'Distance')).toHaveAttribute('aria-valuenow', '1609');
+		await expect(adjustSheet(page).getByText('Planned 1.61 km', { exact: true })).toBeVisible();
+		// Another row, then the distance's own row tapped only to look at it, then left again.
+		await field(page, 'repeats').click();
+		await field(page, 'distanceMetres').click();
+		await expect(stepper(page, 'Distance')).toBeFocused();
+		await field(page, 'repeats').click();
+		await expect(field(page, 'distanceMetres')).toHaveAccessibleName(/^Distance\s+1\.61 km$/);
+		await expect(saveIn(adjustSheet(page))).toHaveText('Save');
+		// Saved so, it posts the distance as stored, which the service finds unchanged.
+		await saveIn(adjustSheet(page)).click();
+		await expect(adjustSheet(page).getByTestId('adjust-failure')).toHaveText('Nothing has changed');
+		expect(await versionCount()).toBe(2);
 	});
 
 	test('skip with a reason: the designed skipped state, and Skipped on Train’s day', async ({
@@ -324,7 +544,7 @@ test.describe('a program that starts next week', () => {
 		await expect(page.getByTestId('session-skipped')).toBeVisible();
 	});
 
-	test('Adjust left open while another tab skips the session: Reload closes it onto the skipped state', async ({
+	test('Adjust left open while another tab skips the session: Load the latest closes it onto the skipped state', async ({
 		page,
 		request
 	}) => {
@@ -346,9 +566,13 @@ test.describe('a program that starts next week', () => {
 
 		await adjustSheet(page).getByRole('button', { name: 'Increase Sets' }).click();
 		await saveIn(adjustSheet(page)).click();
-		const conflict = adjustSheet(page).getByTestId('adjust-conflict');
-		await expect(conflict).toContainText('Your plan changed');
-		await conflict.getByRole('button', { name: 'Reload' }).click();
+		// The host says it, in place of the steppers: one sentence and a quiet Load the latest.
+		await expect(adjustSheet(page)).toHaveAccessibleName('Your plan changed');
+		await expect(adjustSheet(page).getByTestId('adjust-conflict')).toHaveText(
+			'It changed after you opened this session, so nothing was adjusted. Load the latest and try again.'
+		);
+		await expect(saveIn(adjustSheet(page))).toHaveText('Load the latest');
+		await saveIn(adjustSheet(page)).click();
 
 		await expect(adjustSheet(page)).toBeHidden();
 		await expect(page.getByTestId('session-skipped')).toBeVisible();
@@ -408,7 +632,15 @@ test.describe('a program that starts next week', () => {
 		const easy = titled('Easy run');
 		await skipThroughAction(request, easy.lineage);
 		const variants: [string, SeededSession, () => Promise<void>][] = [
-			['strength', titled('Full body'), () => openAdjust(page, 'Back squat')],
+			[
+				'strength, a row made the stepper',
+				titled('Full body'),
+				async () => {
+					await openAdjust(page, 'Back squat');
+					await field(page, 'targetRpe').click();
+					await expect(stepper(page, 'Target RPE')).toBeFocused();
+				}
+			],
 			['run', titled('Intervals'), () => openAdjust(page)],
 			['class', titled('Muay Thai class'), () => openAdjust(page)],
 			['skip', titled('Intervals'), () => openSkip(page)],
@@ -464,12 +696,18 @@ test.describe('a program that starts next week', () => {
 			page.on('request', (r) => r.method() === 'POST' && posts.push(r.url()));
 			await gotoHydrated(page, open(titled('Full body')));
 			await openAdjust(page, 'Barbell row');
+			await field(page, 'targetRpe').click();
 			await stepper(page, 'Target RPE').fill('11');
 			await stepper(page, 'Target RPE').press('Tab');
+			// Another row made the stepper: the refused value's field is the stepper again, with its
+			// error in place of 'Planned', announced and focused.
+			await field(page, 'sets').click();
+			await expect(field(page, 'targetRpe')).toHaveAccessibleName(/^Effort\s+RPE 11$/);
 			await saveIn(adjustSheet(page)).click();
 
 			await expect(stepper(page, 'Target RPE')).toHaveAttribute('aria-invalid', 'true');
 			await expect(adjustSheet(page).getByRole('alert')).toHaveText('RPE 5 to 10, in half steps');
+			await expect(adjustSheet(page).getByText(/^Planned /)).toHaveCount(0);
 			await expect(stepper(page, 'Target RPE')).toBeFocused();
 			expect(posts).toEqual([]);
 			expect(await versionCount()).toBe(1);
@@ -522,6 +760,37 @@ test.describe('a program that starts next week', () => {
 			await page.unrouteAll({ behavior: 'ignoreErrors' });
 			expect(posts).toBe(2);
 			expect(await versionCount()).toBe(3);
+		});
+
+		test('while Adjust’s code is on its way it is titled by its question, and its loading line passes axe in dark and light', async ({
+			page
+		}) => {
+			const chunk = `**/${chunkFile(ADJUST_SHEET)}`;
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			await page.route(chunk, async (route) => {
+				await held;
+				await route.continue();
+			});
+			await gotoHydrated(page, open(titled('Intervals')));
+			await openMenu(page);
+			await menuRow(page, 'adjust-session').click();
+			// Its title from the first: the question of the field it opens on, before its code is here.
+			await expect(adjustSheet(page)).toHaveAccessibleName('How far instead');
+			await expect(adjustSheet(page).getByTestId('edit-sheet-loading')).toHaveText(
+				'Getting it ready…'
+			);
+			for (const theme of ['dark', 'light'] as const) {
+				await page.evaluate((t) => {
+					if (t === 'light') document.documentElement.dataset.theme = t;
+					else delete document.documentElement.dataset.theme;
+				}, theme);
+				await axe(page, `Adjust loading, ${theme}`);
+			}
+			release();
+			await expect(stepper(page, 'Distance')).toBeVisible();
+			await expect(adjustSheet(page)).toHaveAccessibleName('How far instead');
+			await page.evaluate(() => delete document.documentElement.dataset.theme);
 		});
 
 		test('after a skip, focus stays on Change while the reload is slow, then goes to Back when Change goes', async ({

@@ -8,7 +8,9 @@
  * navigation's start (performance.now()'s origin) to the first frame that shows Complete set
  * enabled with the store open (data-store): before the store opens a tap is kept and replayed
  * (ActiveWorkout.write), but the row shows done only once it has. pc:logger-ready and
- * pc:store-open (Logger.svelte, Shell.svelte) are reported beside it.
+ * pc:store-open (set-actions.ts, Shell.svelte) are reported beside it. Since v2/10d Done is in the
+ * set screen's first render and its handlers load after that paint, so pc:logger-ready may come
+ * after the usable frame (a tap meanwhile waits for them): it is waited for, not ordered.
  *
  * Gate: median of 5 ≤ LAUNCH_MS (1000 ms), the offline reviewer's target for this launch. No run of
  * this spec existed before it, so the number is the target, not a margin over a measurement;
@@ -68,14 +70,16 @@ test.describe('cold launch to a usable logger (4× CPU)', () => {
 				);
 				expect(controlled, 'the service worker serves the launch').toBe(true);
 				// The workout in progress, restored from the device.
-				await expect(
-					current.getByTestId('workout-main').getByTestId('exercise').getByRole('heading', {
-						level: 2
+				await expect(current.getByTestId('workout-main').getByTestId('set-name')).toHaveText(
+					kit.exercises[0]!.exercise.name
+				);
+				await expect
+					.poll(() => markAt(current, 'pc:logger-ready'), {
+						message: 'pc:logger-ready was marked'
 					})
-				).toHaveText(kit.exercises[0]!.exercise.name);
+					.not.toBeNull();
 				const logger = await markAt(current, 'pc:logger-ready');
 				const store = await markAt(current, 'pc:store-open');
-				expect(logger, 'pc:logger-ready was marked').not.toBeNull();
 				expect(store, 'pc:store-open was marked').not.toBeNull();
 				usable.push(at);
 				rows.push(`usable ${ms(at)} (logger-ready ${ms(logger)}, store-open ${ms(store)})`);

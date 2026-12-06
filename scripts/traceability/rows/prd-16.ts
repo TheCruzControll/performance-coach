@@ -136,11 +136,6 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{
 				kind: 'e2e',
-				file: 'e2e/workout-navigation.e2e.ts',
-				title: 'with reduced motion the card still follows the mouse, then lands at once'
-			},
-			{
-				kind: 'e2e',
 				file: 'e2e/workout-rest.e2e.ts',
 				title: 'with reduced motion the bar has no animation and steps with the time'
 			}
@@ -161,8 +156,9 @@ export const ROWS: readonly Requirement[] = [
 			},
 			{
 				kind: 'e2e',
-				file: 'e2e/workout-navigation.e2e.ts',
-				title: 'a finger swipe changes the exercise, and a vertical one scrolls the page instead'
+				file: 'e2e/workout-flow.e2e.ts',
+				title:
+					'Done keeps its place from an exercise’s last set, through the rest, to the next exercise’s first set, and nothing shifts'
 			}
 		],
 		gap: signoff('The quality of the interactions, felt on a device,')
@@ -295,13 +291,13 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{
 				kind: 'e2e',
-				file: 'e2e/workout-navigation.e2e.ts',
+				file: 'e2e/workout-flow.e2e.ts',
 				title:
-					'the leg press done: Romanian deadlift is announced, the between-exercises state offers it, and Start readies its first set'
+					'the leg press done: its rest names the Romanian deadlift, which is announced and ready once the rest ends'
 			}
 		],
 		gap: {
-			why: "The spec checks that the next exercise is announced and offered, not how fast a person takes it in. The real-device checklist's workout item (8) has never been run, and the set screen's v2 redesign (v2/10) is still to come.",
+			why: "The spec checks that the next exercise is announced and offered, not how fast a person takes it in. The real-device checklist's workout item (8) has never been run. The set is v2's screen since v2/10d; the desk's column, the hold and the finish (v2/10e to v2/10h) are still to come.",
 			closes: "The real-device checklist's item 8 on the iPhone, then `ui-signoff` after v2/10",
 			who: 'owner'
 		}
@@ -310,7 +306,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '16.17',
 		quote: 'one-handed set logging',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/SetLogger.svelte'],
+		meets: ['src/routes/workout/SetScreen.svelte'],
 		proof: [
 			{
 				kind: 'e2e',
@@ -320,11 +316,11 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'e2e',
 				file: WORKOUT_LOG,
-				title: 'the logger keeps 56 px controls on a phone: Complete set and each Increase'
+				title: 'Done is 72 px tall, and the numbers sheet’s − and + are 60 px'
 			}
 		],
 		gap: {
-			why: "The spec pins the sticky logger's place and its control sizes; logging a whole session one-handed is the real-device checklist's item 8, which has never been run (docs/testing.md).",
+			why: "The spec pins Done's place at the foot and its control sizes; logging a whole session one-handed is the real-device checklist's item 8, which has never been run (docs/testing.md).",
 			closes:
 				"The owner runs the real-device checklist's item 8 on the iPhone and records it in docs/testing.md",
 			who: 'owner'
@@ -354,7 +350,7 @@ export const ROWS: readonly Requirement[] = [
 				kind: 'e2e',
 				file: 'e2e/workout-strength.e2e.ts',
 				title:
-					'the back squat asks to work up to a set of 5 @ RPE 7, with no weight, and shows last time'
+					'the back squat asks for effort 7 and starts from last week’s set, never an invented weight; Sets so far lists the plan'
 			},
 			{
 				kind: 'e2e',
@@ -363,7 +359,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "Only strength exercises show their previous sets (ExerciseCard, previous.ts). The run workout (src/routes/workout/run) and the class session (src/routes/workout/session, Muay Thai) have no previous display, and both specs build strength workouts, so a run's or a class's last time is neither shown nor tested. The PRD's workout-specific list does not say which disciplines it covers.",
+			why: "Only strength exercises show their previous sets (the set screen's hint, previous.ts). The run workout (src/routes/workout/run) and the class session (src/routes/workout/session, Muay Thai) have no previous display, and both specs build strength workouts, so a run's or a class's last time is neither shown nor tested. The PRD's workout-specific list does not say which disciplines it covers.",
 			closes:
 				'The owner decides whether run and Muay Thai workouts show their previous performance; if so, a run-workout spec asserts it',
 			who: 'decision'
@@ -474,7 +470,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: signoff(
-			"Cohesion across the app (the workout's set screen and rest pill are still v1 until v2/10; Progress's This week is still the legacy Section and Stat until v2/14)"
+			"Cohesion across the app (the workout's finish is still v1 until v2/10g, its run and class pages until v2/13; Progress's This week is still the legacy Section and Stat until v2/14)"
 		)
 	}
 ];

@@ -60,6 +60,26 @@ const versionLink = (page: Page, n: number) =>
 const save = (dialog: Locator) => dialog.getByTestId('edit-save');
 
 /**
+ * Every animation the theme's switch started (the colour transitions) has finished, so contrast
+ * is read on the final colours. Endless ones (a spinner) never finish, and are left out.
+ */
+async function coloursSettled(page: Page) {
+	await expect
+		.poll(
+			() =>
+				page.evaluate(() =>
+					document
+						.getAnimations()
+						.every(
+							(a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity
+						)
+				),
+			{ message: 'the theme’s colour transitions have finished' }
+		)
+		.toBe(true);
+}
+
+/**
  * axe (WCAG 2.1 A/AA) and a screenshot of the page as it stands, in each theme, switched in place
  * so a state that is hard to reach again (a failed load, offline, a held request) is checked in
  * both.
@@ -75,7 +95,7 @@ async function auditBothThemes(
 			if (t === 'dark') delete document.documentElement.dataset.theme;
 			else document.documentElement.dataset.theme = t;
 		}, theme);
-		await page.waitForTimeout(400); // colour transitions settle: contrast on final colours
+		await coloursSettled(page);
 		const { violations } = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
 			.analyze();
@@ -268,7 +288,7 @@ test.describe('a program that starts next week', () => {
 		await expect(toastWith(page, 'Moved to Wednesday · version 2')).toBeVisible();
 		await expect(move).toBeHidden();
 
-		const swap = page.getByRole('dialog', { name: 'Swap exercise' });
+		const swap = page.getByRole('dialog', { name: 'Swap back squat for' });
 		await exercise(page, 'Back squat').click();
 		await page.getByTestId('change-sheet').getByTestId('swap-exercise').click();
 		await expectCentredDialog(page, swap);
@@ -277,11 +297,15 @@ test.describe('a program that starts next week', () => {
 		await expect(toastWith(page, /this session only · version 3/)).toBeVisible();
 		await expect(swap).toBeHidden();
 
-		const adjust = page.getByRole('dialog', { name: 'Adjust' });
+		// Adjust, titled by its stepper's question ('How far instead'): the one edit sheet open. The
+		// repeats are a row until tapped.
+		const adjust = page.getByTestId('edit-sheet');
 		await gotoHydrated(page, open(titled('Intervals')));
 		await page.getByTestId('change-session').click();
 		await page.getByTestId('change-sheet').getByTestId('adjust-session').click();
 		await expectCentredDialog(page, adjust);
+		await expect(adjust).toHaveAccessibleName('How far instead');
+		await adjust.getByTestId('adjust-row-repeats').click();
 		await adjust.getByRole('button', { name: 'Decrease Repeats' }).click();
 		await save(adjust).click();
 		await expect(toastWith(page, 'Adjusted Intervals · version 4')).toBeVisible();

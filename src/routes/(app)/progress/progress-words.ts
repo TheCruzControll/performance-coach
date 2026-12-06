@@ -10,6 +10,7 @@ import {
 	goodness,
 	VERDICT_WORDS,
 	type DisciplineVerdict,
+	type EvidenceCall,
 	type Verdict
 } from '#lib/domain/analytics/overview.ts';
 import { PERIODS, type Period } from '#lib/domain/analytics/period-names.ts';
@@ -453,6 +454,212 @@ export function strengthWords(
 	}
 }
 
+// ---- Strength (6.1) -----------------------------------------------------------------------------
+
+/**
+ * A key lift as the Strength sentence reads it, in the service's key-lift order: its name, its call
+ * in the strength verdict (disciplineVerdict's), its trend, and for the one-lift forms its chart's
+ * change and last estimate (liftLead's figures).
+ */
+export interface LiftCall {
+	name: string;
+	call: EvidenceCall;
+	trend: TrendResult;
+	figures: { delta: Delta | null; last: string };
+}
+
+const JUDGED: readonly EvidenceCall[] = ['better', 'worse', 'steady'];
+
+/** 'One of your five main lifts is up', 'Four of your five main lifts are up'. */
+const someOf = (k: number, n: number) =>
+	`${countWords(k, true)} of your ${countWords(n)} main lifts ${k === 1 ? 'is' : 'are'} up`;
+
+/** 'and the rest are holding', or with one other 'and the other is holding'. */
+const restHolding = (rest: number) =>
+	rest === 1 ? 'and the other is holding' : 'and the rest are holding';
+
+/**
+ * The Strength view's sentence from the strength verdict over the key lifts (6.1): 'Your back squat
+ * is up 7.5 kg' (one lift judged), 'All five of your main lifts are up', 'Four of your five main
+ * lifts are up. The overhead press has stalled', 'Your main lifts are holding steady', 'Three of
+ * your five main lifts are up, but the deadlift is down', 'All four of your main lifts are down',
+ * or for not enough data the lift nearest its trend: 'Two more weeks and your split squat has a
+ * trend'. `lifts` is in the service's order, so 'the first' steady or worse lift is the first key
+ * lift. Without a key lift it says there is no estimated max yet.
+ */
+export function strengthStatement(
+	verdict: Verdict,
+	lifts: readonly LiftCall[],
+	window?: VerdictWindow
+): string {
+	const judged = lifts.filter((lift) => JUDGED.includes(lift.call));
+	const better = judged.filter((lift) => lift.call === 'better');
+	const worse = judged.filter((lift) => lift.call === 'worse');
+	const steady = judged.filter((lift) => lift.call === 'steady');
+	const n = judged.length;
+	const one = judged.length === 1 ? judged[0]! : null;
+	const lead = (lift: LiftCall) => liftLead(lift.name, lift.trend, lift.figures, window);
+	const all = (way: 'up' | 'down') =>
+		n === 2
+			? `Both your main lifts are ${way}`
+			: `All ${countWords(n)} of your main lifts are ${way}`;
+	switch (verdict) {
+		case 'improving':
+			if (one) return lead(one);
+			if (better.length === n) return all('up');
+			return `${someOf(better.length, n)}. The ${inSentence(steady[0]!.name)} has stalled`;
+		case 'holding':
+			if (one) return lead(one);
+			if (better.length > 0)
+				return `${someOf(better.length, n)}, ${restHolding(n - better.length)}`;
+			return 'Your main lifts are holding steady';
+		case 'mixed': {
+			// The first lift that is down by name; more than one, by their count.
+			const down = worse.length === 1 ? `the ${inSentence(worse[0]!.name)} is down` : null;
+			if (better.length > 0)
+				return `${someOf(better.length, n)}, but ${down ?? `${countWords(worse.length)} are down`}`;
+			return down
+				? `${capitalise(down)}, ${restHolding(steady.length)}`
+				: `${countWords(worse.length, true)} of your ${countWords(n)} main lifts are down, ${restHolding(steady.length)}`;
+		}
+		case 'declining':
+			if (one) return lead(one);
+			return all('down');
+		case 'not_enough_data': {
+			// The lift nearest its trend: the fewest points still missing, the first on a tie.
+			const waiting = lifts.flatMap((lift) =>
+				lift.trend.verdict === 'insufficient_data'
+					? [{ lift, missing: lift.trend.needs.points }]
+					: []
+			);
+			const nearest = waiting.reduce<(typeof waiting)[number] | null>(
+				(best, item) => (best === null || item.missing < best.missing ? item : best),
+				null
+			);
+			if (nearest) return lead(nearest.lift);
+			return lifts.length === 0
+				? 'Your lifts have no estimated max yet'
+				: 'Your main lifts have no trend yet';
+		}
+	}
+}
+
+/**
+ * Muscle groups' answer (6.1): 'Chest is low' (one group below its range), '3 groups are low',
+ * 'Glutes is high' (none low, one above), '2 groups are high', 'On target', or 'No ranges yet'
+ * when no group of the week has a range.
+ */
+export function groupsAnswer(
+	groups: readonly { name: string; status: 'below' | 'within' | 'above' | 'no_target' }[]
+): string {
+	const judged = groups.filter((g) => g.status !== 'no_target');
+	if (judged.length === 0) return 'No ranges yet';
+	const low = judged.filter((g) => g.status === 'below');
+	const high = judged.filter((g) => g.status === 'above');
+	if (low.length === 1) return `${low[0]!.name} is low`;
+	if (low.length > 1) return `${low.length} groups are low`;
+	if (high.length === 1) return `${high[0]!.name} is high`;
+	if (high.length > 1) return `${high.length} groups are high`;
+	return 'On target';
+}
+
+/** Weekly volume's answer (6.1): the hard-sets figure as 'hard sets', '58 hard sets'; null without one. */
+export function hardSetsAnswer(value: string | null): string | null {
+	return value === null ? null : `${bare(value)} hard sets`;
+}
+
+/**
+ * New records' answer (6.1): '9 in 12 weeks' over the period's weeks, '9 in all' for All, and
+ * 'None in 12 weeks' or 'None yet' when there are none.
+ */
+export function recordsAnswer(total: number, period: Period, weeks: number | null): string {
+	const count = total === 0 ? 'None' : String(total);
+	if (period === 'all') return total === 0 ? 'None yet' : `${count} in all`;
+	return weeks === null ? `${count} this week` : `${count} in ${weeks} weeks`;
+}
+
+// ---- Running (6.2) ------------------------------------------------------------------------------
+
+/**
+ * The Running view's sentence (6.2): the distance clause (weeklyLead's: 'You run 24 km a week now,
+ * more than before'), then the first pace with a real trend, 'and your easy pace is quicker' or
+ * 'but your easy pace is slower'; no pace clause when none has one.
+ */
+export function runningStatement(
+	distance: { trend: TrendResult; shown: string },
+	pace: { name: string; better: boolean } | null,
+	window?: VerdictWindow
+): string {
+	const lead = weeklyLead('run', distance.trend, distance.shown, window);
+	if (!pace) return lead;
+	const name = inSentence(pace.name);
+	return pace.better
+		? `${lead}, and your ${name} is quicker`
+		: `${lead}, but your ${name} is slower`;
+}
+
+/**
+ * A pace with its unit written out (D22): '5:58 /km' → '5:58 per km', '/mi' → 'per mile'. The time
+ * keeps its non-breaking space to 'per'; 'per mile' may wrap in the 110 px value column.
+ */
+export function paceWords(text: string): string {
+	return text.replace(/\/km$/, 'per km').replace(/\/mi$/, 'per mile');
+}
+
+/** Seconds in words: '1 second', '12 seconds', '1 minute 5 seconds'. */
+function secondsWords(seconds: number): string {
+	const m = Math.floor(seconds / 60);
+	const s = seconds % 60;
+	const sec = `${s} ${s === 1 ? 'second' : 'seconds'}`;
+	if (m === 0) return sec;
+	const min = `${m} ${m === 1 ? 'minute' : 'minutes'}`;
+	return s === 0 ? min : `${min} ${sec}`;
+}
+
+/**
+ * A pace row's change (6.2): the signed difference as m:ss, '−0:12' (quicker) or '+0:08' (slower),
+ * when there is a comparison and it is a second or more, spoken '12 seconds quicker'; otherwise
+ * the verdict's word, 'level' or 'too soon' ('up' or 'down' for a real trend); null with neither.
+ * `seconds` is the change per km or mile, in the owner's unit, positive when slower.
+ */
+export function paceChange(
+	seconds: number | null,
+	trend: TrendResult | null
+): { change: string | null; spoken: string | null } {
+	const whole = seconds === null ? 0 : Math.round(Math.abs(seconds));
+	if (seconds !== null && whole >= 1) {
+		const slower = seconds > 0;
+		const mss = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+		return {
+			change: `${slower ? '+' : MINUS}${mss}`,
+			spoken: `${secondsWords(whole)} ${slower ? 'slower' : 'quicker'}`
+		};
+	}
+	const word = trend ? trendWord(trend, 'level') : null;
+	return { change: word, spoken: word };
+}
+
+/** Best efforts and races' answer (6.2): the newest, '10K in 48:12', or 'None in these weeks'. */
+export function effortAnswer(newest: { label: string; time: string } | null): string {
+	return newest ? `${newest.label} in ${newest.time}` : 'None in these weeks';
+}
+
+/**
+ * Heart rate's answer (6.2): the easy runs' average, '146 bpm'; without one, the first run type's
+ * that has one, named ('146 bpm, long run'); 'Not tracked' when no run carries a heart rate, and
+ * null while the runs that do are too few for an average.
+ */
+export function heartRateAnswer(
+	tracked: boolean,
+	averages: readonly { type: string; easy: boolean; bpm: string | null }[]
+): string | null {
+	if (!tracked) return 'Not tracked';
+	const easy = averages.find((a) => a.easy && a.bpm !== null);
+	if (easy) return easy.bpm;
+	const first = averages.find((a) => a.bpm !== null);
+	return first ? `${first.bpm}, ${inSentence(first.type)}` : null;
+}
+
 /** The Recovery row's value: 'Better', 'Steady', 'Mixed', 'Worse' or 'Too soon'. */
 export function recoveryWord(verdict: Verdict): string {
 	const words: Record<Verdict, string> = {
@@ -502,6 +709,31 @@ export const HOME_STATE = {
 		lead: 'Your training is safe. Try again in a moment.'
 	}
 } as const;
+
+/**
+ * A view's own states (7, 10.4): nothing ever ('No lifting yet' with what to log), and its first
+ * week, whose lead is the home's.
+ */
+export const VIEW_STATE = {
+	strength: {
+		new: {
+			statement: 'No lifting yet',
+			lead: 'Log a strength session and your lifts show here.'
+		},
+		firstWeek: 'Your first week of lifting is under way',
+		/** S3: 'No lifting in the last 4 weeks'. */
+		none: 'No lifting'
+	},
+	running: {
+		new: { statement: 'No runs yet', lead: 'Log a run and your distance and pace show here.' },
+		firstWeek: 'Your first week of running is under way',
+		none: 'No runs'
+	}
+} as const;
+
+/** S3 on a view, said of itself: 'No runs in the last 12 weeks'. */
+export const viewEmptyPeriod = (none: string, period: Period) =>
+	`${none} in ${periodInSentence(period)}`;
 
 /** The period's line in a sentence: 'the last 4 weeks', 'everything'. */
 function periodInSentence(period: Period): string {

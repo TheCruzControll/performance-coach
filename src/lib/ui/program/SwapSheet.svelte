@@ -1,14 +1,23 @@
 <!--
   @component
   Swap one planned exercise for an alternative, inside EditSheetHost, which loads it when the
-  sheet opens. The alternatives are the ones the session screen streamed (alternativesFor's
-  ranking, best first), each with why it keeps the exercise's purpose, as one choice of cards.
-  - Without the 'Never prescribe {name} again' switch, the swap is for this session only and
-    saves no preference; with it, a dislike is saved (Profile → Exercises) and every session
-    from today swaps it too. The switch says so before anything is saved.
-  - Nothing fits the owner's equipment and injuries: it says why, links to Profile → Equipment,
-    and the host hides Save, so nothing can be posted.
-  - While the alternatives stream, a skeleton; if they could not be read, Retry reloads them.
+  sheet opens and titles it ('Swap bench press for', or 'Nothing fits'). Instrument v2 (Paper,
+  4 · Train "Swap one lift", "Nothing fits"; v2/08b2): a plain choice. The alternatives are the ones
+  the session screen streamed (alternativesFor's ranking, best first), each with why it does the
+  same job, as one choice list; the host's one button reads 'Swap for dumbbell bench press', and
+  its Add a reason takes the reason, posted with the swap.
+  - Off, 'Never give me bench press again' keeps the swap to this session, with no preference
+    saved; on, it says what it does before anything is saved: a dislike is saved (Profile →
+    Exercises) and every session from today swaps it too.
+  - Nothing fits the owner's equipment and injuries: one sentence says so and why, then Update your
+    equipment; with no alternative the host draws no button, so nothing can be posted.
+  - While the alternatives stream, one line says so; if they could not be read, one red line and
+    Try again, which reads them again. The focus Try again had goes, once they are read, to the
+    first alternative (or Update your equipment, or Try again again), never to the page.
+  - A version conflict is the host's to say: this sheet reports it and clears its choice, the
+    switch too. A save refused under the host's 'Why' step draws its red line once the body shows
+    again, so it is announced.
+  - A name is in lower case inside the words, except a word in capitals ('Swap RDL for').
   It gives no medical advice: pain belongs to the workout's own flow (M4, M5), not this sheet.
   Decision (m3 plan open question, 'add my own exercise' here): not in M3. Custom exercises are
   in the schema and services only, and M4's in-workout substitution brings the way to add one.
@@ -20,15 +29,12 @@
 	import { resolve } from '$app/paths';
 	import { focusFirstError, post } from '#lib/client/profile-form.ts';
 	import type { FieldErrors } from '#lib/domain/validation.ts';
-	import Button from '../components/Button.svelte';
 	import ChoiceGroup from '../components/ChoiceGroup.svelte';
-	import EmptyState from '../components/EmptyState.svelte';
 	import ListRow from '../components/ListRow.svelte';
 	import Notice from '../components/Notice.svelte';
-	import Skeleton from '../components/Skeleton.svelte';
-	import TextArea from '../components/TextArea.svelte';
 	import Toggle from '../components/Toggle.svelte';
 	import type { EditAction } from './EditSheetHost.svelte';
+	import { nameInSentence } from './names';
 	import type { SwapTarget } from './session-words';
 
 	interface Props {
@@ -37,9 +43,11 @@
 		version: number;
 		/** The planned exercise, with what it can be swapped for once streamed. */
 		exercise: SwapTarget;
+		/** The plan changed since the screen loaded: the host says so, and loads the latest. */
+		onconflict?: () => void;
 	}
 
-	let { sessionLineage, version, exercise }: Props = $props();
+	let { sessionLineage, version, exercise, onconflict }: Props = $props();
 
 	const UNREACHABLE = 'Can’t reach the server. Check your connection, then try again.';
 	const NOT_SAVED = 'That didn’t save. Try again.';
@@ -60,49 +68,89 @@
 	const options = $derived(
 		(choices?.alternatives ?? []).map((a) => ({ value: a.id, label: a.name, hint: a.reason }))
 	);
+	/** The exercise as a sentence names it: 'bench press', an owner's 'RDL'. */
+	const lift = $derived(nameInSentence(exercise.name));
 
 	let toExerciseId = $state<string | null>(null);
 	let never = $state(false);
-	let reason = $state<string | null>('');
 	let errors = $state<FieldErrors>({});
 	let failure = $state<string | null>(null);
-	/** The page's version is no longer the current one: nothing can be saved from it. */
-	let conflict = $state(false);
-	let reloading = $state(false);
+	/** Try again is reading the alternatives again. */
+	let rereading = $state(false);
 	let fields = $state<HTMLElement>();
+	let empty = $state<HTMLElement>();
+	let failed = $state<HTMLElement>();
 
 	const chosen = $derived(choices?.alternatives.find((a) => a.id === toExerciseId));
+
+	/** The plan changed: the host says so; the choice and the switch clear, to be made on the latest. */
+	function conflicted() {
+		toExerciseId = null;
+		never = false;
+		onconflict?.();
+	}
+
+	/** The last red line asked for: one asked for after it replaces it, or clears it. */
+	let raised = 0;
+
+	/**
+	 * The red line, or none. Under the host's 'Why' step the body is hidden, and an alert inserted
+	 * there is not announced when it shows: the line is drawn in the frame after, once the host has
+	 * shown the body again (it does as soon as the save comes back refused).
+	 */
+	function raise(message: string | null) {
+		const asked = ++raised;
+		failure = null;
+		if (message === null) return;
+		if (!fields?.closest('[hidden]')) failure = message;
+		else
+			requestAnimationFrame(() => {
+				if (asked === raised) failure = message;
+			});
+	}
+
+	/**
+	 * Field errors: the pick's under the choices; the session's, the exercise's, a form's or the
+	 * reason's (kept by the host's Add a reason, its length capped there) as the red line.
+	 */
+	function showErrors(found: FieldErrors) {
+		errors = found;
+		raise(
+			found.sessionLineage ?? found.plannedExerciseLineage ?? found.reason ?? found[''] ?? null
+		);
+		focusFirstError(fields);
+	}
 
 	/** A refused swap: its field errors, a conflict, or a message. */
 	function refused(data: Record<string, unknown> | undefined) {
 		const found = (data?.errors ?? {}) as FieldErrors;
-		if (data?.reason === 'version') conflict = true;
-		else if (Object.keys(found).length) {
-			errors = found;
-			failure = found.sessionLineage ?? found.plannedExerciseLineage ?? found[''] ?? null;
-			focusFirstError(fields);
-		} else failure = typeof data?.message === 'string' ? data.message : NOT_SAVED;
+		if (data?.reason === 'version') conflicted();
+		else if (Object.keys(found).length) showErrors(found);
+		else raise(typeof data?.message === 'string' ? data.message : NOT_SAVED);
 	}
 
 	/** EditSheetHost's button: none while the alternatives stream, or when none fits. */
 	export function action(): EditAction | null {
-		return choices?.alternatives.length ? { label: 'Swap', variant: 'primary' } : null;
+		if (!choices?.alternatives.length) return null;
+		return {
+			label: chosen ? `Swap for ${nameInSentence(chosen.name)}` : 'Swap',
+			variant: 'primary'
+		};
 	}
 
-	/** EditSheetHost's Save: validate, then post the swap with the version shown. */
-	export async function submit(): Promise<string | null> {
-		failure = null;
+	/** EditSheetHost's save: validate, then post the swap with the version shown and its reason. */
+	export async function submit(reason: string): Promise<string | null> {
+		raise(null);
 		const swap = {
 			sessionLineage,
 			plannedExerciseLineage: exercise.lineage,
 			toExerciseId: toExerciseId ?? '',
 			scope: never ? 'never_again' : 'once',
-			reason: reason?.trim() || undefined
+			reason: reason || undefined
 		};
 		const checked = (await checker.catch(() => null))?.(swap);
 		if (checked && !checked.ok) {
-			errors = checked.errors;
-			focusFirstError(fields);
+			showErrors(checked.errors);
 			return null;
 		}
 		errors = {};
@@ -110,7 +158,7 @@
 		try {
 			result = await post('?/swap', { ...swap, version });
 		} catch {
-			failure = UNREACHABLE;
+			raise(UNREACHABLE);
 			return null;
 		}
 		if (result.type === 'success') {
@@ -125,63 +173,82 @@
 		return null;
 	}
 
-	/** The alternatives again, or the screen's data after a conflict. */
-	async function reload() {
-		reloading = true;
-		await invalidateAll();
-		reloading = false;
-		conflict = false;
-		toExerciseId = null;
+	/** Try again was pressed: the focus it loses goes to what replaces it once the stream is read. */
+	let refocusing = false;
+
+	/**
+	 * Try again: the screen's data again, which streams the alternatives anew. A read that fails is
+	 * the red line again; a load that fails is SvelteKit's error view (invalidateAll never rejects).
+	 */
+	async function reread() {
+		if (rereading) return;
+		rereading = true;
+		refocusing = true;
+		try {
+			await invalidateAll();
+		} finally {
+			rereading = false;
+		}
 	}
+
+	// Try again is gone once the alternatives are read again, and the focus with it, to the page
+	// inside the modal sheet: it goes to the first alternative, to Update your equipment when none
+	// fits, or to Try again when they failed again. Focus taken elsewhere meanwhile stays there.
+	// Until what replaces it is drawn and bound, this waits for it (it reads the element bound).
+	$effect(() => {
+		if (choices === undefined || !refocusing) return;
+		const next =
+			choices === null
+				? failed?.querySelector('button')
+				: choices.alternatives.length
+					? fields?.querySelector<HTMLElement>('input[type="radio"]')
+					: empty?.querySelector<HTMLElement>('a');
+		if (!next?.isConnected) return;
+		refocusing = false;
+		const at = document.activeElement;
+		if (!at || at === document.body) next.focus();
+	});
 </script>
 
 {#if choices === undefined}
-	<div class="loading" role="status" aria-busy="true" data-testid="swap-loading">
-		<span class="visually-hidden">Finding alternatives…</span>
-		<Skeleton height="1rem" width="55%" />
-		<Skeleton height="4rem" radius="var(--radius-md)" />
-		<Skeleton height="4rem" radius="var(--radius-md)" />
-	</div>
+	<p class="said" role="status" aria-busy="true" data-testid="swap-loading">
+		Finding lifts that do the same job…
+	</p>
 {:else if choices === null}
-	<EmptyState
-		compact
-		icon="alert"
-		tone="combat"
-		title="Couldn’t load the alternatives"
-		description="Check your connection, then try again. Nothing has changed."
-		data-testid="swap-error"
-	>
-		{#snippet actions()}
-			<Button variant="secondary" icon="refresh" loading={reloading} onclick={reload}
-				>Try again</Button
-			>
-		{/snippet}
-	</EmptyState>
+	<div class="failed" bind:this={failed} data-testid="swap-error">
+		<Notice tone="danger">Couldn’t find the alternatives.</Notice>
+		<!-- The strong text link (an error line's Try again), with a 44 px target. -->
+		<button
+			type="button"
+			class="text-link again"
+			data-strong
+			aria-busy={rereading || undefined}
+			onclick={reread}>Try again</button
+		>
+	</div>
 {:else if !choices.alternatives.length}
-	<div class="empty" data-testid="swap-empty">
-		<EmptyState
-			compact
-			icon="refresh"
-			tone="neutral"
-			title="Nothing fits your equipment and injuries"
-			description={`No other exercise does the job of ${exercise.name.toLowerCase()} with what you have.`}
-		/>
-		{#if choices.blocked}
-			<Notice title="Why" data-testid="swap-blocked">{choices.blocked}.</Notice>
-		{/if}
-		<ListRow
-			icon="profile"
-			title="Update your equipment"
-			subtitle="Profile → Equipment: what you add opens up alternatives"
-			href={resolve('/(app)/profile/[section]', { section: 'equipment' })}
-			data-testid="swap-equipment"
-		/>
+	<div class="empty" bind:this={empty}>
+		<p class="stuck" data-testid="swap-empty">
+			<!-- Why, after a space of its own: ' Needs a barbell.' -->
+			No other lift does the job of {lift} with the equipment you have.{#if choices.blocked}<span
+					data-testid="swap-blocked">{` ${choices.blocked}.`}</span
+				>{/if}
+		</p>
+		<div class="equipment">
+			<ListRow
+				title="Update your equipment"
+				value="Profile"
+				href={resolve('/(app)/profile/[section]', { section: 'equipment' })}
+				data-testid="swap-equipment"
+			/>
+		</div>
 	</div>
 {:else}
 	<div class="swap" bind:this={fields} data-testid="swap-form">
+		<p class="lead">Each does the same job. Best fit first.</p>
 		<ChoiceGroup
-			legend={`Swap ${exercise.name.toLowerCase()} for`}
-			hint="Each keeps what it is there for. The best fit is first."
+			legend={`Swap ${lift} for`}
+			hideLegend
 			variant="card"
 			{options}
 			bind:value={toExerciseId}
@@ -191,63 +258,77 @@
 
 		<div class="never">
 			<Toggle
-				label={`Never prescribe ${exercise.name.toLowerCase()} again`}
+				label={`Never give me ${lift} again`}
 				description={never
-					? 'Saved as a dislike in Profile → Exercises, and swapped in every session from today.'
-					: 'Off: this session only. Nothing else changes, and no preference is saved.'}
+					? 'Saved in Profile → Exercises, and swapped in every session from today.'
+					: undefined}
 				bind:checked={never}
 				data-testid="swap-never"
 			/>
 		</div>
 
-		<TextArea
-			label="Reason"
-			optional
-			bind:value={reason}
-			error={errors.reason}
-			hint="Kept with the change, so you can see later why it was swapped."
-			placeholder="The rack was taken, it never feels right…"
-			maxlength={200}
-			rows={2}
-			data-testid="swap-reason"
-		/>
-
-		{#if conflict}
-			<Notice tone="warning" title="Your plan changed" data-testid="swap-conflict">
-				It changed after you opened this session, so nothing was swapped. Reload to see the latest,
-				then swap it again.
-				<div class="reload">
-					<Button variant="secondary" size="sm" loading={reloading} onclick={reload}>Reload</Button>
-				</div>
-			</Notice>
+		{#if failure}
+			<div class="failure"><Notice tone="danger" data-testid="swap-failure">{failure}</Notice></div>
 		{/if}
-		{#if failure}<Notice tone="danger" data-testid="swap-failure">{failure}</Notice>{/if}
 	</div>
 {/if}
 
 <style>
 	.swap,
 	.empty,
-	.loading {
+	.failed {
 		display: grid;
-		gap: var(--space-5);
 		padding-bottom: var(--space-2);
 	}
 
-	.empty,
-	.loading {
+	/* Under the title: what the list is, in one line (Paper, "Swap one lift"). */
+	.lead {
+		padding: var(--space-1-5) 0 var(--space-3);
+		font: var(--type-secondary);
+		color: var(--color-text-secondary);
+	}
+
+	/* The switch row under the choices; its panel is gone (Paper). */
+	.never {
+		padding-top: var(--space-4);
+	}
+
+	.failure {
+		padding-top: var(--space-4);
+	}
+
+	/* One secondary line while the alternatives stream. */
+	.said {
+		padding-bottom: var(--space-2);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* The red line, then Try again as the strong text link. */
+	.failed {
+		justify-items: start;
 		gap: var(--space-3);
 	}
 
-	/* The switch on a quiet panel of its own, so its explanation reads with it. */
-	.never {
-		padding: var(--space-3) var(--space-4);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		background: var(--color-surface-2);
+	.again {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--touch-target);
+		font: var(--type-button);
 	}
 
-	.reload {
-		margin-top: var(--space-3);
+	.again[aria-busy='true'] {
+		opacity: 0.6;
+	}
+
+	.stuck {
+		padding-bottom: var(--space-4);
+		font: var(--type-body);
+		color: var(--color-text);
+	}
+
+	/* Update your equipment, a hairline above it (Paper, "Nothing fits"). */
+	.equipment {
+		border-top: 1px solid var(--color-hairline);
 	}
 </style>

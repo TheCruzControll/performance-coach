@@ -2,9 +2,9 @@
  * The exercise-history sheet (src/lib/ui/workout/ExerciseHistorySheet.svelte): an exercise's last
  * performances, each session's sets newest session first and paged, its best e1RM labelled
  * estimated and its rep PRs. It opens from an exercise's name in a History workout's detail,
- * shallow-routed so Back closes it and a reload shows the detail without it, and from the
- * exercise's name on the workout screen, where offline it shows the session the device holds and
- * says so. A request that fails or hangs past 5 s shows the designed error, whose Retry recovers.
+ * shallow-routed so Back closes it and a reload shows the detail without it, and from the set
+ * screen's hint when it reads last time (v2/10d), where offline it shows the session the device
+ * holds and says so. A request that fails or hangs past 5 s shows the designed error, whose Retry recovers.
  *
  * Workouts are synced through the real sync API with the page's request context, as a device
  * would send them. Serial: workouts are the one owner's, and every test starts from none.
@@ -226,8 +226,9 @@ test.describe('with two synced workouts of back squat', () => {
 	}) => {
 		await seedWorkout(page, kits.strength);
 		await gotoWorkout(page);
-		const open = page.getByTestId('exercise').getByTestId('exercise-history-open');
-		await expect(open).toHaveText(latest.name);
+		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText(latest.name);
+		const open = page.getByTestId('set-logger').getByRole('button', { name: /last week/i });
+		await expect(open).toHaveAttribute('data-testid', 'set-hint');
 		await open.click();
 		await expectBothSessions(page);
 		await sheet(page).getByRole('button', { name: 'Close' }).click();

@@ -310,8 +310,6 @@ export interface SessionEdits {
 export interface EditTarget {
 	lineage: string;
 	title: string;
-	/** The line under the session's title (sessionWhen): 'Monday · Morning · about 60 min'. */
-	when: string;
 	/** None on an older version, which is read-only. */
 	edits: SessionEdits | null;
 	/** What Adjust steps; null once the session can no longer change. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { startRest } from '#lib/domain/workout/timers.ts';
 import type { WorkoutView } from '#lib/domain/workout/types.ts';
 import { upNextView } from '../design/workout-fixture.ts';
-import { restedSet, restFeedback, restingOf } from './resting.ts';
+import { restCleared, restedSet, restFeedback, restingOf } from './resting.ts';
 
 // The design fixture's workout: Romanian deadlift (position 1, two planned sets), then a superset
 // of Pull-up and Plank (positions 2 and 3, two planned sets each). Every set logged at 18:00.
@@ -59,6 +59,39 @@ describe('restingOf (6.1, 6.3)', () => {
 		// Set 1 here started the rest; set 2 came from another device a minute later.
 		const view = performedLater(upNextView({ logged: [1, 1], at: 1 }), 2, DONE_AT + 60_000);
 		expect(restingOf(view, rest)).toBeNull();
+	});
+});
+
+describe('restCleared (6.3): what Start next set dispatches', () => {
+	const rest = startRest(DONE_AT, 120_000);
+
+	it('clears the rest alone when the set after it is in the exercise on screen', () => {
+		const view = upNextView({ logged: [1], at: 1 });
+		const resting = restingOf(view, rest)!;
+		expect(resting.position).toBe(1);
+		expect(restCleared(view, resting)).toEqual([
+			{ type: 'rest.clear', workoutId: view.workout.id }
+		]);
+	});
+
+	it('clears the rest alone once Done has moved on to the next exercise (its last planned set)', () => {
+		const view = upNextView({ logged: [1, 1], at: 2 });
+		expect(restCleared(view, restingOf(view, rest)!)).toEqual([
+			{ type: 'rest.clear', workoutId: view.workout.id }
+		]);
+	});
+
+	it('also goes to the exercise the Next row names when the screen stayed on the one done', () => {
+		// The Romanian deadlift's two planned sets and an extra one, which never moves on by itself:
+		// its rest names the pull-up, and Start next set takes the screen there, not to the
+		// deadlift's every-set-done state.
+		const view = upNextView({ logged: [1, 1, 1], at: 1 });
+		const resting = restingOf(view, rest)!;
+		expect(resting.next).toMatchObject({ name: 'Pull-up', sameExercise: false });
+		expect(restCleared(view, resting)).toEqual([
+			{ type: 'rest.clear', workoutId: view.workout.id },
+			{ type: 'goTo', workoutId: view.workout.id, position: 2 }
+		]);
 	});
 });
 

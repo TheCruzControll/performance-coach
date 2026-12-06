@@ -50,8 +50,8 @@ const todayDay = (page: Page) => page.getByTestId('today-day');
 const doneLine = (page: Page, title: string) =>
 	page.getByTestId('today-done').filter({ hasText: title }).getByTestId('done-workout');
 
-const exerciseHeading = (page: Page) =>
-	page.getByTestId('exercise').getByRole('heading', { level: 2 });
+/** The set screen's exercise (v2/10d). */
+const exerciseHeading = (page: Page) => page.getByTestId('set-logger').getByTestId('set-name');
 
 /** The workout in progress on this device: its planned session's lineage. */
 const activeLineage = (page: Page) =>

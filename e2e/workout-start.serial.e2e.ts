@@ -121,9 +121,7 @@ async function landed(page: Page, clientId: string, status = 'in_progress') {
 async function startStrength(page: Page) {
 	await page.goto(startUrl(strength()));
 	await expect(page).toHaveURL(/\/workout$/);
-	await expect(page.getByTestId('exercise').getByRole('heading', { level: 2 })).toHaveText(
-		'Back squat'
-	);
+	await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 	return (await activeWorkout(page))!;
 }
 
@@ -292,7 +290,7 @@ test.describe('the kit held or unreachable', () => {
 		await expect.poll(() => requests.length).toBe(1);
 		release();
 		await expect(page).toHaveURL(/\/workout$/);
-		await expect(page.getByTestId('exercise').first()).toBeVisible();
+		await expect(page.getByTestId('set-logger')).toBeVisible();
 	});
 
 	test('while a start is on its way, nothing moves, and the state is axe-clean and captured', async ({
@@ -382,7 +380,7 @@ test.describe('the kit held or unreachable', () => {
 		await page.goto(startUrl(strength()));
 		// No wait on the server: the workout shows the saved kit while the fresh one is held.
 		await expect(page).toHaveURL(/\/workout$/);
-		const heading = page.getByTestId('exercise').getByRole('heading', { level: 2 });
+		const heading = page.getByTestId('set-logger').getByTestId('set-name');
 		await expect(heading).toHaveText('Stale squat');
 		await expect.poll(() => requests.length).toBe(1);
 
@@ -432,9 +430,7 @@ test.describe('the kit held or unreachable', () => {
 		await page.route('**/api/workouts/**', (route) => route.abort('internetdisconnected'));
 		await page.goto(startUrl(strength()));
 		await expect(page).toHaveURL(/\/workout$/);
-		await expect(page.getByTestId('exercise').getByRole('heading', { level: 2 })).toHaveText(
-			'Back squat'
-		);
+		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 		const { id } = (await activeWorkout(page))!;
 		await expect
 			.poll(async () => (await readOutbox(page)).map((e) => e.envelope.type))
@@ -471,9 +467,7 @@ test.describe('signed out', () => {
 		expect(minted.status()).toBe(200);
 		await page.reload();
 		await expect(page).toHaveURL(/\/workout$/);
-		await expect(page.getByTestId('exercise').getByRole('heading', { level: 2 })).toHaveText(
-			'Back squat'
-		);
+		await expect(page.getByTestId('set-logger').getByTestId('set-name')).toHaveText('Back squat');
 		const { id } = (await activeWorkout(page))!;
 		expect(await landed(page, id)).toMatchObject({ lineage: strength().lineage });
 	});
@@ -554,7 +548,7 @@ test.describe('on a desktop window', () => {
 		await expectReadableAndCentred(page);
 		release();
 		await expect(page).toHaveURL(/\/workout$/);
-		await expect(page.getByTestId('exercise').first()).toBeVisible();
+		await expect(page.getByTestId('set-logger')).toBeVisible();
 
 		await page.goto(startUrl(run()));
 		const dialog = page.getByRole('dialog', { name: 'Lower body & pull is in progress' });

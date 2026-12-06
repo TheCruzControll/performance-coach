@@ -42,6 +42,7 @@ import { PROGRAM_TZ, seedProgram } from './program-support';
 import { resetReviews, seedReview } from './review-support';
 import { gotoHydrated, query, resetTrainingProfile, signedOut } from './support';
 import { startFromKit } from './workout-start-support';
+import { enterNumbers } from './workout-support';
 
 const DIR = 'test-results/gallery';
 /** The app's saved display preferences (src/lib/client/preferences.svelte.ts PREFERENCES_KEY). */
@@ -313,21 +314,17 @@ const GROUPS: Group[] = [
 				await expect(page.getByTestId('set-logger')).toBeVisible();
 			});
 			await shot('workout', 'rest-timer', async () => {
-				// The kit invents no weight for the top set (Weight 0), and a set without one is refused:
-				// log it at 100 kg, as the strength journey does, so its rest starts.
-				const logger = page.getByTestId('set-logger');
-				const load = logger.getByTestId('logger-load').getByRole('spinbutton');
-				await load.click();
-				await load.fill('100');
-				await load.press('Enter');
-				await logger.getByTestId('complete-set').click();
+				// The kit invents no weight for the top set (a dash), and Done without one asks for it:
+				// set 100 kg (its numbers, N1), as the strength journey does, so its rest starts.
+				await enterNumbers(page, { load: '100' });
+				await page.getByTestId('set-logger').getByTestId('complete-set').click();
 				await expect(page.getByTestId('rest-timer')).toHaveAttribute('data-phase', 'running');
 			});
 			await shot('workout', 'this-hurts', async () => {
-				// The resting screen covers the card until its Start next set (v2/10b).
+				// The resting screen is the screen until its Start next set (v2/10b); the set's label
+				// line opens its options (v2/10d).
 				await page.getByTestId('start-next').click();
-				const card = page.getByTestId('workout-main').getByTestId('exercise');
-				await card.getByTestId('exercise-actions').click();
+				await page.getByTestId('set-logger').getByTestId('exercise-line').click();
 				await page.getByTestId('exercise-actions-sheet').getByTestId('action-pain').click();
 				await expect(page.getByTestId('pain-sheet')).toBeVisible();
 			});
