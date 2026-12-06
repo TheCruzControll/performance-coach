@@ -29,7 +29,7 @@ const set = (id: number, workoutId: string, setIndex: number, at: string): Histo
 });
 
 const HISTORY: ExerciseHistory = {
-	exercise: { id: 'back_squat', name: 'Back squat' },
+	exercise: { id: 'back_squat', name: 'Back squat', measure: 'reps', loadType: 'external' },
 	previous: null,
 	sets: [set(2, W1, 2, '2026-11-05T18:10:00.000Z'), set(1, W1, 1, '2026-11-05T18:05:00.000Z')],
 	next: 1,

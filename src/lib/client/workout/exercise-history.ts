@@ -9,6 +9,7 @@
  *   'failed', which the sheet shows as its error with Retry. The timer is our own
  *   AbortController's, never AbortSignal.timeout, so tests control it.
  */
+import type { LoadType, Measure } from '#lib/domain/training/vocabulary.ts';
 import type { Instant, LoggedSet, PreviousPerformance } from '#lib/domain/workout/index.ts';
 
 /**
@@ -42,7 +43,8 @@ export interface HistoryRepMax {
 
 /** What the sheet reads of the endpoint's answer. */
 export interface ExerciseHistory {
-	exercise: { id: string; name: string };
+	/** Its measure and load type say how a session's sets are counted and its load signed. */
+	exercise: { id: string; name: string; measure: Measure; loadType: LoadType };
 	previous: PreviousPerformance | null;
 	/** Newest first. */
 	sets: HistorySet[];

@@ -1,7 +1,7 @@
 /**
- * The exercise-history sheet (src/lib/ui/workout/ExerciseHistorySheet.svelte): an exercise's last
- * performances, each session's sets newest session first and paged, its best e1RM labelled
- * estimated and its rep PRs. It opens from an exercise's name in a History workout's detail,
+ * The exercise-history sheet (src/lib/ui/workout/ExerciseHistorySheet.svelte, v2/16d): a lift's
+ * last times, one row a session (its day, its sets as '4 × 5', its heaviest load) newest first and
+ * paged, with its best estimated max as the lead. It opens from an exercise's name in a History workout's detail,
  * shallow-routed so Back closes it and a reload shows the detail without it, and from the set
  * screen's hint when it reads last time (v2/10d), where offline it shows the session the device
  * holds and says so. A request that fails or hangs past 5 s shows the designed error, whose Retry recovers.
@@ -10,7 +10,7 @@
  * would send them. Serial: workouts are the one owner's, and every test starts from none.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import type {
 	Mutation,
 	MutationInput,
@@ -158,23 +158,18 @@ test.describe('with two synced workouts of back squat', () => {
 		await sync(page, [...older.mutations, ...latest.mutations]);
 	});
 
-	/** Both sessions, newest first, each set in the order done, and the estimated best. */
+	/** Both sessions, newest first, one row each (sets, heaviest load), and the best estimated max. */
 	async function expectBothSessions(page: Page) {
 		await expect(sheet(page)).toBeVisible();
-		await expect(sheet(page).getByRole('heading', { name: latest.name })).toBeVisible();
+		await expect(
+			sheet(page).getByRole('heading', { name: `${latest.name}, last times` })
+		).toBeVisible();
 		await expect(sessions(page)).toHaveCount(2);
-		await expect(sessions(page).nth(0).getByTestId('history-set')).toHaveText([
-			/Set 1\s*105 kg × 5 reps · RPE 8\s*$/,
-			/Set 2\s*105 kg × 5 reps · RPE 9\s*$/
-		]);
-		await expect(sessions(page).nth(1).getByTestId('history-set')).toHaveText([
-			/Set 1\s*100 kg × 5 reps · RPE 8\s*$/,
-			/Set 2\s*100 kg × 5 reps · RPE 8.5\s*$/
-		]);
-		await expect(sheet(page).getByTestId('history-best')).toContainText(
-			/^Estimated 1RM · [\d.]+ kg/
+		await expect(sessions(page).nth(0)).toHaveText(/2 × 5\s*105 kg\s*$/);
+		await expect(sessions(page).nth(1)).toHaveText(/2 × 5\s*100 kg\s*$/);
+		await expect(sheet(page).getByTestId('history-best')).toHaveText(
+			/^Best estimated max [\d.]+ kg$/
 		);
-		await expect(sheet(page).getByTestId('history-rep-prs')).toContainText(/5 reps\s*105 kg/);
 	}
 
 	test('opened from the History detail, it lists both sessions and the estimated best; Back closes it, and a reload shows the detail without it', async ({
@@ -241,14 +236,9 @@ test.describe('with two synced workouts of back squat', () => {
 		const note = sheet(page).getByTestId('exercise-history-offline');
 		await expect(note).toContainText('You’re offline');
 		await expect(note).toContainText('Showing the last session saved on this device.');
-		// The kit's previous session (tests/fixtures/workout-day.ts), not the server's.
+		// The kit's previous session (tests/fixtures/workout-day.ts), not the server's: 100, 85, 85, 85.
 		await expect(sessions(page)).toHaveCount(1);
-		await expect(sessions(page).getByTestId('history-set')).toHaveText([
-			/Set 1\s*100 kg × 5 reps · RPE 8\s*$/,
-			/Set 2\s*85 kg × 5 reps · RPE 7\s*$/,
-			/Set 3\s*85 kg × 5 reps · RPE 7\s*$/,
-			/Set 4\s*85 kg × 5 reps · RPE 7.5\s*$/
-		]);
+		await expect(sessions(page)).toHaveText(/4 × 5\s*100 kg\s*$/);
 		await auditThemes(page, 'offline');
 		await context.setOffline(false);
 	});
@@ -281,7 +271,15 @@ test.describe('with two synced workouts of back squat', () => {
 			await route.abort().catch(() => {});
 		});
 		await page.getByTestId('workout-detail').getByTestId('exercise-history-open').click();
-		await expect(sheet(page).getByTestId('exercise-history-loading')).toBeVisible();
+		const loading = sheet(page).getByTestId('exercise-history-loading');
+		await expect(loading).toBeVisible();
+		// Three empty rows of 60 px, busy, in the sheet's place: no shimmer, no jump when they arrive.
+		await expect(loading).toHaveAttribute('aria-busy', 'true');
+		await expect(loading.locator('li')).toHaveCount(3);
+		for (const row of await loading.locator('li').all()) {
+			expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(60);
+		}
+		await expect(sheet(page).getByRole('status')).toHaveText('Loading history…');
 		const error = sheet(page).getByTestId('exercise-history-error');
 		await page.waitForTimeout(4_000);
 		await expect(error, 'still waiting before 5 s').toHaveCount(0);
@@ -291,6 +289,61 @@ test.describe('with two synced workouts of back squat', () => {
 		release();
 		await error.getByRole('button', { name: 'Try again' }).click();
 		await expectBothSessions(page);
+	});
+});
+
+test.describe('with the exercise gone, or with no sets yet', () => {
+	/** The detail of a workout of back squat, with the history request answered as `answer`. */
+	async function openWith(page: Page, answer: (route: Route) => unknown) {
+		const workout = squatWorkout(Date.now() - DAY, [[100, 5, 8]]);
+		await sync(page, workout.mutations);
+		await gotoHydrated(page, `${HISTORY}/${workout.workoutId}`);
+		await page.route(HISTORY_API, (route) => answer(route));
+		await page.getByTestId('workout-detail').getByTestId('exercise-history-open').click();
+		await expect(sheet(page)).toBeVisible();
+		return workout;
+	}
+
+	test('an exercise that is gone says so in one line, with no See this lift row, and passes axe', async ({
+		page
+	}) => {
+		await openWith(page, (route) => route.fulfill({ status: 404, json: { error: 'not_found' } }));
+		await expect(sheet(page).getByTestId('exercise-history-missing')).toHaveText(
+			'This exercise is no longer in your exercises.'
+		);
+		await expect(sheet(page).getByTestId('history-trends')).toHaveCount(0);
+		await expect(sessions(page)).toHaveCount(0);
+		await auditThemes(page, 'not found');
+	});
+
+	test('an exercise with no sets logged says so in one line, and still offers its Progress page', async ({
+		page
+	}) => {
+		await openWith(page, (route) =>
+			route.fulfill({
+				json: {
+					v: 1,
+					exercise: {
+						id: 'x',
+						name: 'Back squat',
+						measure: 'reps',
+						loadType: 'external',
+						unilateral: false
+					},
+					previous: null,
+					sets: [],
+					next: null,
+					records: { bestE1rm: null, repMaxes: [] }
+				}
+			})
+		);
+		await expect(sheet(page).getByTestId('history-none')).toHaveText(
+			'No sets logged yet. They show here after your first session.'
+		);
+		await expect(sheet(page).getByTestId('history-best')).toHaveCount(0);
+		await expect(sessions(page)).toHaveCount(0);
+		await expect(sheet(page).getByTestId('history-trends')).toHaveText('See this lift in Progress');
+		await auditThemes(page, 'no sets');
 	});
 });
 
@@ -338,6 +391,23 @@ test.describe('on a desktop window', () => {
 		const box = await sheet(page).locator('.sheet').boundingBox();
 		expect(box!.width, 'a dialog, never a stretched phone sheet').toBeLessThanOrEqual(512);
 		expect(box!.y + box!.height, 'clear of the window’s bottom edge').toBeLessThan(900);
+		expect(box!.width, 'the 480 px dialog').toBeCloseTo(480, 0);
+		// Down the sheet: the lead, then a 60 px row a session, then the way to Progress and the coach.
+		const best = (await sheet(page).getByTestId('history-best').boundingBox())!;
+		const first = (await sessions(page).first().boundingBox())!;
+		const last = (await sessions(page).last().boundingBox())!;
+		const trends = (await sheet(page).getByTestId('history-trends').boundingBox())!;
+		expect(first.y, 'the first session is below the lead').toBeGreaterThanOrEqual(
+			best.y + best.height - 1
+		);
+		for (const row of await sessions(page).all()) {
+			expect((await row.boundingBox())!.height, 'a session row is 60 px').toBeGreaterThanOrEqual(
+				60
+			);
+		}
+		expect(last.y + last.height, 'the Progress row is below the last session').toBeLessThanOrEqual(
+			trends.y + 1
+		);
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'desktop-exercise-history');
 
@@ -348,11 +418,50 @@ test.describe('on a desktop window', () => {
 		await expect(more).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(sessions(page)).toHaveCount(6);
-		await expect(sessions(page).nth(5).getByTestId('history-set')).toHaveCount(4);
+		await expect(sessions(page).nth(5)).toContainText('4 × 5');
 		await expect(more).toHaveCount(0);
 
 		await page.keyboard.press('Escape');
 		await expect(dialog).toBeHidden();
 		await expect(open).toBeFocused();
+	});
+
+	test('a Show older that fails says so as an alert, and Try again loads it', async ({ page }) => {
+		const now = Date.now();
+		const all = Array.from({ length: 6 }, (_, n) =>
+			squatWorkout(now - (n + 1) * DAY, [
+				[100 + n, 5, 8],
+				[100 + n, 5, 8],
+				[100 + n, 5, 8],
+				[100 + n, 5, 8]
+			])
+		);
+		await sync(
+			page,
+			all.flatMap((w) => w.mutations)
+		);
+		await gotoHydrated(page, `${HISTORY}/${all[0]!.workoutId}`);
+		await page.getByTestId('workout-detail').getByTestId('exercise-history-open').click();
+		await expect(sessions(page)).toHaveCount(5);
+		// Only the page after the first fails.
+		await page.route(HISTORY_API, (route) =>
+			route.request().url().includes('before=')
+				? route.fulfill({ status: 500, json: { error: 'x' } })
+				: route.continue()
+		);
+		const more = sheet(page).getByTestId('history-older');
+		await more.click();
+		const failed = sheet(page).getByTestId('history-older-failed');
+		await expect(failed).toContainText('Couldn’t load older sessions.');
+		await expect(failed.getByRole('alert')).toHaveText('Couldn’t load older sessions.');
+		await expect(sessions(page)).toHaveCount(5);
+		await expect(more, 'Show older stays, to try again').toBeVisible();
+		await auditThemes(page, 'show older failed');
+
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		await failed.getByRole('button', { name: 'Try again' }).click();
+		await expect(sessions(page)).toHaveCount(6);
+		await expect(failed).toHaveCount(0);
+		await expect(more).toHaveCount(0);
 	});
 });

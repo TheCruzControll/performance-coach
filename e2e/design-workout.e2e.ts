@@ -556,7 +556,7 @@ test.describe('/design → Workout', () => {
 			await pick(panel, 'set-kind', 'Barbell');
 			await panel.getByTestId('set-screen-specimen').getByTestId('set-hint').click();
 			const sheet = page.getByTestId('exercise-history-sheet');
-			await expect(sheet.getByTestId('history-best')).toContainText('Estimated 1RM · 123.5 kg');
+			await expect(sheet.getByTestId('history-best')).toContainText('Best estimated max 123.5 kg');
 			await expect(sheet.getByTestId('history-session')).toHaveCount(2);
 			await captureScreen(page, test.info(), 'design-workout-history');
 			await page.keyboard.press('Escape');
@@ -565,7 +565,7 @@ test.describe('/design → Workout', () => {
 			await context.setOffline(true);
 			await panel.getByTestId('open-history').click();
 			await expect(sheet.getByTestId('exercise-history-offline')).toBeVisible();
-			await expect(sheet.getByTestId('history-set')).toHaveCount(2);
+			await expect(sheet.getByTestId('history-session')).toHaveCount(1);
 			await captureScreen(page, test.info(), 'design-workout-history-offline');
 			await context.setOffline(false);
 		});

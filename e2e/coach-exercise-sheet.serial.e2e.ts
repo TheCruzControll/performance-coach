@@ -93,13 +93,11 @@ async function expectBenchMonth(page: Page) {
 	await expect(sheet(page).getByRole('heading', { name: 'Bench press' })).toBeVisible();
 	await expect(sessions(page)).toHaveCount(4);
 	for (const [n, kg] of ['87.5', '85', '82.5', '80'].entries()) {
-		await expect(sessions(page).nth(n).getByTestId('history-set')).toHaveText([
-			new RegExp(`Set 1\\s*${kg} kg × 5 reps · RPE 8\\s*$`),
-			new RegExp(`Set 2\\s*${kg} kg × 5 reps · RPE 8\\s*$`),
-			new RegExp(`Set 3\\s*${kg} kg × 5 reps · RPE 8\\s*$`)
-		]);
+		await expect(sessions(page).nth(n)).toHaveText(new RegExp(`3 × 5\\s*${kg} kg\\s*$`));
 	}
-	await expect(sheet(page).getByTestId('history-best')).toContainText(/^Estimated 1RM · [\d.]+ kg/);
+	await expect(sheet(page).getByTestId('history-best')).toContainText(
+		/^Best estimated max [\d.]+ kg/
+	);
 }
 
 /** axe on the page as it is (the sheet open), in the dark and the light theme. */
@@ -191,7 +189,7 @@ test('offline it says the history needs a connection, and Retry recovers once ba
 	await pressBenchSource(page);
 	const offline = sheet(page).getByTestId('exercise-history-offline');
 	await expect(offline).toContainText('Exercise history needs a connection');
-	await expect(offline).toContainText('It isn’t kept on this device.');
+	await expect(offline).toContainText('Connect, then try again.');
 	await expect(sessions(page)).toHaveCount(0);
 	await captureScreen(page, testInfo, 'coach-exercise-sheet-offline');
 	await auditThemes(page, 'offline');
