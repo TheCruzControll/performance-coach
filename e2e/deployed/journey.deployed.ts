@@ -206,10 +206,12 @@ test(
 				await moveOn(page, 'skip', to);
 			}
 
-			// The week, a question at a time: Monday to Saturday (the days a week are the days
-			// ticked), the suggested session length, mornings, and no class.
+			// The week, a question at a time: four days (the days a week are the days ticked), the
+			// suggested session length, mornings, and no class. Four days a week, as before the week
+			// asked its own questions: week 1 then plans two strength sessions and two runs, with
+			// rest days between to move one to (step 4 logs exactly two). Six would plan three.
 			await answerWeek(page, {
-				days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+				days: ['Monday', 'Tuesday', 'Thursday', 'Saturday'],
 				times: ['Morning']
 			});
 			await moveOn(page, 'continue', 'body');
@@ -219,7 +221,7 @@ test(
 				STRENGTH_GOAL,
 				RACE
 			]);
-			await expect(page.getByTestId('summary-schedule')).toContainText('6 days a week');
+			await expect(page.getByTestId('summary-schedule')).toContainText('4 days a week');
 			await shoot(page, testInfo, '2-review');
 			await page.getByTestId('step-continue').click();
 			await expect(page).toHaveURL(/\/today$/);
