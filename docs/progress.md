@@ -3,7 +3,7 @@
 What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
 [milestones.md](milestones.md). Update this file in the change that moves a line.
 
-Last updated: 2026-12-05, from `main` at the merge of #784.
+Last updated: 2026-12-06, from `main` at the merge of #790.
 
 ## Milestones
 
@@ -136,10 +136,11 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** One is an open pull request: `v2/10g` (the last
-  set, Done and Finished, PR 787). `v2/10h` (before you start) comes after it. `v2/05`, `v2/08`,
-  `v2/14` and `v2/19` are complete. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
-  specs written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
+  PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
+  `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
+  built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
+  is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
 - **Instrument v2 reviews write themselves, and the list is rows (`v2/17b`), the second of eight for
   `v2/17`.** Loading Reviews writes the review that is due (`ensureDueReviews` in
   `review-prompt.server.ts`, called first by `loadReviews`): with a current program, the block when it
@@ -168,6 +169,22 @@ and updates milestones.md.
   would have written a review); the list is `role="list"`, a refusal is `role="status"`, a written
   row at a desk and Try again keep the focus; and `docs/testing.md`'s manual checks 16 and 17 and
   `docs/performance.md` carry the new list and the measured figures.
+- **Instrument v2 before you start (`v2/10h`), the eighth of eight for `v2/10`.** A planned
+  strength session's link (`/workout?start=`) now opens the whole session, read once, before the
+  workout is written (`src/routes/workout/BeforeStart.svelte`, in `StartFlow`): Back and Change
+  on its own top line, the title, 'Five exercises · about 60 min', one row per exercise (its name,
+  its sets, its prescribed load or 'find it') and Start, which writes the one workout.start from
+  the kit and opens the first set. It reads the kit saved on this device, so it opens with no
+  signal. A run, a class, an ad-hoc start and the link of the workout in progress go straight on;
+  a workout already in progress is still answered first, and Discard and start still starts at
+  once. `start.ts` splits `startPlanned` into `planPlanned` and `beginPlanned` (the conflict, the
+  401 purge, the `vouch` order and the one write are unchanged), and the start kit gains an
+  optional `estMinutes`. Carried from v2/10g's re-review: a finished workout whose write is
+  refused no longer leaves Finished waiting. The extra tap on every planned strength start is
+  Q1's default and the owner's to keep or drop (known-issues). The first head's precache was 1.3 KB
+  over its limit, because `StartFlow`'s stylesheet was inlined into `/workout`'s page as well as
+  precached; the review's fix keeps the import out of the server build. CI measured 1,099.6 KB,
+  0.4 KB under, and the e2e run, the nightly specs and the budgets are CI's to prove.
 - **Instrument v2 the words History is drawn from (`v2/16a`), the first of five for `v2/16`.** The
   pure words of a past session and the list are in `past-words.ts` (a length as '58 min' or
   '1 h 02', the week and month a day belongs to and its day word, an exercise's sets and heaviest
@@ -777,6 +794,24 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
+  last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
+  skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
+  (`src/routes/workout/FinishScreen.svelte`) in the view's place: the title and the duration (its
+  minutes a button that changes it), the planned working sets Finish leaves open (warm-ups and
+  ramps aside, as the Sets fact counts them) or a new best in a sentence, then three facts (the
+  sets against the plan, the heaviest weight or the new best by e1RM, to 0.5 kg, and the average
+  effort) over Finish and Add a note. The top line's back link and Escape return to the workout,
+  and take back a Finish still waiting for the store. Finish sends the workout.finish as before,
+  the average effort as its session RPE (Q2). Finished is the same screen saying where the workout
+  is (saved on this device, synced with See it in history, or not saved with Try again, which
+  then puts the focus on the heading), and says nothing until this device's write answers.
+  Strength no longer opens `FinishSheet` or `Summary`, which stay for runs, classes and Fix. At a
+  desk Done fills the centred 390 px column. An exercise reached again with
+  no set at hand shows its dashes, Skipped or Stopped with its count, or 'All 4 sets done'. The
+  summary's estimates are rounded as Progress rounds them. Carried from v2/10f's review: a hold
+  is dropped as the navigation leaving the workout starts, so a navigation SvelteKit turns into a
+  full load drops it too. The e2e run, the nightly specs and the budgets are CI's to prove.
 - **Instrument v2 timed sets held (`v2/10f`), the sixth of eight for `v2/10`.** A timed set's
   Done reads Start, the owner's decision: the set screen becomes the hold (`HoldClock`, in
   `src/lib/ui/workout`), the time counting up from 0:00 on the screen's one clock over a bar

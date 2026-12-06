@@ -35,7 +35,7 @@ import {
 import { markAt, ms, usableAt } from './launch';
 import { PROGRAM_TZ, resetPrograms, seedProgram } from './program-support';
 import { query, TABS } from './support';
-import { afterDone, openMenu } from './workout-support';
+import { afterDone, openMenu, startFromOverview } from './workout-support';
 
 const RTT_MS = 300;
 /** 1.6 Mbps down and 750 kbps up, in bytes per ms. */
@@ -250,6 +250,8 @@ test.describe('the gym journey on a poor connection (4× CPU)', () => {
 			steps.push(`launch to Today's Start ${ms(today)}`);
 
 			await startLink(page).click();
+			// Before you start (v2/10h) reads the saved kit; its Start is the tap that writes the workout.
+			await startFromOverview(page, { timeout: 30_000 });
 			const usable = await usableAt(page, 30_000);
 			const started = usable.epoch - (await lastTap(page));
 			steps.push(`Start to a usable logger ${ms(started)}`);
@@ -295,6 +297,9 @@ test.describe('the gym journey on a poor connection (4× CPU)', () => {
 			// Start replaces the document (StartFlow.svelte), so time it from the first one's start.
 			await page.goto(href, { waitUntil: 'commit' });
 			const startedAt = await origin(page);
+			// Before you start (v2/10h) reads the saved kit with no answer from the network; Start is
+			// tapped as soon as it shows, and the logger is the page it opens.
+			await startFromOverview(page, { timeout: LIEFI_START_MS + 5_000 });
 			const started = (await usableAt(page, LIEFI_START_MS + 5_000)).epoch - startedAt;
 			steps.push(`/workout?start= to a usable logger ${ms(started)}`);
 			const store = await markAt(page, 'pc:store-open');

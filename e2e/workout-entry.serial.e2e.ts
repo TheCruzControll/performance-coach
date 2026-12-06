@@ -24,7 +24,7 @@ import { createMutation } from '../src/lib/domain/workout/mutations';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { openMore, PROGRAM_TZ, seedProgram, type SeededProgram } from './program-support';
 import { captureScreen, gotoHydrated, query, resetTrainingProfile, SAME_ORIGIN } from './support';
-import { historyAfterDone, readOutbox } from './workout-support';
+import { beforeStart, historyAfterDone, readOutbox, startFromOverview } from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ });
 
@@ -161,7 +161,11 @@ test('Today starts the strength session, then reads Resume for it', async ({ pag
 	await audit(page, 'Today with Start workout');
 
 	await start.click();
-	await expect(page).toHaveURL(/\/workout$/);
+	// Before you start (v2/10h): the session, read once. Nothing is started until its Start.
+	await expect(page).toHaveURL(`/workout?start=${lineageOf(STRENGTH)}`);
+	await expect(beforeStart(page).getByRole('heading', { level: 1 })).toHaveText(STRENGTH);
+	expect(await activeLineage(page)).toBeNull();
+	await startFromOverview(page);
 	await expect(exerciseHeading(page)).toHaveText('Back squat');
 	expect(await activeLineage(page)).toBe(lineageOf(STRENGTH));
 
@@ -244,6 +248,7 @@ test('a session finished here is done on Today reached in the app, before the ba
 	await openToday(page);
 	await expect(page.getByTestId('resume-slot')).toBeAttached();
 	await todayDay(page).getByTestId('start-workout').click();
+	await startFromOverview(page);
 	await expect(exerciseHeading(page)).toHaveText('Back squat');
 	// The shell never loads its bar again in this document: Today reads only what it left behind.
 	await page.evaluate(() => (window.requestIdleCallback = () => 0));
@@ -302,7 +307,9 @@ test.describe('with no signal', () => {
 		await openToday(page);
 		await page.route('**/api/workouts/**', (route) => route.abort('internetdisconnected'));
 		await todayDay(page).getByTestId('start-workout').click();
-		await expect(page).toHaveURL(/\/workout$/);
+		// Before you start reads the kit Today saved: no signal, no request, nothing started yet.
+		await expect(beforeStart(page).getByRole('listitem')).toHaveCount(5);
+		await startFromOverview(page);
 		await expect(exerciseHeading(page)).toHaveText('Back squat');
 		await expect
 			.poll(async () => (await readOutbox(page)).map((e) => e.envelope.type))
@@ -344,6 +351,18 @@ test.describe('in a desktop window', () => {
 		expect(Math.abs((await start.boundingBox())!.width - 260)).toBeLessThanOrEqual(1);
 		await captureScreen(page, testInfo, 'desktop-today-start');
 		await expectHoverAndFocus(page, start);
+		await page.keyboard.press('Enter');
+		// Before you start by keyboard: Tab reaches Start, and Enter starts the workout.
+		await expect(beforeStart(page)).toBeVisible();
+		const overviewStart = beforeStart(page).getByTestId('start-workout');
+		for (
+			let i = 0;
+			i < 6 && !(await overviewStart.evaluate((el) => el === document.activeElement));
+			i++
+		) {
+			await page.keyboard.press('Tab');
+		}
+		await expect(overviewStart).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(page).toHaveURL(/\/workout$/);
 		await expect(exerciseHeading(page)).toHaveText('Back squat');

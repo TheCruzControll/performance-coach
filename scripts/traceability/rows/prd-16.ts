@@ -297,7 +297,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: "The spec checks that the next exercise is announced and offered, not how fast a person takes it in. The real-device checklist's workout item (8) has never been run. The set is v2's screen since v2/10d, in the desk's centred column since v2/10e, and a timed set is held since v2/10f; the finish (v2/10g, v2/10h) is still to come.",
+			why: "The spec checks that the next exercise is announced and offered, not how fast a person takes it in. The real-device checklist's workout item (8) has never been run. The set is v2's screen since v2/10d, in the desk's centred column since v2/10e, and a timed set is held since v2/10f; the finish is Done and Finished since v2/10g, and a planned session is read in Before you start since v2/10h.",
 			closes: "The real-device checklist's item 8 on the iPhone, then `ui-signoff` after v2/10",
 			who: 'owner'
 		}
