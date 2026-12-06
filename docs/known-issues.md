@@ -8,6 +8,28 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
+  class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
+  done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no
+  distance (Q4); Done has no coach sentence and says 'saved' only on Finished (Q5); last week's
+  segments are not shown (Q6); the target intensity stays in the hint (Q7); 'Add something to
+  track' is for a session of your own (Q8); F9's start is not rebuilt (Q9); What kind is How was
+  it?'s first row (Q10); Save ends the class (Q11); Swap and Ask the coach move to the class's ×
+  menu (Q12) and stay in What happened? on a run (Q13); Leave it out clears an effort (Q14); a
+  run's before-you-start screen follows v2/10's Q1 (Q15). 13a builds only the words, the kept
+  time and the ten scale; no screen of the row shows yet. Closed by: the owner's answers, or
+  each default confirmed when the row's last sub-row merges.
+- **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
+  The kept time is the run's stopwatch less every logged segment's time, with no stored
+  per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch
+  (the × menu's Pause) pauses it. The run's total time stays the stopwatch's. Closed by: a stored
+  segment start, if the owner wants the exact time kept.
+- **A run's stored pace counts time-only segments with no distance (v2/13a, Q4).** A warm-up, a
+  timed recovery or a cool-down logs its time and no distance, so `run_records`' generated pace
+  (time over distance) reads slower than any segment run. Done shows 'Interval pace' for an
+  interval run, from the intervals alone, but History and the stored row keep the run's. Closed
+  by: a separate row that leaves time-only segments out of the stored pace (a migration).
+
 - **v2/17a's words rest on defaults the owner has not confirmed (spec Q5, Q11).** The weekly
   statement is composed from the stored numbers by rule ('A full week. Two things should change'),
   where Paper writes 'A strong week', which no rule judges. The review the list calls ready is the one

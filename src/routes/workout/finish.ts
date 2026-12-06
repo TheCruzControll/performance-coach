@@ -15,10 +15,13 @@
  * - the strength finish's three facts and its sentence (v2/10g, FinishScreen.svelte): the sets
  *   against the plan, the heaviest set or the new best, the average effort (which the finish
  *   carries as the session RPE, spec Q2), and a new best in one sentence; Finished's line.
+ * - a run's and a class's facts and a run's open-segments sentence (v2/13): the distance, the time
+ *   and the interval pace or the pace; the class's effort and its first two metrics.
  * Plain .ts with no runes: the store and the clock are given.
  */
 import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
 import type { NotSaved, WorkoutStore } from '#lib/client/workout/store.ts';
+import type { ProfileDistanceUnit } from '#lib/domain/profile/types.ts';
 import { OTHER_SESSION_KIND_LABEL } from '#lib/domain/training/vocabulary.ts';
 import {
 	cleanFloat,
@@ -38,6 +41,9 @@ import { unfinishedSets } from '#lib/domain/workout/substitution.ts';
 import { kitBests, summarizeWorkout, workoutDuration } from '#lib/domain/workout/summary.ts';
 import type { BestSet, ExerciseResult, Pr, WorkoutSummary } from '#lib/domain/workout/summary.ts';
 import { FINISHED_WORDS, numberWord } from '#lib/ui/workout/set-screen-words.ts';
+import { distanceText, segmentItems } from './run/run-log.ts';
+import { paceWords } from './run/run-screen.ts';
+import { metricValue } from './session/session-words.ts';
 
 /** The session RPE chips: 1 to 10. */
 export const FINISH_RPE_CHIPS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -515,6 +521,67 @@ export function recordLine(summary: WorkoutSummary): string | null {
 	const exercise = summary.exercises.find((e) => e.exerciseId === record.exerciseId);
 	return recordSentence(record, exercise?.best ?? null, summary.units);
 }
+
+// ---- A run's and a class's finish (v2/13) ----------------------------------------------------
+
+/**
+ * The pace of the intervals the run logged: their time over their distance, in seconds per km;
+ * null with no interval logged with both. A run of intervals is judged by them, not by its
+ * warm-up and its recoveries, which have a time and no distance.
+ */
+export function intervalPace(view: WorkoutView): number | null {
+	const logged = (view.run?.segments ?? []).filter(
+		(s) => s.kind === 'interval' && (s.distanceMetres ?? 0) > 0 && s.durationSeconds !== null
+	);
+	const metres = logged.reduce((sum, s) => sum + s.distanceMetres!, 0);
+	const seconds = logged.reduce((sum, s) => sum + s.durationSeconds!, 0);
+	return metres > 0 ? (seconds * 1000) / metres : null;
+}
+
+/**
+ * A run's facts (9.3), each left out without its value: Distance '5.8 km', Time '38:00', and
+ * 'Interval pace' '3:45 per km' when an interval was logged with both, else the run's 'Pace'.
+ * Heart rate is not a fact: it stays on the segment and in History.
+ */
+export function runFacts(view: WorkoutView, unit: ProfileDistanceUnit): Labelled[] {
+	const run = view.run;
+	const facts: Labelled[] = [];
+	if (run?.distanceMetres != null)
+		facts.push({ label: 'Distance', value: distanceText(run.distanceMetres, unit) });
+	if (run?.durationSeconds != null)
+		facts.push({ label: 'Time', value: formatDuration(run.durationSeconds) });
+	const interval = intervalPace(view);
+	if (interval !== null) facts.push({ label: 'Interval pace', value: paceWords(interval, unit) });
+	else if (run?.paceSecondsPerKm != null)
+		facts.push({ label: 'Pace', value: paceWords(run.paceSecondsPerKm, unit) });
+	return facts;
+}
+
+/**
+ * A class's facts (9.4): Effort '8 of 10', then the first two of its metrics that have a value,
+ * each by its label ('Rounds' '6', 'Sparred' 'Yes').
+ */
+export function otherFacts(view: WorkoutView): Labelled[] {
+	const { other } = view;
+	if (!other) return [];
+	const facts: Labelled[] =
+		other.rpe !== null ? [{ label: 'Effort', value: `${other.rpe} of 10` }] : [];
+	const metrics = other.metrics.filter((m) => typeof m.value !== 'string' || m.value.trim() !== '');
+	return [...facts, ...metrics.slice(0, 2).map((m) => ({ label: m.label, value: metricValue(m) }))];
+}
+
+/** The planned segments of a run with nothing logged at them: what Finishing leaves not done. */
+export const openSegments = (view: WorkoutView): number =>
+	segmentItems(view).filter((i) => i.target !== null && i.logged === null).length;
+
+/**
+ * Done's sentence when Finish comes before the plan is run (9.3): `3 planned segments are still
+ * open. Finishing leaves them not done.`
+ */
+export const openSegmentsLine = (open: number): string =>
+	open === 1
+		? '1 planned segment is still open. Finishing leaves it not done.'
+		: `${open} planned segments are still open. Finishing leaves them not done.`;
 
 /** What Finished (9.3) reads from the page: the sync status and this device's writes. */
 export interface FinishedFrom {

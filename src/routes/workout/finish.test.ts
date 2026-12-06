@@ -7,6 +7,8 @@ import { estimateOneRepMax } from '#lib/domain/e1rm.ts';
 import { sessionLoad } from '#lib/domain/load.ts';
 import { formatWeight, roundEstimate } from '#lib/domain/units.ts';
 import { createMutation } from '#lib/domain/workout/index.ts';
+import type { CustomMetric } from '#lib/domain/training/types.ts';
+import type { RunSegmentKind } from '#lib/domain/training/vocabulary.ts';
 import type {
 	LoggedSet,
 	Mutation,
@@ -34,11 +36,16 @@ import {
 	finishValues,
 	finishWorkout,
 	hintFor,
+	intervalPace,
+	openSegments,
+	openSegmentsLine,
 	openSets,
 	openWorkingSets,
+	otherFacts,
 	recordLine,
 	recordOf,
 	recordSentence,
+	runFacts,
 	summaryOf,
 	summaryWords,
 	valuesOf,
@@ -969,5 +976,151 @@ describe('Done on a second device, a class started and logged on another', () =>
 		});
 		// The sheet opened on the class's minutes, saying where they came from.
 		expect(durationHint(opened, now)).toBe(LOGGED);
+	});
+});
+
+describe('a run’s and a class’s finish (v2/13)', () => {
+	/** A run's segment of `kind`, as the run screen sends it. */
+	const logged = (
+		position: number,
+		kind: RunSegmentKind,
+		distanceMetres: number | null,
+		durationSeconds: number | null
+	) =>
+		createMutation(
+			'run.segment',
+			{
+				workoutId: W,
+				at: at(1),
+				payload: { position, kind, distanceMetres, durationSeconds, avgHr: null, rpe: null }
+			},
+			fresh
+		);
+
+	/** A warm-up, three 400 m intervals in 1:30 with two 1:30 recoveries, a cool-down: 1.2 km in 27:30. */
+	const intervals = () =>
+		sessionView(KITS.run, [
+			logged(1, 'warm_up', null, 600),
+			logged(2, 'interval', 400, 90),
+			logged(3, 'recovery', null, 90),
+			logged(4, 'interval', 400, 90),
+			logged(5, 'recovery', null, 90),
+			logged(6, 'interval', 400, 90),
+			logged(7, 'cool_down', null, 600),
+			runTotalsLog(1200, 1650)
+		]);
+
+	it('gives a run of intervals Distance, Time and the intervals’ own pace', () => {
+		const view = intervals();
+		expect(intervalPace(view)).toBe(225);
+		expect(runFacts(view, 'km')).toEqual([
+			{ label: 'Distance', value: '1.2 km' },
+			{ label: 'Time', value: '27:30' },
+			{ label: 'Interval pace', value: '3:45 per km' }
+		]);
+	});
+
+	it('says the same run in miles: its distance and its paces per mile', () => {
+		expect(runFacts(intervals(), 'mi')).toEqual([
+			{ label: 'Distance', value: '0.75 mi' },
+			{ label: 'Time', value: '27:30' },
+			{ label: 'Interval pace', value: '6:02 per mi' }
+		]);
+	});
+
+	it('times the intervals together: their time over their distance, rounded as pace is shown', () => {
+		const view = sessionView(KITS.run, [
+			logged(2, 'interval', 400, 88),
+			logged(4, 'interval', 400, 92),
+			logged(6, 'interval', 400, 91),
+			logged(7, 'interval', 1000, null),
+			logged(8, 'easy', 5000, 1500)
+		]);
+		// 271 s over 1.2 km.
+		expect(intervalPace(view)).toBeCloseTo(225.83, 2);
+		expect(runFacts(view, 'km').at(-1)).toEqual({ label: 'Interval pace', value: '3:46 per km' });
+	});
+
+	it('gives a run with no interval its Pace', () => {
+		const view = sessionView(KITS.run, [logged(1, 'easy', 5000, 1650), runTotalsLog(5000, 1650)]);
+		expect(intervalPace(view)).toBeNull();
+		expect(runFacts(view, 'km')).toEqual([
+			{ label: 'Distance', value: '5 km' },
+			{ label: 'Time', value: '27:30' },
+			{ label: 'Pace', value: '5:30 per km' }
+		]);
+	});
+
+	it('leaves out a fact without its value, and every fact of a run with nothing logged', () => {
+		const totals = createMutation(
+			'run.log',
+			{
+				workoutId: W,
+				at: at(1),
+				payload: { distanceMetres: null, durationSeconds: 600, avgHr: null }
+			},
+			fresh
+		);
+		const timed = sessionView(KITS.run, [logged(1, 'warm_up', null, 600), totals]);
+		expect(runFacts(timed, 'km')).toEqual([{ label: 'Time', value: '10:00' }]);
+		const view = sessionView(KITS.run, []);
+		expect(runFacts(view, 'km')).toEqual([]);
+		expect(runFacts(viewOf([]), 'km')).toEqual([]);
+	});
+
+	it('counts the planned segments with nothing logged, and says them as a sentence', () => {
+		expect(openSegments(sessionView(KITS.run, []))).toBe(14);
+		expect(openSegments(intervals())).toBe(7);
+		expect(openSegments(sessionView(KITS.other, []))).toBe(0);
+		expect(openSegmentsLine(1)).toBe(
+			'1 planned segment is still open. Finishing leaves it not done.'
+		);
+		expect(openSegmentsLine(9)).toBe(
+			'9 planned segments are still open. Finishing leaves them not done.'
+		);
+	});
+
+	const sparred = (rpe: number | null, more: CustomMetric[] = []) =>
+		createMutation(
+			'other.log',
+			{
+				workoutId: W,
+				at: at(1),
+				payload: {
+					kind: 'class',
+					durationMinutes: 90,
+					rpe,
+					metrics: [
+						{ key: 'rounds', label: 'Rounds', unit: null, value: 6 },
+						{ key: 'sparred', label: 'Sparred', unit: null, value: true },
+						...more
+					],
+					notes: null
+				}
+			},
+			fresh
+		);
+
+	it('gives a class its Effort and its first two metrics', () => {
+		expect(otherFacts(sessionView(KITS.other, [sparred(8)]))).toEqual([
+			{ label: 'Effort', value: '8 of 10' },
+			{ label: 'Rounds', value: '6' },
+			{ label: 'Sparred', value: 'Yes' }
+		]);
+		const three = sparred(8, [{ key: 'kcal', label: 'Energy', unit: 'kcal', value: 420 }]);
+		expect(otherFacts(sessionView(KITS.other, [three])).map((f) => f.label)).toEqual([
+			'Effort',
+			'Rounds',
+			'Sparred'
+		]);
+	});
+
+	it('leaves out the effort a class was not given, and a note with no words', () => {
+		const blank = sparred(null, [{ key: 'clinch', label: 'Clinch', unit: null, value: '  ' }]);
+		expect(otherFacts(sessionView(KITS.other, [blank])).map((f) => f.label)).toEqual([
+			'Rounds',
+			'Sparred'
+		]);
+		expect(otherFacts(sessionView(KITS.other, []))).toEqual([]);
 	});
 });

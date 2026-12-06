@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { CustomMetric } from '#lib/domain/training/types.ts';
 import { OTHER_SESSION_KINDS } from '#lib/domain/training/vocabulary.ts';
+import { workoutDayKits } from '../../../../tests/fixtures/workout-day';
+import type { OtherKit, WorkoutView } from '#lib/domain/workout/index.ts';
 import {
+	CLASS_PAUSED_HINT,
+	classHint,
 	effortSentence,
 	effortWord,
 	keptSummary,
 	KIND_CHOICES,
 	metricValue,
 	notesValue,
-	ownSessionLine
+	ownSessionLine,
+	saveWords
 } from './session-words.ts';
 
 const metric = (label: string, value: CustomMetric['value'], unit: string | null = null) => ({
@@ -111,5 +116,42 @@ describe('ownSessionLine', () => {
 		expect(ownSessionLine(new Date(at(21, 0)).toISOString(), at(21, 23))).toBe(
 			'Today · your own session'
 		);
+	});
+});
+
+describe('the class live screen and its Save (v2/13)', () => {
+	const KIT = workoutDayKits({ date: '2026-11-06' }).other;
+	/** Only what classHint reads of a view. */
+	const view = (plannedSessionId: string | null, kit: OtherKit | null): WorkoutView =>
+		({ workout: { plannedSessionId }, kit }) as unknown as WorkoutView;
+
+	it('tells a planned class its minutes and effort, and to finish when out', () => {
+		expect(classHint(view('plan', KIT))).toBe(
+			'90 min planned at effort 7. Finish when you’re out.'
+		);
+	});
+
+	it('tells a planned class with no target effort its minutes alone', () => {
+		const kit: OtherKit = { ...KIT, other: { ...KIT.other, targetRpe: null } };
+		expect(classHint(view('plan', kit))).toBe('90 min planned. Finish when you’re out.');
+	});
+
+	it('tells a session of your own that the clock is all there is to do', () => {
+		const own = 'The clock is all there is to do. Finish when you’re out.';
+		expect(classHint(view(null, null))).toBe(own);
+		expect(classHint(view(null, KIT))).toBe(own);
+		// A planned class whose kit this device lacks has no minutes to say.
+		expect(classHint(view('plan', null))).toBe(own);
+	});
+
+	it('says what a paused clock waits for', () => {
+		expect(CLASS_PAUSED_HINT).toBe('Paused. The × menu resumes it.');
+	});
+
+	it('saves a class as a class, and every other kind as a session', () => {
+		expect(saveWords('class')).toBe('Save class');
+		for (const kind of OTHER_SESSION_KINDS.filter((k) => k !== 'class')) {
+			expect(saveWords(kind), kind).toBe('Save session');
+		}
 	});
 });
