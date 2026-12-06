@@ -541,10 +541,25 @@ and updates milestones.md.
   committed before another row takes the stepper, a reload that brings the same values keeps the
   steps, and a red line raised under 'Why' is drawn once the body shows; Swap's conflict clears
   its switch too, Try again hands the focus to the first alternative, and a name keeps a word in
-  capitals ('Swap RDL for'). A value only looked at is posted as stored once `NumberStepper`
-  commits only what was typed (`fix/stepper-untouched-value`, on main first). Every field Adjust
-  and Swap post keeps its name and action; no service, route or toast changes. The e2e run is CI's
-  to prove.
+  capitals ('Swap RDL for'). A value only looked at is posted as stored, as `NumberStepper`
+  commits only what was typed (#758). Every field Adjust and Swap post keeps its name and action;
+  no service, route or toast changes. The e2e run is CI's to prove.
+- **Instrument v2 session at a desk (`v2/08c`), the seventh of `v2/08`'s seven.** From 1024 px a
+  session's page sits beside its week: at the left Train's week head (its position with the arrows
+  to the weeks either side, its title and its status, without the note line or More) and its lines,
+  the session's own marked and each a link to its page, busy while it loads; at the right the
+  session behind a hairline, its back link hidden, its when and Change on one line over a larger
+  title, and Start 260 px wide under the rows. The measure is 65.5 rem, so 440, 56 and 496 px fit
+  inside the gutters. The load adds `week` (`sessionWeek` in `src/lib/ui/program/session-words.ts`),
+  read with the session's other reads at once on the pool and null for an older version or when
+  its read fails, which leaves the page one readable column. `WeekLines` takes the `current`
+  session, which turns today's line down to 400. `/train` stays one column with nothing picked
+  (Q5). Change's right-hand panel, an edit as a dialog over it and the week's line after a move or
+  a skip now have their desktop checks, and a skip at a desk hands the focus to the title. From
+  08b2's review: a pace jumps 15 s with Page Up and Page Down, and Adjust's notes name a share of a
+  1RM that results moved as off its step too. The Changes test that failed with 'Transition was
+  aborted because of timeout' waits for Back's cross-fade to end before it resizes the window. The
+  e2e run is CI's to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its

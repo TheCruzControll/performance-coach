@@ -24,6 +24,8 @@ import { weekdayOf } from '../src/lib/domain/calendar';
 import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import {
+	expectDialogOverPanel,
+	expectRightPanel,
 	lineDay,
 	lineName,
 	PROGRAM_TZ,
@@ -451,8 +453,8 @@ test.describe('a program that starts next week', () => {
 		await expect(toastWith(page, 'Adjusted Bench press · version 2')).toBeVisible();
 	});
 
-	// Needs NumberStepper to commit only what was typed (on main before this row): until then, an
-	// untouched number is read back on blur and rounded to its step.
+	// NumberStepper commits only what was typed (PR 758), so a number only looked at is never read
+	// back on blur and rounded to its step.
 	test('a distance between its steps, only looked at, is posted as stored, and Save says nothing has changed', async ({
 		page,
 		request
@@ -846,11 +848,13 @@ test.describe('a program that starts next week', () => {
 			expect(await change.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
 			expect(await change.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 
+			// Change is the right-hand panel (v2/08c); Adjust a centred dialog over it.
 			await page.keyboard.press('Enter');
-			await expect(menu(page)).toBeVisible();
+			await expectRightPanel(menu(page));
 			await expectNoSideScroll(page);
 			await menuRow(page, 'adjust-session').click();
 			await expect(adjustSheet(page).getByRole('spinbutton').first()).toBeVisible();
+			await expectDialogOverPanel(page, adjustSheet(page), menu(page));
 			await expectNoSideScroll(page);
 			await captureScreen(page, testInfo, 'session-adjust-desktop');
 		});
