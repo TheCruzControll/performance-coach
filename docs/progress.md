@@ -3,7 +3,7 @@
 What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
 [milestones.md](milestones.md). Update this file in the change that moves a line.
 
-Last updated: 2026-12-05, from `main` at the merge of #767.
+Last updated: 2026-12-05, from `main` at the merge of #784.
 
 ## Milestones
 
@@ -42,7 +42,7 @@ and updates milestones.md.
   measured the precache at 287 files and 1,064.5 KB (run 47583796659 on d5ab3c27), under the
   owner's 300 files and 1,100 KB, and `main` with v2/10d and v2/14e in at 289 files and 1,067.4 KB
   (run 47590411521 on 3565321c). Online such a font is fetched when a character needs it; offline
-  that character draws in the fallback, or in the family's latin face for the four code points
+  that character draws in the fallback, or in the family's latin face for the seven code points
   both files cover. `pnpm budgets` now lists the 25 largest precached files with their source
   modules and the totals by kind (docs/performance.md, "Budgets (enforced)").
 - A re-plan for new priorities keeps the block the owner is in whole (S6): when the season goes on
@@ -136,11 +136,10 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** Merged: `v2/05a` to `v2/05f`, every `v2/08` and
-  `v2/19` row, `v2/10a` to `v2/10f` and `v2/14a` to `v2/14f`. In flight: `v2/05g` (the review as a
-  line per answer, the last of the first run) and `v2/14g` (the desktop list), open pull requests.
-  After them come `v2/10g` and `v2/10h`, each after the one before. `v2/11` to `v2/13`, `v2/15` to
-  `v2/18` and `v2/20` wait on specs written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** One is an open pull request: `v2/14g` (Progress at
+  a desk, PR 783, in its first fix round). `v2/10g` is being built, and `v2/10h` comes after it.
+  `v2/05`, `v2/08` and `v2/19` are complete. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20`
+  wait on specs written from Paper (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
@@ -350,8 +349,8 @@ and updates milestones.md.
   words typed and a decision on its way, and sends it once; only the copy the owner acted in
   moves focus or says an alert. `/design` → Coach shows the rows and the panel's body. A proposal's page now takes focus after a decision only
   while focus is nowhere else, and draws the ring on its title and line after a key; the unsent
-  question kept for a reload no longer throws where storage is blocked. The e2e run and the
-  budgets are CI's to prove.
+  question kept for a reload no longer throws where storage is blocked. Its e2e run and the
+  budgets passed in `main`'s full run 47607216918.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
@@ -387,15 +386,15 @@ and updates milestones.md.
   Name and units does. The other steps still show their Profile editor until their own sub-row. A
   return visit to the welcome says where you stopped, with Pick up there. A step that cannot load
   says so with Try again. At a desk the step is a 480 px column whose body scrolls inside it until
-  05g. Next: `v2/05b` to `v2/05g`. The e2e run is CI's to prove.
+  05g. Next: `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 first run, the goals (`v2/05b`).** With no goal yet the step offers an event
   with a date or something to improve, and Continue waits for one. Then the goals are lines in
   order, 'First' and 'Then', with 'Add another goal', which asks the kind first. A goal opens Make
   it the first goal, Change the details and Delete this goal; making one first stores the order
   and says so. Onboarding's own goal form is a name and lines (When, Training, Type, Target, Rules;
   or Training, Improve, Measured by, By when), each a sheet over it, saved as Profile saves a goal.
-  On a phone the welcome no longer jumps when its field arrives. Next: `v2/05c` to `v2/05g`. The
-  e2e run is CI's to prove.
+  On a phone the welcome no longer jumps when its field arrives. Next: `v2/05g`. The e2e run
+  is CI's to prove.
 - **Instrument v2 first run, experience and lifts (`v2/05c`).** Experience keeps its rows and
   sheets, and adds a discipline from the list's last line, 'Add something else'. Strength lists
   the four main lifts (back squat, bench press, deadlift, overhead press), each its answer or
@@ -403,7 +402,7 @@ and updates milestones.md.
   lifts come from 'Add another lift'. The skip link, 'Skip, week one will find them', is the
   answer 'I don't know my numbers': stored, the step completed, shown only until a lift is in.
   Profile's Experience and Strength are unchanged, and edit what onboarding entered. Next:
-  `v2/05d` to `v2/05g`. The e2e run is CI's to prove.
+  `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 first run, running, Muay Thai and equipment (`v2/05d`).** Running and Muay Thai
   are a question each, asked only for a part in play or saved: a line per number (a week's
   distance and runs, the longest run, the easy pace, the three heart rates; Muay Thai's sessions,
@@ -415,7 +414,7 @@ and updates milestones.md.
   saves it, and Profile edits it.
   From the review of `v2/05c`: a saved lift whose number is cleared stays in the step and is
   refused on its row instead of being set aside, and a strength skip that cannot save leaves the
-  step as it was. `StepperRow` is on `/design`. Next: `v2/05e` to `v2/05g`. Its e2e run passed in
+  step as it was. `StepperRow` is on `/design`. Next: `v2/05g`. Its e2e run passed in
   `main`'s full run 47590411521.
 - **Instrument v2 first run, the week (`v2/05e`).** The schedule step asks four questions. Which
   days: a tick list, its button saying how many ('Six days, continue') and waiting for one; the
@@ -428,7 +427,7 @@ and updates milestones.md.
   back one question. From its own review: Back and Finish later save whatever differs from what
   is stored, an answer an earlier Continue carried along included, Days with no day ticked is
   left as stored, and the deployed journey answers four days, so its week 1 is the one it was.
-  The xl stepper is on `/design`. Next: `v2/05f` and `v2/05g`. The e2e run is CI's to prove.
+  The xl stepper is on `/design`. Next: `v2/05g`. Its e2e run passed in `main`'s full run 47607216918.
 - **Instrument v2 first run, injuries, exercises and body (`v2/05f`).** Injuries is a line per
   injury, each opening Profile's injury screen, then 'Add an injury' ('Add another' once there is
   one); it has no skip link, so with none told Continue stores none. The exercises are one list:
@@ -438,7 +437,8 @@ and updates milestones.md.
   strong feelings', 'Skip, plan without it'). Every answer is saved as Profile saves it, and
   Profile edits it. From the review of `v2/05e`: a Continue on Days that cannot save leaves the
   days a week as stored, so a later Back changes nothing, and Back or Finish later no longer show
-  the stored days again while they save. Next: `v2/05g`. The e2e run is CI's to prove.
+  the stored days again while they save. Next: `v2/05g`. Its e2e run passed in `main`'s full
+  run 47607216918.
 - **Instrument v2 first run, the review (`v2/05g`).** The last step is one line per answer, each
   a link to the step that asks it and back: Goals, Training, Week ('Six days, about an hour') and
   Where first, as drawn, then the name, lifts, running, Muay Thai, injuries, exercises and body
@@ -530,8 +530,9 @@ and updates milestones.md.
   note), read once a view, and tells an owner back after a longer break of the empty period. A
   figure said "a week" counts the weeks since the owner's first workout, on the home, on every
   view and in the running service's means. `GeneralView`, `GeneralTrends`, `view-layout.ts`, the
-  route's `+page.ts` and its lazy sections are deleted. The desktop list is `v2/14g`. The e2e run
-  is CI's to prove; CI run 47593800036 measured the precache at 285 files and 1,060.1 KB.
+  route's `+page.ts` and its lazy sections are deleted. The desktop list is `v2/14g`. CI run
+  47593800036 measured the precache at 285 files and 1,060.1 KB. Its e2e run and the budgets
+  passed in `main`'s full run 47607216918.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
@@ -644,8 +645,8 @@ and updates milestones.md.
   a skip now have their desktop checks, and a skip at a desk hands the focus to the title. From
   08b2's review: a pace jumps 15 s with Page Up and Page Down, and Adjust's notes name a share of a
   1RM that results moved as off its step too. The Changes test that failed with 'Transition was
-  aborted because of timeout' waits for Back's cross-fade to end before it resizes the window. The
-  e2e run is CI's to prove.
+  aborted because of timeout' waits for Back's cross-fade to end before it resizes the window. Its
+  e2e run passed in `main`'s full run 47607216918.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its
@@ -697,8 +698,8 @@ and updates milestones.md.
   size. Carried from v2/10e's review: at a desk
   'Your plan changed' sits under the × out of the centred set's flow, so it moves nothing;
   `seedWorkout` takes the exercise's `position`, and the eight copies of `setPosition` in the e2e
-  specs are one helper (`e2e/workout-support.ts`). The e2e run, the nightly specs and the budgets
-  are CI's to prove.
+  specs are one helper (`e2e/workout-support.ts`). Its e2e run, the nightly specs and the budgets
+  passed in `main`'s full run 47607216918, with the precache at 285 files and 1,068.4 KB.
 - **Instrument v2 set at a desk (`v2/10e`), the fifth of eight for `v2/10`.** From 1024 px the set,
   the resting screen and the exercise's state sit alone in a 390 px column (`--workout-focus`),
   centred across the window and down the room under the top line, 40 px above its foot, each block
@@ -710,8 +711,8 @@ and updates milestones.md.
   exercise's first set than on its next (known-issues). The precache cap notes are closed: with the
   latin-ext fonts out it has 32.6 KB of room. Carried from v2/10d: `e2e/workout-start.serial.e2e.ts`
   seeds with the owner's session whatever test runs first, and `e2e/workout-rest.e2e.ts` opens its
-  exercise where the device keeps the place. The e2e run, the nightly desktop specs and the budgets
-  are CI's to prove.
+  exercise where the device keeps the place. Its e2e run, the nightly desktop specs and the
+  budgets passed in `main`'s full run 47607216918.
 - **Instrument v2 set screen (`v2/10d`), the fourth of eight for `v2/10`.** The strength workout
   is focus mode: `TopLine` (the × that opens the workout menu, the sync status, the plain clock)
   takes the header's place, the gutter is 28 px, and a set is the whole screen
@@ -736,9 +737,9 @@ and updates milestones.md.
   inside the gutter. The top line's right side spans its room, so the sync status arriving shifts
   nothing as the app starts. Each workout route passes the Shell its own top line, and focus
   mode's layout is `/workout`'s page CSS: with the latin-ext fonts out, the precache is 289 files
-  and 1,067.4 KB decoded on main at 3565321c, run 47590228871 (docs/performance.md). The e2e run,
-  the nightly specs and the budgets are CI's to prove, and the set screen's perf figures a local
-  run's.
+  and 1,067.4 KB decoded on main at 3565321c, run 47590228871 (docs/performance.md). Its e2e run,
+  the nightly specs and the budgets passed in `main`'s full run 47607216918; the set screen's perf
+  figures are a local run's.
 - **Instrument v2 set sheets (`v2/10c`), the third of eight for `v2/10`.** Four sheets in
   `src/routes/workout`, each taking its data and callbacks as props: `StepperSheet` (N1, the set's
   numbers in a dialog named by the set with no title drawn, `BottomSheet`'s new `hideTitle`; N2, I
