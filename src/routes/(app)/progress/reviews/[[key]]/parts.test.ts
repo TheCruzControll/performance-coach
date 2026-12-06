@@ -116,6 +116,7 @@ const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => ({
 	stale: null,
 	writeUp: null,
 	nextWeek: null,
+	nextFact: null,
 	detail: [
 		{ part: 'sessions', name: 'Sessions', value: '5 of 6' },
 		{ part: 'trends', name: 'Trends', value: '1 up, 1 steady' },

@@ -68,6 +68,7 @@ import { ensureDueReviews } from '../../review-prompt.server.ts';
 import { slotWords } from '../../progress-words.ts';
 import { cycleKey, cycleReviewData, type CycleReviewData } from './cycle-data.ts';
 import { nextCycleView } from './next-cycle-data.ts';
+import { nextWeekFact, type NextWeekFact } from './next-week-facts.ts';
 import {
 	blockTitle,
 	EMPTY_LEAD,
@@ -214,8 +215,10 @@ export interface WeeklyReviewData {
 	writeUp: string | null;
 	/** The write-up as the screen first shows it (loadReviews); absent before M6. */
 	narration?: Narration;
-	/** Next week's card; null for a review written before M6. */
+	/** Next week's decision, or what was decided; null for a review written before M6. */
 	nextWeek: NextWeekView | null;
+	/** What the facts say about next week, and the Keep sheet's words (next-week-facts.ts). */
+	nextFact: NextWeekFact | null;
 	/** The week in detail's lines (D1), each opening its part; none for a review written before M6. */
 	detail: DetailLine[];
 	/**
@@ -229,6 +232,7 @@ export interface WeeklyReviewData {
 export interface NextWeekItemView {
 	id: string;
 	label: string;
+	/** What changes, from the row's words ('85 kg'): the whole prescription only when no narrower. */
 	before: string | null;
 	after: string | null;
 	why: string;
@@ -289,6 +293,10 @@ export interface NextWeekView {
 	link: { href: string; label: string } | null;
 	/** A deload's evidence and changes; absent on every other card. */
 	deload?: DeloadView;
+	/** The version an applied decision made; null when it has none (applied, only). */
+	version?: number | null;
+	/** The reason the owner gave when keeping next week as planned; null when they gave none. */
+	note?: string | null;
 }
 
 export type ReviewsData =
@@ -533,6 +541,34 @@ function passedWords(date: IsoDate | null, today: IsoDate): string {
 	return date < today ? `${day} has passed` : `${day}’s session has started`;
 }
 
+/**
+ * A change's row cut to what it changes: a set's words read '3 × 5 @ RPE 8, 85 kg, rest 2:30' and
+ * '3 × 5 @ RPE 8, 87.5 kg, rest 2:30', and the change is '85 kg' to '87.5 kg'. The parts (split at
+ * the commas) both sides share are dropped; each side keeps its own, in order. Both words as
+ * stored when nothing narrower can be told: a side with nothing of its own (a part only added or
+ * only removed), or a side missing (a session added or removed).
+ */
+export function changedWords(
+	before: string | null,
+	after: string | null
+): { before: string | null; after: string | null } {
+	if (before === null || after === null) return { before, after };
+	/** The parts of `own` that `other` does not also have, each shared part counted once. */
+	const only = (own: string, other: string) => {
+		const spare = new Map<string, number>();
+		for (const part of other.split(', ')) spare.set(part, (spare.get(part) ?? 0) + 1);
+		return own.split(', ').filter((part) => {
+			const n = spare.get(part) ?? 0;
+			if (n > 0) spare.set(part, n - 1);
+			return n === 0;
+		});
+	};
+	const [left, right] = [only(before, after), only(after, before)];
+	return left.length && right.length
+		? { before: left.join(', '), after: right.join(', ') }
+		: { before, after };
+}
+
 /** A half step's values in words, in the units its row's 'after' uses ('86.25 kg · RPE 7.5'). */
 export function halfWords(op: ProgramOp, after: string | null): string {
 	const v = op as unknown as Partial<Record<string, number>>;
@@ -606,11 +642,13 @@ export function nextWeekView(
 				title: n === null ? NEXT_WEEK_TITLES.applied : `Next week updated · version ${n}`,
 				link:
 					n === null ? null : { href: `/train/history/${n}`, label: `See version ${n} in History` },
+				version: n,
 				...(replan && { deload: deloadDetail(view) })
 			});
 		}
 		case 'rejected':
 			return card('rejected', proposal?.decisionNote ?? 'Next week stays as planned.', {
+				note: proposal?.decisionNote || null,
 				...(replan && { deload: deloadDetail(view) })
 			});
 		case 'superseded':
@@ -635,8 +673,7 @@ export function nextWeekView(
 				return {
 					id: o.id,
 					label: row?.label ?? 'Change',
-					before: row?.before ?? null,
-					after: row?.after ?? null,
+					...changedWords(row?.before ?? null, row?.after ?? null),
 					why: o.why ?? '',
 					half: o.halfStep && halfWords(o.halfStep, row?.after ?? null),
 					passed: o.ahead ? null : passedWords(o.sessionDate, today)
@@ -743,6 +780,7 @@ export function weeklyReviewData(
 		stale: view.stale ? staleNotice(changes, REFRESHABLE.includes(view.decision.state)) : null,
 		writeUp: view.writeUp.state === 'written' ? view.writeUp.text : null,
 		nextWeek,
+		nextFact: nextWeekFact(nextWeek),
 		detail: weeklyDetailLines(words),
 		parts: weeklyParts(words)
 	};

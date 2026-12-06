@@ -5,8 +5,9 @@
  * the card shows. A stale or late deload's 'Propose again' is proposeDeloadAgainAction, below. The
  * service stays the authority and checks every choice again.
  *
- * The form: `reviewId`; each ticked change as an `item` (its id); a change's choice as
- * `choice:<id>`, 'proposed' or 'half_step' (proposed when absent); Keep's optional `note`; and
+ * The form: `reviewId`; each change taken as an `item` (its id) with its choice as
+ * `choice:<id>`, 'proposed' or 'half_step' (proposed when absent), or, without JavaScript, the
+ * radios' `choice:<id>` alone with 'leave' too (choicesOf); Keep's optional `note`; and
  * `accept` on a deload's card (taken whole, no items; the service refuses it on a change list).
  * - applied → { outcome: 'applied', words, href }: the toast, and Train at the week that holds
  *   next week; Keep on a review applied meanwhile → { outcome: 'applied' }: the card, reloaded
@@ -66,22 +67,36 @@ export function appliedWords(versionNumber: number | null, passed: number): stri
 /** Generate with every change left out: keeping next week as planned is its own action. */
 export const NOTHING_TICKED = 'Tick at least one change, or keep next week as planned.';
 
-/** The posted choices: each ticked change once, at the choice posted beside it. */
+/** The name prefix of a change's choice field. */
+const CHOICE = 'choice:';
+
+/**
+ * The posted choices, each change once, at the choice posted beside it (7.6 of the v2/17 spec):
+ * - with JavaScript each change taken is an `item` (its id), with `choice:<id>` 'half_step' when
+ *   it is taken at its half step (otherwise proposed); a change left out posts neither
+ * - without it, the sheet's three radios post `choice:<id>` alone, 'proposed', 'half_step' or
+ *   'leave'; an id with no `item` is taken when its choice is proposed or half_step
+ * - 'leave' leaves the change out whether or not an `item` was posted for it
+ * An id the review does not offer is not dropped here: the service refuses it (next-week.ts
+ * choose), so a stale or unknown id is never applied.
+ */
 export function choicesOf(form: FormData): {
 	reviewId: string;
 	items: NextWeekItem[];
 	note: string | null;
 } {
-	const ids = [...new Set(form.getAll('item').map(String))];
+	const posted = form.getAll('item').map(String);
+	const chosen = [...form.keys()]
+		.filter((name) => name.startsWith(CHOICE))
+		.map((name) => name.slice(CHOICE.length));
+	const items = [...new Set([...posted, ...chosen])].flatMap((id): NextWeekItem[] => {
+		const choice = form.get(`${CHOICE}${id}`);
+		if (choice === 'leave') return [];
+		if (!posted.includes(id) && choice !== 'proposed' && choice !== 'half_step') return [];
+		return [{ id, choice: choice === 'half_step' ? 'half_step' : 'proposed' }];
+	});
 	const note = String(form.get('note') ?? '').trim();
-	return {
-		reviewId: String(form.get('reviewId') ?? ''),
-		items: ids.map((id) => ({
-			id,
-			choice: form.get(`choice:${id}`) === 'half_step' ? 'half_step' : 'proposed'
-		})),
-		note: note || null
-	};
+	return { reviewId: String(form.get('reviewId') ?? ''), items, note: note || null };
 }
 
 /** A refused decision as what the card shows; anything else is rethrown. */
