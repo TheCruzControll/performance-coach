@@ -17,6 +17,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { LATIN_EXT_FONT } from '../../src/lib/client/sw-precache.ts';
 
 /** Pages served from the precache, with all they can load (scripts/precache-scope.test.ts: the prerendered pages). */
 export const OFFLINE_PAGES = [
@@ -113,6 +114,18 @@ export function shellFiles(graph: BuildGraph): string[] {
 		false
 	);
 	return [...seen].sort();
+}
+
+/**
+ * What `pnpm budgets` reports when no path the precache list is built from (relative to `scope`)
+ * is a latin-ext font, else undefined. precacheList (src/lib/client/sw-precache.ts) leaves those
+ * fonts out by name, so a rename its rule no longer matched would put them back into the install
+ * download unseen. The paths are what the walk above reached, not every asset of the build, so a
+ * font the walk stops reaching fails it too.
+ */
+export function latinExtFontProblem(scope: string, paths: Iterable<string>): string | undefined {
+	for (const p of paths) if (LATIN_EXT_FONT.test(new URL(p, scope).pathname)) return undefined;
+	return 'the precache walk no longer reaches a latin-ext font (LATIN_EXT_FONT in src/lib/client/sw-precache.ts matches none of its files): were the fonts renamed, removed, or no longer reached? Update the rule';
 }
 
 /** Reads the graph from a build's output directory (`.svelte-kit/output`) without running app code. */
