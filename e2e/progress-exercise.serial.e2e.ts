@@ -117,9 +117,13 @@ test.describe('twelve weeks', () => {
 			}
 		}
 
-		// Recent sessions open their workout.
+		// Recent sessions open their workout: the link names it by its client id, so the detail
+		// opens, not 'Nothing here'.
 		const recent = page.getByTestId('recent-session');
 		await expect(recent.first()).toHaveAttribute('href', /\/progress\/workouts\/[0-9a-f-]{36}$/);
+		await recent.first().click();
+		await expect(page.getByTestId('workout-detail')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Nothing here' })).toHaveCount(0);
 	});
 
 	test('the profile’s tested bench max reads as measured, apart from the estimates', async ({

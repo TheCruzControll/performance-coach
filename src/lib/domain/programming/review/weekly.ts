@@ -98,6 +98,8 @@ export type ReviewPlannedSession = PlannedSession & {
 
 /** A completed, undeleted workout with its record, its discipline and its planned lineage. */
 export type ReviewWorkout = LoggedSession & {
+	/** The device's id, which a source ref names the workout by; `id` is the row id the facts join on. */
+	clientId: string;
 	discipline: Discipline;
 	plannedLineage: string | null;
 };
@@ -442,7 +444,12 @@ export function composeWeeklyReview(input: WeeklyReviewInput): WeeklyReview {
 		[...new Set(ids)]
 			.sort()
 			.flatMap((id) => workouts.filter((w) => w.id === id))
-			.map((w) => ({ type: 'workout' as const, id: w.id, label: clip(w.title, 80), date: w.date }))
+			.map((w) => ({
+				type: 'workout' as const,
+				id: w.clientId,
+				label: clip(w.title, 80),
+				date: w.date
+			}))
 			.slice(0, SOURCES_MAX);
 	const figure = (
 		label: string,

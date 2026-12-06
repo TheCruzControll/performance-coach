@@ -422,6 +422,8 @@ export function weightScreen(view: WeightView): ProgressScreen {
 		wide: false,
 		recent: [],
 		more: null,
+		// Body weight has no numbers page: its table twin is drawn in its How (v2/18 3.7).
+		numbers: null,
 		how: { method, figures, lines: [], twins },
 		state,
 		weight: parts

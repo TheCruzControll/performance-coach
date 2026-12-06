@@ -374,12 +374,13 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 			])
 		),
 		/**
-		 * A view's How it's worked out (v2/15a): the home's, the heaviest, read as the detail route
-		 * reads it (the overview, and no review-prompt read, which How does not draw), sending its
-		 * How alone; its page data is gated with the rest.
+		 * A view's detail pages (v2/15a, v2/15b): the home's How and its numbers, the heaviest, read
+		 * as the detail route reads them (the overview, and no review-prompt read, which neither
+		 * draws), each sending the part it draws alone (the numbers with the chart tables); their
+		 * page data is gated with the rest.
 		 */
-		[
-			'/progress/overview/how, all',
+		...(['how', 'numbers'] as const).map((detail): Load => [
+			`/progress/overview/${detail}, all`,
 			async () => {
 				const data = await loadProgress(
 					owner,
@@ -388,14 +389,14 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 						period: 'all',
 						origin: ORIGIN,
 						load: 'progressDetail',
-						detail: 'how'
+						detail
 					},
 					NOW,
 					deps
 				);
-				return data.failed || data.view !== 'overview' ? data : detailOf(data.home.screen, 'how');
+				return data.failed || data.view !== 'overview' ? data : detailOf(data.home.screen, detail);
 			}
-		],
+		]),
 		[
 			`/progress/reviews/${weeklyKey(week)}`,
 			() => loadReviews(owner, { key: weeklyKey(week), origin: ORIGIN }, NOW, deps)

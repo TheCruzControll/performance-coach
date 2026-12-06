@@ -1174,3 +1174,52 @@ describe('the Recovery sentence (6.6)', () => {
 		expect(w.checkInsAnswer(1)).toBe('1 check-in');
 	});
 });
+
+describe('a chart as numbers (v2/15 6)', () => {
+	it('titles the page by its rows: Week by week, Month by month', () => {
+		expect(w.numbersTitle('week')).toBe('Week by week');
+		expect(w.numbersTitle('month')).toBe('Month by month');
+	});
+
+	it('words the chart under its title, by its subject, by week and by month', () => {
+		expect(w.numbersLead('lift', 'week', 'Back squat')).toBe(
+			'Your estimated back squat max each week'
+		);
+		expect(w.numbersLead('lift', 'month', 'Back squat')).toBe(
+			'Your estimated back squat max each month'
+		);
+		// A name that starts with a capital word keeps it (inSentence).
+		expect(w.numbersLead('lift', 'week', 'RDL')).toBe('Your estimated RDL max each week');
+		expect(w.numbersLead('distance', 'week')).toBe('How far you ran each week');
+		expect(w.numbersLead('distance', 'month')).toBe('How far you ran each month');
+		expect(w.numbersLead('time', 'week')).toBe('How long you trained each week');
+		expect(w.numbersLead('muay-thai', 'week')).toBe('Your Muay Thai minutes each week');
+		expect(w.numbersLead('adherence', 'week')).toBe('Sessions done of those planned, each week');
+		expect(w.numbersLead('adherence', 'month')).toBe('Sessions done of those planned, each month');
+		expect(w.numbersLead('recovery', 'week', 'Energy')).toBe('Your average energy each week');
+		expect(w.numbersLead('recovery', 'month', 'Sleep')).toBe('Your average sleep each month');
+	});
+
+	it('names a row: this week, a week by its Monday, a month, each with the year when asked', () => {
+		expect(w.numbersName('2026-11-16', 'week', true, false)).toBe('This week');
+		// By month the slot in progress is still one week (byMonth keeps it apart, on its Monday).
+		expect(w.numbersName('2026-11-16', 'month', true, false)).toBe('This week');
+		expect(w.numbersName('2026-11-09', 'week', false, false)).toBe('9 November');
+		expect(w.numbersName('2025-12-29', 'week', false, true)).toBe('29 December 2025');
+		expect(w.numbersName('2026-01-05', 'week', false, true)).toBe('5 January 2026');
+		expect(w.numbersName('2026-11-01', 'month', false, false)).toBe('November');
+		expect(w.numbersName('2025-11-01', 'month', false, true)).toBe('November 2025');
+		// The slot in progress has no year: it is now.
+		expect(w.numbersName('2026-11-16', 'week', true, true)).toBe('This week');
+	});
+
+	it('says what a slot with nothing in it did not have, by subject', () => {
+		expect(w.gapWords('lift', 'week', 'Back squat')).toBe('No back squat this week');
+		expect(w.gapWords('lift', 'month', 'Back squat')).toBe('No back squat this month');
+		expect(w.gapWords('distance', 'week')).toBe('No run this week');
+		expect(w.gapWords('time', 'week')).toBe('No training this week');
+		expect(w.gapWords('muay-thai', 'week')).toBe('No class this week');
+		expect(w.gapWords('adherence', 'week')).toBe('Nothing planned this week');
+		expect(w.gapWords('recovery', 'month')).toBe('No check-in this month');
+	});
+});

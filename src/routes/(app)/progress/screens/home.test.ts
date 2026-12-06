@@ -493,6 +493,49 @@ describe('the home of an owner with history', () => {
 		});
 	});
 
+	it('says the lead lift as numbers, newest first, each slot of its twin, this week strong', () => {
+		const { screen } = home(HISTORY);
+		const numbers = screen.numbers!;
+		expect(numbers.title).toBe('Week by week');
+		expect(numbers.lead).toBe('Your estimated back squat max each week');
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows[0]).toMatchObject({
+			testid: 'numbers-row',
+			name: 'This week',
+			strong: true,
+			data: { 'in-progress': 'true' }
+		});
+		// Last week's Monday: the 9th of November, as '9 November'.
+		expect(numbers.rows[1]).toMatchObject({
+			name: '9 November',
+			value: `102.5${N}kg`,
+			dataValue: 102.5
+		});
+		expect(numbers.rows[1]!.strong).toBeUndefined();
+		// Each number is the twin's cell for that week.
+		const twin = screen.how.twins[0]!.table.rows;
+		[...numbers.rows].reverse().forEach((r, i) => {
+			const cell = twin[i]!.values[0];
+			expect(r.dataValue === null ? null : String(r.dataValue), r.name).toBe(
+				cell === null || cell === undefined ? null : cell.replace(/,.*$/, '')
+			);
+		});
+	});
+
+	it('lists the lead lift’s weeks before its first estimate as gaps, as its twin does', () => {
+		const lift = [null, null, null, null, 100, 101, 102, 103, 104, 105, 106, 107];
+		const { screen } = home({
+			...HISTORY,
+			lifts: [{ id: 'bs', name: 'Back squat', complete: lift }]
+		});
+		const rows = screen.numbers!.rows;
+		expect(rows).toHaveLength(13);
+		expect(rows.slice(-4).map((r) => [r.value, r.dataValue])).toEqual(
+			Array(4).fill(['No back squat this week', null])
+		);
+		expect(rows.slice(-4).every((r) => r.valueTone === 'quiet')).toBe(true);
+	});
+
 	it('lists the views in order, each with its figure, change and accessible name, in kg and mi', () => {
 		const { list } = home(HISTORY);
 		expect(rowKeys(list.rows)).toEqual([
@@ -694,7 +737,7 @@ describe('the home of an owner with history', () => {
 		const { screen } = home(HISTORY);
 		const testids = screen.how.twins.map((t) => t.testid);
 		expect(testids).toEqual(['chart-lift', 'chart-load', 'chart-lift']);
-		expect(screen.how.twins[0]!.label).toBe('See the numbers');
+		expect(screen.how.twins[0]!.label).toBe('Back squat, estimated max, as numbers');
 		expect(screen.how.twins[2]!.title).toBe('Bench press · estimated 1RM');
 	});
 
@@ -820,6 +863,7 @@ describe('the home of a new owner', () => {
 			longer: null
 		});
 		expect(screen.chart).toBeNull();
+		expect(screen.numbers).toBeNull();
 		expect(list.rows).toEqual([]);
 	});
 
@@ -889,6 +933,39 @@ describe('the home of an owner who only runs', () => {
 			to: `24${N}km last week`
 		});
 		expect(screen.chart!.data).toMatchObject({ title: 'Weekly distance' });
+	});
+
+	it('says the distance as numbers, a week off a gap, this week with nothing yet quiet', () => {
+		const km = [10000, 12000, 0, 0, 14000, 15000, 15000, 16000, 16000, 17000, 18000, 18000];
+		const { screen } = home({ ...runsOnly, mileage: { complete: km, soFar: 0, previous: 16000 } });
+		const numbers = screen.numbers!;
+		expect(numbers.lead).toBe('How far you ran each week');
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows[0]).toMatchObject({
+			name: 'This week',
+			value: 'Nothing yet',
+			valueTone: 'quiet',
+			strong: true,
+			dataValue: null
+		});
+		expect(numbers.rows[1]).toMatchObject({ value: `18${N}km`, dataValue: 18 });
+		// The two weeks off, the third and fourth of twelve (7 and 14 September), read as weeks without a run.
+		const off = numbers.rows.filter((r) => r.value === 'No run this week');
+		expect(off.map((r) => r.name)).toEqual(['14 September', '7 September']);
+		expect(off.every((r) => r.dataValue === null && r.valueTone === 'quiet')).toBe(true);
+	});
+
+	it('says the training time as numbers when it is the lead, in hours and minutes', () => {
+		const { screen } = home({
+			...runsOnly,
+			mileage: { complete: Array<null>(12).fill(null), soFar: null, previous: null }
+		});
+		expect(screen.chart).toMatchObject({ body: 'bar', title: 'Training time a week' });
+		const numbers = screen.numbers!;
+		expect(numbers.lead).toBe('How long you trained each week');
+		expect(numbers.rows).toHaveLength(13);
+		expect(numbers.rows[0]).toMatchObject({ name: 'This week', value: `1${N}h`, dataValue: 1 });
+		expect(numbers.rows[1]!.value).toMatch(/^\d+.h(.\d+)?$/);
 	});
 
 	it('makes the sentence from the distance, with no consistency clause when nothing was due', () => {
