@@ -1,18 +1,20 @@
 /**
  * Swapping an exercise (src/routes/(app)/train/session/[key], EditSheetHost and SwapSheet): each
- * exercise of a session that can still change has Swap, which opens a code-split sheet with the
- * alternatives the screen streamed, each with why it fits. Without 'Never prescribe … again' the
- * swap is this session only, saves no preference and says so on the exercise; with it, a dislike
- * (source 'swap') is saved, Profile → Exercises lists it, and every later session swaps too.
- * With bodyweight only, the power clean has nothing that fits: the sheet says why, links to
- * Profile → Equipment, and nothing can be saved. Save is busy while it posts; Close and Escape
- * return focus to the menu's Swap row, and then to the exercise's row on the page.
+ * exercise of a session that can still change has Swap, which opens a code-split sheet titled
+ * 'Swap back squat for' with the alternatives the screen streamed, each with why it fits, as a
+ * plain choice (v2/08b2); its button reads 'Swap for …'. Without 'Never give me … again' the swap
+ * is this session only, saves no preference and says so on the exercise; with it, a dislike
+ * (source 'swap') is saved, Profile → Exercises lists it, and every later session swaps too. Add a
+ * reason takes the reason in a step of its own. With bodyweight only, the power clean has nothing
+ * that fits: the sheet is titled 'Nothing fits', says why, offers Update your equipment, and
+ * nothing can be saved. Save is busy while it posts; Close and Escape return focus to the menu's
+ * Swap row, and then to the exercise's row on the page.
  *
  * The program is seeded next week (PROGRAM_TZ), so every one of its days is ahead on any weekday.
  * Serial: programs and the profile are the one owner's (e2e/program-support.ts).
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ, seedProgram, type SeededProgram, type SeededSession } from './program-support';
 import {
@@ -21,6 +23,7 @@ import {
 	profileAction,
 	query,
 	resetTrainingProfile,
+	SAME_ORIGIN,
 	toastWith,
 	trackConsoleErrors
 } from './support';
@@ -31,7 +34,8 @@ test.beforeEach(async () => {
 	await resetTrainingProfile();
 });
 
-const sheet = (page: Page) => page.getByRole('dialog', { name: 'Swap exercise' });
+/** Swap's sheet, titled by what it swaps ('Swap back squat for') or 'Nothing fits': the one edit sheet open. */
+const sheet = (page: Page) => page.getByTestId('edit-sheet');
 const save = (page: Page) => sheet(page).getByTestId('edit-save');
 /** An exercise's row opens the session's menu on that exercise; Swap is one of its rows. */
 const exercise = (page: Page, name: string) =>
@@ -39,7 +43,7 @@ const exercise = (page: Page, name: string) =>
 const menu = (page: Page) => page.getByTestId('change-sheet');
 const swapRow = (page: Page) => menu(page).getByTestId('swap-exercise');
 const alternatives = (page: Page) => sheet(page).getByRole('radio');
-const never = (page: Page) => sheet(page).getByRole('switch', { name: /^Never prescribe/ });
+const never = (page: Page) => sheet(page).getByRole('switch', { name: /^Never give me/ });
 
 /** Open Swap on `name` (its row, then Swap) and wait for its alternatives. */
 async function openSwap(page: Page, name: string) {
@@ -82,6 +86,36 @@ function exercisesIn(lineage: string) {
 	);
 }
 
+/**
+ * Add a set to the exercise named `name` of the session `lineage` through the screen's own
+ * action, as another tab of the app would: version 2, the session still open to change.
+ */
+async function adjustThroughAction(request: APIRequestContext, lineage: string, name: string) {
+	const [found] = await query<{ lineage: string; sets: number }>(
+		`select pe.lineage_id::text as lineage, sp.sets
+		   from planned_sessions s
+		   join planned_exercises pe on pe.session_id = s.id
+		   join exercises x on x.id = pe.exercise_id
+		   join set_prescriptions sp on sp.planned_exercise_id = pe.id and sp.position = 1
+		  where s.lineage_id = $1 and x.name = $2
+		  limit 1`,
+		[lineage, name]
+	);
+	const response = await request.post(`/train/session/${lineage}?/adjust`, {
+		headers: { ...SAME_ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' },
+		multipart: {
+			payload: JSON.stringify({
+				sessionLineage: lineage,
+				plannedExerciseLineage: found!.lineage,
+				position: 1,
+				sets: found!.sets + 1,
+				version: 1
+			})
+		}
+	});
+	expect(await response.json()).toMatchObject({ type: 'success' });
+}
+
 /** axe with the Swap sheet open, in the dark and the light theme. */
 async function auditThemes(page: Page, open: () => Promise<void>) {
 	for (const theme of ['dark', 'light'] as const) {
@@ -120,18 +154,22 @@ test.describe('a program that starts next week', () => {
 		const errors = trackConsoleErrors(page);
 		await gotoHydrated(page, open(fullBody(0)));
 		await openSwap(page, 'Back squat');
-		await expect(sheet(page)).toContainText('Back squat');
+		await expect(sheet(page)).toHaveAccessibleName('Swap back squat for');
 		await expect(sheet(page).getByRole('group', { name: 'Swap back squat for' })).toBeVisible();
+		await expect(sheet(page)).toContainText('Each does the same job. Best fit first.');
 		// Each alternative says why it fits; the best first.
 		await expect(alternatives(page).first()).toHaveAccessibleName(
 			/Does the same job as back squat/
 		);
+		// Off, the switch says nothing more: this session only is its default.
+		await expect(never(page)).toHaveAccessibleName('Never give me back squat again');
 		await expect(never(page)).not.toBeChecked();
-		await expect(sheet(page)).toContainText('Off: this session only');
+		await expect(sheet(page)).not.toContainText('Saved in Profile');
 		await expect(save(page)).toHaveText('Swap');
 
 		const chosen = await firstAlternative(page);
 		await alternatives(page).first().check();
+		await expect(save(page)).toHaveText(`Swap for ${chosen.toLowerCase()}`);
 		await captureScreen(page, testInfo, 'session-swap');
 		await save(page).click();
 
@@ -167,10 +205,13 @@ test.describe('a program that starts next week', () => {
 		await alternatives(page).first().check();
 		await never(page).check();
 		await expect(sheet(page)).toContainText(
-			'Saved as a dislike in Profile → Exercises, and swapped in every session from today.'
+			'Saved in Profile → Exercises, and swapped in every session from today.'
 		);
+		// The reason in a step of its own, the choice and the switch kept under it.
+		await sheet(page).getByRole('button', { name: 'Add a reason' }).click();
+		await expect(sheet(page)).toHaveAccessibleName('Why');
 		await sheet(page)
-			.getByLabel(/^Reason/)
+			.getByLabel(/^Kept with the change/)
 			.fill('It never feels right');
 		await save(page).click();
 		await expect(toastWith(page, `Swapped for ${chosen}, from now on · version 2`)).toBeVisible();
@@ -194,6 +235,41 @@ test.describe('a program that starts next week', () => {
 		await expect(page.getByTestId('dislikes')).toContainText('Back squat');
 	});
 
+	test('a swap from a page left open is Your plan changed; Load the latest clears the choice and the switch', async ({
+		page,
+		request
+	}) => {
+		await gotoHydrated(page, open(fullBody(0)));
+		await openSwap(page, 'Back squat');
+		await alternatives(page).first().check();
+		await never(page).check();
+		// Another tab changes the session meanwhile, so the version this page shows is not the plan's.
+		await adjustThroughAction(request, fullBody(0).lineage, 'Barbell row');
+
+		await save(page).click();
+		await expect(sheet(page)).toHaveAccessibleName('Your plan changed');
+		await expect(sheet(page).getByTestId('swap-conflict')).toHaveText(
+			'It changed after you opened this session, so nothing was swapped. Load the latest and try again.'
+		);
+		await expect(save(page)).toHaveText('Load the latest');
+		await save(page).click();
+
+		// The latest, its alternatives read again: nothing picked and the switch off, so the next
+		// pick swaps this session only, as its words say.
+		await expect(sheet(page)).toHaveAccessibleName('Swap back squat for');
+		await expect(alternatives(page).first()).toBeVisible();
+		await expect(sheet(page).getByRole('radio', { checked: true })).toHaveCount(0);
+		await expect(never(page)).not.toBeChecked();
+		await expect(save(page)).toHaveText('Swap');
+		const chosen = await firstAlternative(page);
+		await alternatives(page).first().check();
+		await save(page).click();
+		await expect(
+			toastWith(page, `Swapped for ${chosen}, this session only · version 3`)
+		).toBeVisible();
+		expect(await preferences()).toEqual([]);
+	});
+
 	test('with bodyweight only nothing fits the power clean: why, Profile → Equipment, and no Save', async ({
 		page,
 		request
@@ -207,14 +283,21 @@ test.describe('a program that starts next week', () => {
 		await gotoHydrated(page, open(fullBody(0)));
 		await exercise(page, 'Power clean').click();
 		await swapRow(page).click();
+		// Titled 'Nothing fits'; one sentence, with why; no button and no Add a reason.
+		await expect(sheet(page)).toHaveAccessibleName('Nothing fits');
 		const empty = sheet(page).getByTestId('swap-empty');
-		await expect(empty).toContainText('Nothing fits your equipment and injuries');
+		await expect(empty).toContainText(
+			'No other lift does the job of power clean with the equipment you have.'
+		);
 		await expect(empty.getByTestId('swap-blocked')).toContainText(/Needs a barbell/);
 		await expect(save(page)).toHaveCount(0);
+		await expect(sheet(page).getByRole('button', { name: 'Add a reason' })).toHaveCount(0);
 		await expect(alternatives(page)).toHaveCount(0);
 		await captureScreen(page, testInfo, 'session-swap-empty');
 
-		await empty.getByTestId('swap-equipment').click();
+		const equipment = sheet(page).getByTestId('swap-equipment');
+		await expect(equipment).toHaveAccessibleName(/^Update your equipment\s+Profile$/);
+		await equipment.click();
 		await expect(page).toHaveURL('/profile/equipment');
 		expect(await exercisesIn(fullBody(0).lineage)).toHaveLength(1);
 	});

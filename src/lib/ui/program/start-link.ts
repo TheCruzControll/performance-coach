@@ -42,13 +42,17 @@ export interface DeviceActive {
 	href: string;
 }
 
-/** Resume, in place of `link`, when the device's workout in progress is this session's. */
+/**
+ * Resume, in place of `link`, when the device's workout in progress is this session's. A done
+ * session keeps its link to the workout, even when a workout left on the device still names it:
+ * the rule the session page's foot (train/session/[key]/foot.ts) keeps in the page's own chunk.
+ */
 export function resumeLink(
 	lineage: string,
 	link: StartLink | null,
 	active: DeviceActive | null
 ): StartLink | null {
-	if (!link || active?.plannedLineage !== lineage) return link;
+	if (!link || link.id === 'done-workout' || active?.plannedLineage !== lineage) return link;
 	return { id: 'resume-workout', label: 'Resume', href: active.href, icon: 'play' };
 }
 
