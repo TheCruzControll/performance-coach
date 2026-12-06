@@ -142,6 +142,7 @@ function analytics(parts: Partial<ExerciseAnalytics> = {}): ExerciseAnalytics {
 		recent: [
 			{
 				workoutId: 'w3',
+				clientId: '9b1f0c52-4d6e-4a57-8f0e-7c2a3d5e6f10',
 				title: 'Strength A',
 				status: 'completed',
 				startedAt: new Date('2026-11-02T15:00:00Z'),
@@ -272,7 +273,7 @@ describe('exerciseDetail', () => {
 	it('words a recent session from its working sets, warm-ups and skipped sets left out', () => {
 		const [session] = exerciseDetail(analytics()).recent;
 		expect(session).toEqual({
-			id: 'w3',
+			clientId: '9b1f0c52-4d6e-4a57-8f0e-7c2a3d5e6f10',
 			title: 'Strength A',
 			on: 'Mon 2 Nov',
 			summary: '2 sets · best 209.4\u00a0lb × 6'

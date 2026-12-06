@@ -38,7 +38,7 @@ import { recordExercisePreference } from '../../../src/lib/server/services/train
 import { programFixture } from '../../../src/lib/server/test-support/program-fixtures';
 import { withRollback } from '../helpers';
 import { eventGoal, generalGoal, makeOwner } from '../profile/fixtures';
-import { exerciseIds, logOther, utc } from '../training/fixtures/history';
+import { exerciseIds, logOther, logOtherIds, utc } from '../training/fixtures/history';
 import { runScripted, storedRows, TURN_NOW } from './harness';
 
 /** The harness's day: Wednesday of the program's week 1 (Monday 9 November 2026). */
@@ -63,7 +63,7 @@ async function statementsOf(run: () => Promise<unknown>): Promise<string[]> {
 
 /**
  * Eight complete weeks before this one: a class a week for four weeks, then three a week, so
- * every trend rises. Returns the workouts by day.
+ * every trend rises. Returns the workouts' client ids by day: a source names a workout by it.
  */
 async function logWeeks(db: Executor, owner: string) {
 	const ids = new Map<string, string>();
@@ -71,13 +71,13 @@ async function logWeeks(db: Executor, owner: string) {
 	for (let week = 0; week < 8; week++) {
 		for (const day of week < 4 ? [0] : [0, 2, 4]) {
 			const date = addDays(first, 7 * week + day);
-			const id = await logOther(db, owner, {
+			const { clientId } = await logOtherIds(db, owner, {
 				startedAt: utc(date, '18:00'),
 				title: `Class ${date}`,
 				durationSeconds: 3600,
 				sessionRpe: 7
 			});
-			ids.set(date, id);
+			ids.set(date, clientId);
 		}
 	}
 	return ids;
@@ -155,12 +155,12 @@ async function seed(db: Executor) {
 	const v1 = await getProgramVersion(owner, programId, 1, { db });
 	const sessions = v1.blocks[0]!.weeks[0]!.sessions;
 	const monday = sessions.find((s) => s.date === MONDAY)!;
-	const logged = await logOther(db, owner, {
+	const { workoutId: logged, clientId: loggedClientId } = await logOtherIds(db, owner, {
 		startedAt: utc(MONDAY, '18:00'),
 		title: 'Monday, done',
 		planned: { sessionId: monday.id, lineageId: monday.lineage, programId }
 	});
-	workouts.set(MONDAY, logged);
+	workouts.set(MONDAY, loggedClientId);
 	// A machine that was taken: a swap on the workout, which must never read as a preference.
 	await db.insert(workoutSubstitutions).values({
 		ownerId: owner,
@@ -362,7 +362,7 @@ describe('getCoachingMemory: the profile half', () => {
 	it('has no program, and nothing planned, without an active program', async () => {
 		await withRollback(async (db) => {
 			const owner = await makeOwner(db);
-			const workout = await logOther(db, owner, {
+			const { clientId: workout } = await logOtherIds(db, owner, {
 				startedAt: utc('2026-11-10', '18:00'),
 				title: 'Muay Thai'
 			});

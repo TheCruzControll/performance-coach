@@ -38,6 +38,13 @@ and updates milestones.md.
 
 ## Recently merged
 
+- Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
+  training load and performance trends, the coaching memory's recent days, the coach's session
+  volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a
+  workout by its row id, so a link opened "Nothing here" and the coach's own lookups found nothing.
+  Each now carries `workouts.client_id`, in a field called `clientId`, and one integration test
+  (`tests/integration/coach/source-links.test.ts`) opens every ref and link every producer hands
+  out. The pain report's source is v2/20c's.
 - The service worker no longer downloads the latin-ext font files at install (33.3 KB): CI
   measured the precache at 287 files and 1,064.5 KB (run 47583796659 on d5ab3c27), under the
   owner's 300 files and 1,100 KB, and `main` with v2/10d and v2/14e in at 289 files and 1,067.4 KB

@@ -89,7 +89,7 @@ function recentDays({ planned, logged }: SessionsInRange, from: IsoDate): Memory
 		if (w.date >= from && w.status === 'completed')
 			day(w.date).done.push({
 				title: w.title,
-				source: { type: 'workout', id: w.id, date: w.date }
+				source: { type: 'workout', id: w.clientId, date: w.date }
 			});
 	return [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 }

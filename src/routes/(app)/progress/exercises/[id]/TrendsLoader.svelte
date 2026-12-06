@@ -118,7 +118,7 @@
 		</div>
 		{#if detail.recent.length}
 			<div class="part rows">
-				{#each detail.recent as { id } (id)}<span class="bone"></span>{/each}
+				{#each detail.recent as { clientId } (clientId)}<span class="bone"></span>{/each}
 			</div>
 		{/if}
 	</div>

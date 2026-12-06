@@ -764,6 +764,7 @@ describe('indexes', () => {
 				'runsInRange',
 				'sessionsInRange',
 				'setsInRange',
+				'workoutClientIds',
 				'workoutsInRange'
 			]);
 			const named = Object.values(HISTORY_INDEXES).flatMap((v) =>

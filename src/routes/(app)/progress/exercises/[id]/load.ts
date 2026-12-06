@@ -107,7 +107,8 @@ export interface ExerciseDetail {
 	/** Newest first. */
 	prs: { e1rm: PrView[]; volume: PrView[] };
 	rpe: Tile;
-	recent: { id: string; title: string; on: string; summary: string }[];
+	/** `clientId` names the workout as History's link does; never the row id. */
+	recent: { clientId: string; title: string; on: string; summary: string }[];
 }
 
 export type ExerciseDetailData =
@@ -299,7 +300,7 @@ export function exerciseDetail(a: ExerciseAnalytics): ExerciseDetail {
 						: `${weight(top.weightKg, a.units).text}${top.reps === null ? '' : ` × ${top.reps}`}`;
 			const sets = `${working.length} ${working.length === 1 ? 'set' : 'sets'}`;
 			return {
-				id: session.workoutId,
+				clientId: session.clientId,
 				title: session.title ?? exercise.name,
 				on: shortDate(session.on),
 				summary: best ? `${sets} · best ${best}` : sets
