@@ -954,7 +954,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   month):** a complete month's number is its weeks' mean (`byMonth`'s reducer, the chart's own),
   not a monthly total, while spec 6 words the lead 'How far you ran each month' and the row 'November
   24 km'; a reader takes 24 km for November's total. Options: word the lead 'Your average week, each
-  month', or total the months. Only 'Everything' past two years buckets by month. Closes when the
+  month', or total the months. Consistency's month row says the summed 'x of y' while its number
+  is the mean weekly rate, so the two differ when weeks have different sessions due. A failed
+  numbers read is titled by its view ('Strength · Progress') while its hidden h1 says 'As numbers'.
+  Only 'Everything' past two years buckets by month. Closes when the
   owner confirms these or asks for others, and when a detail page is held offline or Back offline falls back to
   history; the later sub-rows of `v2/15` add their own Q and D items to this entry.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside

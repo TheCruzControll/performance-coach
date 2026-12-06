@@ -541,8 +541,9 @@ and updates milestones.md.
   `/progress/overview/numbers` at 'all' as it reads How's. The e2e readers of a twin go How, then
   'See the numbers' (`gotoNumbers`), and axe runs on the numbers page of each view in both themes.
   No schema change, no metric changes. CI's budgets: `/progress` 61.9 of 62 KB (0.1 KB under its
-  limit), the detail route 58.1 KB, the precache 294 files and 1,094.7 KB; the explain gate reads
-  `/progress/overview/numbers` at 120.1 ms and 4.2 KB gzip (docs/performance.md). The review's fix
+  limit), the detail route 58.2 KB, the precache 292 files and 1,085.0 KB (run 47679130858, after
+  #830); the explain gate reads `/progress/overview/numbers` at 119.6 ms and 4.2 KB gzip
+  (docs/performance.md). The review's fix
   round counts Consistency's months by their complete weeks and the week in progress alone, and
   gives Muay Thai's and Consistency's rows their twin's every slot.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'

@@ -1428,9 +1428,10 @@ main's run 47673216834):
   `detail.ts`, which the leaf shares, and takes `detailName`, `detailTitle` and `detailBack` out of
   it into `detail-page.ts`, which only the detail route imports. The fix round's words (the
   numbers' rows) are in `screens/` and `progress-words.ts`, server-side, and add nothing to it.
-- **Precache** 294 files and 1,094.7 KB of 300 and 1,100 (main 294 and 1,094.9 KB, 0.2 KB lower),
+- **Precache** 294 files and 1,094.7 KB of 300 and 1,100 (main 294 and 1,094.9 KB, 0.2 KB lower;
+  run 47676000486; after main's #830, run 47679130858 reads 292 files and 1,085.0 KB),
   no new file: the route's own nodes are not precached (`scripts/lib/precache-scope.ts`).
-- **`/(app)/progress/[view]/[detail]`** 58.1 KB JS and 9.3 KB CSS (was 56.8 and 8.6): `HowPage`
+- **`/(app)/progress/[view]/[detail]`** 58.1 KB JS (58.2 on run 47679130858) and 9.3 KB CSS (was 56.8 and 8.6): `HowPage`
   swaps `ChartTable` for one `ListRow`, and the numbers page brings `ChartTable` and a compact
   `FigureRows` back with its own rules.
 - **`pnpm db:explain`**, at 'all': `/progress/overview/numbers` 120.1 ms median, p95 160.5 ms, page
