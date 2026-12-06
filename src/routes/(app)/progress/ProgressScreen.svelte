@@ -14,15 +14,13 @@
   The subject's line drawn over the sentence at a desk repeats the words a screen reader already
   hears (the view's name inside the sentence, the chart's title), so it is hidden from it.
 
-  A Look closer row (3.3) is, until v2/15 gives it a page, a disclosure laid out as a ListRow: its
-  title, its answer in secondary and the chevron, which turns as it opens. Its body holds the
-  section's figures as plain rows (FigureRows), its lines, the rows that go to a page (ListRow)
-  and its table twins, with no chart, under the test id of the section it replaces
-  (strength-groups, running-hr …); v2/15 keeps its closer-{key}. The rows are keyed by that key,
-  so an open one stays with its own section when the data changes the list (another period, or
-  another view drawn by this same screen). The chart is keyed by the view, so it carries no
-  view's state (a crosshair) to the next. The screen is the summary /progress is sent (ScreenSummary,
-  detail.ts): everything but How, which the link opens on its page.
+  A Look closer row (3.3) is a link to the closer's page (v2/15c, CloserPage): a ListRow with its
+  title, its answer in secondary and the chevron, under its closer-{key} test id. Its body (the
+  figures, lines, links and table twins, under the test id of the section it replaces) is the
+  page's, so the screen is sent only the row. The chart is keyed by the view, so it carries no
+  view's state (a crosshair) to the next. The screen is the summary /progress is sent
+  (ScreenSummary, detail.ts): everything but How, the numbers and the closers' bodies, which the
+  links open on their pages.
 
   Body weight (v2/18) draws its own rows: `body` stands in for a view's rows and Look closer. The
   weight screen is always footed (a phone's window holds the screen's height, so what stands at
@@ -38,7 +36,6 @@
 	import { CHART_BODIES, type ChartBodyLoader } from '#lib/ui/charts/bodies.ts';
 	import ChartFrame from '#lib/ui/charts/ChartFrame.svelte';
 	import ChartTable from '#lib/ui/charts/ChartTable.svelte';
-	import Icon from '#lib/ui/components/Icon.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { detailHref, detailId } from './detail.ts';
 	import FigureRows from './FigureRows.svelte';
@@ -216,29 +213,16 @@
 					data-testid="progress-look-closer"
 				>
 					<p class="look-closer-heading" id="progress-look-closer-heading">Look closer</p>
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- built on the server (detail.ts summaryOf) -->
 					{#each screen.more.closers as closer (closer.key)}
-						<details class="closer" data-testid="closer-{closer.key}">
-							<summary class="closer-row">
-								<span class="title">{closer.title}</span>
-								{#if closer.answer}<span class="answer">{closer.answer}</span>{/if}
-								<Icon name="chevron-right" size={14} class="chevron" />
-							</summary>
-							<div class="closer-body" data-testid={closer.testid}>
-								{#if closer.rows.length > 0}
-									<FigureRows rows={closer.rows} wide={closer.wide} />
-								{/if}
-								{@render lines(closer.lines)}
-								{#if closer.links.length > 0}
-									<div>
-										{#each closer.links as link, i (i)}
-											<ListRow title={link.title} href={link.href} data-testid={link.testid} />
-										{/each}
-									</div>
-								{/if}
-								{@render twins(closer.twins)}
-							</div>
-						</details>
+						<ListRow
+							title={closer.title}
+							value={closer.answer ?? undefined}
+							href={closer.href}
+							data-testid="closer-{closer.key}"
+						/>
 					{/each}
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				</section>
 			{/if}
 		{/if}
@@ -281,8 +265,7 @@
 	.window,
 	.line,
 	.state-lead,
-	.look-closer-heading,
-	.answer {
+	.look-closer-heading {
 		margin: 0;
 		font: var(--type-secondary);
 		color: var(--color-text-secondary);
@@ -361,64 +344,6 @@
 		font: var(--type-body);
 	}
 
-	summary {
-		display: flex;
-		align-items: center;
-		list-style: none;
-		cursor: pointer;
-	}
-
-	summary::-webkit-details-marker {
-		display: none;
-	}
-
-	/* A Look closer row is a ListRow's: 60 px, a hairline between rows, and the tint reaching 8 px
-	   past the text, so it never moves the layout. */
-	.closer + .closer {
-		border-top: 1px solid var(--color-hairline);
-	}
-
-	.closer-row {
-		gap: var(--space-3-5);
-		min-height: 3.75rem;
-		padding: var(--space-2) 0;
-		border-radius: var(--radius-sm);
-	}
-
-	.closer-row:active {
-		background: var(--color-surface-2);
-		box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
-	}
-
-	.title {
-		flex: 1;
-		min-width: 0;
-		font: var(--type-row);
-	}
-
-	/* After the shorthand above, which resets the figures' variant. */
-	.answer {
-		max-width: 60%;
-		text-align: end;
-		font-variant-numeric: tabular-nums;
-	}
-
-	/* The turn takes --duration-fast, which reduced motion sets to 0 (tokens.css). */
-	.closer-row :global(.chevron) {
-		color: var(--color-text-tertiary);
-		transition: transform var(--duration-fast) var(--ease-standard);
-	}
-
-	[open] > .closer-row :global(.chevron) {
-		transform: rotate(90deg);
-	}
-
-	.closer-body {
-		display: grid;
-		gap: var(--space-5);
-		padding-bottom: var(--space-5);
-	}
-
 	.twin {
 		display: grid;
 		gap: var(--space-2);
@@ -480,11 +405,6 @@
 	@media (hover: hover) and (pointer: fine) {
 		.how-row:hover {
 			color: var(--color-text-secondary);
-		}
-
-		.closer-row:hover {
-			background: var(--color-surface-2);
-			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 		}
 	}
 

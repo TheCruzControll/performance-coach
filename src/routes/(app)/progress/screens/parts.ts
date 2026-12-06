@@ -111,10 +111,22 @@ export function viewState(
 	};
 }
 
-/** A Look closer row (3.3): nothing in it but what is given. */
+/**
+ * A Look closer row (3.3) and its page: nothing in it but what is given. Its page's sentence is its
+ * title and it has no label over its rows, until a view words them (v2/15c: Strength's; v2/15d:
+ * Running's and Recovery's).
+ */
 export const closer = (
-	c: Omit<Closer, 'rows' | 'lines' | 'links' | 'twins'> & Partial<Closer>
-): Closer => ({ rows: [], lines: [], links: [], twins: [], ...c });
+	c: Omit<Closer, 'rows' | 'lines' | 'links' | 'twins' | 'statement' | 'heading'> & Partial<Closer>
+): Closer => ({
+	statement: c.title,
+	heading: null,
+	rows: [],
+	lines: [],
+	links: [],
+	twins: [],
+	...c
+});
 
 /** A table twin of a shaper's chart, under How or a Look closer row: '{title}, as numbers' unless labelled. */
 export const twin = (

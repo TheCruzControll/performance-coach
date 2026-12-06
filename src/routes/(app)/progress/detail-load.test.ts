@@ -30,10 +30,24 @@ const NUMBERS = {
 	lead: 'Your estimated back squat max each week',
 	rows: []
 };
+const VOLUME = {
+	key: 'volume',
+	title: 'Weekly volume',
+	answer: '58 hard sets',
+	testid: 'strength-volume',
+	statement: 'You do 58 hard sets a week now, more than before',
+	heading: null,
+	rows: [],
+	lines: [],
+	links: [],
+	twins: []
+};
 const SCREEN = {
 	view: 'strength',
 	statement: 'Your back squat is up',
 	numbers: NUMBERS,
+	more: { closers: [VOLUME, { ...VOLUME, key: 'all-lifts', title: 'All lifts' }] },
+	state: null,
 	how: { ...HOW, twins: TWINS }
 } as unknown as ProgressScreen;
 const HOME = {
@@ -167,6 +181,37 @@ describe('the detail route’s load', () => {
 		expect(reads).toEqual(['?period']);
 	});
 
+	it('gives a Look closer’s page that closer alone, and All lifts’ for lifts', async () => {
+		loadProgress.mockResolvedValue({
+			failed: false,
+			view: 'strength',
+			period: '4w',
+			screen: SCREEN,
+			today: '2026-12-05'
+		} satisfies ProgressData);
+		const { event, reads } = eventAt('strength', 'volume', '?period=4w');
+		const data = await load(event);
+		expect(data).toEqual({
+			view: 'strength',
+			detail: 'volume',
+			period: '4w',
+			failed: false,
+			part: { detail: 'volume', closer: VOLUME, state: null }
+		});
+		expect(JSON.stringify(data)).not.toContain('Your back squat is up');
+		expect(loadProgress.mock.calls[0]![1]).toMatchObject({
+			view: 'strength',
+			load: 'progressDetail',
+			detail: 'volume'
+		});
+		expect(reads).toEqual(['?period']);
+		const lifts = await load(eventAt('strength', 'lifts').event);
+		expect(lifts).toMatchObject({ part: { detail: 'lifts', closer: { key: 'all-lifts' } } });
+		// A closer this period does not have is the page's empty state, not a 404.
+		const none = await load(eventAt('strength', 'records').event);
+		expect(none).toMatchObject({ failed: false, part: { detail: 'records', closer: null } });
+	});
+
 	it('gives the home’s numbers for the overview', async () => {
 		loadProgress.mockResolvedValue({
 			failed: false,
@@ -208,6 +253,10 @@ describe('the detail route’s load', () => {
 		['strength', 'constructor'],
 		['strength', 'Numbers'],
 		['running', 'muscle-groups'],
+		['strength', 'efforts'],
+		['recovery', 'volume'],
+		['overview', 'records'],
+		['weight', 'volume'],
 		// Body weight draws its How on its screen (v2/18): it has no page, and no numbers.
 		['weight', 'how'],
 		['weight', 'numbers']

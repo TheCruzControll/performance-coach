@@ -19,6 +19,8 @@ import type {
 	TypePaceFigure
 } from '#lib/server/services/analytics/running.ts';
 import HowPage from '../HowPage.svelte';
+import CloserPage from '../CloserPage.svelte';
+import { closerDetail, detailId, summaryOf } from '../detail.ts';
 import ProgressScreenView from '../ProgressScreen.svelte';
 import type { Closer, FigureRow, ProgressScreen } from '../screen.ts';
 import { MAX_ROWS, runningScreen } from './running.ts';
@@ -610,24 +612,59 @@ describe('runningScreen, the states', () => {
 });
 
 describe('the Running screen as the server renders it', () => {
-	it('draws each kept hook once, the paces 110 px wide, and Look closer closed', () => {
+	it('draws each kept hook once, the paces 110 px wide, and each Look closer row as a link', () => {
+		const screen = runningScreen(dashboard());
 		const { body } = render(ProgressScreenView, {
-			props: { period: '12w', screen: runningScreen(dashboard()) }
+			props: { period: '12w', screen: summaryOf(screen, '12w') }
 		});
 		expect(body).toContain('<span class="visually-hidden">Running: </span>');
-		expect(body).toMatch(/<ul class="rows[^"]*\swide[\s"]/);
-		expect(body.match(/data-testid="pace-type"/g)).toHaveLength(2);
-		expect(body.match(/data-testid="pace"/g)).toHaveLength(2);
+		// The rows' paces: one run type's row (the tempo's); the other is under Pace by run type.
+		expect(body.match(/data-testid="pace-type"/g)).toHaveLength(1);
+		expect(body.match(/data-testid="pace"/g)).toHaveLength(1);
 		expect(body).toMatch(/data-testid="longest-run" data-value="10000"/);
-		for (const id of ['closer-efforts', 'closer-heart-rate', 'closer-paces', 'running-hr'])
-			expect(body).toContain(`data-testid="${id}"`);
-		expect(body.match(/data-testid="effort"/g)).toHaveLength(2);
-		expect(body).not.toMatch(/<details[^>]*\sopen[\s>]/);
+		for (const id of ['efforts', 'heart-rate', 'paces'])
+			expect(body).toMatch(
+				new RegExp(`<a[^>]*href="/progress/running/${id}"[^>]*data-testid="closer-${id}"`)
+			);
+		// Its bodies are the pages': nothing of them is on the screen, and nothing is a disclosure.
+		for (const id of ['running-efforts', 'running-hr', 'effort'])
+			expect(body, id).not.toContain(`data-testid="${id}"`);
+		expect(body).not.toContain('<details');
 		// How it's worked out is a link to its page; its hooks are the page's (HowPage).
 		expect(body).toContain('href="/progress/running/how"');
-		const { twins: _twins, ...how } = runningScreen(dashboard()).how;
+		const { twins: _twins, ...how } = screen.how;
 		const page = render(HowPage, { props: { how, numbersHref: '/progress/running/numbers' } }).body;
 		for (const id of ['tile-mileage', 'tile-runs', 'running-pace'])
 			expect(page).toContain(`data-testid="${id}"`);
+	});
+
+	it('draws each closer’s page with its kept hooks, the paces 110 px wide', () => {
+		const screen = runningScreen(dashboard());
+		const page = (key: string) =>
+			render(CloserPage, {
+				props: {
+					detail: closerDetail(key) as 'efforts',
+					closer: closer(screen, key),
+					state: null,
+					back: { href: '/progress?view=running', label: 'Running' },
+					period: '12w'
+				}
+			}).body;
+		const efforts = page('efforts');
+		expect(efforts).toContain('data-testid="running-efforts"');
+		expect(efforts.match(/data-testid="effort"/g)).toHaveLength(2);
+		// Until v2/15d words them, its sentence is its title.
+		expect(efforts).toMatch(/<h2[^>]*data-testid="detail-statement"[^>]*>Best efforts and races</);
+		expect(page('heart-rate')).toContain('data-testid="running-hr"');
+		const paces = page('paces');
+		expect(paces).toMatch(/<ul class="rows[^"]*\swide[\s"]/);
+		expect(paces.match(/data-testid="pace-type"/g)).toHaveLength(1);
+		expect(paces.match(/data-testid="pace"/g)).toHaveLength(1);
+		expect(paces).toContain('data-testid="chart-pace"');
+	});
+
+	it('gives every Look closer row a page of its own, a detail Running has', () => {
+		for (const c of runningScreen(dashboard()).more!.closers)
+			expect(detailId('running', closerDetail(c.key)), c.key).not.toBeNull();
 	});
 });

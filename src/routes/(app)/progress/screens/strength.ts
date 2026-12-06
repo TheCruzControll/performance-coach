@@ -1,7 +1,8 @@
 /**
  * Progress → Strength as one screen (spec v2/14, 6.1 and 7): its sentence, the lead lift's estimated
  * max as a plain line, the first five key lifts as rows, then Look closer (muscle groups, weekly
- * volume, effort, new records, all lifts) and How it's worked out. Built on the server from the
+ * volume, effort, new records, all lifts: each row opens its page, drawn from the closer built here,
+ * v2/15c) and How it's worked out. Built on the server from the
  * strength service's dashboard and its shaper's output (strength-data.ts), which stay the source
  * of every number; the sentence reads the strength verdict the overview reads, disciplineVerdict
  * over the key lifts. ProgressScreen renders it.
@@ -9,10 +10,9 @@
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import { disciplineVerdict, VERDICT_WORDS } from '#lib/domain/analytics/overview.ts';
 import { MUSCLE_GROUP_LABEL } from '#lib/domain/training/vocabulary.ts';
-import { cleanFloat, NBSP } from '#lib/domain/units.ts';
+import { cleanFloat } from '#lib/domain/units.ts';
 import { formatIn } from '#lib/server/services/analytics/format.ts';
 import type { StrengthDashboard } from '#lib/server/services/analytics/strength.ts';
-import { RANGE_STATUS } from '#lib/ui/charts/bar-model.ts';
 import * as words from '../progress-words.ts';
 import type {
 	Closer,
@@ -42,6 +42,9 @@ import {
 
 /** The key lifts drawn as rows; a sixth (KEY_LIFTS_MAX) goes under All lifts. */
 export const LIFT_ROWS = 5;
+
+/** A muscle group's week against its range, as the third column says it (v2/15 7.2). */
+const GROUP_WORD = { below: 'low', within: 'on target', above: 'high' } as const;
 
 /**
  * The Strength view's screen from the strength dashboard (in the profile's units), read with
@@ -235,20 +238,34 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 				title: 'Muscle groups',
 				answer: words.groupsAnswer(groups),
 				testid: 'strength-groups',
-				rows: groups.flatMap((g) =>
-					g.status === 'no_target'
-						? []
-						: [
-								row({
-									key: `group-${g.group}`,
-									name: g.name,
-									value: `${num(g.sets, 1)}${NBSP}${g.sets === 1 ? 'set' : 'sets'}`,
-									change: RANGE_STATUS[g.status],
-									dataValue: g.sets,
-									data: { group: g.group }
-								})
-							]
-				),
+				statement: words.groupsStatement(groups),
+				rows: groups.flatMap((g) => {
+					if (g.status === 'no_target') return [];
+					const sets = num(g.sets, 1);
+					const word = GROUP_WORD[g.status];
+					return [
+						row({
+							key: `group-${g.group}`,
+							testid: 'group',
+							name: g.name,
+							value: sets,
+							change: word,
+							label: `${g.name}, ${sets} hard ${g.sets === 1 ? 'set' : 'sets'}, ${word}`,
+							dataValue: g.sets,
+							data: { group: g.group, status: g.status },
+							// Paper sets the groups off target apart: the one row in 600.
+							...(g.status === 'within' ? {} : { strong: true })
+						})
+					];
+				}),
+				// The week the rows are: the last complete one, else the one in progress.
+				heading: groups.some((g) => g.status !== 'no_target')
+					? focus?.inProgress
+						? 'Hard sets this week so far'
+						: 'Hard sets last week'
+					: null,
+				valueWidth: 'narrow',
+				changeWidth: 'word',
 				lines,
 				twins
 			})
@@ -262,6 +279,11 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 				title: 'Weekly volume',
 				answer: words.hardSetsAnswer(s.hardSets.tile.value),
 				testid: 'strength-volume',
+				statement: words.volumeStatement(
+					d.hardSets.trend.result,
+					s.hardSets.tile.value,
+					verdictWindow
+				),
 				rows: [
 					tileRow(s.tonnage.tile, 'tonnage', 'tile-tonnage'),
 					tileRow(s.hardSets.tile, 'hard-sets', 'tile-hard_sets')
@@ -284,6 +306,7 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 				title: 'Effort',
 				answer: d.rpe.deviation.goodness?.words ?? null,
 				testid: 'strength-rpe',
+				statement: words.effortStatement(d.rpe.deviation.goodness?.level ?? null),
 				rows: [
 					tileRow(s.rpe.average, 'avg-rpe', 'tile-avg-rpe'),
 					tileRow(s.rpe.deviation, 'rpe-deviation', 'tile-rpe-deviation')
@@ -308,6 +331,7 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 				title: 'New records',
 				answer: words.recordsAnswer(prs.total, period, win.weeks?.count ?? null),
 				testid: 'strength-prs',
+				statement: words.recordsStatement(prs.total, period, win.weeks?.count ?? null),
 				rows: prs.items.map((pr, i) => {
 					// 'was 95 kg · 16 Nov': the record's day as the spec writes it, without its weekday.
 					const on = words.dayMonth(d.prs.items[i]!.on, true);
@@ -345,6 +369,8 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 					key: 'all-lifts',
 					title: 'All lifts',
 					answer: null,
+					// Its page is titled by its name, Lifts; v2/15e redraws it with its search.
+					statement: 'Lifts',
 					rows: sixth,
 					links: s.others.map((other) => ({
 						title: other.name,
