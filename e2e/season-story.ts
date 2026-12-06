@@ -1232,6 +1232,16 @@ async function logShort(page: Page, missed: number) {
 	await expect(sheet).toBeHidden();
 }
 
+/** A timed set held (v2/10f): its Start, the hold on screen, then Stop, which logs it. */
+async function holdAndStop(page: Page) {
+	const button = setScreen(page).getByTestId('complete-set');
+	await expect(button).toHaveText('Start');
+	await button.click();
+	await expect(setScreen(page).getByTestId('hold')).toBeVisible();
+	await expect(button).toHaveText('Stop');
+	await button.click();
+}
+
 /** The exercise on screen, by its heading, without a superset's label (`A2 Plank` is Plank). */
 const nameOnScreen = async (page: Page) =>
 	((await exerciseName(page).textContent()) ?? '').trim().replace(/^[A-Z]+\d+ /, '');
@@ -1261,14 +1271,16 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 		const first = before.startsWith('Exercise ');
 		const forced = log.force && log.loads[name] !== undefined;
 		// A weight the plan leaves to the owner reads a dash: typed into the numbers' sheet. A
-		// hold's numbers would log it (nothing was held), so a hold is logged as it stands.
+		// hold's numbers would log it (nothing was held), so a hold is held as it stands: its Start,
+		// then its Stop, which logs the seconds held (v2/10f).
 		const blank = (await setScreen(page).getByTestId('set-xl-value').textContent())?.trim() === '—';
 		const hold = /^Hold/.test(
 			(await setScreen(page).getByTestId('set-m').allTextContents()).join()
 		);
 		if (!hold && forced) await enterNumbers(page, { load: String(log.loads[name]) });
 		else if (!hold && blank) await enterNumbers(page, { load: String(log.loads[name] ?? 40) });
-		if (log.short?.names.includes(name)) await logShort(page, log.short.missed);
+		if (hold) await holdAndStop(page);
+		else if (log.short?.names.includes(name)) await logShort(page, log.short.missed);
 		else await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page, { effort: effortOf(first ? log.rpe : log.rpe - 1) });
 		logged.set(name, logged.get(name)! + 1);

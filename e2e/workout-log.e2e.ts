@@ -339,11 +339,16 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await (await openMenu(page)).getByTestId('menu-exercises').click();
 		await expect(page.getByTestId('workout-side').locator('[aria-current]')).toHaveText(/Plank/);
 		await closeSheet(page, 'workout-side');
-		// The plank logs a time, in m:ss, held (W6).
+		// The plank logs a time, in m:ss, held (W6): its Done is Start, and held, Stop logs the
+		// seconds held (v2/10f).
 		await expect(xl(page)).toHaveText('0:45');
 		await expect(m(page)).toHaveText('Hold');
-		// The round's last member: its rest takes the screen in the frame after the tap, and asks how
-		// hard the plank was. Start next set goes back to A1, set 2.
+		await expect(done(page)).toHaveText('Start');
+		await done(page).click();
+		await expect(logger(page).getByTestId('hold')).toBeVisible();
+		await expect(done(page)).toHaveText('Stop');
+		// The round's last member: its rest takes the screen in the frame after Stop's tap, and asks
+		// how hard the plank was. Start next set goes back to A1, set 2.
 		expect((await completeInFrame(page)).resting).toBe(true);
 		await afterDone(page, { effort: 7 });
 		await expect(heading(page)).toHaveText('A1 Pull-up');
@@ -373,10 +378,12 @@ test.describe('logging a set (IndexedDB only)', () => {
 			exerciseId: a2.exercise.id,
 			setIndex: 1,
 			reps: null,
-			seconds: 45,
 			weight: null,
 			rpe: null
 		});
+		// The whole seconds held from Start to Stop, at least one: not the 0:45 it was held against.
+		const held = plank!.payload.seconds;
+		expect(Number.isInteger(held) && held! >= 1, `${held} seconds held`).toBe(true);
 		expect(second!.payload).toMatchObject({
 			position: PULL_UP,
 			setIndex: 2,
@@ -387,7 +394,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		const edits = await setEdits(page);
 		expect(edits).toHaveLength(1);
 		expect(edits[0]).toMatchObject({ entityId: plank!.entityId });
-		expect(edits[0]!.payload).toMatchObject({ seconds: 45, reps: null, weight: null, rpe: 7 });
+		expect(edits[0]!.payload).toMatchObject({ seconds: held, reps: null, weight: null, rpe: 7 });
 		// The move to the partner is device state, written with the set: a reload keeps it.
 		await page.reload();
 		await expect(heading(page)).toHaveText('A2 Plank');
@@ -601,10 +608,19 @@ test.describe('logging a set (IndexedDB only)', () => {
 		]);
 		await closeSheet(page, 'stepper-sheet');
 
-		// The round's rest, after the pull-up and the plank: the time, the five effort circles and
-		// Start next set, each at least 44 px.
+		// The plank held (v2/10f): Stop and the link, each at least 44 px.
 		await done(page).click();
 		await expect(heading(page)).toHaveText('A2 Plank');
+		await done(page).click();
+		await expect(logger(page).getByTestId('hold')).toBeVisible();
+		await expectTargets([
+			['Stop', done(page)],
+			['link', logger(page).getByTestId('set-more')]
+		]);
+		await expectNoSideScroll(page);
+
+		// The round's rest, after the pull-up and the plank: the time, the five effort circles and
+		// Start next set, each at least 44 px.
 		await done(page).click();
 		await expect(resting(page)).toBeVisible();
 		const circles = resting(page).getByTestId('effort').locator('label');

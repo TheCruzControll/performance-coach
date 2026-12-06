@@ -5,6 +5,8 @@
   The timers run and their controls work; the history sheet asks the real endpoint, so its specs
   answer it. The set's sheets (v2/10c), which the workout opens from the set screen (v2/10d), open
   from buttons, each code-split as the workout loads it, and say under them what they handed back.
+  A timed set's Start holds it on its screen and Stop ends the hold (v2/10f); Holding shows the
+  hold's clock alone, 28 seconds into a 0:45 hold and counting on.
 -->
 <script lang="ts">
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
@@ -24,6 +26,7 @@
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import EffortRow from '#lib/ui/workout/EffortRow.svelte';
 	import ExerciseHistorySheet from '#lib/ui/workout/ExerciseHistorySheet.svelte';
+	import HoldClock from '#lib/ui/workout/HoldClock.svelte';
 	import SetRow from '#lib/ui/workout/SetRow.svelte';
 	import Stopwatch from '#lib/ui/workout/Stopwatch.svelte';
 	import SyncPill from '#lib/ui/workout/SyncPill.svelte';
@@ -101,6 +104,19 @@
 	const logged = () => toast.show('Set logged', { tone: 'positive' });
 	/** A set screen's tap, said under it. */
 	const saying = (words: string) => () => (tapped = words);
+	/** The timed set's hold, from its Start, while that kind is shown (v2/10f). */
+	let held = $state.raw<{ kind: keyof typeof SET_SCREENS; startedAt: number } | null>(null);
+	const holding = $derived(held?.kind === setKind ? { startedAt: held.startedAt } : null);
+	/** The set screen's filled button: Done logs; a timed set's Start holds it and Stop logs it. */
+	function setDone() {
+		if (!setScreen.hold) return logged();
+		if (!holding) {
+			held = { kind: setKind, startedAt: Date.now() };
+			return;
+		}
+		held = null;
+		logged();
+	}
 	/** The effort scale picks one value at a time; it starts unpicked, as a set just logged does. */
 	let effort = $state<number | null>(null);
 
@@ -196,7 +212,8 @@
 		<div class="screen" data-testid="set-screen-specimen">
 			<SetScreen
 				screen={setScreen}
-				ondone={logged}
+				hold={holding}
+				ondone={setDone}
 				onmore={saying(setScreen.extra ? 'not now' : 'what happened')}
 				onnumeral={(field) => (tapped = `change the ${field}`)}
 				onexercise={saying('the exercise’s options')}
@@ -205,6 +222,13 @@
 			/>
 		</div>
 		<p class="caption" data-testid="set-tapped">Tapped: {tapped}</p>
+	</Section>
+
+	<Section title="Holding" gap="md">
+		<!-- The hold's clock alone (v2/10f): 28 seconds into a 0:45 hold, counting on past it. -->
+		<div class="held" data-testid="hold-specimen">
+			<HoldClock line="A2 Plank · set 1 of 3" startedAt={now - 28_000} target={45} />
+		</div>
 	</Section>
 
 	<Section title="Effort scale" gap="md">
@@ -432,6 +456,11 @@
 	/* The set screen as the workout's column shows it: the phone's 390 px at most. */
 	.screen {
 		display: flex;
+		max-width: 24.375rem; /* 390, Paper */
+	}
+
+	/* The hold's block, as wide as the set screen's. */
+	.held {
 		max-width: 24.375rem; /* 390, Paper */
 	}
 </style>

@@ -302,6 +302,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Zero reps cannot be typed into the numbers sheet when no reps were given (v2/10d).** The
   reps' stepper already draws 0, so typing 0 changes nothing and nothing is stored: Use still asks
   for the reps. Pressing + and then − stores 0. Closes when typing the drawn value stores it.
+- **A hold lasts as long as its tab (Q12, the default built by v2/10f).** A timed set's Start
+  keeps the hold in the tab's sessionStorage (`src/lib/client/workout/hold.ts`), so a reload
+  resumes its count; closing the tab, or a phone closing the app, ends it with nothing logged, and
+  the set is to Start again. A hold the device keeps would be a device action in the store, which
+  the offline sync's model check covers. Closes on the owner's answer to Q12.
+- **A weighted hold with no weight set cannot be held (v2/10f).** Start asks for the weight in the
+  numbers sheet, whose button for a timed set logs it at once ('Log 20 × 0:45', spec 5.1) rather
+  than keeping the weight for a hold. A hold with an added weight, or with none, is not affected.
+  Closes when a timed set's numbers sheet keeps its numbers for the hold that follows.
 - **`ExerciseList` is drawn nowhere since v2/10d.** It was the side column from 1024 px; focus
   mode has none, and All exercises is `ExercisesSheet`'s rows (v2/10c), not this list, so
   `src/routes/workout/ExerciseList.svelte` is kept but unused. Closes when it is drawn again or

@@ -15,7 +15,12 @@
      one before the store opens waits for that, each at the time of the tap), and the flow moves on
      by itself (log.ts): the next set, the superset's partner, or once the exercise is done the next
      exercise, with the rest the settings start. A weighted set with no weight opens Changing a
-     number on the weight instead, asking for one;
+     number on the weight instead, asking for one. A timed set's Done is Start (v2/10f, 8): it
+     begins a hold of that set, page state kept for the tab (hold.ts), so a reload resumes it;
+     the set screen is the hold then (keyed by its start), and Stop logs the whole seconds held,
+     as Done logs a set. Its target reached while the page is open, a pulse and the tone as the
+     settings allow, and the screen kept awake while it is held when they ask for it, as during a
+     rest. Logging, skipping or leaving the set drops its hold;
   3. else the exercise's state, until v2/10g draws it and the last set: 'All sets logged' (or
      Skipped, Stopped), the exercise Up next names to start, or Finish workout once nothing is left,
      and, while the exercise has not ended, Add a set and its options (Exercise options).
@@ -56,6 +61,15 @@
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
 	import type * as Feedback from '#lib/client/workout/feedback.ts';
 	import { haptic } from '#lib/client/workout/haptic.ts';
+	import {
+		clearHold,
+		heldSeconds,
+		HOLD_VIBRATION,
+		holdIsOf,
+		readHold,
+		writeHold,
+		type Hold
+	} from '#lib/client/workout/hold.ts';
 	import { clearPrepaint, prepaintCard, writePrepaint } from '#lib/client/workout/prepaint.ts';
 	import { readWorkoutSettings } from '#lib/client/workout/settings.ts';
 	import { groups } from '#lib/domain/workout/groups.ts';
@@ -206,22 +220,43 @@
 	});
 	onMount(() => () => (active.resting = null));
 
+	// ---- The hold of a timed set (8.2) ---------------------------------------------------------
+
+	/** The hold this tab keeps (hold.ts), read in the first render: a reload resumes it. */
+	let hold = $state.raw<Hold | null>(readHold());
+	/**
+	 * The hold of the set on screen: this tab's, while that set is the timed set it is of. Another
+	 * workout's or another set's is none, and so is one while a rest takes the screen.
+	 */
+	const holding = $derived(
+		hold && screen?.hold && !resting && holdIsOf(hold, view.workout.id, screen) ? hold : null
+	);
+	// The set logged, skipped or left (another set, exercise or screen): its hold goes.
+	$effect(() => {
+		if (hold && !holding) {
+			hold = null;
+			clearHold();
+		}
+	});
+
 	/** Which screen shows, keyed: a new key is a new subtree (4.1). */
 	const screenKey = $derived(
 		resting
 			? `rest:${resting.rest.startedAt}`
-			: screen
-				? `set:${screen.key}`
-				: slot
-					? `ended:${slot.position}`
-					: 'empty'
+			: holding
+				? `hold:${holding.startedAt}`
+				: screen
+					? `set:${screen.key}`
+					: slot
+						? `ended:${slot.position}`
+						: 'empty'
 	);
 
 	// The set screen kept for the next load to paint before the app starts (prepaint.ts), written
 	// again from each render: the store drops it on every change. Only a workout in progress with
 	// every change written here (none pending), and no set this device could not save on screen:
 	// any other would not be there after a reload. With a rest shown, the next load restores the
-	// resting screen: none is painted (data-rest).
+	// resting screen: none is painted (data-rest). So with a set held: its clock is the app's too.
 	$effect(() => {
 		if (
 			screen &&
@@ -231,7 +266,7 @@
 		) {
 			writePrepaint({
 				workoutId: view.workout.id,
-				rest: resting !== null,
+				rest: resting !== null || holding !== null,
 				card: prepaintCard(screen)
 			});
 		} else {
@@ -326,13 +361,36 @@
 		if (readWorkoutSettings().vibration) haptic();
 	}
 
+	/**
+	 * Done: the set logged as shown; a timed set's Start begins its hold, and Stop logs it with the
+	 * whole seconds held to the tap (8.2).
+	 */
 	function done(event: MouseEvent) {
 		const set = screen;
 		if (!set) return;
 		if (set.unsaved) return retry();
 		const result = doneValues(set);
 		if ('missing' in result) return openNumbers(result.missing, event, result.missing);
+		if (holding) {
+			const seconds = heldSeconds(holding.startedAt, Date.now());
+			return logSet(set, { ...result.values, seconds }, event);
+		}
+		if (set.hold) return startHold(set);
 		logSet(set, result.values, event);
+	}
+
+	/**
+	 * Start (8.1): the timed set on screen is held from the tap, kept for the tab, so a reload
+	 * resumes it. Nothing is written: no device action, no mutation. By keyboard, the focus
+	 * follows to Stop.
+	 */
+	function startHold(set: SetScreenFacts) {
+		const keyboard =
+			document.activeElement?.matches('[data-testid="complete-set"]:focus-visible') ?? false;
+		const { position, setIndex } = set;
+		hold = { workoutId: view.workout.id, position, setIndex, startedAt: Date.now() };
+		writeHold(hold);
+		if (keyboard) void tick().then(() => focusOn('[data-testid="complete-set"]'));
 	}
 
 	const retry = () =>
@@ -669,15 +727,16 @@
 		};
 	});
 
-	// Awake during rest when the settings ask; at zero, the vibration and the tone they allow. Only
-	// a rest that ends while the page is open: one that ended while it was closed says so on screen.
-	// Only the rest that is running (restFeedback): a stale one, which another device's newer set
-	// left behind, would buzz for nothing on screen.
+	// Awake during rest, and while a set is held, when the settings ask; at zero, the vibration and
+	// the tone they allow. Only a rest that ends while the page is open: one that ended while it was
+	// closed says so on screen. Only the rest that is running (restFeedback): a stale one, which
+	// another device's newer set left behind, would buzz for nothing on screen.
 	$effect(() => {
 		const plan = restFeedback(resting?.rest ?? null, Date.now());
 		const fx = feedback;
 		if (!fx) return;
-		if (plan.awake && readWorkoutSettings().keepAwake) void fx.wakeLock.acquire();
+		if ((plan.awake || holding !== null) && readWorkoutSettings().keepAwake)
+			void fx.wakeLock.acquire();
 		else void fx.wakeLock.release();
 		if (plan.endsIn === null) return;
 		const timer = setTimeout(() => {
@@ -686,6 +745,23 @@
 			if (settings.sound) fx.tone.play();
 			void fx.wakeLock.release();
 		}, plan.endsIn);
+		return () => clearTimeout(timer);
+	});
+
+	// A hold reaching its target while the page is open (8.2): one pulse and the tone, as the
+	// settings allow, the rest's rules; one reached before the page opened says so on screen alone.
+	// The hold goes on, so the screen stays awake.
+	$effect(() => {
+		const fx = feedback;
+		const target = screen?.hold?.target;
+		if (!fx || !holding || !target) return;
+		const reachedIn = holding.startedAt + target * 1000 - Date.now();
+		if (reachedIn <= 0) return;
+		const timer = setTimeout(() => {
+			const settings = readWorkoutSettings();
+			if (settings.vibration) fx.vibrate(HOLD_VIBRATION);
+			if (settings.sound) fx.tone.play();
+		}, reachedIn);
 		return () => clearTimeout(timer);
 	});
 
@@ -722,6 +798,7 @@
 		{:else if screen}
 			<SetScreen
 				{screen}
+				hold={holding}
 				busy={waiting !== null}
 				ondone={done}
 				onmore={screen.extra ? notNow : openHappened}

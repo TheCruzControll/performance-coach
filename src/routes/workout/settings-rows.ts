@@ -30,19 +30,21 @@ const ROWS: readonly (ToggleRow & { needs: keyof Support | null })[] = [
 	{
 		key: 'sound',
 		label: 'Sound',
-		description: 'A short tone when rest is over. The silent switch mutes it.',
+		description:
+			'A short tone when rest is over, or a hold reaches its time. The silent switch mutes it.',
 		needs: 'tone'
 	},
 	{
 		key: 'vibration',
 		label: 'Vibration',
-		description: 'Two short pulses when rest is over. On iPhone, a tap when you complete a set.',
+		description:
+			'Two short pulses when rest is over, one when a hold reaches its time. On iPhone, a tap when you complete a set.',
 		needs: 'vibration'
 	},
 	{
 		key: 'keepAwake',
 		label: 'Keep the screen awake',
-		description: 'The screen stays on while you rest.',
+		description: 'The screen stays on while you rest or hold a set.',
 		needs: 'wakeLock'
 	}
 ];

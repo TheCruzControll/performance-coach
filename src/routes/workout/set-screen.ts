@@ -10,6 +10,7 @@
  *   for (Add a set), else none (null: the view shows the exercise's state instead).
  * - A set this device could not save (W8) takes the screen until it is saved: its own values, the
  *   one red line in the hint's place, and Try again.
+ * - A timed set's Done is Start (v2/10f): its hold's label line and target (8.2).
  */
 import { NON_WORKING_ROLES } from '#lib/domain/training/metrics.ts';
 import { DEFAULT_LOAD_INCREMENT } from '#lib/domain/units.ts';
@@ -88,6 +89,12 @@ export interface SetScreen {
 	plannedReps: number | null;
 	/** This device could not save the set shown (W8): the red line, and Try again. */
 	unsaved: boolean;
+	/**
+	 * A timed set (W6, 8): Done reads Start and begins a hold against `target` seconds, its block
+	 * under the label line `line` (B4: the set's count, never the exercises' as a first set's line
+	 * reads). Null for every other set, and for one this device could not save (Try again alone).
+	 */
+	hold: { line: string; target: number } | null;
 }
 
 const SOURCES = new Set(['top_set_today', 'previous_set', 'last_top_set'] as const);
@@ -284,6 +291,13 @@ export function setScreenOf(view: WorkoutView, input: SetScreenInput): SetScreen
 	const others = (slot.kit?.sets ?? []).map((set, i) => hintFor(set, i + 1, false).words);
 
 	const plannedReps = amount === 'reps' ? (kitSet?.repsMin ?? kitSet?.repsMax ?? null) : null;
+	const hold =
+		amount === 'seconds' && !failed
+			? {
+					line: setLabel({ name, label, kind, set: number, of, first: null }),
+					target: values.seconds ?? 0
+				}
+			: null;
 	return {
 		key,
 		position: slot.position,
@@ -313,7 +327,8 @@ export function setScreenOf(view: WorkoutView, input: SetScreenInput): SetScreen
 		// Skip this set nor I got fewer reps logs it a second time under a new id.
 		planned: !failed && kitSet !== null,
 		plannedReps: !failed && plannedReps !== null && plannedReps > 0 ? plannedReps : null,
-		unsaved: !!failed
+		unsaved: !!failed,
+		hold
 	};
 }
 

@@ -333,6 +333,10 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await logger(page).getByTestId('complete-set').click();
 		await expect(heading(page)).toHaveText('A2 Plank');
 		await expect(pill(page)).toHaveCount(0);
+		// The plank is held (v2/10f): Start, then Stop, which logs it.
+		await logger(page).getByTestId('complete-set').click();
+		await expect(logger(page).getByTestId('hold')).toBeVisible();
+		await expect(pill(page)).toHaveCount(0);
 		await logger(page).getByTestId('complete-set').click();
 		await expect(time(page)).toHaveText('1:30');
 		await startNext(page).click();

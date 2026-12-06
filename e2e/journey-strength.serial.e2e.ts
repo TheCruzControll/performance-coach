@@ -4,10 +4,10 @@
  * 1. M3's 'workout-day' program, seeded this week: Today → Start workout → the back squat's top
  *    set and back-offs with weight, reps and RPE → the rest timer → the plate calculator from a
  *    set → the leg press swapped as machine unavailable (no preference, no new version) → the
- *    A1/A2 superset → a refresh that restores the exercise, every set, the rest (within 1 s) and
- *    the stopwatch exactly → Minimise, and Today's day is the workout in progress with Resume (it
- *    claims it from the resume line) → Finish → History, its detail and Back squat's exercise
- *    history → Today reads Done.
+ *    A1/A2 superset, its plank held with Start and Stop → a refresh that restores the exercise,
+ *    every set, the rest (within 1 s) and the stopwatch exactly → Minimise, and Today's day is the
+ *    workout in progress with Resume (it claims it from the resume line) → Finish → History, its
+ *    detail and Back squat's exercise history → Today reads Done.
  * 5. 'This hurts' offers Stop and gentler options and never push-through copy; 'I don't like this
  *    exercise' on the Romanian deadlift persists (SQL and Profile → Exercises), and next week's
  *    session no longer prescribes it.
@@ -394,6 +394,14 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await expect(setScreen(page).getByTestId('set-name')).toBeVisible();
 		await expect(xl(page)).toHaveText('0:45');
 		await shoot(page, testInfo, 'superset-a2');
+		// A hold's Done is Start (v2/10f): the plank held on its own screen, counting up, and Stop
+		// logs the seconds held.
+		await expect(doneButton(page)).toHaveText('Start');
+		await doneButton(page).click();
+		await expect(setScreen(page).getByTestId('hold')).toBeVisible();
+		await expect(setScreen(page).getByRole('timer', { name: 'Held' })).toHaveText(/^0:\d\d$/);
+		await expect(doneButton(page)).toHaveText('Stop');
+		await shoot(page, testInfo, 'superset-hold');
 		await doneButton(page).click();
 		// The round's rest is the resting screen: it asks how hard the round was, and waits.
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
