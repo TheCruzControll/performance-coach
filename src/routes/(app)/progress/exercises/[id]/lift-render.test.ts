@@ -10,8 +10,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LineChartData } from '#lib/ui/charts/line-model.ts';
 import type { FigureRow } from '../../screen.ts';
 import type { LiftRecords, LiftScreen, LiftSessions } from './lift-screen.ts';
-import HowPage from '../../HowPage.svelte';
-import NumbersPage from '../../NumbersPage.svelte';
 import LiftMain from './LiftMain.svelte';
 import RecordsPage from './RecordsPage.svelte';
 import SessionsPage from './SessionsPage.svelte';
@@ -426,28 +424,6 @@ describe('Sessions', () => {
 	});
 });
 
-describe('How it’s worked out and Week by week, drawn from the lift', () => {
-	it('says the lift’s method and figures, with the way to the numbers', () => {
-		const body = render(HowPage, {
-			props: { how: ready.how, numbersHref: '/progress/exercises/squat-id?show=numbers' }
-		}).body;
-		expect(body).toContain('data-testid="how-page"');
-		expect(body).toContain('data-testid="figure-e1rm"');
-		expect(body).toContain('data-testid="see-numbers"');
-		expect(count(body, /<h1\b/g)).toBe(1);
-	});
-
-	it('lists each week, the estimate’s table twin under them', () => {
-		const body = render(NumbersPage, {
-			props: { numbers: ready.numbers, twins: ready.numbers.twin ? [ready.numbers.twin] : [] }
-		}).body;
-		expect(body).toContain('data-testid="numbers-page"');
-		expect(body).toContain('data-testid="chart-e1rm"');
-		expect(count(body, /data-testid="top-set"/g)).toBe(2);
-		expect(count(body, /<h1\b/g)).toBe(1);
-	});
-});
-
 /** The whole page at `search`, as the server renders it: its title, and its body. */
 function pageAt(search: string, data: object) {
 	route.href = `https://coach.example.test/progress/exercises/squat-id${search}`;
@@ -472,39 +448,33 @@ describe('the page, its frame and its titles', () => {
 		expect(body).toContain('data-testid="period-content"');
 	});
 
-	it('opens each sub-screen at ?show=, titled by it, as a busy line until its code arrives', () => {
-		// The server never renders a sub-screen (its code is split from the page, as the period
-		// sheet's is): a direct arrival is titled, framed and busy, and the screen itself is drawn in
-		// the browser (the Records, Sessions, How and Week by week describes here and in their own
-		// tests render each one; progress-exercise.serial.e2e.ts opens them).
+	it('opens each sub-screen at ?show=, titled by it, with its own h1', () => {
 		const at = (show: string) => pageAt(`?show=${show}`, { ...lifted, lift: ready });
-		for (const show of ['records', 'sessions', 'how', 'numbers']) {
-			const { body } = at(show);
-			expect(body, show).toContain(`data-show="${show}"`);
-			expect(body, show).toContain('data-testid="screen-loading"');
-			expect(body, show).toMatch(/data-testid="screen-loading"[^>]*>[^]*Loading…/);
-			expect(body, show).not.toContain('data-testid="lift-main"');
-			expect(body, show).not.toContain('screen-failed');
-		}
-
 		const records = at('records');
 		expect(records.title).toBe('Records · Back squat · Progress · Performance Coach');
+		expect(records.body).toContain('data-testid="records-page"');
 		// All-time: no period line, and the way back is the lift.
 		expect(records.body).not.toContain('data-testid="progress-period"');
 		expect(records.body).toMatch(/data-testid="progress-back"[^>]*>[^]*Back squat/);
 
 		const sessions = at('sessions');
 		expect(sessions.title).toBe('Sessions · Back squat · Progress · Performance Coach');
+		expect(sessions.body).toContain('data-testid="sessions-page"');
 		expect(sessions.body).not.toContain('data-testid="progress-period"');
 		expect(sessions.body).toMatch(/data-testid="progress-back"[^>]*>[^]*Records/);
 
 		const how = at('how');
 		expect(how.title).toBe('How it’s worked out · Back squat · Progress · Performance Coach');
+		expect(how.body).toContain('data-testid="how-page"');
+		expect(how.body).toContain('data-testid="figure-e1rm"');
+		expect(how.body).toContain('data-testid="see-numbers"');
 		expect(how.body).toContain('data-testid="progress-period"');
 
 		const numbers = at('numbers');
 		expect(numbers.title).toBe('Week by week · Back squat · Progress · Performance Coach');
-		expect(numbers.body).toContain('data-testid="progress-period"');
+		expect(numbers.body).toContain('data-testid="numbers-page"');
+		expect(numbers.body).toContain('data-testid="chart-e1rm"');
+		expect(count(numbers.body, /data-testid="top-set"/g)).toBe(2);
 		expect(numbers.body).toMatch(/data-testid="progress-back"[^>]*>[^]*How it’s worked out/);
 	});
 

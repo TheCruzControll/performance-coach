@@ -69,19 +69,19 @@ describe('the lift’s addresses', () => {
 
 describe('the way back', () => {
 	it('goes from the main screen to Strength over the period, or to All lifts when opened from it', () => {
-		expect(liftBack(at(), null, 'Back squat')).toEqual({
+		expect(liftBack(at(), null, 'Back squat', true)).toEqual({
 			href: '/progress?view=strength',
 			label: 'Strength'
 		});
-		expect(liftBack(at({ period: '4w' }), null, 'Back squat')).toEqual({
+		expect(liftBack(at({ period: '4w' }), null, 'Back squat', true)).toEqual({
 			href: '/progress?view=strength&period=4w',
 			label: 'Strength'
 		});
-		expect(liftBack(at({ from: 'lifts', period: '4w' }), null, 'Back squat')).toEqual({
+		expect(liftBack(at({ from: 'lifts', period: '4w' }), null, 'Back squat', true)).toEqual({
 			href: '/progress/strength/lifts?period=4w',
 			label: 'Lifts'
 		});
-		expect(liftBack(at({ from: 'lifts' }), null, 'Back squat')).toEqual({
+		expect(liftBack(at({ from: 'lifts' }), null, 'Back squat', true)).toEqual({
 			href: '/progress/strength/lifts',
 			label: 'Lifts'
 		});
@@ -90,16 +90,30 @@ describe('the way back', () => {
 	it('goes from How and Records to the lift, from Week by week to How, from Sessions to Records', () => {
 		const here = at({ from: 'lifts', period: '4w' });
 		const lift = '/progress/exercises/squat-id?from=lifts&period=4w';
-		expect(liftBack(here, 'how', 'Back squat')).toEqual({ href: lift, label: 'Back squat' });
-		expect(liftBack(here, 'records', 'Back squat')).toEqual({ href: lift, label: 'Back squat' });
-		expect(liftBack(here, 'numbers', 'Back squat')).toEqual({
+		expect(liftBack(here, 'how', 'Back squat', true)).toEqual({ href: lift, label: 'Back squat' });
+		expect(liftBack(here, 'records', 'Back squat', true)).toEqual({
+			href: lift,
+			label: 'Back squat'
+		});
+		expect(liftBack(here, 'numbers', 'Back squat', true)).toEqual({
 			href: `${lift}&show=how`,
 			label: 'How it’s worked out'
 		});
-		expect(liftBack(here, 'sessions', 'Back squat')).toEqual({
+		expect(liftBack(here, 'sessions', 'Back squat', true)).toEqual({
 			href: `${lift}&show=records`,
 			label: 'Records'
 		});
+	});
+
+	it('goes from Sessions to the lift when the lift has no record, as Records says only that', () => {
+		const here = at({ from: 'lifts', period: '4w' });
+		expect(liftBack(here, 'sessions', 'Plank', false)).toEqual({
+			href: '/progress/exercises/squat-id?from=lifts&period=4w',
+			label: 'Plank'
+		});
+		// A lift with no record changes no other screen's way back.
+		expect(liftBack(here, 'how', 'Plank', false)).toEqual(liftBack(here, 'how', 'Plank', true));
+		expect(liftBack(here, null, 'Plank', false)).toEqual(liftBack(here, null, 'Plank', true));
 	});
 });
 

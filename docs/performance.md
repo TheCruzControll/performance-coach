@@ -1501,17 +1501,15 @@ main's 287 files and 1,079.6 KB: 0.6 KB less, with the limits 300 files and 1,10
 
 The row replaces the lift page's trends with `LiftMain` and four sub-screens at `?show=`. CI's
 `pnpm budgets` on its first head (run 47687404996) measured **`/(app)/progress/exercises/[id]` at
-61.9 KB** of initial JS against its 62 KB limit (main 55.7 KB, so 6.2 KB more), with `v2/15h` still
-to add to it. The fix round code-splits what the main screen does not draw: `RecordsPage`,
-`SessionsPage`, `HowPage` and `NumbersPage` (and the `ChartTable` only it imports) are dynamic
-imports of the page (`lazy-screen.svelte.ts`), left out of the server build as the period sheet is,
-and `LiftMain` and the failed state stay in the page. **Estimate, not measured:** the four pages
-compile to 3.1 KB gzip alone and `ChartTable` to 1.0 KB, against about 1.2 KB the split adds (the
-loader, the busy and failed lines, and the page's effects), so the route should read about 2.5 KB
-lower, near 59.4 KB; CI's `pnpm budgets` on the fixed head is the number. Their code is not in the
-precache, so every one is fetched once the page is up (after hydration, with a connection), which
-is what lets a sub-screen open offline. `precacheKb` and `precacheFiles` are unchanged.
-`pnpm db:explain` and the precache are not measured here.
+61.9 KB** of initial JS against its 62 KB limit (main 55.7 KB, so 6.2 KB more). A fix round made
+`RecordsPage`, `SessionsPage`, `HowPage` and `NumbersPage` dynamic imports; CI (run 47690473219)
+measured the lift route at 61.4 KB, 0.5 KB lower, but `/(app)/progress` at 62.1 KB against its 62 KB
+limit (main 61.8 KB) and `[view]/[detail]` at 59.1 KB (main 58.2 KB): the new dynamic entries
+re-cut the chunks the three routes share. The split is reverted, so the sub-screens are static
+imports again and the route stands at about 61.9 of 62 KB: **0.1 KB of headroom**. `v2/15h` must find
+its own room before it adds to the route, and must measure `/(app)/progress` and `[view]/[detail]`
+too if it splits anything these routes share. `precacheKb` and `precacheFiles` are unchanged.
+`pnpm db:explain` is not measured here.
 
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 

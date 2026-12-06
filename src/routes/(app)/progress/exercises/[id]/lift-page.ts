@@ -61,12 +61,14 @@ export function liftKeep(from: LiftFrom, show: LiftShow | null): string {
 /**
  * The way back from a screen of the lift (every link names where it goes, in the words of the
  * screen it leaves): the main screen goes to Strength, or to All lifts when opened from it; Week by
- * week to How, How and Records to the lift, Sessions to Records.
+ * week to How, How and Records to the lift, Sessions to Records. A lift with no record has a Records
+ * page that says so alone, and reaches Sessions from its main screen: Sessions goes back there.
  */
 export function liftBack(
 	at: LiftAt,
 	show: LiftShow | null,
-	name: string
+	name: string,
+	hasRecords: boolean
 ): { href: string; label: string } {
 	switch (show) {
 		case 'numbers':
@@ -75,7 +77,9 @@ export function liftBack(
 		case 'records':
 			return { href: liftHref(at), label: name };
 		case 'sessions':
-			return { href: liftHref(at, 'records'), label: 'Records' };
+			return hasRecords
+				? { href: liftHref(at, 'records'), label: 'Records' }
+				: { href: liftHref(at), label: name };
 		case null:
 			return at.from === 'lifts'
 				? { href: `/progress/strength/lifts${periodQuery(at.period)}`, label: 'Lifts' }

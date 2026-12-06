@@ -5,11 +5,6 @@
   `?show=`: Records and Sessions (RecordsPage, SessionsPage), How it's worked out and Week by week
   (HowPage and NumbersPage, the views' own). The load reads the id and the period alone, so a
   sub-screen opens with no request and works offline once the lift is loaded.
-  - The sub-screens are code-split (lazy-screen.svelte.ts) so the lift's initial JS stays in its
-    budget, and all four are fetched at once after the page mounts: that is what lets one open
-    offline. A sub-screen whose code is on its way is a busy line; one that cannot be fetched is the
-    red line with Try again. The server never renders one (a direct arrival at `?show=` shows the
-    busy line until its code arrives), as it never renders the period sheet.
 
   - The frame is the views' pages' (PeriodLine, PeriodSheet): the way back, then the period as one
     quiet line that opens the period sheet. Records and Sessions are all-time and draw no period.
@@ -26,10 +21,9 @@
 	import { navigating, page } from '$app/state';
 	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
 	import Button from '#lib/ui/components/Button.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
 	import { LazySheet } from '../../../train/lazy-sheet.svelte.ts';
-	import type HowPageType from '../../HowPage.svelte';
-	import type NumbersPageType from '../../NumbersPage.svelte';
+	import HowPage from '../../HowPage.svelte';
+	import NumbersPage from '../../NumbersPage.svelte';
 	import PeriodLine from '../../PeriodLine.svelte';
 	import type PeriodSheetType from '../../PeriodSheet.svelte';
 	import type { PageProps } from './$types';
@@ -43,10 +37,9 @@
 		parseShow,
 		type LiftAt
 	} from './lift-page.ts';
-	import { LazyScreen } from './lazy-screen.svelte.ts';
 	import LiftMain from './LiftMain.svelte';
-	import type RecordsPageType from './RecordsPage.svelte';
-	import type SessionsPageType from './SessionsPage.svelte';
+	import RecordsPage from './RecordsPage.svelte';
+	import SessionsPage from './SessionsPage.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -67,7 +60,7 @@
 		period: data.period,
 		from: parseFrom(page.url.searchParams.get('from'))
 	});
-	const back = $derived(liftBack(at, show, lift?.name ?? ''));
+	const back = $derived(liftBack(at, show, lift?.name ?? '', lift?.records.kind === 'some'));
 	/** This page's own address, for dropping an arrival's `?tool=period`. */
 	const here = $derived(liftHref(at, show));
 
@@ -89,43 +82,6 @@
 				: import('../../PeriodSheet.svelte'),
 		'period'
 	);
-
-	/**
-	 * The sub-screens, code-split (lazy-screen.svelte.ts). Left out of the server build like the
-	 * sheet, which never renders them either: a direct arrival at `?show=` is the busy line until its
-	 * code arrives.
-	 */
-	const never = () => Promise.reject(new Error('client only'));
-	const records = new LazyScreen<ComponentProps<typeof RecordsPageType>>(() =>
-		import.meta.env.SSR ? never() : import('./RecordsPage.svelte')
-	);
-	const sessions = new LazyScreen<ComponentProps<typeof SessionsPageType>>(() =>
-		import.meta.env.SSR ? never() : import('./SessionsPage.svelte')
-	);
-	const how = new LazyScreen<ComponentProps<typeof HowPageType>>(() =>
-		import.meta.env.SSR ? never() : import('../../HowPage.svelte')
-	);
-	const numbers = new LazyScreen<ComponentProps<typeof NumbersPageType>>(() =>
-		import.meta.env.SSR ? never() : import('../../NumbersPage.svelte')
-	);
-	const screens = { records, sessions, how, numbers };
-	/** Every sub-screen's code is here: the lift opens each of them offline. */
-	const warm = $derived(
-		!!(records.component && sessions.component && how.component && numbers.component)
-	);
-
-	// Every sub-screen's code at once, once a lift is here and there is a connection, so each opens
-	// with no request, offline too (the page's header). A lift that loads on Try again warms them
-	// too, and the connection coming back fetches those that could not be.
-	$effect(() => {
-		if (!lift || offline || !navigator.onLine) return;
-		for (const one of Object.values(screens)) one.fetch();
-	});
-
-	// The screen `?show=` names, as soon as it is asked for.
-	$effect(() => {
-		if (lift && show) screens[show].fetch();
-	});
 
 	onMount(() => {
 		if (!navigator.onLine) offline = true;
@@ -179,24 +135,17 @@
 		if (data.failed) {
 			if (failedBox?.contains(document.activeElement) !== true)
 				failedBox?.querySelector('button')?.focus({ preventScroll: true });
-		} else detail?.querySelector('h1')?.focus({ preventScroll: true });
+		} else {
+			// Whatever screen the address names, its h1 takes the focus: Records, How and the others
+			// draw theirs unfocusable, so it is made focusable here.
+			const title = detail?.querySelector('h1');
+			if (title) {
+				if (!title.hasAttribute('tabindex')) title.tabIndex = -1;
+				title.focus({ preventScroll: true });
+			}
+		}
 	}
 </script>
-
-<!-- A sub-screen whose code is on its way is a busy line; one that cannot be fetched says so. -->
-{#snippet waiting(one: Pick<LazyScreen<Record<string, unknown>>, 'failed' | 'retry'>)}
-	{#if one.failed}
-		<div class="code-failed" data-testid="screen-failed">
-			<Notice tone="danger" title="Couldn’t open this page">
-				<button type="button" class="retry" onclick={one.retry}>Try again</button>
-			</Notice>
-		</div>
-	{:else}
-		<div class="loading" aria-busy="true" data-testid="screen-loading">
-			<p class="visually-hidden" role="status">Loading…</p>
-		</div>
-	{/if}
-{/snippet}
 
 <svelte:head>
 	<title>{liftTitle(lift, show)} · Performance Coach</title>
@@ -210,7 +159,6 @@
 	data-testid="exercise-detail"
 	data-state={lift?.state ?? 'failed'}
 	data-show={show ?? 'main'}
-	data-warm={warm ? '' : undefined}
 >
 	<sheet.component
 		bind:open={sheet.open}
@@ -255,32 +203,13 @@
 				</Button>
 			</section>
 		{:else if show === 'records'}
-			{#if records.component}
-				<records.component records={lift.records} sessionsHref={liftHref(at, 'sessions')} />
-			{:else}
-				{@render waiting(records)}
-			{/if}
+			<RecordsPage records={lift.records} sessionsHref={liftHref(at, 'sessions')} />
 		{:else if show === 'sessions'}
-			{#if sessions.component}
-				<sessions.component sessions={lift.sessions} />
-			{:else}
-				{@render waiting(sessions)}
-			{/if}
+			<SessionsPage sessions={lift.sessions} />
 		{:else if show === 'how'}
-			{#if how.component}
-				<how.component how={lift.how} numbersHref={liftHref(at, 'numbers')} />
-			{:else}
-				{@render waiting(how)}
-			{/if}
+			<HowPage how={lift.how} numbersHref={liftHref(at, 'numbers')} />
 		{:else if show === 'numbers'}
-			{#if numbers.component}
-				<numbers.component
-					numbers={lift.numbers}
-					twins={lift.numbers.twin ? [lift.numbers.twin] : []}
-				/>
-			{:else}
-				{@render waiting(numbers)}
-			{/if}
+			<NumbersPage numbers={lift.numbers} twins={lift.numbers.twin ? [lift.numbers.twin] : []} />
 		{:else}
 			<LiftMain
 				{lift}
@@ -323,29 +252,6 @@
 		gap: var(--space-3);
 		padding-top: var(--space-10);
 		padding-bottom: var(--space-11);
-	}
-
-	/* A sub-screen's code on its way, or failed: where its title will be, so the way back above it stays put. */
-	.loading,
-	.code-failed {
-		padding-top: var(--space-10);
-		padding-bottom: var(--space-11);
-	}
-
-	.loading {
-		min-height: 50vh;
-	}
-
-	.retry {
-		display: flex;
-		align-items: center;
-		min-height: var(--touch-target);
-		padding: 0;
-		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
-		color: var(--color-accent-text);
-		text-decoration: underline;
-		text-underline-offset: 3px;
 	}
 
 	.said {

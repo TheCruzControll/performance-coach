@@ -41,7 +41,7 @@ test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
 
 const SHOWS = ['how', 'numbers', 'records', 'sessions'] as const;
-/** What each sub-screen draws, once its code has arrived: the server draws a busy line until then. */
+/** What each sub-screen draws: the test id that says it is there. */
 const SCREEN_OF = {
 	how: 'how-page',
 	numbers: 'numbers-page',
@@ -254,6 +254,13 @@ test.describe('twelve weeks', () => {
 			'href',
 			pathOf(seeded, 'back_squat', '?from=lifts')
 		);
+		// And from the main screen, the way back opens the Lifts page it came from.
+		await gotoHydrated(page, pathOf(seeded, 'back_squat', '?from=lifts'));
+		await page.getByTestId('progress-back').click();
+		await expect(page).toHaveURL(/\/progress\/strength\/lifts$/);
+		const lifts = page.getByTestId('progress-detail');
+		await expect(lifts).toHaveAttribute('data-view', 'strength');
+		await expect(lifts).toHaveAttribute('data-detail', 'lifts');
 	});
 
 	test.describe('with requests held', () => {
@@ -266,12 +273,14 @@ test.describe('twelve weeks', () => {
 
 		test('opening each sub-screen and coming back sends no data request', async ({ page }) => {
 			await gotoHydrated(page, pathOf(seeded, 'back_squat'));
-			// Their code is fetched once the page is up; after that a sub-screen is the page at another
-			// ?show=, which the server load is not run for (the load reads the period alone).
-			await expect(page.getByTestId('exercise-detail')).toHaveAttribute('data-warm', '');
+			// A sub-screen is the page at another ?show=, which the server load is not run for (the load
+			// reads the period alone). Only the lift's own data request is counted: the body preloads on
+			// hover (app.html), so the link a screen puts under the still mouse (a session, the main
+			// screen's Strength) fetches its own page's data, which is not what this says.
+			const own = `${pathOf(seeded, 'back_squat')}/__data.json`;
 			const data: string[] = [];
 			page.on('request', (request) => {
-				if (request.url().includes('__data.json')) data.push(request.url());
+				if (new URL(request.url()).pathname === own) data.push(request.url());
 			});
 			await page.getByTestId('all-records').click();
 			await expect(page.getByTestId('records-page')).toBeVisible();
@@ -392,9 +401,6 @@ test.describe('twelve weeks', () => {
 	}) => {
 		test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
 		await gotoHydrated(page, pathOf(seeded, 'back_squat'));
-		// The sub-screens' code is not in the precache: it is fetched once the page is up, which is
-		// what lets each open with no connection.
-		await expect(page.getByTestId('exercise-detail')).toHaveAttribute('data-warm', '');
 		await context.setOffline(true);
 		await page.getByTestId('all-records').click();
 		await expect(page).toHaveURL(/\?show=records$/);

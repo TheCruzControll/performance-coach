@@ -1046,9 +1046,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Q3, the lift has no Next planned row until `v2/15h`; derived, a hairline over All records (it
   is a row of the list above it), Sessions' row on the records page even for a lift with no
   record, Sessions' row on the main screen in the place of All records for a lift with no record
-  and some session (the one way to them; its back link then leads to the Records page, which
-  says there is none), and a period picked on How or Week by week stays on it (`?show=` is
-  kept).
+  and some session (the one way to them; its back link then leads to the lift, not to the Records
+  page, which says there is none), and a period picked on How or Week by week stays on it
+  (`?show=` is kept).
 - **The lift's chart ends stand 26 px (phone) and 28 px (desk) below its plot, not 10 and 12
   (`v2/15g`).** It is the plain chart's known gap above, which the lift's chart shares, so
   `progress-exercise.serial` checks the sentence, the plot and the rows at spec 13's distances and
@@ -1060,14 +1060,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   axe has not run on them. The same holds for a lift with no record but some session (the Sessions
   row on its main screen). Closes when a fixture seeds a lift for each and
   `progress-exercise.serial` opens and audits it in both themes.
-- **A lift's sub-screens are drawn in the browser, not by the server (`v2/15g`).** Their code is
-  split from the page to keep its initial JS under the budget, so a direct arrival at `?show=`
-  (a reload on Records, a link) is titled and framed by the server and shows a busy line until
-  the screen's code arrives, and with JavaScript off a sub-screen is empty. A lift opened by a
-  tap has them already: every one is fetched once the page is up, which is also how a
-  sub-screen opens offline (the code is not in the precache). A lift that was opened offline, or
-  whose code could not be fetched, shows the red line with Try again on a sub-screen. Closes if
-  the budget gains room and the split is undone.
+- **The lift's route has 0.1 KB of initial JS left (`v2/15g`).**
+  `/(app)/progress/exercises/[id]` measures 61.9 KB against its 62 KB limit in CI. A code split of
+  its four sub-screens measured 61.4 KB there but put `/(app)/progress` (precached) at 62.1 KB, over
+  its limit, so it was reverted: the sub-screens are static imports. `v2/15h` must find its own room
+  before it adds to the route (the main screen's chart and rows are the code it can lighten), and
+  must not split these four sub-screens again without measuring `/(app)/progress` too.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,

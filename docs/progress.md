@@ -640,13 +640,14 @@ and updates milestones.md.
   badge, period picker, tiles, rep-max table and recent sessions (now How, Records and Sessions).
   `lift.ts` gave a session the workout's row id, which opens 'Nothing here'; it is the client id
   now. `getExerciseAnalytics`, the metrics and the schema are unchanged. CI's budgets on the first
-  head (run 47687404996) measured the route at 61.9 of 62 KB of initial JS (main 55.7 KB). Its fix
-  round code-splits the four sub-screens (fetched once the page is up, so they open offline too),
-  which should take about 2.5 KB off (an estimate, docs/performance.md: CI's `pnpm budgets` on the
-  fixed head gives the number), and `precacheKb` and `precacheFiles` stay. The round also keeps
-  the server load from reading the URL's path under tracking, which made every `?show=` tap fetch
-  `__data.json` (a sub-screen now opens with no request, offline too); puts the way to a lift's
-  sessions on its main screen when it has no record; and gives Try again its focus back.
+  head (run 47687404996) measured the route at 61.9 of 62 KB of initial JS (main 55.7 KB). A code
+  split of the four sub-screens took the route to 61.4 KB but put `/(app)/progress` over its limit
+  (62.1 KB), so it was reverted (docs/performance.md): the route has 0.1 KB of headroom, and
+  `v2/15h` finds its own room. `precacheKb` and `precacheFiles` stay. The fix rounds keep the
+  server load from reading the URL's path under tracking, which made every `?show=` tap fetch
+  `__data.json` (a sub-screen opens with no request, offline too); put the way to a lift's
+  sessions on its main screen when it has no record (its way back is the lift); and give Try again
+  its focus back (the h1 of the screen it loads).
 - **Instrument v2 one lift's screen and sub-screens are worded on the server (`v2/15f`), the sixth
   of eight for `v2/15`; nothing draws them yet.** `exercises/[id]/lift.ts` builds a `LiftScreen`
   (`lift-screen.ts`) from the exercise service's figures: the sentence (Strength's one-lift
