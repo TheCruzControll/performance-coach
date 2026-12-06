@@ -2,16 +2,26 @@
  * The review prompt Today and Progress lead with (review-prompt.server.ts), on faked services:
  * a block to review comes first, then its new review (kept once the next block starts), then a week
  * to review, then this week's or last week's review; only with a program and only for a week a
- * planned block covers; one read at a time.
+ * planned block covers; one read at a time. And ensureDueReviews (reviews write themselves): the
+ * block then the week the prompt's rules offer, each created on its own, a failure recorded and
+ * returned and never thrown, a race with a logged session no failure.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CurrentProgram } from '#lib/server/services/programs/index.ts';
-import type {
-	StoredCycleReview,
-	StoredWeeklyReview,
-	UnreviewedBlock
+import {
+	CycleReviewNotReviewableError,
+	WeeklyReviewNotReviewableError,
+	type StoredCycleReview,
+	type StoredWeeklyReview,
+	type UnreviewedBlock
 } from '#lib/server/services/reviews/index.ts';
-import { loadReviewPrompt, SEE_REVIEW_DAYS, type ReviewPromptDeps } from './review-prompt.server';
+import {
+	ensureDueReviews,
+	loadReviewPrompt,
+	SEE_REVIEW_DAYS,
+	type EnsureDeps,
+	type ReviewPromptDeps
+} from './review-prompt.server';
 
 /** A Thursday. */
 const TODAY = '2026-11-12';
@@ -236,5 +246,154 @@ describe('the review prompt', () => {
 	it('offers nothing mid-week while this week runs and last week is reviewed', async () => {
 		const { view } = await prompt({ week: null });
 		expect(view).toBeNull();
+	});
+});
+
+describe('ensureDueReviews: reviews write themselves', () => {
+	const ORIGIN = {
+		requestId: 'req-1',
+		method: 'GET',
+		path: '/progress/reviews',
+		routeId: '/(app)/progress/reviews/[[key]]',
+		appVersion: 'test'
+	};
+	const block = (reviewable: boolean): UnreviewedBlock => ({
+		...{ programId: PROGRAM_ID, blockLineage: BASE, name: 'Base' },
+		...{ startsOn: '2026-10-12', endsOn: '2026-11-08', reviewable }
+	});
+
+	/** The prompt's reads over `world`, and creates that log what they were asked to write. */
+	function setup(world: World, creates: Partial<EnsureDeps> = {}) {
+		const { given, log } = deps(world);
+		const createWeekly = vi.fn(async () => ({}) as never);
+		const createCycle = vi.fn(async () => ({}) as never);
+		const record = vi.fn(async () => null);
+		const given2: EnsureDeps = {
+			...{ db, origin: ORIGIN, record, createWeekly, createCycle },
+			...{ program: given.program, block: given.block, week: given.week },
+			...creates
+		};
+		return { given: given2, log, createWeekly, createCycle, record };
+	}
+
+	it('writes the block that is reviewable, then the week that is due and covered', async () => {
+		const { given, log, createWeekly, createCycle, record } = setup({
+			block: block(true),
+			week: LAST_WEEK
+		});
+		await expect(ensureDueReviews('owner-1', TODAY, given)).resolves.toEqual({ failed: [] });
+		expect(createCycle).toHaveBeenCalledWith(
+			'owner-1',
+			{ programId: PROGRAM_ID, blockLineage: BASE, today: TODAY },
+			{ db }
+		);
+		expect(createWeekly).toHaveBeenCalledWith(
+			'owner-1',
+			{ weekStartsOn: LAST_WEEK, today: TODAY },
+			{ db, context: { origin: ORIGIN, errorsDb: undefined } }
+		);
+		expect(record).not.toHaveBeenCalled();
+		// Read one at a time, the block's before the week's.
+		expect(log).toEqual(['program', 'block', 'week']);
+	});
+
+	it('writes nothing without a program, for a running block, or for a week the plan does not cover', async () => {
+		const none = setup({ program: null, block: block(true), week: LAST_WEEK });
+		await expect(ensureDueReviews('owner-1', TODAY, none.given)).resolves.toEqual({ failed: [] });
+		expect(none.log).toEqual(['program']);
+		expect(none.createCycle).not.toHaveBeenCalled();
+		expect(none.createWeekly).not.toHaveBeenCalled();
+
+		const running = setup({ block: block(false), week: null });
+		await ensureDueReviews('owner-1', TODAY, running.given);
+		expect(running.createCycle).not.toHaveBeenCalled();
+		expect(running.createWeekly).not.toHaveBeenCalled();
+
+		// The week before week 1, and one after everything planned: never written.
+		const first = { lineage: BUILD, startsOn: THIS_WEEK, endsOn: '2026-12-06', plannedWeeks: 4 };
+		const early = setup({
+			program: { firstPlannedDay: THIS_WEEK, blocks: [first] } as Partial<CurrentProgram>,
+			week: LAST_WEEK
+		});
+		await ensureDueReviews('owner-1', TODAY, early.given);
+		expect(early.createWeekly).not.toHaveBeenCalled();
+		const late = setup({ program: { lastPlannedDay: '2026-11-01' }, week: LAST_WEEK });
+		await ensureDueReviews('owner-1', TODAY, late.given);
+		expect(late.createWeekly).not.toHaveBeenCalled();
+
+		// A bridge week between blocks is not covered.
+		const bridge = setup({
+			program: {
+				blocks: [
+					{ lineage: BASE, startsOn: '2026-09-28', endsOn: '2026-10-25', plannedWeeks: 4 },
+					{
+						...{ lineage: 'bridge', phase: 'transition', plannedWeeks: 2 },
+						...{ startsOn: '2026-10-26', endsOn: '2026-11-08' }
+					},
+					{ lineage: BUILD, startsOn: THIS_WEEK, endsOn: '2026-12-06', plannedWeeks: 4 }
+				],
+				firstPlannedDay: '2026-09-28'
+			} as Partial<CurrentProgram>,
+			week: LAST_WEEK
+		});
+		await ensureDueReviews('owner-1', TODAY, bridge.given);
+		expect(bridge.createWeekly).not.toHaveBeenCalled();
+	});
+
+	it('records a failed create and returns it, and still tries the other; it never throws', async () => {
+		const boom = new Error('db down');
+		const { given, createWeekly, record } = setup(
+			{ block: block(true), week: LAST_WEEK },
+			{ createCycle: vi.fn(async () => Promise.reject(boom)), errorsDb: db }
+		);
+		await expect(ensureDueReviews('owner-1', TODAY, given)).resolves.toEqual({
+			failed: [{ kind: 'cycle', key: `b-${BASE}` }]
+		});
+		expect(createWeekly).toHaveBeenCalledOnce();
+		expect(record).toHaveBeenCalledWith(
+			{
+				...{ error: boom, kind: 'load', status: 500, ...ORIGIN },
+				context: { load: 'reviews-write', key: `b-${BASE}` }
+			},
+			{ db }
+		);
+
+		const week = setup(
+			{ week: LAST_WEEK },
+			{ createWeekly: vi.fn(async () => Promise.reject(boom)) }
+		);
+		await expect(ensureDueReviews('owner-1', TODAY, week.given)).resolves.toEqual({
+			failed: [{ kind: 'weekly', key: `w-${LAST_WEEK}` }]
+		});
+		expect(week.record).toHaveBeenCalledWith(
+			expect.objectContaining({ context: { load: 'reviews-write', key: `w-${LAST_WEEK}` } }),
+			{ db: undefined }
+		);
+	});
+
+	it('a review that stopped being reviewable in the meantime is no failure: nothing recorded', async () => {
+		const { given, record } = setup(
+			{ block: block(true), week: LAST_WEEK },
+			{
+				createCycle: vi.fn(async () => Promise.reject(new CycleReviewNotReviewableError(TODAY))),
+				createWeekly: vi.fn(async () => Promise.reject(new WeeklyReviewNotReviewableError(TODAY)))
+			}
+		);
+		await expect(ensureDueReviews('owner-1', TODAY, given)).resolves.toEqual({ failed: [] });
+		expect(record).not.toHaveBeenCalled();
+	});
+
+	it('the prompt writes first only when asked to (write), reading the same program', async () => {
+		const ensure = vi.fn(async () => ({ failed: [] }));
+		const { given } = deps({ week: LAST_WEEK });
+		await loadReviewPrompt('owner-1', TODAY, given);
+		await loadReviewPrompt('owner-1', TODAY, { ...given, ensure });
+		expect(ensure).not.toHaveBeenCalled();
+		await loadReviewPrompt('owner-1', TODAY, { ...given, write: true, ensure });
+		expect(ensure).toHaveBeenCalledWith(
+			'owner-1',
+			TODAY,
+			expect.objectContaining({ db, program: given.program, block: given.block, week: given.week })
+		);
 	});
 });

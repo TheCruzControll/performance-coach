@@ -1808,8 +1808,9 @@ async function versions() {
 }
 
 /**
- * Today → its review line → the list's Create for `week` → the review. The figures equal the
- * adherence oracle, and the coach's write-up (the MockProvider) says the same.
+ * Today → its review line → the list, which wrote the review of `week` on load → its row → the
+ * review. The figures equal the adherence oracle, and the coach's write-up (the MockProvider) says
+ * the same.
  */
 async function createWeeklyReview(
 	page: Page,
@@ -1824,10 +1825,12 @@ async function createWeeklyReview(
 	await shoot(page, testInfo, `${shot}-today`);
 	await reviewLine(page).click();
 	await expect(page).toHaveURL(new RegExp(`${REVIEWS}$`));
-	await page
-		.locator(`[data-testid="review-create"]:has(input[name="weekStartsOn"][value="${week}"])`)
-		.getByRole('button', { name: /^Create review/ })
-		.click();
+	// Reviews write themselves: it is a row of the list, with no Create to press.
+	await expect(
+		page.locator(`[data-testid="review-create"]:has(input[value="${week}"])`)
+	).toHaveCount(0);
+	expect(await weeklyReviews(week)).toHaveLength(1);
+	await page.locator(`[data-key="w-${week}"] [data-testid="review-row"]`).click();
 	await expect(page).toHaveURL(new RegExp(`${REVIEWS}/w-${week}$`));
 	expect(await weeklyReviews(week)).toHaveLength(1);
 

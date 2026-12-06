@@ -8,7 +8,7 @@
  *   open the version in History and the review; the week before shows none. After a modified
  *   decision (one change at its half step, the rest left out), it lists only that change.
  * - block-end-late: the block is over and nothing is planned since, so Train's 'First block
- *   complete' leads to the reviews list, which creates the cycle review; then straight to it.
+ *   complete' leads to the reviews list, which has written the cycle review and lists it; then straight to it.
  * - axe in both themes; the notice at 393 × 659 and, in the right-hand panel, at 1440 × 900.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -184,11 +184,19 @@ test.describe('block-end-late: the block is over', () => {
 		await next.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 
-		const create = page.locator('[data-testid="review-create"]:has(input[name="blockLineage"])');
-		await create.getByRole('button').click();
-		await expect(page.getByTestId('cycle-review')).toBeVisible();
+		// Reviews write themselves: the list has written the block's review, a row to open, with no
+		// Create to press (a week nobody reviewed may still be a row that writes when tapped).
+		await expect(
+			page.locator('[data-testid="review-create"]:has(input[name="blockLineage"])')
+		).toHaveCount(0);
+		const row = page.locator('[data-key^="c-"] [data-testid="review-row"]');
+		await expect(row).toContainText('Base block');
 		const [stored] = await cycleReviews(lineage);
 		expect(stored).toBeDefined();
+		await expect(row.locator('xpath=ancestor::li')).toHaveAttribute('data-key', `c-${stored!.id}`);
+		await row.click();
+		await expect(page).toHaveURL(new RegExp(`${LIST}/c-${stored!.id}$`));
+		await expect(page.getByTestId('cycle-review')).toBeVisible();
 
 		await gotoHydrated(page, '/train');
 		await expect(next).toHaveText('Open the review');

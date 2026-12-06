@@ -11,7 +11,7 @@ import type { Finding } from '#lib/domain/programming/review/brief.ts';
 import { NBSP } from '#lib/domain/units.ts';
 import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-snapshot.ts';
 import type { CycleReviewView } from '#lib/server/services/reviews/index.ts';
-import { blockCountedWeeks, cycleReviewData, cycleSections, cycleTitle } from './cycle-data.ts';
+import { blockCountedWeeks, cycleReviewData, cycleSections, meanChip } from './cycle-data.ts';
 import type { ReviewRow } from './load.ts';
 
 const ID = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
@@ -331,6 +331,23 @@ describe('a figure said “a week” counts the weeks from the owner’s first a
 		expect(rowsOf(sections({ volume }, DISTANCE, null))).toMatchObject([{ value: { value: 8 } }]);
 	});
 
+	it('the hard-sets chip says what the mean is over: the block, or the week it starts from', () => {
+		const volume = [week(FROM, 0), week('2026-11-02', 14), week('2026-11-09', 10)];
+		const chip = (firstActivity: string | null) =>
+			sections({ volume }, DISTANCE, firstActivity)
+				.find((x) => x.id === 'volume')!
+				.chart!.context!.at(0);
+		// Every week counted, or none could be told apart: the whole block.
+		expect(chip('2026-06-01')).toBe('Weekly mean over the block');
+		expect(chip(FROM)).toBe('Weekly mean over the block');
+		expect(chip(null)).toBe('Weekly mean over the block');
+		// Began in the third week: the mean starts there, and the chip names it.
+		expect(chip('2026-11-11')).toBe('Weekly mean from the week of 9 November');
+		expect(meanChip({ from: '2026-11-02', to: TO, count: 3 }, { from: FROM })).toBe(
+			'Weekly mean from the week of 2 November'
+		);
+	});
+
 	it('distance: the chart draws every week of the block, and marks where “a week” starts', () => {
 		const [chart] = sections({}, DISTANCE, '2026-11-11').find((s) => s.id === 'endurance')!.charts!;
 		expect(chart!.data.series[0]!.points.map((p) => p!.value)).toEqual([0, 0, 5, 20]);
@@ -368,6 +385,25 @@ describe('a figure said “a week” counts the weeks from the owner’s first a
 		expect(summary).toContain(`${figures.find((f) => f.label === 'Last week')!.words} in its last`);
 	});
 
+	it('a lift’s change is Up or Down by the figure its words show, never Up 0', () => {
+		const lift = (kg: number[]) => {
+			const data = view();
+			const progression = data.progression!;
+			const lifts = progression.lifts.map((l, i) =>
+				i === 0
+					? { ...l, points: kg.map((value, at) => ({ on: l.points[at]?.on ?? FROM, kg: value })) }
+					: l
+			);
+			const shown = cycleSections({ ...data, progression: { ...progression, lifts } });
+			return shown.find((s) => s.id === 'strength')!.charts![0]!.summary;
+		};
+		expect(lift([100, 105])).toMatch(/^Up 11\s/);
+		expect(lift([105, 100])).toMatch(/^Down 11\s/);
+		// Level to the tenth of a pound the words show (0.01 kg is 0.02 lb): the same figure, not 'Up 0'.
+		expect(lift([100, 100])).toMatch(/^Unchanged, from the first session to the last: /);
+		expect(lift([100, 100.01])).toMatch(/^Unchanged, /);
+	});
+
 	it('a number and its unit are joined by a no-break space', () => {
 		const data = sections({}, DISTANCE, FROM);
 		const strength = data.find((s) => s.id === 'strength')!;
@@ -386,7 +422,7 @@ describe('a figure said “a week” counts the weeks from the owner’s first a
 describe('a cycle review as the screen shows it', () => {
 	const row = (key: string, weekStartsOn: string): ReviewRow => ({
 		...{ state: 'reviewed', key, weekStartsOn },
-		...{ title: cycleTitle(weekStartsOn, weekStartsOn), text: 'Earlier.' }
+		...{ title: 'Earlier block', value: '22 of 24', ready: false }
 	});
 	const rows = [row(`c-${ID}`, FROM), row('c-older', '2026-09-28'), row('b-next', '2026-11-23')];
 

@@ -198,7 +198,10 @@ describe('the cycle review on the server', () => {
 
 	it('earlier cycles: the version it planned in History, and the page’s list of them', () => {
 		const rows: ReviewRow[] = [
-			{ state: 'reviewed', key: 'c-older', weekStartsOn: '2026-09-28', title: 'Older', text: '' }
+			{
+				...{ state: 'reviewed', key: 'c-older', weekStartsOn: '2026-09-28', title: 'Older' },
+				...{ value: null, ready: false }
+			}
 		];
 		const earlierCycles = createRawSnippet((list: () => ReviewRow[]) => ({
 			render: () =>

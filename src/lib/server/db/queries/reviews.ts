@@ -103,10 +103,10 @@ export type ReviewKind = 'weekly' | 'cycle';
  * orders by period end (a week ends on its Sunday), a block's review before the week ending on
  * the same day. A cycle review written before M6 has no block dates: those come last, by id.
  * Each row also carries what the list says of it: the sessions completed and planned (null without
- * them) and a block's name (null for a week), read from the snapshot column this query now selects
- * (it selected none before; only these three values leave the database, not the snapshot), and a
- * block review's program and block lineage, which say whose block it is (null for a week). Each
- * side's index and keyset are unchanged.
+ * them) and a block's name (null for a week), which it reads as three values from the snapshot
+ * column (the snapshot itself does not leave the database), and a block review's program and block
+ * lineage, which say whose block it is (null for a week). Each side's index and keyset are
+ * unchanged.
  */
 export function reviewsPage(
 	db: Executor,

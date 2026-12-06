@@ -1,8 +1,9 @@
 /**
  * The cycle review (src/routes/(app)/progress/reviews/[[key]]/CycleReview.svelte), on block-end:
- * - Create from the list: the running block is not reviewable yet (week-almost-complete, with
- *   when and why); the finished block's Create is busy while it posts, a second tap posts nothing,
- *   and it opens /progress/reviews/c-<id>
+ * - the running block is not reviewable yet (week-almost-complete): the list's note says when its
+ *   review comes; the finished block's review is written when the list loads, and when that write
+ *   fails (`pc-test-fail=reviews-write`) its row writes it when tapped: busy while it posts, a
+ *   second tap posts nothing, and it opens /progress/reviews/c-<id>
  * - each lift's estimated 1RM change over the block equals the strength oracle over the block's
  *   dates; planned against achieved hard sets per group equal the hard-set oracle and the stored
  *   snapshot; the block's planned, completed, skipped and missed sessions equal the adherence oracle
@@ -32,15 +33,12 @@ import {
 	seedReview,
 	type SeededReview
 } from './review-support';
-import { captureScreen, gotoHydrated, holdChunks } from './support';
+import { captureScreen, gotoHydrated, holdChunks, ORIGIN } from './support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
 
 const LIST = '/progress/reviews';
-const NOT_REVIEWABLE =
-	'Your cycle review is ready once the block ends, or once its last week is done';
-
 const cycleCreate = (page: Page) =>
 	page.locator('[data-testid="review-create"]:has(input[name="blockLineage"])');
 const isCreateCycle = (url: URL) => url.pathname === LIST && url.search === '?/createCycle';
@@ -151,13 +149,18 @@ test.afterAll(async ({ request }) => {
 });
 
 test('a running block: Create says when it is ready, and why', async ({ page, request }) => {
-	await seedReview(request, 'week-almost-complete');
+	const running = await seedReview(request, 'week-almost-complete');
 	await gotoHydrated(page, LIST);
-	const form = cycleCreate(page);
-	await expect(form).toHaveAttribute('data-state', 'in_progress');
-	await form.getByRole('button').click();
-	await expect(form.getByTestId('create-refused')).toContainText(NOT_REVIEWABLE);
-	await expect(form.getByTestId('create-refused')).toContainText(/Ready \w{3} \d+ \w{3}/);
+	// No Create: the block still running is not a row, and the note says when its review comes.
+	await expect(cycleCreate(page)).toHaveCount(0);
+	const ends = new Date(`${addDays(running.weekStart, 6)}T00:00:00Z`).toLocaleDateString('en-GB', {
+		day: 'numeric',
+		month: 'long',
+		timeZone: 'UTC'
+	});
+	await expect(page.getByTestId('reviews-note')).toContainText(
+		`Base’s review comes when the block ends, on Sunday ${ends}`
+	);
 	expect(await query(`select id from cycle_reviews`)).toHaveLength(0);
 });
 
@@ -171,9 +174,13 @@ test.describe('block-end', () => {
 		test.use({ serviceWorkers: 'block' });
 
 		test('Create is busy while it posts, a second tap posts nothing, and it opens the review', async ({
-			page
+			page,
+			context
 		}) => {
+			// The block is due and its write fails on this load: the row writes it when tapped.
+			await context.addCookies([{ name: 'pc-test-fail', value: 'reviews-write', url: ORIGIN }]);
 			await gotoHydrated(page, LIST);
+			await context.clearCookies({ name: 'pc-test-fail' });
 			let posts = 0;
 			let release!: () => void;
 			const held = new Promise<void>((resolve) => (release = resolve));
@@ -187,6 +194,7 @@ test.describe('block-end', () => {
 			const button = form.getByRole('button');
 			await button.click();
 			await expect(button).toHaveAttribute('aria-busy', 'true');
+			await expect(button).toContainText('Writing…');
 			await button.dispatchEvent('click');
 			release();
 
@@ -334,8 +342,8 @@ test.describe('block-end', () => {
 			if (await item(page, 'fatigue:acwr').count())
 				await expect(item(page, 'fatigue:acwr')).toContainText(METRICS.acwr.caveat!);
 			await expect(section(page, 'volume').getByTestId('range-chart')).toBeVisible();
-			const cycles = page.getByRole('list', { name: 'Cycle reviews' });
-			await expect(cycles.locator('[aria-current="page"]')).toHaveCount(1);
+			const reviews = page.getByRole('list', { name: 'Reviews', exact: true });
+			await expect(reviews.locator('[aria-current="page"]')).toHaveCount(1);
 			await expectNoSideScroll(page);
 			await auditBothThemes(page, 'Cycle review, desktop');
 			await captureScreen(page, testInfo, 'cycle-review-desktop');

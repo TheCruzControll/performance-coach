@@ -4,6 +4,7 @@ import { resolve } from '$app/paths';
 import { testRoutesEnabled } from '#lib/server/env.ts';
 import { ownerId } from '#lib/server/forms/read.ts';
 import { decideCycle, decideReview, proposeDeloadAgainAction } from '#lib/server/forms/reviews.ts';
+import { ensureDueReviews } from '../../review-prompt.server';
 import type { Actions, PageServerLoad } from './$types';
 import {
 	createCycle,
@@ -17,13 +18,22 @@ import {
 
 /**
  * TEST ONLY: with test routes enabled (never in production), this cookie set to 'reviews' makes
- * the list read throw, so e2e can show the load-failed notice and recover with Retry.
+ * the list read throw, so e2e can show the load-failed state and recover with Try again; set to
+ * 'reviews-write' it makes the creates the load asks for throw (recorded, as a real failure is), so
+ * e2e can show the due review as a row that writes when tapped.
  */
 const FAIL_COOKIE = 'pc-test-fail';
 
 const failing: ReviewsDeps['list'] = () => {
 	throw new Error('Forced failure (test routes)');
 };
+
+const failingWrite: ReviewsDeps['ensure'] = (ownerId, today, deps) =>
+	ensureDueReviews(ownerId, today, {
+		...deps,
+		createWeekly: () => Promise.reject(new Error('Forced failure (test routes)')),
+		createCycle: () => Promise.reject(new Error('Forced failure (test routes)'))
+	});
 
 /** The request as a recorded failure carries it: its id, method, path, route and app version. */
 const originOf = ({ locals, request, route, url }: RequestEvent): ReviewsRequest['origin'] => ({
@@ -37,13 +47,17 @@ const originOf = ({ locals, request, route, url }: RequestEvent): ReviewsRequest
 /** The reviews and the one the key selects (load.ts); a bad key is a 404. */
 export const load: PageServerLoad = async (event) => {
 	const { cookies, locals, params } = event;
-	const forced = testRoutesEnabled() && cookies.get(FAIL_COOKIE) === 'reviews';
+	const forced = testRoutesEnabled() ? cookies.get(FAIL_COOKIE) : undefined;
 	const origin = originOf(event);
 	return loadReviews(
 		ownerId(locals),
 		{ key: params.key, origin },
 		new Date(),
-		forced ? { list: failing } : {}
+		forced === 'reviews'
+			? { list: failing }
+			: forced === 'reviews-write'
+				? { ensure: failingWrite }
+				: {}
 	);
 };
 

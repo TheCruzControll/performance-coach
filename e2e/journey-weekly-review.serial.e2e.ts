@@ -158,7 +158,7 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		expect(run?.status).toBe('completed');
 	});
 
-	await test.step('2. Today offers this week’s review as its line; the list’s Create opens it, the figures equal the oracle and the coach’s notes say the same', async () => {
+	await test.step('2. Today offers this week’s review as its line; the list has written it and its row opens it, the figures equal the oracle and the coach’s notes say the same', async () => {
 		await gotoHydrated(page, '/today');
 		// Every session of the week done: a review written early says this week.
 		const line = reviewLine(page);
@@ -167,12 +167,26 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		await expect(line).toHaveAttribute('href', LIST);
 		await expect(page.getByTestId('review-prompt')).toHaveCount(0);
 		await shoot(page, testInfo, 'today-review-due');
+		expect(await weeklyReviews(week)).toHaveLength(0);
 		await line.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-		const create = page.locator(
-			`[data-testid="review-create"]:has(input[name="weekStartsOn"][value="${week}"])`
+		// Reviews write themselves: the list's load wrote the week, so there is no Create to press.
+		await expect(
+			page.locator(`[data-testid="review-create"]:has(input[value="${week}"])`)
+		).toHaveCount(0);
+		await expect(page.getByTestId('reviews-subline')).toHaveText(
+			`${week === mondayOf(s.today) ? 'This' : 'Last'} week is ready to read`
 		);
-		await create.getByRole('button', { name: /^Create review/ }).click();
+		const monday = new Date(`${week}T00:00:00Z`).toLocaleDateString('en-GB', {
+			day: 'numeric',
+			month: 'long',
+			timeZone: 'UTC'
+		});
+		const row = page.locator(`[data-key="w-${week}"] [data-testid="review-row"]`);
+		await expect(row).toContainText(`Week of ${monday}`);
+		await expect(row).toContainText('Ready');
+		expect(await weeklyReviews(week)).toHaveLength(1);
+		await row.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
 		expect(await weeklyReviews(week)).toHaveLength(1);
 

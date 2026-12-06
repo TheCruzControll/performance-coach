@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { preferences } from '#lib/client/preferences.svelte.ts';
+	import { reviewLinkPreload } from '#lib/ui/analytics/review-link.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
@@ -253,6 +254,7 @@
 					size="lg"
 					block
 					href={next.href}
+					data-sveltekit-preload-data={reviewLinkPreload(next.href)}
 					onclick={next.href ? undefined : reload}
 					loading={reloading}
 					data-testid="train-next"
@@ -280,6 +282,7 @@
 			<a
 				class="quiet"
 				href={next.href}
+				data-sveltekit-preload-data={reviewLinkPreload(next.href)}
 				data-sveltekit-replacestate={next.inTrain ? '' : undefined}
 				data-sveltekit-reset={next.inTrain ? 'false' : undefined}
 				data-testid="train-next"
