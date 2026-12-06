@@ -76,7 +76,21 @@ async function open(details: Locator) {
 }
 /** A Look closer row: muscle-groups, volume, effort, records, all-lifts. */
 const openCloser = (page: Page, key: string) => open(page.getByTestId(`closer-${key}`));
-const openHow = (page: Page) => open(page.getByTestId('how-worked-out'));
+/**
+ * Follows the Strength view's "How it’s worked out" link to its page (v2/15a), over the period the
+ * view shows, and waits for it to hydrate.
+ */
+async function gotoHow(page: Page) {
+	const period = new URL(page.url()).searchParams.get('period');
+	const link = page.getByTestId('how-worked-out');
+	// The link leaves the default 12 weeks out of its address.
+	const href = `/progress/strength/how${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the link keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+	await expect(page.getByTestId('how-title')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+}
 
 /** Open Progress's home, then follow its Strength row (a client navigation). */
 async function navigateToStrength(page: Page) {
@@ -151,9 +165,8 @@ async function expectGroups(page: Page, seeded: SeededAnalytics, reveal = true) 
 	}
 }
 
-/** How it's worked out and every Look closer row, open: what an audit reads with them shown. */
+/** Every Look closer row, open: what an audit reads with them shown (How is a page of its own). */
 async function openEverything(page: Page) {
-	await openHow(page);
 	for (const closer of await page.locator('[data-testid^="closer-"]').all()) await open(closer);
 }
 
@@ -254,9 +267,6 @@ test.describe('twelve weeks', () => {
 		const first = closers.first();
 		const key = await first.getAttribute('data-testid');
 		await open(first);
-		// How it's worked out is keyed by the view too: left open here, it is closed on Running.
-		const how = page.getByTestId('how-worked-out');
-		await open(how);
 		// A link inside the app goes to Running without leaving the page, as the list beside a view
 		// will (v2/14g): the same screen takes Running's data. A row kept by its place, not its key,
 		// would keep the first row's `open` for Running's own first row.
@@ -275,8 +285,11 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId(key!)).toHaveCount(0);
 		await expect(closers.first()).toBeVisible();
 		await expect(page.locator('[data-testid^="closer-"][open]')).toHaveCount(0);
-		await expect(how).toHaveCount(1);
-		await expect(how).not.toHaveAttribute('open', '');
+		// How it’s worked out is a link to the view's own page, which the same screen now points at.
+		await expect(page.getByTestId('how-worked-out')).toHaveAttribute(
+			'href',
+			'/progress/running/how'
+		);
 	});
 
 	test('a period link keeps the view, and a lift opens its page', async ({ page }) => {
@@ -306,6 +319,14 @@ test.describe('twelve weeks', () => {
 		await captureScreen(page, testInfo, 'progress-strength-phone');
 		await openEverything(page);
 		await auditBothThemes(page, 'Progress strength');
+		await expectNoSideScroll(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expectNoSideScroll(page);
+
+		// Its How it’s worked out page, in both themes, and at 320 px.
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoHow(page);
+		await auditBothThemes(page, 'Progress strength, how it’s worked out');
 		await expectNoSideScroll(page);
 		await page.setViewportSize({ width: 320, height: 640 });
 		await expectNoSideScroll(page);

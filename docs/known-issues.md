@@ -830,6 +830,25 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   every desk width, as Today's. A view whose list failed, a view in the first week and a failed
   view beside its list are each pinned by a desktop test in `progress.serial`. Closes when the owner
   confirms them or asks for others.
+- **Progress's detail pages, defaults not yet confirmed (`v2/15`, first built by `v2/15a`).** The
+  How it's worked out page of every view and the home (`/progress/{view}/how`) is built from the
+  spec's defaults, not the owner's answers. Q5: the period line is drawn on it, though Paper draws
+  none on How, as its figures follow the period. Q13: the cited e2e titles keep their words while
+  their bodies walk How's page. D1: the views' pages are one route, `[view]/[detail]`, not a
+  `?show=` on `/progress`. D2: `/progress` sends a summary of each screen, without its How. D3: How
+  lists its technical figures under "The figures", a label Paper's frame does not draw. A view or
+  detail that does not exist is a 404 (`/progress/general/how` too: the old id's alias is
+  `/progress?view=general` alone). A How page is not readable offline: it is a server-loaded
+  route that is not precached, so offline the link, and the back link and the browser's Back from
+  it (client navigations whose data request fails), land on the (app) error boundary's offline
+  state, where the disclosure it replaced was readable once Progress had loaded; the exercise page
+  behaves the same way. Only a period switch on the page is cancelled offline. CI measured the
+  budgets: `/progress` is at 60.8 KB of its 62 KB initial JS and the precache at 292 files and
+  1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room is left for the later
+  sub-rows. Focus after Try again and after a period switch whose read fails are as on
+  `/progress`. Closes when the owner confirms these or asks for others, and when a detail page
+  is held offline or Back offline falls back to history; the later sub-rows of `v2/15` add their
+  own Q and D items to this entry.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,
@@ -1232,9 +1251,12 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   criterion 2 asks for one: onboarding with several goals, a program checked against the rules,
   its warnings, a priority change, a re-plan proposal, Accept and a new version. The season
   journey (`e2e/season-story.ts`) runs the chain on the iPhone viewport and in a desktop window,
-  in the nightly serial legs only, not on pull requests. Its path differs by weekday and it has
-  passed only on a Saturday in London; WebKit has not run it. Closes when it has passed on all
-  seven weekdays.
+  in scheduled and manual CI runs only, not on pull requests, and on WebKit too for the iPhone
+  file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`). Each run logs the weekday it ran on
+  (`[season] today:`). Its path differs by weekday and it has passed in CI on `main` on a Saturday
+  (run 47555666151) and a Sunday (run 47640140168); Monday to Friday wait for their nightlies and
+  WebKit for its first scheduled run. Closes when it has passed on all seven weekdays and once on
+  WebKit.
 
 - **A deload's review still points at the stale proposal after Propose again.** The review keeps
   naming the proposal it was made from, so going back shows "This deload is out of date" for as long as
@@ -1285,7 +1307,7 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 - **Tests that leave their case to WebKit never run in CI.** Eight tests of the main group skip on
   Chromium for WebKit to cover, among them `e2e/signout.e2e.ts`'s sign-out,
   `e2e/launch-webkit.e2e.ts` and the three in `e2e/signout-pending.e2e.ts`, but CI runs WebKit for
-  the PRD journeys only (`JOURNEYS_WEBKIT` in `scripts/ci-legs.ts`). Full run 47500211323 skipped
+  the PRD journeys and the season's phone file only (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`). Full run 47500211323 skipped
   each in every project that has it, so the traceability matrix holds row M2.6 unproven. Found
   recording that run's per-test outcomes. `e2e/reauth.e2e.ts`'s device test, the step-up prompt
   over a device's sheet, is WebKit-only too, so no CI leg runs it; the same file's Chromium test of a

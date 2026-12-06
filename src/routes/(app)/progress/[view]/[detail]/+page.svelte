@@ -1,0 +1,191 @@
+<!--
+  A page behind a Progress view (Instrument v2, spec v2/15 4.3): the frame every one shares, and the
+  page it draws. v2/15a has How it's worked out (HowPage), for every view and the home. The frame
+  is the top line (PeriodLine: the way back, then the period as one quiet line that opens the period
+  sheet), the page, and the period sheet (PeriodSheet, fetched on intent, as /progress). While
+  another period loads the page holds, dimmed and busy; offline the line says what is still shown
+  and a period switch is cancelled; a failed read is "Your progress didn’t load" with Try again, as
+  Progress's own. The page is one readable column at every width: no list beside it. Each page has
+  its own title, which SvelteKit announces.
+-->
+<script lang="ts">
+	import { onMount, type ComponentProps } from 'svelte';
+	import { beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { navigating, page } from '$app/state';
+	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
+	import Button from '#lib/ui/components/Button.svelte';
+	import { LazySheet } from '../../../train/lazy-sheet.svelte.ts';
+	import type { PageProps } from './$types';
+	import { detailBack, detailName, detailTitle, periodQuery } from '../../detail';
+	import HowPage from '../../HowPage.svelte';
+	import type PeriodSheetType from '../../PeriodSheet.svelte';
+	import PeriodLine from '../../PeriodLine.svelte';
+
+	let { data }: PageProps = $props();
+
+	let offline = $state(false);
+	let retrying = $state(false);
+	/** The top line: it opens the sheet, and takes the focus back from it when its button is gone. */
+	let line: ReturnType<typeof PeriodLine> | undefined;
+
+	const back = $derived(detailBack(data.view, data.detail, data.period));
+	/** This page's own address: the view, the detail and the period shown, nothing else. */
+	const here = $derived(
+		`${resolve('/(app)/progress/[view]/[detail]', { view: data.view, detail: data.detail })}${periodQuery(data.period)}`
+	);
+
+	/** Another period on its way to this page: it holds, dimmed, inert and busy. */
+	const busy = $derived(
+		navigating.to?.url.pathname === page.url.pathname &&
+			parsePeriod(navigating.to.url.searchParams.get('period')) !== data.period
+	);
+
+	/**
+	 * The period sheet, code-split with the BottomSheet it opens in and fetched on intent
+	 * (lazy-sheet.svelte.ts). Left out of the server build, which never renders it: SvelteKit links
+	 * into a page the CSS of every dynamic import its server build can reach (check-budgets.ts).
+	 */
+	const sheet = new LazySheet<ComponentProps<typeof PeriodSheetType>>(
+		() =>
+			import.meta.env.SSR
+				? Promise.reject(new Error('client only'))
+				: import('../../PeriodSheet.svelte'),
+		'period'
+	);
+
+	onMount(() => {
+		if (!navigator.onLine) offline = true;
+		// The sheet asked for on arrival: a Try again whose code failed again reloads this page with
+		// ?tool=period (lazy-sheet.svelte.ts), and the sheet opens once its code has arrived.
+		if (page.url.searchParams.get('tool') === 'period' && !offline) line?.open();
+		return () => sheet.leave();
+	});
+
+	/** The sheet has closed and given the focus back: the line's current control takes it if it is nowhere. */
+	function sheetClosed() {
+		line?.focusLine();
+	}
+
+	/**
+	 * The sheet closed, or a period picked in it: an arrival's ?tool=period goes from this entry, so
+	 * Back lands on the page, not on a request for the sheet.
+	 */
+	function closeSheet() {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `here` is resolved above
+		if (page.url.searchParams.has('tool')) replaceState(here, {});
+	}
+
+	// A period switch made offline would fail to load: keep the page and its numbers.
+	beforeNavigate(({ to, cancel }) => {
+		if (to?.url.pathname === page.url.pathname && !navigator.onLine) {
+			cancel();
+			offline = true;
+		}
+	});
+
+	async function retry() {
+		retrying = true;
+		try {
+			await invalidateAll();
+		} finally {
+			retrying = false;
+		}
+	}
+</script>
+
+<svelte:head>
+	<title>{detailTitle(data.view, data.detail)} · Performance Coach</title>
+</svelte:head>
+
+<svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
+
+<div class="detail" data-testid="progress-detail" data-view={data.view} data-detail={data.detail}>
+	<sheet.component
+		bind:open={sheet.open}
+		period={data.period}
+		keep=""
+		onclose={closeSheet}
+		onclosed={sheetClosed}
+	/>
+
+	<header class="head">
+		<PeriodLine bind:this={line} {back} period={data.period} keep="" {offline} {sheet} />
+		<p class="visually-hidden" role="status">{busy ? 'Loading the period…' : ''}</p>
+	</header>
+
+	<!-- Its children are the page's own boxes (display: contents); while another period loads they
+	     hold their place, dimmed after a beat, so a fast switch shows nothing. -->
+	<div class="period-content" inert={busy} aria-busy={busy} data-testid="period-content">
+		{#if data.failed}
+			<section class="failed" data-testid="progress-failed">
+				<h1 class="visually-hidden">{detailName(data.detail)}</h1>
+				<h2 class="statement">Your progress didn’t load</h2>
+				<p class="lead">Your training is safe. Try again in a moment.</p>
+				<Button
+					variant="secondary"
+					size="lg"
+					block
+					loading={retrying}
+					onclick={retry}
+					data-testid="progress-retry"
+				>
+					Try again
+				</Button>
+			</section>
+		{:else if data.part.detail === 'how'}
+			<HowPage how={data.part.how} />
+		{/if}
+	</div>
+</div>
+
+<style>
+	.detail {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	/* The children stay the page's own boxes; the wrapper only carries busy and inert. */
+	.period-content {
+		display: contents;
+	}
+
+	.period-content > :global(*) {
+		transition: opacity var(--duration-fast) var(--ease-standard);
+	}
+
+	.period-content[aria-busy='true'] > :global(*) {
+		opacity: 0.55;
+		transition-delay: 150ms;
+	}
+
+	.failed {
+		display: grid;
+		justify-items: start;
+		align-content: start;
+		gap: var(--space-3);
+		padding-top: var(--space-10);
+		padding-bottom: var(--space-11);
+	}
+
+	.statement {
+		margin: 0;
+		font: var(--type-statement);
+		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
+	}
+
+	.lead {
+		margin: 0;
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	/* From 1024 px the column starts 48 px down (Today's rule). */
+	@media (width >= 64rem) {
+		.head :global(.top) {
+			margin-top: var(--space-12);
+		}
+	}
+</style>
