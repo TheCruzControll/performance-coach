@@ -224,8 +224,8 @@ and updates milestones.md.
   three workout pages. Precache: the budgets job on the first head measured 289 files and
   1,089.9 KB decoded (460.0 KB gzip; run 47658250596), 10.3 KB over main's 1,079.6 KB, including
   v2/11a's +3.3 KB, so 13b cost about +7 KB, not the +4.5 KB estimated. Keeping the CSS in the
-  page takes back 2.8 KB: an estimate of 1,087.1 KB, 289 files (not a build; the job's figure
-  on the pull request is the measured one). The unit run, the e2e run (the strength focus specs
+  page takes back 2.7 KB: 289 files and 1,087.2 KB decoded (459.7 KB gzip), measured on the fix
+  round's head (run 47660548288). The unit run, the e2e run (the strength focus specs
   prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`

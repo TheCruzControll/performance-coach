@@ -218,6 +218,21 @@
 	 */
 	let titleBeforeDone: string | null = null;
 
+	// Done can also close with no keepGoing or Finish (the workout discarded elsewhere, signed out):
+	// the page's title comes back then too, once Done's title effect has gone.
+	let wasReviewing = false;
+	$effect(() => {
+		const now = reviewing;
+		if (wasReviewing && !now && titleBeforeDone !== null) {
+			void tick().then(() => {
+				if (titleBeforeDone === null) return;
+				document.title = titleBeforeDone;
+				titleBeforeDone = null;
+			});
+		}
+		wasReviewing = now;
+	});
+
 	/** Done's Finish went through: Finished, with its own title, takes Done's place. */
 	function finished() {
 		[landed, active.finishing, titleBeforeDone] = [true, false, null];
@@ -284,6 +299,13 @@
 		});
 	});
 
+	// Save the page's title before Done mounts. A pre-effect runs ahead of the template's blocks in
+	// the same flush, so once FinishScreen is loaded (a second Done) it still reads the page's title,
+	// not Done's: a plain $effect runs after Done's head effect has set it.
+	$effect.pre(() => {
+		if (reviewing && titleBeforeDone === null) titleBeforeDone = document.title;
+	});
+
 	// The finish sheet once Finish is asked for; the summary once the workout is finished. In focus
 	// mode, the finish's screen for both (v2/10g).
 	$effect(() => {
@@ -291,8 +313,6 @@
 		// A class's Finish is its view's (How was it?), which ends it: Done is not drawn for it.
 		if (focus && restore.phase !== 'completed' && view?.workout.kind === 'other') return;
 		if (focus) {
-			// Before Done mounts: its head effect sets the title as it does.
-			if (active.finishing && titleBeforeDone === null) titleBeforeDone = document.title;
 			void load(() => import('./FinishScreen.svelte')).then((m) => m && (Finished = m.default));
 		} else if (active.finishing)
 			void load(() => import('./FinishSheet.svelte')).then((m) => m && (Finish = m.default));
