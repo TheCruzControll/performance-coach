@@ -1468,11 +1468,24 @@ files and 18.4 KB over main's 285 files and 1,068.4 KB. `/workout`'s initial Jav
 (0.6 KB more: the Shell's dynamic import and its few lines, which `/workout/run`, now 57.3 KB, and
 `/workout/session`, 57.4 KB, carry too) and its route CSS 8.9 KB (0.1 KB more: `TopLine`'s back
 link and one page rule); the Shell's stylesheet, inlined into all three pages, gains nothing (the
-root layout's inline stylesheet is 16,098 of 16,384 characters). That leaves 13 files and 13.2 KB
-of the precache's 300 files and 1,100 KB. With v2/14g, which brings main to about 286 files and
-1,075 KB, the two together come to about 288 files and 1,093 KB: about 7 KB left for v2/10h. The
-review's fixes (one CSS line, `finishedLine` and a few lines in the finish's lazy chunk, a few in
-the Shell and `active.svelte.ts`) await the next run.
+root layout's inline stylesheet is 16,098 of 16,384 characters). With v2/14g merged and the
+review's fixes in, CI measured **288 files and 1,094.4 KB** decoded (458.9 KB gzip) on main's head
+8fd9ac4a (run 47631046860): 12 files and 5.6 KB left of the precache's 300 files and 1,100 KB.
+`/workout`'s initial JavaScript is 57.3 KB and its route CSS 8.9 KB, `/workout/run` 57.4 KB and
+`/workout/session` 57.5 KB.
+
+v2/10h adds Before you start to the start flow's chunk: `BeforeStart` (about 2.0 KB of JavaScript
+and 1.6 KB of its own stylesheet, which merge into `StartFlow`'s chunk and its one stylesheet, so
+no file), the start flow's few lines (0.5 KB and 0.1 KB of CSS), `overviewWords` (1.0 KB, in the
+strength view's shared words chunk), `planPlanned` and `beginPlanned` (0.25 KB) and the finish's
+fix in `active.svelte.ts` (0.1 KB): about **5.5 KB of the 5.6 KB left**, by compiling and minifying
+each changed module apart (the Svelte compiler, Rolldown's minifier and Lightning CSS, imports
+and all), not by a build. Nothing is added to the Shell's stylesheet, which is inlined into all
+three workout pages and costs four bytes a byte: Before you start hides the Shell's top line by
+rules in its own lazy stylesheet, and the rows are `ListRow`'s, already in the precache. CI's
+`pnpm budgets` has the real figure, and the limits are 300 files and 1,100 KB. If it fails, the
+cuts that take bytes back, in order, are the desk block of `BeforeStart`'s stylesheet (0.2 KB),
+its Back handler with the Shell's `inApp` (0.15 KB) and the tertiary 'find it' (0.1 KB).
 
 ### Headroom and the M4 workout-screen plan
 

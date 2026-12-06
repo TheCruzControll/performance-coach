@@ -282,7 +282,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **`EmptyState` and `Notice` still take `icon` (and `tone`), and draw neither.** Closes when the
   last screen row drops them.
 - **Some screens still offer two actions in one `EmptyState`.** `ReviewPrompt.svelte:58`,
-  `KnowsSheet.svelte:68`, `StartFlow.svelte:133`. Each closes with its screen row (v2/14, v2/20,
+  `KnowsSheet.svelte:68`, `StartFlow.svelte:163`. Each closes with its screen row (v2/14, v2/20,
   v2/11's A2).
 - **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
   recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
@@ -360,6 +360,30 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   changed' at a desk, checked at 1440 px only (1024 and 1280 by arithmetic); and no focus ring on
   Stop after a pointer's Start where the browser ignores `focusVisible: false` (the engines'
   heuristics, unseen). Found in v2/10f's review. Closes with an e2e for each.
+- **Before you start adds one tap to every planned strength start (Q1, the default built by
+  v2/10h).** A planned strength link opens the overview, read once from the kit, and its Start
+  writes the workout; Today's Start no longer starts it at once, and a run, a class and an
+  ad-hoc start still do. Opening Today's session page instead would break starting with no signal.
+  Closes on the owner's answer: keep the tap, or drop the overview (`BeforeStart.svelte`, and
+  `StartFlow.svelte` starts the workout as `startPlanned` does).
+- **Before you start says less than the session page (v2/10h).** Its load column is the
+  prescribed weight, 'find it' on a baseline set, and empty otherwise: the session page's 'RPE 8'
+  and '72%' are not said, since the overview reads the kit on the device, which carries neither
+  as words. A superset's label is part of the name ('A1 Pull-up'), not Paper's smaller word.
+  Closes when the kit carries the session page's words or the owner asks for them.
+- **A kit saved before v2/10h has no estimate in Before you start.** The line under the title
+  reads 'Five exercises' with no ' · about 60 min' until the device saves the kit again (Today
+  does on idle; the workout page refreshes the kit it started from). `estMinutes` is optional, as
+  every field added after v1. Closes by itself as kits are saved again.
+- **Before you start hides the Shell's top line by a rule in its own stylesheet (v2/10h).** The
+  rules (`main.workout:has(.before-start)` in `BeforeStart.svelte`) sit in the lazy chunk, not the
+  Shell's stylesheet, which every workout page inlines and precaches. They hold only while the
+  overview is the one screen of the body. Closes if the Shell grows a state for it.
+- **The precache has about 0.1 KB left by v2/10h's estimate (v2/10h).** Before you start adds
+  about 5.5 KB of the 5.6 KB the precache had left (288 files of 300, 1,094.4 of 1,100 KB on
+  main); the estimate, a minified compile of each changed module, is not a build, and CI's
+  `pnpm budgets` has the real figure. Closes with that figure in `docs/performance.md`, and a
+  decision on what leaves the precache before any later row grows it.
 - **`ExerciseList` is drawn nowhere since v2/10d.** It was the side column from 1024 px; focus
   mode has none, and All exercises is `ExercisesSheet`'s rows (v2/10c), not this list, so
   `src/routes/workout/ExerciseList.svelte` is kept but unused. Closes when it is drawn again or

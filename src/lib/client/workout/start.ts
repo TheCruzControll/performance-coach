@@ -2,6 +2,11 @@
  * Starting a workout (PRD §7, §9; the offline workout sync ADR, 'The start kit'). Loaded only when
  * /workout has ?start or ?new, by the start flow (src/routes/workout/StartFlow.svelte).
  *
+ * - planPlanned(lineage) then beginPlanned(kit): startPlanned, in two steps so a strength session
+ *   can be read once before it starts (BeforeStart.svelte, v2/10h). planPlanned answers the
+ *   conflict, a sign-in, an unreachable server or a session not in the plan, or `ready` with the
+ *   kit to read: it writes no workout. beginPlanned writes it, as below. Everything the two do is
+ *   startPlanned's, in its order.
  * - startPlanned(lineage): a kit saved on this device (Today saves them) starts the session at once,
  *   with no request: the workout page fetches the fresh kit in the background (kit-refresh.ts,
  *   through the outcome's `refresh`). With none saved, the start kit from GET
@@ -155,6 +160,13 @@ export interface InProgress {
 	startParked: 'refused' | 'stuck' | null;
 }
 
+/**
+ * What planPlanned answers: a start's outcome (`started` is the session's own workout, already in
+ * progress, to resume), or the kit to read before beginPlanned starts it; fromSaved is that
+ * function's third argument.
+ */
+export type PlanOutcome = StartOutcome | { status: 'ready'; kit: StartKit; fromSaved: boolean };
+
 export type StartOutcome =
 	/** refresh: the workout started from a saved kit, whose fresh copy the workout page fetches. */
 	| { status: 'started'; path: WorkoutPath; refresh?: string }
@@ -269,7 +281,12 @@ async function vouch<A extends KitAnswer | UnitsAnswer>(
 	return { answer, refused };
 }
 
-export async function startPlanned(lineage: string, options: StartOptions): Promise<StartOutcome> {
+/**
+ * Reads what starting `lineage` would start, and writes nothing: the conflict, a 401 or a missing
+ * session as startPlanned answers them, the workout of this very session already in progress
+ * (resumed), else the kit: this device's saved copy (`fromSaved`), or the server's.
+ */
+export async function planPlanned(lineage: string, options: StartOptions): Promise<PlanOutcome> {
 	const { store } = options;
 	const saved = await store.getKit(lineage);
 	const ask = () =>
@@ -280,13 +297,32 @@ export async function startPlanned(lineage: string, options: StartOptions): Prom
 	if (held?.plannedLineage === lineage) return { status: 'started', path: workoutPath(held.kind) };
 	if (held) return conflicted(held);
 	// Saved: no wait on the network; the workout page refreshes it (kit-refresh.ts).
-	if (saved && !vouched) return begin(saved, options, true);
+	if (saved && !vouched) return { status: 'ready', kit: saved, fromSaved: true };
 	const answer = vouched?.answer ?? (await ask());
 	if (!answer.ok && answer.reason === 'signed-out') return sessionLost(store);
 	if (!answer.ok && answer.reason === 'missing') return { status: 'missing' };
 	if (!answer.ok) return { status: 'unreachable' };
-	await store.saveUnits(answer.kit.units);
-	return begin(answer.kit, options);
+	return { status: 'ready', kit: answer.kit, fromSaved: false };
+}
+
+/**
+ * Starts the workout planPlanned read: the owner's units from a kit the server gave, then the one
+ * write (begin). `fromSaved`: the kit is this device's copy, so the workout page refreshes it.
+ */
+export async function beginPlanned(
+	kit: StartKit,
+	options: StartOptions,
+	fromSaved = false
+): Promise<StartOutcome> {
+	if (!fromSaved) await options.store.saveUnits(kit.units);
+	return begin(kit, options, fromSaved);
+}
+
+export async function startPlanned(lineage: string, options: StartOptions): Promise<StartOutcome> {
+	const planned = await planPlanned(lineage, options);
+	return planned.status === 'ready'
+		? beginPlanned(planned.kit, options, planned.fromSaved)
+		: planned;
 }
 
 /**
