@@ -214,13 +214,6 @@ export const COACH_SCREENS = [
 	phoneOwned('thinking', LOAD, 'Thinking…', 'coach-stream.serial.e2e.ts', 'coach-thinking'),
 	journey('thread-loading', LOAD, 'Opening a conversation: busy'),
 	phoneOwned(
-		'memory-loading',
-		LOAD,
-		'What the coach knows: loading',
-		'coach-memory-panel.serial.e2e.ts',
-		'coach-memory-panel-loading'
-	),
-	phoneOwned(
 		'archived-loading',
 		LOAD,
 		'Archived conversations: loading',
@@ -274,7 +267,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'memory-failed',
 		FAIL,
-		'What the coach knows: failed, with Retry',
+		'What the coach knows: the page did not load, with Try again',
 		'coach-memory-panel.serial.e2e.ts',
 		'coach-memory-panel-failed'
 	),
@@ -317,7 +310,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'memory-empty',
 		EMPTY,
-		'The coach doesn’t know much yet',
+		'What the coach knows: I don’t know much about you yet',
 		'coach-memory-panel.serial.e2e.ts',
 		'coach-memory-panel-empty'
 	),

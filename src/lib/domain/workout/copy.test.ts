@@ -136,6 +136,23 @@ describe('the quick-action copy', () => {
 		});
 	});
 
+	it('words What happened? as plain rows, a title and no line under any (v2/13b)', () => {
+		const { title, differently, pain, coolDown, swap } = copy.SESSION_ACTION_COPY;
+		expect(title).toEqual({ run: 'What happened?', other: 'What happened?' });
+		expect([differently, pain.label, coolDown]).toEqual([
+			'I ran it differently',
+			'Something hurts',
+			'Skip to the cool-down'
+		]);
+		expect([swap.run.label, swap.other.label]).toEqual([
+			'Swap to a zone 2 bike',
+			'Swap to a lighter session'
+		]);
+		expect(Object.keys(pain)).toEqual(['label']);
+		expect(Object.keys(swap.run)).toEqual(['label', 'note']);
+		expect(Object.keys(swap.other)).toEqual(['label', 'note']);
+	});
+
 	it('asks before a dislike, saying what changes today and in the plan', () => {
 		const names = { exercise: 'Leg press', replacement: 'Hack squat' };
 		expect(copy.dislikeConfirmation(names, true)).toEqual({

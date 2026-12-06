@@ -22,6 +22,7 @@ import type { RestReading } from '#lib/ui/workout/rest-words.ts';
 import { restHint } from '#lib/ui/workout/set-screen-words.ts';
 import {
 	distanceText,
+	freeItem,
 	normalized,
 	SEGMENT_WORDS,
 	segmentTitle,
@@ -44,13 +45,18 @@ export const runStopwatch = (view: WorkoutView): StopwatchState =>
 		? startStopwatch(Date.parse(view.workout.startedAt))
 		: view.device.stopwatch;
 
-/** The seconds this segment has run: the run's time, pauses left out, less every logged segment's. */
+/** A segment's longest time: M3's RECORD_LIMITS.seconds, which a unit test holds this to (the schemas stay lazy). */
+export const KEPT_MAX_SECONDS = 86_400;
+
+/**
+ * The seconds this segment has run: the run's time, pauses left out, less every logged segment's,
+ * never more than a day (what a segment may be logged with). A run's clock has no Reset (the
+ * clock's sheet leaves it out: a reset would zero this until the run passed what is logged).
+ */
 export function keptSeconds(view: WorkoutView, now: number): number {
 	const logged = (view.run?.segments ?? []).reduce((sum, s) => sum + (s.durationSeconds ?? 0), 0);
-	return Math.max(
-		0,
-		Math.floor((stopwatchElapsed(runStopwatch(view), now) - logged * 1000) / 1000)
-	);
+	const kept = Math.floor((stopwatchElapsed(runStopwatch(view), now) - logged * 1000) / 1000);
+	return Math.min(KEPT_MAX_SECONDS, Math.max(0, kept));
 }
 
 // ---- Targets and paces -----------------------------------------------------------------------
@@ -326,22 +332,32 @@ const plural = (word: string) => (word.endsWith('y') ? word : `${word}s`);
 /**
  * Segments (7.1): a row per segment run or still to run, recoveries left out until one is logged,
  * the to-do rounds of a repeat group folded into one. The segment at `position` is Now unless it
- * is logged.
+ * is logged; one of your own there (a free segment, which `items` hold only once logged) is a Now
+ * row of its `freeKind`. The subline counts the planned segments that are not recoveries (a repeat
+ * group's work segments, when there is one), and, in a run with no plan, those logged.
  */
 export function segmentsRows(
 	view: WorkoutView,
 	items: readonly SegmentItem[],
 	position: number,
-	unit: ProfileDistanceUnit
+	unit: ProfileDistanceUnit,
+	freeKind: RunSegmentKind = 'easy'
 ): SegmentsWords {
 	const counted = items.some((i) => i.repeat !== null)
 		? items.filter((i) => i.repeat !== null && i.kind !== 'recovery')
-		: items.filter((i) => i.kind !== 'recovery');
-	const done = counted.filter((i) => i.logged !== null).length;
+		: items.filter((i) => i.target !== null && i.kind !== 'recovery');
+	const done = (of: readonly SegmentItem[]) => of.filter((i) => i.logged !== null).length;
+	const subline =
+		counted.length > 0
+			? `${done(counted)} of ${counted.length} done`
+			: `${done(items.filter((i) => i.kind !== 'recovery'))} done`;
 
 	type Row = SegmentsRow & { item: SegmentItem; rounds: number };
 	const rows: Row[] = [];
-	for (const item of items) {
+	const shown = items.some((i) => i.position === position)
+		? items
+		: [...items, freeItem(position, freeKind)];
+	for (const item of shown) {
 		if (item.logged === null && item.kind === 'recovery') continue;
 		const state: DashState =
 			item.logged !== null ? 'done' : item.position === position ? 'current' : 'todo';
@@ -382,7 +398,7 @@ export function segmentsRows(
 
 	return {
 		title: view.workout.title,
-		subline: `${done} of ${counted.length} done`,
+		subline,
 		rows: rows.map(({ item, rounds, ...row }) =>
 			rounds > 1
 				? {

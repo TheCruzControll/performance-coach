@@ -93,7 +93,7 @@ describe('the designed states', () => {
 
 	it('counts a journey capture only where the spec shoots it, not where it names the id', () => {
 		expect(shoots('thread-loading')).toBe(true);
-		expect(shoots('memory-loading')).toBe(true);
+		expect(shoots('archived-loading')).toBe(true);
 		// Named as setCoachFault's fault, never shot: coach-states.serial.e2e.ts takes it.
 		expect(source(JOURNEY_SPEC)).toContain("setCoachFault(request, 'unavailable')");
 		expect(shoots('unavailable')).toBe(false);
@@ -101,9 +101,9 @@ describe('the designed states', () => {
 
 	it('reads a template literal as the captures it can name, and nothing else', () => {
 		expect(takes('coach-states.serial.e2e.ts', 'coach-state-budget-desktop')).toBe(true);
-		expect(takes('coach-states.serial.e2e.ts', 'coach-memory-panel-loading')).toBe(false);
-		expect(takes('coach-memory-panel.serial.e2e.ts', 'coach-memory-panel-loading')).toBe(true);
-		expect(takes('coach-memory-panel.serial.e2e.ts', 'coach-memory-panel-loading-desktop')).toBe(
+		expect(takes('coach-states.serial.e2e.ts', 'coach-memory-panel-failed')).toBe(false);
+		expect(takes('coach-memory-panel.serial.e2e.ts', 'coach-memory-panel-failed')).toBe(true);
+		expect(takes('coach-memory-panel.serial.e2e.ts', 'coach-memory-panel-failed-desktop')).toBe(
 			false
 		);
 	});

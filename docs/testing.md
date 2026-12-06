@@ -1939,8 +1939,9 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
   it, and after a key its line draws the focus ring.
 - `coach-threads.serial.e2e.ts`: rename, archive with Undo, Archived conversations, read-only
   archived threads, Unarchive.
-- `coach-memory-panel.serial.e2e.ts`: 'What the coach knows'; a dislike persists into a new
-  conversation through structured memory, not chat.
+- `coach-memory-panel.serial.e2e.ts`: 'What the coach knows' (`/profile/coach`): a dislike persists
+  into a new conversation through structured memory, not chat; each row's sheet, Back by where it
+  was opened from, the failed statement, Profile's split and the sheet's dialog at a desk.
 - `coach-usage.serial.e2e.ts`, `coach-exercise-sheet.serial.e2e.ts`, `coach-entry.serial.e2e.ts`
   (Ask the coach from a workout and a history sheet), `coach-support.serial.e2e.ts`.
 - `coach-degrade.serial.e2e.ts`: with the coach failing, unavailable and not launched, a whole

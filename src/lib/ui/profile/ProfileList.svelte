@@ -1,8 +1,8 @@
 <!--
   @component
   Profile's whole list (Paper, 9 · Profile): the training-profile sections in two groups, You and
-  Training, then App's Appearance and About this app, and Security's Passkeys and recovery. Each is
-  a `ListRow` link with its answer at its end ("kg, km", "Dark", "2 passkeys"), streamed from the
+  Training, then App's Appearance, What the coach knows and About this app, and Security's Passkeys
+  and recovery. Each is a `ListRow` link with its answer at its end ("kg, km", "Dark", "2 passkeys"), streamed from the
   Profile layout's load (./answers.ts), or this device's theme once the page has mounted; until
   then a row shows its title alone. About this app's answer ("All working") is given on Profile
   and About only, whose loads run the checks it reads; elsewhere that row is its title. From 1024 px (Paper, 14 · "Profile, goals") the list is up to 400 px of 44 px rows with no
@@ -26,7 +26,7 @@
 		/** `warning` when the answer is something to look at ("Check backups"). */
 		aboutTone?: 'warning';
 		/** The row open beside the list, if any. */
-		current?: SectionKey | 'appearance' | 'about' | 'security';
+		current?: SectionKey | 'appearance' | 'coach' | 'about' | 'security';
 	}
 
 	let { answers = null, theme, about, aboutTone, current }: Props = $props();
@@ -57,6 +57,12 @@
 			href={resolve('/(app)/profile/appearance')}
 			aria-current={here('appearance')}
 			data-testid="appearance-link"
+		/>
+		<ListRow
+			title="What the coach knows"
+			href={resolve('/(app)/profile/coach')}
+			aria-current={here('coach')}
+			data-testid="coach-knows-link"
 		/>
 		<ListRow
 			title="About this app"

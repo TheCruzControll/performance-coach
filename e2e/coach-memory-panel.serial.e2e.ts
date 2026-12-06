@@ -1,22 +1,33 @@
 /**
- * 'What the coach knows' (src/routes/(app)/coach/[[thread]]/KnowsSheet.svelte), opened from the
- * Coach header and read from the coaching memory (GET /api/coach/memory):
- * - 'I hate Bulgarian split squats' is saved to Profile → Exercises; a new conversation's panel
- *   shows the dislike, and 'Which exercises do I avoid?' there cites it while that conversation
- *   holds none of the old one's messages: context persists through structured memory, not chat
- * - the knee-pain fixture's report is under 'Recent pain reports', opening its workout in History
- * - a fresh owner sees 'The coach doesn’t know much yet', with Profile → Goals and Equipment
- * - loading rows while the read is held; a 500 offers Retry, which loads it
- * - axe in both themes, on an iPhone and on a desktop window, where the sheet is a centred dialog
- *   with focus rings and hover
+ * 'What the coach knows' (src/routes/(app)/profile/coach/), a page of Profile's reached from
+ * History's About your coach row and from Profile's App group, read from the coaching memory by
+ * the page's own load (v2/20b):
+ * - 'I hate Bulgarian split squats' is saved to Profile → Exercises; a new conversation's list
+ *   shows the dislike and the decision, and 'Which exercises do I avoid?' there cites it while
+ *   that conversation holds none of the old one's messages: context persists through structured
+ *   memory, not chat
+ * - the knee-pain fixture's report is a row, and its sheet leads to its workout in History
+ * - a fresh owner sees 'I don’t know much about you yet', with Goals and Equipment
+ * - opening the page is History's row busy ('Opening…'); a load that fails is the statement 'What
+ *   the coach knows didn’t load' with its back link, and Try again loads the page
+ * - Back is History from History and Profile from Profile; from 1024 px Profile's list sits beside
+ *   the page with its row current, and the sheet is a 480 px centred dialog
+ * - axe in both themes, on an iPhone and on a desktop window, on the page and on its sheet
  *
  * Serial: the coach rows and the faults are the one owner's and the one server's
  * (e2e/coach-support.ts).
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { COACH_TZ, ownerMessages, query, resetCoach, seedCoach } from './coach-support';
-import { DESKTOP, expectNoSideScroll } from './desktop';
+import {
+	COACH_TZ,
+	failScreenData,
+	ownerMessages,
+	query,
+	resetCoach,
+	seedCoach
+} from './coach-support';
+import { boxOf, DESKTOP, expectNoSideScroll, isDesktopPage } from './desktop';
 import { captureScreen, gotoHydrated, trackConsoleErrors } from './support';
 
 test.use({ timezoneId: COACH_TZ });
@@ -32,13 +43,26 @@ test.afterAll(async ({ request }) => {
 const DISLIKE = 'I hate Bulgarian split squats';
 const AVOID = 'Which exercises do I avoid?';
 const SPLIT_SQUAT = /Bulgarian split squat/i;
+/** A day as the rest of the app writes it ('Tue 10 Nov'), never 'Nov 10, 2026'. */
+const DAY =
+	/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/;
 
 const sheet = (page: Page) => page.getByTestId('knows-sheet');
 const composer = (page: Page) => page.getByRole('form', { name: 'Message your coach' });
+/** The rows of one kind (a section of the old sheet): `data-kind` on each row. */
+const rows = (page: Page, kind: string) =>
+	page.locator(`[data-testid="knows-row"][data-kind="${kind}"]`);
 
-async function openKnows(page: Page, path = '/coach/history') {
+/** What the coach knows, by URL: the page, with its title. */
+async function openKnows(page: Page, path = '/profile/coach') {
 	await gotoHydrated(page, path);
-	await page.getByRole('button', { name: 'What it knows' }).click();
+	await expect(page.getByTestId('knows-screen')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('What the coach knows');
+}
+
+/** A row's sheet, opened from the row. */
+async function openRow(page: Page, kind: string) {
+	await rows(page, kind).getByRole('button').click();
 	await expect(sheet(page)).toBeVisible();
 }
 
@@ -55,25 +79,36 @@ async function ask(page: Page, text: string) {
 
 const threadOf = (page: Page) => new URL(page.url()).pathname.split('/').at(-1)!;
 
-/** axe on the open sheet in the dark and the light theme. */
-async function auditSheet(page: Page) {
-	await gotoHydrated(page, '/coach/history');
+/** axe on the page, and on the sheet of its row of `kind`, in the dark and the light theme. */
+async function audit(page: Page, kind: string) {
+	await gotoHydrated(page, '/profile/coach');
 	for (const theme of ['dark', 'light'] as const) {
 		await page.evaluate(
 			(t) => localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: t })),
 			theme
 		);
 		await openKnows(page);
-		await expect(page.getByTestId('knows-loading')).toHaveCount(0);
-		await page.evaluate(() => document.fonts.ready);
-		await page.waitForTimeout(400); // the sheet's entrance settles: contrast on final colours
-		const { violations } = await new AxeBuilder({ page })
-			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-			.analyze();
-		const found = violations.flatMap((v) =>
-			v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(' ')} — ${n.failureSummary}`)
-		);
-		expect(found, `axe on the memory sheet, ${theme}`).toEqual([]);
+		await expect(rows(page, kind)).toHaveCount(1);
+		for (const [what, open] of [
+			['the page', async () => undefined],
+			['its sheet', () => openRow(page, kind)]
+		] as const) {
+			await open();
+			await page.evaluate(() => document.fonts.ready);
+			// Contrast is read on final colours: the sheet's entrance is settled.
+			await expect
+				.poll(() =>
+					page.evaluate(() => document.getAnimations().every((a) => a.playState !== 'running'))
+				)
+				.toBe(true);
+			const { violations } = await new AxeBuilder({ page })
+				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+				.analyze();
+			const found = violations.flatMap((v) =>
+				v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(' ')} — ${n.failureSummary}`)
+			);
+			expect(found, `axe on what the coach knows, ${what}, ${theme}`).toEqual([]);
+		}
 	}
 }
 
@@ -91,29 +126,53 @@ test('a dislike said to the coach is in Profile, and a new conversation knows it
 	await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
 	await expect(page.getByTestId('dislikes').getByRole('list')).toContainText(SPLIT_SQUAT);
 
-	// A new conversation: its panel shows the dislike, with Profile → Exercises to change it.
-	await openKnows(page);
-	const preferences = page.getByTestId('knows-preferences');
+	// A new conversation's list, from History's About your coach row: the dislike, with Profile →
+	// Exercises to change it, and the decision it made.
+	await gotoHydrated(page, '/coach/history');
+	await page.getByTestId('knows-link').click();
+	await expect(page).toHaveURL(/\/profile\/coach\?from=history$/);
+	await expect(page).toHaveTitle('What the coach knows · Performance Coach');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('What the coach knows');
+	await expect(
+		page.getByText('From your profile and training, never from old conversations.')
+	).toBeVisible();
+	const preferences = rows(page, 'preferences');
+	await expect(preferences).toHaveCount(1);
 	await expect(preferences).toContainText(SPLIT_SQUAT);
 	await expect(preferences).toContainText('Dislikes');
-	await expect(preferences.getByRole('link', { name: 'Edit in Profile' })).toHaveAttribute(
-		'href',
-		'/profile/exercises'
-	);
-	await expect(page.getByTestId('knows-decisions')).toContainText(SPLIT_SQUAT);
-	// Dated as the rest of the app dates things ('Tue 10 Nov'), never 'Nov 10, 2026'.
-	const day =
-		/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/;
-	await expect(page.getByTestId('knows-decisions')).toContainText(day);
-	await expect(sheet(page)).toContainText(new RegExp(`As of ${day.source}\\.`));
-	await expect(sheet(page)).not.toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
-	await expect(sheet(page)).not.toContainText(DISLIKE);
-	await expectNoSideScroll(page);
-	await captureScreen(page, testInfo, 'coach-memory-panel');
+	await openRow(page, 'preferences');
+	await expect(
+		sheet(page).getByRole('heading', { name: /^Dislikes Bulgarian split squat/i })
+	).toBeVisible();
+	const change = sheet(page).getByTestId('knows-change');
+	await expect(change).toHaveAccessibleName(/^Change it in Profile/);
+	await expect(change).toHaveAttribute('href', '/profile/exercises');
 	await sheet(page).getByRole('button', { name: 'Close' }).click();
 	await expect(sheet(page)).toBeHidden();
-	// The panel is on History and the composer is on Coach: History's back link is the way to write
-	// the next question, which starts a new conversation.
+
+	// The decision is a fact: said with who made it and the day, in words the app uses for days.
+	const decision = rows(page, 'decisions');
+	await expect(decision).toContainText(SPLIT_SQUAT);
+	await expect(decision.getByRole('button')).toHaveCount(0);
+	// It has no sheet to say so, so on a phone who decided and when is drawn under its words: seen,
+	// not only in the row's text.
+	const from = decision.locator('.from');
+	await expect(from).toBeVisible();
+	await expect(from).toContainText(DAY);
+	const [words, said] = [await boxOf(decision.locator('.words')), await boxOf(from)];
+	expect(said.y, 'where it came from is under the words').toBeGreaterThanOrEqual(
+		words.y + words.height - 1
+	);
+	const screen = page.getByTestId('knows-screen');
+	await expect(screen).not.toContainText(/As of/);
+	await expect(screen).not.toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{4}/);
+	await expect(screen).not.toContainText(DISLIKE);
+	await expectNoSideScroll(page);
+	await captureScreen(page, testInfo, 'coach-memory-panel');
+	// The page is on Profile and the composer is on Coach: Back is History, whose own back link is
+	// the way to write the next question, which starts a new conversation.
+	await page.getByTestId('back-to-history').click();
+	await expect(page).toHaveURL(/\/coach\/history$/);
 	await page.getByTestId('coach-back').click();
 	await expect(page).toHaveURL(/\/coach$/);
 
@@ -151,12 +210,20 @@ test('the knee-pain report is under recent pain reports and opens its workout in
 		`select workout_id::text as "workoutId" from pain_reports`
 	);
 	await openKnows(page);
-	const pain = page.getByTestId('knows-pain');
+	const pain = rows(page, 'pain');
+	await expect(pain).toHaveCount(1);
 	await expect(pain).toContainText('Back squat · Knee');
-	await expect(pain).toContainText('Moderate · Ended the workout');
-	await expect(pain.getByRole('link', { name: 'Edit in Profile' })).toHaveCount(0);
+	await expect(pain).toContainText(new RegExp(`Workout, ${DAY.source}`));
 	await captureScreen(page, testInfo, 'coach-memory-panel-pain');
-	const link = pain.getByRole('link', { name: /Back squat/ });
+
+	// Its sheet says where it came from and what else is known, and leads to the workout.
+	await openRow(page, 'pain');
+	await expect(sheet(page).getByRole('heading', { name: 'Back squat · Knee' })).toBeVisible();
+	await expect(sheet(page)).toContainText(
+		new RegExp(`Workout, ${DAY.source}(?: \\d{4})? · Moderate · Ended the workout`)
+	);
+	const link = sheet(page).getByTestId('knows-change');
+	await expect(link).toHaveAccessibleName(/^See the workout/);
 	await expect(link).toHaveAttribute('href', `/progress/workouts/${report!.workoutId}`);
 	await link.click();
 	await expect(page).toHaveURL(`/progress/workouts/${report!.workoutId}`);
@@ -167,101 +234,223 @@ test('a fresh owner sees that the coach doesn’t know much yet, with Goals and 
 }, testInfo) => {
 	await openKnows(page);
 	const empty = page.getByTestId('knows-empty');
-	await expect(empty).toContainText('The coach doesn’t know much yet');
-	await expect(empty.getByRole('link', { name: 'Equipment' })).toHaveAttribute(
+	await expect(empty.getByRole('heading', { level: 2 })).toHaveText(
+		'I don’t know much about you yet'
+	);
+	await expect(empty).toContainText(
+		'Add your goals and equipment, and every conversation starts from them.'
+	);
+	await expect(page.getByTestId('knows-row')).toHaveCount(0);
+	const places = page.getByTestId('knows-places');
+	await expect(places.getByRole('link', { name: 'Equipment' })).toHaveAttribute(
 		'href',
 		'/profile/equipment'
 	);
+	// The statement sits at the column's foot, over the tab bar, with the two rows under it.
+	const foot = await boxOf(empty);
+	const goals = await boxOf(places.getByRole('link', { name: 'Goals' }));
+	expect(goals.y, 'Goals is under the statement').toBeGreaterThanOrEqual(foot.y + foot.height);
+	await expectNoSideScroll(page);
 	await captureScreen(page, testInfo, 'coach-memory-panel-empty');
-	await empty.getByRole('link', { name: 'Goals' }).click();
+	await places.getByRole('link', { name: 'Goals' }).click();
 	await expect(page).toHaveURL('/profile/goals');
 });
 
-test('the memory sheet has no WCAG A/AA violations in either theme', async ({ page, request }) => {
+test('Back is History from History and Profile from Profile', async ({ page }) => {
+	// From Profile's App group.
+	await gotoHydrated(page, '/profile');
+	const row = page.getByTestId('coach-knows-link');
+	await expect(row).toHaveAttribute('href', '/profile/coach');
+	await expect(row).toHaveAccessibleName(/^What the coach knows/);
+	await row.click();
+	await expect(page).toHaveURL(/\/profile\/coach$/);
+	await expect(page.getByTestId('back-to-history')).toHaveCount(0);
+	const toProfile = page.getByTestId('back-to-profile');
+	await expect(toProfile).toHaveText(/^\s*Profile\s*$/);
+	await toProfile.click();
+	await expect(page).toHaveURL(/\/profile$/);
+
+	// From History's About your coach row.
+	await gotoHydrated(page, '/coach/history');
+	await page.getByTestId('knows-link').click();
+	await expect(page).toHaveURL(/\/profile\/coach\?from=history$/);
+	await expect(page.getByTestId('back-to-profile')).toHaveCount(0);
+	const toHistory = page.getByTestId('back-to-history');
+	await expect(toHistory).toHaveText(/^\s*History\s*$/);
+	await toHistory.click();
+	await expect(page).toHaveURL(/\/coach\/history$/);
+});
+
+test('what the coach knows has no WCAG A/AA violations in either theme', async ({
+	page,
+	request
+}) => {
 	await seedCoach(request, 'knee-pain');
-	await auditSheet(page);
+	await audit(page, 'pain');
+});
+
+test('the page keeps every row on its grid at 320 px, with no side scroll', async ({
+	page,
+	request
+}) => {
+	await seedCoach(request, 'knee-pain');
+	await page.setViewportSize({ width: 320, height: 640 });
+	await openKnows(page);
+	await expect(rows(page, 'pain')).toHaveCount(1);
+	await expectNoSideScroll(page);
+	await openRow(page, 'pain');
+	await expectNoSideScroll(page);
 });
 
 test.describe('with the network in the test’s hands', () => {
 	// page.route never sees a request from a page the service worker controls on WebKit.
 	test.use({ serviceWorkers: 'block' });
 
-	test('loading rows while the read is held; a 500 offers Retry, which loads it', async ({
+	test('opening it is History’s row busy, with no skeleton, until the page renders', async ({
 		page
-	}, testInfo) => {
+	}) => {
 		let release!: () => void;
 		const held = new Promise<void>((resolve) => (release = resolve));
-		let answered = 0;
-		await page.route('**/api/coach/memory', async (route) => {
-			answered += 1;
-			if (answered === 1) {
-				await held;
-				return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
-			}
-			return route.continue();
+		await page.route('**/profile/coach/__data.json*', async (route) => {
+			await held;
+			await route.continue().catch(() => undefined);
 		});
 
-		await openKnows(page);
-		const loading = page.getByTestId('knows-loading');
-		await expect(loading).toHaveAttribute('aria-busy', 'true');
-		await expect(loading).toContainText('Loading what the coach knows…');
-		await page.evaluate(async () => {
-			while (document.fonts.status !== 'loaded') await new Promise((r) => setTimeout(r, 20));
-		});
-		await captureScreen(page, testInfo, 'coach-memory-panel-loading');
+		await gotoHydrated(page, '/coach/history');
+		const row = page.getByTestId('knows-link');
+		await expect(row).not.toHaveAttribute('aria-busy', /.*/);
+		await row.click();
+		await expect(row).toHaveAttribute('aria-busy', 'true');
+		await expect(row).toContainText('Opening…');
+		await expect(page.getByTestId('coach-loading')).toHaveText('Opening What it knows about you');
+		await expect(page.getByTestId('history-screen')).toHaveAttribute('aria-busy', 'true');
 		release();
+		await expect(page.getByTestId('knows-screen')).toBeVisible();
+		await expect(page.getByTestId('knows-empty')).toBeVisible();
+	});
 
+	test('a load that fails is the statement What the coach knows didn’t load, and Try again loads it', async ({
+		page
+	}, testInfo) => {
+		await gotoHydrated(page, '/coach/history');
+		// The load's own soft failure, as when the database read fails: a 200 whose page data is
+		// { failed: true, back } (devalue's flattened form).
+		// Profile's layout streams, so the answer is not one JSON document (failScreenData).
+		await failScreenData(page, '**/profile/coach/__data.json*', [
+			{ failed: 1, back: 2 },
+			true,
+			'history'
+		]);
+		await page.getByTestId('knows-link').click();
 		const failed = page.getByTestId('knows-failed');
-		await expect(failed).toContainText('Couldn’t load what the coach knows');
+		await expect(failed).toHaveAttribute('role', 'alert');
+		await expect(failed.getByRole('heading', { level: 1 })).toHaveText(
+			'What the coach knows didn’t load'
+		);
+		await expect(failed).toContainText('Check your connection, then try again. Nothing was lost.');
+		await expect(page.getByTestId('back-to-history')).toHaveAttribute('href', '/coach/history');
+		await expect(page.getByTestId('knows-row')).toHaveCount(0);
+		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-memory-panel-failed');
+
 		await failed.getByRole('button', { name: 'Try again' }).click();
 		await expect(page.getByTestId('knows-empty')).toBeVisible();
 		await expect(failed).toHaveCount(0);
-		expect(answered).toBe(2);
+		// The statement and its button are gone: focus goes to the page's heading, not the body.
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'What the coach knows' })
+		).toBeFocused();
 	});
 });
 
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
-	test('the sheet is a centred dialog, with focus rings and hover on its links', async ({
+	test('Profile’s list sits beside it with the row current, and the sheet is a centred dialog with focus rings and hover on its rows', async ({
 		page,
 		request
 	}, testInfo) => {
 		await seedCoach(request, 'knee-pain');
+		await openKnows(page, '/profile/coach?from=history');
+		expect(isDesktopPage(page)).toBe(true);
+
+		// Profile's split as shipped (the spec's x = 288 and 800 are the readable column's, which
+		// Profile's wider split does not use): this screen is placed as About this app, its sibling
+		// in the same split, is. Measured here, then on About: the list's x, and the title's x and y.
+		const list = page.getByTestId('profile-list');
+		const current = list.getByTestId('coach-knows-link');
+		await expect(current).toHaveAttribute('aria-current', 'page');
+		await expect(list.locator('[aria-current]')).toHaveCount(1);
+		await expect(current).toHaveAccessibleName(/^What the coach knows/);
+		const listBox = await boxOf(list);
+		const heading = page.getByRole('heading', { level: 1 });
+		const title = await boxOf(heading);
+		// Back is the phone's: the list says where you are. The title is 32/38, as a section's.
+		await expect(page.getByTestId('back-to-history')).toBeHidden();
+		await expect(heading).toHaveCSS('font-size', '32px');
+		// Level with a sibling's (About this app: the same split, the same column, the same title).
+		await gotoHydrated(page, '/profile/about');
+		const siblingList = await boxOf(page.getByTestId('profile-list'));
+		const sibling = await boxOf(page.getByRole('heading', { level: 1 }));
+		expect(
+			Math.abs(siblingList.x - listBox.x),
+			`the list starts at ${listBox.x}px, About's at ${siblingList.x}px`
+		).toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(sibling.x - title.x),
+			`the title starts at ${title.x}px, About's at ${sibling.x}px`
+		).toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(sibling.y - title.y),
+			`the title is ${title.y}px down, About's ${sibling.y}px`
+		).toBeLessThanOrEqual(2);
 		await openKnows(page);
-		const pain = page.getByTestId('knows-pain');
-		await expect(pain).toContainText('Back squat · Knee');
 
-		const box = (await sheet(page).locator('.sheet').boundingBox())!;
-		const window = (await sheet(page).boundingBox())!;
-		expect(Math.abs(box.x + box.width / 2 - (window.x + window.width / 2))).toBeLessThanOrEqual(1);
-		expect(box.y).toBeGreaterThan(0);
+		// A row is one line at 60 px, with where it came from at its end and no chevron.
+		const pain = rows(page, 'pain');
+		const button = pain.getByRole('button');
+		const row = await boxOf(button);
+		expect(Math.abs(row.height - 60), `a row is ${row.height}px tall`).toBeLessThanOrEqual(1);
+		const from = pain.locator('.from');
+		await expect(from).toBeVisible();
+		await expect(from).toContainText(new RegExp(`Workout, ${DAY.source}`));
+		const fromBox = await boxOf(from);
+		expect(fromBox.x, 'where it came from is at the row’s end').toBeGreaterThan(
+			row.x + row.width / 2
+		);
+		await expect(pain.locator('.chevron')).toBeHidden();
 
-		// Tab from Close reaches the report's link by keyboard, which is what shows the ring.
-		const link = pain.getByRole('link', { name: /Back squat/ });
-		await sheet(page).getByRole('button', { name: 'Close' }).focus();
-		for (let i = 0; i < 10 && !(await link.evaluate((el) => el === document.activeElement)); i++)
+		// Tab reaches the row, which is what shows the ring; hover tints it.
+		for (let i = 0; i < 40 && !(await button.evaluate((el) => el === document.activeElement)); i++)
 			await page.keyboard.press('Tab');
-		await expect(link).toBeFocused();
+		await expect(button).toBeFocused();
 		await expect
-			.poll(() => link.evaluate((el) => getComputedStyle(el).outlineStyle))
+			.poll(() => button.evaluate((el) => getComputedStyle(el).outlineStyle))
 			.not.toBe('none');
 		await page.mouse.move(0, 0);
-		const resting = await link.evaluate((el) => getComputedStyle(el).backgroundColor);
-		await link.hover();
+		const resting = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
+		await button.hover();
 		await expect
-			.poll(() => link.evaluate((el) => getComputedStyle(el).backgroundColor))
+			.poll(() => button.evaluate((el) => getComputedStyle(el).backgroundColor))
 			.not.toBe(resting);
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-memory-panel-desktop');
+
+		// Its sheet is the 480 px dialog, centred in the window.
+		await button.click();
+		await expect(sheet(page)).toBeVisible();
+		const box = (await sheet(page).locator('.sheet').boundingBox())!;
+		const window = (await sheet(page).boundingBox())!;
+		expect(Math.abs(box.x + box.width / 2 - (window.x + window.width / 2))).toBeLessThanOrEqual(1);
+		expect(Math.abs(box.width - 480), `the dialog is ${box.width}px wide`).toBeLessThanOrEqual(1);
+		expect(box.y).toBeGreaterThan(0);
 	});
 
-	test('the memory sheet has no WCAG A/AA violations on a desktop window in either theme', async ({
+	test('what the coach knows has no WCAG A/AA violations on a desktop window in either theme', async ({
 		page,
 		request
 	}) => {
 		await seedCoach(request, 'knee-pain');
-		await auditSheet(page);
+		await audit(page, 'pain');
 	});
 });

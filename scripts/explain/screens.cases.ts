@@ -38,6 +38,7 @@ import { applySyncBatch } from '../../src/lib/server/services/workouts/sync';
 import { loadCoachScreen } from '../../src/routes/(app)/coach/[[thread]]/coach.server';
 import { loadHistory } from '../../src/routes/(app)/coach/history/history.server';
 import { loadAnswers, loadUsage } from '../../src/routes/(app)/coach/usage/usage.server';
+import { loadKnows } from '../../src/routes/(app)/profile/coach/knows.server';
 import { loadWorkoutHistory } from '../../src/routes/(app)/progress/workouts/[[id]]/history.server';
 import { loadToday } from '../../src/routes/(app)/today/load.server';
 import { loadSessionDetail } from '../../src/routes/(app)/train/session/[key]/detail.server';
@@ -230,6 +231,20 @@ export function screensExplain({ url, owner }: { url: string; owner: string }) {
 						{ db, now: () => NOW }
 					),
 					(d) => !d.failed && d.runs.length > 0 && d.totals !== null
+				),
+			false
+		],
+		[
+			'/profile/coach',
+			async (db) =>
+				ready(
+					'/profile/coach',
+					await loadKnows(
+						owner,
+						{ search: new URLSearchParams(), origin: origin('/profile/coach') },
+						{ db, now: () => NOW }
+					),
+					(d) => !d.failed && d.items.length > 0
 				),
 			false
 		],
