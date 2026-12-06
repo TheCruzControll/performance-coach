@@ -10,7 +10,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { PLATES_KEY } from '../src/lib/client/plates';
-import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import type { StrengthKit } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
 import { openMore } from './program-support';
@@ -21,6 +20,7 @@ import {
 	injectMutation,
 	openSets,
 	seedWorkout,
+	setPosition,
 	setRows,
 	workoutDay
 } from './workout-support';
@@ -29,28 +29,6 @@ let kit: StrengthKit;
 test.beforeAll(async () => {
 	kit = (await workoutDay()).strength;
 });
-
-/** Makes `position` the stored workout's current exercise. */
-async function setPosition(page: Page, workoutId: string, position: number) {
-	await page.evaluate(
-		async ({ name, store, workoutId, position }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open(name);
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const objects = db.transaction(store, 'readwrite').objectStore(store);
-			const read = objects.get(workoutId);
-			await new Promise((resolve) => (read.onsuccess = resolve));
-			const record = read.result as { device: { position: number } };
-			record.device.position = position;
-			objects.put(record);
-			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
-			db.close();
-		},
-		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
-	);
-}
 
 /**
  * The back squat with its first set done at 102.5 kg × 5 (its back-off sets plan ≈ 97.5 kg), and

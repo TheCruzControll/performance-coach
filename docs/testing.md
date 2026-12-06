@@ -1593,6 +1593,7 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 | `workout-sets`                                          | Edit, delete, skip, missed reps and extra sets, the outbox in order                     |
 | `workout-flow`                                          | On by itself after a last set, said; All exercises kept on reload (phone only)          |
 | `workout-rest`, `workout-plates`, `workout-settings`    | The rest timer after a reload, the plate calculator from a set, settings, Train's timer |
+| `workout-hold`                                          | A timed set held: Start, Stop's seconds, a double tap, a reload, leaving (phone only)   |
 | `workout-sync-wiring`, `workout-sync`                   | One engine to Postgres; Fix, Try again and Discard; a 401 and a recovery session        |
 | `workout-start`, `workout-entry`, `workout-resume`      | Start by URL, offline from a saved kit, from Today and Train; Resume and Continue here  |
 | `workout-run`, `workout-other`                          | A run segment by segment and a Muay Thai class, corrections after sync, audited once    |
