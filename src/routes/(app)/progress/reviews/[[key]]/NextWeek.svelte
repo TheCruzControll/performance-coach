@@ -118,6 +118,8 @@
 
 	function pick(item: NextWeekItemView, choice: Choice) {
 		choices[item.id] = choice;
+		// What failed was the post of the choices before this one: it is not this decision's answer.
+		ui.failure = ui.failed = null;
 		remember();
 	}
 
@@ -136,7 +138,14 @@
 		const target = event.currentTarget as HTMLFormElement;
 		const submitter = event.submitter;
 		import('./next-week-actions.svelte.ts').then(
-			(m) => m.act(target, ui, submitter, fact.keep!),
+			async (m) => {
+				await m.act(target, ui, submitter, fact.keep!);
+				// A failed post leaves the focus on the button that now reads Try again.
+				if (ui.failed === 'decide' && document.activeElement === document.body) {
+					await tick();
+					submitter?.focus();
+				}
+			},
 			() => ((plain = true), target.requestSubmit(submitter))
 		);
 	}
@@ -156,14 +165,12 @@
 			/>
 		</li>
 		{#if ask.failed}
-			<li class="said failure" role="alert" data-testid="review-next-propose-failure">
-				<p>
-					{COULDNT_PREPARE}.{SPACE}<button
-						type="button"
-						class="text-link"
-						data-strong
-						bind:this={retryEl}
-						onclick={again}>Try again</button
+			<li class="said failure">
+				<p role="alert" data-testid="review-next-propose-failure">
+					{COULDNT_PREPARE}.{SPACE}<span class="inline"
+						><button type="button" class="text-link" data-strong bind:this={retryEl} onclick={again}
+							>Try again</button
+						></span
 					>
 				</p>
 			</li>
@@ -226,7 +233,8 @@
 				{/if}
 			{:else}
 				<p id="next-label" class="label">For next week</p>
-				<ul class="items" aria-labelledby="next-label">
+				<!-- A post in flight carries the choices it started with: none can change meanwhile. -->
+				<ul class="items" aria-labelledby="next-label" inert={ui.pending ? true : undefined}>
 					{#each next.items as item, i (i)}
 						<li data-testid="review-next-item" data-id={item.id}>
 							{#if item.passed}
@@ -271,7 +279,7 @@
 		</section>
 
 		<div class="foot" data-foot="button">
-			{#if ui.failed === 'decide'}
+			{#if ui.failed === 'decide' || (ui.failed === 'keep' && ui.onPage)}
 				<p class="line failure" role="alert" data-testid="review-next-failure">{ui.failure}</p>
 			{/if}
 			{#if !online}<p class="line" data-testid="review-next-offline">{DECIDE_OFFLINE}</p>{/if}
@@ -280,7 +288,7 @@
 					type="submit"
 					size="lg"
 					block
-					loading={ui.pending === 'decide'}
+					busy={ui.pending === 'decide'}
 					disabled={!online}
 					data-testid="review-next-accept"
 					>{ui.failed === 'decide' ? 'Try again' : 'Accept the deload'}</Button
@@ -308,7 +316,7 @@
 					type="submit"
 					size="lg"
 					block
-					loading={ui.pending === 'decide'}
+					busy={ui.pending === 'decide'}
 					disabled={!online}
 					data-testid="review-next-generate"
 					>{ui.failed === 'decide' ? 'Try again' : 'Change next week'}</Button
@@ -374,6 +382,31 @@
 
 	.said.failure p {
 		color: var(--color-danger);
+	}
+
+	/* Try again, in the line's own size, with a 44 px hit area through ::after (WeeklyReview's Refresh it). */
+	.inline {
+		position: relative;
+		display: inline-block;
+	}
+
+	.inline .text-link {
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-weight: var(--weight-semibold);
+		cursor: pointer;
+	}
+
+	.inline .text-link::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		right: -0.5rem;
+		left: -0.5rem;
+		height: var(--touch-target);
+		transform: translateY(-50%);
 	}
 
 	.said p:focus {

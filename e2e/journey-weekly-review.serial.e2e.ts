@@ -247,6 +247,8 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		// Picking closes the sheet and the row says the choice; nothing is saved yet.
 		await pickInSheet(page, halved!, HALF);
 		await expect(halved!).toContainText(HALF);
+		// The row and the sheet say the load that changes, not the whole set ('3 × 5 @ RPE 8, 85 kg, rest 2:30').
+		await expect(left!).toContainText('85 kg to 87.5 kg');
 		await pickInSheet(page, left!, 'Leave it at 85 kg');
 		await expect(left!).toContainText('Left as it is');
 		expect(await programVersions(s.programId)).toHaveLength(1);

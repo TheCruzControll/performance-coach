@@ -63,6 +63,8 @@
 		: (ServedInPlace as Component<{ markup: string }>);
 	let article = $state<HTMLElement>();
 	let failed = $state(false);
+	/** The body (ReviewBody) has something to show: a decision to make, or a coach row to ask. */
+	const hasBody = () => !!(review.nextFact?.keep || review.nextFact?.ask);
 
 	// navigator.onLine read here, as ReviewList does, to keep client/connectivity off this route.
 	let online = $state(true);
@@ -83,6 +85,8 @@
 				}
 			},
 			() => {
+				// Nothing to load when the review has no decision to make: the body renders nothing.
+				if (!hasBody()) return;
 				// The rows as sent read, but nothing in them posts: its code is what decides.
 				article?.querySelector(':scope > [data-served]')?.setAttribute('inert', '');
 				failed = true;
@@ -300,13 +304,13 @@
 		</ul>
 
 		<!-- The decision's code failed to load: one red line over the rows as sent, and a way out. -->
-		{#if failed && !Body}
+		{#if failed && !Body && hasBody()}
 			<p class="failed" role="alert" data-testid="review-body-error">
-				Couldn’t load the rest of this review. Check your connection, then try again.{SPACE}<button
-					type="button"
-					class="text-link"
-					data-strong
-					onclick={() => location.reload()}>Try again</button
+				Couldn’t load the rest of this review. Check your connection, then try again.{SPACE}<span
+					class="inline"
+					><button type="button" class="text-link" data-strong onclick={() => location.reload()}
+						>Try again</button
+					></span
 				>
 			</p>
 		{/if}

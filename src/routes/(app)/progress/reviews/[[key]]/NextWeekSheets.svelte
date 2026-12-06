@@ -5,7 +5,10 @@
   - a change's sheet: why it is proposed, and three rows to take it, take half of it or leave it
     (ChoiceGroup's card). Picking one sets the change's choice and closes the sheet; nothing is
     saved until 'Change next week'. A tap on the choice already made closes it the same way. A
-    closed sheet picks nothing.
+    closed sheet picks nothing. The arrow keys only move the selection among the three; Space or
+    Enter on one picks it, as a tap does.
+  - both close when the page navigates (Back too): a sheet is mounted on the body, not on the
+    page, so it would otherwise stay over the page the owner went to.
   - Keep's sheet: what stays as it is, the owner's optional reason (stored with the decision, where
     the coach reads it) and one amber button. While it is on its way the form is aria-busy and the
     button is busy, so a second tap sends nothing; offline, it is disabled; if it fails, the sheet
@@ -13,6 +16,7 @@
 -->
 <script lang="ts">
 	import { REJECT_REASON_MAX } from '#lib/domain/coach/cards.ts';
+	import { beforeNavigate } from '$app/navigation';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ChoiceGroup from '#lib/ui/components/ChoiceGroup.svelte';
@@ -39,13 +43,44 @@
 	const failure = $derived(ui.failed === 'keep' ? ui.failure : null);
 	let online = $state(navigator.onLine);
 
-	/** A tap on a row of the change's sheet, the one already made too: it is the choice, and it closes. */
-	function pick(event: MouseEvent) {
+	// Mounted on the body, not on a page: it outlives the page it was opened from.
+	beforeNavigate(() => {
+		changeOpen = keepOpen = false;
+	});
+
+	/** An arrow key moved the selection: the click the browser fires for it is not a pick. */
+	let arrowed = false;
+
+	const radioOf = (event: Event) => {
 		const target = event.target;
-		if (!changeOpen || !(target instanceof HTMLInputElement) || target.type !== 'radio') return;
-		picked = target.value as Choice;
+		return changeOpen && target instanceof HTMLInputElement && target.type === 'radio'
+			? target
+			: null;
+	};
+
+	/** The choice is made: it is the row's, and the sheet closes. */
+	function choose(radio: HTMLInputElement) {
+		picked = radio.value as Choice;
 		onpick(picked);
 		changeOpen = false;
+	}
+
+	/** Space or Enter on a choice picks it, the one already made too; an arrow only moves the selection. */
+	function press(event: KeyboardEvent) {
+		const radio = radioOf(event);
+		if (!radio) return;
+		arrowed = event.key.startsWith('Arrow');
+		if (event.key !== ' ' && event.key !== 'Enter') return;
+		event.preventDefault();
+		choose(radio);
+	}
+
+	/** A tap (or an assistive technology's press) on a row of the change's sheet, the choice made too. */
+	function pick(event: MouseEvent) {
+		const radio = radioOf(event);
+		if (!radio) return;
+		if (arrowed) arrowed = false;
+		else choose(radio);
 	}
 </script>
 
@@ -53,9 +88,9 @@
 
 <BottomSheet bind:open={changeOpen} title={label} data-testid="change-sheet">
 	{#if why}<p class="lead">{why}</p>{/if}
-	<!-- The radios are the keyboard's way in (Space and the arrows click them); this only hears it. -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class="choices" onclick={pick}>
+	<!-- The radios are the keyboard's way in; this only hears their keys, taps and presses. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="choices" onclick={pick} onkeydown={press} onpointerdown={() => (arrowed = false)}>
 		<ChoiceGroup
 			variant="card"
 			legend={label}

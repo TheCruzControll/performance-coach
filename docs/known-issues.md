@@ -87,7 +87,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **v2/17e's defaults the owner has not confirmed shape next week's decision (spec Q14, Q15, Q17).**
   A change's row says its choice in its own words, '85 kg to 87.5 kg' (Q14, where Paper draws
   '100 to 102.5 kg'); its sheet offers 'Go to 87.5 kg', 'Half step, 86.25 kg' and 'Leave it at 85
-  kg' (Q15); a proposed deload is its headline, its signals, its changes and 'Accept the deload'
+  kg' (Q15). The words are the part of the set that changes (`changedWords` in `load.ts`, over the
+  diff's whole '3 × 5 @ RPE 8, 85 kg, rest 2:30'); a change of the load and the rest reads '85 kg,
+  rest 2:30 to 87.5 kg, rest 3:00', and when nothing narrower can be told the whole words stand. A
+  proposed deload is its headline, its signals, its changes and 'Accept the deload'
   with 'Keep the plan', where Paper draws none (Q17). Closed by: the owner's answers, or each
   default confirmed when `v2/17` merges its last sub-row.
 - **v2/17e departs from the spec in two places the owner has not seen.** A stale or late deload's
@@ -101,17 +104,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   12.5 (initial JS 59.9 KB against 60.0, the limits 62 and 14.5 KB hold, the precache is unchanged
   at 292 files and 1,084.6 KB; `docs/performance.md`). `v2/17e` deletes the old next-week card from
   the route's chunks but adds the facts' next-week rows to `WeeklyReview` (about +0.5 KB gzip in a
-  local compile, against about 0.4 KB for `Notice`, which it no longer imports), so its awaited
-  figure is expected near 4.3 KB still. Closed by: CI's `pnpm budgets` reading at most 4.0 KB
-  awaited and 12.5 KB of CSS; until then the move that is left is the stale line and its Refresh
+  local compile, against about 0.4 KB for `Notice`, which it no longer imports), and CI reads the
+  awaited figure at 4.3 KB still and the CSS at 12.1 KB, inside the 12.5 KB target (`v2/17e`,
+  run 47688374917). Closed by: CI's `pnpm budgets` reading at most 4.0 KB awaited; until then the move that is left is the stale line and its Refresh
   forms out of `WeeklyReview` (`v2/17f` or a trim).
 - **v2/17d reads 0.5 KB over spec 17.4's initial-JS target, and the budget does not count `Parts`.**
   CI reads the reviews route at 60.5 KB initial JS against the 60.0 KB per-sub-row target (main
   59.9; the 62 KB limit holds), 4.3 KB awaited against 4.0 and 12.4 KB of CSS (`docs/performance.md`).
   `v2/17e` keeps the decision's rows, sheets and actions in chunks that are not initial JS
   (`NextWeek` in the body, `NextWeekSheets` on the first tap), and puts only the facts' next-week
-  rows in `WeeklyReview`; a local compile puts that at about the same size as `v2/17d`, so the
-  target is not expected to be met by this row. Separately, `Parts` (3.4 KB with `ChartTable`) is
+  rows in `WeeklyReview`; CI reads `v2/17e` at 60.5 KB initial JS (run 47688374917), the same as
+  `v2/17d`, so the target is still 0.5 KB out of reach and stays open. Separately, `Parts` (3.4 KB with `ChartTable`) is
   imported in `review-body.ts`, so `scripts/check-budgets.ts` leaves it out of the awaited figure,
   although a `?part=` load awaits it before hydrating; it is under the largest import the script
   counts (`WeeklyReview`, 4.3 KB), so nothing is hidden today. Closed by: the route reading at most

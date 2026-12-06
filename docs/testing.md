@@ -2259,7 +2259,7 @@ Authentication guards it):
     written the reading says so in one sentence ('I’m going through all six sessions…') and the rows
     below do not move when they arrive. Sessions ('6 of 6') and Records are rows; VoiceOver reads
     Sessions with its percentage. When the week asks for changes (v2/17e), 'For next week' has a row
-    for each, saying its choice ('85 kg to 87.5 kg'); a row opens a sheet with its why and three
+    for each, saying its choice, from what changes in the set ('85 kg to 87.5 kg', not the whole set's words); a row opens a sheet with its why and three
     choices, and picking one closes it and changes only the row. 'Change next week' at the foot
     applies the picks, and 'Keep next week as planned' under it opens a sheet with an optional
     reason (with every change left out, the amber is that button). Once decided, a 'Next week' row

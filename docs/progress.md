@@ -253,7 +253,7 @@ and updates milestones.md.
   axe runs are CI's to prove.
 - **Instrument v2 next week's changes as rows, one sheet each and one Change (`v2/17e`), the fifth of
   eight for `v2/17`.** A weekly review that asks for changes says 'For next week' over a row for
-  each change, with its choice as its value ('85 kg to 87.5 kg', 'Half step, 86.25 kg', 'Left as it
+  each change, with its choice as its value, worded from the part of the set that changes ('85 kg to 87.5 kg', 'Half step, 86.25 kg', 'Left as it
   is'). A row opens one sheet (`NextWeekSheets.svelte`, loaded on the first tap): why it is
   proposed, and three rows to take it, take half of it or leave it; picking closes the sheet and
   saves nothing. The amber 'Change next week' posts exactly the changes taken, as one version, and
@@ -269,8 +269,11 @@ and updates milestones.md.
   Refresh is `loading` and focus goes to the title (or back to a failed Refresh), and the decision's
   chunk that fails to load is one red line over the rows as sent, which are inert. Only a `success`
   counts as applied, and an answer that lands after the owner has left the review changes nothing
-  on the page. Nothing stored changes. The e2e specs, the budgets and the axe runs are CI's to
-  prove.
+  on the page. Review's fix round: both sheets close when the page navigates (Back too), the arrow
+  keys only move the selection in the change's sheet (Space or Enter picks), the rows are inert
+  while a post is on its way, Change next week keeps the focus when it fails, a Keep refused after
+  its sheet closed says so on the page, and Keep's success focuses the review's title. Nothing
+  stored changes. The e2e specs, the budgets and the axe runs are CI's to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

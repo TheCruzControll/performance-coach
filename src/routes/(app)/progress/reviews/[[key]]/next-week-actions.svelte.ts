@@ -9,7 +9,11 @@
  * - kept, too late or changed meanwhile: the review reloads, and shows it; a refusal that says why
  *   (a next block's preview gone stale) says so on the reloaded card
  * - a refused post (nothing taken) says why; a post that failed on its way says the plan has
- *   not changed, and the next tap (Try again) posts the same form again. Keep's say so in its sheet.
+ *   not changed, and the next tap (Try again) posts the same form again. Keep's say so in its
+ *   sheet, or on the card (`onPage`) when the owner closed the sheet before the answer came
+ * - a kept, applied-meanwhile or changed-meanwhile answer reloads the review, whose opener is gone:
+ *   the focus goes to the review's title
+ * - both sheets close when the page navigates (NextWeekSheets), so none outlives its review
  * - a row of the changes opens its sheet (openChange) and Keep opens the Keep sheet (act); both are
  *   one module (NextWeekSheets), fetched and mounted here with the first of them. A sheet's
  *   actions do nothing once it is closed, and a post's answer touches the sheet and the page only
@@ -19,7 +23,7 @@
  *   proposal opens its inbox page (/coach/proposals/<id>), any other answer is its note, and a
  *   failure is Try again
  */
-import { mount } from 'svelte';
+import { mount, tick } from 'svelte';
 import { applyAction, deserialize } from '$app/forms';
 import { resolve } from '$app/paths';
 import { goto, invalidateAll } from '$app/navigation';
@@ -38,6 +42,8 @@ export interface NextWeekUi {
 	failure: string | null;
 	/** The post `failure` is about, shown on the card (decide) or in Keep's sheet. */
 	failed: Mode | null;
+	/** Keep's failure came after its sheet closed: the card says it, as it says a decide's. */
+	onPage?: boolean;
 	/** Propose again's answer when it made no proposal: the engine's sentence, or the reason. */
 	note?: string | null;
 }
@@ -149,6 +155,7 @@ export async function act(
 	});
 	if (keeping !== form) sheets.note = null;
 	keeping = form;
+	ui.onPage = false;
 	sheets.keepOpen = true;
 	try {
 		await mountSheets();
@@ -179,6 +186,11 @@ export async function send(
 	if (keep) body.set('note', sheets.note ?? '');
 	const from = location.pathname;
 	const here = () => location.pathname === from;
+	/** A failure is the sheet's to say while it is open, the card's once it is closed. */
+	const fail = (message: string) => {
+		[ui.failure, ui.failed] = [message, mode];
+		ui.onPage = mode !== 'keep' || !(keep && keeping === keep && sheets.keepOpen);
+	};
 	const closeSheet = () => {
 		if (keep && keeping === keep) sheets.keepOpen = false;
 	};
@@ -198,15 +210,22 @@ export async function send(
 			closeSheet();
 			if (here()) await applyAction(result);
 		} else if (result.type === 'failure' && result.status === 400) {
-			[ui.failure, ui.failed] = [String(result.data?.message ?? FAILED), mode];
+			fail(String(result.data?.message ?? FAILED));
 		} else if (result.type === 'success' || result.type === 'failure') {
 			closeSheet();
-			if (here()) await invalidateAll();
+			if (here()) {
+				await invalidateAll();
+				// The opener (Keep, the amber) is gone with the decision: the review's title is where it reads on.
+				if (result.type === 'success') {
+					await tick();
+					document.getElementById('review-title')?.focus();
+				}
+			}
 			const message = result.type === 'failure' && result.data?.message;
-			if (message) [ui.failure, ui.failed] = [String(message), mode];
-		} else [ui.failure, ui.failed] = [FAILED, mode];
+			if (message) fail(String(message));
+		} else fail(FAILED);
 	} catch {
-		[ui.failure, ui.failed] = [FAILED, mode];
+		fail(FAILED);
 	} finally {
 		ui.pending = null;
 	}

@@ -22,12 +22,23 @@
  *   which wrote it on load (reviews write themselves), or, with no program and so nothing due,
  *   written by the action the list's row posts. On a Sunday next-week-deload's last week is not
  *   the week the load writes (this week's review and the block's are due): its row writes when tapped.
+ * - the keyboard and the focus: the arrow keys only move the selection in a change's sheet (Space
+ *   picks, and the row's button has the focus back), a failed Change next week keeps the focus on
+ *   its Try again, Keep's success puts it on the review's title; and a sheet open when the owner
+ *   goes Back closes, and a Keep that failed after its sheet closed says so on the page.
  * - axe in both themes on the decision, its change sheet and the Keep sheet; the screen at
  *   393 × 659 and 1440 × 900.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import {
+	expect,
+	test,
+	type APIRequestContext,
+	type Locator,
+	type Page,
+	type Route
+} from '@playwright/test';
 import { addDays, mondayOf } from '../src/lib/domain/calendar';
 import { localDay } from '../src/lib/domain/dates';
 import { seedAnalytics } from './analytics-support';
@@ -82,6 +93,24 @@ const isDecide = (url: URL) => url.pathname.startsWith(LIST) && url.search === '
 /** The review body's chunk (ReviewBody, with the decision), by the amber's own test id in its code. */
 const BODY_CHUNK = /review-next-generate/;
 const pageOf = (s: Seeded) => `${LIST}/w-${s.review.weekStartsOn}`;
+/** The change rows' list: inert while a post is on its way. */
+const rowsList = (page: Page) => page.locator('ul.items');
+/** A chunk of the review's code that holds `marker` in its template. */
+const isChunk = (marker: RegExp) => async (route: Route) => {
+	const response = await route.fetch();
+	const body = await response.text();
+	if (marker.test(body)) return route.abort('failed');
+	await route.fulfill({ response, body });
+};
+const aborting = (page: Page, marker: RegExp) =>
+	page.route('**/_app/immutable/**/*.js', isChunk(marker));
+/** The decision's code has taken its markup over: the page is idle, and a frame or two have passed. */
+async function takenOver(page: Page) {
+	await page.waitForLoadState('networkidle');
+	await page.evaluate(
+		() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+	);
+}
 
 /** The review's proposal chain head, read in SQL. */
 async function head(s: Seeded) {
@@ -277,11 +306,73 @@ test.describe('review-ahead: every change still ahead', () => {
 		await expect(page.getByTestId('review-next-words')).toHaveText(
 			'You said: “A race this weekend”'
 		);
+		// The Keep link that opened the sheet is gone with the decision: the title has the focus.
+		await expect(page.locator('#review-title')).toBeFocused();
 
 		expect(await programVersions(seeded.programId)).toHaveLength(1);
 		const decided = await head(seeded);
 		expect(decided.status).toBe('rejected');
 		expect(await decisionNote(decided.id)).toBe('A race this weekend');
+	});
+
+	test('every change left out: the amber keeps next week as planned, the link goes, and picking one back brings Change next week back', async ({
+		page
+	}) => {
+		await gotoHydrated(page, pageOf(seeded));
+		for (const item of await items(page).all()) await leave(page, item);
+		await expect(generate(page)).toHaveCount(0);
+		await expect(keep(page)).toHaveCount(1);
+		await expect(keep(page)).toHaveText('Keep next week as planned');
+		await keep(page).click();
+		await expect(keepSheet(page)).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(keepSheet(page)).toBeHidden();
+
+		await pickInSheet(page, items(page).first(), /^Go to /);
+		await expect(generate(page)).toHaveText('Change next week');
+		await expect(keep(page)).toHaveText('Keep next week as planned');
+		await expect(keep(page)).toHaveCount(1);
+	});
+
+	test('the arrow keys only move the selection in a change’s sheet; Space picks, and the row has the focus back', async ({
+		page
+	}) => {
+		await gotoHydrated(page, pageOf(seeded));
+		const [bench] = await rowsOffering(page, HALF);
+		const opener = bench!.getByRole('button');
+		await opener.focus();
+		await page.keyboard.press('Enter');
+		await expect(changeSheet(page)).toBeVisible();
+		const checked = changeSheet(page).getByRole('radio', { checked: true });
+		await checked.focus();
+		await page.keyboard.press('ArrowDown');
+		await expect(changeSheet(page).getByRole('radio', { name: HALF })).toBeChecked();
+		// An arrow moved the selection and nothing else: the sheet is open, the row is as it was.
+		await expect(changeSheet(page)).toBeVisible();
+		await expect(bench!).not.toContainText(HALF);
+		await page.keyboard.press('Space');
+		await expect(changeSheet(page)).toBeHidden();
+		await expect(bench!).toContainText(HALF);
+		await expect(opener).toBeFocused();
+	});
+
+	test('a sheet open when the owner goes Back closes with the page', async ({ page }) => {
+		await gotoHydrated(page, LIST);
+		await page
+			.locator(`[data-key="w-${seeded.review.weekStartsOn}"] [data-testid="review-row"]`)
+			.click();
+		await expect(page).toHaveURL(new RegExp(`${pageOf(seeded)}$`));
+		await expect(card(page)).toBeVisible();
+		await takenOver(page);
+		await keep(page).click();
+		await expect(keepSheet(page)).toBeVisible();
+		await page.goBack();
+		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+		await expect(keepSheet(page)).toBeHidden();
+		await expect(changeSheet(page)).toBeHidden();
+		// Nothing was kept on the way.
+		expect(await programVersions(seeded.programId)).toHaveLength(1);
+		expect((await head(seeded)).status).toBe('proposed');
 	});
 
 	test('offline: the actions are disabled and the choices kept', async ({
@@ -340,6 +431,8 @@ test.describe('review-ahead: every change still ahead', () => {
 			await generate(page).click();
 			await expect(generate(page)).toHaveAttribute('aria-busy', 'true');
 			await expect(page.locator('form#next-week[aria-busy="true"]')).toHaveCount(1);
+			// The post carries the choices it started with: the rows cannot change them meanwhile.
+			await expect(rowsList(page)).toHaveAttribute('inert', '');
 			await generate(page).dispatchEvent('click');
 			await form(page).evaluate((el: HTMLFormElement) => el.requestSubmit());
 			release();
@@ -360,6 +453,8 @@ test.describe('review-ahead: every change still ahead', () => {
 			await generate(page).click();
 			await expect(page.getByTestId('review-next-failure')).toContainText('Couldn’t save it');
 			await expect(generate(page)).toHaveText('Try again');
+			// The amber that failed keeps the focus, as the Try again to press.
+			await expect(generate(page)).toBeFocused();
 			expect(await programVersions(seeded.programId)).toHaveLength(1);
 			await generate(page).click();
 			await expect(page).toHaveURL(/\/train\?week=4$/);
@@ -369,6 +464,64 @@ test.describe('review-ahead: every change still ahead', () => {
 			expect(fields(bodies[1]!)).toBe(fields(bodies[0]!));
 			expect(fields(bodies[0]!)).toContain('name="item"');
 			expect(await programVersions(seeded.programId)).toHaveLength(2);
+		});
+	});
+
+	test.describe('with a post that fails', () => {
+		test.use({ serviceWorkers: 'block' });
+
+		test('the failure goes when the choices change: with every change left out it is Keep, not Try again', async ({
+			page
+		}) => {
+			await gotoHydrated(page, pageOf(seeded));
+			await page.route(isDecide, (route) => route.fulfill({ status: 500, body: 'boom' }));
+			await generate(page).click();
+			await expect(page.getByTestId('review-next-failure')).toContainText('Couldn’t save it');
+			for (const item of await items(page).all()) await leave(page, item);
+			await expect(page.getByTestId('review-next-failure')).toHaveCount(0);
+			await expect(generate(page)).toHaveCount(0);
+			await expect(keep(page)).toHaveText('Keep next week as planned');
+		});
+
+		test('a Keep that fails after its sheet was closed says so on the page', async ({ page }) => {
+			await gotoHydrated(page, pageOf(seeded));
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			await page.route(
+				(url) => url.pathname.startsWith(LIST) && url.search === '?/keep',
+				async (route) => {
+					await held;
+					await route.fulfill({ status: 500, body: 'boom' });
+				}
+			);
+			await keep(page).click();
+			await page.getByTestId('keep-submit').click();
+			await expect(page.getByTestId('keep-submit')).toHaveAttribute('aria-busy', 'true');
+			await page.keyboard.press('Escape');
+			await expect(keepSheet(page)).toBeHidden();
+			release();
+			await expect(page.getByTestId('review-next-failure')).toContainText('Couldn’t save it');
+			expect((await head(seeded)).status).toBe('proposed');
+		});
+
+		test('a sheet whose code cannot load says so under the rows', async ({ page }) => {
+			await aborting(page, /keep-note/);
+			await gotoHydrated(page, pageOf(seeded));
+			await items(page).first().getByRole('button').click();
+			await expect(page.getByTestId('review-next-open-failure')).toContainText('Couldn’t open it');
+			await expect(changeSheet(page)).toBeHidden();
+		});
+
+		test('the decision’s code cannot load: the rows as sent are inert under one red line', async ({
+			page
+		}) => {
+			await aborting(page, BODY_CHUNK);
+			await page.goto(pageOf(seeded), { waitUntil: 'load' });
+			await expect(page.getByTestId('review-body-error')).toHaveCount(1);
+			await expect(page.getByTestId('review-body-error')).toContainText(
+				'Couldn’t load the rest of this review'
+			);
+			await expect(page.locator('[data-served]')).toHaveAttribute('inert', '');
 		});
 	});
 
@@ -609,6 +762,33 @@ test.describe('nothing to decide', () => {
 		await expect(card(page)).toContainText('A new block starts');
 		await expect(page.getByTestId('review-next-link')).toHaveText('Open your cycle review');
 		await expect(page.getByTestId('review-next-link')).toHaveAttribute('href', LIST);
+	});
+
+	test.describe('with the body’s code refused', () => {
+		// page.route sees requests from a page the service worker controls only when it is blocked.
+		test.use({ serviceWorkers: 'block' });
+
+		test('a review with nothing to decide says nothing of a body that failed to load', async ({
+			page,
+			request
+		}) => {
+			const seeded = await seedReview(request, 'block-end');
+			let aborted = false;
+			await page.route('**/_app/immutable/**/*.js', async (route) => {
+				const response = await route.fetch();
+				const body = await response.text();
+				if (BODY_CHUNK.test(body)) {
+					aborted = true;
+					return route.abort('failed');
+				}
+				await route.fulfill({ response, body });
+			});
+			await open(page, seeded.weekStart);
+			await expect(card(page)).toHaveAttribute('data-state', 'boundary');
+			await page.waitForLoadState('networkidle');
+			expect(aborted, 'the body’s code was asked for, and refused').toBe(true);
+			await expect(page.getByTestId('review-body-error')).toHaveCount(0);
+		});
 	});
 
 	test('a review after next week ended: late', async ({ page, request }) => {

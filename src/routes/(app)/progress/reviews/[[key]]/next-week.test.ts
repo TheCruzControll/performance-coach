@@ -57,8 +57,9 @@ describe("next week's card", () => {
 			{
 				id: 'load:a:2',
 				label: 'Bench press, working',
-				before: '3 × 5 @ RPE 8, 85 kg',
-				after: '3 × 5 @ RPE 8, 87.5 kg',
+				// What changes, cut from the row's whole set (next-week-rows.test.ts, on the diff's own words).
+				before: '85 kg',
+				after: '87.5 kg',
 				why: 'Why load:a:2',
 				half: '86.25 kg',
 				passed: null
