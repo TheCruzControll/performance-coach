@@ -84,7 +84,7 @@ async function logged(
 	during: (clientId: string) => Promise<unknown>
 ) {
 	const clientId = crypto.randomUUID();
-	const { workout } = await startWorkout(
+	await startWorkout(
 		s.owner,
 		{ clientId, ...what, plannedSessionId: null, startedAt: at.toISOString() },
 		{ db }
@@ -93,7 +93,8 @@ async function logged(
 	const finishedAt = new Date(at.getTime() + finish.minutes * 60_000).toISOString();
 	const done = { durationSeconds: finish.minutes * 60, sessionRpe: finish.rpe };
 	await finishWorkout(s.owner, clientId, { status: 'completed', finishedAt, ...done }, { db });
-	return workout.id;
+	// A source names the workout by its client id.
+	return clientId;
 }
 
 /** Two and a half hours of hard sparring on `day` at 10:00. */

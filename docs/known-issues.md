@@ -8,6 +8,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **A coach set or run cited on its own never links.** A workout is named by its client id in every
+  source and link (`docs/decisions.md`), but a `set` ref the coach's history tools hand out, and a
+  `run` ref, carry no `workoutId`, so `sourceAction` gives them no link; only a `workout` ref, and
+  a pain report (which carries the workout's id), open History. Weekly review snapshots stored
+  before this change hold the workouts' row ids in their refs; nothing renders those refs today, so
+  they are left as stored. Closed by: the tools adding each set's workout client id to its ref.
 - **v2/16e's Fix rests on defaults the owner has not confirmed (spec Q1 to Q4).** Paper draws Fix on
   every past session, leading to the workout's own editing and swapping sheets. The app builds one
   correction, 'Change a set I logged wrong', on a strength session with a performed set: a run and

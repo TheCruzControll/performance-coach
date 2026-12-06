@@ -223,6 +223,22 @@ export async function getLastPerformances(
 }
 
 /**
+ * The client id of each of the owner's workouts given by row id (the id the strength facts carry),
+ * which is what a source ref and a link name a workout by. A row id that is no workout of the
+ * owner's is absent from the map.
+ */
+export async function getWorkoutClientIds(
+	ownerId: string,
+	rowIds: readonly string[],
+	deps: TrainingDeps = {}
+): Promise<Map<string, string>> {
+	const { db } = resolveDeps(deps);
+	return measure('db', () =>
+		createHistoryRepository(db).workoutClientIds(ownerId, [...new Set(rowIds)])
+	);
+}
+
+/**
  * The records of one exercise, or of every exercise that has any (the catalogue, retired entries
  * included, and the owner's own), by name. Each is the domain's bestE1rm or personalRecords on
  * the sets the indexes pick, so warm-ups, skipped and deleted sets never count.
