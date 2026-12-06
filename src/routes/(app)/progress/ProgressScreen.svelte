@@ -112,14 +112,17 @@
 {/snippet}
 
 <!-- How it's worked out: one quiet link to its page, which keeps the period. -->
+<!-- Body weight's screen (v2/18) has no How page: it is not one of DETAILS' views. -->
 {#snippet how()}
-	<div class="how" class:home={screen.view === 'overview'}>
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- built by detail.ts (detailHref) -->
-		<a class="how-row" href={detailHref(screen.view, 'how', period)} data-testid="how-worked-out"
-			>How it’s worked out</a
-		>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-	</div>
+	{#if screen.view !== 'weight'}
+		<div class="how" class:home={screen.view === 'overview'}>
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- built by detail.ts (detailHref) -->
+			<a class="how-row" href={detailHref(screen.view, 'how', period)} data-testid="how-worked-out"
+				>How it’s worked out</a
+			>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</div>
+	{/if}
 {/snippet}
 
 {#if screen.view === 'overview'}
