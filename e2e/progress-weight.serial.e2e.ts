@@ -195,6 +195,25 @@ test.describe('a steady weight (A)', () => {
 		await page.setViewportSize({ width: 320, height: 640 });
 		await expectNoSideScroll(page);
 	});
+
+	test('offline on a phone, the line says so though the view has no period button', async ({
+		page,
+		context,
+		browserName
+	}) => {
+		test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
+		await page.setViewportSize({ width: 390, height: 844 });
+		await gotoHydrated(page, VIEW);
+		await expect(page.getByTestId('progress-period')).toBeHidden();
+		await expect(page.getByTestId('progress-offline')).toHaveCount(0);
+		await context.setOffline(true);
+		// The one sign of it on a phone: the words stay drawn where the button is not.
+		await expect(page.getByTestId('progress-offline')).toBeVisible();
+		await expect(page.getByTestId('progress-offline')).toHaveText(/^Offline\./);
+		await context.setOffline(false);
+		await expect(page.getByTestId('progress-offline')).toHaveCount(0);
+		await expect(page.getByTestId('progress-period')).toBeHidden();
+	});
 });
 
 test.describe('nothing logged (B)', () => {
@@ -336,5 +355,21 @@ test.describe('in a desktop window', () => {
 		await page.setViewportSize(DESKTOP.viewport);
 		await auditBothThemes(page, 'Body weight, desktop');
 		await captureScreen(page, testInfo, 'progress-weight-desktop');
+	});
+
+	test('with training and no weigh-in, the sentence stays at the top of the column: W5 stands at the foot on a phone only', async ({
+		page
+	}) => {
+		await query('delete from weight_goals');
+		await query('delete from body_weight_entries');
+		await gotoHydrated(page, VIEW);
+		await expect(page.getByTestId('progress-statement')).toContainText('No weight logged yet');
+		const [column, sentence] = [
+			await boxOf(page.getByTestId('progress-view')),
+			await boxOf(page.getByTestId('progress-statement'))
+		];
+		// The column is as tall as the list beside it: pushed to its foot the sentence would be far
+		// lower than the name, the 40 gap and the padding above it.
+		expect(sentence.y - column.y, 'the sentence is at the top of the column').toBeLessThan(200);
 	});
 });

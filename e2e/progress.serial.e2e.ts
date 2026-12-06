@@ -821,18 +821,32 @@ test.describe('twelve weeks', () => {
 				await gotoHydrated(page, '/progress');
 				await expect(page).toHaveTitle('Progress · Performance Coach');
 				const list = page.getByTestId('progress-list');
-				// The nodes of the data request's answer, read as the answer lands: a navigation that
-				// follows drops the body of a response it leaves behind.
+				// The nodes of each data request's answer, read by the route that fetches it and hands the
+				// page the same answer: the browser's own buffer of a response (what `response.json()`
+				// reads) is dropped once a navigation follows, even when it is read as the answer lands.
+				type Nodes = ({ type: string } | null)[];
+				const waiting: { search: string; resolve: (nodes: Nodes) => void }[] = [];
+				await page.route(/\/__data\.json/, async (route) => {
+					const response = await route.fetch();
+					const nodes = ((await response.json()) as { nodes: Nodes }).nodes;
+					for (const wait of waiting.filter((w) => route.request().url().includes(w.search)))
+						wait.resolve(nodes);
+					await route.fulfill({ response });
+				});
 				const dataFor = (search: string) =>
-					page
-						.waitForResponse(
-							(response) =>
-								response.url().includes('/__data.json') && response.url().includes(search)
-						)
-						.then(
-							async (response) =>
-								((await response.json()) as { nodes: ({ type: string } | null)[] }).nodes
+					new Promise<Nodes>((resolve, reject) => {
+						const timer = setTimeout(
+							() => reject(new Error(`no data request for ${search}`)),
+							20_000
 						);
+						waiting.push({
+							search,
+							resolve: (nodes) => {
+								clearTimeout(timer);
+								resolve(nodes);
+							}
+						});
+					});
 				// Every data request from here: picking a view asks for one, and never the home after it.
 				const asked: string[] = [];
 				page.on('request', (request) => {

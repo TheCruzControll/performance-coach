@@ -314,8 +314,11 @@
 		padding-bottom: var(--space-10);
 	}
 
-	.footed[data-state='new'] .statement {
-		margin-top: auto;
+	/* Well down the phone's window (W5, spec 3.8); at a desk the sentence stays at the column's top. */
+	@media (width < 64rem) {
+		.footed[data-state='new'] .statement {
+			margin-top: auto;
+		}
 	}
 
 	.footed[data-state='new'] .state {

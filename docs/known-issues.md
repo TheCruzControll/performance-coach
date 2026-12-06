@@ -173,10 +173,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Stored weekly reviews keep a weight goal's old rate words.** A weight goal now has no weekly
   rate in its final week, nor once the trend has reached its target (`goalStatus` in
   `src/lib/domain/analytics/weight-goal.ts`), where the review used to say "needs −14 kg/week" or,
-  to a loss goal's owner already under the target, "needs +0.3 kg/week". Neither change bumped
-  `ANALYTICS_VERSION` (`src/lib/domain/analytics/version.ts`), though docs/architecture.md asks for
-  a bump with any definition change, so a review stored before them keeps those words until a new
-  fact makes it stale. Found fixing S9. Closes when `ANALYTICS_VERSION` is bumped in its own change.
+  to a loss goal's owner already under the target, "needs +0.3 kg/week". Since `v2/18c` a stale
+  trend also has no verdict, gap or rate (the status `stale`), where it was called ahead or behind,
+  and a maintain goal's gap is said rounded up (`roundUp`), where the review said it to the
+  nearest tenth. None of these bumped `ANALYTICS_VERSION` (`src/lib/domain/analytics/version.ts`),
+  though docs/architecture.md asks for a bump with any definition change, so a review stored
+  before them keeps those words until a new fact makes it stale. Found fixing S9. Owner question:
+  bump it in its own change? PR 675 (draft, held for the owner) is that bump, and a bump marks every
+  stored review stale, M3's included. Closes when `ANALYTICS_VERSION` is bumped in its own change.
 - **The coach cannot ground a negative figure, so a signed change may be flagged.** The grounding check (`src/lib/domain/coach/grounding.ts`, the number pattern) reads a figure as written and has no minus sign, so `get_performance_trends`' signed delta and percentage can be flagged as ungrounded when the model quotes them with the sign. `get_body_weight` avoids this: it returns each change as an unsigned size with a direction (up, down or flat), and the answer says "down 0.4 kg a week".
 - During a run, This hurts on segment 51 or later is refused, because a pain report's position is
   capped at 50 (`src/lib/domain/workout/schemas.ts`); the owner can only discard it. Runs plan up
@@ -1004,17 +1008,17 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   build machine has 8 GB, and CI runs no performance project. Closes when that spec is run once
   after the merge (`E2E_PERF_ALONE=1 pnpm test:e2e --project=perf`) and its median is recorded in
   docs/performance.md.
-- **Body weight's server time and size are unmeasured (`v2/18c`).** `scripts/explain/analytics-dataset.ts`
-  now gives the explain owner two years of weigh-ins (five a week) and an active goal, so the
-  gated loads `/progress weight` (every period) and the home's, which now reads the weight, are
-  explained on a record. Their medians, the page data's size and the route's initial JS and CSS
-  come from CI's `pnpm db:explain` and `pnpm budgets`, which this machine does not run
-  (`docs/performance.md`, "Body weight as a Progress view"). Closes when those figures are recorded
-  there from the first CI run, the home at 'all' growing by the weight read alone.
 - **No test checks that a period switch on a view at a desk moves nothing (`v2/14g` review).**
   `progress.serial` checks the home's period switch and a view picked from the list for layout
   shift, but not a period switch made on a view beside the list. Closes when that test measures it.
 
+- **A plain chart's ends stand 26 px (phone) and 28 px (desk) below its plot, not Paper's 10 and 12.**
+  `ChartFrame`'s `.frame` is a grid with `gap: var(--space-4)` and `.frame.plain` does not reset it,
+  so the 16 px gap adds to the ends' own `margin-top` (`.ends`, and `ProgressScreen`'s split rule).
+  Every plain chart on Progress has it since `v2/14`, Body weight's among them (`v2/18c` left it
+  out of its `expectGaps`, which measure the other gaps of its spec). Closes when its own row sets
+  the plain frame's gap to 0 (keeping the twin table's spacing) and `progress.serial` and
+  `progress-weight.serial` add 'plot to ends' (10 on a phone, 12 at a desk) to their `expectGaps`.
 - **The coach's weigh-in Undo card has no e2e test.** The mock provider has no script that logs a
   weigh-in, so no e2e turn can reach the card. Integration tests cover the event, the Undo answers
   and the card on reload (tests/integration/coach/weight-log.test.ts and screen-load.test.ts); the

@@ -1283,20 +1283,32 @@ Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms whi
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
 the merge, on a machine with room for it (docs/known-issues.md).
 
-## Body weight as a Progress view (v2/18c) — estimated 2026-12-06
+## Body weight as a Progress view (v2/18c) — measured 2026-12-06
 
-Not measured yet: CI's `pnpm budgets` and `pnpm db:explain` on the row's first head record the real
-figures here (docs/known-issues.md, "Body weight's server time and size are unmeasured").
+Measured by CI on the row's first head (run 47651897850, `63cfe8d4` as its base), whose build job
+failed on the precache alone: the head sat on a base that did not yet hold the precache dedupe
+below, so its 1,105.3 KB was over by the base's own 1,099.3 KB plus the row.
 
-What the row adds to what ships: `WeightRows`, `ProgressScreen`'s `body` and `foot`, `PeriodLine`'s
-`periodAt` and `end`, and the page's weight branch, all in the `/progress` page's own chunk (the
-tab's code is precached, its lazy imports are not). Each file compiled and minified as the
-build does gives about +4.8 KB of JS and +2.5 KB of CSS, **about 7.3 KB decoded**, in no new file:
-`WeightRows` is imported by this route alone until `/progress/weight` (v2/18e) imports it too.
-The spec budgets about 6 KB for this row; `main` holds 286 files and 1,077 KB of the 300 files and
-1,100 KB the precache may hold, so the row leaves about 16 KB. The CSS is route-local, so nothing
-is added to the root layout's inlined CSS. The weight read joins the home's load (after the review
-prompt, on the same handle), and Body weight's own load is that read and `weightScreen`.
+- **Precache: +6.0 KB, no new file.** 289 files and 1,105.3 KB decoded on the head against 289
+  files and 1,099.3 KB on its base (main's run 47648804117), where the spec budgets about 6 KB.
+  The build-time estimate of about 7.3 KB was 1.3 KB high. Merged onto the dedupe (main at
+  286 files and 1,076.8 KB, run 47651115992) it comes to about 1,082.8 KB, an addition and not a
+  measurement: the merged head's own budgets job gives that figure.
+- **`/(app)/progress` initial JS 60.6 KB** (main 59.7, limit 62) and **route CSS 10.6 KB** (main
+  10.3, limit 14.5). The row adds `WeightRows`, `ProgressScreen`'s `body` and `foot`,
+  `PeriodLine`'s `periodAt` and `end`, and the page's weight branch, all in the page's own
+  chunk, so nothing is added to the root layout's inlined CSS. `WeightRows` already ships the
+  branches `v2/18d` to `v2/18f` use (`onentry`, `ongoal` and the link rows for Earlier entries and
+  Show older), about 0.75 KB with the `end` and `foot` snippets, which no caller passes yet.
+- **`pnpm db:explain`, `/progress` Body weight:** at 'all' 5.5 ms median and 3.7 KB gzip, at 12
+  weeks 6.9 ms and 3.3 KB, far under the 300 ms and 32 KB gates.
+- **The home at 'all': 216.5 ms median** with the weight read in it (gate 300; 12 weeks 117.7 ms).
+  The home's earlier records are 192 ms (spec) and 224.3 ms (the v2/14g run above), so 216.5 ms is
+  inside the spread between them: the weight read alone is about 6 ms, and main's merge runs skip
+  `db:explain`, so there is no same-day baseline to say more.
+
+What the row adds to the home's load: the weight read joins it (after the review prompt, on the
+same handle), and Body weight's own load is that read and `weightScreen`.
 
 `scripts/explain/analytics-dataset.ts` gives the explain owner two years of weigh-ins, five a
 week, and an active goal with its milestones (`generateWeightHistory`), so `/progress weight` at

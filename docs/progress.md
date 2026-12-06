@@ -149,13 +149,19 @@ and updates milestones.md.
   the two newest weigh-ins (`WeightRows`, plain rows until `v2/18d` gives them a sheet) and How. A
   phone has no period on it (`PeriodLine`'s `periodAt` and `end`); `ProgressScreen` gains `body`
   and `foot` and leaves How out when it has nothing to say; the screen fills the phone's window so
-  nothing yet stands at the foot. One vocabulary for a goal moved into the domain
-  (`weight-goal.ts`): reached is a distance that rounds to 0.0 (`isReached`), and a stale trend
-  gives no weekly change to the target and judges no milestone ahead or in the gap; the screen, the
-  coach's `get_body_weight` (description and `docs/coach-tools.md`) and the weekly review read it
-  from there. Closes S1 and the home's Body weight row. Not here: Log today's weight, changing an
-  entry, Weigh-ins and the goal (`v2/18d` to `v2/18f`). The e2e run (`e2e/progress-weight.serial.e2e.ts`),
-  the budgets and `pnpm db:explain` are CI's to prove.
+  nothing yet stands at the foot (on a phone: at a desk its sentence stays at the column's top).
+  One vocabulary for a goal moved into the domain (`weight-goal.ts`): reached is a distance that
+  rounds to 0.0 (`isReached`); a stale trend has the status `stale`, with no verdict, gap or weekly
+  change to the target, and judges no milestone ahead or in the gap; a maintain goal's gap is said
+  rounded up (`roundUp`). The screen, the coach's `get_body_weight` (description and
+  `docs/coach-tools.md`) and its mock, and the weekly review read it from there. Offline the
+  top line's words stay drawn on a phone, where the view has no period button. Closes S1 and the
+  home's Body weight row. `WeightRows` already ships the branches `v2/18d` to `v2/18f` use
+  (`onentry`, `ongoal`, the link rows for Earlier entries and Show older), as do `PeriodLine`'s
+  `end` and `ProgressScreen`'s `foot`: no caller passes them yet, and they are in the measured
+  +6.0 KB of the precache (docs/performance.md). Not here: Log today's weight, changing an entry,
+  Weigh-ins and the goal (`v2/18d` to `v2/18f`). The e2e run (`e2e/progress-weight.serial.e2e.ts`)
+  is CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

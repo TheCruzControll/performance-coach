@@ -28,11 +28,11 @@ their sub-features here when they land.
 
 The spec seeds weigh-ins through the app's own form action (`/progress?/logWeight`) and a goal
 by SQL, then reads the screen: the sentence, the ends of the chart, the rows and the figures under
-How. Fixtures A to H are named in the spec's header.
+How. Fixtures A to F are named in the spec's header (G and H land with v2/18e and v2/18f).
 
-End state: no row changes (the spec only reads); the weigh-ins it logged are the owner's
-`body_weight_entries`, and `weight_goals` holds the goal it inserted. The next spec starts from
-`resetTrainingProfile`, which deletes both.
+End state: the spec logs weigh-ins and inserts one goal, so `body_weight_entries` holds the
+weigh-ins it logged and `weight_goals` the goal (the desk's last case deletes both). The next
+spec starts from `resetTrainingProfile`, which deletes both.
 
 ## Gotchas
 

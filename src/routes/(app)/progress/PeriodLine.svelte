@@ -7,11 +7,13 @@
   five periods are links under it. A sheet whose code fails to load says so under the line, with
   Try again. Route-local to Progress.
 
-  Body weight (v2/18) draws no period on a phone: `periodAt="desk"` shows the control only in the
-  desk's list column (from 1024 px with the list beside the view), where it is the list's line, and
-  `end` is what a view puts at the line's end (the weight view's Goal), left out of that column,
-  which has its own. The noscript links stay: without JavaScript they are the only way to change
-  the period.
+  Body weight (v2/18) draws no period button on a phone: `periodAt="desk"` shows the button only in
+  the desk's list column (from 1024 px with the list beside the view), where it is the list's line,
+  and `end` is what a view puts at the line's end (the weight view's Goal), left out of that column,
+  which has its own. Offline the line's words are drawn at every width, the one sign of it on a
+  phone. The noscript links stay: without JavaScript they are the only way to change the period.
+  The focus only goes to what is drawn: where the button is not (a phone's weight view), to the way
+  back, else it stays where it is.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -54,6 +56,17 @@
 
 	let button: HTMLButtonElement | undefined = $state();
 	let words: HTMLParagraphElement | undefined = $state();
+	let back: HTMLAnchorElement | undefined = $state();
+
+	/** Whether the element is in the page and drawn: a `display: none` control cannot take focus. */
+	const drawn = (node: HTMLElement | undefined) =>
+		!!node?.isConnected && (node.checkVisibility?.() ?? true);
+
+	/** What takes the focus: the line's current control, else the way back, when each is drawn. */
+	function target() {
+		const control = offline ? words : button;
+		return drawn(control) ? control : drawn(back) ? back : undefined;
+	}
 
 	/**
 	 * Open the sheet with the focus on the line first: BottomSheet gives the focus back to what held
@@ -62,7 +75,7 @@
 	 * otherwise be the page's body.
 	 */
 	export function open() {
-		button?.focus({ preventScroll: true });
+		target()?.focus({ preventScroll: true });
 		sheet.show();
 	}
 
@@ -75,11 +88,12 @@
 	/**
 	 * The sheet has closed: when the focus is nowhere, the line's current control takes it.
 	 * BottomSheet gives it back to the button the sheet opened from, which is gone when the line went
-	 * to words as the sheet was open (offline), or was drawn anew as the connection came back.
+	 * to words as the sheet was open (offline), was drawn anew as the connection came back, or is
+	 * not drawn (a phone's weight view): then the way back takes it, when there is one.
 	 */
 	export function focusLine() {
-		const control = offline ? words : button;
-		if (control?.isConnected && nowhere()) returnFocus(control, nowhere);
+		const control = target();
+		if (control && nowhere()) returnFocus(control, nowhere);
 	}
 
 	/** The notice can appear under the bottom navigation: bring it into view. */
@@ -89,6 +103,7 @@
 <div class="top" class:at-desk={periodAt === 'desk'}>
 	{#if view !== DEFAULT_VIEW}
 		<a
+			bind:this={back}
 			class="back-link"
 			href="{resolve('/(app)/progress')}{progressQuery({ view: DEFAULT_VIEW, period })}"
 			data-testid="progress-back"><Icon name="chevron-left" size={16} />Progress</a
@@ -170,8 +185,9 @@
 		text-align: end;
 	}
 
-	/* The weight view's phone has no period (3.2); the desk's list column shows it as every view's. */
-	.at-desk .period {
+	/* The weight view's phone has no period button (3.2); the desk's list column shows it as every
+	   view's. The offline words stay at every width: on a phone they are the one sign of it. */
+	.at-desk button.period {
 		display: none;
 	}
 
@@ -182,7 +198,7 @@
 	}
 
 	@media (width >= 64rem) {
-		:global([data-layout='split']) .at-desk .period {
+		:global([data-layout='split']) .at-desk button.period {
 			display: block;
 		}
 
