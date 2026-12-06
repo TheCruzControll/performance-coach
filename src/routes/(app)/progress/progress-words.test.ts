@@ -662,3 +662,260 @@ describe('slotWords', () => {
 		expect(w.slotWords('2026-10-01', 'month', false)).toEqual({ tick: 'Oct', label: 'Oct 2026' });
 	});
 });
+
+// ---- Strength (6.1) ------------------------------------------------------------------------------
+
+/** A key lift as the Strength sentence reads it: its call, its trend, its chart's change and last. */
+const lift = (
+	name: string,
+	call: EvidenceCall,
+	trend: TrendResult,
+	delta: number | null = null,
+	last = `102.5${N}kg`
+): w.LiftCall => ({
+	name,
+	call,
+	trend,
+	figures: {
+		delta: delta === null ? null : { value: delta, text: `${Math.abs(delta)}${N}kg` },
+		last
+	}
+});
+const up = (name: string, delta: number | null = null) =>
+	lift(name, 'better', real('up', true), delta);
+const down = (name: string, delta: number | null = null) =>
+	lift(name, 'worse', real('down', false), delta);
+const level = (name: string) => lift(name, 'steady', normal());
+const soon = (name: string, have: number, total: number) =>
+	lift(name, 'insufficient', insufficient(have, total));
+
+describe('the Strength sentence (6.1)', () => {
+	it('says one lift judged better by its change: Your back squat is up 7.5 kg', () => {
+		expect(w.strengthStatement('improving', [up('Back squat', 7.5)])).toBe(
+			`Your back squat is up 7.5${N}kg`
+		);
+	});
+
+	it('says all the main lifts are up, and both for two', () => {
+		const five = ['Back squat', 'Bench press', 'Deadlift', 'Overhead press', 'Row'].map((n) =>
+			up(n)
+		);
+		expect(w.strengthStatement('improving', five)).toBe('All five of your main lifts are up');
+		expect(w.strengthStatement('improving', five.slice(0, 2))).toBe('Both your main lifts are up');
+	});
+
+	it('says how many are up and names the first that has stalled, in the key lifts’ order', () => {
+		const lifts = [
+			up('Back squat'),
+			up('Bench press'),
+			level('Overhead press'),
+			up('Deadlift'),
+			up('Row'),
+			level('Split squat')
+		];
+		expect(w.strengthStatement('improving', lifts)).toBe(
+			'Four of your six main lifts are up. The overhead press has stalled'
+		);
+	});
+
+	it('says holding with some up as how many, and the rest holding; one other is the other', () => {
+		const lifts = [
+			up('Back squat'),
+			up('Bench press'),
+			level('Deadlift'),
+			level('Row'),
+			level('Press')
+		];
+		expect(w.strengthStatement('holding', lifts)).toBe(
+			'Two of your five main lifts are up, and the rest are holding'
+		);
+		expect(w.strengthStatement('holding', [up('Back squat'), level('Bench press')])).toBe(
+			'One of your two main lifts is up, and the other is holding'
+		);
+	});
+
+	it('says holding with none up as holding steady, and one lift by its level', () => {
+		expect(w.strengthStatement('holding', [level('Back squat'), level('Bench press')])).toBe(
+			'Your main lifts are holding steady'
+		);
+		expect(w.strengthStatement('holding', [level('Back squat')])).toBe(
+			`Your back squat is holding at 102.5${N}kg`
+		);
+	});
+
+	it('says mixed with some up as how many, but the first down', () => {
+		const lifts = [
+			up('Back squat'),
+			up('Bench press'),
+			up('Row'),
+			down('Deadlift'),
+			level('Press')
+		];
+		expect(w.strengthStatement('mixed', lifts)).toBe(
+			'Three of your five main lifts are up, but the deadlift is down'
+		);
+		expect(w.strengthStatement('mixed', [up('Back squat'), down('Deadlift'), down('Row')])).toBe(
+			'One of your three main lifts is up, but two are down'
+		);
+	});
+
+	it('says mixed with none up as the lift that is down, and the rest holding', () => {
+		expect(
+			w.strengthStatement('mixed', [level('Back squat'), down('Deadlift'), level('Row')])
+		).toBe('The deadlift is down, and the rest are holding');
+		expect(w.strengthStatement('mixed', [level('Back squat'), down('RDL')])).toBe(
+			'The RDL is down, and the other is holding'
+		);
+	});
+
+	it('says declining as one lift’s fall, or all of them down', () => {
+		expect(w.strengthStatement('declining', [down('Back squat', -5)])).toBe(
+			`Your back squat is down 5${N}kg`
+		);
+		const four = ['Back squat', 'Bench press', 'Deadlift', 'Row'].map((n) => down(n));
+		expect(w.strengthStatement('declining', four)).toBe('All four of your main lifts are down');
+	});
+
+	it('says not enough data by the lift nearest its trend, the first on a tie', () => {
+		const lifts = [soon('Back squat', 2, 6), soon('Split squat', 4, 6), soon('Row', 4, 6)];
+		expect(w.strengthStatement('not_enough_data', lifts)).toBe(
+			'Two more weeks and your split squat has a trend'
+		);
+		expect(w.strengthStatement('not_enough_data', [])).toBe('Your lifts have no estimated max yet');
+	});
+
+	it('says the weeks the verdict reads when they are not the period’s, and no change', () => {
+		const window = { sameAsPeriod: false, weeks: 12 };
+		expect(w.strengthStatement('improving', [up('Back squat', 7.5)], window)).toBe(
+			'Your back squat is up over the last 12 weeks'
+		);
+	});
+});
+
+describe('the Strength view’s Look closer answers (6.1)', () => {
+	it('says the muscle groups out of range: one low, many low, one high, on target, no ranges', () => {
+		const g = (name: string, status: 'below' | 'within' | 'above' | 'no_target') => ({
+			name,
+			status
+		});
+		expect(w.groupsAnswer([g('Chest', 'below'), g('Back', 'within'), g('Glutes', 'above')])).toBe(
+			'Chest is low'
+		);
+		expect(w.groupsAnswer([g('Chest', 'below'), g('Back', 'below'), g('Quads', 'below')])).toBe(
+			'3 groups are low'
+		);
+		expect(w.groupsAnswer([g('Glutes', 'above'), g('Back', 'within')])).toBe('Glutes is high');
+		expect(w.groupsAnswer([g('Glutes', 'above'), g('Back', 'above')])).toBe('2 groups are high');
+		expect(w.groupsAnswer([g('Back', 'within'), g('Biceps', 'no_target')])).toBe('On target');
+		expect(w.groupsAnswer([g('Biceps', 'no_target')])).toBe('No ranges yet');
+	});
+
+	it('says the hard sets as hard sets, and nothing without a figure', () => {
+		expect(w.hardSetsAnswer(`58${N}sets`)).toBe('58 hard sets');
+		expect(w.hardSetsAnswer(null)).toBeNull();
+	});
+
+	it('counts the records in the period’s weeks, in all at All, and none', () => {
+		expect(w.recordsAnswer(9, '12w', 12)).toBe('9 in 12 weeks');
+		expect(w.recordsAnswer(9, 'all', 80)).toBe('9 in all');
+		expect(w.recordsAnswer(0, '4w', 4)).toBe('None in 4 weeks');
+		expect(w.recordsAnswer(0, 'all', null)).toBe('None yet');
+	});
+});
+
+// ---- Running (6.2) -------------------------------------------------------------------------------
+
+describe('the Running sentence (6.2)', () => {
+	const km = `24${N}km`;
+
+	it('says the distance more, steady, less or so far', () => {
+		expect(w.runningStatement({ trend: real('up', true), shown: km }, null)).toBe(
+			`You run 24${N}km a week now, more than before`
+		);
+		expect(w.runningStatement({ trend: normal(), shown: km }, null)).toBe(
+			`You run a steady 24${N}km a week`
+		);
+		expect(w.runningStatement({ trend: real('down', false), shown: `18${N}km` }, null)).toBe(
+			`You run 18${N}km a week now, less than before`
+		);
+		expect(w.runningStatement({ trend: insufficient(2, 6), shown: km }, null)).toBe(
+			`You run 24${N}km a week so far`
+		);
+	});
+
+	it('adds the first pace with a real trend, quicker or slower', () => {
+		expect(
+			w.runningStatement(
+				{ trend: real('up', true), shown: km },
+				{ name: 'Easy pace', better: true }
+			)
+		).toBe(`You run 24${N}km a week now, more than before, and your easy pace is quicker`);
+		expect(
+			w.runningStatement({ trend: normal(), shown: km }, { name: 'Tempo pace', better: false })
+		).toBe(`You run a steady 24${N}km a week, but your tempo pace is slower`);
+	});
+});
+
+describe('the Running view’s paces and answers (6.2)', () => {
+	it('writes a pace’s unit out: per km, per mile', () => {
+		expect(w.paceWords(`5:58${N}/km`)).toBe(`5:58${N}per km`);
+		expect(w.paceWords(`9:36${N}/mi`)).toBe(`9:36${N}per mile`);
+	});
+
+	it('says a pace’s change as m:ss, quicker or slower in words, from a second', () => {
+		expect(w.paceChange(-12, real('down', true))).toEqual({
+			change: '−0:12',
+			spoken: '12 seconds quicker'
+		});
+		expect(w.paceChange(8.4, normal())).toEqual({ change: '+0:08', spoken: '8 seconds slower' });
+		expect(w.paceChange(-65, null)).toEqual({
+			change: '−1:05',
+			spoken: '1 minute 5 seconds quicker'
+		});
+		expect(w.paceChange(1, normal())).toEqual({ change: '+0:01', spoken: '1 second slower' });
+	});
+
+	it('falls back to the verdict under a second or with no comparison: level, too soon', () => {
+		expect(w.paceChange(0.4, normal())).toEqual({ change: 'level', spoken: 'level' });
+		expect(w.paceChange(null, insufficient(1, 6))).toEqual({
+			change: 'too soon',
+			spoken: 'too soon'
+		});
+		expect(w.paceChange(null, null)).toEqual({ change: null, spoken: null });
+	});
+
+	it('says the newest effort, or none in these weeks', () => {
+		expect(w.effortAnswer({ label: '5K', time: '23:48' })).toBe('5K in 23:48');
+		expect(w.effortAnswer(null)).toBe('None in these weeks');
+	});
+
+	it('says the easy runs’ heart rate, else the first type’s named, else not tracked', () => {
+		const bpm = `146${N}bpm`;
+		expect(
+			w.heartRateAnswer(true, [
+				{ type: 'Long run', easy: false, bpm: '150 bpm' },
+				{ type: 'Easy run', easy: true, bpm }
+			])
+		).toBe(bpm);
+		expect(w.heartRateAnswer(true, [{ type: 'Long run', easy: false, bpm }])).toBe(
+			`${bpm}, long run`
+		);
+		expect(w.heartRateAnswer(true, [{ type: 'Long run', easy: false, bpm: null }])).toBeNull();
+		expect(w.heartRateAnswer(false, [])).toBe('Not tracked');
+	});
+});
+
+describe('a view’s own states (7, 10.4)', () => {
+	it('says nothing yet, the first week and an empty period of itself', () => {
+		expect(w.VIEW_STATE.strength.new.statement).toBe('No lifting yet');
+		expect(w.VIEW_STATE.running.new.statement).toBe('No runs yet');
+		expect(w.VIEW_STATE.strength.firstWeek).toBe('Your first week of lifting is under way');
+		expect(w.VIEW_STATE.running.firstWeek).toBe('Your first week of running is under way');
+		expect(w.viewEmptyPeriod(w.VIEW_STATE.running.none, '12w')).toBe(
+			'No runs in the last 12 weeks'
+		);
+		expect(w.viewEmptyPeriod(w.VIEW_STATE.strength.none, '52w')).toBe(
+			'No lifting in the last 12 months'
+		);
+	});
+});
