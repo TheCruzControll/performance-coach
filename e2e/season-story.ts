@@ -1232,13 +1232,17 @@ async function logShort(page: Page, missed: number) {
 	await expect(sheet).toBeHidden();
 }
 
-/** A timed set held (v2/10f): its Start, the hold on screen, then Stop, which logs it. */
+/**
+ * A timed set held (v2/10f): its Start, the hold on screen for a second (a Stop within half a
+ * second of Start is a double tap's second, no Stop), then Stop, which logs it.
+ */
 async function holdAndStop(page: Page) {
 	const button = setScreen(page).getByTestId('complete-set');
 	await expect(button).toHaveText('Start');
 	await button.click();
 	await expect(setScreen(page).getByTestId('hold')).toBeVisible();
 	await expect(button).toHaveText('Stop');
+	await expect(setScreen(page).getByRole('timer', { name: 'Held' })).not.toHaveText('0:00');
 	await button.click();
 }
 

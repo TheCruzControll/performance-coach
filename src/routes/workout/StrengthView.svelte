@@ -17,10 +17,12 @@
      exercise, with the rest the settings start. A weighted set with no weight opens Changing a
      number on the weight instead, asking for one. A timed set's Done is Start (v2/10f, 8): it
      begins a hold of that set, page state kept for the tab (hold.ts), so a reload resumes it;
-     the set screen is the hold then (keyed by its start), and Stop logs the whole seconds held,
-     as Done logs a set. Its target reached while the page is open, a pulse and the tone as the
+     the set screen is the hold then (keyed by its start), the focus on Stop, and Stop logs the
+     whole seconds held, as Done logs a set; one within half a second of Start, a double tap's
+     second, is no Stop. Its target reached while the page is open, a pulse and the tone as the
      settings allow, and the screen kept awake while it is held when they ask for it, as during a
-     rest. Logging, skipping or leaving the set drops its hold;
+     rest. Logging, skipping or leaving the set drops its hold, and so does leaving the workout in
+     the app;
   3. else the exercise's state, until v2/10g draws it and the last set: 'All sets logged' (or
      Skipped, Stopped), the exercise Up next names to start, or Finish workout once nothing is left,
      and, while the exercise has not ended, Add a set and its options (Exercise options).
@@ -67,6 +69,7 @@
 		HOLD_VIBRATION,
 		holdIsOf,
 		readHold,
+		stopTooSoon,
 		writeHold,
 		type Hold
 	} from '#lib/client/workout/hold.ts';
@@ -84,6 +87,7 @@
 	import { notSavedLine } from '#lib/ui/workout/set-screen-words.ts';
 	import { SET_STATE_WORDS, setRows } from '#lib/ui/workout/set-words.ts';
 	import { announcement, upNextWords } from '#lib/ui/workout/up-next-words.ts';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { onMount, tick, untrack } from 'svelte';
 	import type { PainDetails } from './actions.ts';
 	import type ExerciseActionsSheet from './ExerciseActionsSheet.svelte';
@@ -226,7 +230,7 @@
 	let hold = $state.raw<Hold | null>(readHold());
 	/**
 	 * The hold of the set on screen: this tab's, while that set is the timed set it is of. Another
-	 * workout's or another set's is none, and so is one while a rest takes the screen.
+	 * workout's, exercise's or set's is none, and so is one while a rest takes the screen.
 	 */
 	const holding = $derived(
 		hold && screen?.hold && !resting && holdIsOf(hold, view.workout.id, screen) ? hold : null
@@ -237,6 +241,20 @@
 			hold = null;
 			clearHold();
 		}
+	});
+	// The workout left in the app (Minimise, the coach from the pain sheet) leaves the set too: its
+	// hold goes with this view (8.2). A reload or a closed tab unloads the page instead (willUnload)
+	// and tears nothing down, so the tab keeps the hold for the next load. A navigation this view
+	// outlives (afterNavigate) left nothing.
+	let leaving = false;
+	beforeNavigate(({ willUnload }) => {
+		leaving = !willUnload;
+	});
+	afterNavigate(() => {
+		leaving = false;
+	});
+	onMount(() => () => {
+		if (leaving) clearHold();
 	});
 
 	/** Which screen shows, keyed: a new key is a new subtree (4.1). */
@@ -363,7 +381,8 @@
 
 	/**
 	 * Done: the set logged as shown; a timed set's Start begins its hold, and Stop logs it with the
-	 * whole seconds held to the tap (8.2).
+	 * whole seconds held to the tap (8.2). A Stop within half a second of Start is the second tap of
+	 * a double tap on Start, which lands on Stop in its place: the hold goes on (hold.ts).
 	 */
 	function done(event: MouseEvent) {
 		const set = screen;
@@ -372,7 +391,9 @@
 		const result = doneValues(set);
 		if ('missing' in result) return openNumbers(result.missing, event, result.missing);
 		if (holding) {
-			const seconds = heldSeconds(holding.startedAt, Date.now());
+			const at = Date.now();
+			if (stopTooSoon(holding.startedAt, at)) return;
+			const seconds = heldSeconds(holding.startedAt, at);
 			return logSet(set, { ...result.values, seconds }, event);
 		}
 		if (set.hold) return startHold(set);
@@ -381,16 +402,21 @@
 
 	/**
 	 * Start (8.1): the timed set on screen is held from the tap, kept for the tab, so a reload
-	 * resumes it. Nothing is written: no device action, no mutation. By keyboard, the focus
-	 * follows to Stop.
+	 * resumes it. Nothing is written: no device action, no mutation. The keyed screen replaces
+	 * Start's button, so the focus follows to Stop in its place, for the next key or the screen
+	 * reader's next tap: with its ring when the keys brought it, else none (focusVisible, where the
+	 * browser takes it) and no scroll.
 	 */
 	function startHold(set: SetScreenFacts) {
 		const keyboard =
 			document.activeElement?.matches('[data-testid="complete-set"]:focus-visible') ?? false;
-		const { position, setIndex } = set;
-		hold = { workoutId: view.workout.id, position, setIndex, startedAt: Date.now() };
+		const { position, exerciseId, setIndex } = set;
+		hold = { workoutId: view.workout.id, position, exerciseId, setIndex, startedAt: Date.now() };
 		writeHold(hold);
-		if (keyboard) void tick().then(() => focusOn('[data-testid="complete-set"]'));
+		const options = keyboard ? undefined : { focusVisible: false, preventScroll: true };
+		void tick().then(() =>
+			document.querySelector<HTMLElement>('[data-testid="complete-set"]')?.focus(options)
+		);
 	}
 
 	const retry = () =>

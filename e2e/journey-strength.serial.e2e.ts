@@ -402,6 +402,8 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await expect(setScreen(page).getByRole('timer', { name: 'Held' })).toHaveText(/^0:\d\d$/);
 		await expect(doneButton(page)).toHaveText('Stop');
 		await shoot(page, testInfo, 'superset-hold');
+		// Held a second: a Stop within half a second of Start is a double tap's second, no Stop.
+		await expect(setScreen(page).getByRole('timer', { name: 'Held' })).not.toHaveText('0:00');
 		await doneButton(page).click();
 		// The round's rest is the resting screen: it asks how hard the round was, and waits.
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');

@@ -347,6 +347,8 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await done(page).click();
 		await expect(logger(page).getByTestId('hold')).toBeVisible();
 		await expect(done(page)).toHaveText('Stop');
+		// Held a second: a Stop within half a second of Start is a double tap's second, no Stop.
+		await expect(logger(page).getByRole('timer', { name: 'Held' })).not.toHaveText('0:00');
 		// The round's last member: its rest takes the screen in the frame after Stop's tap, and asks
 		// how hard the plank was. Start next set goes back to A1, set 2.
 		expect((await completeInFrame(page)).resting).toBe(true);
@@ -619,8 +621,10 @@ test.describe('logging a set (IndexedDB only)', () => {
 		]);
 		await expectNoSideScroll(page);
 
-		// The round's rest, after the pull-up and the plank: the time, the five effort circles and
-		// Start next set, each at least 44 px.
+		// The round's rest, after the pull-up and the plank held a second (a Stop sooner than half a
+		// second is no Stop): the time, the five effort circles and Start next set, each at least
+		// 44 px.
+		await expect(logger(page).getByRole('timer', { name: 'Held' })).not.toHaveText('0:00');
 		await done(page).click();
 		await expect(resting(page)).toBeVisible();
 		const circles = resting(page).getByTestId('effort').locator('label');

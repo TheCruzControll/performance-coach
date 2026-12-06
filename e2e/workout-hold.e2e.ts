@@ -2,12 +2,15 @@
  * A timed set held on /workout (v2/10f, spec 8; the owner's decision: a stopwatch to hold
  * against). The plank's Done is Start: the set screen becomes the hold, its time counting up from
  * 0:00 on the screen's one clock against the plank's 0:45, a bar filling to it as one CSS
- * animation, and Stop logs the whole seconds held. At the target a pulse where the browser can
- * vibrate and a polite 'Time', and the count goes on. The hold is page state: Start writes
- * nothing, a reload of the tab resumes it, and logging, skipping or leaving the set drops it. Its
- * numbers' Log still logs a time typed in, never held. From the shared kit fixture seeded in
- * IndexedDB, the plank its A2 (a superset's last member: its rest follows); sync is held, so
- * nothing here writes Postgres.
+ * animation, and Stop logs the whole seconds held, at most a day. A Stop within half a second of
+ * Start is the second tap of a double tap, never a Stop. At the target a pulse where the browser
+ * can vibrate and a polite 'Time', and the count goes on; from an hour on it steps down a size. The
+ * hold is page state: Start writes nothing, a reload of the tab resumes it, and logging, skipping
+ * or leaving the set, or the workout, drops it. Its numbers' Log still logs a time typed in, never
+ * held. From the shared kit fixture seeded in IndexedDB, the plank its A2. With nothing logged on
+ * A1 Pull-up the plank's set 1 is the round's first, so the flow goes on to the pull-up with no
+ * rest; with the pull-up's set 1 logged first (`round`), the plank ends the round and its rest
+ * follows. Sync is held, so nothing here writes Postgres.
  *
  * Time is Playwright's clock, as in workout-rest.e2e.ts: once the store is open it is paused and
  * each step moves it on by hand, so every reading is exact; a paused clock stays paused across a
@@ -15,12 +18,17 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { HOLD_KEY, HOLD_STOP_AFTER_MS } from '../src/lib/client/workout/hold';
 import type { Mutation, StrengthKit } from '../src/lib/domain/workout';
+import { createMutation } from '../src/lib/domain/workout/mutations';
+import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import {
 	exerciseName,
 	goToExercise,
 	gotoWorkout,
+	injectMutation,
+	openMenu,
 	readOutbox,
 	seedWorkout,
 	workoutDay
@@ -31,10 +39,9 @@ test.beforeAll(async () => {
 	kit = (await workoutDay()).strength;
 });
 
-/** The kit's plank: A2 of the superset, held for 0:45. */
+/** The kit's pull-up and plank: A1 and A2 of the superset, the plank held for 0:45. */
+const PULL_UP = 4;
 const PLANK = 5;
-/** Where the tab keeps a hold (src/lib/client/workout/hold.ts). */
-const HOLD_KEY = 'pc:workout-hold:v1';
 
 const logger = (page: Page) => page.getByTestId('set-logger');
 const done = (page: Page) => logger(page).getByTestId('complete-set');
@@ -55,6 +62,15 @@ const readBar = (page: Page) =>
 		written: (el as HTMLElement).style.transform
 	}));
 
+/** How far the time reaches past the hold's block, its padding aside, in px: 0 or less is inside. */
+const reachPast = (page: Page) =>
+	held(page).evaluate((time) => {
+		const block = time.closest('[data-testid="hold"]')!;
+		const edge =
+			block.getBoundingClientRect().right - parseFloat(getComputedStyle(block).paddingRight);
+		return time.getBoundingClientRect().right - edge;
+	});
+
 const keptHold = (page: Page) => page.evaluate((key) => sessionStorage.getItem(key), HOLD_KEY);
 
 const sent = async (page: Page) => (await readOutbox(page)).map((entry) => entry.envelope);
@@ -64,13 +80,44 @@ const setLogs = async (page: Page) =>
 		(m): m is Extract<Mutation, { type: 'set.log' }> => m.type === 'set.log'
 	);
 
+/** A1 Pull-up's set 1, six reps at bodyweight, logged before the page opens. */
+function pullUpLogged(workoutId: string) {
+	const pullUp = kit.exercises[PULL_UP - 1]!;
+	return createMutation('set.log', {
+		workoutId,
+		at: new Date().toISOString(),
+		payload: {
+			position: PULL_UP,
+			plannedLineage: pullUp.plannedLineage,
+			setIndex: 1,
+			exerciseId: pullUp.exercise.id,
+			reps: 6,
+			seconds: null,
+			metres: null,
+			weight: null,
+			assistance: null,
+			unit: 'kg',
+			rpe: null,
+			missedReps: 0,
+			isWarmup: false,
+			isExtra: false
+		}
+	});
+}
+
 /**
  * Seeds the workout at the plank and opens /workout with the clock installed; once the store is
- * open, the clock stands still (`pause`), each step moving it on by hand.
+ * open, the clock stands still (`pause`), each step moving it on by hand. With `round`, A1
+ * Pull-up's set 1 is logged first, so the plank's set 1 ends the round and its rest follows;
+ * without it the plank's set 1 goes on to the pull-up, with no rest.
  */
-async function open(page: Page, { pause = true }: { pause?: boolean } = {}) {
+async function open(
+	page: Page,
+	{ pause = true, round = false }: { pause?: boolean; round?: boolean } = {}
+) {
 	await page.clock.install();
-	await seedWorkout(page, kit, { position: PLANK });
+	const workoutId = await seedWorkout(page, kit, { position: PLANK });
+	if (round) await injectMutation(page, pullUpLogged(workoutId));
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await expect(exerciseName(page)).toHaveText('A2 Plank');
@@ -110,10 +157,10 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 	// gotoWorkout holds /api/workouts/* with page.route, which WebKit applies only without a worker.
 	test.use({ serviceWorkers: 'block' });
 
-	test('Start holds the plank: its time counts up from 0:00 against 0:45, and Stop logs the seconds held', async ({
+	test('Start holds the plank: its time counts up from 0:00 against 0:45, and Stop, the round’s last set, logs the seconds held and starts its rest', async ({
 		page
 	}, testInfo) => {
-		await open(page);
+		await open(page, { round: true });
 		await expect(logger(page).getByTestId('set-xl-value')).toHaveText('0:45');
 		await start(page);
 		// The hold's own screen: the set's count (never the exercises'), the time, what it is held
@@ -125,17 +172,22 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 		await expect(logger(page).getByTestId('set-more')).toHaveText('Something went differently');
 		await expect(logger(page).getByTestId('exercise-line')).toHaveCount(0);
 		await captureScreen(page, testInfo, 'workout-hold');
-		// Start writes nothing: the hold is the tab's.
-		expect(await types(page)).toEqual(['workout.start']);
-		expect(JSON.parse((await keptHold(page))!)).toMatchObject({ position: PLANK, setIndex: 1 });
+		// Start writes nothing: the hold is the tab's. The pull-up's set is the one logged before.
+		expect(await types(page)).toEqual(['workout.start', 'set.log']);
+		expect(JSON.parse((await keptHold(page))!)).toMatchObject({
+			position: PLANK,
+			exerciseId: kit.exercises[PLANK - 1]!.exercise.id,
+			setIndex: 1
+		});
 
 		await page.clock.fastForward(28_000);
 		await expect(held(page)).toHaveText('0:28');
 		await done(page).click();
-		// Logged as Done logs a set: the round's rest follows the superset's last member.
+		// Logged as Done logs a set: the pull-up's set 1 done, the plank's ends the round, and the
+		// round's rest follows.
 		await expect(resting(page)).toHaveAttribute('data-phase', 'running');
-		await expect.poll(async () => (await setLogs(page)).length).toBe(1);
-		const [log] = await setLogs(page);
+		await expect.poll(async () => (await setLogs(page)).length).toBe(2);
+		const [, log] = await setLogs(page);
 		expect(log!.payload).toMatchObject({
 			position: PLANK,
 			setIndex: 1,
@@ -147,12 +199,39 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 		await expect.poll(() => keptHold(page)).toBeNull();
 	});
 
-	test('Stop at once logs a second, never none', async ({ page }) => {
+	test('Stop half a second in logs a second, never none, and goes on to the partner', async ({
+		page
+	}) => {
 		await open(page);
 		await start(page);
+		await page.clock.runFor(HOLD_STOP_AFTER_MS);
 		await done(page).click();
-		await expect(resting(page)).toBeVisible();
+		// The round's first set: A1 Pull-up's set 1 is next, with no rest.
+		await expect(exerciseName(page)).toHaveText('A1 Pull-up');
+		await expect(resting(page)).toHaveCount(0);
 		await expect.poll(async () => (await setLogs(page)).map((m) => m.payload.seconds)).toEqual([1]);
+	});
+
+	test('a double click on Start holds the plank: its second click, on Stop at once, is no Stop, and logs nothing', async ({
+		page
+	}) => {
+		await open(page);
+		await expect(done(page)).toHaveText('Start');
+		await done(page).dblclick();
+		await expect(hold(page)).toBeVisible();
+		await expect(done(page)).toHaveText('Stop');
+		// A tap on Stop at once is no Stop either: the hold goes on.
+		await done(page).click();
+		await expect(hold(page)).toBeVisible();
+		expect(await types(page)).toEqual(['workout.start']);
+		expect(await keptHold(page)).not.toBeNull();
+
+		await page.clock.fastForward(3_000);
+		await expect(held(page)).toHaveText('0:03');
+		expect(await types(page)).toEqual(['workout.start']);
+		await done(page).click();
+		await expect(exerciseName(page)).toHaveText('A1 Pull-up');
+		await expect.poll(async () => (await setLogs(page)).map((m) => m.payload.seconds)).toEqual([3]);
 	});
 
 	test('the time turns on the screen’s one clock: the top line’s stopwatch never turns between its ticks', async ({
@@ -230,6 +309,36 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 			.toEqual([72]);
 	});
 
+	test('an hour on, the time steps down a size in the same box: 1:00:05 and 10:00:05 fit the block, and nothing scrolls sideways', async ({
+		page
+	}) => {
+		await open(page);
+		await start(page);
+		const [block, time] = [await boxOf(hold(page)), await boxOf(held(page))];
+
+		await page.clock.fastForward(3_605_000);
+		await expect(held(page)).toHaveText('1:00:05');
+		expect(await reachPast(page), 'the time reaches past the block').toBeLessThanOrEqual(0);
+		await expectNoSideScroll(page);
+		// The hour turning moves nothing: the block and the time's line keep their boxes.
+		for (const [name, before, after] of [
+			['the block', block, await boxOf(hold(page))],
+			['the time', time, await boxOf(held(page))]
+		] as const) {
+			expect(Math.abs(after.y - before.y), `${name}'s top`).toBeLessThanOrEqual(1);
+			expect(Math.abs(after.height - before.height), `${name}'s height`).toBeLessThanOrEqual(1);
+		}
+
+		await page.clock.fastForward(9 * 3_600_000);
+		await expect(held(page)).toHaveText('10:00:05');
+		expect(await reachPast(page), 'the time reaches past the block').toBeLessThanOrEqual(0);
+		await expectNoSideScroll(page);
+		// The narrowest phone too.
+		await page.setViewportSize({ width: 320, height: 640 });
+		expect(await reachPast(page), 'at 320 px').toBeLessThanOrEqual(0);
+		await expectNoSideScroll(page);
+	});
+
 	test('with reduced motion the bar has no animation and steps with the time', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await open(page);
@@ -256,10 +365,11 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 		await connect(page);
 		await expect(held(page)).toHaveText('0:12');
 		await done(page).click();
-		await expect(resting(page)).toBeVisible();
+		await expect(exerciseName(page)).toHaveText('A1 Pull-up');
 		await expect
 			.poll(async () => (await setLogs(page)).map((m) => m.payload.seconds))
 			.toEqual([12]);
+		await expect.poll(() => keptHold(page)).toBeNull();
 		await reload(page);
 		await expect(hold(page)).toHaveCount(0);
 	});
@@ -277,7 +387,7 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 		await expect(log).toHaveText('Log 0:40');
 		await log.click();
 		await expect(numbers).toBeHidden();
-		await expect(resting(page)).toBeVisible();
+		await expect(exerciseName(page)).toHaveText('A1 Pull-up');
 		await expect(hold(page)).toHaveCount(0);
 		await expect
 			.poll(async () => (await setLogs(page)).map((m) => m.payload.seconds))
@@ -316,15 +426,48 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 		expect(await types(page)).toEqual(['workout.start']);
 	});
 
-	test('Start and Stop by keyboard: the focus follows to Stop, then to the rest’s Start next set', async ({
+	test('leaving the workout in the app ends its hold: after Minimise, back on the plank it is to Start again', async ({
 		page
 	}) => {
 		await open(page, { pause: false });
+		await start(page);
+		await page.clock.fastForward(5_000);
+		await (await openMenu(page)).getByTestId('menu-minimise').click();
+		await expect(page).toHaveURL(/\/today$/);
+		await expect.poll(() => keptHold(page)).toBeNull();
+		await gotoWorkout(page);
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await expect(exerciseName(page)).toHaveText('A2 Plank');
+		await expect(done(page)).toHaveText('Start');
+		await expect(hold(page)).toHaveCount(0);
+		expect(await types(page)).toEqual(['workout.start']);
+	});
+
+	test('Start by a click leaves the focus on Stop, in its place, and Stop goes on to the partner', async ({
+		page
+	}) => {
+		await open(page);
+		await start(page);
+		// The keyed hold screen replaced the button clicked: the focus is on Stop, not the page.
+		await expect(done(page)).toBeFocused();
+		await page.clock.runFor(1_000);
+		await done(page).click();
+		await expect(exerciseName(page)).toHaveText('A1 Pull-up');
+		await expect.poll(async () => (await setLogs(page)).map((m) => m.payload.seconds)).toEqual([1]);
+	});
+
+	test('Start and Stop by keyboard: the focus follows to Stop, then to the rest’s Start next set', async ({
+		page
+	}) => {
+		await open(page, { pause: false, round: true });
 		await done(page).press('Enter');
 		await expect(hold(page)).toBeVisible();
 		await expect(done(page)).toHaveText('Stop');
 		await expect(done(page)).toBeFocused();
+		// A second on: past the half second in which a Stop is a double tap's second.
+		await page.clock.fastForward(1_000);
 		await done(page).press('Enter');
+		// The plank ends the round: its rest, with the focus on Start next set.
 		await expect(resting(page)).toBeVisible();
 		await expect(page.getByTestId('start-next')).toBeFocused();
 	});

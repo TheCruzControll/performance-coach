@@ -36,6 +36,8 @@
 	});
 
 	const reading = $derived(holdReading(startedAt, target, now));
+	/** An hour or more held, h:mm:ss: seven characters or more, a size down to fit the block. */
+	const long = $derived(reading.time.length >= 7);
 
 	// Back on the page (a locked phone, another app), the bar starts again from the timestamp: the
 	// animation's timeline may have stood still meanwhile.
@@ -64,7 +66,16 @@
 
 <div class="hold" data-testid="hold">
 	<p class="label">{line}</p>
-	<p class="time" role="timer" aria-label={HOLD_NAME} data-testid="hold-time">{reading.time}</p>
+	<p
+		class="time"
+		class:long
+		style:--chars={long ? reading.time.length : undefined}
+		role="timer"
+		aria-label={HOLD_NAME}
+		data-testid="hold-time"
+	>
+		{reading.time}
+	</p>
 	<div class="track" aria-hidden="true">
 		{#key barKey}
 			<div
@@ -107,6 +118,15 @@
 		line-height: 1;
 		letter-spacing: var(--tracking-hero);
 		font-variant-numeric: lining-nums tabular-nums;
+	}
+
+	/* An hour or more (h:mm:ss, the XL would reach past the block): a size down, the numeral L's,
+	   and smaller still where the block is too narrow for its characters (--chars) at 0.75 em
+	   each, a margin over a tabular figure's width. Its line keeps the XL's height, so as the hour
+	   turns nothing above it moves. */
+	.time.long {
+		font-size: min(var(--text-6xl), calc(100cqi / (var(--chars) * 0.75)));
+		line-height: min(var(--text-7xl), 34cqi);
 	}
 
 	.track {
