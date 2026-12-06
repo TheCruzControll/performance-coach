@@ -727,10 +727,19 @@ later-pass screen).
   foot, with 14 px corners. From 1024 px a proposal in the conversation is one 60 px row (its title,
   'Proposal' or where it stands, a chevron) that opens it in the right-hand panel (v2/19g); below,
   the card. Both are in the page, switched in CSS.
-- **History** (`/coach/history`): readable, the holding page until v2/20f. Its title, the header's
-  one action (Proposals), then the conversations, 'Show older' and Archived conversations (a link
-  to the Archived page, v2/20e), as they were, and About your coach at the end: What it knows about you (v2/20b) and Usage
-  (v2/20a), each busy ('Opening…') while its page loads.
+- **History** (`/coach/history`, v2/20f): one list under `‹ Coach` (the conversation History was
+  opened from, `?from=`) and New chat, titled History: Waiting for you (the proposals waiting, each
+  day proposed), Conversations (each its day: Today, Sunday, 2 Nov; 'No conversations yet' with
+  none), Past proposals (the newest five, then Show older: Accepted, Not now, Out of date) and
+  About your coach (What it knows about you, Usage with today's spend, Archived conversations).
+  A group with nothing is left out, labels are `h2` over their first row, and only the About rows
+  have a chevron. A waiting proposal is semibold. A row being opened is busy ('Opening…', one quiet
+  line for screen readers, no skeleton). Show older is a 60 px quiet row that is its own retry,
+  with one red line when it fails. A conversation just archived from its page is one line first
+  under Conversations, '{name}, archived' with Undo (page state, no toast). A load that fails is
+  one statement as the page's heading, 'Your conversations didn’t load', and Try again. From 1024
+  px it is Profile's measure: the list at the left beside an empty pane (a proposal's page takes
+  the pane in v2/20g).
 - **Archived** (`/coach/history/archived`, v2/20e): readable, a page and not a sheet. A back link
   to History, the title (40/44) and a lead ('Kept to read. Open one to bring it back.'), then one
   60 px row a conversation, newest archived first: its name and the day it was archived at the
@@ -1249,7 +1258,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 A conversation in the readable column (Responsive layout → Screens), with the composer as screen
 chrome; the Proposals inbox is a split screen from 1024 px. Every state has its own words, and
 words carry it, never colour alone. All of them are on `/design` → Coach and in the screenshot set
-(`e2e/coach-screens.ts`: 54 states, each at 393 × 659 and 1440 × 900).
+(`e2e/coach-screens.ts`: 52 states, each at 393 × 659 and 1440 × 900).
 
 | Component                         | Highlights                                                                                                                                                                                                                                                                                                                                                                                          |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1260,7 +1269,6 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `LiveAnnouncer`                   | A polite log: each completed block once, then 'Answer complete'; never tokens.                                                                                                                                                                                                                                                                                                                      |
 | `Composer`                        | 'Message your coach' (v2/19c): a surface-2 pill (56 px, 28 px round, 14 from 1024 px) on an opaque band, no glass; 4,000 characters, eight lines; one 40 px round control, Send (amber with words) or Stop. Enter sends on a fine pointer, Return adds a line on a phone. Its placeholder says why it cannot send (off, getting ready, 'Back tomorrow', a countdown) or 'Offline'; archived: none.  |
 | `CoachNotice`                     | Each state in its shape (v2/19d): a failure is its name on one red line, what to do next under it and a 'Try again' row (an alert, said inside an open sheet too); a reply is the coach's words with its rows (Today's workout, The week); a quiet line has its link (busy; a stopped answer's 'Ask again'). The page's statements and the list's empty state keep their own.                       |
-| `LoadingRows`                     | Skeleton rows the shape of conversations or messages, `aria-busy` with words for screen readers.                                                                                                                                                                                                                                                                                                    |
 | `MockBadge`                       | 'Practice coach' on every answer the mock wrote; from v2/19a the top line says it (`TopLine`); from v2/19b each answer it wrote says 'A scripted answer for testing, not from the real coach' (`MOCK_ANSWER`).                                                                                                                                                                                      |
 | `ProposalCard`                    | In the conversation (`thread`, v2/19f): its rows as one table, 'Why, and what stays the same', one Accept, amber only for the newest open proposal, and Not now; 'That didn’t save' with Try again; offline says why. Decided: one sentence, which takes focus. From 1024 px one row that opens it in `ProposalPanel` (v2/19g), 'Didn’t save' when a decision failed. `page`: its own page.         |
 | `ProposalPanel`                   | The open proposal beside the conversation from 1024 px (v2/19g), with the card's code: BottomSheet's 496 px right-hand panel, titled by the proposal, around `ProposalCard`'s `panel` body ('Nothing changes until you accept.', its rows, Why, Accept and Not now in 260 px). Not now opens over it, Escape closes the top one; focus goes back to the row, or starts on Try again.                |
@@ -1268,15 +1276,16 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `RejectSheet`                     | Not now (v2/19f), lazy: one optional field, 'What should change?'; Keep my plan rejects with it as the reason; Ask for a new version sends it to the coach (from a proposal's page, in its conversation).                                                                                                                                                                                           |
 | `Thread`                          | `src/routes/(app)/coach/[[thread]]`, like the rest. The conversation in the order it was asked, with live turns (the step line, then each block arriving as plain text), how an answer ended said once, under it (v2/19d), only the newest question's offering Ask again or Try again, and cards after the answer that made them, finished or cut short.                                            |
 | `RecordedCard`                    | The weigh-in the coach logged, as one line (v2/19b): 'Logged 82.4 kg for today · Undo'. 'Undoing…', 'Undone', 'Nothing to undo', and a failure on one red line with 'Try again' as a strong text link.                                                                                                                                                                                              |
-| `ThreadList`, `ManageSheet`       | Recent conversations with 'Show older' and a link to Archived (ThreadList). ManageSheet (v2/20d, lazy, from the name or a row's options): Manage, titled by the name, with Rename, Archive ('Kept, read only', busy 'Archiving…') and Start a new chat; Rename is its own sheet with one field and one filled Save, a failure one red line. Archive offers an Undo toast.                           |
+| `HistoryList`, `ManageSheet`      | `HistoryList` (v2/20f): History's one list, a Show older that is its own retry, a conversation just archived as one line with Undo. ManageSheet (v2/20d, lazy, from the name): Manage, titled by the name, with Rename, Archive ('Kept, read only', busy 'Archiving…') and Start a new chat; Rename is its own sheet, one field and one filled Save. Archive lands on History's line.               |
 | `ArchivedFoot`, the Archived page | An archived conversation's foot (v2/20e), in the composer's place: when it was archived over one quiet 60 px button, Bring it back (busy while sent; a failure is one red line, the button reads Try again and keeps focus). The Archived page's rows are plain.                                                                                                                                    |
 | `KnowsSheet`                      | `src/lib/ui/coach`. One thing the coach knows (v2/20b), in the default sheet, fetched on the first touch or press of a row of `/profile/coach`: the thing as its title, where it came from and what else is known as its description, a link row to its source and, for what the coach picked up, Forget this (v2/20c) with a line saying what it does. Usage is a page since v2/20a.               |
 | `Suggestions`, `ContextChip`      | The greeting and three questions (Paper's), one column; hidden while a prefilled question waits and while the coach cannot answer. `ContextChip`: its one line.                                                                                                                                                                                                                                     |
 | `TopLine`                         | The name, the screen's one heading ('Coach' or the conversation's), the practice coach's words beside it, History at the right (`?from=` the conversation). On a stored, open conversation the name is a button in the heading with a quiet chevron that opens Manage (v2/20d); plain text on `/coach`, while another opens, on a failed load and (v2/20e) archived: `‹ Archived`.                  |
-| `InboxList`, `Detail`             | `src/routes/(app)/coach/proposals/[[id]]`. Waiting for you, then Decided; the opened proposal beside the list from 1024 px. On a phone an open proposal is its own page (v2/19e): one back link (Coach, to the conversation that opened it, or History), its title (32/38) and the line that says where it stands, then `ProposalCard`'s `page` body.                                               |
+| `InboxList`, `Detail`             | `src/routes/(app)/coach/proposals/[[id]]`. A proposal's page (the list is History's since v2/20f). Beside the opened proposal from 1024 px, Waiting for you then Decided (until v2/20g). On a phone it is its own page (v2/19e): one back link (Coach, to the conversation that opened it, or History), its title (32/38), the line that says where it stands, then `ProposalCard`'s `page` body.   |
 
-Designed states, by name: Thinking (the step line, `StepLine`), loading (`LoadingRows`, the inbox's
-`Pending`; a conversation's 'Opening …' line, and a card's 'Opening the proposal “…”'), how an
+Designed states, by name: Thinking (the step line, `StepLine`), loading (a History row's
+'Opening…' and the inbox's `Pending`; a conversation's 'Opening …' line, and a card's 'Opening the
+proposal “…”'), how an
 answer ended (`CoachNotice`: a red line, a reply or a quiet line, said once), chunk-failed
 ('Couldn’t load this part of the coach': a toast, raised once any sheet over it has closed, or a
 red line with Try again, and a second failure while online reloads the page), action-failed ('That

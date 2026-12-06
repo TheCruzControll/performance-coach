@@ -8,6 +8,7 @@ import {
 	archivedWords,
 	listDay,
 	prefillOf,
+	proposalStateWords,
 	runWhen,
 	shownMessages,
 	whenWords,
@@ -226,6 +227,19 @@ describe('runWhen', () => {
 	it('gives an older run its weekday and date', () => {
 		expect(runWhen(new Date('2026-11-08T23:00:00Z'), now, zone)).toBe('Mon 9 Nov, 10:00');
 		expect(runWhen(new Date('2026-11-08T23:00:00Z'), now, 'UTC')).toBe('Sun 8 Nov, 23:00');
+	});
+});
+
+describe('proposalStateWords', () => {
+	it('says how a decided proposal ended, in the owner’s words', () => {
+		expect(proposalStateWords('accepted')).toBe('Accepted');
+		expect(proposalStateWords('applied')).toBe('Accepted');
+		expect(proposalStateWords('rejected')).toBe('Not now');
+		expect(proposalStateWords('superseded')).toBe('Out of date');
+	});
+
+	it('names a proposal still open for what it is', () => {
+		expect(proposalStateWords('proposed')).toBe('Waiting for you');
 	});
 });
 

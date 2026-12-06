@@ -471,12 +471,11 @@ function journeys() {
 		await expect(cardButton(page, 'Accept')).toBeEnabled();
 		await shoot(page, testInfo, 'journey-reloaded-thread');
 
+		// History holds both: the conversation, and the proposal under Waiting for you.
 		await closeProposal(page);
 		await page.getByTestId('coach-history').click();
 		await expect(page.getByTestId('thread-row')).toHaveCount(1);
 		await expect(page.getByTestId('thread-row')).toContainText(REPLACE);
-		await page.getByRole('link', { name: 'Proposals' }).click();
-		await expect(page).toHaveURL(/\/coach\/proposals$/);
 		const waiting = page.getByTestId('inbox-waiting').getByTestId('inbox-row');
 		await expect(waiting).toHaveCount(1);
 		await page.reload();
@@ -597,7 +596,7 @@ function ownStates() {
 			await gotoHydrated(page, '/coach/history');
 			const release = await hold(page, `**/coach/${seeded.threads.bench}/__data.json*`);
 			await page.getByTestId('thread-row').first().click();
-			await expect(page.getByTestId('coach-loading')).toContainText('Opening the conversation');
+			await expect(page.getByTestId('coach-loading')).toContainText(/^Opening \S/);
 			await shoot(page, testInfo, 'thread-loading', { held: true });
 			release();
 			await expect(page.getByTestId('coach-loading')).toHaveCount(0);
@@ -662,26 +661,15 @@ test.describe('on a desktop window', () => {
 			await page.getByTestId('archived-link').click();
 			await expect(page.getByTestId('archived-empty')).toContainText('Nothing archived yet');
 			await shoot(page, testInfo, 'archived-empty', { light: false });
-
-			await gotoHydrated(page, '/coach/proposals');
-			await expect(page.getByTestId('inbox-empty')).toContainText('No proposals yet');
-			await shoot(page, testInfo, 'inbox-empty', { light: false });
 		});
 
-		test('a proposal offline, and an inbox filter with nothing in it', async ({
-			page,
-			request
-		}, testInfo) => {
+		test('a proposal offline', async ({ page, request }, testInfo) => {
 			await seedCoach(request, 'split-squat-week');
 			await proposed(page, request);
 			await page.context().setOffline(true);
 			await expect(card(page).getByTestId('proposal-offline')).toContainText('You’re offline');
 			await shoot(page, testInfo, 'proposal-offline', { light: false });
 			await page.context().setOffline(false);
-
-			await gotoHydrated(page, '/coach/proposals?show=decided');
-			await expect(page.getByTestId('inbox-filter-empty')).toContainText('Nothing decided yet');
-			await shoot(page, testInfo, 'inbox-filter-empty', { light: false });
 		});
 
 		test('a long answer, behind Show all', async ({ page, request }, testInfo) => {

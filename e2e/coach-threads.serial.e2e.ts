@@ -1,17 +1,18 @@
 /**
- * Managing conversations (src/routes/(app)/coach/history, where the list is, with ThreadList,
- * ManageSheet and ArchivedFoot in src/routes/(app)/coach/[[thread]], the Archived page in
- * coach/history/archived; api/coach/threads):
+ * Managing conversations (src/routes/(app)/coach/history, where the list is, with ManageSheet and
+ * ArchivedFoot in src/routes/(app)/coach/[[thread]], the Archived page in coach/history/archived;
+ * api/coach/threads):
  * - the conversation's name is a button in its heading (v2/20d): it opens Manage, titled by the
  *   name, whose Rename hands over to a sheet of its own, one at a time; Start a new chat opens /coach
  * - rename is busy while it saves and until its sheet has closed, then the new name persists after a
  *   reload, over an open proposal too; a failed save adds a red line and Save sends it again
  * - the name is not a control while another conversation opens; a press waiting for the sheet's
  *   code never opens it on another conversation; an archive answered after the owner has gone
- *   elsewhere does not take them to History
- * - archive from the name goes to History with an Undo toast, and Undo brings it back; archiving
- *   one shown by 'Show older' (through History's per-row options, until v2/20f) takes it out of the
- *   list too
+ *   elsewhere does not take them to History, and loads History's list again if that is where they
+ *   went
+ * - archive from the name goes to History, where the conversation is one line with Undo (v2/20f,
+ *   no toast), and Undo brings it back to its place with focus on it; the 21st conversation,
+ *   archived from its own page, is gone from History after Show older
  * - an archived conversation is under Archived (a page, v2/20e); it opens read-only (‹ Archived, no
  *   composer, the foot), and Bring it back returns it with the composer enabled and focused
  * - the Archived page pages ('Show older': busy while it loads, one red line when it fails with
@@ -59,12 +60,6 @@ const threadName = (page: Page) => page.getByTestId('thread-name');
 const archivedRows = (page: Page) => page.getByTestId('archived-row');
 const message = (page: Page) =>
 	page.getByRole('form', { name: 'Message your coach' }).getByRole('textbox', { name: 'Message' });
-
-/** History's per-row options, which open the same Manage (until v2/20f). */
-async function openManage(page: Page, title: string) {
-	await page.getByRole('button', { name: `Manage ${title}` }).click();
-	await expect(manageSheet(page)).toBeVisible();
-}
 
 /** The conversation's own page, and its name's Manage sheet. */
 async function openManageByName(page: Page, threadId: string) {
@@ -140,10 +135,6 @@ async function expectCentredDialog(dialog: Locator) {
 /** axe on the conversation sheets and an archived conversation (archived-threads, oneOpen). */
 async function auditManaging(page: Page, archivedId: string, openId: string) {
 	await audit(page, 'the manage sheet', async () => {
-		await gotoHydrated(page, '/coach/history');
-		await openManage(page, OPEN_TITLE);
-	});
-	await audit(page, 'the manage sheet from the conversation’s name', async () => {
 		await openManageByName(page, openId);
 	});
 	await audit(page, 'the rename sheet', async () => {
@@ -162,6 +153,26 @@ async function auditManaging(page: Page, archivedId: string, openId: string) {
 		await expect(threadName(page)).toHaveCount(0);
 		await expect(page.getByTestId('composer')).toHaveCount(0);
 	});
+}
+
+/** axe on the page as it is, in the dark and the light theme (reloaded, so history state stays). */
+async function auditThemes(page: Page, label: string) {
+	for (const theme of ['dark', 'light'] as const) {
+		await page.evaluate(
+			(t) => localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: t })),
+			theme
+		);
+		await page.reload();
+		await page.evaluate(() => document.fonts.ready);
+		await page.waitForTimeout(400); // transitions settle: contrast on final colours
+		const { violations } = await new AxeBuilder({ page })
+			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+			.analyze();
+		const found = violations.flatMap((v) =>
+			v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(' ')} — ${n.failureSummary}`)
+		);
+		expect(found, `axe on ${label}, ${theme}`).toEqual([]);
+	}
 }
 
 /** axe on what is on screen, in the dark and the light theme, each opened by `open`. */
@@ -184,7 +195,7 @@ async function audit(page: Page, label: string, open: () => Promise<void>) {
 	}
 }
 
-test('archive from the name goes to History with an Undo toast, and Undo brings the conversation back', async ({
+test('archive from the name goes to History with the conversation as one line with Undo, and Undo brings it back', async ({
 	page,
 	request
 }, testInfo) => {
@@ -197,31 +208,98 @@ test('archive from the name goes to History with an Undo toast, and Undo brings 
 	const archive = manageSheet(page).getByTestId('archive');
 	await expect(archive).toContainText('Kept, read only');
 	await archive.click();
-	// Until v2/20f draws History's own line, the toast is the way back.
 	await expect(page).toHaveURL('/coach/history');
 	await expect(manageSheet(page)).toBeHidden();
+	// No toast: the line is History's own, first under Conversations, with its hairline and Undo.
+	await expect(page.locator('.toast')).toHaveCount(0);
 	await expect(threadRows(page)).toHaveCount(0);
 	await expect(page.getByTestId('coach-empty')).toBeVisible();
-	const toast = page.locator('.toast', { hasText: 'Conversation archived' });
-	await expect(toast).toBeVisible();
+	const line = page.getByTestId('just-archived');
+	await expect(line).toHaveText(`${BENCH_QUESTION}, archived Undo`);
+	const undo = page.getByTestId('archived-undo');
+	await expect(undo).toHaveText('Undo');
+	expect((await undo.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	expect((await undo.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+	await expectNoSideScroll(page);
 	await captureScreen(page, testInfo, 'coach-archived-undo');
-	// History has no composer: the toast is one 52 px line over the tab bar, clear of it.
-	await toast.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-	const [line, bar] = [
-		(await toast.boundingBox())!,
-		(await page.getByRole('navigation', { name: 'Primary' }).boundingBox())!
-	];
-	expect(line.y + line.height).toBeLessThanOrEqual(bar.y);
-	expect(Math.abs(line.height - 52)).toBeLessThanOrEqual(1);
+	await auditThemes(page, 'History with a conversation just archived');
 
-	await toast.getByRole('button', { name: 'Undo' }).click();
+	// It survives a reload (history state), and it is not a link: the conversation is under Archived.
+	await page.reload();
+	await expect(line).toBeVisible();
+	await expect(line.getByRole('link')).toHaveCount(0);
+
+	await undo.click();
+	await expect(line).toHaveCount(0);
 	await expect(threadRows(page)).toHaveCount(1);
 	await expect(threadRows(page).first()).toContainText(BENCH_QUESTION);
+	// Focus is on the restored row's link, and the page state is cleared with the line.
+	await expect(threadRows(page).first()).toBeFocused();
+	await page.reload();
+	await expect(line).toHaveCount(0);
 	const [row] = await query<{ archived: boolean }>(
 		`select archived_at is not null as archived from coach_threads`
 	);
 	expect(row!.archived).toBe(false);
 	expect(errors).toEqual([]);
+});
+
+test('a failed Undo says so under the line, which stays, and Undo again brings the conversation back', async ({
+	page,
+	request
+}) => {
+	const seeded = await seedCoach(request, 'bench-month');
+	let answered = 0;
+	await openManageByName(page, seeded.threads.bench!);
+	await manageSheet(page).getByTestId('archive').click();
+	await expect(page.getByTestId('just-archived')).toBeVisible();
+	await page.route(ACTION, async (route) => {
+		answered += 1;
+		if (answered === 1) return route.fulfill({ status: 500, body: '' });
+		return route.continue();
+	});
+	const undo = page.getByTestId('archived-undo');
+	await undo.click();
+	const failed = page.getByTestId('undo-failed');
+	await expect(failed).toHaveText('That didn’t go through. Nothing has changed.');
+	await expect(failed).toHaveAttribute('role', 'alert');
+	await expect(page.getByTestId('just-archived')).toBeVisible();
+	await expect(undo).not.toHaveAttribute('aria-busy', /.*/);
+	await undo.click();
+	await expect(page.getByTestId('just-archived')).toHaveCount(0);
+	await expect(failed).toHaveCount(0);
+	await expect(threadRows(page)).toHaveCount(1);
+	expect(answered).toBe(2);
+});
+
+test('an Undo answered after the owner has gone to Usage and back loads the list again, without the line', async ({
+	page,
+	request
+}) => {
+	const seeded = await seedCoach(request, 'bench-month');
+	await openManageByName(page, seeded.threads.bench!);
+	await manageSheet(page).getByTestId('archive').click();
+	await expect(page.getByTestId('just-archived')).toBeVisible();
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(ACTION, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await page.getByTestId('archived-undo').click();
+	await expect(page.getByTestId('archived-undo')).toHaveAttribute('aria-busy', 'true');
+	// Away, and back to the History page this answer was sent from, which still shows the line
+	// (its data was read before the answer).
+	await page.getByTestId('usage-link').click();
+	await expect(page.getByTestId('usage-screen')).toBeVisible();
+	await page.goBack();
+	await expect(page.getByTestId('history-screen')).toBeVisible();
+	await expect(page.getByTestId('just-archived')).toBeVisible();
+	release();
+	// The answer lands on a page that shows the list it changed: that list loads again.
+	await expect(page.getByTestId('just-archived')).toHaveCount(0);
+	await expect(threadRows(page)).toHaveCount(1);
+	await expect(threadRows(page).first()).toContainText(BENCH_QUESTION);
 });
 
 test('the name is a button in the conversation’s heading, and Manage is titled by it', async ({
@@ -270,15 +348,25 @@ test('the name opens Manage from the keyboard, and Escape gives focus back to it
 	await expect(threadName(page)).toBeFocused();
 });
 
-test('archiving a conversation from Show older takes it out of Recent', async ({ page }) => {
+test('archiving the 21st conversation from its own page takes it out of History after Show older', async ({
+	page
+}) => {
 	await manyOpen(21);
 	await gotoHydrated(page, '/coach/history');
 	await expect(threadRows(page)).toHaveCount(20);
 	await page.getByTestId('show-older').click();
 	await expect(threadRows(page)).toHaveCount(21);
-	await openManage(page, 'Question 21');
+	await threadRows(page).filter({ hasText: 'Question 21' }).click();
+	await expect(page).toHaveURL(/\/coach\/[0-9a-f-]{36}$/);
+	await threadName(page).click();
+	await expect(manageSheet(page)).toBeVisible();
 	await manageSheet(page).getByTestId('archive').click();
-	await expect(manageSheet(page)).toBeHidden();
+	await expect(page).toHaveURL('/coach/history');
+	await expect(page.getByTestId('just-archived')).toContainText('Question 21, archived');
+	await expect(threadRows(page)).toHaveCount(20);
+	await page.getByTestId('show-older').click();
+	// The 21st is archived: Show older finds nothing, and the line is the only trace of it.
+	await expect(page.getByTestId('show-older')).toHaveCount(0);
 	await expect(threadRows(page)).toHaveCount(20);
 	await expect(threadRows(page).filter({ hasText: 'Question 21' })).toHaveCount(0);
 });
@@ -288,9 +376,9 @@ test('an archived conversation is under Archived, opens read-only, and Bring it 
 	request
 }, testInfo) => {
 	const seeded = await seedCoach(request, 'bench-month');
-	await gotoHydrated(page, '/coach/history');
-	await openManage(page, BENCH_QUESTION);
+	await openManageByName(page, seeded.threads.bench!);
 	await manageSheet(page).getByTestId('archive').click();
+	await expect(page).toHaveURL('/coach/history');
 	await expect(threadRows(page)).toHaveCount(0);
 
 	await openArchived(page);
@@ -551,12 +639,46 @@ test.describe('with the network in the test’s hands', () => {
 			.click();
 		await expect(page).toHaveURL(/\/today$/);
 		release();
-		await expect(page.locator('.toast', { hasText: 'Conversation archived' })).toBeVisible();
+		await expect
+			.poll(
+				async () =>
+					(await query(`select 1 from coach_threads where archived_at is not null`)).length
+			)
+			.toBe(1);
 		await expect(page).toHaveURL(/\/today$/);
+		await expect(page.locator('.toast')).toHaveCount(0);
+		await expect(page.getByTestId('just-archived')).toHaveCount(0);
 		const [row] = await query<{ archived: boolean }>(
 			`select archived_at is not null as archived from coach_threads`
 		);
 		expect(row!.archived).toBe(true);
+	});
+
+	test('an archive answered after the owner has gone to History loads its list again, without the row', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedCoach(request, 'bench-month');
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		await page.route(ACTION, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await openManageByName(page, seeded.threads.bench!);
+		await manageSheet(page).getByTestId('archive').click();
+		await expect(manageSheet(page).getByTestId('archive')).toHaveAttribute('aria-busy', 'true');
+		await page.keyboard.press('Escape');
+		await expect(manageSheet(page)).toBeHidden();
+		await page.getByTestId('coach-history').click();
+		await expect(page).toHaveURL(`/coach/history?from=${seeded.threads.bench}`);
+		await expect(threadRows(page)).toHaveCount(1);
+		release();
+		// The answer lands on the page that shows the list it changed: the row goes, and the owner
+		// stays where they went (no line: it was not archived from the conversation they are on).
+		await expect(threadRows(page)).toHaveCount(0);
+		await expect(page).toHaveURL(`/coach/history?from=${seeded.threads.bench}`);
+		await expect(page.getByTestId('just-archived')).toHaveCount(0);
 	});
 
 	test('a press that is still waiting for the sheet’s code never opens it on another conversation', async ({
