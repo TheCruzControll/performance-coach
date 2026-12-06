@@ -54,10 +54,9 @@ import {
 	getWorkoutDetail,
 	listWorkouts,
 	type WorkoutDetail,
-	type WorkoutListItem,
-	type WorkoutPage
+	type WorkoutListItem
 } from '#lib/server/services/workouts/history.ts';
-import { shortDate, longDate } from '#lib/ui/program/words.ts';
+import { longDate } from '#lib/ui/program/words.ts';
 import {
 	classRows,
 	dayLead,
@@ -75,17 +74,6 @@ import {
 	type WhenInput,
 	type WorkoutGroup
 } from './past-words.ts';
-
-/** A completed workout as the list shows it: one link, everything it says in words. */
-export interface WorkoutRowView {
-	id: string;
-	tone: DisciplineTone;
-	title: string;
-	/** 'Wed 4 Nov · 52 min'. */
-	meta: string;
-	/** The number that matters for its kind: '12 sets', '8.02 km', 'RPE 7'; null when unknown. */
-	figure: string | null;
-}
 
 export interface SetView {
 	key: string;
@@ -136,7 +124,7 @@ export interface WorkoutDetailView {
 	planned: { title: string; lines: (Labelled & { key: string })[] } | null;
 }
 
-/** A list row (spec v2/16 4.2): what the History list draws of one workout. Not used by the page yet. */
+/** A list row (spec v2/16 4.2): what the History list draws of one workout. */
 export interface PastListRow {
 	id: string;
 	/** Its week or month (4.3). */
@@ -208,7 +196,7 @@ export interface PastDetailView {
 export type WorkoutHistoryData =
 	| {
 			state: 'ready';
-			rows: WorkoutRowView[];
+			rows: PastListRow[];
 			/** The `before` that gives the next page; null on the last. */
 			next: string | null;
 			/** The first page is empty: nothing has been finished yet. */
@@ -225,7 +213,7 @@ export interface WorkoutHistoryRequest {
 	origin: Pick<ServerErrorInput, 'requestId' | 'method' | 'path' | 'routeId' | 'appVersion'>;
 }
 
-export interface WorkoutHistoryDeps extends Pick<TrainingDeps, 'db'> {
+export interface WorkoutHistoryDeps extends Pick<TrainingDeps, 'db' | 'now'> {
 	/** Where a failure is recorded (app_errors): the app's database unless given. */
 	errorsDb?: TrainingDeps['db'];
 }
@@ -266,22 +254,6 @@ function figureOf(item: WorkoutListItem, units: KitUnits): string | null {
 				? `RPE ${item.sessionRpe}`
 				: null;
 }
-
-function rowView(item: WorkoutListItem, { units, timeZone }: Context): WorkoutRowView {
-	// The list's duration already falls back to the time logged (countedLoad).
-	const seconds = item.durationSeconds;
-	const date = shortDate(localDay(new Date(item.startedAt), timeZone));
-	return {
-		id: item.id,
-		tone: DISCIPLINE_INFO[item.discipline].tone,
-		title: item.title,
-		meta: seconds !== null ? `${date} · ${durationWords(seconds)}` : date,
-		figure: figureOf(item, units)
-	};
-}
-
-export const rowsOf = (page: WorkoutPage, context: Context) =>
-	page.workouts.map((item) => rowView(item, context));
 
 const SET_MARKS = (set: CanonicalSet) =>
 	[
@@ -403,8 +375,15 @@ const notesOf = (canonical: CanonicalWorkout) =>
 		)
 	] as string[];
 
-/** The planned session, exercise by exercise, against what was done. */
-function plannedView(detail: WorkoutDetail): NonNullable<WorkoutDetailView['planned']> | null {
+/**
+ * The planned session, exercise by exercise, against what was done. `of` is how many sets the
+ * plan holds of an exercise: every set it lists (the old detail's words) or its working sets, a
+ * ramp's warm-ups left out, as the working sets done are counted (a past session's).
+ */
+function plannedView(
+	detail: WorkoutDetail,
+	of: (exercise: { sets: number; working: number }) => number = (e) => e.sets
+): NonNullable<WorkoutDetailView['planned']> | null {
 	const { workout: canonical, planned } = detail;
 	if (!planned) return null;
 	const { workout } = canonical;
@@ -417,7 +396,7 @@ function plannedView(detail: WorkoutDetail): NonNullable<WorkoutDetailView['plan
 					? `${e.state === 'skipped' ? 'Skipped' : 'Stopped'} · ${count(e.done, 'set')} done`
 					: e.performedId && e.performedId !== e.exerciseId
 						? `Done as ${name(e.performedId)} · ${count(e.done, 'set')}`
-						: `${e.done} of ${count(e.sets, 'set')}`;
+						: `${e.done} of ${count(of(e), 'set')}`;
 		return { key: `p${e.position}`, label: e.name, value };
 	});
 	const added = planned.added.map((a) => ({
@@ -756,7 +735,7 @@ export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): PastDe
 			substitutions: substitutionLines(canonical),
 			pain: painViews(canonical),
 			segments: segmentLines(canonical, units),
-			planned: plannedView(detail)
+			planned: plannedView(detail, (e) => e.working)
 		}
 	};
 }
@@ -764,7 +743,7 @@ export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): PastDe
 export async function loadWorkoutHistory(
 	ownerId: string,
 	{ id, before, origin }: WorkoutHistoryRequest,
-	{ db, errorsDb }: WorkoutHistoryDeps = {}
+	{ db, errorsDb, now = () => new Date() }: WorkoutHistoryDeps = {}
 ): Promise<WorkoutHistoryData> {
 	if (id !== undefined && !isUuid(id)) error(404, 'Not found');
 	try {
@@ -775,11 +754,13 @@ export async function loadWorkoutHistory(
 		};
 		const cursor = before !== null && isUuid(before) ? before : undefined;
 		const page = await listWorkouts(ownerId, { before: cursor }, { db });
+		// The owner's today, which the list's weeks and its day words count from (spec v2/16 4.3).
+		const today = localDay(now(), context.timeZone);
 		const detail = id === undefined ? null : await getWorkoutDetail(ownerId, id, { db });
 		if (id !== undefined && !detail) error(404, 'Not found');
 		return {
 			state: 'ready',
-			rows: rowsOf(page, context),
+			rows: page.workouts.map((item) => pastRow(item, context, today)),
 			next: page.next,
 			empty: cursor === undefined && page.workouts.length === 0,
 			detail: detail && detailView(detail, context)
