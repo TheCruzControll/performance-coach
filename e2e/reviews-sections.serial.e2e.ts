@@ -90,12 +90,6 @@ test.beforeAll(async ({ request }) => {
 	seeded = await seedReview(request, 'week-complete');
 });
 
-// The list's loads write (ensureDueReviews): let the page's last request finish before the next test
-// or afterAll's TRUNCATE (resetReviews), which deadlocked once against a write still in flight.
-test.afterEach(async ({ page }) => {
-	await page.waitForLoadState('networkidle').catch(() => {});
-});
-
 test.afterAll(async ({ request }) => {
 	await resetReviews(request);
 });
