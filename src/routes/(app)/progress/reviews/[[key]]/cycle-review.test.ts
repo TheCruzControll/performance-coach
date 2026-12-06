@@ -2,10 +2,10 @@
  * The block review as the server renders it (what a browser without JavaScript shows), over data the
  * real builders make (cycleReviewData and nextCycleView over cycle-fixtures.ts): the top line and the
  * way back, the statement, the reading's frame, the facts as rows (Sessions says its percentage to a
- * screen reader, the lift that moved most, what the next block came to), the row to the block in
+ * screen reader, the lift with the most sessions, what the next block came to), the row to the block in
  * detail (every section is a page of its own: parts.test.ts), the out-of-date line, the foot's one
- * thing, and the next block's card as the markup the load sent while it is still to decide
- * (CycleBody). The e2e specs cover the browser.
+ * thing, and, while the next block is still to decide, the slot its card loads into (the card's
+ * code is not the server's: NextCycleCard). The e2e specs cover the browser.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -13,9 +13,8 @@ import { cycleReviewData, type CycleReviewData } from './cycle-data.ts';
 import { PREVIEW, view } from './cycle-fixtures.ts';
 import type { Narration } from './load.ts';
 import { nextCycleView } from './next-cycle-data.ts';
-import { servedBody } from './review-body.ts';
-import CycleBody from './CycleBody.svelte';
 import CycleReview from './CycleReview.svelte';
+import NextCycleCard from './NextCycleCard.svelte';
 import { linesOf } from './write-up.ts';
 
 const TODAY = '2026-11-23';
@@ -96,7 +95,7 @@ describe('the block review on the server', () => {
 	});
 
 	describe('the facts', () => {
-		it('Sessions, which says its percentage to a screen reader, and the lift that moved most, as static rows', () => {
+		it('Sessions, which says its percentage to a screen reader, and the lift with the most sessions, as static rows', () => {
 			const data = review();
 			const list = rows(html(data));
 			const sessions = /<li[^>]*data-testid="review-adherence"[\s\S]*?<\/li>/.exec(list)![0];
@@ -289,33 +288,35 @@ describe('the block review on the server', () => {
 
 describe('the next block, while it is to decide', () => {
 	const data = () => review(OPEN);
-
-	it('is the body’s: the card as the markup the load sent, after the facts and before the foot', async () => {
+	it('is a slot in the What changes row’s place with the card’s head, and its code is not the server’s', () => {
 		const shown = review(OPEN, { narration: WRITTEN });
-		const served = await servedBody({ review: shown });
-		expect(served).toContain('data-testid="next-cycle"');
-		expect(served).toContain('data-state="open"');
-		expect(served).toContain('data-testid="next-cycle-start-block"');
-		const sent = html(shown, { served });
-		expect(sent).toMatch(/<div data-served(="")? style="display: contents">/);
-		const at = sent.indexOf('data-served');
-		expect(at).toBeGreaterThan(sent.indexOf('data-testid="review-facts"'));
-		expect(at).toBeLessThan(sent.indexOf('data-testid="review-discuss"'));
-		// The view's own markup has no card: its code is the body's, loaded after hydration.
-		const view = html(shown);
-		expect(view).not.toContain('next-cycle-start-block');
-		expect(view).not.toContain('data-served');
+		const body = html(shown);
+		const list = rows(body);
+		const at = list.indexOf('<div class="card');
+		expect(at, 'a card row').toBeGreaterThan(-1);
+		const slot = list.slice(at, list.indexOf('</li>', at));
+		expect(tagOf(slot, 'next-cycle-slot')).toContain('aria-busy="true"');
+		const { title, words } = shown.next!;
+		expect(text(slot)).toBe([title, words].filter(Boolean).join(' '));
+		// Between the lift and the block in detail, as one row of the list.
+		expect(list.indexOf('review-lead-lift')).toBeLessThan(list.indexOf('next-cycle-slot'));
+		expect(list.indexOf('next-cycle-slot')).toBeLessThan(list.indexOf('review-detail-row'));
+		expect(list.match(/<ul\b/g)).toHaveLength(1);
+		// The card's own markup waits for its code, loaded after hydration; so does Start.
+		for (const later of ['next-cycle-start-block', 'data-served', '<form'])
+			expect(body).not.toContain(later);
+		expect(body.indexOf('next-cycle-slot')).toBeLessThan(body.indexOf('review-discuss'));
 	});
 
 	it('the card posts to ?/startCycle as it does without JavaScript', () => {
-		const card = render(CycleBody, { props: { review: data() } }).body;
+		const card = render(NextCycleCard, { props: { next: data().next!, reviewId: data().id } }).body;
 		expect(card).toMatch(/<form[^>]*action="\?\/startCycle"/);
 		expect(card).toContain(`name="reviewId" value="${data().id}"`);
 		expect(card).toContain(`name="fingerprint:${PREVIEW.start}"`);
 	});
 
-	it('is nothing once decided, or with no next block', () => {
+	it('has no slot once decided, or with no next block', () => {
 		for (const shown of [review(APPLIED), review()])
-			expect(render(CycleBody, { props: { review: shown } }).body).not.toContain('next-cycle');
+			expect(html(shown)).not.toContain('next-cycle-slot');
 	});
 });

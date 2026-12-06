@@ -104,7 +104,7 @@ export interface CycleReviewData {
 	counts: SessionCounts | null;
 	/** The Sessions row's value ('23 of 24'); null for a legacy review, which has no row. */
 	sessions: string | null;
-	/** The lift the block moved most, 'Back squat' and 'Up 5 kg'; null with no progression. */
+	/** The lift with the most sessions (spec 4.4), 'Back squat' and 'Up 5 kg'; null with no progression. */
 	leadLift: { name: string; value: string } | null;
 	adherence: {
 		pct: number | null;

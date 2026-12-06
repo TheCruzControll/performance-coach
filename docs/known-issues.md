@@ -63,12 +63,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   detail opens its page (Q7). Where the spec gives the shape and not every sentence the builder
   chose the words: Sessions adds 'in Base' to the week's ('22 of 24 sessions done in Base', 'Nothing
   planned or done in Base'); Goals says 'Your goal is on course' or 'is not on course yet' for one
-  goal and counts 'Two of your three goals are on course' for more, a goal's state being 'on course'
-  (good), 'behind' (low or watch) or 'too soon'; Exercises says 'Both lifts stay for Build' for two;
+  goal and counts 'Two of your three goals are on course' for more (a goal that spans two areas,
+  strength and running, is one goal, 'on course' only when every area is, 'behind' when any is low
+  or watch, else 'too soon'); Exercises says 'Both lifts stay for Build' for two;
   and a lift's head shows what it changed by, not where it began. Until `v2/17g` the exercises are
   static rows (no keep taps, no 'Tap it to keep it anyway') and the next block is its old card,
-  served in place, at the 'What changes' row's place; the foot is 'Talk it over with the coach'
-  whatever is left to decide. Closed by: the owner's answers, or each default confirmed when
+  loaded after hydration as it was (its title and words until its code arrives), in the 'What
+  changes' row's place of the facts; the card's choices (when it starts, a kept exercise, the
+  deload) are its own state, so opening the block in detail and coming back gives the defaults
+  again, until `v2/17g` carries them in the address (`?keep`, `?deload`). The foot is 'Talk it
+  over with the coach' whatever is left to decide. Closed by: the owner's answers, or each default confirmed when
   `v2/17` merges its last sub-row; the taps and the card by `v2/17g`.
 - **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
   `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
@@ -126,10 +130,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   although a `?part=` load awaits it before hydrating; it is under the largest import the script
   counts (`WeeklyReview`, 4.3 KB), so nothing is hidden today. `v2/17f` deletes `ReviewSections`
   and `ChartBlock` and adds the block's pages to `Parts` (its goals, exercises and charts' numbers
-  next to the weekly ones), which a `?part=` load awaits whatever the script counts; CI's reading of
-  both is the row's to prove (`docs/performance.md`). Closed by: the route reading at most 60.0 KB
-  in CI, and `Parts` being imported in `+page.ts` (or the script following `review-body.ts`) now
-  that it may be past 4.3 KB.
+  next to the weekly ones), and makes `scripts/check-budgets.ts` follow `importParts`
+  (`AWAITED_THROUGH`), so the awaited figure counts it where it is the larger import. CI's reading
+  of `Parts` is the row's to prove (`docs/performance.md`): its first head read 60.6 KB initial JS,
+  as main, so the 60.0 KB target stays open. Closed by: the route reading at most 60.0 KB in CI.
 - **A weekly review's foot had four loose ends (`v2/17c`), three closed by `v2/17e`.** A second tap
   on the foot's Try again no longer lands on 'Talk it over with the coach' (the foot holds, busy,
   while the reading asks again); after a Refresh the title takes the focus, or a failed Refresh's

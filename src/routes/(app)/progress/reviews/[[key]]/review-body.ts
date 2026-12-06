@@ -1,10 +1,11 @@
 /**
  * Each review's body in a chunk of its own, so its code is not initial JS (scripts/check-budgets.ts
  * counts what +page.ts awaits): the weekly review's next week's decision (ReviewBody, with
- * NextWeek), and the cycle review's next block, still to decide (CycleBody). The server renders the
- * body as static markup (`servedBody`), which the page keeps as sent while it hydrates, and the
- * view hydrates that markup in place once the chunk arrives (take-over.ts). Any other load waits
- * for the chunk with the view's own, so the review arrives whole.
+ * NextWeek). The server renders the body as static markup (`servedBody`), which the page keeps as
+ * sent while it hydrates, and the view hydrates that markup in place once the chunk arrives
+ * (take-over.ts). Any other load waits for the chunk with the view's own, so the review arrives
+ * whole. A block review has no body: its next block's card is loaded by the view itself, after
+ * hydration (CycleReview), so its code and styles are neither initial JS nor render-blocking CSS.
  *
  * Not in +page.ts: an import written in a universal load's own source counts as initial JS, and
  * the hydrating load only starts this one (as the exercise page's trends.ts does). The browser
@@ -15,7 +16,7 @@ import type { Component } from 'svelte';
 import type { CycleReviewData } from './cycle-data';
 import type { WeeklyReviewData } from './load';
 
-export type Review = WeeklyReviewData | CycleReviewData;
+export type Review = WeeklyReviewData;
 
 export interface BodyProps<R extends Review = Review> {
 	review: R;
@@ -27,8 +28,7 @@ export interface BodyProps<R extends Review = Review> {
 export const SERVED_IN_PLACE = 'served';
 
 const BODIES = {
-	weekly: () => import('./ReviewBody.svelte'),
-	cycle: () => import('./CycleBody.svelte')
+	weekly: () => import('./ReviewBody.svelte')
 } as const satisfies Record<Review['kind'], () => Promise<unknown>>;
 
 /** The body of a review of `kind`. Rejects if its chunk fails to load (offline, or gone after a deploy). */
@@ -43,11 +43,10 @@ export type PartsView = Component<{ review: WeeklyReviewData | CycleReviewData; 
 /**
  * The parts' code, for a part only: a review's own page never asks for it. On a `?part=` load
  * +page.ts awaits it before the page hydrates, in place of the view, so there it is initial JS. It
- * is imported here, not in +page.ts, so scripts/check-budgets.ts, which follows only the literal
- * `import('./…')` calls in a universal load's own source, does not count it: the awaited figure is
- * the largest it does count (WeeklyReview's), and Parts is under it today (docs/known-issues.md
- * says when that stops being true). Rejects if its chunk fails to load (offline, or gone after a
- * deploy).
+ * is imported here, beside the body's, which the hydrating load starts and does not await;
+ * scripts/check-budgets.ts follows this helper by name (`AWAITED_THROUGH`) and counts it as the
+ * route's awaited JS, as it counts the view's. Rejects if its chunk fails to load (offline, or gone
+ * after a deploy).
  */
 export const importParts = async (): Promise<PartsView> =>
 	(await import('./Parts.svelte')).default as unknown as PartsView;

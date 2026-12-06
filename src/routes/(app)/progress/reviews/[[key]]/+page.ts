@@ -78,6 +78,17 @@ export const load: PageLoad = async ({ data, url }) => {
 		};
 	}
 	const view = async () => (await VIEWS[selected.kind]()).default as unknown as View;
+	// A block review has no body to wait for or to keep: its next block's card loads in its view,
+	// after hydration (CycleReview).
+	if (selected.kind === 'cycle')
+		return {
+			...data,
+			...WHOLE,
+			View: await view(),
+			Body: undefined,
+			body: undefined,
+			served: undefined
+		};
 	if (!browser) {
 		const View = await view();
 		const served = await servedBody({ review: selected });

@@ -4,8 +4,8 @@
  *   review comes; the finished block's review is written when the list loads, and when that write
  *   fails (`pc-test-fail=reviews-write`) its row writes it when tapped: busy while it posts, a
  *   second tap posts nothing, and it opens /progress/reviews/c-<id>
- * - the review is a statement, the coach's words and facts as rows (Sessions, the lift that moved
- *   most), with a row to the block in detail, whose lines each open a page (`?part=`); each
+ * - the review is a statement, the coach's words and facts as rows (Sessions, the lift with the
+ *   most sessions), with a row to the block in detail, whose lines each open a page (`?part=`); each
  *   lift's estimated 1RM change over the block equals the strength oracle over the block's dates;
  *   planned against achieved hard sets per group equal the hard-set oracle and the stored snapshot;
  *   the block's planned, completed, skipped and missed sessions (`?part=sessions`) equal the
@@ -14,8 +14,9 @@
  * - an earlier cycle's row on the list opens that review, read-only
  * - without JavaScript, every page of /progress/reviews/c-<id> renders on the server: goal
  *   progress, the figures and each chart's table twin with the oracle values
- * - the next block's card is the markup the server sent until its code arrives after hydration
- *   (CycleBody, review-body.ts): nothing moves as its code takes it over
+ * - the next block's card loads after hydration (CycleReview): until its code arrives the review
+ *   says its title and words in its place, in the What changes row's place, and nothing above it
+ *   moves as the card takes the slot
  * - axe in both themes, and the screens at 393 × 659 and 1440 × 900
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -23,7 +24,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { METRICS } from '../src/lib/domain/analytics/metrics';
 import { addDays } from '../src/lib/domain/calendar';
-import { boxOf, DESKTOP, expectNoShift, expectNoSideScroll } from './desktop';
+import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { adherence } from './oracles/general';
 import { cycleReviews } from './oracles/reviews';
 import { e1rmChange, hardSetsByGroup } from './oracles/strength';
@@ -48,7 +49,7 @@ const section = (page: Page, id: string) =>
 	page.locator(`[data-testid="review-section"][data-section="${id}"]`);
 const item = (page: Page, id: string) =>
 	page.locator(`[data-testid="review-item"][data-id="${id}"]`);
-/** The next block's card, served in place by the body (CycleBody): its code is this chunk's. */
+/** The next block's card, loaded by the review after hydration: its code is this chunk's. */
 const CARD_CHUNK = /next-cycle-start-block/;
 
 /** A figure's canonical value (data-value), read whether or not its section is open. */
@@ -312,35 +313,51 @@ test.describe('block-end', () => {
 		// page.route sees requests from a page the service worker controls only when it is blocked.
 		test.use({ serviceWorkers: 'block' });
 
-		test('the next block as sent is the next block that runs: nothing moves as its code takes over', async ({
+		test('the slot says the next block’s title and words, and the card that arrives says the same where nothing above it moves', async ({
 			page
 		}) => {
-			// A phone: only the takeover is measured.
 			await page.setViewportSize({ width: 393, height: 659 });
 			const { card: held } = await holdChunks(page, { card: CARD_CHUNK });
 			// Not gotoHydrated: the held chunk keeps the network busy.
 			await page.goto(await reviewUrl(), { waitUntil: 'commit' });
-			await expect.poll(held.seen, 'the load asks for the body').toBe(true);
-			// As sent: the card and its Start are there, posting as they are.
+			await expect.poll(held.seen, 'the page asks for the card').toBe(true);
+			// Until its code arrives: the slot, busy, with the card's head, in the facts' list, and no Start.
+			const slot = page.getByTestId('next-cycle-slot');
+			await expect(slot).toHaveAttribute('aria-busy', 'true');
+			await expect(page.getByTestId('review-facts').getByTestId('next-cycle-slot')).toHaveCount(1);
+			await expect(page.getByTestId('next-cycle-start-block')).toHaveCount(0);
+			await expect(page.getByTestId('review-detail-row')).toBeVisible();
+			const title = (await slot.getByRole('heading').textContent())!.trim();
+			expect(title, 'the slot has a title').not.toBe('');
+			const words = await slot.locator('p').allTextContents();
+			// The reading is written, so its height is final, and the fonts are in.
+			await expect(page.getByTestId('review-write-up')).toHaveAttribute('data-state', 'written', {
+				timeout: 30_000
+			});
+			await page.waitForFunction(() => document.fonts.status === 'loaded');
+			const head = slot.getByRole('heading');
+			const [statement, sessions, slotHead] = [
+				await boxOf(page.getByTestId('review-statement')),
+				await boxOf(page.getByTestId('review-adherence')),
+				await boxOf(head)
+			];
+			held.release();
+
+			// The card takes the slot: the same title and words, Start posting, the slot gone.
 			const next = page.getByTestId('next-cycle');
 			await expect(next).toHaveAttribute('data-state', 'open');
+			await expect(next.getByRole('heading', { level: 3 })).toHaveText(title);
+			expect(await next.getByTestId('next-cycle-words').allTextContents()).toEqual(words);
 			await expect(page.getByTestId('next-cycle-start-block')).toBeEnabled();
-			await next.scrollIntoViewIfNeeded();
-			await page.waitForFunction(() => document.fonts.status === 'loaded');
-			await expectNoShift(page, {
-				boxes: [next, page.getByTestId('next-cycle-start-block')],
-				action: async () => {
-					held.release();
-					// The body's code has arrived once the network is idle, and has taken the card over
-					// a frame or two after.
-					await page.waitForLoadState('networkidle');
-					await page.evaluate(
-						() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-					);
-				}
-			});
-			await expect(next).toHaveAttribute('data-state', 'open');
-			await expect(page.getByTestId('next-cycle-start-block')).toBeEnabled();
+			await expect(slot).toHaveCount(0);
+			// Nothing above the card, nor the card's own head, moved as it replaced the slot.
+			const settled = [
+				['the statement', statement, await boxOf(page.getByTestId('review-statement'))],
+				['the Sessions row', sessions, await boxOf(page.getByTestId('review-adherence'))],
+				['the card’s head', slotHead, await boxOf(next.getByRole('heading', { level: 3 }))]
+			] as const;
+			for (const [name, before, after] of settled)
+				expect(after.y, `${name} moved`).toBeCloseTo(before.y, 0);
 		});
 	});
 

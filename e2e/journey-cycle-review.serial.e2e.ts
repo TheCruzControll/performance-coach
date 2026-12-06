@@ -136,7 +136,9 @@ async function onTime(page: Page, seeded: SeededReview, testInfo: TestInfo) {
 	const goals = page.locator('[data-testid="review-section"][data-section="goals"]');
 	await expect(goals.getByTestId('section-verdict')).not.toBeEmpty();
 	await capture(page, testInfo, '2-review-goals');
+	// The back link is one element whose href follows the part: wait for the detail page between taps.
 	await page.getByTestId('part-back').click();
+	await expect(page).toHaveURL(/\?part=detail$/);
 	await page.getByTestId('part-back').click();
 	await expect(page.getByTestId('cycle-review')).toBeVisible();
 	await expect(card(page)).toHaveAttribute('data-state', 'open');

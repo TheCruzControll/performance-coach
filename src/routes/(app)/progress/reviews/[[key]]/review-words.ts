@@ -606,10 +606,8 @@ export function blockDetailLines(review: BlockWords): DetailLine[] {
 		value === null ? [] : [{ part, name, value }];
 	const of = (id: string) => sectionOf(sections, id);
 
-	const goals = snapshot.brief.findings.filter(
-		(f) => f.id === 'goals' || f.id.startsWith('goals:')
-	);
-	const onCourse = goals.filter((f) => f.verdict.level === 'good').length;
+	const goals = goalsOf(snapshot);
+	const onCourse = goals.filter((g) => g.level === 'good').length;
 
 	const strength = of('strength');
 	const lifts = strength?.items.filter((i) => i.id.startsWith('progression:')) ?? [];
@@ -694,36 +692,70 @@ export interface GoalsPage {
 const goalState = (level: Finding['verdict']['level']) =>
 	level === 'good' ? 'on course' : level === 'low' || level === 'watch' ? 'behind' : 'too soon';
 
+/** One goal, whole: the findings the review made of it (cycle.ts makes one for each of its areas). */
+interface Goal {
+	/** The goal's id (`goals:{goal}:{area}` names a finding); a legacy review's one `goals` finding. */
+	id: string;
+	label: string;
+	findings: Finding[];
+	/** Behind in any area is behind; on course only when every area is; else too soon. */
+	level: Finding['verdict']['level'];
+}
+
+/**
+ * The goals a block review judged, each once however many areas it spans: a goal that spans
+ * strength and running is one goal with two findings, not two goals (counts, the statement and the
+ * rows say goals).
+ */
+function goalsOf(snapshot: Pick<CycleReviewSnapshot, 'brief'>): Goal[] {
+	const byGoal = new Map<string, Finding[]>();
+	for (const f of snapshot.brief.findings) {
+		if (f.id !== 'goals' && !f.id.startsWith('goals:')) continue;
+		const id = f.id.split(':')[1] ?? f.id;
+		byGoal.set(id, [...(byGoal.get(id) ?? []), f]);
+	}
+	return [...byGoal].map(([id, findings]) => {
+		const behind = findings.find((f) => goalState(f.verdict.level) === 'behind');
+		const level = behind
+			? behind.verdict.level
+			: findings.every((f) => f.verdict.level === 'good')
+				? 'good'
+				: 'neutral';
+		return { id, label: findings[0]!.label, findings, level };
+	});
+}
+
 /** Goals, as the block review sees them (9.5): how many are on course, and a row for each. */
 export function goalsPage(snapshot: Pick<CycleReviewSnapshot, 'brief'>): GoalsPage {
-	const found = snapshot.brief.findings.filter(
-		(f) => f.id === 'goals' || f.id.startsWith('goals:')
-	);
+	const found = goalsOf(snapshot);
 	if (found.length === 0)
 		return {
 			statement: 'No active goals',
 			rows: [],
 			lead: 'Set one in Profile to see its progress here'
 		};
-	const rows = found.map((f): GoalRow => {
-		const state = goalState(f.verdict.level);
-		const figure = f.figures[0]?.words;
+	const rows = found.map((g): GoalRow => {
+		const state = goalState(g.level);
+		// Each area's first figure, in the order the review made them.
+		const figures = [...new Set(g.findings.flatMap((f) => f.figures[0]?.words ?? []))].join(', ');
 		return {
-			id: f.id,
-			label: f.label,
-			value: figure ? `${figure} · ${state}` : state,
+			id: g.id,
+			label: g.label,
+			value: figures ? `${figures} · ${state}` : state,
 			behind: state === 'behind'
 		};
 	});
-	const on = found.filter((f) => f.verdict.level === 'good').length;
+	const on = found.filter((g) => g.level === 'good').length;
 	const [n, m] = [on, found.length];
 	let statement: string;
 	if (m === 1) statement = n === 1 ? 'Your goal is on course' : 'Your goal is not on course yet';
 	else if (n === m) statement = 'All your goals are on course';
 	else if (n === 0) statement = 'None of your goals is on course yet';
 	else statement = `${countWords(n, true)} of your ${countWords(m)} goals are on course`;
-	const behind = found.find((f) => goalState(f.verdict.level) === 'behind');
-	return { statement, rows, lead: behind ? behind.verdict.words : null };
+	const behind = found.find((g) => goalState(g.level) === 'behind');
+	const words = behind?.findings.find((f) => goalState(f.verdict.level) === 'behind')?.verdict
+		.words;
+	return { statement, rows, lead: words ?? null };
 }
 
 /** One exercise the block judged, and what happens to it next block (9.6). */

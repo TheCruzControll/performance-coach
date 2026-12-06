@@ -10,77 +10,46 @@
     why there are none
   - out of date (training logged in the block since): one line. There is no Refresh: the block shows
     as it was then.
-  - the facts as rows: Sessions, the lift that moved most, then what the next block came to once
-    decided ('Next block', and the row after it: the link to the plan, or a line saying why not),
-    then the block in detail (a row to its page; from there each section is a page: Parts)
+  - the facts as rows: Sessions, the lift with the most sessions, then the next block: while it is
+    still to decide, its card in the What changes row's place (NextCycleCard, until v2/17g replaces
+    it with one Start and its sheet); once decided, 'Next block' and the row after it (the link to
+    the plan, or a line saying why not); then the block in detail (a row to its page; from there
+    each section is a page: Parts)
   - the foot holds one thing: Try again for the reading when asking again can help, else the link to
     talk it over with the coach
-  - below the rows, while the next block is still to decide: its card (CycleBody, NextCycleCard, until
-    v2/17g replaces it with one Start and its sheet) in a chunk of its own: on the page the server
-    rendered, its markup is kept as sent and hydrated in place once its code arrives (review-body.ts),
-    so nothing is replaced. If the code fails to load, the card reads as sent, inert, with one red
-    line and Try again, which reloads: Chromium keeps a failed module fetch for the document's
-    lifetime.
+
+  The card is loaded after hydration, as a chart's frame is, so its code and styles (with
+  ChoiceGroup's, SessionCard's and WeekStrip's) are neither initial JS nor render-blocking CSS: until
+  then, and without JavaScript, its title and words. The view loads it itself, so any later reload of
+  the page's data (a refused Start) leaves it, and what it says, where it is. If its code fails to
+  load, one red line with Try again, which reloads: Chromium keeps a failed module fetch for the
+  document's lifetime.
 
   A review written before M6 says its summary alone, and that the numbers were not kept.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Component } from 'svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
-	import ServedInPlace from '../../../today/panels/ServedInPlace.svelte';
-	import ServedMarkup from '../../../today/panels/ServedMarkup.svelte';
 	import type { CycleReviewData } from './cycle-data';
 	import Reading from './Reading.svelte';
-	import type { BodyProps } from './review-body';
 	import { DETAIL, partHref } from './review-links';
-	import { takeOver } from './take-over';
 	import type { ReadingState } from './write-up';
 
 	interface Props {
 		review: CycleReviewData;
-		/** The body's code (the next block's card), when the load waited for it (+page.ts, review-body.ts). */
-		Body?: Component<BodyProps<CycleReviewData>>;
-		/** The body's code while the page the server rendered hydrates. */
-		body?: Promise<Component<BodyProps<CycleReviewData>>>;
-		/** The body as the server rendered it, kept as sent until its code arrives. */
-		served?: string;
 	}
 
-	let { review, Body, body, served }: Props = $props();
+	let { review }: Props = $props();
 
-	/** The markup on the server; in the browser, the same element kept as sent (no props). */
-	const Held: Component<{ markup: string }> = import.meta.env.SSR
-		? ServedMarkup
-		: (ServedInPlace as Component<{ markup: string }>);
-	let article = $state<HTMLElement>();
-	let failed = $state(false);
-	/** The body (CycleBody) has something to show: the next block, still to decide. */
-	const hasBody = () => review.next?.state === 'open';
+	// The card's styles move into the lazily loaded part that uses them (the m6-plan budget lever):
+	// not imported where the server can reach it, or its CSS, with ChoiceGroup's, SessionCard's and
+	// WeekStrip's, would be render-blocking on every review page.
+	const never = () => new Promise<never>(() => {});
+	const card = import.meta.env.SSR ? never() : import('./NextCycleCard.svelte');
 	/** Between the line's sentence and its control: a space the template would trim as a literal. */
 	const SPACE = ' ';
-
-	// The body the server sent, hydrated in place once its code arrives.
-	$effect(() =>
-		takeOver(
-			article,
-			body,
-			{
-				get review() {
-					return review;
-				}
-			},
-			() => {
-				// Nothing to load when the review has no next block to decide: the body renders nothing.
-				if (!hasBody()) return;
-				// The card as sent reads, but nothing in it posts: its code is what decides.
-				article?.querySelector(':scope > [data-served]')?.setAttribute('inert', '');
-				failed = true;
-			}
-		)
-	);
 	const adherence = $derived(review.adherence);
 	const narration = $derived(review.narration);
 	/** What the Sessions row adds for a screen reader: its percentage, or that nothing was due. */
@@ -121,7 +90,6 @@
 	aria-describedby={review.legacy ? undefined : 'review-summary'}
 	data-testid="cycle-review"
 	data-kind="cycle"
-	bind:this={article}
 >
 	<div class="top">
 		<a
@@ -172,7 +140,32 @@
 					<ListRow static title={review.leadLift.name} value={review.leadLift.value} />
 				</li>
 			{/if}
-			{#if review.nextFact && review.nextFact.value !== null}
+			{#if review.next?.state === 'open'}
+				<!-- The card, in the What changes row's place (8.1) until v2/17g; the one row that is not a ListRow. -->
+				<li>
+					<div class="card">
+						{#await card}
+							<section class="next" aria-busy="true" data-testid="next-cycle-slot">
+								<h3>{review.next.title}</h3>
+								{#if review.next.words}<p>{review.next.words}</p>{/if}
+							</section>
+						{:then { default: NextCycleCard }}
+							<NextCycleCard next={review.next} reviewId={review.id} />
+						{:catch}
+							<p class="failed" role="alert" data-testid="next-cycle-error">
+								Couldn’t load your next block.{SPACE}<span class="inline"
+									><button
+										type="button"
+										class="text-link"
+										data-strong
+										onclick={() => location.reload()}>Try again</button
+									></span
+								>
+							</p>
+						{/await}
+					</div>
+				</li>
+			{:else if review.nextFact && review.nextFact.value !== null}
 				<!-- What the next block came to, as rows of this list (spec 6.1: one row to a li, nothing between). -->
 				<li data-testid="next-cycle" data-state={review.nextFact.state}>
 					<ListRow static title="Next block" value={review.nextFact.value} />
@@ -202,23 +195,6 @@
 				</li>
 			{/if}
 		</ul>
-
-		<!-- The card's code failed to load: one red line over the card as sent, and a way out. -->
-		{#if failed && !Body && hasBody()}
-			<p class="failed" role="alert" data-testid="review-body-error">
-				Couldn’t load the rest of this review. Check your connection, then try again.{SPACE}<span
-					class="inline"
-					><button type="button" class="text-link" data-strong onclick={() => location.reload()}
-						>Try again</button
-					></span
-				>
-			</p>
-		{/if}
-		{#if Body}
-			<div class="rest"><Body {review} /></div>
-		{:else if served}
-			<Held markup={served} />
-		{/if}
 	{/if}
 
 	{#if foot === 'retry'}
@@ -297,10 +273,6 @@
 		padding-top: var(--space-6);
 	}
 
-	.rest {
-		display: contents;
-	}
-
 	.note,
 	.stale {
 		margin: 0;
@@ -373,10 +345,38 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* The card's code could not load: one red line over the card as sent. */
+	/* The card, in the What changes row's place until v2/17g: its own head, as the card has it, while its
+	   code loads (title and words), so what arrives replaces what was there. */
+	.card {
+		padding-block: var(--space-7);
+		border-bottom: 1px solid var(--color-hairline);
+	}
+
+	li:last-child > .card {
+		border-bottom: 0;
+	}
+
+	.next {
+		display: grid;
+		gap: var(--space-3);
+		min-width: 0;
+	}
+
+	.next h3 {
+		margin: 0;
+		font-size: var(--text-lg);
+		font-weight: var(--weight-semibold);
+	}
+
+	.next p {
+		margin: 0;
+		font-size: var(--text-sm);
+		color: var(--color-text-secondary);
+	}
+
+	/* The card's code could not load: one red line and a way out. */
 	.failed {
 		margin: 0;
-		padding-top: var(--space-6);
 		font: var(--type-secondary);
 		color: var(--color-danger);
 	}

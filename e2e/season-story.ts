@@ -2833,6 +2833,9 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		await expect(page.getByTestId('cycle-review')).toBeVisible();
 		// Its sections are the pages of the block in detail: each says its verdict.
 		await page.getByTestId('review-detail-row').click();
+		// The click starts a client navigation: read the lines once the Parts page has rendered them.
+		await expect(page).toHaveURL(/\?part=detail$/);
+		await expect(page.getByTestId('detail-line').first()).toBeVisible();
 		const ids = await page
 			.getByTestId('detail-line')
 			.evaluateAll((all) => all.map((el) => el.getAttribute('data-part')!));
@@ -2847,8 +2850,10 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 			await page.getByTestId('part-back').click();
 		}
 		await checkCycleReview(page, story);
-		// Back through the block in detail to the review.
+		// Back through the block in detail to the review: the second tap waits for the first's page,
+		// as the back link is one element whose href follows the part.
 		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(/\?part=detail$/);
 		await page.getByTestId('part-back').click();
 		await expect(page.getByTestId('cycle-review')).toBeVisible();
 		await shoot(page, testInfo, '6-cycle-review', true);

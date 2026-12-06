@@ -303,7 +303,7 @@ describe('a figure said “a week” counts the weeks from the owner’s first a
 describe('a cycle review as the screen shows it', () => {
 	const TODAY = '2026-11-23';
 
-	it('its title, what it came to, its counts, the lift that moved most, and the version it planned', () => {
+	it('its title, what it came to, its counts, the lift with the most sessions, and the version it planned', () => {
 		const applied = view({
 			decision: { state: 'applied', proposalId: 'p', versionId: 'v', versionNumber: 3 }
 		});

@@ -5,6 +5,7 @@
  * what cycleReviewData holds, never typed beside the fixture it came from.
  */
 import { describe, expect, it } from 'vitest';
+import { evaluateCycle, type CycleGoal } from '#lib/domain/programming/review/cycle.ts';
 import type { Finding } from '#lib/domain/programming/review/brief.ts';
 import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-snapshot.ts';
 import { cycleReviewData } from './cycle-data.ts';
@@ -14,6 +15,12 @@ import { nextBlockFact } from './next-block-facts.ts';
 import { blockSessionsStatement, exercisesPage, goalsPage } from './review-words.ts';
 
 const TODAY = '2026-11-23';
+const PLAN_TARGETS = {
+	band: {},
+	volumeFactor: 1,
+	planned: {},
+	label: 'From your program'
+} as const;
 
 /** The snapshot with these findings in place of its goals. */
 const withGoals = (goals: Finding[]): CycleReviewSnapshot => ({
@@ -87,6 +94,55 @@ describe('Goals, as the block review sees them', () => {
 		expect(goalsPage(withGoals([on])).statement).toBe('Your goal is on course');
 		expect(goalsPage(withGoals([off])).statement).toBe('Your goal is not on course yet');
 		expect(goalsPage(withGoals([off])).lead).toBeNull();
+	});
+
+	it('counts a goal once however many areas it spans, over what the cycle builder makes of it', () => {
+		const goal = (id: string, more: Partial<CycleGoal>): CycleGoal => ({
+			id,
+			title: `Goal ${id}`,
+			disciplines: ['strength'],
+			eventType: null,
+			eventDate: null,
+			targetPerformance: null,
+			measure: null,
+			...more
+		});
+		const { snapshot } = evaluateCycle({
+			block: {
+				lineage: 'block-1',
+				name: 'Base',
+				phase: 'accumulation',
+				weeks: [{ startsOn: '2026-10-05', kind: 'accumulation', targets: PLAN_TARGETS }]
+			},
+			today: '2026-10-13',
+			timeZone: 'America/Los_Angeles',
+			unit: 'kg',
+			distanceUnit: 'km',
+			sessions: [],
+			completedLineages: new Set(),
+			workouts: [],
+			sets: [],
+			runs: [],
+			recovery: [],
+			prescriptions: [],
+			exercises: new Map(),
+			goals: [
+				goal('hybrid', { disciplines: ['strength', 'running'] }),
+				goal('squat', { targetPerformance: 'Back squat 140 kg' })
+			],
+			previous: null,
+			next: null,
+			digest: { facts: [], workouts: [] }
+		});
+		const areas = snapshot.brief.findings.filter((f) => f.id.startsWith('goals:hybrid:'));
+		expect(areas.length, 'the builder makes a finding for each area of a goal').toBe(2);
+		const page = goalsPage(snapshot);
+		expect(page.rows.map((r) => r.label)).toEqual(['Goal hybrid', 'Goal squat']);
+		expect(new Set(page.rows.map((r) => r.id)).size, 'a row for each goal').toBe(2);
+		expect(page.statement).toBe('None of your goals is on course yet');
+		expect(page.rows[0]!.value).toBe('0 sessions · too soon');
+		const data = cycleReviewData(view({ snapshot }), [], { today: TODAY });
+		expect(data.detail.find((line) => line.part === 'goals')?.value).toBe('0 of 2 on course');
 	});
 
 	it('the page the review holds is the builder’s', () => {

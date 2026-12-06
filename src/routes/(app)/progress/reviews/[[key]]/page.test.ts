@@ -1,7 +1,7 @@
 /**
  * The reviews screen's universal load (+page.ts): the selected review's view is awaited, so the
- * server renders it and the browser hydrates it with no wait. The review's body (review-body.ts:
- * a weekly review's next week's card, a cycle review's next block) is markup
+ * server renders it and the browser hydrates it with no wait. A weekly review's body (review-body.ts:
+ * its next week's card) is markup
  * on the server; the hydrating load only starts its import, and any later load waits for it with
  * the view's. Nothing is imported without a selected review.
  */
@@ -96,29 +96,24 @@ describe("the reviews screen's universal load", () => {
 		await expect(run(load, data)).resolves.toMatchObject({ Body, served: undefined });
 	});
 
-	it("a cycle review's next block is its body: markup on the server, never awaited while hydrating", async () => {
+	it('a block review has no body: its card loads in its view, so nothing is served, imported or kept', async () => {
 		const selected = { kind: 'cycle', key: 'c-1' };
 		const cycle = { ...data, key: 'c-1', selected };
-		await expect(run(await loadModule({ browser: false }), cycle)).resolves.toEqual({
+		const shown = {
 			...cycle,
 			...whole,
 			View: expect.any(Function),
 			Body: undefined,
 			body: undefined,
-			served: '<section>the body</section>'
-		});
-		expect(servedBody).toHaveBeenCalledExactlyOnceWith({ review: selected });
-
+			served: undefined
+		};
+		await expect(run(await loadModule({ browser: false }), cycle)).resolves.toEqual(shown);
+		// Opened by a full load, and on any later load: the same, the hydrating one included.
 		const load = await loadModule({ browser: true, pathname: '/progress/reviews/c-1' });
-		importBody.mockImplementationOnce(() => new Promise(() => {}));
-		const hydrating = await Promise.race([
-			run(load, cycle),
-			new Promise((resolve) => setTimeout(() => resolve('held'), 1000))
-		]);
-		expect(hydrating).toMatchObject({ View: expect.any(Function), served: 'served' });
-		expect((hydrating as Record<string, unknown>)['body']).toBeInstanceOf(Promise);
-		await expect(run(load, cycle)).resolves.toMatchObject({ Body, served: undefined });
-		expect(importBody.mock.calls).toEqual([['cycle'], ['cycle']]);
+		await expect(run(load, cycle)).resolves.toEqual(shown);
+		await expect(run(load, cycle)).resolves.toEqual(shown);
+		expect(importBody).not.toHaveBeenCalled();
+		expect(servedBody).not.toHaveBeenCalled();
 	});
 
 	it('imports nothing for the list alone or a failed load', async () => {
