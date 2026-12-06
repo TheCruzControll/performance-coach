@@ -102,17 +102,22 @@ test.describe('/design → Workout', () => {
 		await expect(sheet).toBeHidden();
 		await expect(clocks.nth(1)).not.toHaveAttribute('data-paused', '');
 
-		const pills = panel.getByTestId('sync-pills').getByRole('status');
-		await expect(pills).toHaveText([
+		// The word and the pill say the same eight things (v2/12a); the word has no icon.
+		const words = [
 			'Saved',
-			'Saving…',
-			'Offline · 3 pending',
-			'Can’t connect · 3 waiting',
+			'Saving',
+			'Offline, 3 waiting',
+			'Can’t connect, 3 waiting',
 			'Retrying in 12 s',
 			'2 need attention',
-			'Sign in to sync · 4 waiting',
-			'Finish adding your passkey'
-		]);
+			'Sign in to sync',
+			'Add a passkey to sync'
+		];
+		const word = panel.getByTestId('sync-words');
+		await expect(word.getByRole('status')).toHaveText(words);
+		await expect(word.locator('svg')).toHaveCount(0);
+		await expect(panel.getByTestId('sync-pills').getByRole('status')).toHaveText(words);
+		await shoot(page, word, 'sync-words');
 		await shoot(page, panel.getByTestId('sync-pills'), 'sync');
 		await expectNoSideScroll(page);
 		expect(errors).toEqual([]);

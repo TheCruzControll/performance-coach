@@ -162,6 +162,7 @@ import {
 	closeSheet,
 	enterNumbers,
 	exerciseName,
+	finishFromLeaving,
 	goToExercise,
 	historyAfterDone,
 	readOutbox
@@ -1365,8 +1366,7 @@ async function finishWorkout(
 		strength
 	}: { sessionRpe: number; minutes: number | null; strength: boolean }
 ) {
-	await page.getByTestId('workout-menu-button').click();
-	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
+	await finishFromLeaving(page);
 	const sheet = page.getByTestId('finish-sheet');
 	await expect(sheet).toBeVisible();
 	if (strength) {

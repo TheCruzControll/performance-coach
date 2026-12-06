@@ -401,7 +401,22 @@
 		</BottomSheet>
 	</Section>
 
-	<Section title="Sync pill" gap="md">
+	<Section title="Sync status" gap="md">
+		<p class="caption">
+			The word beside the strength workout’s clock: red only when you are needed.
+		</p>
+		<ul class="pills" data-testid="sync-words">
+			{#each SYNC_STATES as status (status.state)}
+				<li>
+					<SyncPill
+						{status}
+						variant="word"
+						onopen={status.state === 'synced' ? undefined : () => {}}
+					/>
+				</li>
+			{/each}
+		</ul>
+		<p class="caption">The pill on the run and class pages and the resume line.</p>
 		<ul class="pills" data-testid="sync-pills">
 			{#each SYNC_STATES as status (status.state)}
 				<li><SyncPill {status} onopen={status.state === 'synced' ? undefined : () => {}} /></li>

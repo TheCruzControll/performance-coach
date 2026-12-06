@@ -44,6 +44,7 @@ import {
 	closeSheet,
 	enterNumbers,
 	exerciseName,
+	finishFromLeaving,
 	goToExercise,
 	historyAfterDone,
 	openMenu,
@@ -471,8 +472,7 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 	});
 
 	await test.step('7. Finish: the summary, then Done stores the workout', async () => {
-		await page.getByTestId('workout-menu-button').click();
-		await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
+		await finishFromLeaving(page);
 		// Done (v2/10g, F1) is the screen: it says the planned sets Finish leaves open, and its
 		// Finish is the confirmation. No session question: the effort is the sets' average (Q2).
 		await expect(finishSheet(page)).toBeVisible();

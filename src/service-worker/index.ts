@@ -7,7 +7,9 @@
  * files the previous version already cached instead of downloading them (lib/client/sw-precache.ts),
  * clean up old versions on activate (and take control of already-open pages), and serve:
  *   - precached files              → cache-first (versioned)
- *   - other build files            → cache-first, cached on first use (content-hashed, immutable)
+ *   - other build files            → cache-first, cached on first use (content-hashed, immutable);
+ *                                    real-user monitoring is one: it only beacons, so it is not
+ *                                    precached (CACHED_ON_FIRST_USE in precache-scope.ts)
  *   - prerendered pages            → cache-first, whatever the query string, so a workout page
  *                                    (/workout?start=…) reloads offline from the precache
  *   - page navigations             → network only, through the navigation preload (enabled on

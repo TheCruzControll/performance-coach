@@ -373,9 +373,10 @@ one that is not the day named is `BAD_DATE`; each writes nothing.
 
 `getCoachingMemory` (`services/coach/memory.ts`) builds one deterministic `MemorySnapshot`
 (`domain/coach/memory.ts`) from structured records, never from replayed chat, one query at a
-time, in at most `MEMORY_QUERIES` (18) queries:
+time, in at most `MEMORY_QUERIES` (19) queries:
 
-- **Profile** (≤ 9, `MEMORY_PROFILE_QUERIES`): goals by rank; the active program, version, week
+- **Profile** (≤ 10, `MEMORY_PROFILE_QUERIES`): the records the owner told the coach to forget
+  (below); goals by rank; the active program, version, week
   and phase; the last 14 days planned against done (`RECENT_DAYS`); strength baselines, measured
   or estimated; simple trends; exercise preferences with source and reason; equipment; active
   injuries and the movements to avoid.
@@ -384,6 +385,16 @@ time, in at most `MEMORY_QUERIES` (18) queries:
   recovery notes; recent decisions with their why; pending proposals and recently decided ones
   with the owner's reasons; weekly and cycle reviews; other threads' summaries and workout
   analyses.
+
+**Forgotten records** (v2/20c). 'Forget this' on What the coach knows writes one row to
+`coach_memory_forgotten` (owner, source type, source id); Undo deletes it. The records half is read
+whole and then `withoutForgotten` (`domain/coach/memory.ts`) drops every pain report, decision (a
+program's `decision` or a coach's `note`) and proposal whose source is listed, so a forgotten
+record frees no slot in its section's limit. `get_training_preferences`'s pain list
+(`listRecentPainReports`) leaves them out the same way. Nothing is deleted: the record stays where
+it was (the workout's pain report, the plan's decisions, the proposal's page), and the tools that
+read history directly still find it. `forgetMemoryItem` and `rememberMemoryItem`
+(`services/coach/memory.ts`) accept only `FORGETTABLE_SOURCES` and an id that fits the kind (a uuid, or a program decision's numeric id, checked by `isForgettableId`).
 
 Every item carries its `SourceRef`, and every stored string is wrapped as `untrusted_text` (at
 most `MEMORY_TEXT_MAX` characters). `domain/coach/memory-format.ts` serialises the snapshot

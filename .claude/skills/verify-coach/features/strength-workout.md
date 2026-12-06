@@ -16,6 +16,11 @@ when a machine is taken, and finishes. The workout is then in History and Today 
   the clock · everything saved', All exercises, Add an exercise, Pause or Resume the clock (Reset
   when paused), the rest's Pause and Start again while one is held, and Rest and sounds over it.
   Walk: `verify run e2e/workout-rest.e2e.ts` (its clock tests).
+- `leaving` is the top line's × (named 'Leave the workout'): 'Leave lower body & pull?' with Come
+  back to it later (to Today, the workout kept), Finish here and Discard it. Finish here with
+  planned sets open asks 'Finish here?' (what it keeps and leaves as not done) before Done; Discard
+  it says what it does, with a red Discard it and Keep going. A press on the sheet after Escape or
+  Keep going discards nothing. Walk: `verify run e2e/workout-leave.e2e.ts`.
 - `finish` ends the workout and shows it in History and in the exercise's own history.
 - `this-hurts` offers Stop and gentler options, and never push-through wording.
 - `dislike` removes an exercise from next week and lists it in Profile.

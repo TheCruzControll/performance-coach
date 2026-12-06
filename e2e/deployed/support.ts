@@ -326,7 +326,7 @@ export const weightField = (page: Page) =>
 export const repsField = (page: Page) =>
 	numbers(page).getByRole('spinbutton', { name: 'Reps', exact: true });
 
-/** The workout's sync status in its top line: 'Saved', 'Offline · 3 pending'. */
+/** The workout's sync status in its top line: 'Saved', 'Offline, 3 waiting'. */
 export const syncPill = (page: Page) => page.getByTestId('sync-pill');
 
 /** Opens the set's numbers from its large numeral. */
@@ -499,6 +499,10 @@ export async function finishWorkout(page: Page): Promise<void> {
 	await page.getByTestId('workout-menu-button').click();
 	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
 	const done = page.getByTestId('finish-sheet');
+	// Planned sets still open: Finish here? asks first (v2/11b, S9); Finish workout goes on to Done.
+	const early = page.getByTestId('finish-early-go');
+	await expect(early.or(done)).toBeVisible();
+	if (await early.isVisible()) await early.click();
 	await expect(done.getByTestId('workout-summary')).toBeVisible();
 	await done.getByTestId('finish-done').click();
 }

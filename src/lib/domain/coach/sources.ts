@@ -44,7 +44,10 @@ export interface SourceRef {
 	label?: string;
 	/** The day the record is dated, `YYYY-MM-DD`. */
 	date?: string;
-	/** For a set, a run or a pain report: the workout it was logged in, which History opens. */
+	/**
+	 * For a set, a run or a pain report: the workout it was logged in, by its client id (the id
+	 * /progress/workouts/<id> takes), never the row id.
+	 */
 	workoutId?: string;
 }
 

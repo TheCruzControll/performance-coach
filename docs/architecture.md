@@ -617,7 +617,10 @@ docs/agent-architecture.md, ADR 0013 and ADR 0014; the tools catalogue is docs/c
 
 The agent never imports `server/db`, types included (ESLint): it reads only `serialTools` from
 `ToolContext`. Migrations `0023` to `0027` add the conversations, the proposals' columns, their
-guards and the coach indexes.
+guards and the coach indexes; `0039` adds `coach_memory_forgotten`, the records the owner told the
+coach to forget (a pain report, a decision or a proposal, named by type and id; owner-keyed, removed
+with the owner, no guards, and the backups take it with no edit): the memory snapshot leaves them
+out and the records themselves stay.
 
 ## Analytics (M6)
 
@@ -908,7 +911,8 @@ flowchart TD
   state as live. Workout data lives in IndexedDB instead ("Offline workouts (M4)"). Prerendered
   pages, the three workout pages among them, are served from the precache whatever their query
   string, so `/workout?start=…` reloads offline. It leaves out what no page requests: the root
-  layout's stylesheets that SvelteKit inlines into every page, the brand strokes.
+  layout's stylesheets that SvelteKit inlines into every page, the brand strokes, and
+  real-user monitoring (`CACHED_ON_FIRST_USE`: it only beacons, so it is cached on first use).
 - Offline UX: the `/offline` screen renders inside the app shell (tabs keep working), and
   `src/hooks.client.ts` marks network failures during client-side navigation (`__data.json`
   fetch errors) as `offline`, so `src/routes/ErrorView.svelte` shows the designed offline state

@@ -2,7 +2,8 @@
   @component
   The workout's top line in focus mode (v2/10d, spec 3.2): the × at the left (the `close` snippet:
   the workout menu's trigger until v2/11's Leaving), and at the right the sync status (`status`,
-  the pill until v2/12 makes it a word) before the clock (`time`, the stopwatch, plain). No title:
+  one quiet word, v2/12a) and a dot before the clock (`time`, the stopwatch, plain): 'Saved · 12:40'.
+  The dot shows only between a word and a clock (Done has no clock, Finished no clock). No title:
   the exercise is the screen; the workout's title stays the page's heading for assistive tech,
   visually hidden (`title`; 'Workout' while restoring). Each place is kept while its piece loads,
   the × a 44 × 44 box, so the line never moves when they arrive. It applies --safe-top and the
@@ -33,6 +34,10 @@
 	}
 
 	let { title, close, back, backLabel = 'Workout', status, time }: Props = $props();
+
+	/** Between the word and the clock, as Paper's one text draws it: U+0020 U+00B7 U+0020. A value, not
+	    markup, which Svelte would trim. */
+	const DOT = ' · ';
 </script>
 
 <header class="top" data-testid="workout-header">
@@ -47,6 +52,7 @@
 	{/if}
 	<div class="right">
 		{@render status?.()}
+		<span class="dot" aria-hidden="true">{DOT}</span>
 		{@render time?.()}
 	</div>
 </header>
@@ -89,8 +95,24 @@
 		flex: 1;
 		align-items: center;
 		justify-content: flex-end;
-		gap: var(--space-2);
+		/* The dot is the space between the word and the clock (v2/12a). */
+		gap: 0;
+		min-width: 0;
 		min-height: var(--touch-target);
+	}
+
+	/* Paper 'Saved · 12:40': one text, so the dot's spaces are drawn (U+0020 U+00B7 U+0020). It shows
+	   only between a word and a clock: Done (no clock) and Finished (the word alone) have none, and
+	   it appears with them, a box that is new, not a shift. */
+	.dot {
+		display: none;
+		white-space: pre;
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+	}
+
+	.right:has(:global([data-testid='sync-pill'])):has(:global([role='timer'])) .dot {
+		display: inline;
 	}
 
 	/* At a desk the line sits at the window's corners, 40 down and 48 in, with no bar (Paper 11

@@ -53,6 +53,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   nothing in the weekly review draws a chart any more. The gallery has no shot of the week in
   detail. Closed by: `v2/17f`, which deletes the two components and the unused fields, and adds
   the gallery's `weekly-review-detail`.
+- **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
+  `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
+  `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),
+  and it is not a button, since nothing waits (Q5; E1's legend says 'Tap any of them'). Offline
+  says its count, `Offline, 4 waiting` (Q6; Paper's R6 draws `Offline, will sync`), and just
+  `Offline` when none waits. `Sign in to sync` is red text, not a button, until `v2/12c` gives the
+  sheet its signed-out kind, so the signed-out page is the way in until then. Closed by: the
+  owner's answers, or each default confirmed when `v2/12`'s last sub-row merges.
 - **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
   Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
   and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'
@@ -439,6 +447,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   the rest again are the clock's sheet's rows (v2/11a) while a rest runs,
   on the resting screen, a set not saved included; with auto-start off, a set starts no rest and
   the workout offers none (Train's More keeps its rest timer). Closes on the owner's answer to Q5.
+- **Finish workout in Finish here? opens Done, not a finish (Q8, the default built by v2/11b).**
+  The ×'s Finish here asks 'Finish here?' when planned sets are open, and its Finish workout opens
+  Done, whose own Finish commits, so the note and the minutes stay one tap away. The alternative is
+  to commit at once (one tap fewer, no note or minutes there). Closes on the owner's answer to Q8.
+- **The More menu on the run and class pages still has the v1 words (v2/11b).** Finish workout,
+  Settings and Discard workout, with 'Keep it', stay buttons in a footer: only the strength
+  workout's × leaves in rows. Closes with v2/13d and v2/13f, which move those pages to the top
+  line's ×.
 - **`/design` → Workout does not show the clock's sheet (v2/11a).** Its spec (§20) asks for a
   specimen of `ClockSheet` beside the set's sheets, running and paused with a rest held; the build
   left `WorkoutPanel.svelte` alone while `v2/13a` edits it. Until then the sheet is audited and
@@ -658,12 +674,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (a 56rem dialog from 1024 px for its table), so the prop and its `.wide .sheet` rule are dead
   code in every route's CSS. Closes when a sheet needs a table again, or when the prop and the
   rule are removed.
-- **What the coach knows rests on defaults the owner has not confirmed (`v2/20b`, Q1, Q3, Q4,
-  Q11).** Each row is a record in its own words, not Paper's coach-voiced sentence (Q3); the page
-  is one Profile screen, `/profile/coach`, reached from History and from Profile (Q4), titled
+- **What the coach knows rests on defaults the owner has not confirmed (`v2/20b`, `v2/20c`, Q1, Q2,
+  Q3, Q4, Q11).** Each row is a record in its own words, not Paper's coach-voiced sentence (Q3); the
+  page is one Profile screen, `/profile/coach`, reached from History and from Profile (Q4), titled
   'What the coach knows' everywhere (Q11); what Profile holds only offers 'Change it in Profile',
-  never Forget (Q1, with `v2/20c`). Closes when the owner answers each, or asks for the other
-  default.
+  and Forget this is offered only for a pain report, a decision and a turned-down proposal (Q1);
+  Forget leaves the record out of the coach's memory and keeps it where it was (Q2). Closes when the
+  owner answers each, or asks for the other default.
 - **What the coach knows is placed as Profile's other screens are, not as the spec draws it
   (`v2/20b`).** The spec puts its list at x = 288 and its title at x = 800 and 110 px down at a
   desk (Paper's 48 px of padding, a 22 px place for the hidden back link, then 40, in the readable
@@ -672,11 +689,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   40 px down. This one matches About this app's, so a move between them keeps the list and the
   title still, and its e2e checks the list's x and the title's x and y against About's. Closes when
   the owner asks for Paper's 288, 800 and 110 px, which moves every Profile screen.
-- **A row of what the coach knows with no link never shows its reason (`v2/20b`).** A decision, and
-  a trend whose source is a date, has no sheet in 20b, so its `detail` (for a decision, the coach's
-  why) is drawn nowhere; on a phone its `from` (who decided it, and the day) sits under the words,
-  where spec 4.7.1 says the sheet says it. Closed by: v2/20c giving decisions their sheet, and the
-  owner's answer for link-less trends.
+- **A trend whose source is a date has no sheet, so what it holds is shown nowhere else (`v2/20b`,
+  `v2/20c`).** A decision has a sheet since `v2/20c` (who made it, the day and why, with Forget), so
+  the closing condition's first half is met. A trend's source is a date, which has no screen, and
+  it cannot be forgotten, so its row stays a plain fact: its `detail` ('Going up') is drawn
+  nowhere, and on a phone its `from` ('Your log') sits under the words, where spec 4.7.1 says a
+  sheet says it. Closes when the owner answers whether a trend should have a sheet.
+- **A forgotten record can only be brought back from the line that appears when it is forgotten
+  (`v2/20c`).** The page draws a forgotten row as one line with Undo until it is left or reloaded;
+  after that the list does not show it, and nothing lists what was forgotten (spec 4.7.2: 'A reload
+  after Forget shows the list without the item'), so the owner cannot undo from the app, though the
+  row is one `DELETE` away (`rememberMemoryItem`). Closes when the owner asks for a place that lists
+  what the coach was told to forget.
+- **A forgotten record leaves only the coach's memory snapshot and its pain list (`v2/20c`, Q2).**
+  The coach's other tools (`get_workout`, the proposals, the plan's decisions) read history
+  directly, as the spec decides, so a forgotten record can still be found if the coach asks for
+  the workout, the plan or the proposal. Closes when the owner asks for those tools to leave a
+  forgotten record out too.
 - **`GET /api/coach/memory` has no reader in the app now (`v2/20b`).** The page reads the same view
   in its own load, so the endpoint, which answers `{ asOf, items }`, is kept only as the spec says
   (D20) and is covered by its integration test. Closes when the owner decides the endpoint goes,
@@ -1114,6 +1143,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
+- **The leaving sheet's Discarding step shows its busy and error states only on a start that
+  never landed (v2/11b).** Discarding an ordinary workout folds the abandon into the view at once,
+  so the workout turns empty and the menu closes before the write settles: a failed abandon write
+  shows the store's not-saved state, never A7's red line. The busy row and the line are reachable
+  only through a refused or stuck start (`store.discard`, `store.tryAgain`), which only
+  `start.test.ts` covers, at unit level; no e2e drives them from the menu. Closed by: an e2e that
+  seeds a refused start and fails the discard, or removing the two states from A7.
 - The Add session sheet has no e2e or verify-coach coverage yet.
 
 - **`e2e/reviews-sections.serial.e2e.ts` hit `deadlock detected` once in `afterAll`'s
