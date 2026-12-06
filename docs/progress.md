@@ -178,6 +178,21 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **A screen drawn under the finger ignores a double tap's second click (the live strength workout,
+  found by the `v2/11d` review).** A fast double tap on Done landed its second click on Start next
+  set or an effort chip, and one on Start next set landed on the next set's Done and logged a set
+  nobody did. `settle()`, which `v2/11d` gave All exercises, is now `createSettle` in
+  `src/routes/workout/settle.ts`. StrengthView opens its 400 ms window when the screen drawn in the
+  set's place changes (the rest or the set, by kind and set, not the rest's clock; or Try again
+  saving) within 500 ms of a `pointerdown`: the set's screens take `pointer-events: none`, so focus
+  and keys never wait. A swap no tap caused (another device, a refusal, a sync) opens none. All
+  exercises' close keeps its `inert` window. The window is an animation on the document's timeline,
+  not a timer, so a test's paused clock does not hold it open, and it is ended if the view goes.
+  Unit: `settle.test.ts`. e2e: three tests in `workout-log.e2e.ts` (a double tap on Done, one on
+  Start next set, a tap after the window, read in the page's own time) and one in
+  `workout-rest.e2e.ts` (Enter at once after Done), which are CI's to prove. The same-button repeat
+  on the run's Log segment is not covered (`docs/known-issues.md`). `precacheKb` and
+  `precacheFiles` are not changed; the one small file joins the `/workout` chunk, which CI measures.
 - **Instrument v2 Body weight as a Progress view (`v2/18c`), the third of six for `v2/18`.**
   `/progress?view=weight` is a view (`params.ts`, `Body weight · Progress`) and the home's Body
   weight row links to it, in one decimal and in every home state (the weight read joins the home's
@@ -522,6 +537,25 @@ and updates milestones.md.
   page takes back 2.7 KB: 289 files and 1,087.2 KB decoded (459.7 KB gzip), measured on the fix
   round's head (run 47660548288). The unit run, the e2e run (the strength focus specs
   prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
+- **Instrument v2 the run's screens and sheets, built and not wired (`v2/13c`), the third of seven
+  for `v2/13`.** Nothing the owner sees changes: no page imports them until `v2/13d` rewrites
+  `RunView`. `run/SegmentScreen` (the label and dashes that open Segments, the XL and M numerals as
+  buttons, the hint that keeps the room of the longest, Done, 'Something went differently'),
+  `run/RecoveryScreen` (the resting screen's engine over the recovery's rest: Last with Change,
+  Next, the button quiet until the recovery is over), `run/SegmentsScreen` (a MenuRow per
+  `segmentsRows` row), `run/RunEntrySheet` (distance and time steppers in the owner's unit, the
+  pace worked out as they are typed, one optional heart-rate row, one Use) and
+  `run/AddSegmentSheet` (the eight kinds, the last picked marked). Done and Start answer only
+  after 500 ms on their screen (`settled`, in `run-screen.ts`). `MenuRow` gains `dim` (not the
+  spec's `quiet`, which v2/11d already uses for secondary words), `column` and `data-state`; 2048
+  combinations of its old props render byte for byte as before (a scratch comparison against the
+  previous file, not kept). Their tests render with the server, from the real domain builders
+  (`tests/fixtures/run-view.ts`), with an always-open sheet standing in for BottomSheet
+  (`tests/fixtures/OpenSheet.svelte`), as the server never mounts a closed sheet's body. Not here,
+  for `v2/13d`: `ActiveWorkout.back` and `.resting`, the recovery's rest started on arrival,
+  prefetching each sheet, and every dispatch. The budgets line (about +9 KB JS and +3 KB CSS in
+  the run route's lazy chunks) is CI's to measure; nothing here is imported by the precached
+  `/workout` strength path.
 - **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
   four for `v2/12`.** The strength workout's top line says the sync status as one word of
   tertiary text, no icon and no pill, then a dot and the clock: `Saved · 12:40`,
@@ -777,6 +811,22 @@ and updates milestones.md.
   here for the last 12 weeks'. `/progress` is sent each closer as its row (`summaryOf`), not its
   rows, lines and twins. No schema change, no metric changes. CI proves the route budgets and the
   e2e (the closer readers go to the page: `gotoCloser`); the leaf only loses the disclosure.
+- **Instrument v2 Running's and Recovery's pages are in words (`v2/15d`), the fourth of eight for
+  `v2/15`.** Best efforts and races says its newest ('Your fastest 5K came this month', 'You raced
+  a 10K last month') over a row for each distance's best effort and each reported race (its time,
+  and its day in the third column, a day this week as its weekday, the newest in 600), then the
+  longest run and the easy heart rate, with 'No race in these weeks' as a quiet note when none is
+  reported. Heart rate ('Your easy runs average 146 bpm'), Pace by run type ('Your tempo pace is
+  quicker', 'Your paces are holding') and Your notes ('12 check-ins in the last 12 weeks', each
+  note as text with its day under it) say theirs over their own rows. The review of `v2/15c` closes
+  here: Weekly volume's sentence decides on the number (a first week says 'You’ve done 12 hard sets
+  so far this week' and a mean too small to print says 'fewer than 0.1', not 'No hard sets'); a
+  page's own back link is the browser's Back when the page was opened from the view, so the Look
+  closer row is in view again (the link still works for a deep link and without JavaScript); a
+  closer page the first week has no closer for draws the week's rows its lead points at; a long
+  Look closer answer wraps at 320 px; and `docs/performance.md` and `docs/testing.md` and
+  `e2e/timings.json` carry 15c's measures. No schema change, no metric changes. CI proves the route
+  budgets and the e2e.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the

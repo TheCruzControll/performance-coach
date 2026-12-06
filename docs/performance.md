@@ -1482,8 +1482,8 @@ main's run 47673216834):
 
 - **`/(app)/progress` initial JS** 61.9 KB of its 62 KB (main 62.0 KB, so 0.1 KB lower), CSS 11.2 KB
   of 14.5. **It is 0.1 KB under its limit**: a later sub-row that touches the Progress leaf has no
-  room to add, only to move out. `ProgressScreen` still draws the Look closer rows' twins (they
-  move with `v2/15c`), so it keeps `ChartTable`; the row adds `'numbers'` to `DETAILS` in
+  room to add, only to move out. `ProgressScreen` still drew the Look closer rows' twins then (they
+  moved with `v2/15c`, below), so it kept `ChartTable`; the row adds `'numbers'` to `DETAILS` in
   `detail.ts`, which the leaf shares, and takes `detailName`, `detailTitle` and `detailBack` out of
   it into `detail-page.ts`, which only the detail route imports. The fix round's words (the
   numbers' rows) are in `screens/` and `progress-words.ts`, server-side, and add nothing to it.
@@ -1497,6 +1497,39 @@ main's run 47673216834):
   data 4.2 KB gzip (18.4 KB); beside it `/progress/overview/how` 116.5 ms, p95 122.0 ms, 2.5 KB gzip
   (8.9 KB). Both are within the 300 ms and 32 KB gates; the numbers' page data is How's plus the rows
   and every table twin.
+
+## Look closer pages (v2/15c)
+
+The row turns each Look closer row into a link and adds `CloserPage.svelte` to the detail route,
+with the closers' bodies and table twins. CI's `pnpm budgets` on the pull request's head (run
+47686688227), against its base (run 47683484391):
+
+- **`/(app)/progress` initial JS** 61.7 KB of its 62 KB (base 61.9 KB), CSS 11.0 KB of 14.5 (base
+  11.2 KB): the closers' markup and `ChartTable` for their twins left the leaf. It has **0.3 KB**
+  of JS left, so `v2/15d` and `v2/15e` move code out of it or add nothing.
+- **`/(app)/progress/[view]/[detail]`** 59.1 KB JS (base 58.2 KB, **2.9 KB** under 62) and 9.5 KB CSS
+  (base 9.3 KB): `CloserPage` and the closers' rules come to the route, which draws no chart body.
+- **Precache** 292 files and 1,088.9 KB of 300 and 1,100 (base 292 and 1,090.7 KB, 1.8 KB lower), on
+  base 582cf835, before main's #838 was merged in.
+- **`ChartTable`** is still in the leaf for Body weight's inline How (v2/18), the one screen that
+  draws its twins itself; every other view's twins are on a page.
+
+## Running's and Recovery's pages (v2/15d)
+
+The row words the two views' Look closer pages (`screens/running.ts`, `progress-words.ts`, server
+side) and makes the page's way back the browser's Back when it was opened from the view
+(`afterNavigate`, `cameFromBack` and the page's click handler, in the detail route). CI's `pnpm
+budgets` on the pull request's first head (run 47693583083):
+
+- **`/(app)/progress` initial JS** 61.7 KB of its 62 KB (main 61.8 KB, no growth), CSS 11.1 KB of
+  14.5: **0.3 KB** of JS left, as `v2/15c` left it.
+- **`/(app)/progress/[view]/[detail]`** 59.7 KB JS (`v2/15c`: 59.1 KB, so **2.3 KB** under 62, not
+  2.9) and 9.5 KB CSS (unchanged): the way back's handler and `cameFromBack`, `parseView` and
+  `parsePeriod` come to the route. `v2/15e` and `v2/15g` read their headroom from here.
+- **Precache** 286 files and 1,036.8 KB decoded (442.2 KB gzip) of 300 and 1,100, with no new file;
+  the root layout's inlined CSS is 16,098 and AppShell's 3,347 of 16,384 characters.
+
+The fix round (a `leaving` flag, one more selector and the words' order) was not measured again.
 
 ## History as rows (v2/16b, v2/16c)
 

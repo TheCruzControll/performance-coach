@@ -536,6 +536,103 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await expect.poll(async () => (await setLogs(page)).length).toBe(1);
 	});
 
+	/**
+	 * A point both Done and Start next set cover: Done's lowest 22 px are Start next set's highest
+	 * (Done spans 82 to 154 px above the screen's foot, Start next set 44 to 104), so a double tap
+	 * in the middle of that overlap on one lands its second click on the other, once the screen has
+	 * swapped.
+	 */
+	const overlap = async (page: Page) => {
+		const box = (await done(page).boundingBox())!;
+		return { x: box.x + box.width / 2, y: box.y + box.height - 11 };
+	};
+	const inside = async (target: Locator, at: { x: number; y: number }) => {
+		const box = (await target.boundingBox())!;
+		return (
+			at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y && at.y <= box.y + box.height
+		);
+	};
+	/** Two clicks at one point, as a fast double tap lands them. */
+	const doubleTap = async (page: Page, at: { x: number; y: number }) => {
+		await page.mouse.click(at.x, at.y);
+		await page.mouse.click(at.x, at.y);
+	};
+
+	test('a double tap on Done logs one set, ends no rest and records no effort', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '120' });
+		const at = await overlap(page);
+		await doubleTap(page, at);
+		await expect(resting(page)).toBeVisible();
+		await expect.poll(async () => (await setLogs(page)).length).toBe(1);
+		// The second click fell on what the resting screen drew under the finger: Start next set.
+		expect(await inside(page.getByTestId('start-next'), at)).toBe(true);
+		// Past the window: the rest is still held, no effort was picked, and no second set was logged.
+		await page.waitForTimeout(600);
+		await expect(resting(page)).toBeVisible();
+		await expect(resting(page).getByRole('radio', { checked: true })).toHaveCount(0);
+		expect(await setEdits(page)).toEqual([]);
+		expect(await setLogs(page)).toHaveLength(1);
+	});
+
+	test('a double tap on Start next set ends the rest and logs no second set', async ({ page }) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '120' });
+		await done(page).click();
+		await expect(resting(page)).toBeVisible();
+		await expect.poll(async () => (await setLogs(page)).length).toBe(1);
+		await page.waitForTimeout(600);
+		const start = (await page.getByTestId('start-next').boundingBox())!;
+		const at = { x: start.x + start.width / 2, y: start.y + 11 };
+		await doubleTap(page, at);
+		await expect(resting(page)).toHaveCount(0);
+		await expect(logger(page)).toBeVisible();
+		// The second click fell on what the set screen drew under the finger: its Done.
+		expect(await inside(done(page), at)).toBe(true);
+		await page.waitForTimeout(600);
+		expect(await setLogs(page)).toHaveLength(1);
+		await expect(line(page)).toHaveText(/^Leg press · set 2 of 3/);
+	});
+
+	test('a deliberate tap after the window works: Start next set, then Done', async ({ page }) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '120' });
+		// The page's own pointerdown, on the page's clock, so the window's length is read from the tap.
+		await page.evaluate(() => {
+			window.addEventListener(
+				'pointerdown',
+				() => ((window as unknown as { tapAt: number }).tapAt = performance.now()),
+				{ capture: true }
+			);
+		});
+		/** Waits, in the page, until the screens take the pointer again; how long after the tap. */
+		const untilPointerBack = () =>
+			page.evaluate(async () => {
+				const el = document.querySelector('[data-testid="workout-main"] .screens')!;
+				while (getComputedStyle(el).pointerEvents === 'none')
+					await new Promise((resolve) => requestAnimationFrame(resolve));
+				return performance.now() - (window as unknown as { tapAt: number }).tapAt;
+			});
+		/** A click at the centre with no actionability wait: it lands only if nothing holds it. */
+		const tapCentre = async (target: Locator) => {
+			const box = (await target.boundingBox())!;
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		};
+		await done(page).click();
+		await expect(resting(page)).toBeVisible();
+		expect(await untilPointerBack()).toBeLessThan(600);
+		await tapCentre(page.getByTestId('start-next'));
+		await expect(resting(page)).toHaveCount(0);
+		await expect(logger(page)).toBeVisible();
+		expect(await untilPointerBack()).toBeLessThan(600);
+		await tapCentre(done(page));
+		await expect(resting(page)).toBeVisible();
+		await expect.poll(async () => (await setLogs(page)).length).toBe(2);
+		expect((await setLogs(page)).map((m) => m.payload.setIndex)).toEqual([1, 2]);
+	});
+
 	test('the logger never moves between sets, and nothing shifts', async ({ page }) => {
 		// Sync refused rather than held, so the network idles between taps (expectStableBoxes
 		// waits for it).

@@ -89,7 +89,7 @@ export interface Closer {
 	answer: string | null;
 	/** The kept test id of the section it replaces, on its rows: strength-groups, running-hr … */
 	testid?: string;
-	/** The page's sentence (an h2): Strength's own words; the others' is their title until v2/15d. */
+	/** The page's sentence (an h2): each closer's own words (v2/15c, v2/15d); All lifts' is its title until v2/15e. */
 	statement: string;
 	/** A label over the rows ("Hard sets last week"); null for none. */
 	heading: string | null;
@@ -100,10 +100,22 @@ export interface Closer {
 	valueWidth?: ValueWidth;
 	/** The rows' third column, when not the default. */
 	changeWidth?: ChangeWidth;
-	lines: { text: string; testid?: string }[];
+	lines: CloserLine[];
 	/** Rows that go to a page, drawn as ListRows (3.3): All lifts' other lifts. */
 	links: PageLink[];
 	twins: Twin[];
+}
+
+/**
+ * A line on a Look closer page, under its rows. `tone: 'note'` is a note under rows (Best
+ * efforts' race line): tertiary. A line with a `day` is a written note and the day under it
+ * (Your notes): its text is untrusted and drawn as text.
+ */
+export interface CloserLine {
+	text: string;
+	testid?: string;
+	tone?: 'note';
+	day?: string;
 }
 
 /** A Look closer row as a view draws it: a link to the closer's page (v2/15c). */
