@@ -12,11 +12,12 @@
  */
 import { MONTHLY_AFTER_WEEKS } from '#lib/domain/analytics/periods.ts';
 import { STALE_DAYS, TOLERANCE } from '#lib/domain/analytics/weight.ts';
-import { goalLine } from '#lib/domain/analytics/weight-goal.ts';
+import { goalLine, type MilestoneState } from '#lib/domain/analytics/weight-goal.ts';
 import { addDays, daysBetween, mondayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { DEFAULT_PERIOD, type Period } from '#lib/domain/analytics/period-names.ts';
 import { BODY_WEIGHT_RANGE } from '#lib/domain/profile/catalog.ts';
 import { cleanFloat } from '#lib/domain/units.ts';
+import { FURNITURE } from '#lib/ui/charts/palette.ts';
 import type { RecentWeighIn, WeightView } from '#lib/server/services/weight/read.ts';
 import { lookBackLabel, longerPeriod, slotWords } from '../progress-words.ts';
 import type {
@@ -43,6 +44,7 @@ import {
 	WEIGHT_LABEL,
 	WEIGHT_NEW,
 	weightStatement,
+	weightSummary,
 	type GoalFacts,
 	type LinePoint
 } from '../weight-words.ts';
@@ -52,6 +54,8 @@ import { row } from './parts.ts';
 export const ENTRY_ROWS = 2;
 
 const TITLE = 'Body weight trend';
+/** The milestone states that are a verdict on the trend as it is now, which a stale trend cannot give. */
+const STILL_JUDGED: ReadonlySet<MilestoneState> = new Set(['ahead', 'on_track', 'behind']);
 const GOAL_LINE_SUMMARY = ', against your goal’s line';
 
 /**
@@ -69,8 +73,9 @@ interface Slot {
 
 /**
  * The chart's slots (3.4): one a week from the period's first Monday (for Everything, the Monday of
- * the first weigh-in) to this week; by month, from the month of that Monday, when the span is over
- * MONTHLY_AFTER_WEEKS weeks.
+ * the first weigh-in) to this week; by month, from the month of that day, when the span is over
+ * MONTHLY_AFTER_WEEKS weeks. A month slot starts at the month of the first day itself (a first
+ * weigh-in on the 1st to 3rd has its Monday in the month before, which would add an empty month).
  */
 export function weightSlots(view: Pick<WeightView, 'from' | 'firstOn' | 'today'>): {
 	bucket: 'week' | 'month';
@@ -89,7 +94,7 @@ export function weightSlots(view: Pick<WeightView, 'from' | 'firstOn' | 'today'>
 	}
 	// The first of a month plus 31 days is always in the next month.
 	const firstOfNext = (day: IsoDate): IsoDate => `${addDays(day, 31).slice(0, 7)}-01`;
-	for (let start = `${monday.slice(0, 7)}-01`; start <= today; start = firstOfNext(start))
+	for (let start = `${first.slice(0, 7)}-01`; start <= today; start = firstOfNext(start))
 		slots.push({ start, end: addDays(firstOfNext(start), -1) });
 	return { bucket, slots };
 }
@@ -227,7 +232,7 @@ export function weightScreen(view: WeightView): ProgressScreen {
 				{
 					key: 'trend',
 					label: 'Trend',
-					token: '--chart-ink',
+					token: FURNITURE.muted,
 					points: points.map((point) =>
 						point ? { value: point.value, text: weightFigure(point.value) } : null
 					)
@@ -238,7 +243,7 @@ export function weightScreen(view: WeightView): ProgressScreen {
 		chart = {
 			body: 'line',
 			title: TITLE,
-			summary: `${ends.from} to ${ends.to}${guided ? GOAL_LINE_SUMMARY : ''}`,
+			summary: `${weightSummary({ unit, today, first: line.first, last: line.last, lastOn, stale })}${guided ? GOAL_LINE_SUMMARY : ''}`,
 			...ends,
 			data
 		};
@@ -306,7 +311,8 @@ export function weightScreen(view: WeightView): ProgressScreen {
 				longDay(stats.lowest.day, today)
 			)
 		);
-	if (line) {
+	// The first week draws no chart, so it has no change to say (spec 4: How is the trend only).
+	if (history && line) {
 		// The sentence's own number (the chart's last point less its first), never stats.change.
 		const change = line.last.value - line.first.value;
 		const slot = slotWords(slots[line.first.i]!.start, bucket, false);
@@ -341,10 +347,13 @@ export function weightScreen(view: WeightView): ProgressScreen {
 				`By ${longDay(goal.targetOn, today)}, from ${bodyWeightText(goal.startWeight, unit)} on ${longDay(goal.startOn, today)}`
 			)
 		);
-		const needed = goal.status.verdict === 'no_data' ? null : goal.status.requiredRate;
+		// A stale weight says when and no verdict (D9): no pace is asked of it, and no milestone still
+		// ahead is judged on the trend it holds. A milestone already hit or missed was judged on its day.
+		const needed = goal.status.verdict === 'no_data' || stale ? null : goal.status.requiredRate;
 		if (needed !== null)
 			figures.push(figure('needed', 'Needed a week', needed, signedWeightText(needed, unit)));
 		for (const milestone of goal.milestones) {
+			const judged = stale && STILL_JUDGED.has(milestone.status) ? 'no_data' : milestone.status;
 			const text = bodyWeightText(milestone.weight, unit);
 			figures.push(
 				row({
@@ -354,7 +363,7 @@ export function weightScreen(view: WeightView): ProgressScreen {
 					value: text,
 					label: `Milestone, ${longDay(milestone.day, today)}, ${text}`,
 					dataValue: cleanFloat(milestone.weight, 2),
-					notes: [{ text: MILESTONE_WORDS[milestone.status] }]
+					notes: [{ text: MILESTONE_WORDS[judged] }]
 				})
 			);
 		}

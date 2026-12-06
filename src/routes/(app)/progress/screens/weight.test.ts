@@ -146,6 +146,36 @@ describe('the chart’s slots', () => {
 	});
 });
 
+describe('the chart’s monthly slots, and the month of a first weigh-in early in it', () => {
+	it('start at the first weigh-in’s own month, not the month of its Monday', () => {
+		// Sunday 1 October 2023: its Monday is 25 September, so no September slot.
+		const { bucket, slots } = weightSlots({ from: null, firstOn: '2023-10-01', today: T });
+		expect(bucket).toBe('month');
+		expect(slots[0]).toEqual({ start: '2023-10-01', end: '2023-10-31' });
+		expect(slots).toHaveLength(38);
+		// Thursday 1 February 2024: its Monday is 29 January.
+		expect(weightSlots({ from: null, firstOn: '2024-02-01', today: T }).slots[0]!.start).toBe(
+			'2024-02-01'
+		);
+		// The third, a Tuesday (2 Oct 2023 was a Monday): the Monday is in the same month.
+		expect(weightSlots({ from: null, firstOn: '2023-10-03', today: T }).slots[0]!.start).toBe(
+			'2023-10-01'
+		);
+	});
+
+	it('leave no empty month at the head of the chart or its table', () => {
+		// One weigh-in a week, on Sundays, from 1 October 2023 to Sunday 15 November 2026.
+		const sundays: [IsoDate, number][] = [];
+		for (let d = '2023-10-01'; d <= '2026-11-15'; d = addDays(d, 7)) sundays.push([d, 80]);
+		const view = viewOf({ weighIns: sundays, period: 'all' });
+		const screen = weightScreen(view);
+		const data = lineOf(view);
+		expect(data.slots[0]).toMatchObject({ label: 'Oct 2023' });
+		expect(data.series[0]!.points[0]).not.toBeNull();
+		expect(screen.how.twins[0]!.table.rows[0]).toEqual({ label: 'Oct 2023', values: ['80.0'] });
+	});
+});
+
 describe('a slot’s point', () => {
 	const trend = new Map<IsoDate, number>([
 		['2026-11-02', 80.5],
@@ -233,7 +263,7 @@ describe('a steady weight, a year of one weigh-in a day (A)', () => {
 			title: 'Body weight trend',
 			from: `${kg('80.0')} in November`,
 			to: `${kg('80.0')} now`,
-			summary: `${kg('80.0')} in November to ${kg('80.0')} now`
+			summary: `From ${kg('80.0')} in November to ${kg('80.0')} now`
 		});
 		expect('guide' in lineOf(view)).toBe(false);
 	});
@@ -471,6 +501,38 @@ describe('the first week (C)', () => {
 		expect(goal.how.figures.map((f) => f.testid)).not.toContain('figure-weight-goal');
 	});
 
+	it('says no figure of a chart in a first week that crosses a Monday either', () => {
+		// Sunday 15 November (the week of the 9th) to Tuesday 17th, today Wednesday: two weekly slots
+		// hold a point, so a chart would have a line, and the first week draws none.
+		const across = weightScreen(
+			viewOf({
+				weighIns: [
+					[day(-3), 80.4],
+					[day(-2), 80.2],
+					[day(-1), 80.1]
+				]
+			})
+		);
+		expect(across.stage).toBe('first_week');
+		expect(across.chart).toBeNull();
+		expect(across.statement).toBe('Four more days and I can show you a trend');
+		const ids = across.how.figures.map((f) => f.testid);
+		expect(ids).not.toContain('figure-weight-change');
+		expect(ids).toContain('figure-weight-trend');
+		// The same weigh-ins a week on are a history, with the figure of the chart.
+		const week = weightScreen(
+			viewOf({
+				weighIns: [
+					[day(-9), 80.4],
+					[day(-2), 80.2],
+					[day(-1), 80.1]
+				]
+			})
+		);
+		expect(week.stage).toBe('history');
+		expect(week.how.figures.map((f) => f.testid)).toContain('figure-weight-change');
+	});
+
 	it('ends the first week on the seventh day', () => {
 		const week = (first: number) => weightScreen(viewOf({ weighIns: daily(first, -1) }));
 		expect(week(-6).stage).toBe('first_week');
@@ -497,11 +559,44 @@ describe('a stale weight (D)', () => {
 		expect(points.slice(-3, -2)).toEqual([80]);
 	});
 
+	it('says its summary from its values, with the day of the last weigh-in', () => {
+		expect(screen.chart!.summary).toBe(
+			`From ${kg('80.0')} in October to ${kg('80.0')} on 8 November`
+		);
+	});
+
 	it('says a goal’s verdict nowhere: the trend is old', () => {
 		const goal = { startOn: day(-40), startWeight: 82, targetOn: day(70), targetWeight: 78 };
 		const stale = weightScreen(viewOf({ weighIns: D, goal }));
 		expect(stale.statement).toBe('You haven’t weighed in since 8 November');
 		expect(stale.chart!.from).toBe(`${kg('80.0')} in October`);
+	});
+
+	it('judges nothing in How: no pace needed, and no milestone ahead is judged on the old trend', () => {
+		const goal = {
+			startOn: day(-40),
+			startWeight: 82,
+			targetOn: day(70),
+			targetWeight: 78,
+			milestones: [
+				{ day: day(-20), weight: 81 },
+				{ day: day(10), weight: 80 },
+				{ day: day(40), weight: 79 }
+			]
+		};
+		const fresh = weightScreen(viewOf({ weighIns: daily(-20, -1), goal }));
+		const stale = weightScreen(viewOf({ weighIns: D, goal }));
+		const notes = (s: typeof stale) =>
+			s.how.figures.filter((f) => f.testid === 'weight-milestone').map((f) => f.notes![0]!.text);
+		// A fresh weight judges the two milestones still ahead, and says the pace it needs.
+		expect(fresh.how.figures.map((f) => f.testid)).toContain('figure-weight-needed');
+		expect(notes(fresh).slice(1)).not.toContain('Not judged yet');
+		// A stale one does neither: the one already past keeps its Hit or Missed.
+		expect(stale.how.figures.map((f) => f.testid)).not.toContain('figure-weight-needed');
+		expect(notes(stale)[0]).toMatch(/^(Hit|Missed)$/);
+		expect(notes(stale).slice(1)).toEqual(['Not judged yet', 'Not judged yet']);
+		// The goal itself, which is no verdict, stays.
+		expect(stale.how.figures.map((f) => f.testid)).toContain('figure-weight-goal');
 	});
 });
 
@@ -517,7 +612,7 @@ describe('a goal behind the plan (F)', () => {
 		expect(screen.chart).toMatchObject({
 			from: 'The plan says 78.8 kg by now'.replace(' kg', `${NBSP}kg`),
 			to: `${kg('80.0')} now`,
-			summary: `The plan says 78.8${NBSP}kg by now to ${kg('80.0')} now, against your goal’s line`
+			summary: `From ${kg('80.0')} in November to ${kg('80.0')} now, against your goal’s line`
 		});
 	});
 

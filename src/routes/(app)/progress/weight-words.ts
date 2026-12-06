@@ -96,9 +96,13 @@ export function movesTheGoalsWay(rate: number | null, direction: Direction): boo
 /** Where the goal lands at the pace: a day, or `far` when more than two years away. */
 export type Landing = { far: false; day: IsoDate } | { far: true };
 
+/** The whole days (rounded up) the distance takes at `rate` a week. */
+export const landingDays = (distanceLeft: number, rate: number): number =>
+	Math.ceil(cleanFloat((distanceLeft / Math.abs(rate)) * 7, 6));
+
 /** Today plus the weeks the distance takes at `rate` a week, whole days rounded up. */
 export function landing(today: IsoDate, distanceLeft: number, rate: number): Landing {
-	const days = Math.ceil(cleanFloat((distanceLeft / Math.abs(rate)) * 7, 6));
+	const days = landingDays(distanceLeft, rate);
 	return days > LANDS_WITHIN_DAYS ? { far: true } : { far: false, day: addDays(today, days) };
 }
 
@@ -166,7 +170,9 @@ function goalStatement(g: GoalFacts, f: StatementFacts): string {
 	const s = g.status;
 	const target = targetText(g.targetWeight);
 	const by = monthWords(g.targetOn, today);
-	const reached = g.direction !== 'maintain' && s.distanceLeft === 0;
+	// Reached is what the words can say: a distance that rounds to 0.0 is reached (a loss or gain
+	// 0.03 short would otherwise read "0.0 kg short of 77"), as the weekly review reads it.
+	const reached = g.direction !== 'maintain' && cleanFloat(s.distanceLeft, 1) === 0;
 	if (reached) {
 		if (s.daysLeft >= 7) {
 			const weeks = Math.floor(s.daysLeft / 7); // 5
@@ -179,8 +185,8 @@ function goalStatement(g: GoalFacts, f: StatementFacts): string {
 			? `You reached ${target}, right on the day`
 			: `You reached ${target}`; // 7, 8
 	}
-	// A maintain goal past its day, already back on it, is not short of anything.
-	if (today > g.targetOn && (g.direction !== 'maintain' || Math.round(s.distanceLeft * 10) > 0))
+	// A maintain goal has no far side to be short of: past its day it is still held (10) or off (11).
+	if (g.direction !== 'maintain' && today > g.targetOn)
 		return `Your goal day has passed, ${bodyWeightText(s.distanceLeft, unit)} short of ${target}`; // 9
 	if (g.direction === 'maintain') {
 		if (s.verdict === 'on_track') return `You are holding at ${target}, as planned`; // 10
@@ -194,12 +200,16 @@ function goalStatement(g: GoalFacts, f: StatementFacts): string {
 			: `You are on course for ${target} by ${by}`; // 13
 	}
 	const lands = moving ? landing(today, s.distanceLeft, s.actualRate!) : null;
+	// Behind the line, landing on or before the goal day is not slower than planned: it is behind
+	// the line and fast enough to still make the day, so only the plan's own words are true (18).
+	const landsLate =
+		moving && landingDays(s.distanceLeft, s.actualRate!) > daysBetween(today, g.targetOn);
 	if (s.verdict === 'ahead') {
 		if (lands && !lands.far && lands.day < g.targetOn)
 			return `You are ${verb} faster than planned. ${target} now lands in ${monthWords(lands.day, today)}`; // 14
 		return `You are ahead of the plan for ${target} by ${by}`; // 15
 	}
-	if (lands) {
+	if (lands && landsLate) {
 		return lands.far
 			? `You are ${verb} slower than planned. At this pace ${target} is more than two years away` // 17
 			: `You are ${verb} slower than planned. ${target} now lands in ${monthWords(lands.day, today)}`; // 16
@@ -237,6 +247,15 @@ export interface EndsFacts {
 	stale: boolean;
 	/** The goal line's weight today, when the goal is ahead or behind it; null otherwise. */
 	plan: number | null;
+}
+
+/**
+ * The chart's accessible summary, said from its two values and not from the end labels (which
+ * name the plan or a day): 'From 79.0 kg in September to 78.4 kg now'. A stale weight says its day.
+ */
+export function weightSummary(f: Omit<EndsFacts, 'plan'>): string {
+	const ends = weightEnds({ ...f, plan: null });
+	return `From ${ends.from} to ${ends.to}`;
 }
 
 /**

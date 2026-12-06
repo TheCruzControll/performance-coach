@@ -3,6 +3,7 @@ import {
 	bodyWeightText,
 	dayWords,
 	landing,
+	landingDays,
 	lastWeighInLead,
 	longDay,
 	METHOD_MILESTONES,
@@ -19,6 +20,7 @@ import {
 	weightFigure,
 	WEIGHT_NEW,
 	weightStatement,
+	weightSummary,
 	type GoalFacts,
 	type StatementFacts
 } from './weight-words.ts';
@@ -194,6 +196,12 @@ describe('where the pace lands', () => {
 		expect(landing(TODAY, 1.6, -0.2)).toEqual({ far: false, day: '2027-01-13' });
 	});
 
+	it('counts the same whole days that the landing day is made of', () => {
+		expect(landingDays(1.4, -0.4)).toBe(25);
+		expect(landingDays(1.6, -0.2)).toBe(56);
+		expect(landingDays(1.4, 0.4)).toBe(25);
+	});
+
 	it('is more than two years away past 730 days, and not on the 730th', () => {
 		expect(landing(TODAY, 10.42, -0.1)).toEqual({ far: false, day: '2028-11-17' });
 		expect(landing(TODAY, 10.43, -0.1)).toEqual({ far: true });
@@ -315,19 +323,63 @@ describe('the sentence, case by case (3.3)', () => {
 			).toBe('Your goal day has passed, 1.8 lb short of 167');
 		});
 
-		it('says it of a maintain goal that has drifted, and not of one that holds', () => {
+		it('9: never says 0.0 short: a distance that rounds to 0.0 is reached, as the weekly review reads it', () => {
+			const past = { daysLeft: 0, verdict: 'ahead', trend: 77.03, line: 77 };
+			const loss = (distanceLeft: number) =>
+				sayGoal({ ...past, distanceLeft }, { targetOn: '2026-11-01' });
+			expect(loss(0.03)).toBe('You reached 77');
+			expect(loss(0.04)).toBe('You reached 77');
+			// 0.06 reads 0.1: that is still short.
+			expect(loss(0.06)).toBe('Your goal day has passed, 0.1 kg short of 77');
 			expect(
 				sayGoal(
-					{ distanceLeft: 0.9, daysLeft: 0, verdict: 'behind', trend: 77.9, line: 77, gap: 0.9 },
-					{ direction: 'maintain', targetOn: '2026-11-01' }
+					{ ...past, distanceLeft: 0.03, trend: 82.97 },
+					{ direction: 'gain', targetWeight: 83, targetOn: '2026-11-01' }
 				)
-			).toBe('Your goal day has passed, 0.9 kg short of 77');
+			).toBe('You reached 83');
+			// In pounds the same rule: 0.03 lb is 0.0 lb.
+			expect(
+				sayGoal({ ...past, distanceLeft: 0.03 }, { targetOn: '2026-11-01' }, { unit: 'lb' })
+			).toBe('You reached 77');
+		});
+
+		it('says reached before the goal day too when the distance reads 0.0 (never 0.0 short)', () => {
+			expect(
+				sayGoal(
+					{ distanceLeft: 0.03, daysLeft: 21, trend: 77.03, line: 78 },
+					{ targetOn: '2026-12-09' }
+				)
+			).toBe('You reached 77, three weeks early');
+		});
+
+		it('is for a loss or a gain: a maintain goal past its day has its own words (10 and 11)', () => {
+			const hold = { direction: 'maintain' as const, targetOn: '2026-11-01' };
+			// Within the tolerance: holding, as planned, not short of anything.
+			expect(
+				sayGoal(
+					{ distanceLeft: 0.2, daysLeft: 0, verdict: 'on_track', trend: 77.2, line: 77, gap: 0.2 },
+					hold
+				)
+			).toBe('You are holding at 77, as planned');
 			expect(
 				sayGoal(
 					{ distanceLeft: 0, daysLeft: 0, verdict: 'on_track', trend: 77, line: 77, gap: 0 },
-					{ direction: 'maintain', targetOn: '2026-11-01' }
+					hold
 				)
 			).toBe('You are holding at 77, as planned');
+			// Off it, above or below, with the side said.
+			expect(
+				sayGoal(
+					{ distanceLeft: 0.9, daysLeft: 0, verdict: 'behind', trend: 77.9, line: 77, gap: 0.9 },
+					hold
+				)
+			).toBe('You are 0.9 kg above 77');
+			expect(
+				sayGoal(
+					{ distanceLeft: 0.9, daysLeft: 0, verdict: 'behind', trend: 76.1, line: 77, gap: 0.9 },
+					hold
+				)
+			).toBe('You are 0.9 kg below 77');
 		});
 	});
 
@@ -418,10 +470,31 @@ describe('the sentence, case by case (3.3)', () => {
 		const behind = { verdict: 'behind', trend: 78.8, line: 77.8, gap: 1, distanceLeft: 1.8 };
 
 		it('16: moving, and landing within two years, says when', () => {
-			// 1.8 kg at 0.1 a week is 126 days: 24 March 2027.
+			// 2.3 kg at 0.1 a week is 161 days: 28 April, after the goal day (28 March).
+			expect(sayGoal({ ...behind, distanceLeft: 2.3, actualRate: -0.1 })).toBe(
+				'You are losing slower than planned. 77 now lands in April'
+			);
+		});
+
+		it('16: is not said when the pace lands on or before the goal day, which is not slower', () => {
+			// 130 days to 28 March. 1.8 kg at 0.1 a week lands in 126 days: before the day.
 			expect(sayGoal({ ...behind, actualRate: -0.1 })).toBe(
+				'You are behind the plan for 77 by March'
+			);
+			// 13 kg at 0.7 a week is exactly 130 days: on the day. 13.1 kg is 131: a day late.
+			expect(sayGoal({ ...behind, distanceLeft: 13, actualRate: -0.7 })).toBe(
+				'You are behind the plan for 77 by March'
+			);
+			expect(sayGoal({ ...behind, distanceLeft: 13.1, actualRate: -0.7 })).toBe(
 				'You are losing slower than planned. 77 now lands in March'
 			);
+		});
+
+		it('17: is not said past two years when the goal day is further still', () => {
+			// 12 kg at 0.1 a week is 840 days, and the goal day is 1,000 days away: it lands in time.
+			expect(
+				sayGoal({ ...behind, distanceLeft: 12, actualRate: -0.1 }, { targetOn: '2029-08-14' })
+			).toBe('You are behind the plan for 77 by August 2029');
 		});
 
 		it('17: moving, and more than two years away, says so', () => {
@@ -568,6 +641,36 @@ describe('the chart’s ends (3.4)', () => {
 		expect(
 			weightEnds({ ...ends, unit: 'lb', first: { day: '2026-09-20', value: 174.2 } }).from
 		).toBe(`174.2${NBSP}lb in September`);
+	});
+});
+
+describe('the chart’s summary', () => {
+	const facts = {
+		unit: 'kg' as const,
+		today: TODAY,
+		first: { day: '2026-09-20', value: 79 },
+		last: { day: '2026-11-18', value: 78.4 },
+		lastOn: '2026-11-16',
+		stale: false
+	};
+
+	it('says the first and last values, never the plan the ends may name', () => {
+		expect(weightSummary(facts)).toBe(`From 79.0${NBSP}kg in September to 78.4${NBSP}kg now`);
+		// Whatever the visible start label says, the summary reads as one sentence.
+		expect(weightSummary(facts)).not.toContain('The plan says');
+	});
+
+	it('says the day of a stale weigh-in, in the owner’s unit', () => {
+		expect(
+			weightSummary({
+				...facts,
+				unit: 'lb',
+				stale: true,
+				lastOn: '2026-11-10',
+				first: { day: '2026-09-20', value: 174.2 },
+				last: { day: '2026-11-10', value: 172.9 }
+			})
+		).toBe(`From 174.2${NBSP}lb in September to 172.9${NBSP}lb on 10 November`);
 	});
 });
 
