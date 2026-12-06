@@ -10,7 +10,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Mutation, StrengthKit } from '../src/lib/domain/workout';
-import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { expectNoSideScroll, expectStableBoxes } from './desktop';
 import { captureScreen } from './support';
 import {
@@ -43,33 +42,11 @@ const PULL_UP = 4;
 
 /** Seeds the workout at `position`, opens /workout and waits for the store and the logger. */
 async function open(page: Page, position = 1, sync: SyncMode = 'hold'): Promise<string> {
-	const workoutId = await seedWorkout(page, kit);
-	if (position !== 1) await setPosition(page, workoutId, position);
+	const workoutId = await seedWorkout(page, kit, { position });
 	await gotoWorkout(page, 'strength', { sync });
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await expect(logger(page)).toBeVisible();
 	return workoutId;
-}
-
-async function setPosition(page: Page, workoutId: string, position: number) {
-	await page.evaluate(
-		async ({ name, store, workoutId, position }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open(name);
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const objects = db.transaction(store, 'readwrite').objectStore(store);
-			const read = objects.get(workoutId);
-			await new Promise((resolve) => (read.onsuccess = resolve));
-			const record = read.result as { device: { position: number } };
-			record.device.position = position;
-			objects.put(record);
-			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
-			db.close();
-		},
-		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
-	);
 }
 
 const logger = (page: Page) => page.getByTestId('set-logger');
@@ -288,8 +265,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 					weight === null ? null : { value: weight, unit: 'kg', basis: 'absolute' };
 			}
 		}
-		const workoutId = await seedWorkout(page, unplanned);
-		await setPosition(page, workoutId, LEG_PRESS);
+		await seedWorkout(page, unplanned, { position: LEG_PRESS });
 		await gotoWorkout(page, 'strength', { sync: 'hold' });
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 		await expect(heading(page)).toHaveText('Leg press');
@@ -717,8 +693,7 @@ test.describe('logging offline (service worker)', () => {
 		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 			timeout: 15_000
 		});
-		const workoutId = await seedWorkout(page, kit);
-		await setPosition(page, workoutId, LEG_PRESS);
+		await seedWorkout(page, kit, { position: LEG_PRESS });
 		await context.setOffline(true);
 		await page.goto('/workout');
 		await expect(page.locator('main#main[data-store]')).toBeAttached();

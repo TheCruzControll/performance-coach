@@ -4,7 +4,6 @@
  * one marked aria-current, long names fitting both.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { BELOW_DESKTOP_WIDTH, boxOf, DESKTOP_WIDTHS, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import {
@@ -13,31 +12,11 @@ import {
 	gotoWorkout,
 	openMenu,
 	seedWorkout,
+	setPosition,
 	workoutDay
 } from './workout-support';
 
 const LONG = 'Single-arm dumbbell Bulgarian split squat with a three-second pause';
-
-async function setPosition(page: Page, workoutId: string, position: number) {
-	await page.evaluate(
-		async ({ name, store, workoutId, position }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open(name);
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const objects = db.transaction(store, 'readwrite').objectStore(store);
-			const read = objects.get(workoutId);
-			await new Promise((resolve) => (read.onsuccess = resolve));
-			const record = read.result as { device: { position: number } };
-			record.device.position = position;
-			objects.put(record);
-			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
-			db.close();
-		},
-		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
-	);
-}
 
 /** All exercises, the × menu's sheet (the side list's interim home, v2/10d). */
 const side = (page: Page) => page.getByTestId('workout-side');

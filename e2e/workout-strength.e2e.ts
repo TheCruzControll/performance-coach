@@ -9,7 +9,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { BASELINE_INSTRUCTION } from '../src/lib/domain/training/describe';
 import type { StartKit, StrengthKit, SyncRequest } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
-import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import { keptCard } from './workout-prepaint-support';
@@ -21,6 +20,7 @@ import {
 	openSets,
 	readOutbox,
 	seedWorkout,
+	setPosition,
 	setRows,
 	workoutDay
 } from './workout-support';
@@ -32,31 +32,7 @@ test.beforeAll(async () => {
 
 /** Seeds the workout with `position` as the current exercise, as the device state keeps it. */
 async function seedAt(page: Page, start: StartKit, position: number): Promise<string> {
-	const workoutId = await seedWorkout(page, start);
-	await setPosition(page, workoutId, position);
-	return workoutId;
-}
-
-/** Makes `position` the stored workout's current exercise (before the page reads it). */
-async function setPosition(page: Page, workoutId: string, position: number) {
-	await page.evaluate(
-		async ({ name, store, workoutId, position }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open(name);
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const objects = db.transaction(store, 'readwrite').objectStore(store);
-			const read = objects.get(workoutId);
-			await new Promise((resolve) => (read.onsuccess = resolve));
-			const record = read.result as { device: { position: number } };
-			record.device.position = position;
-			objects.put(record);
-			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
-			db.close();
-		},
-		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
-	);
+	return seedWorkout(page, start, { position });
 }
 
 /**

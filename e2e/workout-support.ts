@@ -123,13 +123,14 @@ export async function seedKits(page: Page, kits: readonly StartKit[]): Promise<v
 
 /**
  * A workout in progress on this device, as workout.start leaves it: its record with the kit and
- * the stopwatch running from the start, and its workout.start in the outbox. Seed before the page
- * opens the store. Returns the workout's id.
+ * the stopwatch running from the start, and its workout.start in the outbox. `position` is the
+ * device's place in it (1, its first exercise, by default), as All exercises keeps it. Seed before
+ * the page opens the store. Returns the workout's id.
  */
 export async function seedWorkout(
 	page: Page,
 	kit: StartKit,
-	{ startedMinutesAgo = 12 }: { startedMinutesAgo?: number } = {}
+	{ startedMinutesAgo = 12, position = 1 }: { startedMinutesAgo?: number; position?: number } = {}
 ): Promise<string> {
 	await onOrigin(page);
 	const workoutId = crypto.randomUUID();
@@ -151,7 +152,7 @@ export async function seedWorkout(
 		kit,
 		canonical: null,
 		device: {
-			position: 1,
+			position,
 			drafts: {},
 			rest: null,
 			stopwatch: { startedAt: started, accumulatedMs: 0, runningSince: started },
@@ -161,6 +162,31 @@ export async function seedWorkout(
 	};
 	await writeDb(page, { record, entries: [entryOf(start)] }, null);
 	return workoutId;
+}
+
+/**
+ * Makes `position` the stored workout's current exercise, as All exercises keeps it: for a page
+ * that reloads into it. A workout seeded at a place takes seedWorkout's `position`.
+ */
+export async function setPosition(page: Page, workoutId: string, position: number) {
+	await page.evaluate(
+		async ({ name, store, workoutId, position }) => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const request = indexedDB.open(name);
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+			const objects = db.transaction(store, 'readwrite').objectStore(store);
+			const read = objects.get(workoutId);
+			await new Promise((resolve) => (read.onsuccess = resolve));
+			const record = read.result as { device: { position: number } };
+			record.device.position = position;
+			objects.put(record);
+			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
+			db.close();
+		},
+		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
+	);
 }
 
 /** Adds a mutation to the outbox and tells the open tabs, as another tab's dispatch would. */
