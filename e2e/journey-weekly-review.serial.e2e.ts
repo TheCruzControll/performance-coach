@@ -4,8 +4,9 @@
  * 1. From journey-week (today's evening easy run is the week's last session to log), Today →
  *    Start workout → the run logged on /workout/run and finished (M4's screens).
  * 2. Today now offers this week's review, as the one line under the day ('This week · Review
- *    ready'), to Progress → Reviews, whose Create opens it. Planned against completed and
- *    adherence equal the SQL oracle, and the coach's write-up (the MockProvider) says the same.
+ *    ready'), to Progress → Reviews, whose list has already written it: its row opens it. Adherence
+ *    equals the SQL oracle, and the coach's write-up (the MockProvider) says the same; planned
+ *    against completed are the Sessions page of the week in detail.
  * 3. One bench change at its half step, the other bench change left out, the rest kept;
  *    Generate next week.
  * 4. Train's next week: the notice with every applied why; the halved session at 86.25 kg, the
@@ -198,6 +199,25 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		await expect(page.getByTestId('review-adherence')).toContainText(
 			`${oracle!.completed} of ${oracle!.planned}`
 		);
+		const pct = Number(await page.getByTestId('review-adherence').getAttribute('data-value'));
+		expect(pct, 'adherence: the oracle').toBeCloseTo(oracle!.pct!, 1);
+
+		await expect(writeUp(page)).toHaveAttribute('data-state', 'written', { timeout: 30_000 });
+		await expect(writeUp(page).getByTestId('answer-block').first()).toBeVisible();
+		const text = (await writeUp(page).textContent()) ?? '';
+		const said = /Completed that week: (\d+)\D+(\d+)/.exec(text);
+		expect(said, 'the write-up says what was completed').not.toBeNull();
+		expect([Number(said![1]), Number(said![2])]).toEqual([oracle!.completed, oracle!.planned]);
+		await shoot(page, testInfo, 'review');
+
+		// The counts are the week in detail's Sessions page: its line, then the review's own link back.
+		await page.getByTestId('review-detail-row').click();
+		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}\\?part=detail$`));
+		await page
+			.locator('[data-testid="detail-line"][data-part="sessions"]')
+			.getByRole('link')
+			.click();
+		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}\\?part=sessions$`));
 		for (const [label, value] of [
 			['planned', oracle!.planned],
 			['completed', oracle!.completed],
@@ -209,16 +229,10 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 				String(value)
 			);
 		}
-		const pct = Number(await page.getByTestId('review-adherence').getAttribute('data-value'));
-		expect(pct, 'adherence: the oracle').toBeCloseTo(oracle!.pct!, 1);
-
-		await expect(writeUp(page)).toHaveAttribute('data-state', 'written', { timeout: 30_000 });
-		await expect(writeUp(page).getByTestId('answer-block').first()).toBeVisible();
-		const text = (await writeUp(page).textContent()) ?? '';
-		const said = /Completed that week: (\d+)\D+(\d+)/.exec(text);
-		expect(said, 'the write-up says what was completed').not.toBeNull();
-		expect([Number(said![1]), Number(said![2])]).toEqual([oracle!.completed, oracle!.planned]);
-		await shoot(page, testInfo, 'review');
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}\\?part=detail$`));
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
 	});
 
 	await test.step('3. one bench change at its half step, the other left out; Generate next week', async () => {

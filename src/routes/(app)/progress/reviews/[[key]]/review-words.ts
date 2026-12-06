@@ -25,6 +25,7 @@ import { coveredWeek, recentBlocks, type PromptProgram } from '../../review-prom
 import { countWords, dayMonth, inSentence } from '../../progress-words.ts';
 import type { NextWeekView, TrendView } from './load.ts';
 import type { NextCycleView } from './next-cycle-data.ts';
+import { sectionOfPart } from './review-links.ts';
 import { list, type SectionView } from './sections.ts';
 
 // ---- 4.1 Titles and dates -----------------------------------------------------------------------
@@ -135,6 +136,11 @@ export interface WeeklyWords {
 	snapshot: Pick<WeeklyReviewSnapshot, 'adherence' | 'fatigue' | 'brief'> | null;
 	/** The trends' verdicts (TrendView.verdict). */
 	trends: readonly Pick<TrendView, 'verdict'>[];
+	/**
+	 * The verdict findings that are not trends (a baseline week's 'Baseline established'). With no
+	 * trend, the first is the Trends line's value, so the note stays reachable.
+	 */
+	notes?: readonly { label: string }[];
 	/** RPE, volume, running, Muay Thai, recovery, conflicts and PRs (sections.ts). */
 	sections: readonly SectionView[];
 	nextWeek: Pick<NextWeekView, 'state' | 'items'> | null;
@@ -433,16 +439,25 @@ const FATIGUE_WORDS = {
 	high: 'Time to ease off'
 };
 
+/** The word one trend is counted under (the Trends line, a trend's row on its page). */
+export type TrendWord = 'up' | 'down' | 'steady' | 'too soon';
+
+/**
+ * A trend's word: steady for normal variation, too soon for too little data, and for a real trend up
+ * when it is better (or rising with no better way) and down when worse (or falling).
+ */
+export function trendWord({ verdict }: Pick<TrendView, 'verdict'>): TrendWord {
+	if (verdict.verdict === 'normal_variation') return 'steady';
+	if (verdict.verdict === 'insufficient_data') return 'too soon';
+	if (verdict.good === null) return verdict.direction;
+	return verdict.good ? 'up' : 'down';
+}
+
 /** Trends' value: the verdict counts, '1 up, 3 steady'; null with no trend. */
 export function trendsValue(trends: readonly Pick<TrendView, 'verdict'>[]): string | null {
-	const count = { up: 0, down: 0, steady: 0, 'too soon': 0 };
-	for (const { verdict } of trends) {
-		if (verdict.verdict === 'normal_variation') count.steady += 1;
-		else if (verdict.verdict === 'insufficient_data') count['too soon'] += 1;
-		else if (verdict.good === null) count[verdict.direction] += 1;
-		else count[verdict.good ? 'up' : 'down'] += 1;
-	}
-	const said = (Object.entries(count) as [keyof typeof count, number][])
+	const count: Record<TrendWord, number> = { up: 0, down: 0, steady: 0, 'too soon': 0 };
+	for (const trend of trends) count[trendWord(trend)] += 1;
+	const said = (Object.entries(count) as [TrendWord, number][])
 		.filter(([, n]) => n > 0)
 		.map(([word, n]) => `${n} ${word}`);
 	return said.length ? said.join(', ') : null;
@@ -467,7 +482,7 @@ export function weeklyDetailLines(review: WeeklyWords): DetailLine[] {
 	const records = of('prs');
 	return [
 		...line('sessions', 'Sessions', sessionsValue(snapshot.adherence)),
-		...line('trends', 'Trends', trendsValue(review.trends)),
+		...line('trends', 'Trends', trendsValue(review.trends) ?? review.notes?.[0]?.label ?? null),
 		...line('rpe', 'Effort', rpe ? effortValue(rpe) : null),
 		...line('volume', 'Hard sets', volume ? hardSetsValue(volume) : null),
 		...line('running', 'Running', running ? runningValue(running) : null),
@@ -485,6 +500,61 @@ export function weeklyDetailLines(review: WeeklyWords): DetailLine[] {
 				: null
 		),
 		...line('prs', 'Records', records ? recordsValue(records.items.map((i) => i.label)) : null)
+	];
+}
+
+// ---- 9.3 and 9.4 What a part of a weekly review says ---------------------------------------------
+
+/**
+ * The Sessions page's statement (9.3): 'Six of six sessions done', 'Five of six sessions done', 'Three
+ * sessions, with nothing planned', 'A week off'.
+ */
+export function sessionsStatement({ planned, completed }: SessionCounts): string {
+	if (planned > 0) return `${countWords(completed, true)} of ${countWords(planned)} sessions done`;
+	if (completed > 0)
+		return `${countWords(completed, true)} ${completed === 1 ? 'session' : 'sessions'}, with nothing planned`;
+	return 'A week off';
+}
+
+/** What one part's page says: its name, its statement and, when it adds to it, a lead. */
+export interface PartWords {
+	/** The part's id in the URL (`?part=`). */
+	id: string;
+	/** Its name, which starts its document title: 'The week in detail', 'Effort'. */
+	title: string;
+	/** Its h2: 'The week' for the detail, else the detail line's value in sentence case. */
+	statement: string;
+	/** What the section's verdict says beyond its statement, in a sentence; null when it adds nothing. */
+	lead: string | null;
+}
+
+const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+/**
+ * Every page of a weekly review (9.2 to 9.4), in the detail's order: the detail itself, then one per
+ * detail line. A part a review has no line for is not here, so it is a 404 (9.1). A legacy review has
+ * none.
+ */
+export function weeklyParts(review: WeeklyWords): PartWords[] {
+	const lines = weeklyDetailLines(review);
+	if (lines.length === 0 || review.snapshot === null) return [];
+	const counts = review.snapshot.adherence;
+	return [
+		{ id: 'detail', title: partName('weekly', 'detail')!, statement: 'The week', lead: null },
+		...lines.map((line): PartWords => {
+			const title = partName('weekly', line.part)!;
+			const statement = sentence(line.value);
+			if (line.part === 'sessions')
+				return { id: line.part, title, statement: sessionsStatement(counts), lead: null };
+			const section = sectionOf(review.sections, sectionOfPart(line.part));
+			const said = section ? afterColon(section.verdict.words) : null;
+			return {
+				id: line.part,
+				title,
+				statement,
+				lead: said !== null && sentence(said) !== statement ? sentence(said) : null
+			};
+		})
 	];
 }
 
