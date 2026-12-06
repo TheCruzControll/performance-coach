@@ -125,14 +125,14 @@
 {#if detail.recent.length}
 	<Section title="Recent sessions" data-testid="recent-sessions">
 		<ul class="rows">
-			{#each detail.recent as session (session.clientId)}
+			{#each detail.recent as session (session.id)}
 				<li>
 					<ListRow
 						title={session.title}
 						subtitle="{session.on} · {session.summary}"
 						icon="train"
 						tone="strength"
-						href={resolve('/(app)/progress/workouts/[[id]]', { id: session.clientId })}
+						href={resolve('/(app)/progress/workouts/[[id]]', { id: session.id })}
 						data-testid="recent-session"
 					/>
 				</li>

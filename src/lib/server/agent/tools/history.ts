@@ -231,7 +231,9 @@ function prSource(pr: StrengthPr, clientIds: ReadonlyMap<string, string>): Sourc
 	if (pr.setId !== null) return { type: 'set', id: pr.setId, date: pr.on };
 	const workout = clientIds.get(pr.workoutId);
 	// A PR's workout is always the owner's; if it were not, the day beats a link that opens nothing.
-	return workout === undefined ? { type: 'date', id: pr.on } : workoutRef(workout, pr.on);
+	return workout === undefined
+		? { type: 'date', id: pr.on, date: pr.on }
+		: workoutRef(workout, pr.on);
 }
 
 const prOut = (

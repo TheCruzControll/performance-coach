@@ -243,10 +243,7 @@ describe('the workouts a source or a link names', () => {
 				'exercise detail',
 				detail.failed
 					? null
-					: detail.detail.recent.map(
-							(s) =>
-								`/progress/workouts/${encodeURIComponent((s as { clientId: string }).clientId)}`
-						)
+					: detail.detail.recent.map((s) => `/progress/workouts/${encodeURIComponent(s.id)}`)
 			);
 
 			const seen = new Map<string, { refs: number; workouts: number; links: number }>();

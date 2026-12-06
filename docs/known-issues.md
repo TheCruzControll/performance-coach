@@ -13,7 +13,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `run` ref, carry no `workoutId`, so `sourceAction` gives them no link; only a `workout` ref, and
   a pain report (which carries the workout's id), open History. Weekly review snapshots stored
   before this change hold the workouts' row ids in their refs; nothing renders those refs today, so
-  they are left as stored. Closed by: the tools adding each set's workout client id to its ref.
+  they are left as stored. Coach answers stored before it keep their workout citations by row id,
+  which still open 'Nothing here', and a conversation segment open at the deploy keeps its frozen
+  memory preamble (recent days by row id) until it rolls over; bumping the prompt version would roll
+  every thread over on its next turn (owner's call). Closed by: the tools adding each set's workout
+  client id to its ref.
 - **v2/16e's Fix rests on defaults the owner has not confirmed (spec Q1 to Q4).** Paper draws Fix on
   every past session, leading to the workout's own editing and swapping sheets. The app builds one
   correction, 'Change a set I logged wrong', on a strength session with a performed set: a run and
