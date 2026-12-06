@@ -1,8 +1,9 @@
 /**
- * The reviews screen's load (load.ts) on hand-built service results: the key, the list newest
- * first with the due week, this week in progress and older weeks not reviewed yet, a stored
- * review's figures and verdicts as the screen shows them, a bad key or a missing review (404) set
- * apart from a failed read (recorded, then the load-failed state), and Create's answers.
+ * The reviews screen's load (load.ts) on hand-built service results: the key, the due reviews
+ * written first (reviews write themselves), the list newest first with the review to read, the
+ * rows that write when tapped and the note that says when the rest come, a stored review's figures
+ * and verdicts as the screen shows them, a bad key or a missing review (404) set apart from a
+ * failed read (recorded, then the load-failed state), and Create's answers.
  */
 import { isHttpError } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
@@ -24,11 +25,12 @@ import {
 	changeWords,
 	createCycle,
 	createReview,
-	CYCLE_IN_PROGRESS,
 	cycleRows,
 	findingVerdict,
 	loadReviews,
 	NOT_REVIEWED_MAX,
+	NOT_REVIEWED,
+	NOT_WRITTEN,
 	parseReviewKey,
 	refreshReview,
 	reviewRows,
@@ -130,47 +132,74 @@ describe('the review key', () => {
 });
 
 describe('the list', () => {
-	it('with no review: this week in progress, then last week, due', () => {
-		expect(reviewRows([], LAST_WEEK, TODAY)).toEqual([
-			expect.objectContaining({
-				state: 'in_progress',
-				key: `w-${THIS_WEEK}`,
-				title: 'Week of 2 Nov'
-			}),
-			expect.objectContaining({ state: 'due', key: `w-${LAST_WEEK}`, title: 'Week of 26 Oct' })
+	const counts = (completed: number, planned: number) => ({ completed, planned });
+
+	it('with no review: last week, and this week has no row while it is in progress', () => {
+		const rows = reviewRows([], null, TODAY);
+		expect(rows).toEqual([
+			{
+				...{ state: 'not_reviewed', key: `w-${LAST_WEEK}`, weekStartsOn: LAST_WEEK },
+				...{ title: 'Week of 26 October', value: NOT_REVIEWED, ready: false }
+			}
 		]);
 	});
 
-	it('this week leads as due once every session is done or skipped', () => {
+	it('a due week whose write failed is a row that writes it; one that did not fail is not reviewed', () => {
+		const failed = reviewRows([], LAST_WEEK, TODAY, { writeFailed: true });
+		expect(failed[0]).toMatchObject({ state: 'due', key: `w-${LAST_WEEK}`, value: NOT_WRITTEN });
+		expect(reviewRows([], LAST_WEEK, TODAY)[0]).toMatchObject({
+			state: 'not_reviewed',
+			value: NOT_REVIEWED
+		});
+	});
+
+	it('this week leads once every session is done or skipped, though no write failed', () => {
 		const rows = reviewRows([], THIS_WEEK, TODAY);
 		expect(rows.map((r) => [r.state, r.weekStartsOn])).toEqual([
-			['due', THIS_WEEK],
+			['not_reviewed', THIS_WEEK],
 			['not_reviewed', LAST_WEEK]
 		]);
-		expect(rows[0]!.text).toBe('Ready to review');
+		const failed = reviewRows([], THIS_WEEK, TODAY, { writeFailed: true });
+		expect(failed.map((r) => r.state)).toEqual(['due', 'not_reviewed']);
 	});
 
-	it('newest first, reviews with their summaries and the weeks between them not reviewed yet', () => {
+	it('newest first: the review to read is Ready, the others say their sessions, the gaps are not reviewed', () => {
 		const reviews = [
-			{ weekStartsOn: LAST_WEEK, summary: 'Last week.' },
-			{ weekStartsOn: '2026-10-05', summary: 'Four weeks ago.' }
+			{ weekStartsOn: LAST_WEEK, counts: counts(5, 6) },
+			{ weekStartsOn: '2026-10-05', counts: counts(4, 4) },
+			{ weekStartsOn: '2026-09-28', counts: null }
 		];
-		const rows = reviewRows(reviews, null, TODAY);
-		expect(rows.map((r) => [r.state, r.weekStartsOn, r.text])).toEqual([
-			['in_progress', THIS_WEEK, expect.stringContaining('ready after Sunday')],
-			['reviewed', LAST_WEEK, 'Last week.'],
-			['not_reviewed', '2026-10-19', 'Not reviewed yet'],
-			['not_reviewed', '2026-10-12', 'Not reviewed yet'],
-			['reviewed', '2026-10-05', 'Four weeks ago.']
+		const rows = reviewRows(reviews, null, TODAY, { ready: `w-${LAST_WEEK}` });
+		expect(rows.map((r) => [r.state, r.weekStartsOn, r.value, r.ready])).toEqual([
+			['reviewed', LAST_WEEK, 'Ready', true],
+			['not_reviewed', '2026-10-19', NOT_REVIEWED, false],
+			['not_reviewed', '2026-10-12', NOT_REVIEWED, false],
+			['reviewed', '2026-10-05', '4 of 4', false],
+			['reviewed', '2026-09-28', null, false]
 		]);
+		expect(rows[0]!.title).toBe('Week of 26 October');
+	});
+
+	it('a week with nothing planned says what it did; the year shows when it is not this one', () => {
+		const rows = reviewRows(
+			[
+				{ weekStartsOn: LAST_WEEK, counts: counts(3, 0) },
+				{ weekStartsOn: '2025-12-29', counts: counts(1, 2) }
+			],
+			null,
+			TODAY
+		);
+		expect(rows[0]!.value).toBe('3 done');
+		expect(rows.at(-1)).toMatchObject({ title: 'Week of 29 December 2025', value: '1 of 2' });
 	});
 
 	it('lists at most NOT_REVIEWED_MAX older weeks with no review, and every review', () => {
 		const old = '2025-11-03';
-		const rows = reviewRows([{ weekStartsOn: old, summary: 'A year ago.' }], LAST_WEEK, TODAY);
-		expect(rows.filter((r) => r.state === 'not_reviewed')).toHaveLength(NOT_REVIEWED_MAX);
+		const rows = reviewRows([{ weekStartsOn: old, counts: counts(1, 1) }], LAST_WEEK, TODAY);
+		expect(rows.filter((r) => r.state === 'not_reviewed')).toHaveLength(NOT_REVIEWED_MAX + 1);
 		expect(rows.at(-1)).toMatchObject({ state: 'reviewed', weekStartsOn: old });
-		expect(rows.slice(0, 2).map((r) => r.state)).toEqual(['in_progress', 'due']);
+		// The due week leads and does not count toward the cap.
+		expect(rows[0]).toMatchObject({ weekStartsOn: LAST_WEEK, state: 'not_reviewed' });
 	});
 });
 
@@ -435,6 +464,30 @@ describe('the load', () => {
 		discuss: '/coach?ask=x&from=weekly_review'
 	} as const;
 
+	/** What a program holds that toRead and the note read: Base, 5 Oct to 1 Nov (Monday to Sunday). */
+	const PROGRAM = {
+		id: 'p1',
+		startsOn: '2026-10-05',
+		firstPlannedDay: '2026-10-05',
+		lastPlannedDay: '2026-11-29',
+		blocks: [
+			{
+				lineage: 'b1',
+				startsOn: '2026-10-05',
+				endsOn: '2026-11-01',
+				plannedWeeks: 4,
+				phase: 'base'
+			},
+			{
+				lineage: 'b2',
+				startsOn: '2026-11-02',
+				endsOn: '2026-11-29',
+				plannedWeeks: 4,
+				phase: 'build'
+			}
+		]
+	};
+
 	function deps(parts: Partial<ReviewsDeps> = {}) {
 		const calls: string[] = [];
 		const track = <T>(name: string, value: T) =>
@@ -447,9 +500,11 @@ describe('the load', () => {
 		const d = {
 			db,
 			today: track('today', TODAY),
+			ensure: track('ensure', { failed: [] }),
 			list: track('list', page),
-			reviewable: track('reviewable', { weekStartsOn: THIS_WEEK, reason: 'all_done' }),
+			reviewable: track('reviewable', null),
 			block: track('block', null),
+			current: track('current', PROGRAM),
 			view: track('view', view()),
 			narration: track('narration', NARRATION),
 			record: vi.fn(async () => null),
@@ -458,31 +513,95 @@ describe('the load', () => {
 		return { d, calls };
 	}
 
-	it('the list and the selected review, reading one query at a time', async () => {
+	it('the list and the selected review, reading one query at a time, the due reviews written first', async () => {
 		const { d, calls } = deps();
 		const data = await loadReviews('owner', { key: `w-${LAST_WEEK}`, origin }, new Date(), d);
-		expect(data).toMatchObject({ failed: false, key: `w-${LAST_WEEK}`, empty: false });
+		expect(data).toMatchObject({ failed: false, key: `w-${LAST_WEEK}`, empty: null });
 		if (data.failed) throw new Error('unreachable');
-		// Weekly rows here; the cycle review's in its own rows.
-		expect(data.cycles.map((r) => [r.state, r.key])).toEqual([['reviewed', 'c-c1']]);
-		expect(data.rows.map((r) => [r.state, r.weekStartsOn])).toEqual([
-			['due', THIS_WEEK],
-			['reviewed', LAST_WEEK]
+		// The block's review leads (it is the one to read), then the weeks; this week has no row.
+		expect(data.rows.map((r) => [r.state, r.key, r.value, r.ready])).toEqual([
+			['reviewed', 'c-c1', 'Ready', true],
+			['reviewed', `w-${LAST_WEEK}`, '5 of 6', false]
 		]);
+		expect(data.rows.map((r) => r.title)).toEqual(['Base block', 'Week of 26 October']);
+		expect(data.subline).toBe('Base is ready to read');
+		expect(data.note).toBe(
+			'This week’s review will be ready on Sunday, or as soon as every session is done or skipped'
+		);
 		expect(data.selected).toMatchObject({
 			kind: 'weekly',
 			key: `w-${LAST_WEEK}`,
 			title: 'Week of 26 Oct'
 		});
+		expect(d.ensure).toHaveBeenCalledWith('owner', TODAY, { db, errorsDb: undefined, origin });
 		expect(d.view).toHaveBeenCalledWith('owner', LAST_WEEK, { db });
 		expect(d.list).toHaveBeenCalledWith('owner', { limit: 50 }, { db });
 		expect(d.reviewable).toHaveBeenCalledWith('owner', TODAY, { db });
 		expect(d.block).toHaveBeenCalledWith('owner', TODAY, { db });
+		expect(d.current).toHaveBeenCalledWith('owner', TODAY, { db });
 		expect(d.narration).toHaveBeenCalledWith('owner', data.selected, { db });
 		expect(data.selected?.narration).toEqual(NARRATION);
 		expect(calls.at(-1)).toBe('narration:end');
 		for (let i = 0; i < calls.length; i += 2)
 			expect(calls[i + 1]).toBe(calls[i]!.replace('start', 'end'));
+		// Written before anything is listed.
+		expect(calls.indexOf('ensure:start')).toBeLessThan(calls.indexOf('list:start'));
+	});
+
+	it('a due week whose write failed is a row that writes it, and no note says it comes on Sunday', async () => {
+		const { d } = deps({
+			ensure: vi.fn(async () => ({ failed: [{ kind: 'weekly', key: `w-${THIS_WEEK}` }] })),
+			reviewable: vi.fn(async () => ({ weekStartsOn: THIS_WEEK, reason: 'all_done' }))
+		} as unknown as Partial<ReviewsDeps>);
+		const data = await loadReviews('owner', { key: undefined, origin }, new Date(), d);
+		if (data.failed) throw new Error('unreachable');
+		expect(data.rows[1]).toMatchObject({
+			state: 'due',
+			key: `w-${THIS_WEEK}`,
+			value: 'Not written yet'
+		});
+		expect(data.note).toBeNull();
+		// The failure was recorded by ensureDueReviews: the load itself does not fail.
+		expect(d.record).not.toHaveBeenCalled();
+	});
+
+	it('a running block is the note’s second sentence, not a row', async () => {
+		const running = {
+			...{ programId: 'p1', blockLineage: 'b2', name: 'Build' },
+			...{ startsOn: '2026-11-02', endsOn: '2026-11-29', reviewable: false }
+		};
+		const { d } = deps({ block: vi.fn(async () => running) } as Partial<ReviewsDeps>);
+		const data = await loadReviews('owner', { key: undefined, origin }, new Date(), d);
+		if (data.failed) throw new Error('unreachable');
+		expect(data.rows.map((r) => r.state)).toEqual(['reviewed', 'reviewed']);
+		expect(data.note).toBe(
+			'This week’s review will be ready on Sunday, or as soon as every session is done or skipped. Build’s review comes when the block ends, on Sunday 29 November'
+		);
+	});
+
+	it('a reviewable block whose write failed leads the list as a row that writes it', async () => {
+		const due = {
+			...{ programId: 'p1', blockLineage: 'b2', name: 'Build' },
+			...{ startsOn: '2026-11-02', endsOn: '2026-11-29', reviewable: true }
+		};
+		const { d } = deps({ block: vi.fn(async () => due) } as Partial<ReviewsDeps>);
+		const data = await loadReviews('owner', { key: undefined, origin }, new Date(), d);
+		if (data.failed) throw new Error('unreachable');
+		expect(data.rows[0]).toMatchObject({
+			state: 'due',
+			key: 'b-b2',
+			title: 'Build block',
+			value: 'Not written yet',
+			cycle: { programId: 'p1', blockLineage: 'b2' }
+		});
+	});
+
+	it('without a program nothing is ready to read', async () => {
+		const { d } = deps({ current: vi.fn(async () => null) } as Partial<ReviewsDeps>);
+		const data = await loadReviews('owner', { key: undefined, origin }, new Date(), d);
+		if (data.failed) throw new Error('unreachable');
+		expect(data.subline).toBe('Your weeks and blocks, newest first');
+		expect(data.rows.every((r) => !r.ready)).toBe(true);
 	});
 
 	it("an open decision reads the head's changes on the owner's today; a decided one none", async () => {
@@ -537,11 +656,29 @@ describe('the load', () => {
 		);
 	});
 
-	it('no key: the list alone, empty with no review stored', async () => {
+	it('no key: the list alone, empty with no review stored and none to write', async () => {
 		const { d } = deps({ list: vi.fn(async () => ({ items: [], next: null })) });
 		const data = await loadReviews('owner', { key: undefined, origin }, new Date(), d);
-		expect(data).toMatchObject({ failed: false, key: null, empty: true, selected: null });
+		expect(data).toMatchObject({
+			...{ failed: false, key: null, rows: [], note: null, selected: null },
+			empty: {
+				statement: 'No reviews yet',
+				lead: 'I’ll write the first one on Sunday, or sooner if every session this week is done or skipped'
+			}
+		});
 		expect(d.view).not.toHaveBeenCalled();
+	});
+
+	it('nothing written but a write that failed is a list with its row, not the empty state', async () => {
+		const { d } = deps({
+			list: vi.fn(async () => ({ items: [], next: null })),
+			ensure: vi.fn(async () => ({ failed: [{ kind: 'weekly', key: `w-${LAST_WEEK}` }] })),
+			reviewable: vi.fn(async () => ({ weekStartsOn: LAST_WEEK, reason: 'ended' }))
+		} as unknown as Partial<ReviewsDeps>);
+		const data = await loadReviews('owner', { key: undefined, origin }, new Date(), d);
+		if (data.failed) throw new Error('unreachable');
+		expect(data.empty).toBeNull();
+		expect(data.rows.map((r) => [r.state, r.value])).toEqual([['due', 'Not written yet']]);
 	});
 
 	it('a malformed key is a 404 before anything is read', async () => {
@@ -656,30 +793,29 @@ describe('cycle reviews', () => {
 		...{ kind: 'weekly' as const, name: null, programId: null, blockLineage: null }
 	};
 
-	it('rows: the running block, not reviewable yet, then each cycle review', () => {
-		const rows = cycleRows([weekly, item('c2', '2026-10-05', '2026-11-01')], block(false));
+	it('rows: a running block is not a row, each cycle review is, newest first', () => {
+		const rows = cycleRows([weekly, item('c2', '2026-10-05', '2026-11-01')], block(false), TODAY);
 		expect(rows).toEqual([
 			{
-				state: 'in_progress',
-				key: `b-${LINEAGE}`,
-				weekStartsOn: '2026-11-02',
-				title: 'Build · Block · 2 Nov – 29 Nov',
-				text: CYCLE_IN_PROGRESS,
-				cycle: { programId: PROGRAM, blockLineage: LINEAGE }
-			},
-			{
-				state: 'reviewed',
-				key: 'c-c2',
-				weekStartsOn: '2026-10-05',
-				title: 'Block · 5 Oct – 1 Nov',
-				text: 'Block c2.'
+				...{ state: 'reviewed', key: 'c-c2', weekStartsOn: '2026-10-05' },
+				...{ title: 'Base block', value: '22 of 24', ready: false }
 			}
 		]);
 	});
 
-	it('rows: a reviewable block is due; with none, only the reviews', () => {
-		expect(cycleRows([], block(true))[0]).toMatchObject({ state: 'due', text: 'Ready to review' });
-		expect(cycleRows([weekly], null)).toEqual([]);
+	it('rows: a reviewable block is a row that writes it, first; with none, only the reviews', () => {
+		expect(cycleRows([], block(true), TODAY)[0]).toEqual({
+			...{ state: 'due', key: `b-${LINEAGE}`, weekStartsOn: '2026-11-02', ready: false },
+			...{ title: 'Build block', value: NOT_WRITTEN },
+			cycle: { programId: PROGRAM, blockLineage: LINEAGE }
+		});
+		expect(cycleRows([weekly], null, TODAY)).toEqual([]);
+	});
+
+	it('rows: the review to read says Ready; a name that ends in block is kept as it is', () => {
+		const named = { ...item('c3', '2026-10-05', '2026-11-01'), name: 'Peak block' };
+		const [row] = cycleRows([named], null, TODAY, 'c-c3');
+		expect(row).toMatchObject({ title: 'Peak block', value: 'Ready', ready: true });
 	});
 
 	const legacy = {
@@ -700,9 +836,11 @@ describe('cycle reviews', () => {
 		const d = {
 			db,
 			today: vi.fn(async () => TODAY),
+			ensure: vi.fn(async () => ({ failed: [] })),
 			list,
 			reviewable: vi.fn(async () => null),
 			block: vi.fn(async () => block(true)),
+			current: vi.fn(async () => null),
 			view: vi.fn(),
 			cycleView,
 			record: vi.fn(async () => null)
@@ -717,16 +855,19 @@ describe('cycle reviews', () => {
 			summary: 'Old block.',
 			dates: 'Mon 5 Oct – Sun 1 Nov'
 		});
-		expect(data.cycles.map((r) => r.state)).toEqual(['due', 'reviewed']);
+		// The block's rows lead; the week after them is the one nobody reviewed.
+		expect(data.rows.map((r) => r.state)).toEqual(['due', 'reviewed', 'not_reviewed']);
 	});
 
 	it('an unknown cycle review is a 404, never a recorded failure', async () => {
 		const d = {
 			db,
 			today: vi.fn(async () => TODAY),
+			ensure: vi.fn(async () => ({ failed: [] })),
 			list: vi.fn(async () => ({ items: [], next: null })),
 			reviewable: vi.fn(async () => null),
 			block: vi.fn(async () => null),
+			current: vi.fn(async () => null),
 			cycleView: vi.fn(async () => Promise.reject(new ReviewNotFoundError())),
 			record: vi.fn(async () => null)
 		} as unknown as ReviewsDeps;

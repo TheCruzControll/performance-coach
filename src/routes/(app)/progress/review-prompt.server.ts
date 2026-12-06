@@ -15,16 +15,24 @@
  * Only with a program, and only for a week its plan covers: the week before week 1, a bridge week
  * between blocks (or one after everything planned) has nothing to review, though the reviews
  * list still offers it.
+ *
+ * The same rules say what `ensureDueReviews` writes (v2/17b): reviews write themselves, so the
+ * Reviews load calls it before it reads, and Progress's home will with `write: true` (v2/17h).
  */
 import { resolve } from '$app/paths';
 import { addDays, mondayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { BRIDGE_PHASE } from '#lib/domain/programming/next-block/dates.ts';
 import { getCurrentProgram } from '#lib/server/services/programs/index.ts';
+import { recordServerError, type ServerErrorInput } from '#lib/server/services/errors.ts';
 import {
+	createCycleReview,
+	createWeeklyReview,
+	CycleReviewNotReviewableError,
 	getLiveCycleReview,
 	getLiveWeeklyReview,
 	reviewableWeek,
-	unreviewedBlock
+	unreviewedBlock,
+	WeeklyReviewNotReviewableError
 } from '#lib/server/services/reviews/index.ts';
 import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
 import type { ReviewPromptView } from '#lib/ui/analytics/review-prompt.ts';
@@ -46,12 +54,19 @@ const NOT_READY = {
 	cycle: 'Your cycle review is ready once the block ends, or once its last week is done'
 } as const;
 
-export interface ReviewPromptDeps extends Pick<TrainingDeps, 'db'> {
+/** The reads the prompt's rules make, each replaceable by a test. */
+export interface ReviewReads extends Pick<TrainingDeps, 'db'> {
 	program?: typeof getCurrentProgram;
 	block?: typeof unreviewedBlock;
 	cycleReview?: typeof getLiveCycleReview;
 	week?: typeof reviewableWeek;
 	weekReview?: typeof getLiveWeeklyReview;
+}
+
+export interface ReviewPromptDeps extends ReviewReads {
+	/** Write the due reviews first (ensureDueReviews): Progress's home, which reviews write themselves on. */
+	write?: boolean;
+	ensure?: typeof ensureDueReviews;
 }
 
 const reviewsHref = (key?: string) => resolve('/(app)/progress/reviews/[[key]]', { key });
@@ -92,6 +107,111 @@ export const coveredWeek = (program: PromptProgram) => {
 		planned.some((b) => b.startsOn <= addDays(monday, 6) && monday <= b.endsOn);
 };
 
+/** Where a failed write is recorded from: the request that asked for it (ReviewsRequest.origin). */
+export type WriteOrigin = Pick<
+	ServerErrorInput,
+	'requestId' | 'method' | 'path' | 'routeId' | 'appVersion'
+>;
+
+/** What ensureDueReviews may be given beyond the prompt's reads. */
+export interface EnsureDeps extends ReviewReads {
+	/** The request a failed write is recorded under (app_errors). */
+	origin?: WriteOrigin;
+	/** Where it is recorded: the app's database unless given. */
+	errorsDb?: TrainingDeps['db'];
+	record?: typeof recordServerError;
+	createWeekly?: typeof createWeeklyReview;
+	createCycle?: typeof createCycleReview;
+	now?: () => Date;
+}
+
+/** A review the load could not write: its kind and the list's key for it ('w-<monday>', 'b-<lineage>'). */
+export interface FailedWrite {
+	kind: 'weekly' | 'cycle';
+	key: string;
+}
+
+/**
+ * Reviews write themselves (spec v2/17, 3.1): the first load that finds a review due writes it, so
+ * the owner never presses Create. It applies the prompt's rules, not the list's: with a current
+ * program, (1) the block `unreviewedBlock` offers when it is reviewable, then (2) the week
+ * `reviewableWeek` offers, only when the plan covers it (`coveredWeek`: never the week before week 1,
+ * a bridge week or one after everything planned).
+ *
+ * Both services are idempotent under the owner's review lock (an advisory lock held for the create's
+ * transaction, which re-reads the live review under it), so a second tab, a second load or Today's
+ * `?/createCycle` racing this one writes nothing twice: the late one finds the review and returns it.
+ *
+ * Each create is tried on its own. A throw is recorded (kind 'load', context load 'reviews-write' and
+ * the key) and returned in `failed`; it never fails the load. A review that stopped being reviewable
+ * between the read and the create (a session logged in the meantime) is not a failure: nothing is
+ * written and nothing recorded.
+ */
+export async function ensureDueReviews(
+	ownerId: string,
+	today: IsoDate,
+	{
+		db,
+		program: currentProgram = getCurrentProgram,
+		block: blockToReview = unreviewedBlock,
+		week: weekToReview = reviewableWeek,
+		origin,
+		errorsDb,
+		record = recordServerError,
+		createWeekly = createWeeklyReview,
+		createCycle = createCycleReview,
+		now
+	}: EnsureDeps = {}
+): Promise<{ failed: FailedWrite[] }> {
+	const failed: FailedWrite[] = [];
+	const program = await currentProgram(ownerId, today, { db });
+	if (!program) return { failed };
+
+	const attempt = async (
+		failure: FailedWrite,
+		notReviewable: new (...args: never[]) => Error,
+		write: () => Promise<unknown>
+	) => {
+		try {
+			await write();
+		} catch (err) {
+			if (err instanceof notReviewable) return;
+			failed.push(failure);
+			await record(
+				{
+					...{ error: err, kind: 'load', status: 500, ...origin },
+					context: { load: 'reviews-write', key: failure.key }
+				},
+				{ db: errorsDb }
+			);
+		}
+	};
+
+	const due = await blockToReview(ownerId, today, { db });
+	if (due?.reviewable) {
+		const { programId, blockLineage } = due;
+		await attempt({ kind: 'cycle', key: `b-${blockLineage}` }, CycleReviewNotReviewableError, () =>
+			createCycle(ownerId, { programId, blockLineage, today }, { db, ...(now && { now }) })
+		);
+	}
+
+	const week = await weekToReview(ownerId, today, { db });
+	if (week && coveredWeek(program)(week.weekStartsOn)) {
+		const weekStartsOn = week.weekStartsOn;
+		await attempt(
+			{ kind: 'weekly', key: `w-${weekStartsOn}` },
+			WeeklyReviewNotReviewableError,
+			() =>
+				createWeekly(
+					ownerId,
+					{ weekStartsOn, today },
+					{ db, ...(now && { now }), ...(origin && { context: { origin, errorsDb } }) }
+				)
+		);
+	}
+	return { failed };
+}
+
 /** The prompt on the owner's `today`, or null when no review is due or newly written. */
 export async function loadReviewPrompt(
 	ownerId: string,
@@ -102,9 +222,20 @@ export async function loadReviewPrompt(
 		block: blockToReview = unreviewedBlock,
 		cycleReview = getLiveCycleReview,
 		week: weekToReview = reviewableWeek,
-		weekReview = getLiveWeeklyReview
+		weekReview = getLiveWeeklyReview,
+		write = false,
+		ensure = ensureDueReviews
 	}: ReviewPromptDeps = {}
 ): Promise<ReviewPromptView | null> {
+	// Reviews write themselves: Progress's home asks for the due ones to be written before it reads
+	// (a failure is recorded and leaves the prompt's own 'due' state, which Create opens as before).
+	if (write)
+		await ensure(ownerId, today, {
+			db,
+			program: currentProgram,
+			block: blockToReview,
+			week: weekToReview
+		});
 	const program = await currentProgram(ownerId, today, { db });
 	if (!program) return null;
 

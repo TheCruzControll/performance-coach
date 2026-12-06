@@ -726,6 +726,15 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
   string-literal import that the reviews page's `+page.ts` awaits on the server and in the browser
   alike, with no SSR guard: the server renders the verdicts and every number, so Progress reads
   without JavaScript, period links work as plain links, and nothing moves at hydration.
+- Reviews write themselves (v2/17b): `loadReviews` calls `ensureDueReviews`
+  (`progress/review-prompt.server.ts`) before it reads, so loading `/progress/reviews` is the one
+  load that writes. It applies the review prompt's rules (a current program, the block once
+  reviewable, the week its plan covers), each create in its own try, a failure recorded and never
+  thrown. It is safe under two tabs because `createWeeklyReview` and `createCycleReview` re-read
+  the live review under the owner's advisory lock (`createReviewsRepository(tx).lock`) in the
+  create's transaction; Today and Progress's home read only (`loadReviewPrompt` writes with
+  `write: true`, which v2/17h passes). `review-words.ts` composes the screens' words from the stored
+  snapshot, server-side.
 - What is not the answer in words loads after hydration in a chunk of its own: the exercise
   page's trends (General's left with `v2/14f`, Strength's and Running's with `v2/14e`) and each
   review's body (the weekly review's trends, sections and next week's card; the cycle review's

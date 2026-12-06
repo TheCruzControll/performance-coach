@@ -140,6 +140,29 @@ and updates milestones.md.
   set, Done and Finished, PR 787). `v2/10h` (before you start) comes after it. `v2/05`, `v2/08`,
   `v2/14` and `v2/19` are complete. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
   specs written from Paper (`plan/queue.md`).
+- **Instrument v2 reviews write themselves, and the list is rows (`v2/17b`), the second of eight for
+  `v2/17`.** Loading Reviews writes the review that is due (`ensureDueReviews` in
+  `review-prompt.server.ts`, called first by `loadReviews`): with a current program, the block when it
+  is reviewable, then the week the plan covers, each in its own try, so a write that fails is
+  recorded (`load: 'reviews-write'`), returned and never fails the load. The services re-read the
+  live review under the owner's lock, so two tabs, a second load or Today's `?/createCycle` write
+  once (`tests/integration/reviews/auto-write.test.ts`, which holds the lock while two loads reach
+  it). `loadReviewPrompt` takes `write: true` for v2/17h; nothing passes it yet, so Today and
+  Progress's home still only read. The list has no Create button: `ReviewList.svelte` is one list
+  of `ListRow`s (a review to read is the bold row 'Ready', the others say '5 of 6', `toRead` and
+  `listSubline` now take the current program, read once by `loadReviews`), and a review that is not
+  written is a row-shaped submit button that writes it when tapped ('Not written yet' for a due one
+  whose write failed, 'Not reviewed' for an older week): 'Writing…', 'Try again' with a red alert
+  line, 'Not ready' with the date and 'Offline'. The running block and this week in progress are
+  the note under the list. An empty list is one statement at the foot ('No reviews yet'), a list
+  that did not load the same with Try again; the screen is the split at Profile's measure from 1024
+  px, with the list column at spec 12.3's positions. The review in its pane is still M6's until
+  `v2/17c` to `v2/17g`, with a temporary 'All reviews' link back on a phone. Carried from v2/17a's
+  review: the hard-sets chip says 'Weekly mean over the block' or names the week the mean starts
+  from, a lift's Up or Down is decided on the figure its words show, and `reviewsPage`'s
+  docstring says it reads three values from the snapshot column. `cycleTitle` and `CYCLE_IN_PROGRESS`
+  are gone. `pnpm db:explain` now runs the loads with ensure's reads (a written review, so no
+  write is timed); the e2e run and the budgets are CI's to prove.
 - **Instrument v2 the words History is drawn from (`v2/16a`), the first of five for `v2/16`.** The
   pure words of a past session and the list are in `past-words.ts` (a length as '58 min' or
   '1 h 02', the week and month a day belongs to and its day word, an exercise's sets and heaviest

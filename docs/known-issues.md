@@ -8,6 +8,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **v2/17b's defaults the owner has not confirmed change when a review is written and what the list
+  offers (spec Q1, Q2, Q11).** A review is written by the first load of Reviews that finds it due
+  (Today and Progress's home still only read until `v2/17h`, so Today's 'Review ready' line and a
+  finished block's day lead to the list or the action first); a daily job would write it before any
+  visit. A week never reviewed stays a row 'Not reviewed' that writes when tapped, up to eight, and
+  an owner with no review at all is offered none. 'Ready' is Progress's 'One to read', so no review
+  is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
+  form posted without JavaScript, since the list offers no week that is not reviewable yet; the
+  e2e spec fakes its answer. Until `v2/17c` to `v2/17g` the review in the pane is M6's, in a
+  narrower column at a desk, with a temporary 'All reviews' link back on a phone. Closed by: the
+  owner's answer, or a change to the rules in `review-prompt.server.ts` and `load.ts`.
 - **v2/17a's words rest on defaults the owner has not confirmed (spec Q5, Q11).** The weekly
   statement is composed from the stored numbers by rule ('A full week. Two things should change'),
   where Paper writes 'A strong week', which no rule judges. The review the list calls ready is the one
@@ -15,8 +26,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   so no read state is stored and nothing marks a review as read. A start's words use the first
   planned day's own name ('This Wednesday, 4 November'), where Paper's examples are Mondays, and
   'Next Monday, 9 November' for the coming week's Monday from any day, where spec 4.1 says 'This
-  Monday' within six days. Nothing shows them until `v2/17b` to `v2/17g`. Closed by: the owner's
-  answer, or a change to the rules in `review-words.ts`.
+  Monday' within six days. The list shows its words since `v2/17b`; the review's own pages show
+  the rest from `v2/17c` to `v2/17g`. Closed by: the owner's answer, or a change to the rules in
+  `review-words.ts`.
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),

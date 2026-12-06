@@ -18,12 +18,16 @@
  *   one has passed: the card says it is too late, and both skip the rest (the
  *   integration test pins Friday).
  * - next-week-deload (already a planned deload: no deload proposed), no program (to the build),
- *   block-end (a new block: to the cycle review) and week-late (late), each created from the list.
+ *   block-end (a new block: to the cycle review) and week-late (late): each opened from the list,
+ *   which wrote it on load (reviews write themselves), or, with no program and so nothing due,
+ *   written by the action the list's row posts.
  * - axe in both themes on the card and the Keep sheet; the screen at 393 × 659 and 1440 × 900.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { addDays, mondayOf } from '../src/lib/domain/calendar';
+import { localDay } from '../src/lib/domain/dates';
 import { seedAnalytics } from './analytics-support';
 import { boxOf, DESKTOP, expectNoShift, expectNoSideScroll } from './desktop';
 import { programVersions, proposalChain, weeklyReviews } from './oracles/reviews';
@@ -463,23 +467,21 @@ test.describe('review-aged: stored on Monday, decided later in the week', () => 
 });
 
 test.describe('nothing to decide', () => {
-	/**
-	 * Create the review of `week` from the list (by default the week due for review: this week is
-	 * still in progress until it ends), then open it.
-	 */
-	async function create(page: Page, week?: string) {
+	/** Open the review of `week` from the list, which wrote it when it loaded: no Create to press. */
+	async function open(page: Page, week: string) {
 		await gotoHydrated(page, LIST);
-		const form = week
-			? page.locator(`[data-testid="review-create"]:has(input[value="${week}"])`)
-			: page.locator('[data-testid="review-create"][data-state="due"]');
-		await form.getByRole('button').click();
+		await expect(
+			page.locator(`[data-testid="review-create"]:has(input[value="${week}"])`)
+		).toHaveCount(0);
+		await page.locator(`[data-key="w-${week}"] [data-testid="review-row"]`).click();
 		await expect(page).toHaveURL(/\/progress\/reviews\/w-/);
 		await expect(card(page)).toBeVisible();
 	}
 
 	test('next week already light: no sets are cut, whatever the day', async ({ page, request }) => {
 		const seeded = await seedReview(request, 'next-week-deload');
-		await create(page, seeded.review.kind === 'weekly' ? seeded.review.weekStartsOn : undefined);
+		if (seeded.review.kind !== 'weekly') throw new Error('A weekly scenario');
+		await open(page, seeded.review.weekStartsOn);
 		// The week is already a planned deload, so no sets are cut (weekly.test.ts pins it). A session
 		// still ahead of today can be moved by M7's load rules, so the card is open while one is
 		// ahead and reads as planned once none is (a Sunday).
@@ -503,7 +505,16 @@ test.describe('nothing to decide', () => {
 
 	test('no program: build one, from Today', async ({ page, request }) => {
 		await resetReviews(request);
-		await create(page);
+		// Nothing is due without a program, so the list writes nothing and has no row to press: the
+		// review of last week (in UTC, the zone a blank profile holds) is written by the action the
+		// list's rows post, as the form's script posts it.
+		const week = addDays(mondayOf(localDay(new Date(), 'UTC')), -7);
+		const created = await request.post(`${LIST}?/create`, {
+			headers: { ...SAME_ORIGIN, accept: 'application/json', 'x-sveltekit-action': 'true' },
+			form: { weekStartsOn: week }
+		});
+		expect(await created.json()).toMatchObject({ type: 'redirect', location: `${LIST}/w-${week}` });
+		await gotoHydrated(page, `${LIST}/w-${week}`);
 		await expect(card(page)).toHaveAttribute('data-state', 'no_program');
 		await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(
 			'Build a program to get adjustments'
@@ -513,7 +524,7 @@ test.describe('nothing to decide', () => {
 
 	test('a new block next week: to the cycle review', async ({ page, request }) => {
 		const seeded = await seedReview(request, 'block-end');
-		await create(page, seeded.weekStart);
+		await open(page, seeded.weekStart);
 		await expect(card(page)).toHaveAttribute('data-state', 'boundary');
 		await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(
 			'Next week starts a new block'

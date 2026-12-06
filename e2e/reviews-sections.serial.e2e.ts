@@ -65,11 +65,10 @@ async function tableRow(scope: Locator, label: string): Promise<string[]> {
 	return (await row.locator('td').allTextContents()).map((t) => t.trim());
 }
 
-/** Create the week's review from the list, and open it. */
+/** Open the week's review from the list, which wrote it when it loaded. */
 async function createReview(page: Page) {
 	await gotoHydrated(page, LIST);
-	const form = page.locator(`[data-testid="review-create"]:has(input[value="${weekOf()}"])`);
-	await form.getByRole('button').click();
+	await page.locator(`[data-key="w-${weekOf()}"] [data-testid="review-row"]`).click();
 	await expect(page).toHaveURL(new RegExp(`${reviewUrl()}$`));
 }
 

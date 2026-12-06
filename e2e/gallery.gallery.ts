@@ -280,18 +280,16 @@ const GROUPS: Group[] = [
 		async run({ shot }, { page, request }) {
 			const week = await seedReview(request, 'week-complete');
 			const monday = week.review.kind === 'weekly' ? week.review.weekStartsOn : '';
-			await shot('progress', 'weekly-review-due', () => visit(page, '/progress/reviews'));
+			// Reviews write themselves: the list that loads holds the week's review, ready to read.
+			await shot('progress', 'weekly-review-ready', () => visit(page, '/progress/reviews'));
 			await shot('progress', 'weekly-review', async () => {
 				await visit(page, '/progress/reviews');
-				await page
-					.locator(`[data-testid="review-create"]:has(input[value="${monday}"])`)
-					.getByRole('button')
-					.click();
+				await page.locator(`[data-key="w-${monday}"] [data-testid="review-row"]`).click();
 				await page.waitForURL(new RegExp(`/progress/reviews/w-${monday}$`));
 				await expect(page.getByTestId('weekly-review')).toBeVisible();
 			});
 			await seedReview(request, 'block-end');
-			await shot('progress', 'cycle-review-due', () => visit(page, '/progress/reviews'));
+			await shot('progress', 'cycle-review-ready', () => visit(page, '/progress/reviews'));
 			await shot('progress', 'cycle-review', async () => {
 				await resetReviews(request);
 				const seeded = await seedAnalytics(request, 'block-reviewed');

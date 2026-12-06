@@ -1283,6 +1283,27 @@ Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms whi
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
 the merge, on a machine with room for it (docs/known-issues.md).
 
+## Reviews write themselves (v2/17b) — not measured yet
+
+Nothing here is measured: this machine builds nothing, and the row's CI run (`pnpm budgets`,
+`pnpm db:explain`) is what fills it in; the row's pull request body states the route and precache
+lines before and after.
+
+- **What a load now does.** `loadReviews` starts with `ensureDueReviews`: three reads (the current
+  program, the block to review, the week to review) and, only when one is due and covered, the same
+  create transaction the Create button ran (one review, its proposal), once a week or block. A load
+  that finds nothing due costs those three reads and the list's own; `current` (the program) is read
+  once more for the list's subline, so the load reads it twice. The first load that writes is the
+  one to read for the cost of a write; it is not timed.
+- **The explain cases time a load whose review is already written** (`scripts/explain/analytics.cases.ts`
+  hands the load an `ensure` that fails the timing if a write fails), so their medians read the new
+  reads and no write. The gates are unchanged: a review and the list at most 300 ms median.
+- **Route code.** The list drops `EmptyState`, `Notice`, `PageHeader` and `Surface` for `ListRow`,
+  all of which other precached screens already share; the reviews route is not a tab, so its own
+  chunks are not in the precache. The precache estimate before CI: within ±0.3 KB (a shared chunk
+  can split or merge), expected 0 to −0.3 KB. `/(app)/progress/reviews/[[key]]`'s JS limit is 62 KB
+  and its CSS limit 14.5 KB; neither is raised.
+
 ## Budgets (enforced)
 
 `pnpm budgets` (`scripts/check-budgets.ts`) reads the SvelteKit build output and fails CI when a

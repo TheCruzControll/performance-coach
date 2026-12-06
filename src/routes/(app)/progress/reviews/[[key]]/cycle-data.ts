@@ -32,7 +32,7 @@ import { rangeTable, rowsHeight } from '#lib/ui/charts/bar-model.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
-import { slotWords } from '../../progress-words.ts';
+import { dayMonth, slotWords } from '../../progress-words.ts';
 import type { Narration, ReviewRow } from './load.ts';
 import type { NextCycleView } from './next-cycle-data.ts';
 import { item, type ItemView, type LineChartView, type SectionView } from './sections.ts';
@@ -60,8 +60,6 @@ export type CycleSectionId = keyof typeof CYCLE_SECTION_TITLE;
 export const cycleKey = (id: string) => `c-${id}`;
 
 const tick = (on: IsoDate) => slotWords(on, 'week', false).tick;
-/** 'Block · 26 Oct – 22 Nov'. */
-export const cycleTitle = (from: IsoDate, to: IsoDate) => `Block · ${tick(from)} – ${tick(to)}`;
 
 export interface CycleReviewData {
 	kind: 'cycle';
@@ -136,6 +134,20 @@ export function blockCountedWeeks(
 	);
 }
 
+/**
+ * What the hard-sets chart's chip says the mean is over: the block, when every one of its weeks is
+ * counted (or none could be told apart, `counted` null), else the week the count starts from, which
+ * the weeks before it, left out as before the owner began, are not in.
+ */
+export function meanChip(
+	counted: WeekRange | null,
+	block: Pick<CycleReviewSnapshot['block'], 'from'>
+) {
+	return counted === null || counted.from <= mondayOf(block.from)
+		? 'Weekly mean over the block'
+		: `Weekly mean from the week of ${dayMonth(counted.from)}`;
+}
+
 /** A weekly figure's week is counted: on or after the first counted Monday, or all of them. */
 const isCounted = (counted: WeekRange | null, weekStartsOn: IsoDate) =>
 	counted === null || weekStartsOn >= counted.from;
@@ -166,8 +178,12 @@ function liftChart(
 		]
 	};
 	const [a, b] = [shown(points[0]!.kg), shown(points.at(-1)!.kg)];
-	const way = b > a ? 'Up' : b < a ? 'Down' : 'Unchanged,';
-	const by = b === a ? '' : ` ${number(Math.abs(b - a))}${NBSP}${unit}`;
+	// Decided on the figure the words show, as review-words.ts wayOf does: a change too small to show
+	// is not 'Up 0 kg'.
+	const size = number(Math.abs(b - a));
+	const level = !(Number.parseFloat(size.replaceAll(',', '')) > 0);
+	const way = level ? 'Unchanged,' : b > a ? 'Up' : 'Down';
+	const by = level ? '' : ` ${size}${NBSP}${unit}`;
 	return {
 		body: 'line',
 		data,
@@ -370,7 +386,7 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 							data: setsData,
 							title: setsData.title,
 							context: [
-								'Weekly mean over the weeks counted',
+								meanChip(counted, snapshot.block),
 								'Against your target ranges',
 								'Calculated'
 							],
