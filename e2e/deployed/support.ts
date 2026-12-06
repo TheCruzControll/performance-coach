@@ -223,6 +223,26 @@ export async function answerWeek(
 	await expect(question('classes')).toBeVisible();
 }
 
+/**
+ * Onboarding's review reads `lines` exactly, as ../support.ts's expectReview reads it (which this
+ * may not import): these lines and no other, in order, each by its key (test id `review-{key}`)
+ * and its accessible name, the lead word then the answer.
+ */
+export async function expectReview(
+	page: Page,
+	lines: readonly (readonly [key: string, name: string])[]
+): Promise<void> {
+	const shown = page.getByTestId('section-editor').locator('[data-testid^="review-"]');
+	await expect(shown).toHaveCount(lines.length);
+	expect(
+		await shown.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid'))),
+		'the review’s lines, in order'
+	).toEqual(lines.map(([key]) => `review-${key}`));
+	for (const [key, name] of lines) {
+		await expect(page.getByTestId(`review-${key}`), key).toHaveAccessibleName(name);
+	}
+}
+
 /** An Experience row's level: open its sheet, pick the level, close it with Escape. */
 export async function setLevel(page: Page, entry: Locator, level: string): Promise<void> {
 	await entry.click();

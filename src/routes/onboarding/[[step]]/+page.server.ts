@@ -62,7 +62,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		key,
 		saved,
 		context,
-		// The review shows every answer: the whole training profile, one block per step.
+		// The review shows every answer: the whole training profile, a line per answer.
 		profile: step === 'review' ? await getTrainingProfile(owner) : null,
 		fromReview: step !== 'review' && fromReview(url),
 		steps,
@@ -71,7 +71,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		// On the welcome, once the owner has moved past it: the step to pick up at. Not when the
 		// review's Edit opened it: the owner is editing their name, and goes back to the review.
 		resume: step === 'welcome' && !fromReview(url) && resume !== 'welcome' ? resume : null,
-		// `?q=` opens one question of the step (ignored unless the step asks it).
+		// `?q=` opens one question of the step (ignored unless the step asks it): the review's lines
+		// open Days, Where, Running or Muay Thai by it. It only shows the question; nothing is saved.
 		question: url.searchParams.get('q')
 	};
 };
