@@ -1382,24 +1382,34 @@ budgets'), against main at `b367fdd8`:
 - **`pnpm db:explain`.** No query changes; the page's data gains a few strings (`statement`,
   `sessions`, `records`, `counts`, the reading's `writing` sentence).
 
-## The week in detail, and each section as a page (v2/17d) — estimated 2026-12-06
+## The week in detail, and each section as a page (v2/17d) — measured 2026-12-06
 
-Not measured: this machine builds nothing (8 GB), so the figures are CI's `pnpm budgets` on the
-row's head, which the pull request carries against main at `ff82393b` (292 files, 1,085.2 KB).
-What the row does to each, from compiling the components:
+CI's `pnpm budgets` on the row's head c0f9fee2 (run 47678496917), against main at ff82393b (run
+47673216834):
 
-- **Initial JS and awaited JS.** `Parts` (2.4 KB gzip, with `ChartTable`'s 1.0 KB) loads only for
-  `?part=`, and its import is in `review-body.ts`, beside the body's, not in `+page.ts`: the budget
-  script counts the dynamic imports written in a universal load's own source as awaited, and the
-  largest such import was already `WeeklyReview`'s 4.5 KB. The weekly view loses the counts' markup
-  and `ReviewBody` loses the trends and the sections, so initial JS and the awaited figure are
-  unchanged or lower.
-- **Route CSS.** About 0.9 KB gzip for `Parts` (and `ChartTable`'s 0.7 KB, which ChartFrame already
-  brought) comes in as a stylesheet SvelteKit links for the route's dynamic imports; the counts'
-  tiles, the trends' cards and their verdict badges go. The net is inside the 14.5 KB limit.
+| Route `/(app)/progress/reviews/[[key]]` | Main                  | Head                  | Spec 17.4 target |
+| --------------------------------------- | --------------------- | --------------------- | ---------------: |
+| Initial JS (gzip, awaited included)     | 59.9 KB               | 60.5 KB               |          60.0 KB |
+| Of it, awaited by the load              | 4.5 KB                | 4.3 KB                |           4.0 KB |
+| Route CSS (gzip)                        | 12.6 KB               | 12.4 KB               |          12.5 KB |
+| Precache                                | 294 files, 1,094.9 KB | 294 files, 1,095.1 KB |            no KB |
+
+- **Limits.** All hold (62 KB, 14.5 KB, 300 files and 1,100 KB); the precache is +0.2 KB and no file.
+- **Initial JS reads 0.5 KB over spec 17.4's per-sub-row target of 60.0 KB.** The static part grew
+  by about 0.8 KB (55.4 to 56.2 KB) while the awaited import fell 0.2 KB. The likely sources are the
+  part's branch, its failure markup and the afterNavigate focus in `+page.svelte`, and the link
+  helpers, which are in the route's static closure (chunk names are hashes, so CI's line does not
+  say). It was not trimmed: nothing here builds, so a move could not be measured before pushing. `docs/known-issues.md` records the overrun, closed by v2/17e or v2/17f. The awaited
+  figure (4.3 against 4.0) and the CSS (12.4, inside 12.5) are as main's were, or better.
+- **What the awaited figure counts.** `Parts` (2.4 KB gzip, 3.4 KB with `ChartTable`) is imported in
+  `review-body.ts`, so the script, which follows only the literal `import('./…')` calls in a
+  universal load's own source, does not count it; on a `?part=` load `+page.ts` awaits it before the
+  page hydrates, so there it is initial JS. The largest import the script does count is
+  `WeeklyReview`'s (4.3 KB), which `Parts` is under; once `Parts` grows past it (v2/17f adds the
+  block's parts) the budget under-reports a part's load.
 - **Precache.** `ReviewSections` and `ChartBlock` stay for the block review until v2/17f, so the row
-  deletes no file, and adds none to the precache: the reviews route is in neither `OFFLINE_PAGES` nor
-  `TAB_PAGES`, so `Parts` is not reached from a precached page. Read the line CI prints.
+  deletes no file and adds none: the reviews route is in neither `OFFLINE_PAGES` nor `TAB_PAGES`, so
+  `Parts` is not reached from a precached page.
 - **`pnpm db:explain`.** No query changes; the page's data gains the week's span, its detail lines
   and its parts' words.
 

@@ -208,6 +208,41 @@ test.describe('review-ahead: every change still ahead', () => {
 		await expect(page.getByTestId('review-next-link')).toHaveAttribute('href', '/train/history/2');
 	});
 
+	test('a change left out stays out while the week in detail is read, and Generate applies only the rest', async ({
+		page
+	}) => {
+		const review = new RegExp(`${pageOf(seeded)}$`);
+		/** The detail and back: the card is mounted anew, as the sections are pages of their own. */
+		async function readTheWeek() {
+			await page.getByTestId('review-detail-row').click();
+			await expect(page).toHaveURL(/\?part=detail$/);
+			await expect(page.getByTestId('review-part')).toBeVisible();
+			await page.getByTestId('part-back').click();
+			await expect(page).toHaveURL(review);
+			await expect(card(page)).toBeVisible();
+		}
+		await gotoHydrated(page, pageOf(seeded));
+		// Once through, so the card below is the one the page mounts itself (not the server's).
+		await readTheWeek();
+		const [first, second] = [0, 1].map((i) => items(page).nth(i).locator('input[name="item"]'));
+		await first!.uncheck();
+		await readTheWeek();
+		await expect(first!).not.toBeChecked();
+		await expect(second!).toBeChecked();
+
+		// Left out when it is posted, too: Generate sends the rest and not the change left out.
+		const [leftOut, kept] = await Promise.all([
+			first!.getAttribute('value'),
+			second!.getAttribute('value')
+		]);
+		const posted = page.waitForRequest((r) => r.method() === 'POST' && isDecide(new URL(r.url())));
+		await generate(page).click();
+		const body = (await posted).postData() ?? '';
+		expect(body, 'the second change is posted').toContain(kept!);
+		expect(body, 'the change left out is not').not.toContain(leftOut!);
+		await expect(page).toHaveURL(/\/train\?week=4$/);
+	});
+
 	test('keep as planned: the reason is stored, and no version is made', async ({ page }) => {
 		await gotoHydrated(page, pageOf(seeded));
 		await keep(page).click();

@@ -8,7 +8,8 @@
  * On a phone the week in detail is a line for each section and a tap opens its page, whose numbers
  * are under 'See the numbers'; moving between a review and its parts sends no request for the server
  * load; in a desktop window the page stands in the pane beside the list. A part whose code fails to
- * load says so, with Try again. Axe in both themes, and the screens at 393 × 659 and 1440 × 900.
+ * load says so, with the way back (focused) and Try again. Axe in both themes, no side scroll at
+ * 320 px on any page, and the screens at 393 × 659 and 1440 × 900.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -259,6 +260,40 @@ test('on a phone each section is a line of the week in detail, and a tap opens i
 	).toEqual([]);
 });
 
+/** Open every disclosure of the page (a chart's numbers, how a trend is worked out). */
+async function openDisclosures(page: Page) {
+	for (const summary of await page.locator('main summary').all()) await summary.click();
+}
+
+test('every page of the review scrolls nowhere sideways at 320 px', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await openPart(page, 'detail');
+	const parts = await page
+		.getByTestId('detail-line')
+		.evaluateAll((all) => all.map((li) => li.getAttribute('data-part')!));
+	expect(parts.length, 'the week has lines').toBeGreaterThan(3);
+	await expectNoSideScroll(page);
+	for (const part of parts) {
+		await openPart(page, part);
+		await openDisclosures(page);
+		await expectNoSideScroll(page);
+	}
+});
+
+test('axe is clean in both themes on the week in detail, Sessions, and Trends with its method open', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 393, height: 659 });
+	await openPart(page, 'detail');
+	await auditBothThemes(page, 'Weekly review, the week in detail');
+	await openPart(page, 'sessions');
+	await expect(page.getByTestId('review-adherence-words')).toBeVisible();
+	await auditBothThemes(page, 'Weekly review, Sessions');
+	await openPart(page, 'trends');
+	await openDisclosures(page);
+	await auditBothThemes(page, 'Weekly review, Trends');
+});
+
 test('an unknown part, a part the review has not and a part on the list are the 404 page', async ({
 	page
 }) => {
@@ -333,6 +368,18 @@ test.describe('a part whose code fails to load', () => {
 		);
 		await expect(failed.getByTestId('part-back')).toHaveText('Review');
 		await expect(page.getByTestId('review-part')).toHaveCount(0);
+		// The page has no heading to take the focus, so its way back does: never the document.
+		await expect(failed.getByTestId('part-back')).toBeFocused();
+		// At the pane's top, 48 from the column's, as a part's own back link is.
+		const [main, back] = await Promise.all([
+			boxOf(page.locator('main#main')),
+			boxOf(failed.getByTestId('part-back'))
+		]);
+		expect(
+			Math.abs(back.y + back.height / 2 - (main.y + 48 + 11)),
+			'the back link'
+		).toBeLessThanOrEqual(2);
+		await auditBothThemes(page, 'Weekly review, a part that did not load');
 
 		failing = false;
 		await failed.getByRole('button', { name: 'Try again' }).click();

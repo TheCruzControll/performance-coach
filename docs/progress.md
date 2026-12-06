@@ -228,8 +228,12 @@ and updates milestones.md.
   code fails to load the page says so with the way back and Try again. The weekly review's counts,
   trends and sections are gone from the review itself, and `ReviewBody` is next week's card alone.
   The block review keeps its sections and charts until `v2/17f`, so `ReviewSections` and
-  `ChartBlock` stay. Nothing stored changes. The e2e specs, the budgets and the axe runs are CI's
-  to prove.
+  `ChartBlock` stay. Nothing stored changes. Reading a part leaves the review, so the next week
+  card's ticks and the write-up's last view are kept for the visit (`picks.ts`,
+  `write-up-client.ts`): a change left out stays out and the words are not asked for again. A part
+  whose code failed to load puts the focus on its way back. The reviews route reads 60.5 KB of
+  initial JS in CI, 0.5 KB over the sub-row target (`docs/known-issues.md`). The e2e specs and the
+  axe runs are CI's to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

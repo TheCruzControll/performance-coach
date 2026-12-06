@@ -136,6 +136,19 @@ test.describe('a weekly review', () => {
 			oracle!.completed,
 			oracle!.planned
 		]);
+		// To the week in detail and back, on the same document: the words are still there, and the
+		// reading asks for nothing again (it starts from the view it had).
+		const narrates: string[] = [];
+		page.on('request', (request) => {
+			if (request.url().includes('/api/reviews/narrate')) narrates.push(request.method());
+		});
+		await page.getByTestId('review-detail-row').click();
+		await expect(page).toHaveURL(/\?part=detail$/);
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(new RegExp(`${url}$`));
+		await written(page);
+		expect(narrates, 'back from a part, the write-up is not asked for again').toEqual([]);
+
 		// The counts are the Sessions page's (spec v2/17 9.3); opening it asks the coach for nothing.
 		await gotoHydrated(page, `${url}?part=sessions`);
 		await expect(page.getByTestId('review-count-completed')).toHaveAttribute(

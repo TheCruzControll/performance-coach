@@ -15,7 +15,8 @@
   - A part of a weekly review (`?part=`, v2/17d): the same route, read in +page.ts, which loads the
     parts' code (Parts) for it, so moving between a review and its parts never runs the server load.
     The page's first heading takes the focus on arriving, and the window scrolls to the top. If the
-    parts' code fails to load, the page says so with the way back and Try again.
+    parts' code fails to load, the page says so with the way back (which takes the focus) and Try
+    again.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -25,7 +26,7 @@
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ReviewList from './ReviewList.svelte';
 	import type { ReviewRow } from './load';
-	import { reviewHref } from './review-links';
+	import { backOf } from './review-links';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -74,7 +75,11 @@
 		const fromPart = from?.url.searchParams.has('part') && from.url.pathname === location.pathname;
 		if (data.part !== null || fromPart) {
 			window.scrollTo(0, 0);
-			document.getElementById(data.part !== null ? 'part-title' : 'review-title')?.focus();
+			// A part whose code did not load has no heading: its way back is the first target.
+			(
+				document.getElementById(data.part !== null ? 'part-title' : 'review-title') ??
+				document.getElementById('part-failed-back')
+			)?.focus();
 			return;
 		}
 		if (!list || list.getClientRects().length > 0) return;
@@ -149,10 +154,12 @@
 					<data.Parts review={selected} part={data.part} />
 				{:else}
 					<!-- The parts' code did not load: the way back, and one red line with Try again. -->
+					{@const back = backOf(selected.key, data.part)}
 					<section class="part-failed" data-testid="review-part-error">
 						<div class="top">
-							<a class="back-link" href={reviewHref(selected.key)} data-testid="part-back">
-								<Icon name="chevron-left" size={16} />Review
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by backOf (review-links.ts) -->
+							<a class="back-link" id="part-failed-back" href={back.href} data-testid="part-back">
+								<Icon name="chevron-left" size={16} />{back.label}
 							</a>
 						</div>
 						<p role="alert">
@@ -265,7 +272,7 @@
 	.part-failed p {
 		margin: 0;
 		padding-top: var(--space-4);
-		font: var(--type-body);
+		font: var(--type-secondary);
 		color: var(--color-danger);
 	}
 
@@ -326,6 +333,11 @@
 	@media (width >= 64rem) {
 		.list .back-link {
 			margin-top: calc(var(--space-12) - 0.6875rem);
+		}
+
+		/* The pane's first line at 48, as a part's (Parts' .part). */
+		.part-failed {
+			padding-top: calc(var(--space-12) - 0.6875rem);
 		}
 
 		.subline {

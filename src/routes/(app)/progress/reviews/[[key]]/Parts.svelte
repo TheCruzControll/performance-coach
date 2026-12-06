@@ -77,7 +77,7 @@
 					<li class="item" data-testid="review-trend" data-id={trend.id}>
 						<div class="line">
 							<span class="label">{trend.label}</span>
-							<span class="value" aria-hidden="true" data-testid="verdict">{trend.word}</span>
+							<span class="value" data-testid="verdict">{trend.word}</span>
 						</div>
 						<p class="words" data-testid="trend-words">
 							{trend.words}{trend.change ? ` · ${trend.change}` : ''}

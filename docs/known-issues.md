@@ -72,6 +72,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `docs/performance.md`). The new statement, facts and foot stand on top of the counts, trends and
   sections that `v2/17d` and `v2/17e` remove. Closed by: the route reading at most 4.0 KB awaited and
   12.5 KB of CSS once `v2/17e` merges.
+- **v2/17d reads 0.5 KB over spec 17.4's initial-JS target, and the budget does not count `Parts`.**
+  CI reads the reviews route at 60.5 KB initial JS against the 60.0 KB per-sub-row target (main
+  59.9; the 62 KB limit holds), 4.3 KB awaited against 4.0 and 12.4 KB of CSS (`docs/performance.md`).
+  The static closure grew about 0.8 KB; it was not trimmed, as nothing here builds to measure a
+  move. Separately, `Parts` (3.4 KB with `ChartTable`) is imported in `review-body.ts`, so
+  `scripts/check-budgets.ts` leaves it out of the awaited figure, although a `?part=` load awaits it
+  before hydrating; it is under the largest import the script counts (`WeeklyReview`, 4.3 KB), so
+  nothing is hidden today. Closed by: the route reading at most 60.0 KB once `v2/17e` or `v2/17f`
+  merges, and `Parts` being imported in `+page.ts` (or the script following `review-body.ts`) before
+  `v2/17f` grows it past 4.3 KB.
 - **A weekly review's foot has four loose ends (`v2/17c`).** A second tap on the foot's Try again
   can land on 'Talk it over with the coach', which takes the foot's place as soon as the write-up
   starts again. After a Refresh succeeds the control that was pressed is gone and focus falls to the

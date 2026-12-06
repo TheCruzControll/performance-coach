@@ -41,9 +41,13 @@ export const importBody = async <R extends Review>(
 export type PartsView = Component<{ review: WeeklyReviewData; part: string }>;
 
 /**
- * The parts' code, for a part only: a review's own page never asks for it, and it is not initial JS
- * (here, not in +page.ts, as importBody is). Rejects if its chunk fails to load (offline, or gone
- * after a deploy).
+ * The parts' code, for a part only: a review's own page never asks for it. On a `?part=` load
+ * +page.ts awaits it before the page hydrates, in place of the view, so there it is initial JS. It
+ * is imported here, not in +page.ts, so scripts/check-budgets.ts, which follows only the literal
+ * `import('./…')` calls in a universal load's own source, does not count it: the awaited figure is
+ * the largest it does count (WeeklyReview's), and Parts is under it today (docs/known-issues.md
+ * says when that stops being true). Rejects if its chunk fails to load (offline, or gone after a
+ * deploy).
  */
 export const importParts = async (): Promise<PartsView> =>
 	(await import('./Parts.svelte')).default as unknown as PartsView;

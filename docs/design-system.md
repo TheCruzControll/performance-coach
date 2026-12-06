@@ -711,8 +711,9 @@ later-pass screen).
   write, an older week) a row that writes it when tapped. There is no Create button: reviews write
   themselves. No review yet, and a list that did not load, are one statement at the foot of one
   readable column. Below 1024 px the list and a review are separate screens, opening a review
-  focuses its title (the review's top line carries its own way back), and each section still
-  collapses to its verdict line until v2/17d.
+  focuses its title (the review's top line carries its own way back). A weekly review's sections
+  are pages of the week in detail (`?part=`, v2/17d); a block review's still collapse to their
+  verdict lines until v2/17f.
 - **Exercise detail** (`/progress/exercises/[id]`): wide. From a 44 rem column (a container
   query) the e1RM tile sits beside its context, the e1RM chart beside the rep-max table, and the
   PRs beside the top sets and RPE; the recent sessions fill rows of cards. From 1024 px the period
