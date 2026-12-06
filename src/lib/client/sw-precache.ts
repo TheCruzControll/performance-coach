@@ -17,8 +17,10 @@ export const isHashed = (pathname: string) => pathname.startsWith('/_app/immutab
  * The latin-ext font files (src/lib/ui/styles/fonts.css, 33.3 KB), by name whatever their hash: the
  * browser fetches one only to draw a character in its unicode-range, which no text the app ships
  * has (a name the owner types, or the coach's words, might). Online it is cached on first use like
- * any build file (cacheFirst); offline the character draws in the metric-matched fallback.
- * `pnpm budgets` fails when this matches no file of a build.
+ * any build file (cacheFirst); offline the character draws in the metric-matched fallback, except
+ * the four code points both a family's latin and latin-ext files cover (U+0304, U+0308, U+0329,
+ * U+2020), which draw in the latin face of the same family. `pnpm budgets` fails when this matches
+ * no file the precache walk reaches (latinExtFontProblem in scripts/lib/precache-scope.ts).
  */
 export const LATIN_EXT_FONT = /\/[^/]+-latin-ext-[^/]*\.woff2$/;
 
