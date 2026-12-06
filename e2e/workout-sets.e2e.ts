@@ -259,7 +259,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		// The flow moved on (v2/10d): back to the leg press, whose sets are all done.
 		await goToExercise(page, 'Leg press');
 		const state = page.getByTestId('exercise-state');
-		await expect(state.getByTestId('exercise-done')).toHaveText('All sets logged');
+		await expect(state.getByTestId('exercise-done')).toHaveText('All 3 sets done');
 		await openSets(page);
 		await expect(rows(page)).toHaveCount(3);
 
@@ -323,7 +323,7 @@ test.describe('set actions (IndexedDB only)', () => {
 		await expect(rows(page)).toHaveCount(3);
 	});
 
-	test('every set logged, the exercise keeps its options: its Exercise options opens them, as the label line did', async ({
+	test('every set logged, the exercise keeps its options: its name line opens them, as the label line does', async ({
 		page
 	}) => {
 		await open(page, LEG_PRESS);
@@ -331,11 +331,11 @@ test.describe('set actions (IndexedDB only)', () => {
 		for (let set = 0; set < 3; set += 1) await complete(page);
 		await goToExercise(page, 'Leg press');
 		const state = page.getByTestId('exercise-state');
-		await expect(state.getByTestId('exercise-done')).toHaveText('All sets logged');
-		// No set screen, so no label line: the state's own button opens the exercise's options.
+		await expect(state.getByTestId('exercise-done')).toHaveText('All 3 sets done');
+		// No set screen (v2/10g, 12): the state's name line is the button to the exercise's options.
 		await expect(logger(page)).toHaveCount(0);
 		const options = state.getByTestId('exercise-line');
-		await expect(options).toHaveText('Exercise options');
+		await expect(options).toHaveText('Leg press, options');
 		await options.click();
 		const sheet = page.getByTestId('exercise-actions-sheet');
 		await expect(sheet.getByRole('heading', { name: 'Exercise options' })).toBeVisible();

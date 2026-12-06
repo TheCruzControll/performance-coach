@@ -60,6 +60,12 @@
     top line, which sits at the window's corners. Those rules are the strength route's
     (workout/+page.svelte, TopLine.svelte), for the same reason. The run and class pages keep the
     header, the 20 px gutter and their columns until v2/13.
+  - focus, finishing (v2/10g, spec 9): no finish sheet and no summary. Finish asked for shows Done
+    (FinishScreen.svelte, loaded then) in the view's place, the view kept hidden under it so a rest
+    or a hold it runs goes on, with the top line's way back in the ×'s place and no clock; once
+    finished, the completed state is FinishScreen's Finished, the top line showing the sync status
+    alone once a change has waited. Both are the view's full-height column, at a desk its centred
+    one.
 -->
 <script module lang="ts">
 	// The header's stopwatch, which the first paint waits for: asked as the module is evaluated,
@@ -69,7 +75,7 @@
 </script>
 
 <script lang="ts">
-	import { onMount, untrack, type Component, type Snippet } from 'svelte';
+	import { onMount, tick, untrack, type Component, type Snippet } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import {
 		ActiveWorkout,
@@ -85,6 +91,7 @@
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import Skeleton from '#lib/ui/components/Skeleton.svelte';
 	import EmptyWorkout from './EmptyWorkout.svelte';
+	import type FinishScreenComponent from './FinishScreen.svelte';
 	import type FinishSheet from './FinishSheet.svelte';
 	import type HeaderFinishComponent from './HeaderFinish.svelte';
 	import type Summary from './Summary.svelte';
@@ -124,6 +131,8 @@
 	const restore = $derived(active.current);
 	const view = $derived('snapshot' in restore ? restore.snapshot.view : null);
 	let Completed = $state.raw<typeof Summary | null>(null);
+	/** Focus mode's Done and Finished (FinishScreen.svelte), loaded when Finish is asked or done. */
+	let Finished = $state.raw<typeof FinishScreenComponent | null>(null);
 	let viewLoaded = $state(!untrack(() => ready));
 	let Clock = $state.raw<typeof WorkoutClock | null>(null);
 	const viewReady = $derived(viewLoaded && Clock !== null);
@@ -131,7 +140,7 @@
 		restore.phase === 'loading' ||
 			restore.phase === 'elsewhere' ||
 			(restore.phase === 'active' && !viewReady) ||
-			(restore.phase === 'completed' && !Completed)
+			(restore.phase === 'completed' && !(focus ? Finished : Completed))
 	);
 	let ui = $state.raw<typeof SyncUi | null>(null);
 	let Menu = $state.raw<typeof WorkoutMenu | null>(null);
@@ -169,6 +178,25 @@
 	/** The view is on screen: in focus mode its screens pad themselves (every other state keeps the
 	 * body's gutter and the foot's inset). */
 	const viewShown = $derived(restore.phase === 'active' && viewReady && !hidden && !starting);
+	/** Focus mode's Done (v2/10g, F1): Finish asked for, in the view's place, which it keeps. */
+	const reviewing = $derived(focus && viewShown && active.finishing && Finished !== null);
+	/** Focus mode's Finished (F3): the completed state, as the view's screens draw. */
+	const finishedShown = $derived(
+		focus && restore.phase === 'completed' && Finished !== null && !hidden && !starting
+	);
+	/** Finished came from this page's Finish: its heading takes the focus. */
+	let landed = $state(false);
+
+	/** Done's way back: the workout again, the focus on what opened Done. */
+	async function keepGoing() {
+		active.finishing = false;
+		await tick();
+		const opener =
+			document.querySelector<HTMLElement>('[data-testid="up-next-finish"]') ??
+			document.querySelector<HTMLElement>('[data-testid="workout-menu-button"]') ??
+			document.getElementById('main');
+		opener?.focus({ preventScroll: true });
+	}
 
 	const idle = (run: () => void) => {
 		if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 2000 });
@@ -216,13 +244,17 @@
 		});
 	});
 
-	// The finish sheet once Finish is asked for; the summary once the workout is finished.
+	// The finish sheet once Finish is asked for; the summary once the workout is finished. In focus
+	// mode, the finish's screen for both (v2/10g).
 	$effect(() => {
-		if (active.finishing)
+		if (!active.finishing && restore.phase !== 'completed') return;
+		if (focus)
+			void load(() => import('./FinishScreen.svelte')).then((m) => m && (Finished = m.default));
+		else if (active.finishing)
 			void load(() => import('./FinishSheet.svelte')).then((m) => m && (Finish = m.default));
 	});
 	$effect(() => {
-		if (restore.phase === 'completed')
+		if (restore.phase === 'completed' && !focus)
 			void load(() => import('./Summary.svelte')).then((m) => m && (Completed = m.default));
 	});
 
@@ -272,7 +304,12 @@
 >
 	<!-- The empty page (bare) draws its own ×. -->
 	{#if !bare && Focus}
-		<Focus title={waiting ? null : (shown?.workout.title ?? 'Workout')}>
+		<!-- Done has the way back in the ×'s place, and no clock; Finished, the sync status alone,
+		     once a change has waited (v2/10g). -->
+		<Focus
+			title={waiting ? null : (shown?.workout.title ?? 'Workout')}
+			back={reviewing ? keepGoing : undefined}
+		>
 			{#snippet close()}
 				{#if shown && restore.phase === 'active' && Menu && active.store}
 					<Menu
@@ -285,9 +322,11 @@
 					/>
 				{/if}
 			{/snippet}
-			{#snippet status()}{@render syncStatus()}{/snippet}
+			{#snippet status()}
+				{#if restore.phase !== 'completed' || syncWaited}{@render syncStatus()}{/if}
+			{/snippet}
 			{#snippet time()}
-				{#if shown && Clock && restore.phase === 'active'}<Clock
+				{#if shown && Clock && restore.phase === 'active' && !reviewing}<Clock
 						view={shown}
 						write={active.write}
 						{load}
@@ -327,13 +366,13 @@
 		</Header>
 	{/if}
 
-	<div class="body" data-view={focus && viewShown ? '' : undefined}>
+	<div class="body" data-view={focus && (viewShown || finishedShown) ? '' : undefined}>
 		{#if starting && Start}
 			<Start {load} />
 		{:else if ui && signedOut !== null}
 			<ui.SignedOutState waiting={signedOut} />
 		{:else if restore.phase === 'active' && viewShown}
-			{#if offerFresh}
+			{#if offerFresh && !reviewing}
 				<div class="replanned">
 					<Notice icon="refresh" title="Your plan changed" data-testid="workout-replanned">
 						This session was edited after this device saved it.
@@ -341,8 +380,30 @@
 					</Notice>
 				</div>
 			{/if}
-			<div class="columns">{@render children(restore.snapshot, load, active)}</div>
-		{:else if restore.phase === 'completed' && Completed && !hidden && !starting}
+			<!-- While Done shows, the view stays (hidden), so a rest or a hold it runs goes on. -->
+			<div class="columns" hidden={reviewing || undefined}>
+				{@render children(restore.snapshot, load, active)}
+			</div>
+			{#if reviewing && Finished}
+				<div class="columns">
+					<Finished
+						view={restore.snapshot.view}
+						write={active.write}
+						onback={keepGoing}
+						onfinish={() => ([landed, active.finishing] = [true, false])}
+					/>
+				</div>
+			{/if}
+		{:else if restore.phase === 'completed' && focus && Finished && !hidden && !starting}
+			{@const { view: done, notSaved } = restore.snapshot}
+			<div class="columns">
+				<Finished
+					view={done}
+					completed={{ status: sync, notSaved, store: active.store }}
+					{landed}
+				/>
+			</div>
+		{:else if restore.phase === 'completed' && !focus && Completed && !hidden && !starting}
 			{@const { view: done, notSaved } = restore.snapshot}
 			<div class="columns">
 				<Completed view={done} completed={{ status: sync, notSaved, store: active.store }} />
@@ -384,7 +445,7 @@
 	</div>
 
 	<div class="foot" data-testid="workout-foot"></div>
-	{#if Finish && shown}
+	{#if Finish && shown && !focus}
 		<Finish bind:open={active.finishing} view={shown} store={active.store} />
 	{/if}
 </main>

@@ -1386,14 +1386,15 @@ matched by name whatever their hash (`LATIN_EXT_FONT` in `src/lib/client/sw-prec
 worker and `pnpm budgets` share). The browser fetches one only to draw a character of its
 `unicode-range`, and no text the app ships has one. Online it is fetched then, and the worker
 caches it on first use like any build file; offline that character draws in the metric-matched
-fallback. The four code points both files of a family cover (U+0304, U+0308, U+0329, U+2020) draw
-offline in the latin face of the same family instead. `pnpm budgets` fails when the rule matches
-no file the precache walk reaches (`latinExtFontProblem` in `scripts/lib/precache-scope.ts`), so a
-rename cannot quietly put the fonts back. On production at 504ee6b the precache was 289 files and
-1,097.8 KB decoded; without the two files CI's `pnpm budgets` measured **287 files and 1,064.5 KB**
-decoded (450.2 KB gzip) on d5ab3c27 (run 47583796659). v2/10d's head 1e357a74, without v2/14e,
-measured 291 files and 1,066.4 KB (run 47587930030); with both in, `main` measures 289 files and
-1,067.4 KB decoded (451.0 KB gzip) on 3565321c (run 47590411521).
+fallback. The seven code points both files of a family cover (U+0131, U+0152, U+0153, U+0304,
+U+0308, U+0329, U+2020) draw offline in the latin face of the same family instead. `pnpm budgets`
+fails when the rule matches no file the precache walk reaches (`latinExtFontProblem` in
+`scripts/lib/precache-scope.ts`), so a rename cannot quietly put the fonts back. On production
+at 504ee6b the precache was 289 files and 1,097.8 KB decoded; without the two files CI's
+`pnpm budgets` measured **287 files and 1,064.5 KB** decoded (450.2 KB gzip) on d5ab3c27 (run
+47583796659). v2/10d's head 1e357a74, without v2/14e, measured 291 files and 1,066.4 KB (run
+47587930030); with both in, `main` measures 289 files and 1,067.4 KB decoded (451.0 KB gzip) on
+3565321c (run 47590411521).
 
 Under its precache line `pnpm budgets` prints where those bytes go, in the log and in CI's job
 summary (`scripts/lib/precache-breakdown.ts`): the 25 largest precached files by decoded size,
@@ -1426,9 +1427,20 @@ column's rules in `/workout`'s page CSS, the top line's corners in `TopLine`'s) 
 file: `HoldClock` joins the set screen's chunk and stylesheet, `hold.ts` the strength view's, and
 the desk rule for 'Your plan changed' is `/workout`'s page CSS. CI measured **289 files and
 1,074.9 KB** decoded on its head 9c61de4f (run 47602073761), 5.4 KB over main's 1,069.5 KB at
-ffd3a718, with `/workout`'s initial JavaScript at 56.7 KB and its CSS at 8.8 KB. Its review's
-fixes, a few lines in the strength view's chunk and one rule in the hold's stylesheet, await the
-next run.
+ffd3a718, with `/workout`'s initial JavaScript at 56.7 KB and its CSS at 8.8 KB. With its
+review's fixes, a few lines in the strength view's chunk and one rule in the hold's stylesheet,
+and main's Progress refactor merged in, CI measured **285 files and 1,068.4 KB** decoded (450.4 KB
+gzip) on c6bd2206 (run 47605192051), `/workout` still 56.7 KB of initial JavaScript and 8.8 KB of
+route CSS; the four files fewer are the refactor's, not the row's.
+
+v2/10g adds one lazy chunk an offline workout needs, `FinishScreen` (Done and Finished), with its
+stylesheet: the worker precaches everything a workout page can load, so the expected figures are
+about 287 files (one more if the bundler splits `set-screen-words.ts` out of the strength view's
+chunk, which `finish.ts` now also imports) and about 1,078 KB decoded, under the 300 files and
+1,100 KB. The Shell gains a dynamic import and a few lines (initial JavaScript within 0.3 KB);
+`TopLine` gains the back link's button reset and `/workout`'s page CSS one rule, in its route
+CSS; the Shell's stylesheet, inlined into all three pages, gains nothing. CI's `pnpm budgets`
+measures the row.
 
 ### Headroom and the M4 workout-screen plan
 

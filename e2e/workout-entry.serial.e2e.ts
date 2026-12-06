@@ -250,7 +250,6 @@ test('a session finished here is done on Today reached in the app, before the ba
 
 	await page.getByTestId('workout-menu-button').click();
 	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
-	await page.getByTestId('finish-sheet').getByTestId('finish-anyway').click();
 	await page.getByTestId('finish-sheet').getByTestId('finish-done').click();
 	await historyAfterDone(page);
 	await expect(page.getByTestId('workout-detail')).toBeVisible();

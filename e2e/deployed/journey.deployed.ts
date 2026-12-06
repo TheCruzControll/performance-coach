@@ -265,6 +265,7 @@ test(
 
 		const first = strength[0]!;
 		const second = strength[1]!;
+		// Each set's effort on its rest: Finish stores their average as the session RPE (v2/10g).
 		const sessionRpe = { online: 7, offline: 6 };
 		let onlineSets: LoggedSet[] = [];
 		let onlineExercise = '';
@@ -272,9 +273,13 @@ test(
 			await openSession(page, first.line);
 			await startWorkout(page);
 			onlineExercise = await loggableExercise(page, first.exercises);
-			onlineSets = await logEverySet(page, { kg: (i) => 40 + 5 * i, reps: () => 8 });
+			onlineSets = await logEverySet(page, {
+				kg: (i) => 40 + 5 * i,
+				reps: () => 8,
+				effort: sessionRpe.online
+			});
 			await shoot(page, testInfo, '4-online-logged');
-			await finishWorkout(page, sessionRpe.online);
+			await finishWorkout(page);
 			await historyAfterDone(page);
 			await expectDetail(page, {
 				title: first.line.title,
@@ -301,19 +306,23 @@ test(
 
 			await context.setOffline(true);
 			await page.waitForFunction(() => !navigator.onLine, null, { timeout: 10_000 });
-			offlineSets = await logEverySet(page, { kg: (i) => 30 + 5 * i, reps: () => 10 });
-			await expect(syncPill(page)).toHaveText(`Offline · ${offlineSets.length} pending`);
+			offlineSets = await logEverySet(page, {
+				kg: (i) => 30 + 5 * i,
+				reps: () => 10,
+				effort: sessionRpe.offline
+			});
+			await expect(syncPill(page)).toHaveText(`Offline · ${offlineSets.length * 2} pending`);
 			await shoot(page, testInfo, '4-offline-logged');
-			await finishWorkout(page, sessionRpe.offline);
+			await finishWorkout(page);
 			const summary = page.getByTestId('workout-summary');
-			await expect(summary.getByTestId('summary-saved-here')).toHaveText(
-				"Saved on this device — it syncs when you're back online."
-			);
+			const saved = summary.getByTestId('summary-saved-here');
+			await expect(saved).toContainText(`${second.line.title} · saved on this device`);
+			await expect(saved).toContainText('It’ll reach your history when you’re back online.');
 			await expect(summary.getByTestId('view-in-history')).toHaveCount(0);
 			await shoot(page, testInfo, '4-offline-finished');
 
 			await context.setOffline(false);
-			await expect(summary.getByTestId('summary-synced')).toContainText('Synced', {
+			await expect(summary.getByTestId('summary-synced')).toContainText(second.line.title, {
 				timeout: 30_000
 			});
 			await shoot(page, testInfo, '4-offline-synced');

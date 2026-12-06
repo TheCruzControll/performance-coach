@@ -3,7 +3,8 @@
   A workout's summary (PRD §7, §9), in words from finish.ts over domain summary.ts's numbers, the
   same ones History shows: the duration, the sets done and skipped, the volume where it applies
   (reps, seconds and metres elsewhere), each exercise's best set with its e1RM marked estimated,
-  the PRs ('New estimated best · Back squat'), and a run's or a session's totals.
+  the PRs ('New estimated best · Back squat'), and a run's or a session's totals. The run and
+  class pages' and Fix's; the strength workout's Done and Finished are FinishScreen.svelte (v2/10g).
   - `editing`: the finish sheet's fields under it: the duration (from the stopwatch, or the time
     logged when that is more, as its hint says until it is edited; in minutes, nudged or typed),
     the session RPE chips 1–10 (one radio group) and the notes, each with the server's error when

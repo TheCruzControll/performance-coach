@@ -13,7 +13,8 @@ import {
 	plannedVsLogged,
 	previousFor,
 	progress,
-	setsFor
+	setsFor,
+	setTally
 } from './selectors';
 import type { KitExerciseMeta, LoggedSet, WorkoutView } from './types';
 
@@ -250,6 +251,50 @@ describe('progress', () => {
 			{ type: 'exercise.add', exercise: { position: 6, exercise: KEG, addedAt: at(1) } }
 		);
 		expect(progress(kegLogged).exercises).toStrictEqual({ total: 6, done: 1 });
+	});
+});
+
+describe('setTally', () => {
+	it('counts the working sets planned, done, skipped and past the plan', () => {
+		expect(setTally(view([START]))).toStrictEqual({ planned: 16, done: 0, skipped: 0, extra: 0 });
+		const v = view(
+			[
+				START,
+				log('s1', 1, 1),
+				log('s2', 1, 2),
+				skip('s3', 1, 3),
+				log('s4', 1, 4),
+				log('s5', 1, 5, { isExtra: true }),
+				log('l1', 2, 1),
+				make('set.log', {
+					entityId: 'c1',
+					payload: { position: 6, plannedLineage: null, setIndex: 1, exerciseId: 'x1', ...values }
+				})
+			],
+			{ type: 'exercise.add', exercise: { position: 6, exercise: KEG, addedAt: at(1) } }
+		);
+		// The squat's extra set and the keg carry's set are past the plan; the skip counts apart.
+		expect(setTally(v)).toStrictEqual({ planned: 16, done: 6, skipped: 1, extra: 2 });
+	});
+
+	it('leaves a warm-up out on both sides', () => {
+		const warm = { ...KIT.exercises[0]!.sets[0]!, role: 'warm_up' as const };
+		const kit = {
+			...KIT,
+			exercises: KIT.exercises.map((e, i) => (i === 0 ? { ...e, sets: [warm, ...e.sets] } : e))
+		};
+		const state = replay(strengthTable, {
+			workoutId: W,
+			kit,
+			canonical: null,
+			pending: [START, log('w1', 1, 1, { isWarmup: true }), log('w2', 1, 2)]
+		});
+		expect(setTally(viewOf(strengthTable, state)!)).toStrictEqual({
+			planned: 16,
+			done: 1,
+			skipped: 0,
+			extra: 0
+		});
 	});
 });
 

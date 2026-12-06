@@ -5,7 +5,7 @@ import { workoutDayKits } from '../../../tests/fixtures/workout-day';
 import { createStore, type WorkoutStore } from '#lib/client/workout/store.ts';
 import { estimateOneRepMax } from '#lib/domain/e1rm.ts';
 import { sessionLoad } from '#lib/domain/load.ts';
-import { formatWeight } from '#lib/domain/units.ts';
+import { formatWeight, roundEstimate } from '#lib/domain/units.ts';
 import { createMutation } from '#lib/domain/workout/index.ts';
 import type {
 	LoggedSet,
@@ -21,8 +21,11 @@ import { otherTable } from '#lib/domain/workout/reducers/other.ts';
 import { runTable } from '#lib/domain/workout/reducers/run.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import {
+	averageEffort,
 	durationHint,
+	estimateWords,
 	fieldMinutes,
+	finishFacts,
 	FINISH_SYNC_WAIT_MS,
 	finishMutation,
 	finishStart,
@@ -30,6 +33,9 @@ import {
 	finishWorkout,
 	hintFor,
 	openSets,
+	recordLine,
+	recordOf,
+	recordSentence,
 	summaryOf,
 	summaryWords,
 	valuesOf
@@ -398,18 +404,20 @@ describe('the duration’s hint names the source of the figure the field holds',
 });
 
 describe('the summary in words', () => {
-	it('marks the best set’s e1RM estimated, as M1 estimates it, and sets no PR at or under the kit’s bests', () => {
+	it('marks the best set’s e1RM estimated, as M1 estimates it, rounded as Progress shows an estimate, and sets no PR at or under the kit’s bests', () => {
 		const view = viewOf([
 			log(1, 1, { reps: 5, weight: 100, rpe: 8 }),
 			log(1, 2, { reps: 5, weight: 95, rpe: 7 })
 		]);
 		const words = summaryWords(summaryOf(view, T0 + 40 * 60_000));
 		const e1rm = estimateOneRepMax({ weight: 100, reps: 5, rpe: 8 })!.value;
+		// To 0.5 kg (units.ts roundEstimate), never the 0.01 kg the estimate cannot claim.
+		expect(formatWeight(e1rm, 'kg')).not.toBe(formatWeight(roundEstimate(e1rm, 'kg'), 'kg'));
 		expect(words.exercises[0]).toEqual({
 			key: KIT.exercises[0]!.exercise.id,
 			name: 'Back squat',
 			done: '2 sets · 975 kg',
-			best: `100 kg × 5 · Estimated 1RM ${formatWeight(e1rm, 'kg')}`
+			best: `100 kg × 5 · Estimated 1RM ${formatWeight(roundEstimate(e1rm, 'kg'), 'kg')}`
 		});
 		// 123.3 kg is under the 125 kg best, and 100 kg × 5 only ties the 5-rep best.
 		expect(words.prs).toEqual([]);
@@ -446,7 +454,7 @@ describe('the summary in words', () => {
 		expect(words.prs.map(({ title, detail }) => ({ title, detail }))).toEqual([
 			{
 				title: 'New estimated best · Back squat',
-				detail: `Estimated 1RM ${formatWeight(e1rm, 'kg')}, was 125 kg`
+				detail: `Estimated 1RM ${formatWeight(roundEstimate(e1rm, 'kg'), 'kg')}, was 125 kg`
 			},
 			{ title: 'New best for its reps · Back squat', detail: '5 reps at 110 kg, was 100 kg' }
 		]);
@@ -473,6 +481,138 @@ describe('the summary in words', () => {
 		expect(view.workout.sessionRpe).toBe(11);
 		const summary = summaryOf(view, T0 + 30 * 60_000);
 		expect(summary).toMatchObject({ sessionRpe: null, sessionLoad: null, durationSeconds: 1800 });
+	});
+});
+
+describe('the strength finish’s facts and its sentence (v2/10g)', () => {
+	const NOW = T0 + 58 * 60_000;
+	const skip = (position: number, setIndex: number) =>
+		createMutation(
+			'set.skip',
+			{
+				workoutId: W,
+				at: at(20 + setIndex),
+				payload: {
+					position,
+					plannedLineage: KIT.exercises[position - 1]!.plannedLineage,
+					setIndex,
+					exerciseId: KIT.exercises[position - 1]!.exercise.id,
+					unit: 'kg'
+				}
+			},
+			fresh
+		);
+	const factsOf = (pending: Mutation[]) => {
+		const view = viewOf(pending);
+		return finishFacts(view, summaryOf(view, NOW));
+	};
+
+	it('plain: the sets against the plan, the heaviest weight lifted, and the average effort', () => {
+		expect(
+			factsOf([
+				log(1, 1, { reps: 5, weight: 100, rpe: 8 }),
+				log(1, 2, { reps: 5, weight: 95, rpe: 7 }),
+				log(2, 1, { reps: 10, weight: 150 }),
+				// Bodyweight with a weight added is not a weight lifted.
+				log(4, 1, { reps: 6, weight: 200, rpe: 9 })
+			])
+		).toEqual([
+			{ label: 'Sets', value: '4 of 16' },
+			{ label: 'Heaviest', value: 'Leg press 150 kg' },
+			// (8 + 7 + 9) / 3 = 8.
+			{ label: 'Average effort', value: '8 of 10' }
+		]);
+	});
+
+	it('a new best takes Heaviest’s place: by e1RM first, rounded to 0.5 kg, with the others counted', () => {
+		const view = viewOf([log(1, 1, { reps: 5, weight: 110, rpe: 8 })]);
+		const summary = summaryOf(view, NOW);
+		const e1rm = estimateOneRepMax({ weight: 110, reps: 5, rpe: 8 })!.value;
+		const shown = formatWeight(roundEstimate(e1rm, 'kg'), 'kg');
+		expect(estimateWords(e1rm, 'kg')).toBe(shown);
+		// 110 kg × 5 beats the 125 kg e1RM and the 100 kg five: two new bests, one named.
+		expect(summary.prs.map((pr) => pr.kind)).toEqual(['e1rm', 'rep_max']);
+		expect(finishFacts(view, summary)).toEqual([
+			{ label: 'Sets', value: '1 of 16' },
+			{ label: 'New best, estimated', value: `Back squat ${shown}, and one more` },
+			{ label: 'Average effort', value: '8 of 10' }
+		]);
+		expect(recordLine(summary)).toBe(
+			`110 kg for five is your best back squat yet, about ${shown} estimated.`
+		);
+		expect(recordLine(summary)).not.toMatch(/record/i);
+	});
+
+	it('unrated: no Average effort, and the finish carries no session RPE', () => {
+		const view = viewOf([log(1, 1, { reps: 5, weight: 100 }), log(1, 2, { reps: 5, weight: 95 })]);
+		expect(finishFacts(view, summaryOf(view, NOW))).toEqual([
+			{ label: 'Sets', value: '2 of 16' },
+			{ label: 'Heaviest', value: 'Back squat 100 kg' }
+		]);
+		expect(averageEffort(view)).toBeNull();
+	});
+
+	it('an early finish: the sets done, those skipped, and the planned sets still open', () => {
+		const view = viewOf([log(1, 1, { reps: 5, weight: 100, rpe: 8 }), skip(1, 2), skip(1, 3)]);
+		expect(finishFacts(view, summaryOf(view, NOW))[0]).toEqual({
+			label: 'Sets',
+			value: '1 of 16 · 2 skipped'
+		});
+		expect(openSets(view)).toBe(13);
+		expect(recordLine(summaryOf(view, NOW))).toBeNull();
+	});
+
+	it('with no weight lifted, no Heaviest row', () => {
+		const view = viewOf([log(5, 1, { seconds: 45, rpe: 7 })]);
+		expect(finishFacts(view, summaryOf(view, NOW))).toEqual([
+			{ label: 'Sets', value: '1 of 16' },
+			{ label: 'Average effort', value: '7 of 10' }
+		]);
+	});
+
+	it('averages the rated working sets’ effort, half up, leaving warm-ups and skips out', () => {
+		const rated = (...rpes: (number | null)[]) =>
+			averageEffort(viewOf(rpes.map((rpe, i) => log(2, i + 1, { reps: 10, weight: 100, rpe }))));
+		expect(rated(7, 8)).toBe(8);
+		expect(rated(7, 7, 8)).toBe(7);
+		expect(rated(6.5)).toBe(7);
+		expect(rated(9, null, 7)).toBe(8);
+		expect(
+			averageEffort(
+				viewOf([
+					log(1, 1, { reps: 5, weight: 60, rpe: 6, isWarmup: true }),
+					log(1, 2, { reps: 5, weight: 100, rpe: 9 }),
+					skip(1, 3)
+				])
+			)
+		).toBe(9);
+	});
+
+	it('names one new best: e1RM, then reps at a weight, then most reps', () => {
+		const pr = (kind: 'e1rm' | 'rep_max' | 'most_reps') => ({
+			kind,
+			label: kind,
+			exerciseId: 'x',
+			name: 'Pull-up',
+			reps: kind === 'rep_max' ? 5 : null,
+			value: 12,
+			previous: 10,
+			estimated: kind === 'e1rm'
+		});
+		expect(recordOf([pr('most_reps'), pr('rep_max'), pr('e1rm')])?.kind).toBe('e1rm');
+		expect(recordOf([pr('most_reps'), pr('rep_max')])?.kind).toBe('rep_max');
+		expect(recordOf([])).toBeNull();
+		const units = { weight: 'kg', distance: 'km' } as const;
+		expect(recordSentence({ ...pr('most_reps'), name: 'Pull-up' }, null, units)).toBe(
+			'Twelve reps of pull-up in one set, your most yet.'
+		);
+		expect(recordSentence({ ...pr('rep_max'), name: 'Back squat', value: 110 }, null, units)).toBe(
+			'110 kg for five is your heaviest back squat for five yet.'
+		);
+		// An initialism keeps its capitals; with no set to name, the estimate alone.
+		expect(recordSentence({ ...pr('e1rm'), name: 'RDL', value: 140.3 }, null, units)).toBe(
+			'Your best RDL yet, about 140.5 kg estimated.'
+		);
 	});
 });
 

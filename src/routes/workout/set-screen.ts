@@ -11,6 +11,7 @@
  * - A set this device could not save (W8) takes the screen until it is saved: its own values, the
  *   one red line in the hint's place, and Try again.
  * - A timed set's Done is Start (v2/10f): its hold's label line and target (8.2).
+ * - An exercise with no set at hand (v2/10g, 12): its dashes and counts (exerciseStateOf).
  */
 import { NON_WORKING_ROLES } from '#lib/domain/training/metrics.ts';
 import { DEFAULT_LOAD_INCREMENT } from '#lib/domain/units.ts';
@@ -329,6 +330,36 @@ export function setScreenOf(view: WorkoutView, input: SetScreenInput): SetScreen
 		plannedReps: !failed && plannedReps !== null && plannedReps > 0 ? plannedReps : null,
 		unsaved: !!failed,
 		hold
+	};
+}
+
+/** An exercise with no set at hand (v2/10g, spec 12): its dashes, with none at hand, and its counts. */
+export interface ExerciseState {
+	dashes: DashState[];
+	/** The dashes' accessible name: `Sets so far: 2 done, 2 to do`. */
+	dashesName: string;
+	/** Its working sets logged, and planned. */
+	done: number;
+	planned: number;
+}
+
+/**
+ * The exercise state of `slot`, every planned set done or skipped, or the exercise ended (skipped,
+ * stopped): one dash per working set as the set screen draws them, an open one to do, never at
+ * hand.
+ */
+export function exerciseStateOf(slot: SlotView): ExerciseState {
+	const working = (slot.kit?.sets ?? []).flatMap((set, i) => (isWarmUp(set) ? [] : [i + 1]));
+	const statuses = working.map((index): SetStatus => {
+		const logged = slot.sets.find((set) => set.setIndex === index && !set.isExtra);
+		return !logged ? 'open' : logged.isSkipped ? 'skipped' : 'done';
+	});
+	const dashes = dashesOf(statuses).map((dash): DashState => (dash === 'now' ? 'todo' : dash));
+	return {
+		dashes,
+		dashesName: dashesName(dashes),
+		done: statuses.filter((status) => status === 'done').length,
+		planned: working.length
 	};
 }
 

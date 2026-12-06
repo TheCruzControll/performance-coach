@@ -1,8 +1,10 @@
 /**
  * The words of the set screen (v2/10, the live workout one set at a time): the label line, the
  * dashes, the numerals, the hint under them, its filled button, the hold of a timed set, the set's
- * sheets' buttons, the resting screen's rest and Next words, the effort scale, and the last set's
- * count. Each function takes plain data and returns strings; nothing
+ * sheets' buttons, the resting screen's rest and Next words, the effort scale, the last set's
+ * count, an exercise's state once it has no set at hand, and Done's and Finished's lines (v2/10g;
+ * their facts and a new best's sentence are finish.ts's). Each function takes plain data and
+ * returns strings; nothing
  * here reads the store or the DOM. Pure and Intl-free, so it loads with the set screen's first
  * render. Change the words here, and the test beside it says each one.
  */
@@ -611,3 +613,56 @@ export function lastSetWords({ planned, done, skipped, extra }: LastSetCounts): 
 		return `${upperFirst(numberWord(done))} of ${numberWord(planned)} sets, ${numberWord(skipped)} skipped.`;
 	return `${upperFirst(numberWord(planned))} of ${numberWord(planned)} sets.`;
 }
+
+// ---------------------------------------------------------------------------------------------
+// An exercise with no set at hand (12), Done (9.2) and Finished (9.3)
+// ---------------------------------------------------------------------------------------------
+
+export interface ExerciseStateInput {
+	/** The slot's state: skipped or stopped ends it; anything else, its planned sets are done. */
+	state: SlotState;
+	/** Its working sets logged. */
+	done: number;
+	/** Its working sets planned. */
+	planned: number;
+}
+
+/**
+ * An exercise reached again with no set at hand (12, L1's shape): `Skipped` or `Stopped` with
+ * `2 of 4 sets done.` under it, or `All 4 sets done` alone.
+ */
+export function exerciseStateWords({ state, done, planned }: ExerciseStateInput): {
+	title: string;
+	count: string | null;
+} {
+	if (state === 'skipped' || state === 'stopped')
+		return {
+			title: state === 'skipped' ? 'Skipped' : 'Stopped',
+			count: `${done} of ${planned} sets done.`
+		};
+	return { title: `All ${planned} ${planned === 1 ? 'set' : 'sets'} done`, count: null };
+}
+
+/**
+ * Done's sentence when Finish comes before the plan is done (9.2, Q9): `3 planned sets are still
+ * open. Finishing leaves them not done.`
+ */
+export const openSetsLine = (open: number): string =>
+	open === 1
+		? '1 planned set is still open. Finishing leaves it not done.'
+		: `${open} planned sets are still open. Finishing leaves them not done.`;
+
+/** The minutes' sheet's button (9.2, D13): `Use 55 min`. */
+export const minutesLabel = (minutes: number): string => `Use ${minutes} min`;
+
+/** Finished, saved on this device and not synced yet: the line's first part after the title. */
+export const SAVED_HERE = 'saved on this device';
+
+/** Finished's sentence (9.3), by how the workout is kept: each under `{title} · saved on this device`. */
+export const FINISHED_WORDS = {
+	syncing: 'It’s on its way to your history.',
+	offline: 'It’ll reach your history when you’re back online.',
+	attention: 'A change needs a look before it syncs.',
+	/** The one red line, when this device refused the finish. */
+	notSaved: 'This device couldn’t save the finish.'
+} as const;

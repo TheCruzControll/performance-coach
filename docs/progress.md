@@ -42,7 +42,7 @@ and updates milestones.md.
   measured the precache at 287 files and 1,064.5 KB (run 47583796659 on d5ab3c27), under the
   owner's 300 files and 1,100 KB, and `main` with v2/10d and v2/14e in at 289 files and 1,067.4 KB
   (run 47590411521 on 3565321c). Online such a font is fetched when a character needs it; offline
-  that character draws in the fallback, or in the family's latin face for the four code points
+  that character draws in the fallback, or in the family's latin face for the seven code points
   both files cover. `pnpm budgets` now lists the 25 largest precached files with their source
   modules and the totals by kind (docs/performance.md, "Budgets (enforced)").
 - A re-plan for new priorities keeps the block the owner is in whole (S6): when the season goes on
@@ -137,8 +137,24 @@ and updates milestones.md.
 ## In flight
 
 - **Instrument v2 rows open or being built.** `v2/05g` (the review) and `v2/14g` (Progress at a
-  desk) are being built. After them come `v2/10g` and `v2/10h`, one after the other. `v2/11` to `v2/13`, `v2/15` to `v2/18` and
-  `v2/20` wait on specs written from Paper (`plan/queue.md`).
+  desk) are in review (pull requests 782 and 783). `v2/10g` (the last set, Done and Finished) is
+  being built, and `v2/10h` (before you start) comes next. `v2/11` to `v2/13`, `v2/15` to
+  `v2/18` and `v2/20` wait on specs written from Paper (`plan/queue.md`).
+- **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
+  last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
+  skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
+  (`src/routes/workout/FinishScreen.svelte`) in the view's place: the title and the duration (its
+  minutes a button that changes it), the planned sets Finish leaves open or a new best in a
+  sentence, then three facts (the sets against the plan, the heaviest weight or the new best by
+  e1RM, to 0.5 kg, and the average effort) over Finish and Add a note. The top line's back link
+  and Escape return to the workout. Finish sends the workout.finish as before, the average effort
+  as its session RPE (Q2). Finished is the same screen saying where the workout is (saved on this
+  device, synced with See it in history, or not saved with Try again), so strength no longer opens
+  `FinishSheet` or `Summary`, which stay for runs, classes and Fix. An exercise reached again with
+  no set at hand shows its dashes, Skipped or Stopped with its count, or 'All 4 sets done'. The
+  summary's estimates are rounded as Progress rounds them. Carried from v2/10f's review: a hold
+  is dropped as the navigation leaving the workout starts, so a navigation SvelteKit turns into a
+  full load drops it too. The e2e run, the nightly specs and the budgets are CI's to prove.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
