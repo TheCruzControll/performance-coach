@@ -215,9 +215,7 @@ test('the knee-pain report is under recent pain reports and opens its workout in
 	request
 }, testInfo) => {
 	await seedCoach(request, 'knee-pain');
-	const [report] = await query<{ workoutId: string }>(
-		`select workout_id::text as "workoutId" from pain_reports`
-	);
+	const report = await painReport();
 	await openKnows(page);
 	const pain = rows(page, 'pain');
 	await expect(pain).toHaveCount(1);
@@ -233,15 +231,22 @@ test('the knee-pain report is under recent pain reports and opens its workout in
 	);
 	const link = sheet(page).getByTestId('knows-change');
 	await expect(link).toHaveAccessibleName(/^See the workout/);
-	await expect(link).toHaveAttribute('href', `/progress/workouts/${report!.workoutId}`);
+	await expect(link).toHaveAttribute('href', `/progress/workouts/${report.workoutClientId}`);
 	await link.click();
-	await expect(page).toHaveURL(`/progress/workouts/${report!.workoutId}`);
+	await expect(page).toHaveURL(`/progress/workouts/${report.workoutClientId}`);
+	// The page it opens draws the workout, with the pain report in it, not the empty state.
+	await expect(page.getByTestId('workout-happened')).toBeVisible();
+	await expect(page.getByText('Nothing here')).toHaveCount(0);
 });
 
-/** The knee-pain fixture's one pain report: its id, and the workout it was reported in. */
+/**
+ * The knee-pain fixture's one pain report: its id, and the workout it was reported in by its
+ * client id, the one /progress/workouts/<id> opens (the row id, workouts.id, is a 404 there).
+ */
 async function painReport() {
-	const [report] = await query<{ id: string; workoutId: string }>(
-		`select id::text as id, workout_id::text as "workoutId" from pain_reports`
+	const [report] = await query<{ id: string; workoutClientId: string }>(
+		`select p.id::text as id, w.client_id::text as "workoutClientId"
+			from pain_reports p join workouts w on w.id = p.workout_id`
 	);
 	return report!;
 }
@@ -317,9 +322,8 @@ test('forgetting a pain report: the row is a line with Undo, and a reload and a 
 		[report.id]
 	);
 	expect(kept!.n).toBe(1);
-	await gotoHydrated(page, `/progress/workouts/${report.workoutId}`);
+	await gotoHydrated(page, `/progress/workouts/${report.workoutClientId}`);
 	// It still draws the report, where it was reported: the Pain row of What happened.
-	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 	await expect(page.getByTestId('workout-happened')).toContainText(/Pain\s+Knee/);
 
 	// A new conversation does not start from it.

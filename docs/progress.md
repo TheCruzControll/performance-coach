@@ -261,7 +261,11 @@ and updates milestones.md.
   table with no edit. Q2 is the default in `docs/known-issues.md`. Review's fixes: the id is checked
   by kind (`isForgettableId`: a program decision's is a number, the rest uuids), the sheet keeps the
   item it sent, Undo is per line and named by its line, and `$app/forms` comes with the lazy
-  sheet. The integration tests, the e2e run, the budgets and the explain timings are CI's to prove.
+  sheet. A pain report's source named its workout by the row id, so 'See the workout' (v2/20b) opened
+  'Nothing here': `painReportsSince` now joins `workouts` on its primary key and the source carries
+  the workout's client id, the one `/progress/workouts/<id>` and every other ref take; a late forget
+  answer no longer takes focus the owner moved. The integration tests, the e2e run, the budgets and
+  the explain timings are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

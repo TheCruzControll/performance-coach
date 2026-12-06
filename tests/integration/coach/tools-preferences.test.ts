@@ -456,7 +456,7 @@ describe('proposals', () => {
 });
 
 describe('get_training_preferences', () => {
-	/** A workout for the reports to belong to. */
+	/** A workout for the reports to belong to: its row id and its client id, which differ. */
 	async function workoutOf(db: Executor, owner: string) {
 		const [row] = await db
 			.insert(workouts)
@@ -471,8 +471,8 @@ describe('get_training_preferences', () => {
 				startedAt: new Date(`${TODAY}T07:00:00Z`),
 				finishedAt: new Date(`${TODAY}T08:00:00Z`)
 			})
-			.returning({ id: workouts.id });
-		return row!.id;
+			.returning({ id: workouts.id, clientId: workouts.clientId });
+		return row!;
 	}
 
 	const report = (owner: string, workoutId: string, day: string, exerciseId: string) => ({
@@ -507,9 +507,9 @@ describe('get_training_preferences', () => {
 				},
 				{ db }
 			);
-			const workoutId = await workoutOf(db, s.owner);
-			const recent = report(s.owner, workoutId, TODAY, s.bulgarian);
-			const old = report(s.owner, workoutId, addDays(TODAY, -MEMORY_RECORD_DAYS), s.bulgarian);
+			const workout = await workoutOf(db, s.owner);
+			const recent = report(s.owner, workout.id, TODAY, s.bulgarian);
+			const old = report(s.owner, workout.id, addDays(TODAY, -MEMORY_RECORD_DAYS), s.bulgarian);
 			await db.insert(painReports).values([recent, old]);
 
 			const out = await output<{
@@ -522,7 +522,12 @@ describe('get_training_preferences', () => {
 			expect(out.painReports.days).toBe(MEMORY_RECORD_DAYS);
 			expect(out.painReports.items).toEqual([
 				expect.objectContaining({
-					source: { type: 'pain_report', id: recent.id, date: TODAY, workoutId },
+					source: {
+						type: 'pain_report',
+						id: recent.id,
+						date: TODAY,
+						workoutId: workout.clientId
+					},
 					area: 'knee',
 					severity: 'moderate',
 					action: 'stopped',

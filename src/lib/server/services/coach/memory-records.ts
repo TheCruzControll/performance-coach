@@ -94,7 +94,7 @@ const painReportOf = (p: PainRow): MemoryPainReport => ({
 	severity: p.severity,
 	action: p.action,
 	note: p.note,
-	source: { type: 'pain_report', id: p.id, date: p.date, workoutId: p.workoutId }
+	source: { type: 'pain_report', id: p.id, date: p.date, workoutId: p.workoutClientId }
 });
 
 const noteOf = (row: { id: string; date: string; summary: string }): MemoryNote => ({

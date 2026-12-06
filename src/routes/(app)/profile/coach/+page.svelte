@@ -98,8 +98,8 @@
 	/**
 	 * The sheet's Forget went through: the row is a line. While its sheet is still up it closes, and
 	 * focus goes to Undo once it has (`sheetClosed`); if the sheet closed before the answer came,
-	 * focus goes there now (the row it returned to is gone); if another row's sheet is up, focus
-	 * stays in it.
+	 * focus goes there now, unless the owner has since put it somewhere (the row it returned to is
+	 * gone); if another row's sheet is up, focus stays in it.
 	 */
 	function forgot(item: KnowsItem) {
 		const key = keyOf(item);
@@ -108,7 +108,10 @@
 			focusUndo = key;
 			open = false;
 		} else if (!open) {
-			void tick().then(() => focusOnUndo(key));
+			// The answer came late: the owner may have moved on, and focus is theirs if they did.
+			void tick().then(() => {
+				if (!document.activeElement || document.activeElement === document.body) focusOnUndo(key);
+			});
 		}
 	}
 

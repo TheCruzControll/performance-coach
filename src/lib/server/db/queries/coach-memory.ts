@@ -59,7 +59,8 @@ import {
 	recoveryNotes,
 	strengthBaselines,
 	trainingGoals,
-	weeklyReviews
+	weeklyReviews,
+	workouts
 } from '../schema';
 import type { Executor } from '../types';
 
@@ -205,13 +206,18 @@ const dayOf = (instant: SQLWrapper, ownerId: string) =>
 const startOf = (day: string, ownerId: string) =>
 	sql`(${day}::date::timestamp at time zone ${zoneOf(ownerId)})`;
 
-/** The owner's pain reports from their local day `since` on, newest first; deleted ones never. */
+/**
+ * The owner's pain reports from their local day `since` on, newest first; deleted ones never.
+ * `workoutClientId` is the workout's client id, the one the app's routes and the coach's refs
+ * name a workout by (/progress/workouts/<id>), not pain_reports.workout_id, the row id. The join
+ * is the workouts primary key, so the owner index still drives the read.
+ */
 export function painReportsSince(db: Executor, ownerId: string, since: string, limit: number) {
 	const p = painReports;
 	return db
 		.select({
 			id: p.id,
-			workoutId: p.workoutId,
+			workoutClientId: workouts.clientId,
 			date: dayOf(p.reportedAt, ownerId),
 			exercise: exercises.name,
 			area: p.bodyArea,
@@ -220,6 +226,7 @@ export function painReportsSince(db: Executor, ownerId: string, since: string, l
 			note: p.note
 		})
 		.from(p)
+		.innerJoin(workouts, eq(workouts.id, p.workoutId))
 		.leftJoin(exercises, eq(exercises.id, p.exerciseId))
 		.where(
 			and(eq(p.ownerId, ownerId), gte(p.reportedAt, startOf(since, ownerId)), isNull(p.deletedAt))
