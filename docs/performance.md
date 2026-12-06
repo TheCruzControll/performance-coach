@@ -1902,6 +1902,23 @@ dropping routes.
   things staying put (CLS). TTFB and FCP are recorded and not shown. Field data begins when the
   owner starts using the deployed app.
 
+### Real-user monitoring is not precached
+
+The service worker's precache stood at 1,094.9 KB of its 1,100 KB (CI run 47673216834), which left
+no room for two approved rows. `vitals.ts` and the `web-vitals` package only beacon to
+`/api/vitals`, so they do nothing offline, and the shell walk (`shellFiles`,
+`scripts/lib/precache-scope.ts`) had pulled them in as lazy imports of the layouts. The walk now
+leaves out what `CACHED_ON_FIRST_USE` lists; the service worker caches those chunks the first time
+they load online (cache-first, hashed), so they are available offline after one online visit.
+`precacheKb` and `precacheFiles` are unchanged.
+
+- **Expected saving (an estimate):** two files and about **9.9 KB** decoded, from an older local
+  build's manifest (the `vitals.ts` chunk 1.3 KB, the `web-vitals` chunk 8.6 KB; 2.9 KB and
+  about 0.6 KB compressed). CI's budgets job measures the real figure.
+- **Cost:** a phone that has never loaded the app online sends no vitals for an offline launch.
+- **Guard:** a listed key the build lacks, or a listed chunk precached code imports statically,
+  fails the build.
+
 ## Server timing
 
 Every dynamic response carries `Server-Timing` (`db;dur=…;desc="n ops"`, `total;dur=…`) and an
