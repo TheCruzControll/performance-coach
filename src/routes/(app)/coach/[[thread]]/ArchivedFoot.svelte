@@ -4,12 +4,15 @@
   composer would be, one tertiary line saying when it was archived, and one quiet button,
   'Bring it back'. The conversation reads as it was; nothing can be asked until it is back.
   - Bring it back unarchives it and loads the page again: the conversation is open, with its
-    composer, and focus moves to the composer's field. The button is busy while it is sent, and
-    stays enabled so it keeps focus.
+    composer, and focus moves to the composer's field. The button is busy while it is sent and
+    until the page has loaded again (a second press sends nothing meanwhile), and stays enabled so
+    it keeps focus.
   - A failure adds one red line (an alert) and changes nothing; the button reads 'Try again' and
     keeps focus, and sends it again.
   - An answer that comes after the owner has left this conversation acts on nothing: the page has
-    moved on, and focus is not pulled back.
+    moved on, and focus is not pulled back. Except that one who has gone to the Archived page has
+    it loaded again, so the row that was brought back goes (the list may have been read before the
+    write committed).
   Thread draws one per archived conversation (keyed by its id), after the conversation, so it ships
   in the conversation's lazy chunk and a failure never follows the owner to another conversation.
 -->
@@ -29,6 +32,9 @@
 
 	let { id, archivedOn }: Props = $props();
 
+	/** The Archived page's route: where a late answer reloads the list. */
+	const ARCHIVED = '/(app)/coach/history/archived';
+
 	let sending = $state(false);
 	let failed = $state(false);
 
@@ -40,14 +46,24 @@
 		sending = true;
 		failed = false;
 		const done = await manageThread(id, { action: 'unarchive' });
-		sending = false;
-		if (!here()) return;
+		if (!here()) {
+			sending = false;
+			// The Archived page may have been read before the write committed: load it again.
+			if (done && page.route.id === ARCHIVED) await invalidateAll();
+			return;
+		}
 		if (!done) {
+			sending = false;
 			failed = true;
 			return;
 		}
-		await invalidateAll();
-		await tick();
+		// Busy until the page is back: the foot goes with the conversation's archived state.
+		try {
+			await invalidateAll();
+			await tick();
+		} finally {
+			sending = false;
+		}
 		if (!here()) return;
 		document.querySelector<HTMLTextAreaElement>('[data-testid="composer"] textarea')?.focus();
 	}

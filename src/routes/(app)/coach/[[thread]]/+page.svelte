@@ -242,11 +242,19 @@
 		Boolean(live?.visible.some((turn) => turn.request.threadId === null && turn.running))
 	);
 	/**
-	 * An archived conversation, opened: its top line is the way back to Archived, and it has no
-	 * composer: its foot (ArchivedFoot, drawn by Thread, whose chunk already holds the conversation)
-	 * stands in the composer's place. Not while another conversation opens.
+	 * An archived conversation, opened: its top line is the way back to Archived. Not while another
+	 * conversation opens.
 	 */
 	const archived = $derived(Boolean(threadId) && Boolean(ready?.thread?.archived));
+	/**
+	 * An archived conversation has no composer: its foot (ArchivedFoot, drawn by Thread, whose chunk
+	 * already holds the conversation) stands in the composer's place. It follows the data on screen,
+	 * not the URL, so it holds until the next page's data lands (`archived` above is false while
+	 * another conversation opens, and a composer would show for the length of the switch). So the
+	 * composer's 'Archived' placeholder is never drawn: a composer is drawn only for an open
+	 * conversation.
+	 */
+	const footed = $derived(Boolean(ready?.thread?.archived));
 	const manageable = $derived(Boolean(threadId) && !archived && !streamingFirst);
 
 	/**
@@ -323,7 +331,7 @@
 
 <div
 	class="coach"
-	class:archived
+	class:archived={footed}
 	aria-busy={switching ? 'true' : undefined}
 	data-testid="coach-screen"
 >
@@ -375,7 +383,7 @@
 	{/if}
 </div>
 
-{#if !archived}
+{#if !footed}
 	<Composer
 		bind:value={draft}
 		{placeholder}

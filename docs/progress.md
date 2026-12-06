@@ -356,8 +356,13 @@ and updates milestones.md.
   Archived conversations is a link to the page; `ArchivedSheet` and `ArchivedBanner` are gone, and
   `manage.ts` keeps `ArchivedPage` for the endpoint's GET. The foot is `ArchivedFoot`, drawn by
   `Thread` so it ships in the conversation's lazy chunk (the Coach route was 60.8 of 62 KB after
-  `v2/20d`); the route itself gains the top line's archived branch and the composer's switch, about
-  +0.4 KB gzip by compile estimate. `coach-screens.ts` loses `archived-loading` (54 states). The
+  `v2/20d`); the route itself gains the top line's archived branch and the composer's switch.
+  Measured in CI (run 47691479170): the Coach route 60.9 (main) to 61.1 KB (+0.2 KB, 0.9 KB under
+  the limit, the spec's 60.6 target missed), its CSS 11.6 to 11.4 KB, the Archived page 54.3 KB JS
+  and 7.3 KB CSS, the precache 286 files and 1,038.6 to 1,039.6 KB decoded. Fix round 1: Bring it
+  back stays busy until the page is back (a second press sends nothing), no composer shows while an
+  archived conversation is left for another, a late answer that lands on the Archived page lists it
+  again, and the Archived page's Show older failure, busy state and focus are proven. `coach-screens.ts` loses `archived-loading` (54 states). The
   integration tests, the e2e run, axe and the budgets are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s

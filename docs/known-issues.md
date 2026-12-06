@@ -787,6 +787,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   leads there; a bookmarked URL whose conversation was brought back since lists nothing, as
   History's does. Closes if the owner ever bookmarks one, or with a shared cursor rule in
   `listThreads`.
+- **The Coach route is at 61.1 KB of its 62 KB gate, over the spec's 60.6 KB target (`v2/20e`).**
+  CI measured it at 61.1 KB after the row (run 47691479170), 60.9 KB on main: +0.2 KB for the top
+  line's archived branch and the composer's switch, with the foot already in `Thread`'s lazy chunk.
+  The next row that touches the route starts with 0.9 KB of room. Closes when a row takes weight
+  off the route (the conversation's code or its notices moved into a lazy chunk).
+- **A Bring it back answered on a page other than its conversation does not reach it (`v2/20e`).**
+  A late answer acts only on the conversation's own page, so no focus moves and nothing reloads
+  there; the one page it does load again is the Archived page (so the row goes). On another page, a
+  list read while the write was in flight (History's Recent) may keep a stale row until it is next
+  loaded: not data loss, and the next visit reads the stored state.
 - **Archive from a conversation's name still ends in a toast (`v2/20d`, D23).** The name's Manage
   sheet archives and goes to `/coach/history`, setting the page state `justArchived`, but History
   draws no line for it yet, so today's toast `Conversation archived` with Undo says it, and History's
