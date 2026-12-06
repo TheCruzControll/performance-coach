@@ -384,6 +384,9 @@ const GROUPS: Group[] = [
 				await expect(page.getByTestId('knows-sheet')).toBeVisible();
 				await expect(page.getByTestId('knows-loading')).toHaveCount(0);
 			});
+			await shot('coach', 'usage', async () => {
+				await visit(page, '/coach/usage', 'Usage');
+			});
 			await shot('coach', 'proposals-inbox', async () => {
 				await visit(page, '/coach/history', 'History');
 				// History's header holds ProposalsLink, which renders nothing until the inbox lands.
