@@ -68,7 +68,7 @@ export type ScreenChart = {
 	to: string;
 } & ({ body: 'line'; data: LineChartData } | { body: 'bar'; data: BarChartData });
 
-/** A table twin: the chart's numbers as a ChartTable, under How it's worked out. */
+/** A table twin: the chart's numbers as a ChartTable, under "Every chart’s numbers" (v2/15b). */
 export interface Twin {
 	testid: string;
 	title: string;
@@ -149,6 +149,18 @@ export interface WeightParts {
 	log: string;
 }
 
+/**
+ * A chart as numbers (spec v2/15 6, 15.1): the lead chart's slots as rows, newest first, with the
+ * title of the page and the chart said in words. Built beside the chart, so a screen with no chart
+ * has none.
+ */
+export interface ScreenNumbers {
+	title: 'Week by week' | 'Month by month';
+	/** The chart in words: "Your estimated back squat max each week". */
+	lead: string;
+	rows: FigureRow[];
+}
+
 export interface ProgressScreen {
 	view: ProgressView;
 	stage: 'new' | 'first_week' | 'history';
@@ -168,10 +180,16 @@ export interface ProgressScreen {
 	recent: FigureRow[];
 	/** A view's "Look closer" rows (the home's Look back is its list's, ProgressList). */
 	more: { closers: Closer[] } | null;
+	/** The lead chart as numbers; null with no chart. Its page is /progress/{view}/numbers (v2/15b). */
+	numbers: ScreenNumbers | null;
 	how: {
 		method: { term: string; text: string; testid?: string }[];
 		figures: FigureRow[];
 		lines: { text: string; testid?: string }[];
+		/**
+		 * The chart table twins. Drawn on the numbers page, under "Every chart’s numbers" (v2/15b);
+		 * Body weight's How, which has no page, draws them inline.
+		 */
 		twins: Twin[];
 	};
 	/** S1, S2, S3; S5 is the page's `failed`. */
@@ -181,11 +199,13 @@ export interface ProgressScreen {
 }
 
 /**
- * What /progress sends of a screen (v2/15 3, D2): everything but How, which has its page
- * (/progress/{view}/how, v2/15a). The numbers and each closer's body follow in 15b and 15c. A view
- * with no How page (Body weight, v2/18) keeps its `how`, which its screen draws.
+ * What /progress sends of a screen (v2/15 3, D2): everything but How and the numbers, which have
+ * their pages (/progress/{view}/how and /numbers, v2/15a and 15b). Each closer's body follows in
+ * 15c. A view with no How page (Body weight, v2/18) keeps its `how`, which its screen draws.
  */
-export type ScreenSummary = Omit<ProgressScreen, 'how'> & { how?: ProgressScreen['how'] };
+export type ScreenSummary = Omit<ProgressScreen, 'how' | 'numbers'> & {
+	how?: ProgressScreen['how'];
+};
 
 /** The list beside a screen: the home's views, and Look back (section 4.3, 4.4). */
 export interface ProgressList {

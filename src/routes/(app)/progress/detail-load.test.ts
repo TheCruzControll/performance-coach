@@ -19,18 +19,27 @@ vi.mock('./load.ts', async (original) => ({ ...(await original<typeof Load>()), 
 
 const { load } = await import('./[view]/[detail]/+page.server.ts');
 
+const TWINS = [{ testid: 'chart-lift', title: 'Back squat', label: 'Back squat, as numbers' }];
 const HOW = {
 	method: [{ term: 'Up, level or down', text: 'Compared with before.' }],
 	figures: [],
-	lines: [],
-	twins: []
+	lines: []
+};
+const NUMBERS = {
+	title: 'Week by week',
+	lead: 'Your estimated back squat max each week',
+	rows: []
 };
 const SCREEN = {
 	view: 'strength',
 	statement: 'Your back squat is up',
-	how: HOW
+	numbers: NUMBERS,
+	how: { ...HOW, twins: TWINS }
 } as unknown as ProgressScreen;
-const HOME = { list: { rows: [] }, screen: { view: 'overview', how: HOW } } as unknown as HomeData;
+const HOME = {
+	list: { rows: [] },
+	screen: { view: 'overview', numbers: NUMBERS, how: { ...HOW, twins: TWINS } }
+} as unknown as HomeData;
 const ROUTE = '/(app)/progress/[view]/[detail]';
 
 /** The load's event for `/progress/{view}/{detail}{search}`, recording the URL reads it makes. */
@@ -89,8 +98,9 @@ describe('the detail route’s load', () => {
 			failed: false,
 			part: { detail: 'how', how: HOW }
 		});
-		// Nothing of the screen but How: no statement, no rows.
+		// Nothing of the screen but How: no statement, no rows, and its twins are the numbers'.
 		expect(JSON.stringify(data)).not.toContain('Your back squat is up');
+		expect(JSON.stringify(data)).not.toContain('chart-lift');
 		expect(loadProgress).toHaveBeenCalledExactlyOnceWith(
 			'owner-1',
 			{
@@ -130,6 +140,48 @@ describe('the detail route’s load', () => {
 		});
 	});
 
+	it('gives the numbers’ page its rows and the chart tables, for the period', async () => {
+		loadProgress.mockResolvedValue({
+			failed: false,
+			view: 'strength',
+			period: '26w',
+			screen: SCREEN,
+			today: '2026-12-05'
+		} satisfies ProgressData);
+		const { event, reads } = eventAt('strength', 'numbers', '?period=26w');
+		const data = await load(event);
+		expect(data).toEqual({
+			view: 'strength',
+			detail: 'numbers',
+			period: '26w',
+			failed: false,
+			part: { detail: 'numbers', numbers: NUMBERS, twins: TWINS }
+		});
+		expect(JSON.stringify(data)).not.toContain('Your back squat is up');
+		expect(loadProgress.mock.calls[0]![1]).toMatchObject({
+			view: 'strength',
+			period: '26w',
+			load: 'progressDetail',
+			detail: 'numbers'
+		});
+		expect(reads).toEqual(['?period']);
+	});
+
+	it('gives the home’s numbers for the overview', async () => {
+		loadProgress.mockResolvedValue({
+			failed: false,
+			view: 'overview',
+			period: '12w',
+			home: HOME,
+			today: '2026-12-05'
+		} satisfies ProgressData);
+		expect(await load(eventAt('overview', 'numbers').event)).toMatchObject({
+			view: 'overview',
+			detail: 'numbers',
+			part: { detail: 'numbers', numbers: NUMBERS, twins: TWINS }
+		});
+	});
+
 	// Body weight's How is on its screen, not a page: its address is a 404 (below).
 	it.each(PROGRESS_VIEWS.filter((view) => view !== 'weight'))(
 		'answers every view’s How: %s',
@@ -154,10 +206,11 @@ describe('the detail route’s load', () => {
 		['strength', 'nothing'],
 		['strength', 'How'],
 		['strength', 'constructor'],
-		['strength', 'numbers'],
+		['strength', 'Numbers'],
 		['running', 'muscle-groups'],
-		// Body weight draws its How on its screen (v2/18): it has no page.
-		['weight', 'how']
+		// Body weight draws its How on its screen (v2/18): it has no page, and no numbers.
+		['weight', 'how'],
+		['weight', 'numbers']
 	])('is a 404 for /progress/%s/%s, before any read', async (view, detail) => {
 		await expect(load(eventAt(view, detail).event)).rejects.toMatchObject({ status: 404 });
 		expect(loadProgress).not.toHaveBeenCalled();
