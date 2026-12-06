@@ -6,12 +6,14 @@ import type { CanonicalWorkout, StartKit } from '#lib/domain/workout/index.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import { stopwatchElapsed } from '#lib/domain/workout/timers.ts';
 import {
+	beginPlanned,
 	discardInProgress,
 	fetchKit,
 	inProgress,
 	KIT_TIMEOUT_MS,
 	LIBRARY_URL,
 	localDay,
+	planPlanned,
 	saveKits,
 	startAdHoc,
 	startKitUrl,
@@ -256,6 +258,109 @@ describe('startPlanned', () => {
 		expect(await outboxTypes()).toEqual(['workout.start']);
 
 		expect(await startPlanned(STRENGTH.lineage, options(second.fetch))).toEqual({
+			status: 'started',
+			path: '/workout'
+		});
+		expect(await outboxTypes()).toEqual(['workout.start']);
+	});
+});
+
+describe('planPlanned and beginPlanned', () => {
+	it('a kit saved on this device is read with no request and no write', async () => {
+		await store.saveKit(STRENGTH.lineage, KITS.strength);
+		const fetch = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}));
+		expect(await planPlanned(STRENGTH.lineage, options(fetch))).toEqual({
+			status: 'ready',
+			kit: KITS.strength,
+			fromSaved: true
+		});
+		expect(fetch).not.toHaveBeenCalled();
+		expect(await store.getActive()).toBeNull();
+		expect(await store.outbox()).toEqual([]);
+		expect(persist).not.toHaveBeenCalled();
+	});
+
+	it('the fetched kit is read with no write either: not the workout, not the owner’s units', async () => {
+		const { fetch } = server({ [startKitUrl(STRENGTH.lineage)]: KITS.strength });
+		expect(await planPlanned(STRENGTH.lineage, options(fetch))).toEqual({
+			status: 'ready',
+			kit: KITS.strength,
+			fromSaved: false
+		});
+		expect(await store.getActive()).toBeNull();
+		expect(await store.outbox()).toEqual([]);
+		expect(await store.getUnits()).toBeNull();
+		expect(persist).not.toHaveBeenCalled();
+	});
+
+	it('answers the conflict first, a session no longer planned, an unreachable server and a 401 as a start does', async () => {
+		const url = startKitUrl(STRENGTH.lineage);
+		expect(await planPlanned(STRENGTH.lineage, options(server({ [url]: 404 }).fetch))).toEqual({
+			status: 'missing'
+		});
+		expect(await planPlanned(STRENGTH.lineage, options(server({ [url]: 503 }).fetch))).toEqual({
+			status: 'unreachable'
+		});
+		expect(await planPlanned(STRENGTH.lineage, options(server({ [url]: 401 }).fetch))).toEqual({
+			status: 'signed-out'
+		});
+		expect(await store.signedOut()).toBe(true);
+		expect(await store.outbox()).toEqual([]);
+	});
+
+	it('a workout in progress is the conflict before anything is fetched; its own session resumes', async () => {
+		await startPlanned(
+			STRENGTH.lineage,
+			options(server({ [startKitUrl(STRENGTH.lineage)]: KITS.strength }).fetch)
+		);
+		const other = server({ [startKitUrl(RUN.lineage)]: KITS.run });
+		expect(await planPlanned(RUN.lineage, options(other.fetch))).toMatchObject({
+			status: 'conflict',
+			active: { kind: 'strength', plannedLineage: STRENGTH.lineage }
+		});
+		expect(other.calls).toEqual([]);
+		expect(await planPlanned(STRENGTH.lineage, options(other.fetch))).toEqual({
+			status: 'started',
+			path: '/workout'
+		});
+		expect(await outboxTypes()).toEqual(['workout.start']);
+	});
+
+	it('beginPlanned writes the one workout.start, the kit and the stopwatch, and the units of a fetched kit', async () => {
+		const outcome = await beginPlanned(KITS.strength, options(server({}).fetch));
+		expect(outcome).toEqual({ status: 'started', path: '/workout' });
+		expect(await outboxTypes()).toEqual(['workout.start']);
+		const active = (await store.getActive())!;
+		expect(active.view!.kit).toEqual(KITS.strength);
+		expect(stopwatchElapsed(active.view!.device.stopwatch, T0 + 60_000)).toBe(60_000);
+		expect(await store.getUnits()).toEqual(KITS.strength.units);
+		expect(persist).toHaveBeenCalledOnce();
+	});
+
+	it('beginPlanned from a saved kit names the workout whose kit to refresh and saves no units', async () => {
+		const outcome = await beginPlanned(KITS.strength, options(server({}).fetch), true);
+		const active = (await store.getActive())!;
+		expect(outcome).toEqual({ status: 'started', path: '/workout', refresh: active.workoutId });
+		expect(await store.getUnits()).toBeNull();
+	});
+
+	it('beginPlanned answers the conflict when another workout was started while the kit was read', async () => {
+		await store.saveKit(STRENGTH.lineage, KITS.strength);
+		const planned = await planPlanned(STRENGTH.lineage, options(server({}).fetch));
+		expect(planned.status).toBe('ready');
+		await startAdHoc('run', UNITS, options(server({}).fetch));
+		expect(await beginPlanned(KITS.strength, options(server({}).fetch), true)).toMatchObject({
+			status: 'conflict',
+			active: { kind: 'run' }
+		});
+		expect(await outboxTypes()).toEqual(['workout.start']);
+	});
+
+	it('startPlanned is the two steps: the same outbox as beginPlanned after planPlanned', async () => {
+		const { fetch } = server({ [startKitUrl(STRENGTH.lineage)]: KITS.strength });
+		const planned = await planPlanned(STRENGTH.lineage, options(fetch));
+		if (planned.status !== 'ready') throw new Error('ready');
+		expect(await beginPlanned(planned.kit, options(fetch), planned.fromSaved)).toEqual({
 			status: 'started',
 			path: '/workout'
 		});
