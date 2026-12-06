@@ -67,6 +67,42 @@ describe('TopLine', () => {
 	});
 });
 
+describe('TopLine’s name as a control (v2/20d)', () => {
+	const id = '0b6f6a52-1c55-4d2e-9a52-6d1f1e0c2a11';
+	const control = (props: Record<string, unknown>) =>
+		render(TopLine, { props: { name: 'Bench block', ...props } }).body;
+
+	it('is a button inside the one heading, which still reads the name, with its hint outside', () => {
+		const html = control({ threadId: id, manage: true });
+		const heading = element(html, /<h1/);
+		expect(text(heading)).toBe('Bench block');
+		const button = element(heading, /<button/);
+		expect(button).toContain('aria-haspopup="dialog"');
+		expect(button).toContain('aria-describedby="manage-hint"');
+		expect(button).toContain('data-testid="thread-name"');
+		// The chevron is a mark, not a word.
+		expect(button).toContain('aria-hidden="true"');
+		const hint = element(html, /<span id="manage-hint"/);
+		expect(text(hint)).toBe('Rename or archive this conversation');
+		expect(heading).not.toContain('id="manage-hint"');
+	});
+
+	it('is plain text where the conversation cannot be managed', () => {
+		for (const props of [{}, { threadId: id }, { manage: true }]) {
+			const html = control(props);
+			expect(html).not.toContain('<button');
+			expect(html).not.toContain('manage-hint');
+			expect(text(element(html, /<h1/))).toBe('Bench block');
+		}
+	});
+
+	it('has History lead back to the conversation it is on, and to the list from the greeting', () => {
+		expect(control({ threadId: id, manage: true })).toContain(`href="/coach/history?from=${id}"`);
+		expect(control({ threadId: id })).toContain(`href="/coach/history?from=${id}"`);
+		expect(control({})).toContain('href="/coach/history"');
+	});
+});
+
 describe('Thread with a proposal', () => {
 	const words = (block: number, kind: CompletedBlock['kind'], said: string): CompletedBlock => ({
 		block,
@@ -95,6 +131,7 @@ describe('Thread with a proposal', () => {
 				id: 't1',
 				title: question,
 				archived: false,
+				named: false,
 				messages: [
 					{ id: 'o1', from: 'owner', text: question, clientId: 'c1' },
 					{
@@ -117,6 +154,8 @@ describe('Thread with a proposal', () => {
 		// The name is the top line's: Thread writes its outcome to its bound title, and the
 		// article is labelled by the top line's heading, which holds no heading of its own here.
 		expect(outcomeTitle(question, [card])).toBe('Replace Bulgarian split squat');
+		// A name the owner gave it is theirs, over the proposal's (v2/20d): Thread passes `named`.
+		expect(outcomeTitle('Split squat swap', [card], true)).toBe('Split squat swap');
 		expect(html).toContain('aria-labelledby="thread-title"');
 		expect(html).not.toContain('<h2');
 	});
@@ -154,6 +193,7 @@ describe('Thread with a proposal', () => {
 					id: 't1',
 					title: question,
 					archived: false,
+					named: false,
 					messages: [
 						{ id: 'o1', from: 'owner', text: question, clientId: 'c1' },
 						{
@@ -186,6 +226,7 @@ describe('a practice build’s answers (v2/19b, section 3.7)', () => {
 					id: 't2',
 					title: 'Bench',
 					archived: false,
+					named: false,
 					messages: [
 						{ id: 'o2', from: 'owner', text: 'Bench?', clientId: 'c2' },
 						{
@@ -225,6 +266,7 @@ describe('a stopped answer (v2/19c, section 5.4)', () => {
 					id: 't3',
 					title: 'Squat',
 					archived: false,
+					named: false,
 					messages: [
 						{ id: 'o3', from: 'owner', text: 'How is my squat?', clientId: 'c3' },
 						{

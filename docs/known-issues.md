@@ -770,9 +770,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **History is the old conversation list, moved as it was (`v2/19a`).** `/coach/history` holds the
   list, Show older, Archived conversations and the header's three actions, unrestyled, until
   `v2/20` draws History. Closes with `v2/20`.
-- **A conversation's name is not a control yet (`v2/19a`).** Paper's chevron and Manage come with
-  `v2/20`; until then a conversation is renamed and archived from its row on History.
-  Closes with `v2/20`.
+- **Archive from a conversation's name still ends in a toast (`v2/20d`, D23).** The name's Manage
+  sheet archives and goes to `/coach/history`, setting the page state `justArchived`, but History
+  draws no line for it yet, so today's toast `Conversation archived` with Undo says it, and History's
+  per-row options keep the same toast. Closes with `v2/20f`, which draws the line from the page state
+  and removes the toast.
 - **From History there is no link back to the conversation you were in (`v2/19a`).** History's
   back link (`‹ Coach`, `src/routes/(app)/coach/history/+page.svelte`) goes to `/coach`, which opens
   a new conversation, as spec 3.8 gives it. The conversation is one tap away in History's list (its
