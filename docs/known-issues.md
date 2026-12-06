@@ -1057,6 +1057,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 ## Verification gaps
 
+- **The leaving sheet's Discarding step shows its busy and error states only on a start that
+  never landed (v2/11b).** Discarding an ordinary workout folds the abandon into the view at once,
+  so the workout turns empty and the menu closes before the write settles: a failed abandon write
+  shows the store's not-saved state, never A7's red line. The busy row and the line are reachable
+  only through a refused or stuck start (`store.discard`, `store.tryAgain`), which only
+  `start.test.ts` covers, at unit level; no e2e drives them from the menu. Closed by: an e2e that
+  seeds a refused start and fails the discard, or removing the two states from A7.
 - The Add session sheet has no e2e or verify-coach coverage yet.
 
 - **`e2e/reviews-sections.serial.e2e.ts` hit `deadlock detected` once in `afterAll`'s

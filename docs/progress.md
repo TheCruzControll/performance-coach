@@ -302,7 +302,8 @@ and updates milestones.md.
   Measured precache (CI run 47670682906, on the first head): 294 files and 1,092.6 KB decoded
   against main's 1,089.5 KB, so **+3.1 KB, over the row's +1.5 KB per sub-row** (the menu's chunk
   9.6 to 12.0 KB, `finish.ts`'s 11.9 to 11.7 KB; `/workout`'s 58.1 KB of JS and 8.7 KB of route
-  CSS unchanged); that leaves about 2.5 KB under 1,100 KB, which `v2/11d`, `v2/11f`, `v2/11h` and
+  CSS unchanged). The fixed head measured 1,098.2 KB (run 47673059356, +3.8 KB), which leaves
+  about 1.3 KB under 1,100 KB on `ff82393b`'s 1,094.9 KB, and `v2/11d`, `v2/11f`, `v2/11h` and
   `v2/11i` take back with their deletions. Its review found that Discard it still worked while the
   sheet faded: every action now ignores a closed sheet, the steps go back to the first on closing
   as well as opening, Discard it takes no touch for 300 ms after it draws (a double tap on

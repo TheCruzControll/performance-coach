@@ -1680,8 +1680,10 @@ to 12.0 KB (Leaving, Finish here? and Discarding, `MenuRow`'s link, `sheet-words
 from 11.9 to 11.7 KB; `/workout`'s initial JS (58.1 KB) and route CSS (8.7 KB) are unchanged. The
 fix round that followed counts S9's open sets with `finish.ts`'s `openWorkingSets`, not a copy
 (the one function, `selectors.ts`'s `openPlanned`, in a module both chunks already share), and adds the closed-sheet guards, the
-sentence links and a short settle on Discard it. That leaves about 2.5 KB under 1,100 KB once the
-row merges. The deletions in v2/11d, v2/11f, v2/11h and v2/11i take the overage back; plan their
+sentence links and a short settle on Discard it. On the fixed head (run 47673059356, `e7f7d690`)
+CI measured **294 files, 1,098.2 KB**, +3.8 KB over that run's main (1,094.4 KB, `e757becc`), so
+the fix round cost 0.7 KB. Main at `ff82393b` is 1,094.9 KB (run 47673216834), which leaves about
+1.3 KB under 1,100 KB once the row merges. The deletions in v2/11d, v2/11f, v2/11h and v2/11i take the overage back; plan their
 headroom from the measured figure.
 
 ### Headroom and the M4 workout-screen plan

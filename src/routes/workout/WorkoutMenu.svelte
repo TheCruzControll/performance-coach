@@ -147,6 +147,11 @@
 		body?.closest('dialog')?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
 	}
 
+	/** Come back to it later (A6) is a link: a tap on the closing sheet's row stays put. */
+	function stay(event: MouseEvent) {
+		if (!open) event.preventDefault();
+	}
+
 	/**
 	 * Finish here (A6): Finish here? (S9) when planned sets are open, else Done at once. A tap on
 	 * the closing sheet's row does nothing.
@@ -273,7 +278,7 @@
 		{:else if leaving}
 			<div class="rows">
 				{@render sessionRows()}
-				<MenuRow href={resolve('/(app)/today')} data-testid="menu-minimise"
+				<MenuRow href={resolve('/(app)/today')} onclick={stay} data-testid="menu-minimise"
 					>Come back to it later</MenuRow
 				>
 				<MenuRow next onclick={finishHere} data-testid="menu-finish">Finish here</MenuRow>
