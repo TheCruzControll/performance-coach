@@ -173,7 +173,7 @@ export const ROWS: readonly Requirement[] = [
 		],
 		rests: criteria(9, 3),
 		gap: {
-			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full CI suite passed on main’s head (run 47514807490 on e3f7b74d, 2026-12-05), but WebKit runs only the journeys there (row M9.1). Production serves main’s head (the post-deploy smoke passed on e3f7b74d on 2026-12-05, run 47514757910), but the restore drill has not been run and the owner has not signed off',
+			why: 'M9 reads Planned and none of its three criteria has evidence (rows M9.1 to M9.3). The full CI suite passed on main’s head (run 47514807490 on e3f7b74d, 2026-12-05), but WebKit runs only the journeys and the season’s iPhone file there (row M9.1). Production serves main’s head (the post-deploy smoke passed on e3f7b74d on 2026-12-05, run 47514757910), but the restore drill has not been run and the owner has not signed off',
 			closes:
 				'Rows M9.1 to M9.3 closed: the full suite on both engines, the restore drill’s times, and the owner’s sign-off, all recorded in docs/milestones.md',
 			who: 'owner'

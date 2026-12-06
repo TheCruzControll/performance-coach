@@ -92,8 +92,8 @@ export const SEASON_PHONE = 'e2e/season.serial.e2e.ts';
  * The PRD journeys and the season on an iPhone: the only WebKit run in CI, in a scheduled or manual
  * run. The season's desktop twin (e2e/season-desktop.serial.e2e.ts) stays on Chromium, because
  * there is no desktop WebKit project (the one user's desktop browser is Chrome,
- * playwright.config.ts). The journeys' step measured 245 s (run 47643467510) and the season's
- * estimate on WebKit is 200 to 350 s, so the step takes 7.5 to 10 minutes. It is one leg, because
+ * playwright.config.ts). The step measured 564 s, the season 5.4 minutes of it (manual run
+ * 47646674718, 2026-12-06), against the 15-minute limit. It is one leg, because
  * a second serial·webkit leg would share its artifact name (`playwright-<run>-serial-webkit-1`,
  * which scripts/e2e-timings.ts legOf parses).
  */

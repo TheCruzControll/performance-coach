@@ -316,7 +316,7 @@ describe('CI e2e legs', () => {
 		expect(value(strategy, 'matrix')).toBe('${{ fromJSON(needs.changes.outputs.legs) }}');
 	});
 
-	it('cover every Chromium group of e2e/projects.ts but alone, and WebKit only through the journeys', () => {
+	it('cover every Chromium group of e2e/projects.ts but alone, and WebKit only through its one leg: the journeys and the season’s iPhone file', () => {
 		// Performance is not tested in CI, by the owner's decision: the `alone` group (perf) runs
 		// locally only (E2E_GROUP=alone pnpm test:e2e), and so does pnpm lighthouse.
 		const covered = [...new Set(CHROMIUM_LEGS.map(legKey))].sort();
