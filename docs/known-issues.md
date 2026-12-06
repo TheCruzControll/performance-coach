@@ -354,9 +354,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   a phone every screen is anchored at the foot, so nothing moves (spec 15.3);
   `e2e/workout-flow.e2e.ts` checks that on the phone only. Found building v2/10e. Closes when the
   owner confirms the centred column, or asks for the phone's foot anchor at a desk too.
-- **Ten files still style their own underlined links; screen rows move them to `.text-link`.**
+- **Nine files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
-  ReplanNotice, ArchivedSheet, ThreadList, the proposal detail, and the three Train
+  ReplanNotice, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
 - **Adjust's v2 defaults the owner has not confirmed (`v2/08b2`; spec Q1, Q3, D8).** Adjust steps
@@ -770,6 +770,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **History is the old conversation list, moved as it was (`v2/19a`).** `/coach/history` holds the
   list, Show older, Archived conversations and the header's three actions, unrestyled, until
   `v2/20` draws History. Closes with `v2/20`.
+- **An archived conversation is brought back from its own page, not from a row (`v2/20e`, Q10).**
+  The old Archived sheet had Unarchive on each row; Paper's page draws no action on a row ('Open one
+  to bring it back'), so a row only opens the conversation, where Bring it back is the one button.
+  Bringing back several is one open and one press each. Closes when the owner answers Q10 (a
+  per-row action would be one more control on the page).
+- **An Archived page opened with a cursor that is no archived conversation reads 'Nothing archived
+  yet' (`v2/20e`).** `?before=` is the cursor Show older reads without navigating, so no link
+  leads there; a bookmarked URL whose conversation was brought back since lists nothing, as
+  History's does. Closes if the owner ever bookmarks one, or with a shared cursor rule in
+  `listThreads`.
 - **Archive from a conversation's name still ends in a toast (`v2/20d`, D23).** The name's Manage
   sheet archives and goes to `/coach/history`, setting the page state `justArchived`, but History
   draws no line for it yet, so today's toast `Conversation archived` with Undo says it, and History's

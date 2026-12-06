@@ -214,13 +214,6 @@ export const COACH_SCREENS = [
 	phoneOwned('thinking', LOAD, 'Thinking…', 'coach-stream.serial.e2e.ts', 'coach-thinking'),
 	journey('thread-loading', LOAD, 'Opening a conversation: busy'),
 	phoneOwned(
-		'archived-loading',
-		LOAD,
-		'Archived conversations: loading',
-		'coach-threads.serial.e2e.ts',
-		'coach-archived-loading'
-	),
-	phoneOwned(
 		'rename-pending',
 		LOAD,
 		'Rename: saving',
@@ -260,7 +253,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'unarchive-failed',
 		FAIL,
-		'An unarchive that failed, with Retry',
+		'Bring it back that failed: That didn’t go through, with Try again',
 		'coach-threads.serial.e2e.ts',
 		'coach-unarchive-failed'
 	),
@@ -281,7 +274,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'archived-failed',
 		FAIL,
-		'Archived conversations: failed, with Retry',
+		'Archived: the page did not load, with Try again',
 		'coach-threads.serial.e2e.ts',
 		'coach-archived-failed'
 	),
@@ -324,7 +317,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'archived-empty',
 		EMPTY,
-		'No archived conversations',
+		'Nothing archived yet',
 		'coach-threads.serial.e2e.ts',
 		'coach-archived-empty'
 	),

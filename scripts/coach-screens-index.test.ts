@@ -93,7 +93,7 @@ describe('the designed states', () => {
 
 	it('counts a journey capture only where the spec shoots it, not where it names the id', () => {
 		expect(shoots('thread-loading')).toBe(true);
-		expect(shoots('archived-loading')).toBe(true);
+		expect(shoots('archived-failed')).toBe(true);
 		// Named as setCoachFault's fault, never shot: coach-states.serial.e2e.ts takes it.
 		expect(source(JOURNEY_SPEC)).toContain("setCoachFault(request, 'unavailable')");
 		expect(shoots('unavailable')).toBe(false);

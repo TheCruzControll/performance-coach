@@ -192,6 +192,19 @@ export function listDay(at: Date, now: Date, timeZone: string): string {
 }
 
 /**
+ * When an archived conversation was archived (v2/20, section 3.2), in the owner's zone: 'Archived
+ * today.', 'Archived yesterday.', 'Archived on 12 Oct.', 'Archived on 21 Oct 2025.' It is the
+ * foot's first words ('… Bring it back to carry on.').
+ */
+export function archivedOnWords(at: Date, now: Date, timeZone: string): string {
+	const day = localDay(at, timeZone);
+	const today = localDay(now, timeZone);
+	if (day === today) return 'Archived today.';
+	if (day === addDays(today, -1)) return 'Archived yesterday.';
+	return `Archived on ${dayMonth(day, day.slice(0, 4) !== today.slice(0, 4))}.`;
+}
+
+/**
  * When a coach run started (v2/20, section 3.2), in the owner's zone: 'Today, 09:14', 'Yesterday,
  * 18:30', else 'Mon 2 Nov, 18:30'.
  */

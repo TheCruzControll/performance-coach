@@ -341,6 +341,24 @@ and updates milestones.md.
   spec planned about +0.3) and the precache 1,090.9 to 1,093.4 of 1,100 KB, so `v2/20e` puts its foot in the lazy
   Thread chunk from the start. No Q1 to Q11 touches this sub-row. The integration test, the e2e run,
   axe and the budgets are CI's to prove.
+- **Instrument v2 archived conversations as a page, and one quiet way to bring one back (`v2/20e`),
+  the fifth of seven for `v2/20`.** Archived is a page, `/coach/history/archived`, not a sheet: a
+  back link to History, the title, 'Kept to read. Open one to bring it back.', then a 60 px row a
+  conversation, newest archived first, with the day it was archived at its end (`listDay`: Today,
+  Sunday, 12 Oct), Show older 20 at a time (its own retry; one red line when it fails), and with none
+  'Nothing archived yet'. A row has no action: the conversation opens read-only, its top line
+  `‹ Archived` (no History link; the name stays as the page's one heading, hidden), no composer, and
+  at its foot 'Archived on 12 Oct. Bring it back to carry on.' over one quiet button, Bring it back.
+  That unarchives it, loads the page again and puts focus in the composer's field; a failure is one
+  red line, the button reads Try again and keeps focus, and a late answer acts on nothing once the
+  owner has left. The conversation's load carries `archivedOn` (`archivedOnWords`). A load that
+  fails is the statement 'Your archived conversations didn’t load' with Try again. `ThreadList`'s
+  Archived conversations is a link to the page; `ArchivedSheet` and `ArchivedBanner` are gone, and
+  `manage.ts` keeps `ArchivedPage` for the endpoint's GET. The foot is `ArchivedFoot`, drawn by
+  `Thread` so it ships in the conversation's lazy chunk (the Coach route was 60.8 of 62 KB after
+  `v2/20d`); the route itself gains the top line's archived branch and the composer's switch, about
+  +0.4 KB gzip by compile estimate. `coach-screens.ts` loses `archived-loading` (54 states). The
+  integration tests, the e2e run, axe and the budgets are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

@@ -4,6 +4,7 @@ import { COMPOSER_MAX_CHARS } from '#lib/ui/coach/composer-keys.ts';
 import type { ProposalCardView } from '#lib/domain/coach/cards.ts';
 import { ASK_QUESTIONS, askHref } from '#lib/ui/ask-link.ts';
 import {
+	archivedOnWords,
 	archivedWords,
 	listDay,
 	prefillOf,
@@ -185,6 +186,31 @@ describe('listDay', () => {
 		expect(listDay(instant, now, 'UTC')).toBe('Sunday');
 		// 22:30 UTC on 10 November is the next day, 11 November, in Sydney.
 		expect(listDay(new Date('2026-11-10T22:45:00Z'), now, 'UTC')).toBe('Today');
+	});
+});
+
+describe('archivedOnWords', () => {
+	// 09:30 on Wednesday 11 November 2026 in Sydney (UTC+11).
+	const now = new Date('2026-11-10T22:30:00Z');
+	const zone = 'Australia/Sydney';
+	const at = (iso: string, from = now, tz = zone) => archivedOnWords(new Date(iso), from, tz);
+
+	it('says today and yesterday, in lower case, as a sentence', () => {
+		expect(at('2026-11-10T20:05:00Z')).toBe('Archived today.');
+		expect(at('2026-11-10T07:40:00Z')).toBe('Archived yesterday.');
+	});
+
+	it('gives an earlier day this year as a day and month, and another year with its year', () => {
+		expect(at('2026-10-12T10:00:00Z')).toBe('Archived on 12 Oct.');
+		expect(at('2026-11-08T10:00:00Z')).toBe('Archived on 8 Nov.');
+		expect(at('2025-10-21T10:00:00Z')).toBe('Archived on 21 Oct 2025.');
+	});
+
+	it('reads the owner’s day, not UTC’s', () => {
+		// 22:45 UTC on 10 November is 11 November in Sydney (today) but the 10th in UTC (yesterday).
+		expect(at('2026-11-10T22:45:00Z')).toBe('Archived today.');
+		expect(at('2026-11-10T22:45:00Z', now, 'UTC')).toBe('Archived today.');
+		expect(at('2026-11-10T07:40:00Z', now, 'UTC')).toBe('Archived today.');
 	});
 });
 

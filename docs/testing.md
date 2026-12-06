@@ -1939,8 +1939,8 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 - `coach-inbox.serial.e2e.ts`: the Proposals inbox (order, decisions, filters, empty and failed
   states, the desktop split); a decision on a proposal's page leaves focus where the owner moved
   it, and after a key its line draws the focus ring.
-- `coach-threads.serial.e2e.ts`: rename, archive with Undo, Archived conversations, read-only
-  archived threads, Unarchive.
+- `coach-threads.serial.e2e.ts`: rename, archive with Undo, the Archived page (paged, empty, failed
+  with Try again), read-only archived threads with their foot, Bring it back.
 - `coach-memory-panel.serial.e2e.ts`: 'What the coach knows' (`/profile/coach`): a dislike persists
   into a new conversation through structured memory, not chat; each row's sheet, Back by where it
   was opened from, the failed statement, Profile's split and the sheet's dialog at a desk; Forget
