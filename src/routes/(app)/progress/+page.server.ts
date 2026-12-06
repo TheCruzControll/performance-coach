@@ -20,9 +20,10 @@ import { DEFAULT_VIEW, progressParams } from './params';
  * tells the page when the list beside it was read on another (home-read.ts). The home has no read
  * of its own here: it is the layout's (+layout.server.ts), which keeps it beside every view at a
  * desk, so a view switch reruns this load alone. A failed view is `failed`, with no screen; the
- * test cookie makes the read throw (load.ts). It sends the screen's summary (detail.ts): How and
- * the numbers have their own pages (/progress/{view}/how, /numbers), so the method, the figures,
- * the numbers' rows and the chart tables are not in this page's data.
+ * test cookie makes the read throw (load.ts). It sends the screen's summary (detail.ts): How, the
+ * numbers and each Look closer row have their own pages (/progress/{view}/how, /numbers, /volume
+ * …), so the method, the figures, the numbers' rows, the closers' rows and the chart tables are
+ * not in this page's data: a closer is its row, a link.
  */
 export const load: PageServerLoad = async ({ cookies, locals, request, route, url }) => {
 	const params = progressParams(url.searchParams);
@@ -49,7 +50,7 @@ export const load: PageServerLoad = async ({ cookies, locals, request, route, ur
 		view: data.view,
 		period: data.period,
 		failed: false as const,
-		screen: summaryOf(data.screen),
+		screen: summaryOf(data.screen, data.period),
 		viewDay: data.today
 	};
 };

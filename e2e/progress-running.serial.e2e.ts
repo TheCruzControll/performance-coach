@@ -3,12 +3,12 @@
  * as one bar chart, the long run, the paces and runs a week as rows, then Look closer and How it's
  * worked out, server-rendered from the running service. On the twelve-weeks history the weekly
  * mileage (its table twin in How), the longest run and the pace of each run type (intervals, tempo,
- * long, recovery: a row each, or under Look closer → Pace by run type) equal the SQL oracles
- * (e2e/oracles/) in the profile's unit, km and then mi, converted exactly, each read through its
- * kept hook with its disclosure opened first; best efforts and the reported race are labelled by
- * source; the period sheet's links (and without JavaScript the links under the period line) keep
+ * long, recovery: a row each, or on the page Look closer → Pace by run type opens) equal the SQL
+ * oracles (e2e/oracles/) in the profile's unit, km and then mi, converted exactly, each read
+ * through its kept hook, on its page when it has one; best efforts and the reported race are
+ * labelled by source; the period sheet's links (and without JavaScript the links under the period line) keep
  * the view; a first week is told that it is under way, with the week so far; axe is clean in both
- * themes on a phone, every disclosure open, and in a desktop window, with and without JavaScript;
+ * themes on a phone, on every Look closer page too, and in a desktop window, with and without JavaScript;
  * at a desk the list sits beside the view, its Running row the page (v2/14g).
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -69,16 +69,54 @@ const secondsOf = (text: string) => {
 };
 
 /**
- * Opens a disclosure by its own summary, its first child (the table twins inside it are
- * disclosures with summaries of their own), unless it is open already.
+ * Opens a disclosure by its own summary, its first child (the table twins are disclosures with
+ * summaries of their own), unless it is open already.
  */
 async function open(details: Locator) {
 	if ((await details.getAttribute('open')) === null)
 		await details.locator(':scope > summary').click();
 	await expect(details).toHaveAttribute('open', '');
 }
-/** A Look closer row: efforts, heart-rate, paces. */
-const openCloser = (page: Page, key: string) => open(page.getByTestId(`closer-${key}`));
+
+/** What each Look closer page is called, in its title and its h1. */
+const CLOSER_NAME: Record<string, string> = {
+	efforts: 'Best efforts and races',
+	'heart-rate': 'Heart rate',
+	paces: 'Pace by run type'
+};
+
+/**
+ * Follows a Look closer row (a link, v2/15c) to its page, over the period the view shows, and waits
+ * for it to hydrate (without JavaScript the page is a document, and the wait is the network's). The
+ * page is named by one h1 and by its title.
+ */
+async function gotoCloser(page: Page, key: string) {
+	const period = new URL(page.url()).searchParams.get('period');
+	const link = page.getByTestId(`closer-${key}`);
+	// The link leaves the default 12 weeks out of its address.
+	const href = `/progress/running/${key}${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the row keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+	await expect(page.getByTestId('closer-page')).toBeVisible();
+	await expect(
+		page.getByRole('heading', { level: 1, name: CLOSER_NAME[key]!, exact: true })
+	).toHaveCount(1);
+	await expect(page).toHaveTitle(`${CLOSER_NAME[key]} · Running · Progress · Performance Coach`);
+	await page.waitForLoadState('networkidle');
+}
+/** Goes back from a page to the Running view. */
+async function leaveCloser(page: Page) {
+	await page.goBack();
+	await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
+	await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+}
+/** Reads `read` on a Look closer's page, then goes back to the view. */
+async function onCloser(page: Page, key: string, read: () => Promise<void>) {
+	await gotoCloser(page, key);
+	await read();
+	await leaveCloser(page);
+}
 
 /**
  * Follows the Running view's "How it’s worked out" link to its page (v2/15a), over the period the
@@ -170,7 +208,8 @@ async function expectMileage(
 
 /**
  * Each run type's pace over the period's complete weeks, in s/km behind it and `unit` on it: a
- * row's, or under Look closer → Pace by run type (opened first with JavaScript), each found once.
+ * row's on the view, or on the page Look closer → Pace by run type opens, each found once. With
+ * `reveal`, How's page is gone to for the method too.
  */
 async function expectPaces(
 	page: Page,
@@ -179,22 +218,39 @@ async function expectPaces(
 	unit: Unit,
 	reveal = true
 ) {
-	if (reveal && (await page.getByTestId('closer-paces').count()) > 0)
-		await openCloser(page, 'paces');
 	const { from, to } = periodOf(seeded, weeks);
 	const oracle = await paceByType(from, to);
-	const types = page.getByTestId('pace-type');
+	/** The paces on the page shown, by run type: their s/km and their words. */
+	const readPaces = async () => {
+		const paces = new Map<string, { seconds: number; text: string }>();
+		for (const row of await page.getByTestId('pace-type').all()) {
+			const pace = row.getByTestId('pace');
+			paces.set((await row.getAttribute('data-type'))!, {
+				seconds: await valueOf(pace),
+				text: (await pace.textContent())!.trim()
+			});
+		}
+		return paces;
+	};
+	const paces = await readPaces();
+	if ((await page.getByTestId('closer-paces').count()) > 0)
+		await onCloser(page, 'paces', async () => {
+			for (const [type, pace] of await readPaces()) {
+				expect(paces.has(type), `${type} is on the view or on the page, not both`).toBe(false);
+				paces.set(type, pace);
+			}
+		});
 	for (const type of ['interval_run', 'tempo_run', 'long_run'])
-		await expect(types.and(page.locator(`[data-type="${type}"]`))).toHaveCount(1);
+		expect(paces.has(type), `${type} is found once`).toBe(true);
 	for (const row of oracle) {
-		const pace = types.and(page.locator(`[data-type="${row.sessionType}"]`)).getByTestId('pace');
-		expect(await valueOf(pace), `${row.sessionType} s/km`).toBeCloseTo(row.secondsPerKm, 3);
-		const text = (await pace.textContent())!.trim();
-		expect(text).toMatch(perUnit(unit));
+		const pace = paces.get(row.sessionType)!;
+		expect(pace.seconds, `${row.sessionType} s/km`).toBeCloseTo(row.secondsPerKm, 3);
+		expect(pace.text).toMatch(perUnit(unit));
 		const expected = (row.secondsPerKm * per(unit)) / 1000;
-		expect(Math.abs(secondsOf(text) - expected), `${row.sessionType} pace`).toBeLessThanOrEqual(
-			0.5 + 1e-6
-		);
+		expect(
+			Math.abs(secondsOf(pace.text) - expected),
+			`${row.sessionType} pace`
+		).toBeLessThanOrEqual(0.5 + 1e-6);
 	}
 	// How pace is worked out is on the How page: gone to here, or by the caller without JavaScript.
 	if (reveal) await onHow(page, () => expectPaceMethod(page, unit));
@@ -215,9 +271,25 @@ async function expectLongest(page: Page, seeded: SeededAnalytics, weeks: number,
 	);
 }
 
-/** Every Look closer row, open: what an audit reads with them shown (How is a page of its own). */
-async function openEverything(page: Page) {
-	for (const closer of await page.locator('[data-testid^="closer-"]').all()) await open(closer);
+/**
+ * Every Look closer page, in both themes at 393 px and at 320 px with nothing scrolling sideways:
+ * what an audit reads on a view's pages (How and the numbers are theirs).
+ */
+async function auditClosers(page: Page, label: string) {
+	const keys = await page
+		.locator('[data-testid^="closer-"]')
+		.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!.slice('closer-'.length)));
+	expect(keys.length, 'the view has Look closer rows').toBeGreaterThan(0);
+	for (const key of keys) {
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoCloser(page, key);
+		await auditBothThemes(page, `${label}, ${CLOSER_NAME[key]}`);
+		await expectNoSideScroll(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expectNoSideScroll(page);
+		await leaveCloser(page);
+	}
+	await page.setViewportSize({ width: 393, height: 659 });
 }
 
 test.describe('twelve weeks', () => {
@@ -245,8 +317,9 @@ test.describe('twelve weeks', () => {
 				page.getByTestId('chart-mileage').getByTestId('chart-table').locator('thead')
 			).toContainText('Planned')
 		);
-		await openCloser(page, 'heart-rate');
-		await expect(page.getByTestId('running-hr')).toContainText('Long run');
+		await onCloser(page, 'heart-rate', () =>
+			expect(page.getByTestId('running-hr')).toContainText('Long run')
+		);
 	});
 
 	test('a mile owner sees the same figures converted exactly', async ({ page }) => {
@@ -264,7 +337,7 @@ test.describe('twelve weeks', () => {
 
 	test('best efforts and the reported race are labelled by their source', async ({ page }) => {
 		await gotoHydrated(page, RUNNING);
-		await openCloser(page, 'efforts');
+		await gotoCloser(page, 'efforts');
 		const oracle = await effortsBetween(periodOf(seeded, 12).from, seeded.today);
 		expect(oracle.some((e) => e.source === 'reported')).toBe(true);
 		expect(oracle.some((e) => e.source === 'best_effort')).toBe(true);
@@ -286,10 +359,13 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 		await expectMileage(page, seeded, 4, 'km');
 		await expectPaces(page, seeded, 4, 'km');
-		// Week 8's race is before the last 4 weeks.
-		await expect(
-			page.getByTestId('effort').and(page.locator('[data-label="Reported"]'))
-		).toHaveCount(0);
+		// Week 8's race is before the last 4 weeks: not on Best efforts' page for them, if it has one.
+		if ((await page.getByTestId('closer-efforts').count()) > 0)
+			await onCloser(page, 'efforts', () =>
+				expect(page.getByTestId('effort').and(page.locator('[data-label="Reported"]'))).toHaveCount(
+					0
+				)
+			);
 
 		await page.goBack();
 		await expect(page).toHaveURL(/\/progress\?view=running$/);
@@ -297,17 +373,19 @@ test.describe('twelve weeks', () => {
 		await expectMileage(page, seeded, 12, 'km');
 	});
 
-	test('axe is clean in both themes, every disclosure open; the phone screen is captured, and 320 px fits', async ({
+	test('axe is clean in both themes, on every Look closer page too; the phone screen is captured, and 320 px fits', async ({
 		page
 	}, testInfo) => {
 		await page.setViewportSize({ width: 393, height: 659 });
 		await gotoHydrated(page, RUNNING);
 		await captureScreen(page, testInfo, 'progress-running-phone');
-		await openEverything(page);
 		await auditBothThemes(page, 'Progress running');
 		await expectNoSideScroll(page);
 		await page.setViewportSize({ width: 320, height: 640 });
 		await expectNoSideScroll(page);
+
+		// Each Look closer row's page, the same.
+		await auditClosers(page, 'Progress running');
 
 		// Its How it’s worked out page, in both themes, and at 320 px.
 		await page.setViewportSize({ width: 393, height: 659 });
@@ -369,7 +447,8 @@ test.describe('twelve weeks', () => {
 			page
 		}) => {
 			await page.goto(RUNNING);
-			// The disclosures are closed, and the view's figures are in the markup.
+			// The view's figures are in the markup, and each Look closer row is a link to a page that
+			// holds the rest.
 			await expectPaces(page, seeded, 12, 'km', false);
 			await expect(page.getByTestId('progress-chart').getByTestId('chart-no-js')).toHaveText(
 				'Chart needs JavaScript'

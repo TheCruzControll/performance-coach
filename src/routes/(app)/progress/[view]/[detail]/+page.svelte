@@ -1,7 +1,8 @@
 <!--
   A page behind a Progress view (Instrument v2, spec v2/15 4.3): the frame every one shares, and the
   page it draws. v2/15a has How it's worked out (HowPage) and v2/15b a chart as numbers
-  (NumbersPage), for every view and the home. The frame
+  (NumbersPage), for every view and the home, and v2/15c each Look closer row's page
+  (CloserPage). The frame
   is the top line (PeriodLine: the way back, then the period as one quiet line that opens the period
   sheet), the page, and the period sheet (PeriodSheet, fetched on intent, as /progress). While
   another period loads the page holds, dimmed and busy; offline the line says what is still shown
@@ -20,6 +21,7 @@
 	import type { PageProps } from './$types';
 	import { detailHref, periodQuery } from '../../detail';
 	import { detailBack, detailName, detailTitle } from '../../detail-page';
+	import CloserPage from '../../CloserPage.svelte';
 	import HowPage from '../../HowPage.svelte';
 	import NumbersPage from '../../NumbersPage.svelte';
 	import type PeriodSheetType from '../../PeriodSheet.svelte';
@@ -140,8 +142,16 @@
 			</section>
 		{:else if data.part.detail === 'how'}
 			<HowPage how={data.part.how} numbersHref={detailHref(data.view, 'numbers', data.period)} />
-		{:else}
+		{:else if data.part.detail === 'numbers'}
 			<NumbersPage numbers={data.part.numbers} twins={data.part.twins} />
+		{:else}
+			<CloserPage
+				detail={data.part.detail}
+				closer={data.part.closer}
+				state={data.part.state}
+				{back}
+				period={data.period}
+			/>
 		{/if}
 	</div>
 </div>

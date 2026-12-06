@@ -29,6 +29,8 @@ import {
 	type GeneralMetric
 } from '#lib/server/services/analytics/general.ts';
 import { NO_NOTES } from '../general-data.ts';
+import CloserPage from '../CloserPage.svelte';
+import { detailId, summaryOf } from '../detail.ts';
 import ProgressScreenView from '../ProgressScreen.svelte';
 import type { FigureRow, ProgressScreen } from '../screen.ts';
 import { consistencyScreen } from './consistency.ts';
@@ -398,25 +400,22 @@ describe('the four views, alike', () => {
 		}
 	);
 
-	it.each(SCREENS)(
-		'%s renders on the server named for its view, every disclosure closed',
-		(view, build) => {
-			const { body } = render(ProgressScreenView, {
-				props: { period: '12w', screen: build(dashboard()) }
-			});
-			const label = {
-				'muay-thai': 'Muay Thai',
-				load: 'Training load',
-				consistency: 'Consistency',
-				recovery: 'Recovery'
-			}[view];
-			expect(body).toContain(`<span class="visually-hidden">${label}: </span>`);
-			expect(body).toContain('data-testid="progress-chart"');
-			expect(body).toContain('data-testid="progress-rows"');
-			expect(body).toContain('data-testid="how-worked-out"');
-			expect(body).not.toMatch(/<details[^>]*\sopen[\s>]/);
-		}
-	);
+	it.each(SCREENS)('%s renders on the server named for its view', (view, build) => {
+		const { body } = render(ProgressScreenView, {
+			props: { period: '12w', screen: summaryOf(build(dashboard()), '12w') }
+		});
+		const label = {
+			'muay-thai': 'Muay Thai',
+			load: 'Training load',
+			consistency: 'Consistency',
+			recovery: 'Recovery'
+		}[view];
+		expect(body).toContain(`<span class="visually-hidden">${label}: </span>`);
+		expect(body).toContain('data-testid="progress-chart"');
+		expect(body).toContain('data-testid="progress-rows"');
+		expect(body).toContain('data-testid="how-worked-out"');
+		expect(body).not.toMatch(/<details[^>]*\sopen[\s>]/);
+	});
 });
 
 describe('muayThaiScreen (6.3)', () => {
@@ -1151,11 +1150,24 @@ describe('recoveryScreen (6.6)', () => {
 		]);
 	});
 
-	it('prints a note with markup as text, never as markup, on the server', () => {
-		const { body } = render(ProgressScreenView, {
-			props: { period: '12w', screen: recoveryScreen(dashboard()) }
+	it('draws the notes row as a link to its page, and prints a note with markup as text, never as markup, on the server', () => {
+		const screen = recoveryScreen(dashboard());
+		const row = render(ProgressScreenView, {
+			props: { period: '12w', screen: summaryOf(screen, '12w') }
+		}).body;
+		expect(row).toMatch(/<a[^>]*href="\/progress\/recovery\/notes"[^>]*data-testid="closer-notes"/);
+		expect(detailId('recovery', 'notes')).toBe('notes');
+		expect(row).not.toContain('recovery-note');
+		const { body } = render(CloserPage, {
+			props: {
+				detail: 'notes',
+				closer: screen.more!.closers[0]!,
+				state: null,
+				back: { href: '/progress?view=recovery', label: 'Recovery' },
+				period: '12w'
+			}
 		});
-		expect(body).toContain('data-testid="closer-notes"');
+		expect(body).toContain('data-testid="recovery-notes"');
 		expect(body).not.toContain('<b>Legs</b>');
 		expect(body).not.toContain('<img');
 		expect(body).toContain('&lt;b>Legs&lt;/b> heavy &lt;img src=x onerror=alert(1)>');

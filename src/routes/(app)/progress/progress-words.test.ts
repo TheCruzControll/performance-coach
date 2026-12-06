@@ -801,6 +801,190 @@ describe('the Strength sentence (6.1)', () => {
 	});
 });
 
+describe('Strength’s Look closer pages’ sentences (v2/15 7.2)', () => {
+	type Status = 'below' | 'within' | 'above' | 'no_target';
+	const NAME: Record<string, string> = {
+		chest: 'Chest',
+		back: 'Back',
+		core: 'Core',
+		quads: 'Quads',
+		calves: 'Calves',
+		biceps: 'Biceps',
+		hips: 'Glutes & hips',
+		neck: 'Neck'
+	};
+	/** Groups by id with the status each has, in the order given. */
+	const groups = (...of: [string, Status][]) =>
+		of.map(([group, status]) => ({ group, name: NAME[group]!, status }));
+
+	describe('muscle groups', () => {
+		it('says one group low, singular or plural by its name: it needs, they need', () => {
+			expect(
+				w.groupsStatement(groups(['chest', 'below'], ['back', 'above'], ['core', 'within']))
+			).toBe(
+				'Your chest gets less work than it needs. Your back gets more than it needs. The rest is on target'
+			);
+			expect(w.groupsStatement(groups(['quads', 'below'], ['chest', 'within']))).toBe(
+				'Your quads get less work than they need. The rest is on target'
+			);
+			expect(w.groupsStatement(groups(['hips', 'below'], ['chest', 'within']))).toBe(
+				'Your glutes & hips get less work than they need. The rest is on target'
+			);
+		});
+
+		it('says Paper’s own sentence: one low, the rest on target', () => {
+			expect(
+				w.groupsStatement(groups(['chest', 'below'], ['back', 'within'], ['quads', 'within']))
+			).toBe('Your chest gets less work than it needs. The rest is on target');
+		});
+
+		it('names two low groups, always plural', () => {
+			expect(w.groupsStatement(groups(['chest', 'below'], ['back', 'below']))).toBe(
+				'Your chest and back get less work than they need'
+			);
+		});
+
+		it('counts three or more low groups in words', () => {
+			expect(
+				w.groupsStatement(groups(['chest', 'below'], ['back', 'below'], ['core', 'below']))
+			).toBe('Three groups get less work than they need');
+			expect(
+				w.groupsStatement(
+					groups(
+						['chest', 'below'],
+						['back', 'below'],
+						['core', 'below'],
+						['neck', 'below'],
+						['quads', 'below']
+					)
+				)
+			).toBe('Five groups get less work than they need');
+		});
+
+		it('says high groups when none is low: one, two, three or more', () => {
+			expect(w.groupsStatement(groups(['quads', 'above']))).toBe(
+				'Your quads get more work than they need'
+			);
+			expect(w.groupsStatement(groups(['chest', 'above']))).toBe(
+				'Your chest gets more work than it needs'
+			);
+			expect(w.groupsStatement(groups(['quads', 'above'], ['calves', 'above']))).toBe(
+				'Your quads and calves get more work than they need'
+			);
+			expect(
+				w.groupsStatement(
+					groups(['quads', 'above'], ['calves', 'above'], ['biceps', 'above'], ['back', 'above'])
+				)
+			).toBe('Four groups get more work than they need');
+		});
+
+		it('says low and high together, with “more than” for the second, then the rest on target', () => {
+			expect(w.groupsStatement(groups(['chest', 'below'], ['quads', 'above']))).toBe(
+				'Your chest gets less work than it needs. Your quads get more than they need'
+			);
+			expect(
+				w.groupsStatement(
+					groups(
+						['chest', 'below'],
+						['back', 'below'],
+						['core', 'below'],
+						['quads', 'above'],
+						['neck', 'within']
+					)
+				)
+			).toBe(
+				'Three groups get less work than they need. Your quads get more than they need. The rest is on target'
+			);
+		});
+
+		it('says every group is on target, and no range to judge when none has one', () => {
+			expect(w.groupsStatement(groups(['chest', 'within'], ['back', 'within']))).toBe(
+				'Every group is on target'
+			);
+			// A group with no range is not judged: it neither lacks nor has too much.
+			expect(w.groupsStatement(groups(['chest', 'within'], ['biceps', 'no_target']))).toBe(
+				'Every group is on target'
+			);
+			expect(w.groupsStatement(groups(['biceps', 'no_target']))).toBe(
+				'No range to judge these weeks against yet'
+			);
+			expect(w.groupsStatement([])).toBe('No range to judge these weeks against yet');
+		});
+
+		it('leaves the rest unmentioned when every judged group is off target', () => {
+			expect(
+				w.groupsStatement(groups(['chest', 'below'], ['quads', 'above'], ['biceps', 'no_target']))
+			).toBe('Your chest gets less work than it needs. Your quads get more than they need');
+		});
+	});
+
+	describe('weekly volume', () => {
+		it('says an improving figure as more than before, and a declining one as fewer', () => {
+			expect(w.volumeStatement(real('up', true), `58${N}sets`)).toBe(
+				'You do 58 hard sets a week now, more than before'
+			);
+			expect(w.volumeStatement(real('down', false), `52${N}sets`)).toBe(
+				'You do 52 hard sets a week now, fewer than before'
+			);
+		});
+
+		it('says a holding figure as steady, and one with too little data as so far', () => {
+			expect(w.volumeStatement(normal(), `58${N}sets`)).toBe('You do a steady 58 hard sets a week');
+			expect(w.volumeStatement(insufficient(2, 6), `58${N}sets`)).toBe(
+				'You do 58 hard sets a week so far'
+			);
+			expect(w.volumeStatement(normal(), `1${N}set`)).toBe('You do a steady 1 hard set a week');
+		});
+
+		it('says no hard sets with no figure, and with none counted', () => {
+			expect(w.volumeStatement(normal(), null)).toBe('No hard sets in these weeks');
+			expect(w.volumeStatement(real('up', true), `0${N}sets`)).toBe('No hard sets in these weeks');
+		});
+
+		it('says the weeks the trend reads when they are not the period’s, as a weekly lead does', () => {
+			const twelve = { sameAsPeriod: false, weeks: 12 };
+			expect(w.volumeStatement(real('up', true), `58${N}sets`, twelve)).toBe(
+				'You do 58 hard sets a week now, more than before, over the last 12 weeks'
+			);
+			expect(w.volumeStatement(normal(), `58${N}sets`, twelve)).toBe(
+				'You do a steady 58 hard sets a week over the last 12 weeks'
+			);
+			expect(w.volumeStatement(normal(), `58${N}sets`, { sameAsPeriod: true, weeks: 12 })).toBe(
+				'You do a steady 58 hard sets a week'
+			);
+		});
+	});
+
+	describe('effort', () => {
+		it('says how far the sets sit from the plan, by the goodness level, and when it is judged', () => {
+			expect(w.effortStatement('good')).toBe('Your sets feel as hard as planned');
+			expect(w.effortStatement('watch')).toBe('Your sets feel a little off what was planned');
+			expect(w.effortStatement('low')).toBe('Your sets feel well off what was planned');
+			expect(w.effortStatement(null)).toBe('Effort is judged once a planned set has an RPE');
+		});
+	});
+
+	describe('new records', () => {
+		it('counts them in words, one in the singular, over the period’s words', () => {
+			expect(w.recordsStatement(9, '12w', 12)).toBe('Nine new records in the last 12 weeks');
+			expect(w.recordsStatement(1, '4w', 4)).toBe('One new record in the last 4 weeks');
+			expect(w.recordsStatement(2, '26w', 26)).toBe('Two new records in the last 6 months');
+			expect(w.recordsStatement(3, '52w', 52)).toBe('Three new records in the last 12 months');
+			expect(w.recordsStatement(14, '12w', 12)).toBe('14 new records in the last 12 weeks');
+		});
+
+		it('says everything you have logged at All, and this week before a week is complete', () => {
+			expect(w.recordsStatement(9, 'all', 80)).toBe('Nine new records in everything you’ve logged');
+			expect(w.recordsStatement(2, '12w', null)).toBe('Two new records this week');
+		});
+
+		it('says no new record with none', () => {
+			expect(w.recordsStatement(0, '12w', 12)).toBe('No new record in the last 12 weeks');
+			expect(w.recordsStatement(0, 'all', null)).toBe('No new record in everything you’ve logged');
+		});
+	});
+});
+
 describe('the Strength view’s Look closer answers (6.1)', () => {
 	it('says the muscle groups out of range: one low, many low, one high, on target, no ranges', () => {
 		const g = (name: string, status: 'below' | 'within' | 'above' | 'no_target') => ({

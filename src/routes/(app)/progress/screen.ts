@@ -78,21 +78,41 @@ export interface Twin {
 	note?: string;
 }
 
-/** A "Look closer" disclosure (until v2/15 gives each its page). */
+/**
+ * A "Look closer" row's page (v2/15c): what /progress/{view}/{detail} draws for it. The view's row
+ * is its CloserLink; the page's own words and rows are this.
+ */
 export interface Closer {
-	/** data-testid closer-{key}. */
+	/** data-testid closer-{key} on the view's row. */
 	key: string;
 	title: string;
 	answer: string | null;
-	/** The kept test id of the section it replaces, on its body: strength-groups, running-hr … */
+	/** The kept test id of the section it replaces, on its rows: strength-groups, running-hr … */
 	testid?: string;
+	/** The page's sentence (an h2): Strength's own words; the others' is their title until v2/15d. */
+	statement: string;
+	/** A label over the rows ("Hard sets last week"); null for none. */
+	heading: string | null;
 	rows: FigureRow[];
 	/** 110 px value column for its rows (paces). */
 	wide?: boolean;
+	/** The rows' value column, when not the default (v2/15 4.1). */
+	valueWidth?: ValueWidth;
+	/** The rows' third column, when not the default. */
+	changeWidth?: ChangeWidth;
 	lines: { text: string; testid?: string }[];
 	/** Rows that go to a page, drawn as ListRows (3.3): All lifts' other lifts. */
 	links: PageLink[];
 	twins: Twin[];
+}
+
+/** A Look closer row as a view draws it: a link to the closer's page (v2/15c). */
+export interface CloserLink {
+	key: string;
+	title: string;
+	answer: string | null;
+	/** /progress/{view}/{detail}, over the period shown. */
+	href: string;
 }
 
 /** A row that goes to a page, drawn as a ListRow with its chevron: "Romanian deadlift" ›. */
@@ -178,7 +198,7 @@ export interface ProgressScreen {
 	wide: boolean;
 	/** The home's desktop rows (section 8.3); empty on a view. */
 	recent: FigureRow[];
-	/** A view's "Look closer" rows (the home's Look back is its list's, ProgressList). */
+	/** A view's "Look closer" rows, each with its page's body (the home's Look back is its list's, ProgressList). */
 	more: { closers: Closer[] } | null;
 	/** The lead chart as numbers; null with no chart. Its page is /progress/{view}/numbers (v2/15b). */
 	numbers: ScreenNumbers | null;
@@ -199,12 +219,14 @@ export interface ProgressScreen {
 }
 
 /**
- * What /progress sends of a screen (v2/15 3, D2): everything but How and the numbers, which have
- * their pages (/progress/{view}/how and /numbers, v2/15a and 15b). Each closer's body follows in
- * 15c. A view with no How page (Body weight, v2/18) keeps its `how`, which its screen draws.
+ * What /progress sends of a screen (v2/15 3, D2): everything but How, the numbers and each Look
+ * closer's body, which have their pages (/progress/{view}/how, /numbers and the closers', v2/15a to
+ * 15c): a closer is its row, a link. A view with no How page (Body weight, v2/18) keeps its `how`,
+ * which its screen draws.
  */
-export type ScreenSummary = Omit<ProgressScreen, 'how' | 'numbers'> & {
+export type ScreenSummary = Omit<ProgressScreen, 'how' | 'numbers' | 'more'> & {
 	how?: ProgressScreen['how'];
+	more: { closers: CloserLink[] } | null;
 };
 
 /** The list beside a screen: the home's views, and Look back (section 4.3, 4.4). */
