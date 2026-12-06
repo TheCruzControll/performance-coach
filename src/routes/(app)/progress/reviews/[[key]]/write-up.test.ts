@@ -272,7 +272,7 @@ describe('write-up-client', () => {
 
 		it('a write-up already shown comes back written, and asks nothing', async () => {
 			const first = io(endpoint([{ body: { outcome: 'written', runId: 'r', ...WRITTEN } }]).fetch);
-			await follow(TARGET, ASK, first.io);
+			await follow(TARGET, startView(TARGET, ASK), first.io);
 
 			const api = endpoint([]);
 			const back = io(api.fetch);
@@ -295,7 +295,7 @@ describe('write-up-client', () => {
 			left.io.wait = async () => {
 				away.abort();
 			};
-			await follow(TARGET, ASK, left.io);
+			await follow(TARGET, startView(TARGET, ASK), left.io);
 			expect(api.calls.map((c) => c.method)).toEqual(['POST']);
 
 			const next = endpoint([{ body: { state: 'written', ...WRITTEN } }]);
@@ -309,6 +309,7 @@ describe('write-up-client', () => {
 
 		it('a failure comes back as the notice, with no new run until it is asked for', async () => {
 			vi.stubGlobal('navigator', { onLine: true });
+			startView(TARGET, ASK);
 			await request(TARGET, io(endpoint([{ status: 500, body: {} }]).fetch).io);
 			const api = endpoint([]);
 			const back = io(api.fetch);
@@ -318,7 +319,18 @@ describe('write-up-client', () => {
 			expect(api.calls).toEqual([]);
 		});
 
+		it('a load that runs again starts from what it serves, not a notice from earlier', async () => {
+			vi.stubGlobal('navigator', { onLine: false });
+			startView(TARGET, ASK);
+			await request(TARGET, io(endpoint([]).fetch).io);
+			expect(startView(TARGET, ASK)).toEqual(noticeOf('offline'));
+			// Back online, Today and then the review: the load runs again and serves a new view.
+			const fresh: NarrationView = { state: 'writing', ask: true };
+			expect(startView(TARGET, fresh)).toBe(fresh);
+		});
+
 		it('each review keeps its own, and what the server says is written wins', async () => {
+			startView(TARGET, ASK);
 			await request(TARGET, io(endpoint([{ body: { outcome: 'written', ...WRITTEN } }]).fetch).io);
 			const other = { kind: 'weekly', id: 'another-review' } as const;
 			expect(startView(other, ASK)).toEqual(ASK);

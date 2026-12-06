@@ -10,7 +10,10 @@
  * - A request that fails, or is refused, is a notice (write-up.ts); the review is never touched.
  * - The last view of each review is kept for this visit (`startView`): a weekly review's sections
  *   are pages, so the reading unmounts when one is opened, and on the way back it starts where it
- *   was, not from the view the server rendered on the first load (which would ask again).
+ *   was, not from the view the server rendered on the first load (which would ask again). It is kept
+ *   only against that same served view: a load that runs again (Today, then the review) serves a new
+ *   one, and the reading starts from it, so a notice from earlier in the visit ('You're offline')
+ *   never outlives the load it came from.
  */
 import {
 	noticeOf,
@@ -36,23 +39,33 @@ export interface FollowIo {
 	idle?: () => Promise<void>;
 }
 
-/** The last view of each target, by `kind:id`: module state, so it lasts the visit, not a reload. */
-const lastViews = new Map<string, NarrationView>();
+/**
+ * The last view of each target, by `kind:id`, with the served view it grew from: module state, so it
+ * lasts the visit, not a reload.
+ */
+const lastViews = new Map<string, { served: NarrationView; view: NarrationView | null }>();
 const keyOf = (target: WriteUpTarget) => `${target.kind}:${target.id}`;
 
 /**
  * The view a reading starts from: what the server rendered, unless that was still being written and
- * this visit has seen more of it since (an earlier showing of the same review).
+ * this visit has seen more of it since under the same load (a part opened and closed: SvelteKit keeps
+ * the server data, so the served view is the same object). A new load starts afresh.
  */
-export const startView = (target: WriteUpTarget, served: NarrationView): NarrationView =>
-	served.state === 'writing' ? (lastViews.get(keyOf(target)) ?? served) : served;
+export function startView(target: WriteUpTarget, served: NarrationView): NarrationView {
+	const key = keyOf(target);
+	const kept = lastViews.get(key);
+	if (kept?.served === served && served.state === 'writing') return kept.view ?? served;
+	lastViews.set(key, { served, view: null });
+	return served;
+}
 
 /** Forget every target's last view (tests). */
 export const forgetViews = () => lastViews.clear();
 
 /** Show a view, and keep it as the target's last. */
 function show(target: WriteUpTarget, io: FollowIo, view: NarrationView) {
-	lastViews.set(keyOf(target), view);
+	const kept = lastViews.get(keyOf(target));
+	if (kept) kept.view = view;
 	io.set(view);
 }
 
