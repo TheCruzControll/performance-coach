@@ -1031,8 +1031,10 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 - **A timed set is held** (`HoldClock`, v2/10f). Its Done reads Start; held, the set's block is
   the hold (the label line, the time counting up from 0:00 over a bar filling to the set's time,
   'of 0:45'), the filled button reads Stop and logs the whole seconds held, and the link stays.
-  At the time, a pulse and the tone as the settings allow and a polite 'Time'; the count goes on.
-  The tab keeps the hold, so a reload resumes it.
+  At the time, a pulse and the tone as the settings allow and a polite 'Time'; the count goes on,
+  and from an hour (h:mm:ss) the time is the numeral L's 64 px, smaller in a narrower block, in
+  the XL's line. Start moves the focus to Stop in its place; a Stop within half a second of Start
+  is a double tap's second tap and is ignored. The tab keeps the hold, so a reload resumes it.
 - **Resting** (`RestScreen`, v2/10b) is the whole screen: the time, the effort after the set, the
   Next row and Start next set, in Done's band at the foot. The effort is asked after the set,
   never before it.

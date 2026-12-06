@@ -1424,8 +1424,11 @@ about 10 KB, room no row needs while the fonts' 33 KB stay out. With v2/10e's de
 column's rules in `/workout`'s page CSS, the top line's corners in `TopLine`'s) CI measured
 **289 files and 1,068.1 KB** decoded on the row's head 46a294b9 (run 47592532649). v2/10f adds no
 file: `HoldClock` joins the set screen's chunk and stylesheet, `hold.ts` the strength view's, and
-the desk rule for 'Your plan changed' is `/workout`'s page CSS. Its few KB, against the 31.9 KB
-of room, await CI's budgets.
+the desk rule for 'Your plan changed' is `/workout`'s page CSS. CI measured **289 files and
+1,074.9 KB** decoded on its head 9c61de4f (run 47602073761), 5.4 KB over main's 1,069.5 KB at
+ffd3a718, with `/workout`'s initial JavaScript at 56.7 KB and its CSS at 8.8 KB. Its review's
+fixes, a few lines in the strength view's chunk and one rule in the hold's stylesheet, await the
+next run.
 
 ### Headroom and the M4 workout-screen plan
 

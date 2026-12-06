@@ -136,13 +136,10 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** Three are open pull requests in review: `v2/19g` (at
-  a desk the open proposal sits beside the conversation), `v2/05e` (the week as four questions)
-  and `v2/08c` (at a desk the session sits beside its week). `v2/10f` (timed sets held against
-  their time) and `v2/14f` (Muay Thai, Training load, Consistency and Recovery as views of their
-  own) are being built. After them come `v2/05f`, `v2/05g`, `v2/10g`, `v2/10h` and `v2/14g`, each
-  after the one before. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
-  specs written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** `v2/14f` (Muay Thai, Training load, Consistency and
+  Recovery as views of their own) is being built. After it come `v2/05f`, `v2/05g`, `v2/10g`,
+  `v2/10h` and `v2/14g`, each after the one before. `v2/11` to `v2/13`, `v2/15` to `v2/18` and
+  `v2/20` wait on specs written from Paper (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
@@ -655,7 +652,11 @@ and updates milestones.md.
   the count goes on, and the screen stays awake while it is held when the settings ask. Start
   writes nothing: the tab keeps the hold (`src/lib/client/workout/hold.ts`), so a reload resumes it
   and logging, skipping or leaving the set drops it. The numbers sheet's Log still logs a time
-  typed in. The prepaint reads Start for a timed set. Carried from v2/10e's review: at a desk
+  typed in. The prepaint reads Start for a timed set. From its review: a Stop within half a
+  second of Start, a double tap's second, is no Stop; Stop logs at most a day; a hold is its
+  exercise's alone and ends when the workout is left in the app (Minimise), a reload still
+  resuming it; the focus follows to Stop after any Start; from an hour the time steps down a
+  size. Carried from v2/10e's review: at a desk
   'Your plan changed' sits under the × out of the centred set's flow, so it moves nothing;
   `seedWorkout` takes the exercise's `position`, and the eight copies of `setPosition` in the e2e
   specs are one helper (`e2e/workout-support.ts`). The e2e run, the nightly specs and the budgets
