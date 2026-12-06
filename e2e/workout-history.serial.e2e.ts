@@ -227,14 +227,18 @@ async function watchShifts(page: Page) {
 const shifts = (page: Page) =>
 	page.evaluate(() => (window as unknown as { __shifts: number[] }).__shifts);
 
-/** axe on `path` in the dark and the light theme. */
-async function auditThemes(page: Page, path: string) {
+/**
+ * axe on `path` in the dark and the light theme. A state that a reload would clear (a failure
+ * routed for the page's own requests) is reached by `open`, run after each theme's load of `path`.
+ */
+async function auditThemes(page: Page, path: string, open?: () => Promise<void>) {
 	for (const theme of ['dark', 'light'] as const) {
 		await page.evaluate(
 			(t) => localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: t })),
 			theme
 		);
 		await gotoHydrated(page, path);
+		await open?.();
 		await page.evaluate(() => document.fonts.ready);
 		await page.waitForTimeout(400); // entrance transitions settle: contrast on final colours
 		const { violations } = await new AxeBuilder({ page })
@@ -396,6 +400,10 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 			await expect(detail(page)).toBeVisible();
 			await expect(first).toBeFocused();
 			await expect(first).toHaveAttribute('aria-current', 'page');
+			// The picked row's name is set in semibold (spec 16.2).
+			await expect
+				.poll(() => first.locator('.title').evaluate((el) => getComputedStyle(el).fontWeight))
+				.toBe('600');
 			await expect(rows(page)).toHaveCount(3);
 			const list = (await page.getByTestId('history-list').boundingBox())!;
 			const shown = (await detail(page).boundingBox())!;
@@ -517,13 +525,60 @@ test.describe('22 workouts', () => {
 			}
 		);
 		const older = page.getByTestId('show-older');
-		await older.click();
+		await older.focus();
+		await page.keyboard.press('Enter');
+		// Busy, and not disabled: the key's focus stays on the button while it loads.
 		await expect(older).toHaveAttribute('aria-busy', 'true');
-		await expect(older).toBeDisabled();
+		await expect(older).toBeEnabled();
+		await expect(older).toBeFocused();
 		release();
 		await expect(rows(page)).toHaveCount(22);
 		await expect(rows(page).nth(21)).toHaveAttribute('href', `${HISTORY}/${all[21]!.workoutId}`);
 		await expect(older).toHaveCount(0);
+		// The last page took the button away: focus moves to the first row it brought, not to <body>.
+		await expect(rows(page).nth(20)).toBeFocused();
+	});
+
+	test('a Show older that fails says so as an alert, and Try again from the keyboard loads it', async ({
+		page
+	}) => {
+		const now = Date.now();
+		const all = Array.from({ length: 22 }, (_, n) => classWorkout(now - (n + 1) * DAY));
+		await sync(
+			page,
+			all.flatMap((w) => w.mutations)
+		);
+		await gotoHydrated(page, HISTORY);
+		await expect(rows(page)).toHaveCount(20);
+
+		const olderPage = (url: URL) =>
+			url.pathname === `${HISTORY}/__data.json` && url.searchParams.has('before');
+		await page.route(olderPage, (route) =>
+			route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify({ message: 'Something went wrong on our side.', requestId: 'e2e' })
+			})
+		);
+		const older = page.getByTestId('show-older');
+		await older.focus();
+		await page.keyboard.press('Enter');
+		const failed = page.getByTestId('older-failed');
+		await expect(failed).toHaveText(/^Couldn’t load older sessions\.\s*Try again\s*$/);
+		await expect(failed).toHaveAttribute('role', 'alert');
+		await expect(rows(page)).toHaveCount(20);
+		await expect(older).toBeFocused();
+
+		// Try again, by keyboard: the line goes as the try starts, and focus stays on Show older.
+		await page.unroute(olderPage);
+		await page.keyboard.press('Tab');
+		const retry = failed.getByRole('button', { name: 'Try again' });
+		await expect(retry).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(rows(page)).toHaveCount(22);
+		await expect(failed).toHaveCount(0);
+		await expect(older).toHaveCount(0);
+		await expect(rows(page).nth(20)).toBeFocused();
 	});
 });
 
@@ -625,6 +680,23 @@ test.describe('with the network in the test’s hands', () => {
 		await card.getByRole('button', { name: 'Try again' }).click();
 		await expect(page.getByTestId('history-empty')).toBeVisible();
 		await expect(card).toHaveCount(0);
+	});
+
+	test('the L4 statement, History whose read fails, passes axe in the dark and the light theme', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/progress'); // an origin for the theme's storage
+		// The soft failure on every try, so each theme's fresh load of /progress reaches it again.
+		await page.route(`**${HISTORY}/__data.json*`, async (route) => {
+			const response = await route.fetch();
+			const body = (await response.json()) as { nodes: { data: unknown }[] };
+			body.nodes.at(-1)!.data = [{ state: 1 }, 'error'];
+			await route.fulfill({ response, json: body });
+		});
+		await auditThemes(page, '/progress', async () => {
+			await page.getByTestId('workout-history-row').click();
+			await expect(page.getByTestId('history-error')).toContainText('Your history didn’t load');
+		});
 	});
 
 	test('opening History offline shows the designed offline state, never a 500', async ({

@@ -6,7 +6,7 @@
  * exercise short, a swap, a pain report, records and a note; one logged off the plan; a planned
  * run and a planned class; and list rows across this week, last week, a month and a year.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { countedLoad } from '#lib/domain/analytics/workload.ts';
 import type { RunSegment } from '#lib/domain/training/types.ts';
 import { project, type AnyTable } from '#lib/domain/workout/project.ts';
@@ -1014,6 +1014,11 @@ describe('pastRow', () => {
  * 16c can prove what it keeps and what it changes against them.
  */
 describe('detailView, as the page draws it until v2/16c', () => {
+	// The snapshots hold the fixtures' row ids: counted from 1 in each test, whatever ran before.
+	beforeEach(() => {
+		serial = 0;
+	});
+
 	it('says a planned strength session as it always has', () => {
 		expect(detailView(plannedStrength(), LONDON)).toMatchInlineSnapshot(`
 			{
@@ -1025,28 +1030,28 @@ describe('detailView, as the page draws it until v2/16c', () => {
 			      "name": "Back squat",
 			      "sets": [
 			        {
-			          "key": "row-145",
+			          "key": "row-1",
 			          "label": "Warm-up",
 			          "mark": null,
 			          "rpe": null,
 			          "value": "60 kg × 5",
 			        },
 			        {
-			          "key": "row-146",
+			          "key": "row-2",
 			          "label": "Set 2",
 			          "mark": null,
 			          "rpe": "RPE 8",
 			          "value": "100 kg × 5",
 			        },
 			        {
-			          "key": "row-147",
+			          "key": "row-3",
 			          "label": "Set 3",
 			          "mark": null,
 			          "rpe": "RPE 8",
 			          "value": "100 kg × 5",
 			        },
 			        {
-			          "key": "row-148",
+			          "key": "row-4",
 			          "label": "Set 4",
 			          "mark": null,
 			          "rpe": "RPE 8",
@@ -1061,21 +1066,21 @@ describe('detailView, as the page draws it until v2/16c', () => {
 			      "name": "Bench press",
 			      "sets": [
 			        {
-			          "key": "row-149",
+			          "key": "row-5",
 			          "label": "Set 1",
 			          "mark": null,
 			          "rpe": "RPE 7",
 			          "value": "70 kg × 8",
 			        },
 			        {
-			          "key": "row-150",
+			          "key": "row-6",
 			          "label": "Set 2",
 			          "mark": null,
 			          "rpe": "RPE 7",
 			          "value": "70 kg × 8",
 			        },
 			        {
-			          "key": "row-151",
+			          "key": "row-7",
 			          "label": "Set 3",
 			          "mark": null,
 			          "rpe": "RPE 7",
@@ -1090,14 +1095,14 @@ describe('detailView, as the page draws it until v2/16c', () => {
 			      "name": "Plank",
 			      "sets": [
 			        {
-			          "key": "row-152",
+			          "key": "row-8",
 			          "label": "Set 1",
 			          "mark": null,
 			          "rpe": null,
 			          "value": "0:45",
 			        },
 			        {
-			          "key": "row-153",
+			          "key": "row-9",
 			          "label": "Set 2",
 			          "mark": null,
 			          "rpe": null,
@@ -1112,21 +1117,21 @@ describe('detailView, as the page draws it until v2/16c', () => {
 			      "name": "Pull-up",
 			      "sets": [
 			        {
-			          "key": "row-154",
+			          "key": "row-10",
 			          "label": "Set 1",
 			          "mark": null,
 			          "rpe": null,
 			          "value": "6 reps",
 			        },
 			        {
-			          "key": "row-155",
+			          "key": "row-11",
 			          "label": "Set 2",
 			          "mark": null,
 			          "rpe": null,
 			          "value": "6 reps",
 			        },
 			        {
-			          "key": "row-156",
+			          "key": "row-12",
 			          "label": "Set 3",
 			          "mark": null,
 			          "rpe": null,
@@ -1136,14 +1141,14 @@ describe('detailView, as the page draws it until v2/16c', () => {
 			    },
 			  ],
 			  "eyebrow": "Powerlifting · Wednesday 18 November · 18:00",
-			  "id": "row-157",
+			  "id": "row-13",
 			  "metrics": [],
 			  "notes": [
 			    "Felt strong",
 			  ],
 			  "pain": [
 			    {
-			      "key": "row-159",
+			      "key": "row-15",
 			      "note": "A twinge at the bottom",
 			      "title": "Back squat · Knee · Mild · Switched to a gentler option",
 			    },
@@ -1219,7 +1224,7 @@ describe('detailView, as the page draws it until v2/16c', () => {
 			{
 			  "exercises": [],
 			  "eyebrow": "Running · Tuesday 17 November · 07:00",
-			  "id": "row-162",
+			  "id": "row-3",
 			  "metrics": [],
 			  "notes": [],
 			  "pain": [],
@@ -1236,12 +1241,12 @@ describe('detailView, as the page draws it until v2/16c', () => {
 			  "prs": [],
 			  "segments": [
 			    {
-			      "key": "row-160",
+			      "key": "row-1",
 			      "label": "1. Warm-up",
 			      "value": "1.5 km · 9:00 · 6:00 /km",
 			    },
 			    {
-			      "key": "row-161",
+			      "key": "row-2",
 			      "label": "2. Interval",
 			      "value": "0.4 km · 1:36 · 4:00 /km",
 			    },
@@ -1284,7 +1289,7 @@ describe('detailView, as the page draws it until v2/16c', () => {
 			{
 			  "exercises": [],
 			  "eyebrow": "Class · Thursday 12 November · 18:00",
-			  "id": "row-163",
+			  "id": "row-1",
 			  "metrics": [
 			    {
 			      "key": "rounds",

@@ -156,9 +156,8 @@ and updates milestones.md.
   group, 'Waiting to send, saved on this device', each with its length (the finish still waiting
   to send, else the server's row), read by `waiting.ts`, split from `probe.ts` so the shell,
   which the service worker precaches, carries none of it; the day and length words the browser
-  says live in `past-days.ts`, which imports nothing, so the History script reaches no module the
-  precached tabs share. Show older is a text row with a one-line
-  failure. Nothing finished, and a failed read, are a statement at the foot with one button;
+  says live in `past-days.ts`, which takes its week from `calendar.ts`, the one rule. Show older
+  is a text row, busy and still focused while it loads, with a one-line failure. Nothing finished, and a failed read, are a statement at the foot with one button;
   nothing picked at a desk reads 'Pick a session and it shows here.'. The detail beside the list
   is still the old one (`v2/16c`). Carried from `v2/16a`'s review: an exercise with only a warm-up
   reads 'Warm-up only', a session's planned line counts the planned working sets, `detailView`'s

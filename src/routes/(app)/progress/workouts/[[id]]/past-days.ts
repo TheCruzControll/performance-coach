@@ -2,13 +2,12 @@
  * The words of a day and a length that the History list says in the browser as well as on the
  * server (spec v2/16 4.2, 4.3 and 13.2): a length ('58 min', '1 h 02'), the week or month a day
  * belongs to, and its day word. Kept apart from past-words.ts, which the server's builders use
- * for every other word, and importing nothing at runtime: the waiting rows (past-list.ts) need
- * only these, and the History screen's script must not pull the domain's calendar and weekday
- * modules, which the precached tabs share, into a new group of its own (docs/performance.md, the
- * precache). The week maths is calendar.ts's (Monday first, UTC arithmetic on calendar days),
- * repeated here in three lines; past-words.test.ts holds them to its cases.
+ * for every other word: the waiting rows (past-list.ts) need only these, and the History screen's
+ * script should not carry the rest. The week is calendar.ts's (Monday first), the one rule;
+ * past-words.test.ts holds these words to their cases.
  */
-import type { IsoDate } from '#lib/domain/calendar.ts';
+import { addDays, mondayOf, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
+import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
 
 const MONTHS = [
 	'January',
@@ -24,16 +23,6 @@ const MONTHS = [
 	'November',
 	'December'
 ];
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const DAY_MS = 86_400_000;
-
-/** UTC midnight of a calendar day, in milliseconds. */
-const ms = (day: IsoDate) => {
-	const [year, month, date] = day.split('-').map(Number) as [number, number, number];
-	return Date.UTC(year, month - 1, date);
-};
-/** Days since Monday (Monday 0, Sunday 6): 1 January 1970 was a Thursday. */
-const sinceMonday = (at: number) => (((Math.floor(at / DAY_MS) + 3) % 7) + 7) % 7;
 
 /**
  * A length of time: '58 min', '1 h', '1 h 02', '1 h 30', '2 h 05'. Minutes are rounded; the
@@ -61,9 +50,9 @@ export interface WorkoutGroup {
  * owner's calendar days.
  */
 export function groupOf(day: IsoDate, today: IsoDate): WorkoutGroup {
-	const monday = ms(today) - sinceMonday(ms(today)) * DAY_MS;
-	if (ms(day) >= monday) return { key: 'this-week', label: 'This week' };
-	if (ms(day) >= monday - 7 * DAY_MS) return { key: 'last-week', label: 'Last week' };
+	const monday = mondayOf(today);
+	if (day >= monday) return { key: 'this-week', label: 'This week' };
+	if (day >= addDays(monday, -7)) return { key: 'last-week', label: 'Last week' };
 	const [year, month] = day.split('-').map(Number) as [number, number];
 	const name = MONTHS[month - 1]!;
 	return {
@@ -78,7 +67,7 @@ export function groupOf(day: IsoDate, today: IsoDate): WorkoutGroup {
  */
 export function dayLead(day: IsoDate, today: IsoDate, groupKey: string): string {
 	if (day === today) return 'Today';
-	const weekday = WEEKDAYS[sinceMonday(ms(day))]!;
+	const weekday = WEEKDAY_INFO[weekdayOf(day)].short;
 	return groupKey === 'this-week' || groupKey === 'last-week'
 		? weekday
 		: `${weekday} ${Number(day.slice(8, 10))}`;

@@ -15,6 +15,8 @@
   - Hover (a fine pointer) takes the row's own colour to secondary, so the name follows and the
     values keep theirs; focus is the amber ring, inset; `aria-current` sets the name in 600;
     `aria-busy` (its workout loads) sets the name in secondary. No press state: a row is not a card.
+  - The list is a `role="list"` (Safari drops the semantics of a list with no markers), and its
+    rows are keyed by their `key`, which must be unique within it.
   Route-local to History.
 -->
 <script lang="ts">
@@ -39,8 +41,8 @@
 	const tagOf = (row: PastRow) => (row.href ? 'a' : onselect ? 'button' : 'div');
 </script>
 
-<ul class="rows {columns}" data-testid={testId}>
-	{#each rows as row, i (i)}
+<ul class="rows {columns}" role="list" data-testid={testId}>
+	{#each rows as row (row.key)}
 		{@const tag = tagOf(row)}
 		<li>
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- the href is resolved by the list (WorkoutList) -->

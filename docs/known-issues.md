@@ -17,6 +17,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   'Next Monday, 9 November' for the coming week's Monday from any day, where spec 4.1 says 'This
   Monday' within six days. Nothing shows them until `v2/17b` to `v2/17g`. Closed by: the owner's
   answer, or a change to the rules in `review-words.ts`.
+- **v2/16b's list rests on defaults the owner has not confirmed (spec Q6, the waiting label).** A
+  History row's figure ('3 sets', '1.4 km') is read by screen readers only, not drawn, because
+  Paper draws one length at the row's end (Q6). The waiting group's label says 'Waiting to send,
+  saved on this device' where Paper's words say 'phone' (the app says 'device', as v2/10 does).
+  Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change to
+  `past-list.ts` (the figure) and `WorkoutList.svelte` (the label).
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),

@@ -338,6 +338,9 @@ test.describe('a workout in progress on this device', () => {
 			expect(rows).toEqual([{ status: 'completed' }]);
 			await page.reload();
 			await expect(page.getByText('Waiting to send, saved on this device')).toHaveCount(0);
+			// Neither History's group ('Waiting to send') nor the bar's 'N changes waiting to sync' is
+			// left anywhere on the page: the old check's reach, over both sets of words.
+			await expect(page.getByText(/waiting to (send|sync)/i)).toHaveCount(0);
 			await expect(page.getByTestId('workout-row')).toContainText(strength.title);
 		});
 	});

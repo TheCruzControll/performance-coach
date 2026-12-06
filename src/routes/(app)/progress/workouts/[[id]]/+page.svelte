@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { afterNavigate, invalidateAll, preloadData } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating } from '$app/state';
@@ -43,12 +43,15 @@
 	const cursor = $derived(ready ? (pages.at(-1) ?? ready).next : null);
 	let loadingOlder = $state(false);
 	let olderFailed = $state(false);
+	let olderButton = $state<HTMLButtonElement | null>(null);
+	let listEl = $state<HTMLElement>();
 	/** preloadData keeps its last result per URL, a soft failure too: each attempt is its own. */
 	let attempt = 0;
 
 	async function showOlder() {
 		if (cursor === null || loadingOlder) return;
 		const after = first;
+		const shown = rows.length;
 		loadingOlder = true;
 		olderFailed = false;
 		const result = await preloadData(`${LIST}?before=${cursor}&attempt=${++attempt}`).catch(
@@ -57,8 +60,25 @@
 		loadingOlder = false;
 		if (first !== after) return; // the list was loaded again meanwhile
 		const next = result?.type === 'loaded' ? (result.data as PageData) : null;
-		if (next?.state === 'ready') older = { after, pages: [...pages, next] };
-		else olderFailed = true; // offline, a failed request or the load's own error
+		if (next?.state !== 'ready') {
+			olderFailed = true; // offline, a failed request or the load's own error
+			return;
+		}
+		const kept = document.activeElement === olderButton;
+		older = { after, pages: [...pages, next] };
+		// Focus stays on Show older while it is busy (aria-busy, never disabled). On the last page
+		// the button goes: focus moves to the first row it brought, not to the top of the document.
+		if (!kept) return;
+		await tick();
+		if (document.activeElement !== olderButton) {
+			listEl?.querySelectorAll<HTMLElement>('[data-testid="workout-row"]')[shown]?.focus();
+		}
+	}
+
+	/** Try again takes the focus to Show older first: its failure line goes as the try starts. */
+	function retry() {
+		olderButton?.focus();
+		void showOlder();
 	}
 
 	// ---- Waiting to sync ----------------------------------------------------------------------
@@ -109,7 +129,12 @@
 	data-layout={split ? 'split' : undefined}
 	data-measure={split ? 'profile' : undefined}
 >
-	<section class="list" aria-labelledby="history-title" data-testid="history-list">
+	<section
+		class="list"
+		aria-labelledby="history-title"
+		data-testid="history-list"
+		bind:this={listEl}
+	>
 		<a class="back-link" href={PROGRESS} bind:this={listTop} data-testid="back-to-progress">
 			<Icon name="chevron-left" size={16} /> Progress
 		</a>
@@ -120,7 +145,7 @@
 				<button
 					type="button"
 					class="older"
-					disabled={loadingOlder}
+					bind:this={olderButton}
 					aria-busy={loadingOlder ? 'true' : undefined}
 					onclick={showOlder}
 					data-testid="show-older">Show older</button
@@ -129,7 +154,7 @@
 			{#if olderFailed}
 				<p class="older-failed" role="alert" data-testid="older-failed">
 					Couldn’t load older sessions.
-					<Button variant="link" onclick={showOlder}>Try again</Button>
+					<Button variant="link" onclick={retry}>Try again</Button>
 				</p>
 			{/if}
 			<p class="visually-hidden" role="status">{loadingOlder ? 'Loading older sessions…' : ''}</p>
@@ -215,12 +240,12 @@
 		cursor: pointer;
 	}
 
-	.older:disabled {
+	.older[aria-busy='true'] {
 		cursor: progress;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.older:hover:not(:disabled) {
+		.older:hover:not([aria-busy='true']) {
 			color: var(--color-text);
 		}
 	}
@@ -296,7 +321,8 @@
 	/* Below 1024 px the list and a workout are separate screens: with one open, only the title
 	   (for a screen reader) stays of the list, and the pane brings its own way back. */
 	@media (width < 64rem) {
-		.selected .list > :not(h1) {
+		/* :global reaches the groups WorkoutList draws as the list's children (its own scope). */
+		.selected .list > :global(:not(h1)) {
 			display: none;
 		}
 

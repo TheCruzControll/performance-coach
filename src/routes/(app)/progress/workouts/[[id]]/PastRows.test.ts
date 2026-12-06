@@ -49,6 +49,12 @@ const rows = (props: Parameters<typeof render<typeof PastRows>>[1]) =>
 	bare(render(PastRows, props).body);
 
 describe('PastRows', () => {
+	it('is a list that keeps its semantics where the markers are gone (Safari, VoiceOver)', () => {
+		const html = rows({ props: { rows: [link, waiting] } });
+		expect(html).toMatch(/<ul\b[^>]*role="list"/);
+		expect(html.match(/<li\b/g)).toHaveLength(2);
+	});
+
 	it('is a link with an href, with the day, the title and the length in their places', () => {
 		const html = rows({ props: { rows: [link] } });
 		const anchor = /<a\b[^>]*>[\s\S]*?<\/a>/.exec(html)![0];
@@ -100,7 +106,7 @@ describe('PastRows', () => {
 			props: {
 				rows: [
 					{ ...link, current: true },
-					{ ...link, busy: true }
+					{ ...link, key: 'a-loading', busy: true }
 				]
 			}
 		});
