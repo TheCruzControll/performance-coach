@@ -558,14 +558,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   rule does not apply. Closes when both use one name shape.
 - **`BaselineCallout`'s two-column form may be unreachable at the 28 px gutter.** No screen is
   known to give it 35rem, and no e2e asserts it. Closes when it is retuned or removed.
-- **A view transition that times out surfaces as a page error.** `src/routes/(app)/+layout.svelte`
-  rethrows anything but an `AbortError` from the transition's `ready`, so a slow DOM update on a
-  loaded device throws 'Transition was aborted because of timeout'. Both attempts of the Changes
-  test in `e2e/train-detail-desktop.serial.e2e.ts` failed so in CI run 47574580406: each time the
-  cross-fade Back had started was still running when the test resized the window five times in
-  60 ms, and Chromium held it until its 4 s timeout. That test now waits for the cross-fade to end
-  before it resizes (`v2/08c`), not reproduced locally; an owner who resizes the window mid-fade
-  may still meet it. Closes when it is treated like an abort.
 - **A section's sub-screens (an injury, a class, a tick list) have no URL of their own.** Browser
   Back leaves the section, asking first if there are changes, and the sub-screen's back link is
   the way back within it (v2/22a, `src/lib/ui/profile/subscreens.svelte.ts`). Revisit with
