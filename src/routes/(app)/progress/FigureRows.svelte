@@ -3,7 +3,8 @@
   Figure rows (Instrument v2, spec v2/14 3.2): a name, a value and a change, in three columns, one
   row a link when it has an href. A row whose change is null keeps the change column when another
   row of the list has one; a list with no change at all is two columns, its values at the row's
-  end as wide as they need (Muay Thai, Training load, Consistency). A row's label says its value
+  end as wide as they need (Muay Thai, Training load, Consistency), unless it is wide (paces keep
+  their 110 px column). A row's label says its value
   and change in words and starts with its name ("Running", WCAG 2.5.3), so "+6" is never read as
   it is drawn:
   - A link is named by its label, the link's own text, visually hidden; its three drawn columns
@@ -30,6 +31,11 @@
 
 	/** The change column is kept for every row when one of them has a change, and dropped when none does. */
 	const hasChange = $derived(rows.some((row) => row.change !== null));
+	/**
+	 * Two columns, the value at the row's end as wide as it needs: a list with no change (3.2). A
+	 * wide list (paces) keeps its 110 px value column, so its values line up with or without one.
+	 */
+	const two = $derived(!hasChange && !wide);
 
 	/** A row's data as attributes: { area: 'strength' } is data-area="strength". */
 	const dataset = (data: FigureRow['data']) =>
@@ -40,7 +46,7 @@
 		!row.href && row.label.startsWith(row.name) ? row.label.slice(row.name.length) : '';
 </script>
 
-<ul class="rows" class:wide class:two={!hasChange} data-testid={testId}>
+<ul class="rows" class:wide class:two data-testid={testId}>
 	{#each rows as row, i (i)}
 		{@const rest = restOf(row)}
 		{@const drawn = row.href || rest ? 'true' : undefined}
@@ -137,7 +143,8 @@
 		width: 6.875rem; /* 110, the paces */
 	}
 
-	/* Two columns: no fixed width, at most 60 % of the row, apart from the name. */
+	/* Two columns (no change in the list, and not wide): no fixed width, at most 60 % of the row,
+	   apart from the name. */
 	.rows.two .value {
 		width: auto;
 		max-width: 60%;

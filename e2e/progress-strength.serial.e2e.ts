@@ -6,7 +6,8 @@
  * and the PRs equal the SQL oracles (e2e/oracles/), with and without JavaScript: each is read
  * through its kept hook, in its row or in the Look closer disclosure that holds it, opened first;
  * the deload week's range is its scaled one; a Look closer row opens and closes from the keyboard,
- * and one left open is not open on the next view (the rows are keyed by their own key); the period
+ * and one left open is not open on the next view (the rows are keyed by their own key, How it's
+ * worked out by the view); the period
  * sheet's links (and without JavaScript the links under the period line) keep the view, and lifts
  * open their page; a first week is told
  * that it is under way, with the week so far; axe is clean in both themes on a phone, every
@@ -243,6 +244,9 @@ test.describe('twelve weeks', () => {
 		const first = closers.first();
 		const key = await first.getAttribute('data-testid');
 		await open(first);
+		// How it's worked out is keyed by the view too: left open here, it is closed on Running.
+		const how = page.getByTestId('how-worked-out');
+		await open(how);
 		// A link inside the app goes to Running without leaving the page, as the list beside a view
 		// will (v2/14g): the same screen takes Running's data. A row kept by its place, not its key,
 		// would keep the first row's `open` for Running's own first row.
@@ -261,6 +265,8 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId(key!)).toHaveCount(0);
 		await expect(closers.first()).toBeVisible();
 		await expect(page.locator('[data-testid^="closer-"][open]')).toHaveCount(0);
+		await expect(how).toHaveCount(1);
+		await expect(how).not.toHaveAttribute('open', '');
 	});
 
 	test('a period link keeps the view, and a lift opens its page', async ({ page }) => {
