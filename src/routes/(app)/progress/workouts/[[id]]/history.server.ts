@@ -16,12 +16,7 @@
 import { error, isHttpError } from '@sveltejs/kit';
 import type { IsoDate } from '#lib/domain/calendar.ts';
 import { localDay } from '#lib/domain/dates.ts';
-import {
-	BODY_AREA_LABEL,
-	DISCIPLINE_INFO,
-	SEVERITY_INFO,
-	type DisciplineTone
-} from '#lib/domain/profile/catalog.ts';
+import { BODY_AREA_LABEL, SEVERITY_INFO } from '#lib/domain/profile/catalog.ts';
 import {
 	OTHER_SESSION_KIND_LABEL,
 	RUN_SEGMENT_KIND_LABEL,
@@ -54,10 +49,8 @@ import {
 	getWorkoutDetail,
 	listWorkouts,
 	type WorkoutDetail,
-	type WorkoutListItem,
-	type WorkoutPage
+	type WorkoutListItem
 } from '#lib/server/services/workouts/history.ts';
-import { shortDate, longDate } from '#lib/ui/program/words.ts';
 import {
 	classRows,
 	dayLead,
@@ -75,17 +68,6 @@ import {
 	type WhenInput,
 	type WorkoutGroup
 } from './past-words.ts';
-
-/** A completed workout as the list shows it: one link, everything it says in words. */
-export interface WorkoutRowView {
-	id: string;
-	tone: DisciplineTone;
-	title: string;
-	/** 'Wed 4 Nov · 52 min'. */
-	meta: string;
-	/** The number that matters for its kind: '12 sets', '8.02 km', 'RPE 7'; null when unknown. */
-	figure: string | null;
-}
 
 export interface SetView {
 	key: string;
@@ -114,29 +96,7 @@ export interface Labelled {
 	value: string;
 }
 
-export interface WorkoutDetailView {
-	id: string;
-	tone: DisciplineTone;
-	title: string;
-	/** 'Muay Thai · Wednesday 4 November · 18:00'. */
-	eyebrow: string;
-	stats: Labelled[];
-	/** 'Back squat · Estimated 1RM 120 kg, was 115 kg'. */
-	prs: string[];
-	exercises: ExerciseView[];
-	/** 'Back squat → Leg press · Equipment busy or missing'. */
-	substitutions: string[];
-	pain: { key: string; title: string; note: string | null }[];
-	/** A run's segments: '2. Interval' and '0.4 km · 1:36 · 4:00 /km'. */
-	segments: (Labelled & { key: string })[];
-	/** An other session's metrics. */
-	metrics: (Labelled & { key: string })[];
-	notes: string[];
-	/** The planned session against what was done; null off plan. */
-	planned: { title: string; lines: (Labelled & { key: string })[] } | null;
-}
-
-/** A list row (spec v2/16 4.2): what the History list draws of one workout. Not used by the page yet. */
+/** A list row (spec v2/16 4.2): what the History list draws of one workout. */
 export interface PastListRow {
 	id: string;
 	/** Its week or month (4.3). */
@@ -175,7 +135,7 @@ export interface PastRow {
 }
 
 /** A past session as rows (spec v2/16 5 to 7): what was done, one sentence, every number one tap away. */
-export interface PastDetailView {
+export interface WorkoutDetailView {
 	id: string;
 	kind: 'strength' | 'run' | 'other';
 	title: string;
@@ -208,7 +168,7 @@ export interface PastDetailView {
 export type WorkoutHistoryData =
 	| {
 			state: 'ready';
-			rows: WorkoutRowView[];
+			rows: PastListRow[];
 			/** The `before` that gives the next page; null on the last. */
 			next: string | null;
 			/** The first page is empty: nothing has been finished yet. */
@@ -225,7 +185,7 @@ export interface WorkoutHistoryRequest {
 	origin: Pick<ServerErrorInput, 'requestId' | 'method' | 'path' | 'routeId' | 'appVersion'>;
 }
 
-export interface WorkoutHistoryDeps extends Pick<TrainingDeps, 'db'> {
+export interface WorkoutHistoryDeps extends Pick<TrainingDeps, 'db' | 'now'> {
 	/** Where a failure is recorded (app_errors): the app's database unless given. */
 	errorsDb?: TrainingDeps['db'];
 }
@@ -236,13 +196,6 @@ export interface Context {
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/** '52 min', '1 h 05 min'. */
-export function durationWords(seconds: number): string {
-	const minutes = Math.round(seconds / 60);
-	if (minutes < 60) return `${minutes} min`;
-	return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
-}
 
 const distanceWords = (metres: number, { distance }: KitUnits) =>
 	`${cleanFloat(fromMetres(metres, distance), 2)} ${distance}`;
@@ -266,22 +219,6 @@ function figureOf(item: WorkoutListItem, units: KitUnits): string | null {
 				? `RPE ${item.sessionRpe}`
 				: null;
 }
-
-function rowView(item: WorkoutListItem, { units, timeZone }: Context): WorkoutRowView {
-	// The list's duration already falls back to the time logged (countedLoad).
-	const seconds = item.durationSeconds;
-	const date = shortDate(localDay(new Date(item.startedAt), timeZone));
-	return {
-		id: item.id,
-		tone: DISCIPLINE_INFO[item.discipline].tone,
-		title: item.title,
-		meta: seconds !== null ? `${date} · ${durationWords(seconds)}` : date,
-		figure: figureOf(item, units)
-	};
-}
-
-export const rowsOf = (page: WorkoutPage, context: Context) =>
-	page.workouts.map((item) => rowView(item, context));
 
 const SET_MARKS = (set: CanonicalSet) =>
 	[
@@ -403,8 +340,14 @@ const notesOf = (canonical: CanonicalWorkout) =>
 		)
 	] as string[];
 
-/** The planned session, exercise by exercise, against what was done. */
-function plannedView(detail: WorkoutDetail): NonNullable<WorkoutDetailView['planned']> | null {
+/**
+ * The planned session, exercise by exercise, against what was done. A strength exercise reads
+ * `done of {working} sets`: the plan's working sets, a ramp's warm-ups left out, as the working
+ * sets done are counted (spec v2/16 5.4; the old detail counted every set the plan listed).
+ */
+function plannedView(
+	detail: WorkoutDetail
+): NonNullable<WorkoutDetailView['numbers']['planned']> | null {
 	const { workout: canonical, planned } = detail;
 	if (!planned) return null;
 	const { workout } = canonical;
@@ -417,7 +360,7 @@ function plannedView(detail: WorkoutDetail): NonNullable<WorkoutDetailView['plan
 					? `${e.state === 'skipped' ? 'Skipped' : 'Stopped'} · ${count(e.done, 'set')} done`
 					: e.performedId && e.performedId !== e.exerciseId
 						? `Done as ${name(e.performedId)} · ${count(e.done, 'set')}`
-						: `${e.done} of ${count(e.sets, 'set')}`;
+						: `${e.done} of ${count(e.working, 'set')}`;
 		return { key: `p${e.position}`, label: e.name, value };
 	});
 	const added = planned.added.map((a) => ({
@@ -463,11 +406,8 @@ function plannedView(detail: WorkoutDetail): NonNullable<WorkoutDetailView['plan
 const labelled = (rows: [string, string | null][]): Labelled[] =>
 	rows.flatMap(([label, value]) => (value === null ? [] : [{ label, value }]));
 
-/** The stats of a workout, a label and its value where it has one; `duration` words a length. */
-function statRows(
-	{ workout: canonical, summary }: WorkoutDetail,
-	duration: (seconds: number) => string
-): [string, string | null][] {
+/** The stats of a workout, a label and its value where it has one (the technical words). */
+function statRows({ workout: canonical, summary }: WorkoutDetail): [string, string | null][] {
 	const { workout } = canonical;
 	const units = summary.units;
 	const run = summary.run;
@@ -479,7 +419,7 @@ function statRows(
 				summary.durationSeconds ??
 					run?.durationSeconds ??
 					(other ? other.durationMinutes * 60 : null),
-				duration
+				spokenDuration
 			)
 		],
 		['Working sets', workout.kind === 'strength' ? String(summary.sets.done) : null],
@@ -494,10 +434,10 @@ function statRows(
 }
 
 /**
- * Each personal record, in a line: 'Back squat · Rep max (5 reps) 100 kg, was 95 kg'. An estimate
- * is `estimate`d (rounded) where the caller asks.
+ * Each personal record, in a line: 'Back squat · Rep max (5 reps) 100 kg, was 95 kg'. An
+ * estimated 1RM is said through `estimate` (rounded to the half kilo).
  */
-function prLines(summary: WorkoutSummary, estimate: (value: number) => number = (n) => n) {
+function prLines(summary: WorkoutSummary, estimate: (value: number) => number) {
 	const unit = summary.units.weight;
 	return summary.prs.map(({ name, label, reps, kind, value, previous }) => {
 		const amount = (n: number) =>
@@ -507,46 +447,6 @@ function prLines(summary: WorkoutSummary, estimate: (value: number) => number = 
 		const what = reps !== null ? `${label} (${count(reps, 'rep')})` : label;
 		return `${name} · ${what} ${amount(value)}, was ${amount(previous)}`;
 	});
-}
-
-/** The detail of one workout, in words. */
-export function detailView(detail: WorkoutDetail, { timeZone }: Context): WorkoutDetailView {
-	const { workout: canonical, summary } = detail;
-	const { workout } = canonical;
-	const units = summary.units;
-	const weight = (kg: number) => formatWeight(kg, units.weight);
-	const started = new Date(workout.startedAt);
-	const kind =
-		workout.kind === 'other' && canonical.other
-			? OTHER_SESSION_KIND_LABEL[canonical.other.kind]
-			: DISCIPLINE_INFO[workout.discipline].short;
-
-	const other = summary.other;
-
-	return {
-		id: workout.id,
-		tone: DISCIPLINE_INFO[workout.discipline].tone,
-		title: workout.title,
-		eyebrow: `${kind} · ${longDate(localDay(started, timeZone))} · ${timeOf(started, timeZone)}`,
-		stats: labelled(statRows(detail, durationWords)),
-		prs: prLines(summary),
-		exercises: exerciseViews(canonical, summary, (e1rm) => `Estimated 1RM · ${weight(e1rm)}`),
-		substitutions: substitutionLines(canonical),
-		pain: painViews(canonical),
-		segments: segmentLines(canonical, units),
-		metrics: (other?.metrics ?? []).map((m) => ({
-			key: m.key,
-			label: m.label,
-			value:
-				typeof m.value === 'boolean'
-					? m.value
-						? 'Yes'
-						: 'No'
-					: `${m.value}${m.unit ? ` ${m.unit}` : ''}`
-		})),
-		notes: notesOf(canonical),
-		planned: plannedView(detail)
-	};
 }
 
 /**
@@ -594,9 +494,9 @@ function plannedAgainstClass(detail: WorkoutDetail): string | null {
 /**
  * A past session in words (spec v2/16 5 to 7): what was done as rows, one sentence, what
  * happened, the notes, and every number under a disclosure. Units come from the summary; dates
- * and times in the owner's time zone. Not used by the page yet.
+ * and times in the owner's time zone.
  */
-export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): PastDetailView {
+export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): WorkoutDetailView {
 	const { workout: canonical, summary, planned } = detail;
 	const { workout, exercises: catalogue } = canonical;
 	const units = summary.units;
@@ -709,8 +609,9 @@ export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): PastDe
 					rpe: other.rpe ?? summary.sessionRpe,
 					metrics: other.metrics,
 					planned: plannedAgainstClass(detail)
-				}).map(({ key, name, value }): PastRow => ({
-					key,
+				}).map(({ key, name, value }, i): PastRow => ({
+					// A custom session may record two metrics under one key: the row's key stays unique.
+					key: `${key}:${i}`,
 					name,
 					cols: [value],
 					testid: 'workout-metric'
@@ -743,10 +644,7 @@ export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): PastDe
 		notes: notesOf(canonical),
 		numbers: {
 			summary: kind === 'strength' ? 'Every set and number' : 'Every number',
-			stats: labelled([
-				['Started', timeOf(started, timeZone)],
-				...statRows(detail, spokenDuration)
-			]),
+			stats: labelled([['Started', timeOf(started, timeZone)], ...statRows(detail)]),
 			exercises: exerciseViews(
 				canonical,
 				summary,
@@ -764,7 +662,7 @@ export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): PastDe
 export async function loadWorkoutHistory(
 	ownerId: string,
 	{ id, before, origin }: WorkoutHistoryRequest,
-	{ db, errorsDb }: WorkoutHistoryDeps = {}
+	{ db, errorsDb, now = () => new Date() }: WorkoutHistoryDeps = {}
 ): Promise<WorkoutHistoryData> {
 	if (id !== undefined && !isUuid(id)) error(404, 'Not found');
 	try {
@@ -775,14 +673,16 @@ export async function loadWorkoutHistory(
 		};
 		const cursor = before !== null && isUuid(before) ? before : undefined;
 		const page = await listWorkouts(ownerId, { before: cursor }, { db });
+		// The owner's today, which the list's weeks and its day words count from (spec v2/16 4.3).
+		const today = localDay(now(), context.timeZone);
 		const detail = id === undefined ? null : await getWorkoutDetail(ownerId, id, { db });
 		if (id !== undefined && !detail) error(404, 'Not found');
 		return {
 			state: 'ready',
-			rows: rowsOf(page, context),
+			rows: page.workouts.map((item) => pastRow(item, context, today)),
 			next: page.next,
 			empty: cursor === undefined && page.workouts.length === 0,
-			detail: detail && detailView(detail, context)
+			detail: detail && pastDetail(detail, context)
 		};
 	} catch (err) {
 		if (isHttpError(err)) throw err;

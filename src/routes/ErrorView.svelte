@@ -46,6 +46,13 @@
 	const copy = $derived(
 		errorCopy(kind, { screen, deviceOnline, atOfflinePath: page.url.pathname === OFFLINE_PATH })
 	);
+	/**
+	 * Today's saved sessions, loaded only in the browser. The server never renders them (an await
+	 * block shows its pending branch there), and a dynamic import it could reach would have the
+	 * component's stylesheets inlined into every prerendered /offline page and precached again.
+	 */
+	const offlineToday = () =>
+		import.meta.env.SSR ? new Promise<never>(() => {}) : import('./OfflineToday.svelte');
 	/** Offline at the start URL or /offline: Today's title, a quiet line, today's saved sessions. */
 	const todayOffline = $derived(kind === 'offline' && inShell && listsToday(page.url.pathname));
 	/** Profile's way in on a phone is Today's avatar: the state keeps it (known-issues, v2/03a). */
@@ -116,7 +123,7 @@
 	</section>
 	<!-- A launch with no signal can still start today's sessions saved on this device. Loaded
 	     only here, so no other screen's first load carries it; the service worker precaches it. -->
-	{#await import('./OfflineToday.svelte') then { default: OfflineToday }}
+	{#await offlineToday() then { default: OfflineToday }}
 		<OfflineToday />
 	{/await}
 {:else}

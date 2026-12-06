@@ -623,7 +623,6 @@ const NEWEST_ARCHIVED = 'Can I run the day after heavy squats?';
 /** A sheet's loading and failed screens, by its test ids' prefix. */
 const SHEET_STATES = {
 	knows: ['memory-loading', 'memory-failed'],
-	usage: ['usage-loading', 'usage-failed'],
 	archived: ['archived-loading', 'archived-failed']
 } as const satisfies Record<string, readonly [CoachScreenId, CoachScreenId]>;
 
@@ -652,8 +651,7 @@ test.describe('on a desktop window', () => {
 			);
 			await shoot(page, testInfo, 'memory-empty', { light: false });
 
-			await gotoHydrated(page, '/coach/history');
-			await page.getByRole('button', { name: 'Usage', exact: true }).click();
+			await gotoHydrated(page, '/coach/usage');
 			await expect(page.getByTestId('usage-empty')).toContainText('No coach runs yet');
 			await shoot(page, testInfo, 'usage-empty', { light: false });
 
@@ -743,12 +741,6 @@ test.describe('on a desktop window', () => {
 				'knows'
 			],
 			[
-				'Usage',
-				'**/api/coach/runs*',
-				(page: Page) => page.getByRole('button', { name: 'Usage', exact: true }).click(),
-				'usage'
-			],
-			[
 				'Archived conversations',
 				THREAD_LIST,
 				(page: Page) => page.getByTestId('archived-link').click(),
@@ -823,6 +815,28 @@ test.describe('on a desktop window', () => {
 			await page.getByTestId('thread-row').first().click();
 			await expect(page.getByTestId('load-failed')).toContainText('This conversation didn’t load');
 			await shoot(page, testInfo, 'load-failed', { light: false });
+		});
+
+		// The load's own soft failure again, on the usage page: a 200 whose page data is
+		// { failed: true } (devalue's flattened form).
+		test('Usage whose load failed, with Try again', async ({ page }, testInfo) => {
+			await gotoHydrated(page, '/coach/history');
+			await page.route(
+				'**/coach/usage/__data.json*',
+				async (route) => {
+					const response = await route.fetch();
+					const body = (await response.json()) as { nodes: { data: unknown }[] };
+					body.nodes.at(-1)!.data = [{ failed: 1 }, true];
+					await route.fulfill({ response, json: body });
+				},
+				{ times: 1 }
+			);
+			await page.getByTestId('usage-link').click();
+			await expect(page.getByTestId('usage-failed')).toContainText('Your usage didn’t load');
+			await expect(
+				page.getByTestId('usage-failed').getByRole('button', { name: 'Try again' })
+			).toBeVisible();
+			await shoot(page, testInfo, 'usage-failed', { light: false });
 		});
 
 		test('an Accept that failed: Couldn’t save, with Retry', async ({

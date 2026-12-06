@@ -321,17 +321,23 @@ test('a structured run and a Muay Thai class: logged from Today, synced, and in 
 		const detail = page.getByTestId('workout-detail');
 		const segments = detail.getByTestId('workout-segment');
 		await expect(segments).toHaveCount(14);
-		await expect(segments.nth(0)).toHaveText(/1\. Warm-up\s*1\.8 km · 10:00 · 5:33 \/km/);
-		await expect(segments.nth(1)).toHaveText(/2\. Interval\s*0\.4 km · 1:30 · 3:45 \/km/);
-		await expect(segments.nth(2)).toHaveText(/3\. Recovery\s*0\.2 km · 1:30 · 7:30 \/km/);
-		await expect(segments.nth(13)).toHaveText(/14\. Cool-down\s*1\.6 km · 10:00 · 6:15 \/km/);
+		await expect(segments.nth(0)).toHaveText(/^\s*Warm-up\s*1\.8 km\s*5:33 per km\s*$/);
+		await expect(segments.nth(1)).toHaveText(/^\s*Interval\s*0\.4 km\s*3:45 per km\s*$/);
+		await expect(segments.nth(2)).toHaveText(/^\s*Recovery\s*0\.2 km\s*7:30 per km\s*$/);
+		await expect(segments.nth(13)).toHaveText(/^\s*Cool-down\s*1\.6 km\s*6:15 per km\s*$/);
+		await expect(detail.getByTestId('workout-when')).toContainText('7 km in');
+		// Every number, one tap away: each segment's time and heart rate too.
+		await detail.getByTestId('workout-numbers').locator('summary').click();
 		await expect(detail.getByTestId('workout-stats')).toContainText('7 km');
+		await expect(detail.getByTestId('segment-detail').first()).toContainText(
+			'1. Warm-up · 1.8 km · 10:00 · 5:33 /km'
+		);
 		await captureScreen(page, testInfo, 'journey-history-run');
 
 		await page.getByTestId('back-to-list').click();
 		await rows.nth(0).click();
 		await expect(page).toHaveURL(`${HISTORY}/${finished.thai}`);
-		await expect(detail).toContainText('Class ·');
+		await expect(detail.getByTestId('workout-when')).toContainText(' class');
 		const metrics = detail.getByTestId('workout-metrics');
 		await expect(metrics).toContainText(/Rounds\s*6/);
 		await expect(metrics).toContainText(/Sparred\s*Yes/);
@@ -357,6 +363,25 @@ test.describe('on a desktop window', () => {
 		const list = (await run.boundingBox())!;
 		const shown = (await detail.boundingBox())!;
 		expect(list.x + list.width, 'the list is left of the detail').toBeLessThanOrEqual(shown.x);
+		// The same first lines (spec v2/16 10.2): the way back and the when-line share a top, so do
+		// the two titles, and the run's first row comes below its sentence.
+		const topOf = async (selector: string) => (await page.locator(selector).boundingBox())!.y;
+		expect(
+			Math.abs(
+				(await topOf('[data-testid="back-to-progress"]')) -
+					(await topOf('[data-testid="workout-when"]'))
+			),
+			'the first lines share their top'
+		).toBeLessThanOrEqual(2);
+		expect(
+			Math.abs((await topOf('#history-title')) - (await topOf('#workout-title'))),
+			'the titles share their top'
+		).toBeLessThanOrEqual(2);
+		const sentence = (await detail.getByTestId('workout-sentence').boundingBox())!;
+		const firstSegment = (await detail.getByTestId('workout-segment').first().boundingBox())!;
+		expect(firstSegment.y, 'the first row is below the sentence').toBeGreaterThanOrEqual(
+			sentence.y + sentence.height - 1
+		);
 		await captureScreen(page, testInfo, 'desktop-journey-history-run');
 
 		await page.locator(`[data-testid="workout-row"][href="${HISTORY}/${finished.thai}"]`).click();

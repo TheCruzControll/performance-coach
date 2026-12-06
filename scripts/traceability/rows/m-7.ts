@@ -23,6 +23,30 @@ export const ROWS: readonly Requirement[] = [
 					'the week-repair script proposes the engine’s repair exactly as computed, with three model calls and no draft'
 			},
 			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'S3: answers ‘Does next week clash?’ with legs the day before the long run as a grounded fact citing both sessions, and offers the engine’s fix'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'S3: the week-repair script proposes the engine’s repair of legs before the long run exactly as computed, and accepted it clears next week'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'S4: answers ‘Does next week clash?’ with intervals the day after a very demanding day as a grounded fact citing both sessions, and offers the engine’s fix'
+			},
+			{
+				kind: 'integration',
+				file: 'tests/integration/coach/tools-periodisation.test.ts',
+				title:
+					'S4: the week-repair script proposes the engine’s repair of intervals after the sparring exactly as computed, and accepted it clears next week'
+			},
+			{
 				kind: 'unit',
 				file: 'src/lib/domain/programming/evaluate/week.test.ts',
 				title:
@@ -33,13 +57,7 @@ export const ROWS: readonly Requirement[] = [
 				file: 'src/lib/domain/programming/evaluate/week.test.ts',
 				title: 'legs_before_long_run and intervals_after_demanding give theirs'
 			}
-		],
-		gap: {
-			why: 'The domain rules cover all three §5 examples (S2, S3, S4), but the mock provider runs only S2, heavy squats before hard Muay Thai, on the periodisation-week fixture. No MockProvider turn evaluates, repairs or explains high-volume legs before a long run (S3) or intervals after a very demanding day (S4).',
-			closes:
-				'Scripted turns in tests/integration/coach/tools-periodisation.test.ts on an S3 week and an S4 week, each proposing the engine’s repair and explaining the finding.',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: 'M7.2',

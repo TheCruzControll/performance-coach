@@ -117,11 +117,17 @@ describe('setsWords', () => {
 		const sets = [set({ isWarmup: true, reps: 10 }), set({ reps: 5 }), set({ isSkipped: true })];
 		expect(w.setsWords(sets, 'reps')).toBe('1 × 5');
 	});
-	it('says Not done when every set was skipped, or none was worked', () => {
+	it('says Not done when every set was skipped', () => {
 		expect(w.setsWords([set({ isSkipped: true }), set({ isSkipped: true })], 'reps')).toBe(
 			'Not done'
 		);
-		expect(w.setsWords([set({ isWarmup: true })], 'reps')).toBe('Not done');
+		expect(w.setsWords([set({ isWarmup: true, isSkipped: true })], 'reps')).toBe('Not done');
+	});
+	it('says Warm-up only when only a warm-up was done, whatever else was skipped', () => {
+		expect(w.setsWords([set({ isWarmup: true })], 'reps')).toBe('Warm-up only');
+		expect(w.setsWords([set({ isWarmup: true }), set({ isSkipped: true })], 'reps')).toBe(
+			'Warm-up only'
+		);
 	});
 	it('counts the sets when none states its amount', () => {
 		expect(w.setsWords([set({ reps: null }), set({ reps: null })], 'reps')).toBe('2 sets');

@@ -717,9 +717,21 @@ later-pass screen).
   foot, with 14 px corners. From 1024 px a proposal in the conversation is one 60 px row (its title,
   'Proposal' or where it stands, a chevron) that opens it in the right-hand panel (v2/19g); below,
   the card. Both are in the page, switched in CSS.
-- **History** (`/coach/history`): readable, the holding page until v2/20. Its title, the header's
-  three actions (Proposals, What it knows, Usage), then the conversations, 'Show older' and
-  Archived conversations, as they were.
+- **History** (`/coach/history`): readable, the holding page until v2/20f. Its title, the header's
+  two actions (Proposals, What it knows), then the conversations, 'Show older' and Archived
+  conversations, as they were, and About your coach at the end: a Usage row (v2/20a), busy
+  ('Opening…') while its page loads.
+- **Usage** (`/coach/usage`, v2/20a): readable. A back link to History, the title, one 56/60
+  figure (what the daily cap counts today) over 'today, of a $5.00 daily limit', then four 60 px
+  rows (All time, Answers, Usual wait, and Every answer and the details, which has a chevron), a
+  13/18 caption saying the figures are estimates, and the unpriced caption when a model has no
+  price. With no runs yet the rows give way to one line. **Every answer**
+  (`/coach/usage/answers`): a 64 px row a run (60 px without its caption: its time, its model and
+  why it stopped under it in 13/18, a lookup's just 'No model call', how it went in a 90 px
+  column, its cost in an 84 px one, the time breaking inside its column at 320 px), Show older,
+  All time's rows, and 'Every number', a row that opens the rest (its chevron turns, not under
+  reduced motion). Show older, on its last page, hands focus to the first new row. A load that
+  fails is one statement as the page's heading, 'Your usage didn’t load', and Try again.
 - **Security** (`/profile/security`): one list. Passkeys: a row each with when it last signed in,
   opening its sheet (what it is, Rename it, Remove it; the only passkey's says why it has no
   Remove), and an 'Add a passkey' link under them, which asks for the new passkey's name at once
@@ -880,11 +892,19 @@ later-pass screen).
   workout, `/workout` has no header: 'What did you do' sits at
   the foot of the window with its × at the top, the sync pill beside it once a change has waited
   (a discard not yet synced), in the readable column from 1024 px.
-- **Workout history** (`/progress/workouts/[[id]]`): split. From 1024 px the list (waiting to sync,
-  then completed) beside the picked workout's detail on the same route (`aria-current`); with
-  none picked, a calm 'Pick a workout' card. Below 1024 px the list and the detail are separate
-  screens, and opening one moves focus to the detail's title. An exercise's name opens its history
-  as a centred dialog.
+- **Workout history** (`/progress/workouts/[[id]]`): split. One line a session (its day word, the
+  title and the length), grouped by week ('This week', 'Last week') then month, the workouts
+  waiting to send first as a group of rows that are not links; Show older is a text row. From
+  1024 px the list beside the picked workout's detail on the same route (`aria-current`); with
+  none picked, 'Pick a session and it shows here.' Below 1024 px the list and the detail are
+  separate screens, and opening one moves focus to the detail's title. Nothing finished, or a
+  failed read, is one readable column: a statement at the foot with one button. A past workout is
+  its rows, not cards: the title and when-line (a day and its length), one row per exercise (sets
+  and heaviest load; it opens its last times as a centred dialog), a run's row per segment, a
+  class's rows, one sentence, What happened (a row each for a record, a swap, pain and the plan)
+  and the owner's note; every other number is under 'Every set and number' (a run's and class's
+  'Every number'), a closed disclosure at the foot. A phone's top line is 'History' back to the
+  list; with the list beside it the when-line leads the row and there is no back link.
 
 ### Verification
 
@@ -1128,7 +1148,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 - **Run and class pages.** The header spans the page; under it the side column
   (`--content-list`) holds a run's segments beside the main column at the readable width
   (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13`.
-- **History.** The list beside the picked workout's detail, 'Pick a workout' when none is picked.
+- **History.** The list beside the picked workout's detail, 'Pick a session and it shows here.' when none is picked.
 - **The resume line.** On the rail layout it docks at the bottom of the content column, inset by
   the rail, and the content's bottom padding grows with it (`--resume-inset`), so it covers nothing.
 - Every control has a hover state for fine pointers and a `:focus-visible` ring; the steppers
@@ -1140,7 +1160,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SetRow`                         | `src/lib/ui/workout`, like the next six. One set, a row of Sets so far (v2/10d): number, target or what was done, its state in words (to do, now, done, missed, skipped, extra, not saved); a logged one is a button to its editor.                                                                         |
 | `RpeChips`                       | RPE 6–10 in halves and 'No RPE', two rows of native radios in a fieldset: one Tab stop, arrows move the choice, a tick beside the ring. Since v2/10d the set editor, a run's and a class's `Summary` and Fix only.                                                                                          |
-| `EffortRow`                      | The effort after a set (v2/10a): 6 to 10 in five 52 px native radios, each named by its numeral in a fieldset; Easy and All out under the ends. Picked, the inverse fill.                                                                                                                                   |
+| `EffortRow`                      | The effort after a set (v2/10a): 6 to 10 in five 52 px radios named by their numerals, in a fieldset; Easy and All out under them; picked is the inverse fill. `scale="ten"` (v2/13a, a run's or class's effort): 1 to 10 in two rows, an `error` line, `clearable` with 'Leave it out'.                    |
 | `HoldClock`                      | A timed set held (v2/10f): the label line, the time held counting up from 0:00 in 112 px numerals (a timer named Held), a 3 px bar filling to the target as one CSS animation, 'of 0:45'; 'Time' said politely as it is reached. The set screen's block while held.                                         |
 | `Stopwatch`                      | The workout's running time (a `timer`, not announced each second); the time is the Pause button; paused, it dims and opens Resume and Reset. `variant="plain"` (v2/10d) is the top line's clock: the time alone in its 44 × 44 button.                                                                      |
 | `SyncPill`                       | Saved, Saving…, Offline · N pending, Retrying in n s, N need attention, Sign in to sync, Finish adding your passkey: icon and words, a fixed box, a 44 px button to the sync sheet.                                                                                                                         |
@@ -1177,8 +1197,9 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `RunView`, `SegmentFields`       | The run: the current segment's distance, time and heart rate (nudged or typed, the pace worked out as they change), Log segment, the segments, the totals, RPE and notes. Options (the run's quick actions) beside Log segment.                                                                             |
 | `OtherView`                      | `src/routes/workout/session`. The plan's line or 'Today · your own session', a 52 px duration stepper, then What kind, Effort (`EffortScale`, 1 to 10), Notes, More to keep (`KeepRows`), Session options: rows opening sheets.                                                                             |
 | `SessionFields`                  | The Fix editor's fields (`OtherFixSheet`): type, duration, RPE chips, each metric's control (`MetricField`) and notes; unchanged until v2/12.                                                                                                                                                               |
-| `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History, newest first: waiting to sync (not links), then each workout's dot, title, date, duration and key number; one 44 px link, `aria-current`.                                                                                                                    |
-| `WorkoutDetail`                  | One workout in words: its numbers, PRs, sets with RPE and states, a run's segments (`RunDetail`) or a session's metrics (`OtherDetail`); a name opens its history sheet.                                                                                                                                    |
+| `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History's groups: the workouts waiting to send (not links), then each week or month under its label, one `PastRows` each; Show older is the page's.                                                                                                                   |
+| `PastRows`                       | `src/routes/(app)/progress/workouts`. Route-local. A 60 px row with a hairline: its day, name and up to two values; a link, a button or a div. A list's figure is read out only; `aria-current` sets the name in 600.                                                                                       |
+| `WorkoutDetail`                  | `src/routes/(app)/progress/workouts`. A past workout as rows (`PastRows`): title, when-line, exercises, segments or a class's facts, a sentence, What happened, the note, and Every set and number, a closed `details` with every figure; an exercise row opens its history sheet.                          |
 | `ResumeBar`                      | `src/routes/(app)`. One plain line on the tab bar: Resume {title} with the time, the sync pill and a chevron, N changes waiting to sync, or Continue here on Today; it raises `--resume-inset`, so it covers nothing.                                                                                       |
 | `HeldScreen`                     | `src/routes/(app)`. While another screen loads: its last copy dimmed to 40 %, else the tab's title and four short bars (aria-busy, 'Loading Train'); inert, fixed over the column under the nav.                                                                                                            |
 
@@ -1208,7 +1229,7 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `RecordedCard`                    | The weigh-in the coach logged, as one line (v2/19b): 'Logged 82.4 kg for today · Undo'. 'Undoing…', 'Undone', 'Nothing to undo', and a failure on one red line with 'Try again' as a strong text link.                                                                                                                                                                                              |
 | `ThreadList`, `ManageSheet`       | Recent conversations with 'Show older'; rename, and archive with an Undo toast.                                                                                                                                                                                                                                                                                                                     |
 | `ArchivedSheet`, `ArchivedBanner` | Archived conversations, a page at a time, with Unarchive; an archived conversation opens read-only under 'Archived · Unarchive to continue'.                                                                                                                                                                                                                                                        |
-| `KnowsSheet`, `UsageSheet`        | 'What the coach knows' from structured memory, section by section; usage as cards on a phone and a table in a `wide` dialog (`BottomSheet`'s `wide`: 56rem, centred, from 1024 px). Both loaded on the first press.                                                                                                                                                                                 |
+| `KnowsSheet`                      | 'What the coach knows' from structured memory, section by section, in the default sheet (a 480 px dialog from 1024 px), loaded on the first press. Usage is a page since v2/20a (above).                                                                                                                                                                                                            |
 | `Suggestions`, `ContextChip`      | The greeting and three questions (Paper's), one column; hidden while a prefilled question waits and while the coach cannot answer. `ContextChip`: its one line.                                                                                                                                                                                                                                     |
 | `TopLine`                         | The name, the screen's one heading ('Coach' or the conversation's), the practice coach's words beside it, History at the right. Not a control (Manage: v2/20).                                                                                                                                                                                                                                      |
 | `InboxList`, `Detail`             | `src/routes/(app)/coach/proposals/[[id]]`. Waiting for you, then Decided; the opened proposal beside the list from 1024 px. On a phone an open proposal is its own page (v2/19e): one back link (Coach, to the conversation that opened it, or History), its title (32/38) and the line that says where it stands, then `ProposalCard`'s `page` body.                                               |

@@ -11,6 +11,12 @@
  *   they get the code that renders them, not what they load on demand.
  * - The shell itself (SvelteKit's entry, the root and app layouts and error pages) gets everything.
  *
+ * - The root layout's stylesheets that SvelteKit inlines into every page (`inline_styles` of its
+ *   server node: the global styles, under `inlineStyleThreshold`) are left out. Each page also
+ *   writes a disabled `<link>` for them, so the preload helper never fetches them: the bytes would
+ *   only be stored. `pnpm budgets` fails if the root layout stops inlining its styles, and this
+ *   rule reads the same list, so the files come back into the precache the moment it does.
+ *
  * A route id here that the build does not have fails the build, so renaming a route cannot quietly
  * drop it from offline support.
  */
@@ -64,6 +70,11 @@ export interface BuildGraph {
 	routes: ScopeRoute[];
 	/** A node's own files (its script, stylesheets and fonts), from the server's node module. */
 	nodeFiles: (index: number) => string[];
+	/**
+	 * The root layout's stylesheets inlined into every page (its node's `inline_styles`): no page
+	 * requests these files, so the precache leaves them out. Fonts they use are still precached.
+	 */
+	inlinedEverywhere: string[];
 }
 
 /** The build files (`_app/immutable/…`, as `$app/manifest` names them) to precache, sorted. */
@@ -113,7 +124,36 @@ export function shellFiles(graph: BuildGraph): string[] {
 		tabs.flatMap((page) => files([page.leaf])),
 		false
 	);
+	// After the walk, so the fonts and other assets a stylesheet names are still reached through it.
+	for (const file of graph.inlinedEverywhere) seen.delete(file);
 	return [...seen].sort();
+}
+
+/**
+ * The stylesheets a server node module (`.svelte-kit/output/server/nodes/N.js`) inlines into the
+ * page, from its `inline_styles` export. SvelteKit writes the export only when something is
+ * inlined, so none means an empty list; but a key that is not one of the node's own `stylesheets`
+ * means the format changed, and that fails rather than guessing which files no page requests.
+ * `pnpm budgets` reads the list through this too, so both rest on the same fact.
+ */
+export function inlinedStyles(
+	source: string,
+	stylesheets: readonly string[],
+	name: string
+): string[] {
+	const block = /export const inline_styles = \(\) => \(\{([\s\S]*?)\}\);/.exec(source)?.[1];
+	if (block === undefined) {
+		if (source.includes('inline_styles')) {
+			throw new Error(`precache: ${name} has an inline_styles export in a form this cannot read`);
+		}
+		return [];
+	}
+	const keys = [...block.matchAll(/"([^"]+)":/g)].map((m) => m[1]!);
+	const unknown = keys.filter((key) => !stylesheets.includes(key));
+	if (unknown.length) {
+		throw new Error(`precache: ${name} inlines ${unknown.join(', ')}, not among its stylesheets`);
+	}
+	return keys;
 }
 
 /**
@@ -138,26 +178,39 @@ export async function readBuildGraph(out: string): Promise<BuildGraph> {
 	)) as {
 		manifest: { client: { imports: string[]; stylesheets: string[] }; routes: ScopeRoute[] };
 	};
+	const readNode = (index: number) => {
+		const source = readFileSync(path.join(out, `server/nodes/${index}.js`), 'utf8');
+		// SvelteKit writes all three on every node: a missing one means its format changed, and
+		// reading it as empty would quietly shrink the precache instead of failing the build.
+		const list = <T>(name: string): T[] => {
+			const found = new RegExp(`export const ${name} = (\\[.*?\\]);`).exec(source)?.[1];
+			if (found === undefined) {
+				throw new Error(`precache: server/nodes/${index}.js has no ${name} export`);
+			}
+			return JSON.parse(found) as T[];
+		};
+		return { source, list };
+	};
 	return {
 		vite,
 		entry: [...manifest.client.imports, ...manifest.client.stylesheets],
 		routes: manifest.routes,
 		nodeFiles: (index) => {
-			const source = readFileSync(path.join(out, `server/nodes/${index}.js`), 'utf8');
-			// SvelteKit writes all three on every node: a missing one means its format changed, and
-			// reading it as empty would quietly shrink the precache instead of failing the build.
-			const list = <T>(name: string): T[] => {
-				const found = new RegExp(`export const ${name} = (\\[.*?\\]);`).exec(source)?.[1];
-				if (found === undefined) {
-					throw new Error(`precache: server/nodes/${index}.js has no ${name} export`);
-				}
-				return JSON.parse(found) as T[];
-			};
+			const { list } = readNode(index);
 			return [
 				...list<string>('imports'),
 				...list<string>('stylesheets'),
 				...list<{ file: string }>('fonts').map((font) => font.file)
 			];
+		},
+		// Node 0 is the root layout (every page renders it). Read when asked, so a build whose root
+		// node cannot be read fails the precache step rather than precaching less quietly.
+		get inlinedEverywhere() {
+			const { source, list } = readNode(0);
+			if (!/import\('\.\.\/entries\/pages\/_layout\.svelte\.js'\)/.test(source)) {
+				throw new Error('precache: server/nodes/0.js is not the root layout');
+			}
+			return inlinedStyles(source, list<string>('stylesheets'), 'server/nodes/0.js');
 		}
 	};
 }

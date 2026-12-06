@@ -235,7 +235,10 @@ async function rowMisfits(page: Page): Promise<string[]> {
 	return misfits;
 }
 
-/** Each of the latest strength workout's stats keeps its value inside its tile's padding. */
+/**
+ * Each of the latest strength workout's stats, under Every set and number (opened first: a closed
+ * disclosure has no box to measure), keeps its value inside its row.
+ */
 async function expectWorkoutStatsFit(page: Page) {
 	await gotoHydrated(page, '/progress/workouts');
 	await page
@@ -243,7 +246,11 @@ async function expectWorkoutStatsFit(page: Page) {
 		.filter({ hasText: /\d+ sets/ })
 		.first()
 		.click();
+	const numbers = page.getByTestId('workout-numbers');
+	await numbers.locator('summary').click();
+	await expect(numbers).toHaveAttribute('open', '');
 	const stats = page.getByTestId('workout-stats');
+	await expect(stats).toBeVisible();
 	await expect(stats).toContainText('Volume');
 	const misfits = await stats.locator(':scope > *').evaluateAll((els) =>
 		els.flatMap((el) => {

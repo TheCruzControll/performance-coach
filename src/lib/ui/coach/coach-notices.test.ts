@@ -170,6 +170,15 @@ describe('COACH_NOTICES', () => {
 		]);
 		const led = kinds.filter((kind) => COACH_NOTICES[kind].elsewhere).sort();
 		expect(led).toEqual(['budget', 'unavailable']);
+		expect(COACH_NOTICES.unavailable.elsewhere).toEqual(ELSEWHERE);
+	});
+
+	it('adds Usage, with Limit reached, as the daily limit’s third row (v2/20, S3)', () => {
+		expect(COACH_NOTICES.budget.elsewhere).toEqual([
+			{ label: 'Today’s workout', href: '/today' },
+			{ label: 'The week', href: '/train' },
+			{ label: 'Usage', href: '/coach/usage', value: 'Limit reached' }
+		]);
 	});
 
 	it('names no provider or model and passes the coach’s own advice scan', () => {

@@ -1283,6 +1283,58 @@ Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms whi
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
 the merge, on a machine with room for it (docs/known-issues.md).
 
+## History as rows (v2/16b, v2/16c)
+
+v2/16b measured the list on CI: `/(app)/progress/workouts/[[id]]` went from 58.0 KB of initial
+JavaScript to **59.0 KB** (limit 62 KB), the cost of importing `calendar.ts` (the week's one rule)
+into the route for `past-days.ts`; the precache was **288 files and 1,094.2 KB** against main's
+1,094.4 KB.
+
+v2/16c draws the detail as rows. The route's page loses `Section`, `Stat` and `Surface`, the two
+detail components (`RunDetail`, `OtherDetail`) and the old detail's dot, pills and stat grid, and
+gains the disclosure's and the rows' rules (`PastRows` was in v2/16b). CI's `pnpm budgets` on its
+head (run 47650367502, before the review's fixes) measured the route at **57.2 KB** of initial
+JavaScript against main's 59.0 KB (limit 62 KB), and **12.3 KB** of route CSS against main's
+9.3 KB (limit 14.5 KB): +3.0 KB, from the disclosure's, the detail's grid areas' and the
+rows' rules, which leaves **2.2 KB** under the limit for v2/16e's Fix button and sheet. The
+precache is **289 files and 1,099.2 KB** (461.0 KB gzip) against main's 289 files and 1,099.3 KB:
+it did not move, since History's route is neither in `OFFLINE_PAGES` nor `TAB_PAGES`
+(`scripts/lib/precache-scope.ts`) and the row changes no module a precached page imports
+(`ExerciseHistorySheet` stays a dynamic import). `db:explain` on `/progress/workouts/[id]` (the
+latest strength workout): 11.4 ms median, 13.7 ms p95, 19 statements, page data 3.4 KB gzip
+(9.2 KB raw), well under the 32 KB limit.
+
+## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
+
+The precache stood at 289 files and 1,099.6 KB against the owner's 300 files and 1,100 KB, which
+held back finished rows. An audit of production's build (its precache list, the four prerendered
+pages and the import graph) found three things the worker downloads that the app
+never uses. None changes what works offline, and `precacheKb` and `precacheFiles` are unchanged.
+
+- **The root layout's stylesheet (`framework.css`, 16,098 B).** It is shorter than SvelteKit's
+  `inlineStyleThreshold` (16,384), so every prerendered and server-rendered page carries it inline,
+  and writes a disabled `<link media="(max-width: 0)">` beside it that Vite's preload helper treats
+  as already loaded. No page requests the file. `shellFiles`
+  (`scripts/lib/precache-scope.ts`) now leaves out whatever the root layout's server node lists in
+  `inline_styles`, read by the same function `pnpm budgets` uses for its 'Layout stylesheets
+  inlined into every page' guard, so the file returns to the precache the day the root layout stops
+  inlining it. A font a dropped stylesheet names is still reached (the walk drops the file after
+  walking it), so the latin-ext rule's check still sees the fonts.
+- **`OfflineToday`'s five stylesheets, inlined into `/offline` (6,063 B).** `ErrorView.svelte`
+  imported the saved-sessions component with an unguarded `import()`, which the server build could
+  reach, so SvelteKit inlined Badge, ListRow, Section, SessionCard and OfflineToday CSS into the
+  prerendered page though the server renders only the pending branch. The import now sits behind
+  `import.meta.env.SSR`, as `/workout`'s start flow does. The five files stay precached and load
+  through the client.
+- **`static/brand/mark-*.svg` (365 B, 2 files).** Nothing in `src/`, the manifest or `app.html`
+  asks for them (the rail stopped drawing the mark in v2/03c). `precacheList` leaves them out; the
+  server still serves them. `robots.txt` stays precached: e2e helpers open it to reach the origin.
+
+Expected from the audit's byte counts: 16,098 + 6,063 + 365 = 22,526 B, 22.0 KB, so 286 files and
+about 1,077.6 KB. The measured figure is whatever the budgets job prints on this PR ("measured in
+CI on this PR"), not this estimate. Still precached, and the owner's to decide: the form validators
+(zod and the profile schemas) and web-vitals, which would change what runs offline.
+
 ## Budgets (enforced)
 
 `pnpm budgets` (`scripts/check-budgets.ts`) reads the SvelteKit build output and fails CI when a

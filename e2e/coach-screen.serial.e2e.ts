@@ -99,14 +99,25 @@ async function expectTopLine(page: Page) {
 }
 
 /**
- * The History header: its title, and the icon buttons under it, named for what they open.
+ * The History header: its title, and the icon button under it, named for what it opens. Usage is
+ * not in it: it is the row that ends the page, under About your coach (v2/20a).
  */
 async function expectCleanHeader(page: Page) {
 	const title = (await page.getByRole('heading', { level: 1, name: 'History' }).boundingBox())!;
-	for (const name of ['What it knows', 'Usage']) {
-		const button = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
-		expect(button.y, `${name} sits under the title`).toBeGreaterThanOrEqual(title.y + title.height);
-	}
+	const button = (await page
+		.getByRole('button', { name: 'What it knows', exact: true })
+		.boundingBox())!;
+	expect(button.y, 'What it knows sits under the title').toBeGreaterThanOrEqual(
+		title.y + title.height
+	);
+	await expect(page.getByRole('button', { name: 'Usage', exact: true })).toHaveCount(0);
+	const group = page.getByTestId('history-about');
+	await expect(group.getByRole('heading', { level: 2, name: 'About your coach' })).toBeVisible();
+	const row = (await group.getByTestId('usage-link').boundingBox())!;
+	expect(row.y, 'the Usage row ends the page, under the header').toBeGreaterThan(
+		button.y + button.height
+	);
+	expect(row.height, 'a row is at least 60 px tall').toBeGreaterThanOrEqual(60);
 }
 
 test('with no conversation, the suggestions sit under the header over the empty state', async ({
@@ -194,8 +205,8 @@ test('History with no conversation shows the empty state, and its header’s cap
 	);
 	await expect(coachTab(page)).toHaveAttribute('aria-current', 'page');
 	await expectCleanHeader(page);
-	// A touch screen never shows the icon buttons' captions.
-	await expect(page.getByTestId('icon-tip')).toHaveCount(2);
+	// A touch screen never shows the icon button's caption.
+	await expect(page.getByTestId('icon-tip')).toHaveCount(1);
 	for (const tip of await page.getByTestId('icon-tip').all()) await expect(tip).toBeHidden();
 	await expect(page.locator('.prompt')).toHaveCount(0);
 	await expectNoSideScroll(page);
@@ -499,14 +510,13 @@ test.describe('on a desktop window', () => {
 		await captureScreen(page, testInfo, 'coach-thread-desktop');
 	});
 
-	test('the header is clear, and its icon buttons are captioned on hover and keyboard focus', async ({
+	test('the header is clear, its icon button is captioned on hover and keyboard focus, and Usage is a row', async ({
 		page
 	}, testInfo) => {
 		await gotoHydrated(page, '/coach/history');
 		await page.evaluate(() => document.fonts.ready);
 		await expectCleanHeader(page);
 		const knows = page.getByRole('button', { name: 'What it knows', exact: true });
-		const usage = page.getByRole('button', { name: 'Usage', exact: true });
 		const tip = (button: typeof knows) => button.getByTestId('icon-tip');
 		await expect(tip(knows)).toBeHidden();
 
@@ -519,21 +529,29 @@ test.describe('on a desktop window', () => {
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-header-tooltip-desktop');
 
-		// Tab from one to the next: the caption follows keyboard focus, not only the pointer.
+		// Tab to it: the caption follows keyboard focus, not only the pointer.
 		await page.mouse.move(0, 0);
 		await expect(tip(knows)).toBeHidden();
 		await knows.focus();
-		await page.keyboard.press('Tab');
-		await expect(usage).toBeFocused();
-		await expect(tip(usage)).toBeVisible();
-		await expect(tip(usage)).toHaveText('Usage');
-
-		// Escape hides the caption without moving focus; the next button's caption shows again.
-		await page.keyboard.press('Escape');
-		await expect(usage).toBeFocused();
-		await expect(tip(usage)).toBeHidden();
 		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Tab');
+		await expect(knows).toBeFocused();
 		await expect(tip(knows)).toBeVisible();
+
+		// Escape hides the caption without moving focus; moving off and back shows it again.
+		await page.keyboard.press('Escape');
+		await expect(knows).toBeFocused();
+		await expect(tip(knows)).toBeHidden();
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Tab');
+		await expect(knows).toBeFocused();
+		await expect(tip(knows)).toBeVisible();
+
+		// Usage is a row of About your coach: it opens the Usage page, with a way back.
+		await page.getByTestId('usage-link').click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Usage' })).toBeVisible();
+		await page.getByTestId('back-to-history').click();
+		await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
 	});
 
 	test('the getting-ready notice keeps the readable column', async ({
