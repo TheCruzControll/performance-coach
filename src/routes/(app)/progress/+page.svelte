@@ -98,6 +98,18 @@
 		'period'
 	);
 
+	/** The way back from a view to the home over the period; the home has none (PeriodLine). */
+	const back = $derived(
+		data.view === DEFAULT_VIEW
+			? null
+			: {
+					href: `${resolve('/(app)/progress')}${progressQuery({ view: DEFAULT_VIEW, period: data.period })}`,
+					label: 'Progress'
+				}
+	);
+	/** What the period links keep before their period: the view, on a view. */
+	const keep = $derived(data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`);
+
 	/** This screen's own address: the view and period shown, nothing else. */
 	const here = $derived(
 		`${resolve('/(app)/progress')}${progressQuery({ view: data.view, period: data.period })}`
@@ -200,7 +212,7 @@
 	<sheet.component
 		bind:open={sheet.open}
 		period={data.period}
-		keep={data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`}
+		{keep}
 		onclose={closeSheet}
 		onclosed={sheetClosed}
 	/>
@@ -208,8 +220,9 @@
 	<header class="head">
 		<PeriodLine
 			bind:this={line}
-			view={data.view}
+			{back}
 			period={data.period}
+			{keep}
 			{offline}
 			{sheet}
 			periodAt={data.view === 'weight' ? 'desk' : 'always'}
@@ -243,7 +256,7 @@
 				</Button>
 			</section>
 		{:else if data.view === DEFAULT_VIEW && home}
-			<ProgressScreen screen={home.screen}>
+			<ProgressScreen screen={home.screen} period={data.period}>
 				{#snippet list()}
 					<ProgressList list={home.list} views={!home.screen.state} />
 				{/snippet}
@@ -252,10 +265,11 @@
 			<!-- No rows (nothing logged yet) draws no list and none of its room. -->
 			<ProgressScreen
 				screen={data.screen}
+				period={data.period}
 				body={data.screen.weight.rows.length > 0 ? weightRows : undefined}
 			/>
 		{:else if data.screen}
-			<ProgressScreen screen={data.screen} />
+			<ProgressScreen screen={data.screen} period={data.period} />
 		{/if}
 	</div>
 </div>

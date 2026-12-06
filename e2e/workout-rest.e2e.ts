@@ -20,6 +20,7 @@ import {
 	exerciseName,
 	forceSafeArea,
 	gotoWorkout,
+	openClock,
 	readOutbox,
 	readWorkout,
 	seedWorkout,
@@ -47,13 +48,21 @@ const line = (page: Page) => logger(page).getByTestId('exercise-line');
 const pill = (page: Page) => page.getByTestId('rest-timer');
 const time = (page: Page) => pill(page).getByTestId('rest-time');
 const startNext = (page: Page) => page.getByTestId('start-next');
-/** A rest's Pause, Resume or Start the rest again: the × menu's rows, which close on a tap (7.3). */
+/** A rest's Pause, Resume or Start the rest again: the clock sheet's rows, which close on a tap. */
 async function menuRest(page: Page, row: 'menu-rest-pause' | 'menu-rest-reset') {
-	await page.getByTestId('workout-menu-button').click();
-	await page.getByTestId(row).click();
+	await (await openClock(page)).getByTestId(row).click();
 }
 const stopwatch = (page: Page) => page.getByTestId('stopwatch');
-const sheet = (page: Page) => page.getByTestId('stopwatch-sheet');
+/**
+ * The stopwatch's Pause, Resume or Reset (v2/11a): the clock's sheet opened, the row named as
+ * `words`, tapped; the sheet closes on it.
+ */
+async function clockRow(page: Page, row: 'clock-pause' | 'clock-reset', words: string) {
+	const clock = await openClock(page);
+	await expect(clock.getByTestId(row)).toHaveText(words);
+	await clock.getByTestId(row).click();
+	await expect(clock).toBeHidden();
+}
 const stopwatchText = async (page: Page) => (await stopwatch(page).textContent())!.trim();
 const bar = (page: Page) => pill(page).getByTestId('rest-bar');
 
@@ -286,14 +295,10 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		// Half a second into the rest, the stopwatch from 0:00 (paused, reset, then resumed): on
 		// its own it would turn over half a second apart from the rest.
 		await page.clock.runFor(500);
-		await page.getByRole('button', { name: 'Pause workout time' }).click();
-		await page.getByRole('button', { name: 'Workout time paused: resume or reset' }).click();
-		await sheet(page).getByRole('button', { name: 'Reset workout time' }).click();
-		await expect(sheet(page)).toBeHidden();
+		await clockRow(page, 'clock-pause', 'Pause the clock');
+		await clockRow(page, 'clock-reset', 'Reset the clock to 0:00');
 		await expect(stopwatch(page)).toHaveText('0:00');
-		await page.getByRole('button', { name: 'Workout time paused: resume or reset' }).click();
-		await sheet(page).getByRole('button', { name: 'Resume workout time' }).click();
-		await expect(sheet(page)).toBeHidden();
+		await clockRow(page, 'clock-pause', 'Resume the clock');
 		await expect(time(page)).toHaveText('2:00');
 
 		const read = async () => [await stopwatchText(page), (await time(page).textContent())!.trim()];
@@ -393,8 +398,11 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the stopwatch pauses and resumes, each surviving a reload', async ({ page }) => {
 		await open(page);
 		await expect(stopwatch(page)).not.toHaveAttribute('data-paused');
-		await page.getByRole('button', { name: 'Pause workout time' }).click();
+		const clockButton = page.getByTestId('workout-clock');
+		await expect(clockButton).toHaveAccessibleName('Workout clock');
+		await clockRow(page, 'clock-pause', 'Pause the clock');
 		await expect(stopwatch(page)).toHaveAttribute('data-paused', '');
+		await expect(clockButton).toHaveAccessibleName('Workout clock, paused');
 		const paused = await stopwatchText(page);
 		await page.clock.fastForward(60_000);
 		await expect(stopwatch(page)).toHaveText(paused);
@@ -403,9 +411,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await expect(stopwatch(page)).toHaveText(paused);
 
 		await connect(page);
-		await page.getByRole('button', { name: 'Workout time paused: resume or reset' }).click();
-		await sheet(page).getByRole('button', { name: 'Resume workout time' }).click();
-		await expect(sheet(page)).toBeHidden();
+		await clockRow(page, 'clock-pause', 'Resume the clock');
 		await expect(stopwatch(page)).not.toHaveAttribute('data-paused');
 		await page.clock.fastForward(5_000);
 		await expect(stopwatch(page)).not.toHaveText(paused);
@@ -416,12 +422,105 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await expect(stopwatch(page)).not.toHaveText(running);
 
 		await connect(page);
-		await page.getByRole('button', { name: 'Pause workout time' }).click();
-		await page.getByRole('button', { name: 'Workout time paused: resume or reset' }).click();
-		await sheet(page).getByRole('button', { name: 'Reset workout time' }).click();
-		await expect(sheet(page)).toBeHidden();
+		await clockRow(page, 'clock-pause', 'Pause the clock');
+		await clockRow(page, 'clock-reset', 'Reset the clock to 0:00');
 		await expect(stopwatch(page)).toHaveText('0:00');
 		expect(await outboxTypes(page)).toEqual(['workout.start']);
+	});
+
+	test('the clock opens its sheet: the workout, the time on the clock and where it is saved, then the list, adding, the clock and Rest and sounds', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS, AT_120);
+		const button = page.getByTestId('workout-clock');
+		await expect(button).toHaveAccessibleName('Workout clock');
+		await expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+		// The time itself keeps its name, so the tests that read it still do.
+		await expect(stopwatch(page)).toHaveAccessibleName('Workout time');
+		const target = await button.boundingBox();
+		expect(target!.width).toBeGreaterThanOrEqual(44);
+		expect(target!.height).toBeGreaterThanOrEqual(44);
+
+		const sheet = await openClock(page);
+		const dialog = page.getByRole('dialog', { name: 'Lower body & pull' });
+		await expect(dialog).toBeVisible();
+		// "{time} on the clock · {saved}", the time the top line shows, and ticking with it.
+		// Sync is held in this file, so the words read 'saved on this device'; 'everything saved' is
+		// pinned by sheet-words.test.ts (synced), which no e2e here can reach.
+		const line = (time: string) =>
+			new RegExp(`^${time} on the clock · (everything saved|saved on this device)$`);
+		const before = await stopwatchText(page);
+		await expect(dialog).toHaveAccessibleDescription(line(before));
+		await page.clock.fastForward(5_000);
+		const after = await stopwatchText(page);
+		expect(after).not.toBe(before);
+		await expect(dialog).toHaveAccessibleDescription(line(after));
+
+		// Running, with no rest held: the list, adding, Pause, Rest and sounds, in that order.
+		const rows = ['menu-exercises', 'menu-add-exercise', 'clock-pause', 'menu-settings'];
+		const words = ['All exercises', 'Add an exercise', 'Pause the clock', 'Rest and sounds'];
+		for (const [i, id] of rows.entries()) await expect(sheet.getByTestId(id)).toHaveText(words[i]!);
+		await expect(sheet.getByTestId('clock-reset')).toHaveCount(0);
+		await expect(sheet.getByTestId('menu-rest-pause')).toHaveCount(0);
+		await expect(sheet.getByTestId('menu-rest-reset')).toHaveCount(0);
+		await expect(sheet.getByTestId('menu-settings')).toHaveAttribute('aria-haspopup', 'dialog');
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		await expect(button).toBeFocused();
+
+		// Paused: Resume, then Reset, and the line says so.
+		await clockRow(page, 'clock-pause', 'Pause the clock');
+		const paused = await openClock(page);
+		await expect(dialog).toHaveAccessibleDescription(
+			new RegExp(`^${await stopwatchText(page)} on the clock, paused · `)
+		);
+		await expect(paused.getByTestId('clock-pause')).toHaveText('Resume the clock');
+		await expect(paused.getByTestId('clock-reset')).toHaveText('Reset the clock to 0:00');
+	});
+
+	test('a rest held adds Pause the rest and Start the rest again to the clock’s sheet; once over, only the second', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS, AT_120);
+		await logLegPress(page);
+		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
+		let sheet = await openClock(page);
+		await expect(sheet.getByTestId('menu-rest-pause')).toHaveText('Pause the rest');
+		await expect(sheet.getByTestId('menu-rest-reset')).toHaveText('Start the rest again');
+		await sheet.getByTestId('menu-rest-pause').click();
+		await expect(sheet).toBeHidden();
+		await expect(pill(page)).toHaveAttribute('data-phase', 'paused');
+		sheet = await openClock(page);
+		await expect(sheet.getByTestId('menu-rest-pause')).toHaveText('Resume the rest');
+		await sheet.getByTestId('menu-rest-pause').click();
+		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
+
+		await page.clock.fastForward(3 * 60_000);
+		await expect(pill(page)).toHaveAttribute('data-phase', 'over');
+		sheet = await openClock(page);
+		await expect(sheet.getByTestId('menu-rest-pause')).toHaveCount(0);
+		await expect(sheet.getByTestId('menu-rest-reset')).toHaveText('Start the rest again');
+		await sheet.getByTestId('menu-rest-reset').click();
+		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
+		await expect(time(page)).toHaveText('2:00');
+	});
+
+	test('the run page’s clock is unchanged: a tap pauses it, and a paused clock opens Resume and Reset', async ({
+		page
+	}) => {
+		const { run } = await workoutDay();
+		await seedWorkout(page, run);
+		await gotoWorkout(page, 'run');
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await expect(page.getByTestId('workout-clock')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Pause workout time' }).click();
+		await expect(stopwatch(page)).toHaveAttribute('data-paused', '');
+		await page.getByRole('button', { name: 'Workout time paused: resume or reset' }).click();
+		const stopped = page.getByTestId('stopwatch-sheet');
+		await expect(stopped.getByRole('button', { name: 'Reset workout time' })).toBeVisible();
+		await stopped.getByRole('button', { name: 'Resume workout time' }).click();
+		await expect(stopped).toBeHidden();
+		await expect(stopwatch(page)).not.toHaveAttribute('data-paused');
 	});
 
 	for (const theme of ['dark', 'light'] as const) {
@@ -453,6 +552,38 @@ test.describe('the rest timer (IndexedDB only)', () => {
 			);
 			expect(await audit(page), 'over').toEqual([]);
 			if (theme === 'dark') await captureScreen(page, testInfo, 'workout-rest-over');
+		});
+
+		test(`the clock’s sheet has no WCAG A/AA violations, with a rest held and paused (${theme} theme)`, async ({
+			page
+		}) => {
+			await page.addInitScript(
+				(t) => localStorage.setItem('pc:prefs:v1', JSON.stringify({ theme: t })),
+				theme
+			);
+			// The clock runs here: axe has timers of its own.
+			await open(page, LEG_PRESS, { ...AT_120, pause: false });
+			await logLegPress(page);
+			await expect(pill(page)).toHaveAttribute('data-phase', 'running');
+			// Once the sheet has risen: axe reads its colours, not a fade's.
+			const risen = () =>
+				page.evaluate(() =>
+					Promise.all(
+						document
+							.getAnimations()
+							.filter((animation) => animation instanceof CSSTransition)
+							.map((animation) => animation.finished.catch(() => null))
+					)
+				);
+			await openClock(page);
+			await risen();
+			expect(await audit(page), 'with a rest held').toEqual([]);
+			await page.keyboard.press('Escape');
+			await expect(page.getByTestId('clock-sheet')).toBeHidden();
+			await clockRow(page, 'clock-pause', 'Pause the clock');
+			await openClock(page);
+			await risen();
+			expect(await audit(page), 'paused').toEqual([]);
 		});
 	}
 });

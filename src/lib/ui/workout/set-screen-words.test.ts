@@ -6,9 +6,11 @@ import {
 	dashesName,
 	dashesOf,
 	doneWord,
+	EFFORT_CLEAR,
 	EFFORT_ENDS,
 	EFFORT_LEGEND,
 	EFFORT_SCALE,
+	EFFORT_SCALE_TEN,
 	exerciseStateWords,
 	fewerLabel,
 	findWeightHint,
@@ -778,6 +780,11 @@ describe('the effort scale (6.4)', () => {
 		expect(EFFORT_SCALE).toEqual([6, 7, 8, 9, 10]);
 		expect(EFFORT_LEGEND).toBe('How hard was that set?');
 		expect(EFFORT_ENDS).toEqual(['Easy', 'All out']);
+	});
+
+	it('is 1 to 10 for a run and a class (v2/13, Q1), which can be left out', () => {
+		expect(EFFORT_SCALE_TEN).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+		expect(EFFORT_CLEAR).toBe('Leave it out');
 	});
 });
 

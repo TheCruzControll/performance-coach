@@ -203,10 +203,10 @@ test.describe('a long workout at 4× CPU', () => {
 			taps += await logOne(page, set);
 			const resting = await pill(page).isVisible();
 			if (i % REST_EVERY === 0 && resting) {
-				// +30 s on the time; Pause and Resume in the × menu; Start next set.
+				// +30 s on the time; Pause and Resume in the clock’s sheet; Start next set.
 				await pill(page).getByTestId('rest-time').click();
 				for (const row of ['menu-rest-pause', 'menu-rest-pause']) {
-					await page.getByTestId('workout-menu-button').click();
+					await page.getByTestId('workout-clock').click();
 					await page.getByTestId(row).click();
 				}
 				await page.getByTestId('start-next').click();

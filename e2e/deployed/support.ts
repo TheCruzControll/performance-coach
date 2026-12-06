@@ -341,12 +341,12 @@ async function closeSheet(page: Page, testId: string): Promise<void> {
 	await expect(page.getByTestId(testId)).toBeHidden();
 }
 
-/** Shows the exercise `name`: the × menu's All exercises, then its row (v2/10d). */
+/** Shows the exercise `name`: the clock sheet's All exercises, then its row (v2/10d, v2/11a). */
 export async function showExercise(page: Page, name: string): Promise<void> {
 	const shown = (await exerciseHeading(page).allTextContents()).join().trim();
 	if (shown.endsWith(name)) return;
-	await page.getByTestId('workout-menu-button').click();
-	await page.getByTestId('workout-menu').getByTestId('menu-exercises').click();
+	await page.getByTestId('workout-clock').click();
+	await page.getByTestId('clock-sheet').getByTestId('menu-exercises').click();
 	const list = page.getByTestId('workout-side');
 	await expect(list).toBeVisible();
 	const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -506,7 +506,7 @@ export async function finishWorkout(page: Page): Promise<void> {
 /** `kg` as History writes a weight: '1,280 kg'. */
 export const kgWords = (kg: number) => `${kg.toLocaleString('en-US')} kg`;
 
-/** A stat tile's value on the workout's History detail, by its label. */
+/** A stat's value on the workout's History detail (under Every set and number), by its label. */
 export const statValue = (page: Page, label: string) =>
 	page
 		.getByTestId('workout-stats')
@@ -531,13 +531,22 @@ export async function expectDetail(
 	const detail = page.getByTestId('workout-detail');
 	await expect(detail).toBeVisible();
 	await expect(detail.locator('h2#workout-title')).toHaveText(title);
+	// What the owner sees first: the day, and the exercise as a row with its sets and heaviest load.
+	await expect(detail.getByTestId('workout-when')).toHaveText(/^\w+day \d{1,2} \w+/);
+	const row = detail.getByTestId('exercise-history-open').filter({ hasText: exercise });
+	await expect(row).toContainText(`${sets.length} × `);
+	await expect(row).toContainText(kgWords(Math.max(...sets.map((set) => set.kg))));
+	// Every set and number: the technical figures, one tap away.
+	const numbers = detail.getByTestId('workout-numbers');
+	if ((await numbers.getAttribute('open')) === null) await numbers.locator('summary').click();
+	await expect(numbers).toHaveAttribute('open', '');
 	await expect(statValue(page, 'Working sets')).toHaveText(String(sets.length));
 	const volume = sets.reduce((sum, set) => sum + set.kg * set.reps, 0);
 	await expect(statValue(page, 'Volume')).toHaveText(kgWords(volume));
 	await expect(statValue(page, 'Session RPE')).toHaveText(String(sessionRpe));
 	const rows = detail
 		.getByTestId('workout-exercise')
-		.filter({ has: page.getByTestId('exercise-history-open').filter({ hasText: exercise }) })
+		.filter({ has: page.locator('h3.exercise-name', { hasText: exercise }) })
 		.getByTestId('workout-set');
 	await expect(rows).toHaveText(
 		sets.map(

@@ -26,6 +26,10 @@
  *   owner's program and goals are never read; no evaluation-context error is recorded
  * - the scripted turns for those tools propose through them, with their chips, and the refused one
  *   is recorded as a failed call
+ * - PRD §5's long-run (S3) and intervals (S4) clashes, each on a week of its own: 'Does next week
+ *   clash?' names the clash as a grounded fact citing both sessions and offers the engine's fix;
+ *   'Fix next week' proposes the engine's repair exactly as computed, and once accepted next week
+ *   has no avoid finding
  */
 import { and, count, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
@@ -37,10 +41,12 @@ import { canonicalJson, programOpSchema } from '../../../src/lib/domain/coach/pr
 import { CATALOGUE } from '../../../src/lib/domain/exercises/index';
 import type { TrainingProfile } from '../../../src/lib/domain/profile/types';
 import { generateProgram } from '../../../src/lib/domain/programming/generate';
+import { catalogueDigest } from '../../../src/lib/domain/programming';
 import { buildProgrammingInput } from '../../../src/lib/domain/programming/input';
 import { M7_SCENARIOS } from '../../../src/lib/domain/programming/periodisation/scenarios';
 import { GENERATOR_ID } from '../../../src/lib/domain/programming/random';
 import { SCENARIO_START } from '../../../src/lib/domain/programming/scenarios';
+import type { ProgramPlan, SessionPlan } from '../../../src/lib/domain/training/types';
 import { MockProvider, type MockScript } from '../../../src/lib/server/agent/provider/mock';
 import { periodisationScripts } from '../../../src/lib/server/agent/provider/mock-scripts/periodisation';
 import type { LlmProvider } from '../../../src/lib/server/agent/provider/types';
@@ -63,9 +69,11 @@ import {
 import { createAppErrorsRepository } from '../../../src/lib/server/db/repositories/app-errors';
 import { plannedSessionDetails } from '../../../src/lib/server/db/schema/prescriptions';
 import { plannedSessions, programVersions } from '../../../src/lib/server/db/schema/programs';
+import { acceptProposal } from '../../../src/lib/server/services/coach/proposals';
 import { toolRuntime, type ResolvedCoachDeps } from '../../../src/lib/server/services/coach/shared';
 import {
 	createGoal,
+	getTrainingProfile,
 	saveExperience,
 	saveSchedule
 } from '../../../src/lib/server/services/profile/index';
@@ -76,6 +84,8 @@ import {
 } from '../../../src/lib/server/services/programs/index';
 import { seedAnalyticsFixture } from '../../../src/lib/server/test-support/analytics-fixtures/index';
 import type { PeriodisationWeekResult } from '../../../src/lib/server/test-support/analytics-fixtures/periodisation-week';
+import { block, week } from '../../../src/lib/server/test-support/analytics-fixtures/reviews';
+import { intervals, lifting, running, sparring, upperBody } from '../../live/seed';
 import { withRollback } from '../helpers';
 import { makeOwner, makeSecondOwner } from '../profile/fixtures';
 import { runScripted, TURN_NOW } from './harness';
@@ -1108,5 +1118,267 @@ describe('plan_block, schedule_deload and plan_taper', () => {
 			expect(call).toMatchObject({ name: 'plan_block', status: 'failed', errorCode: 'REFUSED' });
 			expect(await rows(db)).toEqual(before);
 		});
+	});
+});
+
+// ---- PRD §5's long-run and intervals clashes (S3, S4) ----------------------------------------
+
+/** The week after the turn's (Wednesday 11 November 2026): where each clash is planned. */
+const CLASH_MONDAY = '2026-11-16';
+const clashDay = (n: number) => addDays(CLASH_MONDAY, n);
+
+/** Each clash: its rule and headline (interference.ts), and its two sessions by title. */
+const CLASHES = {
+	S3: {
+		rule: 'placement.heavy_lower_before_hard',
+		headline: 'Heavy lower body the day before a long run',
+		first: 'Leg volume',
+		then: 'Long run'
+	},
+	S4: {
+		rule: 'placement.intervals_after_very_demanding',
+		headline: 'Intervals the day after a very demanding day',
+		first: 'Muay Thai sparring',
+		then: 'Track intervals'
+	}
+} as const;
+type Clash = keyof typeof CLASHES;
+
+/** Next week, holding one clash (tests/live/seed.ts's weeks, a week later than the turn's). */
+const CLASH_WEEKS: Record<Clash, () => SessionPlan[]> = {
+	// 11 hard sets of leg work, none heavy, on Friday; the long run on Saturday.
+	S3: () => [
+		upperBody(clashDay(1)),
+		running(clashDay(2), 'easy_run', 40),
+		lifting(clashDay(4), 'Leg volume', 'moderate', [
+			['leg_press', 4, 12, 7],
+			['walking_lunge', 4, 10, 7],
+			['split_squat', 3, 10, 7]
+		]),
+		running(clashDay(5), 'long_run', 100)
+	],
+	// Hard sparring on Wednesday evening, a very demanding day; intervals on Thursday.
+	S4: () => [
+		upperBody(clashDay(0)),
+		sparring(clashDay(2), 'Muay Thai sparring'),
+		intervals(clashDay(3), 'Track intervals'),
+		running(clashDay(5), 'easy_run', 40)
+	]
+};
+
+/**
+ * An owner profiled across the three disciplines (as the periodisation-week fixture, without its
+ * class) and a program holding one clash next week. Without the profile the evaluation is only
+ * 'basic' and offers no repair. Returns the owner and the lineages of the clash's two sessions.
+ */
+async function seedClash(db: Executor, key: Clash) {
+	const owner = await makeOwner(db);
+	const deps = { db };
+	const goal = await createGoal(
+		owner,
+		{
+			kind: 'general',
+			title: 'Strong, fit and sharp',
+			disciplines: ['strength', 'running', 'muay_thai'],
+			focus: 'Lifts, runs and Muay Thai together',
+			measure: 'Working sets and long-run time'
+		},
+		deps
+	);
+	await saveSchedule(
+		owner,
+		{
+			daysPerWeek: 6,
+			availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+			preferredTimes: ['morning', 'evening'],
+			sessionMinutes: 60,
+			commitments: []
+		},
+		deps
+	);
+	await saveExperience(
+		owner,
+		{
+			entries: ['strength', 'running', 'muay_thai'].map((discipline) => ({
+				discipline,
+				level: 'intermediate'
+			}))
+		},
+		deps
+	);
+	const thisWeek = week('2026-11-09', 'accumulation', [
+		running('2026-11-12', 'easy_run', 30),
+		running('2026-11-14', 'easy_run', 30)
+	]);
+	const nextWeek = week(CLASH_MONDAY, 'accumulation', CLASH_WEEKS[key]());
+	const plan: ProgramPlan = {
+		title: 'Strength, running and Muay Thai',
+		startsOn: '2026-11-09',
+		firstPlannedDay: '2026-11-09',
+		blocks: [block('Base', [thisWeek, nextWeek], goal.id)],
+		decisions: [
+			{
+				kind: 'program_purpose',
+				ruleKey: 'blocks.default',
+				summary: 'Strength, running and Muay Thai together',
+				why: 'PRD §5 clash fixture: one clash next week.',
+				decidedBy: 'rules',
+				refs: ['blocks.0'],
+				evidence: {}
+			}
+		]
+	};
+	const input = buildProgrammingInput(await getTrainingProfile(owner, deps), {
+		catalogue: CATALOGUE
+	});
+	const origin = {
+		source: 'rules' as const,
+		generator: GENERATOR_ID,
+		digest: catalogueDigest(CATALOGUE, []),
+		snapshot: input as unknown as Record<string, unknown>
+	};
+	const { programId } = await createProgramFromPlan(owner, plan, origin, deps);
+	const version = await getProgramVersion(owner, programId, 1, deps);
+	const sessions = version.blocks.flatMap((b) => b.weeks).flatMap((w) => w.sessions);
+	const lineageOf = (title: string) =>
+		sessions.find((s) => s.title === title && s.date >= CLASH_MONDAY)!.lineage;
+	return { owner, first: lineageOf(CLASHES[key].first), then: lineageOf(CLASHES[key].then) };
+}
+
+const avoidOf = (r: Evaluated) => r.findings.filter((f) => f.severity === 'avoid');
+
+/** 'Does next week clash?': the clash is one grounded fact citing both sessions, with the fix on offer. */
+async function clashAnswered(key: Clash) {
+	await withRollback(async (db) => {
+		const { owner, first, then } = await seedClash(db, key);
+		const clash = CLASHES[key];
+		const before = await rows(db);
+		const errors = await contextErrorIds(db);
+		const turn = await runScripted(script('week-clash'), {
+			db,
+			owner,
+			text: 'Does next week clash with anything?',
+			tools: TOOLS
+		});
+		expect(turn.done.status).toBe('completed');
+		const calls = await db
+			.select()
+			.from(agentToolCalls)
+			.where(eq(agentToolCalls.runId, turn.runId!))
+			.orderBy(agentToolCalls.callIndex);
+		expect(calls.map((c) => [c.name, c.status])).toEqual([
+			['evaluate_week_interference', 'succeeded']
+		]);
+		const evaluated = calls[0]!.output as unknown as Evaluated;
+		expect(evaluated.week.startsOn).toBe(CLASH_MONDAY);
+		expect(evaluated.checked).toBe('full');
+		expect(avoidOf(evaluated).map((f) => [f.rule, f.headline])).toEqual([
+			[clash.rule, clash.headline]
+		]);
+		expect(avoidOf(evaluated)[0]!.sources.map((s) => `${s.type}:${s.id}`)).toEqual(
+			expect.arrayContaining([`session:${first}`, `session:${then}`])
+		);
+		expect(evaluated.suggestedRepair).not.toBeNull();
+
+		const blocks = blocksOf(turn.events);
+		expect(blocks.every((b) => b.type === 'block_completed')).toBe(true);
+		const checked = blocks.filter((b) => b.kind === 'metric' || b.kind === 'fact');
+		expect(checked.every((b) => b.grounded)).toBe(true);
+		// The answer names the clash itself, not only another finding on the same two sessions
+		// (two hard days in a row is also a 'prefer' finding), and the fact that names it cites both.
+		const answer = turn.events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+		expect(answer, 'the answer names the clash').toContain(clash.headline);
+		const named = checked.filter(
+			(b) => b.kind === 'fact' && JSON.stringify(b.ast).includes(clash.headline)
+		);
+		expect(named, 'one fact names the clash').toHaveLength(1);
+		expect(
+			named[0]!.sources.some((s) => s.type === 'session' && s.id === first) &&
+				named[0]!.sources.some((s) => s.type === 'session' && s.id === then),
+			'the fact naming the clash cites both sessions'
+		).toBe(true);
+		expect(blocks.some((b) => b.kind === 'recommendation')).toBe(true);
+		expect(chips(turn.events, 'running')).toEqual(['Checking this week’s schedule…']);
+		expect(await rows(db)).toEqual(before);
+		await expectNoContextErrors(db, errors);
+	});
+}
+
+/** 'Fix next week': the engine's repair is proposed as computed, and once accepted the week is clear. */
+async function clashRepaired(key: Clash) {
+	await withRollback(async (db) => {
+		const { owner, first, then } = await seedClash(db, key);
+		const clash = CLASHES[key];
+		const before = await rows(db);
+		const errors = await contextErrorIds(db);
+		const { structured, ready } = counting(periodisationScripts);
+		const turn = await runScripted(script('week-repair'), {
+			db,
+			owner,
+			text: 'Fix next week for me',
+			provider: ready,
+			tools: TOOLS
+		});
+		expect(turn.done.status).toBe('completed');
+		const calls = await db
+			.select()
+			.from(agentToolCalls)
+			.where(eq(agentToolCalls.runId, turn.runId!))
+			.orderBy(agentToolCalls.callIndex);
+		expect(calls.map((c) => [c.name, c.status])).toEqual([
+			['evaluate_week_interference', 'succeeded'],
+			['propose_program_adjustment', 'succeeded']
+		]);
+		const repair = (calls[0]!.output as unknown as Evaluated).suggestedRepair!;
+		expect(repair.ops).toHaveLength(1);
+		const [op] = repair.ops;
+		expect([first, then]).toContain(op!.sessionLineage);
+		expect(op!.toDate >= TODAY).toBe(true);
+		expect(op!.toDate >= CLASH_MONDAY && op!.toDate <= clashDay(6)).toBe(true);
+		expect(repair.clears).toContainEqual({ rule: clash.rule, headline: clash.headline });
+
+		const [proposal] = await db
+			.select()
+			.from(coachProposals)
+			.where(eq(coachProposals.ownerId, owner));
+		expect(proposal).toMatchObject({ kind: 'program_adjustment', status: 'proposed' });
+		expect(canonicalJson((proposal!.payload as { ops: unknown }).ops)).toBe(
+			canonicalJson(repair.ops)
+		);
+		expect(structured).toEqual([]);
+		const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, turn.runId!));
+		expect(run!.modelCalls).toBe(3);
+		// Nothing changes until the owner accepts.
+		expect(await rows(db)).toEqual({ ...before, proposals: before.proposals + 1 });
+
+		const accepted = await acceptProposal(owner, proposal!.id, { db, now: () => NOW });
+		expect(accepted.proposal.status).toBe('applied');
+		expect(await rows(db)).toEqual({
+			proposals: before.proposals + 1,
+			versions: before.versions + 1
+		});
+		const after = await output<Evaluated>(db, owner, 'evaluate_week_interference', {
+			week: 'next'
+		});
+		expect(avoidOf(after)).toEqual([]);
+		await expectNoContextErrors(db, errors);
+	});
+}
+
+describe('PRD §5’s long-run and intervals clashes (S3, S4), scripted', () => {
+	it('S3: answers ‘Does next week clash?’ with legs the day before the long run as a grounded fact citing both sessions, and offers the engine’s fix', async () => {
+		await clashAnswered('S3');
+	});
+
+	it('S3: the week-repair script proposes the engine’s repair of legs before the long run exactly as computed, and accepted it clears next week', async () => {
+		await clashRepaired('S3');
+	});
+
+	it('S4: answers ‘Does next week clash?’ with intervals the day after a very demanding day as a grounded fact citing both sessions, and offers the engine’s fix', async () => {
+		await clashAnswered('S4');
+	});
+
+	it('S4: the week-repair script proposes the engine’s repair of intervals after the sparring exactly as computed, and accepted it clears next week', async () => {
+		await clashRepaired('S4');
 	});
 });

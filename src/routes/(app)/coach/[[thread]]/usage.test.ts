@@ -6,6 +6,7 @@ import {
 	pricingCaption,
 	ratioWords,
 	statusCounts,
+	statusGroups,
 	stopWords,
 	tokenWords,
 	UNPRICED_CAPTION
@@ -65,5 +66,14 @@ describe('the usage view’s words', () => {
 			{ status: 'refused', label: 'Declined', runs: 2 },
 			{ status: 'cancelled', label: 'Stopped', runs: 1 }
 		]);
+	});
+
+	it('groups every ending as finished, stopped and the rest, which is every other status', () => {
+		expect(statusGroups(statuses({}))).toEqual({ completed: 0, cancelled: 0, rest: 0 });
+		expect(
+			statusGroups(
+				statuses({ completed: 5, cancelled: 2, refused: 1, failed: 3, running: 1, expired: 1 })
+			)
+		).toEqual({ completed: 5, cancelled: 2, rest: 6 });
 	});
 });

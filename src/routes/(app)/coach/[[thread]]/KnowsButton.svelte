@@ -3,7 +3,7 @@
   History's header 'What the coach knows' button: opens the memory sheet (KnowsSheet.svelte), whose
   code is fetched on the first press so the History screen (`/coach/history`, which holds it) ships
   without it; the sheet opens when it arrives. A failed fetch says so in a toast whose Retry (or the button) fetches again; failing
-  again while online reloads the page, as UsageButton does and for the same reasons.
+  again while online reloads the page, as ThreadList's sheets do and for the same reasons.
 -->
 <script lang="ts">
 	import type { Component } from 'svelte';
@@ -17,7 +17,7 @@
 	let open = $state(false);
 	let failed = false;
 
-	// Client only, and apart from .then(), as UsageButton explains.
+	// Client only, and apart from .then(), as ThreadList explains.
 	const load = (): Promise<{ default: KnowsSheet }> =>
 		import.meta.env.SSR ? Promise.reject(new Error('client only')) : import('./KnowsSheet.svelte');
 

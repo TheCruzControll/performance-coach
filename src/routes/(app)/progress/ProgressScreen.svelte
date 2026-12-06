@@ -3,8 +3,8 @@
   A Progress screen (Instrument v2, spec v2/14 3, 7 and 8): the finding in one sentence, one chart
   of one series on the canvas with its two ends in words, then the state's block, the view's rows
   (at most five) and its "Look closer" rows, or on the home the list (the `list` snippet), then
-  "How it’s worked out": the method, the technical figures and the chart's table twins. On a view
-  the sentence is named for it ("Strength: …", the name visually hidden). The screen formats
+  the link to "How it’s worked out", which is a page of its own (HowPage, v2/15a): the method, the
+  technical figures and the chart's table twins. On a view the sentence is named for it ("Strength: …", the name visually hidden). The screen formats
   nothing: the words and numbers come from the server's object (ProgressScreen, screen.ts).
   Route-local to Progress.
 
@@ -20,27 +20,34 @@
   and its table twins, with no chart, under the test id of the section it replaces
   (strength-groups, running-hr …); v2/15 keeps its closer-{key}. The rows are keyed by that key,
   so an open one stays with its own section when the data changes the list (another period, or
-  another view drawn by this same screen). How it's worked out and the chart are keyed by the view,
-  so neither carries one view's state (open, a crosshair) to the next.
+  another view drawn by this same screen). The chart is keyed by the view, so it carries no
+  view's state (a crosshair) to the next. The screen is the summary /progress is sent (ScreenSummary,
+  detail.ts): everything but How, which the link opens on its page.
 
   Body weight (v2/18) draws its own rows and its one button: `body` stands in for a view's rows
   and Look closer, and `foot` is drawn after How, at the foot of the screen (a phone's window
   holds the screen's height, so the button stands at its foot). The weight screen is always
-  footed: nothing yet stands at the foot as Paper draws it, button or not. How is drawn only when it has
-  something to say (a method item, a line, a figure or a table twin): nothing yet explains nothing.
+  footed: nothing yet stands at the foot as Paper draws it, button or not. Body weight has no How
+  page (detail.ts DETAILS gives it none, so /progress/weight/how is a 404): its How stays on the
+  screen as a disclosure, in the summary it is sent, and is drawn only when it has something to
+  say (a method item, a line, a figure or a table twin): nothing yet explains nothing.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { Period } from '#lib/domain/analytics/period-names.ts';
 	import { CHART_BODIES, type ChartBodyLoader } from '#lib/ui/charts/bodies.ts';
 	import ChartFrame from '#lib/ui/charts/ChartFrame.svelte';
 	import ChartTable from '#lib/ui/charts/ChartTable.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
+	import { detailHref, detailId } from './detail.ts';
 	import FigureRows from './FigureRows.svelte';
-	import type { ProgressScreen, Twin } from './screen.ts';
+	import type { ScreenSummary, Twin } from './screen.ts';
 
 	interface Props {
-		screen: ProgressScreen;
+		screen: ScreenSummary;
+		/** The period shown: the How link keeps it. */
+		period: Period;
 		/** The list beside the finding: the views and Look back (ProgressList). */
 		list?: Snippet;
 		/** A view's own rows, drawn in place of its rows and Look closer (Body weight). */
@@ -49,20 +56,27 @@
 		foot?: Snippet;
 	}
 
-	let { screen, list, body, foot }: Props = $props();
+	let { screen, period, list, body, foot }: Props = $props();
 
-	/** How it's worked out has something to say. */
-	const hasHow = $derived(
-		screen.how.method.length > 0 ||
-			screen.how.lines.length > 0 ||
-			screen.how.figures.length > 0 ||
-			screen.how.twins.length > 0
-	);
+	/** The view's How is a page of its own (detail.ts); Body weight's is not, and stays here. */
+	const hasPage = $derived(detailId(screen.view, 'how') !== null);
+
+	/** How, for a view with no page of its own, when it has something to say; else null. */
+	const inlineHow = $derived.by(() => {
+		const how = screen.how;
+		if (hasPage || !how) return null;
+		const worth =
+			how.method.length > 0 ||
+			how.lines.length > 0 ||
+			how.figures.length > 0 ||
+			how.twins.length > 0;
+		return worth ? how : null;
+	});
 </script>
 
 <!-- Keyed by position: the lists are the server's and never reorder, and a repeated word in them
      must not throw at hydration (each_key_duplicate). -->
-{#snippet lines(items: ProgressScreen['how']['lines'])}
+{#snippet lines(items: { text: string; testid?: string }[])}
 	{#each items as line, i (i)}
 		<p class="line" data-testid={line.testid}>{line.text}</p>
 	{/each}
@@ -112,7 +126,7 @@
 	{/if}
 {/snippet}
 
-{#snippet state(block: NonNullable<ProgressScreen['state']>)}
+{#snippet state(block: NonNullable<ScreenSummary['state']>)}
 	<section class="state" data-testid={block.testid}>
 		<p class="state-lead">{block.lead}</p>
 		{#if block.rows.length > 0}
@@ -124,31 +138,39 @@
 	</section>
 {/snippet}
 
-<!-- Keyed by view, as the Look closer rows are by their key: How left open on one view is closed
-     on the next. Another period of the same view keeps it as it was. -->
+<!-- How it's worked out: one quiet link to its page, which keeps the period. Body weight's screen
+     (v2/18) has no How page (DETAILS gives it none): its How is a disclosure here. -->
 {#snippet how()}
-	{#key screen.view}
-		{#if hasHow}
-			<details class="how" class:home={screen.view === 'overview'} data-testid="how-worked-out">
+	{#if hasPage}
+		<div class="how" class:home={screen.view === 'overview'}>
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- built by detail.ts (detailHref) -->
+			<a class="how-row" href={detailHref(screen.view, 'how', period)} data-testid="how-worked-out"
+				>How it’s worked out</a
+			>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</div>
+	{:else if inlineHow}
+		{#key screen.view}
+			<details class="how" data-testid="how-worked-out">
 				<summary class="how-row">How it’s worked out</summary>
 				<div class="how-body">
 					<dl class="method">
-						{#each screen.how.method as item, i (i)}
+						{#each inlineHow.method as item, i (i)}
 							<div class="item" data-testid={item.testid}>
 								<dt>{item.term}</dt>
 								<dd>{item.text}</dd>
 							</div>
 						{/each}
 					</dl>
-					{@render lines(screen.how.lines)}
-					{#if screen.how.figures.length > 0}
-						<FigureRows rows={screen.how.figures} data-testid="how-figures" />
+					{@render lines(inlineHow.lines)}
+					{#if inlineHow.figures.length > 0}
+						<FigureRows rows={inlineHow.figures} data-testid="how-figures" />
 					{/if}
-					{@render twins(screen.how.twins)}
+					{@render twins(inlineHow.twins)}
 				</div>
 			</details>
-		{/if}
-	{/key}
+		{/key}
+	{/if}
 {/snippet}
 
 {#if screen.view === 'overview'}
@@ -410,23 +432,23 @@
 		padding-bottom: var(--space-11);
 	}
 
+	/* A link to its page (v2/15 4.4): 44 px tall, quiet, no underline. */
 	.how-row {
+		display: flex;
+		align-items: center;
 		min-height: var(--touch-target);
 		font: var(--type-secondary);
 		color: var(--color-text-tertiary);
+		text-decoration: none;
 	}
 
-	@media (hover: hover) and (pointer: fine) {
-		.how-row:hover {
-			color: var(--color-text-secondary);
-		}
-
-		.closer-row:hover {
-			background: var(--color-surface-2);
-			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
-		}
+	.how-row:focus-visible {
+		outline: 2px solid var(--color-accent-ring);
+		outline-offset: 2px;
+		border-radius: var(--radius-sm);
 	}
 
+	/* Body weight's How, a disclosure (v2/18 3.7): what it holds is HowPage's, in this screen's words. */
 	.how-body {
 		display: grid;
 		gap: var(--space-7);
@@ -455,6 +477,17 @@
 		margin: 0;
 		font: var(--type-body);
 		color: var(--color-text-secondary);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.how-row:hover {
+			color: var(--color-text-secondary);
+		}
+
+		.closer-row:hover {
+			background: var(--color-surface-2);
+			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
+		}
 	}
 
 	/*

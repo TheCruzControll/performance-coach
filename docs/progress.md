@@ -29,7 +29,7 @@ and first live-suite run are open. M6 has evidence recorded per criterion, with 
 docs/performance.md; it is in progress because its performance slice was closed unmerged and one
 page load misses its target. Its merged-slice count is its 61 merged PRs, which the branch names in
 the history undercount. M7 has evidence recorded per criterion, with its numbers in
-docs/performance.md: the PRD §5 examples are tested as domain rules, and one of them through the
+docs/performance.md: the PRD §5 examples are tested as domain rules, and all three through the
 coach's mock provider. It is in progress because the multi-discipline journey, the season, has run
 on one weekday only and the real-device checklist's M7 items have not been run. Its count is its
 67 merged PRs, `m7/` and `m7r/`. M9 has substantial merged work but no recorded verification
@@ -155,13 +155,47 @@ and updates milestones.md.
   change to the target, and judges no milestone ahead or in the gap; a maintain goal's gap is said
   rounded up (`roundUp`). The screen, the coach's `get_body_weight` (description and
   `docs/coach-tools.md`) and its mock, and the weekly review read it from there. Offline the
-  top line's words stay drawn on a phone, where the view has no period button. Closes S1 and the
+  top line's words stay drawn on a phone, where the view has no period button. Merged onto `v2/15a`, Body weight has no How page (`DETAILS` gives `weight` none, so `/progress/weight/how` is a 404) and its How stays on the screen as a disclosure, which `summaryOf` keeps in its page data. Closes S1 and the
   home's Body weight row. `WeightRows` already ships the branches `v2/18d` to `v2/18f` use
   (`onentry`, `ongoal`, the link rows for Earlier entries and Show older), as do `PeriodLine`'s
   `end` and `ProgressScreen`'s `foot`: no caller passes them yet, and they are in the measured
   +6.0 KB of the precache (docs/performance.md). Not here: Log today's weight, changing an entry,
   Weigh-ins and the goal (`v2/18d` to `v2/18f`). The e2e run (`e2e/progress-weight.serial.e2e.ts`)
   is CI's to prove.
+- **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
+  `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
+  iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin
+  stays on Chromium), and the season logs and annotates the day it ran on (`[season] today:`, the
+  `season-day` annotation). One integration test previews the season owner's build on seven
+  consecutive days and gets the same plan
+  (`tests/integration/periodisation/fight-week-strength.test.ts`). Pull requests do not run the
+  season or the WebKit leg. The new leg's first run, its step time and the other five weekdays are
+  CI's to show; `m7/57c` records them once Friday 11 December has passed.
+- **The coach's scripted turns cover all three PRD §5 clashes (`m7/57a`).** Beside S2, heavy
+  squats before hard Muay Thai, `tests/integration/coach/tools-periodisation.test.ts` now runs the
+  long run (S3, legs the day before it) and the intervals (S4, the day after hard sparring), each on
+  a week of its own through `runTurn` with the MockProvider. 'Does next week clash?' names the clash
+  as one grounded fact citing both sessions and offers the engine's fix; 'Fix next week' proposes
+  the engine's repair exactly as computed, and once accepted next week has no avoid finding. It
+  adds tests only: `tests/live/seed.ts` exports its session builders, and M7.1 and PRD rows 5.36
+  and 5.37 cite the four tests. Criterion 1 of M7 is met; `m7/57b` and `m7/57c` carry criterion 2.
+- **Instrument v2 usage as today against the daily limit, and every answer as rows (`v2/20a`), the
+  first of seven for `v2/20`.** Usage is a page, `/coach/usage`, opened from a new About your coach
+  group at the end of History (`UsageButton` and `UsageSheet` are gone): one figure, what the daily
+  cap counts today, over 'today, of a $5.00 daily limit', then All time, Answers, Usual wait and
+  Every answer and the details, and one caption saying the figures are estimates (and what an
+  unpriced model counted). `/coach/usage/answers` lists each run (when, model and why it stopped,
+  how it went, what it cost), 20 at a time with Show older, then All time's rows and a closed
+  Every number. Both read stored runs in their own loads (`usage.server.ts`), so a row costs no
+  JavaScript; a load that fails is the statement 'Your usage didn’t load' with Try again, and
+  History's row says 'Opening…' while the page loads. The daily-limit reply gains a third row,
+  Usage · Limit reached. `GET /api/coach/runs` is unchanged. Q6 and Q7 are the defaults in
+  `docs/known-issues.md`. The e2e run, the budgets and the explain timings are CI's to prove.
+  Review fixes: a lookup's row says 'No model call' alone; a `before` that is no run of the
+  owner's opens the first page; Show older says what it loaded and, on the last page, hands focus
+  to the first new row; Try again, once it loads, focuses the page's heading, and says its
+  statement afresh when it fails again; a run's time breaks inside its column at 320 px; the
+  design page's budget notice expects its third row.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
@@ -169,6 +203,35 @@ and updates milestones.md.
   files come back (estimated 286 files, 1,077.6 KB; the budgets job's figure on the pull request is
   the measured one). The form validators and web-vitals stay precached, the owner's to decide
   (known-issues). The budgets job and the offline e2e specs are CI's to prove.
+- **Instrument v2 a run's and a class's words, the kept time, and effort 1 to 10 (`v2/13a`), the
+  first of seven for `v2/13`.** Nothing draws a run screen yet. `run-screen.ts` (new, in
+  `src/routes/workout/run`) says what the segment screen, the recovery screen, the entry sheet's
+  button, What happened?'s skip and Segments' rows say, and keeps the time (`keptSeconds`: the
+  run's stopwatch less every logged segment's time, no new state). `finish.ts` gains a run's facts
+  (Distance, Time, Interval pace or Pace), a class's (Effort, its first two metrics) and the open
+  segments' sentence; `session-words.ts` the class's hint and Save words. `parseClock` moves from
+  `SegmentFields` into `run-log.ts`. `EffortRow` gains `scale="ten"` (1 to 10 in two rows),
+  an `error` line and `clearable` ('Leave it out'); `/design` → Workout shows it. Strength's
+  effort stays 6 to 10. The run's before-you-start lines (`beforeLines`) are `v2/13g`'s, as the
+  spec's split table has them. The unit run, the e2e run and the budgets are CI's to prove.
+- **Instrument v2 the clock opens a sheet (`v2/11a`), the first of eleven for `v2/11`.** The
+  strength workout's top-line clock no longer pauses on a tap: it opens the clock's sheet
+  (`src/routes/workout/ClockSheet.svelte`), running or paused, named 'Workout clock' ('Workout
+  clock, paused'). The sheet is titled with the workout, says '12:40 on the clock · everything
+  saved' (ticking, from `clockLine` in the new `sheet-words.ts`), and holds the rows the × menu
+  held: All exercises, Add an exercise, Pause the clock (Resume, with Reset the clock to 0:00,
+  once paused), Pause or Resume the rest and Start the rest again while a rest is held, and Rest
+  and sounds, which opens over it. `stopwatchTap` (`timers.ts`) is the one rule for what a
+  stopwatch tap writes. The × menu keeps Come back to it later, Finish and Discard until
+  `v2/11b`; the run and class pages' clock and More menu are unchanged. `/design` does not show
+  the sheet yet (known-issues). CI measured the precache at 286 files and 1,080.1 KB (run
+  47652827525), +3.3 KB over main's 1,076.8 KB: over the row's +1.5 KB per sub-row, and `v2/11`'s
+  net +3 KB now leans on the later deletions (`v2/11d`, `v2/11f`, `v2/11h`, `v2/11i`);
+  `/workout`'s initial JS is 57.5 KB (+0.1) and its route CSS and HTML are unchanged. Its first
+  head's e2e run failed six rest tests: a sheet closed before its first frame waited out a
+  transition that never began (`BottomSheet` now closes it at once), and a second tap on a
+  closing sheet's row undid the first (`ClockSheet` ignores it). The e2e run and the unit run
+  are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
@@ -228,6 +291,29 @@ and updates milestones.md.
   output is pinned by snapshots until `v2/16c` deletes it, and `docs/decisions.md` has the three
   defaults `v2/16a` built. `workout-history.serial` and `workout-resume.serial` (its words)
   changed; the e2e run, the budgets and the integration test are CI's to prove.
+- **Instrument v2 History's past session, run and class as rows (`v2/16c`), the third of five for
+  `v2/16`.** A past session is its title and when-line (`Wednesday 18 November · 58 min`), then
+  one row per exercise (`2 × 5–8`, `100 kg`; a tap opens its last times), one sentence against the
+  plan, What happened (a record, a swap, pain and the plan, a row each) and the owner's note; a
+  run is a row per segment (distance and pace) and its sentence; a class is its rows (how it felt,
+  each metric, the plan). Every number the old page showed is under 'Every set and number' (a run's
+  and a class's 'Every number'), closed: the stats, each set with its RPE and marks, the estimated
+  1RM, records, swaps, pain, a run's segment lines and the plan line by line.
+  `WorkoutDetail.svelte` is rewritten from `pastDetail`; `detailView`, `RunDetail` and
+  `OtherDetail` are deleted, and `past-view.test.ts` finds each field of the v1 snapshots in the new
+  view (the estimate to the half kilo, the plan's working sets, `1 h 30`, Started: the changes are
+  named there). The way back to History moved into the detail and is gone beside the list. Closes
+  the History half of the 0.01 kg estimate issue. Carried from `v2/16b`'s review: the Show older
+  row in `docs/decisions.md` says never disabled, a comment in `past-words.ts`, and the measured
+  cost of `calendar.ts` in `docs/performance.md`. Fix (`v2/16e`) and the last-times sheet
+  (`v2/16d`) are not in it. `workout-history.serial`, `journey-strength`, `journey-run-muay-thai`,
+  `progress.serial` (its stats fit), `exercise-history.serial` (the opener's text) and the deployed
+  `expectDetail` changed; the e2e run and the integration test are CI's to prove. CI measured the
+  route at 57.2 KB of JavaScript and 12.3 KB of CSS (2.2 KB of headroom for `v2/16e`) and the
+  precache unchanged at 289 files and 1,099.2 KB (`docs/performance.md`). Review's fixes: a value
+  at a row's end (What happened, a class's facts) wraps instead of running past the row, the two
+  values of a row are separated in its text, the e2e patterns allow a row's own spaces, and the
+  detail is checked at 320 and 393 px and, with axe, at a desk.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
@@ -246,6 +332,22 @@ and updates milestones.md.
   summary's estimates are rounded as Progress rounds them. Carried from v2/10f's review: a hold
   is dropped as the navigation leaving the workout starts, so a navigation SvelteKit turns into a
   full load drops it too. The e2e run, the nightly specs and the budgets are CI's to prove.
+- **Instrument v2 How it's worked out is a page of its own (`v2/15a`), the first of eight for
+  `v2/15`.** Under every view and the home the disclosure is one quiet link, 'How it’s worked out',
+  to `/progress/{view}/how` (the home's `/progress/overview/how`), keeping the period. The page
+  (`src/routes/(app)/progress/[view]/[detail]/`, `HowPage.svelte`) has its own title ('How it’s
+  worked out · Strength · Progress'), a back link to the view (Progress on the home) and the period,
+  which opens the period sheet, then 'How the numbers are worked out', the method in terms, 'The
+  figures' as static rows, the lines and, until `v2/15b` moves them, the table twins. It is one
+  readable column at every width; a view or detail the route does not know is a 404 (`detail.ts`),
+  a failed read is 'Your progress didn’t load' with Try again, and the period switch is cancelled
+  offline as on `/progress`. `/progress` and its layout send each screen's summary (`summaryOf`):
+  no How in their page data. `FigureRows` gains `compact`, `valueWidth`, `changeWidth`, `strong` and
+  `valueTone`, and `PeriodLine` takes any back link, its own `keep`, or no period, for the pages
+  after this one. No schema change, no metric changes. CI measured it (docs/performance.md):
+  `/progress` 60.8 KB of initial JS (59.6 on main), the new route 56.4 KB, the precache 292 files
+  and 1,096.0 KB (288 and 1,094.4 on main), and `/progress/overview/how` at 225.6 ms median in the
+  explain gate. The review's fix round leaves the review-prompt read out of the detail load.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the

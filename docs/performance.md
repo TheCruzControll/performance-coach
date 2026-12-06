@@ -1293,7 +1293,10 @@ below, so its 1,105.3 KB was over by the base's own 1,099.3 KB plus the row.
   files and 1,099.3 KB on its base (main's run 47648804117), where the spec budgets about 6 KB.
   The build-time estimate of about 7.3 KB was 1.3 KB high. Merged onto the dedupe (main at
   286 files and 1,076.8 KB, run 47651115992) it comes to about 1,082.8 KB, an addition and not a
-  measurement: the merged head's own budgets job gives that figure.
+  measurement. The row's merged head (13b7899d, its review's fixes, on that base) measured **286
+  files and 1,082.9 KB decoded (456.7 KB gzip)** in run 47654691792. That is the head before it
+  merged main again for v2/15a and the rows after it, so it is not this head's figure: the
+  budgets job of the pull request's last run gives that one.
 - **`/(app)/progress` initial JS 60.6 KB** (main 59.7, limit 62) and **route CSS 10.6 KB** (main
   10.3, limit 14.5). The row adds `WeightRows`, `ProgressScreen`'s `body` and `foot`,
   `PeriodLine`'s `periodAt` and `end`, and the page's weight branch, all in the page's own
@@ -1305,7 +1308,9 @@ below, so its 1,105.3 KB was over by the base's own 1,099.3 KB plus the row.
 - **The home at 'all': 216.5 ms median** with the weight read in it (gate 300; 12 weeks 117.7 ms).
   The home's earlier records are 192 ms (spec) and 224.3 ms (the v2/14g run above), so 216.5 ms is
   inside the spread between them: the weight read alone is about 6 ms, and main's merge runs skip
-  `db:explain`, so there is no same-day baseline to say more.
+  `db:explain`, so there is no same-day baseline to say more. On the merged head of run
+  47654691792 the home's 'all' read 232.5 ms median, outside that 192 to 224.3 ms spread and still
+  under the 300 ms gate; one run on a shared runner does not say whether the weight read moved it.
 
 What the row adds to the home's load: the weight read joins it (after the review prompt, on the
 same handle), and Body weight's own load is that read and `weightScreen`.
@@ -1313,6 +1318,57 @@ same handle), and Body weight's own load is that read and `weightScreen`.
 `scripts/explain/analytics-dataset.ts` gives the explain owner two years of weigh-ins, five a
 week, and an active goal with its milestones (`generateWeightHistory`), so `/progress weight` at
 every period and the home's loads read a real record.
+
+## How it's worked out as a page (v2/15a) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4
+(run 47633155101):
+
+| Route                             | Initial JS (gzip), main to head | Route CSS (gzip), main to head |
+| --------------------------------- | ------------------------------: | -----------------------------: |
+| `/(app)/progress`                 |                 59.6 to 60.8 KB |                10.3 to 10.9 KB |
+| `/(app)/progress/reviews/[[key]]` |                 58.9 to 59.0 KB |                11.8 to 11.8 KB |
+| `/(app)/progress/exercises/[id]`  |                 55.4 to 55.6 KB |                12.8 to 13.0 KB |
+| `/(app)/progress/[view]/[detail]` |                    new, 56.4 KB |                    new, 8.6 KB |
+
+Limits: initial JS ≤ 62 KB, route CSS ≤ 14.5 KB, so `/progress` has 1.2 KB of JS left. The
+precache went from 288 files and 1,094.4 KB decoded (458.9 KB gzip) to **292 files and
+1,096.0 KB** (460.7 KB gzip): two JS files (194 to 196, 684.2 to 685.5 KB) and two CSS files (82
+to 84, 157.2 to 157.5 KB). That leaves 8 files and 4.0 KB of the precache's 300 files and 1,100 KB
+for `v2/15b` to `v2/15h`, not the 5.6 KB the spec counted on. The row did not net lower: the
+precached Progress leaf (`nodes/22`) shrank from 15.5 to 11.2 KB decoded, but `FigureRows`,
+`PeriodLine` and `detail.ts` are now imported by two leaves, so they moved into chunks both share
+(and the new route's own JS and stylesheet are precached too), which is the likely source of the extra files and
+the 1.2 KB of `/progress`'s initial JS come from. The root layout's inlined CSS is unchanged at
+16,098 of 16,384 characters. The next sub-row of `v2/15` that touches the Progress leaf reads
+`pnpm budgets`'s precache breakdown first.
+
+`pnpm db:explain` on the same head: `/progress/overview/how` at 'all' (the home's read, sending
+its How alone) 225.6 ms median, p95 241.3 ms, page data 5.7 KB gzip (22.6 KB), within the 300 ms
+and 32 KB gates; `/progress` overview at 'all' 225.1 ms median, 7.1 KB gzip (27.0 KB). That case
+still read the review prompt, which How never draws; the fix round leaves that read out of the
+detail load, so its time is the overview's alone and CI measures it on the next head.
+
+## History as rows (v2/16b, v2/16c)
+
+v2/16b measured the list on CI: `/(app)/progress/workouts/[[id]]` went from 58.0 KB of initial
+JavaScript to **59.0 KB** (limit 62 KB), the cost of importing `calendar.ts` (the week's one rule)
+into the route for `past-days.ts`; the precache was **288 files and 1,094.2 KB** against main's
+1,094.4 KB.
+
+v2/16c draws the detail as rows. The route's page loses `Section`, `Stat` and `Surface`, the two
+detail components (`RunDetail`, `OtherDetail`) and the old detail's dot, pills and stat grid, and
+gains the disclosure's and the rows' rules (`PastRows` was in v2/16b). CI's `pnpm budgets` on its
+head (run 47650367502, before the review's fixes) measured the route at **57.2 KB** of initial
+JavaScript against main's 59.0 KB (limit 62 KB), and **12.3 KB** of route CSS against main's
+9.3 KB (limit 14.5 KB): +3.0 KB, from the disclosure's, the detail's grid areas' and the
+rows' rules, which leaves **2.2 KB** under the limit for v2/16e's Fix button and sheet. The
+precache is **289 files and 1,099.2 KB** (461.0 KB gzip) against main's 289 files and 1,099.3 KB:
+it did not move, since History's route is neither in `OFFLINE_PAGES` nor `TAB_PAGES`
+(`scripts/lib/precache-scope.ts`) and the row changes no module a precached page imports
+(`ExerciseHistorySheet` stays a dynamic import). `db:explain` on `/progress/workouts/[id]` (the
+latest strength workout): 11.4 ms median, 13.7 ms p95, 19 statements, page data 3.4 KB gzip
+(9.2 KB raw), well under the 32 KB limit.
 
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 

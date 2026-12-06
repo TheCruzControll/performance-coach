@@ -3,7 +3,15 @@ import type { CompletedBlock } from '#lib/domain/coach/index.ts';
 import { COMPOSER_MAX_CHARS } from '#lib/ui/coach/composer-keys.ts';
 import type { ProposalCardView } from '#lib/domain/coach/cards.ts';
 import { ASK_QUESTIONS, askHref } from '#lib/ui/ask-link.ts';
-import { archivedWords, prefillOf, shownMessages, whenWords, type DisplayedRow } from './words';
+import {
+	archivedWords,
+	listDay,
+	prefillOf,
+	runWhen,
+	shownMessages,
+	whenWords,
+	type DisplayedRow
+} from './words';
 
 const search = (query: string) => new URLSearchParams(query);
 
@@ -137,6 +145,61 @@ describe('whenWords', () => {
 	it('gives an older day its short date, in the owner’s zone rather than UTC', () => {
 		// 23:00 UTC on 8 November is already Monday 9 November in Sydney.
 		expect(whenWords(new Date('2026-11-08T23:00:00Z'), now, zone)).toBe('Mon 9 Nov');
+	});
+});
+
+describe('listDay', () => {
+	// 09:30 on Wednesday 11 November 2026 in Sydney (UTC+11).
+	const now = new Date('2026-11-10T22:30:00Z');
+	const zone = 'Australia/Sydney';
+	const at = (iso: string, from = now) => listDay(new Date(iso), from, zone);
+
+	it('says Today and Yesterday', () => {
+		expect(at('2026-11-10T20:05:00Z')).toBe('Today');
+		expect(at('2026-11-10T07:40:00Z')).toBe('Yesterday');
+	});
+
+	it('names the weekday from two to six days ago, in full', () => {
+		expect(at('2026-11-09T01:00:00Z')).toBe('Monday');
+		expect(at('2026-11-04T23:30:00Z')).toBe('Thursday');
+		// Six days back (Thursday 5 November) is the last weekday named; the seventh is a date.
+		expect(at('2026-11-04T10:00:00Z')).toBe('4 Nov');
+	});
+
+	it('writes an earlier day this year as a day and month, with no leading zero', () => {
+		expect(at('2026-11-02T10:00:00Z')).toBe('2 Nov');
+		expect(at('2026-01-01T10:00:00Z')).toBe('1 Jan');
+	});
+
+	it('adds the year to a day in another year, and keeps a week across New Year to weekdays', () => {
+		expect(at('2025-10-21T10:00:00Z')).toBe('21 Oct 2025');
+		const january = new Date('2026-01-03T01:00:00Z');
+		expect(at('2025-12-30T10:00:00Z', january)).toBe('Tuesday');
+		expect(at('2025-12-20T10:00:00Z', january)).toBe('20 Dec 2025');
+	});
+
+	it('reads the owner’s day, not UTC’s', () => {
+		// 23:00 UTC on 8 November is already Monday 9 November in Sydney, but Sunday in UTC.
+		const instant = new Date('2026-11-08T23:00:00Z');
+		expect(listDay(instant, now, 'Australia/Sydney')).toBe('Monday');
+		expect(listDay(instant, now, 'UTC')).toBe('Sunday');
+		// 22:30 UTC on 10 November is the next day, 11 November, in Sydney.
+		expect(listDay(new Date('2026-11-10T22:45:00Z'), now, 'UTC')).toBe('Today');
+	});
+});
+
+describe('runWhen', () => {
+	const now = new Date('2026-11-10T22:30:00Z');
+	const zone = 'Australia/Sydney';
+
+	it('says Today and Yesterday with the owner’s local 24-hour time', () => {
+		expect(runWhen(new Date('2026-11-10T22:14:00Z'), now, zone)).toBe('Today, 09:14');
+		expect(runWhen(new Date('2026-11-10T07:30:00Z'), now, zone)).toBe('Yesterday, 18:30');
+	});
+
+	it('gives an older run its weekday and date', () => {
+		expect(runWhen(new Date('2026-11-08T23:00:00Z'), now, zone)).toBe('Mon 9 Nov, 10:00');
+		expect(runWhen(new Date('2026-11-08T23:00:00Z'), now, 'UTC')).toBe('Sun 8 Nov, 23:00');
 	});
 });
 

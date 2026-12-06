@@ -1,8 +1,11 @@
 <!--
   @component
-  The top line of every Progress screen (Instrument v2, spec v2/14 3.1, 5): on a view the way back
-  to the home, then the period as one quiet line that opens the period sheet (PeriodSheet, loaded
-  on intent). Offline the line is words, not a control. When the sheet closes with the control it
+  The top line of every Progress screen (Instrument v2, spec v2/14 3.1, 5; v2/15 4.2): the way back
+  (`back`, a link and its words: the home, a view, How it's worked out; none on the home), then the
+  period as one quiet line that opens the period sheet (PeriodSheet, loaded on intent). A page of
+  all-time numbers has no period (`period` null) and draws the way back alone. `keep` is what the
+  noscript links keep before their period: 'view=strength&' on a view, nothing on the home or on a
+  page whose path says the view. Offline the line is words, not a control. When the sheet closes with the control it
   opened from gone, the line's current one takes the focus (`focusLine`); without JavaScript the
   five periods are links under it. A sheet whose code fails to load says so under the line, with
   Try again. Route-local to Progress.
@@ -17,27 +20,23 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { resolve } from '$app/paths';
 	import { PERIODS, type Period } from '#lib/domain/analytics/period-names.ts';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import { returnFocus } from '#lib/ui/focus-return.ts';
 	import type { LazySheet } from '../train/lazy-sheet.svelte.ts';
-	import {
-		DEFAULT_VIEW,
-		offlineLine,
-		PERIOD_WORDS,
-		periodName,
-		progressQuery,
-		type ProgressView
-	} from './params.ts';
+	import { offlineLine, PERIOD_WORDS, periodName } from './params.ts';
 
 	/** The period sheet as the line opens it: loaded on intent, and saying so when it cannot be. */
 	type Sheet = Pick<LazySheet<Record<string, unknown>>, 'failed' | 'show' | 'prefetch'>;
 
 	interface Props {
-		view: ProgressView;
-		period: Period;
+		/** The way back: where it goes and what it says. Null: there is none (the home). */
+		back: { href: string; label: string } | null;
+		/** The period shown; null draws no period (a page of all-time numbers). */
+		period: Period | null;
+		/** What the noscript links keep before `period=`: 'view=strength&', or ''. */
+		keep: string;
 		/** No connection: the line says what is still shown, and opens nothing. */
 		offline: boolean;
 		sheet: Sheet;
@@ -50,13 +49,11 @@
 		end?: Snippet;
 	}
 
-	let { view, period, offline, sheet, periodAt = 'always', end }: Props = $props();
-
-	const keep = $derived(view === DEFAULT_VIEW ? '' : `view=${view}&`);
+	let { back, period, keep, offline, sheet, periodAt = 'always', end }: Props = $props();
 
 	let button: HTMLButtonElement | undefined = $state();
 	let words: HTMLParagraphElement | undefined = $state();
-	let back: HTMLAnchorElement | undefined = $state();
+	let backLink: HTMLAnchorElement | undefined = $state();
 
 	/** Whether the element is in the page and drawn: a `display: none` control cannot take focus. */
 	const drawn = (node: HTMLElement | undefined) =>
@@ -65,7 +62,7 @@
 	/** What takes the focus: the line's current control, else the way back, when each is drawn. */
 	function target() {
 		const control = offline ? words : button;
-		return drawn(control) ? control : drawn(back) ? back : undefined;
+		return drawn(control) ? control : drawn(backLink) ? backLink : undefined;
 	}
 
 	/**
@@ -101,19 +98,18 @@
 </script>
 
 <div class="top" class:at-desk={periodAt === 'desk'}>
-	{#if view !== DEFAULT_VIEW}
-		<a
-			bind:this={back}
-			class="back-link"
-			href="{resolve('/(app)/progress')}{progressQuery({ view: DEFAULT_VIEW, period })}"
-			data-testid="progress-back"><Icon name="chevron-left" size={16} />Progress</a
+	{#if back}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- the href is built by the page (progressQuery, detail.ts) -->
+		<a bind:this={backLink} class="back-link" href={back.href} data-testid="progress-back"
+			><Icon name="chevron-left" size={16} />{back.label}</a
 		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/if}
-	{#if offline}
+	{#if period !== null && offline}
 		<p bind:this={words} class="period" tabindex="-1" data-testid="progress-offline">
 			{offlineLine(period)}
 		</p>
-	{:else}
+	{:else if period !== null}
 		<button
 			bind:this={button}
 			type="button"
@@ -129,25 +125,27 @@
 	{#if end}<div class="end">{@render end()}</div>{/if}
 </div>
 <!-- Without JavaScript the line opens nothing: the five periods as links, as before (D20). -->
-<noscript>
-	<nav class="periods" aria-label="Period">
-		<ul role="list">
-			{#each PERIODS as option (option)}
-				{@const name = periodName(option)}
-				<li>
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- a query on this screen's own path, as PeriodPicker's -->
-					<a
-						class="choice"
-						href="?{keep}period={option}"
-						aria-label="{name.before}{name.drawn}{name.after}"
-						aria-current={option === period ? 'page' : undefined}>{name.drawn}</a
-					>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				</li>
-			{/each}
-		</ul>
-	</nav>
-</noscript>
+{#if period !== null}
+	<noscript>
+		<nav class="periods" aria-label="Period">
+			<ul role="list">
+				{#each PERIODS as option (option)}
+					{@const name = periodName(option)}
+					<li>
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- a query on this screen's own path, as PeriodPicker's -->
+						<a
+							class="choice"
+							href="?{keep}period={option}"
+							aria-label="{name.before}{name.drawn}{name.after}"
+							aria-current={option === period ? 'page' : undefined}>{name.drawn}</a
+						>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					</li>
+				{/each}
+			</ul>
+		</nav>
+	</noscript>
+{/if}
 {#if sheet.failed}
 	<div class="failed">
 		<Notice tone="danger" title="Couldn’t open the periods">

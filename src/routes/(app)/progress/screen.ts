@@ -41,7 +41,22 @@ export interface FigureRow {
 	data?: Record<string, string>;
 	/** Secondary lines under the name (How's figures: change words, verdict, so far); each may be a kept test id. */
 	notes?: FigureNote[];
+	/**
+	 * The row Paper sets apart (v2/15 4.1): name and value in 600, the third column in secondary
+	 * instead of tertiary. "This week", the newest record, a low muscle group.
+	 */
+	strong?: boolean;
+	/**
+	 * How the value reads: `quiet` is a row's size in secondary ("No back squat this week"), `note`
+	 * the secondary size in secondary, wrapping and at the end ("Estimated max 110 kg, was 107.5").
+	 */
+	valueTone?: 'quiet' | 'note';
 }
+
+/** The value column of a list of figure rows: 3.5 rem, 6 rem, 6.875 rem (v2/15 4.1). */
+export type ValueWidth = 'narrow' | 'default' | 'wide';
+/** The third column: 4 rem (4.5 from 1024 px), 5.5 rem for a date, 6 rem for a word. */
+export type ChangeWidth = 'default' | 'date' | 'word';
 
 /** A chart's figure: a line or bars, one series by construction (a stack is never built). */
 export type ScreenChart = {
@@ -165,6 +180,13 @@ export interface ProgressScreen {
 	weight?: WeightParts;
 }
 
+/**
+ * What /progress sends of a screen (v2/15 3, D2): everything but How, which has its page
+ * (/progress/{view}/how, v2/15a). The numbers and each closer's body follow in 15b and 15c. A view
+ * with no How page (Body weight, v2/18) keeps its `how`, which its screen draws.
+ */
+export type ScreenSummary = Omit<ProgressScreen, 'how'> & { how?: ProgressScreen['how'] };
+
 /** The list beside a screen: the home's views, and Look back (section 4.3, 4.4). */
 export interface ProgressList {
 	period: Period;
@@ -177,4 +199,10 @@ export interface ProgressList {
 export interface HomeData {
 	list: ProgressList;
 	screen: ProgressScreen;
+}
+
+/** The home as /progress receives it: the list and the screen's summary (detail.ts `summaryOfHome`). */
+export interface HomeSummary {
+	list: ProgressList;
+	screen: ScreenSummary;
 }

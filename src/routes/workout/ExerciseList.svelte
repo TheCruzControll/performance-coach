@@ -4,7 +4,7 @@
   its superset label or number, its name (long names wrap) and its sets done, and the current one
   marked aria-current; after the last exercise, Add exercise (`onadd`) opens the picker. Nothing
   draws it since v2/10d: focus mode has no side column, and All exercises is ExercisesSheet.svelte
-  (the × menu's row). Its row handler (Navigation.svelte) went with the side list.
+  (the clock sheet's row). Its row handler (Navigation.svelte) went with the side list.
 -->
 <script lang="ts">
 	import type { ExerciseItem } from './sheet-rows.ts';
