@@ -38,6 +38,11 @@ and updates milestones.md.
 
 ## Recently merged
 
+- The service worker no longer downloads the latin-ext font files at install (33.3 KB): the
+  precache is expected at 287 files and 1,064.5 KB, under the owner's 300 files and 1,100 KB, until
+  CI measures it. Online such a font is fetched when a character needs it; offline that character
+  draws in the fallback. `pnpm budgets` now lists the 25 largest precached files with their source
+  modules and the totals by kind (docs/performance.md, "Budgets (enforced)").
 - A re-plan for new priorities keeps the block the owner is in whole (S6): when the season goes on
   in that block's phase, the block keeps its lineage, name and first Monday, its weeks before the
   re-plan stay as they were and the new weeks follow them. The plan lists it once, Today counts all

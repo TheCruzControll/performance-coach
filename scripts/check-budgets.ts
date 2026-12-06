@@ -31,9 +31,10 @@ import {
 	UNSCANNED_FILE
 } from './client-secret-scan.ts';
 import { BODY_REGISTRIES, registryBodies } from './lib/body-registries.ts';
+import { precacheBreakdown, type PrecachedFile } from './lib/precache-breakdown.ts';
 import { PRELOADED_FONT_PATTERN } from '../src/lib/ui/fonts.ts';
 import { icons } from '../src/lib/ui/icons/icons.ts';
-import { precacheList } from '../src/lib/client/sw-precache.ts';
+import { LATIN_EXT_FONT, precacheList } from '../src/lib/client/sw-precache.ts';
 
 export const BUDGETS = {
 	/** Initial JS per route (gzip), including the shared shell. */
@@ -273,7 +274,8 @@ const sw = existsSync(`${CLIENT}/service-worker.js`) ? gzipBytes('service-worker
  * Service-worker install download: the precache list the worker builds (precacheList, from the
  * build files the precache-shell plugin in vite.config.ts picked, the static files and the
  * prerendered pages), measured file by file. The worker must carry every picked file, so a build
- * that lost the list fails rather than reporting a smaller download than it makes.
+ * that lost the list fails rather than reporting a smaller download than it makes. Under the totals
+ * the report lists the largest files and the totals by kind (scripts/lib/precache-breakdown.ts).
  */
 const PRECACHE_SHELL = `${CLIENT}/.vite/precache-shell.json`;
 const precacheProblems: string[] = [];
@@ -296,15 +298,22 @@ const staticFiles = readdirSync('static', { recursive: true, withFileTypes: true
 const { manifest: served } = (await import(pathToFileURL(`${OUT}/server/manifest.js`).href)) as {
 	manifest: { prerendered_routes: Set<string> };
 };
-const precached = precacheList('https://precache.invalid/', [
-	...shellList,
-	...staticFiles,
-	...served.prerendered_routes
-]);
+const PRECACHE_SCOPE = 'https://precache.invalid/';
+const listed = [...shellList, ...staticFiles, ...served.prerendered_routes];
+const precached = precacheList(PRECACHE_SCOPE, listed);
+// precacheList leaves the latin-ext fonts out by name: a rename its rule no longer matched would
+// put them back into the download unseen, so a build in which it matches no file fails.
+if (!listed.some((p) => LATIN_EXT_FONT.test(new URL(p, PRECACHE_SCOPE).pathname))) {
+	precacheProblems.push(
+		'LATIN_EXT_FONT (src/lib/client/sw-precache.ts) matches no file of the build: were the latin-ext fonts renamed or removed? Update the rule'
+	);
+}
 const precacheFile = (pathname: string) =>
 	served.prerendered_routes.has(pathname)
 		? `${OUT}/prerendered/pages${pathname}.html`
 		: path.join(CLIENT, pathname);
+/** Each precached file's decoded size, for the breakdown under the totals. */
+const precachedFiles: PrecachedFile[] = [];
 let precacheBytes = 0;
 let precacheGzip = 0;
 for (const pathname of precached) {
@@ -314,6 +323,7 @@ for (const pathname of precached) {
 		continue;
 	}
 	const bytes = readFileSync(file);
+	precachedFiles.push({ pathname, file, bytes: bytes.length });
 	precacheBytes += bytes.length;
 	precacheGzip += gzipSync(bytes, { level: 9 }).length;
 }
@@ -323,6 +333,11 @@ if (precached.length > BUDGETS.precacheFiles) {
 if (kb(precacheBytes) > BUDGETS.precacheKb) {
 	precacheProblems.push(`${fmt(precacheBytes)} decoded, over ${BUDGETS.precacheKb} KB`);
 }
+/** Each chunk's src/ modules (vite.config.ts writes it): the breakdown and coach isolation read it. */
+const chunkModules = JSON.parse(readFileSync(`${CLIENT}/${CHUNK_MODULES}`, 'utf8')) as Record<
+	string,
+	string[]
+>;
 
 /**
  * Layout inlining: the root layout's stylesheets (the global styles: tokens, fonts, layout.css)
@@ -644,7 +659,7 @@ const isolation = coachIsolation(
 			)
 		})),
 	vite,
-	JSON.parse(readFileSync(`${CLIENT}/${CHUNK_MODULES}`, 'utf8')) as Record<string, string[]>
+	chunkModules
 );
 
 /**
@@ -711,6 +726,9 @@ const lines = [
 	`Total CSS in the build (gzip, not all of it on any one route): ${fmt(totalCss)} across ${allCss.length} files`,
 	`Service worker (gzip): ${fmt(sw)}`,
 	`Service-worker install download (precache): ${precached.length} files, ${fmt(precacheBytes)} decoded (${fmt(precacheGzip)} gzip); budget ≤ ${BUDGETS.precacheFiles} files, ≤ ${BUDGETS.precacheKb} KB decoded: ${precacheProblems.length ? 'FAIL' : 'pass'}`,
+	'',
+	...precacheBreakdown(precachedFiles, chunkModules),
+	'',
 	`Budgets: initial JS ≤ ${BUDGETS.routeJsKb} KB · route CSS ≤ ${BUDGETS.routeCssKb} KB · preloaded fonts ≤ ${BUDGETS.preloadedFonts}`,
 	`Initial JS modulepreloaded in full (no chunk fetched only once its importer runs): ${lateProblems.length ? 'FAIL' : 'pass'}`,
 	`CSS output guard (standard property kept next to every -webkit- prefix): ${prefixProblems.length ? 'FAIL' : 'pass'}`,
