@@ -369,6 +369,75 @@ describe('one DOM at every width (8.1)', () => {
 	});
 });
 
+describe('a view with its own rows and its foot’s room (v2/18c)', () => {
+	const mark = (id: string) =>
+		createRawSnippet(() => ({ render: () => `<div data-testid="${id}"></div>` }));
+	const rendered = (over: Partial<ScreenData>, props: Record<string, unknown> = {}) =>
+		render(ProgressScreen, {
+			props: {
+				period: '12w',
+				screen: screen({ view: 'weight', label: 'Body weight', ...over }),
+				...props
+			}
+		}).body;
+	/** The index of each id's element, so an order reads as one. */
+	const at = (body: string, id: string) => body.indexOf(`data-testid="${id}"`);
+
+	it('draws `body` in place of the view’s rows and Look closer, 28 under the chart', () => {
+		const body = rendered(
+			{
+				rows: [row({ key: 'lift-squat', name: 'Back squat', value: '130 kg' })],
+				more: { closers: [] }
+			},
+			{ body: mark('weight-rows') }
+		);
+		expect(body).toContain('data-testid="weight-rows"');
+		expect(body).not.toContain('data-testid="progress-rows"');
+		expect(body).not.toContain('data-testid="progress-look-closer"');
+		expect(body).toMatch(/<div class="body[^"]*">\s*(<!---->)?\s*<div data-testid="weight-rows">/);
+		expect(at(body, 'progress-chart')).toBeLessThan(at(body, 'weight-rows'));
+		expect(at(body, 'weight-rows')).toBeLessThan(at(body, 'how-worked-out'));
+	});
+
+	it('keeps a weight screen footed with its foot’s room, button or not, so nothing yet stands at the foot', () => {
+		const body = rendered({ weight: {} as NonNullable<ScreenData['weight']> });
+		expect(body).toMatch(/class="screen[^"]*\bfooted\b/);
+		expect(body).toMatch(/<div class="foot[^"]*" data-testid="progress-foot">(<!---->)*<\/div>/);
+	});
+
+	it('draws no foot and no footed screen for a view without one', () => {
+		const body = rendered({ view: 'strength', label: 'Strength' });
+		expect(body).not.toMatch(/\bfooted\b/);
+		expect(body).not.toContain('progress-foot');
+	});
+
+	it('leaves How out when it has no method, line, figure or twin to show, and draws it with any one', () => {
+		const empty = { method: [], figures: [], lines: [], twins: [] };
+		const none = rendered({ how: empty });
+		expect(none).not.toContain('data-testid="how-worked-out"');
+		expect(none).not.toContain('How it’s worked out');
+		const method = rendered({ how: { ...empty, method: [{ term: 'The trend', text: 'x' }] } });
+		expect(method).toContain('data-testid="how-worked-out"');
+		const figure = rendered({
+			how: { ...empty, figures: [row({ key: 'f', name: 'Trend today', value: '80.0 kg' })] }
+		});
+		expect(figure).toContain('data-testid="how-worked-out"');
+		const line = rendered({ how: { ...empty, lines: [{ text: 'x' }] } });
+		expect(line).toContain('data-testid="how-worked-out"');
+	});
+});
+
+describe('Body weight has no How page (v2/18c, merged onto v2/15a)', () => {
+	it('draws its How as a disclosure on the screen, with its content, not as a link to a page', () => {
+		const body = render(ProgressScreen, {
+			props: { period: '4w', screen: screen({ view: 'weight', label: 'Body weight' }) }
+		}).body;
+		expect(body).toMatch(/<details\b[^>]*data-testid="how-worked-out"/);
+		expect(body).not.toContain('/progress/weight/how');
+		expect(body).not.toMatch(/<a\b[^>]*data-testid="how-worked-out"/);
+	});
+});
+
 describe('FigureRows beside the list and in the lead', () => {
 	it('marks the current row’s link as the page, and only a link', () => {
 		const rows = [
