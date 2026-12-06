@@ -641,12 +641,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (a 56rem dialog from 1024 px for its table), so the prop and its `.wide .sheet` rule are dead
   code in every route's CSS. Closes when a sheet needs a table again, or when the prop and the
   rule are removed.
-- **What the coach knows rests on defaults the owner has not confirmed (`v2/20b`, Q1, Q3, Q4,
-  Q11).** Each row is a record in its own words, not Paper's coach-voiced sentence (Q3); the page
-  is one Profile screen, `/profile/coach`, reached from History and from Profile (Q4), titled
+- **What the coach knows rests on defaults the owner has not confirmed (`v2/20b`, `v2/20c`, Q1, Q2,
+  Q3, Q4, Q11).** Each row is a record in its own words, not Paper's coach-voiced sentence (Q3); the
+  page is one Profile screen, `/profile/coach`, reached from History and from Profile (Q4), titled
   'What the coach knows' everywhere (Q11); what Profile holds only offers 'Change it in Profile',
-  never Forget (Q1, with `v2/20c`). Closes when the owner answers each, or asks for the other
-  default.
+  and Forget this is offered only for a pain report, a decision and a turned-down proposal (Q1);
+  Forget leaves the record out of the coach's memory and keeps it where it was (Q2). Closes when the
+  owner answers each, or asks for the other default.
 - **What the coach knows is placed as Profile's other screens are, not as the spec draws it
   (`v2/20b`).** The spec puts its list at x = 288 and its title at x = 800 and 110 px down at a
   desk (Paper's 48 px of padding, a 22 px place for the hidden back link, then 40, in the readable
@@ -655,11 +656,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   40 px down. This one matches About this app's, so a move between them keeps the list and the
   title still, and its e2e checks the list's x and the title's x and y against About's. Closes when
   the owner asks for Paper's 288, 800 and 110 px, which moves every Profile screen.
-- **A row of what the coach knows with no link never shows its reason (`v2/20b`).** A decision, and
-  a trend whose source is a date, has no sheet in 20b, so its `detail` (for a decision, the coach's
-  why) is drawn nowhere; on a phone its `from` (who decided it, and the day) sits under the words,
-  where spec 4.7.1 says the sheet says it. Closed by: v2/20c giving decisions their sheet, and the
-  owner's answer for link-less trends.
+- **A trend whose source is a date has no sheet, so what it holds is shown nowhere else (`v2/20b`,
+  `v2/20c`).** A decision has a sheet since `v2/20c` (who made it, the day and why, with Forget), so
+  the closing condition's first half is met. A trend's source is a date, which has no screen, and
+  it cannot be forgotten, so its row stays a plain fact: its `detail` ('Going up') is drawn
+  nowhere, and on a phone its `from` ('Your log') sits under the words, where spec 4.7.1 says a
+  sheet says it. Closes when the owner answers whether a trend should have a sheet.
+- **A forgotten record can only be brought back from the line that appears when it is forgotten
+  (`v2/20c`).** The page draws a forgotten row as one line with Undo until it is left or reloaded;
+  after that the list does not show it, and nothing lists what was forgotten (spec 4.7.2: 'A reload
+  after Forget shows the list without the item'), so the owner cannot undo from the app, though the
+  row is one `DELETE` away (`rememberMemoryItem`). Closes when the owner asks for a place that lists
+  what the coach was told to forget.
+- **A forgotten record leaves only the coach's memory snapshot and its pain list (`v2/20c`, Q2).**
+  The coach's other tools (`get_workout`, the proposals, the plan's decisions) read history
+  directly, as the spec decides, so a forgotten record can still be found if the coach asks for
+  the workout, the plan or the proposal. Closes when the owner asks for those tools to leave a
+  forgotten record out too.
 - **`GET /api/coach/memory` has no reader in the app now (`v2/20b`).** The page reads the same view
   in its own load, so the endpoint, which answers `{ asOf, items }`, is kept only as the spec says
   (D20) and is covered by its integration test. Closes when the owner decides the endpoint goes,

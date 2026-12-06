@@ -5,6 +5,9 @@
  *   coach_threads   one conversation; renamed, archived and moved to a new segment, nothing else
  *   coach_messages  its transcript, insert-only: what the model was sent and answered, verbatim
  *   coach_notes     what the coach wrote down (a thread summary, a workout analysis), insert-only
+ *   coach_memory_forgotten
+ *                   records the owner told the coach to forget (v2/20c): left out of the memory
+ *                   snapshot, never deleted; Undo deletes the row
  *
  * - content is Postgres `json`, not jsonb: json keeps the exact text it was given (key order,
  *   spacing, escapes), and jsonb reorders keys. It holds the Messages API content as the SDK
@@ -37,12 +40,14 @@ import {
 	json,
 	jsonb,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
-import type { SourceRef } from '../../../domain/coach/sources';
+import { FORGETTABLE_SOURCES } from '../../../domain/coach/memory';
+import { REF_ID_MAX, type SourceRef } from '../../../domain/coach/sources';
 import {
 	MESSAGE_KINDS,
 	MESSAGE_ROLES,
@@ -200,6 +205,36 @@ export const coachNotes = pgTable(
 		check(
 			'coach_notes_summary_ck',
 			sql`char_length(${t.summary}) between 1 and ${sql.raw(String(NOTE_SUMMARY_MAX))}`
+		)
+	]
+);
+
+/**
+ * A record the owner told the coach to forget (v2/20c, 'Forget this' on What the coach knows): the
+ * coaching memory (services/coach/memory.ts) leaves it out of every snapshot from then on, so a
+ * new conversation does not start from it. Nothing is deleted: the pain report stays in its
+ * workout, the decision in its plan, the proposal on its page. Undo deletes the row, and the
+ * record is remembered again. The record is named by its source type and id (a SourceRef), with
+ * no foreign key: it points at four tables, and a record that is gone is no loss to forget.
+ * Removed with the owner (ON DELETE CASCADE, as every owner row is). No guard triggers: it is
+ * the owner's own list, written and unwritten at will.
+ */
+export const coachMemoryForgotten = pgTable(
+	'coach_memory_forgotten',
+	{
+		ownerId: ownerRef(),
+		/** What kind of record (FORGETTABLE_SOURCES). */
+		sourceType: text('source_type').notNull(),
+		/** The record's id, as its source ref names it. */
+		sourceId: text('source_id').notNull(),
+		forgottenAt: timestamp('forgotten_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		primaryKey({ columns: [t.ownerId, t.sourceType, t.sourceId] }),
+		check('coach_memory_forgotten_type_ck', inList('source_type', FORGETTABLE_SOURCES)),
+		check(
+			'coach_memory_forgotten_id_ck',
+			sql`char_length(${t.sourceId}) between 1 and ${sql.raw(String(REF_ID_MAX))}`
 		)
 	]
 );

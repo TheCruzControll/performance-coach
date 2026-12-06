@@ -15,6 +15,7 @@ import pg from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 import { addDays } from '../../../src/lib/domain/calendar';
 import { memoryData } from '../../../src/lib/domain/coach/memory-format';
+import { sourceAction } from '../../../src/lib/domain/coach/sources';
 import { createMutation } from '../../../src/lib/domain/workout/index';
 import { MEMORY_HEADER } from '../../../src/lib/server/agent/prompt/context';
 import {
@@ -136,8 +137,10 @@ async function seed(db: Executor) {
 	return {
 		owner,
 		programId,
-		/** The workout's row id, as History opens it. */
+		/** The workout's row id (pain_reports.workout_id): never what a link or a ref names it by. */
 		workoutId: stored!.workoutId,
+		/** The workout's client id, which /progress/workouts/<id> opens and a source names. */
+		workoutClientId: workoutId,
 		rdl,
 		rdlName: exercise!.name,
 		reportId: stored!.id
@@ -197,7 +200,12 @@ describe('getCoachingMemory: pain reports', () => {
 					severity: 'moderate',
 					action: 'stopped',
 					note: 'Twinge on the way down',
-					source: { type: 'pain_report', id: s.reportId, date: TODAY, workoutId: s.workoutId }
+					source: {
+						type: 'pain_report',
+						id: s.reportId,
+						date: TODAY,
+						workoutId: s.workoutClientId
+					}
 				}
 			]);
 			expect(memory.profile.preferences).toEqual([]);
@@ -205,6 +213,27 @@ describe('getCoachingMemory: pain reports', () => {
 			// The owner's note reaches the model as data.
 			const [report] = memoryData(memory).records.painReports as Record<string, unknown>[];
 			expect(report!.note).toEqual({ untrusted_text: 'Twinge on the way down' });
+		});
+	});
+
+	it("names the workout by its client id, the one History opens, not the row's own id", async () => {
+		await withRollback(async (db) => {
+			const s = await seed(db);
+			const [row] = await db
+				.select({ id: workouts.id, clientId: workouts.clientId })
+				.from(workouts)
+				.where(eq(workouts.ownerId, s.owner));
+			// The fixture would pass for the wrong id if the two were equal.
+			expect(row!.clientId).not.toBe(row!.id);
+			expect(row!.id).toBe(s.workoutId);
+
+			const { painReports: listed } = await loadMemoryRecords(s.owner, TODAY, db);
+			expect(listed.map((p) => p.source.workoutId)).toEqual([row!.clientId]);
+			expect(listed[0]!.source.workoutId).toBe(s.workoutClientId);
+			expect(sourceAction(listed[0]!.source)).toEqual({
+				kind: 'link',
+				href: `/progress/workouts/${row!.clientId}`
+			});
 		});
 	});
 
@@ -505,7 +534,7 @@ describe('getCoachingMemory: its query budget', () => {
 
 			const all = await statementsOf(() => getCoachingMemory(s.owner, { today: TODAY }, { db }));
 			const records = await statementsOf(() => loadMemoryRecords(s.owner, TODAY, db));
-			expect([MEMORY_QUERIES, MEMORY_RECORDS_QUERIES]).toEqual([18, 9]);
+			expect([MEMORY_QUERIES, MEMORY_RECORDS_QUERIES]).toEqual([19, 9]);
 			expect(records.length).toBeLessThanOrEqual(MEMORY_RECORDS_QUERIES);
 			expect(all.length).toBeLessThanOrEqual(MEMORY_QUERIES);
 		});

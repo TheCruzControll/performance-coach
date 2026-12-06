@@ -174,6 +174,8 @@ async function fillRootTables(programId: string) {
 			select owner_id, id, 0, 'toolu_1', 'get_current_program', 'succeeded', '{}', now(), 1 from agent_runs;
 		insert into coach_notes (owner_id, kind, subjects, body, summary)
 			select id, 'thread_summary', '[]', '{}', 'Bench is moving well' from owners;
+		insert into coach_memory_forgotten (owner_id, source_type, source_id)
+			select id, 'proposal', gen_random_uuid()::text from owners;
 		insert into exercises (owner_id, name, pattern, primary_muscles, skill_level, measure, load_type)
 			select id, 'Sled push', 'carry', '{quads}', 'beginner', 'reps', 'external' from owners`
 	);

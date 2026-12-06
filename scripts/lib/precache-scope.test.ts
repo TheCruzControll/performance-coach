@@ -9,6 +9,7 @@ import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { precacheList } from '../../src/lib/client/sw-precache.ts';
 import {
+	CACHED_ON_FIRST_USE,
 	inlinedStyles,
 	latinExtFontProblem,
 	OFFLINE_PAGES,
@@ -37,7 +38,8 @@ const nodeChunk = (i: number): string => `_app/immutable/nodes/${i}.js`;
 /**
  * A small build: every node imports a shared chunk; the app entry imports every node lazily; the
  * workout page and a tab each have a lazy sheet; the root layout has a stylesheet with a font;
- * one route (/design) is outside the scope with its own chunk.
+ * one route (/design) is outside the scope with its own chunk; real-user monitoring (vitals.ts and
+ * its package) is imported lazily by the app layout and the workout page, and is cached on first use.
  */
 function graph(): BuildGraph {
 	const vite: Record<string, ViteChunk> = {
@@ -63,6 +65,12 @@ function graph(): BuildGraph {
 		'_sheet-dep.js': { file: '_app/immutable/chunks/sheet-dep.js' },
 		'src/routes/(app)/train/Plates.svelte': { file: '_app/immutable/chunks/train-plates.js' },
 		'_design-only.js': { file: '_app/immutable/chunks/design-only.js' },
+		'src/lib/client/vitals.ts': {
+			file: '_app/immutable/chunks/vitals.js',
+			imports: ['_shared.js'],
+			dynamicImports: ['node_modules/web-vitals/dist/web-vitals.js']
+		},
+		'node_modules/web-vitals/dist/web-vitals.js': { file: '_app/immutable/chunks/web-vitals.js' },
 		'src/routes/+layout.css': {
 			file: '_app/immutable/assets/0.css',
 			assets: ['_app/immutable/assets/mona.woff2']
@@ -71,7 +79,11 @@ function graph(): BuildGraph {
 	for (let i = 0; i <= OTHER_LEAF; i++) {
 		vite[`nodes/${i}.js`] = { file: nodeChunk(i), isEntry: true, imports: ['_shared.js'] };
 	}
-	vite[`nodes/${leafOf('/workout')}.js`]!.dynamicImports = ['src/routes/workout/Sheet.svelte'];
+	vite[`nodes/${leafOf('/workout')}.js`]!.dynamicImports = [
+		'src/routes/workout/Sheet.svelte',
+		'src/lib/client/vitals.ts'
+	];
+	vite['nodes/2.js']!.dynamicImports = ['src/lib/client/vitals.ts'];
 	vite[`nodes/${leafOf('/(app)/train')}.js`]!.dynamicImports = [
 		'src/routes/(app)/train/Plates.svelte'
 	];
@@ -165,6 +177,47 @@ describe('shellFiles', () => {
 			const paths = shellFiles(build);
 			expect(paths).not.toContain(ROOT_SHEET);
 			expect(latinExtFontProblem('https://precache.invalid/', paths)).toBeUndefined();
+		});
+	});
+
+	describe('what is cached on first use', () => {
+		const VITALS = '_app/immutable/chunks/vitals.js';
+		const PACKAGE = '_app/immutable/chunks/web-vitals.js';
+
+		it('is left out where only a dynamic import reaches it, and so is what only it imports', () => {
+			expect(files).not.toContain(VITALS);
+			expect(files).not.toContain(PACKAGE);
+			// What it imports statically stays: the shell imports it too.
+			expect(files).toContain('_app/immutable/chunks/shared.js');
+		});
+
+		it('lists the real-user monitoring module', () => {
+			expect(CACHED_ON_FIRST_USE).toContain('src/lib/client/vitals.ts');
+		});
+
+		it('fails when precached code imports it statically', () => {
+			const build = graph();
+			build.vite['_shared.js']!.imports = ['src/lib/client/vitals.ts'];
+			expect(() => shellFiles(build)).toThrow(
+				'precache: src/lib/client/vitals.ts is listed in CACHED_ON_FIRST_USE but precached code imports it statically'
+			);
+		});
+
+		it('fails when a server node lists it among its own files', () => {
+			const build = graph();
+			const nodeFiles = build.nodeFiles;
+			build.nodeFiles = (i) => [...nodeFiles(i), ...(i === 1 ? [VITALS] : [])];
+			expect(() => shellFiles(build)).toThrow('imports it statically');
+		});
+
+		it('fails when the build lacks a listed key, so a rename cannot quietly do nothing', () => {
+			const build = graph();
+			delete build.vite['src/lib/client/vitals.ts'];
+			build.vite['nodes/2.js']!.dynamicImports = [];
+			build.vite[`nodes/${leafOf('/workout')}.js`]!.dynamicImports = [];
+			expect(() => shellFiles(build)).toThrow(
+				'precache: the build has no chunk src/lib/client/vitals.ts, listed in CACHED_ON_FIRST_USE'
+			);
 		});
 	});
 
