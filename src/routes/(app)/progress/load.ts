@@ -90,9 +90,11 @@ export interface ProgressRequest extends ProgressParams {
 	origin: Pick<ServerErrorInput, 'requestId' | 'method' | 'path' | 'routeId' | 'appVersion'>;
 	/**
 	 * What a recorded failure names this read (its context's `load`): 'progress' unless given;
-	 * the layout's read of the home is 'progressHome'.
+	 * the layout's read of the home is 'progressHome', a view's detail page's (v2/15) 'progressDetail'.
 	 */
-	load?: 'progress' | 'progressHome';
+	load?: 'progress' | 'progressHome' | 'progressDetail';
+	/** The detail page this read is for (how, …): a failure names it; later sub-rows ask by it. */
+	detail?: string;
 }
 
 /**
@@ -143,7 +145,7 @@ export interface ProgressDeps extends Pick<TrainingDeps, 'db'> {
 /** /progress on the owner's day at `now` (its read fails soft too): the asked view and period. */
 export async function loadProgress(
 	ownerId: string,
-	{ view, period, origin, load = 'progress' }: ProgressRequest,
+	{ view, period, origin, load = 'progress', detail }: ProgressRequest,
 	now: Date,
 	{
 		db,
@@ -180,12 +182,19 @@ export async function loadProgress(
 		}
 		const o = await overview(executor, ownerId, { period, today });
 		// After the overview, on the same handle; a failed read is recorded and the home shows its
-		// Reviews row without an answer.
-		const review = await prompt(ownerId, today, { db: executor }).catch(async (error: unknown) => {
-			const context = { load: 'progressReviewPrompt' };
-			await record({ error, kind: 'load', status: 500, ...origin, context }, { db: errorsDb });
-			return null;
-		});
+		// Reviews row without an answer. The home's How page (v2/15a) draws no Reviews row, so its
+		// read is left out there: no query, and no error recorded for a part the page does not show.
+		const review =
+			load === 'progressDetail'
+				? null
+				: await prompt(ownerId, today, { db: executor }).catch(async (error: unknown) => {
+						const context = { load: 'progressReviewPrompt' };
+						await record(
+							{ error, kind: 'load', status: 500, ...origin, context },
+							{ db: errorsDb }
+						);
+						return null;
+					});
 		// The Body weight row is not read here: the weight read (getWeightView) is not added to the
 		// home's queries (known issues, v2/14: the Body weight row), so the row is left out.
 		return {
@@ -197,7 +206,13 @@ export async function loadProgress(
 		};
 	} catch (error) {
 		await record(
-			{ error, kind: 'load', status: 500, ...origin, context: { load, view, period } },
+			{
+				error,
+				kind: 'load',
+				status: 500,
+				...origin,
+				context: { load, view, ...(detail !== undefined && { detail }), period }
+			},
 			{ db: errorsDb }
 		);
 		return { failed: true, view, period };

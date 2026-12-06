@@ -38,7 +38,7 @@ test.describe('the workout settings on a desktop', () => {
 	// gotoWorkout holds /api/workouts/* with page.route, which WebKit applies only without a worker.
 	test.use({ serviceWorkers: 'block' });
 
-	test('a centred dialog over the menu, every setting by keyboard, with hover and focus-visible states', async ({
+	test('a centred dialog over the clock’s sheet, every setting by keyboard, with hover and focus-visible states', async ({
 		page
 	}, testInfo) => {
 		const { strength } = await workoutDay();
@@ -46,12 +46,12 @@ test.describe('the workout settings on a desktop', () => {
 		await gotoWorkout(page);
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 
-		// By keyboard: the menu, then Settings.
-		const menuButton = page.getByTestId('workout-menu-button');
-		await expect(menuButton).toBeVisible();
-		await menuButton.focus();
+		// By keyboard: the clock's sheet, then Rest and sounds.
+		const clock = page.getByTestId('workout-clock');
+		await expect(clock).toBeVisible();
+		await clock.focus();
 		await page.keyboard.press('Enter');
-		const menuSettings = page.getByTestId('workout-menu').getByTestId('menu-settings');
+		const menuSettings = page.getByTestId('clock-sheet').getByTestId('menu-settings');
 		await tabTo(page, menuSettings);
 		await expect.poll(() => style(menuSettings, 'outline-style')).toBe('solid');
 		await page.keyboard.press('Enter');
@@ -96,7 +96,7 @@ test.describe('the workout settings on a desktop', () => {
 		}
 		await captureScreen(page, testInfo, 'workout-settings');
 
-		// Escape closes it, back to Settings in the menu.
+		// Escape closes it, back to Rest and sounds in the clock's sheet.
 		await page.keyboard.press('Escape');
 		await expect(settings(page)).toBeHidden();
 		await expect(menuSettings).toBeFocused();

@@ -335,7 +335,9 @@ describe('runningData', () => {
 		expect(r.stage).toBe('new');
 		// The screen (screens/running.ts, v2/14e) says there is no run yet and keeps the race under
 		// Look closer.
-		const html = render(ProgressScreen, { props: { screen: runningScreen(board) } }).body;
+		const html = render(ProgressScreen, {
+			props: { period: '12w', screen: runningScreen(board) }
+		}).body;
 		expect(html).toContain('No runs yet');
 		expect(html).toContain('data-testid="running-efforts"');
 		expect(html).toContain('10K · Reported');

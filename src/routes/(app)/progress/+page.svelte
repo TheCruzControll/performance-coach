@@ -92,6 +92,18 @@
 		'period'
 	);
 
+	/** The way back from a view to the home over the period; the home has none (PeriodLine). */
+	const back = $derived(
+		data.view === DEFAULT_VIEW
+			? null
+			: {
+					href: `${resolve('/(app)/progress')}${progressQuery({ view: DEFAULT_VIEW, period: data.period })}`,
+					label: 'Progress'
+				}
+	);
+	/** What the period links keep before their period: the view, on a view. */
+	const keep = $derived(data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`);
+
 	/** This screen's own address: the view and period shown, nothing else. */
 	const here = $derived(
 		`${resolve('/(app)/progress')}${progressQuery({ view: data.view, period: data.period })}`
@@ -187,13 +199,13 @@
 	<sheet.component
 		bind:open={sheet.open}
 		period={data.period}
-		keep={data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`}
+		{keep}
 		onclose={closeSheet}
 		onclosed={sheetClosed}
 	/>
 
 	<header class="head">
-		<PeriodLine bind:this={line} view={data.view} period={data.period} {offline} {sheet} />
+		<PeriodLine bind:this={line} {back} period={data.period} {keep} {offline} {sheet} />
 		<h1 class="title">Progress</h1>
 		{#if split && home}<p class="subline" data-testid="progress-subline">
 				{home.list.subline}
@@ -223,13 +235,13 @@
 				</Button>
 			</section>
 		{:else if data.view === DEFAULT_VIEW && home}
-			<ProgressScreen screen={home.screen}>
+			<ProgressScreen screen={home.screen} period={data.period}>
 				{#snippet list()}
 					<ProgressList list={home.list} views={!home.screen.state} />
 				{/snippet}
 			</ProgressScreen>
 		{:else if data.screen}
-			<ProgressScreen screen={data.screen} />
+			<ProgressScreen screen={data.screen} period={data.period} />
 		{/if}
 	</div>
 </div>

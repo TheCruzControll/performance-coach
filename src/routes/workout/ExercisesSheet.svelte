@@ -1,8 +1,8 @@
 <!--
   @component
-  All exercises (v2/10c, spec 7.3), the interim sheet the × menu's All exercises row opens
-  (v2/10d), until v2/11 moves the list to the clock's sheet: the session's exercises (ExerciseList's
-  items) as rows, each with its superset label ('A1 Pull-up') and its sets done ('1 of 2 sets'),
+  All exercises (v2/10c, spec 7.3), the interim sheet the clock sheet's All exercises row opens
+  (v2/11a; the × menu's before), until a later v2/11 row makes it a screen: the session's
+  exercises (ExerciseList's items) as rows, each with its superset label ('A1 Pull-up') and its sets done ('1 of 2 sets'),
   the current one marked aria-current="step" in 600. A tap closes it and `ongo` makes that exercise
   current (a goTo, kept with the workout), which keeps what Previous, Next, the swipe and the side
   list did. Its test id stays the side list's, `workout-side`. A BottomSheet, a centred 480 px

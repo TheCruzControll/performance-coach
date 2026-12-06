@@ -100,7 +100,7 @@ async function setUp(request: APIRequestContext) {
 	expect(await finish.json()).toMatchObject({ type: 'redirect', location: '/today' });
 }
 
-/** Progress's home, the first week's rows, and its How section (ProgressList, ProgressScreen). */
+/** Progress's home, the first week's rows, and its How link (ProgressList, ProgressScreen). */
 const statement = (page: Page) => page.getByTestId('progress-statement');
 const howWorked = (page: Page) => page.getByTestId('how-worked-out');
 
@@ -291,17 +291,26 @@ test('once sessions are logged in the first week, its rows show real numbers, an
 	await expect(page.getByTestId('row-sessions')).toContainText(String(week!.sessions));
 	await expect(page.getByTestId('row-sessions')).not.toContainText('No data yet');
 
-	// How's own summary, not the one of the load table inside it.
+	// How it’s worked out is one link to its page, a full target (v2/15a).
 	const how = howWorked(page);
-	const summary = how.locator(':scope > summary');
-	const box = (await summary.boundingBox())!;
-	expect(box.height).toBeGreaterThanOrEqual(44);
-	await summary.click();
-	await expect(how).toContainText('weighted by how hard you said each session felt');
+	expect((await how.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 	expect(await audit(page), 'dark').toEqual([]);
 	await captureScreen(page, testInfo, 'progress-first-week');
 	await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
 	expect(await audit(page), 'light').toEqual([]);
+	await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+
+	// Its page explains training load in words.
+	await how.click();
+	await expect(page).toHaveURL(/\/progress\/overview\/how$/);
+	await expect(page.getByTestId('how-title')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	await expect(page.getByTestId('how-page')).toContainText(
+		'weighted by how hard you said each session felt'
+	);
+	expect(await audit(page), 'how, dark').toEqual([]);
+	await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+	expect(await audit(page), 'how, light').toEqual([]);
 	expect(errors).toEqual([]);
 });
 

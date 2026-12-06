@@ -1,8 +1,9 @@
 # Continuous integration: every pull request and every push to main.
 # Jobs run in parallel; each is independently reproducible locally (see docs/testing.md).
 # Pull requests and pushes run the build, unit and integration suites and one e2e job, the PRD
-# journeys on Chromium. A scheduled or manual run tests every Chromium e2e leg and the journeys on
-# WebKit. Performance (Lighthouse, the perf specs) is not tested in CI. The e2e legs of each event
+# journeys on Chromium. A scheduled or manual run tests every Chromium e2e leg and, on WebKit, the
+# journeys and the season's iPhone file. Performance (Lighthouse, the perf specs) is not tested in
+# CI. The e2e legs of each event
 # come from scripts/ci-legs.ts, through the `changes` job. A manual run with `evidence` runs only the
 # failure-path specs, keeping every test's trace, video and screenshot for 90 days (docs/testing.md,
 # "Evidence runs").
@@ -223,7 +224,8 @@ jobs:
         run: pnpm budgets
 
   # The e2e legs of this run: scripts/ci-legs.ts (legsFor, by event; the shard counts, minutes and
-  # their history are there), read from the `changes` job's output. Each leg has its own Postgres,
+  # their history are there; a scheduled or manual run's one WebKit leg takes the journeys and the
+  # season's iPhone file), read from the `changes` job's output. Each leg has its own Postgres,
   # database and production server.
   e2e-legs:
     name: E2E ${{ matrix.group }} · ${{ matrix.engine }} · ${{ matrix.shard }}/${{ matrix.of }}
