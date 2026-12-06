@@ -62,9 +62,8 @@
 				{...dataset(row.data)}
 			>
 				{#if row.lead !== undefined}<span class="lead">{row.lead}</span>{/if}
-				<span class="title">{row.name}</span>
-				{#each row.cols as col, j (j)}
-					<!-- eslint-disable-next-line svelte/no-useless-mustaches -- a block trims its edge's whitespace; this space keeps two values apart in the row's text and name -->
+				<span class="title">{row.name}</span>{#each row.cols as col, j (j)}
+					<!-- eslint-disable-next-line svelte/no-useless-mustaches -- a block trims its edge's whitespace; this space is the one separator between the name and each value in the row's text and name -->
 					{' '}<span class={j === 0 ? 'value' : 'value-2'}>{col}</span>
 				{/each}
 				{#if row.figure !== undefined}

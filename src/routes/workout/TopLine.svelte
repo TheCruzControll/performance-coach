@@ -8,8 +8,9 @@
   the × a 44 × 44 box, so the line never moves when they arrive. It applies --safe-top and the
   side safe areas itself, as the workout's header did; at a desk it sits at the window's corners,
   40 px down and 48 px in (v2/10e). With `back` (Done, before Finish, v2/10g, D12) the ×'s place
-  holds the app's back link instead, '‹ Workout', its way back to the workout. Kind-agnostic, so
-  the run and class pages can take it in v2/13. Keeps `data-testid="workout-header"`, which the
+  holds the app's back link instead, '‹ Workout', its way back to the workout; `backLabel` words
+  it otherwise ('‹ Interval 3', the segment Segments came from, v2/13). Kind-agnostic, so the run
+  and class pages take it in v2/13. Keeps `data-testid="workout-header"`, which the
   safe-area checks read.
 -->
 <script lang="ts">
@@ -23,20 +24,22 @@
 		close?: Snippet;
 		/** Back to the workout, in the ×'s place: Done's way back (`keep-going`). */
 		back?: () => void;
+		/** The back link's words after the chevron: 'Workout', or the screen it goes back to. */
+		backLabel?: string;
 		/** The sync status, once it has loaded. */
 		status?: Snippet;
 		/** The clock, when there is a workout to time and it has loaded. */
 		time?: Snippet;
 	}
 
-	let { title, close, back, status, time }: Props = $props();
+	let { title, close, back, backLabel = 'Workout', status, time }: Props = $props();
 </script>
 
 <header class="top" data-testid="workout-header">
 	<h1 class="visually-hidden">{title ?? 'Workout'}</h1>
 	{#if back}
 		<button type="button" class="back-link" onclick={back} data-testid="keep-going"
-			><Icon name="chevron-left" size={16} /> Workout</button
+			><Icon name="chevron-left" size={16} /> {backLabel}</button
 		>
 	{:else}
 		<!-- The ×'s place, kept while the menu loads. -->

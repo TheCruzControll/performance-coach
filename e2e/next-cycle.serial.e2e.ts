@@ -45,13 +45,10 @@ const start = (page: Page) => page.getByTestId('next-cycle-start-block');
 const preview = (page: Page) => page.locator('[data-testid="next-cycle-preview"]:visible');
 const isStart = (url: URL) => url.pathname.startsWith(LIST) && url.search === '?/startCycle';
 
-/** Create the seeded block's review from the list, and open it. */
+/** Open the seeded block's review from the list, which wrote it when it loaded (the newest block's first). */
 async function createReview(page: Page) {
 	await gotoHydrated(page, LIST);
-	await page
-		.locator('[data-testid="review-create"]:has(input[name="blockLineage"])')
-		.getByRole('button')
-		.click();
+	await page.locator('[data-key^="c-"] [data-testid="review-row"]').first().click();
 	await expect(page.getByTestId('cycle-review')).toBeVisible();
 	await expect(card(page)).toHaveAttribute('data-state', 'open');
 }

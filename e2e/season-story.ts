@@ -1773,7 +1773,7 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 			   from set_records r
 			   join workouts w on w.id = r.workout_id
 			   join exercises x on x.id = r.exercise_id
-			  where w.client_id = $1 and x.name = $2 and not r.is_skipped
+			  where w.client_id = $1 and x.name = $2 and not r.is_skipped and not r.is_warmup
 			  order by r.set_index`,
 			[strength.id, main!.name]
 		);
@@ -1781,9 +1781,10 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		await detail.getByTestId('exercise-history-open').filter({ hasText: main!.name }).click();
 		const sheet = page.getByTestId('exercise-history-sheet');
 		await expect(sheet.getByRole('heading', { name: main!.name })).toBeVisible();
-		await expect(sheet.getByTestId('history-set')).toHaveCount(sets.length);
-		await expect(sheet.getByTestId('history-set').first()).toContainText(
-			`${sets[0]!.weight} kg × ${sets[0]!.reps} reps`
+		// The session as one row: its working sets counted, and the heaviest load.
+		await expect(sheet.getByTestId('history-session').first()).toContainText(`${sets.length} × `);
+		await expect(sheet.getByTestId('history-session').first()).toContainText(
+			`${Math.max(...sets.map((set) => set.weight))} kg`
 		);
 		await shoot(page, testInfo, '2-exercise-history', true);
 		await sheet.getByRole('button', { name: 'Close' }).click();
@@ -1828,8 +1829,9 @@ async function versions() {
 }
 
 /**
- * Today → its review line → the list's Create for `week` → the review. The figures equal the
- * adherence oracle, and the coach's write-up (the MockProvider) says the same.
+ * Today → its review line → the list, which wrote the review of `week` on load → its row → the
+ * review. The figures equal the adherence oracle, and the coach's write-up (the MockProvider) says
+ * the same.
  */
 async function createWeeklyReview(
 	page: Page,
@@ -1844,10 +1846,12 @@ async function createWeeklyReview(
 	await shoot(page, testInfo, `${shot}-today`);
 	await reviewLine(page).click();
 	await expect(page).toHaveURL(new RegExp(`${REVIEWS}$`));
-	await page
-		.locator(`[data-testid="review-create"]:has(input[name="weekStartsOn"][value="${week}"])`)
-		.getByRole('button', { name: /^Create review/ })
-		.click();
+	// Reviews write themselves: it is a row of the list, with no Create to press.
+	await expect(
+		page.locator(`[data-testid="review-create"]:has(input[value="${week}"])`)
+	).toHaveCount(0);
+	expect(await weeklyReviews(week)).toHaveLength(1);
+	await page.locator(`[data-key="w-${week}"] [data-testid="review-row"]`).click();
 	await expect(page).toHaveURL(new RegExp(`${REVIEWS}/w-${week}$`));
 	expect(await weeklyReviews(week)).toHaveLength(1);
 

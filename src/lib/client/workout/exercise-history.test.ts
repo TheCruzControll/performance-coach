@@ -3,6 +3,7 @@ import {
 	fetchExerciseHistory,
 	HISTORY_TIMEOUT_MS,
 	sessionsOf,
+	settledSessions,
 	type ExerciseHistory,
 	type HistorySet
 } from './exercise-history.ts';
@@ -29,7 +30,7 @@ const set = (id: number, workoutId: string, setIndex: number, at: string): Histo
 });
 
 const HISTORY: ExerciseHistory = {
-	exercise: { id: 'back_squat', name: 'Back squat' },
+	exercise: { id: 'back_squat', name: 'Back squat', measure: 'reps', loadType: 'external' },
 	previous: null,
 	sets: [set(2, W1, 2, '2026-11-05T18:10:00.000Z'), set(1, W1, 1, '2026-11-05T18:05:00.000Z')],
 	next: 1,
@@ -146,5 +147,55 @@ describe('sessionsOf', () => {
 			[W2, [2, 4]],
 			[W1, [1, 3]]
 		]);
+	});
+});
+
+describe('settledSessions', () => {
+	/** Seven workouts of three sets (a top set, then two back-offs), newest first, as 20-set pages. */
+	const workouts = Array.from(
+		{ length: 7 },
+		(_, n) => `00000000-0000-4000-8000-0000000000${String(n + 1).padStart(2, '0')}`
+	);
+	const all = workouts.flatMap((workoutId, n) =>
+		[3, 2, 1].map((setIndex) => ({
+			...set(
+				n * 3 + (3 - setIndex) + 1,
+				workoutId,
+				setIndex,
+				`2026-11-${20 - n}T18:0${setIndex}:00.000Z`
+			),
+			weight: setIndex === 1 ? 100 : 85
+		}))
+	);
+	const first = all.slice(0, 20);
+	const second = all.slice(20);
+
+	it('leaves out the session the last set of a page belongs to while a page follows', () => {
+		const loaded = settledSessions(first, true);
+		expect(loaded.map((s) => s.workoutId)).toEqual(workouts.slice(0, 6));
+		for (const session of loaded) expect(session.sets.map((x) => x.setIndex)).toEqual([1, 2, 3]);
+		// The cut session (the 7th, with its two newest sets here) is not among them.
+		expect(first.at(-1)!.workoutId).toBe(workouts[6]);
+	});
+
+	it('brings it back whole once the next page has loaded', () => {
+		const loaded = settledSessions([...first, ...second], false);
+		expect(loaded.map((s) => s.workoutId)).toEqual(workouts);
+		expect(loaded[6]!.sets.map((x) => [x.setIndex, x.weight])).toEqual([
+			[1, 100],
+			[2, 85],
+			[3, 85]
+		]);
+	});
+
+	it('holds the last session back on a middle page too', () => {
+		const loaded = settledSessions(all.slice(0, 11), true);
+		expect(loaded.map((s) => s.workoutId)).toEqual(workouts.slice(0, 3));
+	});
+
+	it('keeps a lone session, so a history never reads as empty, and every session on the last page', () => {
+		expect(settledSessions(all.slice(0, 2), true).map((s) => s.sets.length)).toEqual([2]);
+		expect(settledSessions(first, false)).toHaveLength(7);
+		expect(settledSessions([], true)).toEqual([]);
 	});
 });

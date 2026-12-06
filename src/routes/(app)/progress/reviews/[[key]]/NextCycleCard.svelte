@@ -24,6 +24,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import type { IsoDate } from '#lib/domain/calendar.ts';
+	import { reviewLinkPreload } from '#lib/ui/analytics/review-link.ts';
 	import Badge from '#lib/ui/components/Badge.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ChoiceGroup from '#lib/ui/components/ChoiceGroup.svelte';
@@ -175,6 +176,7 @@
 				<Button
 					variant="secondary"
 					href={resolve('/(app)/progress/reviews/[[key]]', {})}
+					data-sveltekit-preload-data="off"
 					data-testid="next-cycle-not-now">Not now</Button
 				>
 			</div>
@@ -182,10 +184,14 @@
 	{/if}
 
 	{#if next.link}
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the plan's path, from next-cycle-data.ts -->
-		<a class="link" href={next.link.href} data-testid="next-cycle-link"
-			>{next.link.label} <span aria-hidden="true">→</span></a
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- the plan's path, from next-cycle-data.ts -->
+		<a
+			class="link"
+			href={next.link.href}
+			data-sveltekit-preload-data={reviewLinkPreload(next.link.href)}
+			data-testid="next-cycle-link">{next.link.label} <span aria-hidden="true">→</span></a
 		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/if}
 </section>
 

@@ -28,6 +28,7 @@ import {
 	query,
 	resetReviews,
 	seedReview,
+	weeksWrittenAfter,
 	type SeededReview
 } from './review-support';
 import { captureScreen, gotoHydrated } from './support';
@@ -65,11 +66,23 @@ async function tableRow(scope: Locator, label: string): Promise<string[]> {
 	return (await row.locator('td').allTextContents()).map((t) => t.trim());
 }
 
-/** Create the week's review from the list, and open it. */
+/**
+ * Open the week's review from the list, whose first load after the seed (this is it) wrote it. On a
+ * Sunday that load wrote this week's review and the block's instead (every session of this week is
+ * logged) and only the next load writes last week's, so it is a 'Not reviewed' row that writes when
+ * tapped, and opens it.
+ */
 async function createReview(page: Page) {
 	await gotoHydrated(page, LIST);
-	const form = page.locator(`[data-testid="review-create"]:has(input[value="${weekOf()}"])`);
-	await form.getByRole('button').click();
+	const row = page.locator(`[data-key="w-${weekOf()}"]`);
+	if (!weeksWrittenAfter(seeded, 1).includes(weekOf())) {
+		await expect(
+			page.locator(`[data-key="w-${seeded.weekStart}"] [data-testid="review-row"]`)
+		).toHaveCount(1);
+		await row.getByTestId('review-create').getByRole('button').click();
+	} else {
+		await row.getByTestId('review-row').click();
+	}
 	await expect(page).toHaveURL(new RegExp(`${reviewUrl()}$`));
 }
 

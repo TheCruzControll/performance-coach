@@ -165,6 +165,37 @@ and updates milestones.md.
   its own cut or a lazy split (docs/performance.md). Not here: Log today's weight, changing an
   entry, Weigh-ins and the goal (`v2/18d` to `v2/18f`). The e2e run (`e2e/progress-weight.serial.e2e.ts`)
   is CI's to prove.
+- **Instrument v2 reviews write themselves, and the list is rows (`v2/17b`), the second of eight for
+  `v2/17`.** Loading Reviews writes the review that is due (`ensureDueReviews` in
+  `review-prompt.server.ts`, called first by `loadReviews`): with a current program, the block when it
+  is reviewable, then the week the plan covers, each in its own try, so a write that fails is
+  recorded (`load: 'reviews-write'`), returned and never fails the load. The services re-read the
+  live review under the owner's lock, so two tabs, a second load or Today's `?/createCycle` write
+  once (`tests/integration/reviews/auto-write.test.ts`, which holds the lock while two loads reach
+  it). `loadReviewPrompt` takes `write: true` for v2/17h; nothing passes it yet, so Today and
+  Progress's home still only read. The list has no Create button: `ReviewList.svelte` is one list
+  of `ListRow`s (a review to read is the bold row 'Ready', the others say '5 of 6', `toRead` and
+  `listSubline` now take the current program, read once by `loadReviews`), and a review that is not
+  written is a row-shaped submit button that writes it when tapped ('Not written yet' for a due one
+  whose write failed, 'Not reviewed' for an older week): 'Writing…', 'Try again' with a red alert
+  line, 'Not ready' with the date and 'Offline'. The running block and this week in progress are
+  the note under the list. An empty list is one statement at the foot ('No reviews yet'), a list
+  that did not load the same with Try again; the screen is the split at Profile's measure from 1024
+  px, with the list column at spec 12.3's positions. The review in its pane is still M6's until
+  `v2/17c` to `v2/17g`, with a temporary 'All reviews' link back on a phone. Carried from v2/17a's
+  review: the hard-sets chip says 'Weekly mean over the block' or names the week the mean starts
+  from, a lift's Up or Down is decided on the figure its words show, and `reviewsPage`'s
+  docstring says it reads three values from the snapshot column. `cycleTitle` and `CYCLE_IN_PROGRESS`
+  are gone. `pnpm db:explain` now runs the loads with ensure's reads (a written review, so no
+  write is timed); the e2e run and the budgets are CI's to prove. Its fix round after the first
+  review: the e2e specs read a Sunday (this week and the block are written, last week is a row that
+  writes when tapped) as well as any other day; the links into Reviews do not preload (a hover
+  would have written a review); the list is `role="list"`, a refusal is `role="status"`, a written
+  row at a desk and Try again keep the focus; and `docs/testing.md`'s manual checks 16 and 17 and
+  `docs/performance.md` carry the new list and the measured figures. Its second fix round: the
+  Sunday specs count the loads (a Sunday's second load writes last week, which CI showed), the
+  coach's proposal, source and answer links into Reviews do not preload either, and Try again on a
+  phone with a review open focuses that review's title.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin
@@ -199,6 +230,23 @@ and updates milestones.md.
   to the first new row; Try again, once it loads, focuses the page's heading, and says its
   statement afresh when it fails again; a run's time breaks inside its column at 320 px; the
   design page's budget notice expects its third row.
+- **Instrument v2 what the coach knows as one list, in Profile and from History (`v2/20b`), the
+  second of seven for `v2/20`.** What the coach knows is a page, `/profile/coach`, not a sheet over
+  History (`KnowsButton` is gone): one list of the records' own words, each saying where it came
+  from (Goals, Your plan, Workout and its day, You said and its day, Not now and its day) beside
+  the row from 1024 px and in the row's sheet on a phone, and each with somewhere to go opening a
+  sheet with one link row to its source ('Change it in Profile', 'See the workout', 'See it in
+  your plan', 'See the proposal'); a decision or a trend with no screen is a plain row. History's
+  About your coach gains 'What it knows about you' (Back says History), Profile's App group gains
+  'What the coach knows' (Back says Profile; from 1024 px Profile's list sits beside it with the
+  row current), and the page's load (`knows.server.ts`) reads the memory with no write. Nothing
+  known yet is a statement with Goals and Equipment rows; a load that fails is the statement
+  'What the coach knows didn’t load' with Try again. `knowsView` moved to `src/lib/ui/coach` and
+  returns items; `GET /api/coach/memory` answers `{ asOf, items }`. Forget comes in `v2/20c`. Q1,
+  Q3, Q4 and Q11 are the defaults in `docs/known-issues.md`. Carried from `v2/20a`'s review: Every
+  answer's last page moves focus only if the owner has not moved it, the Show older test no longer
+  asks for 90 s, a failed Try again's re-inserted statement is tested, and the 320 px test seeds a
+  run a day back. The e2e run, the budgets and the explain timings are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
@@ -235,6 +283,31 @@ and updates milestones.md.
   transition that never began (`BottomSheet` now closes it at once), and a second tap on a
   closing sheet's row undid the first (`ClockSheet` ignores it). The e2e run and the unit run
   are CI's to prove.
+- **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
+  Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
+  places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
+  (plain rows with no detail lines, 'Something hurts', Skip worded by the segment, 'Skip to the
+  cool-down'; 'I ran it differently' waits for the run view that gives `ondifferent`), and the
+  effort scale's 'Leave it out' is underlined. Under the screens: the Shell hides the clock while a view's own back shows (`ActiveWorkout.back`, which `TopLine`
+  words with `backLabel`) and always on a class, and leaves a class's Finish to its view
+  (`ActiveWorkout.session` carries the class's × menu rows, which `WorkoutMenu` draws).
+  `FinishScreen` has the run's Done (Distance, Time, Interval pace; the open-segments sentence;
+  'How hard was the run?', 1 to 10, written as the run's own effort at once and carried by Finish
+  as the session RPE), a class's Finished facts, and its own document title ('Done · Run' and so
+  on). Departures: the rest rows' words live in `ClockSheet` since v2/11a moved them, so they say
+  'the recovery' there, and a run's clock sheet has no Reset (the kept time would read 0). From
+  13a's review: the kept time is at most a day, Segments shows a free segment at hand as a Now row
+  and counts only the plan, 'Leave it out' has its underline and hover. Fix round 1 (review): Done's
+  document title goes back to the workout's when Done is left (the Shell keeps it, as Svelte never
+  restores a `<title>`), the Shell clears `ActiveWorkout.back` and `.session` when the view goes,
+  the sheet's Back link is 44 px wide, and focus mode's layout stays in `/workout`'s page CSS
+  (v2/13f moves it when the run and class pages take focus): in the Shell it was inlined into all
+  three workout pages. Precache: the budgets job on the first head measured 289 files and
+  1,089.9 KB decoded (460.0 KB gzip; run 47658250596), 10.3 KB over main's 1,079.6 KB, including
+  v2/11a's +3.3 KB, so 13b cost about +7 KB, not the +4.5 KB estimated. Keeping the CSS in the
+  page takes back 2.7 KB: 289 files and 1,087.2 KB decoded (459.7 KB gzip), measured on the fix
+  round's head (run 47660548288). The unit run, the e2e run (the strength focus specs
+  prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
@@ -312,11 +385,39 @@ and updates milestones.md.
   (`v2/16d`) are not in it. `workout-history.serial`, `journey-strength`, `journey-run-muay-thai`,
   `progress.serial` (its stats fit), `exercise-history.serial` (the opener's text) and the deployed
   `expectDetail` changed; the e2e run and the integration test are CI's to prove. CI measured the
-  route at 57.2 KB of JavaScript and 12.3 KB of CSS (2.2 KB of headroom for `v2/16e`) and the
-  precache unchanged at 289 files and 1,099.2 KB (`docs/performance.md`). Review's fixes: a value
+  route at the review's head (run 47652423000) at 57.3 KB of JavaScript and 12.3 KB of CSS (2.2 KB
+  of headroom for `v2/16e`) and the precache unchanged at 289 files and 1,099.1 KB, before PR 804
+  (`docs/performance.md`). Review's fixes: a value
   at a row's end (What happened, a class's facts) wraps instead of running past the row, the two
   values of a row are separated in its text, the e2e patterns allow a row's own spaces, and the
   detail is checked at 320 and 393 px and, with axe, at a desk.
+- **Instrument v2 a lift's last times (`v2/16d`), the fourth of five for `v2/16`, built beside
+  16a to 16c.** The sheet a lift's name opens, in History, on the workout's hint and from a coach
+  source, is restyled in one go (`v2/11` does not touch it again). A lead, 'Best estimated max
+  123.5 kg', then one 60 px row a session, newest first: its day, its working sets ('4 × 5',
+  '4 × 4–5', '3 × 0:45', 'Not done') and its heaviest load ('102.5 kg', '+10 kg', '−20 kg'), by the
+  exercise's own measure and load type, which the history answer already carried and its client
+  type now names. A row is not a link, so it never leaves the workout. Each set's line and the Rep
+  PRs are gone (every set is on that session's History page, the rep maxes on the exercise page);
+  'See trends' is 'See this lift in Progress', and Ask the coach stays. Every state is one line and
+  at most one thing to do: three empty rows while it loads, a red alert line with Try again,
+  offline with the device's session as one row or with Try again, one line for an exercise that is
+  gone or has no sets. Show older is a text row, busy and never disabled. The title reads 'Back
+  squat, last times'. Carried from `v2/16c`'s review: `PastRows` puts one space, not two, between
+  a name and its first value (pinned on the raw text), the narrow-screen e2e measures a value's
+  words (a box that ends at the row's edge could not fail), the desk axe test is `test.slow()`,
+  and the 16c figures are the review's head's (run 47652423000: route 57.3 KB of JavaScript and
+  12.3 KB of CSS, precache 289 files and 1,099.1 KB before PR 804, explain 12.5 ms median, 14.8 ms
+  p95). `exercise-history.serial` (the rows, the loading rows, a gone exercise, no sets, Show older
+  failing, the 480 px dialog's rows), `coach-exercise-sheet.serial`, `exercise-trends-link.serial`,
+  `design-workout.e2e`, `journey-strength.serial` and `season-story` changed. Review fixes: a page
+  holds 20 sets, so the session its last set belongs to may go on in the next; it is left out of the
+  rows until Show older brings it in whole (`settledSessions`), instead of being summarised from
+  part of its sets. Focus the pressed Try again or Show older held returns to the sheet when it
+  goes; the workout's opener passes the exercise's measure and load type, so offline its device
+  session reads '+10 kg' as the online row does. CI's `pnpm budgets` on the final head (run 47660362497) measured
+  the precache at 287 files and 1,079.0 KB decoded (456.3 KB gzip), 0.6 KB under main's 1,079.6 KB,
+  and the history route at 57.3 KB of JavaScript and 11.3 KB of CSS.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

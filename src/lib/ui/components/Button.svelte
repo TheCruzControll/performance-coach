@@ -26,6 +26,11 @@
 		icon?: IconName;
 		iconEnd?: IconName;
 		loading?: boolean;
+		/**
+		 * Working, as `loading` is (the spinner, aria-busy), but still enabled: it keeps the focus
+		 * (a Try again that may fail again). The caller ignores a second press.
+		 */
+		busy?: boolean;
 		disabled?: boolean;
 		/** Stretch to the container width. */
 		block?: boolean;
@@ -40,6 +45,8 @@
 		/** The id of the sub-screen this opens, so closing it can put the focus back here. */
 		'data-opens'?: string;
 		'data-testid'?: string;
+		/** SvelteKit's preload mode for this link ('off' for a page whose load writes). */
+		'data-sveltekit-preload-data'?: 'hover' | 'tap' | 'off';
 		children: Snippet;
 	}
 
@@ -51,6 +58,7 @@
 		icon,
 		iconEnd,
 		loading = false,
+		busy = false,
 		disabled = false,
 		block = false,
 		onclick,
@@ -63,7 +71,7 @@
 </script>
 
 {#snippet content()}
-	{#if loading}
+	{#if loading || busy}
 		<Spinner size={iconSize} />
 	{:else if icon}
 		<Icon name={icon} size={iconSize} />
@@ -95,7 +103,7 @@
 		data-variant={variant}
 		data-size={size}
 		disabled={disabled || loading}
-		aria-busy={loading || undefined}
+		aria-busy={loading || busy || undefined}
 		{onclick}
 		{onpointerdown}
 		{...aria}

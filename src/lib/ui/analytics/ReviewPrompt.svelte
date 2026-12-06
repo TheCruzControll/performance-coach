@@ -22,6 +22,7 @@
 	import Button from '../components/Button.svelte';
 	import EmptyState from '../components/EmptyState.svelte';
 	import Icon from '../components/Icon.svelte';
+	import { reviewLinkPreload } from './review-link.ts';
 	import type { ReviewPromptView } from './review-prompt';
 
 	let { review }: { review: ReviewPromptView } = $props();
@@ -63,7 +64,11 @@
 	>
 		{#snippet actions()}
 			{#if review.href}
-				<Button href={review.href} variant="secondary" iconEnd="arrow-right">See your review</Button
+				<Button
+					href={review.href}
+					data-sveltekit-preload-data={reviewLinkPreload(review.href)}
+					variant="secondary"
+					iconEnd="arrow-right">See your review</Button
 				>
 			{:else if review.create}
 				<form method="POST" action={review.create.action} use:enhance={submit}>

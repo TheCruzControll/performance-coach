@@ -1,13 +1,14 @@
 /**
- * A review to do on Today and Progress (m6 review-entry-points; Instrument v2, v2/06b): when a
- * week completes, Today's one line under the day reads 'Last week · Review ready' and opens
- * Progress → Reviews, where it is created; when a block completes, the block is Today's day
- * ('Done'), its button the review's create form, Review the block. Progress's Overview leads
- * with the prompt (ReviewPrompt), one tap from creating and opening it, then 'See your review'.
+ * A review to do on Today and Progress (m6 review-entry-points; Instrument v2, v2/06b, v2/17b):
+ * when a week completes, Today's one line under the day reads 'Last week · Review ready' and opens
+ * Progress → Reviews, which writes it on load (reviews write themselves); when a block completes,
+ * the block is Today's day ('Done'), its button the review's create form, Review the block.
+ * Progress's Reviews row reads 'Ready to review' until the review is written, then 'One to read'.
  *
  * - week-complete: Today's line, under the day, with Start still above the tab bar on a 393 × 659
- *   phone; it opens the reviews list, whose Create opens the review. Once reviewed, no line.
- *   Overview's Create states: pending (aria-busy, a second tap posts nothing: one row), a 500
+ *   phone; it opens the reviews list, which has written the review and lists it, Ready. Once
+ *   reviewed, no line. The list's row that writes a review whose write failed
+ *   (`pc-test-fail=reviews-write`): pending (aria-busy, a second tap posts nothing: one row), a 500
  *   with Try again that recovers, offline (disabled, Chromium). On a Sunday the block's last week is
  *   done too and Today offers the block instead (block-end covers it), so these skip.
  * - block-end: Today's day is the block; Review the block creates and opens its review, and Today
@@ -21,7 +22,13 @@
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import {
+	expect,
+	test,
+	type APIRequestContext,
+	type BrowserContext,
+	type Page
+} from '@playwright/test';
 import { weekdayOf } from '../src/lib/domain/calendar';
 import { DESKTOP, boxOf, expectNoSideScroll } from './desktop';
 import { cycleReviews, weeklyReviews } from './oracles/reviews';
@@ -35,7 +42,7 @@ import {
 	type ReviewScenario,
 	type SeededReview
 } from './review-support';
-import { captureScreen, gotoHydrated } from './support';
+import { captureScreen, gotoHydrated, ORIGIN } from './support';
 
 test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
@@ -43,14 +50,18 @@ test.describe.configure({ mode: 'serial' });
 const LIST = '/progress/reviews';
 const SUNDAY = 'On a Sunday the block’s last week is done too: Today offers the block instead';
 const OVERVIEW = '/progress';
+/** TEST ONLY: while it is set, the creates a reviews load asks for fail, so the due week is a row. */
+const failWrites = (context: BrowserContext) =>
+	context.addCookies([{ name: 'pc-test-fail', value: 'reviews-write', url: ORIGIN }]);
 
 const weekOf = (seeded: SeededReview) =>
 	seeded.review.kind === 'weekly' ? seeded.review.weekStartsOn : '';
 const isSunday = (seeded: SeededReview) => weekdayOf(seeded.today) === 'sun';
 const promptOf = (page: Page) => page.getByTestId('review-prompt');
 /**
- * The reviews list's Create for the seeded week: its form and its submit (ReviewList). The list puts
- * the cycle reviews and this week's row before last week's, so the row is found by its week.
+ * The reviews list's row that writes the seeded week's review, when its write failed: its form and
+ * its submit (ReviewList). The list puts the cycle reviews before the weeks, so the row is found by
+ * its week.
  */
 const listCreate = (page: Page, seeded: SeededReview) =>
 	page.locator(
@@ -63,7 +74,7 @@ const day = (page: Page) => page.getByTestId('today-day');
 const reviewLine = (page: Page) => page.locator('[data-testid="today-line"][data-kind="review"]');
 /** Today's button for a block to review: its create form's submit. */
 const reviewBlock = (page: Page) => day(page).getByTestId('review-block');
-/** Create's POST from a prompt: the reviews screen's own actions. */
+/** The write row's POST: the reviews screen's own action. */
 const isCreate = (url: URL) => url.pathname === LIST && url.search === '?/create';
 /** Review the block's POST from Today: the reviews screen's cycle action. */
 const isCreateCycle = (url: URL) => url.pathname === LIST && url.search === '?/createCycle';
@@ -115,10 +126,16 @@ test.describe('week-complete, on Today', () => {
 		await auditBothThemes(page, 'Today, a week to review');
 		await captureScreen(page, testInfo, 'review-entry-today-phone');
 
-		// The line opens the reviews list, whose row creates the week's review and opens it.
+		// The line opens the reviews list, which writes the week's review on load and lists it, ready
+		// to read: no Create to press. The row opens it.
+		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(0);
 		await line.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-		await listCreate(page, seeded).getByRole('button').click();
+		const row = page.locator(`[data-key="w-${weekOf(seeded)}"] [data-testid="review-row"]`);
+		await expect(row).toContainText('Ready');
+		await expect(listCreate(page, seeded)).toHaveCount(0);
+		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
+		await row.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${weekOf(seeded)}$`));
 		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
 
@@ -165,6 +182,7 @@ test.describe('week-complete, on Today', () => {
 		test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
 		seeded = await seedOnboarded(request, 'week-complete');
 		test.skip(isSunday(seeded), SUNDAY);
+		await failWrites(context);
 		await gotoHydrated(page, LIST);
 		// Going offline while the service worker installs would fail its install: let it take
 		// control first.
@@ -174,9 +192,7 @@ test.describe('week-complete, on Today', () => {
 		await expect(listCreate(page, seeded).getByRole('button')).toBeEnabled();
 		await context.setOffline(true);
 		await expect(listCreate(page, seeded).getByRole('button')).toBeDisabled();
-		await expect(listCreate(page, seeded).getByTestId('create-offline')).toHaveText(
-			'You’re offline'
-		);
+		await expect(listCreate(page, seeded).getByTestId('create-offline')).toHaveText('Offline');
 		await context.setOffline(false);
 		await expect(listCreate(page, seeded).getByRole('button')).toBeEnabled();
 		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(0);
@@ -187,19 +203,21 @@ test.describe('week-complete, on Today', () => {
 		test.use({ serviceWorkers: 'block' });
 
 		test('a 500 shows Try again inside the list’s create row, and Try again resends and opens the review', async ({
-			page
+			page,
+			context
 		}) => {
 			test.skip(isSunday(seeded), SUNDAY);
 			const week = weekOf(seeded);
+			await failWrites(context);
 			await gotoHydrated(page, LIST);
 			await page.route(isCreate, (route) =>
 				route.fulfill({ status: 500, contentType: 'application/json', body: '{"type":"error"}' })
 			);
 			await listCreate(page, seeded).getByRole('button').click();
 			await expect(listCreate(page, seeded).getByTestId('create-failed')).toContainText(
-				'Couldn’t create this review'
+				'Couldn’t write this review'
 			);
-			await expect(listCreate(page, seeded).getByRole('button')).toHaveText('Try again');
+			await expect(listCreate(page, seeded).getByRole('button')).toContainText('Try again');
 			await expect(page.getByTestId('error-view')).toHaveCount(0);
 			await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 			expect(await weeklyReviews(week)).toHaveLength(0);
@@ -212,12 +230,14 @@ test.describe('week-complete, on Today', () => {
 
 		test('the list’s Create is busy while it posts, a second tap posts nothing, it opens the review, and Progress then reads One to read', async ({
 			page,
+			context,
 			request
 		}) => {
 			// The Try again test above wrote the review: start again from none.
 			seeded = await seedOnboarded(request, 'week-complete');
 			test.skip(isSunday(seeded), SUNDAY);
 			const week = weekOf(seeded);
+			await failWrites(context);
 			await gotoHydrated(page, LIST);
 			let posts = 0;
 			let release!: () => void;
@@ -390,9 +410,15 @@ test.describe('week-complete, on Progress', () => {
 		await auditBothThemes(page, 'Progress, a week to review');
 		await captureScreen(page, testInfo, 'review-entry-progress-phone');
 
+		// The home only reads (v2/17h will have it write): the list does, on load, and lists it Ready.
 		await reviewsRow(page).click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-		await listCreate(page, seeded).getByRole('button').click();
+		await expect(listCreate(page, seeded)).toHaveCount(0);
+		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
+		await page
+			.locator(`[data-key="w-${weekOf(seeded)}"] [data-testid="review-row"]`)
+			.filter({ hasText: 'Ready' })
+			.click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${weekOf(seeded)}$`));
 		expect(await weeklyReviews(weekOf(seeded))).toHaveLength(1);
 

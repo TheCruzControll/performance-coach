@@ -7,11 +7,14 @@
  * - The key is 'w-YYYY-MM-DD' (a weekly review, by its Monday), 'c-<uuid>' (a cycle review, by
  *   any revision's id: its block's live review shows) or absent (the list alone). A malformed key,
  *   a week with no review and an unknown cycle review are the 404 page in the shell.
- * - Cycle rows (cycleRows) come first: the block to review (due, or still running), then each
+ * - Reviews write themselves (spec v2/17, section 3): the load first writes the review that is due
+ *   (ensureDueReviews), so the list shows it as a review. A review whose write failed, and an older
+ *   week never reviewed, are rows that write when tapped; a running block and this week in progress
+ *   are the list's note.
+ * - Cycle rows (cycleRows) come first: the block to review (only when its write failed), then each
  *   cycle review, newest first. The cycle view is cycle-data.ts's.
- * - The list is newest first: this week while it has no review (due once every session is done
- *   or skipped, otherwise in progress), then each week back to the oldest review on the page,
- *   reviewed or 'Not reviewed yet'.
+ * - The list is newest first: each week back to the oldest review on the page, reviewed or
+ *   'Not reviewed'. The review to read (review-words.ts toRead) is the bold row, 'Ready'.
  * - Next week's card (nextWeekView): the changes still open with each one's why, its half step
  *   and whether its session has passed, or what was decided, or why nothing is proposed.
  * - The selected review's write-up (reviewNarration): stored, being written, or why there is none,
@@ -61,9 +64,21 @@ import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
 import type { TileVerdict } from '#lib/ui/analytics/verdict-words.ts';
 import { ASK_QUESTIONS, askHref } from '#lib/ui/ask-link.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
+import { ensureDueReviews } from '../../review-prompt.server.ts';
 import { slotWords } from '../../progress-words.ts';
-import { cycleKey, cycleReviewData, cycleTitle, type CycleReviewData } from './cycle-data.ts';
+import { cycleKey, cycleReviewData, type CycleReviewData } from './cycle-data.ts';
 import { nextCycleView } from './next-cycle-data.ts';
+import {
+	blockTitle,
+	EMPTY_LEAD,
+	EMPTY_STATEMENT,
+	listNote,
+	listSubline,
+	sessionsValue,
+	toRead,
+	weekTitle,
+	type SessionCounts
+} from './review-words.ts';
 import { reviewSections, type SectionView } from './sections.ts';
 import {
 	linesOf,
@@ -76,7 +91,7 @@ import {
 /** The reviews one list shows: a page of the store's largest, about a year of weeks. */
 export const LIST_LIMIT = REVIEWS_PAGE.max;
 
-/** At most this many older weeks with no review are listed, each with its Create. */
+/** At most this many older weeks with no review are listed, each a row that writes it when tapped. */
 export const NOT_REVIEWED_MAX = 8;
 
 export type ReviewKey = { kind: 'weekly'; weekStartsOn: IsoDate } | { kind: 'cycle'; id: string };
@@ -100,15 +115,26 @@ export function changeWords(value: number, size: string): string {
 export const weeklyKey = (weekStartsOn: IsoDate) => `w-${weekStartsOn}`;
 
 export interface ReviewRow {
-	/** reviewed; due: reviewable now; in_progress: this week, not yet; not_reviewed: an older week. */
-	state: 'reviewed' | 'due' | 'in_progress' | 'not_reviewed';
+	/**
+	 * reviewed: written; due: reviewable now and its write failed ('Not written yet'); not_reviewed:
+	 * a week never reviewed ('Not reviewed'). The two that are not written are rows that write when
+	 * tapped (ReviewList.svelte). This week in progress and a running block are not rows: the note
+	 * says them.
+	 */
+	state: 'reviewed' | 'due' | 'not_reviewed';
 	key: string;
+	/** The week's Monday, or the block's first day. */
 	weekStartsOn: IsoDate;
-	/** 'Week of 2 Nov'. */
+	/** 'Week of 9 November', 'Base block' (review-words.ts). */
 	title: string;
-	/** The review's summary, or what the row's state means. */
-	text: string;
-	/** A cycle row's block: what its Create posts. */
+	/**
+	 * What the row says at its end: 'Ready' for the review to read, else its sessions ('5 of 6'),
+	 * or 'Not written yet' / 'Not reviewed'; null for a review written before M6, which has none.
+	 */
+	value: string | null;
+	/** The review to read: its row is the bold one. */
+	ready: boolean;
+	/** A block row's block: what writing it posts. */
 	cycle?: { programId: string; blockLineage: string };
 }
 
@@ -235,11 +261,14 @@ export type ReviewsData =
 	| {
 			failed: false;
 			key: string | null;
+			/** The block whose write failed, each cycle review, then the weeks, newest first. */
 			rows: ReviewRow[];
-			/** No review stored yet. */
-			empty: boolean;
-			/** The block to review, then the cycle reviews (cycleRows). */
-			cycles: ReviewRow[];
+			/** Nothing written, nothing to write: what the screen says instead of a list; null otherwise. */
+			empty: { statement: string; lead: string } | null;
+			/** Under the list's title: the review to read, or what the list holds (listSubline). */
+			subline: string;
+			/** Under the list: when this week's and a running block's review come; null with none. */
+			note: string | null;
 			selected: WeeklyReviewData | CycleReviewData | null;
 	  };
 
@@ -271,24 +300,31 @@ export interface ReviewsDeps extends Pick<TrainingDeps, 'db'> {
 	record?: typeof recordServerError;
 	today?: typeof ownerToday;
 	narration?: typeof reviewNarration;
+	/** Writes the due reviews before the list is read: ensureDueReviews. */
+	ensure?: typeof ensureDueReviews;
 }
 
 const titleOf = (weekStartsOn: IsoDate) => slotWords(weekStartsOn, 'week', false).label;
 
-const STATE_TEXT = {
-	due: 'Ready to review',
-	in_progress: 'In progress · ready after Sunday, or once every session is done or skipped',
-	not_reviewed: 'Not reviewed yet'
-} as const;
+/** What a row of a review not written says at its end. */
+export const NOT_WRITTEN = 'Not written yet';
+export const NOT_REVIEWED = 'Not reviewed';
+/** What the review to read says. */
+export const READY = 'Ready';
 
 /**
- * The list, newest first, from this week back to the oldest review given (last week with none).
- * `due` is the week the services say is reviewable now.
+ * The weekly rows, newest first, from this week back to the oldest review given (last week with
+ * none). `reviews` are the written ones with their sessions; `due` is the week the services say is
+ * reviewable now, which has a row only while its review is not there (`writeFailed`: the load
+ * tried and could not write it, 'Not written yet'; otherwise it is a week nobody reviewed, 'Not
+ * reviewed'). This week with no review and not due has no row: the note says when it comes. `ready`
+ * is the key of the review to read (toRead).
  */
 export function reviewRows(
-	reviews: readonly { weekStartsOn: IsoDate; summary: string }[],
+	reviews: readonly { weekStartsOn: IsoDate; counts: SessionCounts | null }[],
 	due: IsoDate | null,
-	today: IsoDate
+	today: IsoDate,
+	{ ready = null, writeFailed = false }: { ready?: string | null; writeFailed?: boolean } = {}
 ): ReviewRow[] {
 	const byWeek = new Map(reviews.map((r) => [r.weekStartsOn, r]));
 	const thisWeek = mondayOf(today);
@@ -297,43 +333,53 @@ export function reviewRows(
 	let unreviewed = 0;
 	for (let week = thisWeek; week >= oldest; week = addDays(week, -7)) {
 		const review = byWeek.get(week);
-		const base = { key: weeklyKey(week), weekStartsOn: week, title: titleOf(week) };
-		if (review) rows.push({ ...base, state: 'reviewed', text: review.summary });
-		else {
-			const state = week === due ? 'due' : week === thisWeek ? 'in_progress' : 'not_reviewed';
-			if (state === 'not_reviewed' && ++unreviewed > NOT_REVIEWED_MAX) continue;
-			rows.push({ ...base, state, text: STATE_TEXT[state] });
+		const key = weeklyKey(week);
+		const base = { key, weekStartsOn: week, title: weekTitle(week, today) };
+		if (review) {
+			const isReady = key === ready;
+			const value = isReady ? READY : sessionsValue(review.counts);
+			rows.push({ ...base, state: 'reviewed', value, ready: isReady });
+		} else if (week === due && writeFailed) {
+			rows.push({ ...base, state: 'due', value: NOT_WRITTEN, ready: false });
+		} else if (week === thisWeek && week !== due) {
+			continue;
+		} else if (week !== due && ++unreviewed > NOT_REVIEWED_MAX) {
+			continue;
+		} else {
+			rows.push({ ...base, state: 'not_reviewed', value: NOT_REVIEWED, ready: false });
 		}
 	}
 	return rows;
 }
 
-/** What a running block's row says: when its review is ready. */
-export const CYCLE_IN_PROGRESS =
-	'In progress · ready once the block ends, or once its last week is done';
-
-/** The cycle rows: the block to review (due or running), then each cycle review, newest first. */
+/**
+ * The cycle rows: the block to review when its write failed ('Not written yet'), then each cycle
+ * review, newest first. A block still running is not a row: the note says when its review comes.
+ */
 export function cycleRows(
 	items: readonly ReviewListItem[],
-	block: UnreviewedBlock | null
+	block: UnreviewedBlock | null,
+	today: IsoDate,
+	ready: string | null = null
 ): ReviewRow[] {
-	const rows: ReviewRow[] = items.flatMap((i) =>
-		i.kind === 'cycle' && i.startsOn && i.endsOn
-			? [
-					{
-						...{ state: 'reviewed' as const, key: cycleKey(i.id), weekStartsOn: i.startsOn },
-						...{ title: cycleTitle(i.startsOn, i.endsOn), text: i.summary }
-					}
-				]
-			: []
-	);
-	if (!block) return rows;
-	const { programId, blockLineage, startsOn, endsOn, reviewable } = block;
+	const rows: ReviewRow[] = items.flatMap((i) => {
+		if (i.kind !== 'cycle' || !i.startsOn || !i.endsOn) return [];
+		const key = cycleKey(i.id);
+		const isReady = key === ready;
+		return [
+			{
+				...{ state: 'reviewed' as const, key, weekStartsOn: i.startsOn },
+				...{ title: blockTitle(i.name, i.startsOn, today), ready: isReady },
+				value: isReady ? READY : sessionsValue(i.counts)
+			}
+		];
+	});
+	if (!block?.reviewable) return rows;
+	const { programId, blockLineage, startsOn, name } = block;
 	return [
 		{
-			...{ state: reviewable ? 'due' : 'in_progress', key: `b-${blockLineage}` },
-			...{ weekStartsOn: startsOn, title: `${block.name} · ${cycleTitle(startsOn, endsOn)}` },
-			text: reviewable ? STATE_TEXT.due : CYCLE_IN_PROGRESS,
+			...{ state: 'due', key: `b-${blockLineage}`, weekStartsOn: startsOn, ready: false },
+			...{ title: blockTitle(name, startsOn, today), value: NOT_WRITTEN },
 			cycle: { programId, blockLineage }
 		},
 		...rows
@@ -669,7 +715,12 @@ export async function reviewNarration(
 /** The decisions whose changes the card lists for deciding. */
 const OPEN: readonly string[] = ['undecided', 'partly_past'];
 
-/** The reviews screen on the owner's day at `now`: 404 for a bad key, failing soft otherwise. */
+/**
+ * The reviews screen on the owner's day at `now`: 404 for a bad key, failing soft otherwise. Reviews
+ * write themselves: the due week and block are written first (ensureDueReviews, which never fails
+ * the load: a write that failed is a row that writes when tapped), so the list that follows reads
+ * them as reviews. Two tabs loading at once write once (the services lock the owner's reviews).
+ */
 export async function loadReviews(
 	ownerId: string,
 	{ key, origin }: ReviewsRequest,
@@ -686,30 +737,38 @@ export async function loadReviews(
 		current = getCurrentProgram,
 		record = recordServerError,
 		today: dayOf = ownerToday,
-		narration = reviewNarration
+		narration = reviewNarration,
+		ensure = ensureDueReviews
 	}: ReviewsDeps = {}
 ): Promise<ReviewsData> {
 	const parsed = parseReviewKey(key);
 	if (parsed === undefined) error(404, 'Not found');
 	try {
 		const today = await dayOf(ownerId, now, { db });
-		// One query at a time: each read finishes before the next starts.
+		// One query at a time: each read finishes before the next starts. The due reviews are
+		// written first, so the reads that follow find them.
+		const { failed } = await ensure(ownerId, today, { db, errorsDb, origin });
 		const page = await list(ownerId, { limit: LIST_LIMIT }, { db });
 		const due = await reviewable(ownerId, today, { db });
 		const unreviewed = await block(ownerId, today, { db });
+		const program = await current(ownerId, today, { db });
+		const ready = toRead(page.items, today, program);
 		const weekly = page.items.flatMap((item) =>
 			item.kind === 'weekly' && item.startsOn
-				? [{ weekStartsOn: item.startsOn, summary: item.summary }]
+				? [{ weekStartsOn: item.startsOn, counts: item.counts }]
 				: []
 		);
-		const cycles = cycleRows(page.items, unreviewed);
+		const dueWeek = due?.weekStartsOn ?? null;
+		const writeFailed = dueWeek !== null && failed.some((f) => f.key === weeklyKey(dueWeek));
+		const cycles = cycleRows(page.items, unreviewed, today, ready);
+		const rows = [...cycles, ...reviewRows(weekly, dueWeek, today, { ready, writeFailed })];
+		// Nothing written and nothing the owner could write: the list says when the first comes.
+		const idle = page.items.length === 0 && !writeFailed && !unreviewed?.reviewable;
+		const running = unreviewed && !unreviewed.reviewable ? unreviewed : null;
 		let selected: WeeklyReviewData | CycleReviewData | null = null;
 		if (parsed?.kind === 'cycle') {
 			const shown = await cycleView(ownerId, parsed.id, today, { db });
 			// A late start's bridge is numbered in the program's weeks, from its start.
-			const program = shown.previews.some((p) => p.dates.bridge)
-				? await current(ownerId, today, { db })
-				: null;
 			const next = nextCycleView(shown, { today, programStartsOn: program?.startsOn ?? null });
 			selected = cycleReviewData(shown, page.items, cycles, next);
 		}
@@ -734,12 +793,20 @@ export async function loadReviews(
 				);
 				return undefined;
 			});
+		const thisWeek = mondayOf(today);
 		return {
 			failed: false,
 			key: key ?? null,
-			rows: reviewRows(weekly, due?.weekStartsOn ?? null, today),
-			empty: page.items.length === 0,
-			cycles,
+			rows: idle ? [] : rows,
+			empty: idle ? { statement: EMPTY_STATEMENT, lead: EMPTY_LEAD } : null,
+			subline: listSubline(page.items, today, program),
+			note: idle
+				? null
+				: listNote({
+						weekInProgress:
+							!weekly.some((w) => w.weekStartsOn === thisWeek) && dueWeek !== thisWeek,
+						block: running && { name: running.name, endsOn: running.endsOn }
+					}),
 			selected
 		};
 	} catch (err) {

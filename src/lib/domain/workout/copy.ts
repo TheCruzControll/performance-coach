@@ -29,20 +29,23 @@ export const QUICK_ACTION_COPY: Record<QuickAction, ChoiceWords> = {
 	skip: { label: 'Skip exercise', detail: 'Its remaining sets are marked as skipped' }
 };
 
-/** A run's and a class's quick actions (SessionActionsSheet), and the sheet's title. */
+/**
+ * A run's and a class's quick actions (SessionActionsSheet, 'What happened?', v2/13b), the
+ * sheet's title and its rows' words, with no line under a row. A run's skip words are by the
+ * segment (run-screen.ts skipWords).
+ */
 export const SESSION_ACTION_COPY = {
-	title: { run: 'Run options', other: 'Session options' },
-	pain: { label: 'This hurts', detail: 'Stop here and save what you did' },
-	skip: { label: 'Skip this segment', detail: 'Move on to the next one still to run' },
+	title: { run: 'What happened?', other: 'What happened?' },
+	differently: 'I ran it differently',
+	pain: { label: 'Something hurts' },
+	coolDown: 'Skip to the cool-down',
 	swap: {
 		run: {
 			label: 'Swap to a zone 2 bike',
-			detail: 'Ride the rest easy; what you ran stays logged',
 			note: 'The run ends here and a bike session starts. Ride at a pace you could talk at.'
 		},
 		other: {
 			label: 'Swap to a lighter session',
-			detail: 'An easier format for today',
 			note: 'Just for today: your plan stays the same.'
 		},
 		/** The bike option's name; the sheet adds its minutes: 'Zone 2 bike · 25 min'. */

@@ -8,6 +8,22 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **v2/17b's defaults the owner has not confirmed change when a review is written and what the list
+  offers (spec Q1, Q2, Q11).** A review is written by the first load of Reviews that finds it due
+  (Today and Progress's home still only read until `v2/17h`, so Today's 'Review ready' line and a
+  finished block's day lead to the list or the action first); a daily job would write it before any
+  visit. A week never reviewed stays a row 'Not reviewed' that writes when tapped, up to eight, and
+  an owner with no review at all is offered none. 'Ready' is Progress's 'One to read', so no review
+  is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
+  form posted without JavaScript, since the list offers no week that is not reviewable yet; the
+  e2e spec fakes its answer. Until `v2/17c` to `v2/17g` the review in the pane is M6's, in a
+  narrower column at a desk, with a temporary 'All reviews' link back on a phone. A load writes at
+  most one week, the one `reviewableWeek` offers (spec 3.1), so when this week is done early (a
+  Sunday after the last session) the load writes this week's review and the block's, and last week,
+  if it was never opened, is a 'Not reviewed' row on that load and is written by the next one (or
+  by a tap), so the same row reads as a write row and then as a review. Owner question: should one load write every due, covered week (last week too)? The
+  default is one. Closed by: the owner's answer, or a change to the rules in
+  `review-prompt.server.ts` and `load.ts`.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no
@@ -19,6 +35,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   run's before-you-start screen follows v2/10's Q1 (Q15). 13a builds only the words, the kept
   time and the ten scale; no screen of the row shows yet. Closed by: the owner's answers, or
   each default confirmed when the row's last sub-row merges.
+- **A run's header pill can still reset its stopwatch until the run page takes focus mode
+  (v2/13b).** The kept time is the stopwatch less what is logged, so a reset would read 0 until
+  the run passed what was logged. The clock's sheet leaves Reset out for a run, but the run page's
+  header pill, whose paused sheet has it, stays until `v2/13d`; nothing reads the kept time before
+  then. Closed by: `v2/13d` putting the run on the top line's clock.
+- **Done for a run and What happened?'s 'I ran it differently' are not reachable yet (v2/13b).**
+  `FinishScreen` has the run's Done, but the run and class pages are still in header mode, which
+  finish through the finish sheet; 'I ran it differently' needs the run view's entry sheet. The
+  clock sheet's run words ('the recovery', no Reset) cannot render either: the Shell mounts
+  ClockSheet only for a strength view. And focus mode's CSS is `/workout`'s page CSS, so the run
+  page needs it before it takes focus. Closed by: `v2/13d` (the run) and `v2/13f` (the class).
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch
@@ -37,8 +64,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   so no read state is stored and nothing marks a review as read. A start's words use the first
   planned day's own name ('This Wednesday, 4 November'), where Paper's examples are Mondays, and
   'Next Monday, 9 November' for the coming week's Monday from any day, where spec 4.1 says 'This
-  Monday' within six days. Nothing shows them until `v2/17b` to `v2/17g`. Closed by: the owner's
-  answer, or a change to the rules in `review-words.ts`.
+  Monday' within six days. The list shows its words since `v2/17b`; the review's own pages show
+  the rest from `v2/17c` to `v2/17g`. Closed by: the owner's answer, or a change to the rules in
+  `review-words.ts`.
 - **v2/16b's list rests on defaults the owner has not confirmed (spec Q6, the waiting label).** A
   History row's figure ('3 sets', '1.4 km') is read by screen readers only, not drawn, because
   Paper draws one length at the row's end (Q6). The waiting group's label says 'Waiting to send,
@@ -53,6 +81,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   segment as logged, where Paper groups six 800 m repeats into one row and leaves the recoveries
   out (Q7). Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change
   to `pastDetail` (`history.server.ts`) and `WorkoutDetail.svelte`.
+- **v2/16d's last-times sheet rests on defaults the owner has not confirmed (spec Q8, Q9).** The one
+  sheet is Paper's board 7 for every entry point: Paper's board 5 draws it a second way (the
+  exercise's name, 'Up 10 kg in four weeks', each set's reps), which is not built, and the sheet
+  drops each set's line and the Rep PRs (they are on that session's History page and the exercise's
+  Progress page). Two rows of `docs/decisions.md` hold these (board 7 for every entry point, and
+  each state as one line). Closed by: the owner's answer, or a change to `history-words.ts` and
+  `ExerciseHistorySheet.svelte`.
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),
@@ -236,9 +271,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   a phone every screen is anchored at the foot, so nothing moves (spec 15.3);
   `e2e/workout-flow.e2e.ts` checks that on the phone only. Found building v2/10e. Closes when the
   owner confirms the centred column, or asks for the phone's foot anchor at a desk too.
-- **Eleven files still style their own underlined links; screen rows move them to `.text-link`.**
+- **Ten files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
-  ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
+  ReplanNotice, ArchivedSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
 - **Adjust's v2 defaults the owner has not confirmed (`v2/08b2`; spec Q1, Q3, D8).** Adjust steps
@@ -323,8 +358,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **`EmptyState` and `Notice` still take `icon` (and `tone`), and draw neither.** Closes when the
   last screen row drops them.
 - **Some screens still offer two actions in one `EmptyState`.** `ReviewPrompt.svelte:58`,
-  `KnowsSheet.svelte:68`, `StartFlow.svelte:163`. Each closes with its screen row (v2/14, v2/20,
-  v2/11's A2).
+  `StartFlow.svelte:163`. Each closes with its screen row (v2/14, v2/11's A2).
 - **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
   recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
   Closes when the ad-hoc kit maps a type to its discipline.
@@ -520,8 +554,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   on first intent (`import('./SecuritySheets.svelte')`) and cached on first use, not precached;
   offline before that, the tap does nothing and says nothing (as before `v2/23a`). Closes when the
   screen says so, or the sheets are precached.
-- **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
-  opens from Coach (`v2/20`). Found building `v2/21a`.
 - **The composer on a phone (v2/19c).** About 60 px sits between the last message and the composer
   where the design draws 28; text still scrolls in view in the strips beside and under the pill;
   and a toast sits 10 px over the composer's band, which is 18 px over the pill. Whether Stop
@@ -561,6 +593,29 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (a 56rem dialog from 1024 px for its table), so the prop and its `.wide .sheet` rule are dead
   code in every route's CSS. Closes when a sheet needs a table again, or when the prop and the
   rule are removed.
+- **What the coach knows rests on defaults the owner has not confirmed (`v2/20b`, Q1, Q3, Q4,
+  Q11).** Each row is a record in its own words, not Paper's coach-voiced sentence (Q3); the page
+  is one Profile screen, `/profile/coach`, reached from History and from Profile (Q4), titled
+  'What the coach knows' everywhere (Q11); what Profile holds only offers 'Change it in Profile',
+  never Forget (Q1, with `v2/20c`). Closes when the owner answers each, or asks for the other
+  default.
+- **What the coach knows is placed as Profile's other screens are, not as the spec draws it
+  (`v2/20b`).** The spec puts its list at x = 288 and its title at x = 800 and 110 px down at a
+  desk (Paper's 48 px of padding, a 22 px place for the hidden back link, then 40, in the readable
+  column's measure). Profile's split is centred at its own measure (`--content-profile`), so as
+  shipped the list starts at 240.5 px in a 1440 px window, and every Profile screen's title is
+  40 px down. This one matches About this app's, so a move between them keeps the list and the
+  title still, and its e2e checks the list's x and the title's x and y against About's. Closes when
+  the owner asks for Paper's 288, 800 and 110 px, which moves every Profile screen.
+- **A row of what the coach knows with no link never shows its reason (`v2/20b`).** A decision, and
+  a trend whose source is a date, has no sheet in 20b, so its `detail` (for a decision, the coach's
+  why) is drawn nowhere; on a phone its `from` (who decided it, and the day) sits under the words,
+  where spec 4.7.1 says the sheet says it. Closed by: v2/20c giving decisions their sheet, and the
+  owner's answer for link-less trends.
+- **`GET /api/coach/memory` has no reader in the app now (`v2/20b`).** The page reads the same view
+  in its own load, so the endpoint, which answers `{ asOf, items }`, is kept only as the spec says
+  (D20) and is covered by its integration test. Closes when the owner decides the endpoint goes,
+  or something reads it.
 - **History's Usage row has no value yet (`v2/20a`).** Paper's About your coach row says '$1.84
   today'; History's load does not read the day's spend until `v2/20f` rewrites it. Closes with
   `v2/20f`.
@@ -995,6 +1050,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **`e2e/reviews-sections.serial.e2e.ts` hit `deadlock detected` once in `afterAll`'s
+  `resetReviews` (v2/17b, CI run 47645446749, shard 2/4, passed on retry).** The list's loads now
+  write, so a load still in flight when the TRUNCATE in `resetPrograms` ran is the likely cause;
+  that is not confirmed, and nothing in the spec guards against it yet (a wait for the load state
+  does not, since a client navigation's requests come after the page's network first settled).
+  Closes when the shard shows no deadlock over ten runs, or when the cause is found and named here.
 
 - **`/design` → Workout has no specimen of the last set, Done or Finished (v2/10g).** The spec
   (18.5) asks for L1 and `FinishScreen` plain, with a new best and in each Finished state there;

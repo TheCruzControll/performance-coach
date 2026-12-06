@@ -112,6 +112,19 @@ describe('PastRows', () => {
 		);
 	});
 
+	it('puts one space, not two, between the name and its first value (the raw text, uncollapsed)', () => {
+		// `joined` above collapses runs of spaces, which hid a second one before the first value.
+		const raw = (row: PastRow, columns: 'exercise' | 'segment') =>
+			bare(render(PastRows, { props: { rows: [row], columns } }).body).replace(/<[^>]+>/g, '');
+		const squat = raw(exercise, 'exercise');
+		expect(squat).toContain('Back squat 4 × 5 102.5 kg');
+		expect(squat).not.toMatch(/Back squat {2,}/);
+		expect(squat).not.toMatch(/4 × 5 {2,}/);
+		const segment: PastRow = { key: 's', name: 'Warm-up', cols: ['1 km', '6:00 per km'] };
+		expect(raw(segment, 'segment')).toContain('Warm-up 1 km 6:00 per km');
+		expect(raw(segment, 'segment')).not.toMatch(/Warm-up {2,}/);
+	});
+
 	it('keeps a link a link when the list handles a pick', () => {
 		const html = rows({ props: { rows: [link], onselect: () => {} } });
 		expect(html).toContain('<a ');

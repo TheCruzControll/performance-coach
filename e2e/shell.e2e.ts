@@ -263,6 +263,11 @@ test.describe('app shell on an iPhone viewport', () => {
 			'href',
 			'/profile/appearance'
 		);
+		// What the coach knows is a row of the App group, between Appearance and About this app.
+		await expect(page.getByTestId('coach-knows-link')).toHaveAttribute('href', '/profile/coach');
+		await expect(page.getByTestId('coach-knows-link')).toHaveAccessibleName(
+			/^What the coach knows/
+		);
 
 		// A blank profile's units, at the row's end, 15 px: secondary in a 60 px row on a phone;
 		// from 1024 px tertiary in a 44 px row (Paper, 14 · "Profile, goals").

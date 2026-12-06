@@ -291,18 +291,18 @@ const GROUPS: Group[] = [
 		async run({ shot }, { page, request }) {
 			const week = await seedReview(request, 'week-complete');
 			const monday = week.review.kind === 'weekly' ? week.review.weekStartsOn : '';
-			await shot('progress', 'weekly-review-due', () => visit(page, '/progress/reviews'));
+			// Reviews write themselves: the list that loads holds the week's review, ready to read.
+			await shot('progress', 'weekly-review-ready', () => visit(page, '/progress/reviews'));
 			await shot('progress', 'weekly-review', async () => {
 				await visit(page, '/progress/reviews');
-				await page
-					.locator(`[data-testid="review-create"]:has(input[value="${monday}"])`)
-					.getByRole('button')
-					.click();
+				// The second load of the list: on a Sunday the first wrote this week's review and the
+				// block's and this one writes last week's, so last week's is a review row on any day.
+				await page.locator(`[data-key="w-${monday}"]`).getByTestId('review-row').click();
 				await page.waitForURL(new RegExp(`/progress/reviews/w-${monday}$`));
 				await expect(page.getByTestId('weekly-review')).toBeVisible();
 			});
 			await seedReview(request, 'block-end');
-			await shot('progress', 'cycle-review-due', () => visit(page, '/progress/reviews'));
+			await shot('progress', 'cycle-review-ready', () => visit(page, '/progress/reviews'));
 			await shot('progress', 'cycle-review', async () => {
 				await resetReviews(request);
 				const seeded = await seedAnalytics(request, 'block-reviewed');
@@ -390,10 +390,7 @@ const GROUPS: Group[] = [
 				await expect(page.getByTestId('proposal-card').filter({ visible: true })).toBeVisible();
 			});
 			await shot('coach', 'memory', async () => {
-				await visit(page, '/coach/history', 'History');
-				await page.getByRole('button', { name: 'What it knows' }).click();
-				await expect(page.getByTestId('knows-sheet')).toBeVisible();
-				await expect(page.getByTestId('knows-loading')).toHaveCount(0);
+				await visit(page, '/profile/coach', 'What the coach knows');
 			});
 			await shot('coach', 'usage', async () => {
 				await visit(page, '/coach/usage', 'Usage');
