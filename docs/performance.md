@@ -1385,9 +1385,9 @@ file. The workout Shell's is inlined into all three workout pages, so a byte of 
 the install download, and a byte of one route's page CSS two. Since v2/10d each workout route
 passes the Shell the line at its top (`TopLine` from `/workout`, `WorkoutHeader` from the run and
 class pages), and focus mode's layout is `/workout`'s page CSS: in the Shell they took the
-precache to 292 files and 1,103.7 KB (run 47578153805). Moved, it is **294 files, 1,099.6 KB**
-(484.2 KB gzip) on a local Node build of the row's last head, against main's 289 files and
-1,097.8 KB. The set's sheets, precached since v2/10d so an offline workout opens them, are about
+precache to 292 files and 1,103.7 KB (run 47578153805). Moved, it is **293 files, 1,099.7 KB**
+decoded (484.3 KB gzip) in CI on the row's head 0803a3c8 (run 47584038926), against main's 289
+files and 1,097.8 KB. The set's sheets, precached since v2/10d so an offline workout opens them, are about
 10 KB of it. The empty page's static import (`EmptyWorkout`, which brings `ListRow`) inlines about
 3.4 KB of CSS into each workout page; loading it lazily would take back about 10 KB
 (known-issues.md).

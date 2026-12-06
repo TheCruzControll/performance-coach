@@ -154,6 +154,7 @@ import {
 	afterDone,
 	closeSheet,
 	enterNumbers,
+	exerciseName,
 	goToExercise,
 	historyAfterDone,
 	readOutbox
@@ -1192,40 +1193,60 @@ async function logShort(page: Page, missed: number) {
 	await expect(sheet).toBeHidden();
 }
 
-/** Logs every set of every exercise on the strength workout, as `log` says, until each is done. */
+/** The exercise on screen, by its heading, without a superset's label (`A2 Plank` is Plank). */
+const nameOnScreen = async (page: Page) =>
+	((await exerciseName(page).textContent()) ?? '').trim().replace(/^[A-Z]\d+ /, '');
+
+/**
+ * Logs every set of every exercise on the strength workout, as `log` says, until the last is done.
+ * The app moves on by itself after an exercise's last set (v2/10d, log.ts), as the owner sees it:
+ * the loop follows the screen, logging the set at hand by its exercise's name, and never goes to one.
+ */
 async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
-	for (const name of names) {
-		for (let logged = 0; ; logged++) {
-			// The exercise from All exercises (v2/10d): its set at hand, or its state once all done.
-			await goToExercise(page, name);
-			if (await page.getByTestId('exercise-done').isVisible()) break;
-			if (logged === MAX_SETS) throw new Error(`${name} is not done after ${MAX_SETS} sets`);
-			const line = setScreen(page).getByTestId('exercise-line');
-			const before = (await line.textContent())?.trim() ?? '';
-			// Its first set (nothing logged in it yet) says the exercises' count on its line.
-			const first = before.startsWith('Exercise ');
-			const forced = log.force && log.loads[name] !== undefined;
-			// A weight the plan leaves to the owner reads a dash: typed into the numbers' sheet. A
-			// hold's numbers would log it (nothing was held), so a hold is logged as it stands.
-			const blank =
-				(await setScreen(page).getByTestId('set-xl-value').textContent())?.trim() === '—';
-			const hold = /^Hold/.test(
-				(await setScreen(page).getByTestId('set-m').allTextContents()).join()
-			);
-			if (!hold && forced) await enterNumbers(page, { load: String(log.loads[name]) });
-			else if (!hold && blank) await enterNumbers(page, { load: String(log.loads[name] ?? 40) });
-			if (log.short?.names.includes(name)) await logShort(page, log.short.missed);
-			else await setScreen(page).getByTestId('complete-set').click();
-			await afterDone(page, { effort: effortOf(first ? log.rpe : log.rpe - 1) });
-			// Logged: the screen moved on, to the next set, the superset's partner, or the next
-			// exercise, or the exercise's state.
-			await expect
-				.poll(async () => (await line.allTextContents()).map((t) => t.trim()).join() !== before, {
-					message: `a ${name} set logged`
-				})
-				.toBe(true);
-		}
+	const done = page.getByTestId('exercise-done');
+	const atHand = setScreen(page).or(done).first();
+	await expect(atHand).toBeVisible();
+	if ((await nameOnScreen(page)) !== names[0]) await goToExercise(page, names[0]!);
+	const logged = new Map(names.map((name) => [name, 0]));
+	// A superset's names come back in turn, so the loop runs to the end state, not to a new name.
+	for (let sets = 0; ; sets++) {
+		await expect(atHand).toBeVisible();
+		if (await done.isVisible()) break;
+		if (sets === names.length * MAX_SETS)
+			throw new Error(`the workout is not done after ${sets} sets`);
+		const name = await nameOnScreen(page);
+		expect(names, `the set at hand, ${name}, is a planned exercise's`).toContain(name);
+		const line = setScreen(page).getByTestId('exercise-line');
+		const before = (await line.textContent())?.trim() ?? '';
+		// Its first set (nothing logged in it yet) says the exercises' count on its line.
+		const first = before.startsWith('Exercise ');
+		const forced = log.force && log.loads[name] !== undefined;
+		// A weight the plan leaves to the owner reads a dash: typed into the numbers' sheet. A
+		// hold's numbers would log it (nothing was held), so a hold is logged as it stands.
+		const blank = (await setScreen(page).getByTestId('set-xl-value').textContent())?.trim() === '—';
+		const hold = /^Hold/.test(
+			(await setScreen(page).getByTestId('set-m').allTextContents()).join()
+		);
+		if (!hold && forced) await enterNumbers(page, { load: String(log.loads[name]) });
+		else if (!hold && blank) await enterNumbers(page, { load: String(log.loads[name] ?? 40) });
+		if (log.short?.names.includes(name)) await logShort(page, log.short.missed);
+		else await setScreen(page).getByTestId('complete-set').click();
+		await afterDone(page, { effort: effortOf(first ? log.rpe : log.rpe - 1) });
+		logged.set(name, logged.get(name)! + 1);
+		// Logged: the screen moved on, to the next set, the superset's partner, or the next
+		// exercise, or the last exercise's state.
+		await expect
+			.poll(async () => (await line.allTextContents()).map((t) => t.trim()).join() !== before, {
+				message: `a ${name} set logged`
+			})
+			.toBe(true);
 	}
+	// Only the workout's last exercise ends on its state: every other one moved on by itself.
+	await expect(
+		page.getByTestId('up-next-finish'),
+		'the exercise done is the last: nothing is left'
+	).toBeVisible();
+	for (const name of names) expect(logged.get(name), `${name}: its sets logged`).toBeGreaterThan(0);
 }
 
 /**

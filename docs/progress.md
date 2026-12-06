@@ -562,8 +562,8 @@ and updates milestones.md.
   does not draw keep the gutter, the home indicator's inset and, at a desk, the readable column
   inside the gutter. The top line's right side spans its room, so the sync status arriving shifts
   nothing as the app starts. Each workout route passes the Shell its own top line, and focus
-  mode's layout is `/workout`'s page CSS: the precache is 294 files and 1,099.6 KB on a local
-  build (docs/performance.md). The e2e run, the nightly specs and the budgets are CI's to prove,
+  mode's layout is `/workout`'s page CSS: the precache is 293 files and 1,099.7 KB decoded in CI
+  on 0803a3c8, run 47584038926 (docs/performance.md). The e2e run, the nightly specs and the budgets are CI's to prove,
   and the set screen's perf figures a local run's.
 - **Instrument v2 set sheets (`v2/10c`), the third of eight for `v2/10`.** Four sheets in
   `src/routes/workout`, each taking its data and callbacks as props: `StepperSheet` (N1, the set's

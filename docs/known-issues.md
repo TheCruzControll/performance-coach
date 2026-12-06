@@ -235,6 +235,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   name, Sets so far, Exercise options (while it has not ended), 'All sets logged' (or 'Skipped',
   'Stopped'), then Start the next exercise, Finish workout or Add a set, in
   `src/routes/workout/StrengthView.svelte`. Closes when v2/10g draws L1 and the finish screens.
+- **Zero reps cannot be typed into the numbers sheet when no reps were given (v2/10d).** The
+  reps' stepper already draws 0, so typing 0 changes nothing and nothing is stored: Use still asks
+  for the reps. Pressing + and then − stores 0. Closes when typing the drawn value stores it.
 - **`ExerciseList` is drawn nowhere since v2/10d.** It was the side column from 1024 px; focus
   mode has none, and All exercises is `ExercisesSheet`'s rows (v2/10c), not this list, so
   `src/routes/workout/ExerciseList.svelte` is kept but unused. Closes when it is drawn again or
@@ -917,9 +920,9 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `OWNER_EMAIL` and `RESEND_API_KEY`, which the app no longer reads. Closes when the owner approves
   a migration that drops the table and trims both lists, and removes the three variables from Vercel
   if they were ever set.
-- **The service-worker precache is 0.4 KB under its 1,100 KB cap since v2/10d.** A local Node
-  build of the set screen's last head measured 294 files and 1,099.6 KB with `pnpm budgets` (main:
-  289 files, 1,097.8 KB): the set's sheets, precached so an offline workout opens them, are about
+- **The service-worker precache is 0.3 KB under its 1,100 KB cap since v2/10d.** In CI,
+  `pnpm budgets` on the set screen's head 0803a3c8 (run 47584038926) measured 293 files and
+  1,099.7 KB decoded, 484.3 KB gzip (main: 289 files, 1,097.8 KB): the set's sheets, precached so an offline workout opens them, are about
   10 KB of it. A row that adds precached code makes room first, or asks the owner for the cap. The
   largest room left is the empty page: `EmptyWorkout.svelte` is a static import of the workout
   Shell, so its CSS and `ListRow`'s (about 3.4 KB) are inlined into all three prerendered workout
