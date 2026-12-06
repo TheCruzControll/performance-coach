@@ -12,6 +12,7 @@
 	import SheetRow from '#lib/ui/components/SheetRow.svelte';
 	import StepperRow from '#lib/ui/components/StepperRow.svelte';
 	import Surface from '#lib/ui/components/Surface.svelte';
+	import SwitchRow from '#lib/ui/components/SwitchRow.svelte';
 	import TagInput from '#lib/ui/components/TagInput.svelte';
 	import TextArea from '#lib/ui/components/TextArea.svelte';
 	import TextField from '#lib/ui/components/TextField.svelte';
@@ -52,6 +53,9 @@
 	// 60 characters an item; two lists whose error clears once they no longer overlap.
 	let unknownMaxes = $state(true);
 	let home = $state(false);
+	// Switch rows: one on, one off, as Rest and sounds draws them.
+	let soundOn = $state(true);
+	let vibrationOn = $state(false);
 	let avoid = $state(['Overhead press']);
 	let likes = $state(['Front squat']);
 	let dislikes = $state(['Burpees', 'front squat']);
@@ -65,6 +69,7 @@
 	// several).
 	let fieldFilled = $state('Romanian deadlift');
 	let fieldHint = $state('');
+	let fieldSearch = $state('');
 	let setWeight = $state(102.5);
 	let setRepetitions = $state(5);
 	let longRun = $state(24.5);
@@ -300,6 +305,24 @@
 		</Surface>
 	</Section>
 
+	<Section title="Switch row">
+		<Surface padding="lg" radius="xl">
+			<div class="rows">
+				<SwitchRow
+					label="Sound when rest ends"
+					bind:checked={soundOn}
+					data-testid="switch-row-sound"
+				/>
+				<SwitchRow
+					label="Vibration"
+					bind:checked={vibrationOn}
+					data-testid="switch-row-vibration"
+				/>
+			</div>
+			{@render readout('switch-row-value', { soundOn, vibrationOn })}
+		</Surface>
+	</Section>
+
 	<Section title="Tag input">
 		<Surface padding="lg" radius="xl">
 			<div class="fields">
@@ -347,6 +370,16 @@
 				<TextField label="Name, with a hint" bind:value={fieldHint} hint="Shown under the field." />
 				<TextField label="Name, with an error" error="Give the exercise a name" />
 				<TextField label="Name, disabled" value="Set by the plan" disabled />
+				<TextField
+					label="Search, with an icon"
+					type="search"
+					placeholder="Search lifts"
+					icon="search"
+					autocomplete="off"
+					enterkeyhint="search"
+					bind:value={fieldSearch}
+					data-testid="field-search"
+				/>
 			</div>
 		</Surface>
 	</Section>

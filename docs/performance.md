@@ -632,7 +632,7 @@ Main thread at 4× CPU (`perf` project, median of 5; guard 250 ms, target 200 ms
 | Measure                                                   | Median | Runs                   |
 | --------------------------------------------------------- | -----: | ---------------------- |
 | `/coach/<long thread>` loading (`perf-coach-load.e2e.ts`) |  16 ms | 11, 11, 16, 25, 57     |
-| `/coach/proposals`, two waiting, loading                  |   0 ms | 0, 0, 0, 0, 3          |
+| `/coach/history`, two proposals waiting, loading          |   0 ms | 0, 0, 0, 0, 3          |
 | A 60-message conversation opening (`perf-coach.e2e.ts`)   | 104 ms | 92, 219, 100, 104, 105 |
 | Blocking while a 3,000-token answer streams               |   0 ms | 0, 0, 0, 0, 0          |
 
@@ -1581,6 +1581,21 @@ main's run 47673216834):
   data 4.2 KB gzip (18.4 KB); beside it `/progress/overview/how` 116.5 ms, p95 122.0 ms, 2.5 KB gzip
   (8.9 KB). Both are within the 300 ms and 32 KB gates; the numbers' page data is How's plus the rows
   and every table twin.
+
+## All lifts, with one search (v2/15e)
+
+The row adds `LiftsPage.svelte` to the detail route, a leading icon to `TextField` and `search` to
+the sprite. CI's `pnpm budgets` and `pnpm db:explain` on the fixed head (run 47697585343):
+
+- **`/(app)/progress/[view]/[detail]`** 61.0 KB JS (main 59.1 KB) and 10.2 KB CSS. **It is 1.0 KB
+  under its 62 KB limit**: the next row that adds to this route has little room, and a train that
+  merges two such rows can cross it.
+- **`/(app)/progress`** 61.7 KB JS and 11.0 KB CSS, unchanged by the row.
+- **Precache** 287 files and 1,043.3 KB decoded of 300 and 1,100; the root layout's
+  inlined stylesheet is 16,098 of 16,384 characters.
+- **`pnpm db:explain`**, `/progress/strength/lifts` at 'all': 88.8 ms median, p95 96.4 ms, page data
+  3.9 KB gzip (15.1 KB), within the 300 ms and 32 KB gates. Only this page asks the strength
+  service for `allLifts` (`progress-load.test.ts`), so no other Progress read changed.
 
 ## Look closer pages (v2/15c)
 

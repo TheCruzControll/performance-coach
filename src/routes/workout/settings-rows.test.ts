@@ -29,8 +29,6 @@ describe('the settings sheet’s on/off rows', () => {
 			HTMLInputElement: { prototype: { switch: false } }
 		});
 		expect(keys(iPhone)).toEqual(['autoStartRest', 'sound', 'vibration']);
-		const vibration = toggleRows(iPhone).find((row) => row.key === 'vibration');
-		expect(vibration?.description).toMatch(/iPhone/);
 	});
 
 	it('hides each feedback the browser lacks, and always offers starting rest by itself', () => {
@@ -49,11 +47,14 @@ describe('the settings sheet’s on/off rows', () => {
 		]);
 	});
 
-	it('words every row', () => {
-		for (const row of toggleRows({ vibration: true, tone: true, wakeLock: true })) {
-			expect(row.label.length, row.key).toBeGreaterThan(0);
-			expect(row.description.length, row.key).toBeGreaterThan(0);
-			expect(Object.keys(row)).toEqual(['key', 'label', 'description']);
-		}
+	it('words every row as a label alone, Paper’s: no sentence under a switch', () => {
+		const all = toggleRows({ vibration: true, tone: true, wakeLock: true });
+		expect(all.map((row) => row.label)).toEqual([
+			'Start rest after each set',
+			'Sound when rest ends',
+			'Vibration',
+			'Keep the screen awake'
+		]);
+		for (const row of all) expect(Object.keys(row)).toEqual(['key', 'label']);
 	});
 });

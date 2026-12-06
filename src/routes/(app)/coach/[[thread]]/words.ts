@@ -10,6 +10,7 @@ import { parseRef, type SourceRef } from '#lib/domain/coach/sources.ts';
 import { MESSAGE_STATUS_LABEL, type MessageStatus } from '#lib/domain/coach/vocabulary.ts';
 import { addDays, daysBetween, weekdayOf } from '#lib/domain/calendar.ts';
 import { localDay } from '#lib/domain/dates.ts';
+import type { ProposalStatus } from '#lib/domain/training/vocabulary.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
 import { COMPOSER_MAX_CHARS } from '#lib/ui/coach/composer-keys.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
@@ -202,6 +203,25 @@ export function archivedOnWords(at: Date, now: Date, timeZone: string): string {
 	if (day === today) return 'Archived today.';
 	if (day === addDays(today, -1)) return 'Archived yesterday.';
 	return `Archived on ${dayMonth(day, day.slice(0, 4) !== today.slice(0, 4))}.`;
+}
+
+/**
+ * Where a decided proposal ended, as History's Past proposals say it (v2/20, section 3.2):
+ * 'Accepted' (applied or accepted), 'Not now' (rejected), 'Out of date' (superseded). One still
+ * waiting reads 'Waiting for you'.
+ */
+export function proposalStateWords(status: ProposalStatus): string {
+	switch (status) {
+		case 'accepted':
+		case 'applied':
+			return 'Accepted';
+		case 'rejected':
+			return 'Not now';
+		case 'superseded':
+			return 'Out of date';
+		case 'proposed':
+			return 'Waiting for you';
+	}
 }
 
 /**

@@ -42,10 +42,12 @@ const VOLUME = {
 	links: [],
 	twins: []
 };
+const LIFTS = { kind: 'lifts', rows: [], lookBack: null };
 const SCREEN = {
 	view: 'strength',
 	statement: 'Your back squat is up',
 	numbers: NUMBERS,
+	lifts: LIFTS,
 	more: { closers: [VOLUME, { ...VOLUME, key: 'all-lifts', title: 'All lifts' }] },
 	state: null,
 	how: { ...HOW, twins: TWINS }
@@ -205,8 +207,10 @@ describe('the detail route’s load', () => {
 			detail: 'volume'
 		});
 		expect(reads).toEqual(['?period']);
+		// All lifts is its own page: the lifts it was read with, and the read asked for them.
 		const lifts = await load(eventAt('strength', 'lifts').event);
-		expect(lifts).toMatchObject({ part: { detail: 'lifts', closer: { key: 'all-lifts' } } });
+		expect(lifts).toMatchObject({ part: { detail: 'lifts', lifts: LIFTS } });
+		expect(loadProgress.mock.calls.at(-1)![1]).toMatchObject({ view: 'strength', detail: 'lifts' });
 		// A closer this period does not have is the page's empty state, not a 404.
 		const none = await load(eventAt('strength', 'records').event);
 		expect(none).toMatchObject({ failed: false, part: { detail: 'records', closer: null } });

@@ -1,9 +1,10 @@
 /**
  * The Coach screens (src/routes/(app)/coach/[[thread]] and coach/history): /coach with the top
  * line (the name, and History at the right), the greeting and three questions at the foot over
- * the composer; /coach/history with the conversations newest first ('Show older' busy while it
- * loads, with an inline Retry when it fails), or the empty state, and the header's actions; /coach/<id>
- * with the stored conversation and a History link. The composer is enabled while the coach can
+ * the composer; /coach/history with the conversations newest first (each with its day; 'Show older'
+ * busy while it loads, one red line when it fails, and Show older again as the retry), or the
+ * empty line, and About your coach's three rows; /coach/<id> with the stored conversation and a
+ * History link. The composer is enabled while the coach can
  * answer (a question fills it); an entry point's question waits in it under a context line, with
  * the greeting hidden. Not launched, switched off and the other unavailable reasons have their
  * statements while the rest of the app works; an unknown conversation is the 404 page with the
@@ -16,6 +17,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import {
+	boxOf,
 	DESKTOP,
 	expectCentredOver,
 	expectMainCentred,
@@ -99,8 +101,9 @@ async function expectTopLine(page: Page) {
 }
 
 /**
- * The History header: its title, with no icon buttons under it. What it knows and Usage are not in
- * it: they are the rows that end the page, under About your coach (v2/20a, v2/20b).
+ * The History header: its title, with no icon buttons under it. What it knows, Usage and Archived
+ * conversations are not in it: they are the rows that end the page, under About your coach
+ * (v2/20a, v2/20b, v2/20f).
  */
 async function expectCleanHeader(page: Page) {
 	const title = (await page.getByRole('heading', { level: 1, name: 'History' }).boundingBox())!;
@@ -110,12 +113,14 @@ async function expectCleanHeader(page: Page) {
 	await expect(group.getByRole('heading', { level: 2, name: 'About your coach' })).toBeVisible();
 	const knows = (await group.getByTestId('knows-link').boundingBox())!;
 	const usage = (await group.getByTestId('usage-link').boundingBox())!;
+	const archived = (await group.getByTestId('archived-link').boundingBox())!;
 	expect(knows.y, 'What it knows ends the page, under the header').toBeGreaterThanOrEqual(
 		title.y + title.height
 	);
 	expect(usage.y, 'Usage follows What it knows').toBeGreaterThanOrEqual(knows.y + knows.height - 1);
-	expect(knows.height, 'a row is at least 60 px tall').toBeGreaterThanOrEqual(60);
-	expect(usage.height, 'a row is at least 60 px tall').toBeGreaterThanOrEqual(60);
+	expect(archived.y, 'Archived follows Usage').toBeGreaterThanOrEqual(usage.y + usage.height - 1);
+	for (const row of [knows, usage, archived])
+		expect(row.height, 'a row is at least 60 px tall').toBeGreaterThanOrEqual(60);
 }
 
 test('with no conversation, the suggestions sit under the header over the empty state', async ({
@@ -211,6 +216,16 @@ test('History with no conversation shows the empty state, and What it knows is a
 	const knows = page.getByTestId('history-about').getByTestId('knows-link');
 	await expect(knows).toHaveAccessibleName(/^What it knows about you/);
 	await expect(knows).toHaveAttribute('href', '/profile/coach?from=history');
+	// Today's spend is Usage's value; a fresh owner has spent nothing. Archived is a row too.
+	const about = page.getByTestId('history-about');
+	await expect(about.getByTestId('usage-link')).toHaveText(/Usage\s*\$0\.00 today\s*$/);
+	await expect(about.getByTestId('archived-link')).toHaveAttribute(
+		'href',
+		'/coach/history/archived'
+	);
+	// A fresh owner has no proposals: neither of their groups is drawn.
+	await expect(page.getByTestId('inbox-waiting')).toHaveCount(0);
+	await expect(page.getByTestId('inbox-decided')).toHaveCount(0);
 	await expect(page.locator('.prompt')).toHaveCount(0);
 	await expectNoSideScroll(page);
 });
@@ -244,7 +259,8 @@ test('a stored conversation opens from Recent conversations and survives a reloa
 	await gotoHydrated(page, '/coach/history');
 	await expect(threadRows(page)).toHaveCount(1);
 	await expect(threadRows(page).first()).toContainText(BENCH_QUESTION);
-	await expect(threadRows(page).first()).toContainText(/Today · \d\d:\d\d/);
+	// Its day: 'Today', which the server wrote with the page.
+	await expect(threadRows(page).first()).toHaveText(/Today\s*$/);
 	await expect(page.getByTestId('coach-empty')).toHaveCount(0);
 	await expectNoSideScroll(page);
 	await captureScreen(page, testInfo, 'coach-recent');
@@ -277,6 +293,14 @@ test('a stored conversation opens from Recent conversations and survives a reloa
 	await page.getByTestId('coach-history').click();
 	await expect(page).toHaveURL(`/coach/history?from=${seeded.threads.bench}`);
 	await expect(threadRows(page)).toHaveCount(1);
+	// `‹ Coach` goes back to the conversation History was opened from (v2/20f, D21), and plain
+	// History's goes to the greeting.
+	await expect(page.getByTestId('coach-back')).toHaveAttribute(
+		'href',
+		`/coach/${seeded.threads.bench}`
+	);
+	await gotoHydrated(page, '/coach/history?from=not-a-conversation');
+	await expect(page.getByTestId('coach-back')).toHaveAttribute('href', '/coach');
 });
 
 test('Coach and a conversation have no WCAG A/AA violations in either theme', async ({
@@ -374,17 +398,20 @@ test.describe('with the network in the test’s hands', () => {
 		await gotoHydrated(page, '/coach/history');
 		const release = await hold(page, `**/coach/${seeded.threads.bench}/__data.json*`);
 		await threadRows(page).first().click();
-		// The list is History's, so it is the busy screen until the conversation renders.
+		// The list is History's, so it is the busy screen until the conversation renders: the row is
+		// busy, its value reads Opening…, and one quiet line says what opens (no skeleton).
 		await expect(page.getByTestId('history-screen')).toHaveAttribute('aria-busy', 'true');
-		await expect(page.getByTestId('coach-loading')).toBeVisible();
-		await expect(page.getByTestId('coach-loading')).toContainText('Opening the conversation');
+		await expect(threadRows(page).first()).toHaveAttribute('aria-busy', 'true');
+		await expect(threadRows(page).first()).toContainText('Opening…');
+		await expect(page.getByTestId('coach-loading')).toHaveText(`Opening ${BENCH_QUESTION}`);
+		await expect(page.getByTestId('coach-loading')).toHaveAttribute('role', 'status');
 		release();
 		await expect(page.getByTestId('owner-message')).toHaveText(new RegExp(BENCH_QUESTION));
 		await expect(screen(page)).not.toHaveAttribute('aria-busy');
 		await expect(page.getByTestId('coach-loading')).toHaveCount(0);
 	});
 
-	test('Show older is busy while it loads; answering 500 it offers Retry, which lists them', async ({
+	test('Show older is busy while it loads; answering 500 it says so, and Show older is the retry', async ({
 		page
 	}) => {
 		await manyThreads(21);
@@ -402,18 +429,59 @@ test.describe('with the network in the test’s hands', () => {
 		const older = page.getByTestId('show-older');
 		await older.click();
 		const failed = page.getByTestId('older-failed');
-		await expect(failed).toContainText('Couldn’t load your conversations');
+		await expect(failed).toHaveText('Couldn’t load your conversations.');
+		await expect(failed).toHaveAttribute('role', 'alert');
 		await expect(threadRows(page)).toHaveCount(20);
+		// One way to try again: Show older itself, still there, with no button in the red line.
+		await expect(failed.getByRole('button')).toHaveCount(0);
 
 		const release = await hold(page, isOlder);
-		await failed.getByRole('button', { name: 'Try again' }).click();
+		await older.click();
 		await expect(older).toHaveAttribute('aria-busy', 'true');
+		await expect(older).toHaveText('Show older');
 		await expect(page.getByRole('status').filter({ hasText: 'Loading older' })).toHaveCount(1);
 		release();
 		await expect(threadRows(page)).toHaveCount(21);
 		await expect(threadRows(page).last()).toContainText('Question 21');
 		await expect(failed).toHaveCount(0);
 		await expect(older).toHaveCount(0);
+	});
+
+	// The load's own soft failure, as when the database read fails: a 200 whose page data is
+	// { failed: true, back } (devalue's flattened form, in place of the real page node's).
+	test('a History whose load fails is the statement Your conversations didn’t load, and Try again loads it', async ({
+		page
+	}, testInfo) => {
+		await gotoHydrated(page, '/coach');
+		await page.route(
+			'**/coach/history/__data.json*',
+			async (route) => {
+				const response = await route.fetch();
+				const body = (await response.json()) as { nodes: { data: unknown }[] };
+				body.nodes.at(-1)!.data = [{ failed: 1, back: 2 }, true, '/coach'];
+				await route.fulfill({ response, json: body });
+			},
+			{ times: 1 }
+		);
+		await page.getByTestId('coach-history').click();
+		const failed = page.getByTestId('load-failed');
+		await expect(failed).toHaveAttribute('role', 'alert');
+		// The statement is the page's one heading; no title is drawn, and only `‹ Coach` is above it.
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			'Your conversations didn’t load'
+		);
+		await expect(failed).toContainText('Check your connection, then try again. Nothing was lost.');
+		await expect(page.getByTestId('coach-back')).toHaveAttribute('href', '/coach');
+		await expect(page.getByTestId('new-chat')).toHaveCount(0);
+		await expect(coachTab(page)).toHaveAttribute('aria-current', 'page');
+		await expectNoSideScroll(page);
+		await captureScreen(page, testInfo, 'coach-history-failed');
+
+		await failed.getByRole('button', { name: 'Try again' }).click();
+		await expect(page.getByTestId('coach-empty')).toBeVisible();
+		await expect(failed).toHaveCount(0);
+		// The statement and its button are gone: focus goes to the page's heading, not the body.
+		await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeFocused();
 	});
 
 	// The load's own soft failure, as when the database read fails: a 200 whose page data is
@@ -518,6 +586,44 @@ test.describe('on a desktop window', () => {
 		await expect.poll(() => back.evaluate((el) => getComputedStyle(el).color)).not.toBe(colour);
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-thread-desktop');
+	});
+
+	test('History is Profile’s measure: its list beside an empty pane, with tinted rows and a ring on Show older', async ({
+		page
+	}) => {
+		await manyThreads(21);
+		await gotoHydrated(page, '/coach/history');
+		const screen = page.getByTestId('history-screen');
+		await expect(screen).toHaveAttribute('data-measure', 'profile');
+		// The pane is always there, empty and hidden from assistive technology, behind a hairline.
+		const pane = page.getByTestId('history-pane');
+		await expect(pane).toHaveAttribute('aria-hidden', 'true');
+		await expect(pane).toBeEmpty();
+		await expect(pane).toHaveCSS('border-left-width', '1px');
+		const list = await boxOf(page.getByRole('heading', { level: 1, name: 'History' }));
+		const side = await boxOf(pane);
+		expect(side.x, 'the pane is beside the list').toBeGreaterThan(list.x + list.width);
+		// Level with Profile's own list, which shares the measure (About this app is a sibling).
+		await gotoHydrated(page, '/profile/about');
+		const profile = await boxOf(page.getByTestId('profile-list'));
+		await gotoHydrated(page, '/coach/history');
+		const title = await boxOf(page.getByRole('heading', { level: 1, name: 'History' }));
+		expect(
+			Math.abs(title.x - profile.x),
+			'the list starts where Profile’s does'
+		).toBeLessThanOrEqual(1);
+
+		// Rows are 60 px, the value stays beside the title, and Show older takes a visible ring.
+		const row = threadRows(page).first();
+		const box = await boxOf(row);
+		expect(Math.abs(box.height - 60), `a row is ${box.height}px tall`).toBeLessThanOrEqual(1);
+		const older = page.getByTestId('show-older');
+		await older.focus();
+		await expect(older).toBeFocused();
+		await expect
+			.poll(() => older.evaluate((el) => getComputedStyle(el).outlineStyle))
+			.not.toBe('none');
+		await expectNoSideScroll(page);
 	});
 
 	test('the header is clear, and What it knows and Usage are rows of About your coach', async ({

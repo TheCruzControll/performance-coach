@@ -1,9 +1,10 @@
 /**
- * A review's proposal in M5's Proposals inbox and card (src/lib/ui/coach/ProposalCard.svelte,
+ * A review's proposal in History and on its card (src/lib/ui/coach/ProposalCard.svelte,
  * src/routes/(app)/coach/proposals/[[id]]): where it came from, and every way M6 closes one.
- * - review-ahead (a weekly review and its proposal stored): the inbox labels the proposal
- *   'Weekly review' and its card says 'From your weekly review · Week of …', linking to the
- *   review; a coach proposal beside it names no review. After an edit makes the review stale and
+ * - review-ahead (a weekly review and its proposal stored): History lists the proposal under
+ *   Waiting for you, and its card says 'From your weekly review · Week of …', linking to the
+ *   review; a coach proposal beside it names no review. At a desk the list beside the proposal
+ *   still labels it 'Weekly review' (until v2/20g replaces that list with History's). After an edit makes the review stale and
  *   Refresh writes its next revision, the old proposal reads 'Replaced by a refreshed review ·
  *   open', and open leads to the review.
  * - review-aged (stored on Monday, decided later): Accept in the inbox reads 'Some sessions have
@@ -43,6 +44,7 @@ test.describe.configure({ mode: 'serial' });
 
 const LIST = '/progress/reviews';
 const INBOX = '/coach/proposals';
+const HISTORY = '/coach/history';
 
 const detail = (page: Page) => page.getByTestId('inbox-detail');
 const card = (page: Page) => detail(page).getByTestId('proposal-card');
@@ -92,13 +94,16 @@ test.describe('a weekly review’s proposal', () => {
 		coach = await asCoach(proposal, 'Coach: bench a little heavier');
 	});
 
-	test('the inbox labels it Weekly review, its card names the week and links to the review; the coach’s names none', async ({
+	test('History lists it, its card names the week and links to the review; the coach’s names none', async ({
 		page
 	}, testInfo) => {
-		await gotoHydrated(page, INBOX);
-		await expect(row(page, proposal).getByTestId('inbox-origin')).toHaveText('Weekly review');
+		await gotoHydrated(page, HISTORY);
+		await expect(
+			page
+				.getByTestId('inbox-waiting')
+				.locator(`[data-testid="inbox-row"][href^="${INBOX}/${proposal}"]`)
+		).toBeVisible();
 		await expect(row(page, coach)).toBeVisible();
-		await expect(row(page, coach).getByTestId('inbox-origin')).toHaveCount(0);
 
 		await gotoHydrated(page, `${INBOX}/${proposal}`);
 		const origin = card(page).getByTestId('proposal-origin');
@@ -208,9 +213,9 @@ test.describe('a cycle review’s next cycle', () => {
 	test('the review’s own offers ‘Choose when it starts…’ and no Accept', async ({
 		page
 	}, testInfo) => {
-		await gotoHydrated(page, INBOX);
-		await expect(row(page, own).getByTestId('inbox-origin')).toHaveText('Cycle review');
-		await expect(row(page, folded).getByTestId('inbox-origin')).toHaveCount(0);
+		await gotoHydrated(page, HISTORY);
+		await expect(row(page, own)).toBeVisible();
+		await expect(row(page, folded)).toBeVisible();
 
 		await gotoHydrated(page, `${INBOX}/${own}`);
 		await expect(card(page).getByTestId('proposal-origin')).toHaveText('From your cycle review');
@@ -233,7 +238,7 @@ test.describe('a cycle review’s next cycle', () => {
 		);
 	});
 
-	test('a coach next cycle accepted in the inbox reads ‘Folded into your cycle review · open’', async ({
+	test('a coach next cycle accepted from its page reads ‘Folded into your cycle review · open’', async ({
 		page
 	}) => {
 		await gotoHydrated(page, `${INBOX}/${folded}`);
@@ -267,7 +272,7 @@ test.describe('a cycle review’s next cycle', () => {
 	test.describe('on a desktop window', () => {
 		test.use(DESKTOP);
 
-		test('the inbox list beside the review’s card, labelled, with nothing scrolling sideways', async ({
+		test('the list beside the review’s card, labelled, with nothing scrolling sideways', async ({
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, `${INBOX}/${planned}`);

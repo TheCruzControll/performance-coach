@@ -48,5 +48,6 @@ export const ICON_NAMES: readonly IconName[] = [
 	'trend-up',
 	'trend-down',
 	'trend-flat',
-	'more'
+	'more',
+	'search'
 ];

@@ -154,7 +154,9 @@ export const icons = {
 		'fill:M5.5 13.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z',
 		'fill:M12 13.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z',
 		'fill:M18.5 13.75a1.75 1.75 0 1 0 0-3.5 1.75 1.75 0 0 0 0 3.5Z'
-	]
+	],
+	// A search field's magnifier (Paper, Row 3 "All lifts": an 18 px grid, circle r 6 at 8,8, × 4/3).
+	search: ['M10.67 18.67a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z', 'M16.67 16.67 22 22']
 } as const satisfies Record<string, readonly string[]>;
 
 export type IconName = keyof typeof icons;

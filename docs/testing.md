@@ -1936,11 +1936,15 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
   again); the panel's Accept amber for the newest open proposal only; Ask for a new version
   closing the panel; focus back on the card when a narrowed window closes the panel.
   `coach-journey.serial.e2e.ts` decides its desktop journeys in the panel.
-- `coach-inbox.serial.e2e.ts`: the Proposals inbox (order, decisions, filters, empty and failed
-  states, the desktop split); a decision on a proposal's page leaves focus where the owner moved
-  it, and after a key its line draws the focus ring.
-- `coach-threads.serial.e2e.ts`: rename, archive with Undo, the Archived page (paged, empty, failed
-  with Try again), read-only archived threads with their foot, Bring it back.
+- `coach-inbox.serial.e2e.ts`: History's proposals (Waiting for you, then Past proposals with Show
+  older and its failed line; `/coach/proposals` landing on History, its old `?show=` filter
+  ignored), a proposal's own page and its decisions, the desktop split; a decision on a proposal's
+  page leaves focus where the owner moved it, and after a key its line draws the focus ring.
+- `coach-threads.serial.e2e.ts`: rename, archive from the name to History's just-archived line
+  (Undo, kept over a reload and cleared with the answer, a failed Undo, a late Undo or archive
+  answered elsewhere: nothing read on Usage, a toast with Undo off History, the line on it), Show
+  older past 20 conversations, the Archived page (paged, empty, failed with Try again), read-only
+  archived threads with their foot, Bring it back.
 - `coach-memory-panel.serial.e2e.ts`: 'What the coach knows' (`/profile/coach`): a dislike persists
   into a new conversation through structured memory, not chat; each row's sheet, Back by where it
   was opened from, the failed statement, Profile's split and the sheet's dialog at a desk; Forget
@@ -1954,7 +1958,7 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
   `node scripts/coach-screens-index.ts <merged screens artifact dir>` writes `coach-index.html`, the
   owner's contact sheet, and exits 1 if any screen in `e2e/coach-screens.ts` is missing.
 - Performance (`perf` project): `perf-coach.e2e.ts` (a 60-message conversation and a streamed
-  3,000-token answer) and `perf-coach-load.e2e.ts` (the long conversation and the inbox). Seeding
+  3,000-token answer) and `perf-coach-load.e2e.ts` (the long conversation and History with its proposals). Seeding
   a coach fixture blanks the training profile, which each test puts back after its loads.
 
 ### Live (`pnpm test:live`, opt-in, never in CI)
@@ -2065,7 +2069,12 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   `exercise-trends-link`. The figures are checked against the SQL oracles
   in `e2e/oracles/`, and axe is clean in both themes on each view, on each of its Look closer
   pages (v2/15c: reached through `gotoCloser`, at 393 and at 320 px) and on each view's How it's
-  worked out page (v2/15a) and its numbers page (v2/15b). A figure under How is
+  worked out page (v2/15a) and its numbers page (v2/15b). `progress-strength` also walks All lifts
+  (v2/15e): the search finds a lift as typed and says its count, a word no lift has says so and
+  offers the list over everything (the focus lands on the new page's title), a period switch and
+  Back start it empty, a failed read is clean and retries, desk geometry and the search field's
+  icon are measured, and without JavaScript every row is there; `design-inputs` measures the search
+  field's own geometry. A figure under How is
   read by following the view's link to `/progress/{view}/how` (`gotoHow`, in each spec), a chart's
   table twin by following How's 'See the numbers' row on from there (`gotoNumbers`), a Look
   closer's figures, lines and twins by following its row (`gotoCloser`, test id `closer-{key}`) to
