@@ -1312,6 +1312,7 @@ its How alone) 225.6 ms median, p95 241.3 ms, page data 5.7 KB gzip (22.6 KB), w
 and 32 KB gates; `/progress` overview at 'all' 225.1 ms median, 7.1 KB gzip (27.0 KB). That case
 still read the review prompt, which How never draws; the fix round leaves that read out of the
 detail load, so its time is the overview's alone and CI measures it on the next head.
+
 ## History as rows (v2/16b, v2/16c)
 
 v2/16b measured the list on CI: `/(app)/progress/workouts/[[id]]` went from 58.0 KB of initial
