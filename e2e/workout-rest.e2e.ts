@@ -7,10 +7,13 @@
  * Time is Playwright's clock: once the store is open it is paused, and each step moves it on by
  * hand, so every reading is exact. A paused clock stays paused across a reload, and so do the
  * page's idle callbacks: `connect` lets the store open by running two seconds of them.
- * The desktop dock, its hover and focus states are workout-rest.desktop.e2e.ts.
+ * Each test opens its exercise where the device keeps the place, as the app restores it: no test
+ * here is about moving between exercises (workout-flow.e2e.ts is).
+ * The desktop layout, its hover and focus states are workout-rest.desktop.e2e.ts.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import type { StrengthKit } from '../src/lib/domain/workout';
 import { captureScreen } from './support';
 import {
@@ -18,7 +21,6 @@ import {
 	exerciseName,
 	forceSafeArea,
 	gotoWorkout,
-	goToExercise,
 	readOutbox,
 	readWorkout,
 	seedWorkout,
@@ -30,8 +32,35 @@ test.beforeAll(async () => {
 	kit = (await workoutDay()).strength;
 });
 
-/** The leg press, at 120 kg (its kit has no weight for it: the set screen shows a dash). */
-const LEG_PRESS = { load: '120' };
+/** The kit's exercises by their place in the workout. */
+const BACK_SQUAT = 1;
+const LEG_PRESS = 2;
+const PULL_UP = 4;
+
+/** The leg press at 120 kg (its kit has no weight for it: the set screen shows a dash). */
+const AT_120 = { load: '120' };
+
+/** Keeps `position` as the device's place in the workout, as All exercises does. */
+async function setPosition(page: Page, workoutId: string, position: number) {
+	await page.evaluate(
+		async ({ name, store, workoutId, position }) => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const request = indexedDB.open(name);
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+			const objects = db.transaction(store, 'readwrite').objectStore(store);
+			const read = objects.get(workoutId);
+			await new Promise((resolve) => (read.onsuccess = resolve));
+			const record = read.result as { device: { position: number } };
+			record.device.position = position;
+			objects.put(record);
+			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
+			db.close();
+		},
+		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
+	);
+}
 
 /** The set screen (v2/10d): its exercise (a superset's with its label: 'A2 Plank'), its label line. */
 const heading = exerciseName;
@@ -63,21 +92,21 @@ const readBar = (page: Page) =>
 	}));
 
 /**
- * Seeds the workout, opens /workout with the clock installed, goes to exercise `name` (All
- * exercises) and, given `load`, sets its weight (N1): its sheets run on the page's frames, so
- * before the clock is paused.
+ * Seeds the workout at exercise `position`, opens /workout with the clock installed and, given
+ * `load`, sets its weight (N1): its sheet runs on the page's frames, so before the clock is
+ * paused.
  */
 async function open(
 	page: Page,
-	name = 'Back squat',
+	position = BACK_SQUAT,
 	{ pause = true, load }: { pause?: boolean; load?: string } = {}
 ): Promise<string> {
 	await page.clock.install();
 	const workoutId = await seedWorkout(page, kit);
+	if (position !== BACK_SQUAT) await setPosition(page, workoutId, position);
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await expect(logger(page)).toBeVisible();
-	await goToExercise(page, name);
 	if (load) await enterNumbers(page, { load });
 	// Time stands still from here: each step moves it on by hand.
 	if (pause) await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
@@ -118,7 +147,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('a leg press set starts its 2:00; it counts down, survives a reload, pauses, adds 30 s, resets and skips', async ({
 		page
 	}) => {
-		const workoutId = await open(page, 'Leg press', LEG_PRESS);
+		const workoutId = await open(page, LEG_PRESS, AT_120);
 		await expect(pill(page)).toHaveCount(0);
 		await logLegPress(page);
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
@@ -162,7 +191,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the effort after a set is one set.edit of that set, and it survives a reload', async ({
 		page
 	}) => {
-		await open(page, 'Leg press', LEG_PRESS);
+		await open(page, LEG_PRESS, AT_120);
 		await logLegPress(page);
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(pill(page).getByRole('group', { name: 'How hard was that set?' })).toBeVisible();
@@ -191,7 +220,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		});
 		const vibrations = () => page.evaluate(() => (window as { vibrations?: unknown[] }).vibrations);
 
-		await open(page, 'Leg press', LEG_PRESS);
+		await open(page, LEG_PRESS, AT_120);
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
 		await page.clock.fastForward(120_000 + 42_000);
@@ -223,7 +252,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the bar is one CSS animation from the timestamps: it fills on its own, holds while paused, takes +30 s into its length, and over it is full at the same height', async ({
 		page
 	}) => {
-		await open(page, 'Leg press', LEG_PRESS);
+		await open(page, LEG_PRESS, AT_120);
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
 		expect(await readBar(page)).toMatchObject({
@@ -262,7 +291,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 
 	test('with reduced motion the bar has no animation and steps with the time', async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await open(page, 'Leg press', LEG_PRESS);
+		await open(page, LEG_PRESS, AT_120);
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
 		await page.clock.fastForward(30_000);
@@ -275,7 +304,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the stopwatch changes on the rest timer’s frame, never between its ticks', async ({
 		page
 	}) => {
-		await open(page, 'Leg press', LEG_PRESS);
+		await open(page, LEG_PRESS, AT_120);
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
 		// Half a second into the rest, the stopwatch from 0:00 (paused, reset, then resumed): on
@@ -314,7 +343,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await page.addInitScript(() =>
 			localStorage.setItem('pc:workout:v1', JSON.stringify({ autoStartRest: false }))
 		);
-		await open(page, 'Leg press', LEG_PRESS);
+		await open(page, LEG_PRESS, AT_120);
 		await logLegPress(page);
 		await expect(pill(page)).toHaveCount(0);
 		await expect(page.getByTestId('start-rest')).toHaveCount(0);
@@ -324,7 +353,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('in the superset: no rest after A1 set 1, the round’s 1:30 after A2 set 1', async ({
 		page
 	}) => {
-		await open(page, 'Pull-up');
+		await open(page, PULL_UP);
 		await logger(page).getByTestId('complete-set').click();
 		await expect(heading(page)).toHaveText('A2 Plank');
 		await expect(pill(page)).toHaveCount(0);
@@ -337,7 +366,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the resting screen fills the phone: its Start next set clears the safe area, and it is in view', async ({
 		page
 	}) => {
-		await open(page, 'Leg press', LEG_PRESS);
+		await open(page, LEG_PRESS, AT_120);
 		await forceSafeArea(page, { bottom: 34 });
 		await logLegPress(page);
 		await expect(time(page)).toHaveText('2:00');
@@ -356,7 +385,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('Start next set, from the keyboard, clears the rest and focuses Complete set', async ({
 		page
 	}) => {
-		await open(page, 'Leg press', LEG_PRESS);
+		await open(page, LEG_PRESS, AT_120);
 		await logLegPress(page);
 		await startNext(page).press('Enter');
 		await expect(pill(page)).toHaveCount(0);
@@ -366,7 +395,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 	test('the rest is the exercise’s own: its Next row names the exercise’s next set, and Start next set goes on to it', async ({
 		page
 	}) => {
-		await open(page, 'Leg press', LEG_PRESS);
+		await open(page, LEG_PRESS, AT_120);
 		await logLegPress(page);
 		// Reached from the exercise with no step away from it: the set's Done shows the rest, which
 		// names the leg press's next set.
@@ -422,7 +451,7 @@ test.describe('the rest timer (IndexedDB only)', () => {
 				theme
 			);
 			// The clock runs here: axe has timers of its own.
-			await open(page, 'Leg press', { ...LEG_PRESS, pause: false });
+			await open(page, LEG_PRESS, { ...AT_120, pause: false });
 			await logLegPress(page);
 			await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 			expect(await audit(page), 'resting').toEqual([]);

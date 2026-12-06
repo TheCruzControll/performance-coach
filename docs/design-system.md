@@ -833,8 +833,9 @@ later-pass screen).
   schedule in Profile (v2/06a).
 - **Workout pages** (`/workout`, `/workout/run`, `/workout/session`; outside the shell): the
   strength workout is focus mode (The workout screen (v2), v2/10d): the top line spans the page,
-  and the set, the resting screen or the exercise's state is alone in one readable column, centred,
-  at every width. A run, from 1024 px, has the header spanning the page in one row, and below it
+  and the set, the resting screen or the exercise's state is alone in one column, from 1024 px
+  the 390 px one centred both ways under a top line at the window's corners (v2/10e; Desktop
+  layout there). A run, from 1024 px, has the header spanning the page in one row, and below it
   the Shell's two columns centred: its segments (`--content-list`, sticky) beside the main column
   (at most `--content-readable`). A session, the start flow and every state screen keep one
   readable column, centred. Below 1024 px one column, a run's logger in the thumb zone. With no
@@ -1040,10 +1041,18 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 
 ### Desktop layout
 
-- **Focus mode at a desk.** From 1024 px the top line spans the page and the set, the resting
-  screen and the exercise's state sit alone in one readable column, centred, with no side list
-  and no docked timer; `v2/10e` narrows it to the 390 px column and centres it both ways. All
-  exercises is the × menu's sheet, a 480 px dialog.
+- **Focus mode at a desk** (v2/10e, Paper 11 "Workout"). From 1024 px the set, the resting screen
+  and the exercise's state sit alone in one 390 px column (`--workout-focus`, set on
+  `main.workout[data-focus]`, never in the global stylesheets), with no side list and no docked
+  timer. The column is centred across the window and down the room under the top line, 40 px
+  above its foot; each block in it pads 28 px at the sides, so the set reads as the phone's.
+  Taller than the room (a short window, large text), it starts under the top line and the page
+  scrolls; it never starts above it. Centred, a screen sits by its own height, so Done is 27 px
+  lower on an exercise's first set than on its next (known-issues). The top line has no bar: the ×
+  sits 48 px in and 40 px down, the clock 48 px from the right edge. The set this device kept is
+  painted in the same column before the app starts. All exercises, the numbers and the set's other
+  sheets are 480 px dialogs centred in the window. The rules are `/workout`'s page CSS and
+  `TopLine`'s, so the run and class pages never carry them.
 - **Run and class pages.** The header spans the page; under it the side column
   (`--content-list`) holds a run's segments beside the main column at the readable width
   (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13`.
@@ -1064,7 +1073,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `SyncPill`                       | Saved, Saving…, Offline · N pending, Retrying in n s, N need attention, Sign in to sync, Finish adding your passkey: icon and words, a fixed box, a 44 px button to the sync sheet.                                                                                                                         |
 | `ExerciseHistorySheet`           | An exercise's best e1RM (estimated), rep PRs and last performances a page at a time; offline the session this device holds; failed: Retry. Code-split, a centred dialog from 1024 px.                                                                                                                       |
 | `SetScreen`                      | `src/routes/workout`, like the rest. The set as the whole screen (v2/10d): the label line (its options), the dashes (Sets so far), the XL and M numerals (each opens N1), the hint (last time opens the history), Done and one link. A set not saved keeps its values, a red line and Try again.            |
-| `TopLine`                        | Focus mode's top line (v2/10d): the × (the workout menu's trigger), then the sync status and the plain clock at the right, each place kept while its piece loads; the workout's title for assistive tech only; applies `--safe-top` and the side insets.                                                    |
+| `TopLine`                        | Focus mode's top line (v2/10d): the × (the workout menu's trigger), then the sync status and the plain clock at the right, each place kept while its piece loads; the workout's title for assistive tech only; applies `--safe-top` and the side insets; at a desk, 40 px down and 48 px in (v2/10e).       |
 | `RestScreen`                     | The resting screen (v2/10b, `src/routes/workout`): the time left in 112 px numerals over a 3 px bar, exact after a reload; Paused and Rest over; the effort's five radios; the Next row; Start next set (Start set n once over). Tapping the time adds 30 s. Pause, Resume and Reset are the × menu's rows. |
 | `StepperSheet`                   | Changing a number (v2/10c): N1, the set's load and amount as 60 px steppers in a dialog named by the set with no title drawn, and Use 102.5 × 5 (a hold's Log 0:40); N2, How many did you get?, the reps alone and Log 100 × 3.                                                                             |
 | `WhatHappenedSheet`              | What happened? (v2/10c): I got fewer reps (N2 over it), Skip this set, Skip this exercise and Something hurts (the pain sheet over it), each only where it applies; 60 px rows, a chevron on a row that opens a sheet.                                                                                      |

@@ -31,8 +31,21 @@ import { readOutbox } from './workout-support';
 test.use({ timezoneId: PROGRAM_TZ });
 
 let seeded: SeededProgram;
-test.beforeAll(async ({ request }) => {
-	seeded = await seedProgram(request, { fixture: 'workout-day', start: 'this_week' });
+// The owner seeds the program, whichever test the worker runs first. The `request` fixture would
+// take that test's describe's storage state, and a signed-out describe's gets a 401: the project's
+// own state is the owner's session.
+test.beforeAll(async ({ playwright, baseURL, extraHTTPHeaders, ignoreHTTPSErrors }, testInfo) => {
+	const owner = await playwright.request.newContext({
+		baseURL,
+		extraHTTPHeaders,
+		ignoreHTTPSErrors,
+		storageState: testInfo.project.use.storageState
+	});
+	try {
+		seeded = await seedProgram(owner, { fixture: 'workout-day', start: 'this_week' });
+	} finally {
+		await owner.dispose();
+	}
 });
 
 /** Today's session titled `title`. */

@@ -1203,7 +1203,10 @@ interface LogPlan {
 	runShare: number;
 }
 
-/** More sets than any exercise of the plan holds: an exercise still open after them is stuck. */
+/**
+ * More sets than any exercise of the plan holds. The loop bounds the whole workout, not one
+ * exercise, at the exercises' count times this: a workout still open after that many is stuck.
+ */
 const MAX_SETS = 12;
 
 /**
@@ -1231,7 +1234,7 @@ async function logShort(page: Page, missed: number) {
 
 /** The exercise on screen, by its heading, without a superset's label (`A2 Plank` is Plank). */
 const nameOnScreen = async (page: Page) =>
-	((await exerciseName(page).textContent()) ?? '').trim().replace(/^[A-Z]\d+ /, '');
+	((await exerciseName(page).textContent()) ?? '').trim().replace(/^[A-Z]+\d+ /, '');
 
 /**
  * Logs every set of every exercise on the strength workout, as `log` says, until the last is done.

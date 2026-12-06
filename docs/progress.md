@@ -615,6 +615,19 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 set at a desk (`v2/10e`), the fifth of eight for `v2/10`.** From 1024 px the set,
+  the resting screen and the exercise's state sit alone in a 390 px column (`--workout-focus`),
+  centred across the window and down the room under the top line, 40 px above its foot, each block
+  padding 28 px as on the phone; taller than the room (a short window, large text) the column starts
+  under the top line and the page scrolls. The top line sits at the window's corners, 40 px down and
+  48 px in, with no bar. The set this device kept is painted in the same column before the app
+  starts, so the app replaces it in place at every desk width. The rules are `/workout`'s page CSS
+  and `TopLine`'s, so the run and class pages are unchanged. Centred, Done sits 27 px lower on an
+  exercise's first set than on its next (known-issues). The precache cap notes are closed: with the
+  latin-ext fonts out it has 32.6 KB of room. Carried from v2/10d: `e2e/workout-start.serial.e2e.ts`
+  seeds with the owner's session whatever test runs first, and `e2e/workout-rest.e2e.ts` opens its
+  exercise where the device keeps the place. The e2e run, the nightly desktop specs and the budgets
+  are CI's to prove.
 - **Instrument v2 set screen (`v2/10d`), the fourth of eight for `v2/10`.** The strength workout
   is focus mode: `TopLine` (the × that opens the workout menu, the sync status, the plain clock)
   takes the header's place, the gutter is 28 px, and a set is the whole screen
@@ -638,9 +651,10 @@ and updates milestones.md.
   does not draw keep the gutter, the home indicator's inset and, at a desk, the readable column
   inside the gutter. The top line's right side spans its room, so the sync status arriving shifts
   nothing as the app starts. Each workout route passes the Shell its own top line, and focus
-  mode's layout is `/workout`'s page CSS: the precache is 293 files and 1,099.7 KB decoded in CI
-  on 0803a3c8, run 47584038926 (docs/performance.md). The e2e run, the nightly specs and the budgets are CI's to prove,
-  and the set screen's perf figures a local run's.
+  mode's layout is `/workout`'s page CSS: with the latin-ext fonts out, the precache is 289 files
+  and 1,067.4 KB decoded on main at 3565321c, run 47590228871 (docs/performance.md). The e2e run,
+  the nightly specs and the budgets are CI's to prove, and the set screen's perf figures a local
+  run's.
 - **Instrument v2 set sheets (`v2/10c`), the third of eight for `v2/10`.** Four sheets in
   `src/routes/workout`, each taking its data and callbacks as props: `StepperSheet` (N1, the set's
   numbers in a dialog named by the set with no title drawn, `BottomSheet`'s new `hideTitle`; N2, I
