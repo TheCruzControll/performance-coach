@@ -49,7 +49,9 @@
 	/** Per sheet: a second failure of the same one reloads the page. */
 	const failed = { manage: false, archived: false };
 
-	// Client only, and apart from .then(), as UsageButton explains.
+	// Client only: left out of the server build, which never renders it, as SvelteKit links into a
+	// page the CSS of every dynamic import its server build can reach. Kept apart from .then(): Vite
+	// moves `import(…).then(…)` whole into its preloader, whose own failures would skip the handlers.
 	const imports = {
 		manage: () => import('./ManageSheet.svelte'),
 		archived: () => import('./ArchivedSheet.svelte')

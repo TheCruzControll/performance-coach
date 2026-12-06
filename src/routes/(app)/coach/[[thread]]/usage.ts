@@ -120,3 +120,20 @@ export function statusCounts(statuses: Record<RunStatus, number>) {
 		.sort((a, b) => b[1] - a[1])
 		.map(([status, n]) => ({ status, label: statusWords(status), runs: n }));
 }
+
+/**
+ * Every run's ending in three groups (v2/20, D10): finished, stopped by the owner, and every other
+ * status (running, declined, out of turns, interrupted, timed out, failed, abandoned).
+ */
+export function statusGroups(statuses: Record<RunStatus, number>): {
+	completed: number;
+	cancelled: number;
+	rest: number;
+} {
+	const total = Object.values(statuses).reduce((sum, n) => sum + n, 0);
+	return {
+		completed: statuses.completed,
+		cancelled: statuses.cancelled,
+		rest: total - statuses.completed - statuses.cancelled
+	};
+}

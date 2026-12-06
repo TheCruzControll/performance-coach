@@ -221,13 +221,6 @@ export const COACH_SCREENS = [
 		'coach-memory-panel-loading'
 	),
 	phoneOwned(
-		'usage-loading',
-		LOAD,
-		'Usage: loading',
-		'coach-usage.serial.e2e.ts',
-		'coach-usage-loading'
-	),
-	phoneOwned(
 		'archived-loading',
 		LOAD,
 		'Archived conversations: loading',
@@ -288,7 +281,7 @@ export const COACH_SCREENS = [
 	phoneOwned(
 		'usage-failed',
 		FAIL,
-		'Usage: failed, with Retry',
+		'Usage: the page did not load, with Try again',
 		'coach-usage.serial.e2e.ts',
 		'coach-usage-failed'
 	),

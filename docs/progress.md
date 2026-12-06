@@ -140,6 +140,18 @@ and updates milestones.md.
   set, Done and Finished, PR 787). `v2/10h` (before you start) comes after it. `v2/05`, `v2/08`,
   `v2/14` and `v2/19` are complete. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
   specs written from Paper (`plan/queue.md`).
+- **Instrument v2 usage as today against the daily limit, and every answer as rows (`v2/20a`), the
+  first of seven for `v2/20`.** Usage is a page, `/coach/usage`, opened from a new About your coach
+  group at the end of History (`UsageButton` and `UsageSheet` are gone): one figure, what the daily
+  cap counts today, over 'today, of a $5.00 daily limit', then All time, Answers, Usual wait and
+  Every answer and the details, and one caption saying the figures are estimates (and what an
+  unpriced model counted). `/coach/usage/answers` lists each run (when, model and why it stopped,
+  how it went, what it cost), 20 at a time with Show older, then All time's rows and a closed
+  Every number. Both read stored runs in their own loads (`usage.server.ts`), so a row costs no
+  JavaScript; a load that fails is the statement 'Your usage didn’t load' with Try again, and
+  History's row says 'Opening…' while the page loads. The daily-limit reply gains a third row,
+  Usage · Limit reached. `GET /api/coach/runs` is unchanged. Q6 and Q7 are the defaults in
+  `docs/known-issues.md`. The e2e run, the budgets and the explain timings are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

@@ -450,9 +450,18 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   says "I’ll answer this one when the wait ends"; nothing in the app asks again on its own, so the
   reply says 'You can ask this again when the wait ends.', the composer counts down, shut, and the
   reply then offers Try again. Closes when the owner answers Q4.
-- **The daily limit's reply has no Usage row yet (`v2/19d`, Q6).** Paper draws 'Usage · $5.00 of
-  $5.00' under 'Today’s workout' and 'The week'; the screen has no usage-against-limit figure.
-  `v2/20` adds the row to `ELSEWHERE`'s list in `coach-notices.ts`.
+- **The daily limit's Usage row says 'Limit reached', not the figure (`v2/20a`, Q6).** Paper draws
+  'Usage · $5.00 of $5.00'; the stream's budget ending carries no spend, and one answer can take
+  spend past the cap, so the row says why it is shown and the Usage page (`/coach/usage`) says the
+  figure. Closes when the owner answers Q6.
+- **Every answer adds a caption to each run (`v2/20a`, Q7).** Paper draws three columns per answer
+  and four all-time rows; each run keeps its model and why it stopped as a 13/18 caption under its
+  time (a 64 px row), and the totals' other numbers (cache writes, model calls, the slowest answers,
+  each ending and tool, the unpriced) sit under a closed 'Every number'. Closes when the owner
+  answers Q7.
+- **History's Usage row has no value yet (`v2/20a`).** Paper's About your coach row says '$1.84
+  today'; History's load does not read the day's spend until `v2/20f` rewrites it. Closes with
+  `v2/20f`.
 - **A partial stored as failed says the coach's side failed, whatever the cause (`v2/19d`).** The
   store keeps only 'Failed' for a timed-out answer, so after a reload, or once a later Retry has
   ended, its line reads 'The coach service had a problem.' On the turn that timed out the screen
