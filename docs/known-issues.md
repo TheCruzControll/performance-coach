@@ -256,9 +256,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   a phone every screen is anchored at the foot, so nothing moves (spec 15.3);
   `e2e/workout-flow.e2e.ts` checks that on the phone only. Found building v2/10e. Closes when the
   owner confirms the centred column, or asks for the phone's foot anchor at a desk too.
-- **Eleven files still style their own underlined links; screen rows move them to `.text-link`.**
+- **Ten files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
-  ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
+  ReplanNotice, ArchivedSheet, ThreadList, the proposal detail, and the three Train
   pages. (Toaster adopted `.text-link` in `v2/02c`.)
   Closes when each screen row adopts `.text-link` (or `Button variant="link"` for a standalone action).
 - **Adjust's v2 defaults the owner has not confirmed (`v2/08b2`; spec Q1, Q3, D8).** Adjust steps
@@ -343,8 +343,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **`EmptyState` and `Notice` still take `icon` (and `tone`), and draw neither.** Closes when the
   last screen row drops them.
 - **Some screens still offer two actions in one `EmptyState`.** `ReviewPrompt.svelte:58`,
-  `KnowsSheet.svelte:68`, `StartFlow.svelte:163`. Each closes with its screen row (v2/14, v2/20,
-  v2/11's A2).
+  `StartFlow.svelte:163`. Each closes with its screen row (v2/14, v2/11's A2).
 - **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
   recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
   Closes when the ad-hoc kit maps a type to its discipline.
@@ -540,8 +539,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   on first intent (`import('./SecuritySheets.svelte')`) and cached on first use, not precached;
   offline before that, the tap does nothing and says nothing (as before `v2/23a`). Closes when the
   screen says so, or the sheets are precached.
-- **Profile has no 'What the coach knows' row yet (Paper draws one).** The coach's knowledge
-  opens from Coach (`v2/20`). Found building `v2/21a`.
 - **The composer on a phone (v2/19c).** About 60 px sits between the last message and the composer
   where the design draws 28; text still scrolls in view in the strips beside and under the pill;
   and a toast sits 10 px over the composer's band, which is 18 px over the pill. Whether Stop
@@ -581,6 +578,29 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (a 56rem dialog from 1024 px for its table), so the prop and its `.wide .sheet` rule are dead
   code in every route's CSS. Closes when a sheet needs a table again, or when the prop and the
   rule are removed.
+- **What the coach knows rests on defaults the owner has not confirmed (`v2/20b`, Q1, Q3, Q4,
+  Q11).** Each row is a record in its own words, not Paper's coach-voiced sentence (Q3); the page
+  is one Profile screen, `/profile/coach`, reached from History and from Profile (Q4), titled
+  'What the coach knows' everywhere (Q11); what Profile holds only offers 'Change it in Profile',
+  never Forget (Q1, with `v2/20c`). Closes when the owner answers each, or asks for the other
+  default.
+- **What the coach knows is placed as Profile's other screens are, not as the spec draws it
+  (`v2/20b`).** The spec puts its list at x = 288 and its title at x = 800 and 110 px down at a
+  desk (Paper's 48 px of padding, a 22 px place for the hidden back link, then 40, in the readable
+  column's measure). Profile's split is centred at its own measure (`--content-profile`), so as
+  shipped the list starts at 240.5 px in a 1440 px window, and every Profile screen's title is
+  40 px down. This one matches About this app's, so a move between them keeps the list and the
+  title still, and its e2e checks the list's x and the title's x and y against About's. Closes when
+  the owner asks for Paper's 288, 800 and 110 px, which moves every Profile screen.
+- **A row of what the coach knows with no link never shows its reason (`v2/20b`).** A decision, and
+  a trend whose source is a date, has no sheet in 20b, so its `detail` (for a decision, the coach's
+  why) is drawn nowhere; on a phone its `from` (who decided it, and the day) sits under the words,
+  where spec 4.7.1 says the sheet says it. Closed by: v2/20c giving decisions their sheet, and the
+  owner's answer for link-less trends.
+- **`GET /api/coach/memory` has no reader in the app now (`v2/20b`).** The page reads the same view
+  in its own load, so the endpoint, which answers `{ asOf, items }`, is kept only as the spec says
+  (D20) and is covered by its integration test. Closes when the owner decides the endpoint goes,
+  or something reads it.
 - **History's Usage row has no value yet (`v2/20a`).** Paper's About your coach row says '$1.84
   today'; History's load does not read the day's spend until `v2/20f` rewrites it. Closes with
   `v2/20f`.

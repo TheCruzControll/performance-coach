@@ -379,10 +379,7 @@ const GROUPS: Group[] = [
 				await expect(page.getByTestId('proposal-card').filter({ visible: true })).toBeVisible();
 			});
 			await shot('coach', 'memory', async () => {
-				await visit(page, '/coach/history', 'History');
-				await page.getByRole('button', { name: 'What it knows' }).click();
-				await expect(page.getByTestId('knows-sheet')).toBeVisible();
-				await expect(page.getByTestId('knows-loading')).toHaveCount(0);
+				await visit(page, '/profile/coach', 'What the coach knows');
 			});
 			await shot('coach', 'usage', async () => {
 				await visit(page, '/coach/usage', 'Usage');

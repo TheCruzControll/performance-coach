@@ -355,12 +355,19 @@ test.describe('with the network in the test’s hands', () => {
 		// Failing again after Try again leaves the statement and its button in place, ready to press.
 		await page.getByTestId('usage-details-link').click();
 		const again = failed.getByRole('button', { name: 'Try again' });
+		// The statement says itself afresh each time Try again fails (so a screen reader hears it
+		// again): the heading in place before the press is a new element after it.
+		await failed
+			.getByRole('heading', { level: 1 })
+			.evaluate((el) => el.setAttribute('data-old', ''));
 		const retried = page.waitForResponse((r) => answersData(new URL(r.url())));
 		await again.click();
 		await retried;
 		await expect(again).not.toHaveAttribute('aria-busy', 'true');
 		await expect(again).toBeEnabled();
 		await expect(failed).toBeVisible();
+		await expect(failed.getByRole('heading', { level: 1 })).toHaveText('Your usage didn’t load');
+		await expect(failed.locator('[data-old]')).toHaveCount(0);
 
 		failing.value = false;
 		await again.click();
@@ -374,7 +381,6 @@ test.describe('with the network in the test’s hands', () => {
 		request
 	}) => {
 		// 21 lookups, each a run with no model call: a full page and one more.
-		test.setTimeout(90_000);
 		await setCoachFault(request, 'none');
 		for (let i = 0; i < 21; i++) expect((await postTurn(request, LOOKUP)).status).toBe(200);
 
@@ -460,12 +466,24 @@ test.describe('at 320 px', () => {
 		await seedCoach(request, 'unpriced-run');
 		await setCoachFault(request, 'none');
 		expect((await postTurn(request, LOOKUP)).status).toBe(200);
+		// One run a day back, so a row reads its longest time, 'Yesterday, 18:30': a copy of the
+		// seeded run with its start and finish a day earlier (inserting a run is allowed; changing
+		// one is not).
+		await query(
+			`insert into agent_runs
+			select (jsonb_populate_record(null::agent_runs, to_jsonb(r) || jsonb_build_object(
+				'id', gen_random_uuid(),
+				'started_at', r.started_at - interval '1 day',
+				'finished_at', r.finished_at - interval '1 day'))).*
+			from agent_runs r where r.model_calls > 0 limit 1`
+		);
 		await page.setViewportSize({ width: 320, height: 640 });
 		await openUsage(page);
 		await expectNoSideScroll(page);
 		await openAnswers(page);
 		await expectNoSideScroll(page);
-		await expect(runs(page)).toHaveCount(2);
+		await expect(runs(page)).toHaveCount(3);
+		await expect(runs(page).last()).toContainText(/Yesterday, \d\d:\d\d/);
 		// A run's time and model stay inside their column: none runs under the columns beside them.
 		const misplaced = await runs(page).evaluateAll((rows) =>
 			rows.flatMap((row, index) => {

@@ -389,7 +389,8 @@ Every item carries its `SourceRef`, and every stored string is wrapped as `untru
 most `MEMORY_TEXT_MAX` characters). `domain/coach/memory-format.ts` serialises the snapshot
 canonically within `MEMORY_MAX_BYTES` (6 KB), cutting from the end of `MEMORY_SECTION_PRIORITY`
 (goals, program, injuries and pain reports are kept longest), and counts what each section lost.
-The snapshot opens every segment and fills 'What the coach knows' (`GET /api/coach/memory`).
+The snapshot opens every segment and fills 'What the coach knows' (the page `/profile/coach` reads
+it in its load; `GET /api/coach/memory` answers the same list).
 
 **Segments and summaries** (`agent/rollover.ts`). A long thread is never edited. A segment rolls
 over, before the turn's owner message is stored, when the prompt version changed, when the last
