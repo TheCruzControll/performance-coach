@@ -168,6 +168,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Add a segment's picked row says `aria-current="step"`, not `"true"` (v2/13c, spec 7.2).**
   MenuRow's `current` sets `step`, as Segments and All exercises do, and an axe audit of the open
   sheet passes with it. Closed by: a value for `current` on MenuRow, if the owner wants `true`.
+- **A run segment below 1024 px sits in the Shell's 40 rem column, not the full width (v2/13d, spec
+  19.2 item 8).** Spec 19.2 says the segment fills the width below a desk; the Shell draws every
+  workout page in a centred readable column of 40 rem there (`Shell.svelte` `.body`), so Done sits 28
+  px inside that column (`workout-run.serial` measures it so). Filling the width would change
+  strength's `/workout` from 640 to 1023 px too. Closed by: the owner's answer, a Shell change for
+  both views if the full width is wanted.
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch

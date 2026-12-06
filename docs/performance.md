@@ -1890,14 +1890,15 @@ apart) come out of `/workout`'s page and go into the other two pages' HTML. The 
 asks for; `run-screen.ts` is imported by the run's chunk and Done's alone. `precacheKb` and
 `precacheFiles` are unchanged.
 
-CI measured it (run 47706600469, head `c9fe3039`, against main's run 47703661256, `5d638e6f`): the
-precache went from **287 files and 1,044.8 KB decoded (445.2 KB gzip) to 292 files and 1,069.8 KB
-(453.2 KB gzip)**, +5 files and +25.0 KB, where spec 16.2 put the peak at about +9 KB. By kind:
-HTML 150.8 to 153.1 KB (+2.3, the focus rules now inlined into the two other pages), CSS 84 to 86
-files and 150.0 to 155.2 KB (+5.2), JS 193 to 196 files and 648.5 to 665.9 KB (+17.4). Initial JS
-of `/workout` went from 58.3 to 58.6 KB gzip, `/workout/run` and `/workout/session` from 58.3 to
-58.2 KB; route CSS from 8.8 to 9.0 KB (`/workout`), 7.9 to 8.0 KB (`/workout/run`) and 7.9 to 8.2 KB
-(`/workout/session`).
+CI measured it (run 47710846167, head `876fb2b0`, the review's first fix round, against main's run
+47703661256, `5d638e6f`): the precache went from **287 files and 1,044.8 KB decoded (445.2 KB
+gzip) to 292 files and 1,071.4 KB (453.7 KB gzip)**, +5 files and +26.6 KB, where spec 16.2 put
+the peak at about +9 KB. By kind: HTML 150.8 to 153.3 KB (+2.5, the focus rules now inlined into
+the two other pages), CSS 84 to 86 files and 150.0 to 155.3 KB (+5.3), JS 193 to 196 files and
+648.5 to 667.2 KB (+18.7). Initial JS of `/workout` went from 58.3 to 58.7 KB gzip, `/workout/run`
+and `/workout/session` stayed at 58.3 KB; route CSS from 8.8 to 9.0 KB (`/workout`), 7.9 to 8.1 KB
+(`/workout/run`) and 7.9 to 8.2 KB (`/workout/session`). These are the figures of that head; CI
+measures the final one again.
 
 Why it is +25 KB and not +9 KB: 13c's five components were imported by nothing on main, so the
 bundler never built them, and their +9 KB of JS and +3 KB of CSS first reached the build here. The
@@ -1905,12 +1906,13 @@ give-back the table counted (`Stat`, `RpeChips`, `ChoiceGroup`, `TextArea`) is s
 estimated: each is also imported by other chunks (`Summary`, `RunFixSheet`, `SetEditSheet`, the
 profile editors, `PainSheet`), so they stay built; only `SegmentRow` and the form's own code left.
 The fix round cut what was dead (`actualText` in `run-log.ts`, tree-shaken, no bytes) and found no
-module left whose only importer was the old form. The 0.3 KB on `/workout` alone could not be
-attributed from the build log: the only changes in its own graph are `settle.ts`'s duration
-parameter and `MenuRow`'s `onfocus`, and `/workout/session`, which shares the Shell, fell; the
-chunk graph of the next run is its measurement. The fix round's own additions (held keys, the
-double tap on Done) are `FocusGuards.svelte`, exported from the menu's chunk, which loads after the
-first paint, so no page's initial JS carries it and no file is expected from it.
+module left whose only importer was the old form. The 0.4 KB on `/workout` alone is not measured to a cause, since the build log carries no chunk
+graph. One inference: `settle.ts` (the settle window, now with the run's duration parameter) went
+into a chunk of its own, shared by the strength view, the run view and `FocusGuards.svelte`, which
+`/workout` then loads and modulepreloads; `/workout/session`, which shares the Shell, did not move.
+The fix rounds' own additions (held keys, the double tap on Done) are `FocusGuards.svelte` and
+`held-key.ts`, exported from the menu's chunk (12.1 KB on that run), which loads after the first
+paint, so no page's initial JS carries them and no file is expected from them.
 
 v2/11b (the × asks to leave) added no file and no route JS or CSS: CI measured it (run
 47670682906, head `1b950c8f`) at **294 files, 1,092.6 KB** decoded, against main's 1,089.5 KB (run

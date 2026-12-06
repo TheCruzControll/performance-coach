@@ -5,8 +5,7 @@
  * Done). A double tap is a pointer problem, so the window a fresh tap opens blocks the pointer
  * alone (`pointer-events: none`) and never focus or keys; only All exercises' close holds the
  * screens `inert`, for its own focus move. StrengthView draws the mode `set` is told. Pure of
- * Svelte, so its timing is unit-tested. A held key is the other half of the double tap: its
- * repeats press nothing (isHeldPress).
+ * Svelte, so its timing is unit-tested. A held key is the other half of the double tap, held back in held-key.ts.
  */
 
 /** A double tap's interval, and a little more: no deliberate tap is that quick on a new screen. */
@@ -23,22 +22,6 @@ export const FRESH_TAP_MS = 500;
  */
 export function followsTap(lastDown: number | null, now: number): boolean {
 	return lastDown !== null && now >= lastDown && now - lastDown <= FRESH_TAP_MS;
-}
-
-/** The workout's controls a held Enter or Space would press again and again. */
-const CONTROL = 'button, a[href], [role="button"], [role="radio"], summary';
-
-/**
- * Whether `event` is a held key's repeat on a control (v2/13d, fix round 1): Enter held on Done
- * presses it afresh on the next screen's Done or Start, where the focus has moved, and logs the
- * next segment at kept 0. Holding a key is never a deliberate press: the Shell's capture listener
- * calls preventDefault on it, which stops the click, on every workout page. A fresh Enter or Space
- * (`repeat` false) is a deliberate press and never waits, as a keyboard never does (D9).
- */
-export function isHeldPress(event: { repeat: boolean; key: string; target: unknown }): boolean {
-	if (!event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return false;
-	const target = event.target as { closest?: (selector: string) => unknown } | null;
-	return typeof target?.closest === 'function' && target.closest(CONTROL) !== null;
 }
 
 /**

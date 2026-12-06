@@ -3,10 +3,10 @@
   The focus pages' two guards against a press that was not meant (v2/13d, fix round 1), rendered by
   the Shell once the menu has loaded (exported from WorkoutMenu.svelte), so no page's first
   JavaScript carries them. Nothing is drawn.
-  - A key held down presses once: the repeats of Enter and Space on a control are ignored
-    (settle.ts isHeldPress, on the window in the capture phase). Done moves the focus to the next
-    screen's Done or Start, so a held Enter would press it again and log the next segment or set
-    at kept 0. A fresh Enter is a deliberate press and never waits (D9: keys never wait).
+  - A key held down presses once: the repeats of Enter and Space on the controls that move the
+    screen are ignored (held-key.ts isHeldPress, on the window in the capture phase; a stepper's
+    minus and plus keep repeating). Done moves the focus to the next screen's Done or Start, so a
+    held Enter would press it again and log the next segment or set at kept 0. A fresh Enter is a deliberate press and never waits (D9: keys never wait).
   - A tap that opens Done holds its pointer for half a second (`settling`, which the Shell turns
     into `pointer-events: none` on Done): the second click of a double tap on the last Done lands
     on nothing, never on Finish where Done was. It opens only when a pointerdown came within
@@ -14,7 +14,8 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { createSettle, followsTap, isHeldPress } from './settle.ts';
+	import { createSettle, followsTap } from './settle.ts';
+	import { isHeldPress } from './held-key.ts';
 
 	interface Props {
 		/** Done is drawn in the view's place (the Shell's `reviewing`). */

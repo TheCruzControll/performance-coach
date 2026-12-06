@@ -32,7 +32,7 @@
   - A screen a tap swaps in takes no touch for half a second (settle.ts, D9): the second click of a
     double tap lands on nothing, never on the next segment's Done; the Shell holds Done, when the
     last Done opens it, the same way. Keys and focus never wait, but a key held down presses
-    nothing again (the Shell, settle.ts isHeldPress): the focus has moved to the next Done.
+    nothing again (the Shell, held-key.ts isHeldPress): the focus has moved to the next Done.
   - The focus never falls to the page: after a screen changes (or its sheet closes) it lands on
     the new screen's Done, Start or title, once no dialog holds the page.
   Escape on Segments goes back. One column at every width: the Shell's focus layout.
