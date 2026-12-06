@@ -1304,11 +1304,11 @@ the row changes no module a precached page imports (`ExerciseHistorySheet` stays
 14.8 ms p95, 19 statements, page data 3.4 KB gzip (9.2 KB raw), well under the 32 KB limit.
 
 v2/16d restyles the lift's last-times sheet, a dynamic import from History, the workout and the
-coach, so it adds nothing to a first load. CI's `pnpm budgets` on its head (run 47658192035)
+coach, so it adds nothing to a first load. CI's `pnpm budgets` on its final head (run 47660362497)
 measured the history route at **57.3 KB** of initial JavaScript (main 57.4 KB) and **11.3 KB** of
 route CSS (main 12.3 KB), `/workout` at 57.5 KB and 8.7 KB and the coach thread at 59.9 KB and 11.5
-KB, all unchanged. The precache is **287 files and 1,078.5 KB** decoded (456.1 KB gzip) against
-main's 287 files and 1,079.6 KB: 1.1 KB less, with the limits 300 files and 1,100 KB.
+KB, all unchanged. The precache is **287 files and 1,079.0 KB** decoded (456.3 KB gzip) against
+main's 287 files and 1,079.6 KB: 0.6 KB less, with the limits 300 files and 1,100 KB.
 
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 

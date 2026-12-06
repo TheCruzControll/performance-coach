@@ -291,9 +291,9 @@ and updates milestones.md.
   rows until Show older brings it in whole (`settledSessions`), instead of being summarised from
   part of its sets. Focus the pressed Try again or Show older held returns to the sheet when it
   goes; the workout's opener passes the exercise's measure and load type, so offline its device
-  session reads '+10 kg' as the online row does. CI's `pnpm budgets` (run 47658192035) measured the
-  precache at 287 files and 1,078.5 KB decoded (456.1 KB gzip), 1.1 KB under main's 1,079.6 KB, and
-  the history route at 57.3 KB of JavaScript and 11.3 KB of CSS.
+  session reads '+10 kg' as the online row does. CI's `pnpm budgets` on the final head (run 47660362497) measured
+  the precache at 287 files and 1,079.0 KB decoded (456.3 KB gzip), 0.6 KB under main's 1,079.6 KB,
+  and the history route at 57.3 KB of JavaScript and 11.3 KB of CSS.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
