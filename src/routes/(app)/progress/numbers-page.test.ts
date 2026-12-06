@@ -110,6 +110,8 @@ describe('NumbersPage as the server renders it', () => {
 	it('says there is nothing to count when there is neither a chart nor a twin', () => {
 		const nothing = page({ numbers: null, twins: [] });
 		expect(nothing).toContain('Nothing to count yet in these weeks.');
+		// The page is still named: the one h1 is hidden, and says 'As numbers'.
+		expect(nothing).toMatch(/<h1[^>]*data-testid="numbers-title"[^>]*>As numbers<\/h1>/);
 		expect(nothing.match(/<h1\b/g)).toHaveLength(1);
 		for (const part of ['numbers-twins', 'chart-table']) expect(nothing, part).not.toContain(part);
 	});

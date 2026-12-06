@@ -350,6 +350,8 @@ test.describe('twelve weeks', () => {
 		// Its numbers page, the same.
 		await page.setViewportSize({ width: 393, height: 659 });
 		await gotoNumbers(page);
+		// Every twin open too: the tables are the page's body.
+		for (const twin of await page.getByTestId('chart-table').all()) await open(twin);
 		await auditBothThemes(page, 'Progress strength, as numbers');
 		await expectNoSideScroll(page);
 		await page.setViewportSize({ width: 320, height: 640 });

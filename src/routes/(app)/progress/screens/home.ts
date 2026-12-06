@@ -465,7 +465,8 @@ export function homeData({ overview: o, weight, review }: HomeInput): HomeData {
 				at: p.at,
 				inProgress: p.inProgress,
 				value: p.value === null || p.value <= 0 ? null : cleanFloat(p.value / 3600, 1),
-				text: p.value === null || p.value <= 0 ? null : words.hoursWords(p.value)
+				text: p.value === null || p.value <= 0 ? null : words.hoursWords(p.value),
+				unrecorded: p.value === null
 			}))
 		});
 	}

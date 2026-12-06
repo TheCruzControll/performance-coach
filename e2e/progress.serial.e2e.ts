@@ -466,8 +466,12 @@ test.describe('twelve weeks', () => {
 			.first()
 			.textContent())!.trim();
 		const shown = await last.getAttribute('data-value');
-		if (shown === null) expect(cell, 'a gap week is no data').toMatch(/^—/);
-		else expect(Number(shown)).toBeCloseTo(parseFloat(cell.replace(/,/g, '')), 1);
+		if (shown === null) {
+			// A row with no number is a gap: a week with no value (the twin's cell is '—') or a sum's
+			// zero, a week off (its cell is '0'). Either says so in the row's words.
+			expect(cell, 'a gap week is no data or a week off').toMatch(/^(—|0(\.0+)?\s*$)/);
+			await expect(last).toContainText(/\bNo\b|Nothing/);
+		} else expect(Number(shown)).toBeCloseTo(parseFloat(cell.replace(/,/g, '')), 1);
 	});
 
 	test('the How page keeps the period on its link and on its way back', async ({ page }) => {
@@ -503,6 +507,10 @@ test.describe('twelve weeks', () => {
 
 		// The read fails (the test cookie): the page says so, keeps its title, and Try again recovers.
 		await context.addCookies([{ name: 'pc-test-fail', value: 'progress-view', url: ORIGIN }]);
+		// A numbers page whose read failed is titled by its view, not 'As numbers' as if it had no chart.
+		await gotoHydrated(page, '/progress/strength/numbers');
+		await expect(page.getByTestId('progress-failed')).toBeVisible();
+		await expect(page).toHaveTitle('Strength · Progress · Performance Coach');
 		await gotoHydrated(page, '/progress/strength/how');
 		const failed = page.getByTestId('progress-failed');
 		await expect(failed).toContainText('Your progress didn’t load');

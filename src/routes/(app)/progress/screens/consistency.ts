@@ -146,17 +146,21 @@ export function consistencyScreen(d: GeneralDashboard): ProgressScreen {
 			),
 			data
 		};
-		// Each slot's own counts, 'done of due', the week in progress's so far; a slot with nothing
-		// due is a gap.
+		// Every slot of the twin (the whole period's series, as its table lists them), each with its
+		// own counts, 'done of due'. The week in progress counts only itself, a complete week its own
+		// counts and a complete month its complete weeks (those whose Thursday is in it, byMonth's
+		// grouping), as the chart's value counts them; a slot with nothing due is a gap.
 		const withYear = spansYears(win);
 		numbers = numbersOf({
 			subject: 'adherence',
 			bucket,
 			withYear,
-			slots: shown.map((p) => {
-				const counts = [...a.weeks, a.inProgress].filter((w) =>
-					bucket === 'week' ? w.weekStart === p.at : monthOfWeek(w.weekStart) === p.at
-				);
+			slots: series.map((p) => {
+				const counts = p.inProgress
+					? [a.inProgress]
+					: a.weeks.filter((w) =>
+							bucket === 'week' ? w.weekStart === p.at : monthOfWeek(w.weekStart) === p.at
+						);
 				const done = counts.reduce((n, w) => n + w.completed, 0);
 				const due = counts.reduce((n, w) => n + w.completed + w.skipped + w.missed, 0);
 				return {

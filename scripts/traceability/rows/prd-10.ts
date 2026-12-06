@@ -162,7 +162,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: {
-			why: 'Playwright checks only the period’s single longest run; the long run week by week (the chart-long-run twin under How it’s worked out) and its jump line are asserted by no test.',
+			why: 'Playwright checks only the period’s single longest run; the long run week by week (the chart-long-run twin on the Running numbers page, /progress/running/numbers) and its jump line are asserted by no test.',
 			closes:
 				'A progress-running.serial.e2e.ts assertion that the long-run chart’s table twin holds each week’s long run from the oracle.',
 			who: 'agent'

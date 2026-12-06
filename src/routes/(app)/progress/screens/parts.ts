@@ -131,13 +131,20 @@ export interface NumbersSlot {
 	value: number | null;
 	/** The value as the chart's ends word it ('102.5 kg', '8 h 20', '5 of 6'); null for a gap. */
 	text: string | null;
+	/**
+	 * A week with sessions but no recorded time (the service gives null for it, 0 for a week with
+	 * no session): not a gap, so the row says 'No time recorded' in place of the gap words.
+	 */
+	unrecorded?: boolean;
 }
 
 /**
  * A chart as numbers (v2/15 6): one row per slot, newest first. The week in progress is first, in
- * 600 as "This week", and says "Nothing yet" when it has nothing; a complete week names its Monday
- * and a gap says what the subject did not do ('No back squat this week'), both in the value column
- * in secondary. `slots` are oldest first, as the chart's data. Server-only, pure.
+ * 600 as "This week" (also by month: it is one week, not a month, as the chart's last point), and
+ * says "Nothing yet" when it has nothing; a complete week names its Monday and a gap says what the
+ * subject did not do ('No back squat this week'), both in the value column in secondary. A slot
+ * with sessions but no recorded time says so ('No time recorded'), in either place. `slots` are
+ * oldest first, as the chart's data. Server-only, pure.
  */
 export function numbersOf(a: {
 	subject: words.NumbersSubject;
@@ -151,7 +158,8 @@ export function numbersOf(a: {
 	const rows = a.slots
 		.map((slot) => {
 			const name = words.numbersName(slot.at, a.bucket, slot.inProgress, a.withYear);
-			const said = slot.text ?? (slot.inProgress ? 'Nothing yet' : gap);
+			const said =
+				slot.text ?? (slot.unrecorded ? 'No time recorded' : slot.inProgress ? 'Nothing yet' : gap);
 			return row({
 				key: `numbers-${slot.at}`,
 				testid: 'numbers-row',

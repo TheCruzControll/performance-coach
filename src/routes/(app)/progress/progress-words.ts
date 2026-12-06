@@ -425,9 +425,10 @@ export function numbersLead(subject: NumbersSubject, bucket: 'week' | 'month', n
 }
 
 /**
- * A row's name: 'This week' for the slot in progress ('This month'), a complete week by its Monday
- * ('9 November'), a complete month by its name ('November'); with the year ('9 November 2025',
- * 'November 2025') when the period spans two years.
+ * A row's name: 'This week' for the slot in progress (by month too: the chart keeps that week apart
+ * from the months, so it is one week, not a month), a complete week by its Monday ('9 November'), a
+ * complete month by its name ('November'); with the year ('9 November 2025', 'November 2025') when
+ * the period spans two years.
  */
 export function numbersName(
 	at: IsoDate,
@@ -435,7 +436,7 @@ export function numbersName(
 	inProgress: boolean,
 	withYear: boolean
 ): string {
-	if (inProgress) return bucket === 'month' ? 'This month' : 'This week';
+	if (inProgress) return 'This week';
 	if (bucket === 'month') return monthOf(at, withYear);
 	return withYear ? `${dayMonth(at)} ${at.slice(0, 4)}` : dayMonth(at);
 }

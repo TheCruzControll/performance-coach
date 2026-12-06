@@ -87,12 +87,13 @@ describe('numbersOf', () => {
 		});
 	});
 
-	it('names a complete month, and this month, with the year when the period spans two', () => {
+	it('names a complete month, and this week, with the year when the period spans two', () => {
+		// As byMonth gives them: complete months on the 1st, then the week in progress on its Monday.
 		const months = [
 			slot('2025-11-01', '60 km'),
 			slot('2025-12-01', null),
 			slot('2026-01-01', '70 km'),
-			slot('2026-02-01', '12 km', true)
+			slot('2026-02-02', '12 km', true)
 		];
 		const plain = numbersOf({
 			subject: 'distance',
@@ -102,12 +103,7 @@ describe('numbersOf', () => {
 		});
 		expect(plain.title).toBe('Month by month');
 		expect(plain.lead).toBe('How far you ran each month');
-		expect(plain.rows.map((r) => r.name)).toEqual([
-			'This month',
-			'January',
-			'December',
-			'November'
-		]);
+		expect(plain.rows.map((r) => r.name)).toEqual(['This week', 'January', 'December', 'November']);
 		expect(plain.rows[2]!.value).toBe('No run this month');
 		const years = numbersOf({
 			subject: 'distance',
@@ -116,11 +112,32 @@ describe('numbersOf', () => {
 			slots: months
 		});
 		expect(years.rows.map((r) => r.name)).toEqual([
-			'This month',
+			'This week',
 			'January 2026',
 			'December 2025',
 			'November 2025'
 		]);
+	});
+
+	it('says "No time recorded", quiet, for a week with sessions but no time, not the gap words', () => {
+		const { rows } = numbersOf({
+			subject: 'time',
+			bucket: 'week',
+			withYear: false,
+			slots: [
+				{ ...slot('2026-11-02', null), unrecorded: true },
+				slot('2026-11-09', null),
+				{ ...slot('2026-11-16', null, true), unrecorded: true }
+			]
+		});
+		// Newest first: the week in progress, the week with no session, the week with no time.
+		expect(rows.map((r) => r.value)).toEqual([
+			'No time recorded',
+			'No training this week',
+			'No time recorded'
+		]);
+		for (const r of rows) expect(r, r.name).toMatchObject({ dataValue: null, valueTone: 'quiet' });
+		expect(rows[2]!.label).toBe('2 November, No time recorded');
 	});
 
 	it('names a week by its Monday with the year when the period spans two', () => {

@@ -125,16 +125,18 @@ export function muayThaiScreen(d: GeneralDashboard): ProgressScreen {
 				true
 			)
 		};
-		// The weeks since the owner's first workout, the week in progress included.
+		// Every slot of the twin (the whole period, the week in progress included), as its table
+		// lists them. A null week has classes without a duration: 'No time recorded', not a gap.
 		numbers = numbersOf({
 			subject: 'muay-thai',
 			bucket,
 			withYear: spansYears(win),
-			slots: classes.points.map((p) => ({
+			slots: points.map((p) => ({
 				at: p.at,
 				inProgress: p.inProgress,
 				value: p.value === null || p.value <= 0 ? null : cleanFloat(p.value, 0),
-				text: p.value === null || p.value <= 0 ? null : words.hoursWords(p.value * 60)
+				text: p.value === null || p.value <= 0 ? null : words.hoursWords(p.value * 60),
+				unrecorded: p.value === null
 			}))
 		});
 	}

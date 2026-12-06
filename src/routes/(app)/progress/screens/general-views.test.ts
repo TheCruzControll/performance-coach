@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import { periodWindow, trendWindow, type Period } from '#lib/domain/analytics/periods.ts';
 import type { TrendFigures, TrendResult } from '#lib/domain/analytics/trend.ts';
+import { byMonth } from '#lib/domain/analytics/series.ts';
 import type { SeriesPoint } from '#lib/domain/analytics/types.ts';
 import {
 	ACWR_CAVEAT,
@@ -72,8 +73,15 @@ const short: TrendResult = {
 const addWeeks = (monday: string, n: number) =>
 	new Date(Date.parse(`${monday}T00:00:00Z`) + n * 7 * 86_400_000).toISOString().slice(0, 10);
 
-function build(period: Period) {
-	const window = periodWindow(TODAY, period, FIRST);
+/** The day it is and the owner's first workout: the file's own, or another for a longer history. */
+interface Clock {
+	today: string;
+	first: string;
+}
+const NOW: Clock = { today: TODAY, first: FIRST };
+
+function build(period: Period, clock: Clock = NOW) {
+	const window = periodWindow(clock.today, period, clock.first);
 	const count = window.weeks!.count;
 	const starts = [...Array(count + 1).keys()].map((i) => addWeeks(window.weeks!.from, i));
 	/** Complete weeks from `of`, then this week from `now`. */
@@ -123,9 +131,10 @@ const counts = (completed: number, planned: number, missed = 0, pending = 0) => 
 function dashboard(
 	parts: Partial<GeneralDashboard> = {},
 	period: Period = '12w',
-	results: Partial<Record<GeneralMetric, TrendResult>> = {}
+	results: Partial<Record<GeneralMetric, TrendResult>> = {},
+	clock: Clock = NOW
 ): GeneralDashboard {
-	const { window, count, weekly, points } = build(period);
+	const { window, count, weekly, points } = build(period, clock);
 	const figure = (
 		metric: GeneralMetric,
 		value: number | null,
@@ -157,7 +166,8 @@ function dashboard(
 		...Array(count).fill(18_000),
 		6300
 	]);
-	figures.adherence = figure('adherence', 95, '95%', [...Array(count - 1).fill(100), 40, 40]);
+	// The last complete week 2 of 5, this week 2 of 3 so far (counts below): 40 and 66.7.
+	figures.adherence = figure('adherence', 95, '95%', [...Array(count - 1).fill(100), 40, 66.7]);
 	figures.muay_thai_load = figure('muay_thai_load', 630 * count, `${630 * count}${N}AU`, [
 		...Array(count).fill(630),
 		0
@@ -196,8 +206,8 @@ function dashboard(
 	return {
 		period,
 		window,
-		firstActivity: FIRST,
-		firstOf: FIRST,
+		firstActivity: clock.first,
+		firstOf: clock.first,
 		trendWindow: trendWindow(window),
 		previous: window.previous,
 		units: { weight: 'kg', distance: 'km' },
@@ -223,7 +233,7 @@ function dashboard(
 		adherence: {
 			...weekly((i) => ({ ...counts(i === count - 1 ? 2 : 5, 5), through: '' }), {
 				...counts(2, 6, 1, 3),
-				through: TODAY
+				through: clock.today
 			}),
 			total: { ...counts(5 * count - 3, 5 * count), extra: 4 }
 		},
@@ -235,7 +245,12 @@ function dashboard(
 					monotony: 1.4,
 					strain: 2982
 				}),
-				{ ...loadOf({ strength: 480, running: 270 }), through: TODAY, monotony: null, strain: null }
+				{
+					...loadOf({ strength: 480, running: 270 }),
+					through: clock.today,
+					monotony: null,
+					strain: null
+				}
 			),
 			total: {
 				...loadOf({ strength: 960 * count }),
@@ -250,7 +265,7 @@ function dashboard(
 		daily: [],
 		acwr: {
 			current: {
-				...{ from: '2026-09-09', through: TODAY, days: 56, acute: 300, chronic: 268 },
+				...{ from: '2026-09-09', through: clock.today, days: 56, acute: 300, chronic: 268 },
 				...{ ratio: 1.1194, zone: 'typical', unknown: 0, caveat: ACWR_CAVEAT }
 			},
 			series: points([...Array(count).fill(1.05), 1.1194]),
@@ -963,6 +978,8 @@ describe('consistencyScreen (6.5)', () => {
 		expect(numbers.rows[0]).toMatchObject({
 			name: 'This week',
 			value: `2 of 3`,
+			// 2 done of the 3 due so far is the 66.7 the series says for this week.
+			dataValue: 66.7,
 			strong: true,
 			data: { 'in-progress': 'true' }
 		});
@@ -1203,6 +1220,183 @@ describe('recoveryScreen (6.6)', () => {
 				statement: 'No recovery notes in the last 12 weeks',
 				rows: [expect.objectContaining({ name: 'Check-ins so far', value: '1' })]
 			});
+		});
+	});
+});
+
+describe('a chart as numbers, by month (everything past two years) and at its edges', () => {
+	// A Wednesday in 2028: its Monday, 11 December, is the week in progress. 4 December is the one
+	// complete week whose Thursday is in December; every week before it has its Thursday in November
+	// or earlier.
+	const clock: Clock = { today: '2028-12-13', first: '2026-01-05' };
+
+	/** The month dashboard: the weekly facts as given, the series as the service buckets them. */
+	function monthly() {
+		const { weekly, points, count } = build('all', clock);
+		const base = dashboard({}, 'all', {}, clock);
+		expect(base.window.bucket).toBe('month');
+		return { base, weekly, points, count };
+	}
+
+	it('counts the week in progress alone, and a complete month its own complete weeks', () => {
+		const { base, weekly, points, count } = monthly();
+		// 5 of 5 every week but the last complete one (3 of 5); this week 2 of 3 so far.
+		const rates = [...Array(count - 1).fill(100), 60, 200 / 3];
+		const d: GeneralDashboard = {
+			...base,
+			adherence: {
+				...base.adherence,
+				...weekly((i) => ({ ...counts(i === count - 1 ? 3 : 5, 5), through: '' }), {
+					...counts(2, 6, 1, 3),
+					through: clock.today
+				})
+			},
+			figures: {
+				...base.figures,
+				adherence: { ...base.figures.adherence, series: byMonth(points(rates)) }
+			}
+		};
+		const screen = consistencyScreen(d);
+		const numbers = screen.numbers!;
+		expect(numbers.title).toBe('Month by month');
+		expect(numbers.lead).toBe('Sessions done of those planned, each month');
+		// One row for each slot of the twin, the week in progress first, named for what it is.
+		expect(numbers.rows).toHaveLength(d.figures.adherence.series.length);
+		expect(numbers.rows).toHaveLength(screen.how.twins[0]!.table.rows.length);
+		expect(numbers.rows.slice(0, 3).map((r) => [r.name, r.value, r.dataValue])).toEqual([
+			['This week', '2 of 3', 200 / 3],
+			['December 2028', '3 of 5', 60],
+			['November 2028', '25 of 25', 100]
+		]);
+		expect(numbers.rows[0]).toMatchObject({ strong: true, data: { 'in-progress': 'true' } });
+		// A row's words and its number are the same weeks, in week and in month.
+		expect(numbers.rows.filter((r) => r.valueTone === 'quiet')).toHaveLength(0);
+	});
+
+	it('says a week in progress with nothing due as nothing yet, not as the month before it', () => {
+		const { base, weekly, points, count } = monthly();
+		const d: GeneralDashboard = {
+			...base,
+			adherence: {
+				...base.adherence,
+				...weekly(() => ({ ...counts(5, 5), through: '' }), {
+					...counts(0, 0),
+					through: clock.today
+				})
+			},
+			figures: {
+				...base.figures,
+				adherence: {
+					...base.figures.adherence,
+					series: byMonth(points([...Array(count).fill(100), null]))
+				}
+			}
+		};
+		const [now, december] = consistencyScreen(d).numbers!.rows;
+		expect(now).toMatchObject({ name: 'This week', value: 'Nothing yet', dataValue: null });
+		expect(december).toMatchObject({ name: 'December 2028', value: '5 of 5', dataValue: 100 });
+	});
+
+	it('gives a sum its in-progress week as its own row and each complete month its mean week', () => {
+		const { base, points, count } = monthly();
+		// 5 h every week but the last complete one (2 h); this week 1 h so far.
+		const seconds = [...Array(count - 1).fill(18_000), 7200, 3600];
+		const d: GeneralDashboard = {
+			...base,
+			figures: {
+				...base.figures,
+				training_time: { ...base.figures.training_time, series: byMonth(points(seconds)) }
+			}
+		};
+		const numbers = loadScreen(d).numbers!;
+		expect(numbers.title).toBe('Month by month');
+		expect(numbers.rows.slice(0, 3).map((r) => [r.name, r.value, r.dataValue])).toEqual([
+			['This week', `1${N}h`, 1],
+			['December 2028', `2${N}h`, 2],
+			['November 2028', `5${N}h`, 5]
+		]);
+	});
+
+	it('says a week with sessions but no recorded time apart from a week with no session', () => {
+		const { starts, points, count } = build('12w');
+		const base = dashboard();
+		// Week 3 had sessions without a duration (null); week 4 had none at all (0); so has this one.
+		const seconds: (number | null)[] = [...Array(count).fill(18_000), 3600];
+		seconds[3] = null;
+		seconds[4] = 0;
+		const time = loadScreen({
+			...base,
+			figures: {
+				...base.figures,
+				training_time: { ...base.figures.training_time, series: points(seconds) }
+			}
+		}).numbers!;
+		const row = (i: number) => time.rows[count - i]!;
+		expect(row(3)).toMatchObject({
+			value: 'No time recorded',
+			dataValue: null,
+			valueTone: 'quiet'
+		});
+		expect(row(3).label).toMatch(/, No time recorded$/);
+		expect(row(4)).toMatchObject({ value: 'No training this week', valueTone: 'quiet' });
+		expect(row(5)).toMatchObject({ value: `5${N}h` });
+		expect(starts).toHaveLength(count + 1);
+
+		// The same for Muay Thai's minutes, this week included.
+		const { weekly } = build('12w');
+		const classes = muayThaiScreen({
+			...base,
+			muayThai: {
+				...base.muayThai,
+				...weekly(
+					(i) => (i === 3 ? mt(1, null, null) : i === 4 ? mt(0, null, 0) : mt(1, 6)),
+					mt(2, null, null)
+				)
+			}
+		}).numbers!;
+		expect(classes.rows[0]).toMatchObject({ name: 'This week', value: 'No time recorded' });
+		expect(classes.rows[count - 3]).toMatchObject({ value: 'No time recorded', dataValue: null });
+		expect(classes.rows[count - 4]).toMatchObject({ value: 'No class this week' });
+	});
+
+	it('lists every slot of Muay Thai’s twin, the weeks before its first workout too', () => {
+		// The first workout was five weeks before today: the chart draws those weeks, the twin all 13.
+		const first = '2026-09-28';
+		const screen = muayThaiScreen(dashboard({}, '12w', {}, { today: TODAY, first }));
+		expect(screen.chart!.data.slots.length).toBeLessThan(13);
+		expect(screen.numbers!.rows).toHaveLength(13);
+		expect(screen.numbers!.rows).toHaveLength(screen.how.twins[0]!.table.rows.length);
+	});
+
+	it('lists every slot of Consistency’s twin, the weeks with nothing due before the first included', () => {
+		const { weekly, points, count } = build('12w');
+		const base = dashboard();
+		const d: GeneralDashboard = {
+			...base,
+			adherence: {
+				...base.adherence,
+				...weekly((i) => ({ ...(i < 3 ? counts(0, 0) : counts(5, 5)), through: '' }), {
+					...counts(2, 6, 1, 3),
+					through: TODAY
+				})
+			},
+			figures: {
+				...base.figures,
+				adherence: {
+					...base.figures.adherence,
+					series: points([null, null, null, ...Array(count - 3).fill(100), 200 / 3])
+				}
+			}
+		};
+		const screen = consistencyScreen(d);
+		expect(screen.chart!.data.slots).toHaveLength(10);
+		expect(screen.numbers!.rows).toHaveLength(13);
+		expect(screen.numbers!.rows).toHaveLength(screen.how.twins[0]!.table.rows.length);
+		expect(screen.numbers!.rows.at(-1)).toMatchObject({
+			name: '10 August',
+			value: 'Nothing planned this week',
+			dataValue: null,
+			valueTone: 'quiet'
 		});
 	});
 });

@@ -6,7 +6,13 @@
  */
 import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { detailHref, type Detail } from './detail.ts';
-import { DEFAULT_VIEW, VIEW_LABEL, progressQuery, type ProgressView } from './params.ts';
+import {
+	DEFAULT_VIEW,
+	VIEW_LABEL,
+	progressQuery,
+	progressTitle,
+	type ProgressView
+} from './params.ts';
 import type { ScreenNumbers } from './screen.ts';
 
 /**
@@ -25,17 +31,22 @@ export const detailName = (detail: Detail, numbers?: ScreenNumbers['title']): st
 /**
  * The title before ' · Performance Coach': 'How it’s worked out · Strength · Progress', and on the
  * home's page 'How it’s worked out · Progress'. Every page its own title, which SvelteKit announces.
+ * A numbers page whose read failed has no rows to name it, and 'As numbers' would say the screen has
+ * no chart: it takes its view's own title ('Strength · Progress', 'Progress' on the home).
  */
 export const detailTitle = (
 	view: ProgressView,
 	detail: Detail,
-	numbers?: ScreenNumbers['title']
+	numbers?: ScreenNumbers['title'],
+	failed = false
 ): string =>
-	[
-		detailName(detail, numbers),
-		...(view === DEFAULT_VIEW ? [] : [VIEW_LABEL[view]]),
-		'Progress'
-	].join(' · ');
+	failed && detail === 'numbers'
+		? progressTitle(view)
+		: [
+				detailName(detail, numbers),
+				...(view === DEFAULT_VIEW ? [] : [VIEW_LABEL[view]]),
+				'Progress'
+			].join(' · ');
 
 /**
  * The way back from a detail page: How goes to its view (over the period), the home's to Progress;

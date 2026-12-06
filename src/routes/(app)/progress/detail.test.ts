@@ -93,6 +93,15 @@ describe('addresses, titles and the way back', () => {
 		expect(detailTitle('running', 'numbers')).toBe('As numbers · Running · Progress');
 	});
 
+	it('titles a numbers page whose read failed by its view, not as a screen with no chart', () => {
+		expect(detailTitle('strength', 'numbers', undefined, true)).toBe('Strength · Progress');
+		expect(detailTitle('overview', 'numbers', undefined, true)).toBe('Progress');
+		// How keeps its own words, failed or not.
+		expect(detailTitle('strength', 'how', undefined, true)).toBe(
+			'How it’s worked out · Strength · Progress'
+		);
+	});
+
 	it('goes back from How to its view over the period, and from the home’s to Progress', () => {
 		expect(detailBack('strength', 'how', '12w')).toEqual({
 			href: '/progress?view=strength',

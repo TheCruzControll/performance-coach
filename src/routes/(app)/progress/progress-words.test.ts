@@ -1202,7 +1202,8 @@ describe('a chart as numbers (v2/15 6)', () => {
 
 	it('names a row: this week, a week by its Monday, a month, each with the year when asked', () => {
 		expect(w.numbersName('2026-11-16', 'week', true, false)).toBe('This week');
-		expect(w.numbersName('2026-11-01', 'month', true, false)).toBe('This month');
+		// By month the slot in progress is still one week (byMonth keeps it apart, on its Monday).
+		expect(w.numbersName('2026-11-16', 'month', true, false)).toBe('This week');
 		expect(w.numbersName('2026-11-09', 'week', false, false)).toBe('9 November');
 		expect(w.numbersName('2025-12-29', 'week', false, true)).toBe('29 December 2025');
 		expect(w.numbersName('2026-01-05', 'week', false, true)).toBe('5 January 2026');

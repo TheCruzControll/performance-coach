@@ -100,7 +100,7 @@
 </script>
 
 <svelte:head>
-	<title>{detailTitle(data.view, data.detail, named)} · Performance Coach</title>
+	<title>{detailTitle(data.view, data.detail, named, data.failed)} · Performance Coach</title>
 </svelte:head>
 
 <svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />

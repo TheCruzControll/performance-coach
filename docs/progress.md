@@ -503,8 +503,10 @@ and updates milestones.md.
   same `[view]/[detail]` route) is titled by its rows, 'Week by week' or 'Month by month', says the
   lead chart in words under it ('Your estimated back squat max each week', 'How far you ran each
   week'), then lists one row for each slot of that chart, newest first: this week first and in 600
-  ('Nothing yet' when it has nothing), each complete week by its Monday ('9 November', with the year
-  when the period spans two) and a week with nothing in it in words ('No run this week'). Under it,
+  ('Nothing yet' when it has nothing, 'No time recorded' for sessions with no duration), each
+  complete week by its Monday ('9 November', with the year when the period spans two) and a week
+  with nothing in it in words ('No run this week'); by month the week in progress is still 'This
+  week'. Under it,
   'Every chart’s numbers' holds each table twin, closed, in its kept test id; a screen with no chart
   has the twins alone, and with none either, one line. The twins left How, so neither How nor
   `/progress` carries them in its page data (`detailOf`, `summaryOf`); each twin's label is now
@@ -513,7 +515,11 @@ and updates milestones.md.
   `screen.ts`); Body weight, with no How page, has none. The explain gate reads
   `/progress/overview/numbers` at 'all' as it reads How's. The e2e readers of a twin go How, then
   'See the numbers' (`gotoNumbers`), and axe runs on the numbers page of each view in both themes.
-  No schema change, no metric changes. CI's budgets, explain run and e2e are to prove it.
+  No schema change, no metric changes. CI's budgets: `/progress` 61.9 of 62 KB (0.1 KB under its
+  limit), the detail route 58.1 KB, the precache 294 files and 1,094.7 KB; the explain gate reads
+  `/progress/overview/numbers` at 120.1 ms and 4.2 KB gzip (docs/performance.md). The review's fix
+  round counts Consistency's months by their complete weeks and the week in progress alone, and
+  gives Muay Thai's and Consistency's rows their twin's every slot.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
