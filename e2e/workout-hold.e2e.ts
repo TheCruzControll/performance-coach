@@ -461,10 +461,16 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 		);
 		await page.route(version, (route) => route.fulfill({ json: { version: 'a-new-version' } }));
 		await page.evaluate(() => Object.assign(window, { __before: true }));
+		// The load event of the page's main frame fires only for a document load, never for a client
+		// navigation. It is awaited, not polled: the old document's context is destroyed as the new
+		// one loads, and an evaluate that lands in between throws.
+		const loaded = page.waitForEvent('load');
 		await (await openMenu(page)).getByTestId('menu-minimise').click();
-		await expect
-			.poll(() => page.evaluate(() => '__before' in window), { message: 'a full page load' })
-			.toBe(false);
+		await loaded;
+		expect(
+			await page.evaluate(() => '__before' in window),
+			'a full page load: the marker set on the old document is gone'
+		).toBe(false);
 		await expect(page).toHaveURL(/\/today$/);
 		expect(await keptHold(page)).toBeNull();
 		await page.unroute(data);
