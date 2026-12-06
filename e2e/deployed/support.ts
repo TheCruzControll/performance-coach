@@ -390,19 +390,20 @@ export interface LoggedSet {
 	rpe: number;
 }
 
-/** The effort the resting screen takes after a set: a whole number from 6 to 10 (v2/10b). */
-const EFFORT = 8;
-
 /**
  * After a set's Done: when the resting screen shows, it takes the effort and Start next set. It
  * waits for the screen the Done leads to first (e2e/workout-support.ts's afterDone says why): the
- * store open, then the resting screen, the next set or the exercise's 'All sets logged'.
+ * store open, then the resting screen, the next set, the exercise's state or That was the last set.
  */
 async function afterDone(page: Page, { effort }: { effort: number }) {
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	const resting = page.getByTestId('rest-timer');
 	await expect(
-		resting.or(page.getByTestId('set-logger')).or(page.getByTestId('exercise-done')).first()
+		resting
+			.or(page.getByTestId('set-logger'))
+			.or(page.getByTestId('exercise-done'))
+			.or(page.getByTestId('last-set'))
+			.first()
 	).toBeVisible();
 	if (!(await resting.isVisible())) return;
 	await resting.getByRole('radio', { name: String(effort), exact: true }).check();
@@ -420,19 +421,25 @@ async function openSets(page: Page): Promise<void> {
 }
 
 /**
- * Logs every planned set of the exercise on screen: set i at `kg(i)` × `reps(i)`, near RPE 8,
- * typed into its numbers' sheet. Returns the sets as logged; once the last is done the flow moves
- * on (v2/10d), and the exercise, shown again, says every set is logged.
+ * Logs every planned set of the exercise on screen: set i at `kg(i)` × `reps(i)`, typed into its
+ * numbers' sheet, each taking `effort` (a whole number from 6 to 10, v2/10b) on its rest. Returns
+ * the sets as logged; once the last is done the flow moves on (v2/10d), and the exercise, shown
+ * again, says every working set is done: its dashes and its count leave warm-ups and ramps out
+ * (set-screen.ts), where Sets so far lists every planned set.
  */
 export async function logEverySet(
 	page: Page,
-	{ kg, reps }: { kg: (i: number) => number; reps: (i: number) => number }
+	{ kg, reps, effort }: { kg: (i: number) => number; reps: (i: number) => number; effort: number }
 ): Promise<LoggedSet[]> {
 	const name = (await exerciseHeading(page).textContent())!.trim();
+	const dashes = workoutMain(page).getByTestId('set-dashes');
+	await expect(dashes).toBeVisible();
+	const working = await dashes.locator('.dash').count();
 	await openSets(page);
 	const planned = await setRows(page).count();
 	await closeSheet(page, 'sets-sheet');
 	expect(planned, `${name}: its planned sets`).toBeGreaterThan(0);
+	expect(working, `${name}: its working sets`).toBeGreaterThan(0);
 	const logged: LoggedSet[] = [];
 	for (let i = 0; i < planned; i++) {
 		await expect(exerciseHeading(page)).toHaveText(name);
@@ -443,11 +450,13 @@ export async function logEverySet(
 		await expect(numbers(page)).toBeHidden();
 		await setScreen(page).getByTestId('complete-set').click();
 		// Its rest takes the effort (the resting screen), then Start next set brings the next set.
-		await afterDone(page, { effort: EFFORT });
-		logged.push({ kg: kg(i), reps: reps(i), rpe: EFFORT });
+		await afterDone(page, { effort });
+		logged.push({ kg: kg(i), reps: reps(i), rpe: effort });
 	}
 	await showExercise(page, name);
-	await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
+	await expect(page.getByTestId('exercise-done')).toHaveText(
+		`All ${working} ${working === 1 ? 'set' : 'sets'} done`
+	);
 	await openSets(page);
 	await expect(
 		setRows(page).and(page.locator(':is([data-state="done"], [data-state="missed"])')),
@@ -461,8 +470,9 @@ export async function logEverySet(
 const DETAIL = /\/progress\/workouts\/[^/]+$/;
 
 /**
- * Done, online: it opens the workout's History detail, or offers View in History once the sync
- * confirms. Done's own navigation can win the race with the tap and detach the link: the URL decides.
+ * Done, online: it opens the workout's History detail, or offers View in History (Finished's 'See
+ * it in history', v2/10g) once the sync confirms. Done's own navigation can win the race with the
+ * tap and detach the link: the URL decides.
  */
 export async function historyAfterDone(page: Page): Promise<void> {
 	const view = page.getByTestId('workout-summary').getByTestId('view-in-history');
@@ -478,21 +488,15 @@ export async function historyAfterDone(page: Page): Promise<void> {
 }
 
 /**
- * Finishes the workout from the header's menu: 'Finish anyway' when other planned sets are still
- * open, then the session RPE and Done.
+ * Finishes the workout from the header's menu: Done (v2/10g), whose line says the planned sets
+ * still open, then its Finish. No session RPE is asked: the sets' average effort is the session's.
  */
-export async function finishWorkout(page: Page, sessionRpe: number): Promise<void> {
+export async function finishWorkout(page: Page): Promise<void> {
 	await page.getByTestId('workout-menu-button').click();
 	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
-	const sheet = page.getByTestId('finish-sheet');
-	await expect(sheet).toBeVisible();
-	const anyway = sheet.getByTestId('finish-anyway');
-	const summary = sheet.getByTestId('workout-summary');
-	await expect(summary.or(anyway)).toBeVisible();
-	if (await anyway.isVisible()) await anyway.click();
-	await expect(summary).toBeVisible();
-	await sheet.getByRole('radio', { name: String(sessionRpe), exact: true }).check();
-	await sheet.getByTestId('finish-done').click();
+	const done = page.getByTestId('finish-sheet');
+	await expect(done.getByTestId('workout-summary')).toBeVisible();
+	await done.getByTestId('finish-done').click();
 }
 
 /** `kg` as History writes a weight: '1,280 kg'. */

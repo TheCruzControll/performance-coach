@@ -1455,9 +1455,24 @@ column's rules in `/workout`'s page CSS, the top line's corners in `TopLine`'s) 
 file: `HoldClock` joins the set screen's chunk and stylesheet, `hold.ts` the strength view's, and
 the desk rule for 'Your plan changed' is `/workout`'s page CSS. CI measured **289 files and
 1,074.9 KB** decoded on its head 9c61de4f (run 47602073761), 5.4 KB over main's 1,069.5 KB at
-ffd3a718, with `/workout`'s initial JavaScript at 56.7 KB and its CSS at 8.8 KB. Its review's
-fixes, a few lines in the strength view's chunk and one rule in the hold's stylesheet, await the
-next run.
+ffd3a718, with `/workout`'s initial JavaScript at 56.7 KB and its CSS at 8.8 KB. With its
+review's fixes, a few lines in the strength view's chunk and one rule in the hold's stylesheet,
+and main's Progress refactor merged in, CI measured **285 files and 1,068.4 KB** decoded (450.4 KB
+gzip) on c6bd2206 (run 47605192051), `/workout` still 56.7 KB of initial JavaScript and 8.8 KB of
+route CSS; the four files fewer are the refactor's, not the row's.
+
+v2/10g adds one lazy chunk an offline workout needs, `FinishScreen` (Done and Finished), with its
+stylesheet: the worker precaches everything a workout page can load. CI's `pnpm budgets` measured
+**287 files and 1,086.8 KB** decoded (456.8 KB gzip) on its head 37c144ba (run 47627014694), two
+files and 18.4 KB over main's 285 files and 1,068.4 KB. `/workout`'s initial JavaScript is 57.3 KB
+(0.6 KB more: the Shell's dynamic import and its few lines, which `/workout/run`, now 57.3 KB, and
+`/workout/session`, 57.4 KB, carry too) and its route CSS 8.9 KB (0.1 KB more: `TopLine`'s back
+link and one page rule); the Shell's stylesheet, inlined into all three pages, gains nothing (the
+root layout's inline stylesheet is 16,098 of 16,384 characters). That leaves 13 files and 13.2 KB
+of the precache's 300 files and 1,100 KB. With v2/14g, which brings main to about 286 files and
+1,075 KB, the two together come to about 288 files and 1,093 KB: about 7 KB left for v2/10h. The
+review's fixes (one CSS line, `finishedLine` and a few lines in the finish's lazy chunk, a few in
+the Shell and `active.svelte.ts`) await the next run.
 
 ### Headroom and the M4 workout-screen plan
 

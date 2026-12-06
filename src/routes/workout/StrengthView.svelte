@@ -22,10 +22,16 @@
      second, is no Stop. Its target reached while the page is open, a pulse and the tone as the
      settings allow, and the screen kept awake while it is held when they ask for it, as during a
      rest. Logging, skipping or leaving the set drops its hold, and so does leaving the workout in
-     the app;
-  3. else the exercise's state, until v2/10g draws it and the last set: 'All sets logged' (or
-     Skipped, Stopped), the exercise Up next names to start, or Finish workout once nothing is left,
-     and, while the exercise has not ended, Add a set and its options (Exercise options).
+     the app, as the navigation starts (a navigation SvelteKit turns into a full load too);
+  3. else, once every planned set of every exercise is done or skipped, That was the last set
+     (v2/10g, L1): the count ('Sixteen of sixteen sets.'), Finish, which opens Done (the Shell's
+     FinishScreen), and Add an exercise. The last Done starts no rest, so it follows that Done at
+     once. Going to an exercise from All exercises shows that exercise instead, until another set
+     is done;
+  4. else the exercise's state (v2/10g, 12, L1's shape): its name, its dashes (Sets so far),
+     Skipped or Stopped with how many of its sets were done, or 'All 4 sets done', then Start the
+     exercise Up next names, or Finish once nothing is left, and Add a set once its planned sets
+     are done. While it has not ended its name is a button to its options, as the label line is.
   Each screen is its own keyed subtree, so a change replaces it and never moves what stays, and
   screen changes are instant (15.2).
   - A set this device could not save says so where the owner looks: the resting screen, when the
@@ -75,19 +81,29 @@
 	} from '#lib/client/workout/hold.ts';
 	import { clearPrepaint, prepaintCard, writePrepaint } from '#lib/client/workout/prepaint.ts';
 	import { readWorkoutSettings } from '#lib/client/workout/settings.ts';
+	import { toDo } from '#lib/domain/workout/flow.ts';
 	import { groups } from '#lib/domain/workout/groups.ts';
 	import type { LocalAction, LoggedSet, SlotView } from '#lib/domain/workout/index.ts';
 	import type { CanonicalSet } from '#lib/domain/workout/protocol.ts';
-	import { currentExercise, plannedVsLogged, previousFor } from '#lib/domain/workout/selectors.ts';
+	import {
+		currentExercise,
+		plannedVsLogged,
+		previousFor,
+		setTally
+	} from '#lib/domain/workout/selectors.ts';
 	import { REST_STEP_MS } from '#lib/domain/workout/timers.ts';
 	import type { PainChoice } from '#lib/domain/workout/substitution.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import EmptyState from '#lib/ui/components/EmptyState.svelte';
 	import type ExerciseHistorySheet from '#lib/ui/workout/ExerciseHistorySheet.svelte';
-	import { notSavedLine } from '#lib/ui/workout/set-screen-words.ts';
+	import {
+		exerciseStateWords,
+		lastSetWords,
+		notSavedLine
+	} from '#lib/ui/workout/set-screen-words.ts';
 	import { SET_STATE_WORDS, setRows } from '#lib/ui/workout/set-words.ts';
 	import { announcement, upNextWords } from '#lib/ui/workout/up-next-words.ts';
-	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { beforeNavigate } from '$app/navigation';
 	import { onMount, tick, untrack } from 'svelte';
 	import type { PainDetails } from './actions.ts';
 	import type ExerciseActionsSheet from './ExerciseActionsSheet.svelte';
@@ -104,6 +120,7 @@
 	import SetScreen from './SetScreen.svelte';
 	import {
 		doneValues,
+		exerciseStateOf,
 		setScreenOf,
 		slotOnScreen,
 		unsavedOf,
@@ -243,19 +260,38 @@
 		}
 	});
 	// The workout left in the app (Minimise, the coach from the pain sheet) leaves the set too: its
-	// hold goes with this view (8.2). A reload or a closed tab unloads the page instead (willUnload)
-	// and tears nothing down, so the tab keeps the hold for the next load. A navigation this view
-	// outlives (afterNavigate) left nothing.
-	let leaving = false;
-	beforeNavigate(({ willUnload }) => {
-		leaving = !willUnload;
+	// hold goes as the navigation starts (8.2), so one SvelteKit turns into a full page load on the
+	// way (a new deploy found as the next page loads) drops it as well: that page unloads with no
+	// teardown. A reload or a closed tab unloads the page (willUnload), and the tab keeps the hold
+	// for the next load; so does a navigation within the workout pages. Nothing on /workout cancels
+	// a navigation, so none started here is one the owner stays for.
+	beforeNavigate(({ willUnload, to }) => {
+		if (!willUnload && !/^\/workout(\/|$)/.test(to?.url.pathname ?? '')) clearHold();
 	});
-	afterNavigate(() => {
-		leaving = false;
+
+	// ---- That was the last set (L1, 9.1) ---------------------------------------------------------
+
+	/** The newest set done or skipped, by its time: That was the last set follows it. */
+	const newest = $derived.by(() => {
+		let found: { id: string; at: string } | null = null;
+		for (const set of view.slots.flatMap((s) => s.sets))
+			if (!found || set.performedAt > found.at) found = { id: set.id, at: set.performedAt };
+		return found?.id ?? null;
 	});
-	onMount(() => () => {
-		if (leaving) clearHold();
-	});
+	/**
+	 * The newest set when the owner last went to an exercise (All exercises, Start the next one):
+	 * that exercise shows, not That was the last set, until another set is done.
+	 */
+	let chosen = $state<string | null>(null);
+	/** No set at hand, every planned set of every exercise done or skipped, and no rest held. */
+	const last = $derived(
+		!resting &&
+			!screen &&
+			!!slot &&
+			newest !== null &&
+			newest !== chosen &&
+			view.slots.every((s) => toDo(s) === null)
+	);
 
 	/** Which screen shows, keyed: a new key is a new subtree (4.1). */
 	const screenKey = $derived(
@@ -265,9 +301,11 @@
 				? `hold:${holding.startedAt}`
 				: screen
 					? `set:${screen.key}`
-					: slot
-						? `ended:${slot.position}`
-						: 'empty'
+					: last
+						? 'last'
+						: slot
+							? `ended:${slot.position}`
+							: 'empty'
 	);
 
 	// The set screen kept for the next load to paint before the app starts (prepaint.ts), written
@@ -329,8 +367,8 @@
 	/**
 	 * Logs the set on screen with `values`, at the time of the tap, through the store (Done, a
 	 * timed set's Log, I got fewer reps's Log). By keyboard, the focus follows to the next screen's
-	 * first control: Start next set when a rest began, else the next Done; an extra set's, to Add a
-	 * set.
+	 * first control: Start next set when a rest began, else the next Done, or after the last set
+	 * its Finish; an extra set's, to Add a set.
 	 */
 	function logSet(set: SetScreenFacts, values: LoggedSet, event: MouseEvent) {
 		// A set this device could not save is written by Try again alone (W8), never logged again.
@@ -354,9 +392,10 @@
 						if (keyboard) next.focus();
 						return;
 					}
-					// An extra set closes: Add a set, for another; else the next set's Done.
-					if (set.extra) focusOn('[data-testid="add-set"]');
-					else focusOn('[data-testid="complete-set"]');
+					// An extra set closes: Add a set, for another; else the next set's Done, or the
+					// last set's Finish.
+					if (set.extra) focusOn('[data-testid="add-set"], [data-testid="up-next-finish"]');
+					else focusOn('[data-testid="complete-set"], [data-testid="up-next-finish"]');
 				});
 			}, key);
 		if (actions) {
@@ -462,9 +501,13 @@
 		});
 	}
 
-	/** Makes the exercise at `position` current (All exercises, Start the next exercise). */
+	/**
+	 * Makes the exercise at `position` current (All exercises, Start the next exercise): it shows,
+	 * even once every set is done (not That was the last set, until another set is).
+	 */
 	function goTo(position: number) {
 		adding = null;
+		chosen = newest;
 		if (position === slot?.position) return;
 		const workoutId = view.workout.id;
 		active.write((store) => store.dispatch({ type: 'goTo', workoutId, position }));
@@ -791,20 +834,20 @@
 		return () => clearTimeout(timer);
 	});
 
-	// ---- The exercise's state, until v2/10g ----------------------------------------------------
+	// ---- The last set's count, and an exercise with no set at hand (12) ------------------------
 
-	const next = $derived(screen || resting ? null : upNextWords(view));
+	const lastWords = $derived(last ? lastSetWords(setTally(view)) : '');
+	const next = $derived(screen || resting || last ? null : upNextWords(view));
 	const stateName = $derived(
 		slot
 			? `${labels.get(slot.position) ? `${labels.get(slot.position)} ` : ''}${nameOf(slot.exerciseId)}`
 			: ''
 	);
+	const exercise = $derived(slot && !screen && !last ? exerciseStateOf(slot) : null);
 	const stateWords = $derived(
-		slot?.state === 'skipped'
-			? 'Skipped'
-			: slot?.state === 'stopped'
-				? 'Stopped'
-				: 'All sets logged'
+		slot && exercise
+			? exerciseStateWords({ state: slot.state, done: exercise.done, planned: exercise.planned })
+			: null
 	);
 </script>
 
@@ -835,33 +878,67 @@
 				onhistory={openHistory}
 				onhistoryintent={prefetchHistory}
 			/>
-		{:else if slot}
+		{:else if last}
+			<!-- That was the last set (L1, Paper B8): no rest, nothing left but Finish. -->
+			<section class="state" aria-labelledby="last-title" data-testid="last-set">
+				<div class="room" aria-hidden="true"></div>
+				<div class="block last">
+					<h2 id="last-title" class="statement">That was the last set</h2>
+					<p class="words" data-testid="last-set-count">{lastWords}</p>
+				</div>
+				<div class="action">
+					<Button
+						size="lg"
+						block
+						onclick={() => (active.finishing = true)}
+						data-testid="up-next-finish">Finish</Button
+					>
+					<button
+						type="button"
+						class="link"
+						aria-haspopup="dialog"
+						onpointerdown={prefetchPicker}
+						onfocus={prefetchPicker}
+						onclick={openPicker}
+						data-testid="add-exercise">Add an exercise</button
+					>
+				</div>
+			</section>
+		{:else if slot && exercise && stateWords}
+			<!-- An exercise with no set at hand (12, L1's shape): named for assistive tech by its
+			     name, as the set screen is. -->
 			<section class="state" aria-labelledby="state-name" data-testid="exercise-state">
 				<div class="room" aria-hidden="true"></div>
 				<div class="block">
-					<h2 id="state-name" class="name" data-testid="set-name">{stateName}</h2>
-					<button
-						type="button"
-						class="dashes"
-						aria-haspopup="dialog"
-						onclick={openSets}
-						data-testid="set-dashes">Sets so far</button
-					>
+					<h2 id="state-name" class="visually-hidden" data-testid="set-name">{stateName}</h2>
 					<!-- Its options (swap, pain, Ask the coach) while it has not ended, as the set's label
 					     line opens them. -->
-					{#if !ended}
+					{#if ended}
+						<p class="label">{stateName}</p>
+					{:else}
 						<button
 							type="button"
-							class="options"
+							class="label"
 							aria-haspopup="dialog"
 							onclick={openOptions}
 							onpointerenter={prefetchOptions}
 							onpointerdown={prefetchOptions}
 							onfocus={prefetchOptions}
-							data-testid="exercise-line">Exercise options</button
+							data-testid="exercise-line"
+							>{stateName}<span class="visually-hidden">, options</span></button
 						>
 					{/if}
-					<p class="words" role="status" data-testid="exercise-done">{stateWords}</p>
+					<button
+						type="button"
+						class="dashes"
+						aria-haspopup="dialog"
+						onclick={openSets}
+						data-testid="set-dashes"
+						>{#each exercise.dashes as dash, i (i)}<span class="dash" data-state={dash}
+							></span>{/each}<span class="visually-hidden">{exercise.dashesName}</span></button
+					>
+					<p class="statement" role="status" data-testid="exercise-done">{stateWords.title}</p>
+					{#if stateWords.count}<p class="words count">{stateWords.count}</p>{/if}
 				</div>
 				<div class="action">
 					{#if next}
@@ -873,7 +950,7 @@
 							size="lg"
 							block
 							onclick={() => (active.finishing = true)}
-							data-testid="up-next-finish">Finish workout</Button
+							data-testid="up-next-finish">Finish</Button
 						>
 					{/if}
 					{#if adds}
@@ -986,7 +1063,8 @@
 		min-width: 0;
 	}
 
-	/* The exercise's state, in the set screen's shape (v2/10g draws it): anchored at the foot. */
+	/* That was the last set (L1) and an exercise's state (12): anchored at the foot, as the set
+	   screen is. */
 	.state {
 		display: flex;
 		flex: 1;
@@ -997,17 +1075,26 @@
 		flex: 1;
 	}
 
+	/* Paper B8 › Block: 40 under it, the gutter at the sides, 8 between its lines. The name's 44 px
+	   box reaches 9 px over and under its 26 px line (--label-overhang), as the set's label line. */
 	.block {
-		display: grid;
-		justify-items: start;
-		gap: var(--space-2);
+		--label-overhang: calc((var(--touch-target) - 1.625rem) / 2);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
 		padding: 0 max(var(--gutter), var(--safe-right)) var(--space-10)
 			max(var(--gutter), var(--safe-left));
 	}
 
-	.name {
+	.block.last {
+		gap: var(--space-2);
+	}
+
+	/* Hubot 32/38. */
+	.statement {
 		font: var(--type-statement);
 		letter-spacing: var(--tracking-statement);
+		color: var(--color-text);
 		overflow-wrap: anywhere;
 	}
 
@@ -1016,11 +1103,61 @@
 		color: var(--color-text-secondary);
 	}
 
-	.dashes,
-	.options,
-	.link {
+	.count {
+		padding-top: var(--space-2);
+	}
+
+	/* The name, 17/26 secondary, in a 44 px box around its line, as the set's label line. */
+	.label {
+		display: flex;
+		align-items: center;
 		min-height: var(--touch-target);
+		margin: calc(-1 * var(--label-overhang)) 0 0;
 		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--color-text-secondary);
+		font: var(--type-body);
+		text-align: start;
+		overflow-wrap: anywhere;
+	}
+
+	button.label {
+		cursor: pointer;
+	}
+
+	/* One dash per working set, 28 × 3, 6 apart, as the set screen draws them: 14 above (less the
+	   name's box), 36 under. */
+	.dashes {
+		display: flex;
+		gap: var(--space-1-5);
+		min-width: var(--touch-target);
+		margin: 0;
+		padding: calc(var(--space-3-5) - var(--label-overhang)) 0 var(--space-9);
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		cursor: pointer;
+	}
+
+	.dash {
+		width: 1.75rem; /* 28, Paper */
+		height: 3px;
+		border-radius: var(--radius-xs);
+		background: var(--color-track);
+	}
+
+	.dash[data-state='done'] {
+		background: var(--color-text-tertiary);
+	}
+
+	/* The one link, centred: its box the 44 px target, the 22 px line where Paper draws it. */
+	.link {
+		align-self: center;
+		margin-block: calc((1.375rem - var(--touch-target)) / 2);
+		min-height: var(--touch-target);
+		padding: 0 var(--space-2);
 		border: 0;
 		border-radius: var(--radius-sm);
 		background: none;
@@ -1029,33 +1166,36 @@
 		cursor: pointer;
 	}
 
-	.link {
-		align-self: center;
-		padding-inline: var(--space-2);
-	}
-
+	.label:focus-visible,
 	.dashes:focus-visible,
-	.options:focus-visible,
 	.link:focus-visible {
 		outline: 2px solid var(--color-accent-ring);
 		outline-offset: 2px;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.dashes:hover,
-		.options:hover,
+		button.label:hover,
 		.link:hover {
 			color: var(--color-text);
 		}
 	}
 
+	/* Paper "Action": gap 20 and 40 under the link; with no link, 82, so the filled button keeps
+	   its place either way (E10). */
 	.action {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);
 		padding: 0 max(var(--gutter), var(--safe-right))
-			max(var(--space-10), calc(var(--safe-bottom) + var(--space-2-5)))
+			calc(
+				max(var(--space-10), calc(var(--safe-bottom) + var(--space-2-5))) + var(--space-5) +
+					1.375rem
+			)
 			max(var(--gutter), var(--safe-left));
+	}
+
+	.action:has(> .link) {
+		padding-bottom: max(var(--space-10), calc(var(--safe-bottom) + var(--space-2-5)));
 	}
 
 	.empty {

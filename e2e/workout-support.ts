@@ -232,7 +232,8 @@ const DETAIL = /\/progress\/workouts\/[0-9a-f-]{36}$/;
 /**
  * After Done, online: the History detail, which Done opens itself when the server takes the
  * finish within about 300 ms (finish.ts FINISH_SYNC_WAIT_MS), else the completed state's 'View in
- * History' once the sync confirms. A slower CI server takes either path; both end on the detail.
+ * History' (a strength workout's Finished says 'See it in history', v2/10g) once the sync
+ * confirms. A slower CI server takes either path; both end on the detail.
  */
 export async function historyAfterDone(page: Page): Promise<void> {
 	const view = page.getByTestId('workout-summary').getByTestId('view-in-history');
@@ -380,13 +381,17 @@ export async function goToExercise(page: Page, name: string) {
  * It reads the screen the Done leads to, never the one before it: a Done tapped before the store
  * opened is written as it opens (ActiveWorkout.write), so it waits for the store first; once it is
  * open a Done is written in its tap, and the screen it leads to (the resting screen, the next set,
- * or the exercise's 'All sets logged') is waited for.
+ * the exercise's state, or That was the last set, v2/10g) is waited for.
  */
 export async function afterDone(page: Page, { effort }: { effort?: number } = {}) {
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	const resting = page.getByTestId('rest-timer');
 	await expect(
-		resting.or(page.getByTestId('set-logger')).or(page.getByTestId('exercise-done')).first()
+		resting
+			.or(page.getByTestId('set-logger'))
+			.or(page.getByTestId('exercise-done'))
+			.or(page.getByTestId('last-set'))
+			.first()
 	).toBeVisible();
 	if (!(await resting.isVisible())) return;
 	if (effort !== undefined) {

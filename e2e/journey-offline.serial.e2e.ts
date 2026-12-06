@@ -98,9 +98,9 @@ const label = (page: Page) => page.getByTestId('workout-main').getByTestId('exer
 const editor = (page: Page) => page.getByTestId('set-editor');
 const pill = (page: Page) => page.getByTestId('sync-pill');
 const issue = (page: Page) => page.getByTestId('sync-sheet').getByTestId('sync-issue');
-const complete = async (page: Page) => {
+const complete = async (page: Page, effort?: number) => {
 	await page.getByTestId('workout-main').getByTestId('complete-set').click();
-	await afterDone(page);
+	await afterDone(page, { effort });
 };
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
 const editSet = (page: Page, index: number) =>
@@ -242,6 +242,8 @@ async function wholeWorkoutOffline(
 		['leg_press', 3]
 	]);
 	const total = plan.reduce((n, e) => n + e.sets, 0);
+	/** The effort each set's rest takes (the last set starts none): the finish's session RPE. */
+	const EFFORT = 7;
 
 	// The app once online, so its worker has installed and precached the shell; then the
 	// network goes, before anything of the workout exists.
@@ -266,28 +268,30 @@ async function wholeWorkoutOffline(
 		for (let set = 1; set <= exercise.sets; set += 1) {
 			await expect(label(page)).toContainText(`set ${set} of ${exercise.sets}`);
 			await enterNumbers(page, { load: String(exercise.load) });
-			await complete(page);
+			await complete(page, EFFORT);
 		}
 		const next = plan[i + 1];
 		if (next) await expect(heading(page)).toHaveText(next.name);
-		else await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
+		// The last set starts no rest: That was the last set (v2/10g, L1).
+		else await expect(page.getByTestId('last-set')).toContainText('That was the last set');
 		await layout.logged(page, i, exercise.name, exercise.sets);
 	}
 
-	// 3. Finished offline: no planned set is open, so the summary opens at once; Done keeps the
-	// workout on this device.
+	// 3. Finished offline: no planned set is open, so Done (v2/10g, F1) says none is; Finish keeps
+	// the workout on this device, with the sets' average effort as its session RPE.
 	await page.getByTestId('workout-menu-button').click();
 	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
 	const sheet = page.getByTestId('finish-sheet');
-	const anyway = sheet.getByTestId('finish-anyway');
-	await expect(sheet.getByTestId('workout-summary').or(anyway)).toBeVisible();
-	await expect(anyway, 'every planned set is logged').toBeHidden();
-	await sheet.getByRole('radio', { name: '7', exact: true }).check();
+	await expect(sheet.getByTestId('workout-summary')).toBeVisible();
+	await expect(sheet, 'every planned set is logged').not.toContainText('still open');
+	await expect(
+		sheet.getByTestId('finish-fact').filter({ hasText: 'Average effort' })
+	).toContainText(`${EFFORT} of 10`);
 	await sheet.getByTestId('finish-done').click();
 	const summary = page.getByTestId('workout-summary');
-	await expect(summary.getByTestId('summary-saved-here')).toHaveText(
-		"Saved on this device — it syncs when you're back online."
-	);
+	const saved = summary.getByTestId('summary-saved-here');
+	await expect(saved).toContainText(`${whole.title} · saved on this device`);
+	await expect(saved).toContainText('It’ll reach your history when you’re back online.');
 	await captureScreen(page, testInfo, layout.screen);
 
 	await expect
@@ -296,8 +300,12 @@ async function wholeWorkoutOffline(
 	const batch = (await readOutbox(page)).map((e) => e.envelope);
 	const types = batch.map((m) => m.type);
 	expect(types[0]).toBe('workout.start');
+	// Each set's log, then the effort its rest took (a set.edit of it), but the last set's: it
+	// starts no rest.
 	expect(types.filter((type) => type.startsWith('set.'))).toEqual(
-		Array.from({ length: total }, () => 'set.log')
+		Array.from({ length: total }, (_, i) =>
+			i < total - 1 ? ['set.log', 'set.edit'] : ['set.log']
+		).flat()
 	);
 	const logs = await queued(page, 'set.log');
 	expect(await workoutCount(workoutId), 'nothing reaches Postgres offline').toBe(0);

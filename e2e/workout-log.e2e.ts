@@ -193,7 +193,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await afterDone(page);
 		await expect(heading(page)).toHaveText('Romanian deadlift');
 		await goToExercise(page, 'Leg press');
-		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
+		await expect(page.getByTestId('exercise-done')).toHaveText('All 3 sets done');
 		expect(await rowsOf(page)).toEqual([
 			expect.stringMatching(/120 kg × 10 reps · RPE 8\s*Done\s*$/),
 			expect.stringMatching(/120 kg × 9 reps · RPE 9\s*Done\s*$/),

@@ -67,6 +67,43 @@ export function progress(view: WorkoutView): Progress {
 	return result;
 }
 
+/** The sets of a workout against its plan, as the last set's count and the finish say them. */
+export interface SetTally {
+	/** The working sets the plan asks for (warm-ups and ramps aside). */
+	planned: number;
+	/** The working sets logged, those past the plan included, never a skipped one. */
+	done: number;
+	/** The planned working sets skipped. */
+	skipped: number;
+	/** The sets logged past the plan: an extra set, or a set of an exercise added to it. */
+	extra: number;
+}
+
+/** A planned set that is not a working set: a warm-up or a ramp (metrics.ts NON_WORKING_ROLES). */
+const warmUp = (set: KitSet | undefined) => set?.role === 'warm_up' || set?.role === 'ramp';
+
+/**
+ * The workout's sets against its plan (v2/10g): L1's 'Fourteen of sixteen sets, two skipped.' and
+ * the finish's Sets row. Warm-ups count on neither side; extra sets count as done, beyond the plan.
+ */
+export function setTally(view: WorkoutView): SetTally {
+	const tally: SetTally = { planned: 0, done: 0, skipped: 0, extra: 0 };
+	for (const slot of view.slots) {
+		const plan = slot.kit?.sets ?? [];
+		tally.planned += plan.filter((set) => !warmUp(set)).length;
+		for (const set of slot.sets) {
+			const planned = set.isExtra ? undefined : plan[set.setIndex - 1];
+			if (set.isSkipped) {
+				if (planned && !warmUp(planned)) tally.skipped += 1;
+			} else if (!set.isWarmup && !warmUp(planned)) {
+				tally.done += 1;
+				if (!planned) tally.extra += 1;
+			}
+		}
+	}
+	return tally;
+}
+
 /**
  * Whether any set is logged (not skipped, not deleted): from then the header offers a visible
  * Finish (HeaderFinish.svelte), and the workout menu keeps it too.

@@ -120,14 +120,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   format is 24 characters, which is not true of it. The default is Q9 in docs/decisions.md.
   Closes when the owner picks the alternative (naming the older set too) or replaces the set.
 - **A body save from a second source fails briefly during the weight-tracking deploy.** For the few minutes before the new code is live, or after a rollback past it, the old body save meets the one-per-day index (`body_weight_entries_owner_day_uq`): a Profile save on a day that already has an onboarding weigh-in answers 500 and saves nothing. It closes once the new code serves, which replaces the day's entry.
-- **A workout's History page and its finish summary show an estimated 1RM to 0.01 kg; the rest
-  of Progress and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads
-  'Estimated 1RM · 123.3 kg' on the workout's History page (`detailView` in
-  `src/routes/(app)/progress/workouts/[[id]]/history.server.ts`) and after Finish
-  (`src/routes/workout/finish.ts`), which format it as a logged weight, while the exercise detail,
+- **A workout's History page shows an estimated 1RM to 0.01 kg; the finish, the rest of Progress
+  and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads 'Estimated 1RM ·
+  123.3 kg' on the workout's History page (`detailView` in
+  `src/routes/(app)/progress/workouts/[[id]]/history.server.ts`), which formats it as a logged
+  weight, while the finish (`src/routes/workout/finish.ts`, since v2/10g), the exercise detail,
   the strength dashboard, the exercise-history sheet and the coach's history tools say 123.5 kg
   (`roundEstimate` in `src/lib/domain/units.ts`). Found fixing S5, the coach quoting an unrounded
-  e1RM. Closes when both screens round an estimate with `roundEstimate`.
+  e1RM. Closes when the History page rounds an estimate with `roundEstimate`.
 - **Sessions logged after they were done, and finished before S4's fix, keep the stopwatch's
   seconds as their duration.** Finish used to start the duration from the stopwatch alone, so a
   Muay Thai class logged as 90 minutes and finished a minute after Start stored 60 seconds
@@ -309,9 +309,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   of 6 or 6.5 now counts as hard); its estimated max is worked out from the reps alone, as if the
   set went to failure, which gives a lower number; and the share of sets with an effort in the
   weekly summary goes down. With auto-start off, no set is asked at all. Picking an effort later,
-  on the resting screen or in the set's editor, puts that set right. The workout's own effort
-  (the finish's) is unchanged. Keep the empty effort, or save the target until one is picked?
-  Closes on the owner's answer.
+  on the resting screen or in the set's editor, puts that set right. The workout's own effort,
+  the finish's average since v2/10g, leaves the set out. Keep the empty effort, or save the
+  target until one is picked? Closes on the owner's answer.
 - **While resting, plates, history and the exercise's options are out of reach (an owner
   question, v2/10b).** The resting screen is the whole screen, so the plate calculator, the
   exercise's history and its options (swap, something hurts, skip) can only be reached by ending
@@ -322,10 +322,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   default built by v2/10a and shown from v2/10d).** The hint leads with the plan's target as
   'Effort 8' and the resting screen asks for effort, as Paper draws; PRD §7 asks for the target
   RPE on the display. Closes on the owner's answer to Q4.
-- **An exercise reached again once its sets are done shows an interim screen (v2/10d).** Its
-  name, Sets so far, Exercise options (while it has not ended), 'All sets logged' (or 'Skipped',
-  'Stopped'), then Start the next exercise, Finish workout or Add a set, in
-  `src/routes/workout/StrengthView.svelte`. Closes when v2/10g draws L1 and the finish screens.
 - **Zero reps cannot be typed into the numbers sheet when no reps were given (v2/10d).** The
   reps' stepper already draws 0, so typing 0 changes nothing and nothing is stored: Use still asks
   for the reps. Pressing + and then − stores 0. Closes when typing the drawn value stores it.
@@ -334,6 +330,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   resumes its count; closing the tab, or a phone closing the app, ends it with nothing logged, and
   the set is to Start again. A hold the device keeps would be a device action in the store, which
   the offline sync's model check covers. Closes on the owner's answer to Q12.
+- **A strength workout's effort is the average of its rated sets (Q2, the default built by
+  v2/10g).** Done asks no session question, as Paper F1 draws: the finish sends the mean of the
+  working sets' effort, rounded half up, as the session RPE (`averageEffort` in
+  `src/routes/workout/finish.ts`), and shows it as Average effort. A set never rated is left out:
+  the last set and a set that goes straight on show no resting screen (Q6), so their effort counts
+  only once it is set in the editor before Finish, and a workout with no set rated stores no
+  session RPE, which leaves its load empty in History and Progress. Closes on the owner's answer
+  to Q2.
 - **A weighted hold with no weight set cannot be held (v2/10f).** Start asks for the weight in the
   numbers sheet, whose button for a timed set logs it at once ('Log 20 × 0:45', spec 5.1) rather
   than keeping the weight for a hold. A hold with an added weight, or with none, is not affected.
@@ -879,6 +883,27 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
 
+- **`/design` → Workout has no specimen of the last set, Done or Finished (v2/10g).** The spec
+  (18.5) asks for L1 and `FinishScreen` plain, with a new best and in each Finished state there;
+  the row built them in the workout only. L1 is markup in `src/routes/workout/StrengthView.svelte`,
+  not a component a panel can show, and `FinishScreen` focuses its heading as it mounts. axe runs
+  on each screen, both themes, in the real workout (`e2e/workout-finish.serial.e2e.ts`), but the
+  a11y suite and the design specs do not see them, and nothing in CI asks for them. Found building
+  v2/10g. The follow-up is a row of its own after v2/10g: make L1 a component, let `FinishScreen`
+  mount without taking the focus, and show L1, Done plain, Done with a new best and each Finished
+  state in `src/routes/design/WorkoutPanel.svelte`. Closes when that row merges with
+  `e2e/design-workout.e2e.ts` and `e2e/a11y-suite.ts` covering them.
+
+- **The exercise state's heading is the exercise's name, not its statement (v2/10g).** Spec 12
+  draws 'Stopped', 'Skipped' or 'All 4 sets done' as the screen's `h2` (Hubot 32/38); the build
+  draws it the same way but in a `p` with `role="status"`, and gives the `h2` to the exercise's
+  name, visually hidden, as the set screen names its region
+  (`src/routes/workout/StrengthView.svelte`). It looks as drawn; a screen reader moving by heading
+  hears 'Back squat' rather than 'Stopped'. Found in v2/10g's review. Closes when
+  the owner picks one, or a later row makes the statement the `h2` and names the region with
+  `aria-label`, with `e2e/workout-substitute.serial.e2e.ts` and `e2e/workout-pain.serial.e2e.ts`
+  reading it.
+
 - **No test shows a phone's quick double tap on onboarding's Back counting as one (`v2/05e`).**
   Back on a question that is not the first, a sub-screen's Back, the step's Back link and the
   skip link ignore a click whose `detail` is above 1, so the second tap of a double tap goes back
@@ -1174,6 +1199,11 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   to 1.4 s on a 4-CPU machine, but CI ran at least twice as slow when the tests overran, which
   leaves too little room under 5 s. Closes when the slowest generator test stays under 2.5 s in
   CI's unit job across several runs and the timeout goes back to the default.
+- **A coach fixture's seed is timed against a fixed second.** `e2e/coach-support.serial.e2e.ts`
+  (the test at line 67) asserts each fixture seeds in under 1,000 ms; two took 1,218 and 1,611 ms
+  in run 47596452919, while five full runs shared CI's runners, and failed it. Found reviewing
+  main's latest full runs. Closes when the limit is measured against CI's spread across runs, or
+  the timing moves to a performance spec and the e2e checks only what the seed holds.
 
 ## Coach trace and evals plan
 

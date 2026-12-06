@@ -1,27 +1,33 @@
 /**
- * Finishing a workout on /workout (WorkoutMenu, FinishSheet, Summary, the Shell's completed state
- * and fix/workout.ts), against the real server:
- * - Once a set is logged, a visible Finish sits at the end of the title's line, before the
- *   stopwatch and the More button, whose menu keeps Finish workout; it opens the same finish, and
- *   nothing in the header moves when it arrives.
- * - Finish with planned sets still open asks first; the summary shows the best set's e1RM as M1
- *   estimates it, marked estimated, a PR only above the kit's best, and the plank's seconds, not
- *   volume; the session RPE, the notes and the stopwatch's duration are stored; Done opens the
- *   History detail; Train and Today show the session as Done.
- * - On a slow connection Done shows the summary at once and never jumps late: the server held
- *   past Done's wait, 'View in History' once the sync confirms, and the page stays put.
- * - (Chromium) offline, Done shows the completed state, which an offline reload keeps; back
- *   online it syncs, 'View in History' opens the detail, and the workout is listed once.
- * - A replayed finish completes once; a refused finish is fixed from the summary and lands once.
+ * Finishing a strength workout on /workout (v2/10g: That was the last set, Done and Finished, the
+ * Shell's FinishScreen; WorkoutMenu; fix/workout.ts's FinishSheet), against the real server:
+ * - The last Done starts no rest: That was the last set says the count, and its Finish opens Done.
+ *   The menu's Finish workout opens Done too, the planned sets left open said in its line.
+ * - Done's three facts: the sets against the plan, the heaviest weight (plain) or a new best by
+ *   e1RM, to 0.5 kg ('New best, estimated', the others counted), and the average effort, absent
+ *   when no set was rated; a new best's sentence once Finished. Finish carries the average effort
+ *   as the session RPE, the note and the stopwatch's duration; online it opens the History detail,
+ *   and Train and Today show the session as Done. Its way back, and Escape, return to the workout.
+ * - On a slow connection Finished shows at once and never jumps late: 'It’s on its way to your
+ *   history', then 'See it in history' once the sync confirms, and the page stays put.
+ * - (Chromium) offline, Finished says it reaches History once back online, an offline reload keeps
+ *   it, the outbox holds the one workout.finish with its payload; back online it syncs once, as
+ *   the server row says, with See it in history.
+ * - A finish this device refuses to save is one red line with Try again (the saved words never
+ *   shown first), which writes that finish, once, the focus then on the heading.
+ * - A replayed finish completes once; a refused finish is fixed from the sync sheet (FinishSheet)
+ *   and lands once.
  * - Discard abandons a workout, synced or not: an unsynced one reaches Postgres abandoned.
- * - axe in both themes, the screens, and the desktop dialog by keyboard, hovered and focused.
+ * - axe in both themes on each screen; at a desk Done is the centred column, by keyboard, hovered
+ *   and focused, its sheets centred dialogs.
  * Serial: programs, workouts and the profile are the one owner's (resetTrainingProfile).
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { SYNC_URL } from '../src/lib/client/workout/sync';
 import { estimateOneRepMax } from '../src/lib/domain/e1rm';
-import { formatWeight } from '../src/lib/domain/units';
+import { NON_WORKING_ROLES } from '../src/lib/domain/training/metrics';
+import { formatWeight, roundEstimate } from '../src/lib/domain/units';
 import type {
 	LoggedSet,
 	Mutation,
@@ -30,12 +36,14 @@ import type {
 	SyncResponse
 } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
+import { lastSetWords } from '../src/lib/ui/workout/set-screen-words';
 import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ } from './program-support';
 import { captureScreen, query, resetTrainingProfile, SAME_ORIGIN } from './support';
 import {
 	afterDone,
 	enterNumbers,
+	expectFocusColumn,
 	gotoWorkout,
 	historyAfterDone,
 	injectMutation,
@@ -55,9 +63,16 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const menuButton = (page: Page) => page.getByTestId('workout-menu-button');
 const menu = (page: Page) => page.getByTestId('workout-menu');
+/** Done (F1), before Finish; and, on Fix, the finish sheet (FinishSheet) the sync sheet opens. */
 const sheet = (page: Page) => page.getByTestId('finish-sheet');
+/** Finished (F3), the completed state. */
 const summary = (page: Page) => page.getByTestId('workout-summary');
 const pill = (page: Page) => page.getByTestId('sync-pill');
+const lastSet = (page: Page) => page.getByTestId('last-set');
+/** Done's facts, each its label then its value, in order. */
+const facts = (page: Page) => page.getByTestId('finish-fact');
+const fact = (label: string, value: string) =>
+	new RegExp(`^\\s*${label}\\s*${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`);
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
 
 const SET: LoggedSet = {
@@ -177,7 +192,7 @@ const finishes = async (clientId: string) =>
 		)
 	)[0]!.n;
 
-/** Opens Finish from the header's menu. */
+/** Opens Done from the × menu's Finish workout. */
 async function openFinish(page: Page) {
 	await menuButton(page).click();
 	await expect(menu(page)).toBeVisible();
@@ -185,7 +200,30 @@ async function openFinish(page: Page) {
 	await expect(sheet(page)).toBeVisible();
 }
 
-/** Picks the session RPE in the summary. */
+/** Makes every IndexedDB put fail as a full disk does, until `liftPut` lifts it. */
+const failPuts = (page: Page) =>
+	page.evaluate(() => {
+		const put = IDBObjectStore.prototype.put;
+		Object.assign(window, { __liftPut: () => (IDBObjectStore.prototype.put = put) });
+		IDBObjectStore.prototype.put = function () {
+			throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+		};
+	});
+const liftPut = (page: Page) =>
+	page.evaluate(() => (window as unknown as { __liftPut: () => void }).__liftPut());
+
+/** The outbox's workout.finish entries, as this device keeps them. */
+const queuedFinishes = async (page: Page) =>
+	(await readOutbox(page))
+		.map((entry) => entry.envelope)
+		.filter((m): m is Extract<Mutation, { type: 'workout.finish' }> => m.type === 'workout.finish');
+
+/** The kit's working sets planned (warm-ups and ramps aside), as Done counts them. */
+const workingSets = (kit: StrengthKit) =>
+	kit.exercises.flatMap((e) => e.sets).filter((set) => !NON_WORKING_ROLES.includes(set.role))
+		.length;
+
+/** Picks the session RPE in Fix's finish sheet. */
 const pickRpe = (page: Page, value: number) =>
 	sheet(page)
 		.getByRole('radio', { name: String(value), exact: true })
@@ -214,9 +252,6 @@ async function audit(page: Page, what: string) {
 	await page.evaluate(() => delete document.documentElement.dataset.theme);
 }
 
-/** The kit's planned sets, every exercise's. */
-const plannedSets = (kit: StrengthKit) => kit.exercises.reduce((n, e) => n + e.sets.length, 0);
-
 /** An ad-hoc copy of the fixture's strength kit: its planned session is not in this database. */
 async function adHocKit(): Promise<StrengthKit> {
 	const { strength } = await workoutDay();
@@ -230,7 +265,105 @@ async function adHocKit(): Promise<StrengthKit> {
 }
 
 test.describe('finishing a workout', () => {
-	test('asks first, then the summary: estimated e1RM, PRs above the best, the plank in seconds; Done stores it and opens History; Train and Today say Done', async ({
+	test('the last Done starts no rest: That was the last set, then Done’s plain facts with no effort rated, and its way back', async ({
+		page,
+		request
+	}, testInfo) => {
+		const { kit, workoutId } = await startFromKit(page, request);
+		// Every exercise but the back squat skipped, and the squat's sets but its last logged with no
+		// effort: its last Done leaves nothing to do.
+		const strength = kit as StrengthKit;
+		const squat = strength.exercises[0]!;
+		for (const slot of strength.exercises.slice(1))
+			for (const [i] of slot.sets.entries())
+				await injectMutation(
+					page,
+					createMutation('set.skip', {
+						workoutId,
+						at: new Date().toISOString(),
+						payload: {
+							position: slot.position,
+							plannedLineage: slot.plannedLineage,
+							setIndex: i + 1,
+							exerciseId: slot.exercise.id,
+							unit: 'kg'
+						}
+					})
+				);
+		for (const [i] of squat.sets.entries())
+			if (i < squat.sets.length - 1)
+				await injectMutation(
+					page,
+					setOf(strength, workoutId, 'back_squat', i + 1, { weight: 100, reps: 5 })
+				);
+		await page.reload();
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		const logger = page.getByTestId('set-logger');
+		await expect(logger.getByTestId('exercise-line')).toContainText(
+			`set ${squat.sets.length} of ${squat.sets.length}`
+		);
+		await enterNumbers(page, { load: '100' });
+		await logger.getByTestId('complete-set').press('Enter');
+
+		// L1 at once, no rest, the focus on its Finish (by keyboard, as the next Done would take it).
+		await expect(lastSet(page)).toBeVisible();
+		await expect(page.getByTestId('rest-timer')).toHaveCount(0);
+		const planned = workingSets(strength);
+		await expect(lastSet(page).getByRole('heading', { level: 2 })).toHaveText(
+			'That was the last set'
+		);
+		await expect(lastSet(page).getByTestId('last-set-count')).toHaveText(
+			lastSetWords({
+				planned,
+				done: squat.sets.length,
+				skipped: planned - squat.sets.length,
+				extra: 0
+			})
+		);
+		const finish = lastSet(page).getByTestId('up-next-finish');
+		await expect(finish).toHaveText('Finish');
+		await expect(finish).toBeFocused();
+		await expect(lastSet(page).getByTestId('add-exercise')).toHaveText('Add an exercise');
+		await captureScreen(page, testInfo, 'workout-last-set');
+		await audit(page, 'that was the last set');
+
+		// Done: nothing left open, so no sentence; the sets, the heaviest weight (no best: no history
+		// here) and no average effort, since no set was rated.
+		await finish.press('Enter');
+		await expect(sheet(page)).toBeVisible();
+		await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText('Done');
+		await expect(sheet(page).getByRole('heading', { level: 2 })).toBeFocused();
+		await expect(sheet(page)).toHaveAttribute('aria-labelledby', 'finish-title');
+		await expect(sheet(page).getByTestId('finish-sentence')).toHaveCount(0);
+		await expect(sheet(page).getByTestId('finish-minutes')).toHaveText(/^\d+ min/);
+		await expect(facts(page)).toHaveText([
+			fact('Sets', `${squat.sets.length} of ${planned} · ${planned - squat.sets.length} skipped`),
+			fact('Heaviest', 'Back squat 100 kg')
+		]);
+		// Done is the screen: no clock, the way back in the ×'s place.
+		const header = page.getByTestId('workout-header');
+		await expect(header.getByTestId('stopwatch')).toHaveCount(0);
+		await expect(menuButton(page)).toHaveCount(0);
+		await expect(header.getByTestId('keep-going')).toHaveText(/Workout/);
+		await captureScreen(page, testInfo, 'workout-done-plain');
+		await audit(page, 'Done, plain');
+
+		// Escape goes back to the workout, the focus on what opened Done.
+		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toHaveCount(0);
+		await expect(finish).toBeVisible();
+		await expect(finish).toBeFocused();
+		await expect(menuButton(page)).toBeVisible();
+		// And the way back: the same.
+		await finish.click();
+		await expect(sheet(page)).toBeVisible();
+		await header.getByTestId('keep-going').click();
+		await expect(sheet(page)).toHaveCount(0);
+		await expect(finish).toBeFocused();
+		expect(await queuedFinishes(page)).toEqual([]);
+	});
+
+	test('Done says the sets, the new best by e1RM and the average effort; Finish stores them with the note and opens History; Train and Today say Done', async ({
 		page,
 		request
 	}, testInfo) => {
@@ -247,7 +380,7 @@ test.describe('finishing a workout', () => {
 		const logged = [
 			setOf(kit, workoutId, 'back_squat', 1, { weight: 110, reps: 5, rpe: 8 }),
 			setOf(kit, workoutId, 'leg_press', 1, { weight: 150, reps: 10, rpe: 8 }),
-			setOf(kit, workoutId, 'romanian_deadlift', 1, { weight: 100, reps: 5, rpe: 8 }),
+			setOf(kit, workoutId, 'romanian_deadlift', 1, { weight: 100, reps: 5, rpe: 9 }),
 			setOf(kit, workoutId, 'plank', 1, { seconds: 45 }),
 			setOf(kit, workoutId, 'plank', 2, { seconds: 45 })
 		];
@@ -255,40 +388,39 @@ test.describe('finishing a workout', () => {
 		await synced(page);
 
 		await openFinish(page);
-		const open = plannedSets(kit) - logged.length;
-		await expect(sheet(page).getByRole('heading', { name: 'Finish workout?' })).toBeVisible();
-		await expect(sheet(page)).toContainText(`${open} planned sets are still open`);
-		await captureScreen(page, testInfo, 'workout-finish');
-		await audit(page, 'the question');
-		await sheet(page).getByTestId('keep-going').click();
-		await expect(sheet(page)).toBeHidden();
-
-		await openFinish(page);
-		await sheet(page).getByTestId('finish-anyway').click();
-		await expect(summary(page)).toBeVisible();
-
-		const exercise = (name: string) =>
-			summary(page).getByTestId('summary-exercise').filter({ hasText: name });
-		const rdl = estimateOneRepMax({ weight: 100, reps: 5, rpe: 8 })!.value;
-		await expect(exercise('Romanian deadlift')).toContainText(
-			`100 kg × 5 · Estimated 1RM ${formatWeight(rdl, 'kg')} · First time`
+		// Finishing early (Q9): the line says how many planned working sets Finish leaves open, as
+		// the Sets fact counts them.
+		const open = workingSets(kit) - logged.length;
+		await expect(sheet(page).getByTestId('finish-sentence')).toHaveText(
+			`${open} planned sets are still open. Finishing leaves them not done.`
 		);
-		const prs = summary(page).getByTestId('summary-pr');
-		await expect(prs).toHaveCount(2);
-		await expect(prs.nth(0)).toContainText('New estimated best · Back squat');
-		await expect(prs.nth(0)).toContainText(/Estimated 1RM [\d.,]+ kg, was [\d.,]+ kg/);
-		await expect(prs.nth(1)).toContainText('New best for its reps · Back squat');
-		await expect(prs.nth(1)).toContainText('5 reps at 110 kg, was 100 kg');
-		await expect(prs.filter({ hasText: 'Leg press' })).toHaveCount(0);
-		await expect(summary(page)).not.toContainText(/record/i);
-		await expect(exercise('Plank')).toContainText('2 sets · 1:30');
-		await expect(exercise('Plank')).not.toContainText('kg');
-		await expect(exercise('Leg press')).toContainText('1 set · 1,500 kg');
+		// 110 kg × 5 beats the squat's 100 kg five and its e1RM: two new bests, the e1RM named,
+		// rounded to 0.5 kg as Progress shows an estimate. The leg press's 150 kg is under its 200.
+		const e1rm = estimateOneRepMax({ weight: 110, reps: 5, rpe: 8 })!.value;
+		const shown = formatWeight(roundEstimate(e1rm, 'kg'), 'kg');
+		expect(shown).not.toBe(formatWeight(e1rm, 'kg'));
+		await expect(facts(page)).toHaveText([
+			fact('Sets', `${logged.length} of ${workingSets(kit)}`),
+			fact('New best, estimated', `Back squat ${shown}, and one more`),
+			// (8 + 8 + 9) / 3, half up.
+			fact('Average effort', '8 of 10')
+		]);
+		await expect(sheet(page)).not.toContainText(/record/i);
+		await captureScreen(page, testInfo, 'workout-finish');
+		await audit(page, 'Done, early, with a new best');
 
-		await pickRpe(page, 8);
-		await sheet(page).getByTestId('summary-notes').fill('Squats moved well');
+		// The note, kept for Finish.
+		await sheet(page).getByTestId('summary-notes').click();
+		const noteSheet = page.getByTestId('finish-note-sheet');
+		await expect(
+			noteSheet.getByRole('heading', { name: 'A note about this workout' })
+		).toBeVisible();
+		await noteSheet.getByRole('textbox', { name: /Note/ }).fill('Squats moved well');
+		await noteSheet.getByTestId('save-note').click();
+		await expect(noteSheet).toBeHidden();
+		await expect(sheet(page).getByTestId('summary-notes')).toHaveText('Change the note');
+		await expect(sheet(page).getByTestId('summary-notes')).toBeFocused();
 		await captureScreen(page, testInfo, 'workout-summary');
-		await audit(page, 'the summary');
 		await sheet(page).getByTestId('finish-done').click();
 
 		await historyAfterDone(page);
@@ -296,6 +428,7 @@ test.describe('finishing a workout', () => {
 		await expect(page.getByTestId('workout-detail')).toBeVisible();
 		await expect(page.getByTestId('workout-notes')).toContainText('Squats moved well');
 		const row = (await workoutRow(workoutId))!;
+		// The session RPE is the average effort Done showed (Q2): no question asked.
 		expect(row).toMatchObject({ status: 'completed', session_rpe: 8, notes: 'Squats moved well' });
 		// The stopwatch ran from the seeded start, 5 minutes before the page opened.
 		expect(row.duration_s).toBeGreaterThanOrEqual(5 * 60);
@@ -347,12 +480,19 @@ test.describe('finishing a workout', () => {
 		expect(Math.abs(clockAfter.x - clockBefore.x)).toBeLessThanOrEqual(1);
 		expect(Math.abs(closeAfter.x - closeBefore.x)).toBeLessThanOrEqual(1);
 
-		// The menu keeps Finish workout.
+		// The menu keeps Finish workout: Done, whose line says what is still open.
 		await menuButton(page).click();
 		await expect(menu(page).getByTestId('menu-finish')).toBeVisible();
 		await menu(page).getByTestId('menu-finish').click();
 		await expect(sheet(page)).toBeVisible();
-		await expect(sheet(page).getByRole('heading', { name: 'Finish workout?' })).toBeVisible();
+		await expect(sheet(page).getByTestId('finish-sentence')).toContainText(
+			'planned sets are still open'
+		);
+		// The top line keeps its height; the way back is at its start, where the × was.
+		const [headerDone, back] = [await boxOf(header), await boxOf(header.getByTestId('keep-going'))];
+		expect(Math.abs(headerDone.height - headerBefore.height)).toBeLessThanOrEqual(1);
+		expect(back.height).toBeGreaterThanOrEqual(44);
+		expect(back.x).toBeLessThanOrEqual(closeBefore.x + closeBefore.width);
 	});
 
 	test('a replayed finish completes once', async ({ page, request }) => {
@@ -364,7 +504,6 @@ test.describe('finishing a workout', () => {
 			}
 		});
 		await openFinish(page);
-		await sheet(page).getByTestId('finish-anyway').click();
 		await sheet(page).getByTestId('finish-done').click();
 		await historyAfterDone(page);
 		await expect(page).toHaveURL(new RegExp(`/progress/workouts/${workoutId}$`));
@@ -399,6 +538,10 @@ test.describe('finishing a workout', () => {
 		await injectMutation(page, refused);
 		await expect(summary(page)).toBeVisible();
 		await expect(pill(page)).toContainText(/attention/);
+		// Finished says the finish waits for a look (9.3), saved on this device.
+		const kept = summary(page).getByTestId('summary-saved-here');
+		await expect(kept).toContainText(`${kit.title} · saved on this device`);
+		await expect(kept).toContainText('A change needs a look before it syncs.');
 		await pill(page).click();
 		await page.getByTestId('sync-sheet').getByTestId('fix-change').click();
 
@@ -426,11 +569,18 @@ test.describe('on a slow connection', () => {
 	// requests.
 	test.use({ serviceWorkers: 'block' });
 
-	test('Done shows the summary at once and never jumps late: View in History once the sync confirms', async ({
+	test('Finished shows at once and never jumps late: on its way, then the new best’s sentence and See it in history once the sync confirms', async ({
 		page,
 		request
-	}) => {
-		const { workoutId } = await startFromKit(page, request);
+	}, testInfo) => {
+		const { workoutId, kit } = await startFromKit(page, request, {
+			before: () => history(page, [{ key: 'back_squat', weight: 100, reps: 5 }])
+		});
+		await injectMutation(
+			page,
+			setOf(kit as StrengthKit, workoutId, 'back_squat', 1, { weight: 110, reps: 5, rpe: 7 })
+		);
+		await synced(page);
 		let lift!: () => void;
 		const lifted = new Promise<void>((resolve) => (lift = resolve));
 		const held: Route[] = [];
@@ -444,16 +594,25 @@ test.describe('on a slow connection', () => {
 		});
 
 		await openFinish(page);
-		await sheet(page).getByTestId('finish-anyway').click();
-		await pickRpe(page, 7);
 		await sheet(page).getByTestId('finish-done').click();
 
-		// The local summary at once, while the server has not answered.
-		await expect(summary(page).getByTestId('summary-saved-here')).toHaveText(
-			'Saved on this device — syncing now.'
-		);
-		await expect(summary(page).getByTestId('summary-rpe')).toHaveText('Session RPE 7');
+		// Finished at once, while the server has not answered: saved here, on its way.
+		const title = kit.title;
+		const saved = summary(page).getByTestId('summary-saved-here');
+		await expect(saved).toContainText(`${title} · saved on this device`);
+		await expect(saved).toContainText('It’s on its way to your history.');
+		await expect(summary(page).getByRole('heading', { level: 2 })).toHaveText('Done');
+		await expect(summary(page).getByRole('heading', { level: 2 })).toBeFocused();
+		await expect(summary(page).getByTestId('finish-fact')).toHaveText([
+			fact('Sets', `1 of ${workingSets(kit as StrengthKit)}`),
+			/^\s*New best, estimated\s*Back squat [\d.]+ kg, and one more\s*$/,
+			fact('Average effort', '7 of 10')
+		]);
+		await expect(summary(page).getByTestId('back-to-today')).toBeVisible();
+		await expect(summary(page).getByTestId('view-in-history')).toHaveCount(0);
 		await expect.poll(() => held.length).toBe(1);
+		const heading = await boxOf(summary(page).getByRole('heading', { level: 2 }));
+		const back = await boxOf(summary(page).getByTestId('back-to-today'));
 		// Held well past Done's wait (about 300 ms), then the server answers.
 		await page.waitForTimeout(1_000);
 		await expect(page).toHaveURL(/\/workout$/);
@@ -461,9 +620,24 @@ test.describe('on a slow connection', () => {
 
 		const view = summary(page).getByTestId('view-in-history');
 		await expect(view).toBeVisible({ timeout: 15_000 });
-		await expect(summary(page).getByTestId('summary-synced')).toBeVisible();
-		expect((await workoutRow(workoutId))!.status).toBe('completed');
-		// A late jump would land here, as the sync confirms: the page stays on the summary.
+		await expect(view).toHaveText('See it in history');
+		const done = summary(page).getByTestId('summary-synced');
+		const literal = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		await expect(done).toContainText(new RegExp(`^\\s*${literal} · \\d+ min`));
+		await expect(done).toContainText(
+			/110 kg for five is your best back squat yet, about [\d.]+ kg estimated\./
+		);
+		// Nothing moved as the sync confirmed: the line kept its room, and the button its place.
+		expect(
+			Math.abs((await boxOf(summary(page).getByRole('heading', { level: 2 }))).y - heading.y)
+		).toBeLessThanOrEqual(1);
+		expect(
+			Math.abs((await boxOf(summary(page).getByTestId('back-to-today'))).y - back.y)
+		).toBeLessThanOrEqual(1);
+		expect(await workoutRow(workoutId)).toMatchObject({ status: 'completed', session_rpe: 7 });
+		await captureScreen(page, testInfo, 'workout-finished-synced');
+		await audit(page, 'Finished, synced, with a new best');
+		// A late jump would land here, as the sync confirms: the page stays on Finished.
 		await page.waitForTimeout(500);
 		await expect(page).toHaveURL(/\/workout$/);
 
@@ -478,7 +652,7 @@ test.describe('finished offline', () => {
 	// Playwright emulates offline for service-worker traffic only in Chromium.
 	test.skip(({ browserName }) => browserName !== 'chromium', 'offline emulation is Chromium-only');
 
-	test('Done shows the completed state, an offline reload keeps it, and back online it syncs once, with View in History', async ({
+	test('Finished says it reaches History once back online, an offline reload keeps it, the outbox holds the one finish, and back online it syncs once, with See it in history', async ({
 		page,
 		request,
 		context
@@ -487,25 +661,47 @@ test.describe('finished offline', () => {
 		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 			timeout: 15_000
 		});
-		const { workoutId } = await startFromKit(page, request);
+		const { workoutId, kit } = await startFromKit(page, request);
+		await injectMutation(
+			page,
+			setOf(kit as StrengthKit, workoutId, 'back_squat', 1, { weight: 100, reps: 5, rpe: 7 })
+		);
+		await injectMutation(
+			page,
+			setOf(kit as StrengthKit, workoutId, 'back_squat', 2, { weight: 100, reps: 5, rpe: 8 })
+		);
+		await synced(page);
 
 		await context.setOffline(true);
 		await page.waitForFunction(() => !navigator.onLine);
 		await openFinish(page);
-		await sheet(page).getByTestId('finish-anyway').click();
-		await pickRpe(page, 7);
 		await sheet(page).getByTestId('finish-done').click();
 
 		const saved = summary(page).getByTestId('summary-saved-here');
-		await expect(saved).toHaveText("Saved on this device — it syncs when you're back online.");
+		await expect(saved).toContainText(`${kit.title} · saved on this device`);
+		await expect(saved).toContainText('It’ll reach your history when you’re back online.');
 		await expect(summary(page).getByTestId('back-to-today')).toBeVisible();
 		await expect(summary(page).getByTestId('view-in-history')).toHaveCount(0);
 		await expect(page).toHaveURL(/\/workout$/);
+		// The sync status, in the top line, as a change waits.
+		await expect(page.getByTestId('workout-header').getByTestId('sync-pill')).toBeVisible();
+		// The one finish, as Finish has always written it: the duration, the note (none) and the
+		// session RPE, here the average effort, (7 + 8) / 2 half up.
+		const [queued, ...others] = await queuedFinishes(page);
+		expect(others).toEqual([]);
+		expect(queued!.payload).toEqual({
+			durationSeconds: expect.any(Number),
+			sessionRpe: 8,
+			notes: null
+		});
+		expect(queued!.payload.durationSeconds).toBeGreaterThanOrEqual(5 * 60);
 
 		await page.goto('/workout');
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
 		await expect(saved).toBeVisible();
-		await expect(summary(page).getByTestId('summary-rpe')).toHaveText('Session RPE 7');
+		await expect(
+			summary(page).getByTestId('finish-fact').filter({ hasText: 'Average effort' })
+		).toContainText('8 of 10');
 		await captureScreen(page, testInfo, 'workout-completed-offline');
 		await audit(page, 'the completed state, offline');
 		expect(await query('select status from workouts where client_id = $1', [workoutId])).toEqual([
@@ -515,7 +711,12 @@ test.describe('finished offline', () => {
 		await context.setOffline(false);
 		const view = summary(page).getByTestId('view-in-history');
 		await expect(view).toBeVisible({ timeout: 15_000 });
-		expect((await workoutRow(workoutId))!.status).toBe('completed');
+		expect(await workoutRow(workoutId)).toMatchObject({
+			status: 'completed',
+			session_rpe: 8,
+			notes: null,
+			duration_s: queued!.payload.durationSeconds
+		});
 		await view.click();
 		await page.waitForURL(`**/progress/workouts/${workoutId}`);
 		await expect(page.getByTestId('workout-detail')).toBeVisible();
@@ -524,6 +725,56 @@ test.describe('finished offline', () => {
 		).toHaveCount(1);
 		await expect(page.getByTestId('workout-waiting')).toHaveCount(0);
 		expect(await finishes(workoutId)).toBe(1);
+	});
+});
+
+test.describe('a finish this device cannot save', () => {
+	test('says so in one red line with Try again, which writes that finish once', async ({
+		page
+	}, testInfo) => {
+		const kit = await adHocKit();
+		await seedWorkout(page, kit);
+		await gotoWorkout(page);
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await openFinish(page);
+		await failPuts(page);
+		// The saved words never show for a finish this device refuses, not for a moment before the
+		// refusal: Finished says nothing until IndexedDB answers.
+		await page.evaluate(() => {
+			const seen = { saved: false };
+			Object.assign(window, { __seen: seen });
+			new MutationObserver(() => {
+				seen.saved ||= document.querySelector('[data-testid="summary-saved-here"]') !== null;
+			}).observe(document.body, { childList: true, subtree: true });
+		});
+		await sheet(page).getByTestId('finish-done').click();
+
+		const line = summary(page).getByTestId('summary-not-saved');
+		await expect(line).toHaveText('This device couldn’t save the finish.');
+		await expect(line).toHaveAttribute('role', 'alert');
+		await expect(summary(page).getByTestId('summary-saved-here')).toHaveCount(0);
+		expect(
+			await page.evaluate(() => (window as unknown as { __seen: { saved: boolean } }).__seen.saved),
+			'the saved words showed before the refusal'
+		).toBe(false);
+		const retry = summary(page).getByTestId('summary-retry');
+		await expect(retry).toHaveText('Try again');
+		await expect(summary(page).getByTestId('back-to-today')).toBeVisible();
+		expect(await queuedFinishes(page)).toEqual([]);
+		await captureScreen(page, testInfo, 'workout-finish-not-saved');
+		await audit(page, 'a finish not saved');
+
+		await liftPut(page);
+		// By keyboard: once the finish is written the button goes, and the focus goes to the heading.
+		await retry.press('Enter');
+		await expect(line).toHaveCount(0);
+		await expect(summary(page).getByTestId('summary-saved-here')).toBeVisible();
+		await expect(retry).toHaveCount(0);
+		await expect(summary(page).getByRole('heading', { level: 2 })).toBeFocused();
+		// Written once, under the id it had: never a second finish.
+		await expect.poll(async () => (await queuedFinishes(page)).length).toBe(1);
+		await page.waitForTimeout(500);
+		expect(await queuedFinishes(page)).toHaveLength(1);
 	});
 });
 
@@ -590,12 +841,12 @@ test.describe('discarding a workout', () => {
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
-	test('with nothing left, the exercise’s Finish workout opens the finish, from the keyboard too', async ({
+	test('with nothing left, That was the last set’s Finish opens Done in the centred column, from the keyboard too', async ({
 		page,
 		request
 	}) => {
 		const { kit, workoutId } = await startFromKit(page, request);
-		// Every exercise but the back squat skipped: its last set leaves nothing to do.
+		// Every exercise but the back squat skipped, and every squat set logged: nothing is left.
 		const strength = kit as StrengthKit;
 		for (const slot of strength.exercises.slice(1))
 			for (const [i] of slot.sets.entries())
@@ -620,8 +871,9 @@ test.describe('on a desktop window', () => {
 			);
 		await page.reload();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
-		// The exercise's state (until v2/10g's L1): its Finish workout, filled.
-		const finish = page.getByTestId('exercise-state').getByTestId('up-next-finish');
+		// That was the last set (v2/10g, L1): its Finish, filled, in the focus column.
+		await expectFocusColumn(page, lastSet(page));
+		const finish = lastSet(page).getByTestId('up-next-finish');
 		await expect(finish).toBeVisible();
 		const background = () => finish.evaluate((el) => getComputedStyle(el).backgroundColor);
 		const resting = await background();
@@ -636,13 +888,23 @@ test.describe('on a desktop window', () => {
 		expect(await finish.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
 		await page.keyboard.press('Enter');
 		await expect(sheet(page)).toBeVisible();
+		// Done is the phone's screen in the 390 px column, centred both ways; the way back at the
+		// window's corner, where the × was.
+		await expectFocusColumn(page, sheet(page));
+		await expect(facts(page)).toHaveText([
+			fact('Sets', `4 of ${workingSets(strength)} · ${workingSets(strength) - 4} skipped`),
+			fact('Heaviest', 'Back squat 100 kg'),
+			fact('Average effort', '8 of 10')
+		]);
 		await expectNoSideScroll(page);
+		await page.keyboard.press('Escape');
+		await expect(finish).toBeFocused();
 	});
 
-	test('the summary is a centred dialog at the readable width, its RPE and notes by keyboard, with hover and focus states', async ({
+	test('Done at a desk: its minutes and its note by keyboard in centred dialogs, with hover and focus states', async ({
 		page
 	}, testInfo) => {
-		await seedWorkout(page, await adHocKit());
+		const workoutId = await seedWorkout(page, await adHocKit());
 		await gotoWorkout(page, 'strength', { sync: 'real' });
 		await synced(page);
 
@@ -651,29 +913,51 @@ test.describe('on a desktop window', () => {
 		await expect(menu(page)).toBeVisible();
 		await menu(page).getByTestId('menu-finish').focus();
 		await page.keyboard.press('Enter');
-		await sheet(page).getByTestId('finish-anyway').focus();
-		await page.keyboard.press('Enter');
-		await expect(summary(page)).toBeVisible();
+		await expect(sheet(page)).toBeVisible();
+		await expect(sheet(page).getByRole('heading', { level: 2 })).toBeFocused();
+		await expectFocusColumn(page, sheet(page), { down: false });
 
-		// The summary's own sheet, once it has risen: the menu's may still be closing under it.
-		const panel = sheet(page).locator('.sheet');
+		// The minutes (the seeded start 12 minutes ago): Tab reaches them first, Enter opens one
+		// stepper in a centred dialog, and Use takes what is typed.
+		const minutes = sheet(page).getByTestId('finish-minutes');
+		await expect(minutes).toHaveText(/^\d+ min/);
+		await page.keyboard.press('Tab');
+		await expect(minutes).toBeFocused();
+		await page.keyboard.press('Enter');
+		const stepper = page.getByTestId('finish-minutes-sheet');
+		await expect(stepper.getByTestId('finish-minutes-stepper')).toContainText(
+			'From the stopwatch, pauses left out'
+		);
+		const panel = stepper.locator('.sheet');
 		await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
-		const [dialog, window] = [await boxOf(panel), await boxOf(sheet(page))];
-		expect(dialog.width).toBeLessThanOrEqual(40 * 16);
+		const [dialog, window] = [await boxOf(panel), await boxOf(stepper)];
+		expect(dialog.width).toBeLessThanOrEqual(30 * 16);
 		expect(
 			Math.abs(dialog.x + dialog.width / 2 - (window.x + window.width / 2))
 		).toBeLessThanOrEqual(2);
-		await expectNoSideScroll(page);
+		const value = stepper.getByRole('spinbutton', { name: /Minutes/ });
+		await value.fill('55');
+		await value.press('Enter');
+		await expect(stepper.getByTestId('use-minutes')).toHaveText('Use 55 min');
+		await stepper.getByTestId('use-minutes').click();
+		await expect(stepper).toBeHidden();
+		await expect(minutes).toHaveText(/^55 min/);
+		await expect(minutes).toBeFocused();
 
-		// The chips are one radio group: the arrows move the choice.
-		await sheet(page).getByRole('radio', { name: '6', exact: true }).focus();
-		await page.keyboard.press('Space');
-		await page.keyboard.press('ArrowRight');
-		await expect(sheet(page).getByRole('radio', { name: '7', exact: true })).toBeChecked();
-		const notes = sheet(page).getByTestId('summary-notes');
-		await notes.focus();
+		// The note: Tab to Add a note past Finish, typed at the desk.
+		const note = sheet(page).getByTestId('summary-notes');
+		await page.keyboard.press('Tab');
+		await expect(sheet(page).getByTestId('finish-done')).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(note).toBeFocused();
+		await page.keyboard.press('Enter');
+		const noteSheet = page.getByTestId('finish-note-sheet');
+		const text = noteSheet.getByRole('textbox', { name: /Note/ });
+		await text.focus();
 		await page.keyboard.type('Typed at the desk');
-		await expect(notes).toHaveValue('Typed at the desk');
+		await noteSheet.getByTestId('save-note').click();
+		await expect(noteSheet).toBeHidden();
+		await expect(note).toHaveText('Change the note');
 
 		const done = sheet(page).getByTestId('finish-done');
 		await done.hover();
@@ -684,6 +968,11 @@ test.describe('on a desktop window', () => {
 		await expect(done).toBeFocused();
 		expect(await done.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
 		await captureScreen(page, testInfo, 'desktop-workout-summary');
-		await audit(page, 'the desktop summary');
+		await audit(page, 'Done at a desk');
+		await done.press('Enter');
+		await historyAfterDone(page);
+		await expect(page.getByTestId('workout-notes')).toContainText('Typed at the desk');
+		// The minutes Use took are what Finish stored, not the stopwatch's 12.
+		expect((await workoutRow(workoutId))?.duration_s).toBe(55 * 60);
 	});
 });

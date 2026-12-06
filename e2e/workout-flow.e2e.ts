@@ -185,7 +185,7 @@ test.describe('the flow between exercises (IndexedDB only)', () => {
 		await finishLegPress(page);
 		await expect(heading(page)).toHaveText('Romanian deadlift');
 		await goToExercise(page, 'Leg press');
-		await expect(state(page).getByTestId('exercise-done')).toHaveText('All sets logged');
+		await expect(state(page).getByTestId('exercise-done')).toHaveText('All 3 sets done');
 		await expect(state(page).getByTestId('add-set')).toBeVisible();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'workout-between-exercises');

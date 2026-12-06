@@ -130,8 +130,15 @@ test.describe('the plate calculator from a set (IndexedDB only)', () => {
 	}, testInfo) => {
 		await open(page);
 		await expect(card(page).getByTestId('set-plates')).toHaveCount(4);
-		const box = await platesOf(page, 0).boundingBox();
-		expect(Math.min(box!.width, box!.height), 'a 44 px target').toBeGreaterThanOrEqual(44);
+		// Its size as laid out (IconButton: 2.75rem square, never shrunk). The box drawn on screen goes
+		// through the sheet's translate(-50%, …), still sliding up, and its width or height comes back
+		// from that float mapping a hair under (43.99997, one float32 step under 44): a measure of
+		// the transform, not of the target.
+		const size = await platesOf(page, 0).evaluate((el) => {
+			const { width, height } = getComputedStyle(el);
+			return Math.min(parseFloat(width), parseFloat(height));
+		});
+		expect(size, 'a 44 px target').toBeGreaterThanOrEqual(44);
 
 		await platesOf(page, 0).click();
 		await expect(dialog(page)).toBeVisible();
