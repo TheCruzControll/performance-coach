@@ -14,8 +14,10 @@
     rest of its label (visually hidden), then its notes; its drawn value and change are hidden. A
     row whose label is only its name hides nothing.
   A null value reads "—" with "No data yet" for a screen reader. A row with a `valueTestid` gives
-  its value cell that kept test id and the row's data-value (best-e1rm, pace, longest-run).
-  Route-local to Progress.
+  its value cell that kept test id and the row's data-value (best-e1rm, pace, longest-run). The
+  row whose key is `current` is the page shown (a view beside the list at a desk, 8.2):
+  `aria-current="page"`, its name and value in 600. `quiet` rows say their value in 15/18
+  secondary (the home's recent weeks at a desk, 8.2). Route-local to Progress.
 -->
 <script lang="ts">
 	import type { FigureRow } from './screen.ts';
@@ -24,10 +26,14 @@
 		rows: FigureRow[];
 		/** The value column takes 110 px: a view whose rows carry paces (3.2). */
 		wide?: boolean;
+		/** The key of the row whose page is shown: that link is the page. */
+		current?: string;
+		/** The value is 15/18 secondary: rows that are a chart's points, not figures (8.2). */
+		quiet?: boolean;
 		'data-testid'?: string;
 	}
 
-	let { rows, wide = false, 'data-testid': testId }: Props = $props();
+	let { rows, wide = false, current, quiet = false, 'data-testid': testId }: Props = $props();
 
 	/** The change column is kept for every row when one of them has a change, and dropped when none does. */
 	const hasChange = $derived(rows.some((row) => row.change !== null));
@@ -46,7 +52,7 @@
 		!row.href && row.label.startsWith(row.name) ? row.label.slice(row.name.length) : '';
 </script>
 
-<ul class="rows" class:wide class:two data-testid={testId}>
+<ul class="rows" class:wide class:two class:quiet data-testid={testId}>
 	{#each rows as row, i (i)}
 		{@const rest = restOf(row)}
 		{@const drawn = row.href || rest ? 'true' : undefined}
@@ -57,6 +63,7 @@
 				this={row.href ? 'a' : 'div'}
 				class="row"
 				href={row.href}
+				aria-current={row.href && row.key === current ? 'page' : undefined}
 				data-testid={row.testid ?? `row-${row.key}`}
 				data-value={row.dataValue}
 				{...dataset(row.data)}
@@ -141,6 +148,18 @@
 
 	.rows.wide .value {
 		width: 6.875rem; /* 110, the paces */
+	}
+
+	.rows.quiet .value {
+		font: var(--type-secondary);
+		line-height: 1.2; /* 15/18: no token, WeekLines' convention */
+		color: var(--color-text-secondary);
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* The page shown, beside the list (8.2): after the shorthands above, which reset the weight. */
+	a.row[aria-current='page'] :is(.name, .value) {
+		font-weight: var(--weight-semibold);
 	}
 
 	/* Two columns (no change in the list, and not wide): no fixed width, at most 60 % of the row,

@@ -11,7 +11,9 @@
  * sheet's links (and without JavaScript the links under the period line) keep the view, and lifts
  * open their page; a first week is told
  * that it is under way, with the week so far; axe is clean in both themes on a phone, every
- * disclosure open, and in a desktop window.
+ * disclosure open, and in a desktop window, where the list sits beside the view (v2/14g), its
+ * Strength row the page, and Tab goes period, the list, then the view's chart, rows, Look closer
+ * and How.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -26,7 +28,15 @@ import {
 	seedAnalytics,
 	type SeededAnalytics
 } from './analytics-support';
-import { DESKTOP, boxOf, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
+import {
+	BELOW_DESKTOP_WIDTH,
+	DESKTOP,
+	DESKTOP_WIDTHS,
+	boxOf,
+	expectMainCentred,
+	expectNoSideScroll,
+	tokenPx
+} from './desktop';
 import { bestE1rmBetween } from './oracles/exercise';
 import { hardSetsByGroup, prRows, rpeSummary, weeklyTonnage } from './oracles/strength';
 import { captureScreen, gotoHydrated } from './support';
@@ -304,19 +314,82 @@ test.describe('twelve weeks', () => {
 	test.describe('in a desktop window', () => {
 		test.use({ ...DESKTOP });
 
-		test('one readable column until the list sits beside it: the lifts are rows, one under another', async ({
+		test('beside the list, its Strength row the page: the lifts are rows, one under another, nothing scrolls sideways', async ({
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, STRENGTH);
-			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+			await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-layout', 'split');
+			await expectMainCentred(page, await tokenPx(page, '--content-profile'));
+			const list = page.getByTestId('progress-list');
+			const view = page.getByTestId('progress-view');
+			await expect(list.getByTestId('row-strength')).toHaveAttribute('aria-current', 'page');
+			await expect(list.locator('[aria-current="page"]')).toHaveCount(1);
+			await expect(view).toHaveCSS('border-left-style', 'solid');
+			// The list is the way between views here: the back link is a phone's.
+			await expect(page.getByTestId('progress-back')).toBeHidden();
+			await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible();
 			const lifts = await page.getByTestId('key-lift').all();
 			const [first, second] = [await boxOf(lifts[0]!), await boxOf(lifts[1]!)];
 			expect(second.y, 'the second lift is under the first').toBeGreaterThanOrEqual(
 				first.y + first.height - 1
 			);
+			for (const width of DESKTOP_WIDTHS) {
+				await page.setViewportSize({ width, height: 900 });
+				const [l, v] = [await boxOf(list), await boxOf(view)];
+				expect(v.x, `${width} px: the view sits right of the list`).toBeGreaterThanOrEqual(
+					l.x + l.width
+				);
+				await expectNoSideScroll(page);
+			}
+			// Just below a desk the view stands alone, its way back at the top, as on a phone.
+			await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
+			await expect(list).toBeHidden();
+			await expect(page.getByTestId('progress-back')).toBeVisible();
 			await expectNoSideScroll(page);
+			await page.setViewportSize(DESKTOP.viewport);
 			await auditBothThemes(page, 'Progress strength, desktop');
 			await captureScreen(page, testInfo, 'progress-strength-desktop');
+		});
+
+		test('Tab goes from the period to the list, then the chart, the lifts, Look closer and How', async ({
+			page
+		}) => {
+			await gotoHydrated(page, STRENGTH);
+			await expect(
+				page
+					.getByTestId('progress-chart')
+					.locator('[data-testid="line-chart"], [data-testid="bar-chart"]')
+			).toBeVisible();
+			const ids = (locator: Locator) =>
+				locator.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''));
+			const views = await ids(page.getByTestId('progress-views').locator('a'));
+			const lifts = await ids(page.getByTestId('progress-rows').locator('a'));
+			const closers = await ids(
+				page.getByTestId('progress-look-closer').locator(':scope > details')
+			);
+			expect(lifts.length, 'the lifts are links').toBeGreaterThan(0);
+			const order = [
+				...views,
+				'workout-history-row',
+				'reviews-row',
+				'chart',
+				...lifts,
+				...closers,
+				'how-worked-out'
+			];
+			await periodLine(page).focus();
+			const stops: string[] = [];
+			for (let i = 0; i < order.length; i++) {
+				await page.keyboard.press('Tab');
+				stops.push(
+					await page.evaluate(() => {
+						const at = document.activeElement;
+						if (at?.closest('[data-testid="progress-chart"]')) return 'chart';
+						return at?.closest('[data-testid]')?.getAttribute('data-testid') ?? String(at?.tagName);
+					})
+				);
+			}
+			expect(stops).toEqual(order);
 		});
 	});
 

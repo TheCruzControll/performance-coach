@@ -1,7 +1,7 @@
 /**
  * The screens on main that M2 and M3 are not rewriting, in a desktop window
- * (docs/design-system.md, Responsive layout → Screens): Progress is wide, This week over its view
- * nav and period picker, which share one row over the view (whose own layout e2e/progress.serial.e2e.ts checks); Coach keeps the readable column, Coach's suggestions in one
+ * (docs/design-system.md, Responsive layout → Screens): Progress before a history is one readable
+ * column (its split with history, and its own layout, e2e/progress.serial.e2e.ts checks); Coach keeps the readable column, Coach's suggestions in one
  * column under the greeting; Security, its Devices and Recent activity, and You're back in open in Profile's columns, beside its list;
  * the design gallery widens with its groups side by side; error and offline states stay
  * centred, inside the shell and outside it.
@@ -72,15 +72,22 @@ test.describe('Progress', () => {
 	test('is wide: the view nav and the period picker share one row over the view', async ({
 		page
 	}) => {
-		// Until v2/14g the home is one readable column: the period line over the statement.
+		// The title is kept for the traceability matrix (spec v2/14 Q14). This project's owner has
+		// logged this week at most (its specs log today's workouts on a database reset for the run),
+		// so its home is in a state, nothing yet or the first week: one readable column, the period
+		// line over the statement. The split a history gives (v2/14g: the list at Profile's measure,
+		// the lead beside it) is proven by progress.serial's 'the list sits left of the lead …', on a
+		// seeded history.
 		await gotoHydrated(page, '/progress');
+		const screen = page.getByTestId('progress-screen');
+		await expect(screen).toHaveAttribute('data-stage', /^(new|first_week)$/);
+		await expect(screen).not.toHaveAttribute('data-layout', /./);
 		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
-		const periods = await boxOf(page.getByTestId('progress-period'));
+		const period = await boxOf(page.getByTestId('progress-period'));
 		const statement = await boxOf(page.getByTestId('progress-statement'));
-		expect(
-			periods.y + periods.height,
-			'the period line sits over the statement'
-		).toBeLessThanOrEqual(statement.y);
+		expect(period.y + period.height, 'the period line sits over the statement').toBeLessThanOrEqual(
+			statement.y
+		);
 		await expectNoSideScroll(page);
 	});
 });

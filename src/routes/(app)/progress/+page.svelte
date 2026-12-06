@@ -1,26 +1,46 @@
 <!--
-  Progress (Instrument v2, spec v2/14c to v2/14f). The home is one sentence, one chart and the
-  list of views (ProgressScreen, ProgressList), each built on the server (screens/home.ts). Every
-  view is a screen in the same shape (ProgressScreen, from screens/*.ts): Strength, Running, Muay
-  Thai, Training load, Consistency and Recovery, one component, so a view or period switch keeps
-  it and swaps its data. The top line
+  Progress (Instrument v2, spec v2/14c to v2/14g). The home is one sentence, one chart and the
+  list of views (ProgressScreen, ProgressList), each built on the server (screens/home.ts) and read
+  by the route's layout (+layout.server.ts). Every view is a screen in the same shape
+  (ProgressScreen, from screens/*.ts): Strength, Running, Muay Thai, Training load, Consistency and
+  Recovery, one component, so a view or period switch keeps it and swaps its data. The top line
   (PeriodLine) is the period as one quiet line, which opens the period sheet (PeriodSheet, fetched
   on intent, as Train's More); on a view the way back to the home is at its start. While another
   period loads, the screen holds its frame, dimmed and busy. A failed load is the "Your progress
   didn’t load" state with Try again, never the error page. Offline the line says what is still
   shown, and a period or view switch is cancelled with the numbers left as they are.
+
+  At a desk (8): one DOM at every width, laid out from 1024 px in CSS alone. With history the list
+  (the title, the subline, the views and Look back) is the column at the left, at Profile's
+  measure, and the home's lead or the view picked is the column beside it, behind a hairline; the
+  layout's read keeps the list while a view is picked, which reruns the page's load alone. Below
+  1024 px a view's list and the subline are not drawn and the title is for a screen reader alone.
+  The home in a state (nothing yet, the first week, an empty period), a failed home and a view
+  without its list are one readable column.
+
+  The home is read again after a navigation inside Progress when home-read.ts says so: back on the
+  home from a view, after its read failed, or when the view is read on another day than the list.
+  The old home shows meanwhile; a failed one waits for the new read instead of saying it failed.
+  Each view has its own title ('Strength · Progress'), which SvelteKit announces on a switch.
 -->
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
-	import { beforeNavigate, invalidateAll, replaceState } from '$app/navigation';
+	import {
+		afterNavigate,
+		beforeNavigate,
+		invalidate,
+		invalidateAll,
+		replaceState
+	} from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { parsePeriod } from '#lib/domain/analytics/period-names.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import { LazySheet } from '../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
+	import { HOME_READ, readHomeAgain } from './home-read';
 	import type PeriodSheetType from './PeriodSheet.svelte';
-	import { DEFAULT_VIEW, progressQuery } from './params';
+	import { DEFAULT_VIEW, progressQuery, progressTitle } from './params';
 	import PeriodLine from './PeriodLine.svelte';
 	import ProgressList from './ProgressList.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
@@ -32,11 +52,26 @@
 	/** The top line: it opens the sheet, and takes the focus back from it when its button is gone. */
 	let line: ReturnType<typeof PeriodLine> | undefined;
 
+	/** The home: the layout's read (+layout.server.ts), null when it failed. */
+	const home = $derived(data.home ?? null);
+	/**
+	 * The home is being read again after a navigation (home-read.ts). Set before the navigation
+	 * lands, so a home that failed waits for the new read instead of saying it did not load.
+	 */
+	let readingHome = $state(false);
+	/** The home's own read has not come back yet: its column is empty, and busy. */
+	const waiting = $derived(data.view === DEFAULT_VIEW && home === null && readingHome);
+	/** The page did not load: on the home the layout's read, on a view the page's. */
+	const failed = $derived(data.view === DEFAULT_VIEW ? home === null && !waiting : data.failed);
+	/**
+	 * The list beside the screen at a desk: the home has history to list (8.1). The home in a state
+	 * stands in for the views, and a view whose list did not load stands alone, each one column.
+	 */
+	const split = $derived(home !== null && home.screen.state === null);
 	/** The stage the page's data is in: the home's, or the view's (its markup says it too). */
-	function stageOf(d: PageProps['data']): string | undefined {
-		if (d.failed) return undefined;
-		return d.view === 'overview' ? d.home.screen.stage : d.screen.stage;
-	}
+	const stage = $derived(
+		failed ? undefined : data.view === DEFAULT_VIEW ? home?.screen.stage : data.screen?.stage
+	);
 
 	/** Another period on its way to this screen: the frame holds, dimmed, inert and busy. */
 	const busy = $derived(
@@ -91,10 +126,34 @@
 	}
 
 	// A view or period switch made offline would fail to load: keep the frame and the numbers.
-	beforeNavigate(({ to, cancel }) => {
-		if (to?.url.pathname !== page.url.pathname || navigator.onLine) return;
-		cancel();
-		offline = true;
+	// Otherwise, a navigation that will read the home again says so before it lands (the day of the
+	// view it lands on is not known yet, and a home that failed only shows on the home).
+	beforeNavigate(({ from, to, cancel, complete }) => {
+		if (to?.url.pathname === page.url.pathname && !navigator.onLine) {
+			cancel();
+			offline = true;
+			return;
+		}
+		readingHome = readHomeAgain({ from, to, homeDay: data.homeDay ?? null, viewDay: null });
+		// Cancelled or overtaken: nothing is read.
+		complete.catch(() => (readingHome = false));
+	});
+
+	// Landed: read the home again when home-read.ts says so, now with the view's day known. Never
+	// offline, where the read would fail to the error page.
+	afterNavigate(({ from, to }) => {
+		const again = readHomeAgain({
+			from,
+			to,
+			homeDay: data.homeDay ?? null,
+			viewDay: data.viewDay ?? null
+		});
+		if (!again || !navigator.onLine) {
+			readingHome = false;
+			return;
+		}
+		readingHome = true;
+		void invalidate(HOME_READ).finally(() => (readingHome = false));
 	});
 
 	async function retry() {
@@ -108,29 +167,47 @@
 </script>
 
 <svelte:head>
-	<title>Progress · Performance Coach</title>
+	<title>{progressTitle(data.view)} · Performance Coach</title>
 </svelte:head>
 
 <svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
 
-<!-- The home and every view are the readable column until v2/14g puts the list beside a view. -->
+<!-- The sheet first: the root's last child takes the desk's column beside the list (layout.css),
+     which a dialog must not. It renders nothing until its code has arrived (a dynamic component
+     that is null). -->
 <div
 	class="progress pc-progress-screen"
+	data-layout={split ? 'split' : undefined}
+	data-measure={split ? 'profile' : undefined}
 	data-testid="progress-screen"
-	data-page={data.view === 'overview' ? 'home' : 'view'}
+	data-page={data.view === DEFAULT_VIEW ? 'home' : 'view'}
 	data-view={data.view}
-	data-stage={stageOf(data)}
+	data-stage={stage}
 >
+	<sheet.component
+		bind:open={sheet.open}
+		period={data.period}
+		keep={data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`}
+		onclose={closeSheet}
+		onclosed={sheetClosed}
+	/>
+
 	<header class="head">
 		<PeriodLine bind:this={line} view={data.view} period={data.period} {offline} {sheet} />
-		<h1 class="visually-hidden">Progress</h1>
+		<h1 class="title">Progress</h1>
+		{#if split && home}<p class="subline" data-testid="progress-subline">
+				{home.list.subline}
+			</p>{/if}
 		<p class="visually-hidden" role="status">{busy ? 'Loading the period…' : ''}</p>
 	</header>
 
 	<!-- Its children are the screen's own boxes (display: contents); while another period loads
 	     they hold their place, dimmed after a beat, so a fast switch shows nothing. -->
-	<div class="period-content" inert={busy} aria-busy={busy} data-testid="period-content">
-		{#if data.failed}
+	<div class="period-content" inert={busy} aria-busy={busy || waiting} data-testid="period-content">
+		{#if data.view !== DEFAULT_VIEW && split && home}
+			<ProgressList list={home.list} views current={data.view} />
+		{/if}
+		{#if failed}
 			<section class="failed" data-testid="progress-failed">
 				<h2 class="statement">Your progress didn’t load</h2>
 				<p class="lead">Your training is safe. Try again in a moment.</p>
@@ -145,25 +222,16 @@
 					Try again
 				</Button>
 			</section>
-		{:else if data.view === 'overview'}
-			<ProgressScreen screen={data.home.screen}>
+		{:else if data.view === DEFAULT_VIEW && home}
+			<ProgressScreen screen={home.screen}>
 				{#snippet list()}
-					<ProgressList list={data.home.list} views={!data.home.screen.state} />
+					<ProgressList list={home.list} views={!home.screen.state} />
 				{/snippet}
 			</ProgressScreen>
-		{:else}
+		{:else if data.screen}
 			<ProgressScreen screen={data.screen} />
 		{/if}
 	</div>
-
-	<!-- Renders nothing until its code has arrived (a dynamic component that is null). -->
-	<sheet.component
-		bind:open={sheet.open}
-		period={data.period}
-		keep={data.view === DEFAULT_VIEW ? '' : `view=${data.view}&`}
-		onclose={closeSheet}
-		onclosed={sheetClosed}
-	/>
 </div>
 
 <style>
@@ -171,6 +239,22 @@
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
+	}
+
+	/* The page's title: for a screen reader below 1024 px and in one column, as Today's. */
+	.title {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+
+	.subline {
+		display: none;
 	}
 
 	/* The children stay the screen's own boxes; the wrapper only carries busy and inert. */
@@ -190,6 +274,7 @@
 	.failed {
 		display: grid;
 		justify-items: start;
+		align-content: start;
 		gap: var(--space-3);
 		padding-top: var(--space-10);
 	}
@@ -205,5 +290,74 @@
 		margin: 0;
 		font: var(--type-body);
 		color: var(--color-text-secondary);
+	}
+
+	/*
+	 * From 1024 px the column starts 48 px down (Today's rule). With history the root is the grid
+	 * layout.css draws at Profile's measure (data-layout="split", data-measure="profile"): the list
+	 * column holds the top line, the title, the subline, the views and Look back (and on the home How
+	 * under them, D16); the lead or the view picked spans every row of the column beside it, its
+	 * hairline and its own 56 px drawn by ProgressScreen. No back link: the list is beside the view,
+	 * and the rail's Progress is the way home, as from Train's session at a desk.
+	 */
+	@media (width >= 64rem) {
+		.head :global(.top) {
+			margin-top: var(--space-12);
+		}
+
+		.progress[data-layout='split']:global(.pc-progress-screen) {
+			display: grid;
+			row-gap: 0;
+		}
+
+		.progress[data-layout='split'][data-page='home'] {
+			grid-template-areas: 'head lead' 'body lead' 'how lead';
+			grid-template-rows: auto auto 1fr;
+		}
+
+		.progress[data-layout='split'][data-page='view'] {
+			grid-template-areas: 'head screen' 'body screen';
+			grid-template-rows: auto 1fr;
+		}
+
+		.head {
+			grid-area: head;
+			min-width: 0;
+		}
+
+		[data-layout='split'] .head :global(.back-link) {
+			display: none;
+		}
+
+		[data-layout='split'] .title {
+			position: static;
+			width: auto;
+			height: auto;
+			margin: 0;
+			padding: var(--space-10) 0 var(--space-2);
+			overflow: visible;
+			clip: auto;
+			white-space: normal;
+			font: var(--type-title);
+			letter-spacing: var(--tracking-display);
+			color: var(--color-text);
+		}
+
+		[data-layout='split'] .subline {
+			display: block;
+			margin: 0;
+			padding-bottom: var(--space-8);
+			font: var(--type-body);
+			color: var(--color-text-secondary);
+		}
+
+		/* A view that did not load, in the view's column beside the list. */
+		[data-layout='split'] .failed {
+			grid-area: screen;
+			align-self: stretch;
+			padding-top: calc(var(--space-12) + var(--space-10));
+			padding-left: var(--space-14);
+			border-left: 1px solid var(--color-hairline);
+		}
 	}
 </style>

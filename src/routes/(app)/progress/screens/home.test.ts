@@ -748,6 +748,8 @@ describe('the home of an owner with history', () => {
 			'Week of 19 October'
 		]);
 		expect(screen.recent[0]!.value).toBe(`102.5${N}kg`);
+		// In the home's HTML at every width beside the views' rows, so never a view row's hook.
+		expect(screen.recent.map((r) => r.testid)).toEqual(Array(4).fill('recent-week'));
 	});
 });
 

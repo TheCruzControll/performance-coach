@@ -668,7 +668,7 @@ describe('the Strength screen as the server renders it', () => {
 		expect(body).toContain('data-testid="progress-rows"');
 		expect(body.match(/data-testid="key-lift"/g)).toHaveLength(6);
 		expect(body).toMatch(/data-testid="best-e1rm" data-value="130"/);
-		expect(body).toContain('data-testid="progress-more"');
+		expect(body).toContain('data-testid="progress-look-closer"');
 		expect(body).toContain('Look closer');
 		for (const id of ['muscle-groups', 'volume', 'effort', 'records', 'all-lifts'])
 			expect(body).toContain(`data-testid="closer-${id}"`);
@@ -706,6 +706,6 @@ describe('the Strength screen as the server renders it', () => {
 		);
 		expect(block).toContain('Look back over 12 weeks');
 		expect(body).toContain('No lifting in the last 4 weeks');
-		expect(body).not.toContain('data-testid="progress-more"');
+		expect(body).not.toContain('data-testid="progress-look-closer"');
 	});
 });

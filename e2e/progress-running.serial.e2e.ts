@@ -8,7 +8,8 @@
  * kept hook with its disclosure opened first; best efforts and the reported race are labelled by
  * source; the period sheet's links (and without JavaScript the links under the period line) keep
  * the view; a first week is told that it is under way, with the week so far; axe is clean in both
- * themes on a phone, every disclosure open, and in a desktop window, with and without JavaScript.
+ * themes on a phone, every disclosure open, and in a desktop window, with and without JavaScript;
+ * at a desk the list sits beside the view, its Running row the page (v2/14g).
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
@@ -22,7 +23,14 @@ import {
 	seedAnalytics,
 	type SeededAnalytics
 } from './analytics-support';
-import { DESKTOP, boxOf, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
+import {
+	DESKTOP,
+	DESKTOP_WIDTHS,
+	boxOf,
+	expectMainCentred,
+	expectNoSideScroll,
+	tokenPx
+} from './desktop';
 import { effortsBetween } from './oracles/running-efforts';
 import { paceByType, weeklyRunning } from './oracles/running';
 import { captureScreen, gotoHydrated } from './support';
@@ -247,11 +255,16 @@ test.describe('twelve weeks', () => {
 	test.describe('in a desktop window', () => {
 		test.use({ ...DESKTOP });
 
-		test('one readable column until the list sits beside it: the rows stack, one under another', async ({
+		test('beside the list, its Running row the page: the rows stack, one under another, nothing scrolls sideways', async ({
 			page
 		}, testInfo) => {
 			await gotoHydrated(page, RUNNING);
-			await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+			await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-layout', 'split');
+			await expectMainCentred(page, await tokenPx(page, '--content-profile'));
+			const list = page.getByTestId('progress-list');
+			const view = page.getByTestId('progress-view');
+			await expect(list.getByTestId('row-running')).toHaveAttribute('aria-current', 'page');
+			await expect(list.locator('[aria-current="page"]')).toHaveCount(1);
 			const [first, second] = [
 				await boxOf(page.getByTestId('progress-rows').locator('li').nth(0)),
 				await boxOf(page.getByTestId('progress-rows').locator('li').nth(1))
@@ -259,7 +272,15 @@ test.describe('twelve weeks', () => {
 			expect(second.y, 'the second row is under the first').toBeGreaterThanOrEqual(
 				first.y + first.height - 1
 			);
-			await expectNoSideScroll(page);
+			for (const width of DESKTOP_WIDTHS) {
+				await page.setViewportSize({ width, height: 900 });
+				const [l, v] = [await boxOf(list), await boxOf(view)];
+				expect(v.x, `${width} px: the view sits right of the list`).toBeGreaterThanOrEqual(
+					l.x + l.width
+				);
+				await expectNoSideScroll(page);
+			}
+			await page.setViewportSize(DESKTOP.viewport);
 			await auditBothThemes(page, 'Progress running, desktop');
 			await captureScreen(page, testInfo, 'progress-running-desktop');
 		});

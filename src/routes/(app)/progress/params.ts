@@ -67,6 +67,14 @@ export const VIEW_LABEL: Readonly<Record<ProgressView, string>> = {
 };
 
 /**
+ * The page's title before ' · Performance Coach': 'Progress' on the home, 'Strength · Progress' on
+ * a view (v2/14g), in the shape of the other pages under a tab ('Back squat · Progress'), so a
+ * view picked from the list says which in the title SvelteKit announces.
+ */
+export const progressTitle = (view: ProgressView): string =>
+	view === DEFAULT_VIEW ? 'Progress' : `${VIEW_LABEL[view]} · Progress`;
+
+/**
  * Old ids and the view each now opens (v2/14f): General became four views, and a coach link
  * stored before it (`?view=general`) opens Consistency; the coach now links each figure's own view
  * (`dashboardPath`). progressQuery never writes one.
