@@ -436,6 +436,32 @@ and updates milestones.md.
   session reads '+10 kg' as the online row does. CI's `pnpm budgets` on the final head (run 47660362497) measured
   the precache at 287 files and 1,079.0 KB decoded (456.3 KB gzip), 0.6 KB under main's 1,079.6 KB,
   and the history route at 57.3 KB of JavaScript and 11.3 KB of CSS.
+- **Instrument v2 fixing a set logged wrong in a past session (`v2/16e`), the last of five for
+  `v2/16`.** A strength session with a performed set ends its top line with Fix, drawn after the
+  page has hydrated, which opens 'Fix this session' (`FixSheet.svelte`, a lazy chunk loaded when
+  Fix is pointed at, focused or pressed): one row, 'Change a set I logged wrong', then 'Which set?'
+  (the performed sets by exercise; a skipped set is not listed), then today's `SetEditSheet`
+  without Delete. Save posts the set's values to the page's `fixSet` action (`forms/fix.ts`), which
+  calls `fixCompletedSet` (`services/workouts/fix.ts`): in one transaction, the workout must be the
+  owner's, completed and not deleted, and the set its own, performed and not deleted, then
+  `editSet` writes absolute values, stores the e1RM again and audits the change as `owner`; the
+  week's Strength rollup goes stale by its trigger and stored reviews keep their snapshots. Saved,
+  the editor closes, the detail is read again and a toast says 'Set 2 of back squat changed'; with
+  no network or a refusal the editor stays with one red line. `SetEditSheet` gains `deletable`,
+  `saveError` and `saving` (optional; the workout and the sync sheet pass none and are unchanged).
+  The offline outbox and the sync files are not touched. This device's copy of a workout it
+  finished keeps the old numbers (`docs/known-issues.md`). Fix round 1 (the review of PR 822): only
+  a `success` is saved (`fix-outcome.ts`; the guard's redirect, when the session has ended, goes to
+  sign-in with no toast and the editor stays), a save of the same values closes without a toast,
+  focus moves to the sheet when 'Which set?' replaces the first step, a refusal that arrives after
+  the editor was closed is a danger toast, and a set's name reads 'Set 2 of Back squat, 100 kg × 5,
+  RPE 8'. CI measured the first head (run 47666231452) at the precache of 292 files and 1,085.0 KB
+  decoded (459.5 KB gzip), against main's 292 files and 1,084.6 KB (run 47664521070): +0.4 KB, where
+  spec 16.4 allowed `SetEditSheet` 0.1 KB. The third prop, `saving`, and its red line cost the rest.
+  `v2/11`'s C3 restyle of `SetEditSheet` must keep `deletable`, `saveError` and `saving`: without
+  `saving` Save closes the editor before the answer and a refused fix vanishes with it. The
+  integration test (`fix-set.test.ts`) and the unit tests passed locally; `history-fix.serial` and
+  the axe are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

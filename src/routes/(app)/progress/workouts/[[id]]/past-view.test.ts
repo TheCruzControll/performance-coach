@@ -1253,3 +1253,69 @@ describe('the new detail keeps every number the v1 detail showed', () => {
 		expect(new Set(keys).size).toBe(keys.length);
 	});
 });
+
+describe('the sets Fix can correct (spec v2/16 9.2)', () => {
+	const squat = (setIndex: number, fields: Partial<CanonicalSet> = {}) =>
+		setRow({ exerciseId: SQUAT, position: 1, setIndex, fields });
+	const viewOf = (sets: CanonicalSet[], fields: Partial<CanonicalWorkout['workout']> = {}) =>
+		pastDetail(detailOf(canonicalOf({ workout: workoutRow('strength', fields), sets })), LONDON);
+
+	it('lists each performed set by exercise, in slot then set order, with its values as logged', () => {
+		const warmup = squat(1, { isWarmup: true, weight: 60, rpe: null });
+		const second = squat(2, { rpe: 8, missedReps: 1 });
+		const plank = setRow({
+			exerciseId: PLANK,
+			position: 2,
+			setIndex: 1,
+			fields: { reps: null, weight: null, seconds: 45, rpe: null }
+		});
+		const { fix } = viewOf([plank, second, warmup]);
+		expect(
+			fix!.groups.map((g) => [g.exercise, g.sets.map((s) => [s.label, s.what, s.rpe])])
+		).toEqual([
+			[
+				{ name: 'Back squat', measure: 'reps', loadType: 'external' },
+				[
+					['Warm-up', '60 kg × 5', null],
+					['Set 2', '100 kg × 5', 'RPE 8']
+				]
+			],
+			[{ name: 'Plank', measure: 'time', loadType: 'none' }, [['Set 1', '0:45', null]]]
+		]);
+		expect(fix!.groups[0]!.sets.map((s) => s.id)).toEqual([warmup.id, second.id]);
+		expect(fix!.groups[0]!.sets[1]!.values).toEqual({
+			reps: 5,
+			seconds: null,
+			metres: null,
+			weight: 100,
+			assistance: null,
+			unit: 'kg',
+			rpe: 8,
+			missedReps: 1,
+			isWarmup: false,
+			isExtra: false
+		});
+	});
+
+	it('leaves a skipped set and a deleted set out, and an exercise with nothing performed', () => {
+		const kept = squat(1);
+		const skipped = squat(2, { isSkipped: true });
+		const gone = squat(3, { deletedAt: '2026-11-18T19:00:00.000Z' });
+		const onlySkipped = setRow({
+			exerciseId: BENCH,
+			position: 2,
+			setIndex: 1,
+			fields: { isSkipped: true }
+		});
+		const { fix } = viewOf([kept, skipped, gone, onlySkipped]);
+		expect(fix!.groups).toHaveLength(1);
+		expect(fix!.groups[0]!.sets.map((s) => s.id)).toEqual([kept.id]);
+	});
+
+	it('is not offered with no set to correct, nor on a run or a class', () => {
+		expect(viewOf([]).fix).toBeNull();
+		expect(viewOf([squat(1, { isSkipped: true })]).fix).toBeNull();
+		expect(pastDetail(classDetail(), LONDON).fix).toBeNull();
+		expect(pastDetail(runDetail({ planned: null, segments: [] }), LONDON).fix).toBeNull();
+	});
+});
