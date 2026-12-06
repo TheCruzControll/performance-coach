@@ -280,6 +280,149 @@ describe('the state (9.2)', () => {
 	});
 });
 
+describe('a lift whose trend reads more weeks than the period (4 weeks reads 12)', () => {
+	const earlier = [session('2026-09-01', [set(100, 5)]), session('2026-08-25', [set(100, 5)])];
+	/** One complete estimate in the 4 weeks, sessions in the weeks before, the top set in the period. */
+	const oneInFour = { period: '4w' as Period, series: weekly([100]), recent: earlier, tops: [{}] };
+
+	it('is thin, not new, when the trend already has a verdict: its sentence and nothing to wait for', () => {
+		for (const [trend, statement] of [
+			[rising, 'Your back squat is up over the last 12 weeks'],
+			[level, `Your back squat is holding at 100${NB}kg over the last 12 weeks`]
+		] as const) {
+			const screen = screenOf({ ...oneInFour, trend });
+			expect(screen.state).toBe('thin');
+			expect(screen.statement).toBe(statement);
+			expect(screen.lead).toBeNull();
+			expect(screen.longer).toBeNull();
+			expect(screen.chart).toBeNull();
+			// The period's estimate and best set are still the page's rows.
+			expect(screen.rows.map((r) => [r.name, r.value])).toEqual([
+				['Best set', `100${NB}kg × 5`],
+				['Estimated max', kg(100)],
+				['Last lifted', 'Tue 1 Sep']
+			]);
+		}
+	});
+
+	it('is new, with the trend’s counts, when the trend has too little: they add up to what it needs', () => {
+		const screen = screenOf({ ...oneInFour, trend: waiting(2) });
+		expect(screen.state).toBe('new');
+		expect(screen.statement).toBe('Two more weeks and your back squat has a trend');
+		// Four weeks it has, two more it needs: six. Not the one estimate of the period.
+		expect(screen.lead).toBe(
+			'I wait for six weeks of a lift before I say which way it is going. So far you have four.'
+		);
+		// It has earlier sessions, so its best set is the period's, not 'so far'.
+		expect(screen.rows[0]).toMatchObject({ name: 'Best set', value: `100${NB}kg × 5` });
+	});
+
+	it('counts the trend’s weeks over everything by month, where the period counts months', () => {
+		const a = analytics({ period: 'all', trend: waiting(3), tops: [{}] });
+		a.window = periodWindow(TODAY, 'all', '2023-01-02');
+		expect(a.window.bucket).toBe('month');
+		// A lift begun three weeks ago: one month with an estimate, the trend's three weeks.
+		a.e1rm.series = [
+			{ at: '2026-10-01', value: 100, inProgress: false, text: kg(100) },
+			{ at: '2026-11-02', value: null, inProgress: true, text: null }
+		] as ExerciseAnalytics['e1rm']['series'];
+		const screen = liftScreen(a, TODAY);
+		expect(screen.state).toBe('new');
+		expect(screen.statement).toBe('Three more weeks and your back squat has a trend');
+		expect(screen.lead).toBe(
+			'I wait for six weeks of a lift before I say which way it is going. So far you have three.'
+		);
+	});
+
+	it('is empty when the period holds none of its sessions, whatever the trend says', () => {
+		const screen = screenOf({
+			period: '4w',
+			series: weekly([]),
+			trend: rising,
+			recent: earlier
+		});
+		expect(screen.state).toBe('empty');
+		expect(screen.statement).toBe('No back squat in the last 4 weeks');
+	});
+
+	it('keeps what a thin lift says to it: no wait, no chart, no way back', () => {
+		const { state, lead, longer, chart } = screenOf({ ...oneInFour, trend: rising });
+		expect([state, lead, longer, chart]).toEqual(['thin', null, null, null]);
+	});
+});
+
+describe('a lift with no estimated max says why (D12)', () => {
+	const CARRY = {
+		...BACK_SQUAT,
+		id: 'ex-carry',
+		name: 'Farmer’s carry',
+		measure: 'distance',
+		loadType: 'external'
+	};
+	const PLANK = {
+		...BACK_SQUAT,
+		id: 'ex-plank',
+		name: 'Plank',
+		measure: 'time',
+		loadType: 'none'
+	};
+	const carry = {
+		exercise: CARRY,
+		series: weekly([]),
+		trend: waiting(6),
+		tops: [{ kg: 40, reps: null, text: `40${NB}kg` }],
+		recent: [session('2026-11-02', [set(40, null)])]
+	};
+
+	it('says a loaded lift measured in distance is measured so, not that it has no load', () => {
+		const screen = screenOf(carry);
+		expect(screen.state).toBe('no_estimate');
+		expect(screen.statement).toBe(
+			'No estimate for the farmer’s carry: it’s measured in distance, not reps'
+		);
+	});
+
+	it('says a timed lift is measured in time', () => {
+		const screen = screenOf({ ...carry, exercise: PLANK });
+		expect(screen.state).toBe('no_estimate');
+		expect(screen.statement).toBe('No estimate for the plank: it’s measured in time, not reps');
+	});
+
+	it('has no Best set row, since its sets have no reps to say ("0 reps")', () => {
+		const plank = screenOf({
+			...carry,
+			exercise: PLANK,
+			tops: [{ kg: null, reps: null, text: '0 reps' }],
+			recent: [session('2026-11-02', [set(null, null)])]
+		});
+		expect(plank.rows.map((r) => r.name)).toEqual(['Last lifted']);
+		expect(screenOf(carry).rows.map((r) => r.name)).toEqual(['Last lifted']);
+	});
+
+	it('says a week’s load, or only that it was done, and a session’s sets without a best of none', () => {
+		const week = (exercise: Record<string, unknown>, tops: Partial<ShownTopSet>[]) =>
+			weekTopSets(analytics({ exercise, tops })).find((r) => r.data?.week === '2026-10-26')!.value;
+		expect(week(CARRY, [{ on: '2026-10-27', kg: 40, reps: null, text: `40${NB}kg` }])).toBe(
+			`40${NB}kg`
+		);
+		expect(week(PLANK, [{ on: '2026-10-27', kg: null, reps: null, text: '0 reps' }])).toBe('Done');
+		// A reps lift without a load still says its reps.
+		expect(week(PULL_UP, [{ on: '2026-10-27', kg: null, reps: 12, text: '12 reps' }])).toBe(
+			'12 reps'
+		);
+		const sessions = screenOf({
+			exercise: PLANK,
+			recent: [session('2026-11-02', [set(null, null), set(null, null)])]
+		}).sessions;
+		expect(sessions.kind === 'some' && sessions.rows[0]!.summary).toBe('2 sets');
+		const loaded = screenOf({
+			exercise: CARRY,
+			recent: [session('2026-11-02', [set(40, null)])]
+		}).sessions;
+		expect(loaded.kind === 'some' && loaded.rows[0]!.summary).toBe(`1 set · best 40${NB}kg`);
+	});
+});
+
 describe('the sentence (9.2, a case for each row of its table)', () => {
 	const say = (parts: Parts) => screenOf(parts).statement;
 
@@ -572,6 +715,32 @@ describe('week by week (10.2)', () => {
 		});
 	});
 
+	it('dates a profile max in the month of its week’s Thursday, and this week’s in this week', () => {
+		const a = analytics({
+			markers: [
+				// Mon 31 Aug: its week’s Thursday is 3 Sep, so September’s slot, not August’s.
+				{ kind: 'measured', label: 'Measured', on: '2026-08-31', kg: 120, text: kg(120) },
+				// Thu 5 Nov, with this week from Mon 16 Nov: November’s complete slot, not this week’s.
+				{ kind: 'measured', label: 'Measured', on: '2026-11-05', kg: 125, text: kg(125) },
+				{ kind: 'measured', label: 'Measured', on: '2026-11-17', kg: 130, text: kg(130) }
+			]
+		});
+		a.window = periodWindow('2026-11-18', 'all', '2023-01-02');
+		a.e1rm.series = [
+			{ at: '2026-08-01', value: 100, inProgress: false, text: kg(100) },
+			{ at: '2026-09-01', value: 105, inProgress: false, text: kg(105) },
+			{ at: '2026-11-01', value: 110, inProgress: false, text: kg(110) },
+			{ at: '2026-11-16', value: null, inProgress: true, text: null }
+		] as ExerciseAnalytics['e1rm']['series'];
+		const { rows } = liftScreen(a, '2026-11-18').numbers.twin!.table;
+		expect(rows.map((r) => r.values[1])).toEqual([
+			null,
+			'120, measured',
+			'125, measured',
+			'130, measured'
+		]);
+	});
+
 	it('is titled and led as Paper has it, with its estimated-max twin under it', () => {
 		const screen = screenOf({
 			tops,
@@ -704,6 +873,64 @@ describe('all records (10.3)', () => {
 		const broken = screenOf({ prs: { mostReps: [pr('most_reps', '2026-10-12', 12, 10)] } }).records;
 		expect(broken.kind).toBe('some');
 		if (broken.kind === 'some') expect(broken.repMaxes).toEqual([]);
+	});
+});
+
+describe('what the records page says it lists, and when', () => {
+	it('leads a bodyweight lift by its most reps, over no rep-max list', () => {
+		const { records } = screenOf({
+			exercise: PULL_UP,
+			series: weekly([]),
+			trend: waiting(6),
+			prs: { mostReps: [pr('most_reps', '2026-10-12', 12, 10)] }
+		});
+		expect(records).toMatchObject({
+			kind: 'some',
+			lead: 'Your most pull-up reps in a set',
+			repMaxes: []
+		});
+		if (records.kind === 'some')
+			expect(records.broken.map((r) => r.testid)).toEqual(['pr-most-reps']);
+	});
+
+	it('leads a lift with no records to hold by what it lists', () => {
+		const assisted = screenOf({
+			exercise: { ...PULL_UP, name: 'Assisted pull-up', loadType: 'assisted' },
+			series: weekly([]),
+			trend: waiting(6)
+		});
+		expect(assisted.records).toMatchObject({ kind: 'none', lead: 'Your assisted pull-up records' });
+	});
+
+	it('names the year of a record or a record broken that is not this year’s', () => {
+		const old = { reps: 5, record: { value: 112.5, on: '2025-11-02', text: kg(112.5) } };
+		const rows = recordRows(
+			analytics({
+				repMaxes: [
+					{ ...old, previous: null, record: { ...old.record, workoutId: 'w', setId: 's' } },
+					{
+						reps: 3,
+						record: { value: 107.5, on: '2026-10-19', text: kg(107.5), workoutId: 'v', setId: 't' },
+						previous: null
+					}
+				]
+			}),
+			TODAY
+		);
+		expect(rows.map((r) => r.change)).toEqual(['2 Nov 2025', '19 Oct']);
+		expect(rows[0]!.label).toBe(`5 reps, ${kg(112.5)}, 2 Nov 2025`);
+		const broken = brokenRows(
+			analytics({
+				prs: {
+					repMax: [
+						pr('rep_max', '2025-11-03', 100, 95, { reps: 5 }),
+						pr('rep_max', '2026-10-26', 102.5, 100, { reps: 5 })
+					]
+				}
+			})
+		);
+		expect(broken.map((r) => r.name)).toEqual(['Mon 26 Oct', 'Mon 3 Nov 2025']);
+		expect(broken[1]!.label).toBe(`Mon 3 Nov 2025, 100${NB}kg × 5, was 95`);
 	});
 });
 

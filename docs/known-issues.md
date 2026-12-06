@@ -933,10 +933,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   set of each week is Week by week; Q4, a new lift waits in weeks, as Strength says; Q11 and D12,
   the profile's maxes and tags are in How, and a lift with no estimate says so. Where the spec's
   states could say something untrue it is narrower: 'empty' needs no session of the lift in the
-  period (with one estimate and earlier sessions it is 'new'), and a new lift with a session but
-  no complete estimate says 'So far you have none', not 'You haven’t done it yet'. A lift's Week
-  by week lists every week of the period, so a long period of a lift begun last month has many
-  'No back squat this week' rows.
+  period; 'new' is a lift whose trend has too little data, and it counts the trend's weeks ('Two
+  more weeks' beside 'So far you have four'); a lift with one estimate in the 4 weeks whose
+  12-week trend has a verdict is 'thin' (the sentence, no wait line, no chart, and the draw of
+  `v2/15g` must handle that fifth state); and a new lift with a session but no complete estimate
+  says 'So far you have none', not 'You haven’t done it yet'. A lift's Week by week lists every
+  week of the period, so a long period of a lift begun last month has many 'No back squat this
+  week' rows. A lift not measured in reps (a carry, a plank, a hold) has no estimate, says 'it’s
+  measured in distance, not reps' (or time), has no Best set row, and its week or session says
+  its load or only 'Done': Paper does not draw one and the words are a default. A record from
+  another year says the year ('2 Nov 2025'), a derived choice. 'Best set so far' for an empty
+  period is the heaviest set of the lift's latest five sessions, which can be below its best.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,

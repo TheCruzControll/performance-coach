@@ -9,16 +9,22 @@
  * - The chart is drawn from two complete weekly estimates, as the Strength view takes them; the
  *   sentence is Strength's one-lift sentence (liftLead), its change the chart's own, so the lift's
  *   page and Strength's row never say two numbers.
- * - A lift in the period with fewer is `new` (it waits for a trend) or `empty` (nothing in these
- *   weeks, though earlier sessions are still there); a lift that is done without a load has no
- *   estimate at all (`no_estimate`).
+ * - A lift in the period with fewer is `new` (its trend has too little data: it waits), `thin` (the
+ *   trend already has a verdict, as the 4-week period reads 12 weeks, but the period holds too few
+ *   estimates to draw) or `empty` (nothing in these weeks, though earlier sessions are still
+ *   there); a lift with no estimated max (done without a load, or measured in time or distance)
+ *   has none at all (`no_estimate`). A wait line only ever counts the trend's own weeks.
  * - The shape is lift-screen.ts's: what a state says belongs to that state alone.
  */
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { TREND_MIN_POINTS, type TrendResult } from '#lib/domain/analytics/trend.ts';
 import { addDays, mondayOf, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
-import { MOVEMENT_PATTERN_LABEL, MUSCLE_LABEL } from '#lib/domain/training/vocabulary.ts';
+import {
+	MOVEMENT_PATTERN_LABEL,
+	MUSCLE_LABEL,
+	type Measure
+} from '#lib/domain/training/vocabulary.ts';
 import { cleanFloat, convertWeight, roundEstimate } from '#lib/domain/units.ts';
 import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
 import { prKinds } from '#lib/domain/workout/logging.ts';
@@ -131,17 +137,24 @@ export function estimatesOf(a: ExerciseAnalytics): Estimate[] {
 const periodStart = (a: ExerciseAnalytics): IsoDate =>
 	a.window.weeks?.from ?? a.window.inProgress.weekStart;
 
+/** Whether the lift has a session before the period's weeks (among its recent ones). */
+const hasEarlier = (a: ExerciseAnalytics): boolean =>
+	a.recent.some((session) => session.on < periodStart(a));
+
 /**
  * Which state the lift is in (9.2). A lift that cannot give an estimate (no load: a pull-up, a
- * plank) is `no_estimate`. With two complete estimates it is `ready`. With fewer, `empty` when the
- * period holds none of its sessions though earlier ones exist (the sentence says there is none in
- * the period, so it must be true), else `new`. 'Everything' has no earlier, so it is never `empty`.
+ * plank; or not measured in reps: a carry) is `no_estimate`. With two complete estimates it is
+ * `ready`. With fewer, `empty` when the period holds none of its sessions though earlier ones exist
+ * (the sentence says there is none in the period, so it must be true), else `new` when the trend
+ * itself has too little data and `thin` when it already has a verdict (it reads more weeks than
+ * the period at 4 weeks), so a wait line is never said beside a verdict. 'Everything' has no
+ * earlier, so it is never `empty`.
  */
 export function liftState(a: ExerciseAnalytics): LiftState {
 	if (!prKinds(a.exercise).includes('e1rm')) return 'no_estimate';
 	if (estimatesOf(a).length >= 2) return 'ready';
-	const earlier = a.recent.some((session) => session.on < periodStart(a));
-	return a.window.period !== 'all' && a.topSets.sessions.length === 0 && earlier ? 'empty' : 'new';
+	if (a.window.period !== 'all' && a.topSets.sessions.length === 0 && hasEarlier(a)) return 'empty';
+	return a.e1rm.trend.result.verdict === 'insufficient_data' ? 'new' : 'thin';
 }
 
 /** What liftStatement reads of a lift. */
@@ -194,11 +207,11 @@ export function liftStatement({ name, trend, window, done, latest, unit, chart }
  */
 export function liftLeadLine(input: {
 	state: LiftState;
-	/** Complete weeks with an estimate in the period. */
+	/** The weeks of data the trend has (its points), the count its sentence's 'more weeks' leaves. */
 	weeks: number;
 	/** Whether the lift has any session at all. */
 	started: boolean;
-	/** What a verdict needs: TREND_MIN_POINTS, or the trend's own `required.points`. */
+	/** What a verdict needs: the trend's own `required.points`. */
 	required: number;
 }): string | null {
 	const { state, weeks, started, required } = input;
@@ -213,11 +226,14 @@ export function liftLeadLine(input: {
 
 /**
  * Best set: the period's heaviest top set (kg, then reps; the week in progress counts), or, for a
- * lift that is `new` or `empty`, 'Best set so far': the heaviest working set of its recent
- * sessions. Null without one.
+ * lift with no session before the period that is `new`, or an `empty` one, 'Best set so far': the
+ * heaviest working set of its recent sessions. A `new` lift with earlier sessions says its
+ * period's, since 'so far' over its latest five could name a set well below its best. Null without
+ * one, and for a lift not measured in reps, whose sets have no reps to say.
  */
 export function bestSet(a: ExerciseAnalytics, state: LiftState): FigureRow | null {
-	const so = state === 'new' || state === 'empty';
+	if (a.exercise.measure !== 'reps') return null;
+	const so = state === 'empty' || (state === 'new' && !hasEarlier(a));
 	const sets: Lifted[] = so
 		? a.recent.flatMap((session) =>
 				session.sets
@@ -249,7 +265,7 @@ function mainRows(a: ExerciseAnalytics, state: LiftState): FigureRow[] {
 	const best = bestSet(a, state);
 	if (best) rows.push(best);
 	const estimated = a.e1rm.value;
-	if (state === 'ready' && estimated)
+	if ((state === 'ready' || state === 'thin') && estimated)
 		rows.push(
 			row({
 				key: 'e1rm',
@@ -293,11 +309,21 @@ function e1rmData(a: ExerciseAnalytics): LineChartData {
 		kind
 	});
 	const series = a.e1rm.series;
-	const slotKey = (day: IsoDate) => (bucket === 'month' ? day.slice(0, 7) : mondayOf(day));
-	const slotIndex = new Map(series.map((p, i) => [slotKey(p.at), i]));
+	// A complete slot is its week's Monday, or its month; a day falls in the month of its week's
+	// Thursday (byMonth's rule, as weekTopSets), and the week in progress is a slot of its own.
+	const nowIndex = series.findIndex((p) => p.inProgress);
+	const slotIndex = new Map(
+		series.flatMap((p, i) =>
+			p.inProgress ? [] : [[bucket === 'month' ? p.at.slice(0, 7) : p.at, i] as [string, number]]
+		)
+	);
+	const slotOf = (day: IsoDate) =>
+		bucket === 'month' ? addDays(mondayOf(day), 3).slice(0, 7) : mondayOf(day);
+	const indexOf = (day: IsoDate) =>
+		nowIndex >= 0 && mondayOf(day) === series[nowIndex]!.at ? nowIndex : slotIndex.get(slotOf(day));
 	const maxes = series.map<LinePoint | null>(() => null);
 	for (const marker of a.e1rm.markers) {
-		const i = marker.on === null ? undefined : slotIndex.get(slotKey(marker.on));
+		const i = marker.on === null ? undefined : indexOf(marker.on);
 		if (i === undefined || (maxes[i] && maxes[i].value >= display(marker.kg, marker.kind)))
 			continue;
 		maxes[i] = point(marker.kg, marker.kind);
@@ -359,6 +385,7 @@ export function weekTopSets(a: ExerciseAnalytics): FigureRow[] {
 	const { bucket } = a.window;
 	const name = a.exercise.name;
 	const withYear = spansYears(a.window);
+	const inReps = a.exercise.measure === 'reps';
 	/** The slot a day's top set falls in: its Monday, or by month the month of that week's Thursday. */
 	const slotOf = (on: IsoDate) =>
 		bucket === 'month' ? addDays(mondayOf(on), 3).slice(0, 7) : mondayOf(on);
@@ -372,6 +399,8 @@ export function weekTopSets(a: ExerciseAnalytics): FigureRow[] {
 			);
 			const best = heaviest(tops);
 			const reps = best?.reps ?? null;
+			// A lift not measured in reps has none to say: its load, or only that it was done.
+			const said = best && (inReps || best.kg !== null ? best.text : 'Done');
 			const title = slot.inProgress
 				? 'This week'
 				: bucket === 'month'
@@ -382,8 +411,8 @@ export function weekTopSets(a: ExerciseAnalytics): FigureRow[] {
 				key: `week-${slot.at}`,
 				testid: 'top-set',
 				name: title,
-				value: best ? best.text : none,
-				label: `${title}, ${best ? best.text : none}`,
+				value: said ?? none,
+				label: `${title}, ${said ?? none}`,
 				dataValue: best?.kg ?? null,
 				data: { week: slot.at, ...(reps === null ? {} : { reps: String(reps) }) },
 				...(best ? {} : { valueTone: 'quiet' as const }),
@@ -395,9 +424,14 @@ export function weekTopSets(a: ExerciseAnalytics): FigureRow[] {
 
 // ---- Records (10.3) -------------------------------------------------------------------------
 
-/** A record's day as the date column says it: '2 Nov', or its weekday ('Monday') this week. */
+/**
+ * A record's day as the date column says it: '2 Nov', or its weekday ('Monday') this week. Records
+ * are every workout's, so a day in another year than today's names it ('2 Nov 2025').
+ */
 const recordDay = (on: IsoDate, today: IsoDate) =>
-	on >= mondayOf(today) ? WEEKDAY_INFO[weekdayOf(on)].label : dayMonth(on, true);
+	on >= mondayOf(today)
+		? WEEKDAY_INFO[weekdayOf(on)].label
+		: `${dayMonth(on, true)}${on.slice(0, 4) === today.slice(0, 4) ? '' : ` ${on.slice(0, 4)}`}`;
 
 /**
  * The heaviest load for each rep count that has one, in rep order; the newest record's row is
@@ -465,6 +499,7 @@ function brokenWords(pr: ExercisePr): { value: string; testid: string } {
  * says so in its accessible name.
  */
 export function brokenRows(a: ExerciseAnalytics): FigureRow[] {
+	const year = a.window.inProgress.through.slice(0, 4);
 	const all = [...a.prs.e1rm, ...a.prs.repMax, ...a.prs.mostReps, ...a.prs.volume]
 		.map((pr, i) => ({ pr, i }))
 		.sort((x, y) =>
@@ -477,7 +512,8 @@ export function brokenRows(a: ExerciseAnalytics): FigureRow[] {
 		.toReversed();
 	return all.map(({ pr }, i) => {
 		const { value, testid } = brokenWords(pr);
-		const day = shortDate(pr.on);
+		// As a record's day: another year than today's is named ('Mon 3 Nov 2025').
+		const day = `${shortDate(pr.on)}${pr.on.slice(0, 4) === year ? '' : ` ${pr.on.slice(0, 4)}`}`;
 		return row({
 			key: `pr-${pr.kind}-${pr.workoutId}-${i}`,
 			testid,
@@ -490,8 +526,17 @@ export function brokenRows(a: ExerciseAnalytics): FigureRow[] {
 	});
 }
 
+/** What the records page says it lists, by the records the lift can hold (its load type's PR kinds). */
+function recordsLead(exercise: ExerciseAnalytics['exercise']): string {
+	const name = inSentence(exercise.name);
+	const kinds = prKinds(exercise);
+	if (kinds.includes('rep_max')) return `Your heaviest ${name} by reps`;
+	if (kinds.includes('most_reps')) return `Your most ${name} reps in a set`;
+	return `Your ${name} records`;
+}
+
 function recordsOf(a: ExerciseAnalytics, today: IsoDate): LiftRecords {
-	const lead = `Your heaviest ${inSentence(a.exercise.name)} by reps`;
+	const lead = recordsLead(a.exercise);
 	const repMaxes = recordRows(a, today);
 	const broken = brokenRows(a);
 	return repMaxes.length + broken.length === 0
@@ -502,11 +547,18 @@ function recordsOf(a: ExerciseAnalytics, today: IsoDate): LiftRecords {
 // ---- Sessions (10.4) -------------------------------------------------------------------------
 
 /** '4 sets · best 102.5 kg × 5': a session's working sets and the heaviest of them. */
-function sessionSummary(session: RecentSession, units: ExerciseAnalytics['units']): string {
+function sessionSummary(
+	session: RecentSession,
+	units: ExerciseAnalytics['units'],
+	measure: Measure
+): string {
 	const working = session.sets.filter((set) => !set.isWarmup && !set.isSkipped);
 	const top = heaviest(working.map((set) => ({ kg: set.weightKg, reps: set.reps })));
 	const sets = `${working.length} ${working.length === 1 ? 'set' : 'sets'}`;
-	return top ? `${sets} · best ${setText(top.kg, top.reps, units)}` : sets;
+	// A lift not measured in reps has none: its best is its load, said only when there is one.
+	return top && (measure === 'reps' || top.kg !== null)
+		? `${sets} · best ${setText(top.kg, top.reps, units)}`
+		: sets;
 }
 
 function sessionsOf(a: ExerciseAnalytics): LiftSessions {
@@ -520,7 +572,7 @@ function sessionsOf(a: ExerciseAnalytics): LiftSessions {
 			id: session.workoutId,
 			title: shortDate(session.on),
 			on: session.on,
-			summary: sessionSummary(session, a.units)
+			summary: sessionSummary(session, a.units, a.exercise.measure)
 		}))
 	};
 }
@@ -614,6 +666,25 @@ function longerOf(period: Period): { label: string; period: Period } {
 	return { label: lookBackLabel(next), period: next };
 }
 
+/** Why a lift has no estimated max, in the statement's words: its measure, else that it has no load. */
+const NO_ESTIMATE_WHY: Readonly<Record<Measure, string>> = {
+	reps: 'it’s done without a load',
+	time: 'it’s measured in time, not reps',
+	distance: 'it’s measured in distance, not reps'
+};
+
+/**
+ * What a `new` lift's trend has and requires, in weekly points: the counts of the sentence's 'Four
+ * more weeks' and of the wait line's 'So far you have two', so the two always add up to what a
+ * verdict needs (at 4 weeks the trend reads 12, and by month it counts weeks, where the period's
+ * estimates would be counted in months). A judged trend has what it requires.
+ */
+function waitOf(trend: TrendResult): { have: number; required: number } {
+	return trend.verdict === 'insufficient_data'
+		? { have: trend.required.points - trend.needs.points, required: trend.required.points }
+		: { have: trend.n, required: TREND_MIN_POINTS };
+}
+
 /** The main screen by state (9.2). */
 function mainOf(a: ExerciseAnalytics, state: LiftState, done: readonly Estimate[]): LiftMain {
 	const { name } = a.exercise;
@@ -622,7 +693,7 @@ function mainOf(a: ExerciseAnalytics, state: LiftState, done: readonly Estimate[
 	if (state === 'no_estimate')
 		return {
 			state,
-			statement: `No estimate for the ${inSentence(name)}: it’s done without a load`,
+			statement: `No estimate for the ${inSentence(name)}: ${NO_ESTIMATE_WHY[a.exercise.measure]}`,
 			lead: null,
 			longer: null,
 			chart: null,
@@ -649,11 +720,13 @@ function mainOf(a: ExerciseAnalytics, state: LiftState, done: readonly Estimate[
 	});
 	if (state === 'ready')
 		return { state, statement, lead: null, longer: null, chart: chartOf(a, done), rows };
+	if (state === 'thin') return { state, statement, lead: null, longer: null, chart: null, rows };
+	const { have, required } = waitOf(trend);
 	const lead = liftLeadLine({
 		state,
-		weeks: done.length,
+		weeks: have,
 		started: a.recent.length > 0 || a.topSets.sessions.length > 0,
-		required: trend.verdict === 'insufficient_data' ? trend.required.points : TREND_MIN_POINTS
+		required
 	})!;
 	return { state, statement, lead, longer: null, chart: null, rows };
 }

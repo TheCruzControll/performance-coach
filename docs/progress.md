@@ -508,6 +508,15 @@ and updates milestones.md.
   that state alone in the type. `getExerciseAnalytics`' `prs` gains `repMax` and `mostReps`, the
   `prTimeline` filters beside `e1rm` and `volume`. `lift.ts` is imported by no route file, so route
   JS, CSS and the precache are unchanged; `v2/15g` draws it. No schema change, no metric changes.
+  The review's fix round made the screen agree with itself: a lift is `new` only when its trend
+  has too little data, and its wait line counts the trend's weeks (`required` less `needs`), so
+  'Two more weeks' and 'So far you have four' add up at 4 weeks and by month; a lift whose
+  12-week trend already has a verdict but whose 4 weeks hold one estimate is `thin` (the
+  sentence, no wait line, no chart); a carry or a plank says it is measured in distance or time,
+  has no Best set row and says its load or 'Done'; a bodyweight lift's records page leads with
+  its most reps; a record or a PR from another year names it; and the profile's maxes are dated
+  in their month by the month of their week's Thursday. `v2/15g` also deletes `load.ts`'s
+  copies of the tile and the chart data, which `lift.ts` repeats.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
