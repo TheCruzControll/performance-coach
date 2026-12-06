@@ -1199,12 +1199,6 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   passed only on a Saturday in London; WebKit has not run it. Closes when it has passed on all
   seven weekdays.
 
-- **The coach's scenario tests cover one of the three PRD §5 examples.** Only the squats before
-  hard Muay Thai runs through `runTurn` with the MockProvider
-  (`tests/integration/coach/tools-periodisation.test.ts`); the long run and the intervals are
-  tested as domain rules only. Found writing M7's status. Closes when the coach's scripted turns
-  cover those two as well.
-
 - **A deload's review still points at the stale proposal after Propose again.** The review keeps
   naming the proposal it was made from, so going back shows "This deload is out of date" for as long as
   the review names it. Propose again then answers with the open or applied proposal, so nothing is
