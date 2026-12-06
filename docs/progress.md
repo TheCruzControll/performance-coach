@@ -136,13 +136,11 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** Three are open pull requests in review: `v2/19g` (at
-  a desk the open proposal sits beside the conversation), `v2/05e` (the week as four questions)
-  and `v2/08c` (at a desk the session sits beside its week). `v2/10e` (at a desk the set sits alone
-  in a centred column) is being built. After them come `v2/05f`, `v2/05g` and `v2/10f` to
-  `v2/10h`, each after the one before. `v2/14` is complete with `v2/14g` (at a desk the list sits
-  beside the picked view). `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on specs
-  written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** Two are open pull requests in review: `v2/05g` (the
+  review) and `v2/14g` (at a desk the list sits beside the picked view). `v2/10g` is being built,
+  and `v2/10h` follows it. Merged before them: `v2/05a` to `v2/05f`, `v2/08`, `v2/10a` to `v2/10f`,
+  `v2/14a` to `v2/14f` and `v2/19`. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
+  specs written from Paper (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
@@ -531,8 +529,15 @@ and updates milestones.md.
   1024 px a view's list, the subline and the recent weeks are not drawn. The home in a state and a
   view without its list are one column, nothing yet with its sentence well down it. The list's
   and a view's rows and Look back and Look closer have one naming scheme (`progress-views`,
-  `progress-look-back`, `progress-rows`, `progress-look-closer`). The e2e run and the budgets
-  are CI's to prove.
+  `progress-look-back`, `progress-rows`, `progress-look-closer`). After its review: the lead and a
+  view shorter than the list keep spec 8.2's spacing at the top of their column, where the grid
+  had shared the list's height among their rows; the page reads the home again on the way back
+  from a view, after a failed read, or when a view is read on another day (`home-read.ts`); each
+  view has its own title; the test cookie can fail the layout's read or the page's alone
+  (`progress-home`, `progress-view`); and the coach's distance-only link, which no answer could
+  reach, is gone. CI run 47605935189 on the first head measured `/(app)/progress` at 59.2 KB of
+  initial JS and 10.3 KB of route CSS, and the precache at 286 files and 1,067.7 KB
+  (docs/performance.md). The fix round's e2e run is CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

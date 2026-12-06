@@ -684,8 +684,10 @@ later-pass screen).
   the list (the period line, the title, a subline that says what has slipped, the views and Look
   back, and on the home How under them) is the left column, and the home's lead (its subject,
   the sentence, the chart 180 px tall and its last four weeks) or the picked view is the column
-  beside it, 56 px in behind a hairline, its row in the list `aria-current`. The layout reads the
-  list, so picking a view swaps the column alone. One DOM at every width: below 1024 px a view's
+  beside it, 56 px in behind a hairline, its row in the list `aria-current`. That column is as tall
+  as the list, its parts packed at its top with 8.2's spacing (`align-content: start`), however
+  tall the list is with How open. The layout reads the list, so picking a view swaps the column
+  alone, and the page's title names the view ("Strength · Progress"). One DOM at every width: below 1024 px a view's
   list, the subline and the recent weeks are not drawn and the title is for a screen reader. The
   home in a state (nothing yet with its sentence 272 px down, the first week, an empty period),
   a failed home and a view without its list are the readable column. The period's sheet is the

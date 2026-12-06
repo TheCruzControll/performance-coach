@@ -554,10 +554,9 @@ The desktop specs (most also run axe and take screenshots in both themes):
   order and a ring of at least 2 px in dark, light
   and forced colours; hover on every primitive; no hover and 44 px targets on a 1180 × 820 touch
   screen; a phone swipe; and Security's stacked step-up over Remove passkey.
-- `main-screens.desktop.e2e.ts`: Progress's home split with history (`v2/14g`: the list at
-  Profile's measure, the lead beside it behind a hairline, the period line over the title), or
-  before it the readable column with its period line over the sentence (whose own layout
-  `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
+- `main-screens.desktop.e2e.ts`: Progress's home before a history, which is what that project's
+  owner has: the readable column with its period line over the sentence (its split with a
+  history, and its own layout, `progress.serial.e2e.ts` checks); Coach's three questions in one column under the greeting, over a composer centred over the
   readable column (the same at 1023 px); Security in the readable column beside the rail, its four
   sections and Sign out read and Tab in order; /design up to `--content-wide` with Color beside
   Type (one column at 1023 px); a 404 inside the shell, a 404 outside it and /offline centred.
@@ -2036,7 +2035,10 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   `progress-general` (Muay Thai, Training load, Consistency and Recovery, v2/14f),
   `progress-exercise` and `exercise-trends-link`. The figures are checked against the SQL oracles
   in `e2e/oracles/`, and axe is clean in both themes on each view, every disclosure open.
-  `offline.e2e.ts` checks Progress's designed offline state.
+  `offline.e2e.ts` checks Progress's designed offline state. The test cookie `pc-test-fail` fails
+  Progress's reads when test routes are on (`src/routes/(app)/progress/load.ts`): `progress`
+  every read, `progress-home` the layout's read of the home alone, `progress-view` the page's read
+  of a view alone.
 - The reviews: `reviews`, `reviews-sections`, `review-entry`, `review-next-week`,
   `review-narrative`, `review-proposal-origin`, `cycle-review`, `next-cycle` and
   `train-review-notice`.
