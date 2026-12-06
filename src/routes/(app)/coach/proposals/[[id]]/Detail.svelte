@@ -234,7 +234,7 @@
 							href={line.link.href}
 							data-sveltekit-preload-data={reviewLinkPreload(line.link.href)}
 							data-testid="proposal-review">{line.link.words}</a
-						></span
+						><!-- eslint-enable svelte/no-navigation-without-resolve --></span
 					>
 				{/if}
 			{:else}

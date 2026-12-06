@@ -298,6 +298,7 @@
 			data-sveltekit-preload-data={reviewLinkPreload(next.link.href)}
 			data-testid="review-next-link">{next.link.label} <span aria-hidden="true">→</span></a
 		>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/if}
 
 	{#if next.notProposed.length}
