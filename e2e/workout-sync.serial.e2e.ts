@@ -13,7 +13,7 @@ import { SYNC_URL } from '../src/lib/client/workout/sync';
 import type { MutationPayloads, StrengthKit, SyncRequest } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
 import { syncWords } from '../src/lib/ui/workout/sync-words';
-import { boxOf, DESKTOP, tokenPx } from './desktop';
+import { boxOf, DESKTOP, layoutWidth, tokenPx } from './desktop';
 import { captureScreen, query, SAME_ORIGIN, signedOut } from './support';
 import {
 	closeSheet,
@@ -716,7 +716,10 @@ test.describe('on a desktop window', () => {
 		).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', `${size}px`, tertiary]);
 		await expect(face.locator('svg')).toHaveCount(0);
 		// The word, a dot and the clock at the top line's right, on one line, the clock at the
-		// window's corner (v2/12a, 3.5): 40 down and 48 in, a 44 px row.
+		// window's corner (v2/12a, 3.5): 40 down and 48 in, a 44 px row. The 48 is from the right edge of
+		// the width the page lays out in: headless Chromium reserves base.css's classic-scrollbar gutter
+		// (15 px, `scrollbar-gutter: stable`) without drawing it, so the header ends at 1425 - 48, not
+		// 1440 - 48. The phone's overlay scrollbar has no gutter.
 		const words = await boxOf(face.locator('.words'));
 		const clock = await boxOf(
 			page.getByTestId('workout-header').getByRole('timer', { name: /^Workout time/ })
@@ -726,7 +729,9 @@ test.describe('on a desktop window', () => {
 		expect(gap).toBeLessThanOrEqual(16);
 		expect(Math.abs(words.y + words.height / 2 - 62)).toBeLessThanOrEqual(1);
 		expect(Math.abs(clock.y + clock.height / 2 - 62)).toBeLessThanOrEqual(1);
-		expect(Math.abs(clock.x + clock.width - (1440 - 48))).toBeLessThanOrEqual(1);
+		expect(Math.abs(clock.x + clock.width - ((await layoutWidth(page)) - 48))).toBeLessThanOrEqual(
+			1
+		);
 	});
 
 	test('the word has hover and focus states, and the sheet is a dialog: focus moves in, Escape closes, focus returns', async ({
