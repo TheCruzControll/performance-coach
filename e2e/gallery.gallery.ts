@@ -367,6 +367,33 @@ const GROUPS: Group[] = [
 				});
 				await expect(page.getByTestId('run-entry')).toBeVisible();
 			});
+			// One segment to a screen (v2/13d): what actually happened, the recovery, Segments, Done.
+			const sheet = page.getByTestId('run-entry-sheet');
+			await shot('workout', 'run-entry-sheet', async () => {
+				await page.getByTestId('run-xl').click();
+				await expect(sheet).toBeVisible();
+			});
+			await shot('workout', 'run-recovery', async () => {
+				// The warm-up as planned, then the first interval: its recovery is the resting screen.
+				await sheet.getByTestId('use-segment').click();
+				await expect(sheet).toBeHidden();
+				await page.getByTestId('run-xl').click();
+				await expect(sheet).toBeVisible();
+				await sheet.getByTestId('use-segment').click();
+				await expect(sheet).toBeHidden();
+				await expect(page.getByTestId('rest-timer')).toBeVisible();
+			});
+			await shot('workout', 'run-segments', async () => {
+				await page.getByTestId('start-next').click();
+				await page.getByTestId('run-label').click();
+				await expect(page.getByTestId('run-segments')).toBeVisible();
+			});
+			await shot('workout', 'run-done', async () => {
+				await page.getByTestId('keep-going').click();
+				await expect(page.getByTestId('run-segments')).toBeHidden();
+				await finishFromLeaving(page);
+				await expect(page.getByTestId('finish-sheet')).toBeVisible();
+			});
 		}
 	},
 	{

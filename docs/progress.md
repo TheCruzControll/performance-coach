@@ -171,7 +171,7 @@ and updates milestones.md.
   Unit: `settle.test.ts`. e2e: three tests in `workout-log.e2e.ts` (a double tap on Done, one on
   Start next set, a tap after the window, read in the page's own time) and one in
   `workout-rest.e2e.ts` (Enter at once after Done), which are CI's to prove. The same-button repeat
-  on the run's Log segment is not covered (`docs/known-issues.md`). `precacheKb` and
+  on the run's Log segment was left open, and `v2/13d` closed it. `precacheKb` and
   `precacheFiles` are not changed; the one small file joins the `/workout` chunk, which CI measures.
 - **Instrument v2 Body weight as a Progress view (`v2/18c`), the third of six for `v2/18`.**
   `/progress?view=weight` is a view (`params.ts`, `Body weight · Progress`) and the home's Body
@@ -536,6 +536,33 @@ and updates milestones.md.
   prefetching each sheet, and every dispatch. The budgets line (about +9 KB JS and +3 KB CSS in
   the run route's lazy chunks) is CI's to measure; nothing here is imported by the precached
   `/workout` strength path.
+- **Instrument v2 a run is one segment per screen (`v2/13d`), the fourth of seven for `v2/13`.**
+  `/workout/run` takes the top line (`focus`), and `RunView` is rewritten to wire 13c's screens:
+  the segment (its label and dashes open Segments, its numbers the entry sheet, one Done), the
+  resting screen for a recovery with a time (its rest started on arrival once per recovery,
+  `ActiveWorkout.resting` set while it shows), Segments with its back link (`ActiveWorkout.back`,
+  Escape too) and Add a segment, What happened? with 'I ran it differently' opening the entry
+  sheet over it (Use closes both), and Done and Finished as the Shell's `FinishScreen`. Done logs
+  the kept seconds in one dispatch with its `run.segment`, the totals' `run.log`, the move on and
+  the next recovery's `rest.start`; with no planned segment left it opens Finish, counting what
+  was skipped; a segment of your own, or one with nothing to log, opens the sheet instead. The
+  run's own guard (`settled`, `SETTLE_MS`, `performance.now`) is gone: a screen a tap swaps in
+  holds the pointer for 500 ms through `createSettle` (a third parameter, D9), which closes the
+  double tap on Log segment recorded in `docs/known-issues.md`. `SegmentRow` is deleted. Focus
+  mode's layout (`/workout`'s page CSS) moves into the Shell, shared by the two pages; the Shell
+  mounts the clock's sheet for a run (no list rows, no Reset) so its clock does something; the
+  sheet's Escape in the heart-rate sheet no longer closes it; the focus lands on the new screen's
+  Done, Start or title once no dialog holds the page. From 13c's review: Add a segment fetches its
+  sheet on a key as on a pointer (`MenuRow` `onfocus`), Segments' title takes the focus, the
+  ghosts include the hint a segment shows unlogged. e2e written, CI's to run:
+  `workout-run.serial` (the whole walk, What happened?, the desk column), the new
+  `workout-run-clock` (the kept time and the recovery on Playwright's clock, to the second), the
+  run's journey, the weekly review's easy run, the season story's `logRunSegments` and finish,
+  `workout-start`, `workout-entry`, `workout-rest` (the run's clock sheet), `perf-workout` and the
+  gallery's new shots. Unit: `RunView.test.ts` (which screen), `settle.test.ts`. Not touched: the
+  offline sync's model-checked files, `precacheKb`, `precacheFiles`. The budgets line (the layout
+  rules four times in the precache, about +2.8 KB net; the screens' +9 KB, less the form's, as
+  spec 16.2 says) is CI's to measure.
 - **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
   four for `v2/12`.** The strength workout's top line says the sync status as one word of
   tertiary text, no icon and no pill, then a dot and the clock: `Saved · 12:40`,

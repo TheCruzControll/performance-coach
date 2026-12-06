@@ -11,8 +11,9 @@
   run-screen.ts's recoveryWords. Pause, Resume and Start the recovery again are the × menu's rows,
   not this screen's. The bar is one CSS animation of transform on the compositor, restarted from
   the timestamps on each change, phase and return to the page; with motion reduced it steps once a
-  second. Start answers once the screen has stood half a second (settled), and not before the
-  store is open (`disabled`).
+  second. Start answers once the store is open (`disabled`); the view draws each recovery keyed and
+  holds the pointer off a screen a tap has just swapped in for half a second (RunView's
+  createSettle, settle.ts), so a double tap's second click never starts the next segment.
 -->
 <script lang="ts">
 	import type { ProfileDistanceUnit } from '#lib/domain/profile/types.ts';
@@ -22,7 +23,7 @@
 	import { readRest, restAnchor, restBar } from '#lib/ui/workout/rest-words.ts';
 	import { untrack } from 'svelte';
 	import type { SegmentItem, SegmentValues } from './run-log.ts';
-	import { recoveryWords, settled } from './run-screen.ts';
+	import { recoveryWords } from './run-screen.ts';
 
 	interface Props {
 		rest: RestState;
@@ -72,10 +73,8 @@
 	const over = $derived(reading.phase === 'over');
 	const words = $derived(recoveryWords(reading, last, next, unit));
 
-	let shownAt = performance.now();
-
 	function start() {
-		if (disabled || !settled(shownAt, performance.now())) return;
+		if (disabled) return;
 		onstart();
 	}
 

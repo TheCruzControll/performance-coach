@@ -48,23 +48,21 @@
     waiting to sync, offline or not), and stays, so the sync sheet stays reachable.
   - Layout: one column below 1024 px; from there the header spans the page, and the view's side
     and main columns sit side by side, centred, at --content-list beside --content-readable.
-  - Each route passes the line at its top: the run and class pages their `header`
-    (WorkoutHeader.svelte), the strength route its `focus` top line. The Shell imports neither,
-    so no workout page carries the other's code or styles: the Shell's stylesheet is inlined into
-    all three prerendered pages and precached once more (docs/performance.md).
-  - focus (the strength route, v2/10d, spec 3.1): the top line (TopLine.svelte: the menu's ghost ×,
-    the sync status, the plain clock, which opens the clock's sheet, ClockSheet.svelte, loaded with
-    the menu and rendered here while the strength view is on screen; no title drawn, no Minimise,
-    no visible Finish) in the
-    header's place, the 28 px gutter, and, while the view (or its prepainted set) is on screen, a
-    body that is one full-height column with no padding of its own, so the view's screens pad
-    themselves and anchor at the foot; every other state keeps the body's gutter and the foot's
-    inset, and from 1024 px the readable column inside them. At a desk (v2/10e) the view and its
-    prepainted set are one 390 px column centred across the window and down the room under the
-    top line, which sits at the window's corners. Those rules are the strength route's
-    (workout/+page.svelte, TopLine.svelte), for the same reason: the Shell's would be inlined into
-    the run and class pages too, so they move here when those pages take `focus` (the run v2/13d, the class v2/13f).
-    Until then the run and class pages keep the header, the 20 px gutter and their columns.
+  - Each route passes the line at its top: the class page its `header` (WorkoutHeader.svelte), the
+    strength and run routes their `focus` top line. The Shell imports neither, so no workout page
+    carries the other's code: the Shell's stylesheet is inlined into all three prerendered pages
+    and precached once more (docs/performance.md).
+  - focus (the strength route, v2/10d, spec 3.1; the run's, v2/13d): the top line (TopLine.svelte:
+    the menu's ghost ×, the sync status, the plain clock, which opens the clock's sheet,
+    ClockSheet.svelte, loaded with the menu and rendered here while the strength or the run view is
+    on screen; no title drawn, no Minimise, no visible Finish) in the header's place, the 28 px
+    gutter, and, while the view (or its prepainted set) is on screen, a body that is one
+    full-height column with no padding of its own, so the view's screens pad themselves and anchor
+    at the foot; every other state keeps the body's gutter and the foot's inset, and from 1024 px
+    the readable column inside them. At a desk (v2/10e) the view and its prepainted set are one
+    390 px column centred across the window and down the room under the top line, which sits at
+    the window's corners. Those rules are at the foot of this file, for both routes; the class
+    page keeps the header, the 20 px gutter and its columns until v2/13f.
   - focus, finishing (v2/10g, spec 9): no finish sheet and no summary. Finish asked for shows Done
     (FinishScreen.svelte, loaded then) in the view's place, the view kept hidden under it so a rest
     or a hold it runs goes on, with the top line's way back in the ×'s place and no clock; once
@@ -161,7 +159,8 @@
 	let Menu = $state.raw<typeof WorkoutMenu | null>(null);
 	/**
 	 * The clock's sheet (v2/11a), which loads with the menu; opened by the top line's clock, and
-	 * drawn while the strength view is on screen (it alone sets `active.strength`).
+	 * drawn while the strength view is on screen (it alone sets `active.strength`) or a run is (its
+	 * clock is the same sheet, with no list rows: v2/13d).
 	 */
 	let ClockSheet = $state.raw<typeof ClockSheetComponent | null>(null);
 	let clockOpen = $state(false);
@@ -536,7 +535,7 @@
 	</div>
 
 	<div class="foot" data-testid="workout-foot"></div>
-	{#if ClockSheet && shown && active.strength}
+	{#if ClockSheet && shown && (active.strength || shown.workout.kind === 'run')}
 		<ClockSheet
 			bind:open={clockOpen}
 			view={shown}
@@ -629,8 +628,100 @@
 		padding-bottom: var(--safe-bottom);
 	}
 
-	/* Focus mode's rules are the strength route's (workout/+page.svelte): here, they would be
-	   inlined into the run and class pages too (they move here when the run, v2/13d, and the class, v2/13f, take focus). */
+	/* Focus mode's layout (v2/10d, spec 3.1), shared by the strength and run pages (v2/13d; the class
+	   page's v2/13f): the Shell's stylesheet is inlined into the three prerendered pages and
+	   precached once more, so it carries what two of three use. Qualified by data-focus, as a
+	   stylesheet stays in the document after the app navigates to another workout page. */
+	:global {
+		/* While the view (or the set prepainted for it), or Finished (v2/10g), is on screen: one
+		   full-height column with no padding of its own. Each screen's blocks pad themselves by the
+		   gutter and keep the home indicator's inset, anchored at the foot. Every other state (the
+		   start flow, the empty page, signed out, App updated, no storage, the skeleton) keeps the
+		   body's gutter and the foot's inset, as without focus. */
+		main.workout[data-focus] > .body[data-view],
+		main.workout[data-focus] > .body:has(> .restoring > .prepaint:not([hidden])) {
+			padding: 0;
+		}
+
+		main.workout[data-focus]:has(> .body[data-view]) > .foot,
+		main.workout[data-focus]:has(> .body > .restoring > .prepaint:not([hidden])) > .foot {
+			padding-bottom: 0;
+		}
+
+		main.workout[data-focus] > .body > .replanned {
+			margin: var(--space-2) max(var(--gutter), var(--safe-right)) 0
+				max(var(--gutter), var(--safe-left));
+		}
+
+		main.workout[data-focus] > .body > .restoring:has(> .prepaint:not([hidden])) {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+		}
+
+		/* The view kept under Done (v2/10g): hidden, at every width. */
+		main.workout[data-focus] > .body > .columns[hidden] {
+			display: none;
+		}
+	}
+
+	/* One column at every width. At a desk the view, or the set prepainted for it, is Paper's 390 px
+	   column (11 "Workout" › Centre, v2/10e): centred across the window and down the room under the
+	   top line, 40 above its foot, its blocks padding themselves as on the phone. Taller than the
+	   room (a short window, large text), it starts under the top line and the page scrolls. Every
+	   other state keeps the readable column inside the body's gutters. No positioned ancestor: the
+	   plan's notice is placed in the window. */
+	@media (width >= 64rem) {
+		:global {
+			main.workout[data-focus] {
+				--workout-focus: 24.375rem; /* 390, Paper */
+			}
+
+			main.workout[data-focus] > .body {
+				max-width: calc(var(--content-readable) + 2 * var(--gutter));
+			}
+
+			main.workout[data-focus] > .body[data-view],
+			main.workout[data-focus] > .body:has(> .restoring > .prepaint:not([hidden])) {
+				max-width: var(--workout-focus);
+				padding-bottom: var(--space-10);
+			}
+
+			main.workout[data-focus] > .body > .columns {
+				display: flex;
+			}
+
+			/* Its own height, centred by the room it leaves above and under it. */
+			main.workout[data-focus] > .body[data-view] > .columns,
+			main.workout[data-focus] > .body > .restoring:has(> .prepaint:not([hidden])) {
+				flex: none;
+				max-width: none;
+				margin: auto 0;
+			}
+
+			/* A screen beside the set (All exercises, v2/11d, its root is `data-aside`) is read from the
+			   top: the column starts under the top line, and the screen's own heading pads it 40. */
+			main.workout[data-focus]
+				> .body[data-view]
+				> .columns:has(> [data-testid='workout-main'] > [data-aside]) {
+				margin: 0 0 auto;
+			}
+
+			/* 'Your plan changed' arrives after the set has painted: above the centred column it would
+			   move the set down by half its height. It sits out of the flow instead, under the × in the
+			   room left of the column (64rem wide at least: that room is 15rem or more). */
+			main.workout[data-focus] > .body[data-view] > .replanned {
+				position: absolute;
+				top: calc(var(--safe-top) + var(--space-10) + var(--touch-target) + var(--space-4));
+				left: max(var(--space-12), var(--safe-left));
+				width: min(
+					20rem,
+					calc((100% - var(--workout-focus)) / 2 - var(--space-12) - var(--space-6))
+				);
+				margin: 0;
+			}
+		}
+	}
 
 	@media (width >= 64rem) {
 		.body {

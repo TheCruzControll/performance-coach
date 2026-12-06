@@ -1837,6 +1837,17 @@ stylesheet). The fix round put the rules back in `/workout`'s page CSS, where v2
 back, measured at 289 files and 1,087.2 KB decoded (459.7 KB gzip, run 47660548288). They move
 into the Shell when the run takes focus mode (v2/13d); plan its headroom from the measured figure.
 
+v2/13d moves focus mode's layout into the Shell, as the paragraph above planned, now that the run
+takes focus (the class page still keeps its header). The Shell's stylesheet is inlined into the
+three workout pages and precached once more, so the rules (1.4 KB by compiling and minifying them
+apart) cost four times and come out of `/workout`'s page twice: about +2.8 KB of the precache net,
+the figure the fix round of v2/13b measured the other way. The run's route loses `RunView`'s form,
+`SegmentRow` and the `Stat`, `RpeChips`, `ChoiceGroup` and `TextArea` it alone imported, and gains
+13c's five components, loaded as lazy chunks the run page asks for (spec 16.2: about +9 KB decoded in
+all, +3 KB of CSS); `run-screen.ts` is imported by the run's chunk and Done's alone. No new file in
+the precache is expected beyond those chunks, and `precacheKb` and `precacheFiles` are unchanged.
+CI's `pnpm budgets` on the pull request is the measurement; the figures go here when it has run.
+
 v2/11b (the × asks to leave) added no file and no route JS or CSS: CI measured it (run
 47670682906, head `1b950c8f`) at **294 files, 1,092.6 KB** decoded, against main's 1,089.5 KB (run
 47666949116, `80c43cd2`): **+3.1 KB**, over the row's +1.5 KB share. The menu's chunk went from 9.6

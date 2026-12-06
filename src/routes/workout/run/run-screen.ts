@@ -37,11 +37,6 @@ export const LOGGED_HINT = 'Logged. Tap a number to change it.';
 /** The one red line when this device could not save a segment. */
 export const NOT_SAVED_SEGMENT = 'This device couldn’t save the segment.';
 
-/** How long a screen is shown before its Done or Start answers a tap: a double tap on the last one must not log the next (D9, v2/10f). */
-export const SETTLE_MS = 500;
-/** Whether a screen shown at `shownAt` (performance.now) has stood long enough to answer its Done. */
-export const settled = (shownAt: number, now: number): boolean => now - shownAt >= SETTLE_MS;
-
 // ---- The kept time ---------------------------------------------------------------------------
 
 /** The run's stopwatch: the device's, or one running since the workout started (a run stored before the stopwatch). */

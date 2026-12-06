@@ -59,10 +59,14 @@ export interface Settle {
 	stop(): void;
 }
 
-/** A window that calls `set(mode)` as it opens and `set(null)` as it ends, by `wait`. */
+/**
+ * A window that calls `set(mode)` as it opens and `set(null)` as it ends, by `wait`, `ms` long:
+ * SETTLE_MS, or the run's own (v2/13d keeps its screens' 500 ms, D9).
+ */
 export function createSettle(
 	set: (settling: SettleMode | null) => void,
-	wait: Wait = pageWait
+	wait: Wait = pageWait,
+	ms: number = SETTLE_MS
 ): Settle {
 	let cancel: (() => void) | null = null;
 	let open: SettleMode | null = null;
@@ -78,7 +82,7 @@ export function createSettle(
 			cancel?.();
 			open = open === 'inert' ? 'inert' : mode;
 			set(open);
-			cancel = wait(SETTLE_MS, end);
+			cancel = wait(ms, end);
 		},
 		stop() {
 			if (!cancel) return;

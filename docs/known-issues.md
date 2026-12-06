@@ -8,13 +8,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **A double tap on the run's Log segment can log two segments.** The live strength workout's
-  double-tap window (`src/routes/workout/settle.ts`, PR 851) covers a screen drawn in another's
-  place. The run view's Log segment button stays where it is and only its fields change: after the
-  first tap `segmentActions` moves to the next unlogged segment, and `prefillOf` (`run-log.ts`) fills
-  it with the planned distance and time, so a fast second tap logs it with values the owner never
-  ran. Found by the PR 851 review. Closed by: `v2/13d` adopting `createSettle` on the run view's
-  segment key (D9's 500 ms by parameter), or ignoring a click with `event.detail > 1` on Log segment.
 - **A coach set or run cited on its own never links.** A workout is named by its client id in every
   source and link (`docs/decisions.md`), but a `set` ref the coach's history tools hand out, and a
   `run` ref, carry no `workoutId`, so `sourceAction` gives them no link; only a `workout` ref, and
@@ -143,26 +136,22 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   track' is for a session of your own (Q8); F9's start is not rebuilt (Q9); What kind is How was
   it?'s first row (Q10); Save ends the class (Q11); Swap and Ask the coach move to the class's ×
   menu (Q12) and stay in What happened? on a run (Q13); Leave it out clears an effort (Q14); a
-  run's before-you-start screen follows v2/10's Q1 (Q15). 13a builds only the words, the kept
-  time and the ten scale; no screen of the row shows yet. Closed by: the owner's answers, or
-  each default confirmed when the row's last sub-row merges.
-- **The run's new screens exist and nothing shows them (v2/13c).** `SegmentScreen`,
-  `RecoveryScreen`, `SegmentsScreen`, `RunEntrySheet` and `AddSegmentSheet` are tested with the
-  server render alone: no click, no keyboard, no focus, no axe audit and no desk geometry has run
-  against them, and `/design` has no specimen of them (spec 16.2, which keeps them out of the
-  precache). Done's and Start's 500 ms guard has a unit test of its rule, not of the buttons.
-  Closed by: `v2/13d`, whose e2e walk the screens and audit them in both themes.
-- **A run's header pill can still reset its stopwatch until the run page takes focus mode
-  (v2/13b).** The kept time is the stopwatch less what is logged, so a reset would read 0 until
-  the run passed what was logged. The clock's sheet leaves Reset out for a run, but the run page's
-  header pill, whose paused sheet has it, stays until `v2/13d`; nothing reads the kept time before
-  then. Closed by: `v2/13d` putting the run on the top line's clock.
-- **Done for a run and What happened?'s 'I ran it differently' are not reachable yet (v2/13b).**
-  `FinishScreen` has the run's Done, but the run and class pages are still in header mode, which
-  finish through the finish sheet; 'I ran it differently' needs the run view's entry sheet. The
-  clock sheet's run words ('the recovery', no Reset) cannot render either: the Shell mounts
-  ClockSheet only for a strength view. And focus mode's CSS is `/workout`'s page CSS, so the run
-  page needs it before it takes focus. Closed by: `v2/13d` (the run) and `v2/13f` (the class).
+  run's before-you-start screen follows v2/10's Q1 (Q15). The run's screens show since `v2/13d`;
+  the class's follow in `v2/13e` and `v2/13f`. Closed by: the owner's answers, or each default
+  confirmed when the row's last sub-row merges.
+- **The run's screens are proven by e2e this machine could not run (v2/13d).** The walks, the
+  desk geometry and the axe audits in both themes are written (`workout-run.serial`,
+  `workout-run-clock`, the journeys and `perf-workout`), and CI is their first run; `/design` has
+  no specimen of the run's screens (spec 16.2, which keeps them out of the precache). Closed by:
+  CI's green run on the pull request, and a specimen if the owner asks for one.
+- **A run's recovery ends in silence (v2/13d).** The strength view buzzes, plays the tone and holds
+  the screen awake as a rest ends, when the settings ask; the run's resting screen shows 'Recovery
+  over' and says it politely to a screen reader, and does no more. Spec 5.3 names no feedback.
+  Closed by: the run view reusing the strength view's rest feedback (`feedback.ts`).
+- **A current row's trailing words are not in 600 (v2/13c).** MenuRow's `current` makes its words
+  600 and its trailing words the text colour, not the weight; Segments' Now and All exercises'
+  current row follow it. Paper's F4 draws both in 600. Closed by: reading Paper's All exercises
+  and giving `.row[aria-current] .trailing` the weight.
 - **Correcting a run segment's time moves the difference into the segment at hand (v2/13a, Q3).**
   The kept time is the run's stopwatch less every logged segment's time, with no stored
   per-segment start, so a corrected time changes what the next Done logs, and a paused stopwatch
@@ -378,9 +367,10 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   set edit sheet (`src/routes/workout/SetEditSheet.svelte`) pins its controls at 56 px and its
   steppers' text at its pre-v2 size (the label at 13 px, the value at 56 px), so it fits a phone
   without scrolling. Closes when v2/11 restyles the editor (C3) and removes the pin.
-- **The run and class pages keep the 20 px gutter until v2/13.** The strength workout has the
-  app's 28 px since v2/10d; `src/routes/workout/Shell.svelte` keeps 20 px, and the 40 rem
-  readable column from 1024 px, for the pages without focus mode. Closes when v2/13 redesigns them.
+- **The class page keeps the 20 px gutter until v2/13f.** The strength workout has the app's 28 px
+  since v2/10d and the run's since v2/13d; `src/routes/workout/Shell.svelte` keeps 20 px, and the
+  40 rem readable column from 1024 px, for the page without focus mode. Closes when v2/13f
+  redesigns the class.
 - **At a desk the workout's screens are centred, so Done moves between them (`v2/10e`).** Paper
   11 "Workout" centres the 390 px column down the room under the top line (spec 3.1), so each
   screen sits by its own height: an exercise's first set, whose name is drawn, puts Done 27 px
@@ -495,10 +485,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   The ×'s Finish here asks 'Finish here?' when planned sets are open, and its Finish workout opens
   Done, whose own Finish commits, so the note and the minutes stay one tap away. The alternative is
   to commit at once (one tap fewer, no note or minutes there). Closes on the owner's answer to Q8.
-- **The More menu on the run and class pages still has the v1 words (v2/11b).** Finish workout,
-  Settings and Discard workout, with 'Keep it', stay buttons in a footer: only the strength
-  workout's × leaves in rows. Closes with v2/13d and v2/13f, which move those pages to the top
-  line's ×.
+- **The More menu on the class page still has the v1 words (v2/11b).** Finish workout, Settings
+  and Discard workout, with 'Keep it', stay buttons in a footer: only the strength and run
+  workouts' × leaves in rows. Closes with v2/13f, which moves the class to the top line's ×.
 - **`/design` → Workout does not show the clock's sheet (v2/11a).** Its spec (§20) asks for a
   specimen of `ClockSheet` beside the set's sheets, running and paused with a rest held; the build
   left `WorkoutPanel.svelte` alone while `v2/13a` edits it. Until then the sheet is audited and

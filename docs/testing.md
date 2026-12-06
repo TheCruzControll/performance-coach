@@ -1610,7 +1610,7 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 | `workout-sync-wiring`, `workout-sync`                   | One engine to Postgres; Fix, Try again and Discard; a 401 and a recovery session        |
 | `workout-leave`                                         | The × asks to leave: later, Finish here (asked first with sets open), Discard it        |
 | `workout-start`, `workout-entry`, `workout-resume`      | Start by URL, offline from a saved kit, from Today and Train; Resume and Continue here  |
-| `workout-run`, `workout-other`                          | A run segment by segment and a Muay Thai class, corrections after sync, audited once    |
+| `workout-run`, `workout-run-clock`, `workout-other`     | A run a screen a segment, its kept time and recovery, a class, corrections after sync   |
 | `workout-substitute`, `workout-pain`                    | Situational swaps, a confirmed dislike, This hurts with Stop first                      |
 | `workout-add-exercise`, `workout-custom-exercise`       | Add from the cached library offline; the owner's own exercise under the device's id     |
 | `workout-finish`, `workout-history`, `exercise-history` | The last set, Done and Finished; History newest first; an exercise's sheet, offline too |
@@ -1670,7 +1670,8 @@ Captured into `test-results/screens/<project>/`, the desktop ones under `desktop
 - Actions and finish: `workout-substitute`, `workout-substitute-empty`, `workout-dislike-confirm`,
   `workout-pain`, `workout-add-exercise`, `workout-add-exercise-no-library`,
   `workout-custom-exercise`, `workout-custom-exercise-fix`, `workout-finish`, `workout-summary`,
-  `workout-completed-offline`, `workout-discard`, `workout-run`, `workout-muay-thai`.
+  `workout-completed-offline`, `workout-discard`, `workout-run`, `workout-run-done`,
+  `workout-muay-thai`.
 - History: `history-list`, `history-detail`, `history-empty`, `exercise-history`,
   `exercise-history-error`.
 - Desktop: `desktop-today-start`, `desktop-today-resume`, `desktop-workout-start-conflict`,

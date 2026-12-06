@@ -745,16 +745,19 @@ test.describe('workout screen at 4× CPU', () => {
 			'run',
 			'/workout/run',
 			async (page: Page) => {
+				// One segment is the screen (v2/13d): its number opens the entry sheet, whose distance is
+				// nudged and used; two segments, and then the recovery's time adds 30 seconds.
 				const entry = page.getByTestId('run-entry');
-				const distance = entry.getByTestId('segment-distance');
-				// The list shows every planned segment: the ones logged read Done.
-				const logged = page.getByTestId('run-segment').filter({ hasText: 'Done' });
-				for (let segment = 1; segment <= 3; segment++) {
+				const sheet = page.getByTestId('run-entry-sheet');
+				const distance = sheet.getByTestId('segment-distance');
+				for (let segment = 1; segment <= 2; segment++) {
+					await entry.getByTestId('run-xl').click();
 					await distance.getByRole('button', { name: /^Increase / }).click();
 					await distance.getByRole('button', { name: /^Decrease / }).click();
-					await entry.getByTestId('log-segment').click();
-					await expect(logged).toHaveCount(segment);
+					await sheet.getByTestId('use-segment').click();
+					await expect(sheet).toBeHidden();
 				}
+				await page.getByTestId('rest-timer').getByTestId('rest-time').click();
 				return 9;
 			}
 		],

@@ -180,7 +180,7 @@ test.describe('app shell on an iPhone viewport', () => {
 			light ? 'rgb(244, 244, 240)' : 'rgb(10, 10, 11)'
 		);
 		await expect(nav).toHaveCSS('backdrop-filter', 'none');
-		// The page gutter is 28 px everywhere but a run's and a class's workout (20 px until v2/13).
+		// The page gutter is 28 px everywhere but a class's workout (20 px until v2/13f).
 		await expect(page.locator('#main')).toHaveCSS('padding-left', '28px');
 		await captureScreen(page, testInfo, 'today');
 	});

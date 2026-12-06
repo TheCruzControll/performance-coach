@@ -1,18 +1,30 @@
 /**
- * Logging a run on /workout/run against the real server (sync 'real'): the fixture's interval
- * run, seeded as an ad-hoc workout, logged segment by segment with its pace worked out as typed,
- * restored by a reload, stored in Postgres with its totals; a correction after sync lands once
- * with one audit row; a refused segment is fixed from the sync sheet; an entry made offline
- * syncs once; and a run's workout opened at /workout lands here. Each test asserts only its own
- * workout's rows, by client id. Serial, with the other workout specs that write Postgres.
+ * Logging a run on /workout/run against the real server (sync 'real'), one segment to a screen
+ * (v2/13d): the fixture's interval run, seeded as an ad-hoc workout, logged segment by segment
+ * through the entry sheet with its pace worked out as typed, its recoveries started and corrected
+ * through Segments, restored by a reload, stored in Postgres with its totals, and ended on Done;
+ * What happened? skips an interval and jumps to the cool-down; a correction after sync lands once
+ * with one audit row; a refused segment is fixed from the sync sheet; an entry made offline syncs
+ * once; and a run's workout opened at /workout lands here. At a desk the segment is the centred
+ * 390 px column. Each test asserts only its own workout's rows, by client id. Serial, with the
+ * other workout specs that write Postgres. The kept time and the recovery's clock, on Playwright's
+ * clock, are workout-run-clock.e2e.ts.
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { RunKit, RunSegmentFields } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
-import { BELOW_DESKTOP_WIDTH, boxOf, DESKTOP, DESKTOP_WIDTHS, expectNoSideScroll } from './desktop';
+import {
+	BELOW_DESKTOP_WIDTH,
+	boxOf,
+	DESKTOP,
+	DESKTOP_WIDTHS,
+	expectNoSideScroll,
+	layoutWidth
+} from './desktop';
 import { captureScreen, query } from './support';
 import {
+	expectFocusColumn,
 	gotoWorkout,
 	injectMutation,
 	readOutbox,
@@ -27,13 +39,32 @@ test.beforeAll(async () => {
 	kit = { ...run, plannedLineage: null, plannedSessionId: null, programId: null };
 });
 
+/** The segment screen (v2/13d), and its hidden heading, which names the segment. */
 const entry = (page: Page) => page.getByTestId('run-entry');
 const heading = (page: Page) => entry(page).getByRole('heading', { level: 2 });
-const rows = (page: Page) => page.getByTestId('run-segment');
+/** The recovery screen: the resting screen again. */
+const recovery = (page: Page) => page.getByTestId('rest-timer');
+const recoveryHeading = (page: Page) => recovery(page).getByRole('heading', { level: 2 });
+const startNext = (page: Page) => page.getByTestId('start-next');
+/** What actually happened, the entry sheet, and its fields. */
+const sheet = (page: Page) => page.getByTestId('run-entry-sheet');
 const stepper = (page: Page, which: 'distance' | 'time') =>
-	entry(page).getByTestId(`segment-${which}`).getByRole('spinbutton');
+	sheet(page).getByTestId(`segment-${which}`).getByRole('spinbutton');
+const useButton = (page: Page) => sheet(page).getByTestId('use-segment');
+/** Segments, and its rows. */
+const segments = (page: Page) => page.getByTestId('run-segments');
+const rows = (page: Page) => segments(page).getByTestId('run-segment');
+const rowNamed = (page: Page, name: string) =>
+	rows(page).filter({ has: page.getByText(name, { exact: true }) });
 const pill = (page: Page) => page.getByTestId('sync-pill');
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
+
+/** A segment's number and its unit (the XL: `400` `m`; the M row: `3:45 to 4:00` `per km`). */
+async function expectFigure(figure: Locator, value: string, unit: string | null) {
+	await expect(figure.locator('.numeral')).toHaveText(value);
+	if (unit === null) await expect(figure.locator('.unit, .m-unit')).toHaveCount(0);
+	else await expect(figure.locator('.unit, .m-unit')).toHaveText(unit);
+}
 
 async function type(field: Locator, text: string) {
 	await field.click();
@@ -41,14 +72,66 @@ async function type(field: Locator, text: string) {
 	await field.press('Enter');
 }
 
-/** Logs the segment on screen, typing what is given and keeping the rest of its prefill. */
-async function logSegment(page: Page, values: { distance?: string; time?: string; hr?: string }) {
+/**
+ * Logs the segment on screen through its sheet: the big number opens it, what is given is typed
+ * (the rest keeps its prefill), and Use sends it and closes it. `words` is what Use says.
+ */
+async function logSegment(
+	page: Page,
+	values: { distance?: string; time?: string; hr?: string },
+	words?: string
+) {
+	await entry(page).getByTestId('run-xl').click();
+	await expect(sheet(page)).toBeVisible();
 	if (values.distance) await type(stepper(page, 'distance'), values.distance);
 	if (values.time) await type(stepper(page, 'time'), values.time);
-	if (values.hr) await entry(page).getByTestId('segment-hr').fill(values.hr);
-	const before = await heading(page).textContent();
-	await entry(page).getByTestId('log-segment').click();
-	return before;
+	if (values.hr) {
+		await sheet(page).getByTestId('segment-hr-row').click();
+		const field = page.getByTestId('segment-hr');
+		await field.fill(values.hr);
+		// The heart rate's own sheet closes on Escape; this one stays.
+		await page.keyboard.press('Escape');
+		await expect(field).toBeHidden();
+		await expect(sheet(page)).toBeVisible();
+	}
+	if (words) await expect(useButton(page)).toHaveText(words);
+	await useButton(page).click();
+	await expect(sheet(page)).toBeHidden();
+}
+
+/** Opens Segments from the label line. */
+async function openSegments(page: Page) {
+	await entry(page).getByTestId('run-label').click();
+	await expect(segments(page)).toBeVisible();
+}
+
+/** Back from Segments to the segment screen, by the top line's link. */
+async function back(page: Page) {
+	await page.getByTestId('keep-going').click();
+	await expect(segments(page)).toBeHidden();
+	await expect(entry(page)).toBeVisible();
+}
+
+/** Recovery `n`, logged by Start, corrected through Segments to what was run. */
+async function fixRecovery(
+	page: Page,
+	n: number,
+	values: { distance: string; time: string },
+	{ audited = false }: { audited?: boolean } = {}
+) {
+	await openSegments(page);
+	if (audited) {
+		await expect(page).toHaveTitle('Segments · Run · Performance Coach');
+		await audit(page, 'Segments');
+	}
+	await rowNamed(page, `Recovery ${n}`).click();
+	await expect(sheet(page)).toBeVisible();
+	await type(stepper(page, 'distance'), values.distance);
+	await type(stepper(page, 'time'), values.time);
+	await expect(useButton(page)).toHaveText('Use 200 m in 1:30');
+	await useButton(page).click();
+	await expect(sheet(page)).toBeHidden();
+	await back(page);
 }
 
 /** Opens the run page against the real server, the store connected. */
@@ -86,17 +169,19 @@ const segmentRows = async (workoutId: string) =>
 /** axe in both themes: the page as it is, then in the light theme. */
 async function audit(page: Page, what: string) {
 	for (const theme of ['dark', 'light']) {
-		await page.evaluate((t) => {
+		await page.evaluate(async (t) => {
 			if (t === 'light') document.documentElement.dataset.theme = t;
 			else delete document.documentElement.dataset.theme;
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+			// The colours ease to the new theme, and a sheet rises: axe reads them once they have. The
+			// recovery's bar is an animation that runs for the whole recovery, so only transitions wait.
+			await Promise.all(
+				document
+					.getAnimations()
+					.filter((animation) => animation instanceof CSSTransition)
+					.map((animation) => animation.finished.catch(() => null))
+			);
 		}, theme);
-		await page.waitForFunction(() =>
-			document
-				.getAnimations()
-				.every(
-					(a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity
-				)
-		);
 		const { violations } = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
 			.analyze();
@@ -112,78 +197,132 @@ const segmentOf = (workoutId: string, fields: RunSegmentFields) =>
 
 const SEGMENT = { distanceMetres: null, avgHr: null, rpe: null } as const;
 
+/** Done's facts, each its label then its value, as one regular expression apiece. */
+const fact = (label: string, value: string) =>
+	new RegExp(`^\\s*${label}\\s*${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`);
+
 test.describe('logging a run', () => {
-	test('the interval run segment by segment: pace as typed, a reload restores it, Postgres has the totals and 14 segments', async ({
+	test('the interval run screen by screen: pace as typed, a reload restores it, Postgres has the totals and 14 segments', async ({
 		page
 	}, testInfo) => {
+		// Fourteen segments through a sheet each, six recoveries corrected, and a handful of audits.
+		test.setTimeout(240_000);
 		const workoutId = await seedWorkout(page, kit);
 		await open(page);
-		await expect(rows(page)).toHaveCount(14);
+		await expect(page).toHaveTitle('Intervals · Run · Performance Coach');
 		await expect(heading(page)).toHaveText('Warm-up');
-		await expect(entry(page)).toContainText('Segment 1 of 14');
-		await expect(stepper(page, 'time')).toHaveValue('10:00');
+		await expectFigure(page.getByTestId('run-xl'), '10:00', null);
+		await expect(page.getByTestId('run-hint')).toHaveText(/^Zone 2 · \d+:\d\d so far$/);
+		await expect(page.getByTestId('run-segment')).toHaveCount(0);
 
-		await logSegment(page, { distance: '1.8', hr: '135' });
+		// The warm-up: 1.8 km in its planned 10:00, with a heart rate of 135 on its own sheet.
+		await logSegment(page, { distance: '1.8', hr: '135' }, 'Use 1.8 km in 10:00');
+
 		for (let round = 1; round <= 6; round++) {
 			await expect(heading(page)).toHaveText(`Interval ${round} of 6`);
+			await expectFigure(page.getByTestId('run-xl'), '400', 'm');
+			await expectFigure(page.getByTestId('run-m'), '3:45 to 4:00', 'per km');
+			if (round === 2) {
+				await captureScreen(page, testInfo, 'workout-run');
+				await audit(page, 'the segment screen');
+				await entry(page).getByTestId('run-xl').click();
+				await expect(sheet(page)).toBeVisible();
+				await audit(page, 'the entry sheet');
+				await page.keyboard.press('Escape');
+				await expect(sheet(page)).toBeHidden();
+			}
 			if (round === 1) {
-				// 400 m in 1:33, the middle of 3:45–4:00 /km, until the owner's own time.
+				// 400 m in 1:33, the middle of 3:45 to 4:00 a km, until the owner's own time.
+				await page.getByTestId('run-xl').click();
 				await expect(stepper(page, 'time')).toHaveValue('1:33');
-				await expect(entry(page).getByTestId('segment-pace')).toContainText('3:53 /km');
+				await expect(sheet(page).getByTestId('segment-pace')).toHaveText('3:53 per km');
 				await stepper(page, 'time').click();
 				await stepper(page, 'time').fill('1:29');
 				// As typed, before Enter: the field still has the focus.
-				await expect(entry(page).getByTestId('segment-pace')).toContainText('3:43 /km');
+				await expect(sheet(page).getByTestId('segment-pace')).toHaveText('3:43 per km');
 				await expect(stepper(page, 'time')).toBeFocused();
 				await stepper(page, 'time').press('Enter');
-				await expect(entry(page).getByTestId('segment-pace')).toContainText('3:43 /km');
+				await expect(sheet(page).getByTestId('segment-pace')).toHaveText('3:43 per km');
+				await expect(useButton(page)).toHaveText('Use 400 m in 1:29');
+				await useButton(page).click();
+				await expect(sheet(page)).toBeHidden();
+			} else if (round === 4) {
+				// A phone's decimal keypad types 1.32 for 1:32.
+				await page.getByTestId('run-xl').click();
+				await stepper(page, 'time').click();
+				await stepper(page, 'time').fill('1.32');
+				await stepper(page, 'time').press('Enter');
+				await expect(stepper(page, 'time')).toHaveValue('1:32');
+				await expect(sheet(page).getByTestId('segment-pace')).toHaveText('3:50 per km');
+				await useButton(page).click();
+				await expect(sheet(page)).toBeHidden();
+			} else {
+				await logSegment(page, { time: `1:${28 + round}` }, `Use 400 m in 1:${28 + round}`);
 			}
-			// To the second, and round 4 as a phone's decimal keypad types it.
-			await logSegment(page, { time: round === 4 ? '1.32' : `1:${28 + round}` });
-			await expect(heading(page)).toHaveText(`Recovery ${round} of 6`);
-			await logSegment(page, { distance: '0.2' });
+
+			// The recovery: the resting screen again, over the 1:30 the plan asks for.
+			await expect(recovery(page)).toBeVisible();
+			await expect(recoveryHeading(page)).toHaveText('Recovery, walk or jog');
+			await expect(startNext(page)).toHaveText(
+				round === 6 ? 'Start the cool-down' : `Start interval ${round + 1}`
+			);
+			if (round === 2) await audit(page, 'the recovery screen');
+			await startNext(page).click();
+			await expect(recovery(page)).toBeHidden();
+			// Start logged it with the time it kept; what was run is corrected through Segments.
+			await fixRecovery(page, round, { distance: '0.2', time: '1:30' }, { audited: round === 2 });
 
 			if (round === 3) {
+				await openSegments(page);
 				const shown = await rows(page).allTextContents();
-				const totals = await page.getByTestId('run-totals').textContent();
+				await back(page);
 				await page.reload();
 				await expect(page.locator('main#main[data-ready]')).toBeAttached();
 				await expect(heading(page)).toHaveText('Interval 4 of 6');
-				expect(await rows(page).allTextContents()).toEqual(shown);
-				await expect(page.getByTestId('run-totals')).toHaveText(totals!);
 				await expect(page.locator('main#main[data-store]')).toBeAttached();
+				await openSegments(page);
+				expect(await rows(page).allTextContents()).toEqual(shown);
+				await back(page);
 			}
 		}
-		await expect(heading(page)).toHaveText('Cool-down');
-		await logSegment(page, { distance: '1.6' });
-		await expect(rows(page).filter({ hasText: 'Done' })).toHaveCount(14);
-		await expect(rows(page).nth(1)).toContainText('400 m · 1:29 · 3:43 /km');
 
-		const totals = page.getByTestId('run-totals');
-		await expect(totals).toContainText('7 km');
-		await expect(totals).toContainText('38:09');
-		await expect(totals).toContainText('5:27 /km');
-		await expect(totals).toContainText('135 bpm');
+		await expect(heading(page)).toHaveText('Cool-down');
+		await expectFigure(page.getByTestId('run-xl'), '10:00', null);
+		await logSegment(page, { distance: '1.6' }, 'Use 1.6 km in 10:00');
+
+		// Nothing planned is left to log: Done, with the run's three facts and one question.
+		const done = page.getByTestId('finish-sheet');
+		await expect(done).toBeVisible();
+		await expect(page).toHaveTitle('Done · Run · Performance Coach');
+		await expect(done.getByRole('heading', { level: 2 })).toHaveText('Done');
+		// 1.8 km + 6 × 400 m + 6 × 200 m + 1.6 km in 10:00 + 1:29…1:34 + 6 × 1:30 + 10:00; the six
+		// intervals' 549 s over 2.4 km are 228.75 s a km: 3:49.
+		await expect(done.getByTestId('finish-fact')).toHaveText([
+			fact('Distance', '7 km'),
+			fact('Time', '38:09'),
+			fact('Interval pace', '3:49 per km')
+		]);
+		await expect(done.getByText('How hard was the run?')).toBeVisible();
+		await expect(done.getByRole('radio')).toHaveCount(10);
+		await expect(done.getByRole('radio', { name: '10', exact: true })).toHaveCount(1);
+		await captureScreen(page, testInfo, 'workout-run-done');
+		await audit(page, 'Done');
 
 		await synced(page);
-		await expect(pill(page)).toHaveText('Saved');
 		// 1.8 km + 6 × 400 m + 6 × 200 m + 1.6 km; 10:00 + 1:29…1:34 + 6 × 1:30 + 10:00.
 		expect(await runRow(workoutId)).toEqual([
 			{ distance: 7000, duration: 2289, avg_hr: 135, pace: 327 }
 		]);
-		const segments = await segmentRows(workoutId);
-		expect(segments.map((s) => s.position)).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));
-		for (const s of segments) {
+		const stored = await segmentRows(workoutId);
+		expect(stored.map((s) => s.position)).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));
+		for (const s of stored) {
 			expect(s.pace, `segment ${s.position}'s pace`).toBeCloseTo(
 				s.duration! / (s.distance! / 1000),
 				2
 			);
 		}
 		// Only the warm-up was given a heart rate: a blank one is stored as null.
-		expect(segments.map((s) => s.avg_hr)).toEqual([135, ...Array.from({ length: 13 }, () => null)]);
-
-		await captureScreen(page, testInfo, 'workout-run');
-		await audit(page, 'the run');
+		expect(stored.map((s) => s.avg_hr)).toEqual([135, ...Array.from({ length: 13 }, () => null)]);
 	});
 
 	test('pace in min/mi for a profile in miles, and the distance stored in metres', async ({
@@ -191,11 +330,16 @@ test.describe('logging a run', () => {
 	}) => {
 		const workoutId = await seedWorkout(page, { ...kit, units: { ...kit.units, distance: 'mi' } });
 		await open(page);
-		await expect(rows(page).nth(1)).toContainText('0.25 mi · 6:02–6:26 /mi');
+		await page.getByTestId('run-xl').click();
 		await type(stepper(page, 'distance'), '1');
-		await expect(entry(page).getByTestId('segment-pace')).toContainText('10:00 /mi');
-		await logSegment(page, {});
-		await expect(rows(page).first()).toContainText('1 mi · 10:00 · 10:00 /mi');
+		await expect(sheet(page).getByTestId('segment-pace')).toHaveText('10:00 per mi');
+		await expect(useButton(page)).toHaveText('Use 1 mi in 10:00');
+		await useButton(page).click();
+		await expect(sheet(page)).toBeHidden();
+
+		await expect(heading(page)).toHaveText('Interval 1 of 6');
+		await expectFigure(page.getByTestId('run-xl'), '0.25', 'mi');
+		await expectFigure(page.getByTestId('run-m'), '6:02 to 6:26', 'per mi');
 
 		await synced(page);
 		const [warmUp] = await segmentRows(workoutId);
@@ -222,13 +366,15 @@ test.describe('logging a run', () => {
 		await open(page);
 		await synced(page);
 
-		await rows(page).nth(5).click();
-		await expect(heading(page)).toHaveText('Interval 3 of 6');
+		await openSegments(page);
+		await rowNamed(page, 'Interval 3').click();
+		await expect(sheet(page)).toBeVisible();
 		await expect(stepper(page, 'time')).toHaveValue('1:30');
 		await type(stepper(page, 'time'), '1:25');
-		await expect(entry(page).getByTestId('log-segment')).toHaveText('Save changes');
-		await entry(page).getByTestId('log-segment').click();
-		await expect(heading(page)).toHaveText('Interval 3 of 6');
+		await expect(useButton(page)).toHaveText('Use 400 m in 1:25');
+		await useButton(page).click();
+		await expect(sheet(page)).toBeHidden();
+		await expect(rowNamed(page, 'Interval 3').locator('.trailing')).toHaveText('1:25');
 
 		await synced(page);
 		const third = (await segmentRows(workoutId)).filter((s) => s.id === created[5]!.id);
@@ -276,7 +422,8 @@ test.describe('logging a run', () => {
 		expect(await runRow(workoutId)).toEqual([expect.objectContaining({ duration: 600 })]);
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
-		await expect(page.getByTestId('run-totals')).toContainText('10:00');
+		// The warm-up is logged: its screen reads the time it was kept to.
+		await expectFigure(page.getByTestId('run-xl'), '10:00', null);
 	});
 
 	test('at 150 % text the segment on screen still fits: nothing scrolls sideways', async ({
@@ -284,11 +431,37 @@ test.describe('logging a run', () => {
 	}) => {
 		await seedWorkout(page, kit);
 		await open(page);
-		await page.evaluate(() => (document.documentElement.style.fontSize = '150%'));
+		const larger = () => page.evaluate(() => (document.documentElement.style.fontSize = '150%'));
+		const normal = () => page.evaluate(() => (document.documentElement.style.fontSize = ''));
+		const fits = async (locator: Locator) => {
+			const box = await boxOf(locator);
+			expect(box.x, `${locator} starts inside the window`).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width, `${locator} ends inside the window`).toBeLessThanOrEqual(
+				page.viewportSize()!.width
+			);
+		};
+
+		await larger();
 		await expect(heading(page)).toHaveText('Warm-up');
 		await expectNoSideScroll(page);
-		const log = await boxOf(entry(page).getByTestId('log-segment'));
-		expect(log.x + log.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+		await fits(entry(page).getByTestId('run-xl'));
+		await fits(entry(page).getByTestId('log-segment'));
+
+		await normal();
+		await logSegment(page, {});
+		await expect(heading(page)).toHaveText('Interval 1 of 6');
+		await larger();
+		await expectNoSideScroll(page);
+		await fits(entry(page).getByTestId('run-xl'));
+		await fits(entry(page).getByTestId('log-segment'));
+
+		await normal();
+		await logSegment(page, {});
+		await expect(recovery(page)).toBeVisible();
+		await larger();
+		await expectNoSideScroll(page);
+		await fits(recovery(page).getByTestId('rest-time'));
+		await fits(startNext(page));
 	});
 
 	test('a run’s workout opened at /workout lands on /workout/run', async ({ page }) => {
@@ -296,6 +469,59 @@ test.describe('logging a run', () => {
 		await page.goto('/workout');
 		await expect(page).toHaveURL(/\/workout\/run$/);
 		await expect(heading(page)).toHaveText('Warm-up');
+	});
+
+	test('What happened? on a run: skip an interval, skip to the cool-down', async ({ page }) => {
+		test.setTimeout(120_000);
+		await seedWorkout(page, kit);
+		await open(page);
+		await logSegment(page, {});
+		await expect(heading(page)).toHaveText('Interval 1 of 6');
+		await logSegment(page, {});
+		await startNext(page).click();
+		await expect(heading(page)).toHaveText('Interval 2 of 6');
+
+		await page.getByTestId('run-more').click();
+		const happened = page.getByRole('dialog', { name: 'What happened?', exact: true });
+		await expect(happened).toBeVisible();
+		await expect(happened.locator('.rows > *')).toHaveText([
+			/^\s*I ran it differently\s*$/,
+			/^\s*Skip this interval\s*$/,
+			/^\s*Skip to the cool-down\s*$/,
+			/^\s*Swap to a zone 2 bike\s*$/,
+			/^\s*Something hurts\s*$/,
+			/^\s*Ask the coach/
+		]);
+
+		// Skip this interval: the next segment to log is recovery 2, whose rest starts on arrival.
+		await happened.getByTestId('session-action-skip').click();
+		await expect(happened).toBeHidden();
+		await expect(recovery(page)).toBeVisible();
+		await expect(recoveryHeading(page)).toHaveText('Recovery, walk or jog');
+		await expect(recovery(page).getByTestId('rest-time')).toHaveText(/^1:(30|29|28)$/);
+		await startNext(page).click();
+		await expect(heading(page)).toHaveText('Interval 3 of 6');
+
+		await page.getByTestId('run-more').click();
+		await happened.getByTestId('session-action-cool-down').click();
+		await expect(happened).toBeHidden();
+		await expect(heading(page)).toHaveText('Cool-down');
+		await expectFigure(page.getByTestId('run-xl'), '10:00', null);
+		await logSegment(page, { distance: '1.6' }, 'Use 1.6 km in 10:00');
+
+		// Nothing planned after it is left to log: Done counts what was skipped, interval 2 and
+		// positions 6 to 13.
+		const done = page.getByTestId('finish-sheet');
+		await expect(done).toBeVisible();
+		await expect(done.getByTestId('finish-sentence')).toHaveText(
+			'9 planned segments are still open. Finishing leaves them not done.'
+		);
+		await page.getByTestId('keep-going').click();
+		await expect(done).toBeHidden();
+		await expect(heading(page)).toHaveText('Cool-down');
+		await expect(page.getByTestId('run-hint')).toHaveText('Logged. Tap a number to change it.');
+		await entry(page).getByTestId('log-segment').click();
+		await expect(heading(page)).toHaveText('Interval 2 of 6');
 	});
 });
 
@@ -322,8 +548,10 @@ test.describe('a run logged offline', () => {
 
 		await page.goto('/workout/run');
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
+		// The warm-up is logged: the run is at its first interval.
 		await expect(heading(page)).toHaveText('Interval 1 of 6');
-		await expect(rows(page).first()).toContainText('1.8 km · 10:00');
+		await openSegments(page);
+		await expect(rowNamed(page, 'Warm-up').locator('.trailing')).toHaveText('10:00');
 
 		await context.setOffline(false);
 		await synced(page);
@@ -336,62 +564,89 @@ test.describe('a run logged offline', () => {
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
-	test('the segments sit beside the entry, nothing scrolls sideways, and it all works by keyboard', async ({
+	test('the segment is the centred 390 px column; Segments and the sheet by keyboard', async ({
 		page
 	}, testInfo) => {
 		await seedWorkout(page, kit);
 		await open(page);
+		await logSegment(page, {});
+		await expect(heading(page)).toHaveText('Interval 1 of 6');
 
-		const side = await boxOf(page.getByTestId('run-side'));
-		const main = await boxOf(entry(page));
-		expect(side.x + side.width, 'the segments end before the entry').toBeLessThan(main.x);
-		expect(Math.abs(side.y - main.y), 'both start at the same height').toBeLessThanOrEqual(1);
+		// The column: 390 px, x 525 to 915 in a 1440 px window, centred down the room under the top
+		// line (Paper 13 "Run segment"): Done at y 559.5 to 631.5.
+		await expectFocusColumn(page, entry(page));
+		const column = await boxOf(entry(page));
+		expect(Math.abs(column.x - 525), 'the column starts at x 525').toBeLessThanOrEqual(1);
+		expect(Math.abs(column.width - 390), 'the column is 390 px wide').toBeLessThanOrEqual(1);
+		const done = await boxOf(entry(page).getByTestId('log-segment'));
+		expect(Math.abs(done.y - 559.5), `Done is ${done.y}px down, not 559.5`).toBeLessThanOrEqual(1);
+		expect(Math.abs(done.height - 72), 'Done is 72 px tall').toBeLessThanOrEqual(1);
+		const line = await boxOf(page.getByTestId('workout-header'));
+		expect(Math.abs(line.y + line.height - 84), 'the top line ends at y 84').toBeLessThanOrEqual(1);
+		// The ×'s glyph 48 px in, its 44 px target 40 px down (v2/10e), as on the strength screens.
+		const close = page.getByTestId('workout-menu-button');
+		const [target, glyph] = [await boxOf(close), await boxOf(close.locator('svg'))];
+		expect(Math.abs(glyph.x - 48), 'the × glyph is 48 px in').toBeLessThanOrEqual(1);
+		expect(Math.abs(target.y - 40), 'the × is 40 px down').toBeLessThanOrEqual(1);
+		await captureScreen(page, testInfo, 'desktop-workout-run');
 		for (const width of [...DESKTOP_WIDTHS, BELOW_DESKTOP_WIDTH]) {
 			await page.setViewportSize({ width, height: 900 });
 			await expectNoSideScroll(page);
 		}
+		// Below 1024 px the column fills the width, its sides the 28 px gutter.
+		const narrow = await boxOf(entry(page).getByTestId('log-segment'));
+		expect(Math.abs(narrow.x - 28), 'Done starts 28 px in').toBeLessThanOrEqual(1);
+		expect(
+			Math.abs((await layoutWidth(page)) - (narrow.x + narrow.width) - 28),
+			'and ends 28 px from the edge'
+		).toBeLessThanOrEqual(1);
 		await page.setViewportSize(DESKTOP.viewport);
 
-		// The time by keyboard: arrows nudge 1 s, PageDown a minute, and mm:ss typed.
-		const time = stepper(page, 'time');
-		await time.focus();
-		await time.press('ArrowUp');
-		await expect(time).toHaveAttribute('aria-valuenow', '601');
-		await time.press('PageDown');
-		await expect(time).toHaveAttribute('aria-valuenow', '541');
-		await time.blur();
-		await time.focus();
-		await time.fill('9:30');
-		await time.press('Enter');
-		await expect(time).toHaveAttribute('aria-valuenow', '570');
-		await entry(page).getByTestId('segment-hr').focus();
-		await page.keyboard.type('140');
-		await entry(page).getByTestId('log-segment').focus();
+		// Segments and its way back by keyboard: Tab reaches the label, Enter opens it, the top
+		// line's link names the interval it came from, and Escape returns.
+		const label = entry(page).getByTestId('run-label');
+		const focused = () => label.evaluate((el) => el === document.activeElement);
+		await page.getByTestId('workout-clock').focus();
+		for (let tabs = 0; tabs < 8 && !(await focused()); tabs++) await page.keyboard.press('Tab');
+		await expect(label).toBeFocused();
 		await page.keyboard.press('Enter');
-		await expect(heading(page)).toHaveText('Interval 1 of 6');
-		await expect(rows(page).first()).toContainText('9:30 · 140 bpm');
+		await expect(segments(page)).toBeVisible();
+		await expect(page.getByTestId('keep-going')).toHaveText(/^\s*Interval 1\s*$/);
+		await page.keyboard.press('Escape');
+		await expect(segments(page)).toBeHidden();
+		await expect(entry(page)).toBeVisible();
+		await expect(label).toBeFocused();
 
-		// The list: focus moves with the arrows, Enter makes a segment current.
-		const first = rows(page).first();
-		await first.focus();
-		expect(await first.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
-		await page.keyboard.press('ArrowDown');
-		await page.keyboard.press('ArrowDown');
-		await expect(rows(page).nth(2)).toBeFocused();
+		// Tab to the big number, Enter: the sheet, a 480 px dialog, the focus in Distance.
+		await page.keyboard.press('Tab');
+		await expect(entry(page).getByTestId('run-dashes')).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(entry(page).getByTestId('run-xl')).toBeFocused();
 		await page.keyboard.press('Enter');
-		await expect(heading(page)).toHaveText('Recovery 1 of 6');
-		await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'step');
+		await expect(sheet(page)).toBeVisible();
+		await expect(stepper(page, 'distance')).toBeFocused();
+		const panel = sheet(page).locator('.sheet');
+		await expect.poll(() => panel.evaluate((el) => el.getAnimations().length)).toBe(0);
+		const dialog = await boxOf(panel);
+		expect(Math.abs(dialog.width - 480), `the sheet is ${dialog.width}px wide`).toBeLessThanOrEqual(
+			1
+		);
+		expect(
+			Math.abs(dialog.x + dialog.width / 2 - (await layoutWidth(page)) / 2),
+			'centred across'
+		).toBeLessThanOrEqual(2);
+		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toBeHidden();
 
-		// Hover tints a row that is not current.
-		const row = rows(page).nth(4);
-		const background = () => row.evaluate((el) => getComputedStyle(el).backgroundColor);
-		const resting = await background();
-		await row.hover();
-		await expect.poll(background).not.toBe(resting);
-		const box = await boxOf(row);
-		expect(box.height).toBeGreaterThanOrEqual(44);
-
-		await captureScreen(page, testInfo, 'desktop-workout-run');
-		await audit(page, 'the run on a desktop');
+		// The recovery: its Start where Paper puts it, y 616.5 to 676.5.
+		await logSegment(page, {});
+		await expect(recovery(page)).toBeVisible();
+		await expectFocusColumn(page, recovery(page));
+		const start = await boxOf(startNext(page));
+		expect(Math.abs(start.y - 616.5), `Start is ${start.y}px down, not 616.5`).toBeLessThanOrEqual(
+			1
+		);
+		expect(Math.abs(start.height - 60), 'Start is 60 px tall').toBeLessThanOrEqual(1);
+		await audit(page, 'the recovery on a desktop');
 	});
 });
