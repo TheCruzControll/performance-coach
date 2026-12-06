@@ -140,6 +140,17 @@ and updates milestones.md.
   set, Done and Finished, PR 787). `v2/10h` (before you start) comes after it. `v2/05`, `v2/08`,
   `v2/14` and `v2/19` are complete. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
   specs written from Paper (`plan/queue.md`).
+- **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
+  Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
+  (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
+  sentence of 22 cases (`weight-words.ts`: nothing logged, an empty period, the first week, a stale
+  weight, a goal reached, past its day, held, on course, ahead and behind, then the weight's own
+  change), the trend as a plain line with a point a week (a month past two years), the goal's line
+  as its guide, the two newest weigh-ins as rows, and How with the figures, the milestones and the
+  table. A weight is one decimal everywhere (`bodyWeightText`). `getWeightView` gains `recent` (the
+  newest 60 weigh-ins with their ids), `firstOn`, `trend` and `phase`; nothing else in the read
+  changes. The guide's type is `GuidedLineData` in `screen.ts` until `v2/18a` puts `guide` on
+  `LineChartData`. The integration run, the unit run and the budgets are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
