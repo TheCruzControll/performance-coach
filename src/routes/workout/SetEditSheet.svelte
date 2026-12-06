@@ -227,14 +227,14 @@
 		container-type: inline-size;
 	}
 
-	/* The steppers keep 56 px controls until v2/10 (docs/known-issues.md): the sheet fits without
-	   scrolling at this size. Button and IconButton lg are 60 px elsewhere. */
+	/* The steppers keep 56 px controls until v2/11 restyles the editor (docs/known-issues.md): the
+	   sheet fits without scrolling at this size. Button and IconButton lg are 60 px elsewhere. */
 	.fields :global(.icon-btn[data-size='lg']) {
 		--size: 3.5rem;
 	}
 
 	/*
-	 * v2/02b keeps the stepper text at its pre-v2 size here too, until v2/10: under the 21 rem row
+	 * v2/02b keeps the stepper text at its pre-v2 size here too, until v2/11: under the 21 rem row
 	 * below (a 375 px phone) the value would stack at 64 px and the label at 15 px. The 21 rem row
 	 * still sets 32 px, and it comes later, so it wins where it applies.
 	 */

@@ -30,11 +30,17 @@ import { DESKTOP } from './desktop';
 import { captureScreen, query, SAME_ORIGIN } from './support';
 import {
 	afterDone,
+	closeSheet,
+	enterNumbers,
+	exerciseName,
 	gotoWorkout,
+	goToExercise,
 	injectMutation,
+	openMenu,
+	openSets,
 	readOutbox,
 	seedWorkout,
-	slidesEnded,
+	setRows,
 	workoutDay
 } from './workout-support';
 
@@ -51,10 +57,18 @@ const DYNAMIC_PAGES = ['/', '/today', '/train', '/progress', '/profile', '/coach
 /** The build under test's prerendered pages (the same HTML for everyone). */
 const PRERENDERED = path.resolve(import.meta.dirname, '../.svelte-kit/output/prerendered/pages');
 type ManifestChunk = { file: string; css?: string[]; imports?: string[] };
-const EDITOR = 'src/routes/workout/SetEditor.svelte';
 /**
- * The set editor's lazy chunk and every stylesheet Vite's preload waits for before importing it
- * (its own and, recursively, its imports'), from the client build's Vite manifest.
+ * The sheets the edit takes, each fetched on intent (v2/10d): All exercises (back to the squat),
+ * Sets so far (its rows) and the set editor.
+ */
+const SHEETS = [
+	'src/routes/workout/ExercisesSheet.svelte',
+	'src/routes/workout/SetsSheet.svelte',
+	'src/routes/workout/SetEditor.svelte'
+];
+/**
+ * The sheets' lazy chunks and every stylesheet Vite's preload waits for before importing them
+ * (their own and, recursively, their imports'), from the client build's Vite manifest.
  */
 function editorAssets() {
 	const manifest = JSON.parse(
@@ -72,19 +86,20 @@ function editorAssets() {
 		for (const file of chunk.css ?? []) css.add(`/${file}`);
 		for (const imported of chunk.imports ?? []) walk(imported);
 	};
-	walk(EDITOR);
-	return { js: `/${manifest[EDITOR]!.file}`, css: [...css] };
+	for (const sheet of SHEETS) walk(sheet);
+	return { js: SHEETS.map((sheet) => `/${manifest[sheet]!.file}`), css: [...css] };
 }
 
-const rows = (page: Page) => page.getByTestId('workout-main').getByTestId('set');
-const heading = (page: Page) =>
-	page.getByTestId('workout-main').getByTestId('exercise').getByRole('heading', { level: 2 });
-const logger = (page: Page) => page.getByTestId('set-logger');
+/** The set rows, in Sets so far (open it first: openSets). */
+const rows = setRows;
+const heading = exerciseName;
+/** The set screen's label line: 'Back squat · set 2 of 4'. */
+const label = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise-line');
 const editor = (page: Page) => page.getByTestId('set-editor');
 const pill = (page: Page) => page.getByTestId('sync-pill');
 const issue = (page: Page) => page.getByTestId('sync-sheet').getByTestId('sync-issue');
 const complete = async (page: Page) => {
-	await logger(page).getByTestId('complete-set').click();
+	await page.getByTestId('workout-main').getByTestId('complete-set').click();
 	await afterDone(page);
 };
 const synced = (page: Page) => expect.poll(() => readOutbox(page), { timeout: 15_000 }).toEqual([]);
@@ -171,43 +186,33 @@ function prerenderedPaths(dir = PRERENDERED, prefix = ''): string[] {
 
 /** What differs between a phone and a desktop window in the whole offline workout. */
 interface WholeWorkoutWindow {
-	/** Makes the plan's exercise at index `i` (from 1) current, as the owner would in this window. */
-	next(page: Page, i: number): Promise<void>;
-	/** Checks what this window shows of exercise `i` once its `sets` sets are all logged. */
-	logged(page: Page, i: number, sets: number): Promise<void>;
+	/** Checks what this window shows of exercise `i` (from 0) once its `sets` sets are all logged. */
+	logged(page: Page, i: number, name: string, sets: number): Promise<void>;
 	/** The name of the finished workout's screenshot. */
 	screen: string;
 }
 
 const ON_A_PHONE: WholeWorkoutWindow = {
-	async next(page) {
-		// As a thumb does: once the card has stopped sliding, Next mid-screen, clear of the
-		// rest timer pinned above the logger.
-		const next = page.getByTestId('workout-main').getByTestId('exercise-next');
-		await slidesEnded(page);
-		await next.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-		await next.click();
+	async logged(page, _i, name, sets) {
+		// Sets so far lists every set done, as the device holds them.
+		await goToExercise(page, name);
+		await openSets(page);
+		await expect(rows(page)).toHaveCount(sets);
+		for (let set = 0; set < sets; set += 1)
+			await expect(rows(page).nth(set)).toHaveAttribute('data-state', 'done');
+		await closeSheet(page, 'sets-sheet');
 	},
-	async logged() {},
 	screen: 'offline-whole-workout-done'
 };
 
-/** The exercise list beside the current exercise, which shows only from 1024 px. */
-const sideRow = (page: Page, i: number) =>
-	page.getByTestId('workout-side').getByRole('listitem').nth(i);
-
 const IN_A_DESKTOP_WINDOW: WholeWorkoutWindow = {
-	async next(page, i) {
-		// From 1024 px the side list is the way between exercises: a click makes the exercise
-		// current, and the focus stays on its row (Navigation.svelte).
-		const row = sideRow(page, i).getByRole('button');
-		await row.click();
-		await expect(row).toHaveAttribute('aria-current', 'step');
-		await expect(row).toBeFocused();
-	},
-	async logged(page, i, sets) {
-		// The side list counts the sets logged offline, as the device holds them.
-		await expect(sideRow(page, i)).toContainText(`${sets}/${sets} sets`);
+	async logged(page, i, _name, sets) {
+		// All exercises (the × menu's sheet, where the side list's rows went in v2/10d) counts the
+		// sets logged offline, as the device holds them.
+		await (await openMenu(page)).getByTestId('menu-exercises').click();
+		const list = page.getByTestId('workout-side');
+		await expect(list.getByRole('listitem').nth(i)).toContainText(`${sets} of ${sets} sets`);
+		await closeSheet(page, 'workout-side');
 	},
 	screen: 'offline-whole-workout-done-desktop'
 };
@@ -254,21 +259,19 @@ async function wholeWorkoutOffline(
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await expect(page.getByTestId('offline-state')).toHaveCount(0);
 
-	// 2. Every set of both exercises, the window's way between them.
-	const load = logger(page).getByTestId('logger-load').getByRole('spinbutton');
+	// 2. Every set of both exercises: the flow moves on to the next once one is done (v2/10d).
 	for (const [i, exercise] of plan.entries()) {
-		if (i > 0) await layout.next(page, i);
+		await goToExercise(page, exercise.name);
 		await expect(heading(page)).toHaveText(exercise.name);
 		for (let set = 1; set <= exercise.sets; set += 1) {
-			await expect(logger(page)).toContainText(`Set ${set} of ${exercise.sets}`);
-			await load.click();
-			await load.fill(String(exercise.load));
-			await load.press('Enter');
+			await expect(label(page)).toContainText(`set ${set} of ${exercise.sets}`);
+			await enterNumbers(page, { load: String(exercise.load) });
 			await complete(page);
-			await expect(rows(page).nth(set - 1)).toHaveAttribute('data-state', 'done');
 		}
-		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
-		await layout.logged(page, i, exercise.sets);
+		const next = plan[i + 1];
+		if (next) await expect(heading(page)).toHaveText(next.name);
+		else await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
+		await layout.logged(page, i, exercise.name, exercise.sets);
 	}
 
 	// 3. Finished offline: no planned set is open, so the summary opens at once; Done keeps the
@@ -399,7 +402,7 @@ test.describe('journey 2: offline logging, reconnect sync and replays', () => {
 		// fetch would fail offline. Vite's preload first waits for the editor's stylesheets and skips
 		// one only when a <link rel=stylesheet> for it is already in the document, so link each and
 		// await its load, then import the chunk so the app's import resolves from the module map.
-		await page.evaluate(async ({ js, css }) => {
+		await page.evaluate(async ({ js: chunks, css }) => {
 			for (const href of css) {
 				const link = document.createElement('link');
 				link.rel = 'stylesheet';
@@ -411,13 +414,16 @@ test.describe('journey 2: offline logging, reconnect sync and replays', () => {
 				document.head.append(link);
 				await loaded;
 			}
-			await import(js);
+			for (const js of chunks) await import(js);
 		}, editorAssets());
 
 		// 1. Offline mid-workout: four sets, set 2 edited to 4 reps, set 4 deleted.
 		await context.setOffline(true);
 		await page.waitForFunction(() => !navigator.onLine);
 		for (let set = 0; set < 4; set += 1) await complete(page);
+		// The squat done, the flow is on the leg press (v2/10d): its rows are back in Sets so far.
+		await goToExercise(page, 'Back squat');
+		await openSets(page);
 		await expect(rows(page)).toHaveCount(4);
 		for (let set = 0; set < 4; set += 1) {
 			await expect(rows(page).nth(set)).toHaveAttribute('data-state', 'done');
@@ -449,6 +455,7 @@ test.describe('journey 2: offline logging, reconnect sync and replays', () => {
 		if (withWorker) {
 			await page.reload();
 			await expect(page.locator('main#main[data-store]')).toBeAttached();
+			await openSets(page);
 			for (let set = 0; set < 3; set += 1) {
 				await expect(rows(page).nth(set)).toHaveAttribute('data-state', 'done');
 			}
@@ -545,13 +552,14 @@ test.describe('journey 2: offline logging, reconnect sync and replays', () => {
 		const tabs = [page, other, page, other];
 
 		for (const [i, tab] of tabs.entries()) {
-			// The tab about to log has seen the set before it, from the other tab.
-			if (i > 0) await expect(rows(tab).nth(i - 1)).toHaveAttribute('data-state', 'done');
-			await expect(logger(tab)).toContainText(`Set ${i + 1} of 4`);
+			// The tab about to log has seen the set before it, from the other tab: its set at hand
+			// is the next one.
+			await expect(label(tab)).toContainText(`set ${i + 1} of 4`);
 			await complete(tab);
-			await expect(rows(tab).nth(i)).toHaveAttribute('data-state', 'done');
 		}
 		for (const tab of [page, other]) {
+			await goToExercise(tab, 'Back squat');
+			await openSets(tab);
 			for (let set = 0; set < 4; set += 1) {
 				await expect(rows(tab).nth(set)).toHaveAttribute('data-state', 'done');
 			}
@@ -611,7 +619,8 @@ test.describe('journey 3: a failed sync recovers', () => {
 		await open(page);
 		await complete(page);
 		await complete(page);
-		await expect(rows(page).nth(1)).toHaveAttribute('data-state', 'done');
+		// Two sets done: the third is the set at hand.
+		await expect(label(page)).toContainText('set 3 of 4');
 
 		await synced(page);
 		await expect(pill(page)).toHaveText('Saved');

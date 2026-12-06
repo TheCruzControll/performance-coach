@@ -1,5 +1,5 @@
 /**
- * The plate calculator from a set row in a desktop window (1440 × 900): it is a dialog centred in
+ * The plate calculator from a set row of Sets so far in a desktop window (1440 × 900): it is a dialog centred in
  * the window, fully usable by keyboard (the row's plate button, the Bar row and its sheet, Bar
  * and plates and a plate's sheet), with hover and focus-visible states on the plate button and
  * the rows. In a pick-one sheet the arrows move the pick and keep it open, and Enter closes it, back
@@ -8,18 +8,19 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
-import { gotoWorkout, seedWorkout, workoutDay } from './workout-support';
+import { gotoWorkout, openSets, seedWorkout, setRows, workoutDay } from './workout-support';
 
+/** The workout open, and Sets so far (v2/10d) open over it on the back squat's rows. */
 async function open(page: Page) {
 	const { strength } = await workoutDay();
 	await seedWorkout(page, strength);
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
+	await openSets(page);
 }
 
-/** The back squat's second set (≈ 97.5 kg) and its plate button. */
-const plates = (page: Page) =>
-	page.getByTestId('workout-main').getByTestId('set').nth(1).getByTestId('set-plates');
+/** The back squat's second set (≈ 97.5 kg) and its plate button, in Sets so far. */
+const plates = (page: Page) => setRows(page).nth(1).getByTestId('set-plates');
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Plates per side' });
 const result = (page: Page) => dialog(page).getByTestId('plates-result');
 
@@ -71,7 +72,6 @@ test.describe('the plate calculator on a desktop', () => {
 	}, testInfo) => {
 		await open(page);
 		await expectHover(page, plates(page), 'background-color');
-		await page.locator('main#main').focus();
 		await tabTo(page, plates(page));
 		await expectRing(plates(page));
 		await page.keyboard.press('Enter');

@@ -2,8 +2,9 @@
  * What /progress renders on the server (+page.server.ts), kept apart so a test, and
  * analytics-explain's timing, run the real load. The home (the overview) is composed by
  * screens/home.ts from the overview service (getProgressOverview), the review prompt and, from
- * v2/18, the weight read. The three views still on their old markup (Strength, Running, General)
- * are shaped by strength-data.ts, running-data.ts and general-data.ts until v2/14e and v2/14f.
+ * v2/18, the weight read. Strength and Running are screens of their own (screens/strength.ts,
+ * screens/running.ts) over their services' dashboards; General, still on its old markup, is
+ * shaped by general-data.ts until v2/14f.
  *
  * - Units (m6-plan open question): every figure is formatted in the profile's units
  *   (services/analytics/format.ts UNITS_FROM), as workout logging uses them, no longer in the
@@ -22,13 +23,14 @@ import { resolveDeps, type TrainingDeps } from '#lib/server/services/training/sh
 import type { ChartTableData } from '#lib/ui/charts/table.ts';
 import { generalData, type GeneralData } from './general-data.ts';
 import { homeData } from './screens/home.ts';
+import { runningScreen } from './screens/running.ts';
+import { strengthScreen } from './screens/strength.ts';
 import type { ProgressParams } from './params.ts';
 import { loadReviewPrompt } from './review-prompt.server.ts';
-import { runningData, type RunningData } from './running-data.ts';
-import { RANGE_WEEKS, strengthData, type StrengthData } from './strength-data.ts';
-import type { HomeData } from './screen.ts';
+import { RANGE_WEEKS } from './strength-data.ts';
+import type { HomeData, ProgressScreen } from './screen.ts';
 
-/** A chart of a view that is still on its old markup: its data, table twin and title. */
+/** A chart as a view's shaper builds it: its data, table twin and title. */
 export interface OverviewChart<D> {
 	id: string;
 	title: string;
@@ -41,8 +43,10 @@ export interface OverviewChart<D> {
 export type ProgressData =
 	| ({ failed: true } & ProgressParams)
 	| ({ failed: false; view: 'overview'; home: HomeData } & Omit<ProgressParams, 'view'>)
-	| ({ failed: false; view: 'strength'; strength: StrengthData } & Omit<ProgressParams, 'view'>)
-	| ({ failed: false; view: 'running'; running: RunningData } & Omit<ProgressParams, 'view'>)
+	| ({ failed: false; view: 'strength' | 'running'; screen: ProgressScreen } & Omit<
+			ProgressParams,
+			'view'
+	  >)
 	| ({ failed: false; view: 'general'; general: GeneralData } & Omit<ProgressParams, 'view'>);
 
 export interface ProgressRequest extends ProgressParams {
@@ -91,11 +95,11 @@ export async function loadProgress(
 		const executor = resolveDeps({ db }).db;
 		if (view === 'strength') {
 			const d = await strength(executor, ownerId, { period, today, lastGroupWeeks: RANGE_WEEKS });
-			return { failed: false, view, period, strength: strengthData(d) };
+			return { failed: false, view, period, screen: strengthScreen(d) };
 		}
 		if (view === 'running') {
 			const d = await running(executor, ownerId, { period, today });
-			return { failed: false, view, period, running: runningData(d) };
+			return { failed: false, view, period, screen: runningScreen(d) };
 		}
 		if (view === 'general') {
 			const d = await general(executor, ownerId, { period, today });

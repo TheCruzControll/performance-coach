@@ -35,7 +35,7 @@ import {
 import { markAt, ms, usableAt } from './launch';
 import { PROGRAM_TZ, resetPrograms, seedProgram } from './program-support';
 import { query, TABS } from './support';
-import { afterDone } from './workout-support';
+import { afterDone, openMenu } from './workout-support';
 
 const RTT_MS = 300;
 /** 1.6 Mbps down and 750 kbps up, in bytes per ms. */
@@ -194,11 +194,22 @@ async function lieFi(context: BrowserContext) {
 	};
 }
 
-/** Completes the set at hand, with a weight if the logger has none: pc:set-confirmed, in ms. */
+/**
+ * Completes the set at hand, with a weight if the set screen shows none (its numbers, N1: the load
+ * stepped up from the dash, and Use; v2/10d): pc:set-confirmed, in ms.
+ */
 async function firstSet(page: Page): Promise<number> {
-	const load = logger(page).getByTestId('logger-load');
-	if (['', '0'].includes(await load.getByRole('spinbutton').inputValue()))
-		await load.getByRole('button', { name: /^Increase / }).click();
+	if ((await logger(page).getByTestId('set-xl-value').textContent())?.trim() === '—') {
+		await logger(page).getByTestId('set-xl').click();
+		const numbers = page.getByTestId('stepper-sheet');
+		await expect(numbers).toBeVisible();
+		await numbers
+			.getByTestId('edit-xl')
+			.getByRole('button', { name: /^Increase / })
+			.click();
+		await numbers.getByTestId('use-numbers').click();
+		await expect(numbers).toBeHidden();
+	}
 	await logger(page).getByTestId('complete-set').click();
 	await afterDone(page);
 	await page.waitForFunction(() => performance.getEntriesByName('pc:set-confirmed').length > 0);
@@ -246,7 +257,8 @@ test.describe('the gym journey on a poor connection (4× CPU)', () => {
 			const confirmed = await firstSet(page);
 			steps.push(`first set confirmed ${ms(confirmed)}`);
 
-			await page.getByTestId('workout-header').getByRole('link', { name: 'Minimise' }).click();
+			// Minimise: the × menu's Come back to it later (v2/10d).
+			await (await openMenu(page)).getByTestId('menu-minimise').click();
 			// The h1 is for screen readers (a 1 px box from the first paint): Today shows with its day.
 			const back = (await shownAt(page, '[data-testid="today-day"]', null)) - (await lastTap(page));
 			steps.push(`Minimise to Today ${ms(back)}`);
@@ -291,7 +303,8 @@ test.describe('the gym journey on a poor connection (4× CPU)', () => {
 			const confirmed = await firstSet(page);
 			steps.push(`first set confirmed ${ms(confirmed)}`);
 
-			await page.getByTestId('workout-header').getByRole('link', { name: 'Minimise' }).click();
+			// Minimise: the × menu's Come back to it later (v2/10d).
+			await (await openMenu(page)).getByTestId('menu-minimise').click();
 			const noAnswer = `no answer in ${TAB_CAP_MS} ms`;
 			const back = await shownAt(page, '[data-testid="today-day"]', null, TAB_CAP_MS)
 				.then(async (at) => ms(at - (await lastTap(page))))

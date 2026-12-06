@@ -14,15 +14,24 @@
 export const isHashed = (pathname: string) => pathname.startsWith('/_app/immutable/');
 
 /**
- * Home-screen/manifest icons (~280 KB of PNGs) are fetched by the OS when the app is installed and
- * never displayed by the running app: keep them out of the install download.
+ * The latin-ext font files (src/lib/ui/styles/fonts.css, 33.3 KB), by name whatever their hash: the
+ * browser fetches one only to draw a character in its unicode-range, which no text the app ships
+ * has (a name the owner types, or the coach's words, might). Online it is cached on first use like
+ * any build file (cacheFirst); offline the character draws in the metric-matched fallback.
+ * `pnpm budgets` fails when this matches no file of a build.
  */
-const NOT_PRECACHED = /^\/icons\//;
+export const LATIN_EXT_FONT = /\/[^/]+-latin-ext-[^/]*\.woff2$/;
 
-/** The pathnames to precache: `paths` (relative to the worker's scope) without the icons. */
+/**
+ * Kept out of the install download: the home-screen/manifest icons (~280 KB of PNGs), fetched by
+ * the OS when the app is installed and never displayed by the running app, and the latin-ext fonts.
+ */
+const NOT_PRECACHED = [/^\/icons\//, LATIN_EXT_FONT];
+
+/** The pathnames to precache: `paths` (relative to the worker's scope) without NOT_PRECACHED's. */
 export function precacheList(scope: string, paths: Iterable<string>): string[] {
 	const list = [...paths].map((p) => new URL(p, scope).pathname);
-	return [...new Set(list)].filter((p) => !NOT_PRECACHED.test(p));
+	return [...new Set(list)].filter((p) => !NOT_PRECACHED.some((rule) => rule.test(p)));
 }
 
 export interface PrecacheOptions {

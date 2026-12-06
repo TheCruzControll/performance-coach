@@ -42,6 +42,18 @@ export type ChunkLoad = <T>(load: () => Promise<T>) => Promise<T | null>;
 /** A write through the store, now or once it opens (ActiveWorkout.write). */
 export type StoreWrite = (run: (store: WorkoutStore) => unknown, key?: string) => void;
 
+/**
+ * The strength view's rows in the × menu (v2/10d, 7.3): All exercises (when there is one) and Add
+ * an exercise, which open the view's sheets.
+ */
+export interface StrengthMenu {
+	exercises: boolean;
+	onexercises: (event: MouseEvent) => void;
+	onadd: (event: MouseEvent) => void;
+	/** Add an exercise's first touch: fetch the picker. */
+	onaddintent: () => void;
+}
+
 export class ActiveWorkout {
 	current = $state.raw<Restore>({ phase: 'loading' });
 	/**
@@ -54,11 +66,12 @@ export class ActiveWorkout {
 	/** Finish was asked for (the menu, or the strength view's after the last exercise): it opens. */
 	finishing = $state.raw(false);
 	/**
-	 * The rest that is running in the strength view (StrengthView.svelte), on its resting screen or
-	 * behind the 'Not saved' notice, null for none: the menu's rest rows follow it, never a stale
-	 * rest the device still holds.
+	 * The rest that is running in the strength view (StrengthView.svelte), on its resting screen,
+	 * null for none: the menu's rest rows follow it, never a stale rest the device still holds.
 	 */
 	resting = $state.raw<RestState | null>(null);
+	/** The strength view's rows in the × menu, while it shows (v2/10d); null otherwise. */
+	strength = $state.raw<StrengthMenu | null>(null);
 	readonly #loadTable: () => Promise<AnyTable>;
 	/** The route's reducer table, once restore() has loaded it. */
 	#table: AnyTable | null = null;

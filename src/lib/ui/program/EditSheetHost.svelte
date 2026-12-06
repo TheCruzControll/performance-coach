@@ -3,19 +3,22 @@
   The sheet every session edit opens in (Move, Swap, Adjust and Skip, each in SHEETS). It opens
   over the Change menu (ChangeSheet, which imports it), so a row of the menu is its trigger, and
   it holds its BottomSheet. It loads that edit's sheet when it opens, and owns what every edit
-  shares (Instrument v2, v2/08b1):
-  - The footer's one button, worded by the sheet (`action()`: 'Move to Sunday', a quiet 'Skip it'),
-    disabled and aria-busy while the edit is posted, so a second tap posts nothing. The sheet's
-    `submit(reason)` validates and posts, and answers the toast's words once saved; then the sheet
-    closes, the toast says what changed and the screen's data reloads.
-  - Add a reason, under the button of an edit whose entry has a placeholder (Move): a step titled
-    'Why' with one field, 'Kept with the change'. The sheet's own body stays mounted, hidden, so
-    its choice is kept, and the reason goes with the save. A save the sheet refuses (a day to pick,
-    no connection) shows its body again, with what went wrong; the reason is kept.
+  shares (Instrument v2, v2/08b1, v2/08b2):
+  - The title: the entry's, from the session's words ('Move the run to', 'Swap bench press for',
+    'Nothing fits'), or the sheet's own once loaded (`title()`: Adjust's 'How far instead').
+  - The footer's one button, worded by the sheet (`action()`: 'Move to Sunday', 'Save 75 kg', a
+    quiet 'Skip it'), disabled and aria-busy while the edit is posted, so a second tap posts
+    nothing. The sheet's `submit(reason)` validates and posts, and answers the toast's words once
+    saved; then the sheet closes, the toast says what changed and the screen's data reloads.
+  - Add a reason, under the button of an edit whose entry has a placeholder (Move, Adjust, Swap):
+    a step titled 'Why' with one field, 'Kept with the change'. The sheet's own body stays mounted,
+    hidden, so its choice is kept, and the reason goes with the save. A save the sheet refuses (a
+    day to pick, a value out of range, no connection) shows its body again, with what went wrong;
+    the reason is kept.
   - The plan changed meanwhile (the sheet's `onconflict`, on a 409 'version'): 'Your plan changed',
     one sentence that nothing was saved, and Load the latest, which reloads the screen's data and
-    returns to the edit, its choice cleared and its reason kept. Adjust and Swap say it in their
-    own bodies until v2/08b2.
+    returns to the edit, its choice cleared and its reason kept. A reload that fails is SvelteKit's
+    to show: the app's error view in the screen's place (offline, the offline state).
   - Focus: the trigger is focused before the sheet opens, so every way of closing it (Save,
     Close, Escape, a swipe) returns focus there, on Safari too, which does not focus a tapped
     button. A button disabled while it worked hands the focus back to the footer's button.
@@ -29,6 +32,8 @@
 -->
 <script module lang="ts">
 	import type { Component } from 'svelte';
+	import { adjustTitle } from './adjust-fields';
+	import { nameInSentence } from './names';
 	import type { EditTarget, SessionEdits, SwapTarget } from './session-words';
 
 	/** The footer's one button, as the sheet words it. */
@@ -47,6 +52,8 @@
 		submit(reason: string): Promise<string | null>;
 		/** The footer's button for the sheet's state; null hides the footer (nothing to save). */
 		action(): EditAction | null;
+		/** The title for the sheet's state, where it changes with it (Adjust's stepper); else the entry's. */
+		title?(): string;
 	}
 
 	/** What the host hands a sheet beyond the session. */
@@ -61,8 +68,6 @@
 	interface SheetEntry<P extends object> {
 		/** The sheet's title, from the session's words: the same while its code loads. */
 		title: (session: EditTarget, exercise: SwapTarget | undefined) => string;
-		/** The line under the title; none where Paper draws none (Move, Skip). */
-		description: (session: EditTarget, exercise: SwapTarget | undefined) => string | undefined;
 		/** What nothing was, said when the plan changed meanwhile: 'moved'. */
 		done: string;
 		/** Add a reason's placeholder; null for a sheet with its own reason field. */
@@ -83,16 +88,17 @@
 	/** Move's title with no day of its week left (Paper, 4 · Train "No day left"). */
 	export const NO_DAY_LEFT = 'No day left this week';
 
-	/** The line Adjust and Swap keep under their titles: what they change, and when. */
-	const named = ({ title, when }: EditTarget, exercise: SwapTarget | undefined) =>
-		`${exercise?.name ?? title} · ${when}`;
+	/** Swap's title: what it swaps, or that nothing fits once the alternatives say so. */
+	const swapTitle = (exercise: SwapTarget | undefined) =>
+		exercise?.choices && !exercise.choices.alternatives.length
+			? 'Nothing fits'
+			: `Swap ${exercise ? nameInSentence(exercise.name) : 'it'} for`;
 
 	/** Every edit the session screen offers, by kind. */
 	const SHEETS = {
 		move: entry({
 			title: ({ edits, change }) =>
 				edits?.moveTo.length ? (change?.moveTitle ?? 'Move it to another day') : NO_DAY_LEFT,
-			description: () => undefined,
 			done: 'moved',
 			reason: 'A work trip, a late shift…',
 			load: () => import('./MoveSheet.svelte'),
@@ -106,34 +112,35 @@
 			})
 		}),
 		swap: entry({
-			title: () => 'Swap exercise',
-			description: named,
+			title: (_session, exercise) => swapTitle(exercise),
 			done: 'swapped',
-			reason: null,
+			reason: 'The rack was taken, it never feels right…',
 			load: () => import('./SwapSheet.svelte'),
-			props: ({ lineage }, { version }, exercise) => ({
+			props: ({ lineage }, { version }, exercise, { onconflict }) => ({
 				sessionLineage: lineage,
 				version,
-				exercise: exercise!
+				exercise: exercise!,
+				onconflict
 			})
 		}),
 		adjust: entry({
-			title: () => 'Adjust',
-			description: named,
+			// The exercise's name, or the question of the field that leads; the sheet's own once loaded.
+			title: ({ title, adjust }, exercise) =>
+				exercise?.name ?? (adjust ? adjustTitle(adjust, title) : title),
 			done: 'adjusted',
-			reason: null,
+			reason: 'Feeling strong, short on time…',
 			load: () => import('./AdjustSheet.svelte'),
-			props: ({ lineage, title, adjust }, { version }, exercise) => ({
+			props: ({ lineage, title, adjust }, { version }, exercise, { onconflict }) => ({
 				sessionLineage: lineage,
 				version,
 				values: adjust!,
 				exercise: exercise?.lineage,
-				name: exercise?.name ?? title
+				name: exercise?.name ?? title,
+				onconflict
 			})
 		}),
 		skip: entry({
 			title: ({ change }) => change?.skipTitle ?? 'Skip it this week',
-			description: () => undefined,
 			done: 'skipped',
 			reason: null,
 			load: () => import('./SkipSheet.svelte'),
@@ -298,7 +305,11 @@
 		void refocus(true);
 	}
 
-	/** Load the latest: the screen's data again, and the edit with it. */
+	/**
+	 * Load the latest: the screen's data again, and the edit with it. A reload that cannot read the
+	 * data never rejects: SvelteKit's invalidateAll resolves with the app's error view in the screen's
+	 * place (offline, the offline state), and the sheet goes with the screen.
+	 */
 	async function reload() {
 		if (reloading) return;
 		reloading = true;
@@ -332,17 +343,17 @@
 		conflict ? { label: 'Load the latest', variant: 'secondary' } : (sheet?.action() ?? null)
 	);
 	const title = $derived(
-		conflict ? 'Your plan changed' : reasoning ? 'Why' : spec.title(session, exercise)
-	);
-	const description = $derived(
-		conflict || reasoning ? undefined : spec.description(session, exercise)
+		conflict
+			? 'Your plan changed'
+			: reasoning
+				? 'Why'
+				: (sheet?.title?.() ?? spec.title(session, exercise))
 	);
 </script>
 
 <BottomSheet
 	bind:open={shown}
 	{title}
-	{description}
 	footer={Sheet && action ? footerBar : undefined}
 	onclose={close}
 	data-testid="edit-sheet"

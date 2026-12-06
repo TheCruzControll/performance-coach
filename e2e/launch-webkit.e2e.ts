@@ -3,14 +3,16 @@
  * runs Chromium only, and nothing timed a launch on the engine behind iOS Safari. Here, on WebKit, a
  * device that holds a workout in progress (the shared kit fixture in IndexedDB) and an installed
  * service worker opens /workout in a new page LAUNCHES times, the previous page closed first. Each
- * launch reports, from the navigation's start, pc:logger-ready (Logger.svelte), pc:store-open
- * (Shell.svelte) and the first frame that shows Complete set enabled with the store open
- * (launch.ts usableAt).
+ * launch reports, from the navigation's start, pc:logger-ready (set-actions.ts), pc:store-open
+ * (Shell.svelte) and the first frame that shows Done enabled with the store open (launch.ts
+ * usableAt).
  *
  * Unthrottled, and beside other specs (a main leg runs two workers), so the times are reported,
  * not gated: perf-launch.e2e.ts gates the launch at 4× CPU on Chromium. What it gates is that the
  * marks keep working on WebKit: the service worker serves the launch, both marks are set, and the
- * logger and the store come no later than the usable frame. Offline emulation does not reach
+ * store comes no later than the usable frame. Since v2/10d Done is in the set screen's first render
+ * and its handlers load after that paint (a tap meanwhile waits for them), so pc:logger-ready is
+ * waited for and reported, not ordered. Offline emulation does not reach
  * WebKit's worker, so the launch is online; /workout is precached and served cache-first. Nothing
  * is routed and the worker is not blocked (page.route misses a controlled page's requests there).
  */
@@ -51,14 +53,15 @@ test('WebKit: a service-worker launch of /workout marks the logger and the store
 			await current.evaluate(() => navigator.serviceWorker.controller !== null),
 			'the service worker serves the launch'
 		).toBe(true);
-		await expect(
-			current.getByTestId('workout-main').getByTestId('exercise').getByRole('heading', { level: 2 })
-		).toHaveText(kit.exercises[0]!.exercise.name);
+		await expect(current.getByTestId('workout-main').getByTestId('set-name')).toHaveText(
+			kit.exercises[0]!.exercise.name
+		);
+		await expect
+			.poll(() => markAt(current, 'pc:logger-ready'), { message: 'pc:logger-ready was marked' })
+			.not.toBeNull();
 		const logger = await markAt(current, 'pc:logger-ready');
 		const store = await markAt(current, 'pc:store-open');
-		expect(logger, 'pc:logger-ready was marked').not.toBeNull();
 		expect(store, 'pc:store-open was marked').not.toBeNull();
-		expect(logger!, 'the logger, by the usable frame').toBeLessThanOrEqual(at);
 		expect(store!, 'the store, by the usable frame').toBeLessThanOrEqual(at);
 		rows.push(`usable ${ms(at)} (logger-ready ${ms(logger)}, store-open ${ms(store)})`);
 		await current.close();

@@ -31,6 +31,11 @@ export interface FigureRow {
 	dataValue: number | null;
 	/** A kept test id: key-lift, best-e1rm, pace-type, mt-count, kpi-*, tile-* … */
 	testid?: string;
+	/**
+	 * The value cell's kept test id (best-e1rm, pace, longest-run): the cell carries it with the
+	 * row's data-value, so an oracle reads the value where it is drawn.
+	 */
+	valueTestid?: string;
 	/** data-exercise, data-type, data-key, data-label, data-area … */
 	data?: Record<string, string>;
 	/** Secondary lines under the name (How's figures: change words, verdict, so far); each may be a kept test id. */
@@ -61,9 +66,23 @@ export interface Closer {
 	key: string;
 	title: string;
 	answer: string | null;
+	/** The kept test id of the section it replaces, on its body: strength-groups, running-hr … */
+	testid?: string;
 	rows: FigureRow[];
+	/** 110 px value column for its rows (paces). */
+	wide?: boolean;
 	lines: { text: string; testid?: string }[];
+	/** Rows that go to a page, drawn as ListRows (3.3): All lifts' other lifts. */
+	links: PageLink[];
 	twins: Twin[];
+}
+
+/** A row that goes to a page, drawn as a ListRow with its chevron: "Romanian deadlift" ›. */
+export interface PageLink {
+	title: string;
+	href: string;
+	/** Its kept test id: other-lift. */
+	testid: string;
 }
 
 /** A state's block: S1 to S3 (section 7). */
@@ -93,7 +112,8 @@ export interface ProgressScreen {
 	wide: boolean;
 	/** The home's desktop rows (section 8.3); empty on a view. */
 	recent: FigureRow[];
-	more: { heading: 'Look back' | 'Look closer'; links: FigureRow[]; closers: Closer[] } | null;
+	/** A view's "Look closer" rows (the home's Look back is its list's, ProgressList). */
+	more: { closers: Closer[] } | null;
 	how: {
 		method: { term: string; text: string; testid?: string }[];
 		figures: FigureRow[];
@@ -119,7 +139,7 @@ export interface HomeData {
 }
 
 /**
- * A view's component. Each view takes the data of its own view (the page passes it the one it has),
- * so the page reads the three as one type.
+ * A view still on its old markup (General, until v2/14f): it takes its own view's data, which the
+ * page passes it, so the page reads it as one type.
  */
 export type ViewComponent = Component<Record<string, unknown>>;

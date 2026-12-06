@@ -38,6 +38,11 @@ and updates milestones.md.
 
 ## Recently merged
 
+- The service worker no longer downloads the latin-ext font files at install (33.3 KB): the
+  precache is expected at 287 files and 1,064.5 KB, under the owner's 300 files and 1,100 KB, until
+  CI measures it. Online such a font is fetched when a character needs it; offline that character
+  draws in the fallback. `pnpm budgets` now lists the 25 largest precached files with their source
+  modules and the totals by kind (docs/performance.md, "Budgets (enforced)").
 - A re-plan for new priorities keeps the block the owner is in whole (S6): when the season goes on
   in that block's phase, the block keeps its lineage, name and first Monday, its weeks before the
   re-plan stay as they were and the new weeks follow them. The plan lists it once, Today counts all
@@ -452,6 +457,18 @@ and updates milestones.md.
   chip row (`PeriodPicker`) left Progress and stays on the exercise page. `ChartTable` keys its
   rows by position, so a repeated month label no longer stops a page mounting. Body weight is
   still owed (`docs/known-issues.md`). The e2e run and the budgets are CI's to prove.
+- **Instrument v2 Progress Strength and Running, in the home's shape (`v2/14e`).** `?view=strength`
+  and `?view=running` are `ProgressScreen`s built on the server (`screens/strength.ts`,
+  `screens/running.ts`, words in `progress-words.ts`): one sentence (Strength from the strength
+  verdict over the key lifts, Running from the distance and the first pace with a real trend), one
+  plain chart (the lead lift's estimated max, weekly distance), at most five rows (the key lifts;
+  the long run, the paces, runs a week), then Look closer (disclosures drawn as rows in
+  `ProgressScreen`: muscle groups, weekly volume, effort, new records, all lifts; best efforts and
+  races, heart rate, pace by run type) and How it's worked out, every twin kept, each once. A view
+  with nothing in the period says so of the period after any earlier workout, and that it has
+  none only before one. `StrengthView`, `StrengthTrends`, `RunningView` and `RunningTrends` are
+  deleted; General keeps its markup until `v2/14f`, and both views are one readable column until
+  `v2/14g`. The e2e run and the budgets are CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
@@ -526,6 +543,30 @@ and updates milestones.md.
   review: Try again on a failed load is never left busy and hands the focus to the session's title,
   the tab is titled with the error, a done session never offers Resume, and `?edit=exercise` opens
   only a row the page draws. No service, route or toast changes. The e2e run is CI's to prove.
+- **Instrument v2 Adjust and Swap (`v2/08b2`), the sixth of `v2/08`'s seven.** Adjust is one
+  stepper and rows: the field it opens on (a set's weight, else its sets; a run's distance, else
+  its time, else its repeats; a class's length) is a `NumberStepper` with 'Planned 8 km' under it,
+  and every other field is a row with its value, a tap away from being the stepper. A strength
+  sheet is titled by its exercise and a run's or a class's by the stepper's question ('How far
+  instead'); its button says what it saves ('Save 75 kg', 'Run 6 km instead', 'Save changes'). The
+  fields and their words live in `src/lib/ui/program/adjust-fields.ts`. Swap is titled 'Swap bench
+  press for', with 'Each does the same job. Best fit first.', its alternatives as a choice list,
+  'Never give me bench press again' (explained once on) and 'Swap for dumbbell bench press'; while
+  the alternatives stream it says so in one line, a failed read is one red line with Try again,
+  and with none it is 'Nothing fits' with why and Update your equipment. Both lose their own reason
+  field and conflict notice to the host's 'Why' step and 'Your plan changed', which finishes
+  `EditSheetHost`. From 08b1's review: Today's Resume never replaces a done session's link,
+  `beside`'s label column is a fixed 100 px that a picked Wednesday fits (on `/design` with every
+  weekday), so its hint starts 108 px in where Paper's starts at 96, and the desktop audits wait on
+  the document's animations. From this row's review: Adjust's steps hold what the planner writes
+  (a share of a 1RM by 0.5 %, a pace by 1 s, a time from 10 min by 30 s), a number half typed is
+  committed before another row takes the stepper, a reload that brings the same values keeps the
+  steps, and a red line raised under 'Why' is drawn once the body shows; Swap's conflict clears
+  its switch too, Try again hands the focus to the first alternative, and a name keeps a word in
+  capitals ('Swap RDL for'). A value only looked at is posted as stored once `NumberStepper`
+  commits only what was typed (`fix/stepper-untouched-value`, on main first). Every field Adjust
+  and Swap post keeps its name and action; no service, route or toast changes. The e2e run is CI's
+  to prove.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its
@@ -562,6 +603,32 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 set screen (`v2/10d`), the fourth of eight for `v2/10`.** The strength workout
+  is focus mode: `TopLine` (the × that opens the workout menu, the sync status, the plain clock)
+  takes the header's place, the gutter is 28 px, and a set is the whole screen
+  (`src/routes/workout/SetScreen.svelte`, its facts in `set-screen.ts`). The label line opens the
+  exercise's options, the dashes Sets so far, each numeral the numbers sheet, a hint that reads last
+  time the exercise's history, and 'Something went differently' What happened?. One 72 px Done
+  logs the set; its handlers (`set-actions.ts`) load after the first paint, and a Done tapped
+  before them is kept, busy, and logs once. The × menu gains Come back to it later, All exercises
+  and Add an exercise. Done on an exercise's last set moves the workout on after its rest and says
+  where it went (`log.ts`); an exercise reached again once done shows an interim screen until
+  `v2/10g`. A set this device could not save keeps the screen; on the resting screen its hint is
+  the red line and its button Try again. The prepaint paints the set screen (1,064 B gzipped).
+  `ExerciseCard`, `SetLogger`, `UpNext`, `Logger`, `Navigation` and the swipe, flip and
+  logger-space modules are deleted, and `workout-navigation` became `workout-flow`. At a desk the
+  set keeps one readable column until `v2/10e`. After review: the dashes and the label line each
+  keep their whole 44 px box (a numeral's glyphs take no tap); Escape closes the numbers sheet
+  from its value; a set not saved is written by Try again alone; Done on reps not given asks for
+  them, and so does the numbers sheet's Use; Done's haptic is in the tap
+  (`src/lib/client/workout/haptic.ts`); Start next set after an extra set goes to the exercise its
+  rest names; an exercise reached again once done keeps its options; the states the set screen
+  does not draw keep the gutter, the home indicator's inset and, at a desk, the readable column
+  inside the gutter. The top line's right side spans its room, so the sync status arriving shifts
+  nothing as the app starts. Each workout route passes the Shell its own top line, and focus
+  mode's layout is `/workout`'s page CSS: the precache is 293 files and 1,099.7 KB decoded in CI
+  on 0803a3c8, run 47584038926 (docs/performance.md). The e2e run, the nightly specs and the budgets are CI's to prove,
+  and the set screen's perf figures a local run's.
 - **Instrument v2 set sheets (`v2/10c`), the third of eight for `v2/10`.** Four sheets in
   `src/routes/workout`, each taking its data and callbacks as props: `StepperSheet` (N1, the set's
   numbers in a dialog named by the set with no title drawn, `BottomSheet`'s new `hideTitle`; N2, I

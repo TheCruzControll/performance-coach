@@ -295,48 +295,47 @@ export async function plannedExercises(page: Page): Promise<PlannedExercise[]> {
 // ---- A strength workout ------------------------------------------------------------------------
 
 const workoutMain = (page: Page) => page.getByTestId('workout-main');
-const exerciseCard = (page: Page) => workoutMain(page).getByTestId('exercise');
-const exerciseHeading = (page: Page) => exerciseCard(page).getByRole('heading', { level: 2 });
-/** The card's logged sets: done, or done with reps missed. */
-const doneSets = (page: Page) =>
-	exerciseCard(page).locator('[data-testid="set"]:is([data-state="done"], [data-state="missed"])');
-const logger = (page: Page) => page.getByTestId('set-logger');
+/** The set at hand's screen (v2/10d): the set is the whole screen, with one Done. */
+const setScreen = (page: Page) => page.getByTestId('set-logger');
+/** The exercise's heading: drawn on its first set, visually hidden after it, or its state's. */
+const exerciseHeading = (page: Page) => workoutMain(page).getByTestId('set-name');
+/** Changing a number (N1), where the set's weight and reps are typed (v2/10d). */
+const numbers = (page: Page) => page.getByTestId('stepper-sheet');
 export const weightField = (page: Page) =>
-	logger(page).getByRole('spinbutton', { name: 'Weight', exact: true });
+	numbers(page).getByRole('spinbutton', { name: 'Weight', exact: true });
 export const repsField = (page: Page) =>
-	logger(page).getByRole('spinbutton', { name: 'Reps', exact: true });
+	numbers(page).getByRole('spinbutton', { name: 'Reps', exact: true });
 
-/** The workout's sync status in its header: 'Saved', 'Offline · 3 pending'. */
+/** The workout's sync status in its top line: 'Saved', 'Offline · 3 pending'. */
 export const syncPill = (page: Page) => page.getByTestId('sync-pill');
 
-/** The strength view has stopped sliding a card in, so a tap lands where it aims. */
-async function slidesEnded(page: Page): Promise<void> {
-	await expect
-		.poll(
-			() =>
-				page.evaluate(() =>
-					[...document.querySelectorAll<HTMLElement>('[data-testid="workout-main"] > *')].some(
-						(block) => block.getAnimations().length > 0
-					)
-				),
-			{ message: 'the strength view’s slides end' }
-		)
-		.toBe(false);
+/** Opens the set's numbers from its large numeral. */
+async function openNumbers(page: Page): Promise<void> {
+	await setScreen(page).getByTestId('set-xl').click();
+	await expect(numbers(page)).toBeVisible();
 }
 
-/** Shows the exercise `name` on the workout card, by Next or Previous (`names`: the session's). */
-export async function showExercise(page: Page, names: string[], name: string): Promise<void> {
-	for (let i = 0; i < names.length; i++) {
-		const shown = (await exerciseHeading(page).textContent())?.trim() ?? '';
-		if (shown === name) return;
-		const back = names.indexOf(shown) > names.indexOf(name);
-		const button = workoutMain(page).getByTestId(back ? 'exercise-prev' : 'exercise-next');
-		await slidesEnded(page);
-		await button.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-		await button.click();
-		await expect(exerciseHeading(page)).not.toHaveText(shown);
-	}
-	await expect(exerciseHeading(page)).toHaveText(name);
+/** Closes the sheet `testId` with Escape. */
+async function closeSheet(page: Page, testId: string): Promise<void> {
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId(testId)).toBeHidden();
+}
+
+/** Shows the exercise `name`: the × menu's All exercises, then its row (v2/10d). */
+export async function showExercise(page: Page, name: string): Promise<void> {
+	const shown = (await exerciseHeading(page).allTextContents()).join().trim();
+	if (shown.endsWith(name)) return;
+	await page.getByTestId('workout-menu-button').click();
+	await page.getByTestId('workout-menu').getByTestId('menu-exercises').click();
+	const list = page.getByTestId('workout-side');
+	await expect(list).toBeVisible();
+	const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	await list
+		.getByRole('button')
+		.filter({ hasText: new RegExp(`^\\s*(?:[A-Z]\\d )?${literal}\\s+\\d+ of \\d+ sets\\s*$`) })
+		.click();
+	await expect(list).toBeHidden();
+	await expect(exerciseHeading(page)).toHaveText(new RegExp(`${literal}\\s*$`));
 }
 
 /** Starts the open session from its page (Start workout), landing on the strength workout. */
@@ -344,20 +343,22 @@ export async function startWorkout(page: Page): Promise<void> {
 	await page.getByTestId('session-detail').getByTestId('start-workout').click();
 	await page.waitForURL(/\/workout$/);
 	await expect(page.locator('main#main[data-ready]')).toBeAttached();
-	await expect(exerciseHeading(page)).toBeVisible();
+	await expect(setScreen(page)).toBeVisible();
 }
 
 /**
- * The first of `exercises` (not half of a superset, whose partner would take the card after each
- * set) whose sets the logger records as a weight and reps, shown on the card.
+ * The first of `exercises` (not half of a superset, whose partner would take the screen after each
+ * set) whose sets are logged as a weight and reps, shown on the set screen.
  */
 export async function loggableExercise(page: Page, exercises: PlannedExercise[]): Promise<string> {
 	const names = exercises.map((e) => e.name);
 	for (const { name } of exercises.filter((e) => !e.superset)) {
-		await showExercise(page, names, name);
-		if ((await weightField(page).count()) === 1 && (await repsField(page).count()) === 1) {
-			return name;
-		}
+		await showExercise(page, name);
+		if (!(await setScreen(page).isVisible())) continue;
+		await openNumbers(page);
+		const both = (await weightField(page).count()) === 1 && (await repsField(page).count()) === 1;
+		await closeSheet(page, 'stepper-sheet');
+		if (both) return name;
 	}
 	throw new Error(`no exercise of ${names.join(', ')} logs a weight and reps on its own`);
 }
@@ -375,7 +376,7 @@ const EFFORT = 8;
 /**
  * After a set's Done: when the resting screen shows, it takes the effort and Start next set. It
  * waits for the screen the Done leads to first (e2e/workout-support.ts's afterDone says why): the
- * store open, then the resting screen, the logger or the exercise's 'All sets logged'.
+ * store open, then the resting screen, the next set or the exercise's 'All sets logged'.
  */
 async function afterDone(page: Page, { effort }: { effort: number }) {
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
@@ -389,29 +390,50 @@ async function afterDone(page: Page, { effort }: { effort: number }) {
 	await expect(resting, 'Start next set ends the rest').toHaveCount(0);
 }
 
+/** The exercise's set rows, in Sets so far (the dashes open it, v2/10d). */
+const setRows = (page: Page) => page.getByTestId('sets-sheet').getByTestId('set');
+
+/** Opens Sets so far from the dashes. */
+async function openSets(page: Page): Promise<void> {
+	await workoutMain(page).getByTestId('set-dashes').click();
+	await expect(page.getByTestId('sets-sheet')).toBeVisible();
+}
+
 /**
- * Logs every planned set of the exercise on the card: set i at `kg(i)` × `reps(i)`, near RPE 8.
- * Returns the sets as logged; the card then says every set is logged.
+ * Logs every planned set of the exercise on screen: set i at `kg(i)` × `reps(i)`, near RPE 8,
+ * typed into its numbers' sheet. Returns the sets as logged; once the last is done the flow moves
+ * on (v2/10d), and the exercise, shown again, says every set is logged.
  */
 export async function logEverySet(
 	page: Page,
 	{ kg, reps }: { kg: (i: number) => number; reps: (i: number) => number }
 ): Promise<LoggedSet[]> {
 	const name = (await exerciseHeading(page).textContent())!.trim();
-	const planned = await exerciseCard(page).getByTestId('set').count();
+	await openSets(page);
+	const planned = await setRows(page).count();
+	await closeSheet(page, 'sets-sheet');
 	expect(planned, `${name}: its planned sets`).toBeGreaterThan(0);
 	const logged: LoggedSet[] = [];
 	for (let i = 0; i < planned; i++) {
 		await expect(exerciseHeading(page)).toHaveText(name);
+		await openNumbers(page);
 		await enter(weightField(page), String(kg(i)));
 		await enter(repsField(page), String(reps(i)));
-		await logger(page).getByTestId('complete-set').click();
-		// Its rest takes the effort (the resting screen), then Start next set brings the card back.
+		await numbers(page).getByTestId('use-numbers').click();
+		await expect(numbers(page)).toBeHidden();
+		await setScreen(page).getByTestId('complete-set').click();
+		// Its rest takes the effort (the resting screen), then Start next set brings the next set.
 		await afterDone(page, { effort: EFFORT });
-		await expect(doneSets(page), `${name}: set ${i + 1} logged`).toHaveCount(i + 1);
 		logged.push({ kg: kg(i), reps: reps(i), rpe: EFFORT });
 	}
+	await showExercise(page, name);
 	await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
+	await openSets(page);
+	await expect(
+		setRows(page).and(page.locator(':is([data-state="done"], [data-state="missed"])')),
+		`${name}: every set logged`
+	).toHaveCount(planned);
+	await closeSheet(page, 'sets-sheet');
 	return logged;
 }
 

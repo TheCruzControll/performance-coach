@@ -504,10 +504,11 @@ test('blank 1RMs: onboarding, a week-1 baseline program built from Today, a move
 
 		await exercise(page, main).click();
 		await page.getByTestId('change-sheet').getByTestId('swap-exercise').click();
-		const swap = page.getByRole('dialog', { name: 'Swap exercise' });
+		// Titled by what it swaps (v2/08b2): 'Swap back squat for'.
+		const swap = page.getByRole('dialog', { name: `Swap ${main.toLowerCase()} for` });
 		const options = swap.getByRole('radio');
 		await expect(options.first()).toBeVisible();
-		await expect(swap.getByRole('switch', { name: /^Never prescribe/ })).not.toBeChecked();
+		await expect(swap.getByRole('switch', { name: /^Never give me/ })).not.toBeChecked();
 		swappedTo = await options
 			.first()
 			.evaluate((el) => el.closest('label')?.querySelector('.label')?.textContent?.trim() ?? '');

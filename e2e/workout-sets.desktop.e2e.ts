@@ -1,14 +1,24 @@
 /**
  * Set actions in a desktop window (1440 × 900): the set editor is a dialog centred in the window
  * (focus moves in, Escape closes, focus returns to the row), every field works by keyboard, and
- * the set rows show a hover and a focus state.
+ * the set rows show a hover and a focus state. The rows are Sets so far's (M2, v2/10d), the
+ * editor over it.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Mutation } from '../src/lib/domain/workout';
 import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
-import { afterDone, gotoWorkout, readOutbox, seedWorkout, workoutDay } from './workout-support';
+import {
+	afterDone,
+	gotoWorkout,
+	openSets,
+	readOutbox,
+	seedWorkout,
+	setRows,
+	workoutDay
+} from './workout-support';
 
+/** The first set logged, and Sets so far open on its row. */
 async function open(page: Page) {
 	const { strength } = await workoutDay();
 	await seedWorkout(page, strength);
@@ -16,10 +26,11 @@ async function open(page: Page) {
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await page.getByTestId('complete-set').click();
 	await afterDone(page);
+	await openSets(page);
 	await expect(row(page)).toHaveAttribute('data-state', 'done');
 }
 
-const row = (page: Page) => page.getByTestId('workout-main').getByTestId('set').first();
+const row = (page: Page) => setRows(page).first();
 const rowButton = (page: Page) => row(page).getByRole('button', { name: /^Edit set/ });
 const editor = (page: Page) => page.getByTestId('set-editor');
 const sheet = (page: Page) => editor(page).locator('.sheet');
@@ -31,9 +42,8 @@ const edits = async (page: Page) =>
 const style = (target: Locator, property: string) =>
 	target.evaluate((el, property) => getComputedStyle(el).getPropertyValue(property), property);
 
-/** Tabs from the page's start until `target` has focus, as a keyboard user gets there. */
+/** Tabs until `target` has focus, as a keyboard user gets there (inside the open dialog). */
 async function tabTo(page: Page, target: Locator) {
-	await page.locator('main#main').focus();
 	for (let i = 0; i < 40; i += 1) {
 		if (await target.evaluate((el) => el === document.activeElement)) return;
 		await page.keyboard.press('Tab');
@@ -123,9 +133,9 @@ test.describe('set actions on a desktop', () => {
 	test('a set row has a hover state and a focus ring', async ({ page }, testInfo) => {
 		await open(page);
 		const button = rowButton(page);
-		const border = await style(button, 'border-top-color');
+		const tint = await style(button, 'background-color');
 		await button.hover();
-		await expect.poll(() => style(button, 'border-top-color')).not.toBe(border);
+		await expect.poll(() => style(button, 'background-color')).not.toBe(tint);
 		expect(await style(button, 'cursor')).toBe('pointer');
 		await captureScreen(page, testInfo, 'workout-set-hover');
 		await page.mouse.move(0, 0);

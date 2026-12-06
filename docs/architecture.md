@@ -544,7 +544,7 @@ sequenceDiagram
 | `src/lib/domain/workout/`           | The contract, timers, the projection and its per-kind reducer tables, logging rules, schemas |
 | `src/lib/client/workout/`           | The store, the restore read, outbox rules, the sync engine, reconcile and tabs, start        |
 | `src/lib/server/services/workouts/` | The sync dispatcher (`sync.ts`), its `apply/*` handlers, canonical reads, kit, history       |
-| `src/lib/ui/workout/`               | The logging components (`ExerciseCard`, `SetRow`, `SetLogger`, `EffortRow`, `SyncPill`…)     |
+| `src/lib/ui/workout/`               | The logging components (`SetRow`, `EffortRow`, `Stopwatch`, `SyncPill`…) and their words     |
 | `src/routes/workout/`               | The three pages, their `Shell.svelte`, views, sheets and the Fix registry (`fix/`)           |
 
 The domain and client folders list their modules in their own READMEs.
@@ -635,7 +635,7 @@ function.
 | `src/lib/server/db/queries/analytics.ts`      | The fact queries, each defined once, with `ANALYTICS_INDEXES` naming the index each is shaped for; `repositories/analytics.ts` runs them                                                                       |
 | `src/lib/server/services/analytics/`          | The facts loader, the dashboards, the overview, one exercise, records, targets, the week so far and the coach's analytics                                                                                      |
 | `src/lib/ui/analytics/`, `src/lib/ui/charts/` | Tiles, verdicts, context and the period picker; the chart kit, its frame and table twin, and the lazy chart bodies                                                                                             |
-| `src/routes/(app)/progress/`                  | The home (`load.ts`, `screens/home.ts`, `ProgressScreen`, `ProgressList`, `FigureRows`), the period (`PeriodLine`, `PeriodSheet`), the Strength, Running and General views (`?view`), exercise detail, reviews |
+| `src/routes/(app)/progress/`                  | The home, Strength and Running (`load.ts`, `screens/`, `ProgressScreen`, `ProgressList`, `FigureRows`), the period (`PeriodLine`, `PeriodSheet`), General (`?view=general`), an exercise's detail, the reviews |
 
 Like the rest of the domain, `domain/analytics` is pure (today is always an argument), imported
 by path (there is no index file), with no zod and no runtime import of `domain/programming` or
@@ -720,12 +720,13 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
 
 ### Server-rendered views and performance
 
-- Each Progress view and each review kind is a string-literal import that `+page.ts` awaits on the
-  server and in the browser alike, with no SSR guard: the server renders the verdicts and every
-  number, so Progress reads without JavaScript, period links work as plain links, and nothing
-  moves at hydration.
-- What is not the answer in words loads after hydration in a chunk of its own: each view's trends
-  (Strength, Running and General, until `v2/14e` and `v2/14f`), the exercise page's trends and each
+- Progress's home, Strength and Running are drawn from their server-built data by
+  `ProgressScreen` (v2/14c, v2/14e); General (until `v2/14f`) and each review kind is a
+  string-literal import that `+page.ts` awaits on the server and in the browser alike, with no SSR
+  guard: the server renders the verdicts and every number, so Progress reads without JavaScript,
+  period links work as plain links, and nothing moves at hydration.
+- What is not the answer in words loads after hydration in a chunk of its own: General's trends
+  (until `v2/14f`; Strength's and Running's left with `v2/14e`), the exercise page's trends and each
   review's body (the weekly review's trends, sections and next week's card; the cycle review's
   sections) (`trends.ts`, `review-body.ts`). The server sends that part as static markup, which the
   page keeps as sent (`ServedInPlace`) until its code arrives and hydrates it in place; a failed

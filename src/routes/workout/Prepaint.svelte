@@ -1,25 +1,23 @@
 <!--
   @component
-  The current exercise, painted before the app starts (prepaint.ts): an empty, hidden container
-  and, right after it, the inline script that builds the card this device kept into it and shows
+  The set at hand, painted before the app starts (prepaint.ts): an empty, hidden container and,
+  right after it, the inline script that builds the set screen this device kept into it and shows
   it, as the parser reaches it. The Shell renders it in the restoring skeleton's place, which it
-  hides; once restored, the strength view's card replaces it where it stands.
+  hides; once restored, the strength view's set screen replaces it where it stands.
   - Server-rendered only: hydration keeps the markup as it is (an {@html} block is never checked
     against the client's), and a client render (a later skeleton) gets the empty container alone,
     whose script would never run anyway. The CSP allows the script by its hash (vite.config.ts).
-  - Its styles copy ExerciseCard's, SetRow's and the Button and IconButton the card uses, under
-    .prepaint, so the card it draws has the hydrated one's boxes: the swap moves nothing
-    (workout-prepaint.e2e.ts compares them). Change them together.
+  - Its styles copy SetScreen's (v2/10d) under .prepaint, its buttons as plain boxes of the same
+    size, so the set it draws has the hydrated one's boxes: the swap moves nothing
+    (workout-prepaint.e2e.ts compares them). Change them together. Only what the set screen draws:
+    they count in /workout's route CSS.
   - aria-hidden: the restoring status speaks for it; it has no controls, only their look.
-  - From 1024 px it takes the view's columns: the card in the main one, the side list's left empty.
-    With a rest shown (data-rest), the resting screen takes the card's place there (RestScreen,
-    v2/10b), so the skeleton stays.
+  - With a rest shown, nothing is painted (prepaint.ts): the skeleton waits for the resting screen.
 -->
 <script lang="ts">
 	import { PREPAINT_SCRIPT } from '#lib/client/workout/prepaint.ts';
-	import sprite from '#lib/ui/icons/sprite.svg?url&no-inline';
 
-	const container = `<div class="prepaint" hidden aria-hidden="true" data-sprite="${sprite}"></div>`;
+	const container = `<div class="prepaint" hidden aria-hidden="true"></div>`;
 	// The script is in the server's build only: the client never runs or needs it. Its closing tag
 	// is split, or it would end this block.
 	const markup = import.meta.env.SSR
@@ -33,113 +31,161 @@
 
 <style>
 	:global {
-		.prepaint ol {
-			list-style: none;
-			margin: 0;
-			padding: 0;
-		}
-
-		.prepaint .icon {
-			flex: none;
-			display: inline-block;
-			vertical-align: middle;
-			fill: none;
-			stroke: currentColor;
-			stroke-width: 1.75;
-			stroke-linecap: round;
-			stroke-linejoin: round;
-		}
-
-		/* ExerciseCard. */
-		.prepaint .card {
-			display: grid;
-			gap: var(--space-4);
-			padding: var(--space-4);
-			border-radius: var(--radius-lg);
-			border: 1px solid var(--color-border);
-			background: var(--color-surface-1);
-			box-shadow: var(--elevation-1);
-		}
-
-		.prepaint .head {
-			display: grid;
-			gap: var(--space-1);
-		}
-
-		.prepaint .place {
+		/* The view's column: the set fills it, anchored at the foot (Shell.svelte, focus mode). */
+		.prepaint:not([hidden]) {
 			display: flex;
-			align-items: center;
-			gap: var(--space-2);
-			font-size: var(--text-sm);
-			color: var(--color-text-secondary);
-		}
-
-		.prepaint .badge {
-			display: inline-grid;
-			place-items: center;
-			min-width: 2rem;
-			padding: var(--space-0-5) var(--space-1-5);
-			border-radius: var(--radius-full);
-			background: color-mix(in srgb, var(--color-strength) 16%, transparent);
-			color: var(--color-text);
-			font-size: var(--text-xs);
-			font-weight: var(--weight-semibold);
-		}
-
-		.prepaint .title {
-			display: flex;
-			align-items: flex-start;
-			justify-content: space-between;
-			gap: var(--space-2);
-		}
-
-		.prepaint .head > .state {
-			display: flex;
-			flex-wrap: wrap;
-			gap: var(--space-1) var(--space-2);
-			font-size: var(--text-sm);
-			color: var(--color-text-secondary);
-		}
-
-		.prepaint .head > .state strong {
-			color: var(--color-accent-text);
-			font-weight: var(--weight-semibold);
-		}
-
-		.prepaint h2 {
 			flex: 1;
+			flex-direction: column;
+		}
+
+		/* SetScreen. */
+		.prepaint .set {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
 			min-width: 0;
-			font-family: var(--font-display);
-			font-size: var(--text-2xl);
-			font-weight: var(--weight-bold);
-			letter-spacing: var(--tracking-tight);
-			line-height: var(--leading-snug);
+		}
+
+		.prepaint .room {
+			flex: 1;
+		}
+
+		.prepaint .block {
+			--label-overhang: calc((var(--touch-target) - 1.625rem) / 2);
+			display: flex;
+			flex-direction: column;
+			align-items: flex-start;
+			padding: 0 max(var(--gutter), var(--safe-right)) var(--space-10)
+				max(var(--gutter), var(--safe-left));
+			container-type: inline-size;
+		}
+
+		.prepaint .name {
+			font: var(--type-title);
+			letter-spacing: var(--tracking-display);
 			overflow-wrap: anywhere;
 		}
 
-		.prepaint .history {
-			display: inline-flex;
+		.prepaint .label,
+		.prepaint span.hint {
+			display: flex;
 			align-items: center;
-			gap: var(--space-1);
 			min-height: var(--touch-target);
-			text-align: start;
 		}
 
-		.prepaint .target {
-			display: grid;
+		.prepaint span.hint {
+			margin-block: calc((1lh - var(--touch-target)) / 2);
+		}
+
+		.prepaint .label {
+			margin-top: calc(-1 * var(--label-overhang));
+			font: var(--type-body);
+			color: var(--color-text-secondary);
+			overflow-wrap: anywhere;
+		}
+
+		.prepaint .set[data-first] .label {
+			margin-top: calc(var(--space-2) - var(--label-overhang));
+		}
+
+		.prepaint .state {
+			margin-top: calc(-1 * var(--label-overhang));
+			font: var(--type-secondary);
+			color: var(--color-text-tertiary);
+		}
+
+		.prepaint .dashes {
+			display: flex;
 			gap: var(--space-1-5);
+			min-width: var(--touch-target);
+			padding: var(--space-3-5) 0 var(--space-9);
 		}
 
-		.prepaint .stack {
+		.prepaint .set[data-first] .dashes {
+			padding-top: var(--space-4);
+		}
+
+		.prepaint .label + .dashes {
+			padding-top: calc(var(--space-3-5) - var(--label-overhang));
+		}
+
+		.prepaint .set[data-first] .label + .dashes {
+			padding-top: calc(var(--space-4) - var(--label-overhang));
+		}
+
+		.prepaint .dash {
+			width: 1.75rem;
+			height: 3px;
+			border-radius: var(--radius-xs);
+			background: var(--color-track);
+		}
+
+		.prepaint .dash[data-state='done'] {
+			background: var(--color-text-tertiary);
+		}
+
+		.prepaint .dash[data-state='now'] {
+			background: var(--color-text);
+		}
+
+		.prepaint .xl,
+		.prepaint .m {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0 var(--space-2-5);
+		}
+
+		.prepaint .xl .numeral {
+			font: var(--type-numeral-xl);
+			font-size: min(var(--text-7xl), 34cqi);
+			letter-spacing: var(--tracking-hero);
+			font-variant-numeric: lining-nums tabular-nums;
+		}
+
+		.prepaint .xl .numeral:only-child {
+			line-height: 1;
+		}
+
+		.prepaint .xl .numeral.blank {
+			color: var(--color-text-tertiary);
+		}
+
+		.prepaint .m {
+			padding-top: var(--space-1);
+		}
+
+		.prepaint .m .numeral {
+			font: var(--type-numeral-m);
+			font-size: min(var(--text-5xl), 17cqi);
+			letter-spacing: var(--tracking-display-lg);
+			font-variant-numeric: lining-nums tabular-nums;
+		}
+
+		.prepaint .unit {
+			font: var(--type-unit);
+			color: var(--color-text-tertiary);
+		}
+
+		.prepaint .m.word {
+			font: var(--type-body);
+			color: var(--color-text-secondary);
+		}
+
+		.prepaint .m.word[data-word='load'] {
+			padding-block: calc((4.25rem - 1.625rem) / 2);
+		}
+
+		.prepaint .m.word[data-word='hold'] {
+			padding-top: var(--space-3);
+		}
+
+		.prepaint .hints {
 			display: grid;
-			align-items: start;
+			padding-top: var(--space-5);
 		}
 
-		.prepaint .stack:not(:has(p)) {
-			display: none;
-		}
-
-		.prepaint .stack > * {
+		.prepaint .hints > * {
 			grid-area: 1 / 1;
 		}
 
@@ -147,234 +193,50 @@
 			visibility: hidden;
 		}
 
-		.prepaint .ghost::before {
-			content: attr(data-text);
+		.prepaint .ghost,
+		.prepaint .hint {
+			font: var(--type-secondary);
+			color: var(--color-text-tertiary);
 		}
 
-		.prepaint .lines {
-			font-size: var(--text-lg);
-			font-weight: var(--weight-semibold);
-			line-height: var(--leading-snug);
+		.prepaint .hint {
+			justify-self: start;
 		}
 
-		.prepaint .load {
-			color: var(--color-text-secondary);
-			line-height: var(--leading-normal);
-		}
-
-		.prepaint .load[data-kind='weight'] {
-			font-family: var(--font-numeric);
-			font-size: var(--text-3xl);
-			font-weight: var(--weight-bold);
-			color: var(--color-text);
-			font-variant-numeric: lining-nums tabular-nums;
-		}
-
-		.prepaint .target .rest {
-			font-size: var(--text-sm);
-			color: var(--color-text-secondary);
-		}
-
-		.prepaint .previous {
-			display: grid;
-			gap: var(--space-2);
-			padding-top: var(--space-3);
-			border-top: 1px solid var(--color-hairline);
-		}
-
-		.prepaint h3 {
-			font-size: var(--text-sm);
-			font-weight: var(--weight-semibold);
-			color: var(--color-text-secondary);
-		}
-
-		.prepaint .chips {
+		.prepaint .action {
 			display: flex;
-			flex-wrap: wrap;
-			gap: var(--space-1-5);
+			flex-direction: column;
+			gap: var(--space-5);
+			padding: 0 max(var(--gutter), var(--safe-right))
+				max(var(--space-10), calc(var(--safe-bottom) + var(--space-2-5)))
+				max(var(--gutter), var(--safe-left));
 		}
 
-		.prepaint .chips li {
-			padding: var(--space-1) var(--space-2);
-			border-radius: var(--radius-sm);
-			background: var(--color-surface-2);
-			font-size: var(--text-sm);
-			overflow-wrap: anywhere;
-		}
-
-		.prepaint .sets {
-			display: grid;
-			gap: var(--space-1);
-		}
-
-		/* Button: secondary, md (the card's Options). */
-		.prepaint .btn {
-			display: inline-flex;
+		.prepaint .done {
+			display: flex;
 			align-items: center;
 			justify-content: center;
-			gap: var(--space-2);
-			min-height: 3rem;
-			padding: 0 var(--space-5);
-			border-radius: var(--radius-full);
-			border: 1px solid var(--color-border);
-			background: var(--color-surface-2);
-			box-shadow: inset 0 1px 0 0 var(--color-highlight);
-			color: var(--color-text);
-			font-family: var(--font-sans);
-			font-size: var(--text-base);
-			font-weight: var(--weight-semibold);
-			letter-spacing: var(--tracking-tight);
-			line-height: 1;
-			white-space: nowrap;
+			min-height: 4.5rem;
+			border-radius: var(--radius-action-lg);
+			background: var(--color-accent);
+			color: var(--color-on-accent);
+			font: var(--type-button-lg);
 		}
 
-		.prepaint .label {
-			display: inline-flex;
-			align-items: center;
-		}
-
-		/* SetRow, and its plate button (IconButton, ghost, md). */
-		.prepaint .sets > li {
+		.prepaint .link {
 			display: flex;
 			align-items: center;
-			gap: var(--space-1);
-		}
-
-		.prepaint .set {
-			flex: 1;
-			min-width: 0;
-			position: relative;
-			display: grid;
-			grid-template-columns: 1.75rem minmax(0, 1fr) auto;
-			align-items: center;
-			gap: var(--space-3);
-			min-height: 2.75rem;
-			padding: var(--space-2) var(--space-3);
-			border-radius: var(--radius-md);
-			border: 1px solid transparent;
-			font-size: var(--text-base);
-		}
-
-		.prepaint .plated .set {
-			grid-template-columns: 1rem minmax(0, 1fr) auto;
-			column-gap: var(--space-2);
-			padding-inline: var(--space-2);
-		}
-
-		.prepaint .set.edit {
-			border-color: var(--color-hairline);
-		}
-
-		.prepaint .index {
-			color: var(--color-text-tertiary);
-			font-size: var(--text-sm);
-		}
-
-		.prepaint .set .text {
-			overflow-wrap: anywhere;
+			align-self: center;
+			margin-block: calc((1.375rem - var(--touch-target)) / 2);
+			min-height: var(--touch-target);
+			padding: 0 var(--space-2);
 			color: var(--color-text-secondary);
-		}
-
-		.prepaint .set .state {
-			display: inline-flex;
-			align-items: center;
-			gap: var(--space-1);
-			min-width: 2.75rem;
-			font-size: var(--text-sm);
-			color: var(--color-text-tertiary);
-		}
-
-		.prepaint [data-state='current'] .set {
-			border-color: var(--color-accent);
-			background: var(--color-surface-2);
-		}
-
-		.prepaint [data-state='current'] .text,
-		.prepaint [data-state='done'] .text,
-		.prepaint [data-state='missed'] .text,
-		.prepaint [data-state='extra'] .text {
-			color: var(--color-text);
-			font-weight: var(--weight-medium);
-		}
-
-		.prepaint [data-state='current'] .set .state {
-			color: var(--color-accent-text);
-			font-weight: var(--weight-semibold);
-		}
-
-		.prepaint [data-state='done'] .set .state {
-			color: var(--color-positive);
-		}
-
-		.prepaint [data-state='done'] .set .state::before {
-			content: '';
-			width: 0.4rem;
-			height: 0.8rem;
-			margin: 0 0.3rem 0.2rem;
-			border: solid currentColor;
-			border-width: 0 2px 2px 0;
-			transform: rotate(45deg);
-		}
-
-		.prepaint [data-state='done'] .set .state > span {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
-			white-space: nowrap;
-		}
-
-		.prepaint [data-state='missed'] .set .state {
-			color: var(--color-warning);
-		}
-
-		.prepaint [data-state='not-saved'] .set .state {
-			color: var(--color-danger);
-			font-weight: var(--weight-semibold);
-		}
-
-		.prepaint .plate {
-			display: inline-grid;
-			place-items: center;
-			flex: none;
-			width: var(--touch-target);
-			height: var(--touch-target);
-			border-radius: var(--radius-full);
-			border: 1px solid transparent;
-			color: var(--color-text);
+			font: var(--type-secondary);
 		}
 	}
 
 	/* The skeleton it replaces. */
-	@media (width < 64rem) {
-		:global(.prepaint:not([hidden]) ~ *) {
-			display: none;
-		}
-	}
-
-	/* The view's columns (Shell.svelte): the card at the top of the main column, where the strength
-	   view's card starts. A rest shows the resting screen in the card's place there, so with a rest
-	   shown the skeleton stays instead. */
-	@media (width >= 64rem) {
-		:global(.prepaint:not([hidden]):not([data-rest]) ~ *) {
-			display: none;
-		}
-
-		:global(.prepaint[data-rest]) {
-			display: none;
-		}
-
-		:global(.prepaint:not([hidden], [data-rest])) {
-			display: grid;
-			grid-template-columns: var(--content-list) minmax(0, var(--content-readable));
-			justify-content: center;
-			align-items: start;
-			gap: var(--space-8);
-		}
-
-		:global(.prepaint > .card) {
-			grid-column: 2;
-		}
+	:global(.prepaint:not([hidden]) ~ *) {
+		display: none;
 	}
 </style>
