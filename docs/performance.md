@@ -1909,12 +1909,15 @@ no room for two approved rows. `vitals.ts` and the `web-vitals` package only bea
 `/api/vitals`, so they do nothing offline, and the shell walk (`shellFiles`,
 `scripts/lib/precache-scope.ts`) had pulled them in as lazy imports of the layouts. The walk now
 leaves out what `CACHED_ON_FIRST_USE` lists; the service worker caches those chunks the first time
-they load online (cache-first, hashed), so they are available offline after one online visit.
+they load online (cache-first, hashed), so they are available offline after an online launch under
+the current service worker (the very first visit usually loads them before the worker controls the
+page, and a deploy that changes their hash needs one more).
 `precacheKb` and `precacheFiles` are unchanged.
 
-- **Expected saving (an estimate):** two files and about **9.9 KB** decoded, from an older local
-  build's manifest (the `vitals.ts` chunk 1.3 KB, the `web-vitals` chunk 8.6 KB; 2.9 KB and
-  about 0.6 KB compressed). CI's budgets job measures the real figure.
+- **Measured saving:** CI (run 47675541150, head `b8e4dd3e`) measured **292 files, 1,085.2 KB**
+  decoded (459.3 KB gzip) against main's 294 files and 1,094.9 KB: two files and **9.7 KB** less
+  (the `vitals.ts` chunk about 1.3 KB, the `web-vitals` chunk about 8.6 KB), 14.8 KB under
+  1,100 KB.
 - **Cost:** a phone that has never loaded the app online sends no vitals for an offline launch.
 - **Guard:** a listed key the build lacks, or a listed chunk precached code imports statically,
   fails the build.

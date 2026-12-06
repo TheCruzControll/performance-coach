@@ -7,7 +7,7 @@
  * - Neither is precached (scripts/lib/precache-scope.ts, CACHED_ON_FIRST_USE): the beacon needs the
  *   network anyway. The service worker caches them the first time they load online. Launched
  *   offline before that, the import fails; that is quiet (nothing is reported, nothing thrown) and
- *   a later `startVitalsReporting` call tries again.
+ *   a later `startVitalsReporting` call may try again (some engines cache a failed import).
  * - Metrics are batched and flushed with `navigator.sendBeacon` when the page is hidden
  *   (the only reliable moment on iOS Safari), falling back to `fetch(..., { keepalive })`.
  * - The Blob is typed application/json: same-origin, no CORS preflight, and not a "form"

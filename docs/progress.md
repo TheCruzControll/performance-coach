@@ -39,8 +39,8 @@ and updates milestones.md.
 ## Recently merged
 
 - Real-user monitoring (`vitals.ts` and `web-vitals`) is no longer precached: it is cached on first
-  use (`CACHED_ON_FIRST_USE`, `scripts/lib/precache-scope.ts`), which frees about 9.9 KB of the
-  precache's 1,100 KB (estimate from an older build; CI's `pnpm budgets` measures it), and
+  use (`CACHED_ON_FIRST_USE`, `scripts/lib/precache-scope.ts`), which frees 9.7 KB and two files of
+  the precache (CI run 47675541150: 292 files, 1,085.2 KB decoded against main's 294 and 1,094.9), and
   `precacheKb` and `precacheFiles` are unchanged. A failed load of it offline is quiet and a later
   start retries. A phone that has never loaded the app online sends no vitals for an offline
   launch (docs/decisions.md).
