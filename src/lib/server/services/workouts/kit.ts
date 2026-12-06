@@ -18,6 +18,8 @@
  * - Bests and 'last time' come from before the workout: before now for a kit to start, and before
  *   the start of the owner's workout in progress on this session for one to adopt, so a set it
  *   has already synced is never its own prior best (summary.ts).
+ * - It carries the planned session's estMinutes, which the start flow's overview says ('about 60
+ *   min'; ADR 0012's kit says nothing of it, it is optional as every field added after v1).
  * - Loads, paces and distances read in the training profile's units (M2's canonical preference;
  *   the plan's open question on device units keeps this default).
  * - So every substitution works offline, a strength exercise also carries M3's ranked
@@ -151,7 +153,8 @@ async function buildKit(
 		plannedSessionId: stored.id,
 		programId,
 		versionNumber,
-		units
+		units,
+		estMinutes: stored.estMinutes
 	};
 	switch (stored.kind) {
 		case 'run':

@@ -220,6 +220,12 @@ interface KitBase {
 	programId: string | null;
 	versionNumber: number | null;
 	units: KitUnits;
+	/**
+	 * The planned session's estimated length in minutes, which 'Before you start' says ('about 60
+	 * min'). Optional, as every field added after v1: a kit saved on a device before it had it, and
+	 * an ad-hoc kit, carry none.
+	 */
+	estMinutes?: number;
 }
 
 export interface StrengthKit extends KitBase {

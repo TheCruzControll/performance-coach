@@ -154,6 +154,7 @@ import {
 import { travel } from './time-travel';
 import {
 	afterDone,
+	arriveAtWorkout,
 	closeSheet,
 	enterNumbers,
 	exerciseName,
@@ -1402,9 +1403,9 @@ async function startSession(page: Page, session: Planned): Promise<'strength' | 
 		await expect(button).toHaveAttribute('href', start);
 		await button.click();
 	}
-	await page.waitForURL(/\/workout(\/run|\/session)?$/);
+	// A strength session is read in Before you start first (v2/10h): its Start is tapped.
+	const path = await arriveAtWorkout(page);
 	await expect(page.locator('main#main[data-ready]')).toBeAttached();
-	const path = new URL(page.url()).pathname;
 	return path.endsWith('/run') ? 'run' : path.endsWith('/session') ? 'other' : 'strength';
 }
 

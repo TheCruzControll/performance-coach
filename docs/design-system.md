@@ -1089,6 +1089,19 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   for another change refused) and Try again. Until this device's write answers the line says
   nothing. The line keeps the room of its tallest words, so nothing moves as the sync confirms,
   and the heading takes the focus on each, and again once Try again lands.
+- **Before you start** (`BeforeStart`, v2/10h). A planned strength session's link
+  (`/workout?start=`) opens the whole session, read once, before anything is written: Back ('‹
+  Today', or back where the owner came from in the app) and Change (the session's page) on the top
+  line, the title at 40 px, one line under it ('Five exercises · about 60 min'), one 60 px row per
+  exercise (its name, a superset's pair reading 'A1 Pull-up', its sets, '4 × 5' or '3 × 8–12' or
+  '3 × 0:45', and its prescribed load, 'find it' in tertiary on a baseline set, empty otherwise),
+  and Start, the 60 px filled button at the window's foot, busy while it writes. It reads the kit
+  saved on this device, so it opens with no signal. The Shell's top line is hidden while it shows
+  (rules in the start flow's own stylesheet, precached once). The heading takes the focus as it
+  replaces the skeleton, and Back and Change are inert while Start writes. At a desk it is the
+  readable column with no rail, the columns kept at the phone's 64 and 76 px (Paper draws 72 and
+  80), and Start 260 px wide under the rows. A run, a class, an ad-hoc start
+  and a link to the workout already in progress go straight on, and a conflict answers first.
 - **The menus.** The × menu: Come back to it later (Today, where the resume bar waits), All
   exercises (`ExercisesSheet`), Add an exercise, the rest's Pause, Resume and Start again, Finish
   workout, Settings and Discard. The label line's menu is the exercise's options
@@ -1163,7 +1176,8 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `RunFixSheet`                    | `src/routes/workout/fix`, like the next two. A refused segment or run log: why first, then its values as `SegmentFields` asks for them (and its RPE and notes); Save re-queues it under the same id.                                                                                                        |
 | `OtherFixSheet`                  | A refused session log: why first, then `SessionFields` with the server's errors at their fields; a metric its plan lacks can be removed; Save re-queues it under the same id.                                                                                                                               |
 | `SubstituteFixSheet`             | A refused swap: the slot's alternatives again, ranked for the swap's reason, under why; choosing one re-queues the swap under the same id.                                                                                                                                                                  |
-| `StartFlow`                      | Getting your session ready (a skeleton, aria-busy), the conflict sheet, signed out, or unreachable with no kit and a session of the owner's own instead; at the readable width.                                                                                                                             |
+| `StartFlow`                      | Getting your session ready (a skeleton, aria-busy), then Before you start for a planned strength session (`BeforeStart`) or the workout at once for the rest, the conflict sheet, signed out, or unreachable with no kit and a session of the owner's own instead; at the readable width.                   |
+| `BeforeStart`                    | Before you start (v2/10h): Back and Change, the title and its line, one static `ListRow` per exercise (its name, sets and load, the last two in fixed columns) and Start, busy while it writes. Its own top line and foot, so it hides the Shell's; the readable column at a desk, Start 260 px wide.       |
 | `EmptyWorkout`, `SignedOutState` | No workout here: 'What did you do', then Strength, A run, or Muay Thai or something else, which asks 'What kind' (a `pushState` step); its × goes back, or to Today; no header. After a 401: the changes waiting and Sign in.                                                                               |
 | `SegmentRow`                     | `src/routes/workout/run`. A run's segment: number, what it is, its target or what was run with the pace, its state in words; a 44 px button, the arrows move between rows.                                                                                                                                  |
 | `RunView`, `SegmentFields`       | The run: the current segment's distance, time and heart rate (nudged or typed, the pace worked out as they change), Log segment, the segments, the totals, RPE and notes. Options (the run's quick actions) beside Log segment.                                                                             |

@@ -7,6 +7,10 @@
 	const view = import.meta.env.SSR ? null : import('./StrengthView.svelte');
 	// Handled when the Shell mounts; until then a failure is not unhandled.
 	view?.catch(() => {});
+	// The start flow's chunk, kept out of the server build like the view: a dynamic import the
+	// server build can reach has its stylesheet inlined into the prerendered page and precached
+	// once more (docs/performance.md), and the start flow is only ever drawn in the browser.
+	const startFlow = import.meta.env.SSR ? null : () => import('./StartFlow.svelte');
 </script>
 
 <script lang="ts">
@@ -29,7 +33,7 @@
 	// mounted, never while prerendering: SvelteKit refuses the query there.
 	let start = $state.raw<() => Promise<typeof StartFlow>>();
 	onMount(() => {
-		if (/[?&](start|new)=/.test(location.search)) start = () => import('./StartFlow.svelte');
+		if (/[?&](start|new)=/.test(location.search)) start = startFlow!;
 	});
 </script>
 

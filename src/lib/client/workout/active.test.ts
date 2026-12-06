@@ -9,7 +9,7 @@ import type { ChunkLoad } from './active.svelte.ts';
 import { broadcast, openTabChannel } from './channel';
 import { goOnline } from './online';
 import { createStore } from './store';
-import type { StoreOptions } from './store';
+import type { StoreChange, StoreOptions, WorkoutSnapshot, WorkoutStore } from './store';
 
 const KIT = workoutDayKits({ date: '2026-11-06' }).strength;
 const W = '00000000-0000-4000-8000-0000000000a1';
@@ -179,6 +179,40 @@ describe('the active workout', () => {
 				reload.current.phase === 'completed' && reload.current.snapshot.view.workout
 			).toMatchObject({ id: W, status: 'completed', sessionRpe: 8 });
 			reload.close();
+		});
+
+		it('stops waiting on a finished workout whose write was refused, which took its record from memory', async () => {
+			const before = await createStore({ table: strengthTable, channel: null });
+			expect(await before.dispatch(startOf(W), kit).saved).toBe('saved');
+			const finish = createMutation(
+				'workout.finish',
+				{ workoutId: W, at: '2026-11-06T19:00:00.000Z', payload: {} },
+				fresh
+			);
+			expect(await before.dispatch(finish).saved).toBe('saved');
+			const page = new ActiveWorkout(async () => strengthTable);
+			await page.restore((code) => code());
+			if (page.current.phase !== 'completed') throw new Error('completed');
+			// A store whose snapshot says one write is waiting, then, once it is refused, nothing.
+			let held: WorkoutSnapshot | null = { ...page.current.snapshot, notSaved: [], pending: 1 };
+			let hear: (change: StoreChange) => void = () => {};
+			const store = {
+				onChange: (run: (change: StoreChange) => void) => ((hear = run), () => {}),
+				load: async () => held,
+				getActive: async () => null,
+				snapshot: () => held
+			} as unknown as WorkoutStore;
+			await page.connect((async () => ({
+				goOnline: async () => ({ store, stop: () => {} })
+			})) as unknown as ChunkLoad);
+			const waiting = () => page.current.phase === 'completed' && page.current.snapshot.pending;
+			expect(waiting()).toBe(1);
+
+			held = null;
+			hear({ type: 'view', workoutId: W });
+			expect(page.current.phase).toBe('completed');
+			expect(waiting()).toBe(0);
+			page.close();
 		});
 
 		describe('a write asked for before the store opens', () => {
