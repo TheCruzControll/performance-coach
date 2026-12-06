@@ -37,7 +37,7 @@ import {
 	gotoWorkout,
 	goToExercise,
 	injectMutation,
-	openClock,
+	openAllExercises,
 	openSets,
 	readOutbox,
 	seedWorkout,
@@ -63,7 +63,7 @@ type ManifestChunk = { file: string; css?: string[]; imports?: string[] };
  * Sets so far (its rows) and the set editor.
  */
 const SHEETS = [
-	'src/routes/workout/ExercisesSheet.svelte',
+	'src/routes/workout/ExercisesScreen.svelte',
 	'src/routes/workout/SetsSheet.svelte',
 	'src/routes/workout/SetEditor.svelte'
 ];
@@ -207,12 +207,11 @@ const ON_A_PHONE: WholeWorkoutWindow = {
 };
 
 const IN_A_DESKTOP_WINDOW: WholeWorkoutWindow = {
-	async logged(page, i, _name, sets) {
-		// All exercises (the clock sheet's row, where the side list's rows went in v2/10d) counts the
-		// sets logged offline, as the device holds them.
-		await (await openClock(page)).getByTestId('menu-exercises').click();
-		const list = page.getByTestId('workout-side');
-		await expect(list.getByRole('listitem').nth(i)).toContainText(`${sets} of ${sets} sets`);
+	async logged(page, i, _name, _sets) {
+		// All exercises (a screen beside the set, v2/11d) says Done for every exercise whose sets were
+		// all logged offline, as the device holds them.
+		const list = await openAllExercises(page);
+		await expect(list.getByTestId('exercise-row').nth(i)).toContainText('Done');
 		await closeSheet(page, 'workout-side');
 	},
 	screen: 'offline-whole-workout-done-desktop'

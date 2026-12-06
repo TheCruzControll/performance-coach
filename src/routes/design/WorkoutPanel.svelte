@@ -32,7 +32,7 @@
 	import SyncPill from '#lib/ui/workout/SyncPill.svelte';
 	import type { LoggedSet } from '#lib/domain/workout/index.ts';
 	import { targetWords } from '#lib/ui/workout/set-screen-words.ts';
-	import type ExercisesSheet from '../workout/ExercisesSheet.svelte';
+	import type ExercisesScreen from '../workout/ExercisesScreen.svelte';
 	import RestScreen from '../workout/RestScreen.svelte';
 	import SetScreen from '../workout/SetScreen.svelte';
 	import type SetsSheet from '../workout/SetsSheet.svelte';
@@ -40,6 +40,7 @@
 	import type WhatHappenedSheet from '../workout/WhatHappenedSheet.svelte';
 	import {
 		EXERCISE_ITEMS,
+		exercisesView,
 		HISTORY_FALLBACK,
 		HOLD,
 		NUMBERS,
@@ -127,11 +128,14 @@
 	let Stepper = $state.raw<typeof StepperSheet | null>(null);
 	let Happened = $state.raw<typeof WhatHappenedSheet | null>(null);
 	let Sets = $state.raw<typeof SetsSheet | null>(null);
-	let Exercises = $state.raw<typeof ExercisesSheet | null>(null);
+	let Exercises = $state.raw<typeof ExercisesScreen | null>(null);
 	let stepping = $state(false);
 	let happening = $state(false);
 	let listing = $state(false);
+	/** All exercises' specimen is drawn (it is a screen, not a sheet: inline, under its button). */
 	let going = $state(false);
+	/** What the screen last handed back, in words. */
+	let exercisesSaid = $state('nothing yet');
 	/** The set N1 or N2 is open on, which of them, and the field tapped. */
 	let stepper = $state.raw<{
 		set: SheetSet;
@@ -179,7 +183,8 @@
 	async function openExercises(event: MouseEvent) {
 		focusOn(event);
 		if (import.meta.env.SSR) return;
-		Exercises ??= (await import('../workout/ExercisesSheet.svelte')).default;
+		if (going) return void (going = false);
+		Exercises ??= (await import('../workout/ExercisesScreen.svelte')).default;
 		going = true;
 	}
 
@@ -295,9 +300,6 @@
 				onclick={(event) => openSets(event, 2)}
 				data-testid="open-sets-done">Every set done</Button
 			>
-			<Button variant="secondary" onclick={openExercises} data-testid="open-exercises"
-				>All exercises</Button
-			>
 		</div>
 		<p class="caption" data-testid="sheet-handed">Handed back: {handed}</p>
 
@@ -352,17 +354,40 @@
 				onadd={() => (handed = 'a set added: the workout shows it')}
 			/>
 		{/if}
-		{#if Exercises}
-			<Exercises
-				bind:open={going}
-				items={EXERCISE_ITEMS}
-				{current}
-				ongo={(position) => {
-					current = position;
-					handed = `now ${EXERCISE_ITEMS.find((item) => item.position === position)?.name}`;
-				}}
-			/>
+	</Section>
+
+	<Section title="All exercises" gap="md">
+		<p class="caption">
+			A screen beside the set, under the top line’s way back; the button shows it here and hides it.
+		</p>
+		<div class="inline">
+			<Button
+				variant="secondary"
+				aria-expanded={going}
+				onclick={openExercises}
+				data-testid="open-exercises">All exercises</Button
+			>
+		</div>
+		{#if Exercises && going}
+			<div class="exercises" data-testid="exercises-specimen">
+				<Exercises
+					view={exercisesView()}
+					items={EXERCISE_ITEMS.map((item) => ({
+						...item,
+						set: item.position === current ? 'Set 2 of 2' : undefined
+					}))}
+					{current}
+					ongo={(position) => {
+						current = position;
+						going = false;
+						exercisesSaid = `now ${EXERCISE_ITEMS.find((item) => item.position === position)?.name}`;
+					}}
+					onadd={() =>
+						(exercisesSaid = 'Add an exercise: the workout opens the picker over this screen')}
+				/>
+			</div>
 		{/if}
+		<p class="caption" data-testid="exercises-handed">Handed back: {exercisesSaid}</p>
 	</Section>
 
 	<Section title="Stopwatch" gap="md">
@@ -485,6 +510,13 @@
 	.screen {
 		display: flex;
 		max-width: 24.375rem; /* 390, Paper */
+	}
+
+	/* All exercises' specimen: the screen's 390 px column, in a frame. */
+	.exercises {
+		max-width: 24.375rem; /* 390, Paper */
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
 	}
 
 	/* The hold's block, as wide as the set screen's. */

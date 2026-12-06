@@ -71,6 +71,9 @@
     finished, the completed state is FinishScreen's Finished, the top line showing the sync status
     alone once a change has waited. Both are the view's full-height column, at a desk its centred
     one.
+  - focus, a screen in the set's place (v2/11d, ActiveWorkout.aside): the strength view's All
+    exercises. The top line holds its way back ('‹ Back squat') in the ×'s place, with no sync
+    status and no clock; the set is kept under it, hidden.
   - focus, a view's own back (v2/13, ActiveWorkout.back): a screen that is not the workout's main
     one (the run's Segments, a class's How was it?) takes the ×'s place for a back link worded as
     it asks ('‹ Interval 3'), with no clock. A class has no clock in the line at all, whatever it
@@ -210,6 +213,17 @@
 	);
 	/** Finished came from this page's Finish: its heading takes the focus. */
 	let landed = $state(false);
+
+	/**
+	 * The top line's way back, in the ×'s place (TopLine.svelte): Done's, else a screen in the set's
+	 * place (ActiveWorkout.aside, All exercises v2/11d), else a view's own (ActiveWorkout.back).
+	 */
+	const topBack = $derived.by(() => {
+		const { aside, back } = active;
+		if (reviewing) return { label: 'Workout', testid: 'keep-going', onclick: keepGoing };
+		if (aside) return { label: aside.label, testid: aside['data-testid'], onclick: aside.onback };
+		return back ? { label: back.label, testid: 'keep-going', onclick: back.go } : undefined;
+	});
 
 	/**
 	 * The page's title as Done found it. Svelte's <title> sets document.title and never puts it back
@@ -378,11 +392,7 @@
 		<!-- Done, and a view's own screen (ActiveWorkout.back), have the way back in the ×'s place, and
 		     no clock; Finished, the sync status alone, once a change has waited (v2/10g). A class has
 		     no clock in the line (v2/13, F7). -->
-		<Focus
-			title={waiting ? null : (shown?.workout.title ?? 'Workout')}
-			back={reviewing ? keepGoing : active.back?.go}
-			backLabel={reviewing ? undefined : active.back?.label}
-		>
+		<Focus title={waiting ? null : (shown?.workout.title ?? 'Workout')} back={topBack}>
 			{#snippet close()}
 				{#if shown && restore.phase === 'active' && Menu && active.store}
 					<Menu
@@ -395,10 +405,10 @@
 				{/if}
 			{/snippet}
 			{#snippet status()}
-				{#if restore.phase !== 'completed' || syncWaited}{@render syncStatus()}{/if}
+				{#if !active.aside && (restore.phase !== 'completed' || syncWaited)}{@render syncStatus()}{/if}
 			{/snippet}
 			{#snippet time()}
-				{#if shown && Clock && restore.phase === 'active' && !reviewing && !active.back && shown.workout.kind !== 'other'}<Clock
+				{#if shown && Clock && restore.phase === 'active' && !reviewing && !active.back && !active.aside && shown.workout.kind !== 'other'}<Clock
 						view={shown}
 						write={active.write}
 						{load}

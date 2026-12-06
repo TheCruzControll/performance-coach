@@ -454,32 +454,41 @@ test.describe('/design → Workout', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('All exercises lists the session, the current one marked, and a tap makes one current (v2/10c)', async ({
+	test('All exercises is a screen: the session’s rows, the current one marked, and a tap makes one current (v2/11d)', async ({
 		page
 	}) => {
 		const errors = trackConsoleErrors(page);
 		const panel = await openWorkoutPanel(page);
-		const exercises = await openSheet(panel, 'open-exercises');
-		// The side list's test id, so the journeys' helpers find the same list.
-		await expect(exercises).toHaveAttribute('data-testid', 'workout-side');
-		const items = exercises.getByRole('listitem');
-		await expect(items).toHaveCount(3);
-		await expect(items.nth(0)).toContainText('Romanian deadlift');
-		await expect(items.nth(0)).toContainText('2 of 2 sets');
+		const opener = panel.getByTestId('open-exercises');
+		await expect(panel.getByTestId('exercises-specimen')).toHaveCount(0);
+		await opener.click();
+		const exercises = panel.getByTestId('exercises-specimen').getByTestId('workout-side');
+		await expect(exercises).toBeVisible();
+		// A screen, not a dialog: the test id of the old side list, a heading, and no dialog.
+		await expect(page.locator('dialog[open]')).toHaveCount(0);
+		await expect(exercises.getByRole('heading', { level: 1 })).toHaveText('Lower body & pull');
+		await expect(exercises.getByTestId('exercises-line')).toHaveText('3 of 6 sets · 12:40');
+		const rows = exercises.getByTestId('exercise-row');
+		await expect(rows).toHaveText([
+			/^Romanian deadlift\s*Done\s*$/,
+			/^A1 Pull-up\s*Set 2 of 2\s*$/,
+			/^A2 Plank\s*2 × 0:45\s*$/
+		]);
 		const current = exercises.locator('[aria-current="step"]');
 		await expect(current).toHaveCount(1);
 		await expect(current).toContainText('A1 Pull-up');
-		await expect(current).toContainText('1 of 2 sets');
+		await expect(exercises.getByTestId('exercise-list-add')).toHaveText('Add an exercise');
 		await expectHitAreas(exercises.getByRole('button'));
 		await captureScreen(page, test.info(), 'design-workout-exercises');
-		await exercises.getByRole('button', { name: /^A2 Plank/ }).click();
+		await exercises.getByTestId('exercise-list-add').click();
+		await expect(panel.getByTestId('exercises-handed')).toHaveText(
+			'Handed back: Add an exercise: the workout opens the picker over this screen'
+		);
+		await rows.filter({ hasText: 'A2 Plank' }).click();
 		await expect(exercises).toBeHidden();
-		await expect(handed(panel)).toHaveText('Handed back: now Plank');
-		await expect(panel.getByTestId('open-exercises')).toBeFocused();
-		const again = await openSheet(panel, 'open-exercises');
-		await expect(again.locator('[aria-current="step"]')).toContainText('A2 Plank');
-		await page.keyboard.press('Escape');
-		await expect(again).toBeHidden();
+		await expect(panel.getByTestId('exercises-handed')).toHaveText('Handed back: now Plank');
+		await opener.click();
+		await expect(exercises.locator('[aria-current="step"]')).toContainText('A2 Plank');
 		await expectNoSideScroll(page);
 		expect(errors).toEqual([]);
 	});
@@ -530,8 +539,7 @@ test.describe('/design → Workout', () => {
 		const cases = [
 			['open-numbers', 'stepper-sheet', '[data-testid="use-numbers"]'],
 			['open-happened', 'what-happened', '[data-testid="logger-secondary"]'],
-			['open-sets-done', 'sets-sheet', '[data-testid="add-set"]'],
-			['open-exercises', 'workout-side', 'li button']
+			['open-sets-done', 'sets-sheet', '[data-testid="add-set"]']
 		] as const;
 		for (const [opener, testId, action] of cases) {
 			const sheet = await openSheet(panel, opener);

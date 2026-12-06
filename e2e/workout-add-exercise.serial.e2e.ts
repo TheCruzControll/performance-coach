@@ -30,6 +30,7 @@ import {
 	enterNumbers,
 	exerciseName,
 	goToExercise,
+	openAllExercises,
 	openClock,
 	openSets,
 	readOutbox,
@@ -399,7 +400,7 @@ test.describe('desktop', () => {
 		await page.keyboard.press('Enter');
 		await expect(dialog).toBeHidden();
 		await expect(heading(page)).toHaveText(first);
-		await (await openClock(page)).getByTestId('menu-exercises').click();
-		await expect(page.getByTestId('workout-side').locator('[aria-current]')).toContainText(first);
+		const list = await openAllExercises(page);
+		await expect(list.locator('[aria-current]')).toContainText(first);
 	});
 });

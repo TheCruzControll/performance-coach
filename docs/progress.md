@@ -353,6 +353,27 @@ and updates milestones.md.
   Leaving's), the step's sentence is the safe control's description, a failed discard puts the
   focus back on Discard it, and S9 and Done count open sets with one function. The e2e and unit
   runs are CI's to prove.
+- **Instrument v2 All exercises is a screen beside the set (`v2/11d`), the third of eleven for
+  `v2/11`.** The clock sheet's All exercises row now shows `ExercisesScreen.svelte` (renamed from
+  `ExercisesSheet`) in the set's place, not a sheet: the workout's title, '3 of 16 sets · 12:40'
+  (the planned sets done and the clock, ticking, or the paused reading), then one row per
+  exercise with its superset label and, at the end, what it says (`exerciseRowWords`): 'Set 2 of
+  4' on the current one (600, `aria-current="step"`), 'Done', 'Skipped', 'Stopped', 'Swapped for
+  today', 'Swapped for good', '1 of 3 sets', the plan's '3 × 10', 'Added'. Add an exercise, after
+  the last row, opens the picker sheet over it (11e makes the picker a screen). The top line shows
+  '‹ Back squat' instead of the × and the clock, with no sync word (`ActiveWorkout.aside`, new;
+  `TopLine`'s `back` is now `{ label, testid, onclick }`). The set's screens stay mounted under it,
+  hidden, so typed numbers, a rest and a hold go on. Back and Escape return with the focus on the
+  clock; a row is a goTo and the focus lands on the set's heading (`tabindex="-1"` on the set
+  headings); the page's title is 'All exercises · Performance Coach' while it shows. At a desk it
+  is the 390 px column read from the top, its heading 40 px under the top line. `MenuRow` gains
+  `quiet` and `plus`; `sheet-words.ts` gains `exercisesLine` and `exerciseRowWords`;
+  `set-screen-words.ts` exports `overviewRow` (the scheme). `ExerciseList.svelte` is deleted.
+  `/design` shows the screen inline under its own button. e2e: `goToExercise` and `showExercise`
+  pick a row by `exercise-row-name`; new `openAllExercises` waits for the clock's sheet to settle;
+  `workout-flow` gains the screen's behaviour test; the `workout-side` dialog walks became screen
+  walks. Estimated precache effect about +4.8 KB decoded (docs/performance.md); CI measures it.
+  The e2e and unit runs are CI's to prove.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
   Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
