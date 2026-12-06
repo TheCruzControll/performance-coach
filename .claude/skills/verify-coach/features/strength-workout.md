@@ -21,6 +21,13 @@ when a machine is taken, and finishes. The workout is then in History and Today 
   planned sets open asks 'Finish here?' (what it keeps and leaves as not done) before Done; Discard
   it says what it does, with a red Discard it and Keep going. A press on the sheet after Escape or
   Keep going discards nothing. Walk: `verify run e2e/workout-leave.e2e.ts`.
+- `all-exercises` is the clock sheet's All exercises row, now a screen in the set's place: the
+  workout's title, '3 of 16 sets · 12:40', a row per exercise with what it says at its end ('Set 2
+  of 4' on the current one, Done, '3 × 10') and Add an exercise; the top line shows '‹ Back squat'
+  in the ×'s place with no clock. Escape or the way back returns to the set with the focus on the
+  clock; a row shows that exercise with the focus on its heading; the page's title is 'All
+  exercises · Performance Coach' meanwhile. Walk: `verify run e2e/workout-flow.e2e.ts` (its All
+  exercises tests) and `verify run e2e/workout-strength.desktop.e2e.ts`.
 - `finish` ends the workout and shows it in History and in the exercise's own history.
 - `this-hurts` offers Stop and gentler options, and never push-through wording.
 - `dislike` removes an exercise from next week and lists it in Profile.

@@ -21,6 +21,7 @@ import {
 	enterNumbers,
 	expectFocusColumn,
 	gotoWorkout,
+	openAllExercises,
 	openClock,
 	seedWorkout,
 	workoutDay
@@ -174,7 +175,7 @@ test.describe('the workout screen on a desktop', () => {
 		await page.evaluate(() => (document.documentElement.style.fontSize = ''));
 	});
 
-	test('the numbers, What happened?, Sets so far, the clock’s sheet and All exercises open as 480 px dialogs centred in the window', async ({
+	test('the numbers, What happened?, Sets so far and the clock’s sheet open as 480 px dialogs centred in the window', async ({
 		page
 	}) => {
 		await openWorkout(page);
@@ -205,10 +206,54 @@ test.describe('the workout screen on a desktop', () => {
 		await expectNoSideScroll(page);
 		await closeSheet(page, 'clock-sheet');
 		await expect(clock, 'the focus back on the clock').toBeFocused();
-		await (await openClock(page)).getByTestId('menu-exercises').click();
-		await expect(page.getByTestId('workout-side')).toBeVisible();
-		await expectCentredDialog(page, page.getByTestId('workout-side'));
-		await closeSheet(page, 'workout-side');
+	});
+
+	test('All exercises is a screen: the 390 px column from the top, its heading 40 under the top line, the way back at the corner and no clock, at every desk width', async ({
+		page
+	}, testInfo) => {
+		await openWorkout(page);
+		await expect(close(page)).toBeVisible();
+		await openAllExercises(page);
+		const side = page.getByTestId('workout-side');
+		const title = side.getByRole('heading', { level: 1 });
+		await expect(title).toHaveText('Lower body & pull');
+		await expect(title).toBeFocused();
+		// A screen, not a dialog: no sheet is open, and the line has the way back, no × and no clock.
+		await expect(page.locator('dialog[open]')).toHaveCount(0);
+		await expect(page.getByTestId('exercises-back')).toHaveText(/Back squat/);
+		await expect(page.getByTestId('workout-menu-button')).toHaveCount(0);
+		await expect(page.getByTestId('workout-clock')).toHaveCount(0);
+		await captureScreen(page, testInfo, 'workout-exercises-desktop');
+		for (const size of WINDOWS) {
+			await page.setViewportSize(size);
+			await expectNoSideScroll(page);
+			const [line, heading, column, back] = await Promise.all([
+				boxOf(page.getByTestId('workout-header')),
+				boxOf(title),
+				boxOf(page.getByTestId('workout-main')),
+				boxOf(page.getByTestId('exercises-back'))
+			]);
+			expect(
+				Math.abs(heading.y - (line.y + line.height) - 40),
+				`the heading 40 under the top line at ${size.width}px`
+			).toBeLessThanOrEqual(1);
+			expect(
+				Math.abs(column.width - 390),
+				`the 390 px column at ${size.width}px`
+			).toBeLessThanOrEqual(1);
+			expect(
+				Math.abs(column.x + column.width / 2 - (await layoutWidth(page)) / 2),
+				`centred across at ${size.width}px`
+			).toBeLessThanOrEqual(2);
+			expect(Math.abs(back.x - 48), `the way back 48 px in at ${size.width}px`).toBeLessThanOrEqual(
+				1
+			);
+		}
+		for (const theme of ['dark', 'light'] as const) {
+			expect(await audit(page, theme), `All exercises, ${theme}`).toEqual([]);
+		}
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: 900 });
+		await expectNoSideScroll(page);
 	});
 
 	test('the set and the resting screen at a desk have no WCAG A/AA violations, dark and light', async ({

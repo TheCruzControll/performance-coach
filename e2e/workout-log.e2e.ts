@@ -20,6 +20,7 @@ import {
 	forceSafeArea,
 	gotoWorkout,
 	goToExercise,
+	openAllExercises,
 	openClock,
 	openSets,
 	readOutbox,
@@ -336,8 +337,8 @@ test.describe('logging a set (IndexedDB only)', () => {
 			states: ['now', 'todo', 'todo'],
 			exercise: 'A2 Plank'
 		});
-		await (await openClock(page)).getByTestId('menu-exercises').click();
-		await expect(page.getByTestId('workout-side').locator('[aria-current]')).toHaveText(/Plank/);
+		const list = await openAllExercises(page);
+		await expect(list.locator('[aria-current]')).toHaveText(/Plank/);
 		await closeSheet(page, 'workout-side');
 		// The plank logs a time, in m:ss, held (W6): its Done is Start, and held, Stop logs the
 		// seconds held (v2/10f).
@@ -490,6 +491,18 @@ test.describe('logging a set (IndexedDB only)', () => {
 		await expect(clock.getByTestId('menu-rest-pause')).toHaveText('Pause the rest');
 		await page.keyboard.press('Escape');
 		await expect(clock).toBeHidden();
+		// All exercises hides the set and its Try again, so it says the same itself (v2/11d review):
+		// the set never reached the outbox, and the top line's word would say 'Saved'.
+		const list = await openAllExercises(page);
+		await expect(list.getByTestId('aside-not-saved')).toContainText(
+			'This device is out of space, so that set wasn’t saved.'
+		);
+		await expect(list.getByTestId('aside-not-saved')).toHaveAttribute('role', 'alert');
+		await expect(list.getByTestId('aside-try-again')).toBeVisible();
+		await expect(page.getByTestId('workout-header')).not.toContainText('Saved');
+		expect(await audit(page)).toEqual([]);
+		await page.keyboard.press('Escape');
+		await expect(list).toBeHidden();
 
 		await liftPut(page);
 		await retry.click();
@@ -504,6 +517,23 @@ test.describe('logging a set (IndexedDB only)', () => {
 		const logs = await setLogs(page);
 		expect(logs).toHaveLength(1);
 		expect(logs[0]!.payload).toMatchObject({ setIndex: 1, weight: 100, reps: 10 });
+	});
+
+	test('All exercises’ Try again saves the set once, and the focus stays on its title', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '100' });
+		await failPuts(page);
+		await done(page).click();
+		await expect(page.getByTestId('not-saved')).toBeVisible();
+		const list = await openAllExercises(page);
+		await liftPut(page);
+		await list.getByTestId('aside-try-again').click();
+		// Saved: the line and its button go, and the focus is not dropped to the page.
+		await expect(list.getByTestId('aside-not-saved')).toBeHidden();
+		await expect(list.locator('#exercises-title')).toBeFocused();
+		await expect.poll(async () => (await setLogs(page)).length).toBe(1);
 	});
 
 	test('the logger never moves between sets, and nothing shifts', async ({ page }) => {

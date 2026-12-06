@@ -1769,6 +1769,20 @@ the fix round cost 0.7 KB. Main at `ff82393b` is 1,094.9 KB (run 47673216834), w
 1.3 KB under 1,100 KB once the row merges. The deletions in v2/11d, v2/11f, v2/11h and v2/11i take the overage back; plan their
 headroom from the measured figure.
 
+v2/11d (All exercises is a screen) could not be net zero as its spec expected: the screen is a
+heading, a ticking line, the row words, the aside plumbing in `StrengthView`, `Shell` and
+`TopLine`, and `MenuRow`'s `quiet`, `plus` and `haspopup`, against a sheet of 1 KB. CI measured it
+(run 47682094337, head `39eeeda5`): **293 files, 1,095.2 KB** decoded (462.7 KB gzip), against
+main's 292 files and 1,090.9 KB (run 47679998955): **+1 file and +4.3 KB**, over the spec's +1.5 KB
+per sub-row (its +3 KB for all of v2/11 is gone with this row); `/workout`'s initial JS is 58.2 KB
+(limit 62). Its review's fix round measured 293 files and 1,095.7 KB (+4.8 KB) and 58.3 KB (run
+47684502842, head `89990cc1`). The builder's estimate before the build, from compiling and minifying each changed
+file, was +4.8 KB (+4.95 KB before a trim pass), so the estimate ran 0.5 KB high. The extra file is
+`sheet-words.ts`, now imported by two lazy chunks. The +4 KB was accepted by the loop's lead (not
+the owner). PR 838 (zod and the schemas out of the precache) has since taken main to 286 files and
+1,036.0 KB (run 47682057830), so this row lands near 1,041 KB, and `v2/11f`, `v2/11h` and
+`v2/11i`'s deletions take some of this back; plan their headroom from the measured figure.
+
 ### Headroom and the M4 workout-screen plan
 
 The tightest route was `/train` at 55.5 KB of 60 KB (4.5 KB headroom) when this plan was made;

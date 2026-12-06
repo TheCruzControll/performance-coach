@@ -736,8 +736,11 @@ function amountOf(set: KitSet): string {
 	return min === max ? `${min}` : `${min}–${max}`;
 }
 
-/** The exercise's row (10): its first working or top set, else its first, and the sets like it. */
-function overviewRow({ exercise, sets }: KitExercise, label: string | null): OverviewRow {
+/**
+ * The exercise's row (10): its first working or top set, else its first, and the sets like it.
+ * All exercises (v2/11d) reads its `sets` for an exercise nothing is logged in.
+ */
+export function overviewRow({ exercise, sets }: KitExercise, label: string | null): OverviewRow {
 	const at = Math.max(
 		0,
 		sets.findIndex((set) => set.role === 'working' || set.role === 'top')

@@ -19,6 +19,7 @@ import {
 	closeSheet,
 	gotoWorkout,
 	injectMutation,
+	openAllExercises,
 	openSets,
 	readOutbox,
 	readWorkout,
@@ -400,6 +401,18 @@ test.describe('the workout sync status', () => {
 		await synced(page);
 		await expect(pill(page)).toHaveText('Saved');
 		expect(await rowsOf([bad.id])).toEqual([{ id: bad.id, weight: 100 }]);
+	});
+
+	test('a refused set stays in the top line while All exercises shows, which covers the set (v2/11d)', async ({
+		page
+	}) => {
+		const workoutId = await syncedWorkout(page);
+		await injectMutation(page, logOf(workoutId, 1, { weight: 1001 }));
+		await expect(pill(page)).toHaveText('1 needs attention');
+		await openAllExercises(page);
+		await expect(page.getByTestId('workout-header').getByTestId('sync-pill')).toHaveText(
+			'1 needs attention'
+		);
 	});
 
 	test('a start refused for a planned session that does not exist lands, with its set, kept unplanned', async ({
