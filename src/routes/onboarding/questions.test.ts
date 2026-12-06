@@ -3,7 +3,7 @@ import { WEEKDAYS, type Weekday } from '#lib/domain/profile/catalog.ts';
 import { ONBOARDING_STEPS, STEP_INFO } from '#lib/domain/profile/onboarding.ts';
 import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
 import type { Schedule } from '#lib/domain/profile/types.ts';
-import { scheduleDraft, tickedDays } from '#lib/ui/profile/schedule.ts';
+import { daysFromTicks, scheduleDraft, tickedDays } from '#lib/ui/profile/schedule.ts';
 import { muayThaiDraft, runningDraft } from '#lib/ui/profile/specifics.ts';
 import { baselinesDraft, baselinesPayload, newLift } from '#lib/ui/profile/strength.ts';
 import {
@@ -16,6 +16,7 @@ import {
 	RESUME_WHERE,
 	resumeLine,
 	savedOnLeaving,
+	settleDraft,
 	storeAfter,
 	storedThrough,
 	storeOf,
@@ -139,16 +140,51 @@ describe('questionsFor', () => {
 		expect(centred.map((q) => q.id)).toEqual(['length']);
 	});
 
-	it('gives the other optional steps but strength a skip that is a plain Skip of the whole step', () => {
+	it('words exercises’ and body’s skips as what happens instead, each skipping the whole step', () => {
+		const [favourites] = questionsFor('exercises', ALL);
+		expect(favourites).toMatchObject({
+			id: 'favourites',
+			title: 'Any favourites?',
+			lede: 'More of some, less of others.',
+			layout: 'top',
+			skip: { label: 'Skip, no strong feelings', does: 'step' }
+		});
+		const [body] = questionsFor('body', ALL);
+		expect(body).toMatchObject({
+			id: 'body',
+			title: 'Body and food',
+			lede: 'Only for fuelling and weight targets. It never overrides your training.',
+			layout: 'top',
+			skip: { label: 'Skip, plan without it', does: 'step' }
+		});
+	});
+
+	it('gives injuries no skip, though the step is optional: Continue with none stores none (Q9)', () => {
+		expect(STEP_INFO.injuries.optional).toBe(true);
+		const [injuries] = questionsFor('injuries', ALL);
+		expect(injuries).toMatchObject({
+			id: 'injuries',
+			title: 'Anything to work around?',
+			lede: 'I’ll plan around it, not through it.',
+			layout: 'top',
+			fields: ['injuries']
+		});
+		expect(injuries!.skip).toBeUndefined();
+	});
+
+	it('gives every step that is required no skip, and no question a plain Skip', () => {
 		for (const step of ONBOARDING_STEPS) {
-			if (step === 'strength' || SEVERAL[step]) continue;
-			const [question] = questionsFor(step, ALL);
-			if (STEP_INFO[step].optional) {
-				expect(question!.skip, step).toEqual({ label: 'Skip', does: 'step' });
-			} else {
-				expect(question!.skip, step).toBeUndefined();
+			for (const question of questionsFor(step, ALL)) {
+				if (!STEP_INFO[step].optional) expect(question.skip, question.id).toBeUndefined();
+				expect(question.skip?.label, question.id).not.toBe('Skip');
 			}
 		}
+	});
+
+	it('opens the exercises’ question at a refused exercise, whose error names the payload’s list', () => {
+		const exercises = questionsFor('exercises', ALL);
+		expect(questionOf(exercises, ['items.3.exercise'])?.id).toBe('favourites');
+		expect(questionOf(exercises, ['items'])?.id).toBe('favourites');
 	});
 
 	it('words strength’s skip as week one finding the lifts: the answer “I don’t know my numbers”', () => {
@@ -416,6 +452,60 @@ describe('what a step holds as stored, and what Back and Finish later save', () 
 			daysPerWeek: 5,
 			availableDays: ['mon', 'tue', 'wed', 'thu']
 		});
+	});
+});
+
+describe('settleDraft, what a save sets first', () => {
+	const settle = daysFromTicks as (draft: unknown) => void;
+	const week = questionsFor('schedule', NONE);
+	/** Five of six, as Profile → Schedule stores them. */
+	const fiveOfSix: Schedule = {
+		daysPerWeek: 5,
+		availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+		preferredTimes: [],
+		sessionMinutes: 60,
+		constraints: null,
+		commitments: [],
+		updatedAt: null
+	};
+
+	it('sets the days a week to the days ticked for the save, and takes them back for one that fails', () => {
+		// "Six days, continue" with nothing changed, offline: the save sets six, and fails.
+		const draft = scheduleDraft(fiveOfSix);
+		const store = storeOf(draft);
+		const unsettle = settleDraft(draft, settle);
+		expect(draft.daysPerWeek).toBe(6);
+		unsettle();
+		// The draft is as the owner left it: Back, once the connection is back, saves nothing,
+		// and Profile's five stay.
+		expect(draft).toEqual(scheduleDraft(fiveOfSix));
+		expect(savedOnLeaving(draft, week, store)).toBeNull();
+	});
+
+	it('takes back only what it set: an answer changed while the save was on its way stays', () => {
+		const draft = scheduleDraft(fiveOfSix);
+		draft.availableDays = ['mon', 'tue', 'wed', 'thu'];
+		const unsettle = settleDraft(draft, settle);
+		expect(draft.daysPerWeek).toBe(4);
+		draft.sessionMinutes = 90;
+		unsettle();
+		expect(draft).toMatchObject({
+			daysPerWeek: 5,
+			availableDays: ['mon', 'tue', 'wed', 'thu'],
+			sessionMinutes: 90
+		});
+	});
+
+	it('changes nothing, and has nothing to take back, for a step whose saves set nothing first', () => {
+		const draft = scheduleDraft(fiveOfSix);
+		settleDraft(draft)();
+		expect(draft).toEqual(scheduleDraft(fiveOfSix));
+		// Nothing to set: the days ticked are the days a week already.
+		const six = scheduleDraft({ ...fiveOfSix, daysPerWeek: 6 });
+		const unsettle = settleDraft(six, settle);
+		six.sessionMinutes = 75;
+		unsettle();
+		expect(six).toMatchObject({ daysPerWeek: 6, sessionMinutes: 75 });
 	});
 });
 

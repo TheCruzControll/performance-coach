@@ -39,12 +39,14 @@ export class SectionForm<T> {
 
 	/**
 	 * Validate and post to `action`; redirects (the next step) are followed. `quiet` is for
-	 * leaving the form: a failure is only returned, never shown or focused.
+	 * leaving the form: a failure is only returned, never shown or focused. `value` posts that in
+	 * place of the value being edited, which stays as it is on screen (onboarding's Back and Finish
+	 * later, which may post a step with part of it as stored).
 	 */
 	async submit(
 		action = '?/save',
 		fields?: Record<string, string>,
-		options: { validate?: boolean; quiet?: boolean } = {}
+		options: { validate?: boolean; quiet?: boolean; value?: T } = {}
 	): Promise<SaveOutcome> {
 		if (this.busy) return { ok: false, errors: {} };
 		this.busy = true;
@@ -52,7 +54,7 @@ export class SectionForm<T> {
 		// What is sent: edits made while the request is in flight stay unsaved. A JSON copy, as
 		// the section is posted and compared as JSON: `$state.snapshot` would add its clone
 		// helper to the Svelte runtime that every route loads.
-		const value = JSON.parse(JSON.stringify(this.value)) as T;
+		const value = JSON.parse(JSON.stringify(options.value ?? this.value)) as T;
 		try {
 			const outcome = await save(
 				action,

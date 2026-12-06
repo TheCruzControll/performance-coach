@@ -12,6 +12,8 @@
  * Running and Muay Thai, and equipment, are presentations of their own (v2/05d), a part per
  * question, on Profile's specifics and equipment drafts. The week is one too (v2/05e), on
  * Profile's schedule draft, whose days a week every save of the step sets to the days ticked.
+ * Injuries is Profile's InjuriesEditor in its setup layout, the exercises a presentation of their
+ * own on Profile's draft, and body Profile's BodyEditor as it is (v2/05f).
  */
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 import { EDITORS, type SectionEditor } from '#lib/ui/profile/editors.ts';
@@ -43,6 +45,18 @@ const OWN: Partial<Record<OnboardingStep, () => Promise<SectionEditor>>> = {
 			schema: 'specifics',
 			payload: specificsPayload as SectionEditor['payload'],
 			stored: specificsStored as SectionEditor['stored']
+		})),
+	// Profile's exercises, asked as one list of More and Less lines: the same draft, schema and
+	// payload, and the same search to add one.
+	exercises: () =>
+		Promise.all([
+			import('./steps/FavouritesStep.svelte'),
+			import('#lib/ui/profile/exercise-preferences.ts')
+		]).then(([step, { exercisesDraft, exercisesPayload }]) => ({
+			Editor: step.default as unknown as SectionEditor['Editor'],
+			draft: exercisesDraft as SectionEditor['draft'],
+			schema: 'exercises',
+			payload: exercisesPayload as SectionEditor['payload']
 		})),
 	// Profile's equipment, asked as Where and Kit: the same draft and schema.
 	equipment: () =>

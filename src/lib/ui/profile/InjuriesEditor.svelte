@@ -6,6 +6,11 @@
   sheets, what to leave out as one line of words, and any notes, then It's better now and Remove
   this injury. Saved with the section's Save. No injuries is a perfectly good answer. Rows are
   keyed by injury, so removing one never hands its state or its errors to the next.
+
+  In onboarding (`setup`; Paper, 2 · First run, "Injuries", "Injury sheet"; the v2/05 spec §4.7)
+  the rows and the injury's screen are the same, and the way to add one is the list's last line,
+  in secondary with no chevron: "Add an injury" with none listed, "Add another" under one or more.
+  With none it is just that line: "Nothing to work around." is not said.
 -->
 <script lang="ts">
 	import {
@@ -34,7 +39,7 @@
 	} from './injuries';
 	import { useSubScreens } from './subscreens.svelte.ts';
 
-	let { value = $bindable(), errors = {} }: EditorProps<InjuriesDraft> = $props();
+	let { value = $bindable(), errors = {}, setup = false }: EditorProps<InjuriesDraft> = $props();
 
 	const id = $props.id();
 	const areas = BODY_AREAS.map((a) => ({ value: a, label: BODY_AREA_LABEL[a] }));
@@ -150,6 +155,23 @@
 	});
 </script>
 
+<!-- An injury's row: its name, how much it limits you at its end; it opens the injury's screen. -->
+{#snippet row(injury: InjuryDraft, muted: boolean)}
+	<ListRow
+		title={named(injury)}
+		value={rowErrors[injury.key] ? 'Needs an answer' : injuryRowValue(injury)}
+		valueTone={rowErrors[injury.key] ? 'warning' : undefined}
+		{muted}
+		onclick={() => edit(injury)}
+		aria-invalid={rowErrors[injury.key] ? 'true' : undefined}
+		data-opens={SCREEN + injury.key}
+		data-testid="injury"
+	/>
+{/snippet}
+
+<!-- A line that is a way in, not an answer: no chevron. -->
+{#snippet plain()}{/snippet}
+
 {#if open}
 	{#each [open] as injury (injury.key)}
 		{@const own = rowErrors[injury.key] ?? {}}
@@ -222,41 +244,40 @@
 	{/each}
 {:else}
 	<div class="injuries">
-		{#if active.length}
+		{#if setup}
+			<!-- Onboarding: one list, its last line the way to add one (Paper, "Injuries"). -->
 			<div class="rows">
 				{#each active as injury (injury.key)}
-					<ListRow
-						title={named(injury)}
-						value={rowErrors[injury.key] ? 'Needs an answer' : injuryRowValue(injury)}
-						valueTone={rowErrors[injury.key] ? 'warning' : undefined}
-						onclick={() => edit(injury)}
-						aria-invalid={rowErrors[injury.key] ? 'true' : undefined}
-						data-opens={SCREEN + injury.key}
-						data-testid="injury"
-					/>
+					{@render row(injury, false)}
 				{/each}
+				<ListRow
+					title={active.length ? 'Add another' : 'Add an injury'}
+					muted
+					trailing={plain}
+					onclick={add}
+					data-testid="add-injury"
+				/>
 			</div>
 		{:else}
-			<p class="empty" data-testid="injuries-empty">Nothing to work around.</p>
+			{#if active.length}
+				<div class="rows">
+					{#each active as injury (injury.key)}
+						{@render row(injury, false)}
+					{/each}
+				</div>
+			{:else}
+				<p class="empty" data-testid="injuries-empty">Nothing to work around.</p>
+			{/if}
+			<!-- A text link as wide as its words (Paper), 8 px under the last row. -->
+			<div class="more">
+				<Button variant="link" onclick={add} data-testid="add-injury">Add an injury</Button>
+			</div>
 		{/if}
-		<!-- A text link as wide as its words (Paper), 8 px under the last row. -->
-		<div class="more">
-			<Button variant="link" onclick={add} data-testid="add-injury">Add an injury</Button>
-		</div>
 		{#if resolved.length}
 			<section class="group" aria-labelledby="{id}-better">
 				<h2 class="label" id="{id}-better">Better now</h2>
 				{#each resolved as injury (injury.key)}
-					<ListRow
-						title={named(injury)}
-						value={rowErrors[injury.key] ? 'Needs an answer' : injuryRowValue(injury)}
-						valueTone={rowErrors[injury.key] ? 'warning' : undefined}
-						muted
-						onclick={() => edit(injury)}
-						aria-invalid={rowErrors[injury.key] ? 'true' : undefined}
-						data-opens={SCREEN + injury.key}
-						data-testid="injury"
-					/>
+					{@render row(injury, true)}
 				{/each}
 			</section>
 		{/if}

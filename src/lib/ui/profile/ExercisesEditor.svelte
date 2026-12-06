@@ -14,14 +14,12 @@
 	import ListRow from '../components/ListRow.svelte';
 	import type { EditorProps } from './editors';
 	import ExerciseSearch from './ExerciseSearch.svelte';
-	import { listErrors, type ExercisesDraft } from './exercise-preferences';
+	import { LIST_MAX as MAX, listErrors, type ExercisesDraft } from './exercise-preferences';
 	import { useSubScreens } from './subscreens.svelte.ts';
 
 	let { value = $bindable(), errors = {} }: EditorProps<ExercisesDraft> = $props();
 
 	const id = $props.id();
-	// The schema takes up to 60 exercises in all: 30 a list keeps any mix within that.
-	const MAX = 30;
 	const SCREEN = 'add:';
 
 	const LISTS = [

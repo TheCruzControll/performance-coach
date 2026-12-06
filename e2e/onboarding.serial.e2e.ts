@@ -17,7 +17,11 @@
  * note, and Where's skip after its Continue keeps no gym type; Profile reads and edits what both
  * stored. The week asks which days (its button says how many, the days a week stored), how long
  * (the xl stepper, centred), when, and the classes (Profile's class screen) and a note; a double
- * tap on Back goes back one question, and Back stores the days ticked. A progress bar marks only
+ * tap on Back goes back one question, and Back stores the days ticked; a Continue on Days that
+ * cannot save leaves the days a week as stored, and Finish later posts Days as stored without
+ * showing it. Injuries has no skip: a line per injury on Profile's injury screen, the add line last
+ * ("Add an injury", then "Add another"). The exercises are More and Less lines, each added through
+ * Profile's search and taken out by its ×; Profile reads both. A progress bar marks only
  * completed or skipped
  * steps done, Skip is on optional steps only, Back and Finish later keep a changed step without
  * marking it done, and a review of every answer has Edit links that return to it (Back from there
@@ -39,6 +43,7 @@ import {
 	describeClass,
 	gotoHydrated,
 	openSheet,
+	pick,
 	profileAction,
 	query,
 	resetTrainingProfile,
@@ -303,20 +308,24 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 	await auditBothThemes(page, 'Muay Thai');
 	await moveOn(page, 'continue', 'equipment');
 
-	for (const [step, to] of [
-		['equipment', 'injuries'],
-		['injuries', 'exercises'],
-		['exercises', 'schedule']
-	] as const) {
-		await captureScreen(page, testInfo, `onboarding-${step}`);
-		await moveOn(page, 'skip', to);
-	}
+	await captureScreen(page, testInfo, 'onboarding-equipment');
+	await moveOn(page, 'skip', 'injuries');
+	// Injuries has no skip link (spec Q9): with none told, Continue stores none and the step is
+	// done. The exercises' skip says what happens instead.
+	await expect(skip(page)).toHaveCount(0);
+	await expect(page.getByTestId('add-injury')).toHaveText('Add an injury');
+	await captureScreen(page, testInfo, 'onboarding-injuries');
+	await moveOn(page, 'continue', 'exercises');
+	await expect(skip(page)).toHaveText('Skip, no strong feelings');
+	await captureScreen(page, testInfo, 'onboarding-exercises');
+	await moveOn(page, 'skip', 'schedule');
 
 	// The week, a question at a time: the four days ticked are the days a week (spec Q2).
 	await expect(skip(page)).toHaveCount(0);
 	await answerWeek(page, { days: ['Monday', 'Tuesday', 'Thursday', 'Saturday'] });
 	await captureScreen(page, testInfo, 'onboarding-schedule');
 	await moveOn(page, 'continue', 'body');
+	await expect(skip(page)).toHaveText('Skip, plan without it');
 	await captureScreen(page, testInfo, 'onboarding-body');
 	await moveOn(page, 'skip', 'review');
 
@@ -376,7 +385,7 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 			weight_unit: 'kg',
 			distance_unit: 'km',
 			baselines_unknown: true,
-			onboarding_skipped: ['equipment', 'injuries', 'exercises', 'body'],
+			onboarding_skipped: ['equipment', 'exercises', 'body'],
 			completed: true
 		}
 	]);
@@ -422,7 +431,7 @@ test('stopped at schedule: a new browser context picks up there, from /onboardin
 	await moveOn(page, 'continue', 'strength');
 	await moveOn(page, 'skip', 'equipment');
 	await moveOn(page, 'skip', 'injuries');
-	await moveOn(page, 'skip', 'exercises');
+	await moveOn(page, 'continue', 'exercises');
 	await moveOn(page, 'skip', 'schedule');
 
 	// The owner closes the app here; later, a new browser context with the same sign-in.
@@ -1635,6 +1644,139 @@ test('equipment: Kit says it ticked only where it did, and Where’s skip after 
 	expect(errors).toEqual([]);
 });
 
+test('injuries: no skip, the add line last; an injury told on its own screen is stored by Continue, and Profile reads it', async ({
+	page
+}, testInfo) => {
+	test.setTimeout(90_000);
+	const errors = trackConsoleErrors(page);
+	await gotoHydrated(page, '/onboarding/injuries');
+	await stepReady(page, 'injuries');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Anything to work around?');
+	await expect(page.getByText('I’ll plan around it, not through it.')).toBeVisible();
+	// No skip link (spec Q9), and with none told it is just the add line (Paper, "Injuries").
+	await expect(skip(page)).toHaveCount(0);
+	await expect(page.getByTestId('injuries-empty')).toHaveCount(0);
+	await expect(page.getByTestId('injury')).toHaveCount(0);
+	const add = page.getByTestId('add-injury');
+	await expect(add).toHaveText('Add an injury');
+	await captureScreen(page, testInfo, 'onboarding-injuries-none');
+	await auditBothThemes(page, 'injuries, none told');
+
+	// An injury on its own screen, Profile's: where, the side and how much it limits you.
+	await add.click();
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'New injury', exact: true })
+	).toBeFocused();
+	await expect(page.getByTestId('sub-back')).toHaveText('Injuries');
+	await pick(page, page, 'Where', 'Knee');
+	await pick(page, page, 'Side', 'Left');
+	await pick(page, page, 'How much it limits you', /^Mild/);
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'Left knee', exact: true })
+	).toBeVisible();
+	await page.getByTestId('sub-back').click();
+	const row = page.getByTestId('injury');
+	await expect(row).toHaveAccessibleName(/^Left knee\s*Mild$/);
+	await expect(row).toBeFocused();
+	// One told: the add line under it reads Add another.
+	await expect(add).toHaveText('Add another');
+	await captureScreen(page, testInfo, 'onboarding-injuries-one');
+	await auditBothThemes(page, 'injuries, one told');
+
+	// Continue stores it, as Profile's Save does, and the step is done, not skipped.
+	await moveOn(page, 'continue', 'exercises');
+	expect(await query('select body_area, side, severity, active from injuries')).toEqual([
+		{ body_area: 'knee', side: 'left', severity: 'mild', active: true }
+	]);
+	expect(
+		await query('select onboarding_completed, onboarding_skipped from athlete_profiles')
+	).toEqual([{ onboarding_completed: ['injuries'], onboarding_skipped: [] }]);
+
+	// Profile → Injuries reads it, with its own link to add another.
+	await gotoHydrated(page, '/profile/injuries');
+	await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
+	await expect(page.getByTestId('injury')).toHaveAccessibleName(/^Left knee\s*Mild$/);
+	await expect(page.getByTestId('add-injury')).toHaveText('Add an injury');
+	expect(errors).toEqual([]);
+});
+
+test('exercises: More and Less lines, each added through the search and taken out by its ×, stored as Profile stores them', async ({
+	page
+}, testInfo) => {
+	test.setTimeout(90_000);
+	const errors = trackConsoleErrors(page);
+	await gotoHydrated(page, '/onboarding/exercises');
+	await stepReady(page, 'exercises');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Any favourites?');
+	await expect(page.getByText('More of some, less of others.')).toBeVisible();
+	await expect(skip(page)).toHaveText('Skip, no strong feelings');
+	const likes = page.getByTestId('likes-row');
+	const dislikes = page.getByTestId('dislikes-row');
+	const addLike = page.getByTestId('add-likes');
+	const addDislike = page.getByTestId('add-dislikes');
+	await expect(likes).toHaveCount(0);
+	await expect(dislikes).toHaveCount(0);
+	await expect(addLike).toHaveText('Add one you like');
+	await expect(addDislike).toHaveText('Add one to swap out');
+	// Profile's note about pain is not here: the question's lede says what the list is for.
+	await expect(page.getByText('Pain or an injury goes under Injuries')).toHaveCount(0);
+	await auditBothThemes(page, 'favourites, none told');
+
+	// An add line opens Profile's search as a screen of the question, asking it in Paper's words.
+	const search = page.getByRole('searchbox', { name: 'Search exercises' });
+	const results = page.getByTestId('exercise-results');
+	await addLike.click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Which do you like?' })).toBeVisible();
+	await expect(page.getByTestId('sub-back')).toHaveText('Favourites');
+	await expect(search).toBeFocused();
+	await expect(results).toHaveAttribute('aria-busy', 'false');
+	await search.fill('front sq');
+	await captureScreen(page, testInfo, 'onboarding-favourites-search');
+	await results.getByRole('button', { name: 'Front squat', exact: true }).click();
+	await expect(addLike).toBeFocused();
+	// The owner's own words, kept as typed.
+	await addLike.click();
+	await expect(results).toHaveAttribute('aria-busy', 'false');
+	await search.fill('Turkish get-up');
+	await page.getByTestId('exercise-own').click();
+	await expect(addLike).toBeFocused();
+	await addDislike.click();
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'Which would you swap out?' })
+	).toBeVisible();
+	await expect(results).toHaveAttribute('aria-busy', 'false');
+	await search.fill('back squat');
+	await results.getByRole('button', { name: 'Back squat', exact: true }).click();
+	await expect(addDislike).toBeFocused();
+
+	// One list: each liked a line led by More, each to swap out a line led by Less.
+	await expect(likes).toHaveText([/^\s*More\s*Front squat\s*$/, /^\s*More\s*Turkish get-up\s*$/]);
+	await expect(dislikes).toHaveText([/^\s*Less\s*Back squat\s*$/]);
+	await captureScreen(page, testInfo, 'onboarding-favourites');
+	await auditBothThemes(page, 'favourites');
+
+	// The × takes one out, and the focus moves to the next one's.
+	await page.getByRole('button', { name: 'Remove Front squat', exact: true }).click();
+	await expect(likes).toHaveText([/^\s*More\s*Turkish get-up\s*$/]);
+	await expect(
+		page.getByRole('button', { name: 'Remove Turkish get-up', exact: true })
+	).toBeFocused();
+
+	// Continue stores both lists as Profile's Save does; Profile reads them.
+	await moveOn(page, 'continue', 'schedule');
+	expect(
+		await query('select exercise, sentiment from exercise_preferences order by exercise')
+	).toEqual([
+		{ exercise: 'Back squat', sentiment: 'dislike' },
+		{ exercise: 'Turkish get-up', sentiment: 'like' }
+	]);
+	await gotoHydrated(page, '/profile/exercises');
+	await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
+	await expect(page.getByTestId('likes').getByRole('listitem')).toHaveText(['Turkish get-up']);
+	await expect(page.getByTestId('dislikes').getByRole('listitem')).toHaveText(['Back squat']);
+	expect(errors).toEqual([]);
+});
+
 test('the week: which days, how long, when and what is fixed, a question each, stored as Profile stores it', async ({
 	page,
 	request
@@ -2357,5 +2499,86 @@ test.describe('with the service worker blocked (page.route must see every reques
 			{ onboarding_completed: [] }
 		]);
 		await page.unroute('**/onboarding/specifics?/save');
+	});
+
+	test('the week: Days’ Continue that cannot save, then Back, keeps the days a week stored', async ({
+		page,
+		request
+	}) => {
+		await profileAction(request, '/profile/schedule?/save', fiveOfSix);
+		await gotoHydrated(page, '/onboarding/schedule');
+		await stepReady(page, 'schedule');
+		await expect(next(page)).toHaveText('Six days, continue');
+		await page.route('**/onboarding/schedule?/save', (route) =>
+			route.abort('internetdisconnected')
+		);
+		await next(page).click();
+		await expect(page.getByTestId('step-error')).toHaveText(
+			'Can’t reach the server. Check your connection.'
+		);
+		await questionShown(page, 'days');
+		await expect(next(page)).toHaveText('Six days, continue');
+
+		// Back once the connection is back, nothing changed: the save that failed set nothing in the
+		// step, so Back has nothing to save, and Profile's five of six stay.
+		await page.unroute('**/onboarding/schedule?/save');
+		await page.getByTestId('step-back').click();
+		await expect(page).toHaveURL('/onboarding/exercises');
+		await stepReady(page, 'exercises');
+		expect(await weekDays()).toEqual([
+			{ days_per_week: 5, available_days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'] }
+		]);
+	});
+
+	test('the week: Finish later from Days with no day ticked stores the days as stored, and shows none ticked on its way', async ({
+		page,
+		request
+	}) => {
+		await profileAction(request, '/profile/schedule?/save', fiveOfSix);
+		await gotoHydrated(page, '/onboarding/schedule');
+		await stepReady(page, 'schedule');
+		// Days' Continue stores the six ticked; Session length is changed; back on Days, every day
+		// unticked, so Days cannot go on.
+		await next(page).click();
+		await nextQuestion(page, 'length');
+		const minutes = page.getByRole('spinbutton', { name: 'How long is a session?', exact: true });
+		await minutes.fill('75');
+		await minutes.press('Enter');
+		await expect(minutes).toHaveValue('75');
+		await page.getByTestId('step-back').click();
+		await nextQuestion(page, 'days');
+		const week = page.getByTestId('available-days');
+		const ticked = week.getByRole('checkbox', { checked: true });
+		for (const name of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) {
+			await week.getByRole('checkbox', { name, exact: true }).uncheck();
+		}
+		await expect(ticked).toHaveCount(0);
+		await expect(next(page)).toBeDisabled();
+
+		// Finish later saves the length, with Days as stored. While that save is on its way the
+		// screen is as the owner left it: no day ticked again.
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		let asked = false;
+		await page.route('**/onboarding/schedule?/save', async (route) => {
+			asked = true;
+			await held;
+			await route.continue();
+		});
+		await page.getByTestId('finish-later').click();
+		await expect.poll(() => asked, 'Finish later posts the step').toBe(true);
+		await expect(ticked).toHaveCount(0);
+		release();
+		await expect(page).toHaveURL('/today');
+		expect(
+			await query('select days_per_week, available_days, session_minutes from schedules')
+		).toEqual([
+			{
+				days_per_week: 6,
+				available_days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+				session_minutes: 75
+			}
+		]);
+		await page.unroute('**/onboarding/schedule?/save');
 	});
 });
