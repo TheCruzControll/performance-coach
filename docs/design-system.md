@@ -874,11 +874,14 @@ later-pass screen).
   workout, `/workout` has no header: 'What did you do' sits at
   the foot of the window with its × at the top, the sync pill beside it once a change has waited
   (a discard not yet synced), in the readable column from 1024 px.
-- **Workout history** (`/progress/workouts/[[id]]`): split. From 1024 px the list (waiting to sync,
-  then completed) beside the picked workout's detail on the same route (`aria-current`); with
-  none picked, a calm 'Pick a workout' card. Below 1024 px the list and the detail are separate
-  screens, and opening one moves focus to the detail's title. An exercise's name opens its history
-  as a centred dialog.
+- **Workout history** (`/progress/workouts/[[id]]`): split. One line a session (its day word, the
+  title and the length), grouped by week ('This week', 'Last week') then month, the workouts
+  waiting to send first as a group of rows that are not links; Show older is a text row. From
+  1024 px the list beside the picked workout's detail on the same route (`aria-current`); with
+  none picked, 'Pick a session and it shows here.' Below 1024 px the list and the detail are
+  separate screens, and opening one moves focus to the detail's title. Nothing finished, or a
+  failed read, is one readable column: a statement at the foot with one button. An exercise's name
+  opens its history as a centred dialog.
 
 ### Verification
 
@@ -1109,7 +1112,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 - **Run and class pages.** The header spans the page; under it the side column
   (`--content-list`) holds a run's segments beside the main column at the readable width
   (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13`.
-- **History.** The list beside the picked workout's detail, 'Pick a workout' when none is picked.
+- **History.** The list beside the picked workout's detail, 'Pick a session and it shows here.' when none is picked.
 - **The resume line.** On the rail layout it docks at the bottom of the content column, inset by
   the rail, and the content's bottom padding grows with it (`--resume-inset`), so it covers nothing.
 - Every control has a hover state for fine pointers and a `:focus-visible` ring; the steppers
@@ -1157,7 +1160,8 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `RunView`, `SegmentFields`       | The run: the current segment's distance, time and heart rate (nudged or typed, the pace worked out as they change), Log segment, the segments, the totals, RPE and notes. Options (the run's quick actions) beside Log segment.                                                                             |
 | `OtherView`                      | `src/routes/workout/session`. The plan's line or 'Today · your own session', a 52 px duration stepper, then What kind, Effort (`EffortScale`, 1 to 10), Notes, More to keep (`KeepRows`), Session options: rows opening sheets.                                                                             |
 | `SessionFields`                  | The Fix editor's fields (`OtherFixSheet`): type, duration, RPE chips, each metric's control (`MetricField`) and notes; unchanged until v2/12.                                                                                                                                                               |
-| `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History, newest first: waiting to sync (not links), then each workout's dot, title, date, duration and key number; one 44 px link, `aria-current`.                                                                                                                    |
+| `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History's groups: the workouts waiting to send (not links), then each week or month under its label, one `PastRows` each; Show older is the page's.                                                                                                                   |
+| `PastRows`                       | `src/routes/(app)/progress/workouts`. Route-local. A 60 px row with a hairline: its day, name and up to two values; a link, a button or a div. A list's figure is read out only; `aria-current` sets the name in 600.                                                                                       |
 | `WorkoutDetail`                  | One workout in words: its numbers, PRs, sets with RPE and states, a run's segments (`RunDetail`) or a session's metrics (`OtherDetail`); a name opens its history sheet.                                                                                                                                    |
 | `ResumeBar`                      | `src/routes/(app)`. One plain line on the tab bar: Resume {title} with the time, the sync pill and a chevron, N changes waiting to sync, or Continue here on Today; it raises `--resume-inset`, so it covers nothing.                                                                                       |
 | `HeldScreen`                     | `src/routes/(app)`. While another screen loads: its last copy dimmed to 40 %, else the tab's title and four short bars (aria-busy, 'Loading Train'); inert, fixed over the column under the nav.                                                                                                            |

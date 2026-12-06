@@ -320,8 +320,10 @@ test.describe('a workout in progress on this device', () => {
 			await expect(resumeLink(page)).toContainText('2 changes waiting to sync');
 			await resumeLink(page).click();
 			await expect(page).toHaveURL(/\/progress\/workouts$/);
-			// History's own badge, not the bar's 'N changes waiting to sync' below <main>.
-			await expect(page.locator('main#main').getByText('Waiting to sync')).toBeVisible();
+			// History's own group, not the bar's 'N changes waiting to sync' below <main>.
+			await expect(
+				page.locator('main#main').getByText('Waiting to send, saved on this device')
+			).toBeVisible();
 			await expect(bar(page)).toBeVisible();
 
 			// The network is back: the bar's engine sends both changes from History.
@@ -335,7 +337,7 @@ test.describe('a workout in progress on this device', () => {
 			);
 			expect(rows).toEqual([{ status: 'completed' }]);
 			await page.reload();
-			await expect(page.getByText('Waiting to sync')).toHaveCount(0);
+			await expect(page.getByText('Waiting to send, saved on this device')).toHaveCount(0);
 			await expect(page.getByTestId('workout-row')).toContainText(strength.title);
 		});
 	});

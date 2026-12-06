@@ -149,6 +149,22 @@ and updates milestones.md.
   draws the list from them. `getWorkoutDetail`'s planned exercises gain `working`, the planned sets
   that are not a warm-up or a ramp. Nothing is added to a route's script, styles or the precache.
   The integration test and the unit tests are CI's to prove.
+- **Instrument v2 History's list (`v2/16b`), the second of five for `v2/16`.** One line a session,
+  grouped by week and month: its day word ('Today', 'Wed', 'Sat 3'), the title and the length
+  ('58 min', '1 h 02'), the figure ('3 sets', '1.4 km') read out only, from `pastRow` and the
+  new route-local `PastRows`. The workouts finished on this device and not sent yet are the first
+  group, 'Waiting to send, saved on this device', each with its length (the finish still waiting
+  to send, else the server's row), read by `waiting.ts`, split from `probe.ts` so the shell,
+  which the service worker precaches, carries none of it; the day and length words the browser
+  says live in `past-days.ts`, which imports nothing, so the History script reaches no module the
+  precached tabs share. Show older is a text row with a one-line
+  failure. Nothing finished, and a failed read, are a statement at the foot with one button;
+  nothing picked at a desk reads 'Pick a session and it shows here.'. The detail beside the list
+  is still the old one (`v2/16c`). Carried from `v2/16a`'s review: an exercise with only a warm-up
+  reads 'Warm-up only', a session's planned line counts the planned working sets, `detailView`'s
+  output is pinned by snapshots until `v2/16c` deletes it, and `docs/decisions.md` has the three
+  defaults `v2/16a` built. `workout-history.serial` and `workout-resume.serial` (its words)
+  changed; the e2e run, the budgets and the integration test are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

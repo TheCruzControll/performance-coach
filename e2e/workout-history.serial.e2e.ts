@@ -2,9 +2,10 @@
  * Workout History (src/routes/(app)/progress/workouts/[[id]]): every completed workout newest
  * first, 20 at a time, each opening its detail: every set with its RPE and its skipped, extra and
  * missed marks, the best e1RM labelled estimated, substitutions, pain notes, a run's segments and
- * a session's metrics. Finished workouts this device has not synced yet sit on top as 'Waiting to
- * sync'. Empty, not-found, failed-load and offline states are designed. At 1440 × 900 the list
- * sits beside the selected workout's detail on the same route.
+ * a session's metrics. The list is one line a session, grouped by week (then month); finished
+ * workouts this device has not synced yet sit on top as 'Waiting to send'. Empty, not-found,
+ * failed-load and offline states are designed. At 1440 × 900 the list sits beside the selected
+ * workout's detail on the same route.
  *
  * Workouts are seeded through the real sync API with the page's request context (its cookie and
  * Origin), as a device would send them. Serial: workouts are the one owner's, and every test
@@ -23,7 +24,7 @@ import type {
 	SyncResponse
 } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
-import { DESKTOP, expectNoSideScroll } from './desktop';
+import { DESKTOP, DESKTOP_WIDTHS, expectNoSideScroll } from './desktop';
 import {
 	captureScreen,
 	gotoHydrated,
@@ -186,8 +187,8 @@ function runWorkout(startedAt: number) {
 	return w;
 }
 
-function classWorkout(startedAt: number) {
-	const w = workout(adHoc(kits.other), startedAt);
+function classWorkout(startedAt: number, title?: string) {
+	const w = workout({ ...adHoc(kits.other), ...(title ? { title } : {}) }, startedAt);
 	w.add('other.log', {
 		payload: {
 			kind: 'class',
@@ -276,6 +277,17 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		await expect(rows(page).nth(0)).toContainText('50 min');
 		await expect(rows(page).nth(1)).toContainText('1.4 km');
 		await expect(rows(page).nth(2)).toContainText(kits.other.title);
+		// One line a session: the day word, the title and the length, under its week.
+		await expect(page.getByTestId('history-group').getByTestId('workout-row')).toHaveCount(3);
+		for (const group of await page.getByTestId('history-group').all()) {
+			await expect(group.locator('p.label')).toHaveText(/^(This week|Last week)$/);
+		}
+		await expect(rows(page).nth(0).locator('.lead')).toHaveText(
+			/^(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/
+		);
+		await expect(rows(page).nth(0).locator('.title')).toHaveText(kits.strength.title);
+		await expect(rows(page).nth(0).locator('.value')).toHaveText('50 min');
+		await expect(rows(page).nth(0).locator('.figure')).toHaveText('3 sets');
 		await expect(page.getByTestId('show-older')).toHaveCount(0);
 		await expect(page.getByTestId('history-empty')).toHaveCount(0);
 		await captureScreen(page, testInfo, 'history-list');
@@ -346,13 +358,30 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		}, testInfo) => {
 			await gotoHydrated(page, HISTORY);
 			await expectNoSideScroll(page);
-			await expect(page.getByTestId('pick-workout')).toContainText('Pick a workout');
+			await expect(page.getByTestId('pick-workout')).toContainText(
+				'Pick a session and it shows here.'
+			);
+
+			// The list's own column: the title above the first label above the first row.
+			const title = (await heading(page).boundingBox())!;
+			const label = (await page
+				.getByTestId('history-group')
+				.first()
+				.locator('p.label')
+				.boundingBox())!;
+			const top = (await rows(page).first().boundingBox())!;
+			expect(label.y, 'the first label is below the title').toBeGreaterThanOrEqual(
+				title.y + title.height - 1
+			);
+			expect(top.y, 'the first row is below its label').toBeGreaterThanOrEqual(
+				label.y + label.height - 1
+			);
 
 			const first = rowFor(page, strength.workoutId);
-			const border = () => first.evaluate((el) => getComputedStyle(el).borderColor);
-			const resting = await border();
+			const colour = () => first.evaluate((el) => getComputedStyle(el).color);
+			const resting = await colour();
 			await first.hover();
-			await expect.poll(border).not.toBe(resting);
+			await expect.poll(colour).not.toBe(resting);
 			await page.mouse.move(720, 880);
 
 			for (let i = 0; i < 20 && !(await first.evaluate((a) => a === document.activeElement)); i++) {
@@ -368,10 +397,13 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 			await expect(first).toBeFocused();
 			await expect(first).toHaveAttribute('aria-current', 'page');
 			await expect(rows(page)).toHaveCount(3);
-			const list = await rows(page).first().boundingBox();
-			const shown = await detail(page).boundingBox();
-			expect(list!.x + list!.width, 'the list is left of the detail').toBeLessThanOrEqual(shown!.x);
-			expect(Math.abs(list!.y - shown!.y), 'side by side').toBeLessThan(80);
+			const list = (await page.getByTestId('history-list').boundingBox())!;
+			const shown = (await detail(page).boundingBox())!;
+			expect(
+				list.x + list.width + 56,
+				'the detail starts 56 px or more from the list'
+			).toBeLessThanOrEqual(shown.x + 1);
+			expect(Math.abs(list.y - shown.y), 'side by side').toBeLessThan(80);
 			await expectNoSideScroll(page);
 			await captureScreen(page, testInfo, 'desktop-history-detail');
 
@@ -388,6 +420,19 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 			await expect(rowFor(page, run.workoutId)).toHaveAttribute('aria-current', 'page');
 			await expect(detail(page).getByTestId('workout-segment')).toHaveCount(2);
 		});
+
+		test('neither column scrolls sideways from 1024 to 1920 px, nothing picked or a workout open', async ({
+			page
+		}) => {
+			for (const path of [HISTORY, `${HISTORY}/${strength.workoutId}`]) {
+				await gotoHydrated(page, path);
+				for (const width of DESKTOP_WIDTHS) {
+					await page.setViewportSize({ width, height: 900 });
+					await expectNoSideScroll(page);
+					await expect(page.getByTestId('history-list')).toBeVisible();
+				}
+			}
+		});
 	});
 });
 
@@ -395,9 +440,15 @@ test('with nothing finished, History is empty, with no way to open a workout', a
 	page
 }, testInfo) => {
 	await gotoHydrated(page, HISTORY);
-	await expect(page.getByTestId('history-empty')).toContainText('No workouts yet');
+	await expect(page.getByTestId('history-empty')).toContainText('No sessions yet');
+	await expect(page.getByTestId('history-empty')).toContainText(
+		'Every session you finish is kept here'
+	);
 	await expect(rows(page)).toHaveCount(0);
 	await expect(page.locator('main a[href^="/workout"]')).toHaveCount(0);
+	// The one filled button leads to Today, never into a workout.
+	await expect(page.getByTestId('history-start')).toHaveText('Start today’s session');
+	await expect(page.getByTestId('history-start')).toHaveAttribute('href', '/today');
 	await captureScreen(page, testInfo, 'history-empty');
 	await auditThemes(page, HISTORY);
 });
@@ -408,6 +459,35 @@ test('an unknown or malformed id is the 404 page, in the shell', async ({ page }
 		expect(response?.status(), path).toBe(404);
 		await expect(page.getByTestId('error-view'), path).toHaveAttribute('data-kind', 'not-found');
 		await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
+	}
+});
+
+test('a long title wraps inside its row, the length stays on one line and nothing scrolls sideways', async ({
+	page
+}) => {
+	const LONG = 'Upper body push, pull and legs'; // 30 characters
+	expect(LONG).toHaveLength(30);
+	await sync(page, classWorkout(Date.now() - DAY, LONG).mutations);
+	for (const size of [
+		{ width: 320, height: 640 },
+		{ width: 393, height: 659 }
+	]) {
+		await page.setViewportSize(size);
+		await gotoHydrated(page, HISTORY);
+		const row = rows(page).first();
+		await expect(row.locator('.title')).toHaveText(LONG);
+		await expectNoSideScroll(page);
+		const box = (await row.boundingBox())!;
+		expect(box.x + box.width, `the row ends inside a ${size.width} px window`).toBeLessThanOrEqual(
+			size.width
+		);
+		const value = (await row.locator('.value').boundingBox())!;
+		expect(value.height, 'the length is one line').toBeLessThan(30);
+		await expect(row.locator('.value')).toHaveText('1 h');
+		if (size.width === 320) {
+			const title = (await row.locator('.title').boundingBox())!;
+			expect(title.height, 'the title wraps inside its row').toBeGreaterThan(30);
+		}
 	}
 });
 
@@ -451,7 +531,7 @@ test.describe('with the network in the test’s hands', () => {
 	// page.route never sees a request from a page the service worker controls on WebKit.
 	test.use({ serviceWorkers: 'block' });
 
-	test('a finished workout on this device, not synced yet, is on top as Waiting to sync', async ({
+	test('a finished workout on this device, not synced yet, is on top as Waiting to send', async ({
 		page
 	}) => {
 		const strength = strengthWorkout(Date.now() - DAY);
@@ -489,8 +569,12 @@ test.describe('with the network in the test’s hands', () => {
 		const waiting = page.getByTestId('workout-waiting');
 		await expect(waiting).toHaveCount(1);
 		await expect(waiting).toContainText(kits.other.title);
-		await expect(waiting).toContainText('Waiting to sync');
-		await expect(waiting.locator('a')).toHaveCount(0);
+		await expect(waiting.locator('.lead')).toHaveText(/^(Today|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/);
+		await expect(page.getByTestId('history-waiting')).toContainText(
+			'Waiting to send, saved on this device'
+		);
+		await expect(page.getByTestId('history-waiting')).not.toContainText('Waiting to sync');
+		await expect(page.getByTestId('history-waiting').locator('a')).toHaveCount(0);
 		await expect(rows(page)).toHaveCount(1);
 		// It is listed first, above the synced workout.
 		const [above, below] = [await waiting.boundingBox(), await rows(page).boundingBox()];
@@ -537,7 +621,7 @@ test.describe('with the network in the test’s hands', () => {
 		);
 		await page.getByTestId('workout-history-row').click();
 		const card = page.getByTestId('history-error');
-		await expect(card).toContainText('Couldn’t load your workouts');
+		await expect(card).toContainText('Your history didn’t load');
 		await card.getByRole('button', { name: 'Try again' }).click();
 		await expect(page.getByTestId('history-empty')).toBeVisible();
 		await expect(card).toHaveCount(0);
