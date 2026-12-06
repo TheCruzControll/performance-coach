@@ -8,11 +8,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **Onboarding's review is still one block per step under the v2 frame (v2/05a).** Every other
-  step asks its own questions since v2/05f. The review's gap states ("Pick your days", "Add a
-  goal") and its "Six days, about an hour" line wait for v2/05g: until then it says "6 days a
-  week". Found while building the frame: `src/routes/onboarding/[[step]]/Step.svelte` renders
-  `ProfileSummary` on the review. Closed by: v2/05g.
+- **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
+  The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
+  line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),
+  then Not told. Not told is read from what is stored, not from the steps skipped: injuries has no
+  skip, and a skipped step Profile filled is told. Specifics' word there is "running and Muay
+  Thai" even with only one in play (the deployed journey's half marathon). Three goals or more
+  read "…, then 2 more"; injuries all better now read "Nothing to work around"; a lift's line is
+  its 1RM by name, an estimate marked ≈. A Start coaching refused for a change made elsewhere is
+  said by the red line and the focus on the button, with no alert. The Muay Thai line opens its
+  question (`?q=muay-thai`), whose Back is Running, as on any second question. Rows in
+  `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
 - **v2/05f defaults the owner has not confirmed change what injuries and the exercises offer
   (spec Q6, Q9, Q21).** Injuries has no skip link: with none told, Continue stores none and marks
   the step completed, where the old Skip marked it skipped (a crafted skip is still taken); the
@@ -82,12 +88,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   §3.6).** Paper's "Onboarding question" and "Onboarding review" centre the 480 px column in the
   window; the build anchors it under the header, so the segments and title stay put while a body
   loads. Found in the first fix round of v2/05a: the centred column moved the segments and title
-  when an editor arrived, and the review's Start coaching sat below the window. Until 05g the desk
-  column is also the window's height (v2/05a's amendment, spec §3.6): a body taller than the room
-  left scrolls inside the column, and the page does not scroll at a desk. That is an interim, not
-  Paper's frame. The decision is a row in `docs/decisions.md`. Closed by: 05g, whose short bodies
-  let the frame be §3.6 as drawn, and the owner's answer to Q-A (centred both ways, or anchored at
-  the top).
+  when an editor arrived, and the review's Start coaching sat below the window. The desk column is
+  also the window's height (v2/05a's amendment, spec §3.6): a body taller than the room left
+  scrolls inside the column, and the page does not scroll at a desk. That is not Paper's frame.
+  v2/05g kept it: Kit's whole list, many classes or 30 favourites are still taller than a window,
+  and a body arriving under an unbounded column moves Continue (the CLS limit). The decisions are
+  rows in `docs/decisions.md`. Closed by: the owner's answer to Q-A (centred both ways, or anchored
+  at the top), and a row that replaces the bounded frame.
 - **At 200 % text, onboarding's bounded desk frame leaves its body little room (v2/05a).**
   Everything in the column but the body is fixed: 32.25 rem on a step with a two-line title, a lede
   and a skip link (518 px at 100 %; the welcome 24.125 rem). At 200 % zoom a 2560 × 1440 screen's
@@ -96,7 +103,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   200 % text size): in a window shorter than that and the rest (36 rem, 576 px at 100 %) the step
   outgrows the window and the page scrolls, Continue below the fold, rather than the body shrinking
   to nothing. Computed from the CSS, not measured. Found in the review of v2/05a's frame. Closed
-  by: 05g, whose short bodies let the frame be §3.6 as drawn.
+  by: the row that replaces the bounded frame (v2/05g kept it; the entry above).
 
 - **A browser without passkeys sends the owner to a recovery code it cannot finish.** The
   sign-in screen's "Not in this browser" state (v2/04a, Paper's "A browser without passkeys")

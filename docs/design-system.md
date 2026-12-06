@@ -806,7 +806,13 @@ later-pass screen).
   a line led by 'More', each to swap out one led by 'Less', each with its ×, then 'Add one you
   like' and 'Add one to swap out', which open Profile's search (`ExerciseSearch`) as a sub-screen
   ('Which do you like?', 'Which would you swap out?', its back link 'Favourites'). Body is
-  Profile's `BodyEditor` as it is. The actions are an
+  Profile's `BodyEditor` as it is. The review is a line per answer (v2/05g;
+  `steps/ReviewList.svelte`, its words `src/lib/ui/profile/summary.ts`): a `ListRow` link each,
+  its word in a 96 px `lead` column (112 px from 1024 px) and a chevron, opening the step (or its
+  question, `?q=`) and coming back: Goals, Training, Week and Where, then each other step
+  answered, then Not told in secondary. What Start coaching needs and is missing is its line's one
+  red line ('Add a goal', 'Pick your days'), the lede counts the things left, and the button says
+  the first and goes to it. The actions are an
   error line in danger, the one primary Continue at `lg` with no arrow, and the skip link
   (`ghost sm`, on optional steps, injuries excepted; on exercises "Skip, no strong feelings" and
   on body "Skip, plan without it", the whole step; on strength "Skip, week one will find them", the answer
@@ -821,13 +827,12 @@ later-pass screen).
   the window and anchored at its top under the header (a default, see `docs/decisions.md`), with
   no card and no glow: Back and Finish later at the window's corners (48 px in, 40
   px down), the segments 2 px tall, Continue 260 px wide under the form. The column is the window's
-  height (the bounded desk frame of the v2/05a amendment, an interim until 05g): the body takes the
+  height (the bounded desk frame of the v2/05a amendment, which v2/05g keeps): the body takes the
   room that is left and scrolls inside the column, a control's focus ring stays inside it, and the
   actions sit under it, in the window. The page does not scroll at a desk, unless the window is too
   short for the body's 7.5 rem floor and the rest (`docs/known-issues.md`). A body still loading is
   empty and keeps its height, so the actions do not move when the editor arrives.
-  Tablets (40 to 64 rem) take the phone's layout in a `--content-readable` column. The review's
-  two-column blocks are v2/05g's to change; in v2/05a it is one column.
+  Tablets (40 to 64 rem) take the phone's layout in a `--content-readable` column.
 - **Train** (`/train`): readable (Instrument v2, v2/07a1). On a phone and from 1024 px alike,
   one column: the week's place and its arrows, its title and what is done, `WeekLines`, the
   week's one line and More. The line opens `WeekNoteSheet` and More opens `MoreSheet` (v2/07a2),

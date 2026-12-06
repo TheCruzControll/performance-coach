@@ -36,6 +36,7 @@ import {
 	deviceToday,
 	expect,
 	expectDetail,
+	expectReview,
 	finishWorkout,
 	gotoHydrated,
 	historyAfterDone,
@@ -218,11 +219,19 @@ test(
 			await moveOn(page, 'continue', 'body');
 			await moveOn(page, 'skip', 'review');
 
-			await expect(page.getByTestId('summary-goals').locator('.ranked .strong')).toHaveText([
-				STRENGTH_GOAL,
-				RACE
+			// The review, a line per answer: the goals in order, the four days at the suggested
+			// hour, every 1RM blank; running, where, the exercises and body skipped, no injury told.
+			await expectReview(page, [
+				['goals', `Goals ${STRENGTH_GOAL}, then ${RACE}`],
+				['experience', 'Training Half / marathon, Strength'],
+				['schedule', 'Week Four days, about an hour'],
+				['welcome', `Name ${CALLED} · kg, km`],
+				['strength', 'Lifts Week one finds them'],
+				[
+					'not-told',
+					'Not told Running and Muay Thai, where you train, injuries, favourites, body weight'
+				]
 			]);
-			await expect(page.getByTestId('summary-schedule')).toContainText('4 days a week');
 			await shoot(page, testInfo, '2-review');
 			await page.getByTestId('step-continue').click();
 			await expect(page).toHaveURL(/\/today$/);

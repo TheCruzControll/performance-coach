@@ -57,12 +57,20 @@
 
 	const addLink = (list: List) => () =>
 		document.querySelector<HTMLElement>(`[data-testid="add-${list.key}"]`);
+	/** The list's last ×, read once the list is back on screen (the search closed). */
+	const lastRemove = (list: List) =>
+		[
+			...(root?.querySelectorAll<HTMLElement>(`[data-testid="${list.key}"] .remove button`) ?? [])
+		].at(-1);
 
 	function search(list: List) {
 		subs?.open({ id: SCREEN + list.key, title: list.question, back: 'Exercises', statement: true });
 	}
 
-	/** The picked name joins the list, once in any case; the search closes on its Add link. */
+	/**
+	 * The picked name joins the list, once in any case; the search closes on its Add link, or on
+	 * the list's last × once the pick has filled it (the link is then disabled, and opens nothing).
+	 */
 	function pick(list: List, name: string) {
 		const names = value[list.key];
 		const held = names.some((n) => n.toLowerCase() === name.toLowerCase());
@@ -71,7 +79,7 @@
 			names.push(name);
 			announce(`Added ${name}`);
 		}
-		subs?.close(addLink(list));
+		subs?.close(() => lastRemove(list) ?? addLink(list)());
 	}
 
 	/** The row goes: the focus to the next one's remove, the one before, or the list's Add. */
@@ -133,7 +141,7 @@
 						variant="link"
 						disabled={names.length >= MAX}
 						onclick={() => search(list)}
-						data-opens={SCREEN + list.key}
+						data-opens={names.length >= MAX ? undefined : SCREEN + list.key}
 						data-testid="add-{list.key}">{list.add}</Button
 					>
 					{#if names.length >= MAX}<p class="note">That’s the most a list holds.</p>{/if}

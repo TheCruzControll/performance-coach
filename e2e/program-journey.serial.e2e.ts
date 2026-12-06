@@ -43,6 +43,7 @@ import {
 import {
 	answerWeek,
 	captureScreen,
+	expectReview,
 	gotoHydrated,
 	profileAction,
 	query,
@@ -253,10 +254,19 @@ async function onboardBlank(page: Page, testInfo: TestInfo) {
 	await moveOn(page, 'continue', 'body');
 	await moveOn(page, 'skip', 'review');
 
-	await expect(page.getByTestId('summary-strength').getByTestId('summary-week-one')).toContainText(
-		'Week one'
-	);
-	await expect(page.getByTestId('summary-schedule')).toContainText('6 days a week');
+	// The review, a line per answer: six days ticked (Profile sets five, below), every 1RM blank;
+	// Running and Muay Thai, where, the exercises and body skipped, and no injury told.
+	await expectReview(page, [
+		['goals', 'Goals First Muay Thai fight, then Valencia marathon, then 1 more'],
+		['experience', 'Training Half / marathon, Muay Thai, Strength'],
+		['schedule', 'Week Six days, about an hour'],
+		['welcome', 'Name Niko · kg, km'],
+		['strength', 'Lifts Week one finds them'],
+		[
+			'not-told',
+			'Not told Running and Muay Thai, where you train, injuries, favourites, body weight'
+		]
+	]);
 	await captureScreen(page, testInfo, 'journey-onboarding-review');
 	await page.getByTestId('step-continue').click();
 	await expect(page).toHaveURL('/today');

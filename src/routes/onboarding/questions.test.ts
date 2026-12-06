@@ -2,19 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { WEEKDAYS, type Weekday } from '#lib/domain/profile/catalog.ts';
 import { ONBOARDING_STEPS, STEP_INFO } from '#lib/domain/profile/onboarding.ts';
 import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
-import type { Schedule } from '#lib/domain/profile/types.ts';
+import type { Goal, Schedule } from '#lib/domain/profile/types.ts';
+import { bodyDraft } from '#lib/ui/profile/body.ts';
 import { daysFromTicks, scheduleDraft, tickedDays } from '#lib/ui/profile/schedule.ts';
 import { muayThaiDraft, runningDraft } from '#lib/ui/profile/specifics.ts';
 import { baselinesDraft, baselinesPayload, newLift } from '#lib/ui/profile/strength.ts';
 import {
 	daysButton,
 	DONT_KNOW,
+	gapsLede,
 	inPlayFor,
 	questionOf,
 	questionsFor,
 	restoreFields,
 	RESUME_WHERE,
 	resumeLine,
+	reviewGaps,
 	savedOnLeaving,
 	settleDraft,
 	storeAfter,
@@ -185,6 +188,25 @@ describe('questionsFor', () => {
 		const exercises = questionsFor('exercises', ALL);
 		expect(questionOf(exercises, ['items.3.exercise'])?.id).toBe('favourites');
 		expect(questionOf(exercises, ['items'])?.id).toBe('favourites');
+	});
+
+	it('opens Body’s question at every answer its body asks, the body weight among them', () => {
+		const body = questionsFor('body', ALL);
+		const draft = bodyDraft({
+			profile: {
+				weightUnit: 'kg',
+				birthYear: null,
+				nutritionPhase: null,
+				targetWeight: null,
+				targetDate: null,
+				targetWeightUnit: null
+			},
+			bodyWeight: []
+		});
+		// The unit is the welcome's answer, and `recorded` is never posted.
+		const asked = Object.keys(draft).filter((key) => key !== 'weightUnit' && key !== 'recorded');
+		expect(asked).toContain('bodyWeight');
+		for (const field of asked) expect(questionOf(body, [field])?.id, field).toBe('body');
 	});
 
 	it('words strength’s skip as week one finding the lifts: the answer “I don’t know my numbers”', () => {
@@ -533,6 +555,53 @@ describe('Days’ button', () => {
 			const section = { availableDays: WEEKDAYS.slice(0, n) as Weekday[] };
 			expect(days!.buttonFor!(section), String(n)).toBe(daysButton(tickedDays(section)));
 		}
+	});
+});
+
+describe('the review’s gaps, what Start coaching needs', () => {
+	const goal = (priority: number | null) => ({ id: `g${priority}`, priority }) as Goal;
+	const week = (daysPerWeek: number | null) => ({ daysPerWeek }) as Schedule;
+
+	it('finds none with an open goal and days a week', () => {
+		expect(reviewGaps({ goals: [goal(1)], schedule: week(4) })).toEqual([]);
+	});
+
+	it('finds the goal missing while none is open, a done or dropped one not counted', () => {
+		expect(reviewGaps({ goals: [goal(null)], schedule: week(4) })).toEqual([
+			{ step: 'goals', words: 'Add a goal' }
+		]);
+	});
+
+	it('finds the days missing with no days a week, and goes to Days', () => {
+		expect(reviewGaps({ goals: [goal(1)], schedule: week(null) })).toEqual([
+			{ step: 'schedule', words: 'Pick your days', question: 'days' }
+		]);
+	});
+
+	it('puts the goal first when both are missing, the button’s', () => {
+		expect(reviewGaps({ goals: [], schedule: week(null) }).map((gap) => gap.step)).toEqual([
+			'goals',
+			'schedule'
+		]);
+	});
+
+	it('finds one Start coaching was refused for, though the review loaded with it', () => {
+		const refused = { schedule: 'Tell your coach how many days you can train' };
+		expect(reviewGaps({ goals: [goal(1)], schedule: week(3) }, refused)).toEqual([
+			{ step: 'schedule', words: 'Pick your days', question: 'days' }
+		]);
+		expect(reviewGaps({ goals: [goal(1)], schedule: week(3) }, { '': 'Try again' })).toEqual([]);
+	});
+
+	it('says how many things are left in the lede', () => {
+		expect(gapsLede(1)).toBe('One thing left before I can plan.');
+		expect(gapsLede(2)).toBe('Two things left before I can plan.');
+	});
+
+	it('opens Days by a question the week asks', () => {
+		const ids = questionsFor('schedule', NONE).map((q) => q.id);
+		const days = reviewGaps({ goals: [goal(1)], schedule: week(null) })[0]!;
+		expect(ids[0]).toBe(days.question);
 	});
 });
 

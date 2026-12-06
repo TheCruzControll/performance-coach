@@ -136,13 +136,11 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** Three are open pull requests in review: `v2/19g` (at
-  a desk the open proposal sits beside the conversation), `v2/05e` (the week as four questions)
-  and `v2/08c` (at a desk the session sits beside its week). `v2/10e` (at a desk the set sits alone
-  in a centred column) and `v2/14f` (Muay Thai, Training load, Consistency and Recovery as views of
-  their own) are being built. After them come `v2/05f`, `v2/05g`, `v2/10f` to `v2/10h` and
-  `v2/14g`, each after the one before. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
-  specs written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** Merged: `v2/05a` to `v2/05f`, every `v2/08` and
+  `v2/19` row, `v2/10a` to `v2/10e` and `v2/14a` to `v2/14f`. In flight: `v2/10f` (an open pull
+  request), `v2/05g` (the review as a line per answer, the last of the first run) and `v2/14g`.
+  After them come `v2/10g` and `v2/10h`, each after the one before. `v2/11` to `v2/13`, `v2/15` to
+  `v2/18` and `v2/20` wait on specs written from Paper (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
@@ -441,6 +439,17 @@ and updates milestones.md.
   Profile edits it. From the review of `v2/05e`: a Continue on Days that cannot save leaves the
   days a week as stored, so a later Back changes nothing, and Back or Finish later no longer show
   the stored days again while they save. Next: `v2/05g`. The e2e run is CI's to prove.
+- **Instrument v2 first run, the review (`v2/05g`).** The last step is one line per answer, each
+  a link to the step that asks it and back: Goals, Training, Week ('Six days, about an hour') and
+  Where first, as drawn, then the name, lifts, running, Muay Thai, injuries, exercises and body
+  where answered, then Not told, the optional steps with nothing stored. With no goal or no days
+  a week, that line is the one red line ('Add a goal', 'Pick your days'), the lede says how many
+  things are left, and the button says the first and goes to it (Days through `?q=days`, which
+  only opens a question). A Start coaching refused for a change made elsewhere turns its line red
+  and moves the focus to the button. The old block per step is gone. From the review of `v2/05f`:
+  a pick that fills a list of favourites to 30 leaves the focus on the list's last × (in Profile
+  too), and the cap's note reads as Profile's. The desk frame stays bounded (Kit's whole list is
+  taller than a window). The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with

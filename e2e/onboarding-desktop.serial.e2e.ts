@@ -10,8 +10,10 @@
  * the arrow keys; injuries, which has no skip link, by its Continue; the week's four questions in
  * the same column, the days ticked with Space and the
  * session length (the xl stepper, 112 px) with the arrow keys; a sub-screen opened from a scrolled
- * body opens at its top. The designed states keep that layout: no connection says so in the column above the
- * button, and with no goal yet Continue is disabled under the two ways in. Serial, like
+ * body opens at its top. The review is one column of lines, its lead column 112 px (board 12),
+ * each line a link with a hover state. The designed states keep that layout: no connection says so
+ * in the column above the button, and with no goal yet Continue is disabled under the two ways in.
+ * Serial, like
  * onboarding.serial.e2e.ts: every test starts from a blank training profile, and the last one
  * leaves it blank again.
  */
@@ -28,6 +30,7 @@ import {
 } from './desktop';
 import {
 	captureScreen,
+	expectReview,
 	gotoHydrated,
 	profileAction,
 	resetTrainingProfile,
@@ -44,7 +47,8 @@ const later = (page: Page) => page.getByTestId('finish-later');
 const next = (page: Page) => page.getByTestId('step-continue');
 const skip = (page: Page) => page.getByTestId('step-skip');
 const stepError = (page: Page) => page.getByTestId('step-error');
-const block = (page: Page, step: string) => page.getByTestId(`summary-${step}`);
+/** One line of the review (`review-{key}`), named by its lead word and its answer. */
+const reviewRow = (page: Page, key: string) => page.getByTestId(`review-${key}`);
 
 const strengthGoal = {
 	kind: 'general',
@@ -399,11 +403,22 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	await tabTo(page, skip(page));
 	await pressOn(page, 'Space', 'review');
 
-	// The review is in the same column: its blocks one under another.
+	// The review is in the same column: a line per answer, one under another.
 	await checkStep(page, testInfo, 'review');
+	await expectReviewLines(page);
+	const answers = [
+		['goals', 'Goals Run further'],
+		['experience', 'Training Running'],
+		['schedule', 'Week Five days, 75 minutes'],
+		['welcome', 'Name Niko · kg, km'],
+		['strength', 'Lifts Week one finds them'],
+		['running', 'Running Easy 5:45/km'],
+		['not-told', 'Not told Where you train, injuries, favourites, body weight']
+	] as const;
+	await expectReview(page, answers);
 
-	// Edit from the review comes back to it, through the week's questions.
-	await tabTo(page, block(page, 'schedule').getByRole('link', { name: 'Edit Schedule' }));
+	// A line of the review comes back to it, through the week's questions.
+	await tabTo(page, reviewRow(page, 'schedule'));
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL('/onboarding/schedule?then=review');
 	await stepReady(page, 'schedule');
@@ -411,9 +426,13 @@ test('welcome to review with the keyboard alone, each step a card with its actio
 	for (const id of ['length', 'times', 'classes']) await continueTo(page, id);
 	await tabTo(page, next(page));
 	await pressOn(page, 'Enter', 'review');
-	await expect(block(page, 'schedule')).toContainText('5 days a week');
-	// The review's blocks are taller than the room left: they scroll inside the column.
-	await expectBodyScrolls(page);
+	await expectReview(page, answers);
+	// Its seven lines fit the room left: the body does not scroll, and Start coaching is in view.
+	expect(
+		await form(page).evaluate((el) => el.scrollHeight <= el.clientHeight),
+		'the review fits the room left'
+	).toBe(true);
+	await expectColumn(page);
 
 	await tabTo(page, next(page));
 	await page.keyboard.press('Enter');
@@ -545,7 +564,27 @@ test.describe('with the service worker blocked (page.route must see every reques
 	});
 });
 
-test('the review: in the desk column, and Edit has a hover state', async ({
+/**
+ * The review at a desk (board 12, "Onboarding review"): one column of lines, each a link, one
+ * under another from the column's left edge, every lead word in a 112 px column.
+ */
+async function expectReviewLines(page: Page) {
+	const lines = await form(page).getByRole('link').all();
+	expect(lines.length, 'the review has its lines').toBeGreaterThan(1);
+	const first = await boxOf(lines[0]!);
+	let bottom = first.y;
+	for (const line of lines) {
+		const box = await boxOf(line);
+		expect(Math.abs(box.x - first.x), 'the lines share one left edge').toBeLessThanOrEqual(1);
+		expect(Math.abs(box.width - first.width), 'and one width').toBeLessThanOrEqual(1);
+		expect(box.y, 'each under the one before').toBeGreaterThanOrEqual(bottom - 1);
+		bottom = box.y + box.height;
+		const lead = await boxOf(line.locator('.lead'));
+		expect(Math.abs(lead.width - 112), `the lead column is ${lead.width}px`).toBeLessThanOrEqual(1);
+	}
+}
+
+test('the review: lines in the desk column, the lead column 112 px, each with a hover state', async ({
 	page,
 	request
 }, testInfo) => {
@@ -554,12 +593,34 @@ test('the review: in the desk column, and Edit has a hover state', async ({
 	await gotoHydrated(page, '/onboarding/review');
 	await stepReady(page, 'review');
 	await expectColumn(page);
-	const edit = block(page, 'goals').getByRole('link', { name: 'Edit Your goals' });
-	const tint = () => edit.evaluate((el) => getComputedStyle(el).backgroundColor);
+	await expectReviewLines(page);
+	const line = reviewRow(page, 'goals');
+	await expect(line).toHaveAccessibleName('Goals Get stronger');
+	const tint = () => line.evaluate((el) => getComputedStyle(el).backgroundColor);
 	const resting = await tint();
-	await edit.hover();
+	await line.hover();
 	await expect.poll(tint).not.toBe(resting);
 	await captureScreen(page, testInfo, 'onboarding-desktop-review-seeded');
+	await auditBothThemes(page, 'review, seeded');
+});
+
+test('the review: with no goal and no days a week, both lines red, the lede counting two, the button the goal’s', async ({
+	page
+}, testInfo) => {
+	await gotoHydrated(page, '/onboarding/review');
+	await stepReady(page, 'review');
+	await expectColumn(page);
+	await expect(reviewRow(page, 'goals')).toHaveAccessibleName('Goals Add a goal');
+	await expect(reviewRow(page, 'schedule')).toHaveAccessibleName('Week Pick your days');
+	for (const key of ['goals', 'schedule']) {
+		await expect(reviewRow(page, key), key).toHaveAttribute('data-danger', '');
+	}
+	await expect(page.getByText('Two things left before I can plan.')).toBeVisible();
+	await expect(next(page)).toHaveText('Add a goal');
+	await expect(next(page)).toHaveAttribute('href', '/onboarding/goals?then=review');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await captureScreen(page, testInfo, 'onboarding-desktop-review-missing');
+	await auditBothThemes(page, 'review, two missing');
 });
 
 test('a sub-screen opens at its top, though the body was scrolled down to the row that opens it', async ({
