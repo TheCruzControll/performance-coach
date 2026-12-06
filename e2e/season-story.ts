@@ -2861,9 +2861,13 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		);
 		const monday = mondayOf(today());
 		const o = await figuresBetween(addDays(monday, -84), addDays(monday, -1), today());
-		// The figures are under How it’s worked out: opened before they are read, by its own summary
-		// (each table twin inside it has one too).
-		await page.getByTestId('how-worked-out').locator(':scope > summary').click();
+		await page.waitForLoadState('networkidle');
+		await shoot(page, testInfo, '6-progress');
+		// The figures are on the page behind How it’s worked out (v2/15a): its link is followed
+		// before they are read.
+		await page.getByTestId('how-worked-out').click();
+		await expect(page).toHaveURL(/\/progress\/overview\/how$/);
+		await expect(page.getByTestId('how-title')).toBeVisible();
 		const tile = (id: string) => page.getByTestId(`kpi-${id}`);
 		const value = async (id: string) => Number(await tile(id).getAttribute('data-value'));
 		await expect(tile('sessions')).toBeVisible();
@@ -2898,7 +2902,6 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 			0
 		);
 		expect(load, 'session-RPE load from what was logged').toBeCloseTo(fromLog, 0);
-		await shoot(page, testInfo, '6-progress');
 	});
 }
 

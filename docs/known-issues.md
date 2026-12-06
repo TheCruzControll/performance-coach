@@ -815,6 +815,25 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   every desk width, as Today's. A view whose list failed, a view in the first week and a failed
   view beside its list are each pinned by a desktop test in `progress.serial`. Closes when the owner
   confirms them or asks for others.
+- **Progress's detail pages, defaults not yet confirmed (`v2/15`, first built by `v2/15a`).** The
+  How it's worked out page of every view and the home (`/progress/{view}/how`) is built from the
+  spec's defaults, not the owner's answers. Q5: the period line is drawn on it, though Paper draws
+  none on How, as its figures follow the period. Q13: the cited e2e titles keep their words while
+  their bodies walk How's page. D1: the views' pages are one route, `[view]/[detail]`, not a
+  `?show=` on `/progress`. D2: `/progress` sends a summary of each screen, without its How. D3: How
+  lists its technical figures under "The figures", a label Paper's frame does not draw. A view or
+  detail that does not exist is a 404 (`/progress/general/how` too: the old id's alias is
+  `/progress?view=general` alone). A How page is not readable offline: it is a server-loaded
+  route that is not precached, so offline the link, and the back link and the browser's Back from
+  it (client navigations whose data request fails), land on the (app) error boundary's offline
+  state, where the disclosure it replaced was readable once Progress had loaded; the exercise page
+  behaves the same way. Only a period switch on the page is cancelled offline. CI measured the
+  budgets: `/progress` is at 60.8 KB of its 62 KB initial JS and the precache at 292 files and
+  1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room is left for the later
+  sub-rows. Focus after Try again and after a period switch whose read fails are as on
+  `/progress`. Closes when the owner confirms these or asks for others, and when a detail page
+  is held offline or Back offline falls back to history; the later sub-rows of `v2/15` add their
+  own Q and D items to this entry.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,
