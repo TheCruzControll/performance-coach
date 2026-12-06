@@ -4,6 +4,10 @@
  *
  * - This module and `web-vitals` are loaded lazily after hydration, so neither sits on the
  *   critical path; the observers use buffered performance entries, so nothing is missed.
+ * - Neither is precached (scripts/lib/precache-scope.ts, CACHED_ON_FIRST_USE): the beacon needs the
+ *   network anyway. The service worker caches them the first time they load online. Launched
+ *   offline before that, the import fails; that is quiet (nothing is reported, nothing thrown) and
+ *   a later `startVitalsReporting` call may try again (some engines cache a failed import).
  * - Metrics are batched and flushed with `navigator.sendBeacon` when the page is hidden
  *   (the only reliable moment on iOS Safari), falling back to `fetch(..., { keepalive })`.
  * - The Blob is typed application/json: same-origin, no CORS preflight, and not a "form"
@@ -13,6 +17,7 @@
  *   attributed to the screen at the time of its interaction and CLS to the screen of its
  *   largest shift. Load metrics (TTFB, FCP, LCP) belong to the landing page.
  */
+import type * as WebVitals from 'web-vitals';
 import type { Metric } from 'web-vitals';
 import { visitAt, type Visit } from './visits.ts';
 
@@ -76,7 +81,16 @@ export async function startVitalsReporting(): Promise<void> {
 
 	const connection = (navigator as Navigator & { connection?: { effectiveType?: string } })
 		.connection;
-	const { onCLS, onFCP, onINP, onLCP, onTTFB } = await import('web-vitals');
+	let vitals: typeof WebVitals;
+	try {
+		vitals = await import('web-vitals');
+	} catch {
+		// Not cached and no network (or a build replaced by a deploy): lose this page's metrics, not
+		// the page. Quiet by design, and not started, so the next call tries again.
+		started = false;
+		return;
+	}
+	const { onCLS, onFCP, onINP, onLCP, onTTFB } = vitals;
 
 	const report = (metric: Metric) => {
 		const { path, route } = attributeMetric(metric);

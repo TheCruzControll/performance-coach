@@ -160,8 +160,42 @@ describe('knowsView', () => {
 			'Lighter week 4',
 			'Proposal p-no'
 		]);
-		// Nothing can be forgotten until v2/20c.
-		expect(items.every((i) => i.forget === null)).toBe(true);
+	});
+
+	it('offers Forget on what the coach picked up and never on what Profile holds', () => {
+		const forget = Object.fromEntries(
+			knowsView(full()).items.map((i) => [i.title, i.forget] as const)
+		);
+		expect(forget).toEqual({
+			'Run a marathon': null,
+			'Marathon block': null,
+			'3 to 4 sessions a week (+33.3%)': null,
+			'Dislikes Bulgarian split squats': null,
+			'Barbell, Kettlebells (home)': null,
+			Knee: null,
+			'Avoid Jump lunges': null,
+			'Back squat · Knee': { type: 'pain_report', id: 'pr1' },
+			'Lighter week 4': { type: 'decision', id: 'd1' },
+			'Proposal p-no': { type: 'proposal', id: 'p-no' }
+		});
+	});
+
+	it('forgets a coach’s own decision by its note', () => {
+		const snapshot = full();
+		snapshot.records.decisions = [
+			{
+				date: '2026-11-03',
+				kind: 'preference_update',
+				decider: 'coach',
+				what: 'No more split squats',
+				why: 'You said so',
+				source: { type: 'note', id: 'n7', date: '2026-11-03' }
+			}
+		];
+		expect(knowsView(snapshot).items.find((i) => i.key === 'decisions')!.forget).toEqual({
+			type: 'note',
+			id: 'n7'
+		});
 	});
 
 	it('says where each thing came from, and dates what a day belongs to', () => {
@@ -269,7 +303,7 @@ describe('knowsView', () => {
 				from: 'Not now, Sun 8 Nov',
 				detail: 'Your reason: Too much volume',
 				link: { href: '/coach/proposals/p-no', words: 'See the proposal' },
-				forget: null
+				forget: { type: 'proposal', id: 'p-no' }
 			}
 		]);
 	});

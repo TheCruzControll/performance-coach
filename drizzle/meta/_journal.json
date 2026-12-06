@@ -274,6 +274,13 @@
       "when": 1795454444987,
       "tag": "0038_backup_runs_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796572206636,
+      "tag": "0039_coach_memory_forgotten",
+      "breakpoints": true
     }
   ]
 }

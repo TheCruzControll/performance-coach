@@ -660,8 +660,8 @@ pages, proposals, decided-since, notes, runs, the day's cap cost), the slowest g
 (`COACH_MAX_DURATION_S`); a tool 10 s, a drafting tool 85 s, never past the turn; ≤ 8 chat calls,
 ≤ 2 drafts, ≤ 40K output and ≤ 300K input tokens a turn; tools three at a time, one at a time on a
 transaction, each result ≤ 8 KB and 20 items a page. A drafting tool makes one structured-output
-call at effort high ('Drafting the change…'). The coaching memory takes ≤ 17 queries (profile ≤ 9,
-records ≤ 8), one at a time, and is capped at 6 KB by section priority. A segment rolls at 60K
+call at effort high ('Drafting the change…'). The coaching memory takes ≤ 19 queries (profile ≤ 10,
+records ≤ 9), one at a time, and is capped at 6 KB by section priority. A segment rolls at 60K
 prompt tokens or 40 messages, costing one summary call at effort low (≤ 8K output tokens) and one
 cache miss on the next turn.
 
@@ -1927,6 +1927,26 @@ dropping routes.
   opening the app (LCP, on the start route when there were launches), answering a tap (INP) and
   things staying put (CLS). TTFB and FCP are recorded and not shown. Field data begins when the
   owner starts using the deployed app.
+
+### Real-user monitoring is not precached
+
+The service worker's precache stood at 1,094.9 KB of its 1,100 KB (CI run 47673216834), which left
+no room for two approved rows. `vitals.ts` and the `web-vitals` package only beacon to
+`/api/vitals`, so they do nothing offline, and the shell walk (`shellFiles`,
+`scripts/lib/precache-scope.ts`) had pulled them in as lazy imports of the layouts. The walk now
+leaves out what `CACHED_ON_FIRST_USE` lists; the service worker caches those chunks the first time
+they load online (cache-first, hashed), so they are available offline after an online launch under
+the current service worker (the very first visit usually loads them before the worker controls the
+page, and a deploy that changes their hash needs one more).
+`precacheKb` and `precacheFiles` are unchanged.
+
+- **Measured saving:** CI (run 47675541150, head `b8e4dd3e`) measured **292 files, 1,085.2 KB**
+  decoded (459.3 KB gzip) against main's 294 files and 1,094.9 KB: two files and **9.7 KB** less
+  (the `vitals.ts` chunk about 1.3 KB, the `web-vitals` chunk about 8.6 KB), 14.8 KB under
+  1,100 KB.
+- **Cost:** a phone that has never loaded the app online sends no vitals for an offline launch.
+- **Guard:** a listed key the build lacks, or a listed chunk precached code imports statically,
+  fails the build.
 
 ## Server timing
 
