@@ -233,7 +233,7 @@ describe('ProgressList as the server renders it', () => {
 				value: '2 a week',
 				change: 'steady',
 				label: 'Muay Thai, 2 a week, steady',
-				href: '/progress?view=general'
+				href: '/progress?view=muay-thai'
 			})
 		],
 		reviews: { value: 'One to read', href: '/progress/reviews/w-2026-10-26' }
@@ -242,7 +242,7 @@ describe('ProgressList as the server renders it', () => {
 	it('lists the views, then Look back with the two rows, whose answers the list gives', () => {
 		const { body } = render(ProgressList, { props: { list, views: true } });
 		expect(body).toContain('data-testid="progress-rows"');
-		expect(body).toContain('href="/progress?view=general"');
+		expect(body).toContain('href="/progress?view=muay-thai"');
 		expect(body).toContain('data-testid="progress-more"');
 		expect(body).toContain('data-testid="workout-history-row"');
 		expect(body).toContain('data-testid="reviews-row"');

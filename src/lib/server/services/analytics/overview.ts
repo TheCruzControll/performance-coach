@@ -139,6 +139,11 @@ export interface OverviewKpi {
 export interface ProgressOverview {
 	period: Period;
 	window: PeriodWindow;
+	/**
+	 * The day of the owner's first counted workout of any kind (the one the window reads; null
+	 * before any): the weeks a figure said "a week" count from its Monday (countedWeeks).
+	 */
+	firstActivity: IsoDate | null;
 	trendWindow: TrendWindow;
 	units: DisplayUnits;
 	headline: { verdict: Verdict; text: string };
@@ -312,6 +317,7 @@ export async function getProgressOverview(
 	return {
 		period,
 		window,
+		firstActivity: first,
 		trendWindow: trend,
 		units: strength.units,
 		headline: { verdict, text },

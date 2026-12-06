@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { addDays, daysBetween, isoWeekKey, weekdayOf } from '../calendar';
 import { localDay } from '../dates';
 import {
+	countedWeeks,
 	DEFAULT_PERIOD,
 	MONTHLY_AFTER_WEEKS,
 	PERIOD_LABEL,
@@ -228,6 +229,39 @@ describe('periodWindow', () => {
 				expectWholeWeeks(window.previous, 4);
 			}
 		);
+	});
+});
+
+describe('countedWeeks', () => {
+	const twelve = periodWindow(WEDNESDAY, '12w', null).weeks!;
+
+	it('counts every week of the period after a first activity before it, a week off included', () => {
+		expect(countedWeeks(twelve, '2024-01-10')).toBe(twelve);
+		// The first activity on the period's first Sunday: its week is the period's first.
+		expect(countedWeeks(twelve, addDays(twelve.from, 6))).toBe(twelve);
+	});
+
+	it('counts from the Monday of a first activity inside the period, never a week before it', () => {
+		const counted = countedWeeks(twelve, '2026-10-15');
+		expect(counted).toEqual({ from: '2026-10-12', to: LAST_SUNDAY, count: 3 });
+		expectWholeWeeks(counted, 3);
+		// A first activity in the last complete week: that week alone.
+		expect(countedWeeks(twelve, LAST_SUNDAY)).toEqual({
+			from: '2026-10-26',
+			to: LAST_SUNDAY,
+			count: 1
+		});
+	});
+
+	it('counts nothing before any activity, after the range, or without one', () => {
+		expect(countedWeeks(twelve, null)).toBeNull();
+		expect(countedWeeks(twelve, WEDNESDAY)).toBeNull();
+		expect(countedWeeks(null, '2024-01-10')).toBeNull();
+	});
+
+	it('is the whole of everything, which starts at the first activity', () => {
+		const all = periodWindow(WEDNESDAY, 'all', '2026-06-17').weeks!;
+		expect(countedWeeks(all, '2026-06-17')).toBe(all);
 	});
 });
 

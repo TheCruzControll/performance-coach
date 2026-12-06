@@ -16,6 +16,7 @@ import type { SQLWrapper, Subquery } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { IsoDate } from '../../../domain/calendar';
 import type { SetPrescription } from '../../../domain/training/types';
+import type { SessionType } from '../../../domain/training/vocabulary';
 import {
 	exercises,
 	otherSessionRecords,
@@ -33,6 +34,7 @@ import {
 	setPrescriptions,
 	setRecords,
 	workouts,
+	type WorkoutKind,
 	type WorkoutStatus
 } from '../schema';
 import type { Executor } from '../types';
@@ -62,14 +64,16 @@ export const ANALYTICS_INDEXES = {
 
 /**
  * One owner's few rows each: the exercises they logged, a program's versions and blocks, a note a
- * day, one aggregate.
+ * day, and the aggregates of their first day (of any workout, of a view's own, of a note).
  */
 export const ANALYTICS_SMALL = [
 	'exerciseMuscles',
 	'recoveryFacts',
 	'programsInRange',
 	'blockInputs',
-	'firstActivity'
+	'firstActivity',
+	'firstWorkoutOf',
+	'firstRecoveryNote'
 ] as const;
 
 /** A workout that counts: completed and not deleted. */
@@ -729,6 +733,32 @@ export function firstActivity(db: Executor, ownerId: string) {
 		.select({ at: min(workouts.startedAt) })
 		.from(workouts)
 		.where(and(eq(workouts.ownerId, ownerId), counted));
+}
+
+/**
+ * When the owner's first counted workout of one kind started ('strength', 'run'), or of one
+ * session type ('muay_thai', the one the load groups count as Muay Thai); null before any. A
+ * Progress view reads it to tell its "nothing yet" from a period with none of its own.
+ */
+export function firstWorkoutOf(
+	db: Executor,
+	ownerId: string,
+	of: { kind: WorkoutKind } | { sessionType: SessionType }
+) {
+	const which =
+		'kind' in of ? eq(workouts.kind, of.kind) : eq(workouts.sessionType, of.sessionType);
+	return db
+		.select({ at: min(workouts.startedAt) })
+		.from(workouts)
+		.where(and(eq(workouts.ownerId, ownerId), which, counted));
+}
+
+/** The owner's day of their first recovery note; null before any. */
+export function firstRecoveryNote(db: Executor, ownerId: string) {
+	return db
+		.select({ on: min(recoveryNotes.notedOn) })
+		.from(recoveryNotes)
+		.where(eq(recoveryNotes.ownerId, ownerId));
 }
 
 export type ProgramInRangeRow = Awaited<ReturnType<typeof programsInRange>>[number];

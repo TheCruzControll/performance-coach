@@ -359,7 +359,12 @@ describe('loadProgress, the Running view', () => {
 		const data = await loadProgress('owner-1', request, NOW, {
 			...{ db, running, overview, strength, today }
 		});
-		expect(running).toHaveBeenCalledWith(db, 'owner-1', { period: '12w', today: TODAY });
+		// With its own first day (v2/14f), which tells "No runs yet" from an empty period.
+		expect(running).toHaveBeenCalledWith(db, 'owner-1', {
+			period: '12w',
+			today: TODAY,
+			firstOf: 'run'
+		});
 		expect(overview).not.toHaveBeenCalled();
 		expect(strength).not.toHaveBeenCalled();
 		expect(data).toMatchObject({ failed: false, view: 'running', period: '12w' });

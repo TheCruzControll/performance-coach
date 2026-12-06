@@ -3,17 +3,18 @@
  * built on the server from the overview service (screens/home.ts). On the twelve-weeks history its
  * numbers equal the SQL oracles (e2e/oracles/overview.ts) through data-value, which the How
  * section holds (it opens before its figures are read, as the home's own figures sit under it);
- * each verdict says its words and its window; each row opens its view (the four views not yet
- * drawn open General); the period is one line that opens the period sheet, whose links switch the
- * period and Back restores it; a refetch holds the frame, dimmed; the sheet's code failing to load
- * has Try again; offline the line says so, and a switch is cancelled; failed loads have a designed
+ * each verdict says its words and its window; each row opens its own view (v2/14f: Muay Thai,
+ * Training load, Consistency and Recovery too); the period is one line that opens the period
+ * sheet, whose links switch the period and Back restores it; a refetch holds the frame, dimmed;
+ * the sheet's code failing to load has Try again; offline the line says so, and a switch is
+ * cancelled; failed loads have a designed
  * state; a new owner and a first week are told what appears and when; the profile's units win
  * over the device's; axe is clean in both themes, the sheet open too.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { addDays, weekdayOf } from '../src/lib/domain/calendar';
+import { addDays, daysBetween, mondayOf, weekdayOf } from '../src/lib/domain/calendar';
 import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
 import {
 	ANALYTICS_TZ,
@@ -23,7 +24,7 @@ import {
 	type SeededAnalytics
 } from './analytics-support';
 import { DESKTOP, boxOf, expectNoShift, expectNoSideScroll } from './desktop';
-import { figuresBetween, type OverviewFigures } from './oracles/overview';
+import { figuresBetween, firstWorkoutDay, type OverviewFigures } from './oracles/overview';
 import { e1rmChange } from './oracles/strength';
 import { settled } from './design-workout';
 import { captureScreen, gotoHydrated, ORIGIN } from './support';
@@ -75,6 +76,16 @@ const periodOf = (seeded: SeededAnalytics, weeks: number) => ({
 });
 
 /**
+ * The period's complete weeks a figure said "a week" counts: those from the Monday of the owner's
+ * first workout on (the twelve-weeks history began 12 weeks ago, so 12 of the 26 in six months).
+ */
+async function weeksSinceFirst(seeded: SeededAnalytics, weeks: number) {
+	const first = await firstWorkoutDay();
+	if (first === null) return 0;
+	return Math.min(weeks, Math.max(0, daysBetween(mondayOf(first), seeded.weekStart) / 7));
+}
+
+/**
  * Every KPI figure's data-value equals the oracle over the period's complete weeks. Reads How
  * first (`reveal`), unless the page has no JavaScript to open it: the values are in the markup.
  */
@@ -86,10 +97,10 @@ async function expectKpis(page: Page, seeded: SeededAnalytics, weeks: number, re
 		o.tonnageKg,
 		1
 	);
-	expect(await valueOf(tile(page, 'mileage')), 'mileage: the mean week').toBeCloseTo(
-		o.metres / weeks,
-		0
-	);
+	expect(
+		await valueOf(tile(page, 'mileage')),
+		'mileage: the mean week since the first workout'
+	).toBeCloseTo(o.metres / (await weeksSinceFirst(seeded, weeks)), 0);
 	expect(await valueOf(tile(page, 'sessions')), 'sessions').toBe(o.sessions);
 	expect(await valueOf(tile(page, 'srpe_load')), 'session-RPE load').toBeCloseTo(o.loadAu, 0);
 	expect(await valueOf(tile(page, 'adherence')), 'adherence').toBeCloseTo(o.adherencePct!, 1);
@@ -214,22 +225,28 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId('progress-window')).toHaveCount(0);
 	});
 
-	test('each row opens its view: the four not yet drawn open General, and none is a dead link', async ({
-		page
-	}) => {
+	test('each row opens its own view, and none is a dead link', async ({ page }) => {
 		await gotoHydrated(page, '/progress');
 		const rows = page.locator('[data-testid^="row-"]');
 		await expect(rows.first()).toBeVisible();
 		const hrefs = await rows.evaluateAll((els) =>
-			els.map((el) => [el.getAttribute('data-testid'), el.getAttribute('href')])
+			els.map((el) => ({
+				testid: el.getAttribute('data-testid') ?? '',
+				href: el.getAttribute('href')
+			}))
 		);
-		expect(hrefs.length, 'the home lists its views').toBeGreaterThan(0);
-		for (const [testid, href] of hrefs)
-			expect(href, `${testid} opens a view`).toMatch(
-				/^\/progress\?view=(strength|running|general)$/
+		const views = hrefs.map(({ testid }) => testid.slice('row-'.length));
+		// Twelve weeks of hybrid training: every view has a row.
+		for (const view of ['strength', 'running', 'muay-thai', 'load', 'consistency', 'recovery'])
+			expect(views, 'the home lists its views').toContain(view);
+		for (const { testid, href } of hrefs)
+			expect(href, `${testid} opens its own view`).toBe(
+				`/progress?view=${testid.slice('row-'.length)}`
 			);
+		const last = views.at(-1)!;
 		await rows.last().click();
-		await expect(page).toHaveURL(/\/progress\?view=(strength|running|general)$/);
+		await expect(page).toHaveURL(new RegExp(`/progress\\?view=${last}$`));
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', last);
 	});
 
 	test('a period link updates the numbers and the URL, and Back restores them', async ({

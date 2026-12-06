@@ -30,8 +30,8 @@ export interface EditorProps<T> {
 	heading?: string;
 	/**
 	 * Onboarding: the section asked as a step's question (the v2/05 spec §4.12), laid out as Paper's
-	 * first run draws it: Experience's and Strength's add rows, Strength's four main lifts. Off on
-	 * Profile; an editor without a setup layout ignores it.
+	 * first run draws it: Experience's, Strength's and Injuries' add rows, Strength's four main
+	 * lifts. Off on Profile; an editor without a setup layout ignores it.
 	 */
 	setup?: boolean;
 	/**

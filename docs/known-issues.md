@@ -8,13 +8,21 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **Injuries, exercises and body are still their Profile editors under the v2 frame (v2/05a).**
-  Specifics, equipment and the week ask their own questions since v2/05d and v2/05e. The skip
-  links of injuries, exercises and body read "Skip" for the whole step until v2/05f, and the
-  review is still one block per step, its gap states ("Pick your days", "Add a goal") and its
-  "Six days, about an hour" line waiting for v2/05g: until then it says "6 days a week". Found
-  while building the frame: `src/routes/onboarding/questions.ts` lists one question for those
-  steps. Closed by: the v2/05 sub-rows.
+- **Onboarding's review is still one block per step under the v2 frame (v2/05a).** Every other
+  step asks its own questions since v2/05f. The review's gap states ("Pick your days", "Add a
+  goal") and its "Six days, about an hour" line wait for v2/05g: until then it says "6 days a
+  week". Found while building the frame: `src/routes/onboarding/[[step]]/Step.svelte` renders
+  `ProfileSummary` on the review. Closed by: v2/05g.
+- **v2/05f defaults the owner has not confirmed change what injuries and the exercises offer
+  (spec Q6, Q9, Q21).** Injuries has no skip link: with none told, Continue stores none and marks
+  the step completed, where the old Skip marked it skipped (a crafted skip is still taken); the
+  review's Not told (v2/05g) lists injuries while none is stored. Its add line reads "Add
+  another" under one or more current injuries, and "Add an injury" when only injuries better now
+  are listed (derived). Each injury, and each exercise's search, is Profile's (Q6). Each exercise
+  is a line led by More or Less with a remove × (Q21: Paper draws no way to remove one); the
+  search asks "Which do you like?" or "Which would you swap out?" (derived; Paper draws the first),
+  its back link "Favourites". Rows in `docs/decisions.md`. Closed by: the owner's answer, or a
+  change to the rows.
 - **v2/05e defaults the owner has not confirmed change what the week stores (spec Q2, Q6).**
   Onboarding's days a week are the days ticked: every save of the step stores their number, so
   ticking all seven means seven sessions. Where Profile saved fewer than the days ticked (five of
@@ -550,14 +558,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   rule does not apply. Closes when both use one name shape.
 - **`BaselineCallout`'s two-column form may be unreachable at the 28 px gutter.** No screen is
   known to give it 35rem, and no e2e asserts it. Closes when it is retuned or removed.
-- **A view transition that times out surfaces as a page error.** `src/routes/(app)/+layout.svelte`
-  rethrows anything but an `AbortError` from the transition's `ready`, so a slow DOM update on a
-  loaded device throws 'Transition was aborted because of timeout'. Both attempts of the Changes
-  test in `e2e/train-detail-desktop.serial.e2e.ts` failed so in CI run 47574580406: each time the
-  cross-fade Back had started was still running when the test resized the window five times in
-  60 ms, and Chromium held it until its 4 s timeout. That test now waits for the cross-fade to end
-  before it resizes (`v2/08c`), not reproduced locally; an owner who resizes the window mid-fade
-  may still meet it. Closes when it is treated like an abort.
 - **A section's sub-screens (an injury, a class, a tick list) have no URL of their own.** Browser
   Back leaves the section, asking first if there are changes, and the sub-screen's back link is
   the way back within it (v2/22a, `src/lib/ui/profile/subscreens.svelte.ts`). Revisit with
@@ -656,11 +656,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   spec are open owner questions, each with the default built (docs/decisions.md, 2026-12-05). Q14's
   two cited titles keep their names until the first full run after v2/14g; their bodies say what
   they check now.
-- **Progress is built in steps (`v2/14c`, `v2/14d`, `v2/14e`).** The home is one sentence, one
-  chart and the list of views, and the period is one line and a sheet on every screen; Strength
-  and Running are in the same shape (v2/14e); General keeps its markup under the top line
-  (v2/14f); the home, Strength and Running are one column on desktop, a view with no list beside
-  it (v2/14g). Closes with those rows.
+- **Progress is built in steps (`v2/14c` to `v2/14f`).** The home is one sentence, one chart and
+  the list of views, and the period is one line and a sheet on every screen; Strength and Running
+  (v2/14e), and Muay Thai, Training load, Consistency and Recovery (v2/14f), are in the same shape;
+  the home and every view are one column on desktop, a view with no list beside it (v2/14g).
+  Closes with that row.
 - **Progress's Strength and Running defaults, not yet confirmed (`v2/14e`).** Built from spec 6.1
   and 6.2 with these choices (docs/decisions.md, 2026-12-05): a lift short of a trend says "Two
   more weeks", not 6.1's "sessions", as its trend counts weekly estimates; the answer under Best
@@ -670,14 +670,41 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   row only, and holds the pace twins, which How then leaves out (each twin drawn once, not twice
   as 6.2 lists them); a pace row's change is per km or mile in the owner's unit; a muscle group's
   status sits in the 64 px change column and wraps; a view with nothing in the period says so of
-  the period ("No runs in the last 4 weeks", S3) whenever any workout was logged before it, and
-  "No runs yet" (S1) only when none was: no service says whether a view itself was ever logged,
-  so the dashboards give the day of the owner's first workout of any kind, and an owner who never
-  ran but trained before the period reads the empty period's words, which are true either way.
-  Running reads that day at every period now (one more query on its view and the coach's running
-  reads; the home's is shared). The Strength sentence reads the strength verdict over every key
+  the period ("No runs in the last 4 weeks", S3) when its own kind was logged before it, and "No
+  runs yet" (S1) when it never was (v2/14f: each view asks for its own first day, `firstOf`).
+  The running service still reads the first workout of any kind at every period, as v2/14e made
+  it (one query on the view and the coach's running reads), though the view now reads its own
+  day beside it. The Strength sentence reads the strength verdict over every key
   lift, without the overview's check that a strength session falls in the trend's weeks. Closes
   when the owner confirms them or asks for others.
+- **Progress's Muay Thai, Training load, Consistency and Recovery defaults, not yet confirmed
+  (`v2/14f`).** Built from spec 6.3 to 6.6 (docs/decisions.md, 2026-12-05). Three questions for
+  the owner, each built with the default named: with no plan, Consistency says the sessions a week
+  ("You train 5 sessions a week, with no plan to count against") where spec 6.5 says the period
+  total (the sessions tile's value); Recovery's second sentence comes only when a measure moved
+  (none when all hold); and under one class a week Muay Thai's sentence says the count ("One class
+  in these weeks"). Other choices: a figure said "a week" counts the weeks since the owner's first
+  workout, a week off among them a 0, so a weekly chart can start "0 km a week in August" for a
+  lifter who began running later; a plan that starts this week reads "…, and your plan is counted
+  after Sunday"; Your notes counts check-ins ("12 check-ins"), with the latest written notes under
+  it; an owner back this week after a break longer than the period is told the period was empty,
+  with this week's rows (spec 7 has no words for a return); Muay Thai's minutes are those of the
+  sessions typed Muay Thai, which its rows count, not 6.3's combat share of training time by
+  discipline; Recovery's Everything starts at its first note when that is before the first
+  workout, its trends still from the first workout; Training load's and Consistency's How add
+  "Up, level, down" (and Training load the time trained's method) to the items 6.4 and 6.5 list;
+  the rows of a list with no change column, unless wide, take the value at the row's end, up to
+  60 % of it; a first week's rows are each view's own (classes, sessions, time, check-ins so far,
+  or done of due). The Look closer and How keying is proven by a switch from Strength to Running,
+  as no period of the twelve-weeks history changes a view's Look closer rows. Closes when the
+  owner confirms them or asks for others.
+- **Running's trends read the weeks before the owner's first workout as weeks without a run.**
+  The running service zero-fills its trend weeks (`trendOf` over `weeklyRunning`), where the
+  general service leaves the weeks before the first workout out of every trend (`sinceFirst`). An
+  owner who began five weeks ago can read "You run 20 km a week now, more than before", the
+  "before" being seven weeks before they began. Found in the v2/14f review round, putting the one
+  rule for "a week" into the running service's means, which now count from the first workout.
+  Closes when the running trends start at the first workout too.
 - **Progress's Look closer rows close again after Back (`v2/14e`).** A record, the sixth key lift
   and All lifts' other lifts are links inside a closed disclosure. Following one and going Back
   remounts Progress with every disclosure closed, so the page is shorter than the scroll position
@@ -723,9 +750,10 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 
 - **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
   nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
-  Progress's views are Overview, Strength, Running and General: no Weight view, and no trend, rate
-  or target line anywhere on a screen. PRD §3 (physical goals: body weight, weight targets) and
-  §10 (easy to see whether the owner is improving). The Weight view's actions exist on `/progress`
+  Progress's views are Strength, Running, Muay Thai, Training load, Consistency and Recovery,
+  under its home (v2/14f): no Weight view, and no trend, rate or target line anywhere on a
+  screen. PRD §3 (physical goals: body weight, weight targets) and §10 (easy to see whether the
+  owner is improving). The Weight view's actions exist on `/progress`
   (`src/routes/(app)/progress/+page.server.ts`) and no screen posts to them; docs/progress.md
   ("Weight tracking, started") says the screens come after it. Reproduce: weigh in on Profile on
   two days, open Progress, look for the weight. Marked in act 6 (a Weight view on Progress).
@@ -1041,11 +1069,6 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   its own, reads whatever `backup_runs` holds. Closes when the a11y sweep or the gallery seeds a
   warning state, or the owner checks it on the phone.
   (`src/routes/(app)/profile/+page.svelte`)
-- **A ListRow with no action is a no-op button.** Progress's General trend rows
-  (`GeneralTrends.svelte`; Running's went with v2/14e) pass neither `href` nor `onclick`, so `ListRow`
-  (`src/lib/ui/components/ListRow.svelte`) renders a focusable button that does nothing, with a
-  chevron. Found building m9/52, which added `static` for its own row. Closes when those rows pass
-  `static`. Not fixed here: it changes Progress's roles and screenshots.
 - **Tests that leave their case to WebKit never run in CI.** Eight tests of the main group skip on
   Chromium for WebKit to cover, among them `e2e/signout.e2e.ts`'s sign-out,
   `e2e/launch-webkit.e2e.ts` and the three in `e2e/signout-pending.e2e.ts`, but CI runs WebKit for

@@ -192,6 +192,7 @@ function dashboard(
 	return {
 		window,
 		firstActivity: FIRST,
+		firstOf: FIRST,
 		trendWindow: trendWindow(window),
 		units: { weight: 'kg', distance: 'km' },
 		keyLifts: lifts.map((lift) => liftOf(period, lift)),
@@ -457,7 +458,8 @@ describe('strengthScreen, a pound owner', () => {
 describe('strengthScreen, the states', () => {
 	/**
 	 * Nothing lifted in the period's weeks, `soFar` this week; `earlier` lifting before it; `first`
-	 * the owner's first workout of any kind (none ever unless there was lifting before).
+	 * the day of the owner's first strength workout (none ever unless there was lifting before),
+	 * as the view asks for it (firstOf). Their first workout of any kind is FIRST.
 	 */
 	const quiet = (
 		soFar: number,
@@ -468,7 +470,8 @@ describe('strengthScreen, the states', () => {
 		const d = dashboard({}, period);
 		return dashboard(
 			{
-				firstActivity: first,
+				firstActivity: FIRST,
+				firstOf: first,
 				keyLifts: earlier ? d.keyLifts : [],
 				tonnage: {
 					...d.tonnage,
@@ -507,8 +510,9 @@ describe('strengthScreen, the states', () => {
 		expect(closer(screen, 'volume').twins).toEqual([]);
 	});
 
-	it('draws a figure the first week has none of yet as no data, not as a zero', () => {
-		// Sets logged this week, none of them hard: the hard sets so far are none, not 0.
+	it('counts a first week’s sets that are none of them hard as 0 hard sets, not as no data', () => {
+		// Sets logged this week, none of them hard: the service has no hard set to add (null), and
+		// the week's true figure is 0.
 		const d = quiet(400);
 		const screen = strengthScreen({
 			...d,
@@ -517,13 +521,31 @@ describe('strengthScreen, the states', () => {
 		expect(screen.stage).toBe('first_week');
 		expect(screen.state!.rows.map((r) => [r.name, r.value, r.dataValue])).toEqual([
 			['Tonnage so far', `400${N}kg`, 400],
-			['Hard sets so far', null, null]
+			['Hard sets so far', `0${N}sets`, 0]
 		]);
 		const { body } = render(ProgressScreenView, { props: { screen } });
 		const hard = /<div[^>]*data-testid="row-hard-sets-so-far"[\s\S]*?<\/li>/.exec(body)![0];
-		expect(hard).not.toContain('data-value');
-		expect(hard).toContain('No data yet');
-		expect(hard).not.toMatch(/>0</);
+		expect(hard).toContain('data-value="0"');
+		expect(hard).not.toContain('No data yet');
+	});
+
+	it('draws a figure the first week has none of yet as no data, not as a zero', () => {
+		// Hard sets this week with no load on any (bodyweight): no tonnage to add, so it reads "—".
+		const d = quiet(400);
+		const screen = strengthScreen({
+			...d,
+			tonnage: { ...d.tonnage, soFar: { ...d.tonnage.soFar, value: null } }
+		});
+		expect(screen.stage).toBe('first_week');
+		expect(screen.state!.rows.map((r) => [r.name, r.value, r.dataValue])).toEqual([
+			['Tonnage so far', null, null],
+			['Hard sets so far', `3${N}sets`, 3]
+		]);
+		const { body } = render(ProgressScreenView, { props: { screen } });
+		const tonnage = /<div[^>]*data-testid="row-tonnage-so-far"[\s\S]*?<\/li>/.exec(body)![0];
+		expect(tonnage).not.toContain('data-value');
+		expect(tonnage).toContain('No data yet');
+		expect(tonnage).not.toMatch(/>0</);
 	});
 
 	it('says no lifting yet to an owner who has never lifted', () => {
@@ -537,12 +559,24 @@ describe('strengthScreen, the states', () => {
 			longer: null
 		});
 		expect(screen.more).toBeNull();
-		// An owner whose first workout of any kind is in the period has never lifted either.
+		// An owner whose first strength workout is in the period had none before it either.
 		const first = addWeeks(TODAY_MONDAY, -2);
 		expect(strengthScreen(quiet(0, '4w', false, first)).state).toMatchObject({
 			kind: 'new',
 			statement: 'No lifting yet'
 		});
+	});
+
+	it('says no lifting yet at every period to an owner who trains but has never lifted', () => {
+		// Runs and classes since 2025 (their first workout), no strength workout ever.
+		for (const period of ['4w', '12w', '26w', '52w', 'all'] as const) {
+			const screen = strengthScreen(quiet(0, period, false, null));
+			expect(screen.state, period).toMatchObject({
+				kind: 'new',
+				statement: 'No lifting yet',
+				longer: null
+			});
+		}
 	});
 
 	it('says an empty period of itself, and offers the next longer one', () => {
@@ -557,7 +591,7 @@ describe('strengthScreen, the states', () => {
 	});
 
 	it('tells an owner whose lifting is older than the weeks it reads of the empty period, not that there is none', () => {
-		// Nothing in the 12 weeks, the 12 before or the trend's: the owner's training began in 2025.
+		// Nothing in the 12 weeks, the 12 before or the trend's: the owner's lifting began in 2025.
 		const screen = strengthScreen(quiet(0, '12w', false, FIRST));
 		expect(screen.state).toMatchObject({
 			kind: 'empty_period',
@@ -570,6 +604,18 @@ describe('strengthScreen, the states', () => {
 			kind: 'new',
 			statement: 'No lifting yet'
 		});
+	});
+
+	it('tells an owner back this week after a longer break of the empty period, with the week so far', () => {
+		// Lifting long before these 4 weeks, none in them, 400 kg this week: not their first week.
+		const screen = strengthScreen(quiet(400, '4w', true));
+		expect(screen.stage).toBe('first_week');
+		expect(screen.state).toMatchObject({
+			kind: 'empty_period',
+			statement: 'No lifting in the last 4 weeks',
+			longer: { label: 'Look back over 12 weeks', href: '/progress?view=strength' }
+		});
+		expect(screen.state!.rows.map((r) => r.key)).toEqual(['tonnage-so-far', 'hard-sets-so-far']);
 	});
 
 	it('keys its Look closer rows apart at every stage, as the screen keys them (each_key_duplicate)', () => {

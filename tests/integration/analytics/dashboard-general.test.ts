@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { ACWR_CAVEAT } from '../../../src/lib/domain/analytics/workload';
 import { addDays, daysBetween } from '../../../src/lib/domain/calendar';
 import { acuteChronicRatio } from '../../../src/lib/domain/load';
-import { workouts, type Executor } from '../../../src/lib/server/db';
+import { recoveryNotes, workouts, type Executor } from '../../../src/lib/server/db';
 import {
 	ACWR_WINDOW_DAYS,
 	getGeneralDashboard
@@ -304,6 +304,32 @@ describe('getGeneralDashboard', () => {
 				verdict: 'insufficient_data',
 				n: 4
 			});
+		});
+	});
+
+	it("starts Recovery's everything at a first note that comes before the first workout", async () => {
+		await withRollback(async (db) => {
+			const data = await seedDataset(db);
+			// The second owner's first workout is week 5's Monday; they wrote two notes before it.
+			for (const n of [2, 3])
+				await db.insert(recoveryNotes).values({
+					...{ ownerId: data.other, clientMutationId: crypto.randomUUID(), notedOn: weekOf(n) },
+					...{ sleepHours: 7, soreness: 2, energy: 4, stress: 2 }
+				});
+			const query = { period: 'all' as const, today: TODAY };
+			const recovery = await getGeneralDashboard(db, data.other, {
+				...query,
+				firstOf: 'recovery'
+			});
+			expect(recovery).toMatchObject({ firstActivity: weekOf(5), firstOf: weekOf(2) });
+			expect(recovery.window.weeks).toMatchObject({ from: weekOf(2) });
+			const notes = recovery.recovery.weeks.filter((w) => w.notes > 0).map((w) => w.weekStart);
+			expect(notes).toEqual([weekOf(2), weekOf(3), weekOf(5)]);
+			expect(recovery.recovery.total.notes).toBe(3);
+			// Every other view's everything starts at the first workout, as before.
+			const general = await getGeneralDashboard(db, data.other, query);
+			expect(general.window.weeks).toMatchObject({ from: weekOf(5) });
+			expect(general).not.toHaveProperty('firstOf');
 		});
 	});
 

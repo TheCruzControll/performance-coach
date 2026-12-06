@@ -77,3 +77,17 @@ export async function figuresBetween(
 	);
 	return row!;
 }
+
+/**
+ * The owner's local day of their first counted workout (completed, undeleted), or null before any:
+ * a figure said "a week" counts the weeks from its Monday on (v2/14f).
+ */
+export async function firstWorkoutDay(): Promise<string | null> {
+	const [row] = await query<{ day: string | null }>(
+		`select min((w.started_at at time zone p.time_zone)::date)::text as day
+		from workouts w
+		join athlete_profiles p on p.owner_id = w.owner_id
+		where w.status = 'completed' and w.deleted_at is null`
+	);
+	return row?.day ?? null;
+}

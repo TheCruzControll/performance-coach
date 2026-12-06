@@ -62,6 +62,12 @@ export function listErrors(
 	return shown;
 }
 
+/**
+ * How many exercises a list holds (Profile's and onboarding's): the schema takes up to 60 in all,
+ * so 30 a list keeps any mix within that.
+ */
+export const LIST_MAX = 30;
+
 /** How many results the search shows: few enough to sit above the phone's keyboard. */
 export const SEARCH_LIMIT = 8;
 

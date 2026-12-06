@@ -3,7 +3,6 @@
  * the page can import them and nothing else: a screen's words and numbers are built on the server
  * (screens/*.ts, progress-words.ts) and the components format nothing. Client-safe.
  */
-import type { Component } from 'svelte';
 import type { Period } from '#lib/domain/analytics/period-names.ts';
 import type { BarChartData } from '#lib/ui/charts/bar-model.ts';
 import type { LineChartData } from '#lib/ui/charts/line-model.ts';
@@ -58,6 +57,8 @@ export interface Twin {
 	title: string;
 	label: string;
 	table: ChartTableData;
+	/** A line above the table, inside its kept test id: 'Typical range 0.8 to 1.3' (a table shades nothing). */
+	note?: string;
 }
 
 /** A "Look closer" disclosure (until v2/15 gives each its page). */
@@ -108,6 +109,8 @@ export interface ProgressScreen {
 	chart: ScreenChart | null;
 	/** At most five on a view (the home lists its views in ProgressList). */
 	rows: FigureRow[];
+	/** The rows' kept test id, on their wrapper: adherence-counts. */
+	rowsTestid?: string;
 	/** 110 px value column (paces). */
 	wide: boolean;
 	/** The home's desktop rows (section 8.3); empty on a view. */
@@ -137,9 +140,3 @@ export interface HomeData {
 	list: ProgressList;
 	screen: ProgressScreen;
 }
-
-/**
- * A view still on its old markup (General, until v2/14f): it takes its own view's data, which the
- * page passes it, so the page reads it as one type.
- */
-export type ViewComponent = Component<Record<string, unknown>>;

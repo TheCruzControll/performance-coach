@@ -309,6 +309,15 @@ export function analyticsExplain({ client, db, owner, readCatalog, render }: Har
 			() => sw.workoutSpans(db, owner, lastWeekWorkouts)
 		],
 		['firstActivity', [], () => a.firstActivity(db, owner)],
+		// A view's own first day (v2/14f): Strength's, Running's, Muay Thai's, Recovery's.
+		['firstWorkoutOf strength', [], () => a.firstWorkoutOf(db, owner, { kind: 'strength' })],
+		['firstWorkoutOf run', [], () => a.firstWorkoutOf(db, owner, { kind: 'run' })],
+		[
+			'firstWorkoutOf muay_thai',
+			[],
+			() => a.firstWorkoutOf(db, owner, { sessionType: 'muay_thai' })
+		],
+		['firstRecoveryNote', [], () => a.firstRecoveryNote(db, owner)],
 		['reviews liveWeeklyReview', [R.liveWeeklyReview], () => r.liveWeeklyReview(db, owner, week)],
 		[
 			'reviews liveCycleReview',

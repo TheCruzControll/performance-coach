@@ -325,6 +325,34 @@ describe('reading', () => {
 			expect(races).toMatchObject([{ distance: '10k', timeSeconds: 2880 }]);
 		});
 	});
+
+	it('gives each view its own first day, once each, and none of a kind never done (v2/14f)', async () => {
+		await withRollback(async (db) => {
+			const data = await seedDataset(db);
+			const { repository, calls } = counting(db);
+			const loader = createFactsLoader(db, data.owner, ALL, { repository });
+			const firsts = async (l: typeof loader) => ({
+				strength: await l.firstOf('strength'),
+				run: await l.firstOf('run'),
+				muay_thai: await l.firstOf('muay_thai'),
+				recovery: await l.firstOf('recovery')
+			});
+			expect(await firsts(loader)).toEqual({
+				strength: WEEK_ONE,
+				run: addDays(WEEK_ONE, 1),
+				muay_thai: addDays(WEEK_ONE, 1),
+				recovery: WEEK_ONE
+			});
+			await firsts(loader);
+			expect(calls).toEqual({ firstWorkoutOf: 3, firstRecoveryNote: 1 });
+
+			// The other owner lifted and ran in week 5 and noted it, but never went to a class.
+			const theirs = await firsts(createFactsLoader(db, data.other, ALL));
+			expect(theirs.muay_thai).toBeNull();
+			expect(theirs.recovery).toBe(weekOf(5));
+			expect(theirs.strength).not.toBeNull();
+		});
+	});
 });
 
 describe('indexes', () => {

@@ -222,7 +222,10 @@ const GROUPS: Group[] = [
 				['overview', '/progress'],
 				['strength', '/progress?view=strength'],
 				['running', '/progress?view=running'],
-				['general', '/progress?view=general']
+				['muay-thai', '/progress?view=muay-thai'],
+				['load', '/progress?view=load'],
+				['consistency', '/progress?view=consistency'],
+				['recovery', '/progress?view=recovery']
 			] as const) {
 				await shot('progress', state, () => visit(page, to, 'Progress'));
 			}

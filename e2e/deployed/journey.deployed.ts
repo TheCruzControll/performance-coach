@@ -196,14 +196,15 @@ test(
 			// Every 1RM blank: week 1 finds them. The skip link is that answer ("I don't know my
 			// numbers"), stored with the step completed.
 			await moveOn(page, 'skip', 'specifics');
-			for (const [step, to] of [
-				['specifics', 'equipment'],
-				['equipment', 'injuries'],
-				['injuries', 'exercises'],
-				['exercises', 'schedule']
+			// Injuries has no skip link: with none told, its Continue stores none.
+			for (const [step, to, button] of [
+				['specifics', 'equipment', 'skip'],
+				['equipment', 'injuries', 'skip'],
+				['injuries', 'exercises', 'continue'],
+				['exercises', 'schedule', 'skip']
 			] as const) {
 				await expect(page.locator(`.step[data-step="${step}"]`)).toBeVisible();
-				await moveOn(page, 'skip', to);
+				await moveOn(page, button, to);
 			}
 
 			// The week, a question at a time: four days (the days a week are the days ticked), the
