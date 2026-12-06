@@ -51,11 +51,13 @@ async function setDays(page: Page, change: Record<string, boolean>) {
 
 /** Save and wait for the server's answer (an earlier save's toast may still be showing). */
 async function saved(page: Page) {
-	const answered = page.waitForResponse(
-		(r) => r.request().method() === 'POST' && r.url().endsWith('/profile/schedule?/save')
-	);
+	const answered = page
+		.waitForResponse(
+			(r) => r.request().method() === 'POST' && r.url().endsWith('/profile/schedule?/save')
+		)
+		.then((r) => r.json());
 	await save(page).click();
-	expect(await (await answered).json()).toMatchObject({ type: 'success' });
+	expect(await answered).toMatchObject({ type: 'success' });
 	await expect(toastWith(page, 'Saved').last()).toBeVisible();
 }
 
