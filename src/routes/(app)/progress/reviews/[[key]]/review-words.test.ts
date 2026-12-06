@@ -37,15 +37,18 @@ import {
 	readyWords,
 	recordsValue,
 	reviewDocumentTitle,
+	sessionsStatement,
 	sessionsValue,
 	startWords,
 	toRead,
 	trendsValue,
+	trendWord,
 	UNNAMED_BLOCK,
 	weeklyDistanceValue,
 	weekSpan,
 	weekTitle,
 	weeklyDetailLines,
+	weeklyParts,
 	weeklyStatement,
 	writingWords,
 	type BlockWords,
@@ -141,6 +144,7 @@ interface Parts {
 	fatigue?: 'none' | 'watch' | 'high';
 	nextWeek?: Pick<NextWeekView, 'state' | 'items'> | null;
 	trends?: WeeklyWords['trends'];
+	notes?: WeeklyWords['notes'];
 	legacy?: boolean;
 }
 
@@ -160,6 +164,7 @@ function weekly(parts: Parts = {}): WeeklyWords {
 		summary: '5 of 6 sessions done',
 		snapshot,
 		trends: parts.trends ?? [],
+		notes: parts.notes ?? [],
 		sections: reviewSections(snapshot),
 		nextWeek: parts.nextWeek ?? null
 	};
@@ -630,6 +635,125 @@ describe('the weekly detail’s lines', () => {
 		expect(line({ findings: [record(1, 'Squat'), record(2, 'Bench press')] }, 'prs')).toBe(
 			'Squat and bench press'
 		);
+	});
+});
+
+// ---- 9.2 to 9.4 The pages of a weekly review ----------------------------------------------------
+
+describe('the pages of a weekly review', () => {
+	const part = (parts: Parts, id: string) => weeklyParts(weekly(parts)).find((p) => p.id === id);
+
+	it('a trend is counted under one word, which its row on the Trends page carries', () => {
+		expect(trendWord(trend({ verdict: 'real_trend', direction: 'up', good: true }))).toBe('up');
+		expect(trendWord(trend({ verdict: 'real_trend', direction: 'up', good: false }))).toBe('down');
+		expect(trendWord(trend({ verdict: 'real_trend', direction: 'down', good: true }))).toBe('up');
+		expect(trendWord(trend({ verdict: 'real_trend', direction: 'down', good: null }))).toBe('down');
+		expect(trendWord(trend({ verdict: 'normal_variation' }))).toBe('steady');
+		expect(
+			trendWord(trend({ verdict: 'insufficient_data', have: 2, need: 6, unit: 'weeks' }))
+		).toBe('too soon');
+	});
+
+	it('a baseline week has no trend, so its note is the Trends line, and the page keeps it reachable', () => {
+		const notes = [{ label: 'Baseline established' }];
+		expect(line({ notes }, 'trends')).toBe('Baseline established');
+		expect(part({ notes }, 'trends')).toMatchObject({ statement: 'Baseline established' });
+		// A real trend counts as it does, whatever the notes say.
+		expect(line({ notes, trends: [trend({ verdict: 'normal_variation' })] }, 'trends')).toBe(
+			'1 steady'
+		);
+		expect(weeklyDetailLines(weekly()).some((l) => l.part === 'trends')).toBe(false);
+	});
+
+	it('Sessions says its counts: all done, some done, nothing planned, a week off', () => {
+		expect(sessionsStatement({ completed: 6, planned: 6 })).toBe('Six of six sessions done');
+		expect(sessionsStatement({ completed: 5, planned: 6 })).toBe('Five of six sessions done');
+		expect(sessionsStatement({ completed: 12, planned: 14 })).toBe('12 of 14 sessions done');
+		expect(sessionsStatement({ completed: 3, planned: 0 })).toBe(
+			'Three sessions, with nothing planned'
+		);
+		expect(sessionsStatement({ completed: 1, planned: 0 })).toBe(
+			'One session, with nothing planned'
+		);
+		expect(sessionsStatement({ completed: 0, planned: 0 })).toBe('A week off');
+	});
+
+	it('are the detail first, then one for each line of it, named as the line is', () => {
+		const all = weekly({
+			findings: [
+				lift('bench', 'Bench press', 9, 8),
+				MILEAGE,
+				THAI,
+				SLEEP,
+				CLASH,
+				record(1, 'Squat')
+			],
+			trends: [trend({ verdict: 'normal_variation' })]
+		});
+		expect(weeklyParts(all).map((p) => [p.id, p.title])).toEqual([
+			['detail', 'The week in detail'],
+			['sessions', 'Sessions'],
+			['trends', 'Trends'],
+			['rpe', 'Effort'],
+			['running', 'Running'],
+			['muay-thai', 'Muay Thai'],
+			['recovery', 'Recovery'],
+			['conflicts', 'Clashes'],
+			['prs', 'Records']
+		]);
+		expect(weeklyParts(all).map((p) => p.id)).toEqual([
+			'detail',
+			...weeklyDetailLines(all).map((l) => l.part)
+		]);
+		// A part the review has no line for is not one of them: it is a 404.
+		expect(part({}, 'rpe')).toBeUndefined();
+		expect(part({}, 'trends')).toBeUndefined();
+	});
+
+	it('the detail says “The week”; Sessions its counts; a section its line’s value, sentence case', () => {
+		expect(part({}, 'detail')).toMatchObject({ statement: 'The week', lead: null });
+		expect(part({ adherence: { planned: 6, completed: 5 } }, 'sessions')).toMatchObject({
+			statement: 'Five of six sessions done',
+			lead: null
+		});
+		expect(part({ findings: [lift('bench', 'Bench press', 9, 8)] }, 'rpe')).toMatchObject({
+			statement: 'Bench press felt harder'
+		});
+		expect(part({ findings: [group('chest', 'Chest', 6, [10, 20])] }, 'volume')).toMatchObject({
+			statement: 'Chest low'
+		});
+		expect(part({ findings: [THAI] }, 'muay-thai')?.statement).toBe('2 classes, 1 hard');
+		expect(part({ fatigue: 'high', findings: [SLEEP] }, 'recovery')?.statement).toBe(
+			'Time to ease off'
+		);
+	});
+
+	it('a section’s lead is what its verdict adds, and nothing when it says the statement again', () => {
+		// One clash: its headline is the line's value and all the verdict says, so there is no lead.
+		expect(part({ findings: [CLASH] }, 'conflicts')).toMatchObject({
+			statement: 'Heavy legs before class',
+			lead: null
+		});
+		// Two: the line says how many, and the verdict names the first and says there is more.
+		const two = finding(
+			'conflicts:2:run',
+			'Long run after sparring',
+			'watch',
+			'Both load the legs.'
+		);
+		expect(part({ findings: [CLASH, two] }, 'conflicts')).toMatchObject({
+			statement: '2 clashes',
+			lead: 'Heavy legs before class and 1 more'
+		});
+		const unplanned = finding('running:mileage', 'Distance', 'neutral', metresOf(18000));
+		expect(part({ findings: [unplanned] }, 'running')).toMatchObject({
+			statement: `18${NBSP}km`,
+			lead: null
+		});
+	});
+
+	it('a review written before M6 has none', () => {
+		expect(weeklyParts(weekly({ legacy: true }))).toEqual([]);
 	});
 });
 

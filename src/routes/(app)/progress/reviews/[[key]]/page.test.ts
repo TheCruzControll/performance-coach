@@ -10,10 +10,13 @@ import type * as BodyModule from './review-body.ts';
 
 const Body = vi.hoisted(() => () => {});
 const importBody = vi.hoisted(() => vi.fn(async (_kind: string) => Body));
+const Parts = vi.hoisted(() => () => {});
+const importParts = vi.hoisted(() => vi.fn(async () => Parts));
 const servedBody = vi.hoisted(() => vi.fn(async () => '<section>the body</section>'));
 vi.mock('./review-body', async (original) => ({
 	...(await original<typeof BodyModule>()),
 	importBody,
+	importParts,
 	servedBody
 }));
 
@@ -26,14 +29,23 @@ async function loadModule(where: { browser: false } | { browser: true; pathname:
 }
 
 type Load = Awaited<ReturnType<typeof loadModule>>;
-const run = async (load: Load, data: object) =>
-	(await load({ data } as unknown as Parameters<Load>[0])) as Record<string, unknown>;
-const selected = { kind: 'weekly', key: 'w-2026-10-26' };
+const run = async (load: Load, data: object, search = '') =>
+	(await load({
+		data,
+		url: new URL(`https://app.test/progress/reviews/w-2026-10-26${search}`)
+	} as unknown as Parameters<Load>[0])) as Record<string, unknown>;
+const selected = {
+	kind: 'weekly',
+	key: 'w-2026-10-26',
+	parts: [{ id: 'detail' }, { id: 'sessions' }, { id: 'rpe' }]
+};
 const data = { failed: false, key: 'w-2026-10-26', rows: [], empty: false, selected };
-const none = { View: null, Body: undefined, body: undefined, served: undefined };
+const whole = { part: null, Parts: null };
+const none = { ...whole, View: null, Body: undefined, body: undefined, served: undefined };
 
 beforeEach(() => {
 	importBody.mockClear();
+	importParts.mockClear();
 	servedBody.mockClear();
 });
 afterEach(() => {
@@ -46,6 +58,7 @@ describe("the reviews screen's universal load", () => {
 		const load = await loadModule({ browser: false });
 		await expect(run(load, data)).resolves.toEqual({
 			...data,
+			...whole,
 			View: expect.any(Function),
 			Body: undefined,
 			body: undefined,
@@ -88,6 +101,7 @@ describe("the reviews screen's universal load", () => {
 		const cycle = { ...data, key: 'c-1', selected };
 		await expect(run(await loadModule({ browser: false }), cycle)).resolves.toEqual({
 			...cycle,
+			...whole,
 			View: expect.any(Function),
 			Body: undefined,
 			body: undefined,
@@ -118,5 +132,65 @@ describe("the reviews screen's universal load", () => {
 		});
 		expect(importBody).not.toHaveBeenCalled();
 		expect(servedBody).not.toHaveBeenCalled();
+		expect(importParts).not.toHaveBeenCalled();
+	});
+
+	describe('a part of a weekly review', () => {
+		it('loads the parts’ code and neither the view nor the body, on the server and in the browser', async () => {
+			for (const where of [
+				{ browser: false } as const,
+				{ browser: true, pathname: '/progress/reviews/w-2026-10-26' } as const
+			]) {
+				const load = await loadModule(where);
+				await expect(run(load, data, '?part=sessions')).resolves.toEqual({
+					...data,
+					part: 'sessions',
+					Parts,
+					View: null,
+					Body: undefined,
+					body: undefined,
+					served: undefined
+				});
+			}
+			expect(importBody).not.toHaveBeenCalled();
+			expect(servedBody).not.toHaveBeenCalled();
+			expect(importParts).toHaveBeenCalledTimes(2);
+		});
+
+		it('is the 404 page when the review has no such part, a block has parts only from v2/17f, and the list has none', async () => {
+			const load = await loadModule({ browser: false });
+			const notFound = { status: 404 };
+			await expect(run(load, data, '?part=goals')).rejects.toMatchObject(notFound);
+			await expect(run(load, data, '?part=')).rejects.toMatchObject(notFound);
+			const cycle = { ...data, key: 'c-1', selected: { kind: 'cycle', key: 'c-1' } };
+			await expect(run(load, cycle, '?part=detail')).rejects.toMatchObject(notFound);
+			const list = { failed: false, key: null, rows: [], empty: true, selected: null };
+			await expect(run(load, list, '?part=detail')).rejects.toMatchObject(notFound);
+			expect(importParts).not.toHaveBeenCalled();
+		});
+
+		it('a failed load shows its own state whatever the query says', async () => {
+			const load = await loadModule({ browser: false });
+			await expect(run(load, { failed: true, key: null }, '?part=detail')).resolves.toEqual({
+				failed: true,
+				key: null,
+				...none
+			});
+		});
+
+		it('says it did not load, in the browser: a failed chunk is the page’s state, not an error', async () => {
+			const load = await loadModule({ browser: true, pathname: '/progress/reviews/w-2026-10-26' });
+			importParts.mockRejectedValueOnce(new Error('Failed to fetch dynamically imported module'));
+			await expect(run(load, data, '?part=detail')).resolves.toMatchObject({
+				part: 'detail',
+				Parts: null
+			});
+		});
+
+		it('on the server a failed chunk is a failure, which the shell shows', async () => {
+			const load = await loadModule({ browser: false });
+			importParts.mockRejectedValueOnce(new Error('boom'));
+			await expect(run(load, data, '?part=detail')).rejects.toThrow('boom');
+		});
 	});
 });

@@ -284,6 +284,7 @@ describe('a weekly review as the screen shows it', () => {
 				id: BENCH.id,
 				label: 'Bench press estimated 1RM',
 				verdict: { verdict: 'real_trend', direction: 'up', good: true },
+				word: 'up',
 				words: 'Trending up, improving',
 				change: 'Up 5 kg so far',
 				context: {
@@ -320,8 +321,39 @@ describe('a weekly review as the screen shows it', () => {
 			statement: 'A solid week.',
 			counts: null,
 			sessions: null,
-			records: null
+			records: null,
+			detail: [],
+			parts: []
 		});
+	});
+
+	it('the week in detail: its span, a line for each section, and a page for each line (spec 9.1)', () => {
+		const data = weeklyReviewData(view());
+		expect(data.span).toBe('Monday 26 October to Sunday 1 November');
+		expect(data.detail.map((line) => [line.part, line.name, line.value])).toEqual([
+			['sessions', 'Sessions', '5 of 6'],
+			['trends', 'Trends', '1 up, 1 too soon'],
+			['conflicts', 'Clashes', 'None'],
+			['prs', 'Records', 'None this week']
+		]);
+		// The pages the route allows are the detail and each of its lines, no more.
+		expect(data.parts.map((part) => part.id)).toEqual([
+			'detail',
+			...data.detail.map((l) => l.part)
+		]);
+		expect(data.parts.find((part) => part.id === 'sessions')?.statement).toBe(
+			'Five of six sessions done'
+		);
+	});
+
+	it('a baseline week keeps its note on the Trends page, reachable from the detail', () => {
+		const baseline = finding('verdicts:baseline', {
+			label: 'Baseline established',
+			verdict: { level: 'neutral', words: 'This baseline week sets your starting point' }
+		});
+		const data = weeklyReviewData(view({}, [ADHERENCE, baseline]));
+		expect(data.detail.find((line) => line.part === 'trends')?.value).toBe('Baseline established');
+		expect(data.parts.map((part) => part.id)).toContain('trends');
 	});
 
 	it('a baseline week is a note, not a trend; a written write-up is shown', () => {

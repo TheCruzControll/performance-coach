@@ -8,7 +8,9 @@
   - written: M5's AnswerBlocks draw the run's display blocks over the stored released text,
     loaded on demand (write-up-client.ts)
   - being written: one sentence that says what is happening and how long, requested once on idle
-    or polled when another request runs it. No spinner
+    or polled when another request runs it. No spinner. Back from one of the review's parts it
+    starts from the view this visit last had, so it follows the run it started instead of asking
+    again
   - no write-up: why, in one paragraph (not launched, switched off, budget, rate limited, offline,
     failed), with Try again where asking again can help: the review's foot draws it (`onstate`), or
     this paragraph's end when the foot holds something else (`inlineRetry`)
@@ -20,7 +22,7 @@
 	import type { CompletedBlock } from '#lib/domain/coach/events.ts';
 	import type { Narration } from './load';
 	import type { NarrationView, ReadingState } from './write-up';
-	import { answerBlocks, follow, request } from './write-up-client';
+	import { answerBlocks, follow, request, startView } from './write-up-client';
 
 	let {
 		narration,
@@ -33,7 +35,7 @@
 		inlineRetry?: boolean;
 	} = $props();
 	// svelte-ignore state_referenced_locally
-	let view = $state(narration.view);
+	let view = $state(startView(narration.target, narration.view));
 	let Blocks = $state<
 		Component<{
 			blocks: readonly CompletedBlock[];

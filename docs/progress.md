@@ -45,6 +45,10 @@ and updates milestones.md.
   Each now carries `workouts.client_id`, in a field called `clientId`, and one integration test
   (`tests/integration/coach/source-links.test.ts`) opens every ref and link every producer hands
   out. The pain report's source is v2/20c's.
+- Zod and the training and workout schemas are no longer precached: only the sync sheet's Fix loads
+  them, for a check the server makes anyway, so they join `CACHED_ON_FIRST_USE` (about 55 KB, an
+  estimate; the budgets job measures it). An audit of the rest of the precache found nothing else
+  that is idle offline. `precacheKb` and `precacheFiles` are unchanged.
 - Real-user monitoring (`vitals.ts` and `web-vitals`) is no longer precached: it is cached on first
   use (`CACHED_ON_FIRST_USE`, `scripts/lib/precache-scope.ts`), which frees 9.7 KB and two files of
   the precache (CI run 47675541150: 292 files, 1,085.2 KB decoded against main's 294 and 1,094.9), and
@@ -227,6 +231,26 @@ and updates milestones.md.
   card carries its own buttons, so Refresh is the strong link at the line's end while it is open).
   A weekly review has its own way back, so the temporary 'All reviews' link stays for a block only.
   The e2e specs, the budgets and the axe runs are CI's to prove.
+- **Instrument v2 the week in detail, and each section as a page (`v2/17d`), the fourth of eight for
+  `v2/17`.** A weekly review's facts gain a row, 'The week in detail', to `?part=detail`: the week's
+  days and a line for each section it has (Sessions, Trends, Effort, Hard sets, Running, Muay Thai,
+  Recovery, Clashes, Records), each with its value ('Bench press felt harder', '2 classes, 1 hard')
+  and each a link to its own page. A section's page says its statement, what its verdict adds, each
+  item with its figures, and the chart's numbers as a table under 'See the numbers'; no chart is
+  drawn. Sessions is planned, completed, skipped and missed as rows; Trends a row for each trend and
+  its method under 'How it's worked out'. The pages are one route (`?part=`), read in `+page.ts`, so
+  moving between a review and its pages sends no request for the server load; an unknown part, a
+  part the review has not, or one on the list is the 404 page; each page has its own title and takes
+  the focus on its heading. `Parts.svelte` loads only for a part (from `review-body.ts`), and if its
+  code fails to load the page says so with the way back and Try again. The weekly review's counts,
+  trends and sections are gone from the review itself, and `ReviewBody` is next week's card alone.
+  The block review keeps its sections and charts until `v2/17f`, so `ReviewSections` and
+  `ChartBlock` stay. Nothing stored changes. Reading a part leaves the review, so the next week
+  card's ticks and the write-up's last view are kept for the visit (`picks.ts`,
+  `write-up-client.ts`): a change left out stays out and the words are not asked for again. A part
+  whose code failed to load puts the focus on its way back. The reviews route reads 60.5 KB of
+  initial JS in CI, 0.5 KB over the sub-row target (`docs/known-issues.md`). The e2e specs and the
+  axe runs are CI's to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin
@@ -297,6 +321,26 @@ and updates milestones.md.
   the workout's client id, the one `/progress/workouts/<id>` and every other ref take; a late forget
   answer no longer takes focus the owner moved. The integration tests, the e2e run, the budgets and
   the explain timings are CI's to prove.
+- **Instrument v2 tap a conversation's name to rename or archive it (`v2/20d`), the fourth of seven
+  for `v2/20`.** On a stored, open conversation the name in the top line is a button inside the one
+  heading, with a quiet chevron and a hidden line saying what it does; it is plain text on `/coach`,
+  on an archived conversation, while another opens and on a failed load. It opens Manage, titled by
+  the name: Rename, Archive ('Kept, read only') and Start a new chat. Rename closes Manage and opens
+  its own sheet (one at a time) with the name as shown, a field and one filled Save, the only way to
+  save: a refusal adds one red line and Save sends it again; done, the page loads again and focus
+  goes back to the name. Archive is busy ('Archiving…'), a failure adds the red line and the row is
+  the retry; done, the owner lands on History (the page state `justArchived` is set for `v2/20f`) and
+  today's toast offers Undo. A name the owner gave now shows over a proposal's title (`named` in the
+  conversation's load, `outcomeTitle(…, named)`). History's per-row options open the same Manage, and
+  its link carries `?from=<id>` for `v2/20f`. The sheet is lazy (fetched on first touch or press),
+  every action ignores a closed sheet, and a late answer lands on the conversation it was sent for:
+  a late Archive answer takes the owner to History only while they are still on that conversation's
+  page, and a press never opens the sheet on another conversation. The name is plain text too while a
+  new conversation's first answer streams. Save stays busy until Rename has closed. Measured in CI
+  (run 47681682191): the Coach route's initial JavaScript 60.1 (main) to 60.8 KB gzip (+0.7 KB, the
+  spec planned about +0.3) and the precache 1,090.9 to 1,093.4 of 1,100 KB, so `v2/20e` puts its foot in the lazy
+  Thread chunk from the start. No Q1 to Q11 touches this sub-row. The integration test, the e2e run,
+  axe and the budgets are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
@@ -573,6 +617,29 @@ and updates milestones.md.
   `valueTone`, and `PeriodLine` takes any back link, its own `keep`, or no period, for the pages
   after this one. No schema change, no metric changes. CI measured it (docs/performance.md):
   `/progress` 60.8 KB of initial JS (59.6 on main), the new route 56.4 KB, the precache 292 files
+  and 1,096.0 KB (288 and 1,094.4 on main), and `/progress/overview/how` at 225.6 ms median in the
+  explain gate. The review's fix round leaves the review-prompt read out of the detail load.
+- **Instrument v2 one lift's screen and sub-screens are worded on the server (`v2/15f`), the sixth
+  of eight for `v2/15`; nothing draws them yet.** `exercises/[id]/lift.ts` builds a `LiftScreen`
+  (`lift-screen.ts`) from the exercise service's figures: the sentence (Strength's one-lift
+  sentence, with 'and still climbing' for a real rise ending at its highest estimate), the plain
+  estimated-max chart from two complete weekly estimates, the rows (Best set, Estimated max, Last
+  lifted), How it's worked out, Week by week (the best set of each week or month, gaps said), All
+  records (every rep count with a record, every record broken, newest first) and the recent
+  sessions. A lift is `ready`, `new` (it waits for a trend, in weeks), `empty` (the period holds
+  none of its sessions) or `no_estimate` (done without a load), and what a state says belongs to
+  that state alone in the type. `getExerciseAnalytics`' `prs` gains `repMax` and `mostReps`, the
+  `prTimeline` filters beside `e1rm` and `volume`. `lift.ts` is imported by no route file, so route
+  JS, CSS and the precache are unchanged; `v2/15g` draws it. No schema change, no metric changes.
+  The review's fix round made the screen agree with itself: a lift is `new` only when its trend
+  has too little data, and its wait line counts the trend's weeks (`required` less `needs`), so
+  'Two more weeks' and 'So far you have four' add up at 4 weeks and by month; a lift whose
+  12-week trend already has a verdict but whose 4 weeks hold one estimate is `thin` (the
+  sentence, no wait line, no chart); a carry or a plank says it is measured in distance or time,
+  has no Best set row and says its load or 'Done'; a bodyweight lift's records page leads with
+  its most reps; a record or a PR from another year names it; and the profile's maxes are dated
+  in their month by the month of their week's Thursday. `v2/15g` also deletes `load.ts`'s
+  copies of the tile and the chart data, which `lift.ts` repeats.
   and 1,096.0 KB (288 and 1,094.4 on main), and `/progress/overview/how` at 132.7 ms median in the
   explain gate (225.6 ms on the first head, which still read the review prompt: the fix round
   leaves that read out of the detail load).
