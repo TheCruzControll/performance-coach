@@ -16,7 +16,6 @@ import {
 	RANGE_STATUS,
 	rangeStatus,
 	rangeTable,
-	rowsHeight,
 	type DivergingBarsData,
 	type RangeBarsData
 } from '#lib/ui/charts/bar-model.ts';
@@ -72,7 +71,6 @@ interface Frame {
 	context: string[];
 	summary: string;
 	table: ChartTableData;
-	height: string;
 }
 
 export type ChartView =
@@ -148,8 +146,7 @@ function rpeChart(lifts: Finding[]): ChartView | null {
 		summary: off.length
 			? `${off.join('. ')} than prescribed.`
 			: 'Every lift was on its target RPE.',
-		table: divergingTable(data),
-		height: rowsHeight(rows.length)
+		table: divergingTable(data)
 	};
 }
 
@@ -191,8 +188,7 @@ function setsChart(groups: Finding[]): ChartView | null {
 		title: data.title,
 		context: ['This week', 'Against your target ranges', 'Calculated'],
 		summary: summary[0]!.toUpperCase() + summary.slice(1),
-		table: rangeTable(data),
-		height: rowsHeight(rows.length)
+		table: rangeTable(data)
 	};
 }
 

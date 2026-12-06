@@ -828,7 +828,7 @@ export async function reviewNarration(
 export const writingSubject = (review: WeeklyReviewData | CycleReviewData): WritingSubject =>
 	review.kind === 'weekly'
 		? { kind: 'weekly', counts: review.counts }
-		: { kind: 'cycle', weeks: review.weeks, name: review.title };
+		: { kind: 'cycle', weeks: review.weeks, name: review.name };
 
 /** The decisions whose changes the card lists for deciding. */
 const OPEN: readonly string[] = ['undecided', 'partly_past'];
@@ -888,7 +888,7 @@ export async function loadReviews(
 			const shown = await cycleView(ownerId, parsed.id, today, { db });
 			// A late start's bridge is numbered in the program's weeks, from its start.
 			const next = nextCycleView(shown, { today, programStartsOn: program?.startsOn ?? null });
-			selected = cycleReviewData(shown, page.items, cycles, next);
+			selected = cycleReviewData(shown, page.items, { next, today });
 		}
 		if (parsed?.kind === 'weekly') {
 			const shown = await view(ownerId, parsed.weekStartsOn, { db });

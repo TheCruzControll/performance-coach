@@ -35,7 +35,14 @@ describe('the links into Reviews', () => {
 		['Train’s review links', '../../../routes/(app)/train/+page.svelte'],
 		['Train’s week note links', '../../../routes/(app)/train/WeekNoteSheet.svelte'],
 		['the list’s rows', '../../../routes/(app)/progress/reviews/[[key]]/ReviewList.svelte'],
-		['the way back to the list', '../../../routes/(app)/progress/reviews/[[key]]/+page.svelte'],
+		[
+			'a block review’s way back to the list',
+			'../../../routes/(app)/progress/reviews/[[key]]/CycleReview.svelte'
+		],
+		[
+			'a weekly review’s way back to the list',
+			'../../../routes/(app)/progress/reviews/[[key]]/WeeklyReview.svelte'
+		],
 		[
 			'the next block’s card',
 			'../../../routes/(app)/progress/reviews/[[key]]/NextCycleCard.svelte'
@@ -48,8 +55,11 @@ describe('the links into Reviews', () => {
 	])('%s say data-sveltekit-preload-data off', (_, path) => {
 		expect(source(path)).toMatch(/data-sveltekit-preload-data=(\{reviewLinkPreload\(|"off")/);
 	});
-	it('the next week’s rows into Reviews (a cycle review) are composed with it, on the server', () => {
-		expect(source('../../../routes/(app)/progress/reviews/[[key]]/next-week-facts.ts')).toMatch(
+	it.each([
+		['the next week’s rows into Reviews (a cycle review)', 'next-week-facts.ts'],
+		['the next block’s row into the plan (a block review)', 'next-block-facts.ts']
+	])('%s are composed with it, on the server', (_, file) => {
+		expect(source(`../../../routes/(app)/progress/reviews/[[key]]/${file}`)).toMatch(
 			/preload: reviewLinkPreload\(href\)/
 		);
 	});

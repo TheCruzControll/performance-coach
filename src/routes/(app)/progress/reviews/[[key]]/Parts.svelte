@@ -1,31 +1,56 @@
 <!--
   @component
-  Every page of a weekly review (Instrument v2, spec v2/17 section 9), one component loaded only for
-  `?part=` (+page.ts), so a review's own page carries none of it. Each has a back link to its parent
-  and an h2 the page focuses on arriving (tabindex -1). What each says is review-words.ts's, from the
-  stored snapshot; nothing here formats or computes.
+  Every page of a weekly or a block review (Instrument v2, spec v2/17 section 9), one component loaded
+  only for `?part=` (+page.ts), so a review's own page carries none of it. Each has a back link to its
+  parent and an h2 the page focuses on arriving (tabindex -1). What each says is review-words.ts's,
+  from the stored snapshot; nothing here formats or computes.
 
-  - the week in detail (D1): its title, the days it spans and a line for every section, each a link
-    to its page
+  - the week or block in detail (D1, D2): its title, the days it spans and a line for every section,
+    each a link to its page
   - Sessions: planned, completed, skipped and missed as rows, and what the adherence says
-  - Trends: a row for each trend, its word and its words, and under 'How it’s worked out' what each
-    counts as good, its period and its caveat
+  - Trends (a week's): a row for each trend, its word and its words, and under 'How it’s worked out'
+    what each counts as good, its period and its caveat
+  - Goals (a block's, D3): how many are on course, and a row for each with where it stands
+  - Exercises (a block's, D4): the ones to swap first, then the ones that stay, and why
   - a section's page (D6): its statement, what its verdict adds, one item for each finding with its
-    figures, and the chart's table twin under 'See the numbers'. No chart is drawn on a review page.
+    figures, and each chart's table twin under 'See the numbers'. No chart is drawn on a review page.
 -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import ChartTable from '#lib/ui/charts/ChartTable.svelte';
+	import type { CycleReviewData } from './cycle-data';
 	import type { WeeklyReviewData } from './load';
-	import { backOf, DETAIL, partHref, partOfSection } from './review-links';
+	import { backOf, DETAIL, detailLabel, partHref, partOfSection } from './review-links';
+	import type { SectionView } from './sections';
 
-	let { review, part }: { review: WeeklyReviewData; part: string } = $props();
+	let { review, part }: { review: WeeklyReviewData | CycleReviewData; part: string } = $props();
 
 	const words = $derived(review.parts.find((p) => p.id === part)!);
-	const back = $derived(backOf(review.key, part));
+	const back = $derived(backOf(review.key, part, detailLabel(review)));
 	const section = $derived(review.sections.find((s) => partOfSection(s.id) === part));
 	const adherence = $derived(review.adherence);
+	/**
+	 * The figure an item's head shows beside its label: its first, except a lift's progression, whose
+	 * first is where it began (the page's own figures list all three): there, what it changed by.
+	 */
+	const headFigure = (item: SectionView['items'][number]) =>
+		(item.id.startsWith('progression:') ? item.figures.find((f) => f.label === 'Change') : null) ??
+		item.figures[0];
+	/**
+	 * A section's numbers: every chart's table twin and the table in words. One reads 'See the
+	 * numbers'; several (a block's small multiples) each read as their own title.
+	 */
+	const tables = $derived(
+		section
+			? [
+					...(section.chart ? [section.chart] : []),
+					...(section.charts ?? []),
+					...(section.table ? [{ title: section.title, table: section.table }] : [])
+				]
+			: []
+	);
 </script>
 
 <section
@@ -45,7 +70,7 @@
 	{#if part === DETAIL}
 		<header class="head">
 			<h2 id="part-title" class="title" tabindex="-1">{words.statement}</h2>
-			<p class="subline">{review.span}</p>
+			{#if review.span}<p class="subline">{review.span}</p>{/if}
 		</header>
 		<ul class="rows" data-testid="detail-lines">
 			{#each review.detail as line (line.part)}
@@ -66,7 +91,7 @@
 			</ul>
 			<p class="body" data-testid="review-adherence-words">{adherence.words}</p>
 		{/if}
-	{:else if part === 'trends'}
+	{:else if part === 'trends' && review.kind === 'weekly'}
 		<h2 id="part-title" class="statement" tabindex="-1">{words.statement}</h2>
 		{#each review.notes as note (note.id)}
 			<p class="lead" data-testid="review-note">{note.words}</p>
@@ -105,6 +130,63 @@
 				{/each}
 			</details>
 		{/if}
+	{:else if part === 'goals' && review.kind === 'cycle' && review.goals}
+		{@const goals = review.goals}
+		<h2
+			id="part-title"
+			class="statement"
+			tabindex="-1"
+			data-level={section?.verdict.level}
+			data-testid="section-verdict"
+		>
+			{goals.statement}
+		</h2>
+		{#if goals.rows.length}
+			<ul class="rows list">
+				{#each goals.rows as goal (goal.id)}
+					<li data-testid="review-item" data-id={goal.id}>
+						<ListRow static strong={goal.behind} title={goal.label} value={goal.value} />
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if goals.lead}<p class="lead" data-testid="section-words">{goals.lead}</p>{/if}
+		{#if !goals.rows.length}
+			<ul class="rows">
+				<li>
+					<ListRow title="Goals" href={resolve('/(app)/profile/[section]', { section: 'goals' })} />
+				</li>
+			</ul>
+		{/if}
+	{:else if part === 'effectiveness' && review.kind === 'cycle' && review.exercises}
+		{@const exercises = review.exercises}
+		<h2
+			id="part-title"
+			class="statement"
+			tabindex="-1"
+			data-level={section?.verdict.level}
+			data-testid="section-verdict"
+		>
+			{exercises.statement}
+		</h2>
+		<ul class="rows list">
+			{#each exercises.rows as exercise (exercise.id)}
+				<li
+					data-testid={exercise.swap ? 'next-cycle-keep' : 'review-item'}
+					data-exercise={exercise.id}
+					data-id={exercise.id}
+				>
+					<ListRow
+						static
+						strong={exercise.swap}
+						title={exercise.name}
+						value={exercise.value}
+						valueTone={exercise.swap ? undefined : 'muted'}
+					/>
+				</li>
+			{/each}
+		</ul>
+		{#if exercises.lead}<p class="lead" data-testid="section-words">{exercises.lead}</p>{/if}
 	{:else if section}
 		<h2
 			id="part-title"
@@ -122,8 +204,8 @@
 					<li class="item" data-testid="review-item" data-id={item.id}>
 						<div class="line">
 							<span class="label">{item.label}</span>
-							{#if item.figures[0]}
-								<span class="value" aria-hidden="true">{item.figures[0].words}</span>
+							{#if headFigure(item)}
+								<span class="value" aria-hidden="true">{headFigure(item)?.words}</span>
 							{/if}
 						</div>
 						<p class="words" data-testid="item-words">{item.words}</p>
@@ -146,11 +228,17 @@
 				{/each}
 			</ul>
 		{/if}
-		{#if section.chart}
-			<div class="tables">
-				<ChartTable {...section.chart.table} title={section.chart.title} label="See the numbers" />
-			</div>
-		{/if}
+	{/if}
+	{#if tables.length}
+		<div class="tables">
+			{#each tables as chart, i (i)}
+				<ChartTable
+					{...chart.table}
+					title={chart.title}
+					label={tables.length === 1 ? 'See the numbers' : chart.title}
+				/>
+			{/each}
+		</div>
 	{/if}
 </section>
 
@@ -229,6 +317,20 @@
 	.rows,
 	.items {
 		padding-top: var(--space-7);
+	}
+
+	/* Goals and exercises stand under their statement a little further, as Paper draws them. */
+	.rows.list {
+		padding-top: var(--space-8);
+	}
+
+	.rows.list + .lead {
+		padding-top: var(--space-7);
+	}
+
+	.tables {
+		display: grid;
+		gap: var(--space-2);
 	}
 
 	/* A value that is a list wraps at 320 px, ending at the row's edge, and never truncates. */

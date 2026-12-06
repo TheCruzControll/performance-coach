@@ -1,7 +1,7 @@
 /**
  * The reviews screen's universal load (+page.ts): the selected review's view is awaited, so the
- * server renders it and the browser hydrates it with no wait. The review's body (review-body.ts:
- * a weekly review's trends, sections and next week's card, a cycle review's sections) is markup
+ * server renders it and the browser hydrates it with no wait. A weekly review's body (review-body.ts:
+ * its next week's card) is markup
  * on the server; the hydrating load only starts its import, and any later load waits for it with
  * the view's. Nothing is imported without a selected review.
  */
@@ -96,29 +96,24 @@ describe("the reviews screen's universal load", () => {
 		await expect(run(load, data)).resolves.toMatchObject({ Body, served: undefined });
 	});
 
-	it("a cycle review's sections are its body: markup on the server, never awaited while hydrating", async () => {
+	it('a block review has no body: its card loads in its view, so nothing is served, imported or kept', async () => {
 		const selected = { kind: 'cycle', key: 'c-1' };
 		const cycle = { ...data, key: 'c-1', selected };
-		await expect(run(await loadModule({ browser: false }), cycle)).resolves.toEqual({
+		const shown = {
 			...cycle,
 			...whole,
 			View: expect.any(Function),
 			Body: undefined,
 			body: undefined,
-			served: '<section>the body</section>'
-		});
-		expect(servedBody).toHaveBeenCalledExactlyOnceWith({ review: selected });
-
+			served: undefined
+		};
+		await expect(run(await loadModule({ browser: false }), cycle)).resolves.toEqual(shown);
+		// Opened by a full load, and on any later load: the same, the hydrating one included.
 		const load = await loadModule({ browser: true, pathname: '/progress/reviews/c-1' });
-		importBody.mockImplementationOnce(() => new Promise(() => {}));
-		const hydrating = await Promise.race([
-			run(load, cycle),
-			new Promise((resolve) => setTimeout(() => resolve('held'), 1000))
-		]);
-		expect(hydrating).toMatchObject({ View: expect.any(Function), served: 'served' });
-		expect((hydrating as Record<string, unknown>)['body']).toBeInstanceOf(Promise);
-		await expect(run(load, cycle)).resolves.toMatchObject({ Body, served: undefined });
-		expect(importBody.mock.calls).toEqual([['cycle'], ['cycle']]);
+		await expect(run(load, cycle)).resolves.toEqual(shown);
+		await expect(run(load, cycle)).resolves.toEqual(shown);
+		expect(importBody).not.toHaveBeenCalled();
+		expect(servedBody).not.toHaveBeenCalled();
 	});
 
 	it('imports nothing for the list alone or a failed load', async () => {
@@ -135,7 +130,7 @@ describe("the reviews screen's universal load", () => {
 		expect(importParts).not.toHaveBeenCalled();
 	});
 
-	describe('a part of a weekly review', () => {
+	describe('a part of a review', () => {
 		it('loads the parts’ code and neither the view nor the body, on the server and in the browser', async () => {
 			for (const where of [
 				{ browser: false } as const,
@@ -157,13 +152,39 @@ describe("the reviews screen's universal load", () => {
 			expect(importParts).toHaveBeenCalledTimes(2);
 		});
 
-		it('is the 404 page when the review has no such part, a block has parts only from v2/17f, and the list has none', async () => {
+		it('a block’s part loads the parts’ code too, and neither the view nor the body', async () => {
+			const load = await loadModule({ browser: false });
+			const cycle = {
+				...data,
+				key: 'c-1',
+				selected: { kind: 'cycle', key: 'c-1', parts: [{ id: 'detail' }, { id: 'goals' }] }
+			};
+			await expect(run(load, cycle, '?part=goals')).resolves.toEqual({
+				...cycle,
+				part: 'goals',
+				Parts,
+				View: null,
+				Body: undefined,
+				body: undefined,
+				served: undefined
+			});
+			expect(importBody).not.toHaveBeenCalled();
+			expect(servedBody).not.toHaveBeenCalled();
+		});
+
+		it('is the 404 page when the review has no such part (a block has no next page yet), and the list has none', async () => {
 			const load = await loadModule({ browser: false });
 			const notFound = { status: 404 };
 			await expect(run(load, data, '?part=goals')).rejects.toMatchObject(notFound);
 			await expect(run(load, data, '?part=')).rejects.toMatchObject(notFound);
-			const cycle = { ...data, key: 'c-1', selected: { kind: 'cycle', key: 'c-1' } };
-			await expect(run(load, cycle, '?part=detail')).rejects.toMatchObject(notFound);
+			// A block's `next` page is v2/17g's: not among its parts yet.
+			const cycle = {
+				...data,
+				key: 'c-1',
+				selected: { kind: 'cycle', key: 'c-1', parts: [{ id: 'detail' }, { id: 'goals' }] }
+			};
+			await expect(run(load, cycle, '?part=next')).rejects.toMatchObject(notFound);
+			await expect(run(load, cycle, '?part=muay-thai')).rejects.toMatchObject(notFound);
 			const list = { failed: false, key: null, rows: [], empty: true, selected: null };
 			await expect(run(load, list, '?part=detail')).rejects.toMatchObject(notFound);
 			expect(importParts).not.toHaveBeenCalled();
