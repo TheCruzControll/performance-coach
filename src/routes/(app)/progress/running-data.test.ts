@@ -18,6 +18,8 @@ import type {
 } from '#lib/server/services/analytics/running.ts';
 import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
 import { loadProgress, type ProgressRequest } from './load.ts';
+import CloserPage from './CloserPage.svelte';
+import { summaryOf } from './detail.ts';
 import ProgressScreen from './ProgressScreen.svelte';
 import { HR_HINT, runningData } from './running-data.ts';
 import { runningScreen } from './screens/running.ts';
@@ -334,13 +336,24 @@ describe('runningData', () => {
 		const r = runningData(board);
 		expect(r.stage).toBe('new');
 		// The screen (screens/running.ts, v2/14e) says there is no run yet and keeps the race under
-		// Look closer.
+		// Look closer, on its own page (v2/15c).
+		const screen = runningScreen(board);
 		const html = render(ProgressScreen, {
-			props: { period: '12w', screen: runningScreen(board) }
+			props: { period: '12w', screen: summaryOf(screen, '12w') }
 		}).body;
 		expect(html).toContain('No runs yet');
-		expect(html).toContain('data-testid="running-efforts"');
-		expect(html).toContain('10K · Reported');
+		expect(html).toContain('href="/progress/running/efforts"');
+		const efforts = render(CloserPage, {
+			props: {
+				detail: 'efforts',
+				closer: screen.more!.closers.find((c) => c.key === 'efforts')!,
+				state: null,
+				back: { href: '/progress?view=running', label: 'Running' },
+				period: '12w'
+			}
+		}).body;
+		expect(efforts).toContain('data-testid="running-efforts"');
+		expect(efforts).toContain('10K · Reported');
 	});
 });
 

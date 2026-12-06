@@ -19,7 +19,9 @@ import type {
 	ShownPoint,
 	StrengthDashboard
 } from '#lib/server/services/analytics/strength.ts';
+import { closerDetail, detailId, summaryOf } from '../detail.ts';
 import ProgressScreenView from '../ProgressScreen.svelte';
+import CloserPage from '../CloserPage.svelte';
 import type { Closer, ProgressScreen, Twin } from '../screen.ts';
 import { LIFT_ROWS, strengthScreen } from './strength.ts';
 
@@ -358,10 +360,22 @@ describe('strengthScreen, a history', () => {
 
 	it('gives each closer its figures, lines and twins under their kept test ids', () => {
 		const groups = closer(screen, 'muscle-groups');
+		// Hard sets with no unit, and the week against its range in a word (Paper "Muscle groups").
 		expect(groups.rows.map((r) => [r.name, r.value, r.change])).toEqual([
-			['Chest', `12${N}sets`, 'Within range'],
-			['Quads', `8${N}sets`, 'Below range']
+			['Chest', '12', 'on target'],
+			['Quads', '8', 'low']
 		]);
+		expect(groups.rows.map((r) => [r.testid, r.dataValue, r.data, r.label])).toEqual([
+			['group', 12, { group: 'chest', status: 'within' }, 'Chest, 12 hard sets, on target'],
+			['group', 8, { group: 'quads', status: 'below' }, 'Quads, 8 hard sets, low']
+		]);
+		// A group off its range is the one row in 600.
+		expect(groups.rows.map((r) => r.strong ?? false)).toEqual([false, true]);
+		expect(groups).toMatchObject({
+			heading: 'Hard sets last week',
+			valueWidth: 'narrow',
+			changeWidth: 'word'
+		});
 		expect(groups.lines.map((l) => l.text)).toContain(
 			'Week of 26 Oct · From the profile this block was planned with'
 		);
@@ -393,6 +407,53 @@ describe('strengthScreen, a history', () => {
 		expect(records.lines).toEqual([
 			{ text: 'The latest 1 of 11 records in these weeks', testid: 'strength-pr-total' }
 		]);
+	});
+
+	it('words each of the four closers’ pages in Strength’s own sentence, and All lifts’ as its title', () => {
+		expect(closer(screen, 'muscle-groups').statement).toBe(
+			'Your quads get less work than they need. The rest is on target'
+		);
+		expect(closer(screen, 'volume').statement).toBe(
+			'You do 16.5 hard sets a week now, more than before'
+		);
+		expect(closer(screen, 'effort').statement).toBe('Your sets feel as hard as planned');
+		expect(closer(screen, 'records').statement).toBe('11 new records in the last 12 weeks');
+		expect(closer(screen, 'all-lifts').statement).toBe('Lifts');
+		// None of them is a bare title: each page says something.
+		for (const key of ['muscle-groups', 'volume', 'effort', 'records'])
+			expect(closer(screen, key).statement, key).not.toBe(closer(screen, key).title);
+	});
+
+	it('words the sentences again from other periods: its records over 4 weeks and over everything, and a steady week', () => {
+		expect(closer(strengthScreen(dashboard({}, '4w')), 'records').statement).toBe(
+			'11 new records in the last 4 weeks'
+		);
+		expect(closer(strengthScreen(dashboard({}, 'all')), 'records').statement).toMatch(
+			/^11 new records in everything you’ve logged$/
+		);
+		const d = dashboard();
+		const steadyHardSets = {
+			...d,
+			hardSets: { ...d.hardSets, trend: { ...d.hardSets.trend, result: steady } }
+		};
+		expect(closer(strengthScreen(steadyHardSets), 'volume').statement).toBe(
+			'You do a steady 16.5 hard sets a week'
+		);
+	});
+
+	it('labels the muscle groups’ rows by the week they are: the one in progress when no week is complete', () => {
+		const d = dashboard();
+		const weeks = d.muscleGroups.weeks.filter((w) => w.inProgress);
+		const groups = closer(
+			strengthScreen({ ...d, muscleGroups: { ...d.muscleGroups, weeks } }),
+			'muscle-groups'
+		);
+		expect(groups.heading).toBe('Hard sets this week so far');
+	});
+
+	it('gives every Look closer row a page of its own, a detail Strength has', () => {
+		for (const c of screen.more!.closers)
+			expect(detailId('strength', closerDetail(c.key)), c.key).not.toBeNull();
 	});
 
 	it('works it out: the method, each lift’s verdict, the context, and every lift’s twin', () => {
@@ -563,7 +624,9 @@ describe('strengthScreen, the states', () => {
 			['Tonnage so far', `400${N}kg`, 400],
 			['Hard sets so far', `0${N}sets`, 0]
 		]);
-		const { body } = render(ProgressScreenView, { props: { period: '12w', screen } });
+		const { body } = render(ProgressScreenView, {
+			props: { period: '12w', screen: summaryOf(screen, '12w') }
+		});
 		const hard = /<div[^>]*data-testid="row-hard-sets-so-far"[\s\S]*?<\/li>/.exec(body)![0];
 		expect(hard).toContain('data-value="0"');
 		expect(hard).not.toContain('No data yet');
@@ -581,7 +644,9 @@ describe('strengthScreen, the states', () => {
 			['Tonnage so far', null, null],
 			['Hard sets so far', `3${N}sets`, 3]
 		]);
-		const { body } = render(ProgressScreenView, { props: { period: '12w', screen } });
+		const { body } = render(ProgressScreenView, {
+			props: { period: '12w', screen: summaryOf(screen, '12w') }
+		});
 		const tonnage = /<div[^>]*data-testid="row-tonnage-so-far"[\s\S]*?<\/li>/.exec(body)![0];
 		expect(tonnage).not.toContain('data-value');
 		expect(tonnage).toContain('No data yet');
@@ -699,7 +764,7 @@ describe('strengthScreen, a period shorter than its trend', () => {
 });
 
 describe('the Strength screen as the server renders it', () => {
-	it('names the sentence for the view, and draws the lifts and Look closer under their hooks, closed', () => {
+	it('names the sentence for the view, and draws the lifts and each Look closer row as a link to its page', () => {
 		const names = ['Back squat', 'Bench press', 'Deadlift', 'Overhead press', 'Row', 'Split squat'];
 		const lifts = names.map((name, i) => ({
 			...LIFTS[0]!,
@@ -707,24 +772,84 @@ describe('the Strength screen as the server renders it', () => {
 			name
 		}));
 		const { body } = render(ProgressScreenView, {
-			props: { period: '12w', screen: strengthScreen(dashboard({}, '12w', lifts)) }
+			props: {
+				period: '12w',
+				screen: summaryOf(strengthScreen(dashboard({}, '12w', lifts)), '12w')
+			}
 		});
 		expect(body).toContain('<span class="visually-hidden">Strength: </span>');
 		expect(body).toContain('data-testid="progress-rows"');
-		expect(body.match(/data-testid="key-lift"/g)).toHaveLength(6);
+		// Five lifts are rows; the sixth is on the Lifts page.
+		expect(body.match(/data-testid="key-lift"/g)).toHaveLength(5);
 		expect(body).toMatch(/data-testid="best-e1rm" data-value="130"/);
 		expect(body).toContain('data-testid="progress-look-closer"');
 		expect(body).toContain('Look closer');
-		for (const id of ['muscle-groups', 'volume', 'effort', 'records', 'all-lifts'])
-			expect(body).toContain(`data-testid="closer-${id}"`);
-		for (const id of ['strength-groups', 'strength-volume', 'strength-rpe', 'strength-prs'])
-			expect(body).toContain(`data-testid="${id}"`);
-		for (const id of ['tile-tonnage', 'tile-hard_sets', 'chart-tonnage', 'chart-groups'])
-			expect(body).toContain(`data-testid="${id}"`);
-		expect(body).toContain('data-testid="other-lift"');
-		expect(body).toContain('href="/progress/exercises/curl"');
+		const hrefs = {
+			'muscle-groups': '/progress/strength/muscle-groups',
+			volume: '/progress/strength/volume',
+			effort: '/progress/strength/effort',
+			records: '/progress/strength/records',
+			'all-lifts': '/progress/strength/lifts'
+		};
+		for (const [id, href] of Object.entries(hrefs))
+			expect(body).toMatch(new RegExp(`<a[^>]*href="${href}"[^>]*data-testid="closer-${id}"`));
+		// A row says its answer and nothing of its page: no disclosure, no figure, no table.
 		expect(body).toContain('Quads is low');
-		expect(body).not.toMatch(/<details[^>]*\sopen[\s>]/);
+		expect(body).not.toContain('<details');
+		for (const id of [
+			'strength-groups',
+			'strength-volume',
+			'strength-rpe',
+			'strength-prs',
+			'tile-tonnage',
+			'chart-tonnage',
+			'chart-groups',
+			'other-lift'
+		])
+			expect(body, id).not.toContain(`data-testid="${id}"`);
+		expect(body).not.toContain('href="/progress/exercises/curl"');
+	});
+
+	it('keeps the period in each Look closer link', () => {
+		const { body } = render(ProgressScreenView, {
+			props: { period: '4w', screen: summaryOf(strengthScreen(dashboard({}, '4w')), '4w') }
+		});
+		expect(body).toMatch(
+			/href="\/progress\/strength\/volume\?period=4w"[^>]*data-testid="closer-volume"/
+		);
+	});
+
+	it('draws each closer’s page from the closer: its sentence, label, figures and lines under their kept ids, and the twins after', () => {
+		const screen = strengthScreen(dashboard());
+		const page = (key: string) =>
+			render(CloserPage, {
+				props: {
+					detail: closerDetail(key) as 'volume',
+					closer: closer(screen, key),
+					state: null,
+					back: { href: '/progress?view=strength', label: 'Strength' },
+					period: '12w'
+				}
+			}).body;
+		const groups = page('muscle-groups');
+		expect(groups).toMatch(
+			/<h1 class="visually-hidden">Muscle groups<\/h1>\s*<h2[^>]*data-testid="detail-statement"[^>]*>Your quads get less work/
+		);
+		expect(groups).toContain('Hard sets last week');
+		expect(groups).toMatch(/<section[^>]*data-testid="strength-groups"/);
+		expect(groups.match(/data-testid="group"/g)).toHaveLength(2);
+		expect(groups).toContain('data-status="below"');
+		expect(groups).toContain('Week of 26 Oct · From the profile this block was planned with');
+		expect(groups).toMatch(/data-testid="chart-groups"/);
+		expect(groups).toMatch(/data-testid="range-weeks"/);
+		const volume = page('volume');
+		for (const id of ['strength-volume', 'tile-tonnage', 'tile-hard_sets', 'chart-tonnage'])
+			expect(volume, id).toContain(`data-testid="${id}"`);
+		for (const id of ['strength-rpe', 'strength-prs'])
+			expect(page(id === 'strength-rpe' ? 'effort' : 'records'), id).toContain(
+				`data-testid="${id}"`
+			);
+		expect(page('records')).toContain('strength-pr-total');
 	});
 
 	it('draws an empty period after earlier training as its block, with the next longer period', () => {
@@ -743,7 +868,9 @@ describe('the Strength screen as the server renders it', () => {
 				soFar: { ...d.hardSets.soFar, value: 0 }
 			}
 		});
-		const { body } = render(ProgressScreenView, { props: { period: '12w', screen: empty } });
+		const { body } = render(ProgressScreenView, {
+			props: { period: '12w', screen: summaryOf(empty, '12w') }
+		});
 		const block = /<section[^>]*data-testid="strength-intro"[\s\S]*?<\/section>/.exec(body)![0];
 		expect(block).toContain('Your earlier training is still here.');
 		expect(block).toMatch(
