@@ -265,10 +265,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '12.14',
 		quote: 'Context persists across conversations.',
 		surface: 'screen',
-		meets: [
-			'src/lib/server/agent/memory/load.ts',
-			'src/routes/(app)/coach/[[thread]]/KnowsSheet.svelte'
-		],
+		meets: ['src/lib/server/agent/memory/load.ts', 'src/routes/(app)/profile/coach/+page.svelte'],
 		proof: [
 			{
 				kind: 'e2e',

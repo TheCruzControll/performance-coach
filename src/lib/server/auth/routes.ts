@@ -73,6 +73,7 @@ export const ROUTE_ACCESS = {
 	'/(app)/coach/usage': 'owner',
 	'/(app)/coach/usage/answers': 'owner',
 	'/(app)/profile': 'owner',
+	'/(app)/profile/coach': 'owner',
 	'/(app)/profile/security': 'owner',
 	'/(app)/profile/security/codes': 'owner',
 	'/(app)/profile/security/devices': 'owner',

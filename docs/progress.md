@@ -166,6 +166,23 @@ and updates milestones.md.
   to the first new row; Try again, once it loads, focuses the page's heading, and says its
   statement afresh when it fails again; a run's time breaks inside its column at 320 px; the
   design page's budget notice expects its third row.
+- **Instrument v2 what the coach knows as one list, in Profile and from History (`v2/20b`), the
+  second of seven for `v2/20`.** What the coach knows is a page, `/profile/coach`, not a sheet over
+  History (`KnowsButton` is gone): one list of the records' own words, each saying where it came
+  from (Goals, Your plan, Workout and its day, You said and its day, Not now and its day) beside
+  the row from 1024 px and in the row's sheet on a phone, and each with somewhere to go opening a
+  sheet with one link row to its source ('Change it in Profile', 'See the workout', 'See it in
+  your plan', 'See the proposal'); a decision or a trend with no screen is a plain row. History's
+  About your coach gains 'What it knows about you' (Back says History), Profile's App group gains
+  'What the coach knows' (Back says Profile; from 1024 px Profile's list sits beside it with the
+  row current), and the page's load (`knows.server.ts`) reads the memory with no write. Nothing
+  known yet is a statement with Goals and Equipment rows; a load that fails is the statement
+  'What the coach knows didn’t load' with Try again. `knowsView` moved to `src/lib/ui/coach` and
+  returns items; `GET /api/coach/memory` answers `{ asOf, items }`. Forget comes in `v2/20c`. Q1,
+  Q3, Q4 and Q11 are the defaults in `docs/known-issues.md`. Carried from `v2/20a`'s review: Every
+  answer's last page moves focus only if the owner has not moved it, the Show older test no longer
+  asks for 90 s, a failed Try again's re-inserted statement is tested, and the 320 px test seeds a
+  run a day back. The e2e run, the budgets and the explain timings are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

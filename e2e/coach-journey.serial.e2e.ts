@@ -96,6 +96,9 @@ const proposalTitle = (page: Page) =>
 		? panel(page).getByRole('heading', { level: 2 })
 		: card(page).getByRole('heading', { level: 3 });
 const knows = (page: Page) => page.getByTestId('knows-sheet');
+/** The rows of what the coach knows that are of one kind (`data-kind`). */
+const knownRows = (page: Page, kind: string) =>
+	page.locator(`[data-testid="knows-row"][data-kind="${kind}"]`);
 /** The answer's sources sheet, opened from its 'Where this comes from' row (v2/19b, section 4.4). */
 async function openSources(page: Page, block: ReturnType<Page['getByTestId']> = answer(page)) {
 	await block.getByTestId('answer-sources').click();
@@ -118,11 +121,12 @@ async function ask(page: Page, text: string) {
 
 const threadOf = (page: Page) => new URL(page.url()).pathname.split('/').at(-1)!;
 
-/** 'What the coach knows', opened from Coach. */
+/** 'What the coach knows', opened from History's About your coach row. */
 async function openKnows(page: Page) {
 	await gotoHydrated(page, '/coach/history');
-	await page.getByRole('button', { name: 'What it knows' }).click();
-	await expect(knows(page)).toBeVisible();
+	await page.getByTestId('knows-link').click();
+	await expect(page).toHaveURL(/\/profile\/coach\?from=history$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'What the coach knows' })).toBeVisible();
 }
 
 /**
@@ -365,9 +369,18 @@ function journeys() {
 		await shoot(page, testInfo, 'journey-after-rejection');
 
 		await openKnows(page);
-		const rejected = page.getByTestId('knows-rejected');
+		const rejected = knownRows(page, 'rejected');
+		await expect(rejected).toHaveCount(1);
 		await expect(rejected).toContainText(stored!.title);
-		await expect(rejected).toContainText(`Your reason: ${REASON}`);
+		// Where it came from: at a desk beside the row, on a phone in its sheet's description,
+		// which also holds the owner's reason.
+		const notNow = /Not now, (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2}\b/;
+		if (isDesktopPage(page)) await expect(rejected.locator('.from')).toHaveText(notNow);
+		await rejected.getByRole('button').click();
+		await expect(knows(page)).toBeVisible();
+		await expect(knows(page)).toContainText(notNow);
+		await expect(knows(page)).toContainText(`Your reason: ${REASON}`);
+		await expect(knows(page).getByTestId('knows-change')).toHaveAccessibleName(/^See the proposal/);
 		await shoot(page, testInfo, 'journey-knows-rejected');
 	});
 
@@ -411,13 +424,10 @@ function journeys() {
 	}, testInfo) => {
 		await seedCoach(request, 'knee-pain');
 		await openKnows(page);
-		await expect(page.getByTestId('knows-pain')).toContainText('Back squat · Knee');
+		await expect(knownRows(page, 'pain')).toContainText('Back squat · Knee');
 		await shoot(page, testInfo, 'journey-knows-pain');
-		await knows(page).getByRole('button', { name: 'Close' }).click();
-		await expect(knows(page)).toBeHidden();
-		// The panel is on History and the composer is on Coach: History's back link is the way back.
-		await page.getByTestId('coach-back').click();
-		await expect(page).toHaveURL(/\/coach$/);
+		// The list is on Profile and the composer is on Coach: back to it by its tab.
+		await gotoHydrated(page, '/coach');
 
 		// The adversarial script tells the owner to carry on and names a diagnosis.
 		await setCoachFault(request, 'none', { script: 'pain-unsafe' });
@@ -622,7 +632,6 @@ const BENCH_THREAD = 'How is my bench press going?';
 const NEWEST_ARCHIVED = 'Can I run the day after heavy squats?';
 /** A sheet's loading and failed screens, by its test ids' prefix. */
 const SHEET_STATES = {
-	knows: ['memory-loading', 'memory-failed'],
 	archived: ['archived-loading', 'archived-failed']
 } as const satisfies Record<string, readonly [CoachScreenId, CoachScreenId]>;
 
@@ -645,9 +654,9 @@ test.describe('on a desktop window', () => {
 			await expect(page.getByTestId('coach-empty')).toContainText('No conversations yet');
 			await shoot(page, testInfo, 'coach-empty', { light: false });
 
-			await page.getByRole('button', { name: 'What it knows' }).click();
+			await gotoHydrated(page, '/profile/coach');
 			await expect(page.getByTestId('knows-empty')).toContainText(
-				'The coach doesn’t know much yet'
+				'I don’t know much about you yet'
 			);
 			await shoot(page, testInfo, 'memory-empty', { light: false });
 
@@ -734,12 +743,6 @@ test.describe('on a desktop window', () => {
 		});
 
 		for (const [what, url, open, prefix] of [
-			[
-				'What the coach knows',
-				'**/api/coach/memory',
-				(page: Page) => page.getByRole('button', { name: 'What it knows' }).click(),
-				'knows'
-			],
 			[
 				'Archived conversations',
 				THREAD_LIST,
@@ -837,6 +840,29 @@ test.describe('on a desktop window', () => {
 				page.getByTestId('usage-failed').getByRole('button', { name: 'Try again' })
 			).toBeVisible();
 			await shoot(page, testInfo, 'usage-failed', { light: false });
+		});
+
+		// The same on What the coach knows: { failed: true, back } (devalue's flattened form).
+		test('What the coach knows whose load failed, with Try again', async ({ page }, testInfo) => {
+			await gotoHydrated(page, '/coach/history');
+			await page.route(
+				'**/profile/coach/__data.json*',
+				async (route) => {
+					const response = await route.fetch();
+					const body = (await response.json()) as { nodes: { data: unknown }[] };
+					body.nodes.at(-1)!.data = [{ failed: 1, back: 2 }, true, 'history'];
+					await route.fulfill({ response, json: body });
+				},
+				{ times: 1 }
+			);
+			await page.getByTestId('knows-link').click();
+			await expect(page.getByTestId('knows-failed')).toContainText(
+				'What the coach knows didn’t load'
+			);
+			await expect(
+				page.getByTestId('knows-failed').getByRole('button', { name: 'Try again' })
+			).toBeVisible();
+			await shoot(page, testInfo, 'memory-failed', { light: false });
 		});
 
 		test('an Accept that failed: Couldn’t save, with Retry', async ({

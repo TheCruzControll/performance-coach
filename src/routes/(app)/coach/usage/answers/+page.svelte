@@ -55,6 +55,8 @@
 	async function showOlder() {
 		if (cursor === null || loadingOlder) return;
 		const after = first;
+		// Where focus is as the load starts: the last page moves it only if it is still there.
+		const focused = document.activeElement;
 		loadingOlder = true;
 		olderFailed = false;
 		status = '';
@@ -72,10 +74,13 @@
 				const many = added.length === 1 ? 'answer' : 'answers';
 				status = `${added.length} older ${many} shown, the first from ${added[0]!.when}`;
 			}
-			// The last page takes its button away, and focus with it: it goes to the first new row.
+			// The last page takes its button away, and focus with it: it goes to the first new row,
+			// unless the owner moved it elsewhere while the page loaded (an interrupted focus stays).
 			if (next.next === null) {
 				await tick();
-				(items[shown] ?? heading)?.focus();
+				const now = document.activeElement;
+				if (now === focused || now === document.body || now === null)
+					(items[shown] ?? heading)?.focus();
 			}
 		} else olderFailed = true; // offline, a failed request or the load's own failure
 	}
