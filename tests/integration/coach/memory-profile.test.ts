@@ -390,7 +390,7 @@ describe('getCoachingMemory: the profile half', () => {
 			const sent = await statementsOf(() => getCoachingMemory(s.owner, { today: TODAY }, { db }));
 			// The record half's own (memory-records.test.ts bounds it) leave the profile half's.
 			const records = await statementsOf(() => loadMemoryRecords(s.owner, TODAY, db));
-			expect(MEMORY_PROFILE_QUERIES).toBe(9);
+			expect(MEMORY_PROFILE_QUERIES).toBe(10);
 			expect(sent.length - records.length).toBeLessThanOrEqual(MEMORY_PROFILE_QUERIES);
 		});
 	});

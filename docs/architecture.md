@@ -617,7 +617,10 @@ docs/agent-architecture.md, ADR 0013 and ADR 0014; the tools catalogue is docs/c
 
 The agent never imports `server/db`, types included (ESLint): it reads only `serialTools` from
 `ToolContext`. Migrations `0023` to `0027` add the conversations, the proposals' columns, their
-guards and the coach indexes.
+guards and the coach indexes; `0039` adds `coach_memory_forgotten`, the records the owner told the
+coach to forget (a pain report, a decision or a proposal, named by type and id; owner-keyed, removed
+with the owner, no guards, and the backups take it with no edit): the memory snapshot leaves them
+out and the records themselves stay.
 
 ## Analytics (M6)
 

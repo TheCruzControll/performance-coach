@@ -4,7 +4,9 @@
   coach-launch (#449); docs/agent-architecture.md describes the code. Two details moved during
   M5: the snapshot takes at most 18 queries (9 for the profile, 9 for the records, which read the
   reviews' decisions too), and a segment's summary is made right after the answer that fills it
-  when it can, so the next turn rolls over without a model call first. The weight plan later added
+  when it can, so the next turn rolls over without a model call first. Since v2/20c the profile
+  half takes 10 queries and the snapshot 19 (the forgotten list), see
+  [agent-architecture.md](../agent-architecture.md). The weight plan later added
   `log_body_weight`, a third direct write (see [decisions.md](../decisions.md), 2026-11-23).
 - **Context:** Context must persist across conversations from structured data, not a replayed
   chat (PRD §4). An explicit "I dislike this exercise" must persist, while a machine being taken
