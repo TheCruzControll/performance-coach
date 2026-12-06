@@ -15,7 +15,10 @@ import {
 	restoreFields,
 	RESUME_WHERE,
 	resumeLine,
+	savedOnLeaving,
+	storeAfter,
 	storedThrough,
+	storeOf,
 	type InPlay
 } from './questions';
 
@@ -325,6 +328,94 @@ describe('storedThrough', () => {
 			constraints: null
 		});
 		expect(storedThrough(loaded, sent, week)).toEqual(sent);
+	});
+});
+
+describe('what a step holds as stored, and what Back and Finish later save', () => {
+	const week = questionsFor('schedule', NONE);
+	const days = week.slice(0, 1);
+	/** Three days a week on Monday, Wednesday and Friday, 75 minutes, as Profile stores it. */
+	const saved: Schedule = {
+		daysPerWeek: 3,
+		availableDays: ['mon', 'wed', 'fri'],
+		preferredTimes: [],
+		sessionMinutes: 75,
+		constraints: null,
+		commitments: [],
+		updatedAt: null
+	};
+	/** What a Continue posts: a copy of the draft as it stands. */
+	const sent = <T>(draft: T) => JSON.parse(JSON.stringify(draft)) as T;
+
+	it('saves an answer an earlier question’s Continue carried to the server, changed back', () => {
+		// Days, Continue. On Length, 90, Back: Days' next Continue posts the 90 along.
+		const draft = scheduleDraft(saved);
+		let store = storeOf(draft);
+		store = storeAfter(store, sent(draft), days);
+		draft.sessionMinutes = 90;
+		store = storeAfter(store, sent(draft), days);
+		expect(JSON.parse(store.held)).toMatchObject({ sessionMinutes: 90 });
+		// Length was not answered there: its skip would still put back the 75.
+		expect(JSON.parse(store.asStored)).toMatchObject({ sessionMinutes: 75 });
+		// Stepped back to 75, then Finish later: the server holds 90, so the 75 is saved.
+		draft.sessionMinutes = 75;
+		expect(savedOnLeaving(draft, week, store)).toEqual(draft);
+		// Left at 90, what the server holds: nothing to save.
+		draft.sessionMinutes = 90;
+		expect(savedOnLeaving(draft, week, store)).toBeNull();
+	});
+
+	it('saves Muay Thai’s answer taken back after Running’s Continue carried it along', () => {
+		const specifics = questionsFor('specifics', ALL);
+		const draft = { running: runningDraft(null, 'km'), muayThai: muayThaiDraft(null) };
+		let store = storeOf(draft);
+		draft.running!.longestRun = 16;
+		store = storeAfter(store, sent(draft), specifics.slice(0, 1));
+		// Fights told on Muay Thai, Back, and Running's Continue again: stored with Running's.
+		draft.muayThai!.fights = 3;
+		store = storeAfter(store, sent(draft), specifics.slice(0, 1));
+		// "I don't know" on fights, then Finish later: the fights go.
+		draft.muayThai!.fights = null;
+		expect(savedOnLeaving(draft, specifics, store)).toEqual(draft);
+	});
+
+	it('leaves Days with no day ticked as stored, and saves the rest of the step as it stands', () => {
+		const draft = scheduleDraft(saved);
+		const store = storeOf(draft);
+		draft.availableDays = [];
+		expect(savedOnLeaving(draft, week, store)).toBeNull();
+		draft.sessionMinutes = 90;
+		expect(savedOnLeaving(draft, week, store)).toEqual({
+			...scheduleDraft(saved),
+			sessionMinutes: 90
+		});
+		// The draft itself is as the owner left it.
+		expect(draft.availableDays).toEqual([]);
+		// After a Continue, as that Continue stored them.
+		const stayed = scheduleDraft(saved);
+		stayed.availableDays = ['tue', 'thu'];
+		stayed.daysPerWeek = 2;
+		const after = storeAfter(storeOf(scheduleDraft(saved)), sent(stayed), days);
+		stayed.availableDays = [];
+		expect(savedOnLeaving(stayed, week, after)).toBeNull();
+	});
+
+	it('decides on the week as left, before its days a week follow the days ticked', () => {
+		// Five of six, as Profile → Schedule stores them: left as it was, nothing is saved, so the
+		// five stay. Only a save sets the days a week to the six ticked (daysFromTicks).
+		const draft = scheduleDraft({
+			...saved,
+			daysPerWeek: 5,
+			availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+		});
+		const store = storeOf(draft);
+		expect(savedOnLeaving(draft, week, store)).toBeNull();
+		// A day unticked: saved, the days a week still as drafted until the save sets them.
+		draft.availableDays = ['mon', 'tue', 'wed', 'thu'];
+		expect(savedOnLeaving(draft, week, store)).toMatchObject({
+			daysPerWeek: 5,
+			availableDays: ['mon', 'tue', 'wed', 'thu']
+		});
 	});
 });
 

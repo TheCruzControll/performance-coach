@@ -1375,6 +1375,40 @@ test('running and Muay Thai: Muay Thai’s skip clears what only Running’s Con
 	expect(errors).toEqual([]);
 });
 
+test('running and Muay Thai: fights only Running’s Continue stored, then taken back, are cleared by Finish later', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('running', 'Run further'));
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('muay_thai', 'Fight fit'));
+	await gotoHydrated(page, '/onboarding/specifics');
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'running');
+	await tellNumber(page, 'run-longest', 'Your longest run?', '16', 'Use 16 km');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+
+	// Fights told on Muay Thai, then Back: Running's next Continue stores them along with Running.
+	await tellNumber(page, 'mt-fights', 'How many fights so far?', '3', 'Use 3');
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'running');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+	expect(await query('select fights from muay_thai_profiles')).toEqual([{ fights: 3 }]);
+
+	// Taken back on Muay Thai, then Finish later: the server holds the 3, so the step saves.
+	await untell(page, 'mt-fights', 'How many fights so far?', 'Fights so far');
+	await page.getByTestId('finish-later').click();
+	await expect(page).toHaveURL('/today');
+	expect(await query('select fights from muay_thai_profiles')).toEqual([{ fights: null }]);
+	expect(await query('select longest_run::float8 as longest from running_profiles')).toEqual([
+		{ longest: 16 }
+	]);
+	expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
+		{ onboarding_completed: [] }
+	]);
+});
+
 test('running: a save refused on a line of the question under its races closes them, the line marked and focused', async ({
 	page,
 	request
@@ -1796,35 +1830,126 @@ test('the week: Back is the question before, and a double tap on it goes back on
 	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/exercises');
 });
 
-test('the week: Days unticked below the days a week stored, Back stores the days ticked as its number', async ({
+/** Five days a week on Monday to Saturday, as Profile → Schedule can store them. */
+const fiveOfSix = {
+	daysPerWeek: 5,
+	availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+	preferredTimes: [],
+	commitments: []
+};
+const weekDays = () => query('select days_per_week, available_days from schedules');
+
+test('the week: Days unticked below the days a week stored, Back and Finish later store the days ticked as its number', async ({
 	page,
 	request
 }) => {
-	await profileAction(request, '/profile/schedule?/save', {
-		daysPerWeek: 5,
-		availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
-		preferredTimes: [],
-		commitments: []
-	});
+	const week = page.getByTestId('available-days');
+	for (const leave of ['step-back', 'finish-later'] as const) {
+		await profileAction(request, '/profile/schedule?/save', fiveOfSix);
+		await gotoHydrated(page, '/onboarding/schedule');
+		await stepReady(page, 'schedule');
+		await expect(next(page)).toHaveText('Six days, continue');
+
+		// Four ticked under the five stored: leaving saves the step as an edit, the days a week
+		// four, where the schema would refuse five sessions on four days.
+		for (const name of ['Friday', 'Saturday']) {
+			await week.getByRole('checkbox', { name, exact: true }).uncheck();
+		}
+		await expect(next(page)).toHaveText('Four days, continue');
+		await page.getByTestId(leave).click();
+		if (leave === 'step-back') {
+			await expect(page).toHaveURL('/onboarding/exercises');
+			await stepReady(page, 'exercises');
+		} else {
+			await expect(page).toHaveURL('/today');
+		}
+		expect(await weekDays(), leave).toEqual([
+			{ days_per_week: 4, available_days: ['mon', 'tue', 'wed', 'thu'] }
+		]);
+		expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
+			{ onboarding_completed: [] }
+		]);
+	}
+});
+
+test('the week: an answer an earlier Continue stored, changed back on its question, is saved by Finish later', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/profile/schedule?/save', { ...schedule, sessionMinutes: 75 });
+	const minutesStored = () => query('select session_minutes from schedules');
+	await gotoHydrated(page, '/onboarding/schedule');
+	await stepReady(page, 'schedule');
+	await expect(next(page)).toHaveText('Three days, continue');
+	await next(page).click();
+	await nextQuestion(page, 'length');
+	const minutes = page.getByRole('spinbutton', { name: 'How long is a session?', exact: true });
+	await expect(minutes).toHaveValue('75');
+
+	// 90 on Length, then Back: Days' next Continue stores the 90 along with the days.
+	await minutes.fill('90');
+	await minutes.press('Enter');
+	await expect(minutes).toHaveValue('90');
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'days');
+	await next(page).click();
+	await nextQuestion(page, 'length');
+	await expect(minutes).toHaveValue('90');
+	expect(await minutesStored()).toEqual([{ session_minutes: 90 }]);
+
+	// Stepped back to 75, then Finish later: the server holds the 90, so the step saves the 75.
+	const fewer = page.getByRole('button', { name: 'Decrease How long is a session?', exact: true });
+	for (const shown of ['85', '80', '75']) {
+		await fewer.click();
+		await expect(minutes).toHaveValue(shown);
+	}
+	await page.getByTestId('finish-later').click();
+	await expect(page).toHaveURL('/today');
+	expect(await minutesStored()).toEqual([{ session_minutes: 75 }]);
+	expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
+		{ onboarding_completed: [] }
+	]);
+});
+
+test('the week: left as it was or with no day ticked it keeps the days stored, and Continue stores the days ticked', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/profile/schedule?/save', fiveOfSix);
+	const asProfileSaved = [
+		{ days_per_week: 5, available_days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'] }
+	];
+	const week = page.getByTestId('available-days');
+
+	// Left as it was: Back saves nothing, so Profile's five of six stay.
 	await gotoHydrated(page, '/onboarding/schedule');
 	await stepReady(page, 'schedule');
 	await expect(next(page)).toHaveText('Six days, continue');
-
-	// Four ticked under the five stored: Back saves the step as an edit, the days a week four, where
-	// the schema would refuse five sessions on four days.
-	const week = page.getByTestId('available-days');
-	for (const name of ['Friday', 'Saturday']) {
-		await week.getByRole('checkbox', { name, exact: true }).uncheck();
-	}
-	await expect(next(page)).toHaveText('Four days, continue');
 	await page.getByTestId('step-back').click();
 	await expect(page).toHaveURL('/onboarding/exercises');
 	await stepReady(page, 'exercises');
-	expect(await query('select days_per_week, available_days from schedules')).toEqual([
-		{ days_per_week: 4, available_days: ['mon', 'tue', 'wed', 'thu'] }
-	]);
-	expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
-		{ onboarding_completed: [] }
+	expect(await weekDays()).toEqual(asProfileSaved);
+
+	// Every day unticked, Days cannot go on: Finish later leaves it as stored, and saves nothing.
+	await gotoHydrated(page, '/onboarding/schedule');
+	await stepReady(page, 'schedule');
+	for (const name of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) {
+		await week.getByRole('checkbox', { name, exact: true }).uncheck();
+	}
+	await expect(next(page)).toHaveText('Continue');
+	await expect(next(page)).toBeDisabled();
+	await page.getByTestId('finish-later').click();
+	await expect(page).toHaveURL('/today');
+	expect(await weekDays()).toEqual(asProfileSaved);
+
+	// Continue on Days, nothing changed: the days a week are the days ticked, six (spec Q2).
+	await gotoHydrated(page, '/onboarding/schedule');
+	await stepReady(page, 'schedule');
+	await expect(next(page)).toHaveText('Six days, continue');
+	await next(page).click();
+	await nextQuestion(page, 'length');
+	expect(await weekDays()).toEqual([
+		{ days_per_week: 6, available_days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'] }
 	]);
 });
 

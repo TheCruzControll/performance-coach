@@ -171,6 +171,63 @@ export function storedThrough(stored: unknown, sent: unknown, asked: readonly Qu
 }
 
 /**
+ * What a step holds about what is stored, each as JSON (Step.svelte). The two part once a Continue
+ * carried a later question's answer along: stored, but not answered there yet.
+ */
+export interface StepStore {
+	/**
+	 * What a question's skip puts back: the section as it loaded, then, as each Continue that stays
+	 * stores it, the answers of the questions up to that one (storedThrough).
+	 */
+	asStored: string;
+	/**
+	 * What the server holds: the section as it loaded, then the whole of it as each Continue that
+	 * stays posted it. Back and Finish later save only a step that differs from it (savedOnLeaving).
+	 */
+	held: string;
+}
+
+/** A step as it loaded: what a skip puts back and what the server holds are what loaded. */
+export function storeOf(loaded: unknown): StepStore {
+	const json = JSON.stringify(loaded);
+	return { asStored: json, held: json };
+}
+
+/**
+ * What a step holds once a Continue that stays has stored `sent` (the whole section, as a save
+ * posts it) on the last of `asked`: the server holds all of it, and a skip puts back `asked`'s
+ * answers as sent and a later question's as before (storedThrough). Neither argument changes.
+ */
+export function storeAfter(store: StepStore, sent: unknown, asked: readonly Question[]): StepStore {
+	return {
+		asStored: JSON.stringify(storedThrough(JSON.parse(store.asStored), sent, asked)),
+		held: JSON.stringify(sent)
+	};
+}
+
+/**
+ * What Back and Finish later save of a step (spec §3.9: a changed step saves first, as an edit), or
+ * null when they save nothing. The draft as the owner left it, but a question that cannot go on as
+ * it stands (Days with no day ticked, whose Continue waits for one) keeps what is stored: its own
+ * fields go back, as its skip would put them. Saved only when that differs from what the server
+ * holds, decided before the step settles what a save sends (the week's days a week, the days
+ * ticked), so a step left as it was saves nothing. A copy: no argument changes.
+ */
+export function savedOnLeaving(
+	draft: unknown,
+	questions: readonly Question[],
+	store: StepStore
+): unknown {
+	const leaving = JSON.parse(JSON.stringify(draft)) as unknown;
+	for (const question of questions) {
+		if (question.buttonFor?.(leaving) === null) {
+			restoreFields(leaving, JSON.parse(store.asStored), question.fields);
+		}
+	}
+	return JSON.stringify(leaving) === store.held ? null : leaving;
+}
+
+/**
  * Whether Kit opens with a gym type's usual kit ticked (kit.ts, `kitOnOpen`), which its lede says:
  * a gym type is picked, and it is not "No gym", whose usual kit is nothing. Read here, not from
  * GYM_PRESETS, which reaches a browser only with the step that ticks it; kit.test.ts holds the

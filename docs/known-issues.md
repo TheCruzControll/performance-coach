@@ -16,11 +16,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   while building the frame: `src/routes/onboarding/questions.ts` lists one question for those
   steps. Closed by: the v2/05 sub-rows.
 - **v2/05e defaults the owner has not confirmed change what the week stores (spec Q2, Q6).**
-  Onboarding's days a week are the days ticked: every save of the step (each Continue, and Back
-  or Finish later on the way out) stores their number, so ticking all seven means seven
-  sessions, and a schedule Profile saved as five of six days becomes six once onboarding's week
-  is saved again (the review's Edit). Profile → Schedule keeps both fields; the journeys set five
-  of six there after onboarding. A class is Profile's class screen as a sub-screen (Q6), every
+  Onboarding's days a week are the days ticked: every save of the step stores their number, so
+  ticking all seven means seven sessions. Where Profile saved fewer than the days ticked (five of
+  six), each path does this before Start coaching: Continue on Days stores the days ticked, six,
+  even with nothing changed, and Session length, Time of day and Classes are reached only through
+  it, so any pass through the week (the review's Edit) rewrites the five; Back or Finish later
+  from Days left as it was saves nothing and keeps the five; Back or Finish later after a change
+  saves, and stores the days ticked. With no day ticked Days cannot go on, and Back or Finish
+  later leave its days as stored (derived). Profile → Schedule keeps both fields; the journeys set
+  five of six there after onboarding. A class is Profile's class screen as a sub-screen (Q6), every
   field kept; its line reads its days and time as Profile's does ("Thursday, evening"), where the
   spec writes "Thursday evening". "Tell me something else about your week" is muted while empty,
   with no "Add" (derived), and "It varies" reads "It changes week to week" in Time of day only.
@@ -736,6 +740,14 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **No test shows a phone's quick double tap on onboarding's Back counting as one (`v2/05e`).**
+  Back on a question that is not the first, a sub-screen's Back, the step's Back link and the
+  skip link ignore a click whose `detail` is above 1, so the second tap of a double tap goes back
+  no further and skips nothing more. `e2e/onboarding.serial.e2e.ts` proves it for a mouse's double
+  click in Chromium; the onboarding specs do not run in WebKit, and nothing shows that iOS Safari
+  reports a quick second tap with `detail` 2. Found in the `v2/05e` review. Closes with a WebKit
+  case that taps twice, in a spec the WebKit serial leg runs, or a check on an iPhone.
 
 - **Swap's streaming and failed lines are checked by a server render only (`v2/08b2`).** While
   the alternatives stream, Swap says 'Finding lifts that do the same job…'; if they could not be

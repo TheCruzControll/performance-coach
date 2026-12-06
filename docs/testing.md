@@ -601,12 +601,16 @@ The desktop specs (most also run axe and take screenshots in both themes):
   skip leaving its answer as it was. Equipment: Where, then Kit with the gym's usual kit ticked, the
   home kit and a note, stored and read by Profile, a saved kit never ticked over; Kit asking for a
   tick with no gym type or No gym, and Where's skip after its Continue keeping no gym type.
-  Muay Thai's skip after Running's Continue clears the answers only that Continue carried along.
+  Muay Thai's skip after Running's Continue clears the answers only that Continue carried along,
+  and Finish later clears them once taken back on Muay Thai.
   The week (v2/05e): Days, Length, Times and Classes a question each, axe in both themes on each;
   Days' button counting the days ticked and waiting for one, the length's 112 px numeral with as
   much room above it as below, a class through Profile's class screen and a note, stored as Profile
   stores them and read by Profile; Back the question before, a double tap going back one question;
-  Days unticked below the days a week stored, Back storing the days ticked as the number.
+  Days unticked below the days a week stored, Back and Finish later storing the days ticked as the
+  number; a session length an earlier Continue stored, stepped back and saved by Finish later; a
+  week left as it was, or with no day ticked, keeping Profile's five of six days, and Continue on
+  Days storing six.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as

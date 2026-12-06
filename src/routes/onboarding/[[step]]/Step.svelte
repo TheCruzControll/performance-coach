@@ -26,12 +26,13 @@
   the draft as it was again if that save fails. The second tap of a double tap is not a skip of
   the question it showed. The body is told it is asked as a step (`setup`) and which question is
   shown (`question`), and lays itself out as Paper's first run draws it.
-  Back and Finish later save a changed step first, without marking it done, and leave even when it
-  cannot save yet. Opened from the review's Edit, Back, Continue and Skip return to the review. A
-  return visit's resume line and its "Pick up there" link sit under the welcome's question. An
-  editor may open sub-screens of its own (subscreens.svelte.ts): while one is open, Back reads the
-  sub-screen's back words and closes it, and its title and lede take the question's place; another
-  question closes them.
+  Back and Finish later save a step that differs from what the server holds first, without marking
+  it done (Days with no day ticked as stored), and leave even when it cannot save yet; whether they
+  save is decided before the days a week are set, so a week left as it was keeps them. Opened from
+  the review's Edit, Back, Continue and Skip return to the review. A return visit's resume line and
+  its "Pick up there" link sit under the welcome's question. An editor may open sub-screens of its
+  own (subscreens.svelte.ts): while one is open, Back reads the sub-screen's back words and closes
+  it, and its title and lede take the question's place; another question closes them.
 
   From 64 rem the step is a 480 px column centred across the window and anchored at its top, below
   the header band, with Back and Finish later at the window's corners, the segments 2 px tall and
@@ -60,9 +61,12 @@
 		questionsFor,
 		restoreFields,
 		resumeLine,
-		storedThrough,
+		savedOnLeaving,
+		storeAfter,
+		storeOf,
 		ticksUsualKit,
-		type InPlay
+		type InPlay,
+		type StepStore
 	} from '../questions';
 	import { bodyFor } from './bodies';
 	import { StepQuestions } from './questions.svelte.ts';
@@ -137,11 +141,12 @@
 	/** The body's draft as it loaded (JSON): what a skip of the whole step puts back (skipStep). */
 	let loaded = '';
 	/**
-	 * The body's draft as stored (JSON): as it loaded, then, as each Continue that stays stores it,
-	 * the answers of the questions up to that one (storedThrough). A skipped question's fields go
-	 * back to it, and Back and Finish later save a draft only when it differs from it.
+	 * What the step holds about what is stored (questions.ts): what a skipped question's fields go
+	 * back to (as loaded, then as each Continue that stays stored the questions up to its own), and
+	 * what the server holds (the whole section each such Continue posted), which Back and Finish
+	 * later compare the draft with.
 	 */
-	let asStored = '';
+	let store: StepStore = { asStored: '', held: '' };
 	/** A question of the step has been saved on this visit (`then=stay`). */
 	let stored = false;
 
@@ -209,7 +214,8 @@
 			form = editor
 				? new SectionForm(editor.draft(saved, context!), editor.schema, editor.payload)
 				: new SectionForm<unknown>({});
-			loaded = asStored = JSON.stringify(form.value);
+			store = storeOf(form.value);
+			loaded = store.asStored;
 			Editor = editor?.Editor ?? null;
 			Summary = summary?.default ?? null;
 			afterSave = editor?.afterSave;
@@ -269,13 +275,14 @@
 		// The redirect to the next step has been followed: the device's units follow a welcome.
 		if (outcome.ok && action === '?/save') afterSave?.(sent);
 		if (outcome.ok && stay) {
-			// What was sent is stored now. The draft knows it (a heart rate stored is cleared by
-			// blanking it), and a question's skip puts back what is stored, not what loaded: for the
-			// questions up to this one. A later one's answers went along in the post, but it was not
-			// answered yet, so its skip still puts back what it held (storedThrough).
+			// What was sent is stored now, all of it: Back and Finish later compare with it. The draft
+			// knows it (a heart rate stored is cleared by blanking it), and a question's skip puts
+			// back what is stored, not what loaded: for the questions up to this one. A later one's
+			// answers went along in the post, but it was not answered yet, so its skip still puts
+			// back what it held (storeAfter).
 			afterStore?.(form.value, sent);
 			afterStore?.(sent, sent);
-			asStored = JSON.stringify(storedThrough(JSON.parse(asStored), sent, asked));
+			store = storeAfter(store, sent, asked);
 			stored = true;
 			await showQuestion(() => questions.next());
 			return true;
@@ -321,9 +328,9 @@
 		if (shown.skip.does === 'question') {
 			const fields = shown.fields;
 			const before = JSON.stringify(form.value);
-			restoreFields(form.value, JSON.parse(asStored), fields);
+			restoreFields(form.value, JSON.parse(store.asStored), fields);
 			if (!questions.last) return showQuestion(() => questions.next());
-			const changed = JSON.stringify(form.value) !== asStored;
+			const changed = JSON.stringify(form.value) !== store.asStored;
 			if (!(await go(changed || stored ? '?/save' : '?/skip'))) {
 				restoreFields(form.value, JSON.parse(before), fields);
 			}
@@ -353,11 +360,15 @@
 	}
 
 	/**
-	 * Back and Finish later: a step changed since it was stored saves first, as an edit (the step
-	 * is not marked done). A half-filled step that cannot save yet leaves all the same, quietly:
-	 * its errors neither show nor take focus on the way out. Unchanged, the link simply goes.
-	 * Opened from the review, Back's save redirects to the review (its link's href), not the step
-	 * before.
+	 * Back and Finish later: a step that differs from what the server holds saves first, as an
+	 * edit (the step is not marked done), a question that cannot go on as it stands (Days with no
+	 * day ticked) as stored (savedOnLeaving). A half-filled step that cannot save yet leaves all
+	 * the same, quietly: its errors neither show nor take focus on the way out. Unchanged, the link
+	 * simply goes. Whether it saves is decided on the draft as the owner left it, and only then
+	 * does the step settle what it sends, as every save does: a week left as it was keeps a days a
+	 * week Profile set below the days ticked, where a Continue, which always saves, stores the days
+	 * ticked (spec Q2). Opened from the review, Back's save redirects to the review (its link's
+	 * href), not the step before.
 	 */
 	async function leave(event: MouseEvent, then: 'back' | 'later', href: string) {
 		// The second tap of a double tap (or a double click): the first one went, or was Back on a
@@ -368,9 +379,12 @@
 			return;
 		}
 		const newTab = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey;
-		if (!form || !savesSection || JSON.stringify(form.value) === asStored || newTab) return;
+		if (!form || !savesSection || newTab) return;
+		const saving = savedOnLeaving(form.value, questions.list, store);
+		if (saving === null) return;
 		event.preventDefault();
 		if (form.busy) return;
+		form.value = saving;
 		settle?.(form.value);
 		const sent = JSON.parse(JSON.stringify(form.value)) as unknown;
 		const outcome = await form.submit(target('?/save'), { then }, { quiet: true });
