@@ -319,11 +319,39 @@ and updates milestones.md.
   (`v2/16d`) are not in it. `workout-history.serial`, `journey-strength`, `journey-run-muay-thai`,
   `progress.serial` (its stats fit), `exercise-history.serial` (the opener's text) and the deployed
   `expectDetail` changed; the e2e run and the integration test are CI's to prove. CI measured the
-  route at 57.2 KB of JavaScript and 12.3 KB of CSS (2.2 KB of headroom for `v2/16e`) and the
-  precache unchanged at 289 files and 1,099.2 KB (`docs/performance.md`). Review's fixes: a value
+  route at the review's head (run 47652423000) at 57.3 KB of JavaScript and 12.3 KB of CSS (2.2 KB
+  of headroom for `v2/16e`) and the precache unchanged at 289 files and 1,099.1 KB, before PR 804
+  (`docs/performance.md`). Review's fixes: a value
   at a row's end (What happened, a class's facts) wraps instead of running past the row, the two
   values of a row are separated in its text, the e2e patterns allow a row's own spaces, and the
   detail is checked at 320 and 393 px and, with axe, at a desk.
+- **Instrument v2 a lift's last times (`v2/16d`), the fourth of five for `v2/16`, built beside
+  16a to 16c.** The sheet a lift's name opens, in History, on the workout's hint and from a coach
+  source, is restyled in one go (`v2/11` does not touch it again). A lead, 'Best estimated max
+  123.5 kg', then one 60 px row a session, newest first: its day, its working sets ('4 × 5',
+  '4 × 4–5', '3 × 0:45', 'Not done') and its heaviest load ('102.5 kg', '+10 kg', '−20 kg'), by the
+  exercise's own measure and load type, which the history answer already carried and its client
+  type now names. A row is not a link, so it never leaves the workout. Each set's line and the Rep
+  PRs are gone (every set is on that session's History page, the rep maxes on the exercise page);
+  'See trends' is 'See this lift in Progress', and Ask the coach stays. Every state is one line and
+  at most one thing to do: three empty rows while it loads, a red alert line with Try again,
+  offline with the device's session as one row or with Try again, one line for an exercise that is
+  gone or has no sets. Show older is a text row, busy and never disabled. The title reads 'Back
+  squat, last times'. Carried from `v2/16c`'s review: `PastRows` puts one space, not two, between
+  a name and its first value (pinned on the raw text), the narrow-screen e2e measures a value's
+  words (a box that ends at the row's edge could not fail), the desk axe test is `test.slow()`,
+  and the 16c figures are the review's head's (run 47652423000: route 57.3 KB of JavaScript and
+  12.3 KB of CSS, precache 289 files and 1,099.1 KB before PR 804, explain 12.5 ms median, 14.8 ms
+  p95). `exercise-history.serial` (the rows, the loading rows, a gone exercise, no sets, Show older
+  failing, the 480 px dialog's rows), `coach-exercise-sheet.serial`, `exercise-trends-link.serial`,
+  `design-workout.e2e`, `journey-strength.serial` and `season-story` changed. Review fixes: a page
+  holds 20 sets, so the session its last set belongs to may go on in the next; it is left out of the
+  rows until Show older brings it in whole (`settledSessions`), instead of being summarised from
+  part of its sets. Focus the pressed Try again or Show older held returns to the sheet when it
+  goes; the workout's opener passes the exercise's measure and load type, so offline its device
+  session reads '+10 kg' as the online row does. CI's `pnpm budgets` on the final head (run 47660362497) measured
+  the precache at 287 files and 1,079.0 KB decoded (456.3 KB gzip), 0.6 KB under main's 1,079.6 KB,
+  and the history route at 57.3 KB of JavaScript and 11.3 KB of CSS.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

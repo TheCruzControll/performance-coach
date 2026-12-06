@@ -70,6 +70,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   segment as logged, where Paper groups six 800 m repeats into one row and leaves the recoveries
   out (Q7). Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change
   to `pastDetail` (`history.server.ts`) and `WorkoutDetail.svelte`.
+- **v2/16d's last-times sheet rests on defaults the owner has not confirmed (spec Q8, Q9).** The one
+  sheet is Paper's board 7 for every entry point: Paper's board 5 draws it a second way (the
+  exercise's name, 'Up 10 kg in four weeks', each set's reps), which is not built, and the sheet
+  drops each set's line and the Rep PRs (they are on that session's History page and the exercise's
+  Progress page). Two rows of `docs/decisions.md` hold these (board 7 for every entry point, and
+  each state as one line). Closed by: the owner's answer, or a change to `history-words.ts` and
+  `ExerciseHistorySheet.svelte`.
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),

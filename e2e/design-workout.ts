@@ -81,7 +81,12 @@ const TOP = done(1, 100, 5, 8, 30);
 
 /** The endpoint's answer: two sessions newest first, a best e1RM and a rep PR. */
 export const HISTORY = {
-	exercise: { id: '00000000-0000-4000-8000-0000000d0101', name: 'Back squat' },
+	exercise: {
+		id: '00000000-0000-4000-8000-0000000d0101',
+		name: 'Back squat',
+		measure: 'reps',
+		loadType: 'external'
+	},
 	previous: null,
 	sets: [done(2, 85, 5, 7, 30), TOP, done(2, 82.5, 5, 7, 23), done(1, 97.5, 5, 8, 23)],
 	next: null,

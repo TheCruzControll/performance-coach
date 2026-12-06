@@ -1753,7 +1753,7 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 			   from set_records r
 			   join workouts w on w.id = r.workout_id
 			   join exercises x on x.id = r.exercise_id
-			  where w.client_id = $1 and x.name = $2 and not r.is_skipped
+			  where w.client_id = $1 and x.name = $2 and not r.is_skipped and not r.is_warmup
 			  order by r.set_index`,
 			[strength.id, main!.name]
 		);
@@ -1761,9 +1761,10 @@ async function act2(page: Page, testInfo: TestInfo, story: Story) {
 		await detail.getByTestId('exercise-history-open').filter({ hasText: main!.name }).click();
 		const sheet = page.getByTestId('exercise-history-sheet');
 		await expect(sheet.getByRole('heading', { name: main!.name })).toBeVisible();
-		await expect(sheet.getByTestId('history-set')).toHaveCount(sets.length);
-		await expect(sheet.getByTestId('history-set').first()).toContainText(
-			`${sets[0]!.weight} kg × ${sets[0]!.reps} reps`
+		// The session as one row: its working sets counted, and the heaviest load.
+		await expect(sheet.getByTestId('history-session').first()).toContainText(`${sets.length} × `);
+		await expect(sheet.getByTestId('history-session').first()).toContainText(
+			`${Math.max(...sets.map((set) => set.weight))} kg`
 		);
 		await shoot(page, testInfo, '2-exercise-history', true);
 		await sheet.getByRole('button', { name: 'Close' }).click();
