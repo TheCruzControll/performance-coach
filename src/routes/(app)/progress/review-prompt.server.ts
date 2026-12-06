@@ -57,6 +57,41 @@ export interface ReviewPromptDeps extends Pick<TrainingDeps, 'db'> {
 const reviewsHref = (key?: string) => resolve('/(app)/progress/reviews/[[key]]', { key });
 const span = (from: IsoDate, to: IsoDate) => `${shortDate(from)} – ${shortDate(to)}`;
 
+/** What the prompt's rules read of the current program. */
+export type PromptProgram = Pick<
+	NonNullable<Awaited<ReturnType<typeof getCurrentProgram>>>,
+	'id' | 'blocks' | 'firstPlannedDay' | 'lastPlannedDay'
+>;
+
+/**
+ * The program's planned blocks, less a late start's bridge (BRIDGE_PHASE, the only block of that
+ * phase): its weeks are unplanned.
+ */
+export const plannedBlocks = (program: Pick<PromptProgram, 'blocks'>) =>
+	program.blocks.filter((b) => b.plannedWeeks > 0 && b.phase !== BRIDGE_PHASE);
+
+/**
+ * The planned blocks whose review the prompt offers on `today` (a started block, until
+ * SEE_REVIEW_DAYS after it ends), the newest block first.
+ */
+export const recentBlocks = (program: Pick<PromptProgram, 'blocks'>, today: IsoDate) =>
+	plannedBlocks(program)
+		.filter((b) => b.startsOn <= today && today <= addDays(b.endsOn, SEE_REVIEW_DAYS))
+		.reverse();
+
+/**
+ * Whether the week from `monday` is one the plan covers: a week of a planned block, from the
+ * program's first planned day. Never the week before week 1, a bridge week or one after everything
+ * planned.
+ */
+export const coveredWeek = (program: PromptProgram) => {
+	const planned = plannedBlocks(program);
+	return (monday: IsoDate) =>
+		addDays(monday, 6) >= program.firstPlannedDay &&
+		monday <= program.lastPlannedDay &&
+		planned.some((b) => b.startsOn <= addDays(monday, 6) && monday <= b.endsOn);
+};
+
 /** The prompt on the owner's `today`, or null when no review is due or newly written. */
 export async function loadReviewPrompt(
 	ownerId: string,
@@ -87,22 +122,12 @@ export async function loadReviewPrompt(
 		};
 	}
 
-	// Planned blocks, less a late start's bridge (BRIDGE_PHASE, the only block of that phase):
-	// its weeks are unplanned.
-	const planned = program.blocks.filter((b) => b.plannedWeeks > 0 && b.phase !== BRIDGE_PHASE);
-	const recent = planned.filter(
-		(b) => b.startsOn <= today && today <= addDays(b.endsOn, SEE_REVIEW_DAYS)
-	);
-	for (const block of recent.reverse()) {
+	for (const block of recentBlocks(program, today)) {
 		const review = await cycleReview(ownerId, program.id, block.lineage, { db });
 		if (review) return seen('cycle', 'Your block in review', `c-${review.id}`, review.summary);
 	}
 
-	// A week of a planned block, from the program's first planned day.
-	const covered = (monday: IsoDate) =>
-		addDays(monday, 6) >= program.firstPlannedDay &&
-		monday <= program.lastPlannedDay &&
-		planned.some((b) => b.startsOn <= addDays(monday, 6) && monday <= b.endsOn);
+	const covered = coveredWeek(program);
 	const week = await weekToReview(ownerId, today, { db });
 	if (week && covered(week.weekStartsOn)) {
 		const monday = week.weekStartsOn;
