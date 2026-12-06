@@ -34,3 +34,24 @@ export function clockLine(
 	const clock = `${time} on the clock${paused ? ', paused' : ''}`;
 	return status ? `${clock} · ${savedWords(status)}` : clock;
 }
+
+/** The rest rows of the clock's sheet (A9): a run's rest is its recovery (v2/13). */
+export function restRowWords(kind: 'strength' | 'run' | 'other') {
+	const rest = kind === 'run' ? 'recovery' : 'rest';
+	return {
+		pause: `Pause the ${rest}`,
+		resume: `Resume the ${rest}`,
+		again: `Start the ${rest} again`
+	};
+}
+
+/**
+ * The class's rows in the × menu while its live screen shows (v2/13, Q12): Swap to a lighter
+ * session when a lighter format exists, then Ask the coach, a link.
+ */
+export function sessionMenuRows(session: { onswap: (() => void) | null; askHref: string }) {
+	return [
+		...(session.onswap ? [{ id: 'menu-swap', label: 'Swap to a lighter session' }] : []),
+		{ id: 'menu-ask-coach', label: 'Ask the coach', href: session.askHref }
+	] as { id: string; label: string; href?: string }[];
+}

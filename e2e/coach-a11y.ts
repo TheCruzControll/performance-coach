@@ -100,12 +100,13 @@ export const COACH_A11Y: readonly CoachA11yCase[] = [
 		}
 	},
 	{
-		name: '/coach/history, What the coach knows open and loaded',
+		name: '/profile/coach, What the coach knows: nothing known yet (the rows and the sheet are audited in coach-memory-panel)',
 		open: async (page) => {
-			await gotoHydrated(page, '/coach/history');
-			await page.getByRole('button', { name: 'What it knows' }).click();
-			await expect(page.getByTestId('knows-sheet')).toBeVisible();
-			await expect(page.getByTestId('knows-loading')).toHaveCount(0);
+			await gotoHydrated(page, '/profile/coach');
+			await expect(
+				page.getByRole('heading', { level: 1, name: 'What the coach knows' })
+			).toBeVisible();
+			await expect(page.getByTestId('knows-empty')).toBeVisible();
 		}
 	},
 	{
@@ -133,11 +134,11 @@ export const COACH_A11Y: readonly CoachA11yCase[] = [
 		}
 	},
 	{
-		name: '/coach/history, the conversations’ empty state, with the header’s actions',
+		name: '/coach/history, the conversations’ empty state, with About your coach’s rows',
 		open: async (page) => {
 			await gotoHydrated(page, '/coach/history');
 			await expect(page.getByTestId('coach-empty')).toBeVisible();
-			await expect(page.getByRole('button', { name: 'What it knows' })).toBeVisible();
+			await expect(page.getByTestId('knows-link')).toBeVisible();
 		}
 	},
 	{

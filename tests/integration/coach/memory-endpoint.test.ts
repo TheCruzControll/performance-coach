@@ -1,9 +1,9 @@
 /**
  * 'What the coach knows' on real Postgres (GET /api/coach/memory, the M5 plan's
  * coach-memory-panel), called as SvelteKit calls it:
- * - a fresh owner gets no sections: the sheet's empty state
- * - a dislike and an injury saved through Profile come back in words, each section with its
- *   Profile link, never cached
+ * - a fresh owner gets no items: the page's empty statement
+ * - a dislike and an injury saved through Profile come back in words as one list of items, each
+ *   saying where it came from and leading to the Profile section that changes it, never cached
  * - 429 past the 'coach.action' limit
  */
 import { describe, expect, it } from 'vitest';
@@ -14,7 +14,7 @@ import {
 	saveInjuries
 } from '../../../src/lib/server/services/profile/index';
 import { GET } from '../../../src/routes/api/coach/memory/+server';
-import type { KnowsView } from '../../../src/routes/(app)/coach/[[thread]]/knows';
+import type { KnowsView } from '../../../src/lib/ui/coach/knows';
 import { withCommitted } from '../helpers';
 import { makeOwner } from '../profile/fixtures';
 
@@ -37,16 +37,16 @@ async function view(ownerId: string): Promise<KnowsView> {
 }
 
 describe('GET /api/coach/memory', () => {
-	it('gives a fresh owner no sections', async () => {
+	it('gives a fresh owner no items', async () => {
 		await withCommitted(async (db) => {
 			const ownerId = await makeOwner(db);
 			const body = await view(ownerId);
-			expect(body.sections).toEqual([]);
+			expect(body.items).toEqual([]);
 			expect(body.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		});
 	});
 
-	it('shows a dislike and an injury saved through Profile, each section linking back to it', async () => {
+	it('shows a dislike and an injury saved through Profile, each leading back to the section that changes it', async () => {
 		await withCommitted(async (db) => {
 			const ownerId = await makeOwner(db);
 			await saveExercisePreferences(
@@ -72,22 +72,31 @@ describe('GET /api/coach/memory', () => {
 			);
 
 			const body = await view(ownerId);
-			expect(body.sections.map((s) => [s.key, s.edit])).toEqual([
-				['preferences', 'exercises'],
-				['injuries', 'injuries']
-			]);
-			const [preferences, injuries] = body.sections;
-			expect(preferences!.items).toEqual([
+			expect(body.items).toEqual([
 				{
+					key: 'preferences',
 					title: expect.stringMatching(/^Dislikes Bulgarian split squat/i),
+					from: 'Exercises',
 					detail: 'From Profile',
-					date: null,
-					href: null
+					link: { href: '/profile/exercises', words: 'Change it in Profile' },
+					forget: null
+				},
+				{
+					key: 'injuries',
+					title: 'Knee',
+					from: 'Injuries',
+					detail: 'Moderate · Old meniscus',
+					link: { href: '/profile/injuries', words: 'Change it in Profile' },
+					forget: null
+				},
+				{
+					key: 'injuries',
+					title: 'Avoid Jump lunges',
+					from: 'Injuries',
+					detail: 'Knee injury',
+					link: { href: '/profile/injuries', words: 'Change it in Profile' },
+					forget: null
 				}
-			]);
-			expect(injuries!.items.map((i) => [i.title, i.detail])).toEqual([
-				['Knee', 'Moderate · Old meniscus'],
-				['Avoid Jump lunges', 'Knee injury']
 			]);
 		});
 	});

@@ -8,7 +8,7 @@
   Archived list (ArchivedSheet), so nothing archived is out of reach, with none in Recent too.
   Both sheets' code is fetched on the first press; the sheet opens when it arrives. A failed fetch
   says so in a toast whose Retry fetches again; failing again while online reloads the page, as
-  KnowsButton does.
+  the lazy sheets on the knows page do.
 -->
 <script lang="ts">
 	import type { Component } from 'svelte';

@@ -8,7 +8,14 @@ import { otherTable } from '#lib/domain/workout/reducers/other.ts';
 import { runTable } from '#lib/domain/workout/reducers/run.ts';
 import { SWAP_BIKE } from '#lib/domain/workout/substitution.ts';
 import { finishValues, noteOf } from './finish.ts';
-import { bikeKit, bikeStart, runEnd, sessionPain, swapOptions } from './session-actions.ts';
+import {
+	bikeKit,
+	bikeStart,
+	happenedSkips,
+	runEnd,
+	sessionPain,
+	swapOptions
+} from './session-actions.ts';
 
 const RUN = workoutDayKits({ date: '2026-11-06' }).run;
 const OTHER = workoutDayKits({ date: '2026-11-06' }).other;
@@ -241,5 +248,36 @@ describe('bikeStart', () => {
 		const bike = viewOf(otherTable, state)!;
 		expect(bike.workout.kind).toBe('other');
 		expect(bike.kit).toMatchObject({ kind: 'other', other: { kind: 'conditioning' } });
+	});
+});
+
+describe('happenedSkips (What happened?’s skip rows)', () => {
+	/** The Intervals run with the device at `position`, and Skip's target as the run view asks for it. */
+	function at(position: number, skipTo: number | null) {
+		const state = applyLocal(runTable, startedRun(), { type: 'goTo', workoutId: W, position });
+		return happenedSkips(viewOf(runTable, state)!, skipTo);
+	}
+
+	it('words Skip by the segment at hand, and offers the cool-down while it is still to run', () => {
+		expect(at(1, 2)).toEqual({ skip: 'Skip the warm-up', coolDown: 14 });
+		expect(at(6, 7)).toEqual({ skip: 'Skip this interval', coolDown: 14 });
+		expect(at(7, 8)).toEqual({ skip: 'Skip this recovery', coolDown: 14 });
+	});
+
+	it('leaves the cool-down out when it is where Skip already goes, or at hand, or behind', () => {
+		expect(at(13, 14)).toEqual({ skip: 'Skip this recovery', coolDown: null });
+		expect(at(14, 1)).toEqual({ skip: 'Skip the cool-down', coolDown: null });
+	});
+
+	it('says this part for a segment of your own, and has no Skip with nowhere to go', () => {
+		expect(at(15, 1).skip).toBe('Skip this part');
+		expect(at(6, null).skip).toBeNull();
+	});
+
+	it('has no skip rows in a class', () => {
+		expect(happenedSkips(viewOf(otherTable, startedOther())!, null)).toEqual({
+			skip: null,
+			coolDown: null
+		});
 	});
 });

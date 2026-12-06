@@ -3,14 +3,15 @@ import { authErrorResponse, authRequest } from '#lib/server/auth/index.ts';
 import { enforceRateLimit } from '#lib/server/auth/rate-limit.ts';
 import { ownerToday } from '#lib/server/local-date.ts';
 import { getCoachingMemory } from '#lib/server/services/coach/memory.ts';
-import { knowsView, type KnowsView } from '../../../(app)/coach/[[thread]]/knows.ts';
+import { knowsView, type KnowsView } from '#lib/ui/coach/knows.ts';
 import type { RequestHandler } from './$types';
 
 /**
- * 'What the coach knows' for the memory sheet (PRD §4, §12): the coaching memory as of the
- * owner's today, from structured records only, in the sheet's sections (knows.ts knowsView).
+ * 'What the coach knows' (PRD §4, §12): the coaching memory as of the owner's today, from
+ * structured records only, as one list of items (ui/coach/knows.ts knowsView). The page reads the
+ * same view in its load (profile/coach/knows.server.ts); this endpoint stays for other readers.
  *
- * - 200 {asOf, sections}; never cached. No sections: the coach knows nothing yet.
+ * - 200 {asOf, items}; never cached. No items: the coach knows nothing yet.
  * - Owner-only by the guard; rate-limited ('coach.action').
  */
 export const GET: RequestHandler = async (event) => {

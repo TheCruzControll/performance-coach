@@ -30,6 +30,7 @@ export const SCREENS = [
 	'/profile/security/devices',
 	'/profile/security/activity',
 	'/profile/appearance',
+	'/profile/coach',
 	'/profile/about',
 	'/profile/about/speed',
 	'/profile/goals',

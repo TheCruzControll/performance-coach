@@ -99,25 +99,23 @@ async function expectTopLine(page: Page) {
 }
 
 /**
- * The History header: its title, and the icon button under it, named for what it opens. Usage is
- * not in it: it is the row that ends the page, under About your coach (v2/20a).
+ * The History header: its title, with no icon buttons under it. What it knows and Usage are not in
+ * it: they are the rows that end the page, under About your coach (v2/20a, v2/20b).
  */
 async function expectCleanHeader(page: Page) {
 	const title = (await page.getByRole('heading', { level: 1, name: 'History' }).boundingBox())!;
-	const button = (await page
-		.getByRole('button', { name: 'What it knows', exact: true })
-		.boundingBox())!;
-	expect(button.y, 'What it knows sits under the title').toBeGreaterThanOrEqual(
-		title.y + title.height
-	);
+	await expect(page.getByRole('button', { name: 'What it knows', exact: true })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Usage', exact: true })).toHaveCount(0);
 	const group = page.getByTestId('history-about');
 	await expect(group.getByRole('heading', { level: 2, name: 'About your coach' })).toBeVisible();
-	const row = (await group.getByTestId('usage-link').boundingBox())!;
-	expect(row.y, 'the Usage row ends the page, under the header').toBeGreaterThan(
-		button.y + button.height
+	const knows = (await group.getByTestId('knows-link').boundingBox())!;
+	const usage = (await group.getByTestId('usage-link').boundingBox())!;
+	expect(knows.y, 'What it knows ends the page, under the header').toBeGreaterThanOrEqual(
+		title.y + title.height
 	);
-	expect(row.height, 'a row is at least 60 px tall').toBeGreaterThanOrEqual(60);
+	expect(usage.y, 'Usage follows What it knows').toBeGreaterThanOrEqual(knows.y + knows.height - 1);
+	expect(knows.height, 'a row is at least 60 px tall').toBeGreaterThanOrEqual(60);
+	expect(usage.height, 'a row is at least 60 px tall').toBeGreaterThanOrEqual(60);
 }
 
 test('with no conversation, the suggestions sit under the header over the empty state', async ({
@@ -193,7 +191,7 @@ test('the composer is ready while the coach can answer, and a suggestion fills i
 		.not.toBe(quiet);
 });
 
-test('History with no conversation shows the empty state, and its header’s captions stay hidden', async ({
+test('History with no conversation shows the empty state, and What it knows is a row at its end', async ({
 	page
 }) => {
 	await gotoHydrated(page, '/coach/history');
@@ -205,9 +203,12 @@ test('History with no conversation shows the empty state, and its header’s cap
 	);
 	await expect(coachTab(page)).toHaveAttribute('aria-current', 'page');
 	await expectCleanHeader(page);
-	// A touch screen never shows the icon button's caption.
-	await expect(page.getByTestId('icon-tip')).toHaveCount(1);
-	for (const tip of await page.getByTestId('icon-tip').all()) await expect(tip).toBeHidden();
+	// The header has no icon button, so no caption to hide: What it knows is the About your coach
+	// row, with its words and the Profile page it opens (v2/20b).
+	await expect(page.getByTestId('icon-tip')).toHaveCount(0);
+	const knows = page.getByTestId('history-about').getByTestId('knows-link');
+	await expect(knows).toHaveAccessibleName(/^What it knows about you/);
+	await expect(knows).toHaveAttribute('href', '/profile/coach?from=history');
 	await expect(page.locator('.prompt')).toHaveCount(0);
 	await expectNoSideScroll(page);
 });
@@ -510,42 +511,23 @@ test.describe('on a desktop window', () => {
 		await captureScreen(page, testInfo, 'coach-thread-desktop');
 	});
 
-	test('the header is clear, its icon button is captioned on hover and keyboard focus, and Usage is a row', async ({
+	test('the header is clear, and What it knows and Usage are rows of About your coach', async ({
 		page
 	}, testInfo) => {
 		await gotoHydrated(page, '/coach/history');
 		await page.evaluate(() => document.fonts.ready);
 		await expectCleanHeader(page);
-		const knows = page.getByRole('button', { name: 'What it knows', exact: true });
-		const tip = (button: typeof knows) => button.getByTestId('icon-tip');
-		await expect(tip(knows)).toBeHidden();
-
-		await knows.hover();
-		await expect(tip(knows)).toBeVisible();
-		await expect(tip(knows)).toHaveText('What it knows');
-		const box = (await tip(knows).boundingBox())!;
-		const button = (await knows.boundingBox())!;
-		expect(box.y, 'under the button').toBeGreaterThanOrEqual(button.y + button.height);
 		await expectNoSideScroll(page);
-		await captureScreen(page, testInfo, 'coach-header-tooltip-desktop');
+		await captureScreen(page, testInfo, 'coach-history-about-desktop');
 
-		// Tab to it: the caption follows keyboard focus, not only the pointer.
-		await page.mouse.move(0, 0);
-		await expect(tip(knows)).toBeHidden();
-		await knows.focus();
-		await page.keyboard.press('Shift+Tab');
-		await page.keyboard.press('Tab');
-		await expect(knows).toBeFocused();
-		await expect(tip(knows)).toBeVisible();
-
-		// Escape hides the caption without moving focus; moving off and back shows it again.
-		await page.keyboard.press('Escape');
-		await expect(knows).toBeFocused();
-		await expect(tip(knows)).toBeHidden();
-		await page.keyboard.press('Shift+Tab');
-		await page.keyboard.press('Tab');
-		await expect(knows).toBeFocused();
-		await expect(tip(knows)).toBeVisible();
+		// What it knows is a page of Profile's, with a way back to History.
+		await page.getByTestId('knows-link').click();
+		await expect(
+			page.getByRole('heading', { level: 1, name: 'What the coach knows' })
+		).toBeVisible();
+		await expect(page).toHaveURL(/\/profile\/coach\?from=history$/);
+		await page.goBack();
+		await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
 
 		// Usage is a row of About your coach: it opens the Usage page, with a way back.
 		await page.getByTestId('usage-link').click();

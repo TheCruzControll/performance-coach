@@ -4,8 +4,10 @@
  * - This hurts: one pain.report naming no exercise, at the run's segment on screen (a class:
  *   position 1), action ended_workout (SESSION_PAIN_CHOICES); the sheet then opens Finish.
  *   Never a preference or a program change.
- * - Skip this segment sends nothing: a goTo to run-log.ts nextToLog's segment, since a run has
- *   no skipped-segment row and a planned segment left unlogged already reads as not done.
+ * - Skipping sends nothing: a goTo to run-log.ts nextToLog's segment (Skip this interval), or to
+ *   the planned cool-down (Skip to the cool-down), since a run has no skipped-segment row and a
+ *   planned segment left unlogged already reads as not done (happenedSkips says which rows and
+ *   words What happened? has).
  * - Swap in a run: the run ends where it is (runEnd: its finish with finishValues when anything
  *   was run, else its abandon, with the stopwatch's pause), then a zone 2 bike session starts,
  *   pinned to the run's planned session (bikeStart). Two workouts, two dispatches; no new
@@ -25,6 +27,8 @@ import { createMutation } from '#lib/domain/workout/mutations.ts';
 import { lighterKinds, SWAP_BIKE } from '#lib/domain/workout/substitution.ts';
 import type { PainDetails } from './actions.ts';
 import { finishMutation, finishValues } from './finish.ts';
+import { segmentItems } from './run/run-log.ts';
+import { skipWords } from './run/run-screen.ts';
 
 /** This hurts in a run or a class: the report, ending the session; a blank note is none. */
 export function sessionPain(view: WorkoutView, details: PainDetails, at: string): Mutation {
@@ -40,6 +44,31 @@ export function sessionPain(view: WorkoutView, details: PainDetails, at: string)
 		substitutionId: null
 	};
 	return createMutation('pain.report', { workoutId: view.workout.id, at, payload });
+}
+
+/** What What happened? offers by way of skipping (v2/13, F6). */
+export interface HappenedSkips {
+	/** 'Skip this interval', by the segment at hand; null when `skipTo` is: nothing to skip to. */
+	skip: string | null;
+	/** The planned cool-down still to run, after the segment at hand and not Skip's own target. */
+	coolDown: number | null;
+}
+
+/**
+ * Skip's words and the cool-down shortcut for the segment at the device's position (a segment
+ * of your own is 'this part'), given `skipTo`, run-log.ts nextToLog's answer. A class has none.
+ */
+export function happenedSkips(view: WorkoutView, skipTo: number | null): HappenedSkips {
+	const items = segmentItems(view);
+	const { position } = view.device;
+	const here = items.find((i) => i.position === position);
+	const coolDown = items.find(
+		(i) => i.kind === 'cool_down' && i.target !== null && i.logged === null && i.position > position
+	);
+	return {
+		skip: skipTo === null ? null : skipWords(here?.kind ?? 'easy'),
+		coolDown: coolDown && coolDown.position !== skipTo ? coolDown.position : null
+	};
 }
 
 /** What Swap's options panel offers, one choice each. */

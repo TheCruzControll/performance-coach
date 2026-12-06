@@ -7,7 +7,6 @@
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
 	import LoadingRows from '#lib/ui/coach/LoadingRows.svelte';
 	import { openingWords } from '#lib/ui/coach/coach-notices.ts';
-	import KnowsButton from '../[[thread]]/KnowsButton.svelte';
 	import ProposalsLink from '../[[thread]]/ProposalsLink.svelte';
 	import type { ThreadRowView } from '../[[thread]]/words';
 	import type { PageData, PageProps } from './$types';
@@ -22,6 +21,8 @@
 	const HISTORY = resolve('/(app)/coach/history');
 
 	const USAGE = resolve('/(app)/coach/usage');
+	/** What the coach knows, a page of Profile's: `?from=history` makes its back link come here. */
+	const KNOWS = `${resolve('/(app)/profile/coach')}?from=history`;
 
 	const ready = $derived(data.failed ? null : data);
 
@@ -32,6 +33,9 @@
 
 	/** Usage opening from the About your coach row: the row is busy until its page renders. */
 	const openingUsage = $derived(navigating.to?.route.id === '/(app)/coach/usage');
+
+	/** What the coach knows opening from the About your coach row: busy the same way. */
+	const openingKnows = $derived(navigating.to?.route.id === '/(app)/profile/coach');
 
 	let retrying = $state(false);
 	async function retry() {
@@ -106,7 +110,7 @@
 	class="history"
 	data-layout="readable"
 	data-testid="history-screen"
-	aria-busy={opening || openingUsage ? 'true' : undefined}
+	aria-busy={opening || openingUsage || openingKnows ? 'true' : undefined}
 >
 	<header class="top">
 		<a class="back-link" href={HOME} data-testid="coach-back">
@@ -117,7 +121,6 @@
 	<h1 class="title">History</h1>
 	<div class="actions">
 		<ProposalsLink />
-		<KnowsButton />
 	</div>
 	{#if ready}
 		{#await listCode}
@@ -142,6 +145,14 @@
 		<section class="about" aria-labelledby="about-heading" data-testid="history-about">
 			<h2 id="about-heading" class="label">About your coach</h2>
 			<ListRow
+				title="What it knows about you"
+				href={KNOWS}
+				value={openingKnows ? 'Opening…' : undefined}
+				valueTone="muted"
+				aria-busy={openingKnows || undefined}
+				data-testid="knows-link"
+			/>
+			<ListRow
 				title="Usage"
 				href={USAGE}
 				value={openingUsage ? 'Opening…' : undefined}
@@ -158,6 +169,10 @@
 	{:else if openingUsage}
 		<p class="visually-hidden" role="status" data-testid="coach-loading">
 			{openingWords('Usage')}
+		</p>
+	{:else if openingKnows}
+		<p class="visually-hidden" role="status" data-testid="coach-loading">
+			{openingWords('What it knows about you')}
 		</p>
 	{/if}
 </div>

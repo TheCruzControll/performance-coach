@@ -206,6 +206,23 @@ and updates milestones.md.
   to the first new row; Try again, once it loads, focuses the page's heading, and says its
   statement afresh when it fails again; a run's time breaks inside its column at 320 px; the
   design page's budget notice expects its third row.
+- **Instrument v2 what the coach knows as one list, in Profile and from History (`v2/20b`), the
+  second of seven for `v2/20`.** What the coach knows is a page, `/profile/coach`, not a sheet over
+  History (`KnowsButton` is gone): one list of the records' own words, each saying where it came
+  from (Goals, Your plan, Workout and its day, You said and its day, Not now and its day) beside
+  the row from 1024 px and in the row's sheet on a phone, and each with somewhere to go opening a
+  sheet with one link row to its source ('Change it in Profile', 'See the workout', 'See it in
+  your plan', 'See the proposal'); a decision or a trend with no screen is a plain row. History's
+  About your coach gains 'What it knows about you' (Back says History), Profile's App group gains
+  'What the coach knows' (Back says Profile; from 1024 px Profile's list sits beside it with the
+  row current), and the page's load (`knows.server.ts`) reads the memory with no write. Nothing
+  known yet is a statement with Goals and Equipment rows; a load that fails is the statement
+  'What the coach knows didn’t load' with Try again. `knowsView` moved to `src/lib/ui/coach` and
+  returns items; `GET /api/coach/memory` answers `{ asOf, items }`. Forget comes in `v2/20c`. Q1,
+  Q3, Q4 and Q11 are the defaults in `docs/known-issues.md`. Carried from `v2/20a`'s review: Every
+  answer's last page moves focus only if the owner has not moved it, the Show older test no longer
+  asks for 90 s, a failed Try again's re-inserted statement is tested, and the 320 px test seeds a
+  run a day back. The e2e run, the budgets and the explain timings are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
@@ -242,6 +259,31 @@ and updates milestones.md.
   transition that never began (`BottomSheet` now closes it at once), and a second tap on a
   closing sheet's row undid the first (`ClockSheet` ignores it). The e2e run and the unit run
   are CI's to prove.
+- **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
+  Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
+  places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
+  (plain rows with no detail lines, 'Something hurts', Skip worded by the segment, 'Skip to the
+  cool-down'; 'I ran it differently' waits for the run view that gives `ondifferent`), and the
+  effort scale's 'Leave it out' is underlined. Under the screens: the Shell hides the clock while a view's own back shows (`ActiveWorkout.back`, which `TopLine`
+  words with `backLabel`) and always on a class, and leaves a class's Finish to its view
+  (`ActiveWorkout.session` carries the class's × menu rows, which `WorkoutMenu` draws).
+  `FinishScreen` has the run's Done (Distance, Time, Interval pace; the open-segments sentence;
+  'How hard was the run?', 1 to 10, written as the run's own effort at once and carried by Finish
+  as the session RPE), a class's Finished facts, and its own document title ('Done · Run' and so
+  on). Departures: the rest rows' words live in `ClockSheet` since v2/11a moved them, so they say
+  'the recovery' there, and a run's clock sheet has no Reset (the kept time would read 0). From
+  13a's review: the kept time is at most a day, Segments shows a free segment at hand as a Now row
+  and counts only the plan, 'Leave it out' has its underline and hover. Fix round 1 (review): Done's
+  document title goes back to the workout's when Done is left (the Shell keeps it, as Svelte never
+  restores a `<title>`), the Shell clears `ActiveWorkout.back` and `.session` when the view goes,
+  the sheet's Back link is 44 px wide, and focus mode's layout stays in `/workout`'s page CSS
+  (v2/13f moves it when the run and class pages take focus): in the Shell it was inlined into all
+  three workout pages. Precache: the budgets job on the first head measured 289 files and
+  1,089.9 KB decoded (460.0 KB gzip; run 47658250596), 10.3 KB over main's 1,079.6 KB, including
+  v2/11a's +3.3 KB, so 13b cost about +7 KB, not the +4.5 KB estimated. Keeping the CSS in the
+  page takes back 2.7 KB: 289 files and 1,087.2 KB decoded (459.7 KB gzip), measured on the fix
+  round's head (run 47660548288). The unit run, the e2e run (the strength focus specs
+  prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
