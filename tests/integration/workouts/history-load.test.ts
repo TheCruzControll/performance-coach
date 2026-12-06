@@ -44,8 +44,13 @@ const origin = (requestId = crypto.randomUUID()) => ({
 	appVersion: '0.1.0+test'
 });
 
-const load = (db: Executor, owner: string, id?: string, before: string | null = null) =>
-	loadWorkoutHistory(owner, { id, before, origin: origin() }, { db });
+const load = (
+	db: Executor,
+	owner: string,
+	id?: string,
+	before: string | null = null,
+	now?: () => Date
+) => loadWorkoutHistory(owner, { id, before, origin: origin() }, { db, now });
 
 async function ready(promise: Promise<WorkoutHistoryData>) {
 	const data = await promise;
@@ -123,15 +128,44 @@ describe('workout History', () => {
 				minutes: 90
 			});
 
-			const data = await ready(load(db, me));
-			expect(data.rows.map(({ title, tone, meta, figure }) => [title, tone, meta, figure])).toEqual(
-				[
-					['Muay Thai', 'combat', 'Wed 4 Nov · 1 h 30 min', 'RPE 8'],
-					['Easy run', 'running', 'Tue 3 Nov · 45 min', '8.02 km'],
-					['Lower A', 'strength', 'Mon 2 Nov · 1 h 00 min', '2 sets']
-				]
-			);
+			const at = (day: string) => () => new Date(`${day}T12:00:00Z`);
+			// Thursday 5 November: all three fall in this week, which began on Monday the 2nd.
+			const data = await ready(load(db, me, undefined, null, at('2026-11-05')));
+			expect(
+				data.rows.map(({ title, group, lead, value, figure }) => [
+					title,
+					group.key,
+					group.label,
+					lead,
+					value,
+					figure
+				])
+			).toEqual([
+				['Muay Thai', 'this-week', 'This week', 'Wed', '1 h 30', 'RPE 8'],
+				['Easy run', 'this-week', 'This week', 'Tue', '45 min', '8.02 km'],
+				['Lower A', 'this-week', 'This week', 'Mon', '1 h', '2 sets']
+			]);
 			expect(data).toMatchObject({ next: null, empty: false, detail: null });
+
+			// Friday 13 November: the week before, the day word the weekday still.
+			const last = await ready(load(db, me, undefined, null, at('2026-11-13')));
+			expect(last.rows.map((r) => [r.group.key, r.group.label, r.lead])).toEqual([
+				['last-week', 'Last week', 'Wed'],
+				['last-week', 'Last week', 'Tue'],
+				['last-week', 'Last week', 'Mon']
+			]);
+
+			// Wednesday 2 December: a month group, with the date in the day word.
+			const month = await ready(load(db, me, undefined, null, at('2026-12-02')));
+			expect(month.rows.map((r) => [r.group.key, r.group.label, r.lead])).toEqual([
+				['2026-11', 'November', 'Wed 4'],
+				['2026-11', 'November', 'Tue 3'],
+				['2026-11', 'November', 'Mon 2']
+			]);
+
+			// The year after: the month names its year.
+			const year = await ready(load(db, me, undefined, null, at('2027-01-15')));
+			expect(year.rows[0]!.group).toEqual({ key: '2026-11', label: 'November 2026' });
 		});
 	});
 

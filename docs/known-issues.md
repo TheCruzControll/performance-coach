@@ -17,6 +17,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   'Next Monday, 9 November' for the coming week's Monday from any day, where spec 4.1 says 'This
   Monday' within six days. Nothing shows them until `v2/17b` to `v2/17g`. Closed by: the owner's
   answer, or a change to the rules in `review-words.ts`.
+- **v2/16b's list rests on defaults the owner has not confirmed (spec Q6, the waiting label).** A
+  History row's figure ('3 sets', '1.4 km') is read by screen readers only, not drawn, because
+  Paper draws one length at the row's end (Q6). The waiting group's label says 'Waiting to send,
+  saved on this device' where Paper's words say 'phone' (the app says 'device', as v2/10 does).
+  Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change to
+  `past-list.ts` (the figure) and `WorkoutList.svelte` (the label).
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),
@@ -393,8 +399,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **The precache has little room left after v2/10h (v2/10h).** The first head measured 289
   files and 1,101.3 KB against 1,100 KB, 1.3 KB over, because the stylesheet was inlined into
   `/workout`'s page as well as precached; keeping the import out of the server build brought it to
-  289 files and 1,099.6 KB (run 47637889323), 0.4 KB under. Closes with a decision on what
-  leaves the precache before any later row grows it.
+  289 files and 1,099.6 KB (run 47637889323), 0.4 KB under. The precache rows
+  below it were held back. Returned since, with nothing offline changed: the root layout's
+  stylesheet, which every page inlines and none requests, `/offline`'s inlined copy of
+  `OfflineToday`'s CSS, and the unused brand strokes, about 22 KB and 3 files
+  (docs/performance.md; the measured figure is the budgets job's on that pull request). What is
+  left to choose from is the owner's: the form validators (zod and the profile schemas) and
+  web-vitals are precached for offline use. Closes with that decision, or when a later row needs
+  more than the room the budgets job then shows.
 - **Another tab can start the overview's session while it shows (v2/10h).** Start in tab A,
   then Start in tab B: tab B's write is refused and it offers 'Discard and start' for the very
   workout the owner is logging in tab A, where a fresh link would resume it. The overview can
@@ -501,9 +513,25 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   says "I’ll answer this one when the wait ends"; nothing in the app asks again on its own, so the
   reply says 'You can ask this again when the wait ends.', the composer counts down, shut, and the
   reply then offers Try again. Closes when the owner answers Q4.
-- **The daily limit's reply has no Usage row yet (`v2/19d`, Q6).** Paper draws 'Usage · $5.00 of
-  $5.00' under 'Today’s workout' and 'The week'; the screen has no usage-against-limit figure.
-  `v2/20` adds the row to `ELSEWHERE`'s list in `coach-notices.ts`.
+- **The daily limit's Usage row says 'Limit reached', not the figure (`v2/20a`, Q6).** Paper draws
+  'Usage · $5.00 of $5.00'; the stream's budget ending carries no spend, and one answer can take
+  spend past the cap, so the row says why it is shown and the Usage page (`/coach/usage`) says the
+  figure. Closes when the owner answers Q6.
+- **Every answer adds a caption to each run (`v2/20a`, Q7).** Paper draws three columns per answer
+  and four all-time rows; each run keeps its model and why it stopped as a 13/18 caption under its
+  time (a 64 px row), and the totals' other numbers (cache writes, model calls, the slowest answers,
+  each ending and tool, the unpriced) sit under a closed 'Every number'. A lookup's caption is
+  only 'No model call'. The row no longer shows a run's own tokens (in, out, cache read and
+  written) or tool calls, which the deleted sheet did; `GET /api/coach/runs` still returns them
+  and the totals are under 'Every number'. Closes when the owner answers Q7, or when a page for
+  one run (the trace, `plan/trace-evals/`) shows them.
+- **`BottomSheet`'s `wide` prop has no caller (`v2/20a`).** Only the deleted usage sheet set it
+  (a 56rem dialog from 1024 px for its table), so the prop and its `.wide .sheet` rule are dead
+  code in every route's CSS. Closes when a sheet needs a table again, or when the prop and the
+  rule are removed.
+- **History's Usage row has no value yet (`v2/20a`).** Paper's About your coach row says '$1.84
+  today'; History's load does not read the day's spend until `v2/20f` rewrites it. Closes with
+  `v2/20f`.
 - **A partial stored as failed says the coach's side failed, whatever the cause (`v2/19d`).** The
   store keeps only 'Failed' for a timed-out answer, so after a reload, or once a later Retry has
   ended, its line reads 'The coach service had a problem.' On the turn that timed out the screen
@@ -740,6 +768,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   than the period hides the row, and a weigh-in in the period more than 7 days old shows its day.
   The owner sees no weight on Progress, as before v2/14c; v2/14d (the period sheet) does not add
   the read either. Closes when the home reads it, by `v2/18` at the latest.
+- **Progress's Body weight screen is built and not shown (`v2/18b`).** `weightScreen` and its words
+  exist and are tested, but `/progress?view=weight` is not a view yet (`params.ts` lists it from
+  `v2/18c`), so until then `ProgressScreen.view` also allows `'weight'` and the guide's type is
+  `GuidedLineData` in `screen.ts`. Closes when `v2/18c` lists the view (drop the `| 'weight'`) and
+  `v2/18a` is merged (use `LineChartData` for the guide).
 - **`getWeekSoFar` has no screen (`v2/14c`).** Progress's This week left the page; the service stays
   for Today to use later. Closes when a screen reads it, or the service is removed.
 - **Progress's v2/14 questions and contradictions (`v2/14c`).** Q1 to Q14 and C1 to C4 of the v2/14

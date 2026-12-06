@@ -149,6 +149,41 @@ and updates milestones.md.
   the engine's repair exactly as computed, and once accepted next week has no avoid finding. It
   adds tests only: `tests/live/seed.ts` exports its session builders, and M7.1 and PRD rows 5.36
   and 5.37 cite the four tests. Criterion 1 of M7 is met; `m7/57b` and `m7/57c` carry criterion 2.
+- **Instrument v2 usage as today against the daily limit, and every answer as rows (`v2/20a`), the
+  first of seven for `v2/20`.** Usage is a page, `/coach/usage`, opened from a new About your coach
+  group at the end of History (`UsageButton` and `UsageSheet` are gone): one figure, what the daily
+  cap counts today, over 'today, of a $5.00 daily limit', then All time, Answers, Usual wait and
+  Every answer and the details, and one caption saying the figures are estimates (and what an
+  unpriced model counted). `/coach/usage/answers` lists each run (when, model and why it stopped,
+  how it went, what it cost), 20 at a time with Show older, then All time's rows and a closed
+  Every number. Both read stored runs in their own loads (`usage.server.ts`), so a row costs no
+  JavaScript; a load that fails is the statement 'Your usage didn’t load' with Try again, and
+  History's row says 'Opening…' while the page loads. The daily-limit reply gains a third row,
+  Usage · Limit reached. `GET /api/coach/runs` is unchanged. Q6 and Q7 are the defaults in
+  `docs/known-issues.md`. The e2e run, the budgets and the explain timings are CI's to prove.
+  Review fixes: a lookup's row says 'No model call' alone; a `before` that is no run of the
+  owner's opens the first page; Show older says what it loaded and, on the last page, hands focus
+  to the first new row; Try again, once it loads, focuses the page's heading, and says its
+  statement afresh when it fails again; a run's time breaks inside its column at 320 px; the
+  design page's budget notice expects its third row.
+- **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
+  stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
+  `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
+  of CSS; the brand strokes are left out of `precacheList`. About 22 KB and 3
+  files come back (estimated 286 files, 1,077.6 KB; the budgets job's figure on the pull request is
+  the measured one). The form validators and web-vitals stay precached, the owner's to decide
+  (known-issues). The budgets job and the offline e2e specs are CI's to prove.
+- **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
+  Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
+  (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
+  sentence of 22 cases (`weight-words.ts`: nothing logged, an empty period, the first week, a stale
+  weight, a goal reached, past its day, held, on course, ahead and behind, then the weight's own
+  change), the trend as a plain line with a point a week (a month past two years), the goal's line
+  as its guide, the two newest weigh-ins as rows, and How with the figures, the milestones and the
+  table. A weight is one decimal everywhere (`bodyWeightText`). `getWeightView` gains `recent` (the
+  newest 60 weigh-ins with their ids), `firstOn`, `trend` and `phase`; nothing else in the read
+  changes. The guide's type is `GuidedLineData` in `screen.ts` until `v2/18a` puts `guide` on
+  `LineChartData`. The integration run, the unit run and the budgets are CI's to prove.
 - **Instrument v2 a plain line's guide (`v2/18a`), the first of six for `v2/18`.** A plain line
   chart can carry a quiet guide under it (`guide` on `LineChartData`, drawn by `LineChart`): a 2 px
   line in `--chart-muted`, one value a slot, with no mark, no hit band, and no place in the tooltip,
@@ -182,6 +217,21 @@ and updates milestones.md.
   draws the list from them. `getWorkoutDetail`'s planned exercises gain `working`, the planned sets
   that are not a warm-up or a ramp. Nothing is added to a route's script, styles or the precache.
   The integration test and the unit tests are CI's to prove.
+- **Instrument v2 History's list (`v2/16b`), the second of five for `v2/16`.** One line a session,
+  grouped by week and month: its day word ('Today', 'Wed', 'Sat 3'), the title and the length
+  ('58 min', '1 h 02'), the figure ('3 sets', '1.4 km') read out only, from `pastRow` and the
+  new route-local `PastRows`. The workouts finished on this device and not sent yet are the first
+  group, 'Waiting to send, saved on this device', each with its length (the finish still waiting
+  to send, else the server's row), read by `waiting.ts`, split from `probe.ts` so the shell,
+  which the service worker precaches, carries none of it; the day and length words the browser
+  says live in `past-days.ts`, which takes its week from `calendar.ts`, the one rule. Show older
+  is a text row, busy and still focused while it loads, with a one-line failure. Nothing finished, and a failed read, are a statement at the foot with one button;
+  nothing picked at a desk reads 'Pick a session and it shows here.'. The detail beside the list
+  is still the old one (`v2/16c`). Carried from `v2/16a`'s review: an exercise with only a warm-up
+  reads 'Warm-up only', a session's planned line counts the planned working sets, `detailView`'s
+  output is pinned by snapshots until `v2/16c` deletes it, and `docs/decisions.md` has the three
+  defaults `v2/16a` built. `workout-history.serial` and `workout-resume.serial` (its words)
+  changed; the e2e run, the budgets and the integration test are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

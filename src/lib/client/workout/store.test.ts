@@ -25,7 +25,8 @@ import { DB_NAME, STORES } from './names';
 import { queued, STUCK_AFTER, type OutboxEntry } from './outbox-rules';
 import { ACTIVE_WORKOUT_KEY } from './active-flag';
 import { PREPAINT_KEY, writePrepaint, type PrepaintCard } from './prepaint';
-import { activeSummary, pendingCount, waitingToSync } from './probe';
+import { activeSummary, pendingCount } from './probe';
+import { waitingToSync } from './waiting';
 import { ActiveWorkoutError, createStore, PRUNE_AFTER, requestPersistence } from './store';
 import type { WorkoutStore } from './store';
 
@@ -697,12 +698,18 @@ describe('the probe', () => {
 		expect(await store.dispatch(second[1]!).saved).toBe('saved');
 		await started(store, W3); // in progress: the resume bar's, not History's
 
-		const row = (workoutId: string, startedAt: string, pending: number) => ({
+		const row = (
+			workoutId: string,
+			startedAt: string,
+			pending: number,
+			durationSeconds: number | null = null
+		) => ({
 			workoutId,
 			kind: 'strength',
 			title: KIT.title,
 			startedAt,
-			pending
+			pending,
+			durationSeconds
 		});
 		expect(await waitingToSync()).toEqual([row(W2, iso(T0 + 60_000), 2), row(W, iso(T0), 3)]);
 
@@ -710,6 +717,40 @@ describe('the probe', () => {
 		expect(await waitingToSync()).toEqual([row(W, iso(T0), 3)]);
 		await store.acknowledge(appliedAll(W, first));
 		expect(await waitingToSync()).toEqual([]);
+	});
+
+	it('says how long a waiting workout took: the finish it holds, else the server’s row', async () => {
+		const store = await open();
+		const timed = make('workout.finish', { workoutId: W, payload: { durationSeconds: 2700 } });
+		store.dispatch(start(W), attach(W));
+		expect(await store.dispatch(timed).saved).toBe('saved');
+		expect((await waitingToSync()).map((w) => [w.workoutId, w.durationSeconds])).toEqual([
+			[W, 2700]
+		]);
+
+		// No duration in the finish it holds, and none on the server's row: unknown.
+		store.dispatch(start(W2), attach(W2));
+		expect(await store.dispatch(finish(W2)).saved).toBe('saved');
+		const byId = async () =>
+			Object.fromEntries((await waitingToSync()).map((w) => [w.workoutId, w.durationSeconds]));
+		expect(await byId()).toEqual({ [W]: 2700, [W2]: null });
+
+		// The start has synced and its response carries the finished row; the finish has not.
+		const begun = start(W2);
+		const rows = serverRows(W2, [
+			begun,
+			make('workout.finish', { workoutId: W2, payload: { durationSeconds: 3300 } })
+		]);
+		await store.acknowledge([
+			{
+				id: (await stored()).outbox.find(
+					(e) => e.envelope.type === 'workout.start' && e.envelope.workoutId === W2
+				)!.envelope.id,
+				status: 'applied',
+				canonical: rows
+			}
+		]);
+		expect(await byId()).toEqual({ [W]: 2700, [W2]: 3300 });
 	});
 
 	it('lists nothing, and creates nothing, on a device without the database', async () => {
