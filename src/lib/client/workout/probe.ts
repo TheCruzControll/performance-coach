@@ -6,6 +6,8 @@
  * - A 'pc-offline' without the workout stores (M2's sign-out specs make one with a 'sets' store)
  *   reads as empty, as does any failure: these are hints, never errors.
  * - It always closes, and closes at once on versionchange, so it never blocks sign-out.
+ * - What only History reads (waiting.ts) is kept out, so these screens, which the service worker
+ *   precaches, carry none of it.
  */
 import type { SessionKind } from '#lib/domain/training/types.ts';
 import type { Instant, StopwatchState } from '#lib/domain/workout/index.ts';
@@ -39,13 +41,13 @@ function openExisting(): Promise<IDBDatabase | null> {
 	});
 }
 
-const result = <T>(request: IDBRequest<T>) =>
+export const result = <T>(request: IDBRequest<T>) =>
 	new Promise<T>((resolve, reject) => {
 		request.onsuccess = () => resolve(request.result);
 		request.onerror = () => reject(request.error);
 	});
 
-async function read<T>(
+export async function read<T>(
 	empty: T,
 	query: (tx: IDBTransaction) => Promise<T>,
 	stores: string[] = [STORES.workouts, STORES.outbox]
@@ -82,33 +84,6 @@ export function activeSummary(): Promise<ActiveSummary | null> {
 			pending,
 			stopwatch: device.stopwatch
 		};
-	});
-}
-
-/** A finished workout this device holds whose changes have not all synced yet. */
-export interface WaitingSummary {
-	workoutId: string;
-	kind: SessionKind;
-	title: string;
-	startedAt: Instant;
-	pending: number;
-}
-
-/**
- * The finished workouts with changes still waiting, newest first, as History lists them above
- * the synced ones; none on a device without the database.
- */
-export function waitingToSync(): Promise<WaitingSummary[]> {
-	return read([], async (tx) => {
-		const workouts = await result<StoredWorkout[]>(tx.objectStore(STORES.workouts).getAll());
-		const outbox = tx.objectStore(STORES.outbox).index(OUTBOX_INDEXES.byWorkout);
-		const waiting: WaitingSummary[] = [];
-		for (const { id: workoutId, kind, title, startedAt, status } of workouts) {
-			if (status !== 'completed') continue;
-			const pending = await result(outbox.count(workoutId));
-			if (pending > 0) waiting.push({ workoutId, kind, title, startedAt, pending });
-		}
-		return waiting.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 	});
 }
 
