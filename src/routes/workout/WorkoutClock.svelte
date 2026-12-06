@@ -26,9 +26,11 @@
 		write: StoreWrite;
 		/** The page's chunk loader, for the sheet. */
 		load: ChunkLoad;
+		/** The header's pill, or the strength top line's plain time (v2/10d). */
+		variant?: 'pill' | 'plain';
 	}
 
-	let { view, write, load }: Props = $props();
+	let { view, write, load, variant = 'pill' }: Props = $props();
 
 	let BottomSheet = $state.raw<typeof BottomSheetComponent | null>(null);
 	onMount(() =>
@@ -61,7 +63,12 @@
 </script>
 
 <!-- Its controls show from the first render, so the header never shifts when the store opens. -->
-<Stopwatch {stopwatch} onpause={() => act('stopwatch.pause')} onoptions={() => (options = true)} />
+<Stopwatch
+	{stopwatch}
+	{variant}
+	onpause={() => act('stopwatch.pause')}
+	onoptions={() => (options = true)}
+/>
 {#if BottomSheet}
 	<BottomSheet bind:open={options} title="Workout time paused" data-testid="stopwatch-sheet">
 		{#snippet footer()}

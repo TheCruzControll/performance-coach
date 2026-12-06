@@ -34,7 +34,8 @@ export const ROWS: readonly Requirement[] = [
 			{
 				kind: 'e2e',
 				file: SUBSTITUTE,
-				title: 'offline, says there are no previous sets here, and the swap syncs once back online'
+				title:
+					'offline, the substitute’s load comes from its last top set, and the swap syncs once back online'
 			}
 		]
 	},

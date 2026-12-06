@@ -593,6 +593,32 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 set screen (`v2/10d`), the fourth of eight for `v2/10`.** The strength workout
+  is focus mode: `TopLine` (the × that opens the workout menu, the sync status, the plain clock)
+  takes the header's place, the gutter is 28 px, and a set is the whole screen
+  (`src/routes/workout/SetScreen.svelte`, its facts in `set-screen.ts`). The label line opens the
+  exercise's options, the dashes Sets so far, each numeral the numbers sheet, a hint that reads last
+  time the exercise's history, and 'Something went differently' What happened?. One 72 px Done
+  logs the set; its handlers (`set-actions.ts`) load after the first paint, and a Done tapped
+  before them is kept, busy, and logs once. The × menu gains Come back to it later, All exercises
+  and Add an exercise. Done on an exercise's last set moves the workout on after its rest and says
+  where it went (`log.ts`); an exercise reached again once done shows an interim screen until
+  `v2/10g`. A set this device could not save keeps the screen; on the resting screen its hint is
+  the red line and its button Try again. The prepaint paints the set screen (1,064 B gzipped).
+  `ExerciseCard`, `SetLogger`, `UpNext`, `Logger`, `Navigation` and the swipe, flip and
+  logger-space modules are deleted, and `workout-navigation` became `workout-flow`. At a desk the
+  set keeps one readable column until `v2/10e`. After review: the dashes and the label line each
+  keep their whole 44 px box (a numeral's glyphs take no tap); Escape closes the numbers sheet
+  from its value; a set not saved is written by Try again alone; Done on reps not given asks for
+  them, and so does the numbers sheet's Use; Done's haptic is in the tap
+  (`src/lib/client/workout/haptic.ts`); Start next set after an extra set goes to the exercise its
+  rest names; an exercise reached again once done keeps its options; the states the set screen
+  does not draw keep the gutter, the home indicator's inset and, at a desk, the readable column
+  inside the gutter. The top line's right side spans its room, so the sync status arriving shifts
+  nothing as the app starts. Each workout route passes the Shell its own top line, and focus
+  mode's layout is `/workout`'s page CSS: the precache is 293 files and 1,099.7 KB decoded in CI
+  on 0803a3c8, run 47584038926 (docs/performance.md). The e2e run, the nightly specs and the budgets are CI's to prove,
+  and the set screen's perf figures a local run's.
 - **Instrument v2 set sheets (`v2/10c`), the third of eight for `v2/10`.** Four sheets in
   `src/routes/workout`, each taking its data and callbacks as props: `StepperSheet` (N1, the set's
   numbers in a dialog named by the set with no title drawn, `BottomSheet`'s new `hideTitle`; N2, I

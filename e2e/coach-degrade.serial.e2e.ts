@@ -21,7 +21,16 @@ import { resetCoach, setCoachFault, type CoachFault } from './coach-support';
 import { DESKTOP, expectNoSideScroll, isDesktopPage } from './desktop';
 import { PROGRAM_TZ, seedProgram } from './program-support';
 import { captureScreen, gotoHydrated, query } from './support';
-import { afterDone, readOutbox } from './workout-support';
+import {
+	afterDone,
+	closeSheet,
+	enterNumbers,
+	exerciseName,
+	goToExercise,
+	openSets,
+	readOutbox,
+	setRows
+} from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ, serviceWorkers: 'block' });
 // A whole workout through several screens and the real server: well past the default 30 s.
@@ -50,11 +59,10 @@ const todayDay = (page: Page) => page.getByTestId('today-day');
 const strengthDone = (page: Page) =>
 	page.getByTestId('today-done').filter({ hasText: STRENGTH }).getByTestId('done-workout');
 const main = (page: Page) => page.getByTestId('workout-main');
-const card = (page: Page) => main(page).getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
-const rows = (page: Page) => card(page).getByTestId('set');
-const logger = (page: Page) => page.getByTestId('set-logger');
-const loadField = (page: Page) => logger(page).getByTestId('logger-load').getByRole('spinbutton');
+/** The set screen (v2/10d): the exercise's heading, and its rows in Sets so far. */
+const setScreen = (page: Page) => main(page).getByTestId('set-logger');
+const heading = exerciseName;
+const rows = setRows;
 const actionsSheet = (page: Page) => page.getByTestId('exercise-actions-sheet');
 const finishSheet = (page: Page) => page.getByTestId('finish-sheet');
 const composer = (page: Page) => page.getByRole('form', { name: 'Message your coach' });
@@ -88,14 +96,6 @@ function countCoachRequests(page: Page): string[] {
 	return sent;
 }
 
-/** Types a value into a stepper, as the owner does by tapping it. */
-async function enter(page: Page, value: string) {
-	const field = loadField(page);
-	await field.click();
-	await field.fill(value);
-	await field.press('Enter');
-}
-
 /** Ask the coach, then wait for the turn to end (Send is back). */
 async function ask(page: Page, text: string) {
 	await message(page).fill(text);
@@ -117,23 +117,22 @@ async function logWorkout(page: Page, testInfo: TestInfo, fault: CoachFault): Pr
 	await expect(page).toHaveURL(/\/workout$/);
 	await expect(heading(page)).toHaveText('Back squat');
 
-	await enter(page, '100');
-	await logger(page).getByTestId('complete-set').click();
+	await enterNumbers(page, { load: '100' });
+	await setScreen(page).getByTestId('complete-set').click();
 	await afterDone(page, { effort: 8 });
 	for (let set = 2; set <= 3; set++) {
-		await expect(rows(page).nth(set - 2)).toHaveAttribute('data-state', 'done');
-		await logger(page).getByTestId('complete-set').click();
+		await expect(setScreen(page).getByTestId('exercise-line')).toContainText(`set ${set} of`);
+		await setScreen(page).getByTestId('complete-set').click();
 		await afterDone(page, { effort: 7 });
 	}
+	await openSets(page);
 	await expect(rows(page).nth(2)).toHaveAttribute('data-state', 'done');
 	await expect(rows(page).first()).toContainText('100 kg × 5 reps · RPE 8');
 	await shoot(page, testInfo, `${fault}-logged`);
+	await closeSheet(page, 'sets-sheet');
 
-	for (let i = 0; i < 10 && (await heading(page).textContent())?.trim() !== 'Leg press'; i++) {
-		await main(page).getByTestId('exercise-next').click();
-	}
-	await expect(heading(page)).toHaveText('Leg press');
-	await card(page).getByTestId('exercise-actions').click();
+	await goToExercise(page, 'Leg press');
+	await setScreen(page).getByTestId('exercise-line').click();
 	await actionsSheet(page).getByTestId('action-machine_unavailable').click();
 	await actionsSheet(page)
 		.getByTestId('alternative')
@@ -141,8 +140,8 @@ async function logWorkout(page: Page, testInfo: TestInfo, fault: CoachFault): Pr
 		.click();
 	await expect(actionsSheet(page)).toBeHidden();
 	await expect(heading(page)).toHaveText('Hack squat');
-	await expect(card(page).getByTestId('slot-state')).toHaveText(
-		/Swapped for this session\s*Instead of Leg press/
+	await expect(setScreen(page).getByTestId('slot-state')).toHaveText(
+		'Swapped for this session, instead of Leg press'
 	);
 	await shoot(page, testInfo, `${fault}-substituted`);
 	await synced(page);

@@ -1,6 +1,7 @@
 /**
- * The strength view (/workout): the current exercise readable mid-set, from the shared kit
- * fixture seeded in IndexedDB. Sync is held ('hold'), so nothing here writes Postgres. The
+ * The strength view (/workout): the set at hand readable mid-set, as the whole screen (v2/10d):
+ * its label line, its numerals and its hint, the exercise's sets in Sets so far, from the shared
+ * kit fixture seeded in IndexedDB. Sync is held ('hold'), so nothing here writes Postgres. The
  * desktop layout is workout-strength.desktop.e2e.ts.
  */
 import AxeBuilder from '@axe-core/playwright';
@@ -13,10 +14,14 @@ import { expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import { keptCard } from './workout-prepaint-support';
 import {
+	closeSheet,
+	exerciseName,
 	gotoWorkout,
 	injectMutation,
+	openSets,
 	readOutbox,
 	seedWorkout,
+	setRows,
 	workoutDay
 } from './workout-support';
 
@@ -106,10 +111,23 @@ async function watchWorkouts(page: Page) {
 	};
 }
 
-const card = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise');
-const target = (page: Page) => card(page).getByTestId('exercise-target');
-const lines = (page: Page) => target(page).locator('.lines');
-const previous = (page: Page) => card(page).getByTestId('exercise-previous');
+/** The set screen and its parts (v2/10d). */
+const setScreen = (page: Page) => page.getByTestId('workout-main').getByTestId('set-logger');
+const heading = exerciseName;
+const line = (page: Page) => setScreen(page).getByTestId('exercise-line');
+const xl = (page: Page) => setScreen(page).getByTestId('set-xl-value');
+const m = (page: Page) => setScreen(page).getByTestId('set-m');
+const hint = (page: Page) => setScreen(page).getByTestId('set-hint');
+
+/** The exercise's rows, in Sets so far: their text, then the sheet closed again. */
+async function rowTexts(page: Page) {
+	await openSets(page);
+	const rows = setRows(page);
+	return {
+		rows,
+		close: () => closeSheet(page, 'sets-sheet')
+	};
+}
 
 async function audit(page: Page): Promise<string[]> {
 	const { violations } = await new AxeBuilder({ page })
@@ -124,52 +142,55 @@ test.describe('the strength view (IndexedDB only)', () => {
 	// gotoWorkout holds /api/workouts/* with page.route, which WebKit applies only without a worker.
 	test.use({ serviceWorkers: 'block' });
 
-	test('the back squat asks to work up to a set of 5 @ RPE 7, with no weight, and shows last time', async ({
+	test('the back squat asks for effort 7 and starts from last week’s set, never an invented weight; Sets so far lists the plan', async ({
 		page
 	}, testInfo) => {
 		await seedWorkout(page, kit);
 		const workouts = await watchWorkouts(page);
 		await gotoWorkout(page);
 
-		await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Back squat');
-		await expect(card(page)).toContainText('Exercise 1 of 5');
-		await expect(lines(page)).toHaveText('Work up to a set of 5 @ RPE 7 · 3 × 5');
-		// The set at hand is the baseline: its instruction, never an invented weight.
-		await expect(target(page)).toContainText(BASELINE_INSTRUCTION);
-		await expect(target(page)).toContainText('Rest 3:00');
-		await expect(target(page)).not.toContainText(/\d\s*(kg|lb)/);
-		// Last session's sets, inline, as they were done.
-		await expect(previous(page).getByRole('heading')).toHaveText('Last time · 7 days ago');
-		await expect(previous(page).getByRole('listitem')).toHaveText([
-			'100 kg × 5 reps · RPE 8',
-			'85 kg × 5 reps · RPE 7',
-			'85 kg × 5 reps · RPE 7',
-			'85 kg × 5 reps · RPE 7.5'
-		]);
-		await expect(card(page).getByTestId('set')).toHaveText([
-			/^1\s*5 reps · RPE 7\s*Now$/,
-			/^2\s*5 reps · ≈ 97\.5 kg\s*To do$/,
-			/^3\s*5 reps · ≈ 97\.5 kg\s*To do$/,
-			/^4\s*5 reps · ≈ 97\.5 kg\s*To do$/
-		]);
-		await expect(card(page).getByTestId('set').first()).toHaveAttribute('aria-current', 'step');
+		// The exercise's first set: its name drawn, and its place in the workout.
+		await expect(heading(page)).toHaveText('Back squat');
+		await expect(heading(page)).toBeVisible();
+		await expect(line(page)).toHaveText(/^Exercise 1 of 5 · set 1 of 4/);
+		// Last session's set at the same place, never an invented weight; the hint says so after
+		// the target, as an effort (Q4).
+		await expect(xl(page)).toHaveText('100');
+		await expect(m(page)).toHaveText(/^× 5\s*reps$/);
+		await expect(hint(page)).toHaveText('Effort 7 · last week 100 kg × 5');
+		// The prescription's lines and the rest leave the screen: the target is in the hint, the
+		// rest is the resting screen's.
+		await expect(setScreen(page)).not.toContainText('Rest 3:00');
+		await expect(setScreen(page)).not.toContainText(BASELINE_INSTRUCTION);
 		await captureScreen(page, testInfo, 'workout-baseline');
+
+		const { rows, close } = await rowTexts(page);
+		await expect(rows).toHaveText([
+			/^Set\s1\s*5 reps · RPE 7\s*Now\s*$/,
+			/^Set\s2\s*5 reps · ≈ 97\.5 kg\s*To do\s*$/,
+			/^Set\s3\s*5 reps · ≈ 97\.5 kg\s*To do\s*$/,
+			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*To do\s*$/
+		]);
+		await expect(rows.first()).toHaveAttribute('aria-current', 'step');
+		await close();
 		await workouts.expectNothingNew();
 	});
 
-	test('the leg press shows 3 × 10 @ RPE 7 and its rest, and says it has no previous sets', async ({
+	test('the leg press, with no weight yet, asks for one that feels like 7 of 10; its 3 sets of 10 in Sets so far', async ({
 		page
 	}, testInfo) => {
 		await seedAt(page, kit, 2);
 		await gotoWorkout(page);
-		await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Leg press');
-		await expect(card(page)).toContainText('Exercise 2 of 5');
-		await expect(lines(page)).toHaveText('3 × 10 @ RPE 7');
-		await expect(target(page)).toContainText('Rest 2:00');
-		await expect(target(page)).not.toContainText(/\d\s*(kg|lb)/);
-		await expect(previous(page).getByRole('heading')).toHaveText('Last time · none yet');
-		await expect(card(page).getByTestId('set')).toHaveCount(3);
+		await expect(heading(page)).toHaveText('Leg press');
+		await expect(line(page)).toHaveText(/^Exercise 2 of 5 · set 1 of 3/);
+		await expect(xl(page)).toHaveText('—');
+		await expect(m(page)).toHaveText(/^× 10\s*reps$/);
+		await expect(hint(page)).toHaveText('Find a weight that feels like 7 of 10. Tap it to set it.');
+		await expect(setScreen(page)).not.toContainText('Rest 2:00');
 		await captureScreen(page, testInfo, 'workout-exercise');
+		const { rows, close } = await rowTexts(page);
+		await expect(rows).toHaveCount(3);
+		await close();
 	});
 
 	test('the superset: the pull-up reads A1 with its bodyweight wording; the plank A2 and 3 × 0:45 @ RPE 7', async ({
@@ -177,21 +198,23 @@ test.describe('the strength view (IndexedDB only)', () => {
 	}) => {
 		const workoutId = await seedAt(page, kit, 4);
 		await gotoWorkout(page);
-		await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Pull-up');
-		await expect(card(page)).toContainText('A1');
-		await expect(card(page)).toContainText('Exercise 4 of 5');
-		await expect(lines(page)).toHaveText('3 × 6–10 @ RPE 8');
-		await expect(target(page)).toContainText('Bodyweight · add weight if you like');
-		await expect(target(page)).toContainText('No rest');
+		await expect(heading(page)).toHaveText('A1 Pull-up');
+		await expect(line(page)).toHaveText(/^Exercise 4 of 5 · set 1 of 3/);
+		// The reps are the numeral; bodyweight is the M row's word, the range the hint's.
+		await expect(xl(page)).toHaveText('6');
+		await expect(m(page)).toHaveText('Bodyweight');
+		await expect(hint(page)).toHaveText('6–10 reps · no earlier sets');
 
 		await setPosition(page, workoutId, 5);
 		await page.reload();
-		await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Plank');
-		await expect(card(page)).toContainText('A2');
-		await expect(lines(page)).toHaveText('3 × 0:45 @ RPE 7');
-		await expect(target(page)).toContainText('Bodyweight · add weight if you like');
-		await expect(target(page)).toContainText('Rest 1:30');
-		await expect(card(page).getByTestId('set').first()).toHaveText(/^1\s*0:45 · RPE 7\s*Now$/);
+		await expect(heading(page)).toHaveText('A2 Plank');
+		await expect(line(page)).toHaveText(/^Exercise 5 of 5 · set 1 of 3/);
+		await expect(xl(page)).toHaveText('0:45');
+		await expect(m(page)).toHaveText('Hold');
+		await expect(hint(page)).toHaveText(/^Effort 7\b/);
+		const { rows, close } = await rowTexts(page);
+		await expect(rows.first()).toHaveText(/^Set\s1\s*0:45 · RPE 7\s*Now\s*$/);
+		await close();
 	});
 
 	test('a reload restores the same exercise, and nothing is read from /api/workouts but the reconcile', async ({
@@ -199,27 +222,22 @@ test.describe('the strength view (IndexedDB only)', () => {
 	}) => {
 		const workoutId = await seedAt(page, kit, 3);
 		const workouts = await watchWorkouts(page);
-		// The logger shows once its chunk has loaded, after the first render, and the navigation once
-		// the store is open too (data-store): compare the view with both on each side of the reload.
-		const logger = page.getByTestId('workout-main').getByTestId('set-logger');
-		const pager = page
-			.getByTestId('workout-main')
-			.getByRole('navigation', { name: 'Previous and next exercise' });
+		// The set screen is in the view's first render; compare it with the store open
+		// (data-store) on each side of the reload.
+		const logger = setScreen(page);
 		const open = page.locator('main#main[data-store]');
 		await gotoWorkout(page);
-		await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Romanian deadlift');
+		await expect(heading(page)).toHaveText('Romanian deadlift');
 		await workouts.expectNothingNew();
 		await expect(open).toBeAttached();
 		await expect(logger).toBeVisible();
-		await expect(pager).toBeVisible();
 		const shown = await page.getByTestId('workout-main').innerText();
 		await expect.poll(() => keptCard(page)).not.toBeNull();
 		await page.reload();
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();
-		await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Romanian deadlift');
+		await expect(heading(page)).toHaveText('Romanian deadlift');
 		await expect(open).toBeAttached();
 		await expect(logger).toBeVisible();
-		await expect(pager).toBeVisible();
 		expect(await page.getByTestId('workout-main').innerText()).toBe(shown);
 		// The rows the reconcile will want, asked for by the inline script and held: the view never
 		// waited for them.
@@ -262,18 +280,26 @@ test.describe('the strength view (IndexedDB only)', () => {
 		await injectMutation(page, log(5, { weight: 60, reps: 8, rpe: 6, isExtra: true }));
 		await gotoWorkout(page);
 
-		// A logged or skipped row is a button named 'Edit set n'; the set at hand is not.
-		await expect(card(page).getByTestId('set')).toHaveText([
-			/^Edit set\s1\s*100 kg × 5 reps · RPE 8\s*Done$/,
-			/^Edit set\s2\s*100 kg × 3 reps · RPE 10\s*2 missed$/,
-			/^Edit set\s3\s*5 reps · ≈ 97\.5 kg\s*Skipped$/,
-			/^4\s*5 reps · ≈ 97\.5 kg\s*Now$/,
-			/^Edit set\s5\s*60 kg × 8 reps · RPE 6\s*Extra set$/
+		// Sets so far (M2): a logged or skipped row is a button named 'Edit set n' (its drawn 'Set'
+		// hidden from assistive tech); the set at hand is not.
+		const { rows, close } = await rowTexts(page);
+		await expect(rows).toHaveText([
+			/^Edit set\sSet\s1\s*100 kg × 5 reps · RPE 8\s*Done\s*$/,
+			/^Edit set\sSet\s2\s*100 kg × 3 reps · RPE 10\s*2 missed\s*$/,
+			/^Edit set\sSet\s3\s*5 reps · ≈ 97\.5 kg\s*Skipped\s*$/,
+			/^Set\s4\s*5 reps · ≈ 97\.5 kg\s*Now\s*$/,
+			/^Edit set\sSet\s5\s*60 kg × 8 reps · RPE 6\s*Extra set\s*$/
 		]);
-		// The set at hand is a back-off now: its prescribed weight, not the baseline instruction.
-		await expect(target(page)).toContainText('≈ 97.5 kg');
-		await expect(target(page)).not.toContainText(BASELINE_INSTRUCTION);
+		await expect(rows.first().getByRole('button', { name: /^Edit set/ })).toHaveAccessibleName(
+			// The hidden 'Edit set ' is placed apart, so the name may space it twice.
+			/^Edit set\s+1\s*100 kg × 5 reps · RPE 8\s*Done\s*$/
+		);
 		expect(await audit(page)).toEqual([]);
+		await close();
+		// The set at hand is a back-off now: the dashes say where it is, and its numerals are its
+		// own, not the baseline instruction.
+		await expect(line(page)).toHaveText(/^Back squat · set 4 of 4/);
+		await expect(setScreen(page)).not.toContainText(BASELINE_INSTRUCTION);
 	});
 
 	test('long names and lb loads fit 393 px and 150 % text, with no sideways scroll', async ({
@@ -293,15 +319,22 @@ test.describe('the strength view (IndexedDB only)', () => {
 		};
 		await seedAt(page, long, 1);
 		await gotoWorkout(page);
-		await expect(card(page).getByRole('heading', { level: 2 })).toHaveText(squat.exercise.name);
-		await expect(card(page).getByTestId('set').nth(1)).toContainText('≈ 227.5 lb');
-		await expect(previous(page)).toContainText('222.5 lb × 5 reps · RPE 8');
+		await expect(heading(page)).toHaveText(squat.exercise.name);
+		await expect(hint(page)).toContainText('222.5 lb × 5');
 		await expectNoSideScroll(page);
-		await page.evaluate(() => (document.documentElement.style.fontSize = '150%'));
-		await expectNoSideScroll(page);
-		const heading = await card(page).getByRole('heading', { level: 2 }).boundingBox();
-		const box = await card(page).boundingBox();
-		expect(heading!.x + heading!.width).toBeLessThanOrEqual(box!.x + box!.width);
+		for (const size of ['150%', '200%']) {
+			await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+			await expectNoSideScroll(page);
+			const name = await heading(page).boundingBox();
+			const box = await setScreen(page).boundingBox();
+			expect(name!.x + name!.width, `the name fits at ${size}`).toBeLessThanOrEqual(
+				box!.x + box!.width
+			);
+		}
+		await page.evaluate(() => (document.documentElement.style.fontSize = ''));
+		const { rows, close } = await rowTexts(page);
+		await expect(rows.nth(1)).toContainText('≈ 227.5 lb');
+		await close();
 	});
 
 	for (const theme of ['dark', 'light'] as const) {
@@ -312,12 +345,12 @@ test.describe('the strength view (IndexedDB only)', () => {
 			);
 			const workoutId = await seedWorkout(page, kit);
 			await gotoWorkout(page);
-			await expect(card(page)).toBeVisible();
+			await expect(setScreen(page)).toBeVisible();
 			expect(await audit(page), 'baseline').toEqual([]);
 
 			await setPosition(page, workoutId, 4);
 			await page.reload();
-			await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Pull-up');
+			await expect(heading(page)).toHaveText('A1 Pull-up');
 			expect(await audit(page), 'superset').toEqual([]);
 		});
 	}

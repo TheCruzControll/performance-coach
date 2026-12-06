@@ -471,7 +471,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '19.24',
 		quote: 'log sets/reps/RPE',
 		surface: 'screen',
-		meets: ['src/lib/ui/workout/SetLogger.svelte', 'src/lib/ui/workout/RpeChips.svelte'],
+		meets: ['src/routes/workout/SetScreen.svelte', 'src/lib/ui/workout/EffortRow.svelte'],
 		proof: [{ kind: 'e2e', file: STRENGTH, title: J1 }]
 	},
 	{

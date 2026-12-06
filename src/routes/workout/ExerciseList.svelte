@@ -1,12 +1,10 @@
 <!--
   @component
-  The session's exercises, the strength view's side column from 1024 px (hidden below, where the
-  current exercise has the screen): each with its superset label or number, its name (long names
-  wrap) and its sets done, and the current one marked aria-current. Each row is a button and the
-  list one tab stop, at the current exercise; Navigation.svelte, loaded after the first render,
-  handles them (the arrows, Home and End move the focus within it; Enter or a click makes an
-  exercise current, focus staying on it), so /workout's first paint carries none of it. Rows have
-  hover and focus states. After the last exercise, Add exercise (`onadd`) opens the picker.
+  The session's exercises, the strength view's side column from 1024 px before v2/10d: each with
+  its superset label or number, its name (long names wrap) and its sets done, and the current one
+  marked aria-current; after the last exercise, Add exercise (`onadd`) opens the picker. Nothing
+  draws it since v2/10d: focus mode has no side column, and All exercises is ExercisesSheet.svelte
+  (the × menu's row). Its row handler (Navigation.svelte) went with the side list.
 -->
 <script lang="ts">
 	import type { ExerciseItem } from './sheet-rows.ts';

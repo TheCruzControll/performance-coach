@@ -1,5 +1,5 @@
 /**
- * When a change is on screen, for the workout's own timings (Logger.svelte's pc:set-confirmed). An
+ * When a change is on screen, for the workout's own timings (set-actions.ts's pc:set-confirmed). An
  * animation-frame callback runs before the browser's style, layout and paint for that frame, so a
  * measure ended there leaves the rendering out. A message posted from it runs in the next task,
  * once that rendering step is done: the frame has been presented to the compositor. A message, not

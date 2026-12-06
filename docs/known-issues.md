@@ -146,17 +146,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   first week is repaired and judged. Found reading the stage for m7r/03. The previous block is
   `previous.block` in `src/lib/domain/programming/next-block/generate.ts`. Closes when that week is
   passed into the stage as the week before, and a next block's first week is judged against it.
-- **The workout logger and the set edit sheet keep 56 px controls (v2 is 60) until v2/10.** Button
-  and IconButton `lg` are 60 px everywhere else. The sticky logger (`src/lib/ui/workout/SetLogger.svelte`)
-  and the set edit sheet (`src/routes/workout/SetEditSheet.svelte`) pin their controls at 56 px,
-  because a phone has no room to grow the logger: it has broken CI three times. The phone test
-  "the logger keeps 56 px controls" in `e2e/workout-log.e2e.ts` holds the pin. Closes when v2/10
-  redesigns the set screen and removes both pins and that test's 56 px expectation. The steppers'
-  text is pinned there too, at its pre-v2 size: the label at 13 px and the value at 56 px. Below a
-  22 rem row (a 390 px phone), the v2 value would stack 12 px taller and the logger would grow.
-  The workout keeps the 20 px gutter (`src/routes/workout/Shell.svelte`) until v2/10, for the same
-  reason: at 28 px the steppers' 22 rem row is lost on a 393 px phone. On a 390 px iPhone the
-  steppers already stack at 20 px.
+- **The set edit sheet keeps 56 px controls (v2 is 60) until v2/11.** Button and IconButton `lg`
+  are 60 px everywhere else, and the set screen's numbers sheet has them since v2/10d (its test is
+  "Done is 72 px tall, and the numbers sheet’s − and + are 60 px" in `e2e/workout-log.e2e.ts`). The
+  set edit sheet (`src/routes/workout/SetEditSheet.svelte`) pins its controls at 56 px and its
+  steppers' text at its pre-v2 size (the label at 13 px, the value at 56 px), so it fits a phone
+  without scrolling. Closes when v2/11 restyles the editor (C3) and removes the pin.
+- **The run and class pages keep the 20 px gutter until v2/13.** The strength workout has the
+  app's 28 px since v2/10d; `src/routes/workout/Shell.svelte` keeps 20 px, and the 40 rem
+  readable column from 1024 px, for the pages without focus mode. Closes when v2/13 redesigns them.
 - **Eleven files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
@@ -234,26 +232,22 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   last screen row drops them.
 - **Some screens still offer two actions in one `EmptyState`.** `ReviewPrompt.svelte:58`,
   `KnowsSheet.svelte:68`, `StartFlow.svelte:133`. Each closes with its screen row (v2/14, v2/20,
-  v2/10).
+  v2/11's A2).
 - **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
   recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
   Closes when the ad-hoc kit maps a type to its discipline.
 - **The session page shows its title in the workout header, not as Paper's 40 px title.** Closes
-  with v2/10's header.
-- **While a set is not saved, the rest has no screen (v2/10b).** The logger's "Not saved on this
-  device" and Try again show instead, and the rest keeps running behind them: it still buzzes at
-  its end, keeps the screen awake and can be paused from the menu, but its time is not on screen
-  until the set is saved. A keyboard Done whose save fails also leaves the focus on the page, not
-  on Try again. Showing the notice on the resting screen would fix both.
+  with v2/13, which redesigns the run and class pages (the strength workout has no header since
+  v2/10d).
 - **A part of the workout that fails to load on hover shows "App updated" (found in v2/10b, older
   than it).** At a desk, offline, with nothing precached, pointing at a set row fetches its
   editor; when that fails, `src/routes/workout/lazy.ts` treats it as a new version. The installed
   app on a phone has no hover and precaches these parts. Two e2e specs fetch them ahead to avoid
   it.
 - **Start rest is not in the workout (Q5, the default built by v2/10b).** Pause, Resume and Start
-  the rest again are the × menu's rows while a rest runs, on the resting screen or behind "Not
-  saved on this device"; with auto-start off, a set starts no rest and the workout offers none
-  (Train's More keeps its rest timer). Closes on the owner's answer to Q5.
+  the rest again are the × menu's rows while a rest runs, on the resting screen, a set not saved
+  included; with auto-start off, a set starts no rest and the workout offers none (Train's More
+  keeps its rest timer). Closes on the owner's answer to Q5.
 - **A set that goes straight on asks no effort (Q6, the default built by v2/10b).** A superset
   member before the round's end, a set with no rest and the last set show no resting screen, so
   their effort stays empty until the owner sets it in the editor. Closes on the owner's answer to Q6.
@@ -270,8 +264,24 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **While resting, plates, history and the exercise's options are out of reach (an owner
   question, v2/10b).** The resting screen is the whole screen, so the plate calculator, the
   exercise's history and its options (swap, something hurts, skip) can only be reached by ending
-  the rest with Start next set, and an ended rest cannot be brought back. Fine until v2/10c and
-  v2/10d's sheets, or should the resting screen keep a way to them? Closes on the owner's answer.
+  the rest with Start next set, and an ended rest cannot be brought back. Since v2/10d they are the
+  set screen's (the label line, Sets so far, the hint). Should the resting screen keep a way to
+  them? Closes on the owner's answer.
+- **The set screen names the target as effort; rows, the editor and History say RPE (Q4, the
+  default built by v2/10a and shown from v2/10d).** The hint leads with the plan's target as
+  'Effort 8' and the resting screen asks for effort, as Paper draws; PRD §7 asks for the target
+  RPE on the display. Closes on the owner's answer to Q4.
+- **An exercise reached again once its sets are done shows an interim screen (v2/10d).** Its
+  name, Sets so far, Exercise options (while it has not ended), 'All sets logged' (or 'Skipped',
+  'Stopped'), then Start the next exercise, Finish workout or Add a set, in
+  `src/routes/workout/StrengthView.svelte`. Closes when v2/10g draws L1 and the finish screens.
+- **Zero reps cannot be typed into the numbers sheet when no reps were given (v2/10d).** The
+  reps' stepper already draws 0, so typing 0 changes nothing and nothing is stored: Use still asks
+  for the reps. Pressing + and then − stores 0. Closes when typing the drawn value stores it.
+- **`ExerciseList` is drawn nowhere since v2/10d.** It was the side column from 1024 px; focus
+  mode has none, and All exercises is `ExercisesSheet`'s rows (v2/10c), not this list, so
+  `src/routes/workout/ExerciseList.svelte` is kept but unused. Closes when it is drawn again or
+  deleted.
 - **Paper's desktop plate words differ from the phone's** ('What goes on the bar', 'Plates at this
   gym'); the app uses the phone's ('Plates per side', 'Bar and plates'), at every width. Closes
   when Paper agrees, or with v2/25.
@@ -995,6 +1005,22 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `OWNER_EMAIL` and `RESEND_API_KEY`, which the app no longer reads. Closes when the owner approves
   a migration that drops the table and trims both lists, and removes the three variables from Vercel
   if they were ever set.
+- **The service-worker precache is 0.3 KB under its 1,100 KB cap since v2/10d.** In CI,
+  `pnpm budgets` on the set screen's head 0803a3c8 (run 47584038926) measured 293 files and
+  1,099.7 KB decoded, 484.3 KB gzip (main: 289 files, 1,097.8 KB): the set's sheets, precached so an offline workout opens them, are about
+  10 KB of it. A row that adds precached code makes room first, or asks the owner for the cap. The
+  largest room left is the empty page: `EmptyWorkout.svelte` is a static import of the workout
+  Shell, so its CSS and `ListRow`'s (about 3.4 KB) are inlined into all three prerendered workout
+  pages; a lazy import, as `Summary.svelte` has, would take back about 10 KB for one more request
+  before the empty page draws. docs/performance.md has the arithmetic. Closes when the precache has
+  room again.
+- **A signed-out test in `e2e/workout-start.serial.e2e.ts` fails when it is the first its worker
+  runs.** The file's `beforeAll` seeds the program through the `request` fixture, which takes the
+  describe's `storageState`: in 'signed out, on a desktop window' (and 'signed out') that is the
+  signed-out state, so seeding gets a 401 and the test fails in 0 ms. A full run of the file passes,
+  as the signed-in tests seed first; it fails when a test before it fails (the worker restarts, as
+  in run 47578153805) or when it runs alone (`:619`, 2026-12-05). Closes when the seed uses a
+  signed-in request of its own.
 - **The unit project's 15 s test timeout is still a stopgap.** Three plan generator tests passed 5 s
   in one CI run, so `vite.config.ts` gives unit tests 15 s. The generator's schedule stage now takes
   half the time (docs/performance.md, "Plan generator"): the slowest generator test fell from 2.7 s

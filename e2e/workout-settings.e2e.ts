@@ -18,7 +18,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { StrengthKit } from '../src/lib/domain/workout';
 import { moreSheet, openMore } from './program-support';
 import { captureScreen } from './support';
-import { gotoWorkout, seedWorkout, workoutDay } from './workout-support';
+import {
+	enterNumbers,
+	gotoWorkout,
+	goToExercise,
+	seedWorkout,
+	workoutDay
+} from './workout-support';
 
 let kit: StrengthKit;
 test.beforeAll(async () => {
@@ -27,8 +33,6 @@ test.beforeAll(async () => {
 
 const THEMES = ['dark', 'light'] as const;
 
-const card = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
 const logger = (page: Page) => page.getByTestId('set-logger');
 const pill = (page: Page) => page.getByTestId('rest-timer');
 const time = (page: Page) => pill(page).getByTestId('rest-time');
@@ -70,23 +74,18 @@ async function pause(page: Page) {
 	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
 }
 
-async function goTo(page: Page, name: string) {
-	while ((await heading(page).textContent())?.trim() !== name) {
-		await page.getByTestId('exercise-next').click();
-	}
-	await expect(heading(page)).toHaveText(name);
+/**
+ * Goes to exercise `name` (All exercises) and sets its set at hand to `kg` (N1), v2/10d: both
+ * through sheets, which run on the page's frames, so with the clock running.
+ */
+async function goTo(page: Page, name: string, kg: string) {
+	await goToExercise(page, name);
+	if ((await logger(page).getByTestId('set-xl-value').textContent())?.trim() !== kg)
+		await enterNumbers(page, { load: kg });
 }
 
-/** Completes the set at hand at `kg`. */
-async function logSet(page: Page, kg: string) {
-	const load = logger(page).getByTestId('logger-load').getByRole('spinbutton');
-	if ((await load.inputValue()) !== kg) {
-		await load.click();
-		await load.fill(kg);
-		await load.press('Enter');
-	}
-	await logger(page).getByTestId('complete-set').click();
-}
+/** Completes the set at hand with Done. */
+const logSet = (page: Page) => logger(page).getByTestId('complete-set').click();
 
 /** The workout menu, then Settings over it. */
 async function openSettings(page: Page) {
@@ -136,16 +135,18 @@ test.describe('the workout settings (IndexedDB only)', () => {
 			});
 		await closeSettings(page);
 
+		await goTo(page, 'Leg press', '120');
 		await pause(page);
-		await goTo(page, 'Leg press');
-		await logSet(page, '120');
+		await logSet(page);
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(time(page)).toHaveText('1:00');
 		await page.getByTestId('start-next').click();
 		await expect(pill(page)).toHaveCount(0);
 
-		await goTo(page, 'Romanian deadlift');
-		await logSet(page, '100');
+		await page.clock.resume();
+		await goTo(page, 'Romanian deadlift', '100');
+		await pause(page);
+		await logSet(page);
 		await expect(time(page)).toHaveText('2:00');
 	});
 
@@ -163,9 +164,10 @@ test.describe('the workout settings (IndexedDB only)', () => {
 		await restSetting(page, 'main').press('Enter');
 		await closeSettings(page);
 
+		await goTo(page, 'Leg press', '120');
 		await pause(page);
-		await goTo(page, 'Leg press');
-		await logSet(page, '120');
+		await logSet(page);
+		// No rest is asked for, and the set screen has no Start rest (v2/10d, Q5).
 		await expect(page.getByTestId('start-rest')).toHaveCount(0);
 		await expect(pill(page)).toHaveCount(0);
 

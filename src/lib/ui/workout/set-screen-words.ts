@@ -28,9 +28,12 @@ export interface LabelInput {
 	label: string | null;
 	/** A working set, a warm-up, or an extra set added after the planned ones. */
 	kind: 'working' | 'warm-up' | 'extra';
-	/** 1-based number of this set among the exercise's working sets, and how many there are. */
+	/**
+	 * 1-based number of this set among the exercise's working sets, and how many there are; null
+	 * for an exercise added to the session, which has no plan to count against (`set 3`).
+	 */
 	set: number;
-	of: number;
+	of: number | null;
 	/**
 	 * Set on the first working set of an exercise with nothing logged in its slot: the name is
 	 * the screen's heading, so the line counts the exercises instead.
@@ -46,8 +49,9 @@ export interface LabelInput {
 export function setLabel({ name, label, kind, set, of, first }: LabelInput): string {
 	if (kind === 'warm-up') return `${prefixOf(label)}${name} · warm-up`;
 	if (kind === 'extra') return `${prefixOf(label)}${name} · extra set`;
-	if (first) return `Exercise ${first.exercise} of ${first.exercises} · set ${set} of ${of}`;
-	return `${prefixOf(label)}${name} · set ${set} of ${of}`;
+	const count = of === null ? `set ${set}` : `set ${set} of ${of}`;
+	if (first) return `Exercise ${first.exercise} of ${first.exercises} · ${count}`;
+	return `${prefixOf(label)}${name} · ${count}`;
 }
 
 /**
@@ -290,6 +294,61 @@ export function setHint({ warmUp, estimated, target, history }: HintInput): stri
 	].filter((part): part is string => part !== null);
 	return parts.map((part, i) => (i === 0 ? upperFirst(part) : lowerFirst(part))).join(' · ');
 }
+
+/**
+ * The hint of a weighted set with no weight yet that the plan asks to be found by effort (12, W5:
+ * a baseline week, an RPE-picked load): `Find a weight that feels like 7 of 10. Tap it to set it.`
+ */
+export const findWeightHint = (rpe: number): string =>
+	`Find a weight that feels like ${rpe} of 10. Tap it to set it.`;
+
+/** A previous set as the history line says it: the fields the hint's line needs. */
+export interface PreviousSet {
+	reps: number | null;
+	seconds: number | null;
+	metres: number | null;
+	weight: number | null;
+	assistance: number | null;
+	unit: WeightUnit;
+	isWarmup: boolean;
+}
+
+/**
+ * What the previous session did, as the history line's detail (13): the set at the same place
+ * among its working sets (`at`, 1-based), else its last, as `100 kg × 5`; an exercise none of
+ * whose working sets carried a load lists every one, `6, 6, 5` or `0:45, 0:45, 0:38`. Null with no
+ * working set.
+ */
+export function previousDetail(
+	sets: readonly PreviousSet[],
+	at: number,
+	{ amount, load, increment }: Pick<TargetInput, 'amount' | 'load' | 'increment'>
+): string | null {
+	const working = sets.filter((set) => !set.isWarmup);
+	if (working.length === 0) return null;
+	const loaded = (set: PreviousSet) =>
+		load === 'assistance' ? (set.assistance ?? 0) > 0 : load !== null && (set.weight ?? 0) > 0;
+	if (!working.some(loaded)) {
+		const said = (set: PreviousSet) =>
+			amount === 'seconds'
+				? formatDuration(set.seconds ?? 0)
+				: amount === 'metres'
+					? `${set.metres ?? 0} m`
+					: String(set.reps ?? 0);
+		return working.map(said).join(', ');
+	}
+	const set = working[Math.min(at, working.length) - 1]!;
+	return targetWords({ amount, load, unit: set.unit, increment, values: set });
+}
+
+/**
+ * The red line of a set this device could not save (12, W8, Sync's E9 in this app's words, Q10):
+ * the device out of space, or any other refusal.
+ */
+export const notSavedLine = (reason: 'quota' | 'other'): string =>
+	reason === 'quota'
+		? 'This device is out of space, so that set wasn’t saved.'
+		: 'This device couldn’t save that set.';
 
 // ---------------------------------------------------------------------------------------------
 // The target of a set, in words (the Next row, 6.3)

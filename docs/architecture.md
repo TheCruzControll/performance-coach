@@ -544,7 +544,7 @@ sequenceDiagram
 | `src/lib/domain/workout/`           | The contract, timers, the projection and its per-kind reducer tables, logging rules, schemas |
 | `src/lib/client/workout/`           | The store, the restore read, outbox rules, the sync engine, reconcile and tabs, start        |
 | `src/lib/server/services/workouts/` | The sync dispatcher (`sync.ts`), its `apply/*` handlers, canonical reads, kit, history       |
-| `src/lib/ui/workout/`               | The logging components (`ExerciseCard`, `SetRow`, `SetLogger`, `EffortRow`, `SyncPill`…)     |
+| `src/lib/ui/workout/`               | The logging components (`SetRow`, `EffortRow`, `Stopwatch`, `SyncPill`…) and their words     |
 | `src/routes/workout/`               | The three pages, their `Shell.svelte`, views, sheets and the Fix registry (`fix/`)           |
 
 The domain and client folders list their modules in their own READMEs.

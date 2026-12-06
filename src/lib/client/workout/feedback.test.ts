@@ -3,12 +3,12 @@ import {
 	createTone,
 	createWakeLock,
 	feedbackSupport,
-	haptic,
 	REST_OVER_TONE,
 	REST_OVER_VIBRATION,
 	vibrate
 } from './feedback';
 import type { FeedbackPlatform } from './feedback';
+import { haptic, hasHaptic } from './haptic';
 
 const platform = (fakes: Record<string, unknown>) => fakes as unknown as FeedbackPlatform;
 
@@ -455,6 +455,21 @@ describe('feedback: the iPhone haptic', () => {
 		expect(fake.created).toEqual([]);
 		// Node has none of it.
 		expect(haptic()).toBe(false);
+	});
+
+	it('is offered by the settings exactly where it can tap: feedback.ts’s test is haptic.ts’s', () => {
+		const document = hapticDocument().document;
+		const cases = [
+			{ navigator: touch, document, HTMLInputElement: withSwitch },
+			{ navigator: { ...touch, vibrate: () => true }, document, HTMLInputElement: withSwitch },
+			{ navigator: {}, document, HTMLInputElement: withSwitch },
+			{ navigator: touch, document, HTMLInputElement: { prototype: {} } },
+			{ navigator: touch, document }
+		].map(platform);
+		expect(cases.map((p) => feedbackSupport(p).vibration)).toEqual(
+			cases.map((p) => typeof p.navigator?.vibrate === 'function' || hasHaptic(p))
+		);
+		expect(cases.map(hasHaptic)).toEqual([true, false, false, false, false]);
 	});
 
 	it('answers false, leaving nothing in the page, when the click throws', () => {

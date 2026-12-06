@@ -1,7 +1,8 @@
 /**
- * How a set's values are entered, the same in the logger (SetLogger) and the set editor
- * (SetEditSheet): each amount's stepper, the m:ss a time is typed as, and what a set must have
- * before it is saved. Loaded with them, never in /workout's initial JavaScript. Pure.
+ * How a set's values are entered, the same on the set screen (set-screen.ts), in its numbers sheet
+ * (StepperSheet) and in the set editor (SetEditSheet): each amount's stepper, the m:ss a time is
+ * typed as, and what a set must have before it is saved. Loaded with them, never in /workout's
+ * initial JavaScript. Pure.
  */
 import type { SetFields } from '#lib/domain/workout/logging.ts';
 import type { LoggedSet } from '#lib/domain/workout/index.ts';
@@ -18,8 +19,15 @@ export const MISSED_REPS_MAX = 50;
 
 /** Asked when a weighted set has none. */
 export const NEEDS_WEIGHT = 'Enter the weight you used';
-/** Asked when a timed or distance set has none. */
-export const NEEDS_AMOUNT = { seconds: 'Enter the time', metres: 'Enter the distance' } as const;
+/**
+ * Asked when a timed or distance set has none, and when a set's reps are not given yet
+ * (missingToLog): 0 reps is a set, but only one the owner gave.
+ */
+export const NEEDS_AMOUNT = {
+	reps: 'Enter the reps',
+	seconds: 'Enter the time',
+	metres: 'Enter the distance'
+} as const;
 
 /** '1:30' or '90' as seconds; null for anything else. */
 export function parseTime(text: string): number | null {
@@ -36,4 +44,15 @@ export function missingInput(fields: SetFields, set: LoggedSet): 'load' | 'amoun
 	if (fields.load === 'weight' && !((set.weight ?? 0) > 0)) return 'load';
 	if ((set[fields.amount] ?? 0) < AMOUNT_STEPS[fields.amount].min) return 'amount';
 	return null;
+}
+
+/**
+ * What the set at hand lacks before it is logged or kept for logging (the set screen's Done, and
+ * its numbers sheet's Use and Log): missingInput's, and reps not given yet, which a stepper draws
+ * as 0. 0 reps is a set, but only one the owner gave, so it is asked for, as a weight is.
+ */
+export function missingToLog(fields: SetFields, set: LoggedSet): 'load' | 'amount' | null {
+	return (
+		missingInput(fields, set) ?? (fields.amount === 'reps' && set.reps === null ? 'amount' : null)
+	);
 }
