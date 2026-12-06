@@ -251,6 +251,29 @@ and updates milestones.md.
   whose code failed to load puts the focus on its way back. The reviews route reads 60.5 KB of
   initial JS in CI, 0.5 KB over the sub-row target (`docs/known-issues.md`). The e2e specs and the
   axe runs are CI's to prove.
+- **Instrument v2 next week's changes as rows, one sheet each and one Change (`v2/17e`), the fifth of
+  eight for `v2/17`.** A weekly review that asks for changes says 'For next week' over a row for
+  each change, with its choice as its value, worded from the part of the set that changes ('85 kg to 87.5 kg', 'Half step, 86.25 kg', 'Left as it
+  is'). A row opens one sheet (`NextWeekSheets.svelte`, loaded on the first tap): why it is
+  proposed, and three rows to take it, take half of it or leave it; picking closes the sheet and
+  saves nothing. The amber 'Change next week' posts exactly the changes taken, as one version, and
+  'Keep next week as planned' under it opens the Keep sheet (a lead that says what stays as it is,
+  an optional reason, one amber button). With every change left out the amber is Keep and the link
+  is gone. A change whose session has passed is a static row that says so. A proposed deload is its
+  headline, its signals and its changes (`DiffRows` as a page) with 'Accept the deload' and 'Keep
+  the plan'. What was decided, or why there is nothing to decide, is a row of the facts ('Next week'
+  with 'Changed, version 4', 'Too late to change', and so on, then its link or line), and a stale
+  or late deload's 'Ask for a new one' is a row under them. Without JavaScript each change has
+  three radios, and `choicesOf` learns `leave`. `NextWeekCard` and `KeepSheet` are deleted. The
+  foot's loose ends from `v2/17c` are closed: Try again holds the foot while it asks again,
+  Refresh is `loading` and focus goes to the title (or back to a failed Refresh), and the decision's
+  chunk that fails to load is one red line over the rows as sent, which are inert. Only a `success`
+  counts as applied, and an answer that lands after the owner has left the review changes nothing
+  on the page. Review's fix round: both sheets close when the page navigates (Back too), the arrow
+  keys only move the selection in the change's sheet (Space or Enter picks), the rows are inert
+  while a post is on its way, Change next week keeps the focus when it fails, a Keep refused after
+  its sheet closed says so on the page, and Keep's success focuses the review's title. Nothing
+  stored changes. The e2e specs, the budgets and the axe runs are CI's to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin
@@ -404,6 +427,33 @@ and updates milestones.md.
   Leaving's), the step's sentence is the safe control's description, a failed discard puts the
   focus back on Discard it, and S9 and Done count open sets with one function. The e2e and unit
   runs are CI's to prove.
+- **Instrument v2 All exercises is a screen beside the set (`v2/11d`), the third of eleven for
+  `v2/11`.** The clock sheet's All exercises row now shows `ExercisesScreen.svelte` (renamed from
+  `ExercisesSheet`) in the set's place, not a sheet: the workout's title, '3 of 16 sets · 12:40'
+  (the planned sets done and the clock, ticking, or the paused reading), then one row per
+  exercise with its superset label and, at the end, what it says (`exerciseRowWords`): 'Set 2 of
+  4' on the current one (600, `aria-current="step"`), 'Done', 'Skipped', 'Stopped', 'Swapped for
+  today', 'Swapped for good', '1 of 3 sets', the plan's '3 × 10', 'Added'. Add an exercise, after
+  the last row, opens the picker sheet over it (11e makes the picker a screen). The top line shows
+  '‹ Back squat' instead of the × and the clock, with no sync word (`ActiveWorkout.aside`, new;
+  `TopLine`'s `back` is now `{ label, testid, onclick }`). The set's screens stay mounted under it,
+  hidden, so typed numbers, a rest and a hold go on. Back and Escape return with the focus on the
+  clock; a row is a goTo and the focus lands on the set's heading (`tabindex="-1"` on the set
+  headings); the page's title is 'All exercises · Performance Coach' while it shows. At a desk it
+  is the 390 px column read from the top, its heading 40 px under the top line. `MenuRow` gains
+  `quiet` and `plus`; `sheet-words.ts` gains `exercisesLine` and `exerciseRowWords`;
+  `set-screen-words.ts` exports `overviewRow` (the scheme). `ExerciseList.svelte` is deleted.
+  `/design` shows the screen inline under its own button. e2e: `goToExercise` and `showExercise`
+  pick a row by `exercise-row-name`; new `openAllExercises` waits for the clock's sheet to settle;
+  `workout-flow` gains the screen's behaviour test; the `workout-side` dialog walks became screen
+  walks. CI measured the precache at 293 files and 1,095.7 KB, +1 file and +4.8 KB (run 47684502842;
+  docs/performance.md), and `/workout`'s JS at 58.3 KB.
+  The e2e and unit runs are CI's to prove. Review round 1: the set's screens take no touch for 400
+  ms after the screen closes (a double tap's second click logged a set or an effort), the sync word
+  stays while a change needs a look (a set not saved on the device is said on the screen, with its
+  Try again, since the outbox never holds it), the screen's heading is the page's one
+  h1, Add an exercise says it opens a dialog and fetches the picker on a first touch, and the
+  /design specimen returns the focus to its button.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
   Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'

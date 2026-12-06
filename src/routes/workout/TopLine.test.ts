@@ -1,6 +1,6 @@
 /**
  * The workout's top line as the server renders it (v2/13b, spec 3.4): the back link takes the
- * ×'s place with the words it is given, '‹ Workout' when it is given none.
+ * ×'s place with the words, test id and tap it is given (v2/11d: no default words any more).
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -12,29 +12,39 @@ const draw = (props: Record<string, unknown>) =>
 		.replace(/ svelte-[a-z0-9]+/g, '');
 
 /** The back link's drawn words, its icon aside. */
-const link = (html: string) =>
-	/<button[^>]*data-testid="keep-going"[^>]*>(?:<svg[\s\S]*?<\/svg>)?\s*([^<]*)<\/button>/.exec(
-		html
-	)?.[1];
+const link = (html: string, testid = 'keep-going') =>
+	new RegExp(
+		`<button[^>]*data-testid="${testid}"[^>]*>(?:<svg[\\s\\S]*?<\\/svg>)?\\s*([^<]*)<\\/button>`
+	).exec(html)?.[1];
+
+const back = (label: string, testid = 'keep-going') => ({ label, testid, onclick: () => {} });
 
 describe('TopLine’s back link', () => {
-	it('says Workout when it is given no words (Done’s way back)', () => {
-		expect(link(draw({ back: () => {} }))).toBe('Workout');
+	it('says the words it is given (Done’s way back, Segments’ way back to its interval)', () => {
+		expect(link(draw({ back: back('Workout') }))).toBe('Workout');
+		expect(link(draw({ back: back('Interval 3') }))).toBe('Interval 3');
 	});
 
-	it('says the words it is given (Segments’ way back to the interval it came from)', () => {
-		expect(link(draw({ back: () => {}, backLabel: 'Interval 3' }))).toBe('Interval 3');
+	it('carries the test id it is given (All exercises’ is its own)', () => {
+		const html = draw({ back: back('Back squat', 'exercises-back') });
+		expect(link(html, 'exercises-back')).toBe('Back squat');
+		expect(html).not.toContain('keep-going');
 	});
 
 	it('takes the ×’s place, and is none without a back', () => {
-		const html = draw({ back: () => {}, backLabel: 'Interval 3' });
+		const html = draw({ back: back('Interval 3') });
 		expect(html).not.toContain('class="close"');
 		expect(draw({})).not.toContain('keep-going');
 		expect(draw({})).toContain('class="close"');
 	});
 
+	it('leaves out its heading when a screen in its place has the page’s h1 (All exercises)', () => {
+		expect(draw({ back: back('Back squat'), heading: false })).not.toContain('<h1');
+		expect(draw({ back: back('Back squat') })).toContain('<h1');
+	});
+
 	it('keeps the workout’s title as the visually hidden heading', () => {
-		expect(draw({ back: () => {} })).toMatch(/<h1 class="visually-hidden">Intervals<\/h1>/);
+		expect(draw({ back: back('Workout') })).toMatch(/<h1 class="visually-hidden">Intervals<\/h1>/);
 	});
 });
 

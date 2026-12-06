@@ -1,7 +1,7 @@
 /**
  * Each review's body in a chunk of its own, so its code is not initial JS (scripts/check-budgets.ts
- * counts what +page.ts awaits): the weekly review's next week's card
- * (ReviewBody), and the cycle review's sections (CycleBody). The server renders the body as static
+ * counts what +page.ts awaits): the weekly review's next week's decision
+ * (ReviewBody, with NextWeek), and the cycle review's sections (CycleBody). The server renders the body as static
  * markup (`servedBody`), which the page keeps as sent while it hydrates, and the view hydrates that
  * markup in place once the chunk arrives (take-over.ts). Any other load waits for the chunk with
  * the view's own, so the review arrives whole.
@@ -19,7 +19,7 @@ export type Review = WeeklyReviewData | CycleReviewData;
 
 export interface BodyProps<R extends Review = Review> {
 	review: R;
-	/** Whether the device is online, for next week's card (a weekly review's): true until known. */
+	/** Whether the device is online, for next week's decision (a weekly review's): true until known. */
 	online?: boolean;
 }
 

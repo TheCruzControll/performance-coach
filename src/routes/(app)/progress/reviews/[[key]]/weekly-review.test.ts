@@ -3,18 +3,25 @@
  * and the way back, the statement, the reading's frame, the facts as rows (Sessions says its
  * percentage to a screen reader, Records), an out-of-date review's line with Refresh in the foot or,
  * when the foot holds something else, at the line's end, the foot's one thing, the row to the week
- * in detail (every section is a page of its own: parts.test.ts), and the body (ReviewBody: next
- * week's card) as the markup the load sent, the card's forms posting as sent until its code takes
- * them over, Propose again disabled until then. The e2e specs cover the browser.
+ * in detail (every section is a page of its own: parts.test.ts), what next week came to as rows of
+ * the facts, and the body (ReviewBody: next week's decision, NextWeek) as the markup the load sent,
+ * its form posting as sent until its code takes it over, Ask for a new one disabled until then. The
+ * e2e specs cover the browser.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { staleNotice, type NextWeekView, type WeeklyReviewData } from './load.ts';
+import { nextWeekFact } from './next-week-facts.ts';
 import { servedBody } from './review-body.ts';
-import ReviewBody from './ReviewBody.svelte';
 import WeeklyReview from './WeeklyReview.svelte';
 
-const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => ({
+/** A review as the load builds it: its next week's facts come from its next week, unless given. */
+const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => {
+	const data = base(parts);
+	return 'nextFact' in parts ? data : { ...data, nextFact: nextWeekFact(data.nextWeek) };
+};
+
+const base = (parts: Partial<WeeklyReviewData>): WeeklyReviewData => ({
 	kind: 'weekly',
 	id: 'review-2',
 	key: 'w-2026-10-26',
@@ -34,6 +41,7 @@ const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => ({
 	stale: null,
 	writeUp: null,
 	nextWeek: null,
+	nextFact: null,
 	span: 'Monday 26 October to Sunday 1 November',
 	detail: [{ part: 'sessions', name: 'Sessions', value: '5 of 6' }],
 	parts: [],
@@ -64,16 +72,22 @@ const OPEN: NextWeekView = {
 	state: 'open',
 	title: 'Next week’s changes',
 	words: null,
-	items: [],
+	items: [
+		{
+			id: 'load:a',
+			label: 'Bench press',
+			before: '85 kg',
+			after: '87.5 kg',
+			why: 'Last week’s sets were easy',
+			half: '86.25 kg',
+			passed: null
+		}
+	],
 	notProposed: [],
 	link: null
 };
 
 const html = (data: WeeklyReviewData) => render(WeeklyReview, { props: { review: data } }).body;
-const bodyHtml = (data: WeeklyReviewData) => render(ReviewBody, { props: { review: data } }).body;
-/** The page as the server sends it: the view, with the body the load rendered (+page.ts). */
-const page = (data: WeeklyReviewData) =>
-	render(WeeklyReview, { props: { review: data, served: bodyHtml(data) } }).body;
 const text = (fragment: string) =>
 	fragment
 		.replace(/<!--[\s\S]*?-->/g, '')
@@ -361,7 +375,111 @@ describe('the weekly review on the server', () => {
 		expect(html(review())).not.toContain('data-served');
 	});
 
-	describe("next week's card", () => {
+	describe('what next week came to, as rows of the facts', () => {
+		const card = (parts: Partial<NextWeekView>): NextWeekView => ({
+			...{ state: 'applied', title: 'Next week updated', words: null, items: [] },
+			...{ notProposed: [], link: null },
+			...parts
+		});
+		const facts = (nextWeek: NextWeekView) =>
+			/<ul[^>]*data-testid="review-facts"[\s\S]*?<\/ul>/.exec(html(review({ nextWeek })))![0];
+		const rowNames = (list: string) =>
+			[...list.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => text(m[0]));
+
+		it('applied: Next week and the version, then the link to it in the plan, before the week in detail', () => {
+			const list = facts(
+				card({
+					version: 4,
+					link: { href: '/train/history/4', label: 'See version 4 in History' }
+				})
+			);
+			expect(rowNames(list)).toEqual([
+				'Sessions 5 of 6',
+				'Records Squat and bench press',
+				'Next week Changed, version 4',
+				'See it in your plan',
+				'The week in detail'
+			]);
+			const next = /<li[^>]*data-testid="review-next-week"[^>]*>/.exec(list)![0];
+			expect(next).toContain('data-state="applied"');
+			expect(list).toMatch(/<a[^>]*href="\/train\/history\/4"[^>]*data-testid="review-next-link"/);
+			// One row to a list item, in one list.
+			expect(list.match(/<ul\b/g)).toHaveLength(1);
+		});
+
+		it.each([
+			['no_ops', {}, 'Stays as planned'],
+			['rejected', { note: null }, 'Kept as planned'],
+			['waiting', {}, 'Being applied'],
+			['superseded', {}, 'Your plan changed since'],
+			['all_past', {}, 'Too late to change'],
+			['late', {}, 'Too late to change'],
+			['boundary', {}, 'A new block starts'],
+			['no_program', {}, 'No program yet'],
+			['late_deload', {}, 'Too late to deload'],
+			['superseded_deload', {}, 'Out of date']
+		] as const)('%s: the row says %s', (state, more, value) => {
+			const list = facts(card({ state, ...more }));
+			expect(text(/<li[^>]*data-testid="review-next-week"[\s\S]*?<\/li>/.exec(list)![0])).toBe(
+				`Next week ${value}`
+			);
+		});
+
+		it('rejected with a reason says it; the words after it are lines, not rows that open anything', () => {
+			const list = facts(card({ state: 'rejected', note: 'A race this weekend' }));
+			expect(list).toMatch(
+				/<p[^>]*data-testid="review-next-words"[^>]*>You said: “A race this weekend”<\/p>/
+			);
+			expect(facts(card({ state: 'rejected', note: null }))).not.toContain('review-next-words');
+			const late = facts(card({ state: 'late', words: 'It came after next week ended.' }));
+			expect(late).toContain('It came after next week ended.');
+			expect(facts(card({ state: 'superseded' }))).toContain(
+				'Its changes were for your plan as it was, so none were applied.'
+			);
+		});
+
+		it('a block starting and no program lead on: the cycle review, and the build, as rows', () => {
+			const boundary = facts(
+				card({
+					state: 'boundary',
+					link: { href: '/progress/reviews', label: 'Open your cycle review' }
+				})
+			);
+			const link = /<a[^>]*data-testid="review-next-link"[^>]*>/.exec(boundary)![0];
+			expect(link).toContain('href="/progress/reviews"');
+			// A link into Reviews writes on load: it is never preloaded.
+			expect(link).toContain('data-sveltekit-preload-data="off"');
+			expect(text(boundary)).toContain('Open your cycle review');
+			const build = facts(
+				card({ state: 'no_program', link: { href: '/today', label: 'Build my program' } })
+			);
+			expect(build).toMatch(/<a[^>]*href="\/today"[^>]*data-testid="review-next-link"/);
+			expect(text(build)).toContain('Build my program');
+		});
+
+		it('changes the rules found and could not propose are static muted rows after it', () => {
+			const list = facts(
+				card({
+					state: 'no_ops',
+					notProposed: [{ id: 'x', label: 'Long run', words: 'No room in the week' }]
+				})
+			);
+			const row =
+				/<li>(?:(?!<li)[\s\S])*?data-testid="review-next-not-proposed"[\s\S]*?<\/li>/.exec(
+					list
+				)![0];
+			expect(text(row)).toBe('Long run No room in the week');
+			expect(row).not.toMatch(/<a |<button/);
+		});
+
+		it('a decision still to make is not a row: its section stands in its place', () => {
+			const list = facts(OPEN);
+			expect(list).not.toContain('review-next-week');
+			expect(rowNames(list)).not.toContain('Next week');
+		});
+	});
+
+	describe('next week’s decision (NextWeek), as the markup the load sends', () => {
 		const item = (id: string, parts: Partial<NextWeekView['items'][number]> = {}) => ({
 			...{ id, label: `Change ${id}`, before: '85 kg', after: '87.5 kg', why: `Why ${id}` },
 			...{ half: null, passed: null },
@@ -369,130 +487,131 @@ describe('the weekly review on the server', () => {
 		});
 		const card = (parts: Partial<NextWeekView>): NextWeekView => ({
 			...{ state: 'partly_past', title: 'Some sessions have passed — apply the rest?' },
-			...{ words: '1 of 2 changes are still ahead.', items: [], notProposed: [] },
-			link: null,
+			...{ words: null, items: [], notProposed: [], link: null },
 			...parts
 		});
-		const formOf = (body: string, action: string) =>
-			new RegExp(`<form[^>]*action="\\?/${action}"[\\s\\S]*?</form>`).exec(body)?.[0] ?? '';
+		const sentOf = (nextWeek: NextWeekView) => servedBody({ review: review({ nextWeek }) });
+		/** A button's opening tag, by its test id, wherever its attributes fall. */
+		const button = (body: string, testId: string) =>
+			new RegExp(`<button(?=[^>]*data-testid="${testId}")[^>]*>`).exec(body)?.[0] ?? '';
+		const formOf = (body: string) =>
+			/<form[^>]*id="next-week"[\s\S]*?<\/form>/.exec(body)?.[0] ?? '';
 
-		it('posts each change still ahead, ticked, with its half step; a passed one struck, unposted', () => {
+		it('posts the changes ahead, each taken as sent; a passed one is a static row that posts nothing', async () => {
 			const items = [
 				item('load:a', { passed: 'Monday has passed', half: '86.25 kg' }),
 				item('load:b', { half: '86.25 kg' })
 			];
-			const body = page(review({ nextWeek: card({ items }) }));
-			const decide = formOf(body, 'decide');
-			expect(decide).toMatch(/method="POST"/);
-			expect(decide).toMatch(/<input type="hidden" name="reviewId" value="review-2"/);
-			const [passed, ahead] = decide.split('data-testid="review-next-item"').slice(1);
-			expect(passed).toMatch(
-				/<input[^>]*type="checkbox"[^>]*name="item"[^>]*value="load:a"[^>]*disabled/
-			);
-			expect(passed).not.toMatch(/\bchecked\b/);
+			const sent = await sentOf(card({ items }));
+			const form = formOf(sent);
+			expect(form).toMatch(/method="POST"/);
+			expect(form).toMatch(/action="\?\/decide"/);
+			expect(form).toMatch(/<input type="hidden" name="reviewId" value="review-2"/);
+			expect(form).toMatch(/<input type="hidden" name="item" value="load:b"/);
+			expect(form).not.toContain('value="load:a"');
+			// Taken as proposed: no choice is posted for it.
+			expect(form).not.toMatch(/type="hidden" name="choice:load:b"/);
+			const [passed, ahead] = form.split('data-testid="review-next-item"').slice(1);
+			expect(text(passed!)).toContain('Change load:a');
 			expect(text(passed!)).toContain('Monday has passed');
-			expect(passed).not.toContain('choice:load:a');
-			expect(ahead).toMatch(
-				/<input[^>]*type="checkbox"[^>]*name="item"[^>]*value="load:b"[^>]*checked/
-			);
-			// Unticked, the change posts as proposed (forms/reviews.ts choicesOf).
-			expect(ahead).toMatch(
-				/type="checkbox" name="choice:load:b" value="half_step"(?![^>]*checked)/
-			);
-			expect(text(ahead!)).toContain('Half step · 86.25 kg');
-			expect(text(ahead!)).toContain('Why load:b');
-			expect(text(ahead!)).toContain('Change load:b 85 kg → to 87.5 kg');
-			expect(decide).toMatch(
-				/type="submit"[^>]*data-testid="review-next-generate"|data-testid="review-next-generate"[^>]*type="submit"/
-			);
-			// Keep posts the same form to ?/keep, without JavaScript too.
-			expect(decide).toMatch(
-				/<button[^>]*formaction="\?\/keep"[^>]*data-testid="review-next-keep"/
-			);
-			expect(text(decide)).toContain('Keep next week as planned');
+			expect(passed).not.toMatch(/<button/);
+			expect(text(ahead!)).toContain('Change load:b 85 kg to 87.5 kg');
+			expect(ahead).toMatch(/<button[^>]*aria-haspopup="dialog"/);
 		});
 
-		it('all past: struck through with no actions', () => {
-			const items = [item('load:a', { passed: 'Monday has passed' })];
-			const body = page(
-				review({
-					nextWeek: card({ state: 'all_past', title: 'Too late to change next week', items })
-				})
-			);
-			expect(text(body)).toContain('Too late to change next week');
-			expect(body).toContain('review-next-item');
-			expect(body).not.toContain('review-next-generate');
-			expect(body).not.toContain('action="?/keep"');
+		it('is a list named by its label, one change to a row, and says how many are still ahead', async () => {
+			const items = [item('load:a', { passed: 'Monday has passed' }), item('load:b')];
+			const sent = await sentOf(card({ items }));
+			expect(sent).toMatch(/<p id="next-label"[^>]*>For next week<\/p>/);
+			expect(sent).toMatch(/<ul[^>]*aria-labelledby="next-label"/);
+			expect(sent).toMatch(/data-testid="review-next-week"[^>]*data-state="partly_past"/);
+			expect(text(sent)).toContain('1 of 2 changes are still ahead');
 		});
 
-		it('applied: the version in History, with no form', () => {
+		it('without JavaScript each change ahead has three radios: take it, half a step, leave it', async () => {
+			const sent = await sentOf(card({ items: [item('load:b', { half: '86.25 kg' })] }));
+			const radios = [...sent.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map((m) => m[0]);
+			expect(radios).toHaveLength(3);
+			expect(radios.map((r) => /value="([^"]*)"/.exec(r)![1])).toEqual([
+				'proposed',
+				'half_step',
+				'leave'
+			]);
+			for (const radio of radios) expect(radio).toContain('name="choice:load:b"');
+			expect(radios[0]).toContain('checked');
+			expect(radios[2]).not.toContain('checked');
+			expect(sent).toContain('Go to 87.5 kg');
+			expect(sent).toContain('Half step, 86.25 kg');
+			expect(sent).toContain('Leave it at 85 kg');
+		});
+
+		it('the foot: Change next week, and Keep next week as planned under it, both post as sent', async () => {
+			const sent = await sentOf(card({ items: [item('load:b')] }));
+			const form = formOf(sent);
+			expect(button(form, 'review-next-generate')).toMatch(/type="submit"/);
+			expect(button(form, 'review-next-generate')).not.toMatch(/\bdisabled\b/);
+			expect(text(form)).toContain('Change next week');
+			expect(button(form, 'review-next-keep')).toMatch(/formaction="\?\/keep"/);
+			expect(button(form, 'review-next-keep')).not.toMatch(/\bdisabled\b/);
+			expect(text(form)).toContain('Keep next week as planned');
+			// The foot is inside the form: the buttons need no `form` attribute, and stand at the review's foot.
+			expect(form).toMatch(/<div class="foot"[^>]*data-foot="button"/);
+			// The view alone holds none of it: its code is the body's, loaded after hydration.
+			expect(html(review({ nextWeek: card({ items: [item('load:b')] }) }))).not.toContain(
+				'review-next-generate'
+			);
+		});
+
+		it('a deload is accepted whole: Accept the deload and Keep the plan, its signals and its changes', async () => {
+			const deload = {
+				evidence: ['RPE crept up'],
+				rows: [{ label: 'Sets', before: '4', after: '3', date: null }],
+				more: '2 more changes not listed',
+				lines: ['Sets ease']
+			};
 			const nextWeek = card({
-				state: 'applied',
-				title: 'Next week updated · version 4',
-				words: null,
-				link: { href: '/train/history/4', label: 'See version 4 in History' }
-			});
-			const body = page(review({ nextWeek }));
-			expect(body).not.toContain('<form method="POST" action="?/decide"');
-			expect(text(body)).toContain('Next week updated · version 4');
-			expect(body).toMatch(/<a[^>]*href="\/train\/history\/4"[^>]*data-testid="review-next-link"/);
-		});
-
-		/** A button's opening tag, by its test id, wherever its attributes fall. */
-		const button = (body: string, testId: string) =>
-			new RegExp(`<button(?=[^>]*data-testid="${testId}")[^>]*>`).exec(body)?.[0] ?? '';
-
-		it('is part of the body the load sends, its forms ready to post: the view alone holds none', async () => {
-			const nextWeek = card({
-				state: 'open',
-				title: 'Next week’s changes',
-				words: null,
-				items: [item('load:b', { half: '86.25 kg' })]
-			});
-			const data = review({ nextWeek });
-			const sent = await servedBody({ review: data });
-			const decide = formOf(sent, 'decide');
-			expect(decide).toMatch(/method="POST"/);
-			expect(decide).toMatch(/<input type="hidden" name="reviewId" value="review-2"/);
-			expect(decide).toMatch(/name="item" value="load:b" checked/);
-			expect(decide).toMatch(/name="choice:load:b" value="half_step"/);
-			// Generate and Keep post as sent until the card's code takes them over.
-			expect(button(decide, 'review-next-generate')).toMatch(/type="submit"/);
-			expect(button(decide, 'review-next-generate')).not.toMatch(/\bdisabled\b/);
-			expect(button(decide, 'review-next-keep')).toMatch(/formaction="\?\/keep"/);
-			expect(button(decide, 'review-next-keep')).not.toMatch(/\bdisabled\b/);
-			expect(sent).toContain('data-testid="review-next-status"');
-			// The view's own markup has no card: its code is the body's, loaded after hydration.
-			expect(html(data)).not.toContain('review-next-week');
-			expect(page(data)).toContain('data-testid="review-next-week"');
-		});
-
-		it('a deload: Accept and Keep the plan post as sent', async () => {
-			const deload = { evidence: ['RPE crept up'], rows: [], more: null, lines: ['Sets ease'] };
-			const nextWeek = card({ state: 'deload', title: 'A deload next week', items: [], deload });
-			const sent = await servedBody({ review: review({ nextWeek }) });
-			const accept = formOf(sent, 'decide');
-			expect(accept).toMatch(/<input type="hidden" name="accept" value="deload"/);
-			expect(button(accept, 'review-next-accept')).toMatch(/type="submit"/);
-			expect(button(accept, 'review-next-accept')).not.toMatch(/\bdisabled\b/);
-			expect(button(accept, 'review-next-keep')).toMatch(/formaction="\?\/keep"/);
-			expect(button(accept, 'review-next-keep')).not.toMatch(/\bdisabled\b/);
-		});
-
-		it('a stale deload: Propose again is sent disabled, its answer having nowhere to show yet', async () => {
-			const deload = { evidence: [], rows: [], more: null, lines: ['Sets ease'] };
-			const nextWeek = card({
-				state: 'late_deload',
-				title: 'Deload for the week of 2 Nov',
-				words: 'No session is left in that week.',
+				state: 'deload',
+				title: 'Next week becomes a deload week',
 				items: [],
 				deload
 			});
-			const sent = await servedBody({ review: review({ nextWeek }) });
-			const again = formOf(sent, 'proposeAgain');
-			expect(again).toMatch(/method="POST"/);
-			expect(text(again)).toBe('Propose again');
-			expect(button(again, 'review-next-propose-again')).toMatch(/\bdisabled\b/);
+			const sent = await sentOf(nextWeek);
+			const form = formOf(sent);
+			expect(form).toMatch(/<input type="hidden" name="accept" value="deload"/);
+			expect(form).not.toContain('name="item"');
+			expect(form).toMatch(/<h3[^>]*>Next week becomes a deload week<\/h3>/);
+			expect(form).toMatch(/data-testid="review-next-evidence"/);
+			expect(form).toMatch(/data-layout="page"/);
+			expect(text(form)).toContain('2 more changes not listed');
+			expect(button(form, 'review-next-accept')).toMatch(/type="submit"/);
+			expect(text(form)).toContain('Accept the deload');
+			expect(button(form, 'review-next-keep')).toMatch(/formaction="\?\/keep"/);
+			expect(text(form)).toContain('Keep the plan');
+		});
+
+		it('a stale or late deload: Ask for a new one is the coach’s own row, disabled until its code runs', async () => {
+			const deload = { evidence: [], rows: [], more: null, lines: ['Sets ease'] };
+			const nextWeek = card({
+				state: 'late_deload',
+				title: 'Week of 2 Nov becomes a deload week',
+				words: 'No session is left in that week',
+				deload
+			});
+			const sent = await sentOf(nextWeek);
+			expect(sent).not.toContain('<form');
+			const row = /<[^>]*data-testid="review-next-propose-again"[^>]*>/.exec(sent)![0];
+			expect(row).toContain('aria-disabled="true"');
+			expect(text(sent)).toContain('Ask for a new one');
+			expect(sent).toMatch(/role="status"[^>]*data-testid="review-next-status"/);
+			// The Next week row says it, in the facts.
+			expect(
+				text(/<ul[^>]*review-facts[\s\S]*?<\/ul>/.exec(html(review({ nextWeek })))![0])
+			).toContain('Next week Too late to deload');
+		});
+
+		it('nothing to decide has no body at all', async () => {
+			expect(text(await sentOf(card({ state: 'no_ops' })))).toBe('');
+			expect(text(await servedBody({ review: review() }))).toBe('');
 		});
 	});
 });

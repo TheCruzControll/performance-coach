@@ -6,11 +6,14 @@ import { project } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import {
 	clockLine,
+	exerciseRowWords,
+	exercisesLine,
 	finishEarlyWords,
 	openPlanned,
 	restRowWords,
 	sessionMenuRows
 } from './sheet-words.ts';
+import type { ExerciseItem } from './sheet-rows.ts';
 
 describe('clockLine (A9: the line under the clock sheet’s title)', () => {
 	it('says the time and that everything is saved once synced', () => {
@@ -201,5 +204,66 @@ describe('finishEarlyWords (S9: what finishing here keeps and leaves)', () => {
 		expect(finishEarlyWords({ open: 16, logged: 0 })).toBe(
 			'Sixteen sets are still open. Nothing is logged yet, so it finishes with nothing done.'
 		);
+	});
+});
+
+describe('exercisesLine (D1: the line under All exercises’ title)', () => {
+	it('counts the planned sets done, and the time after a dot', () => {
+		expect(exercisesLine({ done: 1, planned: 17, extra: 0 }, '12:40')).toBe('1 of 17 sets · 12:40');
+		expect(exercisesLine({ done: 0, planned: 16, extra: 0 }, '0:00')).toBe('0 of 16 sets · 0:00');
+	});
+
+	it('leaves the extra sets out of the count and names them after it', () => {
+		expect(exercisesLine({ done: 5, planned: 4, extra: 2 }, '31:05')).toBe(
+			'3 of 4 sets, 2 extra · 31:05'
+		);
+	});
+});
+
+describe('exerciseRowWords (D1: what a row says at its end)', () => {
+	const item = (over: Partial<ExerciseItem> = {}): ExerciseItem => ({
+		position: 1,
+		label: null,
+		name: 'Back squat',
+		done: 0,
+		total: 3,
+		state: 'planned',
+		scheme: '3 × 10',
+		added: false,
+		...over
+	});
+
+	it('says the set at hand on the current exercise only', () => {
+		const here = item({ set: 'Set 1 of 4' });
+		expect(exerciseRowWords(here, true)).toBe('Set 1 of 4');
+		expect(exerciseRowWords(here, false)).toBe('3 × 10');
+	});
+
+	it('says Skipped and Stopped before anything else, even when sets are logged', () => {
+		expect(exerciseRowWords(item({ state: 'skipped', done: 3 }), false)).toBe('Skipped');
+		expect(exerciseRowWords(item({ state: 'stopped', done: 1 }), false)).toBe('Stopped');
+	});
+
+	it('says Done once every planned set is logged or skipped', () => {
+		expect(exerciseRowWords(item({ done: 3 }), false)).toBe('Done');
+		expect(exerciseRowWords(item({ done: 3, state: 'swapped' }), false)).toBe('Done');
+	});
+
+	it('says a swap while nothing is logged, and the sets once some are', () => {
+		expect(exerciseRowWords(item({ state: 'swapped' }), false)).toBe('Swapped for today');
+		expect(exerciseRowWords(item({ state: 'wont_prescribe' }), false)).toBe('Swapped for good');
+		expect(exerciseRowWords(item({ state: 'swapped', done: 1 }), false)).toBe('1 of 3 sets');
+	});
+
+	it('says the sets logged, else the plan’s scheme', () => {
+		expect(exerciseRowWords(item({ done: 1 }), false)).toBe('1 of 3 sets');
+		expect(exerciseRowWords(item({ scheme: '3 × 6–10' }), false)).toBe('3 × 6–10');
+		expect(exerciseRowWords(item({ scheme: '3 × 0:45' }), false)).toBe('3 × 0:45');
+	});
+
+	it('says Added for an exercise with no plan and nothing logged, and has no Done for one', () => {
+		const added = item({ added: true, state: 'added', total: 0, scheme: '' });
+		expect(exerciseRowWords(added, false)).toBe('Added');
+		expect(exerciseRowWords({ ...added, done: 2, total: 2 }, false)).toBe('2 of 2 sets');
 	});
 });

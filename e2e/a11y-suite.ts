@@ -422,8 +422,7 @@ export function a11ySuite(theme: 'dark' | 'light'): void {
 				['a hold’s numbers', 'open-hold', null],
 				['fewer reps over what happened', 'open-happened', 'happened-fewer'],
 				['sets so far', 'open-sets', null],
-				['every set done', 'open-sets-done', null],
-				['all exercises', 'open-exercises', null]
+				['every set done', 'open-sets-done', null]
 			];
 			for (const [name, opener, over] of sheets) {
 				test(`the workout panel's sheet, ${name}, has no violations`, async ({ page }) => {
@@ -438,6 +437,14 @@ export function a11ySuite(theme: 'dark' | 'light'): void {
 					expect(await audit(page), name).toEqual([]);
 				});
 			}
+
+			test('the workout panel’s All exercises screen has no violations', async ({ page }) => {
+				const panel = await openWorkoutPanel(page);
+				await panel.getByTestId('open-exercises').click();
+				await expect(panel.getByTestId('exercises-specimen')).toBeVisible();
+				await page.waitForTimeout(300);
+				expect(await audit(page), 'all exercises').toEqual([]);
+			});
 
 			test('the history sheet over the set screen has no violations', async ({ page }) => {
 				await answerHistory(page);

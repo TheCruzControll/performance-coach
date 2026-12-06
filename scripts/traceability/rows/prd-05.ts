@@ -152,7 +152,7 @@ export const ROWS: readonly Requirement[] = [
 		id: '5.6',
 		quote: 'Below target RPE consistently → consider adding load',
 		surface: 'system',
-		meets: [RESULTS, NEXT_WEEK, 'src/routes/(app)/progress/reviews/[[key]]/NextWeekCard.svelte'],
+		meets: [RESULTS, NEXT_WEEK, 'src/routes/(app)/progress/reviews/[[key]]/NextWeek.svelte'],
 		proof: [
 			{ kind: 'e2e', file: WEEKLY_E2E, title: WEEKLY_JOURNEY },
 			{
