@@ -3,21 +3,25 @@
   How it's worked out, as a page of its own (Instrument v2, spec v2/15 5; Paper 6 · Progress Row 3
   "How it's worked out"): the title, the method in plain terms, then "The figures" (the technical
   numbers as static rows, each with its change in words, verdict and so-far line), the lines
-  (context, caveats) and, until v2/15b gives them a page, the table twins. Every view's page and
-  the home's draw it from the screen's `how` (ProgressScreen, screen.ts); the frame around it (the
-  top line, the period sheet, the failed state) is the route's. The words and numbers are the
-  server's: this formats nothing. Route-local to Progress.
+  (context, caveats), then one row to "See the numbers": the chart's table twins have their own
+  page (NumbersPage, v2/15b). Every view's page and the home's draw it from the screen's `how`
+  (ProgressScreen, screen.ts); the frame around it (the top line, the period sheet, the failed
+  state) is the route's. The words and numbers are the server's: this formats nothing.
+  Route-local to Progress.
 -->
 <script lang="ts">
-	import ChartTable from '#lib/ui/charts/ChartTable.svelte';
+	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import FigureRows from './FigureRows.svelte';
 	import type { ProgressScreen } from './screen.ts';
 
 	interface Props {
-		how: ProgressScreen['how'];
+		/** The screen's How without its twins, which are the numbers page's. */
+		how: Omit<ProgressScreen['how'], 'twins'>;
+		/** The numbers page over the period shown (detail.ts detailHref). */
+		numbersHref: string;
 	}
 
-	let { how }: Props = $props();
+	let { how, numbersHref }: Props = $props();
 </script>
 
 <!-- Keyed by position: the lists are the server's and never reorder, and a repeated word in them
@@ -47,16 +51,11 @@
 		<p class="line" data-testid={line.testid}>{line.text}</p>
 	{/each}
 
-	{#if how.twins.length > 0}
-		<div class="twins">
-			{#each how.twins as twin, i (i)}
-				<div class="twin" data-testid={twin.testid}>
-					{#if twin.note}<p class="line">{twin.note}</p>{/if}
-					<ChartTable title={twin.title} label={twin.label} {...twin.table} />
-				</div>
-			{/each}
-		</div>
-	{/if}
+	<div class="numbers">
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- built by detail.ts (detailHref) -->
+		<ListRow title="See the numbers" href={numbersHref} data-testid="see-numbers" />
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	</div>
 </div>
 
 <style>
@@ -121,20 +120,13 @@
 		padding-top: var(--space-3);
 	}
 
-	.twins {
-		display: grid;
-		gap: var(--space-5);
-		padding-top: var(--space-9);
+	/* 28 under the last part, then the row under its hairline (Paper's "See the numbers"). */
+	.numbers {
+		padding-top: var(--space-7);
 		min-width: 0;
 	}
 
-	.twin {
-		display: grid;
-		gap: var(--space-2);
-		min-width: 0;
-	}
-
-	.twin > .line {
-		padding-top: 0;
+	.numbers > :global(.row) {
+		border-top: 1px solid var(--color-hairline);
 	}
 </style>

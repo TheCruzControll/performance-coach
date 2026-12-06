@@ -1,35 +1,14 @@
 /**
  * How it's worked out, as its page renders it (HowPage, spec v2/15 5): the title, the method in
- * plain terms, "The figures" as static rows with their notes, the lines and, until v2/15b, the
- * table twins, every kept test id where the e2e oracles read it. Built by hand, so a render that
- * throws (a repeated key, a prop the component does not get) fails in the unit run.
+ * plain terms, "The figures" as static rows with their notes, the lines and the one row to the
+ * numbers (the chart tables are that page's, v2/15b), every kept test id where the e2e oracles read
+ * it. Built by hand, so a render that throws (a repeated key, a prop the component does not get)
+ * fails in the unit run.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import HowPage from './HowPage.svelte';
 import type { FigureRow, ProgressScreen } from './screen.ts';
-
-const chartData: LineChartData = {
-	title: 'Back squat, estimated max',
-	unit: 'kg',
-	plain: true,
-	slots: [
-		{ tick: '5 Oct', label: 'Week of 5 Oct' },
-		{ tick: '12 Oct', label: 'Week of 12 Oct' }
-	],
-	series: [
-		{
-			key: 'squat',
-			label: 'Back squat',
-			token: '--chart-strength',
-			points: [
-				{ value: 95, text: '95', kind: 'estimated' },
-				{ value: 102.5, text: '102.5', kind: 'estimated' }
-			]
-		}
-	]
-};
 
 const row = (over: Partial<FigureRow> & Pick<FigureRow, 'key' | 'name'>): FigureRow => ({
 	value: null,
@@ -40,7 +19,9 @@ const row = (over: Partial<FigureRow> & Pick<FigureRow, 'key' | 'name'>): Figure
 	...over
 });
 
-const how = (over: Partial<ProgressScreen['how']> = {}): ProgressScreen['how'] => ({
+type How = Omit<ProgressScreen['how'], 'twins'>;
+
+const how = (over: Partial<How> = {}): How => ({
 	method: [
 		{ term: 'Up, level or down', text: 'Compared with the 12 weeks before.', testid: 'method-up' },
 		{ term: 'Estimated max', text: 'Worked out from your best set each week.' }
@@ -66,26 +47,13 @@ const how = (over: Partial<ProgressScreen['how']> = {}): ProgressScreen['how'] =
 		{ text: 'Last 12 weeks · Compared with the 12 weeks before', testid: 'overview-context' },
 		{ text: 'An estimate from your sets, not a tested max.' }
 	],
-	twins: [
-		{
-			testid: 'chart-lift',
-			title: 'Back squat, estimated max',
-			label: 'See the numbers',
-			table: lineTable(chartData, 'Week')
-		},
-		{
-			testid: 'chart-acwr',
-			title: 'Training load',
-			label: 'See the numbers',
-			table: lineTable(chartData, 'Week'),
-			note: 'Typical range 0.8 to 1.3'
-		}
-	],
 	...over
 });
 
-const page = (over?: Partial<ProgressScreen['how']>) =>
-	render(HowPage, { props: { how: how(over) } }).body;
+const page = (over?: Partial<How>) =>
+	render(HowPage, {
+		props: { how: how(over), numbersHref: '/progress/strength/numbers?period=4w' }
+	}).body;
 
 /** The order the boxes come in, by their test ids. */
 const inOrder = (body: string, ids: string[]) =>
@@ -94,14 +62,14 @@ const inOrder = (body: string, ids: string[]) =>
 		.every((at, i, all) => at >= 0 && (i === 0 || at > all[i - 1]!));
 
 describe('HowPage as the server renders it', () => {
-	it('is titled by one h1, and holds the method, the figures, the lines and the twins in that order', () => {
+	it('is titled by one h1, and holds the method, the figures, the lines and the way to the numbers in that order', () => {
 		const body = page();
 		expect(body.match(/<h1\b/g)).toHaveLength(1);
 		expect(body).toMatch(
 			/<h1[^>]*data-testid="how-title"[^>]*>How the numbers are worked out<\/h1>/
 		);
 		expect(
-			inOrder(body, ['how-title', 'method-up', 'how-figures', 'overview-context', 'chart-lift'])
+			inOrder(body, ['how-title', 'method-up', 'how-figures', 'overview-context', 'see-numbers'])
 		).toBe(true);
 		// The method is a description list: a term and its words.
 		expect(body).toMatch(
@@ -120,34 +88,39 @@ describe('HowPage as the server renders it', () => {
 		expect(body).toContain('data-testid="so-far"');
 		expect(body).toContain('This week so far: 3,450 kg');
 		expect(body).toContain('No data yet');
-		// No row is a link: How is read, not walked.
-		expect(body).not.toMatch(/<a\b/);
+		// No figure row is a link: How is read, not walked. Its one link goes to the numbers.
+		expect(body.match(/<a\b/g)).toHaveLength(1);
 	});
 
-	it('keeps the lines’ and the twins’ test ids, a twin’s note and a closed table behind its label', () => {
+	it('ends with one row to the numbers, keeping the period, and draws no chart table', () => {
 		const body = page();
-		expect(body).toContain('data-testid="overview-context"');
-		expect(body).toContain('An estimate from your sets, not a tested max.');
-		for (const id of ['chart-lift', 'chart-acwr']) expect(body).toContain(`data-testid="${id}"`);
-		expect(body).toContain('Typical range 0.8 to 1.3');
-		expect(body.match(/data-testid="chart-table"/g)).toHaveLength(2);
-		expect(body).not.toMatch(/<details[^>]*\sopen[\s>]/);
-		expect(body).toContain('Back squat, estimated max, table');
-	});
-
-	it('leaves out what a screen does not have: no method, no figures, no lines, no twins', () => {
-		const body = page({ method: [], figures: [], lines: [], twins: [] });
-		expect(body).toContain('data-testid="how-title"');
-		for (const part of ['<dl', 'how-figures', 'The figures', 'chart-table', 'class="line'])
+		expect(body).toMatch(
+			/<a[^>]*href="\/progress\/strength\/numbers\?period=4w"[^>]*data-testid="see-numbers"[^>]*>/
+		);
+		expect(body).toMatch(/<span class="title[^"]*">See the numbers<\/span>/);
+		// The twins moved: none of their test ids, regions or tables is on this page.
+		for (const part of ['chart-table', 'chart-lift', 'chart-acwr', 'as numbers'])
 			expect(body, part).not.toContain(part);
 	});
 
-	it('does not throw on a repeated term, line or twin title (keyed by position)', () => {
+	it('keeps the lines’ test ids', () => {
+		const body = page();
+		expect(body).toContain('data-testid="overview-context"');
+		expect(body).toContain('An estimate from your sets, not a tested max.');
+	});
+
+	it('leaves out what a screen does not have: no method, no figures, no lines', () => {
+		const body = page({ method: [], figures: [], lines: [] });
+		expect(body).toContain('data-testid="how-title"');
+		for (const part of ['<dl', 'how-figures', 'The figures', 'class="line'])
+			expect(body, part).not.toContain(part);
+		// The way to the numbers is there for every screen.
+		expect(body).toContain('data-testid="see-numbers"');
+	});
+
+	it('does not throw on a repeated term or line (keyed by position)', () => {
 		const method = { term: 'Same', text: 'Same words.' };
 		const line = { text: 'The same line' };
-		const twin = how().twins[0]!;
-		expect(() =>
-			page({ method: [method, method], lines: [line, line], twins: [twin, twin] })
-		).not.toThrow();
+		expect(() => page({ method: [method, method], lines: [line, line] })).not.toThrow();
 	});
 });

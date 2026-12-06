@@ -284,6 +284,7 @@ type SegmentRow = typeof runRecordSegments.$inferSelect;
 export interface SessionFactRow extends Pick<
 	WorkoutRow,
 	| 'id'
+	| 'clientId'
 	| 'kind'
 	| 'discipline'
 	| 'sessionType'
@@ -304,6 +305,7 @@ export interface SessionFactRow extends Pick<
 
 /** One workout as sessionFacts' JSON array carries it: its columns' values, in order. */
 type SessionFactJson = [
+	string,
 	string,
 	WorkoutRow['kind'],
 	WorkoutRow['discipline'],
@@ -330,6 +332,7 @@ type SessionFactJson = [
 
 function sessionFactOf([
 	id,
+	clientId,
 	kind,
 	discipline,
 	sessionType,
@@ -354,6 +357,7 @@ function sessionFactOf([
 ]: SessionFactJson): SessionFactRow {
 	return {
 		id,
+		clientId,
 		kind,
 		discipline,
 		sessionType,
@@ -383,6 +387,8 @@ export function sessionFacts(db: Executor, ownerId: string, range: InstantRange)
 	const ordered = db
 		.select({
 			id: workouts.id,
+			// The device's id: the one a link, a source ref and the coach's lookups name a workout by.
+			clientId: workouts.clientId,
 			kind: workouts.kind,
 			discipline: workouts.discipline,
 			sessionType: workouts.sessionType,

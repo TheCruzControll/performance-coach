@@ -14,7 +14,14 @@ import { formatIn } from '#lib/server/services/analytics/format.ts';
 import type { StrengthDashboard } from '#lib/server/services/analytics/strength.ts';
 import { RANGE_STATUS } from '#lib/ui/charts/bar-model.ts';
 import * as words from '../progress-words.ts';
-import type { Closer, FigureRow, ProgressScreen, ScreenChart, Twin } from '../screen.ts';
+import type {
+	Closer,
+	FigureRow,
+	ProgressScreen,
+	ScreenChart,
+	ScreenNumbers,
+	Twin
+} from '../screen.ts';
 import { strengthData } from '../strength-data.ts';
 import {
 	closer,
@@ -22,6 +29,7 @@ import {
 	ESTIMATED_MAX,
 	methodItem,
 	num,
+	numbersOf,
 	plainLine,
 	row,
 	spansYears,
@@ -124,6 +132,7 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 		charted.find((lift) => lift.trend.verdict === 'real_trend' && lift.trend.good === true) ??
 		charted[0];
 	let chart: ScreenChart | null = null;
+	let numbers: ScreenNumbers | null = null;
 	if (history && lead) {
 		const name = lead.lift.name;
 		const ends = words.liftEnds(lead.done[0]!, lead.done.at(-1)!.text, spansYears(win));
@@ -135,6 +144,23 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 			to: ends.to,
 			data: plainLine(lead.view.chart.data)
 		};
+		// The lead's every slot, the week in progress and the gaps included: its twin's data.
+		const points = lead.view.chart.data.series[0]!.points;
+		numbers = numbersOf({
+			subject: 'lift',
+			name,
+			bucket: win.bucket,
+			withYear: spansYears(win),
+			slots: lead.lift.series.map((p, j) => {
+				const point = points[j] ?? null;
+				return {
+					at: p.at,
+					inProgress: p.inProgress,
+					value: point?.value ?? null,
+					text: point ? (p.text ?? point.text) : null
+				};
+			})
+		});
 	}
 
 	// ---- The rows (6.1): the first five key lifts, each a link to its page.
@@ -360,18 +386,18 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 						})
 					)
 				];
-	// "See the numbers": the lead lift's line twin, then one per other key lift with estimates.
-	const liftTwin = (lift: Lift, label: string): Twin => ({
+	// The chart tables: the lead lift's line twin, then one per other key lift with estimates.
+	const liftTwin = (lift: Lift): Twin => ({
 		testid: 'chart-lift',
 		title: lift.view.chart.title,
-		label,
+		label: `${lift.view.chart.title}, as numbers`,
 		table: lift.view.chart.table
 	});
 	const twins: Twin[] = [
-		...(chart && lead ? [liftTwin(lead, 'See the numbers')] : []),
+		...(chart && lead ? [liftTwin(lead)] : []),
 		...lifts
 			.filter((lift) => lift !== (chart ? lead : null) && lift.view.chart.plotted)
-			.map((lift) => liftTwin(lift, `${lift.view.chart.title}, as numbers`))
+			.map(liftTwin)
 	];
 	const compared = [s.tonnage.tile, s.hardSets.tile].some((tile) => tile.delta);
 
@@ -387,6 +413,7 @@ export function strengthScreen(d: StrengthDashboard): ProgressScreen {
 		wide: false,
 		recent: [],
 		more: closers.length > 0 ? { closers } : null,
+		numbers,
 		how: {
 			method,
 			figures,

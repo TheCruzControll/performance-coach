@@ -8,6 +8,16 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **A coach set or run cited on its own never links.** A workout is named by its client id in every
+  source and link (`docs/decisions.md`), but a `set` ref the coach's history tools hand out, and a
+  `run` ref, carry no `workoutId`, so `sourceAction` gives them no link; only a `workout` ref, and
+  a pain report (which carries the workout's id), open History. Weekly review snapshots stored
+  before this change hold the workouts' row ids in their refs; nothing renders those refs today, so
+  they are left as stored. Coach answers stored before it keep their workout citations by row id,
+  which still open 'Nothing here', and a conversation segment open at the deploy keeps its frozen
+  memory preamble (recent days by row id) until it rolls over; bumping the prompt version would roll
+  every thread over on its next turn (owner's call). Closed by: the tools adding each set's workout
+  client id to its ref.
 - **v2/16e's Fix rests on defaults the owner has not confirmed (spec Q1 to Q4).** Paper draws Fix on
   every past session, leading to the workout's own editing and swapping sheets. The app builds one
   correction, 'Change a set I logged wrong', on a strength session with a performed set: a run and
@@ -955,9 +965,27 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   budgets: `/progress` is at 60.8 KB of its 62 KB initial JS and the precache at 292 files and
   1,096.0 KB of 300 and 1,100 (docs/performance.md), so little room is left for the later
   sub-rows. Focus after Try again and after a period switch whose read fails are as on
-  `/progress`. Closes when the owner confirms these or asks for others, and when a detail page
-  is held offline or Back offline falls back to history; the later sub-rows of `v2/15` add their
-  own Q and D items to this entry.
+  `/progress`. `v2/15b` adds the chart as numbers (`/progress/{view}/numbers`) with these
+  defaults: D4, every table twin is kept, closed, under 'Every chart’s numbers' on that page, not
+  under How; its rows are every slot of the lead chart's twin (the week in progress and the weeks
+  with no value, a lift's weeks before its first estimate, and Muay Thai's and Consistency's weeks
+  before the first workout or the first week with something due, included; the weekly distance and
+  training time, on Running, Training load and the home, start with the owner's first workout, as
+  their charts do, where the twin lists the whole period), each row's number the one the twin
+  shows, a sum's zero (a week off) said as a gap, a week with sessions but no recorded time said
+  'No time recorded' (quiet, no number); a screen with no chart is titled 'As numbers' (a failed
+  read takes its view's title) and says 'Nothing to count yet in these weeks.' with no twin. By
+  month the week in progress is one row, 'This week', before the months, and a month's adherence
+  adds the counts of its complete weeks (those whose Thursday is in it). **Owner question (by
+  month):** a complete month's number is its weeks' mean (`byMonth`'s reducer, the chart's own),
+  not a monthly total, while spec 6 words the lead 'How far you ran each month' and the row 'November
+  24 km'; a reader takes 24 km for November's total. Options: word the lead 'Your average week, each
+  month', or total the months. Consistency's month row says the summed 'x of y' while its number
+  is the mean weekly rate, so the two differ when weeks have different sessions due. A failed
+  numbers read is titled by its view ('Strength · Progress') while its hidden h1 says 'As numbers'.
+  Only 'Everything' past two years buckets by month. Closes when the
+  owner confirms these or asks for others, and when a detail page is held offline or Back offline falls back to
+  history; the later sub-rows of `v2/15` add their own Q and D items to this entry.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,

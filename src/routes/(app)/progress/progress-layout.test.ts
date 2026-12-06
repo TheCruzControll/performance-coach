@@ -22,15 +22,19 @@ const { load: layoutLoad } = await import('./+layout.server.ts');
 const { load: pageLoad } = await import('./+page.server.ts');
 const { readsFor } = await import('./load.ts');
 
-/** What a screen's How is: it has a page of its own, so /progress is never sent it (detail.ts). */
+/** What a screen's How and numbers are: each has a page of its own, so /progress is never sent them (detail.ts). */
 const HOW = {
 	method: [{ term: 'Up, level or down', text: 'Compared.' }],
 	figures: [],
 	lines: [],
 	twins: []
 };
-const HOME = { list: { rows: [] }, screen: { view: 'overview', how: HOW } } as unknown as HomeData;
-const SCREEN = { view: 'strength', how: HOW } as unknown as ProgressScreen;
+const NUMBERS = { title: 'Week by week', lead: 'How far you ran each week', rows: [] };
+const HOME = {
+	list: { rows: [] },
+	screen: { view: 'overview', numbers: NUMBERS, how: HOW }
+} as unknown as HomeData;
+const SCREEN = { view: 'strength', numbers: NUMBERS, how: HOW } as unknown as ProgressScreen;
 /** The same, as sent. */
 const HOME_SENT = { list: HOME.list, screen: { view: 'overview' } };
 const SCREEN_SENT = { view: 'strength' };

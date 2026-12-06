@@ -92,6 +92,23 @@ async function gotoHow(page: Page, view = 'overview') {
 	await page.waitForLoadState('networkidle');
 }
 
+/**
+ * Follows How's "See the numbers" row to the view's numbers page (v2/15b): the lead chart as rows
+ * and every chart's table twin. Keeps the period the page shows, as How's link does, and waits for
+ * it to hydrate.
+ */
+async function gotoNumbers(page: Page, view = 'overview') {
+	const period = new URL(page.url()).searchParams.get('period');
+	const link = page.getByTestId('see-numbers');
+	// The row leaves the default 12 weeks out of its address.
+	const href = `/progress/${view}/numbers${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the row keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+	await expect(page.getByTestId('numbers-page')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+}
+
 /** Back from How to the screen it was opened from, loaded again and settled. */
 async function leaveHow(page: Page) {
 	await page.goBack();
@@ -372,6 +389,91 @@ test.describe('twelve weeks', () => {
 		});
 	}
 
+	test('every view has its chart as numbers: a row under How, a page titled by its rows, its way back is How', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 393, height: 659 });
+		const views = [
+			['overview', 'Progress'],
+			['strength', 'Strength'],
+			['running', 'Running'],
+			['muay-thai', 'Muay Thai'],
+			['load', 'Training load'],
+			['consistency', 'Consistency'],
+			['recovery', 'Recovery']
+		] as const;
+		for (const [id, label] of views) {
+			await gotoHydrated(page, `/progress/${id}/how`);
+			// Under How's last part: a full 60 px row with a hairline over it, a link to the numbers.
+			const row = page.getByTestId('see-numbers');
+			await expect(row, `${id}: the row`).toContainText('See the numbers');
+			expect((await boxOf(row)).height, `${id}: the row is 60 px`).toBeGreaterThanOrEqual(60);
+			expect(await row.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('1px');
+			// No twin is left on How: the chart tables are the numbers'.
+			await expect(page.getByTestId('chart-table'), `${id}: no twin on How`).toHaveCount(0);
+			await gotoNumbers(page, id);
+			// Titled by its rows ("Week by week"), or "As numbers" for a screen with no chart.
+			const named = (await page.getByTestId('numbers-title').textContent())!.trim();
+			expect(named, `${id}: its title`).toMatch(/^(Week by week|As numbers)$/);
+			await expect(page).toHaveTitle(
+				`${named} · ${id === 'overview' ? '' : `${label} · `}Progress · Performance Coach`
+			);
+			await expect(page.getByRole('heading', { level: 1 })).toHaveText(named);
+			await expect(page.getByTestId('progress-detail')).toHaveAttribute('data-view', id);
+			await expect(page.getByTestId('progress-detail')).toHaveAttribute('data-detail', 'numbers');
+			await expectNoSideScroll(page);
+			// Every chart's table is here, each closed, under its label.
+			await expect(page.getByTestId('numbers-twins')).toContainText('Every chart’s numbers');
+			await expect(page.getByTestId('chart-table').first()).not.toHaveAttribute('open', /.*/);
+			// The way back is its How.
+			const toHow = page.getByTestId('progress-back');
+			await expect(toHow).toContainText('How it’s worked out');
+			await expect(toHow).toHaveAttribute('href', `/progress/${id}/how`);
+			await toHow.click();
+			await expect(page.getByTestId('how-title')).toBeVisible();
+		}
+	});
+
+	test('a chart as numbers lists the lead’s weeks newest first, this week first', async ({
+		page
+	}) => {
+		await gotoHydrated(page, '/progress/overview/numbers');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Week by week');
+		await expect(page.getByTestId('numbers-title')).toHaveText('Week by week');
+		const rows = page.getByTestId('numbers-row');
+		await expect(rows.first()).toHaveAttribute('data-in-progress', 'true');
+		await expect(rows.first()).toContainText('This week');
+		// The row of the week in progress is set apart: 600, against the rest.
+		const weights = await rows.evaluateAll((els) =>
+			els.slice(0, 2).map((el) => getComputedStyle(el.querySelector('.name')!).fontWeight)
+		);
+		expect(Number(weights[0]), 'this week is semibold').toBeGreaterThanOrEqual(600);
+		expect(Number(weights[1]), 'last week is not').toBeLessThan(600);
+		// Last week's Monday as "{d} {Month}", its number the twin's cell for that week.
+		const last = rows.nth(1);
+		await expect(last).not.toHaveAttribute('data-in-progress', /.*/);
+		const monday = new Date(`${addDays(seeded.weekStart, -7)}T00:00:00Z`).toLocaleDateString(
+			'en-GB',
+			{ day: 'numeric', month: 'long', timeZone: 'UTC' }
+		);
+		// The name is the date; the screen reader's words after it ("26 October, 16 km") are hidden.
+		await expect(last.locator('.name')).toHaveText(new RegExp(`^${monday}\\b`));
+		const twin = page.getByTestId('numbers-twins').getByTestId('chart-table').first();
+		const twinRows = twin.locator('tbody tr');
+		const cell = (await twinRows
+			.nth((await twinRows.count()) - 2)
+			.locator('td')
+			.first()
+			.textContent())!.trim();
+		const shown = await last.getAttribute('data-value');
+		if (shown === null) {
+			// A row with no number is a gap: a week with no value (the twin's cell is '—') or a sum's
+			// zero, a week off (its cell is '0'). Either says so in the row's words.
+			expect(cell, 'a gap week is no data or a week off').toMatch(/^(—|0(\.0+)?\s*$)/);
+			await expect(last).toContainText(/\bNo\b|Nothing/);
+		} else expect(Number(shown)).toBeCloseTo(parseFloat(cell.replace(/,/g, '')), 1);
+	});
+
 	test('the How page keeps the period on its link and on its way back', async ({ page }) => {
 		await page.setViewportSize({ width: 393, height: 659 });
 		await gotoHydrated(page, '/progress?view=strength&period=4w');
@@ -396,13 +498,19 @@ test.describe('twelve weeks', () => {
 			'/progress/general/how',
 			'/progress/strength/nothing',
 			'/progress/strength/How',
+			'/progress/strength/Numbers',
 			'/progress/running/muscle-groups'
 		])
 			expect((await page.request.get(path)).status(), path).toBe(404);
 		expect((await page.request.get('/progress/strength/how')).status()).toBe(200);
+		expect((await page.request.get('/progress/strength/numbers')).status()).toBe(200);
 
 		// The read fails (the test cookie): the page says so, keeps its title, and Try again recovers.
 		await context.addCookies([{ name: 'pc-test-fail', value: 'progress-view', url: ORIGIN }]);
+		// A numbers page whose read failed is titled by its view, not 'As numbers' as if it had no chart.
+		await gotoHydrated(page, '/progress/strength/numbers');
+		await expect(page.getByTestId('progress-failed')).toBeVisible();
+		await expect(page).toHaveTitle('Strength · Progress · Performance Coach');
 		await gotoHydrated(page, '/progress/strength/how');
 		const failed = page.getByTestId('progress-failed');
 		await expect(failed).toContainText('Your progress didn’t load');
@@ -1077,6 +1185,8 @@ test.describe('twelve weeks', () => {
 			await expect(tile(page, 'mileage').getByTestId('verdict')).toHaveText(
 				'Real improvement over the last 12 weeks'
 			);
+			// Its "See the numbers" row is another: the table twins are on that page.
+			await gotoNumbers(page);
 
 			// Each table twin holds its values: 4 complete weeks and this one, so far.
 			const load = page.getByTestId('chart-load');
@@ -1096,9 +1206,15 @@ test.describe('twelve weeks', () => {
 			const cell = squat.getByTestId('chart-table').locator('tbody tr').nth(3).locator('td');
 			expect(parseFloat((await cell.textContent())!.replace(/,/g, ''))).toBeCloseTo(best!.last, 0);
 
-			// The period links on the page keep its path.
+			// The period links on the page keep its path, on the numbers and on How.
 			await tapPeriod(page, 'Last 12 weeks');
-			await expect(page).toHaveURL(/\/progress\/overview\/how\?period=12w$/);
+			await expect(page).toHaveURL(/\/progress\/overview\/numbers\?period=12w$/);
+			await expect(page.getByTestId('numbers-row').first()).toHaveAttribute(
+				'data-in-progress',
+				'true'
+			);
+			await page.getByTestId('progress-back').click();
+			await expect(page).toHaveURL(/\/progress\/overview\/how$/);
 			await expectKpis(page, seeded, 12, false);
 		});
 	});
