@@ -47,6 +47,7 @@ import {
 	weekTitle,
 	weeklyDetailLines,
 	weeklyStatement,
+	writingWords,
 	type BlockWords,
 	type ListedReview,
 	type WeeklyWords
@@ -387,6 +388,51 @@ describe('the block statement', () => {
 });
 
 // ---- 4.4 Row values -----------------------------------------------------------------------------
+
+describe('the reading while it is being written (6.3)', () => {
+	const MINUTE = 'It takes about a minute, and you can leave.';
+
+	it('a week: all of the sessions when every planned one was done, else the ones done', () => {
+		const weekly = (completed: number, planned: number) =>
+			writingWords({ kind: 'weekly', counts: { completed, planned } });
+		expect(weekly(6, 6)).toBe(`I’m going through all six sessions. ${MINUTE}`);
+		expect(weekly(5, 6)).toBe(`I’m going through your five sessions. ${MINUTE}`);
+		expect(weekly(12, 12)).toBe(`I’m going through all 12 sessions. ${MINUTE}`);
+		expect(weekly(3, 0)).toBe(`I’m going through your three sessions. ${MINUTE}`);
+	});
+
+	it('a week of one session, or none, or with no counts, is your session or your week', () => {
+		const weekly = (completed: number, planned: number) =>
+			writingWords({ kind: 'weekly', counts: { completed, planned } });
+		expect(weekly(1, 1)).toBe(`I’m going through your session. ${MINUTE}`);
+		expect(weekly(1, 4)).toBe(`I’m going through your session. ${MINUTE}`);
+		expect(weekly(0, 5)).toBe(`I’m going through your week. ${MINUTE}`);
+		expect(writingWords({ kind: 'weekly', counts: null })).toBe(
+			`I’m going through your week. ${MINUTE}`
+		);
+	});
+
+	it('a block: its weeks and name', () => {
+		expect(writingWords({ kind: 'cycle', weeks: 4, name: 'Base' })).toBe(
+			`I’m going through the four weeks of Base. ${MINUTE}`
+		);
+		expect(writingWords({ kind: 'cycle', weeks: 1, name: 'Base' })).toBe(
+			`I’m going through the one week of Base. ${MINUTE}`
+		);
+		expect(writingWords({ kind: 'cycle', weeks: 12, name: null })).toBe(
+			`I’m going through the 12 weeks. ${MINUTE}`
+		);
+		expect(writingWords({ kind: 'cycle', weeks: null, name: 'Base' })).toBe(
+			`I’m going through your Base block. ${MINUTE}`
+		);
+		expect(writingWords({ kind: 'cycle', weeks: null, name: 'Base block' })).toBe(
+			`I’m going through your Base block. ${MINUTE}`
+		);
+		expect(writingWords({ kind: 'cycle', weeks: null, name: null })).toBe(
+			`I’m going through your block. ${MINUTE}`
+		);
+	});
+});
 
 describe('row values', () => {
 	it('Sessions: completed of planned, done with nothing planned, none on a legacy review', () => {

@@ -210,6 +210,42 @@ export function blockStatement(review: BlockWords): string {
 	return done;
 }
 
+// ---- 6.3 The reading, while it is being written ------------------------------------------------
+
+/** What the being-written sentence counts: a week's sessions, or a block's weeks and name. */
+export type WritingSubject =
+	| { kind: 'weekly'; counts: SessionCounts | null }
+	| { kind: 'cycle'; weeks: number | null; name: string | null };
+
+const TAKES_A_MINUTE = 'It takes about a minute, and you can leave.';
+
+/**
+ * What the reading says while the coach writes it: 'I’m going through all six sessions. It takes
+ * about a minute, and you can leave.' (`all` only when every planned session was done; otherwise
+ * 'your five sessions', the ones done); a block: 'I’m going through the four weeks of Base…'. With
+ * no count to say, 'your week' or 'your block'. No spinner: the sentence says what is happening and
+ * how long.
+ */
+export function writingWords(subject: WritingSubject): string {
+	let going: string;
+	if (subject.kind === 'cycle') {
+		const weeks = subject.weeks && subject.weeks > 0 ? subject.weeks : null;
+		const name = subject.name?.trim() || null;
+		going =
+			weeks === null
+				? `your ${name ? (/block$/i.test(name) ? name : `${name} block`) : 'block'}`
+				: `the ${weeksWords(weeks, false)}${name ? ` of ${name}` : ''}`;
+	} else {
+		const { counts } = subject;
+		const sessions = (n: number) => `${countWords(n)} ${n === 1 ? 'session' : 'sessions'}`;
+		if (counts === null || counts.completed === 0) going = 'your week';
+		else if (counts.planned > 0 && counts.completed === counts.planned)
+			going = counts.completed === 1 ? 'your session' : `all ${sessions(counts.completed)}`;
+		else going = `your ${counts.completed === 1 ? 'session' : sessions(counts.completed)}`;
+	}
+	return `I’m going through ${going}. ${TAKES_A_MINUTE}`;
+}
+
 // ---- 4.4 Row values -----------------------------------------------------------------------------
 
 /**

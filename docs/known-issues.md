@@ -16,14 +16,41 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   an owner with no review at all is offered none. 'Ready' is Progress's 'One to read', so no review
   is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
   form posted without JavaScript, since the list offers no week that is not reviewable yet; the
-  e2e spec fakes its answer. Until `v2/17c` to `v2/17g` the review in the pane is M6's, in a
-  narrower column at a desk, with a temporary 'All reviews' link back on a phone. A load writes at
+  e2e spec fakes its answer. Until `v2/17f` a block's review in the pane is M6's, with a
+  temporary 'All reviews' link back on a phone; a weekly review's is v2/17c's above the counts and
+  M6's below them until `v2/17d` and `v2/17e`. A load writes at
   most one week, the one `reviewableWeek` offers (spec 3.1), so when this week is done early (a
   Sunday after the last session) the load writes this week's review and the block's, and last week,
   if it was never opened, is a 'Not reviewed' row on that load and is written by the next one (or
   by a tap), so the same row reads as a write row and then as a review. Owner question: should one load write every due, covered week (last week too)? The
   default is one. Closed by: the owner's answer, or a change to the rules in
   `review-prompt.server.ts` and `load.ts`.
+- **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
+  Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
+  and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'
+  (Q3). When the words fail, the statement (computed from the numbers, not written by the coach)
+  stays and the reading says 'I couldn’t write this one…', where Paper's statement itself becomes
+  those words (Q4). The statement is built from rules over the stored numbers ('A full week. Two
+  things should change'), not Paper's 'A strong week', since no rule judges a week strong (Q5).
+  'Talk it over with the coach' is the foot's link, and the last row while the foot holds something
+  else, where Paper draws it only on a review with nothing to decide (Q16). Until `v2/17e` the
+  decision is still the old card below the facts and has no foot, so Refresh is the strong link at
+  the end of the out-of-date line while a decision is open. The block review keeps its M6 hero and a
+  secondary 'Talk it over with the coach' button until `v2/17f`. Closed by: the owner's answers, or
+  each default confirmed when `v2/17` merges its last sub-row.
+- **v2/17c reads over two of spec 17.4's per-sub-row targets.** The reviews route's JS awaited by
+  `load` is 4.5 KB against 4.0, and its route CSS 12.6 KB against 12.5 (initial JS 59.9 KB against
+  60.0, the limits 62 and 14.5 KB hold, the precache is unchanged at 292 files and 1,084.6 KB;
+  `docs/performance.md`). The new statement, facts and foot stand on top of the counts, trends and
+  sections that `v2/17d` and `v2/17e` remove. Closed by: the route reading at most 4.0 KB awaited and
+  12.5 KB of CSS once `v2/17e` merges.
+- **A weekly review's foot has four loose ends (`v2/17c`).** A second tap on the foot's Try again
+  can land on 'Talk it over with the coach', which takes the foot's place as soon as the write-up
+  starts again. After a Refresh succeeds the control that was pressed is gone and focus falls to the
+  page (main had this too). The foot's Refresh is `busy`, not spec 6.4's `loading`, so it keeps
+  focus; a second tap posts nothing. And the offline, rate-limited and no-action notices have no
+  phone test at 393 or 320 px (the failure notice and the being-written sentence do at 320). Closed
+  by: `v2/17e`, which builds the decision foot and its focus rules.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no

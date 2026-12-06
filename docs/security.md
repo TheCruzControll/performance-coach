@@ -630,7 +630,7 @@ services and the coach turn behind them.
   display blocks, with the output policy's replacements applied, never the model's raw output.
 - **Hidden narration threads.** A write-up runs in its own thread, a `weekly_review_writeup` or
   `cycle_review_writeup` entry, which the owner's conversation lists, thread summaries and memory
-  leave out (`src/lib/domain/coach/review-entries.ts`). "Discuss with your coach" starts a separate,
+  leave out (`src/lib/domain/coach/review-entries.ts`). "Talk it over with the coach" starts a separate,
   visible conversation. Whether a write-up runs on first opening or only on "Ask your coach" is
   still the owner's choice to make; changing it does not touch this code.
 

@@ -11,6 +11,7 @@ import {
 	linesOf,
 	noticeOf,
 	pollDelaysMs,
+	unitOf,
 	viewOfPoll,
 	viewOfReply,
 	type NarrationView
@@ -42,24 +43,33 @@ describe('the views', () => {
 			state: 'writing',
 			ask: false
 		});
-		expect(viewOfReply({ outcome: 'unavailable', reason: 'not_launched' })).toMatchObject({
-			title: 'Your coach is getting ready',
+		expect(viewOfReply({ outcome: 'unavailable', reason: 'not_launched' })).toEqual({
+			state: 'notice',
+			words:
+				'Your coach is getting ready. The numbers are here, and my words come once it’s ready.',
 			action: null
 		});
-		expect(viewOfReply({ outcome: 'unavailable', reason: 'budget' })).toMatchObject({
-			title: 'Today’s coach budget is used up',
+		expect(viewOfReply({ outcome: 'unavailable', reason: 'budget' })).toEqual({
+			state: 'notice',
+			words: 'Today’s coach budget is used up. The numbers are here, and my words come tomorrow.',
 			action: null
 		});
-		expect(viewOfReply({ outcome: 'unavailable', reason: 'rate_limited' })).toMatchObject({
+		expect(viewOfReply({ outcome: 'unavailable', reason: 'rate_limited' })).toEqual({
+			state: 'notice',
+			words:
+				'I couldn’t write this one just now: too many questions in a short time. The numbers are here.',
 			action: 'Try again'
 		});
-		expect(viewOfReply({ outcome: 'failed' })).toMatchObject({
-			title: 'Couldn’t write this up',
+		expect(viewOfReply({ outcome: 'failed' })).toEqual({
+			state: 'notice',
+			words:
+				'I couldn’t write this one. Your week is safe and the numbers are here. Only my words are missing.',
 			action: 'Try again'
 		});
 		// Refreshed in another tab since this page loaded: reload, not a Retry that fails again.
-		expect(viewOfReply({ outcome: 'superseded' })).toMatchObject({
-			title: 'This review has been refreshed',
+		expect(viewOfReply({ outcome: 'superseded' })).toEqual({
+			state: 'notice',
+			words: 'This review has been refreshed. Reload it for its latest numbers and my words.',
 			action: null
 		});
 		// Any other reason (no key, the mock in production) is the coach being unavailable.
@@ -69,22 +79,64 @@ describe('the views', () => {
 		expect(noticeOf('constructor')).toEqual(noticeOf('unavailable'));
 	});
 
-	it('every notice says the review itself is complete', () => {
-		for (const reason of ['not_launched', 'disabled', 'budget', 'rate_limited', 'failed']) {
-			const view = noticeOf(reason);
-			expect(view.state === 'notice' && view.detail, reason).toMatch(
-				/^The figures above are complete\./
-			);
-		}
+	it('every notice says the numbers are there; only a failure, a rate limit or offline can ask again', () => {
+		const reasons = Object.fromEntries(
+			[
+				'failed',
+				'rate_limited',
+				'offline',
+				'budget',
+				'not_launched',
+				'disabled',
+				'unavailable'
+			].map((reason) => [reason, noticeOf(reason)])
+		);
+		for (const [reason, view] of Object.entries(reasons))
+			expect(view.state === 'notice' && view.words, reason).toMatch(/numbers are here/);
+		expect(noticeOf('offline')).toEqual({
+			state: 'notice',
+			words: 'You’re offline, so I couldn’t write this one. The numbers are here.',
+			action: 'Try again'
+		});
+		expect(noticeOf('disabled')).toEqual({
+			state: 'notice',
+			words: 'The coach is off for now. The numbers are here.',
+			action: null
+		});
+		expect(noticeOf('unavailable')).toEqual({
+			state: 'notice',
+			words: 'The coach is unavailable. The numbers are here.',
+			action: null
+		});
+		expect(noticeOf('ask')).toEqual({
+			state: 'notice',
+			words: 'I can write this up: what the numbers mean, and what to do next.',
+			action: 'Ask your coach'
+		});
+		const asks = Object.entries(reasons).filter(([, v]) => v.state === 'notice' && v.action);
+		expect(asks.map(([reason]) => reason)).toEqual(['failed', 'rate_limited', 'offline']);
+	});
+
+	it('a block says block, not week, where the notice names it', () => {
+		expect(noticeOf('failed', 'block')).toMatchObject({
+			words:
+				'I couldn’t write this one. Your block is safe and the numbers are here. Only my words are missing.'
+		});
+		expect(unitOf('weekly')).toBe('week');
+		expect(unitOf('cycle')).toBe('block');
+		expect(viewOfReply({ outcome: 'failed' }, 'block')).toEqual(noticeOf('failed', 'block'));
+		expect(viewOfPoll({ state: 'none' }, 'block')).toEqual(noticeOf('failed', 'block'));
 	});
 
 	it('the server’s words: each paragraph of the write-up, or one line', () => {
+		const writing =
+			'I’m going through all six sessions. It takes about a minute, and you can leave.';
 		expect(
-			linesOf({ state: 'written', text: 'Fact: A.\n\nRecommendation: B.', blocks: [] })
+			linesOf({ state: 'written', text: 'Fact: A.\n\nRecommendation: B.', blocks: [] }, writing)
 		).toEqual(['Fact: A.', 'Recommendation: B.']);
-		expect(linesOf({ state: 'writing', ask: true })).toEqual(['Your coach is writing this up…']);
-		expect(linesOf(noticeOf('disabled'))).toEqual([
-			'The coach is off for now. The figures above are complete.'
+		expect(linesOf({ state: 'writing', ask: true }, writing)).toEqual([writing]);
+		expect(linesOf(noticeOf('disabled'), writing)).toEqual([
+			'The coach is off for now. The numbers are here.'
 		]);
 	});
 
