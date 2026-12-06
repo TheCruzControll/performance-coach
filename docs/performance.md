@@ -1467,8 +1467,8 @@ never uses. None changes what works offline, and `precacheKb` and `precacheFiles
 
 Expected from the audit's byte counts: 16,098 + 6,063 + 365 = 22,526 B, 22.0 KB, so 286 files and
 about 1,077.6 KB. The measured figure is whatever the budgets job prints on this PR ("measured in
-CI on this PR"), not this estimate. Still precached, and the owner's to decide: the form validators
-(zod and the profile schemas) and web-vitals, which would change what runs offline.
+CI on this PR"), not this estimate. Web-vitals and zod with the training and workout schemas left
+the precache later (cached on first use; see below), since neither does anything offline.
 
 ## Budgets (enforced)
 
@@ -1934,6 +1934,26 @@ page, and a deploy that changes their hash needs one more).
 - **Cost:** a phone that has never loaded the app online sends no vitals for an offline launch.
 - **Guard:** a listed key the build lacks, or a listed chunk precached code imports statically,
   fails the build.
+
+### Zod and the workout schemas are not precached
+
+An audit of the precache (main `83cea37d`, CI run 47679998955: 292 files, 1,090.9 KB) traced zod
+and the training and workout schemas to one root: the sync sheet's Fix imports
+`#lib/domain/validation.ts` and `#lib/domain/workout/schemas.ts` to check a corrected change before
+it is re-queued, inside a `try` that already lets a failed load through, since the server checks the
+change anyway. Nothing else on the client reaches them (the profile schemas were never precached).
+Both keys join `CACHED_ON_FIRST_USE`.
+
+- **Expected saving (an estimate):** about 55 KB decoded and 5 or 6 files: zod's core 24.6 KB, the
+  training schemas 15.3 KB and zod's util 9.5 KB (measured in that run's top 25), the workout
+  schemas about 5.3 KB and `validation.ts` about 0.3 KB (an older build's chunks). The budgets job
+  on this PR measures it; the top 25 should no longer list zod's chunks.
+- **Cost:** offline with the chunks never loaded, a fix is re-queued without the local check and,
+  if still wrong, comes back under 'Needs attention' with the server's reason after the next sync,
+  not at once. After one online Fix the chunks are cached and nothing differs.
+- **Left precached on purpose:** the workout's sheets (plate calculator, custom exercise, exercise
+  history), which offline logging needs at first launch; the workout loader turns a missing chunk
+  into 'App updated', so moving them would break the page offline.
 
 ## Server timing
 
