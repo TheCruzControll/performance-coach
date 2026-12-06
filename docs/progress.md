@@ -45,6 +45,10 @@ and updates milestones.md.
   Each now carries `workouts.client_id`, in a field called `clientId`, and one integration test
   (`tests/integration/coach/source-links.test.ts`) opens every ref and link every producer hands
   out. The pain report's source is v2/20c's.
+- Zod and the training and workout schemas are no longer precached: only the sync sheet's Fix loads
+  them, for a check the server makes anyway, so they join `CACHED_ON_FIRST_USE` (about 55 KB, an
+  estimate; the budgets job measures it). An audit of the rest of the precache found nothing else
+  that is idle offline. `precacheKb` and `precacheFiles` are unchanged.
 - Real-user monitoring (`vitals.ts` and `web-vitals`) is no longer precached: it is cached on first
   use (`CACHED_ON_FIRST_USE`, `scripts/lib/precache-scope.ts`), which frees 9.7 KB and two files of
   the precache (CI run 47675541150: 292 files, 1,085.2 KB decoded against main's 294 and 1,094.9), and

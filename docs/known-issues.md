@@ -538,9 +538,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   stylesheet, which every page inlines and none requests, `/offline`'s inlined copy of
   `OfflineToday`'s CSS, and the unused brand strokes, about 22 KB and 3 files
   (docs/performance.md; the measured figure is the budgets job's on that pull request). What is
-  left to choose from is the owner's: the form validators (zod and the profile schemas) and
-  web-vitals are precached for offline use. Closes with that decision, or when a later row needs
-  more than the room the budgets job then shows.
+  left was code that does nothing offline: web-vitals (PR 830) and zod with the training and
+  workout schemas, which only the sync sheet's Fix loads, for a check the server makes anyway
+  (`perf/schemas-not-precached`); both are now cached on first use (`CACHED_ON_FIRST_USE`). An audit
+  of the rest found only offline-core code, fonts and the workout's sheets, which offline logging
+  needs. Closes when a later row needs more than the room the budgets job then shows.
 - **Another tab can start the overview's session while it shows (v2/10h).** Start in tab A,
   then Start in tab B: tab B's write is refused and it offers 'Discard and start' for the very
   workout the owner is logging in tab A, where a fresh link would resume it. The overview can
