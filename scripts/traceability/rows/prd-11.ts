@@ -28,7 +28,7 @@ const CYCLE_EVALUATION =
 
 const REVIEW_DIR = 'src/routes/(app)/progress/reviews/[[key]]';
 const WEEKLY_SCREEN = `${REVIEW_DIR}/WeeklyReview.svelte`;
-const SECTIONS_SCREEN = `${REVIEW_DIR}/ReviewSections.svelte`;
+const SECTIONS_SCREEN = `${REVIEW_DIR}/Parts.svelte`;
 const WEEKLY_DOMAIN = 'src/lib/domain/programming/review/weekly.ts';
 const CYCLE_SCREEN = `${REVIEW_DIR}/CycleReview.svelte`;
 const CYCLE_DOMAIN = 'src/lib/domain/programming/review/cycle.ts';

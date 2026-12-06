@@ -2,47 +2,17 @@
  * The weekly review as the server renders it (what a browser without JavaScript shows): the title
  * and the way back, the statement, the reading's frame, the facts as rows (Sessions says its
  * percentage to a screen reader, Records), an out-of-date review's line with Refresh in the foot or,
- * when the foot holds something else, at the line's end, the foot's one thing, and the body
- * (ReviewBody: the trends, the sections and next week's card) as the markup the load sent, each
- * section a disclosure whose summary holds its title and verdict line, its figures and chart (title,
- * summary and, without JavaScript, its numbers) after it, and the card's forms, which post as sent
- * until its code takes them over, Propose again disabled until then. The e2e specs cover the browser.
+ * when the foot holds something else, at the line's end, the foot's one thing, the row to the week
+ * in detail (every section is a page of its own: parts.test.ts), and the body (ReviewBody: next
+ * week's card) as the markup the load sent, the card's forms posting as sent until its code takes
+ * them over, Propose again disabled until then. The e2e specs cover the browser.
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { staleNotice, type NextWeekView, type WeeklyReviewData } from './load.ts';
-import type { SectionView } from './sections.ts';
 import { servedBody } from './review-body.ts';
 import ReviewBody from './ReviewBody.svelte';
 import WeeklyReview from './WeeklyReview.svelte';
-
-const RPE: SectionView = {
-	id: 'rpe',
-	title: 'RPE against target',
-	verdict: { level: 'watch', words: 'Bench press RPE against target: Felt easier' },
-	items: [
-		{
-			id: 'rpe:average',
-			label: 'Average RPE',
-			words: 'About right',
-			figures: [{ label: 'Mean', words: 'RPE 7.8', value: 7.8 }],
-			reasons: []
-		}
-	],
-	chart: {
-		body: 'diverging',
-		data: { title: 'RPE against target', rows: [] },
-		title: 'RPE against target',
-		context: ['This week'],
-		summary: 'Bench press: Easier than prescribed.',
-		table: {
-			rowHeader: 'Exercise',
-			columns: [{ label: 'Actual', unit: 'RPE' }, { label: 'Status' }],
-			rows: [{ label: 'Bench press', values: ['7', 'Easier'] }]
-		},
-		height: '6rem'
-	}
-};
 
 const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => ({
 	kind: 'weekly',
@@ -60,10 +30,13 @@ const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => ({
 	adherence: null,
 	trends: [],
 	notes: [],
-	sections: [RPE],
+	sections: [],
 	stale: null,
 	writeUp: null,
 	nextWeek: null,
+	span: 'Monday 26 October to Sunday 1 November',
+	detail: [{ part: 'sessions', name: 'Sessions', value: '5 of 6' }],
+	parts: [],
 	...parts
 });
 
@@ -165,10 +138,38 @@ describe('the weekly review on the server', () => {
 
 		it('every row but the last has its hairline: each row is a list item of one list', () => {
 			const list = rows(html(review({ narration: WRITTEN, nextWeek: OPEN })));
-			expect(list.match(/<li\b/g)).toHaveLength(3);
+			expect(list.match(/<li\b/g)).toHaveLength(4);
 			expect(list.match(/<ul\b/g)).toHaveLength(1);
 			// ListRow's rule: a row is last when its item is the list's last item.
 			expect(list).not.toMatch(/<\/li>\s*<(div|section)\b/);
+		});
+	});
+
+	describe('the week in detail', () => {
+		const row = (body: string) =>
+			/<a[^>]*data-testid="review-detail-row"[\s\S]*?<\/a>/.exec(body)?.[0];
+
+		it('is a row after Records that opens its page, the same route with ?part=detail', () => {
+			const body = html(review());
+			const link = row(body)!;
+			expect(link).toContain('href="/progress/reviews/w-2026-10-26?part=detail"');
+			expect(text(link)).toBe('The week in detail');
+			expect(body.indexOf('review-records')).toBeLessThan(body.indexOf('review-detail-row'));
+		});
+
+		it('is not drawn for a review written before M6, which has no detail', () => {
+			expect(
+				html(review({ legacy: true, detail: [], counts: null, sessions: null, records: null }))
+			).not.toContain('review-detail-row');
+		});
+
+		it('takes the counts, the trends and every section off the review: they are pages now', async () => {
+			const body = html(review({ adherence: ADHERENCE }));
+			expect(body).not.toContain('review-count-');
+			expect(body).not.toContain('Planned against completed');
+			const sent = await servedBody({ review: review({ adherence: ADHERENCE }) });
+			for (const gone of ['review-section', 'review-trend', 'What is really changing'])
+				expect(sent).not.toContain(gone);
 		});
 	});
 
@@ -251,7 +252,7 @@ describe('the weekly review on the server', () => {
 			const body = html(review({ narration: WRITTEN, nextWeek: OPEN }));
 			const list = /<ul[^>]*data-testid="review-facts"[\s\S]*?<\/ul>/.exec(body)![0];
 			expect(list.trimEnd().endsWith('</li></ul>') || list.endsWith('</ul>')).toBe(true);
-			expect(list.lastIndexOf('Talk it over')).toBeGreaterThan(list.indexOf('Records'));
+			expect(list.lastIndexOf('Talk it over')).toBeGreaterThan(list.indexOf('The week in detail'));
 			expect(foot(body)).toBe('');
 			expect(body.match(/data-testid="review-discuss"/g)).toHaveLength(1);
 		});
@@ -340,7 +341,7 @@ describe('the weekly review on the server', () => {
 		});
 	});
 
-	it('keeps the counts below the facts, and sends the body as the markup the load rendered, after them', () => {
+	it('sends the body as the markup the load rendered, after the facts', () => {
 		const sent = render(WeeklyReview, {
 			props: {
 				review: review({ narration: WRITTEN, adherence: ADHERENCE }),
@@ -350,45 +351,14 @@ describe('the weekly review on the server', () => {
 		expect(sent).toMatch(
 			/<div data-served(="")? style="display: contents">(<!--[^>]*-->)?<section>the body<\/section>/
 		);
-		const [facts, counts, served, writeUp] = [
+		const [facts, served, writeUp] = [
 			'data-testid="review-facts"',
-			'data-testid="review-count-planned"',
 			'the body',
 			'data-testid="review-write-up"'
 		].map((needle) => sent.indexOf(needle));
 		expect(writeUp).toBeLessThan(facts!);
-		expect(facts).toBeLessThan(counts!);
-		expect(counts).toBeLessThan(served!);
+		expect(facts).toBeLessThan(served!);
 		expect(html(review())).not.toContain('data-served');
-	});
-
-	it('each section is a disclosure, collapsed until opened, its verdict line in the summary', () => {
-		const sent = bodyHtml(review());
-		const start = sent.search(/<div[^>]*data-section="rpe"/);
-		expect(start).toBeGreaterThan(-1);
-		const section = sent.slice(start);
-		expect(/<details[^>]*>/.exec(section)![0]).not.toMatch(/\bopen\b/);
-		// The body follows the disclosure, so only a closed one below 1024 px hides it.
-		expect(section).toMatch(/<\/details>\s*<div class="body/);
-		const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(section)![1]!;
-		expect(text(summary)).toBe('RPE against target Bench press RPE against target: Felt easier');
-		expect(section).toMatch(
-			/data-label="Mean"[^>]*data-value="7.8"|data-value="7.8"[^>]*data-label="Mean"/
-		);
-		// The chart's room is reserved; without JavaScript its title, summary and numbers fill it,
-		// and the frame itself loads after hydration.
-		const slot = /<figure class="slot[^>]*>/.exec(section)?.[0] ?? '';
-		expect(slot).toContain('style="--plot: 6rem;"');
-		expect(slot).toContain('aria-busy="true"');
-		const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(section)?.[1] ?? '';
-		expect(text(noscript.replace(/></g, '> <'))).toBe(
-			'RPE against target: Bench press: Easier than prescribed. Exercise Actual (RPE) Status Bench press 7 Easier'
-		);
-		expect(section).not.toContain('Show as table');
-	});
-
-	it('a legacy review has no sections', () => {
-		expect(bodyHtml(review({ legacy: true, sections: [] }))).not.toContain('review-section');
 	});
 
 	describe("next week's card", () => {
