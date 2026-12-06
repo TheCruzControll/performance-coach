@@ -8,11 +8,13 @@ import {
 	generateMilestones,
 	goalLine,
 	goalStatus,
+	isJudged,
 	isReached,
 	type Milestone,
 	MILESTONES_MAX,
 	milestoneStatus,
 	phaseSuggestion,
+	roundUp,
 	type WeightGoal,
 	validateMilestones
 } from './weight-goal';
@@ -347,13 +349,14 @@ describe('the goal status: on track, ahead or behind', () => {
 
 	it('is stale once the last weigh-in is more than 7 days before today', () => {
 		expect(goalStatus(LOSS, flat(80, range(0, 110)), at(120), 'kg', [])).toMatchObject({
+			verdict: 'stale',
 			stale: true
 		});
 	});
 
 	it('has no required rate once the target day has passed, and no days left', () => {
-		// Weighed at 80 kg until day 110, then the target day has passed by day 120.
-		expect(goalStatus(LOSS, flat(80, range(0, 110)), at(120), 'kg', [])).toMatchObject({
+		// Weighed at 80 kg through day 120, so the trend is read, and the target day has passed.
+		expect(goalStatus(LOSS, flat(80, range(0, 120)), at(120), 'kg', [])).toMatchObject({
 			verdict: 'on_track',
 			requiredRate: null,
 			daysLeft: 0,
@@ -588,11 +591,32 @@ describe('a stale trend is held, not read (spec v2/18c: one vocabulary)', () => 
 		});
 		expect(goalStatus(LOSS, weighed, at(58), 'kg', [])).toMatchObject({
 			stale: true,
-			requiredRate: null,
 			// What is left is still said: the held trend, the days.
 			distanceLeft: 8,
 			daysLeft: 42
 		});
+	});
+
+	it('gives no verdict and none of its figures: a held number is neither ahead nor behind', () => {
+		// The trend is 88 kg, 3 kg over the line at day 58 (a read trend would say behind).
+		expect(goalStatus(LOSS, weighed, at(57), 'kg', []).verdict).toBe('behind');
+		const stale = goalStatus(LOSS, weighed, at(58), 'kg', []);
+		expect(stale).toEqual({
+			verdict: 'stale',
+			stale: true,
+			trend: 88,
+			actualRate: 0,
+			distanceLeft: 8,
+			daysLeft: 42,
+			nextMilestone: null
+		});
+		expect(isJudged(stale)).toBe(false);
+		expect(stale).not.toHaveProperty('gap');
+		expect(stale).not.toHaveProperty('requiredRate');
+		// A maintain goal is held the same way: no verdict, not an off-the-line one.
+		expect(goalStatus(MAINTAIN, weighed, at(58), 'kg', []).verdict).toBe('stale');
+		// Weighing in again reads the trend again.
+		expect(isJudged(goalStatus(LOSS, flat(88, range(0, 58)), at(58), 'kg', []))).toBe(true);
 	});
 
 	it('judges no upcoming milestone on a stale trend, and every one on a fresh trend', () => {
@@ -621,5 +645,17 @@ describe('a stale trend is held, not read (spec v2/18c: one vocabulary)', () => 
 	it('judges a milestone on a day before the last weigh-in as ever', () => {
 		const list: Milestone[] = [{ day: at(20), weight: 88 }];
 		expect(milestoneStatus(LOSS, list, weighed, at(120), 'kg')[0]!.status).toBe('hit');
+	});
+});
+
+describe('a maintain goal’s gap is said rounded up (the one rule everywhere it is printed)', () => {
+	it('rounds a size up to one decimal, away from zero, and leaves a whole tenth alone', () => {
+		expect(roundUp(0.52)).toBe(0.6);
+		expect(roundUp(0.5)).toBe(0.5);
+		expect(roundUp(0.51)).toBe(0.6);
+		expect(roundUp(-0.52)).toBe(0.6);
+		expect(roundUp(1.4)).toBe(1.4);
+		expect(roundUp(0.1 + 0.2)).toBe(0.3);
+		expect(roundUp(0)).toBe(0);
 	});
 });

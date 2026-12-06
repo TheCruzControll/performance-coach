@@ -22,10 +22,14 @@
  *    decimal says) needs no rate either, never one back toward it. A maintain goal has no far
  *    side, so it is never reached and keeps its rate.
  * 5. A stale trend (the last weigh-in more than STALE_DAYS before the day judged) is a held number,
- *    not a reading: it gives no required rate, and a milestone judged on it is `no_data`, whether
- *    it is still ahead or its day fell in the gap. A milestone whose day the trend had a reading
- *    for (a day on or before the last weigh-in, or within STALE_DAYS after it) keeps its verdict.
- *    The screen, the coach and the weekly review all read these rules from here.
+ *    not a reading: today's status has the verdict `stale`, with no verdict, gap, line, required
+ *    rate or percent done, only what is left (the held trend, the distance, the days). A milestone
+ *    judged on it is `no_data`, whether it is still ahead or its day fell in the gap. A milestone
+ *    whose day the trend had a reading for (a day on or before the last weigh-in, or within
+ *    STALE_DAYS after it) keeps its verdict. The screen, the coach and the weekly review all read
+ *    these rules from here.
+ * 6. A maintain goal's gap is said rounded up to one decimal (roundUp): 0.52 is 0.6, never the
+ *    tolerance itself (0.5) beside a verdict that says it is off the line.
  *
  * Milestones are in the goal's unit (the unit it was entered in). The figures read against the trend
  * are in the unit asked for: the goal and the milestones are converted into it first. Outputs are
@@ -90,12 +94,30 @@ export type GoalVerdict = 'on_track' | 'ahead' | 'behind';
 
 /**
  * The goal's status today. `no_data` when there is no trend today, or no weigh-in on or after the
- * start less WEIGHIN_LOOKBACK_DAYS. Otherwise every figure is in the unit asked for.
+ * start less WEIGHIN_LOOKBACK_DAYS. `stale` when the trend is held, not read (the last weigh-in is
+ * more than STALE_DAYS before today): nothing is judged, so it has no verdict, line, gap, required
+ * rate or percent done. Otherwise a verdict, and every figure is in the unit asked for.
  */
 export type GoalStatus =
 	| { verdict: 'no_data' }
 	| {
+			verdict: 'stale';
+			stale: true;
+			/** The held trend: the last one read. */
+			trend: number;
+			/** The trend's weekly rate over ACTUAL_RATE_DAYS; null when the window has too little data. */
+			actualRate: number | null;
+			/** How far the held trend is from the target, on the far side of it, never below 0. */
+			distanceLeft: number;
+			/** Days from today to the target day, never below 0. */
+			daysLeft: number;
+			/** The first milestone on or after today, in the unit asked for. */
+			nextMilestone: Milestone | null;
+	  }
+	| {
 			verdict: GoalVerdict;
+			/** The trend is read, not held: the last weigh-in is at most STALE_DAYS before today. */
+			stale: false;
 			/** The trend today. */
 			trend: number;
 			/** The goal line today. */
@@ -105,8 +127,7 @@ export type GoalStatus =
 			/**
 			 * The weekly change needed from the trend to reach the target by target_on; null with
 			 * fewer than REQUIRED_RATE_DAYS left, once it has passed (distanceLeft and daysLeft say
-			 * what is left), once a loss or gain goal's target is reached (isReached), and while the
-			 * trend is stale (`stale`).
+			 * what is left), and once a loss or gain goal's target is reached (isReached).
 			 */
 			requiredRate: number | null;
 			/** The trend's weekly rate over ACTUAL_RATE_DAYS; null when the window has too little data. */
@@ -119,9 +140,14 @@ export type GoalStatus =
 			daysLeft: number;
 			/** The first milestone on or after today, in the unit asked for. */
 			nextMilestone: Milestone | null;
-			/** The trend is stale: the last weigh-in is more than STALE_DAYS before today. */
-			stale: boolean;
 	  };
+
+/** A status with a verdict: the goal was judged on a trend that is read. */
+export type JudgedGoalStatus = Extract<GoalStatus, { verdict: GoalVerdict }>;
+
+/** Whether the goal was judged (an ahead, behind or on track verdict). */
+export const isJudged = (status: GoalStatus): status is JudgedGoalStatus =>
+	status.verdict !== 'no_data' && status.verdict !== 'stale';
 
 /** How a milestone stands: hit or missed once its day has passed, else judged on the path. */
 export type MilestoneState = 'hit' | 'missed' | 'ahead' | 'on_track' | 'behind' | 'no_data';
@@ -133,6 +159,14 @@ export interface MilestoneReading extends Milestone {
 
 /** cleanFloat to 2 decimals, with −0 read as 0 (as in weight.ts). */
 const round = (value: number) => cleanFloat(value, 2) + 0;
+
+/**
+ * A size rounded up to one decimal, away from zero: 0.52 is 0.6, 0.5 is 0.5. How a maintain goal's
+ * gap is said everywhere (6): the verdict compares it at two decimals, so 0.52 is off the line and
+ * must not read as the tolerance (0.5) beside it.
+ */
+export const roundUp = (size: number): number =>
+	cleanFloat(Math.ceil(cleanFloat(Math.abs(size) * 10, 6)) / 10, 1);
 
 const byDay = (a: Milestone, b: Milestone) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
 
@@ -354,6 +388,25 @@ export function goalStatus(
 	if (reading === null || !hasWeighIn(g, series)) return { verdict: 'no_data' };
 	const { trend } = reading;
 	const direction = directionOf(g);
+	const distanceLeft = round(
+		direction === 'loss'
+			? Math.max(0, trend - g.targetWeight)
+			: direction === 'gain'
+				? Math.max(0, g.targetWeight - trend)
+				: Math.abs(trend - g.targetWeight)
+	);
+	const listed = milestonesAs(milestones, goal.unit, unit).sort(byDay);
+	// Negative once the target day has passed.
+	const toTarget = daysBetween(today, g.targetOn);
+	const held = {
+		trend,
+		actualRate: weeklyRate(series, addDays(today, 1 - ACTUAL_RATE_DAYS), today),
+		distanceLeft,
+		daysLeft: Math.max(0, toTarget),
+		nextMilestone: listed.find((milestone) => milestone.day >= today) ?? null
+	};
+	// A stale trend is a held number, not a reading: it judges nothing (5).
+	if (reading.stale) return { verdict: 'stale', stale: true, ...held };
 	const line = goalLine(g, today);
 	const verdict = verdictOf(direction, trend, line, unit);
 	const percentDone =
@@ -365,35 +418,20 @@ export function goalStatus(
 					100,
 					Math.max(0, round(((g.startWeight - trend) / (g.startWeight - g.targetWeight)) * 100))
 				);
-	const distanceLeft = round(
-		direction === 'loss'
-			? Math.max(0, trend - g.targetWeight)
-			: direction === 'gain'
-				? Math.max(0, g.targetWeight - trend)
-				: Math.abs(trend - g.targetWeight)
-	);
 	// At the target or past it in the goal's direction (to one decimal); a maintain goal has no far side.
 	const reached = isReached(direction, distanceLeft);
-	const listed = milestonesAs(milestones, goal.unit, unit).sort(byDay);
-	// Negative once the target day has passed.
-	const toTarget = daysBetween(today, g.targetOn);
 	return {
+		...held,
 		verdict,
-		trend,
+		stale: false,
 		line,
 		gap: round(Math.abs(trend - line)),
-		// A stale trend is a held number, not a reading: it needs no pace asked of it (5).
 		requiredRate:
-			reached || reading.stale || toTarget < REQUIRED_RATE_DAYS
+			reached || toTarget < REQUIRED_RATE_DAYS
 				? null
 				: round(((g.targetWeight - trend) / toTarget) * 7),
-		actualRate: weeklyRate(series, addDays(today, 1 - ACTUAL_RATE_DAYS), today),
 		// Reached is 100: the two are rounded apart, and 99.95 beside 'reached' would contradict it.
-		percentDone: reached ? 100 : percentDone,
-		distanceLeft,
-		daysLeft: Math.max(0, toTarget),
-		nextMilestone: listed.find((milestone) => milestone.day >= today) ?? null,
-		stale: reading.stale
+		percentDone: reached ? 100 : percentDone
 	};
 }
 

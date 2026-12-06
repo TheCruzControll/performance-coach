@@ -13,8 +13,9 @@ import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { STALE_DAYS, TOLERANCE } from '#lib/domain/analytics/weight.ts';
 import {
 	isReached,
+	roundUp,
 	type Direction,
-	type GoalStatus,
+	type JudgedGoalStatus,
 	type MilestoneState
 } from '#lib/domain/analytics/weight-goal.ts';
 import { addDays, daysBetween, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
@@ -50,10 +51,6 @@ export function signedWeightText(value: number, unit: WeightUnit): string {
 	const sign = rounded > 0 ? '+' : rounded < 0 ? MINUS : '';
 	return `${sign}${Math.abs(rounded).toFixed(1)}${NBSP}${unit}`;
 }
-
-/** A size rounded up to one decimal, away from zero: 0.52 is 0.6, 0.5 is 0.5. */
-export const roundUp = (size: number): number =>
-	cleanFloat(Math.ceil(cleanFloat(Math.abs(size) * 10, 6)) / 10, 1);
 
 /** The goal's weight in a sentence, no unit: '77', '77.5'. */
 export function targetText(value: number): string {
@@ -123,12 +120,12 @@ export const WEIGHT_NEW = {
 	lead: 'Weigh in a few mornings a week, before you eat. After a week I can show you a trend.'
 } as const;
 
-/** The goal as the sentence reads it; its verdict is a verdict (a `no_data` goal is no goal here). */
+/** The goal as the sentence reads it; its status is judged (a `no_data` or `stale` goal is no goal here). */
 export interface GoalFacts {
 	direction: Direction;
 	targetWeight: number;
 	targetOn: IsoDate;
-	status: Exclude<GoalStatus, { verdict: 'no_data' }>;
+	status: JudgedGoalStatus;
 }
 
 /** A point of the chart, as the sentence's own two numbers: the day it is the trend of. */
@@ -150,7 +147,7 @@ export interface StatementFacts {
 	trend: number | null;
 	/** The chart's first and last points; null with fewer than two. */
 	line: { first: LinePoint; last: LinePoint } | null;
-	/** The active goal with a verdict; null without one, or when its verdict is `no_data`. */
+	/** The active goal with a verdict; null without one, or when its status is `no_data` or `stale`. */
 	goal: GoalFacts | null;
 }
 

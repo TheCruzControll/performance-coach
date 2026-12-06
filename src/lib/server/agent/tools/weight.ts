@@ -23,7 +23,12 @@
  * parseWeightStatement (domain/coach/weight-statement), never the model's word for it.
  */
 import * as z from 'zod/mini';
-import { MILESTONES_MAX, type MilestoneReading } from '../../../domain/analytics/weight-goal.ts';
+import {
+	isJudged,
+	MILESTONES_MAX,
+	roundUp,
+	type MilestoneReading
+} from '../../../domain/analytics/weight-goal.ts';
 import { addDays, type IsoDate } from '../../../domain/calendar.ts';
 import type { SourceRef } from '../../../domain/coach/sources.ts';
 import { parseWeightStatement } from '../../../domain/coach/weight-statement.ts';
@@ -59,7 +64,7 @@ const movementSchema = z.object({
 const nullableMovement = z.nullable(movementSchema);
 /** A change between two weigh-ins in a log row: its size and direction, no method of its own. */
 const stepSchema = z.object({ amount: z.number(), direction });
-const verdict = z.enum(['on_track', 'ahead', 'behind', 'no_data']);
+const verdict = z.enum(['on_track', 'ahead', 'behind', 'stale', 'no_data']);
 const milestoneState = z.enum(['hit', 'missed', 'ahead', 'on_track', 'behind', 'no_data']);
 
 /** A recorded weigh-in, in the owner's unit, with the source that opens it. */
@@ -78,7 +83,10 @@ const goalSchema = z.object({
 	startWeight: z.number(),
 	targetOn: day,
 	targetWeight: z.number(),
-	/** ahead: the trend is further toward the target than the goal line; no_data: too few weigh-ins. */
+	/**
+	 * ahead: the trend is further toward the target than the goal line; stale: the trend is held, so
+	 * no verdict and no gap; no_data: too few weigh-ins.
+	 */
 	verdict,
 	gap: nullableMetric,
 	/**
@@ -149,7 +157,8 @@ const method = {
 		`Slope of the trend over the last 28 days, times 7, the change per week in ${unit}`,
 	change: (unit: WeightUnit) =>
 		`Trend at the end of the last 30 days minus the trend at their start, in ${unit}`,
-	gap: (unit: WeightUnit) => `Distance between today’s trend and the goal line today, in ${unit}`,
+	gap: (unit: WeightUnit, maintain: boolean) =>
+		`Distance between today’s trend and the goal line today, in ${unit}${maintain ? ', rounded up to a tenth' : ''}`,
 	required: (unit: WeightUnit) =>
 		`Change per week from today’s trend that reaches the target by its day, in ${unit}`,
 	actual: (unit: WeightUnit) => `Trend’s change per week over the last 28 days, in ${unit}`,
@@ -196,25 +205,47 @@ function goalOutput(goal: WeightGoalView, unit: WeightUnit, newest: SourceRef) {
 			stale: null
 		};
 	}
-	return {
-		...base,
-		verdict: status.verdict,
-		gap: figure(status.gap, unit, method.gap(unit), sources),
-		requiredRate:
-			status.requiredRate === null
-				? null
-				: movement(status.requiredRate, unit, method.required(unit), sources),
+	const left = {
 		actualRate:
 			status.actualRate === null
 				? null
 				: movement(status.actualRate, unit, method.actual(unit), sources),
-		percentDone: figure(status.percentDone, '%', method.percent, sources),
 		distanceLeft: figure(status.distanceLeft, unit, method.left(unit), sources),
 		daysLeft: status.daysLeft,
 		nextMilestone: status.nextMilestone
 			? { day: status.nextMilestone.day, weight: status.nextMilestone.weight }
-			: null,
-		stale: status.stale
+			: null
+	};
+	// A held trend judges nothing: no verdict, gap, pace needed or percent done, only what is left.
+	if (!isJudged(status)) {
+		return {
+			...base,
+			...left,
+			verdict: 'stale' as const,
+			gap: null,
+			requiredRate: null,
+			percentDone: null,
+			stale: true
+		};
+	}
+	const maintain = goal.direction === 'maintain';
+	return {
+		...base,
+		verdict: status.verdict,
+		// A maintain goal's gap is said rounded up, as on the screen (the tolerance is never the gap).
+		gap: figure(
+			maintain ? roundUp(status.gap) : status.gap,
+			unit,
+			method.gap(unit, maintain),
+			sources
+		),
+		requiredRate:
+			status.requiredRate === null
+				? null
+				: movement(status.requiredRate, unit, method.required(unit), sources),
+		...left,
+		percentDone: figure(status.percentDone, '%', method.percent, sources),
+		stale: false
 	};
 }
 
@@ -260,7 +291,7 @@ export function weightOutputOf(facts: WeightFacts) {
 const getBodyWeightTool = defineTool({
 	name: 'get_body_weight',
 	description:
-		"The owner's body weight, computed by code in their unit (kg or lb): the smoothed trend (each day moves a tenth of the way toward that day's weigh-in, so one odd day barely moves it), the newest weigh-in, whether the trend is stale (no weigh-in for over a week), the trend's change per week over 28 days, the highest, lowest and the change over the last 30 days, the newest 14 weigh-ins with their trend and change, and the active goal: its direction, start, target and target day, the verdict today (on_track; ahead when the trend is further toward the target than the goal line; behind when it is not; each within a tolerance; no_data with too few weigh-ins), the gap to the goal line, the change per week needed and achieved, percent done, distance and days left (with fewer than 7 days to the target day, and after it, the change per week needed is null, and never say a rate a week to the target then: up to the target day say the days and the distance left; once today is later than the target day say that day has passed; the change per week needed is null too once the trend has reached a loss or gain target, at it or past it, as far as one decimal says, when distance left is 0 to one decimal, such as 0.03: say the target is reached, never a rate back toward it; and it is null while the trend is stale: say there is no recent weigh-in to judge the pace on), the next milestone and every milestone with its status (hit, missed, ahead, on_track, behind, no_data; no_data is also a milestone still ahead while the trend is stale, and one whose day fell more than a week after the last weigh-in: say it is not judged yet, never hit or missed). A change is given as its size, never signed, and its direction (up, down or flat): say it in words, such as 'down 0.4 kg a week', never with a minus sign. A computed figure has its value, unit, method (put it in the [metric method=…] tag) and sources; a recorded weigh-in is a fact with its source. Say a rate or a verdict only as the output states it, and never state a figure that is null. status insufficient_data means no weigh-in has been logged: say so, never a zero.",
+		"The owner's body weight, computed by code in their unit (kg or lb): the smoothed trend (each day moves a tenth of the way toward that day's weigh-in, so one odd day barely moves it), the newest weigh-in, whether the trend is stale (no weigh-in for over a week), the trend's change per week over 28 days, the highest, lowest and the change over the last 30 days, the newest 14 weigh-ins with their trend and change, and the active goal: its direction, start, target and target day, the verdict today (on_track; ahead when the trend is further toward the target than the goal line; behind when it is not; each within a tolerance; no_data with too few weigh-ins; stale while the trend is stale: say since when the owner last weighed in, and give no verdict, gap, percent done or pace needed, the owner is neither ahead nor behind on a held number), the gap to the goal line (a maintain goal's gap is rounded up to a tenth, so it never reads as the tolerance), the change per week needed and achieved, percent done, distance and days left (with fewer than 7 days to the target day, and after it, the change per week needed is null, and never say a rate a week to the target then: up to the target day say the days and the distance left; once today is later than the target day say that day has passed; the change per week needed is null too once the trend has reached a loss or gain target, at it or past it, as far as one decimal says, when distance left is 0 to one decimal, such as 0.03: say the target is reached, never a rate back toward it; and it is null while the trend is stale: say there is no recent weigh-in to judge the pace on), the next milestone and every milestone with its status (hit, missed, ahead, on_track, behind, no_data; no_data is also a milestone still ahead while the trend is stale, and one whose day fell more than a week after the last weigh-in: say it is not judged yet, never hit or missed). A change is given as its size, never signed, and its direction (up, down or flat): say it in words, such as 'down 0.4 kg a week', never with a minus sign. A computed figure has its value, unit, method (put it in the [metric method=…] tag) and sources; a recorded weigh-in is a fact with its source. Say a rate or a verdict only as the output states it, and never state a figure that is null. status insufficient_data means no weigh-in has been logged: say so, never a zero.",
 	input: z.object({}),
 	output: weightOutput,
 	run: async (_input, ctx: Ctx) =>

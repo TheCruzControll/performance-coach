@@ -7,9 +7,10 @@
  *   goal) reads the trend, the change per week and the goal, and states whether the trend is ahead
  *   of the goal line, behind it or on track, with the gap, as the tool gave the verdict. With a
  *   week or more to the target it gives the change per week the target needs; in its final week,
- *   once the trend has reached the target (to one decimal) and while the trend is stale, the tool
- *   gives none, so it says when the target is due and how far the trend is from it, or that it has
- *   reached it.
+ *   and once the trend has reached the target (to one decimal), the tool gives none, so it says
+ *   when the target is due and how far the trend is from it, or that it has reached it. While the
+ *   trend is stale the tool gives no verdict and no gap: it says since when there is no weigh-in
+ *   and judges nothing.
  * With no weigh-in logged, it says so and gives no figure.
  */
 import { isReached, type Direction } from '../../../../domain/analytics/weight-goal.ts';
@@ -40,7 +41,7 @@ interface WeighIn {
 }
 interface Goal {
 	direction: Direction;
-	verdict: 'ahead' | 'behind' | 'on_track' | 'no_data';
+	verdict: 'ahead' | 'behind' | 'on_track' | 'stale' | 'no_data';
 	targetOn: string;
 	gap: Figure | null;
 	/** Null: fewer than 7 days to the target day, after it, target reached, or the trend stale. */
@@ -97,7 +98,11 @@ function targetLine(goal: Goal, unit: string, today: string): string[] {
 	];
 }
 
-function goalLine(goal: Goal, unit: string, today: string): string[] {
+function goalLine(goal: Goal, unit: string, today: string, lastOn: string): string[] {
+	if (goal.verdict === 'stale')
+		return [
+			`[note] You have not weighed in since ${lastOn}, so your trend is held and I will not call you ahead of or behind your goal line until you do.`
+		];
 	if (goal.verdict === 'no_data' || goal.gap === null)
 		return ['[note] There are not enough weigh-ins around the start of your goal to judge it yet.'];
 	const where =
@@ -122,7 +127,7 @@ function weightAnswer(context: MockContext): string {
 					`[metric method=${weeklyRate.method}] Your trend is ${pace(weeklyRate, unit)} ${cite(weeklyRate.sources[0]!)}.`
 				]
 			: []),
-		...(goal ? goalLine(goal, unit, today) : []),
+		...(goal ? goalLine(goal, unit, today, latest.day) : []),
 		'[note] These numbers show where your weight is moving, not why.'
 	].join('\n\n');
 }

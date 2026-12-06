@@ -572,6 +572,15 @@ describe('a stale weight (D)', () => {
 		expect(stale.chart!.from).toBe(`${kg('80.0')} in October`);
 	});
 
+	it('reads the domain’s own rule: a stale trend has the status stale, with no verdict to say', () => {
+		const goal = { startOn: day(-40), startWeight: 82, targetOn: day(70), targetWeight: 78 };
+		const held = viewOf({ weighIns: D, goal });
+		expect(held.goal?.status.verdict).toBe('stale');
+		// A fresh trend on the same goal is judged, and says its pace needed in How.
+		const fresh = viewOf({ weighIns: daily(-30, -1), goal });
+		expect(fresh.goal?.status.verdict).toMatch(/^(on_track|ahead|behind)$/);
+	});
+
 	it('judges nothing in How: no pace needed, and no milestone ahead is judged on the old trend', () => {
 		const goal = {
 			startOn: day(-40),

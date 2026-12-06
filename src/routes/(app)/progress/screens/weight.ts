@@ -12,7 +12,7 @@
  */
 import { MONTHLY_AFTER_WEEKS } from '#lib/domain/analytics/periods.ts';
 import { STALE_DAYS, TOLERANCE } from '#lib/domain/analytics/weight.ts';
-import { goalLine } from '#lib/domain/analytics/weight-goal.ts';
+import { goalLine, isJudged } from '#lib/domain/analytics/weight-goal.ts';
 import { addDays, daysBetween, mondayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { BODY_WEIGHT_RANGE } from '#lib/domain/profile/catalog.ts';
@@ -114,10 +114,10 @@ export function slotPoints(
 	});
 }
 
-/** The goal as the sentence reads it; null with none, or when its verdict is `no_data`. */
+/** The goal as the sentence reads it; null with none, or when it is not judged (`no_data` or `stale`). */
 function goalFacts(view: WeightView): GoalFacts | null {
 	const goal = view.goal;
-	if (!goal || goal.status.verdict === 'no_data') return null;
+	if (!goal || !isJudged(goal.status)) return null;
 	return {
 		direction: goal.direction,
 		targetWeight: goal.targetWeight,
@@ -344,10 +344,10 @@ export function weightScreen(view: WeightView): ProgressScreen {
 			)
 		);
 		// A stale weight says when and no verdict (D9). That is the domain's rule (weight-goal.ts, 5):
-		// a stale trend gives no required rate and judges no milestone on the number it holds, one
-		// still ahead or one whose day fell in the gap, so the figures here say what the coach and the
-		// weekly review say.
-		const needed = goal.status.verdict === 'no_data' ? null : goal.status.requiredRate;
+		// a stale trend has the status `stale`, with no verdict and no required rate, and judges no
+		// milestone on the number it holds, one still ahead or one whose day fell in the gap, so the
+		// figures here say what the coach and the weekly review say.
+		const needed = isJudged(goal.status) ? goal.status.requiredRate : null;
 		if (needed !== null)
 			figures.push(figure('needed', 'Needed a week', needed, signedWeightText(needed, unit)));
 		for (const milestone of goal.milestones) {
