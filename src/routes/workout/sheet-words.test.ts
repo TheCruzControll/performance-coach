@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { workoutDayKits } from '../../../tests/fixtures/workout-day';
 import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
-import { clockLine, restRowWords, sessionMenuRows } from './sheet-words.ts';
+import { createMutation, type LoggedSet, type Mutation } from '#lib/domain/workout/index.ts';
+import { project } from '#lib/domain/workout/project.ts';
+import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
+import {
+	clockLine,
+	finishEarlyWords,
+	openPlanned,
+	restRowWords,
+	sessionMenuRows
+} from './sheet-words.ts';
 
 describe('clockLine (A9: the line under the clock sheet’s title)', () => {
 	it('says the time and that everything is saved once synced', () => {
@@ -65,5 +75,131 @@ describe('sessionMenuRows (the class’s rows in the × menu)', () => {
 		expect(sessionMenuRows({ onswap: null, askHref: ask })).toEqual([
 			{ id: 'menu-ask-coach', label: 'Ask the coach', href: ask }
 		]);
+	});
+});
+
+describe('openPlanned (S9: the planned sets "Finish here" would leave as not done)', () => {
+	const KIT = workoutDayKits({ date: '2026-11-06' }).strength;
+	const W = '00000000-0000-4000-8000-0000000000f1';
+	const T0 = Date.parse('2026-11-06T18:00:00.000Z');
+	let ids = 0;
+	const fresh = () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}`;
+	const at = (minutes = 0) => new Date(T0 + minutes * 60_000).toISOString();
+	const planned = KIT.exercises.reduce((n, e) => n + e.sets.length, 0);
+
+	const start = createMutation(
+		'workout.start',
+		{
+			workoutId: W,
+			at: at(),
+			payload: {
+				kind: 'strength',
+				title: KIT.title,
+				sessionType: KIT.sessionType,
+				discipline: KIT.discipline,
+				plannedSessionId: KIT.plannedSessionId,
+				plannedLineage: KIT.plannedLineage,
+				programId: KIT.programId
+			}
+		},
+		fresh
+	);
+	const NONE: LoggedSet = {
+		reps: null,
+		seconds: null,
+		metres: null,
+		weight: null,
+		assistance: null,
+		unit: 'kg',
+		rpe: null,
+		missedReps: 0,
+		isWarmup: false,
+		isExtra: false
+	};
+	const log = (position: number, setIndex: number, values: Partial<LoggedSet> = {}) =>
+		createMutation(
+			'set.log',
+			{
+				workoutId: W,
+				at: at(setIndex),
+				payload: {
+					position,
+					plannedLineage: KIT.exercises[position - 1]!.plannedLineage,
+					setIndex,
+					exerciseId: KIT.exercises[position - 1]!.exercise.id,
+					...NONE,
+					reps: 5,
+					weight: 100,
+					...values
+				}
+			},
+			fresh
+		);
+	const skip = (position: number, setIndex: number) =>
+		createMutation(
+			'set.skip',
+			{
+				workoutId: W,
+				at: at(20 + setIndex),
+				payload: {
+					position,
+					plannedLineage: KIT.exercises[position - 1]!.plannedLineage,
+					setIndex,
+					exerciseId: KIT.exercises[position - 1]!.exercise.id,
+					unit: 'kg'
+				}
+			},
+			fresh
+		);
+	const viewOf = (pending: Mutation[]) =>
+		project(strengthTable, {
+			workoutId: W,
+			kit: KIT,
+			canonical: null,
+			pending: [start, ...pending]
+		})!;
+
+	it('is the whole plan with nothing logged', () => {
+		expect(planned).toBe(16);
+		expect(openPlanned(viewOf([]))).toBe(16);
+	});
+
+	it('takes off each set done and each set skipped', () => {
+		expect(openPlanned(viewOf([log(1, 1)]))).toBe(15);
+		expect(openPlanned(viewOf([log(1, 1), skip(1, 2), skip(1, 3)]))).toBe(13);
+	});
+
+	it('does not count an extra set against the plan', () => {
+		const extra = log(1, 9, { isExtra: true });
+		expect(openPlanned(viewOf([log(1, 1), extra]))).toBe(15);
+	});
+});
+
+describe('finishEarlyWords (S9: what finishing here keeps and leaves)', () => {
+	it('keeps what is logged and leaves the rest as not done', () => {
+		expect(finishEarlyWords({ open: 16, logged: 1 })).toBe(
+			'Sixteen sets are still open. I’ll keep the one you logged and leave the rest as not done.'
+		);
+		expect(finishEarlyWords({ open: 15, logged: 1 })).toBe(
+			'Fifteen sets are still open. I’ll keep the one you logged and leave the rest as not done.'
+		);
+		expect(finishEarlyWords({ open: 25, logged: 2 })).toBe(
+			'25 sets are still open. I’ll keep the two you logged and leave the rest as not done.'
+		);
+	});
+
+	it('says one set in the singular, and leaves it', () => {
+		expect(finishEarlyWords({ open: 1, logged: 5 })).toBe(
+			'One set is still open. I’ll keep the five you logged and leave it as not done.'
+		);
+	});
+
+	it('with nothing logged, finishes with nothing done', () => {
+		expect(finishEarlyWords({ open: 3, logged: 0 })).toBe(
+			'Three sets are still open. Nothing is logged yet, so it finishes with nothing done.'
+		);
+		expect(finishEarlyWords({ open: 16, logged: 0 })).toBe(
+			'Sixteen sets are still open. Nothing is logged yet, so it finishes with nothing done.'
+		);
 	});
 });

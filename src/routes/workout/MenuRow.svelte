@@ -8,13 +8,15 @@
   a screen or another step, so the chevron without a popup). `trailing` is quiet words at its end
   ('1 of 2 sets'); `current` marks the one current row aria-current="step", its words in 600.
   `onpointerdown` is a row's first touch, for fetching what it opens (Add an exercise's picker).
+  v2/11b (Leaving): `href` makes it a link (Come back to it later), `danger` puts its words in the
+  danger colour (Discard it; never with a chevron), `disabled` holds it while a write is under
+  way (the discard: dimmed, aria-busy).
 -->
 <script lang="ts">
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import type { Snippet } from 'svelte';
 
-	interface Props {
-		onclick: (event: MouseEvent) => void;
+	interface Common {
 		/** It opens another sheet over this one: a chevron at its end. */
 		opens?: boolean;
 		/** It moves on, to a screen or another step: a chevron, and no popup. */
@@ -25,27 +27,49 @@
 		trailing?: string;
 		/** The current one of its rows (All exercises' current exercise). */
 		current?: boolean;
+		/** The words in the danger colour: a way out that cannot be taken back. No chevron. */
+		danger?: boolean;
+		/** Held while a write is under way: dimmed, not pressable, aria-busy. */
+		disabled?: boolean;
 		'data-testid'?: string;
 		children: Snippet;
 	}
 
+	/** A link goes where it says (`href`); a button does (`onclick`), which it must have. */
+	type Props = Common &
+		(
+			| { href: string; onclick?: (event: MouseEvent) => void }
+			| { href?: undefined; onclick: (event: MouseEvent) => void }
+		);
+
 	let {
 		onclick,
+		href,
 		opens = false,
 		next = false,
 		onpointerdown,
 		trailing,
 		current = false,
+		danger = false,
+		disabled = false,
 		'data-testid': testId,
 		children
 	}: Props = $props();
 </script>
 
-<button
-	type="button"
+<!-- A link or a button by `href`, one element: the handlers are a button's or a link's own. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- eslint-disable svelte/no-navigation-without-resolve -- built by the caller with resolve() -->
+<svelte:element
+	this={href ? 'a' : 'button'}
+	type={href ? undefined : 'button'}
+	{href}
 	class="row"
+	class:danger
 	{onclick}
 	{onpointerdown}
+	disabled={href ? undefined : disabled}
+	aria-busy={disabled ? 'true' : undefined}
 	aria-haspopup={opens ? 'dialog' : undefined}
 	aria-current={current ? 'step' : undefined}
 	data-testid={testId}
@@ -53,7 +77,9 @@
 	<span class="words">{@render children()}</span>
 	{#if trailing}<span class="trailing">{trailing}</span>{/if}
 	{#if opens || next}<span class="chevron"><Icon name="chevron-right" size={14} /></span>{/if}
-</button>
+</svelte:element>
+
+<!-- eslint-enable svelte/no-navigation-without-resolve -->
 
 <style>
 	.row {
@@ -87,14 +113,24 @@
 		border-bottom-color: transparent;
 	}
 
+	.danger {
+		color: var(--color-danger);
+	}
+
+	/* Held (the discard under way): the words go quiet, as Button's disabled. */
+	.row:disabled {
+		color: var(--color-text-disabled);
+		cursor: not-allowed;
+	}
+
 	/* ListRow's tint, 8 px past the words (the box-shadow spread), so it never moves the layout. */
-	.row:active {
+	.row:active:not(:disabled) {
 		background: var(--color-surface-2);
 		box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.row:hover {
+		.row:hover:not(:disabled) {
 			background: var(--color-surface-2);
 			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
 		}

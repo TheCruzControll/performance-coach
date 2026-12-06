@@ -14,11 +14,15 @@
   the menu) sits at the end of the title's line too, so finishing never means hunting through the
   menu; the menu keeps Finish workout.
   In the strength workout's focus mode (v2/10d, 7.3) its trigger is the top line's ghost × (`trigger
-  ="close"`, still 'Workout options' until v2/11b's Leaving), and the sheet gains, first, Come back
-  to it later (a link to Today). What the header's Minimise, Previous and Next, the side list and
-  Up next's Add exercise did, the rest's rows and the settings are the clock's sheet's now
-  (ClockSheet.svelte, v2/11a, exported from here so it loads with the menu): the strength view's
-  All exercises and Add an exercise, Pause the rest and Start the rest again, and Rest and sounds.
+  ="close"`, 'Leave the workout'), and the sheet asks to leave (v2/11b, A6): Come back to it later (a
+  link to Today), Finish here and Discard it, three plain rows, no filled button. Finish here goes
+  on to Finish here? (S9: the sets still open and what finishing keeps, then Finish workout, which
+  opens Done) when planned sets are open, else straight to Done; Discard it goes on to Discarding
+  (A7: what discarding does, then Discard it and Keep going). Each step moves the focus to its safe
+  control. What the header's Minimise, Previous and Next, the side list and Up next's Add exercise
+  did, the rest's rows and the settings are the clock's sheet's now (ClockSheet.svelte, v2/11a,
+  exported from here so it loads with the menu): the strength view's All exercises and Add an
+  exercise, Pause the rest and Start the rest again, and Rest and sounds.
   The run and class pages' More menu keeps Finish, Settings and Discard.
   While a class's live screen shows (v2/13, ActiveWorkout.session, Q12) the sheet's first rows are
   its own: Swap to a lighter session (when a lighter format exists), which closes the menu as the
@@ -40,9 +44,11 @@
 	import IconButton from '#lib/ui/components/IconButton.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import { tick } from 'svelte';
+	import { setTally } from '#lib/domain/workout/selectors.ts';
+	import { inSentence } from '#lib/ui/workout/set-screen-words.ts';
 	import MenuRow from './MenuRow.svelte';
 	import type SettingsSheet from './SettingsSheet.svelte';
-	import { sessionMenuRows } from './sheet-words.ts';
+	import { finishEarlyWords, openPlanned, sessionMenuRows } from './sheet-words.ts';
 
 	interface Props {
 		view: WorkoutView;
@@ -58,8 +64,15 @@
 
 	let open = $state(false);
 
+	/** The × asks to leave (v2/11b): the strength workout's focus mode. */
+	const leaving = $derived(trigger === 'close');
+	/** The title as a sentence names it: 'lower body & pull' (A6, A7). */
+	const name = $derived(inSentence(view.workout.title));
+
 	/** The workout as Discard's question shows it, once asked. */
 	let discarding = $state.raw<InProgress | null>(null);
+	/** Finish here? (S9), asked because planned sets are still open. */
+	let early = $state(false);
 	let busy = $state(false);
 	let failed = $state(false);
 	let body = $state<HTMLElement>();
@@ -86,15 +99,34 @@
 		settingsOpen = true;
 	}
 
-	$effect(() => {
-		if (open) return;
+	/** Opened afresh: on its first step, never where the last asking left it. */
+	function openAfresh() {
 		discarding = null;
+		early = false;
 		settingsFailed = false;
-	});
+		open = true;
+	}
 
 	function finish() {
 		open = false;
 		onfinish();
+	}
+
+	/** The safe control of a step: in the body or the footer, both inside this sheet's dialog. */
+	async function focusOn(testId: string) {
+		await tick();
+		body?.closest('dialog')?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
+	}
+
+	/**
+	 * Finish here (A6): Finish here? (S9) when planned sets are open, else Done at once. A tap on
+	 * the closing sheet's row does nothing.
+	 */
+	function finishHere() {
+		if (!open) return;
+		if (openPlanned(view) === 0) return finish();
+		early = true;
+		void focusOn('finish-early-go');
 	}
 
 	/** Swap to a lighter session: the menu closes as the swap's sheet opens. */
@@ -109,13 +141,12 @@
 		const held = await (await start()).inProgress(store).catch(() => null);
 		if (held?.workoutId !== view.workout.id) return;
 		discarding = held;
-		await tick();
-		// Keep it is in the sheet's footer, beside the body rather than in it.
-		body?.closest('dialog')?.querySelector<HTMLElement>('[data-testid="keep-workout"]')?.focus();
+		// Keep it (Keep going) is in the sheet's footer, or its rows: both inside this dialog.
+		await focusOn('keep-workout');
 	}
 
 	async function discard() {
-		if (!discarding) return;
+		if (!discarding || busy) return;
 		busy = true;
 		const { discardInProgress } = await start();
 		const done = await discardInProgress(discarding, { store }).catch(() => false);
@@ -128,11 +159,11 @@
 <span class="trigger" data-trigger={trigger}>
 	<IconButton
 		icon={trigger === 'close' ? 'close' : 'more'}
-		label="Workout options"
+		label={leaving ? 'Leave the workout' : 'Workout options'}
 		onclick={(event) => {
 			// Safari never focuses a tapped button: the sheet returns focus to what has it.
 			(event.currentTarget as HTMLElement).focus();
-			open = true;
+			openAfresh();
 		}}
 		data-testid="workout-menu-button"
 	/>
@@ -140,84 +171,120 @@
 
 <BottomSheet
 	bind:open
-	title={discarding ? 'Discard this workout?' : view.workout.title}
-	description={discarding ? undefined : 'Workout'}
+	title={leaving
+		? discarding
+			? `Discard ${name}?`
+			: early
+				? 'Finish here?'
+				: `Leave ${name}?`
+		: discarding
+			? 'Discard this workout?'
+			: view.workout.title}
+	description={leaving || discarding ? undefined : 'Workout'}
+	footer={leaving ? undefined : actions}
 	data-testid="workout-menu"
 >
 	<div bind:this={body}>
-		{#if session && !discarding}
-			<div class="rows">
-				{#each sessionMenuRows(session) as row (row.id)}
-					{#if row.href}
-						<ListRow icon="coach" title={row.label} href={row.href} data-testid={row.id} />
-					{:else}
-						<MenuRow opens onclick={swap} data-testid={row.id}>{row.label}</MenuRow>
-					{/if}
-				{/each}
-			</div>
-		{/if}
 		{#if discarding}
-			<p class="consequence" data-testid="discard-consequence">
+			<p class={leaving ? 'sentence discard' : 'consequence'} data-testid="discard-consequence">
 				{discarding.startParked === 'refused'
 					? 'The server refused it, so discarding deletes it from this device, with everything logged in it.'
-					: 'Discarding keeps it in your history as abandoned. It never shows as done.'}
+					: leaving
+						? 'It stays in your history as abandoned, with what you logged. It never shows as done.'
+						: 'Discarding keeps it in your history as abandoned. It never shows as done.'}
 			</p>
 			{#if failed}
 				<p class="error" role="alert">Not saved on this device. Try again.</p>
 			{/if}
-		{:else if settingsFailed}
-			<p class="error" role="alert">
-				Couldn't open the settings. Check your connection and try again.
+			{#if leaving}
+				<div class="rows">
+					<MenuRow danger disabled={busy} onclick={discard} data-testid="confirm-discard"
+						>Discard it</MenuRow
+					>
+					<MenuRow disabled={busy} onclick={() => (open = false)} data-testid="keep-workout"
+						>Keep going</MenuRow
+					>
+				</div>
+			{/if}
+		{:else if early}
+			<p class="sentence early" data-testid="finish-early-sentence">
+				{finishEarlyWords({ open: openPlanned(view), logged: setTally(view).done })}
 			</p>
+			<Button size="lg" block onclick={finish} data-testid="finish-early-go">Finish workout</Button>
+			<div class="keep">
+				<Button variant="link" onclick={() => (open = false)} data-testid="finish-early-keep"
+					>Keep going</Button
+				>
+			</div>
+		{:else if leaving}
+			<div class="rows">
+				{@render sessionRows()}
+				<MenuRow href={resolve('/(app)/today')} data-testid="menu-minimise"
+					>Come back to it later</MenuRow
+				>
+				<MenuRow next onclick={finishHere} data-testid="menu-finish">Finish here</MenuRow>
+				<MenuRow next onclick={ask} data-testid="menu-discard">Discard it</MenuRow>
+			</div>
+			<p class="footnote">Coming back keeps the clock and every set. Today holds the way in.</p>
+		{:else}
+			{#if session}
+				<div class="rows">{@render sessionRows()}</div>
+			{/if}
+			{#if settingsFailed}
+				<p class="error" role="alert">
+					Couldn't open the settings. Check your connection and try again.
+				</p>
+			{/if}
 		{/if}
 	</div>
-	{#snippet footer()}
-		<div class="actions">
-			{#if discarding}
-				<Button
-					block
-					variant="secondary"
-					disabled={busy}
-					onclick={() => (discarding = null)}
-					data-testid="keep-workout">Keep it</Button
-				>
-				<Button
-					block
-					variant="danger"
-					icon="trash"
-					loading={busy}
-					onclick={discard}
-					data-testid="confirm-discard">Discard workout</Button
-				>
-			{:else}
-				{#if trigger === 'close'}
-					<Button
-						block
-						variant="secondary"
-						icon="chevron-down"
-						href={resolve('/(app)/today')}
-						data-testid="menu-minimise">Come back to it later</Button
-					>
-				{/if}
-				<Button block icon="check" onclick={finish} data-testid="menu-finish">Finish workout</Button
-				>
-				{#if trigger === 'more'}
-					<Button
-						block
-						variant="secondary"
-						icon="timer"
-						loading={settingsLoading}
-						onclick={settings}
-						data-testid="menu-settings">Settings</Button
-					>
-				{/if}
-				<Button block variant="secondary" icon="trash" onclick={ask} data-testid="menu-discard"
-					>Discard workout</Button
-				>
-			{/if}
-		</div>
-	{/snippet}
 </BottomSheet>
+
+{#snippet sessionRows()}
+	{#if session}
+		{#each sessionMenuRows(session) as row (row.id)}
+			{#if row.href}
+				<ListRow icon="coach" title={row.label} href={row.href} data-testid={row.id} />
+			{:else}
+				<MenuRow opens onclick={swap} data-testid={row.id}>{row.label}</MenuRow>
+			{/if}
+		{/each}
+	{/if}
+{/snippet}
+
+{#snippet actions()}
+	<div class="actions">
+		{#if discarding}
+			<Button
+				block
+				variant="secondary"
+				disabled={busy}
+				onclick={() => (discarding = null)}
+				data-testid="keep-workout">Keep it</Button
+			>
+			<Button
+				block
+				variant="danger"
+				icon="trash"
+				loading={busy}
+				onclick={discard}
+				data-testid="confirm-discard">Discard workout</Button
+			>
+		{:else}
+			<Button block icon="check" onclick={finish} data-testid="menu-finish">Finish workout</Button>
+			<Button
+				block
+				variant="secondary"
+				icon="timer"
+				loading={settingsLoading}
+				onclick={settings}
+				data-testid="menu-settings">Settings</Button
+			>
+			<Button block variant="secondary" icon="trash" onclick={ask} data-testid="menu-discard"
+				>Discard workout</Button
+			>
+		{/if}
+	</div>
+{/snippet}
 
 {#if Settings}<Settings bind:open={settingsOpen} />{/if}
 
@@ -230,6 +297,36 @@
 	.trigger[data-trigger='close'] :global(.icon-btn svg) {
 		width: 1rem;
 		height: 1rem;
+	}
+
+	/* A6's footnote, S9's and A7's sentences (Paper: 16 under the rows, 32 and 12 above the next). */
+	.sentence {
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+	}
+
+	.discard {
+		margin-bottom: var(--space-3);
+	}
+
+	.early {
+		margin-bottom: var(--space-8);
+	}
+
+	.footnote {
+		margin-top: var(--space-4);
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+	}
+
+	.keep {
+		display: flex;
+		justify-content: center;
+		margin-top: var(--space-5);
+	}
+
+	.error + .rows {
+		margin-top: var(--space-3);
 	}
 
 	.consequence {

@@ -42,7 +42,7 @@ import { PROGRAM_TZ, seedProgram } from './program-support';
 import { resetReviews, seedReview } from './review-support';
 import { gotoHydrated, query, resetTrainingProfile, signedOut } from './support';
 import { startFromKit } from './workout-start-support';
-import { enterNumbers } from './workout-support';
+import { enterNumbers, finishFromLeaving } from './workout-support';
 
 const DIR = 'test-results/gallery';
 /** The app's saved display preferences (src/lib/client/preferences.svelte.ts PREFERENCES_KEY). */
@@ -339,8 +339,7 @@ const GROUPS: Group[] = [
 				await expect(actions).toBeVisible();
 				await page.keyboard.press('Escape');
 				await expect(actions).toBeHidden();
-				await page.getByTestId('workout-menu-button').click();
-				await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
+				await finishFromLeaving(page);
 				await expect(page.getByTestId('finish-sheet')).toBeVisible();
 			});
 		}

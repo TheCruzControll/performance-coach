@@ -370,6 +370,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   the rest again are the clock's sheet's rows (v2/11a) while a rest runs,
   on the resting screen, a set not saved included; with auto-start off, a set starts no rest and
   the workout offers none (Train's More keeps its rest timer). Closes on the owner's answer to Q5.
+- **Finish workout in Finish here? opens Done, not a finish (Q8, the default built by v2/11b).**
+  The ×'s Finish here asks 'Finish here?' when planned sets are open, and its Finish workout opens
+  Done, whose own Finish commits, so the note and the minutes stay one tap away. The alternative is
+  to commit at once (one tap fewer, no note or minutes there). Closes on the owner's answer to Q8.
+- **The More menu on the run and class pages still has the v1 words (v2/11b).** Finish workout,
+  Settings and Discard workout, with 'Keep it', stay buttons in a footer: only the strength
+  workout's × leaves in rows. Closes with v2/13d and v2/13f, which move those pages to the top
+  line's ×.
 - **`/design` → Workout does not show the clock's sheet (v2/11a).** Its spec (§20) asks for a
   specimen of `ClockSheet` beside the set's sheets, running and paused with a rest held; the build
   left `WorkoutPanel.svelte` alone while `v2/13a` edits it. Until then the sheet is audited and

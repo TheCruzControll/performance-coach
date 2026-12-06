@@ -499,6 +499,10 @@ export async function finishWorkout(page: Page): Promise<void> {
 	await page.getByTestId('workout-menu-button').click();
 	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
 	const done = page.getByTestId('finish-sheet');
+	// Planned sets still open: Finish here? asks first (v2/11b, S9); Finish workout goes on to Done.
+	const early = page.getByTestId('finish-early-go');
+	await expect(early.or(done)).toBeVisible();
+	if (await early.isVisible()) await early.click();
 	await expect(done.getByTestId('workout-summary')).toBeVisible();
 	await done.getByTestId('finish-done').click();
 }

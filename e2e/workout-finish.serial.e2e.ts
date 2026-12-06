@@ -2,7 +2,8 @@
  * Finishing a strength workout on /workout (v2/10g: That was the last set, Done and Finished, the
  * Shell's FinishScreen; WorkoutMenu; fix/workout.ts's FinishSheet), against the real server:
  * - The last Done starts no rest: That was the last set says the count, and its Finish opens Done.
- *   The menu's Finish workout opens Done too, the planned sets left open said in its line.
+ *   The × menu's Finish here opens Done too, through Finish here? while planned sets are open
+ *   (v2/11b, S9), the planned sets left open said in Done's line.
  * - Done's three facts: the sets against the plan, the heaviest weight (plain) or a new best by
  *   e1RM, to 0.5 kg ('New best, estimated', the others counted), and the average effort, absent
  *   when no set was rated; a new best's sentence once Finished. Finish carries the average effort
@@ -44,6 +45,7 @@ import {
 	afterDone,
 	enterNumbers,
 	expectFocusColumn,
+	finishFromLeaving,
 	gotoWorkout,
 	historyAfterDone,
 	injectMutation,
@@ -192,11 +194,9 @@ const finishes = async (clientId: string) =>
 		)
 	)[0]!.n;
 
-/** Opens Done from the × menu's Finish workout. */
+/** Opens Done from the × menu's Finish here (through Finish here? when planned sets are open). */
 async function openFinish(page: Page) {
-	await menuButton(page).click();
-	await expect(menu(page)).toBeVisible();
-	await menu(page).getByTestId('menu-finish').click();
+	await finishFromLeaving(page);
 	await expect(sheet(page)).toBeVisible();
 }
 
@@ -485,10 +485,16 @@ test.describe('finishing a workout', () => {
 		expect(Math.abs(clockAfter.x - clockBefore.x)).toBeLessThanOrEqual(1);
 		expect(Math.abs(closeAfter.x - closeBefore.x)).toBeLessThanOrEqual(1);
 
-		// The menu keeps Finish workout: Done, whose line says what is still open.
+		// The menu keeps Finish here: with sets open it asks first (S9, what it keeps and leaves),
+		// then Done, whose line says what is still open.
 		await menuButton(page).click();
 		await expect(menu(page).getByTestId('menu-finish')).toBeVisible();
 		await menu(page).getByTestId('menu-finish').click();
+		await expect(menu(page).getByRole('heading', { name: 'Finish here?' })).toBeVisible();
+		await expect(menu(page).getByTestId('finish-early-sentence')).toHaveText(
+			/ sets are still open\. I’ll keep the one you logged and leave the rest as not done\.$/
+		);
+		await menu(page).getByTestId('finish-early-go').click();
 		await expect(sheet(page)).toBeVisible();
 		await expect(sheet(page).getByTestId('finish-sentence')).toContainText(
 			'planned sets are still open'
@@ -789,7 +795,7 @@ test.describe('discarding a workout', () => {
 		await menuButton(page).click();
 		await menu(page).getByTestId('menu-discard').click();
 		await expect(menu(page).getByTestId('discard-consequence')).toHaveText(
-			'Discarding keeps it in your history as abandoned. It never shows as done.'
+			'It stays in your history as abandoned, with what you logged. It never shows as done.'
 		);
 		await expect(menu(page).getByTestId('keep-workout')).toBeFocused();
 		await captureScreen(page, testInfo, 'workout-discard');
@@ -820,7 +826,7 @@ test.describe('discarding a workout', () => {
 			await menu(page).getByTestId('menu-discard').click();
 			// Its start may already have reached the server, so it is abandoned, not deleted.
 			await expect(menu(page).getByTestId('discard-consequence')).toHaveText(
-				'Discarding keeps it in your history as abandoned. It never shows as done.'
+				'It stays in your history as abandoned, with what you logged. It never shows as done.'
 			);
 			await menu(page).getByTestId('confirm-discard').click();
 			await expect(page.getByTestId('workout-empty')).toBeVisible();
@@ -917,6 +923,9 @@ test.describe('on a desktop window', () => {
 		await page.keyboard.press('Enter');
 		await expect(menu(page)).toBeVisible();
 		await menu(page).getByTestId('menu-finish').focus();
+		await page.keyboard.press('Enter');
+		// Nothing is logged: Finish here? asks first, and its Finish workout takes the focus.
+		await expect(menu(page).getByTestId('finish-early-go')).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(sheet(page)).toBeVisible();
 		await expect(sheet(page).getByRole('heading', { level: 2 })).toBeFocused();

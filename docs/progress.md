@@ -259,6 +259,26 @@ and updates milestones.md.
   transition that never began (`BottomSheet` now closes it at once), and a second tap on a
   closing sheet's row undid the first (`ClockSheet` ignores it). The e2e run and the unit run
   are CI's to prove.
+- **Instrument v2 the × asks to leave (`v2/11b`), the second of eleven for `v2/11`.** The strength
+  workout's top-line × is named 'Leave the workout' and opens three rows, no filled button, titled
+  'Leave lower body & pull?' (`WorkoutMenu.svelte`, `trigger="close"`): Come back to it later (a
+  link to Today), Finish here and Discard it, with 'Coming back keeps the clock and every set.
+  Today holds the way in.' under them. Finish here with planned sets open goes on to 'Finish
+  here?', a sentence of what it keeps and leaves as not done (`finishEarlyWords`, `openPlanned`,
+  both in `sheet-words.ts`) and Finish workout, which opens Done (Q8's default), with Keep going
+  under it; with none open it opens Done at once. Discard it goes on to 'Discard lower body &
+  pull?': what discarding does, then a red Discard it and Keep going as rows, Keep going focused.
+  Every opening is the first step. `MenuRow` gains `href` (a link), `danger` and `disabled` (dimmed,
+  `aria-busy`); `inSentence` and `upperFirst` moved from `finish.ts` into `set-screen-words.ts`.
+  The More menu on the run and class pages is unchanged, and a class's Swap and Ask the coach rows
+  lead the three when its live screen is up (v2/13b). New: `workout-leave.e2e.ts` and its desktop
+  twin; `finishFromLeaving` in `workout-support.ts` replaces the `menu-finish` walks, and
+  `workout-settings.e2e.ts` gains the More menu's Settings test that v2/11a's review asked for.
+  Estimated precache cost (the changed files compiled and minified, decoded): about +4.0 KB (the
+  menu's chunk +2.7 KB JS and +0.5 KB CSS, `MenuRow` +0.1 and +0.2, `sheet-words.ts` +0.5,
+  `set-screen-words.ts` +0.3, `finish.ts` -0.2) and no new file, over the row's +1.5 KB per
+  sub-row; CI's `pnpm budgets` has the measure, and `v2/11d`, `v2/11f`, `v2/11h` and `v2/11i` carry
+  the deletions that pay for it. The e2e and unit runs are CI's to prove.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
   Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
