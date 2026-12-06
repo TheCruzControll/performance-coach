@@ -1,7 +1,8 @@
 /**
  * Logging a set in a desktop window (1440 × 900): the set screen sits in the main column, not
- * fixed (v2/10d; v2/10e centres it); its numbers (N1) and Done work by keyboard alone, in the
- * strength screens' focus order (3.3); and every control shows a hover and a focus state.
+ * fixed (v2/10d), the 390 px column centred both ways (v2/10e); its numbers (N1) and Done work by
+ * keyboard alone, in the strength screens' focus order (3.3); and every control shows a hover and
+ * a focus state.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Mutation } from '../src/lib/domain/workout';
@@ -9,6 +10,7 @@ import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import {
+	expectFocusColumn,
 	gotoWorkout,
 	openSets,
 	readOutbox,
@@ -80,6 +82,8 @@ test.describe('logging a set on a desktop', () => {
 		expect(Math.abs(box.y - column.y), 'first in the column').toBeLessThanOrEqual(1);
 		expect(box.x).toBeGreaterThanOrEqual(column.x - 1);
 		expect(box.x + box.width).toBeLessThanOrEqual(column.x + column.width + 1);
+		// The column is Paper's 390 px, centred across the window and down the room (v2/10e).
+		await expectFocusColumn(page, logger(page));
 		// Done inside the window, under the numerals.
 		const action = await boxOf(done(page));
 		const xl = await boxOf(logger(page).getByTestId('set-xl'));

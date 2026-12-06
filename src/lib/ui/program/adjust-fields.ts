@@ -10,12 +10,15 @@
  * - run: Repeats (its repeat group's), Distance, Time, Fastest and Slowest pace, and Effort;
  *   Distance leads, else Time, else Repeats;
  * - another session (a class): Length, then Effort; Length leads.
- * Each step holds what the planner writes, so a stored value is a whole number of steps: its
- * stepper shows it as stored, leaves it so when it is only looked at, and steps from it by one
+ * Each step holds what the planner writes as a rule, so such a value is a whole number of steps:
+ * its stepper shows it as stored, leaves it so when it is only looked at, and steps from it by one
  * step. A share of a 1RM steps by half a percent (the planner's are 2.5 % apart: 72.5 %), a pace by
  * a second (the planner's are whole seconds: 5:47), and a time of 10 min or more by 30 s (a deload
- * cuts a run to 30 s). A value cut to fit a shorter session (whole metres, seconds or minutes) can
- * fall between steps: the stepper keeps it until it is stepped, then steps onto the step.
+ * cuts a run to 30 s). Some stored values fall between steps all the same: one cut to fit a shorter
+ * session (whole metres, seconds or minutes), and a share of a 1RM that results moved (a weekly
+ * review or the next block, domain/programming/results.ts), which is the load it moved to over
+ * the 1RM, to four places. The stepper keeps such a value until it is stepped, then steps onto
+ * the step.
  * Pure: the sheet and its host (the title while the sheet loads) read it, and the unit tests.
  */
 import { distance } from '#lib/domain/training/describe.ts';
@@ -231,13 +234,14 @@ function segmentFields(s: AdjustSegment, unit: ProfileDistanceUnit): AdjustField
 		});
 	}
 	// Paces are kept per km, in whole seconds as the planner sets them (5:47), and shown per the
-	// owner's unit.
+	// owner's unit. Page Up and Page Down move them by 15 s, a useful jump from a 1 s step.
 	const paceWords = (v: number) => `${formatDuration(convertPace(v, 'km', unit))} per ${unit}`;
 	const pace = {
 		question: 'How fast instead',
 		unit: () => `/${unit}`,
 		min: 120,
 		step: 1,
+		bigStep: 15,
 		format: (v: number) => formatDuration(convertPace(v, 'km', unit)),
 		parse: (text: string) => {
 			const seconds = parseDuration(text);

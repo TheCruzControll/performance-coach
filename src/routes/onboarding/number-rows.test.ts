@@ -3,10 +3,11 @@
  * schema's (its ends pass, a step past either is refused on the row's own field), its suggestion is
  * inside it, it reads and sets the field it names in Profile's draft (the payload then carries
  * it), and its answer reads as Profile's row does. Its stepper keeps an answer Profile saved off
- * the row's step.
+ * the row's step, and moves it by its own last place.
  */
 import { describe, expect, it } from 'vitest';
 import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
+import { clampRound, committed, type StepperScale } from '#lib/ui/components/number-stepper.ts';
 import {
 	muayThaiDraft,
 	runningDraft,
@@ -163,10 +164,39 @@ describe('the Running and Muay Thai rows', () => {
 });
 
 describe('stepperFor, the stepper a row opens', () => {
-	/** What the stepper makes of its number when it is left or stepped (NumberStepper's clampRound). */
+	/** NumberStepper's scale for a row's stepper (its places: `decimals`, else the step's own). */
+	const scale = (row: NumberRow<unknown>, grid: ReturnType<typeof stepperFor>): StepperScale => ({
+		min: row.min,
+		max: row.max,
+		step: grid.step,
+		places: grid.decimals ?? String(grid.step).split('.')[1]?.length ?? 0
+	});
+	/** What the stepper makes of its number when it is stepped or typed over (clampRound). */
 	const settle = (n: number, { step, decimals }: ReturnType<typeof stepperFor>) =>
 		Number((Math.round(n / step) * step).toFixed(decimals ?? 0));
 	const row = (id: string) => rows('km').find((r) => r.row.id === id)!.row;
+
+	it('needs no help to keep an answer opened and left: the stepper stores nothing untouched', () => {
+		// Since NumberStepper's commit rule (number-stepper.ts), a focus that types nothing stores
+		// nothing, on the row's own step or stepperFor's: the answer is kept either way.
+		const week = row('run-week-distance');
+		for (const grid of [stepperFor(week, 24), stepperFor(week, 24.5)]) {
+			expect(committed('24.5', false, () => scale(week, grid))).toBeNull();
+		}
+	});
+
+	it('moves an answer off the row’s step by its own last place, and keeps one typed to it', () => {
+		const week = row('run-week-distance');
+		const fine = stepperFor(week, 24.5);
+		const coarse = stepperFor(week, 24);
+		// + and − from 24.5 km: a tenth each way, where the whole-km step would land unevenly.
+		expect(clampRound(24.5 + fine.step, scale(week, fine))).toBe(24.6);
+		expect(clampRound(24.5 - fine.step, scale(week, fine))).toBe(24.4);
+		expect(clampRound(24.5 + coarse.step, scale(week, coarse))).toBe(26);
+		// 24.7 typed over 24.5 is kept as typed; on the whole-km step it would be 25.
+		expect(committed('24.7', true, () => scale(week, fine))).toBe(24.7);
+		expect(committed('24.7', true, () => scale(week, coarse))).toBe(25);
+	});
 
 	it('steps as its row does with no answer, or one on the row’s step', () => {
 		for (const { row: each } of rows('km')) {
@@ -182,10 +212,11 @@ describe('stepperFor, the stepper a row opens', () => {
 		const pace = row('run-pace');
 		expect(stepperFor(week, 24.5)).toEqual({ step: 0.1, decimals: 1 });
 		expect(stepperFor(pace, 347)).toEqual({ step: 1, decimals: 0 });
-		// Opened and left, through the number or not: the answer as it was.
+		// On its own last place the answer is on the grid: typed back over itself, it stays.
 		expect(settle(24.5, stepperFor(week, 24.5))).toBe(24.5);
 		expect(settle(347, stepperFor(pace, 347))).toBe(347);
-		// The row's own step would have moved it: 24.5 km to 25 (the half rounds up), 5:47 to 5:45.
+		// The row's own step would round it once typed over: 24.5 km to 25 (the half rounds up),
+		// 5:47 to 5:45.
 		expect(settle(24.5, stepperFor(week, 24))).toBe(25);
 		expect(settle(347, stepperFor(pace, 345))).toBe(345);
 		// − and + move it evenly, from where it is.

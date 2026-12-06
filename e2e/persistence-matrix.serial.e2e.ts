@@ -45,6 +45,7 @@ import {
 	afterDone,
 	closeSheet,
 	exerciseName,
+	expectFocusColumn,
 	gotoWorkout,
 	goToExercise,
 	injectMutation,
@@ -339,6 +340,8 @@ test.describe('a browser crash and reopen', () => {
 						Math.abs(rest.y - main.y),
 						'the resting screen first in the main column'
 					).toBeLessThanOrEqual(1);
+					// The desk's 390 px column, centred both ways (v2/10e).
+					await expectFocusColumn(page, page.getByTestId('rest-timer'));
 					// All exercises (the × menu's, the side list's home since v2/10d) marks the resumed
 					// exercise current, with its planned sets done (extra sets never count).
 					await (await openMenu(page)).getByTestId('menu-exercises').click();

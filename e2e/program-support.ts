@@ -74,6 +74,26 @@ export async function expectRightPanel(dialog: Locator) {
 	expect(Math.abs(box.height - window.height), 'as tall as the window').toBeLessThanOrEqual(1);
 }
 
+/**
+ * From 1024 px a session's edit opens over Change's right-hand panel as BottomSheet's dialog:
+ * centred in the window, at most 32 rem wide, the panel still open under it (v2/08c).
+ */
+export async function expectDialogOverPanel(page: Page, dialog: Locator, panel: Locator) {
+	await expect(dialog).toBeVisible();
+	const sheet = sheetPanel(dialog).first();
+	await expect
+		.poll(() => sheet.evaluate((el) => el.getAnimations().length), { message: 'opened' })
+		.toBe(0);
+	const box = (await sheet.boundingBox())!;
+	const width = await page.evaluate(() => document.documentElement.getBoundingClientRect().width);
+	const off = box.x + box.width / 2 - width / 2;
+	expect(Math.abs(off), `the dialog is ${off.toFixed(1)}px off the window's centre`).toBeLessThan(
+		1.5
+	);
+	expect(box.width, 'at most 32rem wide').toBeLessThanOrEqual(32 * 16 + 1);
+	await expect(panel).toBeVisible();
+}
+
 /** The owner's time zone in program specs: a zone with daylight saving, so neither UTC nor fixed. */
 export const PROGRAM_TZ = 'Europe/London';
 

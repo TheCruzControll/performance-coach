@@ -17,9 +17,10 @@
  *
  * 1. Today → Continue onboarding: three goals (a Muay Thai fight six weeks out, a marathon and a
  *    strength goal), a body-weight target by fight night, every 1RM blank and a real schedule
- *    (five days of Monday to Saturday, a Muay Thai class on Tuesday and Thursday evenings);
- *    Build my program from Today. The plan breaks no 'avoid' rule; Train shows its findings and
- *    the season. Every week of the camp, on Train and in Postgres, is that schedule: five
+ *    (Monday to Saturday, a Muay Thai class on Tuesday and Thursday evenings; Profile → Schedule
+ *    then sets five days of the six); Build my program from Today. The plan breaks no 'avoid'
+ *    rule; Train shows its findings and the season. Every week of the camp, on Train and in
+ *    Postgres, is that schedule: five
  *    training days, the class on each of its days at its time, nothing on Sunday, and strength,
  *    runs and Muay Thai, fight week's strength only what the fight camp's rule leaves (S10): none
  *    after the fight's day less five, each of the camp's lifts kept by then or left out with a
@@ -138,8 +139,8 @@ import { weekEvaluation } from './periodisation-support';
 import { openMore, PROGRAM_TZ, sessionLine, weekViolations } from './program-support';
 import { fightNight, firstMonday, week1Ahead, weekOf } from './season-calendar';
 import {
+	answerWeek,
 	captureScreen,
-	fillSchedule,
 	gotoHydrated,
 	openProfile,
 	query,
@@ -426,7 +427,10 @@ const STRENGTH_GOAL = 'Squat and deadlift stronger';
 const START_WEIGHT = 82.4;
 const TARGET_WEIGHT = 79;
 
-/** The schedule onboarding enters: the days open to training (no Sunday) and how many of them. */
+/**
+ * The schedule: the days open to training (no Sunday), which onboarding enters, and how many of
+ * them, which Profile sets after it (onboarding's days a week are the days ticked).
+ */
 const OPEN_DAYS: readonly Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const TRAINING_DAYS = 5;
 /** The owner's Muay Thai class, a fixed commitment: its name, days and time, nothing else told. */
@@ -514,9 +518,10 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 		await moveOn(page, 'skip', to);
 	}
 
-	// Monday to Saturday, mornings or evenings, 5 days, Muay Thai on Tuesday and Thursday evenings.
-	await fillSchedule(page, {
-		available: OPEN_DAYS.map((day) => WEEKDAY_INFO[day].label),
+	// Monday to Saturday (onboarding's days a week are the days ticked: six), mornings or evenings,
+	// Muay Thai on Tuesday and Thursday evenings. Five of the six are set in Profile, below.
+	await answerWeek(page, {
+		days: OPEN_DAYS.map((day) => WEEKDAY_INFO[day].label),
 		times: ['Morning', 'Evening'],
 		classes: [
 			{
@@ -527,10 +532,7 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 			}
 		]
 	});
-	const days = scheduleDays(page);
-	await expect(days).toHaveValue('4');
-	await days.fill(String(TRAINING_DAYS));
-	await expect(days).toHaveValue(String(TRAINING_DAYS));
+	await expect(page.getByTestId('commitment')).toHaveCount(1);
 	await shoot(page, testInfo, '1-onboarding-schedule');
 	await moveOn(page, 'continue', 'body');
 
@@ -550,7 +552,9 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	await expect(page.getByTestId('summary-strength').getByTestId('summary-week-one')).toContainText(
 		'Week one'
 	);
-	await expect(page.getByTestId('summary-schedule')).toContainText(`${TRAINING_DAYS} days a week`);
+	await expect(page.getByTestId('summary-schedule')).toContainText(
+		`${OPEN_DAYS.length} days a week`
+	);
 	await shoot(page, testInfo, '1-onboarding-review');
 	await page.getByTestId('step-continue').click();
 	await expect(page).toHaveURL('/today');
@@ -568,6 +572,29 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	expect(await goalRanking()).toEqual([FIGHT, MARATHON, STRENGTH_GOAL]);
 	story.weights.push({ day: today(), kg: START_WEIGHT });
 	expect(await weighIns()).toEqual(story.weights);
+	await trainingDaysInProfile(page);
+}
+
+/**
+ * Profile → Schedule: five sessions a week of the six days open, before the build. Onboarding's
+ * days a week are the days ticked (the v2/05 spec Q2); Profile keeps the two apart, so the plan and
+ * every later act are built from the same schedule as before (six days free, five sessions).
+ */
+async function trainingDaysInProfile(page: Page) {
+	await openProfile(page);
+	await page.getByTestId('section-schedule').click();
+	await expect(page).toHaveURL('/profile/schedule');
+	await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
+	const days = scheduleDays(page);
+	await expect(days).toHaveValue(String(OPEN_DAYS.length));
+	await days.fill(String(TRAINING_DAYS));
+	await expect(days).toHaveValue(String(TRAINING_DAYS));
+	await page.getByTestId('save-section').click();
+	await expect(toastWith(page, 'Saved')).toBeVisible();
+	expect(await query('select days_per_week as days from schedules')).toEqual([
+		{ days: TRAINING_DAYS }
+	]);
+	await openTab(page, 'Today');
 }
 
 /** Today (where onboarding ends) → Build my program → the preview → Start, landing on Train. */
@@ -1176,7 +1203,10 @@ interface LogPlan {
 	runShare: number;
 }
 
-/** More sets than any exercise of the plan holds: an exercise still open after them is stuck. */
+/**
+ * More sets than any exercise of the plan holds. The loop bounds the whole workout, not one
+ * exercise, at the exercises' count times this: a workout still open after that many is stuck.
+ */
 const MAX_SETS = 12;
 
 /**
@@ -1204,7 +1234,7 @@ async function logShort(page: Page, missed: number) {
 
 /** The exercise on screen, by its heading, without a superset's label (`A2 Plank` is Plank). */
 const nameOnScreen = async (page: Page) =>
-	((await exerciseName(page).textContent()) ?? '').trim().replace(/^[A-Z]\d+ /, '');
+	((await exerciseName(page).textContent()) ?? '').trim().replace(/^[A-Z]+\d+ /, '');
 
 /**
  * Logs every set of every exercise on the strength workout, as `log` says, until the last is done.

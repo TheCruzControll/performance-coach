@@ -4,7 +4,9 @@
   column, the title, and at the end a tick once done, 'Skipped' or the length; a rest day is a
   line that says Rest and links nowhere. Before today the line is quiet, today's is in text
   colour and 600, and the rest of the week reads in text colour. Words from week-lines.ts.
-  `href` makes a session line a link (Train, a version's week); without it no line is.
+  `href` makes a session line a link (Train, a version's week); without it no line is. `current`
+  (a session's lineage; the session's own page at a desk, v2/08c) marks that line as the page, in
+  text colour and 600, and today's line then keeps its colour but not its 600.
 -->
 <script lang="ts">
 	import Icon from '../components/Icon.svelte';
@@ -17,15 +19,22 @@
 		href?: (lineage: string) => string;
 		/** The href (path and query) of the line whose page is loading: that line is busy. */
 		pending?: string | null;
+		/** The lineage of the session whose page this is: its line is `aria-current="page"`. */
+		current?: string;
 		/** A test id for the lines that link nowhere in place of 'session-card' / 'rest-day':
 		 * a bridge week's off-plan workouts ('off-plan-workout'). */
 		testId?: string;
 	}
 
-	let { lines, label, href, pending = null, testId }: Props = $props();
+	let { lines, label, href, pending = null, current, testId }: Props = $props();
 </script>
 
-<ul class="week-lines" aria-label={label} data-testid="week-lines">
+<ul
+	class="week-lines"
+	class:picked={current !== undefined}
+	aria-label={label}
+	data-testid="week-lines"
+>
 	{#each lines as line, i (`${line.date}:${line.session?.lineage ?? 'rest'}:${i}`)}
 		<li class="line" data-when={line.when}>
 			{#if line.session && href}
@@ -34,6 +43,7 @@
 					class="row"
 					href={to}
 					aria-label={line.name}
+					aria-current={current === line.session.lineage ? 'page' : undefined}
 					aria-busy={pending === to ? 'true' : undefined}
 					data-status={line.session.status}
 					data-date={line.date}
@@ -121,6 +131,17 @@
 	}
 
 	[data-when='today'] :is(.day, .title) {
+		font-weight: var(--weight-semibold);
+		color: var(--color-text);
+	}
+
+	/* A session's own page (Paper, 12 · "Train change a day"): its line is the one in 600; today's
+	   keeps its colour, not its weight. */
+	.picked [data-when='today'] :is(.day, .title) {
+		font-weight: var(--weight-regular);
+	}
+
+	.week-lines a.row[aria-current='page'] :is(.day, .title) {
 		font-weight: var(--weight-semibold);
 		color: var(--color-text);
 	}

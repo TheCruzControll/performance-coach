@@ -40,6 +40,7 @@
 	import { cardState, type ProposalCardView } from '#lib/domain/coach/cards.ts';
 	import type { ProposeAgainOutcome } from '#lib/domain/coach/propose-again.ts';
 	import ProposalCard from '#lib/ui/coach/ProposalCard.svelte';
+	import { focusNowhere } from '#lib/ui/coach/focus-nowhere.ts';
 	import { pageLine } from '#lib/ui/coach/proposal-page.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
@@ -109,15 +110,13 @@
 	/**
 	 * The button that decided is gone once the decision lands, so focus goes to the line that says
 	 * where it left the proposal. Not Now's sheet is still closing then and holds focus: it is tried
-	 * again each frame until the sheet lets it go (focus-return.ts).
+	 * again each frame until the sheet lets it go (focus-return.ts). Focus the owner has put
+	 * anywhere else while the decision was on its way stays there, as on the conversation's card.
 	 */
 	function focusOutcome() {
 		void tick().then(() => {
-			if (!lineEl) return;
-			returnFocus(lineEl, () => {
-				const at = document.activeElement;
-				return !at || at === document.body || at.closest('dialog') !== null;
-			});
+			if (!lineEl || !focusNowhere()) return;
+			returnFocus(lineEl, () => focusNowhere());
 		});
 	}
 
@@ -291,12 +290,17 @@
 		padding-top: var(--space-7);
 	}
 
-	/* Focus lands on the title on opening, and on the line after a decision: the words are the
-	   focus, so no ring is drawn around them. */
 	.title,
 	.line {
-		outline: none;
 		overflow-wrap: anywhere;
+	}
+
+	/* Focus lands on the title on opening, and on the line after a decision: after a key the ring
+	   is drawn around the words (base.css's :focus-visible), as on the conversation's card; after a
+	   tap or a click, none. */
+	.title:focus-visible,
+	.line:focus-visible {
+		outline-offset: 2px;
 	}
 
 	.title {

@@ -55,9 +55,11 @@
     header's place, the 28 px gutter, and, while the view (or its prepainted set) is on screen, a
     body that is one full-height column with no padding of its own, so the view's screens pad
     themselves and anchor at the foot; every other state keeps the body's gutter and the foot's
-    inset, and from 1024 px the readable column inside them. Those rules are the strength route's
-    (workout/+page.svelte), for the same reason. The run and class pages keep the header, the
-    20 px gutter and their columns until v2/13.
+    inset, and from 1024 px the readable column inside them. At a desk (v2/10e) the view and its
+    prepainted set are one 390 px column centred across the window and down the room under the
+    top line, which sits at the window's corners. Those rules are the strength route's
+    (workout/+page.svelte, TopLine.svelte), for the same reason. The run and class pages keep the
+    header, the 20 px gutter and their columns until v2/13.
 -->
 <script module lang="ts">
 	// The header's stopwatch, which the first paint waits for: asked as the module is evaluated,

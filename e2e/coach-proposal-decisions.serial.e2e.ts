@@ -14,6 +14,12 @@
  *   'That didn’t save' on one red line, and its button reads Try again, keeping focus, which sends
  *   the same id again: one version, one set of decisions.
  * - Offline, nothing can be decided; the sheet's code failing to load offers Try again.
+ * - From 1024 px (v2/19g) the proposal's row opens its panel; Not now there opens its dialog over
+ *   the panel, and Escape closes the one on top only, focus going back to Not now, then to the
+ *   row. A window resized across 1024 px keeps both sheets and the words typed, and Keep my plan
+ *   rejects once. Ask for a new version there closes Not now, then the panel, so the coach drafts
+ *   in the conversation, focus back on the row; Not now's code failing in the panel is said there,
+ *   and once the panel has closed it sits under the row, never drawn twice nor said again.
  *
  * The split-squat-week fixture plans Bulgarian split squats; 'I hate Bulgarian split squats, so
  * replace them' proposes swapping them for their best alternative. Serial: the coach and program
@@ -33,7 +39,14 @@ import {
 	setCoachFault,
 	type SeededCoach
 } from './coach-support';
-import { DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
+import {
+	BELOW_DESKTOP_WIDTH,
+	DESKTOP,
+	expectMainCentred,
+	expectNoSideScroll,
+	isDesktopPage,
+	tokenPx
+} from './desktop';
 import { captureScreen, SAME_ORIGIN, trackConsoleErrors } from './support';
 
 const CLIENT = path.resolve(import.meta.dirname, '../.svelte-kit/output/client');
@@ -108,14 +121,18 @@ async function versions(): Promise<{ versions: number; decisions: number }> {
 	return row!;
 }
 
-/** Ask for the swap as the composer would, and open the conversation it started. */
+/**
+ * Ask for the swap as the composer would, and open the conversation it started: its card, or
+ * from 1024 px the row that opens its panel (v2/19g).
+ */
 async function proposed(page: Page, request: APIRequestContext): Promise<string> {
 	const turn = await postTurn(request, REPLACE);
 	expect(turn.status).toBe(200);
 	const started = turn.events.find((event) => event.type === 'run_started');
 	if (started?.type !== 'run_started') throw new Error('the turn started');
 	await openThread(page, started.threadId);
-	await expect(button(page, 'Accept')).toBeEnabled();
+	if (isDesktopPage(page)) await expect(page.getByTestId('proposal-row')).toBeVisible();
+	else await expect(button(page, 'Accept')).toBeEnabled();
 	return started.threadId;
 }
 
@@ -494,6 +511,20 @@ test('the sheet’s code failing to load is the chunk-failed notice, whose Retry
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
+	/** From 1024 px the proposal is a row in the conversation, which opens its panel (v2/19g). */
+	const row = (page: Page) => page.getByTestId('proposal-row');
+	const panel = (page: Page) => page.getByTestId('proposal-panel');
+	const inPanel = (page: Page, name: string) =>
+		panel(page).getByTestId('proposal-card').getByRole('button', { name });
+
+	/** The row, then its panel, open and done moving. */
+	async function openPanel(page: Page) {
+		await row(page).click();
+		await expect(panel(page)).toHaveClass(/\bvisible\b/);
+		const box = panel(page).locator('.sheet');
+		await expect.poll(() => box.evaluate((el) => el.getAnimations().length)).toBe(0);
+	}
+
 	test('Reject opens a centred dialog from the keyboard, and closing it returns focus to Reject', async ({
 		page,
 		request
@@ -501,25 +532,173 @@ test.describe('on a desktop window', () => {
 		await proposed(page, request);
 		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
 
-		const reject = button(page, 'Not now');
-		for (let i = 0; i < 80 && !(await reject.evaluate((el) => el === document.activeElement)); i++)
+		// Tab to the proposal's row, Enter: its panel opens; Tab on to Not now in it.
+		for (
+			let i = 0;
+			i < 80 && !(await row(page).evaluate((el) => el === document.activeElement));
+			i++
+		)
+			await page.keyboard.press('Tab');
+		await expect(row(page)).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(panel(page)).toBeVisible();
+		const reject = inPanel(page, 'Not now');
+		for (let i = 0; i < 20 && !(await reject.evaluate((el) => el === document.activeElement)); i++)
 			await page.keyboard.press('Tab');
 		await expect(reject).toBeFocused();
 		expect(await reject.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
 		await page.keyboard.press('Enter');
 
+		// The Not now dialog, centred over the panel, which stays open under it.
 		const dialog = sheet(page, 'Not now');
 		await expect(dialog).toBeVisible();
-		const box = (await dialog.boundingBox())!;
-		const viewport = page.viewportSize()!;
-		expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(20);
+		const box = (await dialog.locator('.sheet').boundingBox())!;
+		const frame = (await dialog.boundingBox())!;
+		expect(Math.abs(box.x + box.width / 2 - (frame.x + frame.width / 2))).toBeLessThan(20);
+		await expect(panel(page)).toBeVisible();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-reject-sheet-desktop');
 		await auditThemes(page, 'desktop reject sheet');
 
+		// Escape closes the one on top only: focus is back on Not now, in the panel still open.
 		await page.keyboard.press('Escape');
 		await expect(dialog).toBeHidden();
+		await expect(panel(page)).toBeVisible();
 		await expect(reject).toBeFocused();
+		// Then the panel, and focus is back on the row.
+		await page.keyboard.press('Escape');
+		await expect(panel(page)).toBeHidden();
+		await expect(row(page)).toBeFocused();
 		expect((await proposals())[0]!.status).toBe('proposed');
+	});
+
+	test('across 1024 px the panel and Not now keep what they hold, and Keep my plan rejects once', async ({
+		page,
+		request
+	}) => {
+		await proposed(page, request);
+		const [stored] = await proposals();
+		await openPanel(page);
+		await inPanel(page, 'Not now').click();
+		const dialog = sheet(page, 'Not now');
+		await field(dialog).fill(REASON);
+
+		// Narrowed below 1024 px and widened again: both sheets stay open, the words with them.
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: DESKTOP.viewport.height });
+		await expect(dialog).toBeVisible();
+		await expect(panel(page)).toBeVisible();
+		await expect(field(dialog)).toHaveValue(REASON);
+		await page.setViewportSize(DESKTOP.viewport);
+		await expect(field(dialog)).toHaveValue(REASON);
+
+		const posted: unknown[] = [];
+		let release!: () => void;
+		const held = new Promise<void>((done) => (release = done));
+		await page.route(DECIDE_API, async (route) => {
+			posted.push(JSON.parse(route.request().postData() ?? '{}'));
+			await held;
+			await route.continue();
+		});
+		await dialog.getByTestId('decision-submit').click();
+		await expect(dialog.getByTestId('decision-form')).toHaveAttribute('aria-busy', 'true');
+		// The window narrowed again while the rejection is on its way: still one.
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: DESKTOP.viewport.height });
+		release();
+		await expect(dialog).toBeHidden();
+		await page.setViewportSize(DESKTOP.viewport);
+		await expect(panel(page).getByTestId('proposal-state')).toContainText(
+			'Not now. Your plan stays as it is.'
+		);
+		await expect(row(page)).toContainText('Not now');
+		expect(posted).toEqual([{ action: 'reject', reason: REASON }]);
+		expect((await proposals())[0]).toMatchObject({
+			id: stored!.id,
+			status: 'rejected',
+			decisionNote: REASON
+		});
+		await page.unroute(DECIDE_API);
+	});
+
+	test('Ask for a new version from the panel closes it after Not now: the coach drafts in the conversation, and focus is back on the row', async ({
+		page,
+		request
+	}) => {
+		await proposed(page, request);
+		const [original] = await proposals();
+		await row(page).focus();
+		await page.keyboard.press('Enter');
+		await expect(panel(page)).toHaveClass(/\bvisible\b/);
+		await inPanel(page, 'Not now').click();
+		const dialog = sheet(page, 'Not now');
+		await field(dialog).fill(ONLY_THIS_WEEK);
+		await dialog.getByRole('button', { name: 'Ask for a new version' }).click();
+
+		// Not now's dialog closes, then the panel: nothing covers the answer or the composer.
+		await expect(dialog).toBeHidden();
+		await expect(panel(page)).toBeHidden();
+		await expect(row(page).first()).toBeFocused();
+		await expect(page.getByTestId('owner-message').last()).toHaveText(`You: ${ONLY_THIS_WEEK}`);
+		// The revision follows as a row of its own; the original's says it no longer applies, and
+		// focus stays on it.
+		await expect(row(page)).toHaveCount(2, { timeout: 20_000 });
+		await expect(row(page).first()).toContainText('Superseded');
+		await expect(row(page).last()).toContainText('Proposal');
+		await expect(row(page).first()).toBeFocused();
+		await expect(composer(page).getByRole('textbox', { name: 'Message' })).toBeEditable();
+		expect((await proposals())[0]).toMatchObject({
+			id: original!.id,
+			status: 'superseded',
+			supersededReason: 'revised'
+		});
+	});
+
+	test('Not now’s code failing in the panel says so there, and once the panel has closed, once under the row', async ({
+		page,
+		request
+	}) => {
+		await proposed(page, request);
+		const chunk = `**/${sheetChunk()}`;
+		await page.route(chunk, (route) => route.abort());
+		await row(page).focus();
+		await page.keyboard.press('Enter');
+		await expect(panel(page)).toHaveClass(/\bvisible\b/);
+		await inPanel(page, 'Not now').click();
+		const failed = page.getByTestId('decision-sheet-failed');
+		await expect(panel(page).getByTestId('decision-sheet-failed')).toContainText(
+			'Couldn’t load this part of the coach'
+		);
+		await expect(failed).toHaveCount(1);
+		await expect(failed).toHaveAttribute('role', 'alert');
+
+		// The most notices the page holds at once from here: the panel's while it slides out, then
+		// the conversation's, never both.
+		await page.evaluate(() => {
+			const seen = window as unknown as { mostNotices: number };
+			seen.mostNotices = 0;
+			const count = () =>
+				(seen.mostNotices = Math.max(
+					seen.mostNotices,
+					document.querySelectorAll('[data-testid="decision-sheet-failed"]').length
+				));
+			count();
+			new MutationObserver(count).observe(document.body, { childList: true, subtree: true });
+		});
+		await page.keyboard.press('Escape');
+		await expect(panel(page)).toBeHidden();
+		// Under the row now, with its Try again; said already in the panel, so not again.
+		await expect(failed).toHaveCount(1);
+		await expect(failed).toBeVisible();
+		await expect(failed).not.toHaveAttribute('role', 'alert');
+		expect(
+			await page.evaluate(() => (window as unknown as { mostNotices: number }).mostNotices)
+		).toBe(1);
+
+		// In place on WebKit; on Chromium, which keeps the failed fetch, through a reload of the
+		// conversation that opens the sheet.
+		await page.unroute(chunk);
+		await failed.getByRole('button', { name: 'Try again' }).click();
+		await expect(sheet(page, 'Not now')).toBeVisible();
+		await expect(page.getByTestId('decision-sheet-failed')).toHaveCount(0);
+		await expect(page).not.toHaveURL(/[?&]reject=/);
 	});
 });

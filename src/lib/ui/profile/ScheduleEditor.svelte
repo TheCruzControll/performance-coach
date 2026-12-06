@@ -5,20 +5,16 @@
   Days and times (a sub-screen, subscreens.svelte.ts: the days as a tick list, then the times as a
   pick-several row); and "Classes already in your week", which opens Classes, a row for each
   commitment (a Muay Thai class on Tue/Thu, a club run) that the plan is built around, each on a
-  short screen of its own: what it is, then its kind, days, time, length and how hard as rows.
-  Everything is saved with the section's Save. With nothing saved, the two fields show a
-  suggestion and say so: Save keeps it, and changing one makes it the owner's own; cleared, a
-  field shows the suggestion as its placeholder, which Save still keeps.
-
-  Radios cannot be cleared, so a class's optional single choices each have a way back: its time
-  starts unpicked and "It varies" is the answer for no fixed time; how hard offers "Not sure",
-  which stores none. Classes are keyed, so removing one never hands its errors to the next.
+  short screen of its own (ClassScreen, which onboarding's Classes question opens too): what it
+  is, then its kind, days, time, length and how hard as rows. Everything is saved with the
+  section's Save. With nothing saved, the two fields show a suggestion and say so: Save keeps it,
+  and changing one makes it the owner's own; cleared, a field shows the suggestion as its
+  placeholder, which Save still keeps. Classes are keyed, so removing one never hands its errors
+  to the next.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
 	import {
-		DISCIPLINE_INFO,
-		INTENSITIES,
 		TIMES_OF_DAY,
 		TIME_OF_DAY_LABEL,
 		WEEKDAYS,
@@ -31,15 +27,16 @@
 	import ListRow from '../components/ListRow.svelte';
 	import NumberField from '../components/NumberField.svelte';
 	import PickRow from '../components/PickRow.svelte';
-	import SheetRow from '../components/SheetRow.svelte';
 	import TextArea from '../components/TextArea.svelte';
-	import TextField from '../components/TextField.svelte';
+	import ClassScreen from './ClassScreen.svelte';
 	import type { EditorProps } from './editors';
 	import {
+		CLASS_SCREEN as CLASS,
+		MAX_COMMITMENTS,
 		SUGGESTED,
 		blankCommitment,
+		className as nameOf,
 		classValue,
-		commitmentDisciplines,
 		commitmentErrors,
 		daysAndTimesValue,
 		suggestedDays,
@@ -51,29 +48,14 @@
 
 	let { value = $bindable(), errors = {}, context }: EditorProps<ScheduleDraft> = $props();
 
-	/** The schema's limit (src/lib/domain/profile/schemas.ts). */
-	const MAX_COMMITMENTS = 20;
 	const uid = $props.id();
 	const days = WEEKDAYS.map((d) => ({ value: d, label: WEEKDAY_INFO[d].label }));
 	const times = TIMES_OF_DAY.map((t) => ({ value: t, label: TIME_OF_DAY_LABEL[t] }));
-	const intensities = [
-		...INTENSITIES.map((i) => ({ value: i, label: i[0]!.toUpperCase() + i.slice(1) })),
-		{ value: 'unsure' as const, label: 'Not sure' }
-	];
-	const disciplines = (c: CommitmentDraft) =>
-		commitmentDisciplines(context.disciplines, c.discipline).map((d) => ({
-			value: d,
-			label: d === 'custom' ? DISCIPLINE_INFO[d].label : DISCIPLINE_INFO[d].short,
-			tone: DISCIPLINE_INFO[d].tone
-		}));
-	/** A class's row and screen title: its name, or "New class" until it has one. */
-	const nameOf = (c: CommitmentDraft) => c.label.trim() || 'New class';
 
 	/** The host's sub-screens: none where an editor is rendered alone (a test). */
 	const subs = useSubScreens();
 	const WHEN = 'when';
 	const CLASSES = 'classes';
-	const CLASS = 'class:';
 	const CLASSES_SCREEN = {
 		id: CLASSES,
 		title: 'Classes',
@@ -143,26 +125,6 @@
 		requestAnimationFrame(() => nameField?.focus({ preventScroll: true }));
 	}
 
-	function remove(c: CommitmentDraft) {
-		value.commitments.splice(
-			value.commitments.findIndex((x) => x.key === c.key),
-			1
-		);
-		// Its errors go with it: a class added later under the same key starts without them.
-		delete pinned[c.key];
-		announce(`Removed ${nameOf(c)}`);
-		// Its row is gone: the way back lands on Add a class.
-		subs?.close(() => document.querySelector<HTMLElement>('[data-testid="add-commitment"]'));
-	}
-
-	// The screen's title follows its class's name as it is typed.
-	$effect(() => {
-		const top = subs?.top;
-		if (!top || !open) return;
-		const title = nameOf(open);
-		if (top.title !== title) top.title = title;
-	});
-
 	// A save gives a new class its stored id, so after one its screen has nothing to show: the
 	// remounted editor goes back to Classes, where its row is.
 	$effect(() => {
@@ -172,77 +134,15 @@
 
 {#if open}
 	{#each [open] as c (c.key)}
-		{@const own = classErrors[c.key] ?? {}}
-		<div class="class">
-			<TextField
-				label="What is it?"
-				bind:value={c.label}
-				bind:input={nameField}
-				error={own.label}
-				placeholder="Muay Thai class"
-				maxlength={60}
-				data-testid="commitment-label"
-			/>
-			<div class="rows">
-				<PickRow
-					label="Kind of training"
-					options={disciplines(c)}
-					bind:value={
-						() => c.discipline,
-						(d) => {
-							if (d) c.discipline = d;
-						}
-					}
-					error={own.discipline}
-					data-testid="commitment-kind"
-				/>
-				<PickRow
-					label="Days"
-					multiple
-					options={days}
-					bind:values={c.days}
-					error={own.days}
-					data-testid="commitment-days"
-				/>
-				<PickRow
-					label="Time"
-					options={times}
-					bind:value={c.timeOfDay}
-					error={own.timeOfDay}
-					data-testid="commitment-time"
-				/>
-				<SheetRow
-					label="How long"
-					value={c.durationMinutes === null ? undefined : `${c.durationMinutes} minutes`}
-					error={own.durationMinutes}
-					data-testid="commitment-length"
-				>
-					<NumberField
-						label="Length"
-						unit="min"
-						integer
-						optional
-						bind:value={c.durationMinutes}
-						error={own.durationMinutes}
-					/>
-				</SheetRow>
-				<PickRow
-					label="How hard"
-					options={intensities}
-					bind:value={
-						() => c.intensity ?? 'unsure', (v) => (c.intensity = v && v !== 'unsure' ? v : null)
-					}
-					error={own.intensity}
-					data-testid="commitment-intensity"
-				/>
-				<ListRow
-					title="Remove this class"
-					danger
-					onclick={() => remove(c)}
-					data-testid="commitment-remove"
-				/>
-			</div>
-		</div>
+		<ClassScreen
+			bind:value
+			key={c.key}
+			errors={classErrors[c.key] ?? {}}
+			disciplines={context.disciplines}
+			{announce}
+			onremove={(key) => delete pinned[key]}
+			bind:nameField
+		/>
 	{/each}
 {:else if subs?.top?.id === CLASSES}
 	<div class="classes">
@@ -392,8 +292,7 @@
 	}
 
 	/* Days and times: the tick list, then the times' row 20 px under it. */
-	.when,
-	.class {
+	.when {
 		display: grid;
 		gap: var(--space-5);
 	}

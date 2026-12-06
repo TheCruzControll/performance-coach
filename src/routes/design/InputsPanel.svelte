@@ -84,6 +84,10 @@
 	let weekDistance = $state<number | null>(24);
 	let easyPace = $state<number | null>(null);
 	const pace = (text: string) => parseDuration(text.replace(/[.,\s]/g, ':'));
+
+	// One number a screen asks on its own (onboarding's session length): the xl stepper, its label
+	// for assistive tech, the screen's title being the question.
+	let sessionLength = $state(60);
 </script>
 
 {#snippet readout(testId: string, value: unknown)}
@@ -362,6 +366,26 @@
 					/>
 					{@render readout('long-run-value', longRun)}
 				</div>
+			</div>
+		</Surface>
+	</Section>
+
+	<Section title="A number on its own">
+		<Surface padding="lg" radius="xl">
+			<div class="with-value">
+				<NumberStepper
+					size="xl"
+					bind:value={sessionLength}
+					label="Session length"
+					hideLabel
+					unit="minutes"
+					min={10}
+					max={300}
+					step={5}
+					bigStep={15}
+					data-testid="stepper-xl"
+				/>
+				{@render readout('session-length-value', sessionLength)}
 			</div>
 		</Surface>
 	</Section>
