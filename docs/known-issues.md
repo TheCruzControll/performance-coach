@@ -8,6 +8,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **A double tap on the run's Log segment can log two segments.** The live strength workout's
+  double-tap window (`src/routes/workout/settle.ts`, PR 851) covers a screen drawn in another's
+  place. The run view's Log segment button stays where it is and only its fields change: after the
+  first tap `segmentActions` moves to the next unlogged segment, and `prefillOf` (`run-log.ts`) fills
+  it with the planned distance and time, so a fast second tap logs it with values the owner never
+  ran. Found by the PR 851 review. Closed by: `v2/13d` adopting `createSettle` on the run view's
+  segment key (D9's 500 ms by parameter), or ignoring a click with `event.detail > 1` on Log segment.
 - **A coach set or run cited on its own never links.** A workout is named by its client id in every
   source and link (`docs/decisions.md`), but a `set` ref the coach's history tools hand out, and a
   `run` ref, carry no `workoutId`, so `sourceAction` gives them no link; only a `workout` ref, and
