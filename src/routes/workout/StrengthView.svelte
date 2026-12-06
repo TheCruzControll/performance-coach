@@ -474,14 +474,6 @@
 			for (const { id } of snapshot.notSaved) await store.retry(id);
 		});
 
-	/** All exercises' Try again: once the set is saved its line goes, so the focus goes to the title. */
-	async function retryFromAside() {
-		await retry();
-		await tick();
-		if (snapshot.notSaved.length === 0)
-			document.getElementById('exercises-title')?.focus({ preventScroll: true });
-	}
-
 	/** Not now: the extra set is not wanted after all. */
 	async function notNow() {
 		adding = null;
@@ -1109,7 +1101,7 @@
 			onadd={openPicker}
 			onaddintent={prefetchPicker}
 			unsaved={unsaved ? notSavedLine(unsaved.reason) : null}
-			onretry={retryFromAside}
+			onretry={retry}
 		/>
 	{/if}
 	{#if Stepper && screen}

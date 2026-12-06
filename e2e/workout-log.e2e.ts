@@ -519,6 +519,23 @@ test.describe('logging a set (IndexedDB only)', () => {
 		expect(logs[0]!.payload).toMatchObject({ setIndex: 1, weight: 100, reps: 10 });
 	});
 
+	test('All exercises’ Try again saves the set once, and the focus stays on its title', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS);
+		await enterNumbers(page, { load: '100' });
+		await failPuts(page);
+		await done(page).click();
+		await expect(page.getByTestId('not-saved')).toBeVisible();
+		const list = await openAllExercises(page);
+		await liftPut(page);
+		await list.getByTestId('aside-try-again').click();
+		// Saved: the line and its button go, and the focus is not dropped to the page.
+		await expect(list.getByTestId('aside-not-saved')).toBeHidden();
+		await expect(list.locator('#exercises-title')).toBeFocused();
+		await expect.poll(async () => (await setLogs(page)).length).toBe(1);
+	});
+
 	test('the logger never moves between sets, and nothing shifts', async ({ page }) => {
 		// Sync refused rather than held, so the network idles between taps (expectStableBoxes
 		// waits for it).

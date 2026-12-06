@@ -43,6 +43,17 @@
 
 	let { view, items, current, ongo, onadd, onaddintent, unsaved = null, onretry }: Props = $props();
 
+	// Once the set is saved, its line and the Try again that held the focus go, and the focus
+	// would fall to the page: it goes to the title, unless the owner has moved it since.
+	let retried = $state(false);
+	let title: HTMLElement | undefined = $state();
+	$effect(() => {
+		if (unsaved || !retried) return;
+		retried = false;
+		const at = document.activeElement;
+		if (!at || at === document.body) title?.focus({ preventScroll: true });
+	});
+
 	const started = $derived(Date.parse(view.workout.startedAt));
 	const stopwatch = $derived(
 		view.device.stopwatch.startedAt === null ? startStopwatch(started) : view.device.stopwatch
@@ -66,13 +77,19 @@
 
 <section data-aside aria-labelledby="exercises-title" data-testid="workout-side">
 	<header>
-		<h1 id="exercises-title" tabindex="-1">{view.workout.title}</h1>
+		<h1 id="exercises-title" tabindex="-1" bind:this={title}>{view.workout.title}</h1>
 		<p data-testid="exercises-line">{line}</p>
 		{#if unsaved}
 			<p class="unsaved" role="alert" data-testid="aside-not-saved">
 				{unsaved}
-				<button type="button" class="retry" onclick={onretry} data-testid="aside-try-again"
-					>Try again</button
+				<button
+					type="button"
+					class="retry"
+					onclick={() => {
+						retried = true;
+						onretry?.();
+					}}
+					data-testid="aside-try-again">Try again</button
 				>
 			</p>
 		{/if}
