@@ -251,6 +251,26 @@ and updates milestones.md.
   whose code failed to load puts the focus on its way back. The reviews route reads 60.5 KB of
   initial JS in CI, 0.5 KB over the sub-row target (`docs/known-issues.md`). The e2e specs and the
   axe runs are CI's to prove.
+- **Instrument v2 next week's changes as rows, one sheet each and one Change (`v2/17e`), the fifth of
+  eight for `v2/17`.** A weekly review that asks for changes says 'For next week' over a row for
+  each change, with its choice as its value ('85 kg to 87.5 kg', 'Half step, 86.25 kg', 'Left as it
+  is'). A row opens one sheet (`NextWeekSheets.svelte`, loaded on the first tap): why it is
+  proposed, and three rows to take it, take half of it or leave it; picking closes the sheet and
+  saves nothing. The amber 'Change next week' posts exactly the changes taken, as one version, and
+  'Keep next week as planned' under it opens the Keep sheet (a lead that says what stays as it is,
+  an optional reason, one amber button). With every change left out the amber is Keep and the link
+  is gone. A change whose session has passed is a static row that says so. A proposed deload is its
+  headline, its signals and its changes (`DiffRows` as a page) with 'Accept the deload' and 'Keep
+  the plan'. What was decided, or why there is nothing to decide, is a row of the facts ('Next week'
+  with 'Changed, version 4', 'Too late to change', and so on, then its link or line), and a stale
+  or late deload's 'Ask for a new one' is a row under them. Without JavaScript each change has
+  three radios, and `choicesOf` learns `leave`. `NextWeekCard` and `KeepSheet` are deleted. The
+  foot's loose ends from `v2/17c` are closed: Try again holds the foot while it asks again,
+  Refresh is `loading` and focus goes to the title (or back to a failed Refresh), and the decision's
+  chunk that fails to load is one red line over the rows as sent, which are inert. Only a `success`
+  counts as applied, and an answer that lands after the owner has left the review changes nothing
+  on the page. Nothing stored changes. The e2e specs, the budgets and the axe runs are CI's to
+  prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

@@ -68,6 +68,7 @@ import { ensureDueReviews } from '../../review-prompt.server.ts';
 import { slotWords } from '../../progress-words.ts';
 import { cycleKey, cycleReviewData, type CycleReviewData } from './cycle-data.ts';
 import { nextCycleView } from './next-cycle-data.ts';
+import { nextWeekFact, type NextWeekFact } from './next-week-facts.ts';
 import {
 	blockTitle,
 	EMPTY_LEAD,
@@ -214,8 +215,10 @@ export interface WeeklyReviewData {
 	writeUp: string | null;
 	/** The write-up as the screen first shows it (loadReviews); absent before M6. */
 	narration?: Narration;
-	/** Next week's card; null for a review written before M6. */
+	/** Next week's decision, or what was decided; null for a review written before M6. */
 	nextWeek: NextWeekView | null;
+	/** What the facts say about next week, and the Keep sheet's words (next-week-facts.ts). */
+	nextFact: NextWeekFact | null;
 	/** The week in detail's lines (D1), each opening its part; none for a review written before M6. */
 	detail: DetailLine[];
 	/**
@@ -289,6 +292,10 @@ export interface NextWeekView {
 	link: { href: string; label: string } | null;
 	/** A deload's evidence and changes; absent on every other card. */
 	deload?: DeloadView;
+	/** The version an applied decision made; null when it has none (applied, only). */
+	version?: number | null;
+	/** The reason the owner gave when keeping next week as planned; null when they gave none. */
+	note?: string | null;
 }
 
 export type ReviewsData =
@@ -606,11 +613,13 @@ export function nextWeekView(
 				title: n === null ? NEXT_WEEK_TITLES.applied : `Next week updated · version ${n}`,
 				link:
 					n === null ? null : { href: `/train/history/${n}`, label: `See version ${n} in History` },
+				version: n,
 				...(replan && { deload: deloadDetail(view) })
 			});
 		}
 		case 'rejected':
 			return card('rejected', proposal?.decisionNote ?? 'Next week stays as planned.', {
+				note: proposal?.decisionNote || null,
 				...(replan && { deload: deloadDetail(view) })
 			});
 		case 'superseded':
@@ -743,6 +752,7 @@ export function weeklyReviewData(
 		stale: view.stale ? staleNotice(changes, REFRESHABLE.includes(view.decision.state)) : null,
 		writeUp: view.writeUp.state === 'written' ? view.writeUp.text : null,
 		nextWeek,
+		nextFact: nextWeekFact(nextWeek),
 		detail: weeklyDetailLines(words),
 		parts: weeklyParts(words)
 	};

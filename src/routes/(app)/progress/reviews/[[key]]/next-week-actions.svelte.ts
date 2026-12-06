@@ -1,27 +1,33 @@
 /**
- * What next week's card (NextWeekCard) does with its form once JavaScript runs, fetched on the
+ * What next week's decision (NextWeek) does with its form once JavaScript runs, fetched on the
  * first tap so the review the page awaits stays small. A cycle review's next-block card
  * (NextCycleCard) posts ?/startCycle through send the same way:
  * - a post goes in place (the form action's JSON answer), aria-busy while it is on its way, and
  *   a second one meanwhile, or one made offline, posts nothing
- * - applied: the toast ('Next week updated · version 4 · …') and Train at next week
- * - kept, too late or changed meanwhile: the review reloads, and the card shows it; a refusal
- *   that says why (a next block's preview gone stale) says so on the reloaded card
- * - a refused post (nothing ticked) says why; a post that failed on its way says the plan has
- *   not changed, and the next tap (Retry) posts the same form again. Keep's say so in its sheet.
- * - Keep opens its sheet (KeepSheet, fetched and mounted here), whose optional reason goes with
- *   ?/keep
+ * - applied (only a `success` that carries an `href`): the toast ('Next week updated · version 4 ·
+ *   …') and Train at next week. A `redirect` is the framework's to follow (applyAction)
+ * - kept, too late or changed meanwhile: the review reloads, and shows it; a refusal that says why
+ *   (a next block's preview gone stale) says so on the reloaded card
+ * - a refused post (nothing taken) says why; a post that failed on its way says the plan has
+ *   not changed, and the next tap (Try again) posts the same form again. Keep's say so in its sheet.
+ * - a row of the changes opens its sheet (openChange) and Keep opens the Keep sheet (act); both are
+ *   one module (NextWeekSheets), fetched and mounted here with the first of them. A sheet's
+ *   actions do nothing once it is closed, and a post's answer touches the sheet and the page only
+ *   while they are still the ones it was sent from: a late answer lands on the review it was sent
+ *   for (its toast is the one thing it still says anywhere)
  * - Propose again (a stale or late deload) posts ?/proposeAgain (proposeAgain below): a fresh
  *   proposal opens its inbox page (/coach/proposals/<id>), any other answer is its note, and a
  *   failure is Try again
  */
 import { mount } from 'svelte';
-import { deserialize } from '$app/forms';
+import { applyAction, deserialize } from '$app/forms';
 import { resolve } from '$app/paths';
 import { goto, invalidateAll } from '$app/navigation';
 import { proposeAgainRequest } from '#lib/client/coach/proposals.ts';
 import { PROPOSE_AGAIN_FAILED, proposeNote } from '#lib/domain/coach/propose-again.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
+import type { NextWeekItemView } from './load.ts';
+import { choiceOptions, type Choice } from './next-week-words.ts';
 
 type Mode = 'decide' | 'keep' | 'startCycle' | 'proposeAgain';
 
@@ -36,58 +42,146 @@ export interface NextWeekUi {
 	note?: string | null;
 }
 
-/** Keep's sheet, once mounted: whether it is open and the reason typed so far. */
-export interface KeepSheetProps {
-	open: boolean;
+/**
+ * Both sheets, once mounted (NextWeekSheets): the change's, with the choices it offers and what
+ * picking one does, and Keep's, with the reason typed so far. Flat, so the component binds them.
+ */
+export interface SheetsProps {
+	changeOpen: boolean;
+	label: string;
+	why: string;
+	options: { value: Choice; label: string }[];
+	picked: Choice;
+	onpick: (choice: Choice) => void;
+	keepOpen: boolean;
+	keepTitle: string;
+	keepLead: string;
 	note: string | null;
 	ui: NextWeekUi;
-	onsubmit: () => void;
+	onkeep: () => void;
+}
+
+/** Keep's sheet: what it asks, in the words load.ts composed for this decision. */
+export interface KeepWords {
+	title: string;
+	lead: string;
 }
 
 const FAILED = 'Couldn’t save it. Your plan hasn’t changed. Try again.';
 
 const idle: NextWeekUi = { pending: null, failure: null, failed: null };
-const sheet: KeepSheetProps = $state({ open: false, note: null, ui: idle, onsubmit: () => {} });
+const sheets: SheetsProps = $state({
+	changeOpen: false,
+	label: '',
+	why: '',
+	options: [],
+	picked: 'proposed',
+	onpick: () => {},
+	keepOpen: false,
+	keepTitle: '',
+	keepLead: '',
+	note: null,
+	ui: idle,
+	onkeep: () => {}
+});
+/** The form Keep's sheet belongs to: another review's decision has its own, with no reason typed. */
 let keeping: HTMLFormElement | undefined;
+let mounted: Promise<void> | undefined;
 
-/** The card's form was submitted: Keep opens its sheet, Generate posts in place. */
+/**
+ * The sheets' own chunk (BottomSheet, ChoiceGroup, TextArea and their styles), fetched and mounted
+ * once, with the first tap on a change or on Keep. A failed fetch is tried again by the next tap.
+ */
+function mountSheets(): Promise<void> {
+	return (mounted ??= import('./NextWeekSheets.svelte').then(
+		({ default: Sheets }) => void mount(Sheets, { target: document.body, props: sheets }),
+		(error: unknown) => {
+			mounted = undefined;
+			throw error;
+		}
+	));
+}
+
+/**
+ * A change's row was tapped: its sheet opens with the choices it offers and the one made now, and
+ * picking one calls `onpick`. Rejects if the sheets' code fails to load (the row says so).
+ */
+export async function openChange(
+	item: NextWeekItemView,
+	picked: Choice,
+	onpick: (choice: Choice) => void
+): Promise<void> {
+	Object.assign(sheets, {
+		label: item.label,
+		why: item.why,
+		options: choiceOptions(item),
+		picked,
+		// A sheet that has closed picks nothing.
+		onpick: (choice: Choice) => {
+			if (sheets.changeOpen) onpick(choice);
+		}
+	});
+	sheets.changeOpen = true;
+	try {
+		await mountSheets();
+	} catch (error) {
+		sheets.changeOpen = false;
+		throw error;
+	}
+}
+
+/** The decision's form was submitted: Keep opens its sheet, the other posts in place. */
 export async function act(
 	form: HTMLFormElement,
 	ui: NextWeekUi,
-	submitter: HTMLElement | null
+	submitter: HTMLElement | null,
+	keep: KeepWords
 ): Promise<void> {
 	if (submitter?.getAttribute('formaction') !== '?/keep') return send(form, ui, 'decide');
-	const first = !keeping;
-	// Another review's card: its own sheet, with no reason typed yet.
-	if (keeping !== form)
-		Object.assign(sheet, { note: null, ui, onsubmit: () => send(form, ui, 'keep', sheet) });
+	Object.assign(sheets, {
+		keepTitle: keep.title,
+		keepLead: keep.lead,
+		ui,
+		// A closed sheet keeps nothing.
+		onkeep: () => {
+			if (sheets.keepOpen) void send(form, ui, 'keep', form);
+		}
+	});
+	if (keeping !== form) sheets.note = null;
 	keeping = form;
-	sheet.open = true;
-	if (!first) return;
+	sheets.keepOpen = true;
 	try {
-		// The sheet's own chunk (BottomSheet, TextArea and their styles), fetched with the first Keep.
-		const { default: KeepSheet } = await import('./KeepSheet.svelte');
-		mount(KeepSheet, { target: document.body, props: sheet });
+		await mountSheets();
 	} catch {
-		// As the card does when this module fails to load: Keep posts as it would without JavaScript.
+		// As the decision does when this module fails to load: Keep posts as it would without JavaScript.
+		sheets.keepOpen = false;
 		keeping = undefined;
 		form.action = (submitter as HTMLButtonElement).formAction;
 		form.submit();
 	}
 }
 
-/** Post `form` to ?/decide or ?/keep (with the sheet's reason) in place. */
+/**
+ * Post `form` to ?/decide or ?/keep (with the sheet's reason, when `keep` is the form Keep's sheet
+ * belongs to) in place. The answer is for the review the post was sent from: should the owner have
+ * moved on, it closes nothing and navigates nowhere.
+ */
 export async function send(
 	form: HTMLFormElement,
 	ui: NextWeekUi,
 	mode: Mode,
-	keep?: KeepSheetProps
+	keep?: HTMLFormElement
 ): Promise<void> {
 	if (ui.pending || !navigator.onLine) return;
 	ui.pending = mode;
 	ui.failure = ui.failed = null;
 	const body = new FormData(form);
-	if (keep) body.set('note', keep.note ?? '');
+	if (keep) body.set('note', sheets.note ?? '');
+	const from = location.pathname;
+	const here = () => location.pathname === from;
+	const closeSheet = () => {
+		if (keep && keeping === keep) sheets.keepOpen = false;
+	};
 	try {
 		const response = await fetch(`?/${mode}`, {
 			method: 'POST',
@@ -97,13 +191,17 @@ export async function send(
 		const result = deserialize(await response.text());
 		if (result.type === 'success' && result.data?.href) {
 			toast.show(String(result.data.words), { tone: 'positive' });
+			closeSheet();
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- Train's path from forms/reviews.ts
-			await goto(String(result.data.href));
+			if (here()) await goto(String(result.data.href));
+		} else if (result.type === 'redirect') {
+			closeSheet();
+			if (here()) await applyAction(result);
 		} else if (result.type === 'failure' && result.status === 400) {
 			[ui.failure, ui.failed] = [String(result.data?.message ?? FAILED), mode];
 		} else if (result.type === 'success' || result.type === 'failure') {
-			if (keep) keep.open = false;
-			await invalidateAll();
+			closeSheet();
+			if (here()) await invalidateAll();
 			const message = result.type === 'failure' && result.data?.message;
 			if (message) [ui.failure, ui.failed] = [String(message), mode];
 		} else [ui.failure, ui.failed] = [FAILED, mode];
@@ -115,24 +213,26 @@ export async function send(
 }
 
 /**
- * 'Propose again' on a stale or late deload: the request is proposeAgainRequest (the same one m7/50's
- * proposal card sends). A fresh proposal opens its inbox page (the review still points at the stale
- * one, so it is not reloaded); any other answer is its note on the card; a failure says so with
- * Try again, which sends the same request again. A second tap meanwhile sends nothing.
+ * 'Ask for a new one' on a stale or late deload: the request is proposeAgainRequest (the same one
+ * m7/50's proposal card sends). A fresh proposal opens its inbox page (the review still points at
+ * the stale one, so it is not reloaded); any other answer is its note under the row; a failure
+ * says so with Try again, which sends the same request again. A second tap meanwhile sends nothing.
  */
 export async function proposeAgain(ui: NextWeekUi): Promise<void> {
 	if (ui.pending || !navigator.onLine) return;
 	ui.pending = 'proposeAgain';
 	ui.failure = ui.failed = ui.note = null;
+	const from = location.pathname;
 	try {
 		const outcome = await proposeAgainRequest();
 		if (outcome.status === 'failed')
 			[ui.failure, ui.failed] = [PROPOSE_AGAIN_FAILED, 'proposeAgain'];
-		else if (outcome.status === 'proposed')
-			// The fresh proposal's inbox page, as m7/50's Detail opens it. The finally below resets the
-			// busy state even when the navigation fails.
-			await goto(resolve('/(app)/coach/proposals/[[id]]', { id: outcome.id }));
-		else ui.note = proposeNote(outcome);
+		else if (outcome.status === 'proposed') {
+			// The fresh proposal's inbox page, as m7/50's Detail opens it, unless the owner has moved on.
+			// The finally below resets the busy state even when the navigation fails.
+			if (location.pathname === from)
+				await goto(resolve('/(app)/coach/proposals/[[id]]', { id: outcome.id }));
+		} else ui.note = proposeNote(outcome);
 	} catch {
 		[ui.failure, ui.failed] = [PROPOSE_AGAIN_FAILED, 'proposeAgain'];
 	} finally {

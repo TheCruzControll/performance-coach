@@ -134,6 +134,7 @@ import { DEFAULT_LOAD_INCREMENT, roundEstimate, type WeightUnit } from '../src/l
 import { longDate } from '../src/lib/ui/program/words';
 import { expectNoSideScroll, isDesktopPage } from './desktop';
 import { knownDefect } from './known-defect';
+import { pickInSheet } from './next-week-support';
 import { adherence, muayThaiWeeks } from './oracles/general';
 import { figuresBetween } from './oracles/overview';
 import { cycleReviews, programVersions, weeklyReviews } from './oracles/reviews';
@@ -1988,8 +1989,8 @@ const pick = (from: Record<string, unknown>, keys: readonly string[]) =>
 	Object.fromEntries(keys.map((key) => [key, from[key]]));
 
 /**
- * The open next-week card of the review of the week from `reviewed`: every change but the last
- * kept, Generate next week, then next week in Postgres changed as each kept change says and in
+ * The open next-week decision of the review of the week from `reviewed`: every change but the last
+ * kept (the last left out in its sheet), Change next week, then next week in Postgres changed as each kept change says and in
  * nothing else, the one left out as it was; Train's next week with its notice and every why, and
  * History's new version beside the one before it.
  */
@@ -2006,10 +2007,14 @@ async function generateNextWeek(
 	await expect(card).toHaveAttribute('data-state', 'open');
 	const total = await nextWeekItems(page).count();
 	expect(total, 'the review proposes changes for next week').toBeGreaterThan(1);
-	const boxes = nextWeekItems(page).locator('input[name="item"]');
-	await boxes.last().uncheck();
-	const chosen = await boxes.evaluateAll((inputs) =>
-		(inputs as HTMLInputElement[]).map((input) => ({ id: input.value, kept: input.checked }))
+	// The last change is left out in its sheet, and its row says so; every other is taken as proposed.
+	await pickInSheet(page, nextWeekItems(page).last(), /^(Leave it|Keep it)/);
+	await expect(nextWeekItems(page).last()).toContainText('Left as it is');
+	const chosen = await nextWeekItems(page).evaluateAll((rows) =>
+		rows.map((row) => ({
+			id: row.getAttribute('data-id')!,
+			kept: !(row.textContent ?? '').includes('Left as it is')
+		}))
 	);
 	const offered = new Map((await offeredChanges(reviewed)).map((change) => [change.id, change]));
 	expect(chosen.map((c) => c.id).sort(), 'the card lists the changes the review offers').toEqual(
@@ -2143,9 +2148,9 @@ async function act3(page: Page, testInfo: TestInfo, story: Story) {
 			.filter((s) => s.discipline.includes('running'))
 			.map((s) => s.lineage);
 		expect(runs.length, 'week 2 plans runs').toBeGreaterThan(0);
-		const items = await nextWeekItems(page)
-			.locator('input[name="item"]')
-			.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+		const items = await nextWeekItems(page).evaluateAll((rows) =>
+			rows.map((row) => row.getAttribute('data-id')!)
+		);
 		const shorter = (await offeredChanges(story.week1)).filter(
 			(change) => change.op.op === 'adjust_run_segment' && runs.includes(change.op.sessionLineage)
 		);

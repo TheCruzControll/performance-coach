@@ -11,16 +11,20 @@
     something else, 'Refresh it' at the line's end. Refresh writes the next revision and keeps this
     one; it is busy while it posts (a second tap posts nothing), says why on a failure and resends
     as Try again, and is disabled offline. Without JavaScript the form posts and the page reloads.
-  - the facts as rows: Sessions and Records, the week in detail (a row to its page, and from there each
-    section is a page: Parts), then 'Talk it over with the coach' when the foot holds something else
-  - the foot holds one thing, the first that applies (6.2): a decision to make (until v2/17e its
-    card is below, in the body, and the foot is empty), Refresh, Try again, or the link to talk it
-    over with the coach
-  - below the rows, until v2/17e replaces it: next week's changes (ReviewBody, with NextWeekCard), in a
-    chunk of its own: on the page the server rendered, its markup is kept as sent and hydrated in
-    place once its code arrives (review-body.ts), so nothing is replaced, and a change unticked
-    meanwhile stays so. If the code fails to load, they read as sent, with a notice and Retry, which reloads:
-    Chromium keeps a failed module fetch for the document's lifetime.
+  - the facts as rows: Sessions and Records, then what next week came to when there is nothing
+    left to decide (the 'Next week' row, and the rows after it: a line, a link, a change that
+    could not be proposed, or 'Ask for a new one' on a stale deload, which posts Propose again),
+    the week in detail (a row to its page, and from there each section is a page: Parts), then
+    'Talk it over with the coach' when the foot holds something else
+  - the foot holds one thing, the first that applies (6.2): a decision to make (ReviewBody's
+    NextWeek, below the rows, which draws its own foot: the amber 'Change next week' or 'Accept
+    the deload'), Refresh, Try again, or the link to talk it over with the coach. Try again holds the
+    foot while it asks again, so a second tap has nothing else to land on.
+  - below the rows: the decision to make (ReviewBody, with NextWeek) in a chunk of its own: on the
+    page the server rendered, its markup is kept as sent and hydrated in place once its code
+    arrives (review-body.ts), so nothing is replaced. If the code fails to load, the rows read as
+    sent, with one red line and Try again, which reloads: Chromium keeps a failed module fetch for
+    the document's lifetime.
 
   A review written before M6 says its summary alone, and that the numbers were not kept.
 -->
@@ -28,11 +32,10 @@
 	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { onMount, type Component } from 'svelte';
+	import { onMount, tick, type Component } from 'svelte';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
-	import Notice from '#lib/ui/components/Notice.svelte';
 	import ServedInPlace from '../../../today/panels/ServedInPlace.svelte';
 	import ServedMarkup from '../../../today/panels/ServedMarkup.svelte';
 	import type { WeeklyReviewData } from './load';
@@ -79,7 +82,11 @@
 					return online;
 				}
 			},
-			() => (failed = true)
+			() => {
+				// The rows as sent read, but nothing in them posts: its code is what decides.
+				article?.querySelector(':scope > [data-served]')?.setAttribute('inert', '');
+				failed = true;
+			}
 		)
 	);
 	const adherence = $derived(review.adherence);
@@ -97,10 +104,19 @@
 	const retry = $derived(reading?.retry ?? null);
 	const retryWords = $derived(reading?.view.state === 'notice' ? reading.view.action : null);
 
-	/** A decision is open: until v2/17e its card is in the body, and the foot has nothing of it. */
-	const deciding = $derived(
-		review.nextWeek !== null && ['open', 'partly_past', 'deload'].includes(review.nextWeek.state)
-	);
+	/** A decision is open: the body's NextWeek draws it, and its own foot. */
+	const deciding = $derived(review.nextFact?.keep != null);
+	/**
+	 * Try again was pressed on the foot (its words), and the reading is writing again: the foot stays
+	 * where it is, busy, so a second tap has nothing else to land on, until the reading ends.
+	 */
+	let asked = $state<string | null>(null);
+	let writing = false;
+	$effect(() => {
+		if (asked === null) writing = false;
+		else if (reading?.view.state === 'writing') writing = true;
+		else if (writing) asked = null;
+	});
 	const refreshable = $derived(review.stale?.refreshable === true);
 	/**
 	 * The foot holds one thing, the first that applies (6.2): a decision, Refresh when nothing is
@@ -113,7 +129,7 @@
 				? 'decision'
 				: refreshable
 					? 'refresh'
-					: retry && retryWords
+					: asked !== null || (retry && retryWords)
 						? 'retry'
 						: narration
 							? 'discuss'
@@ -137,7 +153,14 @@
 			if (result.type === 'redirect' || result.type === 'failure') {
 				await (result.type === 'redirect' ? applyAction(result) : invalidateAll());
 				refreshing = undefined;
-			} else refreshing = 'failed';
+				// The control that was pressed is gone with the line it ended: the title takes the focus.
+				await tick();
+				document.getElementById('review-title')?.focus();
+			} else {
+				refreshing = 'failed';
+				await tick();
+				document.querySelector<HTMLElement>('[data-testid="review-refresh"]')?.focus();
+			}
 		};
 	};
 </script>
@@ -231,6 +254,31 @@
 					<ListRow static title="Records" value={review.records} />
 				</li>
 			{/if}
+			{#if review.nextFact}
+				<!-- What next week came to, as rows of this list (spec 6.1: one row to a li, nothing between). -->
+				{#if review.nextFact.value !== null}
+					<li data-testid="review-next-week" data-state={review.nextFact.state}>
+						<ListRow static title="Next week" value={review.nextFact.value} />
+					</li>
+				{/if}
+				{#each review.nextFact.rows as row, i (i)}
+					{#if 'line' in row}
+						<li class="said"><p data-testid={row.testId}>{row.line}</p></li>
+					{:else}
+						<li>
+							<ListRow
+								static={!row.href}
+								muted={!row.href}
+								title={row.title}
+								subtitle={row.subtitle}
+								href={row.href}
+								data-sveltekit-preload-data={row.preload}
+								data-testid={row.testId}
+							/>
+						</li>
+					{/if}
+				{/each}
+			{/if}
 			{#if review.detail.length}
 				<li>
 					<ListRow
@@ -251,20 +299,21 @@
 			{/if}
 		</ul>
 
+		<!-- The decision's code failed to load: one red line over the rows as sent, and a way out. -->
+		{#if failed && !Body}
+			<p class="failed" role="alert" data-testid="review-body-error">
+				Couldn’t load the rest of this review. Check your connection, then try again.{SPACE}<button
+					type="button"
+					class="text-link"
+					data-strong
+					onclick={() => location.reload()}>Try again</button
+				>
+			</p>
+		{/if}
 		{#if Body}
 			<div class="rest"><Body {review} {online} /></div>
 		{:else if served}
 			<Held markup={served} />
-		{/if}
-		{#if failed && !Body}
-			<div class="failed" data-testid="review-body-error">
-				<Notice tone="danger" title="Couldn’t load the rest of this review">
-					Your training is safe. Check your connection, then try again.
-				</Notice>
-				<Button variant="secondary" icon="refresh" onclick={() => location.reload()}
-					>Try again</Button
-				>
-			</div>
 		{/if}
 	{/if}
 
@@ -276,7 +325,7 @@
 				variant="secondary"
 				size="lg"
 				block
-				busy={refreshing === 'pending'}
+				loading={refreshing === 'pending'}
 				disabled={!online}
 				data-testid="review-refresh">{refreshing === 'failed' ? 'Try again' : 'Refresh'}</Button
 			>
@@ -287,8 +336,13 @@
 				variant="secondary"
 				size="lg"
 				block
-				onclick={() => retry?.()}
-				data-testid="write-up-retry">{retryWords}</Button
+				busy={asked !== null}
+				onclick={() => {
+					if (asked !== null || !retry) return;
+					asked = retryWords;
+					retry();
+				}}
+				data-testid="write-up-retry">{asked ?? retryWords}</Button
 			>
 		</div>
 	{:else if foot === 'discuss' && narration}
@@ -426,25 +480,34 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* What the review still draws below the facts until v2/17e: spaced as the grid it stood in spaced it. */
+	/* A line the facts say, under the row it belongs to (6.5): a hairline under it like a row's. */
+	.said {
+		padding-block: var(--space-3);
+		border-bottom: 1px solid var(--color-hairline);
+	}
+
+	.said:last-child {
+		border-bottom: 0;
+	}
+
+	.said p {
+		margin: 0;
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+		overflow-wrap: anywhere;
+	}
+
+	/* The decision's code could not load: one red line over the rows as sent. */
 	.failed {
-		display: grid;
-		gap: var(--space-3);
-		margin-top: var(--space-6);
+		margin: 0;
+		padding-top: var(--space-6);
+		font: var(--type-secondary);
+		color: var(--color-danger);
 	}
 
-	.failed {
-		justify-items: start;
-	}
-
-	/* The body as the server sent it, and as a client navigation draws it: spaced alike. */
-	.review > :global([data-served]) > :global(*),
-	.review > .rest > :global(*) {
-		margin-top: var(--space-6);
-	}
-
-	/* The foot: one thing, at the bottom of the screen. */
-	.foot {
+	/* The foot: one thing, at the bottom of the screen. The decision's own (NextWeek, served inside
+	   this article) is the same one, so its rules are not scoped to this component. */
+	.review :global(.foot) {
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
@@ -452,11 +515,11 @@
 		padding-top: var(--space-9);
 	}
 
-	.foot[data-foot='button'] {
+	.review :global(.foot[data-foot='button']) {
 		padding-bottom: var(--space-10);
 	}
 
-	.foot[data-foot='link'] {
+	.review :global(.foot[data-foot='link']) {
 		align-items: center;
 		padding-bottom: var(--space-11);
 	}
@@ -500,18 +563,18 @@
 			padding-top: 0;
 		}
 
-		.foot {
+		.review :global(.foot) {
 			margin-top: 0;
 			padding-top: var(--space-7);
 			align-items: start;
 		}
 
-		.foot[data-foot='button'] {
+		.review :global(.foot[data-foot='button']) {
 			width: 16.25rem; /* 260, Paper: no token */
 			padding-bottom: 0;
 		}
 
-		.foot[data-foot='link'] {
+		.review :global(.foot[data-foot='link']) {
 			padding-bottom: 0;
 		}
 	}

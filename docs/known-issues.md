@@ -42,8 +42,8 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
   form posted without JavaScript, since the list offers no week that is not reviewable yet; the
   e2e spec fakes its answer. Until `v2/17f` a block's review in the pane is M6's, with a
-  temporary 'All reviews' link back on a phone; a weekly review's is v2/17c's and v2/17d's, with
-  M6's next week's card below its facts until `v2/17e`. A load writes at
+  temporary 'All reviews' link back on a phone; a weekly review's is v2/17c's, v2/17d's and
+  v2/17e's. A load writes at
   most one week, the one `reviewableWeek` offers (spec 3.1), so when this week is done early (a
   Sunday after the last session) the load writes this week's review and the block's, and last week,
   if it was never opened, is a 'Not reviewed' row on that load and is written by the next one (or
@@ -79,34 +79,52 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   those words (Q4). The statement is built from rules over the stored numbers ('A full week. Two
   things should change'), not Paper's 'A strong week', since no rule judges a week strong (Q5).
   'Talk it over with the coach' is the foot's link, and the last row while the foot holds something
-  else, where Paper draws it only on a review with nothing to decide (Q16). Until `v2/17e` the
-  decision is still the old card below the facts and has no foot, so Refresh is the strong link at
-  the end of the out-of-date line while a decision is open. The block review keeps its M6 hero and a
+  else, where Paper draws it only on a review with nothing to decide (Q16). A decision to make
+  holds the foot (`v2/17e`), so Refresh is the strong link at the end of the out-of-date line while
+  one is open. The block review keeps its M6 hero and a
   secondary 'Talk it over with the coach' button until `v2/17f`. Closed by: the owner's answers, or
   each default confirmed when `v2/17` merges its last sub-row.
+- **v2/17e's defaults the owner has not confirmed shape next week's decision (spec Q14, Q15, Q17).**
+  A change's row says its choice in its own words, '85 kg to 87.5 kg' (Q14, where Paper draws
+  '100 to 102.5 kg'); its sheet offers 'Go to 87.5 kg', 'Half step, 86.25 kg' and 'Leave it at 85
+  kg' (Q15); a proposed deload is its headline, its signals, its changes and 'Accept the deload'
+  with 'Keep the plan', where Paper draws none (Q17). Closed by: the owner's answers, or each
+  default confirmed when `v2/17` merges its last sub-row.
+- **v2/17e departs from the spec in two places the owner has not seen.** A stale or late deload's
+  'Ask for a new one' is a row under the facts' list, with a hairline above it, not a row of it
+  (spec 7.5): it posts Propose again, whose code is not initial JS. And the 'Open your cycle
+  review' row on a review of the week before a new block leads to the reviews list, not to the
+  block's own review (spec 6.5), since the load does not know its key. Closed by: the facts' list
+  taking the row once the budget allows, and the block's review key joining the load.
 - **v2/17c reads over two of spec 17.4's per-sub-row targets.** The reviews route's JS awaited by
-  `load` is 4.5 KB against 4.0, and its route CSS 12.6 KB against 12.5 (initial JS 59.9 KB against
-  60.0, the limits 62 and 14.5 KB hold, the precache is unchanged at 292 files and 1,084.6 KB;
-  `docs/performance.md`). The new statement, facts and foot stand on top of the counts, trends and
-  sections that `v2/17d` and `v2/17e` remove. Closed by: the route reading at most 4.0 KB awaited and
-  12.5 KB of CSS once `v2/17e` merges.
+  `load` is 4.5 KB against 4.0 at `v2/17c` (4.3 at `v2/17d`), and its route CSS 12.6 KB against
+  12.5 (initial JS 59.9 KB against 60.0, the limits 62 and 14.5 KB hold, the precache is unchanged
+  at 292 files and 1,084.6 KB; `docs/performance.md`). `v2/17e` deletes the old next-week card from
+  the route's chunks but adds the facts' next-week rows to `WeeklyReview` (about +0.5 KB gzip in a
+  local compile, against about 0.4 KB for `Notice`, which it no longer imports), so its awaited
+  figure is expected near 4.3 KB still. Closed by: CI's `pnpm budgets` reading at most 4.0 KB
+  awaited and 12.5 KB of CSS; until then the move that is left is the stale line and its Refresh
+  forms out of `WeeklyReview` (`v2/17f` or a trim).
 - **v2/17d reads 0.5 KB over spec 17.4's initial-JS target, and the budget does not count `Parts`.**
   CI reads the reviews route at 60.5 KB initial JS against the 60.0 KB per-sub-row target (main
   59.9; the 62 KB limit holds), 4.3 KB awaited against 4.0 and 12.4 KB of CSS (`docs/performance.md`).
-  The static closure grew about 0.8 KB; it was not trimmed, as nothing here builds to measure a
-  move. Separately, `Parts` (3.4 KB with `ChartTable`) is imported in `review-body.ts`, so
-  `scripts/check-budgets.ts` leaves it out of the awaited figure, although a `?part=` load awaits it
-  before hydrating; it is under the largest import the script counts (`WeeklyReview`, 4.3 KB), so
-  nothing is hidden today. Closed by: the route reading at most 60.0 KB once `v2/17e` or `v2/17f`
-  merges, and `Parts` being imported in `+page.ts` (or the script following `review-body.ts`) before
+  `v2/17e` keeps the decision's rows, sheets and actions in chunks that are not initial JS
+  (`NextWeek` in the body, `NextWeekSheets` on the first tap), and puts only the facts' next-week
+  rows in `WeeklyReview`; a local compile puts that at about the same size as `v2/17d`, so the
+  target is not expected to be met by this row. Separately, `Parts` (3.4 KB with `ChartTable`) is
+  imported in `review-body.ts`, so `scripts/check-budgets.ts` leaves it out of the awaited figure,
+  although a `?part=` load awaits it before hydrating; it is under the largest import the script
+  counts (`WeeklyReview`, 4.3 KB), so nothing is hidden today. Closed by: the route reading at most
+  60.0 KB in CI (`v2/17f` deletes `ReviewSections` and `ChartBlock` from the block review's chunk),
+  and `Parts` being imported in `+page.ts` (or the script following `review-body.ts`) before
   `v2/17f` grows it past 4.3 KB.
-- **A weekly review's foot has four loose ends (`v2/17c`).** A second tap on the foot's Try again
-  can land on 'Talk it over with the coach', which takes the foot's place as soon as the write-up
-  starts again. After a Refresh succeeds the control that was pressed is gone and focus falls to the
-  page (main had this too). The foot's Refresh is `busy`, not spec 6.4's `loading`, so it keeps
-  focus; a second tap posts nothing. And the offline, rate-limited and no-action notices have no
-  phone test at 393 or 320 px (the failure notice and the being-written sentence do at 320). Closed
-  by: `v2/17e`, which builds the decision foot and its focus rules.
+- **A weekly review's foot had four loose ends (`v2/17c`), three closed by `v2/17e`.** A second tap
+  on the foot's Try again no longer lands on 'Talk it over with the coach' (the foot holds, busy,
+  while the reading asks again); after a Refresh the title takes the focus, or a failed Refresh's
+  button does; and the foot's Refresh is `loading`, as spec 6.4 says. The notices with no action
+  (the coach off, getting ready, the budget used up) and the rate limit's now have a 320 px test
+  beside the failure's. Still open: the offline notice has no phone test at 393 or 320 px. Closed
+  by: that test.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no
@@ -844,9 +862,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   panel, and closing the panel gives focus back to the row, or to the card in a window narrowed
   below 1024 px. Safari on a Mac gives a clicked button no focus, so after a click there focus is
   not given back to the row when the panel closes. The owner's desk browser is Chrome.
-- **The deload card keeps the table's thread look (`v2/19e`).** The weekly review's deload card
-  takes `DiffRows`' thread layout: its 'What changes' label sits over the table's own Now and
-  After, 24 px down. The deload card is `v2/17`'s.
 - **At a desk the proposal's page has two level-one headings (`v2/19e`).** From 1024 px the list's
   'Proposals' stays beside the open proposal, whose title is now the page's heading; on a phone the
   list's header is hidden. Closes when `v2/20` draws the list beside it.

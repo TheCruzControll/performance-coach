@@ -2258,13 +2258,16 @@ Authentication guards it):
     week, and two records'), then the coach's words, with no box and no heading. While they are
     written the reading says so in one sentence ('I’m going through all six sessions…') and the rows
     below do not move when they arrive. Sessions ('6 of 6') and Records are rows; VoiceOver reads
-    Sessions with its percentage. The next-week card (below the rows until v2/17e) offers its action
-    for that week, 'Generate next week' or 'Keep next week as planned' (which opens a sheet with an
-    optional reason). 'Talk it over with the coach' is the link at the foot, or the last row while
+    Sessions with its percentage. When the week asks for changes (v2/17e), 'For next week' has a row
+    for each, saying its choice ('85 kg to 87.5 kg'); a row opens a sheet with its why and three
+    choices, and picking one closes it and changes only the row. 'Change next week' at the foot
+    applies the picks, and 'Keep next week as planned' under it opens a sheet with an optional
+    reason (with every change left out, the amber is that button). Once decided, a 'Next week' row
+    says so ('Changed, version 4', with 'See it in your plan'). 'Talk it over with the coach' is the link at the foot, or the last row while
     a decision is open. 'Reviews' returns to the list. A week
     you never reviewed is a row that says 'Not reviewed': tap it, and it says 'Writing…' and opens
     the review it wrote. In airplane mode such a row says 'Offline' and does not respond, and the
-    next-week card says 'You’re offline. Decide once you’re back online.'
+    next-week decision says 'You’re offline. Decide once you’re back online.'
 17. Progress (M6, v2/17b), a cycle review on the iPhone: open Progress, then Reviews. A finished
     block is a row in the list ('Base block'), written when you opened the list, with no 'Cycle
     reviews' label; while a block still runs, a line under the list says when its review comes. Open
