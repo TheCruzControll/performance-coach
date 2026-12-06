@@ -2064,10 +2064,11 @@ it is re-queued, inside a `try` that already lets a failed load through, since t
 change anyway. Nothing else on the client reaches them (the profile schemas were never precached).
 Both keys join `CACHED_ON_FIRST_USE`.
 
-- **Expected saving (an estimate):** about 55 KB decoded and 5 or 6 files: zod's core 24.6 KB, the
-  training schemas 15.3 KB and zod's util 9.5 KB (measured in that run's top 25), the workout
-  schemas about 5.3 KB and `validation.ts` about 0.3 KB (an older build's chunks). The budgets job
-  on this PR measures it; the top 25 should no longer list zod's chunks.
+- **Measured saving:** CI (run 47682057830, head `185d75ce`) measured **286 files, 1,036.0 KB**
+  decoded against main's 292 files and 1,090.9 KB (run 47679998955): six files and **54.9 KB**
+  less. The audit's byte counts were zod's core 24.6 KB, the training schemas 15.3 KB and zod's
+  util 9.5 KB (measured in that run's top 25), the workout schemas about 5.3 KB and
+  `validation.ts` about 0.3 KB (an older build's chunks).
 - **Cost:** offline with the chunks never loaded, a fix is re-queued without the local check and,
   if still wrong, comes back under 'Needs attention' with the server's reason after the next sync,
   not at once. After one online Fix the chunks are cached and nothing differs.
