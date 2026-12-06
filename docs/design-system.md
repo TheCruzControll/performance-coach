@@ -717,9 +717,21 @@ later-pass screen).
   foot, with 14 px corners. From 1024 px a proposal in the conversation is one 60 px row (its title,
   'Proposal' or where it stands, a chevron) that opens it in the right-hand panel (v2/19g); below,
   the card. Both are in the page, switched in CSS.
-- **History** (`/coach/history`): readable, the holding page until v2/20. Its title, the header's
-  three actions (Proposals, What it knows, Usage), then the conversations, 'Show older' and
-  Archived conversations, as they were.
+- **History** (`/coach/history`): readable, the holding page until v2/20f. Its title, the header's
+  two actions (Proposals, What it knows), then the conversations, 'Show older' and Archived
+  conversations, as they were, and About your coach at the end: a Usage row (v2/20a), busy
+  ('Opening…') while its page loads.
+- **Usage** (`/coach/usage`, v2/20a): readable. A back link to History, the title, one 56/60
+  figure (what the daily cap counts today) over 'today, of a $5.00 daily limit', then four 60 px
+  rows (All time, Answers, Usual wait, and Every answer and the details, which has a chevron), a
+  13/18 caption saying the figures are estimates, and the unpriced caption when a model has no
+  price. With no runs yet the rows give way to one line. **Every answer**
+  (`/coach/usage/answers`): a 64 px row a run (60 px without its caption: its time, its model and
+  why it stopped under it in 13/18, a lookup's just 'No model call', how it went in a 90 px
+  column, its cost in an 84 px one, the time breaking inside its column at 320 px), Show older,
+  All time's rows, and 'Every number', a row that opens the rest (its chevron turns, not under
+  reduced motion). Show older, on its last page, hands focus to the first new row. A load that
+  fails is one statement as the page's heading, 'Your usage didn’t load', and Try again.
 - **Security** (`/profile/security`): one list. Passkeys: a row each with when it last signed in,
   opening its sheet (what it is, Rename it, Remove it; the only passkey's says why it has no
   Remove), and an 'Add a passkey' link under them, which asks for the new passkey's name at once
@@ -1217,7 +1229,7 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `RecordedCard`                    | The weigh-in the coach logged, as one line (v2/19b): 'Logged 82.4 kg for today · Undo'. 'Undoing…', 'Undone', 'Nothing to undo', and a failure on one red line with 'Try again' as a strong text link.                                                                                                                                                                                              |
 | `ThreadList`, `ManageSheet`       | Recent conversations with 'Show older'; rename, and archive with an Undo toast.                                                                                                                                                                                                                                                                                                                     |
 | `ArchivedSheet`, `ArchivedBanner` | Archived conversations, a page at a time, with Unarchive; an archived conversation opens read-only under 'Archived · Unarchive to continue'.                                                                                                                                                                                                                                                        |
-| `KnowsSheet`, `UsageSheet`        | 'What the coach knows' from structured memory, section by section; usage as cards on a phone and a table in a `wide` dialog (`BottomSheet`'s `wide`: 56rem, centred, from 1024 px). Both loaded on the first press.                                                                                                                                                                                 |
+| `KnowsSheet`                      | 'What the coach knows' from structured memory, section by section, in the default sheet (a 480 px dialog from 1024 px), loaded on the first press. Usage is a page since v2/20a (above).                                                                                                                                                                                                            |
 | `Suggestions`, `ContextChip`      | The greeting and three questions (Paper's), one column; hidden while a prefilled question waits and while the coach cannot answer. `ContextChip`: its one line.                                                                                                                                                                                                                                     |
 | `TopLine`                         | The name, the screen's one heading ('Coach' or the conversation's), the practice coach's words beside it, History at the right. Not a control (Manage: v2/20).                                                                                                                                                                                                                                      |
 | `InboxList`, `Detail`             | `src/routes/(app)/coach/proposals/[[id]]`. Waiting for you, then Decided; the opened proposal beside the list from 1024 px. On a phone an open proposal is its own page (v2/19e): one back link (Coach, to the conversation that opened it, or History), its title (32/38) and the line that says where it stands, then `ProposalCard`'s `page` body.                                               |

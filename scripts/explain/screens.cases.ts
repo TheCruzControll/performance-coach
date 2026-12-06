@@ -37,6 +37,7 @@ import { kitForLineage } from '../../src/lib/server/services/workouts/kit';
 import { applySyncBatch } from '../../src/lib/server/services/workouts/sync';
 import { loadCoachScreen } from '../../src/routes/(app)/coach/[[thread]]/coach.server';
 import { loadHistory } from '../../src/routes/(app)/coach/history/history.server';
+import { loadAnswers, loadUsage } from '../../src/routes/(app)/coach/usage/usage.server';
 import { loadWorkoutHistory } from '../../src/routes/(app)/progress/workouts/[[id]]/history.server';
 import { loadToday } from '../../src/routes/(app)/today/load.server';
 import { loadSessionDetail } from '../../src/routes/(app)/train/session/[key]/detail.server';
@@ -205,6 +206,30 @@ export function screensExplain({ url, owner }: { url: string; owner: string }) {
 						{ db, now: () => NOW }
 					),
 					(d) => !d.failed && d.threads.length > 0
+				),
+			false
+		],
+		[
+			'/coach/usage',
+			async (db) =>
+				ready(
+					'/coach/usage',
+					await loadUsage(owner, { origin: origin('/coach/usage') }, { db, now: () => NOW }),
+					(d) => !d.failed && !d.empty
+				),
+			false
+		],
+		[
+			'/coach/usage/answers',
+			async (db) =>
+				ready(
+					'/coach/usage/answers',
+					await loadAnswers(
+						owner,
+						{ search: new URLSearchParams(), origin: origin('/coach/usage/answers') },
+						{ db, now: () => NOW }
+					),
+					(d) => !d.failed && d.runs.length > 0 && d.totals !== null
 				),
 			false
 		],

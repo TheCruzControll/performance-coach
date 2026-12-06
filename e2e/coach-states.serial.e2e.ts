@@ -195,6 +195,20 @@ test('budget: today’s budget is used up, and its links open Today and Train, w
 	// Leaving the screen forgets its turns: back on the conversation, asking meets the limit again.
 	await ask(page, BENCH);
 	await ended(page);
+	// Three rows: where training works, and Usage, which says why it is shown (v2/20a, S3).
+	await expect(notice(page).getByRole('link')).toHaveText([
+		/Today’s workout/,
+		/The week/,
+		/Usage\s*Limit reached/
+	]);
+	await notice(page).getByRole('link', { name: 'Usage' }).click();
+	await expect(page).toHaveURL(/\/coach\/usage$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Usage' })).toBeVisible();
+	await expect(page.getByTestId('usage-today')).toBeVisible();
+	await page.goBack();
+	await expect(page.getByTestId('thread')).toBeVisible();
+	await ask(page, BENCH);
+	await ended(page);
 	await notice(page).getByRole('link', { name: 'The week' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible();
 });
