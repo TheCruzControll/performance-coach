@@ -358,9 +358,13 @@ export async function showExercise(page: Page, name: string): Promise<void> {
 	await expect(exerciseHeading(page)).toHaveText(new RegExp(`${literal}\\s*$`));
 }
 
-/** Starts the open session from its page (Start workout), landing on the strength workout. */
+/**
+ * Starts the open session from its page (Start workout): Before you start reads the session once
+ * (v2/10h) and its Start writes the workout, landing on the strength workout.
+ */
 export async function startWorkout(page: Page): Promise<void> {
 	await page.getByTestId('session-detail').getByTestId('start-workout').click();
+	await page.getByTestId('before-start').getByTestId('start-workout').click();
 	await page.waitForURL(/\/workout$/);
 	await expect(page.locator('main#main[data-ready]')).toBeAttached();
 	await expect(setScreen(page)).toBeVisible();

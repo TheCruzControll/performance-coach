@@ -1,0 +1,1346 @@
+/**
+ * The words a past session and the History list are drawn from, built over real workout rows
+ * (history.server.ts: pastRow and pastDetail, spec v2/16 4, 5, 6 and 7). Each fixture is a
+ * canonical workout, summarised by the domain as getWorkoutDetail summarises it, so every string
+ * is checked against the numbers the page would be given: a planned strength session with one
+ * exercise short, a swap, a pain report, records and a note; one logged off the plan; a planned
+ * run and a planned class; and list rows across this week, last week, a month and a year.
+ */
+import { beforeEach, describe, expect, it } from 'vitest';
+import { countedLoad } from '#lib/domain/analytics/workload.ts';
+import type { RunSegment } from '#lib/domain/training/types.ts';
+import { project, type AnyTable } from '#lib/domain/workout/project.ts';
+import { otherTable } from '#lib/domain/workout/reducers/other.ts';
+import { runTable } from '#lib/domain/workout/reducers/run.ts';
+import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
+import { summarizeWorkout, type PriorBests } from '#lib/domain/workout/summary.ts';
+import type {
+	CanonicalOther,
+	CanonicalRun,
+	CanonicalSegment,
+	CanonicalSet,
+	CanonicalWorkout,
+	ExerciseSummary,
+	KitUnits
+} from '#lib/domain/workout/index.ts';
+import type {
+	PlannedAgainstDone,
+	PlannedExerciseResult,
+	WorkoutDetail,
+	WorkoutListItem
+} from '#lib/server/services/workouts/history.ts';
+import { detailView, pastDetail, pastRow, type Context } from './history.server.ts';
+
+const KG_KM: KitUnits = { weight: 'kg', distance: 'km' };
+const LB_MI: KitUnits = { weight: 'lb', distance: 'mi' };
+const LONDON: Context = { units: KG_KM, timeZone: 'Europe/London' };
+
+const SQUAT = 'ex-back-squat';
+const BENCH = 'ex-bench-press';
+const PLANK = 'ex-plank';
+const LAT = 'ex-lat-pulldown';
+const PULL_UP = 'ex-pull-up';
+
+const CATALOGUE: Record<string, ExerciseSummary> = {
+	[SQUAT]: { name: 'Back squat', measure: 'reps', loadType: 'external', unilateral: false },
+	[BENCH]: { name: 'Bench press', measure: 'reps', loadType: 'external', unilateral: false },
+	[PLANK]: { name: 'Plank', measure: 'time', loadType: 'none', unilateral: false },
+	[LAT]: { name: 'Lat pulldown', measure: 'reps', loadType: 'external', unilateral: false },
+	[PULL_UP]: { name: 'Pull-up', measure: 'reps', loadType: 'bodyweight', unilateral: false }
+};
+
+const TABLES: Record<'strength' | 'run' | 'other', AnyTable> = {
+	strength: strengthTable,
+	run: runTable,
+	other: otherTable
+};
+
+let serial = 0;
+const id = () => `row-${++serial}`;
+
+function workoutRow(
+	kind: 'strength' | 'run' | 'other',
+	fields: Partial<CanonicalWorkout['workout']> = {}
+): CanonicalWorkout['workout'] {
+	return {
+		id: id(),
+		kind,
+		title: 'Full body',
+		sessionType: kind === 'strength' ? 'strength' : kind === 'run' ? 'interval_run' : 'muay_thai',
+		discipline: kind === 'strength' ? 'powerlifting' : kind === 'run' ? 'running' : 'muay_thai',
+		plannedSessionId: null,
+		plannedLineage: null,
+		programId: null,
+		status: 'completed',
+		// Wednesday 18 November 2026, 18:00 in London (UTC in November).
+		startedAt: '2026-11-18T18:00:00.000Z',
+		finishedAt: '2026-11-18T18:58:00.000Z',
+		notes: null,
+		sessionRpe: null,
+		durationSeconds: 58 * 60,
+		deletedAt: null,
+		...fields
+	};
+}
+
+interface SetSpec {
+	exerciseId: string;
+	position: number;
+	setIndex: number;
+	fields?: Partial<CanonicalSet>;
+}
+
+const setRow = ({ exerciseId, position, setIndex, fields = {} }: SetSpec): CanonicalSet => ({
+	id: id(),
+	exerciseId,
+	position,
+	plannedLineage: null,
+	setIndex,
+	reps: 5,
+	seconds: null,
+	metres: null,
+	weight: 100,
+	assistance: null,
+	unit: 'kg',
+	rpe: 8,
+	missedReps: 0,
+	isWarmup: false,
+	isExtra: false,
+	isSkipped: false,
+	e1rmKg: null,
+	performedAt: '2026-11-18T18:10:00.000Z',
+	deletedAt: null,
+	...fields
+});
+
+function canonicalOf(parts: Partial<CanonicalWorkout> & { workout: CanonicalWorkout['workout'] }) {
+	return {
+		v: 1,
+		sets: [],
+		substitutions: [],
+		pain: [],
+		run: null,
+		other: null,
+		exercises: CATALOGUE,
+		...parts
+	} satisfies CanonicalWorkout;
+}
+
+/** What getWorkoutDetail makes of rows: the domain's summary, and the plan against what was done. */
+function detailOf(
+	canonical: CanonicalWorkout,
+	planned: PlannedAgainstDone | null = null,
+	prior: PriorBests = {},
+	units: KitUnits = KG_KM
+): WorkoutDetail {
+	const view = project(TABLES[canonical.workout.kind], {
+		workoutId: canonical.workout.id,
+		kit: null,
+		canonical,
+		pending: []
+	})!;
+	// The list's and Progress's duration and load (countedLoad), as getWorkoutDetail gives them.
+	const { durationSeconds, sessionRpe } = canonical.workout;
+	const counted = countedLoad({
+		durationSeconds,
+		sessionRpe,
+		run: canonical.run,
+		other: canonical.other
+	});
+	return {
+		v: 1,
+		workout: canonical,
+		summary: {
+			...summarizeWorkout(view, prior, units),
+			durationSeconds: counted.seconds,
+			sessionLoad: counted.load
+		},
+		planned
+	};
+}
+
+const plannedExercise = (
+	position: number,
+	exerciseId: string,
+	fields: Partial<PlannedExerciseResult>
+): PlannedExerciseResult => ({
+	position,
+	plannedLineage: `lineage-${position}`,
+	exerciseId,
+	name: CATALOGUE[exerciseId]!.name,
+	sets: 3,
+	working: 3,
+	state: 'planned',
+	performedId: exerciseId,
+	done: 3,
+	skipped: 0,
+	...fields
+});
+
+const planOf = (fields: Partial<PlannedAgainstDone>): PlannedAgainstDone => ({
+	sessionId: 'session-1',
+	lineage: 'lineage-s',
+	title: 'Full body',
+	date: '2026-11-18',
+	exercises: [],
+	added: [],
+	run: null,
+	other: null,
+	...fields
+});
+
+// ---- A planned strength session -----------------------------------------------------------------
+
+/**
+ * Back squat (a warm-up and three working sets, a new estimate and rep max), bench press, a plank
+ * held twice of the three planned, and a pull-up done for the lat pulldown; knee pain; a note.
+ */
+function plannedStrength() {
+	const sets: CanonicalSet[] = [
+		setRow({
+			exerciseId: SQUAT,
+			position: 1,
+			setIndex: 1,
+			fields: { weight: 60, isWarmup: true, rpe: null }
+		}),
+		...[1, 2, 3].map((n) => setRow({ exerciseId: SQUAT, position: 1, setIndex: n + 1 })),
+		...[1, 2, 3].map((n) =>
+			setRow({
+				exerciseId: BENCH,
+				position: 2,
+				setIndex: n,
+				fields: { weight: 70, reps: 8, rpe: 7 }
+			})
+		),
+		...[1, 2].map((n) =>
+			setRow({
+				exerciseId: PLANK,
+				position: 3,
+				setIndex: n,
+				fields: { reps: null, weight: null, seconds: 45, rpe: null }
+			})
+		),
+		...[1, 2, 3].map((n) =>
+			setRow({
+				exerciseId: PULL_UP,
+				position: 4,
+				setIndex: n,
+				fields: { reps: 6, weight: null, rpe: null }
+			})
+		)
+	];
+	const canonical = canonicalOf({
+		workout: workoutRow('strength', {
+			plannedSessionId: 'session-1',
+			sessionRpe: 7,
+			notes: 'Felt strong'
+		}),
+		sets,
+		substitutions: [
+			{
+				id: id(),
+				position: 4,
+				plannedLineage: 'lineage-4',
+				fromExerciseId: LAT,
+				toExerciseId: PULL_UP,
+				reason: 'equipment_unavailable',
+				deletedAt: null
+			}
+		],
+		pain: [
+			{
+				id: id(),
+				position: 1,
+				plannedLineage: 'lineage-1',
+				exerciseId: SQUAT,
+				area: 'knee',
+				severity: 'mild',
+				action: 'substituted',
+				substitutionId: null,
+				note: 'A twinge at the bottom',
+				reportedAt: '2026-11-18T18:20:00.000Z',
+				deletedAt: null
+			}
+		]
+	});
+	const planned = planOf({
+		exercises: [
+			// The plan's warm-up set does not count: one of four planned sets is not working.
+			plannedExercise(1, SQUAT, { sets: 4, working: 3, done: 3 }),
+			plannedExercise(2, BENCH, { done: 3 }),
+			plannedExercise(3, PLANK, { done: 2 }),
+			plannedExercise(4, LAT, { state: 'swapped', performedId: PULL_UP, done: 3 })
+		]
+	});
+	const prior: PriorBests = {
+		[SQUAT]: { e1rmKg: 100, repMaxes: [{ reps: 5, weightKg: 95 }], mostReps: null },
+		[BENCH]: { e1rmKg: 200, repMaxes: [{ reps: 8, weightKg: 80 }], mostReps: null },
+		[PLANK]: null,
+		[PULL_UP]: null
+	};
+	return detailOf(canonical, planned, prior);
+}
+
+describe('a planned strength session', () => {
+	const view = pastDetail(plannedStrength(), LONDON);
+
+	it('says what it was, and when', () => {
+		expect(view.kind).toBe('strength');
+		expect(view.title).toBe('Full body');
+		expect(view.when).toBe('Wednesday 18 November · 58 min');
+	});
+
+	it('has one row per exercise done, in slot order, each with its sets and its heaviest load', () => {
+		expect(view.exercises.map((e) => [e.name, ...e.cols])).toEqual([
+			['Back squat', '3 × 5', '100 kg'],
+			['Bench press', '3 × 8', '70 kg'],
+			['Plank', '2 × 0:45', ''],
+			['Pull-up', '3 × 6', '']
+		]);
+		expect(view.exercises.map((e) => e.exerciseName)).toEqual(view.exercises.map((e) => e.name));
+		expect(view.exercises.map((e) => e.exerciseId)).toEqual([SQUAT, BENCH, PLANK, PULL_UP]);
+	});
+
+	it('opens each exercise’s last times, from a row named for its exercise first', () => {
+		for (const row of view.exercises) {
+			expect(row.testid).toBe('exercise-history-open');
+			expect(row.hidden).toBe(', last times');
+			expect(row.data).toEqual({ exercise: row.exerciseId });
+		}
+		expect(new Set(view.exercises.map((e) => e.key)).size).toBe(view.exercises.length);
+	});
+
+	it('says the plan clause, then how it felt', () => {
+		expect(view.sentence).toBe('One plank set short. You said it felt like 7 of 10.');
+	});
+
+	it('has what happened, one row each, in order', () => {
+		expect(view.happened.map((r) => [r.testid, r.name, ...r.cols])).toEqual([
+			['happened-record', 'Record', 'Back squat, estimated 123.5 kg, and 1 more'],
+			['happened-swap', 'Swapped', 'Pull-up for lat pulldown'],
+			['happened-pain', 'Pain', 'Knee, mild'],
+			['happened-plan', 'Against the plan', 'One plank set short']
+		]);
+		expect(view.happened.map((r) => r.key)).toEqual(['record', 'swap', 'pain', 'plan']);
+	});
+
+	it('has the note, and no row of a run or a class', () => {
+		expect(view.notes).toEqual(['Felt strong']);
+		expect(view.segments).toEqual([]);
+		expect(view.facts).toEqual([]);
+	});
+
+	it('keeps every number under Every set and number, starting with the time', () => {
+		const { numbers } = view;
+		expect(numbers.summary).toBe('Every set and number');
+		expect(numbers.stats).toEqual([
+			{ label: 'Started', value: '18:00' },
+			{ label: 'Duration', value: '58 min' },
+			{ label: 'Working sets', value: '11' },
+			{ label: 'Volume', value: '3,180 kg' },
+			{ label: 'Session RPE', value: '7' },
+			{ label: 'Load', value: '406 AU' }
+		]);
+	});
+
+	it('says each set and the best estimate, rounded to the half kilo', () => {
+		const squat = view.numbers.exercises[0]!;
+		expect(squat.name).toBe('Back squat');
+		expect(squat.best).toBe('Estimated 1RM · 123.5 kg');
+		expect(squat.sets.map((s) => [s.label, s.value, s.rpe, s.mark])).toEqual([
+			['Warm-up', '60 kg × 5', null, null],
+			['Set 2', '100 kg × 5', 'RPE 8', null],
+			['Set 3', '100 kg × 5', 'RPE 8', null],
+			['Set 4', '100 kg × 5', 'RPE 8', null]
+		]);
+		expect(view.numbers.exercises.map((e) => e.name)).toEqual([
+			'Back squat',
+			'Bench press',
+			'Plank',
+			'Pull-up'
+		]);
+	});
+
+	it('says each record with its estimate rounded and what it beat', () => {
+		expect(view.numbers.prs).toEqual([
+			'Back squat · Estimated 1RM 123.5 kg, was 100 kg',
+			'Back squat · Rep max (5 reps) 100 kg, was 95 kg'
+		]);
+	});
+
+	it('says the swap, the pain and the plan against what was done, as before', () => {
+		expect(view.numbers.substitutions).toEqual([
+			'Lat pulldown → Pull-up · Equipment busy or missing'
+		]);
+		expect(view.numbers.pain).toEqual([
+			{
+				key: expect.any(String),
+				title: 'Back squat · Knee · Mild · Switched to a gentler option',
+				note: 'A twinge at the bottom'
+			}
+		]);
+		expect(view.numbers.planned?.title).toBe('Full body');
+		expect(view.numbers.planned?.lines.map((l) => [l.label, l.value])).toEqual([
+			// The plan's four sets hold a warm-up: the working sets done are counted against the three.
+			['Back squat', '3 of 3 sets'],
+			['Bench press', '3 of 3 sets'],
+			['Plank', '2 of 3 sets'],
+			['Lat pulldown', 'Done as Pull-up · 3 sets']
+		]);
+		expect(view.numbers.segments).toEqual([]);
+	});
+
+	it('reads a ramp’s warm-up as no working set of the plan', () => {
+		// 4 planned sets, 3 working (the warm-up is not): doing the 3 is every set done.
+		expect(view.happened.find((r) => r.key === 'plan')?.cols).not.toEqual(['Every set done']);
+		const plan = plannedStrength();
+		plan.planned!.exercises[2]!.done = 3;
+		expect(pastDetail(plan, LONDON).sentence).toBe(
+			'Every set done. You said it felt like 7 of 10.'
+		);
+	});
+});
+
+describe('a planned strength session with exercises short, missed or added', () => {
+	const detail = () => plannedStrength();
+
+	it('says two exercises short as a count of sets', () => {
+		const d = detail();
+		d.planned!.exercises[0]!.done = 1;
+		expect(pastDetail(d, LONDON).sentence).toMatch(/^Three sets short of the plan\. /);
+		expect(pastDetail(d, LONDON).happened.at(-1)?.cols).toEqual(['Three sets short of the plan']);
+	});
+
+	it('counts every set of a missed exercise as short', () => {
+		const d = detail();
+		d.planned!.exercises[1] = plannedExercise(2, BENCH, {
+			state: 'missed',
+			done: 0,
+			performedId: null
+		});
+		expect(pastDetail(d, LONDON).sentence).toMatch(/^Four sets short of the plan\. /);
+	});
+
+	it('says Every set done on a plan done in full', () => {
+		const d = detail();
+		d.planned!.exercises[2]!.done = 3;
+		expect(pastDetail(d, LONDON).happened.at(-1)?.cols).toEqual(['Every set done']);
+	});
+});
+
+// ---- Off the plan -------------------------------------------------------------------------------
+
+describe('a strength session off the plan', () => {
+	const sets = [1, 2, 3].map((n) =>
+		setRow({ exerciseId: SQUAT, position: 1, setIndex: n, fields: { rpe: null } })
+	);
+	const base = (fields: Partial<CanonicalWorkout['workout']> = {}) =>
+		detailOf(canonicalOf({ workout: workoutRow('strength', fields), sets }));
+
+	it('counts its working sets, and has no plan row', () => {
+		const view = pastDetail(base({ sessionRpe: 8 }), LONDON);
+		expect(view.sentence).toBe('Three working sets, off the plan. You said it felt like 8 of 10.');
+		expect(view.happened).toEqual([]);
+		expect(view.notes).toEqual([]);
+	});
+
+	it('says one working set in the singular, and nothing when none was done', () => {
+		const one = detailOf(canonicalOf({ workout: workoutRow('strength'), sets: sets.slice(0, 1) }));
+		expect(pastDetail(one, LONDON).sentence).toBe('One working set, off the plan.');
+		const none = detailOf(canonicalOf({ workout: workoutRow('strength'), sets: [] }));
+		expect(pastDetail(none, LONDON).sentence).toBeNull();
+		expect(pastDetail(none, LONDON).exercises).toEqual([]);
+	});
+
+	it('reads an exercise with every set skipped as Not done, with no load', () => {
+		const skipped = [1, 2].map((n) =>
+			setRow({ exerciseId: SQUAT, position: 1, setIndex: n, fields: { isSkipped: true } })
+		);
+		const view = pastDetail(
+			detailOf(canonicalOf({ workout: workoutRow('strength'), sets: skipped })),
+			LONDON
+		);
+		expect(view.exercises.map((e) => [e.name, ...e.cols])).toEqual([
+			['Back squat', 'Not done', '']
+		]);
+	});
+
+	it('leaves a deleted set out of every row', () => {
+		const gone = setRow({
+			exerciseId: SQUAT,
+			position: 1,
+			setIndex: 4,
+			fields: { deletedAt: '2026-11-18T19:00:00.000Z', weight: 140 }
+		});
+		const view = pastDetail(
+			detailOf(canonicalOf({ workout: workoutRow('strength'), sets: [...sets, gone] })),
+			LONDON
+		);
+		expect(view.exercises[0]!.cols).toEqual(['3 × 5', '100 kg']);
+	});
+
+	it('says the heaviest of different sets as a range, and an assistance as a minus', () => {
+		const assisted = canonicalOf({
+			workout: workoutRow('strength'),
+			sets: [
+				setRow({
+					exerciseId: 'ex-assisted',
+					position: 1,
+					setIndex: 1,
+					fields: { weight: null, assistance: 30, reps: 5 }
+				}),
+				setRow({
+					exerciseId: 'ex-assisted',
+					position: 1,
+					setIndex: 2,
+					fields: { weight: null, assistance: 20, reps: 7 }
+				})
+			],
+			exercises: {
+				'ex-assisted': {
+					name: 'Assisted pull-up',
+					measure: 'reps',
+					loadType: 'assisted',
+					unilateral: false
+				}
+			}
+		});
+		const view = pastDetail(detailOf(assisted), LONDON);
+		expect(view.exercises[0]!.cols).toEqual(['2 × 5–7', '−20 kg']);
+	});
+
+	it('says an added weight with a plus, and loads in pounds', () => {
+		const weighted = canonicalOf({
+			workout: workoutRow('strength'),
+			sets: [
+				setRow({
+					exerciseId: PULL_UP,
+					position: 1,
+					setIndex: 1,
+					fields: { weight: 10, unit: 'lb', reps: 6 }
+				})
+			]
+		});
+		const view = pastDetail(detailOf(weighted, null, {}, LB_MI), { ...LONDON, units: LB_MI });
+		expect(view.exercises[0]!.cols).toEqual(['1 × 6', '+10 lb']);
+	});
+});
+
+describe('swaps, pain and records in What happened', () => {
+	it('counts those beyond the first, and names a pain by its exercise when it has no area', () => {
+		const canonical = canonicalOf({
+			workout: workoutRow('strength'),
+			sets: [setRow({ exerciseId: SQUAT, position: 1, setIndex: 1 })],
+			substitutions: [LAT, PLANK].map((to) => ({
+				id: id(),
+				position: 1,
+				plannedLineage: null,
+				fromExerciseId: BENCH,
+				toExerciseId: to,
+				reason: 'owner_choice' as const,
+				deletedAt: null
+			})),
+			pain: [
+				{
+					id: id(),
+					position: 1,
+					plannedLineage: null,
+					exerciseId: SQUAT,
+					area: null,
+					severity: 'moderate',
+					action: 'stopped',
+					substitutionId: null,
+					note: null,
+					reportedAt: '2026-11-18T18:20:00.000Z',
+					deletedAt: null
+				},
+				{
+					id: id(),
+					position: 1,
+					plannedLineage: null,
+					exerciseId: null,
+					area: 'hip',
+					severity: null,
+					action: 'stopped',
+					substitutionId: null,
+					note: null,
+					reportedAt: '2026-11-18T18:21:00.000Z',
+					deletedAt: '2026-11-18T18:30:00.000Z'
+				}
+			]
+		});
+		const view = pastDetail(detailOf(canonical), LONDON);
+		expect(view.happened.map((r) => [r.name, ...r.cols])).toEqual([
+			['Swapped', 'Lat pulldown for bench press, and 1 more'],
+			['Pain', 'Back squat, moderate']
+		]);
+		// The deleted report is in no row and no line.
+		expect(view.numbers.pain).toHaveLength(1);
+	});
+});
+
+// ---- A run --------------------------------------------------------------------------------------
+
+const segment = (
+	position: number,
+	kind: CanonicalSegment['kind'],
+	fields: Partial<CanonicalSegment> = {}
+): CanonicalSegment => ({
+	id: id(),
+	position,
+	kind,
+	distanceMetres: null,
+	durationSeconds: null,
+	avgHr: null,
+	rpe: null,
+	paceSecondsPerKm: null,
+	...fields
+});
+
+const planSegment = (kind: RunSegment['kind'], fields: Partial<RunSegment> = {}): RunSegment => ({
+	kind,
+	repeatGroup: null,
+	repeats: null,
+	distanceMetres: null,
+	durationSeconds: null,
+	paceMinSecondsPerKm: null,
+	paceMaxSecondsPerKm: null,
+	hrZone: null,
+	targetRpe: null,
+	...fields
+});
+
+function runDetail({
+	planned,
+	segments,
+	fields = {},
+	units = KG_KM,
+	duration = 38 * 60
+}: {
+	planned: RunSegment[] | null;
+	segments: CanonicalSegment[];
+	fields?: Partial<CanonicalRun>;
+	units?: KitUnits;
+	/** The workout's own duration; null when none was recorded. */
+	duration?: number | null;
+}) {
+	const run: CanonicalRun = {
+		distanceMetres: 7300,
+		durationSeconds: 38 * 60,
+		avgHr: 168,
+		rpe: 8,
+		notes: null,
+		paceSecondsPerKm: 312,
+		segments,
+		...fields
+	};
+	const canonical = canonicalOf({
+		// Tuesday 17 November.
+		workout: workoutRow('run', {
+			title: 'Intervals',
+			startedAt: '2026-11-17T07:00:00.000Z',
+			durationSeconds: duration,
+			plannedSessionId: planned ? 'session-1' : null
+		}),
+		run
+	});
+	return detailOf(
+		canonical,
+		planned ? planOf({ title: 'Intervals', run: { segments: planned } }) : null,
+		{},
+		units
+	);
+}
+
+describe('a run', () => {
+	// Planned: a warm-up, two repeats of an interval and a recovery, a cool-down: six segments.
+	const PLAN = [
+		planSegment('warm_up'),
+		planSegment('interval', { repeatGroup: 1, repeats: 2 }),
+		planSegment('recovery', { repeatGroup: 1, repeats: 2 }),
+		planSegment('cool_down')
+	];
+	const logged = [
+		segment(1, 'warm_up', { distanceMetres: 1500, durationSeconds: 540, paceSecondsPerKm: 360 }),
+		segment(2, 'interval', { distanceMetres: 400, durationSeconds: 96, paceSecondsPerKm: 240 }),
+		segment(3, 'recovery', { distanceMetres: 200, durationSeconds: 90, paceSecondsPerKm: 450 }),
+		segment(4, 'interval', { durationSeconds: 96 }),
+		segment(5, 'recovery'),
+		segment(6, 'cool_down', { distanceMetres: 1600, durationSeconds: 600, paceSecondsPerKm: 375 })
+	];
+
+	it('says its distance in its time, one row per segment, and a sentence', () => {
+		const view = pastDetail(runDetail({ planned: PLAN, segments: logged }), LONDON);
+		expect(view.kind).toBe('run');
+		expect(view.title).toBe('Intervals');
+		expect(view.when).toBe('Tuesday 17 November · 7.3 km in 38 min');
+		expect(view.sentence).toBe(
+			'As planned. Heart rate averaged 168 and you said it felt like 8 of 10.'
+		);
+		expect(view.segments.map((r) => [r.testid, r.name, ...r.cols])).toEqual([
+			['workout-segment', 'Warm-up', '1.5 km', '6:00 per km'],
+			['workout-segment', 'Interval', '0.4 km', '4:00 per km'],
+			['workout-segment', 'Recovery', '0.2 km', '7:30 per km'],
+			['workout-segment', 'Interval', '1:36', ''],
+			['workout-segment', 'Recovery', '', ''],
+			['workout-segment', 'Cool-down', '1.6 km', '6:15 per km']
+		]);
+		expect(new Set(view.segments.map((r) => r.key)).size).toBe(6);
+		expect(view.exercises).toEqual([]);
+		expect(view.happened).toEqual([]);
+		expect(view.facts).toEqual([]);
+	});
+
+	it('counts the segments against the plan when they differ', () => {
+		const fewer = pastDetail(runDetail({ planned: PLAN, segments: logged.slice(0, 4) }), LONDON);
+		expect(fewer.sentence).toMatch(/^4 of 6 planned segments\. /);
+		const more = pastDetail(
+			runDetail({ planned: PLAN.slice(0, 1), segments: logged.slice(0, 3) }),
+			LONDON
+		);
+		expect(more.sentence).toMatch(/^3 segments, 1 planned\. /);
+	});
+
+	it('has no plan clause off the plan, and says the heart rate or the effort alone', () => {
+		const off = pastDetail(runDetail({ planned: null, segments: logged }), LONDON);
+		expect(off.sentence).toBe('Heart rate averaged 168 and you said it felt like 8 of 10.');
+		const hr = pastDetail(
+			runDetail({ planned: null, segments: logged, fields: { rpe: null } }),
+			LONDON
+		);
+		expect(hr.sentence).toBe('Heart rate averaged 168.');
+		const rpe = pastDetail(
+			runDetail({ planned: null, segments: logged, fields: { avgHr: null } }),
+			LONDON
+		);
+		expect(rpe.sentence).toBe('You said it felt like 8 of 10.');
+		const neither = pastDetail(
+			runDetail({ planned: null, segments: logged, fields: { avgHr: null, rpe: null } }),
+			LONDON
+		);
+		expect(neither.sentence).toBeNull();
+	});
+
+	it('says the day and the time without a distance, and the day alone with neither', () => {
+		const time = pastDetail(
+			runDetail({ planned: null, segments: [], fields: { distanceMetres: null } }),
+			LONDON
+		);
+		expect(time.when).toBe('Tuesday 17 November · 38 min');
+		expect(time.segments).toEqual([]);
+		const day = pastDetail(
+			runDetail({
+				planned: null,
+				segments: [],
+				fields: { distanceMetres: null, durationSeconds: null },
+				duration: null
+			}),
+			LONDON
+		);
+		expect(day.when).toBe('Tuesday 17 November');
+	});
+
+	it('says paces and distances in miles', () => {
+		const view = pastDetail(
+			runDetail({
+				planned: null,
+				segments: [
+					segment(1, 'warm_up', {
+						distanceMetres: 1609.344,
+						durationSeconds: 580,
+						paceSecondsPerKm: 360.4
+					})
+				],
+				fields: { distanceMetres: 8046.72 },
+				units: LB_MI
+			}),
+			{ ...LONDON, units: LB_MI }
+		);
+		expect(view.when).toBe('Tuesday 17 November · 5 mi in 38 min');
+		expect(view.segments[0]!.cols).toEqual(['1 mi', '9:40 per mile']);
+	});
+
+	it('keeps every number under Every number, a segment to a line', () => {
+		const view = pastDetail(
+			runDetail({
+				planned: PLAN,
+				segments: [
+					segment(1, 'warm_up', {
+						distanceMetres: 1000,
+						durationSeconds: 360,
+						paceSecondsPerKm: 360,
+						avgHr: 150,
+						rpe: 7
+					}),
+					segment(2, 'interval')
+				]
+			}),
+			LONDON
+		);
+		expect(view.numbers.summary).toBe('Every number');
+		expect(view.numbers.stats.map((s) => [s.label, s.value])).toEqual([
+			['Started', '07:00'],
+			['Duration', '38 min'],
+			['Distance', '7.3 km'],
+			['Pace', '5:12 /km'],
+			['Avg HR', '168 bpm'],
+			['Session RPE', '8'],
+			['Load', '304 AU']
+		]);
+		expect(view.numbers.segments).toEqual([
+			{
+				key: expect.any(String),
+				label: '1. Warm-up',
+				value: '1 km · 6:00 · 6:00 /km · 150 bpm · RPE 7'
+			},
+			{ key: expect.any(String), label: '2. Interval', value: 'Not recorded' }
+		]);
+		expect(view.numbers.exercises).toEqual([]);
+		expect(view.numbers.planned?.lines).toEqual([
+			{ key: 'run', label: 'Run', value: '6 segments' }
+		]);
+	});
+});
+
+// ---- A class ------------------------------------------------------------------------------------
+
+function classDetail(
+	done: Partial<CanonicalOther> = {},
+	planned: PlannedAgainstDone['other'] | null = {
+		kind: 'class',
+		durationMinutes: 90,
+		targetRpe: 7,
+		metrics: []
+	}
+) {
+	const other: CanonicalOther = {
+		kind: 'class',
+		durationMinutes: 90,
+		rpe: 7,
+		metrics: [
+			{ key: 'rounds', label: 'Rounds', unit: null, value: 6 },
+			{ key: 'sparred', label: 'Sparred', unit: null, value: true },
+			{ key: 'round-length', label: 'Round length', unit: 'min', value: 3 }
+		],
+		notes: 'Pad rounds, then clinch',
+		...done
+	};
+	const canonical = canonicalOf({
+		// Thursday 12 November.
+		workout: workoutRow('other', {
+			title: 'Muay Thai',
+			startedAt: '2026-11-12T18:00:00.000Z',
+			durationSeconds: other.durationMinutes * 60,
+			plannedSessionId: planned ? 'session-1' : null
+		}),
+		other
+	});
+	return detailOf(canonical, planned ? planOf({ title: 'Muay Thai', other: planned }) : null);
+}
+
+describe('a class', () => {
+	it('says its length and kind, a row for how it felt, each metric and the plan', () => {
+		const view = pastDetail(classDetail(), LONDON);
+		expect(view.kind).toBe('other');
+		expect(view.when).toBe('Thursday 12 November · 1 h 30 class');
+		expect(view.sentence).toBeNull();
+		expect(view.facts.map((r) => [r.testid, r.name, ...r.cols])).toEqual([
+			['workout-metric', 'Felt like', '7 of 10'],
+			['workout-metric', 'Rounds', '6'],
+			['workout-metric', 'Sparred', 'Yes'],
+			['workout-metric', 'Round length', '3 min'],
+			['workout-metric', 'Planned', 'Class, done as planned']
+		]);
+		expect(new Set(view.facts.map((r) => r.key)).size).toBe(view.facts.length);
+		expect(view.notes).toEqual(['Pad rounds, then clinch']);
+		expect(view.exercises).toEqual([]);
+		expect(view.happened).toEqual([]);
+		expect(view.segments).toEqual([]);
+	});
+
+	it('says the plan’s minutes when they differ by more than five, and another kind as done as', () => {
+		expect(pastDetail(classDetail({ durationMinutes: 60 }), LONDON).facts.at(-1)?.cols).toEqual([
+			'Class, 90 min planned'
+		]);
+		expect(
+			pastDetail(classDetail({ kind: 'pad_work', durationMinutes: 45 }), LONDON).facts.at(-1)?.cols
+		).toEqual(['Class, done as pad work']);
+	});
+
+	it('has no plan row off the plan, and no row at all with nothing recorded', () => {
+		const off = pastDetail(classDetail({}, null), LONDON);
+		expect(off.facts.map((r) => r.name)).toEqual([
+			'Felt like',
+			'Rounds',
+			'Sparred',
+			'Round length'
+		]);
+		const bare = pastDetail(classDetail({ rpe: null, metrics: [], notes: null }, null), LONDON);
+		expect(bare.facts).toEqual([]);
+		expect(bare.notes).toEqual([]);
+	});
+
+	it('says a custom session’s kind as session, and S&C as it is', () => {
+		expect(
+			pastDetail(classDetail({ kind: 'custom', durationMinutes: 45 }, null), LONDON).when
+		).toBe('Thursday 12 November · 45 min session');
+		expect(
+			pastDetail(classDetail({ kind: 'strength_conditioning', durationMinutes: 60 }, null), LONDON)
+				.when
+		).toBe('Thursday 12 November · 1 h S&C');
+	});
+
+	it('keeps every number under Every number, the plan as before', () => {
+		const view = pastDetail(classDetail(), LONDON);
+		expect(view.numbers.summary).toBe('Every number');
+		expect(view.numbers.stats.map((s) => [s.label, s.value])).toEqual([
+			['Started', '18:00'],
+			['Duration', '1 h 30'],
+			['Session RPE', '7'],
+			['Load', '630 AU']
+		]);
+		expect(view.numbers.planned?.lines).toEqual([
+			{ key: 'other', label: 'Class', value: '90 min · RPE 7' }
+		]);
+	});
+});
+
+// ---- The list -----------------------------------------------------------------------------------
+
+function item(startedAt: string, fields: Partial<WorkoutListItem> = {}): WorkoutListItem {
+	return {
+		id: id(),
+		kind: 'strength',
+		discipline: 'powerlifting',
+		sessionType: 'strength',
+		title: 'Full body',
+		planned: false,
+		startedAt,
+		durationSeconds: 58 * 60,
+		sessionRpe: null,
+		sessionLoad: null,
+		strength: { sets: 3, exercises: 2 },
+		run: null,
+		other: null,
+		...fields
+	};
+}
+
+// Wednesday 11 November 2026.
+const TODAY = '2026-11-11';
+
+describe('pastRow', () => {
+	it('groups a day by week, then by month, with its day word', () => {
+		const rows = [
+			item('2026-11-11T07:00:00.000Z'),
+			item('2026-11-09T07:00:00.000Z'),
+			item('2026-11-08T07:00:00.000Z'),
+			item('2026-11-02T07:00:00.000Z'),
+			item('2026-11-01T07:00:00.000Z'),
+			item('2026-10-17T07:00:00.000Z'),
+			item('2025-10-04T07:00:00.000Z')
+		].map((i) => pastRow(i, LONDON, TODAY));
+		expect(rows.map((r) => [r.group.key, r.group.label, r.lead])).toEqual([
+			['this-week', 'This week', 'Today'],
+			['this-week', 'This week', 'Mon'],
+			['last-week', 'Last week', 'Sun'],
+			['last-week', 'Last week', 'Mon'],
+			['2026-11', 'November', 'Sun 1'],
+			['2026-10', 'October', 'Sat 17'],
+			['2025-10', 'October 2025', 'Sat 4']
+		]);
+	});
+
+	it('reads the day in the owner’s time zone', () => {
+		// 23:30 UTC on Tuesday the 10th is already Wednesday the 11th in Auckland.
+		const at = '2026-11-10T23:30:00.000Z';
+		expect(pastRow(item(at), { ...LONDON, timeZone: 'Pacific/Auckland' }, TODAY).lead).toBe(
+			'Today'
+		);
+		expect(pastRow(item(at), LONDON, TODAY).lead).toBe('Tue');
+		// And the first of the month in Auckland is still the 31st in London.
+		const edge = '2026-10-31T12:30:00.000Z';
+		expect(pastRow(item(edge), { ...LONDON, timeZone: 'Pacific/Auckland' }, TODAY).lead).toBe(
+			'Sun 1'
+		);
+		expect(pastRow(item(edge), LONDON, TODAY).group.key).toBe('2026-10');
+	});
+
+	it('gives the title, the length and the figure that is read out', () => {
+		const row = pastRow(item('2026-11-10T07:00:00.000Z'), LONDON, TODAY);
+		expect(row).toMatchObject({ title: 'Full body', value: '58 min', figure: '3 sets' });
+		expect(row.id).toMatch(/^row-/);
+	});
+
+	it('says the length as hours, and none when it is not known', () => {
+		const long = item('2026-11-10T07:00:00.000Z', { durationSeconds: 62 * 60 });
+		expect(pastRow(long, LONDON, TODAY).value).toBe('1 h 02');
+		const unknown = item('2026-11-10T07:00:00.000Z', { durationSeconds: null });
+		expect(pastRow(unknown, LONDON, TODAY).value).toBeNull();
+	});
+
+	it('says the figure that matters for its kind', () => {
+		const run = item('2026-11-10T07:00:00.000Z', {
+			kind: 'run',
+			strength: null,
+			run: { distanceMetres: 1400, durationSeconds: 480, paceSecondsPerKm: 343 }
+		});
+		expect(pastRow(run, LONDON, TODAY).figure).toBe('1.4 km');
+		expect(pastRow(run, { ...LONDON, units: LB_MI }, TODAY).figure).toBe('0.87 mi');
+		const one = item('2026-11-10T07:00:00.000Z', { strength: { sets: 1, exercises: 1 } });
+		expect(pastRow(one, LONDON, TODAY).figure).toBe('1 set');
+		const rated = item('2026-11-10T07:00:00.000Z', {
+			kind: 'other',
+			strength: null,
+			sessionRpe: 7,
+			other: { kind: 'class', durationMinutes: 60 }
+		});
+		expect(pastRow(rated, LONDON, TODAY).figure).toBe('RPE 7');
+		const bare = item('2026-11-10T07:00:00.000Z', { kind: 'other', strength: null });
+		expect(pastRow(bare, LONDON, TODAY).figure).toBeNull();
+	});
+
+	it('keeps a title as stored', () => {
+		const long = item('2026-11-10T07:00:00.000Z', { title: 'A session with a very long name' });
+		expect(pastRow(long, LONDON, TODAY).title).toBe('A session with a very long name');
+	});
+});
+
+// ---- The old detail, pinned until v2/16c deletes it ---------------------------------------------
+
+/**
+ * `detailView` draws the detail the page shows until v2/16c replaces it with `pastDetail`. These
+ * pin its output exactly, for a planned strength session, a planned run and a planned class, so
+ * 16c can prove what it keeps and what it changes against them.
+ */
+describe('detailView, as the page draws it until v2/16c', () => {
+	// The snapshots hold the fixtures' row ids: counted from 1 in each test, whatever ran before.
+	beforeEach(() => {
+		serial = 0;
+	});
+
+	it('says a planned strength session as it always has', () => {
+		expect(detailView(plannedStrength(), LONDON)).toMatchInlineSnapshot(`
+			{
+			  "exercises": [
+			    {
+			      "best": "Estimated 1RM · 123.3 kg",
+			      "exerciseId": "ex-back-squat",
+			      "key": "1:ex-back-squat",
+			      "name": "Back squat",
+			      "sets": [
+			        {
+			          "key": "row-1",
+			          "label": "Warm-up",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "60 kg × 5",
+			        },
+			        {
+			          "key": "row-2",
+			          "label": "Set 2",
+			          "mark": null,
+			          "rpe": "RPE 8",
+			          "value": "100 kg × 5",
+			        },
+			        {
+			          "key": "row-3",
+			          "label": "Set 3",
+			          "mark": null,
+			          "rpe": "RPE 8",
+			          "value": "100 kg × 5",
+			        },
+			        {
+			          "key": "row-4",
+			          "label": "Set 4",
+			          "mark": null,
+			          "rpe": "RPE 8",
+			          "value": "100 kg × 5",
+			        },
+			      ],
+			    },
+			    {
+			      "best": "Estimated 1RM · 99.01 kg",
+			      "exerciseId": "ex-bench-press",
+			      "key": "2:ex-bench-press",
+			      "name": "Bench press",
+			      "sets": [
+			        {
+			          "key": "row-5",
+			          "label": "Set 1",
+			          "mark": null,
+			          "rpe": "RPE 7",
+			          "value": "70 kg × 8",
+			        },
+			        {
+			          "key": "row-6",
+			          "label": "Set 2",
+			          "mark": null,
+			          "rpe": "RPE 7",
+			          "value": "70 kg × 8",
+			        },
+			        {
+			          "key": "row-7",
+			          "label": "Set 3",
+			          "mark": null,
+			          "rpe": "RPE 7",
+			          "value": "70 kg × 8",
+			        },
+			      ],
+			    },
+			    {
+			      "best": null,
+			      "exerciseId": "ex-plank",
+			      "key": "3:ex-plank",
+			      "name": "Plank",
+			      "sets": [
+			        {
+			          "key": "row-8",
+			          "label": "Set 1",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "0:45",
+			        },
+			        {
+			          "key": "row-9",
+			          "label": "Set 2",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "0:45",
+			        },
+			      ],
+			    },
+			    {
+			      "best": null,
+			      "exerciseId": "ex-pull-up",
+			      "key": "4:ex-pull-up",
+			      "name": "Pull-up",
+			      "sets": [
+			        {
+			          "key": "row-10",
+			          "label": "Set 1",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "6 reps",
+			        },
+			        {
+			          "key": "row-11",
+			          "label": "Set 2",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "6 reps",
+			        },
+			        {
+			          "key": "row-12",
+			          "label": "Set 3",
+			          "mark": null,
+			          "rpe": null,
+			          "value": "6 reps",
+			        },
+			      ],
+			    },
+			  ],
+			  "eyebrow": "Powerlifting · Wednesday 18 November · 18:00",
+			  "id": "row-13",
+			  "metrics": [],
+			  "notes": [
+			    "Felt strong",
+			  ],
+			  "pain": [
+			    {
+			      "key": "row-15",
+			      "note": "A twinge at the bottom",
+			      "title": "Back squat · Knee · Mild · Switched to a gentler option",
+			    },
+			  ],
+			  "planned": {
+			    "lines": [
+			      {
+			        "key": "p1",
+			        "label": "Back squat",
+			        "value": "3 of 4 sets",
+			      },
+			      {
+			        "key": "p2",
+			        "label": "Bench press",
+			        "value": "3 of 3 sets",
+			      },
+			      {
+			        "key": "p3",
+			        "label": "Plank",
+			        "value": "2 of 3 sets",
+			      },
+			      {
+			        "key": "p4",
+			        "label": "Lat pulldown",
+			        "value": "Done as Pull-up · 3 sets",
+			      },
+			    ],
+			    "title": "Full body",
+			  },
+			  "prs": [
+			    "Back squat · Estimated 1RM 123.3 kg, was 100 kg",
+			    "Back squat · Rep max (5 reps) 100 kg, was 95 kg",
+			  ],
+			  "segments": [],
+			  "stats": [
+			    {
+			      "label": "Duration",
+			      "value": "58 min",
+			    },
+			    {
+			      "label": "Working sets",
+			      "value": "11",
+			    },
+			    {
+			      "label": "Volume",
+			      "value": "3,180 kg",
+			    },
+			    {
+			      "label": "Session RPE",
+			      "value": "7",
+			    },
+			    {
+			      "label": "Load",
+			      "value": "406 AU",
+			    },
+			  ],
+			  "substitutions": [
+			    "Lat pulldown → Pull-up · Equipment busy or missing",
+			  ],
+			  "title": "Full body",
+			  "tone": "strength",
+			}
+		`);
+	});
+
+	it('says a planned run as it always has', () => {
+		const planned = [planSegment('warm_up'), planSegment('interval'), planSegment('cool_down')];
+		const logged = [
+			segment(1, 'warm_up', { distanceMetres: 1500, durationSeconds: 540, paceSecondsPerKm: 360 }),
+			segment(2, 'interval', { distanceMetres: 400, durationSeconds: 96, paceSecondsPerKm: 240 })
+		];
+		expect(detailView(runDetail({ planned, segments: logged }), LONDON)).toMatchInlineSnapshot(`
+			{
+			  "exercises": [],
+			  "eyebrow": "Running · Tuesday 17 November · 07:00",
+			  "id": "row-3",
+			  "metrics": [],
+			  "notes": [],
+			  "pain": [],
+			  "planned": {
+			    "lines": [
+			      {
+			        "key": "run",
+			        "label": "Run",
+			        "value": "3 segments",
+			      },
+			    ],
+			    "title": "Intervals",
+			  },
+			  "prs": [],
+			  "segments": [
+			    {
+			      "key": "row-1",
+			      "label": "1. Warm-up",
+			      "value": "1.5 km · 9:00 · 6:00 /km",
+			    },
+			    {
+			      "key": "row-2",
+			      "label": "2. Interval",
+			      "value": "0.4 km · 1:36 · 4:00 /km",
+			    },
+			  ],
+			  "stats": [
+			    {
+			      "label": "Duration",
+			      "value": "38 min",
+			    },
+			    {
+			      "label": "Distance",
+			      "value": "7.3 km",
+			    },
+			    {
+			      "label": "Pace",
+			      "value": "5:12 /km",
+			    },
+			    {
+			      "label": "Avg HR",
+			      "value": "168 bpm",
+			    },
+			    {
+			      "label": "Session RPE",
+			      "value": "8",
+			    },
+			    {
+			      "label": "Load",
+			      "value": "304 AU",
+			    },
+			  ],
+			  "substitutions": [],
+			  "title": "Intervals",
+			  "tone": "running",
+			}
+		`);
+	});
+
+	it('says a planned class as it always has', () => {
+		expect(detailView(classDetail(), LONDON)).toMatchInlineSnapshot(`
+			{
+			  "exercises": [],
+			  "eyebrow": "Class · Thursday 12 November · 18:00",
+			  "id": "row-1",
+			  "metrics": [
+			    {
+			      "key": "rounds",
+			      "label": "Rounds",
+			      "value": "6",
+			    },
+			    {
+			      "key": "sparred",
+			      "label": "Sparred",
+			      "value": "Yes",
+			    },
+			    {
+			      "key": "round-length",
+			      "label": "Round length",
+			      "value": "3 min",
+			    },
+			  ],
+			  "notes": [
+			    "Pad rounds, then clinch",
+			  ],
+			  "pain": [],
+			  "planned": {
+			    "lines": [
+			      {
+			        "key": "other",
+			        "label": "Class",
+			        "value": "90 min · RPE 7",
+			      },
+			    ],
+			    "title": "Muay Thai",
+			  },
+			  "prs": [],
+			  "segments": [],
+			  "stats": [
+			    {
+			      "label": "Duration",
+			      "value": "1 h 30 min",
+			    },
+			    {
+			      "label": "Session RPE",
+			      "value": "7",
+			    },
+			    {
+			      "label": "Load",
+			      "value": "630 AU",
+			    },
+			  ],
+			  "substitutions": [],
+			  "title": "Muay Thai",
+			  "tone": "combat",
+			}
+		`);
+	});
+});

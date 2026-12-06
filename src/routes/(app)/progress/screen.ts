@@ -4,6 +4,8 @@
  * (screens/*.ts, progress-words.ts) and the components format nothing. Client-safe.
  */
 import type { Period } from '#lib/domain/analytics/period-names.ts';
+import type { IsoDate } from '#lib/domain/calendar.ts';
+import type { NutritionPhase } from '#lib/domain/profile/catalog.ts';
 import type { BarChartData } from '#lib/ui/charts/bar-model.ts';
 import type { LineChartData } from '#lib/ui/charts/line-model.ts';
 import type { ChartTableData } from '#lib/ui/charts/table.ts';
@@ -113,8 +115,51 @@ export interface ScreenState {
 	testid: string;
 }
 
+/**
+ * A plain line that can carry the goal's line under it (spec v2/18, section 8): one value per slot,
+ * null where there is none. This is `LineChartData.guide` of v2/18a, declared here so the screen
+ * builds against its shape before that field exists; once v2/18a is merged `LineChartData` has the
+ * field and this is the same type.
+ */
+export type GuidedLineData = LineChartData & { guide?: readonly (number | null)[] };
+
+/** A weigh-in as the weight sheets take it, in the owner's unit (spec v2/18, 9.2). */
+export interface WeighIn {
+	id: number;
+	day: IsoDate;
+	weight: number;
+}
+
+/** A row of the weight screen's list (WeightRows), its words built on the server (spec v2/18, 3.5). */
+export type WeightRow =
+	| { kind: 'entry'; id: number; day: IsoDate; weight: number; name: string; value: string }
+	| { kind: 'link'; key: 'earlier' | 'older'; name: string; href: string; quiet?: boolean }
+	| { kind: 'goal'; name: string; answer: string; hold: boolean };
+
+/** What the weight view adds to its screen: its rows, and what its sheets start from (spec v2/18, 9.2). */
+export interface WeightParts {
+	unit: 'kg' | 'lb';
+	today: IsoDate;
+	/** BODY_WEIGHT_RANGE[unit]. */
+	range: readonly [number, number];
+	/** TOLERANCE[unit]: 0.5 kg, 1 lb. */
+	tolerance: number;
+	/** The newest weigh-ins, newest first, at most RECENT_WEIGH_INS (60), in any period. */
+	recent: WeighIn[];
+	rows: WeightRow[];
+	/** The trend today; null with no weigh-in. */
+	trend: number | null;
+	goal: { targetWeight: number; targetOn: IsoDate; startWeight: number } | null;
+	/** Goal's accessible name ('Goal, 77.0 kg by 28 March'); null: no Goal control. */
+	goalName: string | null;
+	phase: NutritionPhase | null;
+	/** 'Log today’s weight' | 'Log your first weight'. */
+	log: string;
+}
+
 export interface ProgressScreen {
-	view: ProgressView;
+	/** 'weight' is a view from v2/18c (params.ts); the weight screen is built before it is listed there. */
+	view: ProgressView | 'weight';
 	stage: 'new' | 'first_week' | 'history';
 	/** "Strength"; on the home the lead's subject. */
 	label: string;
@@ -140,6 +185,8 @@ export interface ProgressScreen {
 	};
 	/** S1, S2, S3; S5 is the page's `failed`. */
 	state: ScreenState | null;
+	/** The weight view's rows and what its sheets start from; set by screens/weight.ts alone. */
+	weight?: WeightParts;
 }
 
 /**

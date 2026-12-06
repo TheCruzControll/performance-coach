@@ -8,9 +8,10 @@
 import { describe, expect, it } from 'vitest';
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import type { Finding } from '#lib/domain/programming/review/brief.ts';
+import { NBSP } from '#lib/domain/units.ts';
 import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-snapshot.ts';
 import type { CycleReviewView } from '#lib/server/services/reviews/index.ts';
-import { cycleReviewData, cycleSections, cycleTitle } from './cycle-data.ts';
+import { blockCountedWeeks, cycleReviewData, cycleSections, cycleTitle } from './cycle-data.ts';
 import type { ReviewRow } from './load.ts';
 
 const ID = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
@@ -118,6 +119,7 @@ function view(parts: Partial<CycleReviewView> = {}): CycleReviewView {
 		analyticsOutdated: false,
 		writeUp: { state: 'none' },
 		previews: [],
+		firstActivity: FROM,
 		progression: {
 			lifts: [
 				{
@@ -169,16 +171,18 @@ describe('the cycle review’s sections', () => {
 			{ value: 264.6, text: '264.6', kind: 'estimated' },
 			{ value: 281.1, text: '281.1', kind: 'estimated' }
 		]);
-		expect(squat.summary).toBe('Up 16.5 lb from the first session to the last: 264.6 to 281.1 lb.');
+		expect(squat.summary).toBe(
+			`Up 16.5${NBSP}lb from the first session to the last: 264.6 to 281.1${NBSP}lb.`
+		);
 		expect(squat.table.rows.map((r) => [r.label, ...r.values])).toEqual([
 			['Session on Mon 26 Oct', '264.6, estimated'],
 			['Session on Thu 19 Nov', '281.1, estimated']
 		]);
 		const item = strength.items.find((i) => i.id === `progression:${SQUAT}`)!;
 		expect(item.figures).toEqual([
-			{ label: 'First session', words: '264.6 lb', value: 120 },
-			{ label: 'Last session', words: '281.1 lb', value: 127.5 },
-			{ label: 'Change', words: '+16.5 lb', value: 7.5 }
+			{ label: 'First session', words: `264.6${NBSP}lb`, value: 120 },
+			{ label: 'Last session', words: `281.1${NBSP}lb`, value: 127.5 },
+			{ label: 'Change', words: `+16.5${NBSP}lb`, value: 7.5 }
 		]);
 		expect(item.words).toBe('Progressed: up 7.5 kg');
 		expect(strength.verdict.words).toBe('Strength progression: 1 of 1 main lift progressed');
@@ -188,7 +192,7 @@ describe('the cycle review’s sections', () => {
 		const [chart] = byId('endurance').charts!;
 		expect(chart!.data.series[0]!.points.map((p) => p!.value)).toEqual([10, 0, 5, 20]);
 		expect(chart!.summary).toBe(
-			'35 mi over the block: 10 mi in its first week, 20 mi in its last.'
+			`35${NBSP}mi over the block: 10${NBSP}mi in its first week, 20${NBSP}mi in its last.`
 		);
 	});
 
@@ -264,6 +268,121 @@ describe('the cycle review’s sections', () => {
 	});
 });
 
+describe('a figure said “a week” counts the weeks from the owner’s first activity (countedWeeks)', () => {
+	const week = (weekStartsOn: string, achieved: number) => ({
+		...{ weekStartsOn, group: 'quads', planned: 12, achieved, target: [10, 20] }
+	});
+	const metres = (...weeks: [string, number][]) =>
+		weeks.map(([weekStartsOn, m]) => ({ weekStartsOn, metres: m }));
+	const sections = (
+		snapshot: object,
+		distance: ReturnType<typeof metres>,
+		firstActivity: string | null
+	) => {
+		const data = view({ snapshot: { ...SNAPSHOT, ...snapshot } });
+		const progression = { ...data.progression!, distance };
+		return cycleSections({ ...data, progression, firstActivity } as CycleReviewView);
+	};
+	const DISTANCE = metres(
+		[FROM, 0],
+		['2026-11-02', 0],
+		['2026-11-09', 8046.72],
+		['2026-11-16', 32186.88]
+	);
+	const rowsOf = (s: ReturnType<typeof sections>) =>
+		s.find((x) => x.id === 'volume')!.chart!.data.rows;
+
+	it('blockCountedWeeks: Progress’s rule over the block’s Mondays', () => {
+		const block = { from: FROM, to: TO };
+		// The owner began before or in the block's first week: every week counts.
+		expect(blockCountedWeeks(block, '2026-09-01')).toEqual({ from: FROM, to: TO, count: 4 });
+		expect(blockCountedWeeks(block, '2026-10-28')).toEqual({ from: FROM, to: TO, count: 4 });
+		// Began in its third week (Wednesday 11 November): from that Monday, a Sunday of the last week.
+		expect(blockCountedWeeks(block, '2026-11-11')).toEqual({
+			from: '2026-11-09',
+			to: TO,
+			count: 2
+		});
+		// Nothing ever logged, or began after the block: none to count.
+		expect(blockCountedWeeks(block, null)).toBeNull();
+		expect(blockCountedWeeks(block, '2026-11-24')).toBeNull();
+	});
+
+	it('a later block that opens with a week off counts that week as 0', () => {
+		// The owner began months ago; the block's first week was off. Counting from the first logged week
+		// inside the block would drop it.
+		const volume = [week(FROM, 0), week('2026-11-02', 14), week('2026-11-09', 10)];
+		const rows = rowsOf(sections({ volume }, DISTANCE, '2026-06-01'));
+		expect(rows).toMatchObject([{ key: 'quads', value: { value: 8 } }]);
+	});
+
+	it('volume: the weekly mean leaves out the weeks before the owner began', () => {
+		const volume = [week(FROM, 0), week('2026-11-02', 14), week('2026-11-09', 10)];
+		// Began on Wednesday 4 November: (14 + 10) / 2, not (0 + 14 + 10) / 3.
+		expect(rowsOf(sections({ volume }, DISTANCE, '2026-11-04'))).toMatchObject([
+			{ key: 'quads', value: { value: 12 } }
+		]);
+		// A week off after the first counts.
+		const later = [week(FROM, 14), week('2026-11-02', 0), week('2026-11-09', 10)];
+		expect(rowsOf(sections({ volume: later }, DISTANCE, FROM))).toMatchObject([
+			{ value: { value: 8 } }
+		]);
+		// Nothing logged ever: every week stays in.
+		expect(rowsOf(sections({ volume }, DISTANCE, null))).toMatchObject([{ value: { value: 8 } }]);
+	});
+
+	it('distance: the chart draws every week of the block, and marks where “a week” starts', () => {
+		const [chart] = sections({}, DISTANCE, '2026-11-11').find((s) => s.id === 'endurance')!.charts!;
+		expect(chart!.data.series[0]!.points.map((p) => p!.value)).toEqual([0, 0, 5, 20]);
+		expect(chart!.data.slots).toHaveLength(4);
+		expect(chart!.table.rows).toHaveLength(4);
+		expect(chart!.countedFrom).toBe(2);
+		// Its sentence is the stored First week and Last week's, over the whole block.
+		expect(chart!.summary).toBe(
+			`25${NBSP}mi over the block: 0${NBSP}mi in its first week, 20${NBSP}mi in its last.`
+		);
+		const all = sections({}, DISTANCE, '2026-06-01').find((s) => s.id === 'endurance')!;
+		expect(all.charts![0]!.countedFrom).toBe(0);
+		const none = sections({}, DISTANCE, null).find((s) => s.id === 'endurance')!;
+		expect(none.charts![0]!.countedFrom).toBe(0);
+	});
+
+	it('the chart’s sentence says what the stored figures beside it say', () => {
+		const stored = finding('verdicts:mileage', 'Weekly distance', 'Rising', {
+			figures: [
+				fig('First week', 0, `0${NBSP}mi`),
+				fig('Last week', 32186.88, `20${NBSP}mi`),
+				fig('Weekly mean', 10000, `6.3${NBSP}mi`)
+			]
+		});
+		const findings = FINDINGS.map((f) => (f.id === 'verdicts:mileage' ? stored : f));
+		const brief = { ...SNAPSHOT.brief, findings };
+		const endurance = sections({ brief }, DISTANCE, '2026-11-11').find(
+			(s) => s.id === 'endurance'
+		)!;
+		const figures = endurance.items.find((i) => i.id === 'verdicts:mileage')!.figures;
+		const summary = endurance.charts![0]!.summary;
+		expect(summary).toContain(
+			`${figures.find((f) => f.label === 'First week')!.words} in its first`
+		);
+		expect(summary).toContain(`${figures.find((f) => f.label === 'Last week')!.words} in its last`);
+	});
+
+	it('a number and its unit are joined by a no-break space', () => {
+		const data = sections({}, DISTANCE, FROM);
+		const strength = data.find((s) => s.id === 'strength')!;
+		expect(strength.charts![0]!.summary).toBe(
+			`Up 16.5${NBSP}lb from the first session to the last: 264.6 to 281.1${NBSP}lb.`
+		);
+		const change = strength.items.find((i) => i.id === `progression:${SQUAT}`)!.figures;
+		expect(change.map((f) => f.words)).toEqual([
+			`264.6${NBSP}lb`,
+			`281.1${NBSP}lb`,
+			`+16.5${NBSP}lb`
+		]);
+	});
+});
+
 describe('a cycle review as the screen shows it', () => {
 	const row = (key: string, weekStartsOn: string): ReviewRow => ({
 		...{ state: 'reviewed', key, weekStartsOn },
@@ -307,7 +426,8 @@ describe('a cycle review as the screen shows it', () => {
 	it('written before M6: its summary and dates alone', () => {
 		const item = {
 			...{ kind: 'cycle' as const, id: ID, startsOn: FROM, endsOn: TO },
-			...{ revision: 1, summary: 'Old.', legacy: true }
+			...{ revision: 1, summary: 'Old.', legacy: true, counts: null, name: null },
+			...{ programId: null, blockLineage: null }
 		};
 		const data = cycleReviewData(view({ legacy: true, snapshot: null }), [item], rows);
 		expect(data).toMatchObject({ title: 'Cycle review', dates: 'Mon 26 Oct – Sun 22 Nov' });

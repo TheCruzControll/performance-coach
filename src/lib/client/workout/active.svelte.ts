@@ -204,6 +204,14 @@ export class ActiveWorkout {
 		const status = view?.workout.status;
 		if (!snapshot || !view || status === 'abandoned') {
 			if (this.current.phase !== 'completed') this.current = { phase: 'empty' };
+			// A finished workout shown stays, but a write it waited on was refused and took its record
+			// from memory: nothing is waiting any more, so Finished is not left 'writing' for good.
+			else if (this.current.snapshot.pending > 0) {
+				this.current = {
+					phase: 'completed',
+					snapshot: { ...this.current.snapshot, pending: 0 }
+				};
+			}
 		} else if (view.workout.kind !== this.#table?.kind) {
 			this.current = { phase: 'elsewhere', kind: view.workout.kind };
 		} else {

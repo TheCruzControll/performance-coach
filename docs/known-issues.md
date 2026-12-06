@@ -8,6 +8,21 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **v2/17a's words rest on defaults the owner has not confirmed (spec Q5, Q11).** The weekly
+  statement is composed from the stored numbers by rule ('A full week. Two things should change'),
+  where Paper writes 'A strong week', which no rule judges. The review the list calls ready is the one
+  Progress's Reviews row names 'One to read' (a recent block's, else this week's, else last week's),
+  so no read state is stored and nothing marks a review as read. A start's words use the first
+  planned day's own name ('This Wednesday, 4 November'), where Paper's examples are Mondays, and
+  'Next Monday, 9 November' for the coming week's Monday from any day, where spec 4.1 says 'This
+  Monday' within six days. Nothing shows them until `v2/17b` to `v2/17g`. Closed by: the owner's
+  answer, or a change to the rules in `review-words.ts`.
+- **v2/16b's list rests on defaults the owner has not confirmed (spec Q6, the waiting label).** A
+  History row's figure ('3 sets', '1.4 km') is read by screen readers only, not drawn, because
+  Paper draws one length at the row's end (Q6). The waiting group's label says 'Waiting to send,
+  saved on this device' where Paper's words say 'phone' (the app says 'device', as v2/10 does).
+  Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change to
+  `past-list.ts` (the figure) and `WorkoutList.svelte` (the label).
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),
@@ -282,7 +297,7 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **`EmptyState` and `Notice` still take `icon` (and `tone`), and draw neither.** Closes when the
   last screen row drops them.
 - **Some screens still offer two actions in one `EmptyState`.** `ReviewPrompt.svelte:58`,
-  `KnowsSheet.svelte:68`, `StartFlow.svelte:133`. Each closes with its screen row (v2/14, v2/20,
+  `KnowsSheet.svelte:68`, `StartFlow.svelte:163`. Each closes with its screen row (v2/14, v2/20,
   v2/11's A2).
 - **An own session's discipline is Muay Thai whatever its type.** The ad-hoc kit has always
   recorded `muay_thai`; a mobility or conditioning session started from "What kind" counts there.
@@ -360,6 +375,48 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   changed' at a desk, checked at 1440 px only (1024 and 1280 by arithmetic); and no focus ring on
   Stop after a pointer's Start where the browser ignores `focusVisible: false` (the engines'
   heuristics, unseen). Found in v2/10f's review. Closes with an e2e for each.
+- **Before you start adds one tap to every planned strength start (Q1, the default built by
+  v2/10h).** A planned strength link opens the overview, read once from the kit, and its Start
+  writes the workout; Today's Start no longer starts it at once, and a run, a class and an
+  ad-hoc start still do. Opening Today's session page instead would break starting with no signal.
+  Closes on the owner's answer: keep the tap, or drop the overview (`BeforeStart.svelte`, and
+  `StartFlow.svelte` starts the workout as `startPlanned` does).
+- **Before you start says less than the session page (v2/10h).** Its load column is the
+  prescribed weight, 'find it' on a baseline set, and empty otherwise: the session page's 'RPE 8'
+  and '72%' are not said, since the overview reads the kit on the device, which carries neither
+  as words. A superset's label is part of the name ('A1 Pull-up'), not Paper's smaller word.
+  Closes when the kit carries the session page's words or the owner asks for them.
+- **A kit saved before v2/10h has no estimate in Before you start.** The line under the title
+  reads 'Five exercises' with no ' · about 60 min' until the device saves the kit again (Today
+  does on idle; the workout page refreshes the kit it started from). `estMinutes` is optional, as
+  every field added after v1. Closes by itself as kits are saved again.
+- **Before you start hides the Shell's top line by a rule in the start flow's stylesheet
+  (v2/10h).** The rules (`main.workout:has(.before-start)` in `BeforeStart.svelte`) sit in the
+  start flow's chunk, not the Shell's stylesheet, which every workout page inlines and
+  precaches. The chunk is kept out of the server build (`+page.svelte`), so its stylesheet is
+  precached once, as its file, and not inlined into `/workout`'s page too. They hold only while
+  the overview is the one screen of the body. Closes if the Shell grows a state for it.
+- **The precache has little room left after v2/10h (v2/10h).** The first head measured 289
+  files and 1,101.3 KB against 1,100 KB, 1.3 KB over, because the stylesheet was inlined into
+  `/workout`'s page as well as precached; keeping the import out of the server build brought it to
+  289 files and 1,099.6 KB (run 47637889323), 0.4 KB under. Closes with a decision on what
+  leaves the precache before any later row grows it.
+- **Another tab can start the overview's session while it shows (v2/10h).** Start in tab A,
+  then Start in tab B: tab B's write is refused and it offers 'Discard and start' for the very
+  workout the owner is logging in tab A, where a fresh link would resume it. The overview can
+  stay open for minutes, which widens a window that was milliseconds. Closes when `StartFlow`
+  answers a conflict whose `plannedLineage` is the session's own by resuming it
+  (`workoutPath(active.kind)`), with an e2e over two tabs.
+- **After Change, the overview lists the session as the saved kit had it (v2/10h).** The kit
+  saved on this device is read without asking the server, and nothing re-saves it when the
+  session page edits the session, so Start from the session page's own Start lists the swapped
+  exercise as it was, and the workout page then offers 'Your plan changed'. Closes when the
+  overview fetches the fresh kit in the background once, online, and swaps it in while Start has
+  not been tapped, or the session page saves the lineage's kit after an edit.
+- **'Use the new plan' and Back's word (v2/10h, owner's call).** 'Use the new plan' on 'Your
+  plan changed' reopens `/workout?start=`, which now stops at Before you start, so it needs a
+  second Start. Back reads '‹ Today' (Paper) but goes back where the owner came from in the app,
+  the session page. Both follow the spec's defaults. Closes on the owner's answer.
 - **`ExerciseList` is drawn nowhere since v2/10d.** It was the side column from 1024 px; focus
   mode has none, and All exercises is `ExercisesSheet`'s rows (v2/10c), not this list, so
   `src/routes/workout/ExerciseList.svelte` is kept but unused. Closes when it is drawn again or
@@ -689,6 +746,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   than the period hides the row, and a weigh-in in the period more than 7 days old shows its day.
   The owner sees no weight on Progress, as before v2/14c; v2/14d (the period sheet) does not add
   the read either. Closes when the home reads it, by `v2/18` at the latest.
+- **Progress's Body weight screen is built and not shown (`v2/18b`).** `weightScreen` and its words
+  exist and are tested, but `/progress?view=weight` is not a view yet (`params.ts` lists it from
+  `v2/18c`), so until then `ProgressScreen.view` also allows `'weight'` and the guide's type is
+  `GuidedLineData` in `screen.ts`. Closes when `v2/18c` lists the view (drop the `| 'weight'`) and
+  `v2/18a` is merged (use `LineChartData` for the guide).
 - **`getWeekSoFar` has no screen (`v2/14c`).** Progress's This week left the page; the service stays
   for Today to use later. Closes when a screen reads it, or the service is removed.
 - **Progress's v2/14 questions and contradictions (`v2/14c`).** Q1 to Q14 and C1 to C4 of the v2/14

@@ -1498,11 +1498,34 @@ files and 18.4 KB over main's 285 files and 1,068.4 KB. `/workout`'s initial Jav
 (0.6 KB more: the Shell's dynamic import and its few lines, which `/workout/run`, now 57.3 KB, and
 `/workout/session`, 57.4 KB, carry too) and its route CSS 8.9 KB (0.1 KB more: `TopLine`'s back
 link and one page rule); the Shell's stylesheet, inlined into all three pages, gains nothing (the
-root layout's inline stylesheet is 16,098 of 16,384 characters). That leaves 13 files and 13.2 KB
-of the precache's 300 files and 1,100 KB. With v2/14g, which brings main to about 286 files and
-1,075 KB, the two together come to about 288 files and 1,093 KB: about 7 KB left for v2/10h. The
-review's fixes (one CSS line, `finishedLine` and a few lines in the finish's lazy chunk, a few in
-the Shell and `active.svelte.ts`) await the next run.
+root layout's inline stylesheet is 16,098 of 16,384 characters). With v2/14g merged and the
+review's fixes in, CI measured **288 files and 1,094.4 KB** decoded (458.9 KB gzip) on main's head
+8fd9ac4a (run 47631046860): 12 files and 5.6 KB left of the precache's 300 files and 1,100 KB.
+`/workout`'s initial JavaScript is 57.3 KB and its route CSS 8.9 KB, `/workout/run` 57.4 KB and
+`/workout/session` 57.5 KB.
+
+v2/10h adds Before you start to the start flow's chunk: `BeforeStart` (about 2.0 KB of JavaScript
+and 1.6 KB of its own stylesheet, which merge into `StartFlow`'s chunk and its one stylesheet, so
+no file), the start flow's few lines (0.5 KB and 0.1 KB of CSS), `overviewWords` (1.0 KB, in the
+strength view's shared words chunk), `planPlanned` and `beginPlanned` (0.25 KB) and the finish's
+fix in `active.svelte.ts` (0.1 KB): about 5.5 KB by compiling and minifying each changed module
+apart (the Svelte compiler, Rolldown's minifier and Lightning CSS, imports and all), not by a
+build. Nothing is added to the Shell's stylesheet, which is inlined into all three workout pages
+and costs four bytes a byte: Before you start hides the Shell's top line by rules in the start
+flow's own stylesheet, and the rows are `ListRow`'s, already in the precache.
+
+The estimate was short: CI measured **289 files and 1,101.3 KB** decoded (461.2 KB gzip) on the
+row's first head 06dc0380 (run 47635706174), 6.9 KB over main's 1,094.4 KB and 1.3 KB over the
+limit. `/workout` imported `StartFlow` dynamically with no guard, so the server build reached it
+and SvelteKit inlined its stylesheet (0.24 KB before the row, 1.95 KB with it) into `/workout`'s
+prerendered page, 42.9 to 44.6 KB, as well as precaching the stylesheet as its file: each byte
+counted twice. The import is now `import.meta.env.SSR ? null : () => import('./StartFlow.svelte')`
+in the page's module script, as `StrengthView`'s is, so the server build does not reach it and its
+stylesheet is precached once, as its file. CI measured 289 files and 1,099.6 KB
+decoded (461.1 KB gzip), 0.4 KB under the limits of 300 files and 1,100 KB, with `/workout`'s
+prerendered page at 42.6 KB (run 47637889323). If a later row needs room, the cuts that take
+bytes back, in order, are the desk block of `BeforeStart`'s stylesheet (0.2 KB), its Back handler with the Shell's
+`inApp` (0.15 KB) and the tertiary 'find it' (0.1 KB), each counted once.
 
 ### Headroom and the M4 workout-screen plan
 

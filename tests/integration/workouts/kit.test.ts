@@ -339,6 +339,32 @@ describe('a strength kit', () => {
 	});
 });
 
+describe('the estimated length', () => {
+	it('is the planned session’s minutes, for a strength, a run and a class kit alike', async () => {
+		await withRollback(async (db) => {
+			const { owner, strength, run, other } = await seedWorkoutDay(db);
+			for (const [session, minutes] of [
+				[strength, 60],
+				[run, 45],
+				[other, 90]
+			] as const) {
+				expect((await kitForLineage(owner, session.lineage, deps(db)))?.estMinutes).toBe(minutes);
+				expect((await kitForSession(owner, session.id, deps(db)))?.estMinutes).toBe(minutes);
+			}
+		});
+	});
+
+	it('follows an edited session, and is in the kit as the wire carries it', async () => {
+		await withRollback(async (db) => {
+			const plan = withStrength(workoutDay(), (session) => {
+				session.estMinutes = 75;
+			});
+			const { owner, strength } = await seedWorkoutDay(db, plan);
+			expect(wire(await strengthKit(db, owner, strength.lineage)).estMinutes).toBe(75);
+		});
+	});
+});
+
 describe('run and other kits', () => {
 	it('carries the run as planned, 14 segments expanded, and the class with its metrics', async () => {
 		await withRollback(async (db) => {
@@ -475,8 +501,10 @@ describe('the shared fixture', () => {
 			/** The server's ids as the fixture names them. */
 			const normalised = (kit: StartKit | null, fixture: { session: string; lineage: string }) => {
 				expect(kit).toMatchObject({ programId, versionNumber: 1 });
+				// estMinutes, which the fixture leaves out (the estimated length test below).
+				const { estMinutes: _m, ...wired } = wire(kit!);
 				const named = {
-					...wire(kit!),
+					...wired,
 					programId: WORKOUT_DAY_IDS.programId,
 					plannedSessionId: fixture.session,
 					plannedLineage: fixture.lineage

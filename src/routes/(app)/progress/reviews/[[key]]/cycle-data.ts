@@ -14,13 +14,15 @@
  *   block's directives, directivesFrom over the same snapshot)
  * - adherence by week and weekday, and the deload need
  */
-import type { IsoDate } from '#lib/domain/calendar.ts';
+import { addDays, daysBetween, mondayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
+import { countedWeeks, type WeekRange } from '#lib/domain/analytics/periods.ts';
 import type { Finding, FindingLevel } from '#lib/domain/programming/review/brief.ts';
+import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-snapshot.ts';
 import { directivesFrom } from '#lib/domain/programming/review/directives.ts';
 import { plural } from '#lib/domain/programming/review/weekly.ts';
 import { MUSCLE_GROUP_LABEL } from '#lib/domain/training/vocabulary.ts';
-import { cleanFloat, convertWeight, fromMetres } from '#lib/domain/units.ts';
+import { cleanFloat, convertWeight, fromMetres, NBSP } from '#lib/domain/units.ts';
 import type {
 	CycleProgression,
 	CycleReviewView,
@@ -115,6 +117,29 @@ function section(
 
 const number = (n: number) => cleanFloat(n, 1).toLocaleString('en-US');
 
+/**
+ * The block's weeks a figure said "a week" counts (v2/17a, 4.7): Progress's rule (countedWeeks,
+ * decisions 2026-12-05), over the block's Mondays and the owner's first activity ever. A week before
+ * the Monday of that first activity is before the owner began, not a week off, so it is left out; a
+ * week off after it counts as 0. Null when there is none to count (the owner has logged nothing, or
+ * began after the block), which leaves every week of the block in: a review of a block always has
+ * weeks to say. The stored snapshot is not changed.
+ */
+export function blockCountedWeeks(
+	block: Pick<CycleReviewSnapshot['block'], 'from' | 'to'>,
+	firstActivity: IsoDate | null
+): WeekRange | null {
+	const [from, last] = [mondayOf(block.from), mondayOf(block.to)];
+	return countedWeeks(
+		{ from, to: addDays(last, 6), count: daysBetween(from, last) / 7 + 1 },
+		firstActivity
+	);
+}
+
+/** A weekly figure's week is counted: on or after the first counted Monday, or all of them. */
+const isCounted = (counted: WeekRange | null, weekStartsOn: IsoDate) =>
+	counted === null || weekStartsOn >= counted.from;
+
 /** One lift's estimated 1RM per session, in the profile's unit. */
 function liftChart(
 	name: string,
@@ -142,22 +167,27 @@ function liftChart(
 	};
 	const [a, b] = [shown(points[0]!.kg), shown(points.at(-1)!.kg)];
 	const way = b > a ? 'Up' : b < a ? 'Down' : 'Unchanged,';
-	const by = b === a ? '' : ` ${number(Math.abs(b - a))} ${unit}`;
+	const by = b === a ? '' : ` ${number(Math.abs(b - a))}${NBSP}${unit}`;
 	return {
 		body: 'line',
 		data,
 		title: data.title,
 		context: ['The block', 'Estimated', 'Per session'],
-		summary: `${way}${by} from the first session to the last: ${number(a)} to ${number(b)} ${unit}.`,
+		summary: `${way}${by} from the first session to the last: ${number(a)} to ${number(b)}${NBSP}${unit}.`,
 		table: lineTable(data, 'Session'),
 		height: '9rem'
 	};
 }
 
-/** Weekly distance over the block, in the profile's unit. */
+/**
+ * Weekly distance over the block, in the profile's unit. It draws every week of the block, as the
+ * stored First week, Last week and Weekly mean beside it count them; `counted` only marks where a
+ * figure said "a week" starts (countedFrom, read by review-words.ts).
+ */
 function distanceChart(
 	weeks: NonNullable<CycleProgression['distance']>,
-	units: CycleProgression['units']
+	units: CycleProgression['units'],
+	counted: WeekRange | null
 ): LineChartView {
 	const unit = units.distance;
 	const shown = (m: number) => cleanFloat(fromMetres(m, unit), 1);
@@ -176,14 +206,19 @@ function distanceChart(
 	};
 	const total = shown(weeks.reduce((sum, w) => sum + w.metres, 0));
 	const [first, last] = [shown(weeks[0]!.metres), shown(weeks.at(-1)!.metres)];
+	const countedFrom = Math.max(
+		0,
+		weeks.findIndex((w) => isCounted(counted, w.weekStartsOn))
+	);
 	return {
 		body: 'line',
 		data,
 		title: data.title,
 		context: ['The block', 'Calculated', 'Per week'],
-		summary: `${number(total)} ${unit} over the block: ${number(first)} ${unit} in its first week, ${number(last)} ${unit} in its last.`,
+		summary: `${number(total)}${NBSP}${unit} over the block: ${number(first)}${NBSP}${unit} in its first week, ${number(last)}${NBSP}${unit} in its last.`,
 		table: lineTable(data),
-		height: '9rem'
+		height: '9rem',
+		countedFrom
 	};
 }
 
@@ -233,7 +268,7 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 			);
 	} else {
 		const unit = progression.units.weight;
-		const words = (kg: number) => `${number(convertWeight(kg, 'kg', unit))} ${unit}`;
+		const words = (kg: number) => `${number(convertWeight(kg, 'kg', unit))}${NBSP}${unit}`;
 		const liftItems = lifts.map(({ exercise, points }): ItemView => {
 			const [first, last] = [points[0]!.kg, points.at(-1)!.kg];
 			return {
@@ -264,6 +299,7 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 		);
 	}
 
+	const counted = blockCountedWeeks(snapshot.block, view.firstActivity);
 	const mileage = starts('verdicts:mileage');
 	if (mileage.length || progression?.distance)
 		sections.push(
@@ -273,7 +309,7 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 				mileage.map((f) => item(f)),
 				{
 					charts: progression?.distance
-						? [distanceChart(progression.distance, progression.units)]
+						? [distanceChart(progression.distance, progression.units, counted)]
 						: []
 				}
 			)
@@ -297,7 +333,7 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 
 	const volume = starts('volume');
 	const groups = Map.groupBy(
-		snapshot.volume.filter((r) => r.target),
+		snapshot.volume.filter((r) => r.target && isCounted(counted, r.weekStartsOn)),
 		(r) => r.group
 	);
 	const mean = (values: number[]) =>
@@ -333,7 +369,11 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 							body: 'range',
 							data: setsData,
 							title: setsData.title,
-							context: ['Weekly mean over the block', 'Against your target ranges', 'Calculated'],
+							context: [
+								'Weekly mean over the weeks counted',
+								'Against your target ranges',
+								'Calculated'
+							],
 							summary: `${within} of ${plural(rows.length, 'group')} within range on average.`,
 							table: rangeTable(setsData),
 							height: rowsHeight(rows.length)

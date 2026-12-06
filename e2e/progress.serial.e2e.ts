@@ -1029,10 +1029,18 @@ test.describe('twelve weeks', () => {
 				await gotoHydrated(page, '/progress');
 				await expect(page).toHaveTitle('Progress · Performance Coach');
 				const list = page.getByTestId('progress-list');
+				// The nodes of the data request's answer, read as the answer lands: a navigation that
+				// follows drops the body of a response it leaves behind.
 				const dataFor = (search: string) =>
-					page.waitForResponse(
-						(response) => response.url().includes('/__data.json') && response.url().includes(search)
-					);
+					page
+						.waitForResponse(
+							(response) =>
+								response.url().includes('/__data.json') && response.url().includes(search)
+						)
+						.then(
+							async (response) =>
+								((await response.json()) as { nodes: ({ type: string } | null)[] }).nodes
+						);
 				// Every data request from here: picking a view asks for one, and never the home after it.
 				const asked: string[] = [];
 				page.on('request', (request) => {
@@ -1056,7 +1064,7 @@ test.describe('twelve weeks', () => {
 					}
 				});
 				// The data request carries the page's load alone: the layout's, the list, is skipped.
-				const nodes = (await (await running).json()).nodes as ({ type: string } | null)[];
+				const nodes = await running;
 				expect(nodes.at(-1)?.type, 'the view’s own load').toBe('data');
 				expect(
 					nodes.slice(0, -1).map((node) => node?.type ?? 'none'),
@@ -1076,7 +1084,7 @@ test.describe('twelve weeks', () => {
 				const later = dataFor('period=4w');
 				await (await periodLink(page, 'Last 4 weeks')).click();
 				await expect(page).toHaveURL(/\/progress\?view=running&period=4w$/);
-				const again = (await (await later).json()).nodes as ({ type: string } | null)[];
+				const again = await later;
 				expect(again.at(-2)?.type, 'the list’s load, for the new period').toBe('data');
 				await expect(list.getByTestId('row-running')).toHaveAttribute('aria-current', 'page');
 			});
