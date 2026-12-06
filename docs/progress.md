@@ -136,10 +136,11 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** One is built and waits for its pull request:
-  `v2/10h` (before you start), the last of `v2/10`, which is complete with it (`v2/10a` to
-  `v2/10g` are merged). `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete. `v2/11` to `v2/13`,
-  `v2/15` to `v2/18` and `v2/20` have specs being written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** Open pull requests: `v2/10h` (before you start,
+  PR 794), `v2/20a` (coach usage, PR 793), `v2/15a` (How it's worked out as a page, PR 795),
+  `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
+  built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
+  is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
 - **Instrument v2 before you start (`v2/10h`), the eighth of eight for `v2/10`.** A planned
   strength session's link (`/workout?start=`) now opens the whole session, read once, before the
   workout is written (`src/routes/workout/BeforeStart.svelte`, in `StartFlow`): Back and Change
@@ -156,6 +157,33 @@ and updates milestones.md.
   over its limit, because `StartFlow`'s stylesheet was inlined into `/workout`'s page as well as
   precached; the review's fix keeps the import out of the server build. CI measured 1,099.6 KB,
   0.4 KB under, and the e2e run, the nightly specs and the budgets are CI's to prove.
+- **Instrument v2 the words History is drawn from (`v2/16a`), the first of five for `v2/16`.** The
+  pure words of a past session and the list are in `past-words.ts` (a length as '58 min' or
+  '1 h 02', the week and month a day belongs to and its day word, an exercise's sets and heaviest
+  load, the when-line and the sentences of a session and a run, What happened, a class's rows),
+  and `history.server.ts` has two builders over them, `pastRow` and `pastDetail`, unit-tested over
+  real rows. The page does not use either yet, so History looks and reads as before; `v2/16b`
+  draws the list from them. `getWorkoutDetail`'s planned exercises gain `working`, the planned sets
+  that are not a warm-up or a ramp. Nothing is added to a route's script, styles or the precache.
+  The integration test and the unit tests are CI's to prove.
+- **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
+  last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
+  skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
+  (`src/routes/workout/FinishScreen.svelte`) in the view's place: the title and the duration (its
+  minutes a button that changes it), the planned working sets Finish leaves open (warm-ups and
+  ramps aside, as the Sets fact counts them) or a new best in a sentence, then three facts (the
+  sets against the plan, the heaviest weight or the new best by e1RM, to 0.5 kg, and the average
+  effort) over Finish and Add a note. The top line's back link and Escape return to the workout,
+  and take back a Finish still waiting for the store. Finish sends the workout.finish as before,
+  the average effort as its session RPE (Q2). Finished is the same screen saying where the workout
+  is (saved on this device, synced with See it in history, or not saved with Try again, which
+  then puts the focus on the heading), and says nothing until this device's write answers.
+  Strength no longer opens `FinishSheet` or `Summary`, which stay for runs, classes and Fix. At a
+  desk Done fills the centred 390 px column. An exercise reached again with
+  no set at hand shows its dashes, Skipped or Stopped with its count, or 'All 4 sets done'. The
+  summary's estimates are rounded as Progress rounds them. Carried from v2/10f's review: a hold
+  is dropped as the navigation leaving the workout starts, so a navigation SvelteKit turns into a
+  full load drops it too. The e2e run, the nightly specs and the budgets are CI's to prove.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
@@ -568,6 +596,26 @@ and updates milestones.md.
   reach, is gone. CI run 47605935189 on the first head measured `/(app)/progress` at 59.2 KB of
   initial JS and 10.3 KB of route CSS, and the precache at 286 files and 1,067.7 KB
   (docs/performance.md). The fix round's e2e run is CI's to prove.
+- **Instrument v2 the words a review is read by, and the list's counts (`v2/17a`), the first of
+  eight for `v2/17`.** `src/routes/(app)/progress/reviews/[[key]]/review-words.ts` (pure, tested per
+  table row in `review-words.test.ts`) composes what the reviews screens will say: the titles and
+  dates ('Week of 9 November', 'Base block', 'Monday 9 to Sunday 15 November', 'Four weeks, 5 October
+  to 1 November', when a block starts), the weekly statement ('A full week, and two records') and the
+  block's ('Base is done. Build is ready to start'), the Sessions and Records values, the detail
+  pages' lines, the review the list calls ready (`toRead`, by the prompt's own rules: it calls
+  `recentBlocks` and `coveredWeek` from `review-prompt.server.ts`, which `loadReviewPrompt` calls
+  too), the list's subline and note, the finished block's full screen (`readyWords`) and every
+  document title. A number and its unit are joined by a no-break space, as Progress joins them.
+  Nothing renders them yet. `listReviews` reads each review's sessions done and planned, a block's
+  name, and a block review's program and block lineage, in the same statement (`counts`, `name`,
+  `programId` and `blockLineage` on `ReviewListItem`; no index changes, null on a review written
+  before M6). A figure said "a week" on a block review (Hard sets, Running's km a week) counts the
+  block's weeks as Progress does (`blockCountedWeeks`, over `countedWeeks`): from the Monday of the
+  owner's first activity ever (`firstActivity` on `CycleReviewView`), so a later block that opens
+  with a week off counts it as 0. Weekly distance's chart still draws every week of the block, as
+  the stored First week, Last week and Weekly mean beside it count them; `weeklyDistanceValue`
+  reads the counted ones (`countedFrom`). The next-block preview carries its block's `name`. The
+  integration test `tests/integration/reviews/list-counts.test.ts` is CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

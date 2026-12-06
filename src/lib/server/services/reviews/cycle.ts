@@ -611,6 +611,11 @@ export interface CycleReviewView {
 	previews: NextBlockPreview[];
 	/** What the screen draws from the block as logged now; null once it left the current version. */
 	progression: CycleProgression | null;
+	/**
+	 * The day of the owner's first counted workout, ever; null before any. A figure said "a week"
+	 * counts the block's weeks from its Monday, as Progress does (countedWeeks).
+	 */
+	firstActivity: IsoDate | null;
 }
 
 /**
@@ -863,6 +868,11 @@ export async function getCycleReviewView(
 			)
 		: [];
 	const isStale = read !== null && stale(review, inputsDigest(read.digest));
+	const firstActivity = await createFactsLoader(db, ownerId, {
+		from: today,
+		to: today,
+		timeZone: profile.timeZone
+	}).firstActivity();
 	const snapshot = review.read.legacy ? null : review.read.snapshot;
 	const findings = snapshot?.brief.findings ?? [];
 	const sections = [...new Set(findings.map((f) => f.section))].map((section) => ({
@@ -893,7 +903,8 @@ export async function getCycleReviewView(
 		progression:
 			snapshot && block && read
 				? await progressionOf(db, ownerId, block, read, snapshot, profile)
-				: null
+				: null,
+		firstActivity
 	};
 }
 

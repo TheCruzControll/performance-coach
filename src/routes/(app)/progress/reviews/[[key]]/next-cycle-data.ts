@@ -51,6 +51,8 @@ export interface NextCycleItem {
 
 export interface NextCyclePreviewView {
 	start: NextBlockStart;
+	/** The next block's name ('Build'), as its plan gives it; empty when it has none. */
+	name: string;
 	label: string;
 	/** 'Starts today, Wednesday' or 'Starts Mon 23 Nov'. */
 	hint: string;
@@ -287,6 +289,7 @@ export function nextCycleView(
 		folded: proposal?.revisionOf != null,
 		previews: view.previews.map((p) => ({
 			start: p.start,
+			name: p.block.name,
 			label: START_LABEL[p.start],
 			hint: startHint(p, today),
 			fingerprint: p.fingerprint,
