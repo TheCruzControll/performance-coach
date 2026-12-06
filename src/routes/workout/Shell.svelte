@@ -38,8 +38,10 @@
     takes the view's columns, so the view replaces it in place. Any phase but a workout in progress
     drops what the device kept (prepaint.ts).
   - start: /workout?start= or ?new=, which the page reads once mounted. The start flow's chunk
-    (StartFlow.svelte) is shown instead of any workout, through the page's chunk loader; the
-    page neither connects its own store nor sends a workout of another kind to its route.
+    (StartFlow.svelte) is shown instead of any workout, through the page's chunk loader, told
+    whether the owner came from the app (`inApp`, for Before you start's Back, v2/10h); the
+    page neither connects its own store nor sends a workout of another kind to its route. Before
+    you start draws its own top line, so it hides this one while it shows (BeforeStart.svelte).
   - No workout on this device: the empty page (EmptyWorkout.svelte, 'What did you do') with no
     header (bare), its own × going back where the owner came from in the app, or to Today. The
     header's sync status moves into its top line once the outbox is not quiet (a discard still
@@ -117,7 +119,7 @@
 		/** A lazy view's chunk: the restoring skeleton stays until it has loaded. */
 		ready?: () => Promise<unknown>;
 		/** The start flow's chunk, once the page has read ?start or ?new. */
-		start?: () => Promise<{ default: Component<{ load: ChunkLoad }> }>;
+		start?: () => Promise<{ default: Component<{ load: ChunkLoad; inApp?: boolean }> }>;
 		/** The current exercise painted before the app starts, shown while restoring. */
 		prepaint?: Snippet;
 	}
@@ -159,7 +161,7 @@
 		if (sync && sync.state !== 'synced') syncWaited = true;
 	});
 	const hidden = $derived(signedOut !== null || (active.signedOut && !sync));
-	let Start = $state.raw<Component<{ load: ChunkLoad }> | null>(null);
+	let Start = $state.raw<Component<{ load: ChunkLoad; inApp?: boolean }> | null>(null);
 	const starting = $derived(!!start && restore.phase !== 'app-updated');
 	/** What the page may show of the workout: nothing once signed out, or while starting one. */
 	const shown = $derived(hidden || start ? null : view);
@@ -368,7 +370,7 @@
 
 	<div class="body" data-view={focus && (viewShown || finishedShown) ? '' : undefined}>
 		{#if starting && Start}
-			<Start {load} />
+			<Start {load} {inApp} />
 		{:else if ui && signedOut !== null}
 			<ui.SignedOutState waiting={signedOut} />
 		{:else if restore.phase === 'active' && viewShown}

@@ -29,7 +29,8 @@ import {
 	goToExercise,
 	openSets,
 	readOutbox,
-	setRows
+	setRows,
+	startFromOverview
 } from './workout-support';
 
 test.use({ timezoneId: PROGRAM_TZ, serviceWorkers: 'block' });
@@ -114,7 +115,7 @@ async function logWorkout(page: Page, testInfo: TestInfo, fault: CoachFault): Pr
 	const start = todayDay(page).getByTestId('start-workout');
 	await expect(start).toHaveText('Start');
 	await start.click();
-	await expect(page).toHaveURL(/\/workout$/);
+	await startFromOverview(page);
 	await expect(heading(page)).toHaveText('Back squat');
 
 	await enterNumbers(page, { load: '100' });
