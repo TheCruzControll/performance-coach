@@ -1,9 +1,9 @@
 /**
- * The exercise detail's load (load.ts) on a hand-built analytics result: the e1RM chart's
- * estimated series in the profile's units with the profile's maxes plotted apart as their own
- * kind, the rep-max table with dates and the record beaten, PRs newest first, the empty state
- * before two sessions, the recent sessions in words, and an unknown id (404) set apart from a
- * failed read (recorded, then the load-failed state).
+ * The exercise detail's load (load.ts) on a hand-built analytics result: the lift is worded
+ * (lift.ts, whose own cases are lift.test.ts) in the profile's units and its sub-screens come
+ * with it, a recent session carries the workout's client id (the id History's link names, never
+ * the row's), an unknown id is a 404 recorded nowhere, and a failed read, or a failure while
+ * wording, is recorded and said (the load-failed state), never thrown.
  */
 import { isHttpError } from '@sveltejs/kit';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,12 +12,11 @@ import type { TrendResult } from '#lib/domain/analytics/trend.ts';
 import type { ExerciseAnalytics } from '#lib/server/services/analytics/exercise.ts';
 import type { Figure } from '#lib/server/services/analytics/strength.ts';
 import { TrainingNotFoundError, type TrainingDeps } from '#lib/server/services/training/shared.ts';
-import { exerciseDetail, loadExerciseDetail, type ExerciseDetailRequest } from './load.ts';
+import { loadExerciseDetail, type ExerciseDetailRequest } from './load.ts';
 
 /** A Wednesday; the 12 complete weeks run 10 Aug – 1 Nov, this week from 2 Nov. */
 const TODAY = '2026-11-04';
 const FIRST = '2026-01-05';
-const LB = 2.20462;
 
 const rising = {
 	verdict: 'real_trend',
@@ -70,6 +69,8 @@ function analytics(parts: Partial<ExerciseAnalytics> = {}): ExerciseAnalytics {
 			key: 'bench_press',
 			name: 'Bench press',
 			pattern: 'horizontal_push',
+			measure: 'reps',
+			loadType: 'external',
 			primaryMuscles: ['chest', 'triceps', 'front_delts'],
 			custom: false,
 			retired: false
@@ -161,133 +162,6 @@ function analytics(parts: Partial<ExerciseAnalytics> = {}): ExerciseAnalytics {
 	};
 }
 
-describe('exerciseDetail', () => {
-	it('plots each week’s estimate in the profile’s units, rings for estimates', () => {
-		const { chart } = exerciseDetail(analytics());
-		const [estimated] = chart.data.series;
-		expect(chart.data.unit).toBe('lb');
-		expect(chart.data.slots.map((s) => s.tick)).toEqual(['12 Oct', '19 Oct', '26 Oct', '2 Nov']);
-		expect(chart.data.slots.at(-1)).toMatchObject({ inProgress: true });
-		// An estimate to the pound: 100 kg is 220.46 lb, 110 kg is 242.5 lb.
-		expect(estimated!.points[0]).toEqual({ value: 220, text: '220', kind: 'estimated' });
-		expect(estimated!.points[1]).toBeNull();
-		expect(estimated!.points[2]!.value).toBe(243);
-		expect(chart.summary).toBe('Estimated 1RM went from 220.5 lb to 242.5 lb.');
-		expect(chart.plotted).toBe(true);
-		// The table twin carries every week, the estimate named as one.
-		expect(chart.table.rows[0]!.values[0]).toBe('220, estimated');
-	});
-
-	it('marks a dated profile max in its week as measured, apart from the estimates', () => {
-		const detail = exerciseDetail(analytics());
-		const profile = detail.chart.data.series[1]!;
-		expect(profile.label).toBe('Profile 1RM');
-		expect(profile.points.map((p) => p?.kind ?? null)).toEqual([null, null, 'measured', null]);
-		expect(profile.points[2]!.value).toBeCloseTo(120 * LB, 1);
-		// Both maxes are listed with their kind; the undated one is never plotted.
-		expect(detail.markers).toEqual([
-			{ label: 'Measured', kind: 'measured', kg: 120, text: '264.6 lb', on: 'Thu 29 Oct' },
-			{
-				label: 'Estimated · from your profile',
-				kind: 'estimated',
-				kg: 125,
-				text: '275.6 lb',
-				on: null
-			}
-		]);
-	});
-
-	it('draws one series when no profile max falls in a shown week', () => {
-		const a = analytics();
-		const detail = exerciseDetail({ ...a, e1rm: { ...a.e1rm, markers: [] } });
-		expect(detail.chart.data.series).toHaveLength(1);
-	});
-
-	it('says the e1RM in a tile with its change and verdict, and tags the lift', () => {
-		const detail = exerciseDetail(analytics());
-		expect(detail.e1rm).toMatchObject({
-			label: 'Best estimated 1RM',
-			value: '242.5 lb',
-			canonical: 110,
-			kind: 'estimated',
-			delta: { value: 10, change: 'better', against: 'the 12 weeks before' }
-		});
-		expect(detail.verdict).toEqual({ verdict: 'real_trend', direction: 'up', good: true });
-		expect(detail.tags).toEqual(['Horizontal push', 'Chest', 'Triceps']);
-		expect(detail.waiting).toBeNull();
-	});
-
-	it("says the e1RM verdict as 'have of need': 4 weeks of the 6 required, not of the 2 missing", () => {
-		const short = {
-			verdict: 'insufficient_data',
-			n: 4,
-			required: { points: 6, days: 21 },
-			needs: { points: 2, days: 0 }
-		} as unknown as TrendResult;
-		const { e1rm } = analytics();
-		const detail = exerciseDetail(
-			analytics({ e1rm: { ...e1rm, trend: { ...e1rm.trend, result: short } } })
-		);
-		expect(detail.verdict).toEqual({
-			verdict: 'insufficient_data',
-			have: 4,
-			need: 6,
-			unit: 'weeks'
-		});
-	});
-
-	it('names the earlier period only when the tile has a change against it', () => {
-		const a = analytics();
-		expect(exerciseDetail(a).context.comparison).toBe('Compared with the 12 weeks before');
-		const none = { ...a.e1rm.comparison, previous: null, delta: null, change: null };
-		const fresh = exerciseDetail({ ...a, e1rm: { ...a.e1rm, comparison: none } });
-		expect(fresh.e1rm.delta).toBeNull();
-		expect(fresh.context.comparison).toBeNull();
-	});
-
-	it('says the e1RM held when it ended where it began, beside the headline best', () => {
-		const a = analytics();
-		const series = a.e1rm.series.map((p, i) =>
-			i === 2 ? { ...p, value: 100, text: '220.5 lb' } : p
-		);
-		const held = { ...a.e1rm, series, value: { text: '231.5 lb', value: 105 } };
-		const { chart } = exerciseDetail({ ...a, e1rm: held });
-		expect(chart.summary).toBe('Estimated 1RM held at 220.5 lb, with a best of 231.5 lb.');
-	});
-
-	it('lists rep maxes with their date and the record beaten, PRs newest first', () => {
-		const detail = exerciseDetail(analytics());
-		expect(detail.repMaxes).toEqual([
-			{
-				reps: 1,
-				kg: 105,
-				text: '231.5 lb',
-				on: 'Mon 26 Oct',
-				previous: 'was 220.5 lb · Mon 12 Oct'
-			},
-			{ reps: 2, kg: null, text: null, on: null, previous: null }
-		]);
-		expect(detail.prs.e1rm.map((pr) => pr.on)).toEqual(['Mon 26 Oct', 'Mon 19 Oct']);
-		expect(detail.prs.e1rm[0]).toMatchObject({ value: 110, previous: 'was 231.5 lb · Mon 12 Oct' });
-		expect(detail.topSets.map((t) => t.on)).toEqual(['Mon 2 Nov', 'Mon 12 Oct']);
-	});
-
-	it('words a recent session from its working sets, warm-ups and skipped sets left out', () => {
-		const [session] = exerciseDetail(analytics()).recent;
-		expect(session).toEqual({
-			id: '9b1f0c52-4d6e-4a57-8f0e-7c2a3d5e6f10',
-			title: 'Strength A',
-			on: 'Mon 2 Nov',
-			summary: '2 sets · best 209.4\u00a0lb × 6'
-		});
-	});
-
-	it('waits for two sessions before trends', () => {
-		const a = analytics({ availability: { ready: false, have: 1, need: 2, unit: 'sessions' } });
-		expect(exerciseDetail(a).waiting).toEqual({ have: 1, need: 2 });
-	});
-});
-
 describe('loadExerciseDetail', () => {
 	const request: ExerciseDetailRequest = {
 		exerciseId: 'ex-bench',
@@ -298,11 +172,32 @@ describe('loadExerciseDetail', () => {
 	const NOW = new Date('2026-11-04T12:00:00Z');
 	const today = vi.fn(async () => TODAY);
 
-	it('reads the lift for the asked period on the owner’s day', async () => {
+	it('reads the lift for the asked period on the owner’s day, and words it', async () => {
 		const read = vi.fn(async () => analytics());
 		const data = await loadExerciseDetail('owner-1', request, NOW, { db, analytics: read, today });
 		expect(read).toHaveBeenCalledWith(db, 'owner-1', 'ex-bench', { period: '4w', today: TODAY });
-		expect(data).toMatchObject({ failed: false, period: '4w', detail: { name: 'Bench press' } });
+		expect(data).toMatchObject({
+			failed: false,
+			period: '4w',
+			lift: { id: 'ex-bench', name: 'Bench press' }
+		});
+		// In the profile's units: its best set is as the service words it.
+		if (data.failed) throw new Error('the read failed');
+		expect(data.lift.rows.find((r) => r.testid === 'best-set')?.value).toBe('209.4 lb × 5');
+	});
+
+	it('gives each recent session the workout’s client id, which History’s link names', async () => {
+		const data = await loadExerciseDetail('owner-1', request, NOW, {
+			db,
+			analytics: async () => analytics(),
+			today
+		});
+		if (data.failed) throw new Error('the read failed');
+		// The row's own id (`w3`) opens 'Nothing here'; the client id opens the workout.
+		expect(data.lift.sessions).toMatchObject({
+			kind: 'some',
+			rows: [{ id: '9b1f0c52-4d6e-4a57-8f0e-7c2a3d5e6f10', title: 'Mon 2 Nov' }]
+		});
 	});
 
 	it('turns an unknown or foreign id into a 404, recording nothing', async () => {
@@ -337,6 +232,25 @@ describe('loadExerciseDetail', () => {
 				kind: 'load',
 				status: 500,
 				requestId: 'req-1',
+				context: { load: 'progress-exercise', period: '4w' }
+			}),
+			{ db: undefined }
+		);
+	});
+
+	it('records a failure while wording the lift too, and returns the failed state', async () => {
+		const record = vi.fn(async () => null);
+		const broken = { ...analytics(), e1rm: undefined } as unknown as ExerciseAnalytics;
+		const data = await loadExerciseDetail('owner-1', request, NOW, {
+			db,
+			analytics: async () => broken,
+			record,
+			today
+		});
+		expect(data).toEqual({ failed: true, period: '4w' });
+		expect(record).toHaveBeenCalledWith(
+			expect.objectContaining({
+				kind: 'load',
 				context: { load: 'progress-exercise', period: '4w' }
 			}),
 			{ db: undefined }

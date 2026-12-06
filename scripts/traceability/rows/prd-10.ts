@@ -18,7 +18,7 @@ const VERDICTS = 'each verdict says its words and its window, at 12 weeks and at
 
 /** Strength and Running (v2/14e): one sentence, one chart and their rows, from their screens. */
 const STRENGTH_VIEW = 'src/routes/(app)/progress/screens/strength.ts';
-const EXERCISE_VIEW = 'src/routes/(app)/progress/exercises/[id]/ExerciseTrends.svelte';
+const EXERCISE_VIEW = 'src/routes/(app)/progress/exercises/[id]/lift.ts';
 const RUNNING_VIEW = 'src/routes/(app)/progress/screens/running.ts';
 /** Training load, Consistency and Recovery (v2/14f): the General tab's figures, a view each. */
 const LOAD_VIEW = 'src/routes/(app)/progress/screens/load.ts';
@@ -53,17 +53,16 @@ export const ROWS: readonly Requirement[] = [
 		proof: [
 			{ kind: 'e2e', file: EXERCISE, title: EXERCISE_ORACLES },
 			{
+				kind: 'e2e',
+				file: EXERCISE,
+				title: 'each week’s heaviest set equals the oracle’s, this week first'
+			},
+			{
 				kind: 'unit',
 				file: 'src/lib/domain/analytics/strength.test.ts',
 				title: 'takes the heaviest working set, and the reps at the load used most'
 			}
-		],
-		gap: {
-			why: 'The exercise page’s rep maxes (best weight at each rep count) are checked against SQL, but its “Top sets” list, the weight × reps of each week that shows the progression over time, is asserted by no Playwright test; only the domain function is unit-tested.',
-			closes:
-				'A progress-exercise.serial.e2e.ts assertion that each top-set row (data-testid="top-set") equals the twelve-weeks oracle’s heaviest working set and reps per week.',
-			who: 'agent'
-		}
+		]
 	},
 	{
 		id: '10.3',

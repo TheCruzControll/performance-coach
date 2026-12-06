@@ -183,7 +183,8 @@ const set = (weightKg: number | null, reps: number | null, rest: object = {}) =>
 	...rest
 });
 const session = (on: IsoDate, sets: object[], id = `s-${on}`) => ({
-	workoutId: id,
+	workoutId: `row-${id}`,
+	clientId: id,
 	title: 'Strength A',
 	status: 'completed',
 	startedAt: new Date(`${on}T15:00:00Z`),

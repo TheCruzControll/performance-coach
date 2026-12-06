@@ -1042,6 +1042,30 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   draw one and the words are a default. A record from
   another year says the year ('2 Nov 2025'), a derived choice. 'Best set so far' for an empty
   period is the heaviest set of the lift's latest five sessions, which can be below its best.
+  `v2/15g` (the lift drawn) adds: Q5, Records and Sessions are all-time and draw no period line;
+  Q3, the lift has no Next planned row until `v2/15h`; derived, a hairline over All records (it
+  is a row of the list above it), Sessions' row on the records page even for a lift with no
+  record, Sessions' row on the main screen in the place of All records for a lift with no record
+  and some session (the one way to them; its back link then leads to the lift, not to the Records
+  page, which says there is none), and a period picked on How or Week by week stays on it
+  (`?show=` is kept).
+- **The lift's chart ends stand 26 px (phone) and 28 px (desk) below its plot, not 10 and 12
+  (`v2/15g`).** It is the plain chart's known gap above, which the lift's chart shares, so
+  `progress-exercise.serial` checks the sentence, the plot and the rows at spec 13's distances and
+  leaves 'plot to ends' out. Closes with that entry.
+- **The lift's thin, empty and no-estimate states have no browser or axe test (`v2/15g`).** No
+  seeded history reaches them (the twelve-weeks lifts are weekly and loaded; a lift with no session
+  in the period but earlier ones, or a bodyweight lift, is not seeded), so each is a server render
+  in `lift-render.test.ts` and its words are `lift.test.ts`'s: no Playwright run opens them and
+  axe has not run on them. The same holds for a lift with no record but some session (the Sessions
+  row on its main screen). Closes when a fixture seeds a lift for each and
+  `progress-exercise.serial` opens and audits it in both themes.
+- **The lift's route has 0.1 KB of initial JS left (`v2/15g`).**
+  `/(app)/progress/exercises/[id]` measures 61.9 KB against its 62 KB limit in CI. A code split of
+  its four sub-screens measured 61.4 KB there but put `/(app)/progress` (precached) at 62.1 KB, over
+  its limit, so it was reverted: the sub-screens are static imports. `v2/15h` must find its own room
+  before it adds to the route (the main screen's chart and rows are the code it can lighten), and
+  must not split these four sub-screens again without measuring `/(app)/progress` too.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
   a view is the layout's read of the home, which runs on every load of `/progress` and on a period
   switch, on a phone too, where the list is not drawn. The overview service reads the strength,

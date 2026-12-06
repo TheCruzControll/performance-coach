@@ -619,6 +619,35 @@ and updates milestones.md.
   `/progress` 60.8 KB of initial JS (59.6 on main), the new route 56.4 KB, the precache 292 files
   and 1,096.0 KB (288 and 1,094.4 on main), and `/progress/overview/how` at 225.6 ms median in the
   explain gate. The review's fix round leaves the review-prompt read out of the detail load.
+- **Instrument v2 one lift as a sentence, its chart and rows, with its records behind (`v2/15g`),
+  the seventh of eight for `v2/15`.** `/progress/exercises/[id]` draws the `LiftScreen` that
+  `v2/15f` words, and formats nothing: the top line (the way back, then the period as one quiet
+  line that opens the period sheet), the lift's sentence ('Your back squat is up 7.5 kg and still
+  climbing'), its plain estimated-max chart with its two ends in words, then Best set, Estimated
+  max and Last lifted, 'All records' for a lift that has one and 'How it’s worked out'. Its five
+  states each draw what they say and nothing else: `ready` the chart; `new` the wait line ('I wait
+  for six weeks of a lift before I say which way it is going. So far you have two.'); `thin` the
+  verdict's sentence alone; `empty` its earlier sessions and a row to look back over a longer
+  period; `no_estimate` why the lift has none. The four sub-screens are this same page at `?show=`:
+  Records (the heaviest load for each rep count with a record, then 'Records broken'), Sessions
+  (each of the last five, opening its workout by the client id), and How it’s worked out and Week
+  by week, which are the views' own pages (`HowPage`, `NumbersPage`) drawn from the lift. The load
+  reads the id and the period alone, so a sub-screen opens with no request and works offline once
+  the lift is loaded; a period switch offline is cancelled, as Progress's. A lift opened from All
+  lifts (`?from=lifts`) goes back to it from its main screen. A failed read is 'This lift didn’t
+  load' with Try again, titled and headed 'Exercise'. Gone with the code split: the exercise page's
+  `TrendsLoader`, `ExerciseTrends`, `trends.ts` and `+page.ts` (about 700 lines), its tags, verdict
+  badge, period picker, tiles, rep-max table and recent sessions (now How, Records and Sessions).
+  `lift.ts` gave a session the workout's row id, which opens 'Nothing here'; it is the client id
+  now. `getExerciseAnalytics`, the metrics and the schema are unchanged. CI's budgets on the first
+  head (run 47687404996) measured the route at 61.9 of 62 KB of initial JS (main 55.7 KB). A code
+  split of the four sub-screens took the route to 61.4 KB but put `/(app)/progress` over its limit
+  (62.1 KB), so it was reverted (docs/performance.md): the route has 0.1 KB of headroom, and
+  `v2/15h` finds its own room. `precacheKb` and `precacheFiles` stay. The fix rounds keep the
+  server load from reading the URL's path under tracking, which made every `?show=` tap fetch
+  `__data.json` (a sub-screen opens with no request, offline too); put the way to a lift's
+  sessions on its main screen when it has no record (its way back is the lift); and give Try again
+  its focus back (the h1 of the screen it loads).
 - **Instrument v2 one lift's screen and sub-screens are worded on the server (`v2/15f`), the sixth
   of eight for `v2/15`; nothing draws them yet.** `exercises/[id]/lift.ts` builds a `LiftScreen`
   (`lift-screen.ts`) from the exercise service's figures: the sentence (Strength's one-lift

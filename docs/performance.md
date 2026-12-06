@@ -1497,6 +1497,20 @@ route CSS (main 12.3 KB), `/workout` at 57.5 KB and 8.7 KB and the coach thread 
 KB, all unchanged. The precache is **287 files and 1,079.0 KB** decoded (456.3 KB gzip) against
 main's 287 files and 1,079.6 KB: 0.6 KB less, with the limits 300 files and 1,100 KB.
 
+## One lift (v2/15g)
+
+The row replaces the lift page's trends with `LiftMain` and four sub-screens at `?show=`. CI's
+`pnpm budgets` on its first head (run 47687404996) measured **`/(app)/progress/exercises/[id]` at
+61.9 KB** of initial JS against its 62 KB limit (main 55.7 KB, so 6.2 KB more). A fix round made
+`RecordsPage`, `SessionsPage`, `HowPage` and `NumbersPage` dynamic imports; CI (run 47690473219)
+measured the lift route at 61.4 KB, 0.5 KB lower, but `/(app)/progress` at 62.1 KB against its 62 KB
+limit (main 61.8 KB) and `[view]/[detail]` at 59.1 KB (main 58.2 KB): the new dynamic entries
+re-cut the chunks the three routes share. The split is reverted, so the sub-screens are static
+imports again and the route stands at about 61.9 of 62 KB: **0.1 KB of headroom**. `v2/15h` must find
+its own room before it adds to the route, and must measure `/(app)/progress` and `[view]/[detail]`
+too if it splits anything these routes share. `precacheKb` and `precacheFiles` are unchanged.
+`pnpm db:explain` is not measured here.
+
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 
 The precache stood at 289 files and 1,099.6 KB against the owner's 300 files and 1,100 KB, which

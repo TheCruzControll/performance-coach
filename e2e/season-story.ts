@@ -3055,13 +3055,21 @@ async function act7(page: Page, testInfo: TestInfo, story: Story) {
 			.first()
 			.click();
 		await expect(page).toHaveURL(/\/progress\/exercises\/[0-9a-f-]{36}$/);
-		const period = page.getByTestId('exercise-period');
-		const allTime = period.getByRole('link', { name: 'All time', exact: true });
-		await allTime.click();
-		await expect(allTime).toHaveAttribute('aria-current', 'page');
-		await expect(period.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+		// Everything, from the period line's sheet: the lift keeps its page, and loads the whole log.
+		await page.getByTestId('progress-period').click();
+		const sheet = page.getByTestId('period-sheet');
+		await expect(sheet).toBeVisible();
+		await sheet.getByRole('link', { name: 'Everything', exact: true }).click();
+		await expect(page).toHaveURL(/\/progress\/exercises\/[0-9a-f-]{36}\?period=all$/);
+		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+		// Its estimates, as numbers, behind How it's worked out: Week by week's table twin.
+		await page.getByTestId('how-worked-out').click();
+		await expect(page).toHaveURL(/\?period=all&show=how$/);
+		await page.getByTestId('see-numbers').click();
+		await expect(page).toHaveURL(/\?period=all&show=numbers$/);
 		const chart = page.getByTestId('chart-e1rm');
 		await expect(chart).toContainText('estimated 1RM');
+		await chart.getByText('Back squat · estimated 1RM, as numbers').click();
 		const cells = await chart
 			.getByTestId('chart-table')
 			.locator('tbody tr')
