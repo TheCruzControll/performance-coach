@@ -1613,6 +1613,7 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 | `workout-substitute`, `workout-pain`                    | Situational swaps, a confirmed dislike, This hurts with Stop first                      |
 | `workout-add-exercise`, `workout-custom-exercise`       | Add from the cached library offline; the owner's own exercise under the device's id     |
 | `workout-finish`, `workout-history`, `exercise-history` | The last set, Done and Finished; History newest first; an exercise's sheet, offline too |
+| `history-fix`                                           | History's Fix: a set corrected, offline, session ended; no Fix on a run or a class      |
 | `workout-prepaint`                                      | Painted before scripts, replaced in place; never if discarded, finished or `?new=`      |
 | `design-workout`                                        | Every `src/lib/ui/workout` component and state on `/design`, 44 px, 200 % text          |
 
@@ -2247,11 +2248,15 @@ Authentication guards it):
     one list of rows, newest first, with no Create button and no section labels: a block's or week's
     review is a row, the one to read is bold and says 'Ready', and the line under 'Reviews' names
     it ('Last week is ready to read'). A review is written when you open the list, so the week
-    just ended is already there. Open it: its hero shows the week, the one-sentence summary and the
-    adherence meter, and planned against completed reads in words. The next-week card offers its
-    action for that week, 'Generate next week' or 'Keep next week as planned' (which opens a sheet
-    with an optional reason). The coach's write-up, or why there is none, sits under 'Your coach’s
-    write-up', with 'Discuss with your coach'. On the phone 'All reviews' returns to the list. A week
+    just ended is already there. Open it (v2/17c): the top line has 'Reviews' to go back and the
+    week's title ('Week of 9 November'); under it one statement says what the week came to ('A full
+    week, and two records'), then the coach's words, with no box and no heading. While they are
+    written the reading says so in one sentence ('I’m going through all six sessions…') and the rows
+    below do not move when they arrive. Sessions ('6 of 6') and Records are rows; VoiceOver reads
+    Sessions with its percentage. The next-week card (below the rows until v2/17e) offers its action
+    for that week, 'Generate next week' or 'Keep next week as planned' (which opens a sheet with an
+    optional reason). 'Talk it over with the coach' is the link at the foot, or the last row while
+    a decision is open. 'Reviews' returns to the list. A week
     you never reviewed is a row that says 'Not reviewed': tap it, and it says 'Writing…' and opens
     the review it wrote. In airplane mode such a row says 'Offline' and does not respond, and the
     next-week card says 'You’re offline. Decide once you’re back online.'

@@ -196,6 +196,24 @@ and updates milestones.md.
   Sunday specs count the loads (a Sunday's second load writes last week, which CI showed), the
   coach's proposal, source and answer links into Reviews do not preload either, and Try again on a
   phone with a review open focuses that review's title.
+- **Instrument v2 a weekly review is a statement, the coach's words and facts (`v2/17c`), the third of
+  eight for `v2/17`.** `WeeklyReview.svelte` opens with its top line (the way back, the week's title
+  'Week of 9 November'), then the statement in 32/38 (`weeklyStatement`, from the stored numbers:
+  'A full week, and two records'), the coach's words, one out-of-date line, the facts as static
+  `ListRow`s (Sessions, which says its percentage to a screen reader, and Records) and the foot,
+  which holds one thing: Refresh, Try again for the words, or the link to talk it over (a row
+  instead when the foot holds something else). `Reading` and `ReadingLive` replace `CoachWriteUp` and
+  `WriteUpLive`: no box and no heading, six lines of room until the words are there, one sentence
+  while they are written (`writingWords`, from the review's counts), and one paragraph of why there
+  are none ('The numbers are here'), through the same endpoint and `write-up-client.ts` (the
+  MockProvider in every test). The block review draws its words through `Reading` too and its hero
+  inline (`ReviewHero` is gone) until `v2/17f`. Nothing stored changes: the statement, the facts and
+  the words are composed on read from the snapshot, so a stored review reads in the new words with
+  no migration and no `ANALYTICS_VERSION` bump. Still below the facts until `v2/17d` and `v2/17e`:
+  the counts, the trends, the sections and next week's card, whose decision has no foot yet (its
+  card carries its own buttons, so Refresh is the strong link at the line's end while it is open).
+  A weekly review has its own way back, so the temporary 'All reviews' link stays for a block only.
+  The e2e specs, the budgets and the axe runs are CI's to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin
@@ -418,6 +436,32 @@ and updates milestones.md.
   session reads '+10 kg' as the online row does. CI's `pnpm budgets` on the final head (run 47660362497) measured
   the precache at 287 files and 1,079.0 KB decoded (456.3 KB gzip), 0.6 KB under main's 1,079.6 KB,
   and the history route at 57.3 KB of JavaScript and 11.3 KB of CSS.
+- **Instrument v2 fixing a set logged wrong in a past session (`v2/16e`), the last of five for
+  `v2/16`.** A strength session with a performed set ends its top line with Fix, drawn after the
+  page has hydrated, which opens 'Fix this session' (`FixSheet.svelte`, a lazy chunk loaded when
+  Fix is pointed at, focused or pressed): one row, 'Change a set I logged wrong', then 'Which set?'
+  (the performed sets by exercise; a skipped set is not listed), then today's `SetEditSheet`
+  without Delete. Save posts the set's values to the page's `fixSet` action (`forms/fix.ts`), which
+  calls `fixCompletedSet` (`services/workouts/fix.ts`): in one transaction, the workout must be the
+  owner's, completed and not deleted, and the set its own, performed and not deleted, then
+  `editSet` writes absolute values, stores the e1RM again and audits the change as `owner`; the
+  week's Strength rollup goes stale by its trigger and stored reviews keep their snapshots. Saved,
+  the editor closes, the detail is read again and a toast says 'Set 2 of back squat changed'; with
+  no network or a refusal the editor stays with one red line. `SetEditSheet` gains `deletable`,
+  `saveError` and `saving` (optional; the workout and the sync sheet pass none and are unchanged).
+  The offline outbox and the sync files are not touched. This device's copy of a workout it
+  finished keeps the old numbers (`docs/known-issues.md`). Fix round 1 (the review of PR 822): only
+  a `success` is saved (`fix-outcome.ts`; the guard's redirect, when the session has ended, goes to
+  sign-in with no toast and the editor stays), a save of the same values closes without a toast,
+  focus moves to the sheet when 'Which set?' replaces the first step, a refusal that arrives after
+  the editor was closed is a danger toast, and a set's name reads 'Set 2 of Back squat, 100 kg × 5,
+  RPE 8'. CI measured the first head (run 47666231452) at the precache of 292 files and 1,085.0 KB
+  decoded (459.5 KB gzip), against main's 292 files and 1,084.6 KB (run 47664521070): +0.4 KB, where
+  spec 16.4 allowed `SetEditSheet` 0.1 KB. The third prop, `saving`, and its red line cost the rest.
+  `v2/11`'s C3 restyle of `SetEditSheet` must keep `deletable`, `saveError` and `saving`: without
+  `saving` Save closes the editor before the answer and a refused fix vanishes with it. The
+  integration test (`fix-set.test.ts`) and the unit tests passed locally; `history-fix.serial` and
+  the axe are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

@@ -543,7 +543,7 @@ sequenceDiagram
 | ----------------------------------- | -------------------------------------------------------------------------------------------- |
 | `src/lib/domain/workout/`           | The contract, timers, the projection and its per-kind reducer tables, logging rules, schemas |
 | `src/lib/client/workout/`           | The store, the restore read, outbox rules, the sync engine, reconcile and tabs, start        |
-| `src/lib/server/services/workouts/` | The sync dispatcher (`sync.ts`), its `apply/*` handlers, canonical reads, kit, history       |
+| `src/lib/server/services/workouts/` | The sync dispatcher (`sync.ts`), its `apply/*` handlers, canonical reads, kit, history, fix  |
 | `src/lib/ui/workout/`               | The logging components (`SetRow`, `EffortRow`, `Stopwatch`, `SyncPill`…) and their words     |
 | `src/routes/workout/`               | The three pages, their `Shell.svelte`, views, sheets and the Fix registry (`fix/`)           |
 
@@ -804,7 +804,8 @@ flowchart TD
   `SnapshotError` naming the path rather than show figures it cannot trust.
 - **Out of date**: `inputs_digest` (`digest.ts`) hashes every fact the review read with its
   `updated_at`, each workout's status and `ANALYTICS_VERSION`. When today's digest differs the
-  review says 'Computed before N later changes'. Refresh writes revision n + 1 and keeps the old
+  review says 'You’ve logged N changes since this was written' (the block review keeps 'Computed
+  before N later changes' until v2/17f). Refresh writes revision n + 1 and keeps the old
   row (`superseded_at`, `superseded_by`), only while its decision is open, and for a cycle review
   only while no next block is planned from it. An undecided head proposal is superseded as
   `review_refreshed` before the new one is proposed.

@@ -1357,6 +1357,31 @@ Measured by CI run 47642894203 at head 6244a4dc, against `ca9272c1` (main before
   hands the load an `ensure` that fails the timing if a write fails), so their medians read the new
   reads and no write. The gates are unchanged: a review and the list at most 300 ms median.
 
+## A weekly review is a statement, the coach's words and facts (v2/17c) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's first head 4c5eab80 (run 47666872070, job 'Build (Vercel + Node) &
+budgets'), against main at `b367fdd8`:
+
+| Measure                                 |       main `b367fdd8` |         Head 4c5eab80 | Limit or spec 17.4 target |
+| --------------------------------------- | --------------------: | --------------------: | ------------------------: |
+| Initial JS of `/(app)/progress/reviews` |               59.1 KB |               59.9 KB |       62 KB (target 60.0) |
+| JS the page's `load` awaits             |                3.8 KB |                4.5 KB |                target 4.0 |
+| Route CSS                               |               11.9 KB |               12.6 KB |     14.5 KB (target 12.5) |
+| Precache                                | 292 files, 1,084.6 KB | 292 files, 1,084.6 KB |       300 files, 1,100 KB |
+
+- **Limits.** All hold, and `/(app)/progress` is unchanged (61.1 KB, 10.9 KB). The precache is
+  unchanged to the file and the 0.1 KB: the reviews route is in neither `OFFLINE_PAGES` nor
+  `TAB_PAGES`, and `Reading` and `ReadingLive` replace `CoachWriteUp` and `WriteUpLive` in that
+  route's own chunks. `write-up.ts` pulls in no module a tab uses (the being-written words are
+  composed on the server, so `progress-words.ts` stays out of the client).
+- **Two of spec 17.4's per-sub-row soft targets are missed:** the awaited JS reads 4.5 KB against
+  4.0, and the route CSS 12.6 KB against 12.5. Initial JS (59.9 against 60.0) is met. Both overruns
+  are the new statement, facts, foot and desk values standing on top of the counts, trends and
+  sections that v2/17d and v2/17e remove, so they are accepted until those rows land. 17d adds
+  `Parts`, which loads only with `?part`, on top of an awaited figure already 0.5 KB over.
+- **`pnpm db:explain`.** No query changes; the page's data gains a few strings (`statement`,
+  `sessions`, `records`, `counts`, the reading's `writing` sentence).
+
 ## How it's worked out as a page (v2/15a) — measured 2026-12-06
 
 CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4

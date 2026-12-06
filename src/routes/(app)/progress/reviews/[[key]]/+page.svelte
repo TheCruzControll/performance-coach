@@ -10,7 +10,8 @@
     failed load is the same, with Try again (board 6 "Could not load"); a bad key is the 404 page;
     a client navigation here offline is the (app) error boundary's offline state. Both are one
     readable column.
-  - The review itself (the pane) is still M6's until v2/17c to v2/17g replace its views.
+  - The review itself (the pane): a weekly review is v2/17c's statement, reading and facts; a block
+    review is still M6's until v2/17f, with a temporary 'All reviews' link back on a phone.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -122,14 +123,17 @@
 
 		<div class="pane">
 			{#if selected && data.View}
-				<a
-					class="back-link to-list"
-					href={resolve('/(app)/progress/reviews/[[key]]', {})}
-					data-sveltekit-preload-data="off"
-					data-testid="back-to-reviews"
-				>
-					<Icon name="chevron-left" size={16} />All reviews
-				</a>
+				<!-- A weekly review has its own way back (its top line); a block's follows v2/17f. -->
+				{#if selected.kind === 'cycle'}
+					<a
+						class="back-link to-list"
+						href={resolve('/(app)/progress/reviews/[[key]]', {})}
+						data-sveltekit-preload-data="off"
+						data-testid="back-to-reviews"
+					>
+						<Icon name="chevron-left" size={16} />All reviews
+					</a>
+				{/if}
 				{#key selected.key}<data.View
 						review={selected}
 						{earlierCycles}
