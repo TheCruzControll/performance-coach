@@ -53,11 +53,17 @@
   `?revise=<id>` with the words it was opening with carried again). Arriving with `?reject=<id>`
   or `?revise=<id>` (a proposal's page, with the words typed there) opens Not now for that
   proposal; the words wait with a sheet whose code failed, for that proposal only.
+  At a desk (v2/19g, spec 9.2) each proposal is one row in the conversation (the card's own, CSS
+  switched from 1024 px), which opens it in the panel beside it (ProposalPanel, loaded with the
+  card's code), never by itself. The panel reads the same decisions as the card, from here, so a
+  window resized across 1024 px with it open, or with a decision on its way, keeps them and sends
+  nothing twice. Not now opens over it; its sheet's code failing is said in the panel while the
+  panel shows that proposal, else under the proposal in the conversation.
   A rate limit's Try again shows when the page's clock (`now`) passes its wait, the same tick the
   composer opens. The newest question's reply tells the page when it is in place (`onreply`).
 -->
 <script lang="ts">
-	import { onMount, type Component } from 'svelte';
+	import { onMount, type Component, type Snippet } from 'svelte';
 	import { pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -192,9 +198,9 @@
 
 	// ---- Proposal cards ------------------------------------------------------------------------
 
-	type CardComponent = Component<{
+	/** What a decision on a proposal holds, for its card and its panel alike. */
+	interface Decisions {
 		card: ProposalCardView;
-		primary?: boolean;
 		onaccept?: () => void;
 		onreject?: () => void;
 		accepting?: boolean;
@@ -203,7 +209,9 @@
 		failedAccept?: boolean;
 		onretry?: () => void;
 		offline?: boolean;
-	}>;
+	}
+	type CardComponent = Component<Decisions & { primary?: boolean; onopen?: () => void }>;
+	type PanelComponent = Component<Decisions & { open: boolean; children?: Snippet }>;
 
 	/** Each stored card by proposal id, and what a decision here answered since. */
 	const stored = $derived(
@@ -334,6 +342,8 @@
 	}
 
 	let Card = $state.raw<CardComponent | null>(null);
+	/** The desk's panel (v2/19g): its code comes with the card's, so a row opens it at once. */
+	let Panel = $state.raw<PanelComponent | null>(null);
 	let cardFailed = $state(false);
 	let cardLoading = false;
 	let cardFailures = 0;
@@ -341,15 +351,20 @@
 		import.meta.env.SSR
 			? Promise.reject(new Error('client only'))
 			: import('#lib/ui/coach/ProposalCard.svelte');
+	const loadPanel = (): Promise<{ default: PanelComponent }> =>
+		import.meta.env.SSR
+			? Promise.reject(new Error('client only'))
+			: import('#lib/ui/coach/ProposalPanel.svelte');
 
 	function fetchCard() {
 		if (Card || cardLoading) return;
 		cardLoading = true;
 		cardFailed = false;
-		loadCard().then(
-			(module) => {
+		Promise.all([loadCard(), loadPanel()]).then(
+			([card, panel]) => {
 				cardLoading = false;
-				Card = module.default;
+				Panel = panel.default;
+				Card = card.default;
 			},
 			() => {
 				cardLoading = false;
@@ -366,6 +381,37 @@
 	$effect(() => {
 		if (wantsCards) fetchCard();
 	});
+
+	/**
+	 * What proposal `id`'s card and its panel both show and send: one source for both, so the
+	 * width the window has, or a change of it, decides nothing.
+	 */
+	const decisionsOf = (id: string, card: ProposalCardView) => ({
+		card,
+		accepting: pending[id] === 'accept',
+		rejecting: pending[id] === 'reject',
+		failed: id in failures,
+		failedAccept: failures[id]?.action === 'accept',
+		offline: !online,
+		onaccept: () => decide(id, { action: 'accept' }),
+		onreject: () => openSheet(id),
+		onretry: () => failures[id] && decide(id, failures[id])
+	});
+
+	// ---- At a desk: the open proposal beside the conversation (v2/19g, spec 9.2) -------------
+
+	/** The proposal the panel shows, kept once it closes so it leaves with its content. */
+	let panelFor = $state.raw<string | null>(null);
+	let panelOpen = $state(false);
+
+	/** A proposal's row (from 1024 px) opens it in the panel, which takes focus (BottomSheet). */
+	function openPanel(id: string) {
+		panelFor = id;
+		panelOpen = true;
+	}
+
+	/** Not now's code failing is said where the owner is: in the panel while it shows `id`. */
+	const failedHere = (id: string) => sheetFailed?.id === id && !(panelOpen && panelFor === id);
 
 	type HistorySheet = Component<{ request: HistoryRequest | null; onclose?: () => void }>;
 
@@ -465,19 +511,8 @@
 {#snippet proposal(id: string, title: string)}
 	{@const card = cardFor(id)}
 	{#if Card && card}
-		<Card
-			{card}
-			primary={id === amber}
-			accepting={pending[id] === 'accept'}
-			rejecting={pending[id] === 'reject'}
-			failed={id in failures}
-			failedAccept={failures[id]?.action === 'accept'}
-			offline={!online}
-			onaccept={() => decide(id, { action: 'accept' })}
-			onreject={() => openSheet(id)}
-			onretry={() => failures[id] && decide(id, failures[id])}
-		/>
-		{#if sheetFailed?.id === id}
+		<Card {...decisionsOf(id, card)} primary={id === amber} onopen={() => openPanel(id)} />
+		{#if failedHere(id)}
 			<CoachNotice
 				kind="chunk_failed"
 				onretry={() => openSheet(id)}
@@ -688,6 +723,24 @@
 
 {#if Sheet}
 	<Sheet request={page.state.coachExercise ?? null} onclose={() => history.back()} />
+{/if}
+
+<!-- Before Not now's sheet, which opens over it: the last open dialog is the one on top
+     (sheet-alert.ts). -->
+{#if Panel && panelFor}
+	{@const card = cardFor(panelFor)}
+	{#if card}
+		{@const id = panelFor}
+		<Panel bind:open={panelOpen} {...decisionsOf(id, card)}>
+			{#if sheetFailed?.id === id}
+				<CoachNotice
+					kind="chunk_failed"
+					onretry={() => openSheet(id)}
+					data-testid="decision-sheet-failed"
+				/>
+			{/if}
+		</Panel>
+	{/if}
 {/if}
 
 {#if DecisionSheetCode && sheetFor}

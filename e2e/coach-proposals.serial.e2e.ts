@@ -13,6 +13,12 @@
  * card, no recommendation repeating it, and 'Nothing changes until you accept' only as Accept's
  * description, not drawn. A next cycle's pitch says what its card doesn't (the current program
  * stays), so it stays.
+ * From 1024 px (v2/19g) the proposal is one row in the column, which opens nothing by itself; Tab
+ * and Enter open it in the 496 px panel at the window's right, its card under the title with
+ * 'Nothing changes until you accept.' drawn and Accept and Not now in a 260 px column; the decision
+ * lands in the panel, the row says it, and Escape gives focus back to the row. Below 1024 px the
+ * card shows and the row does not; a window resized across 1024 px with Accept on its way keeps
+ * the panel and sends Accept once.
  *
  * Not here: a proposal whose answer was stored as failed is still shown, in its place after that
  * answer's ending and counted for the amber Accept, which Thread's render.test.ts and
@@ -36,11 +42,20 @@ import {
 	seedCoach,
 	type SeededCoach
 } from './coach-support';
-import { DESKTOP, expectMainCentred, expectNoSideScroll, tokenPx } from './desktop';
+import {
+	BELOW_DESKTOP_WIDTH,
+	boxOf,
+	DESKTOP,
+	expectMainCentred,
+	expectNoSideScroll,
+	tokenPx
+} from './desktop';
 import { captureScreen, gotoHydrated, SAME_ORIGIN, trackConsoleErrors } from './support';
 
 const CLIENT = path.resolve(import.meta.dirname, '../.svelte-kit/output/client');
 const CARD_SOURCE = 'src/lib/ui/coach/ProposalCard.svelte';
+/** The desk's panel (v2/19g), loaded with the card. */
+const PANEL_SOURCE = 'src/lib/ui/coach/ProposalPanel.svelte';
 const ACCEPT_API = '**/api/coach/proposals/*';
 const REPLACE = 'I hate Bulgarian split squats, so replace them';
 
@@ -57,14 +72,14 @@ test.afterAll(async ({ request }) => {
 	await resetCoach(request);
 });
 
-/** The card's chunk in the build under test, from Vite's manifest. */
-function cardChunk(): string {
+/** The card's chunk (or `source`'s) in the build under test, from Vite's manifest. */
+function cardChunk(source = CARD_SOURCE): string {
 	const manifest = JSON.parse(readFileSync(`${CLIENT}/.vite/manifest.json`, 'utf8')) as Record<
 		string,
 		{ file: string } | undefined
 	>;
-	const chunk = manifest[CARD_SOURCE];
-	if (!chunk) throw new Error(`${CARD_SOURCE} is not in the build under test`);
+	const chunk = manifest[source];
+	if (!chunk) throw new Error(`${source} is not in the build under test`);
 	return chunk.file;
 }
 
@@ -387,8 +402,12 @@ test('the card’s code failing to load is the chunk-failed notice, whose Retry 
 	const chunk = `**/${cardChunk()}`;
 	await page.route(chunk, (route) => route.abort());
 	await openThread(page, started.threadId);
-	// Fetched as a module, never as a modulepreload, which WebKit would never fetch again.
+	// Fetched as a module, never as a modulepreload, which WebKit would never fetch again; so is
+	// the desk's panel, which comes with it.
 	await expect(page.locator(`link[rel="modulepreload"][href$="/${cardChunk()}"]`)).toHaveCount(0);
+	await expect(
+		page.locator(`link[rel="modulepreload"][href$="/${cardChunk(PANEL_SOURCE)}"]`)
+	).toHaveCount(0);
 
 	// A failure in its shape (v2/19d): a red line, announced at once, with Try again as its row.
 	const failed = page.getByTestId('proposal-failed');
@@ -409,16 +428,82 @@ test('the card’s code failing to load is the chunk-failed notice, whose Retry 
 test.describe('on a desktop window', () => {
 	test.use(DESKTOP);
 
+	/** From 1024 px the proposal is a row in the conversation (v2/19g, spec 9.2). */
+	const row = (page: Page) => page.getByTestId('proposal-row');
+	/** The panel the row opens, named by the proposal's title. */
+	const panel = (page: Page) => page.getByTestId('proposal-panel');
+	const panelCard = (page: Page) => panel(page).getByTestId('proposal-card');
+	/** The row's name: the proposal's title, then the word for where it stands. */
+	const rowName = (title: string, word: string) =>
+		new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+${word}$`);
+
+	/** The panel, opened and done moving: the box it draws at the window's right. */
+	async function panelBox(page: Page) {
+		await expect(panel(page)).toHaveClass(/\bvisible\b/);
+		const sheet = panel(page).locator('.sheet');
+		await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBe(0);
+		return boxOf(sheet);
+	}
+
 	test('the card keeps the readable column, and Accept works from the keyboard', async ({
 		page,
 		request
 	}, testInfo) => {
 		await proposed(page, request);
-		await expect(card(page)).toBeVisible();
+		const [stored] = await proposals();
+		// In the column it is one row, its title then 'Proposal'; the card is not drawn, and
+		// nothing opens by itself.
+		await expect(row(page)).toBeVisible();
+		await expect(row(page)).toHaveAccessibleName(rowName(stored!.title, 'Proposal'));
+		await expect(row(page)).toHaveAttribute('aria-haspopup', 'dialog');
+		await expect(card(page)).toBeHidden();
+		await expect(panel(page)).toBeHidden();
 		await expectMainCentred(page, await tokenPx(page, '--content-readable'));
+		// Below 1024 px the card, and not the row: the same page, switched in CSS.
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: DESKTOP.viewport.height });
+		await expect(card(page)).toBeVisible();
+		await expect(row(page)).toBeHidden();
+		await page.setViewportSize(DESKTOP.viewport);
+		await expect(row(page)).toBeVisible();
 
-		const button = accept(page);
-		for (let i = 0; i < 80 && !(await button.evaluate((el) => el === document.activeElement)); i++)
+		// Tab to the row, Enter: the panel opens at the window's right, focus on it.
+		for (
+			let i = 0;
+			i < 80 && !(await row(page).evaluate((el) => el === document.activeElement));
+			i++
+		)
+			await page.keyboard.press('Tab');
+		await expect(row(page)).toBeFocused();
+		expect(await row(page).evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('dialog', { name: stored!.title })).toBeVisible();
+		const [box, frame] = [await panelBox(page), await boxOf(panel(page))];
+		expect(Math.abs(box.width - 31 * 16), `${box.width}px wide`).toBeLessThanOrEqual(1);
+		expect(
+			Math.abs(box.x + box.width - (frame.x + frame.width)),
+			'its right edge is the window’s'
+		).toBeLessThanOrEqual(1);
+		await expect(panel(page).locator('.sheet')).toBeFocused();
+
+		// The card's content, 'Nothing changes until you accept.' drawn, and Accept and Not now in
+		// a 260 px column at the panel's left (56 px in, past its 1 px hairline).
+		const button = panelCard(page).getByRole('button', { name: 'Accept' });
+		await expect(panelCard(page).getByText('Nothing changes until you accept.')).toBeVisible();
+		await expect(button).toHaveAccessibleDescription('Nothing changes until you accept.');
+		await expect(button).toHaveAttribute('data-variant', 'primary');
+		await expect(panelCard(page).getByTestId('diff-row')).toHaveCount(1);
+		await expect(
+			panelCard(page).getByRole('link', { name: 'Why, and what stays the same' })
+		).toBeVisible();
+		const inset = await tokenPx(page, '--space-14');
+		for (const control of [button, panelCard(page).getByTestId('proposal-state')]) {
+			const at = await boxOf(control);
+			expect(Math.abs(at.width - 260), `${await control.textContent()}`).toBeLessThanOrEqual(1);
+			expect(Math.abs(at.x - (box.x + inset))).toBeLessThanOrEqual(2);
+		}
+		await expect(panelCard(page).getByRole('button', { name: 'Not now' })).toBeVisible();
+
+		for (let i = 0; i < 20 && !(await button.evaluate((el) => el === document.activeElement)); i++)
 			await page.keyboard.press('Tab');
 		await expect(button).toBeFocused();
 		expect(await button.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
@@ -427,18 +512,71 @@ test.describe('on a desktop window', () => {
 		await auditThemes(page, 'desktop proposed');
 
 		await page.keyboard.press('Enter');
-		await expect(card(page).getByTestId('proposal-state')).toContainText(
+		await expect(panelCard(page).getByTestId('proposal-state')).toContainText(
 			'Done. Applied as version 2.'
 		);
-		await expect(outcome(page)).toBeFocused();
+		// The button pressed is gone: focus is on the sentence in the panel.
+		await expect(panelCard(page).getByTestId('proposal-state').locator('p.said')).toBeFocused();
+		await expect(row(page)).toHaveAccessibleName(rowName(stored!.title, 'Accepted'));
+		expect(await versions()).toBe(2);
 		// See it in your plan is a row: hovered, it takes the row's tint.
-		const link = card(page).getByRole('link', { name: 'See it in your plan' });
+		const link = panelCard(page).getByRole('link', { name: 'See it in your plan' });
 		const before = await link.evaluate((el) => getComputedStyle(el).backgroundColor);
 		await link.hover();
 		await expect
 			.poll(() => link.evaluate((el) => getComputedStyle(el).backgroundColor))
 			.not.toBe(before);
+		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'coach-proposal-applied-desktop');
 		await auditThemes(page, 'desktop applied');
+
+		// Escape closes the panel, and focus goes back to the row, which says where it stands.
+		await page.keyboard.press('Escape');
+		await expect(panel(page)).toBeHidden();
+		await expect(row(page)).toBeFocused();
+	});
+
+	test('a window narrowed and widened across 1024 px with Accept on its way keeps the panel and sends Accept once', async ({
+		page,
+		request
+	}) => {
+		await proposed(page, request);
+		const [stored] = await proposals();
+		await row(page).click();
+		await panelBox(page);
+
+		let release!: () => void;
+		const held = new Promise<void>((done) => (release = done));
+		const posted: unknown[] = [];
+		await page.route(ACCEPT_API, async (route) => {
+			posted.push(JSON.parse(route.request().postData() ?? '{}'));
+			await held;
+			await route.continue();
+		});
+		await panelCard(page).getByRole('button', { name: 'Accept' }).click();
+		await expect(panelCard(page).getByTestId('proposal-accept')).toHaveAttribute(
+			'aria-busy',
+			'true'
+		);
+
+		// Below 1024 px the panel is a bottom sheet over the card, both busy with the one Accept.
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: DESKTOP.viewport.height });
+		await expect(panel(page)).toBeVisible();
+		await expect(card(page).first()).toBeVisible();
+		await expect(card(page).first().getByTestId('proposal-accept')).toHaveAttribute(
+			'aria-busy',
+			'true'
+		);
+		await page.setViewportSize(DESKTOP.viewport);
+		await expect(card(page).first()).toBeHidden();
+		release();
+
+		await expect(panelCard(page).getByTestId('proposal-state')).toContainText(
+			'Done. Applied as version 2.'
+		);
+		await expect(row(page)).toHaveAccessibleName(rowName(stored!.title, 'Accepted'));
+		expect(posted, 'one Accept, by id').toEqual([{ action: 'accept' }]);
+		expect(await versions()).toBe(2);
+		await page.unroute(ACCEPT_API);
 	});
 });

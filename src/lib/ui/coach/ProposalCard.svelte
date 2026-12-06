@@ -23,6 +23,16 @@
   and so it does when a revision replaces the card while focus is on it. An Accept that did not
   save keeps its button, which reads Try again, so focus stays on it. Focus the owner has put
   anywhere else since is never taken.
+  At a desk (v2/19g, spec 9.2), given `onopen`, the conversation's card is also one row: its title,
+  'Proposal' (or where it stands: Accepted, Not now, Superseded) and a chevron, which opens it in
+  the desk's panel. From 1024 px the row is drawn and the card is not; below, the card and not the
+  row: both are in the page, switched in CSS. Its status line sits beside both, so it is heard at
+  every width, and a decision moves focus to whichever of the sentence and the row is drawn.
+
+  `layout="panel"` is the body of that panel (ProposalPanel.svelte, whose title names it): 'Nothing
+  changes until you accept.' drawn under the title, as Accept's description, then what the
+  conversation's card shows, with Accept and Not now in a 260 px column; decided, its outcome. The
+  panel is a sheet of its own: focus the owner has put in it is never taken.
 
   `layout="page"` is the body of a proposal's own page (v2/19e; Detail.svelte gives it its heading
   and the line under it), with the same decisions and rules:
@@ -55,6 +65,7 @@
 	import { returnFocus } from '../focus-return.ts';
 	import { sheetAlert } from '../sheet-alert.ts';
 	import DiffRows from './DiffRows.svelte';
+	import { focusNowhere } from './focus-nowhere.ts';
 	import {
 		ASK_AGAIN,
 		changesWords,
@@ -66,6 +77,7 @@
 		PREPARING_AGAIN,
 		proposalPage,
 		rowDays,
+		rowWord,
 		SEE_IN_PLAN,
 		SEE_WHY,
 		threadLine,
@@ -76,9 +88,15 @@
 		card: ProposalCardView;
 		/**
 		 * 'thread' (the default): the card in the conversation. 'page': the body of the proposal's
-		 * own page, whose heading and the line under it are the page's.
+		 * own page, whose heading and the line under it are the page's. 'panel': the body of the
+		 * desk's panel (ProposalPanel), whose title names it.
 		 */
-		layout?: 'thread' | 'page';
+		layout?: 'thread' | 'page' | 'panel';
+		/**
+		 * The conversation's card: from 1024 px it is drawn as one row, which this opens in the
+		 * desk's panel (v2/19g); below 1024 px the card is drawn. Without it, the card alone.
+		 */
+		onopen?: () => void;
 		/**
 		 * Its Accept is the screen's one amber button: the conversation's newest open proposal
 		 * (spec 7.2). The others' is quiet, and can still accept.
@@ -115,6 +133,7 @@
 	let {
 		card,
 		layout = 'thread',
+		onopen,
 		primary = true,
 		reason,
 		links,
@@ -156,6 +175,10 @@
 	);
 	/** The page's table puts each row's weekday under its label when the rows span days. */
 	const days = $derived(layout === 'page' ? rowDays(card.rows) : undefined);
+	/** The body of the desk's panel, under its title. */
+	const panel = $derived(layout === 'panel');
+	/** The line over Accept says something of its own (a decision that did not go through, offline). */
+	const footSays = $derived((failed && !busy) || offline);
 	/** The card's Accept, or the Try again in its place: amber for the newest open proposal only. */
 	const accent = $derived(primary ? 'primary' : 'secondary');
 	/** An Accept did not save and nothing is on its way: the same button reads Try again. */
@@ -187,16 +210,21 @@
 	let root = $state<HTMLElement>();
 	/** The sentence a decided card in the conversation says, which takes focus after a decision. */
 	let outcomeEl = $state<HTMLElement>();
+	/** The row that stands for the conversation's card from 1024 px (`onopen`). */
+	let rowEl = $state<HTMLElement>();
 	/** A decision from this card is on its way. */
 	let deciding = false;
 	/** Focus was on this card, or in the sheet closing over it, as it was decided elsewhere. */
 	let focusWas = false;
 
-	/** Focus is nowhere the owner has put it: the page's body, or a sheet that is closing. */
-	function nowhere() {
-		const at = document.activeElement;
-		return !at || at === document.body || at.closest('dialog') !== null;
-	}
+	/**
+	 * Focus is nowhere the owner has put it: the page's body, or a sheet that is closing over the
+	 * page; in the desk's panel, focus inside the panel is somewhere (focus-nowhere.ts).
+	 */
+	const nowhere = () => focusNowhere(root?.closest('dialog') ?? null);
+	/** Drawn at this width (an element under display: none has no boxes). */
+	const drawn = (el: HTMLElement | undefined): el is HTMLElement =>
+		el !== undefined && el.getClientRects().length > 0;
 
 	// Read before the card redraws as its outcome (its buttons still in the page): a revision the
 	// coach made, read with the conversation, decides it with focus still on its Not now.
@@ -214,6 +242,8 @@
 	// focus: it is tried again each frame until the sheet lets it go (focus-return.ts). An Accept
 	// that did not save leaves its button in place, reading Try again: focus stays on it, or goes
 	// back to it where the busy button lost it. Focus the owner has put anywhere else stays there.
+	// From 1024 px the conversation draws the row instead of the card (v2/19g): focus goes to the
+	// row, unless the desk's panel holds it (the row is inert under it until the panel closes).
 	$effect(() => {
 		const sending = busy;
 		const landed = decided;
@@ -228,7 +258,8 @@
 			void tick().then(() => {
 				if (!nowhere()) return;
 				if (landed) {
-					if (layout === 'thread' && outcomeEl) returnFocus(outcomeEl, nowhere);
+					const target = layout === 'page' ? undefined : [outcomeEl, rowEl].find(drawn);
+					if (target) returnFocus(target, nowhere);
 				} else if (refused) {
 					root?.querySelector<HTMLElement>('[data-testid="proposal-retry"]')?.focus();
 				}
@@ -256,10 +287,10 @@
 
 <!--
   The line over Accept, which describes it: a decision that did not go through, the offline
-  reason, or `idle` (drawn, or only read where Paper draws none: the conversation's 'Nothing
-  changes until you accept.').
+  reason, or `idle`: drawn, only read where Paper draws none (the conversation's 'Nothing changes
+  until you accept.'), or said by the panel's lead line under its title instead.
 -->
-{#snippet footLine(idle: string, retry: boolean, hidden: boolean)}
+{#snippet footLine(idle: string, retry: boolean, say: 'drawn' | 'hidden' | 'lead')}
 	{#if failed && !busy}
 		<!-- A Not now that did not save lands while its sheet is still open over the page: the
 		     sheet says it too (sheet-alert.ts). -->
@@ -288,17 +319,17 @@
 		<p id="{id}-hint" class="hint" data-testid="proposal-offline">
 			You’re offline. Decide once you’re back online.
 		</p>
-	{:else if hidden}
+	{:else if say === 'hidden'}
 		<p id="{id}-hint" class="visually-hidden">{idle}</p>
-	{:else}
+	{:else if say === 'drawn'}
 		<p id="{id}-hint" class="hint">{idle}</p>
 	{/if}
 {/snippet}
 
 <!-- Accept (or Try again, or a review's Choose a start) and Not now: an open card's decisions. -->
-{#snippet decide(inThread: boolean)}
+{#snippet decide(say: 'drawn' | 'hidden' | 'lead')}
 	{#if shown.kind === 'choose'}
-		{@render footLine(CHOOSE_HINT, true, false)}
+		{@render footLine(CHOOSE_HINT, true, 'drawn')}
 		<Button
 			size="lg"
 			block
@@ -310,7 +341,7 @@
 		<!-- One button: an Accept that did not save reads Try again and sends it again, so the
 		     button pressed keeps focus. A Not now that did not save keeps Accept: its own Try again
 		     is a link on the line. -->
-		{@render footLine(NOTHING_CHANGES, failed && !acceptFailed, inThread)}
+		{@render footLine(NOTHING_CHANGES, failed && !acceptFailed, say)}
 		<Button
 			size="lg"
 			block
@@ -339,7 +370,7 @@
 <!-- What changes: the table, or that nothing moves, and how many more there are. -->
 {#snippet table()}
 	{#if card.rows.length}
-		<DiffRows rows={card.rows} {layout} {days} />
+		<DiffRows rows={card.rows} layout={layout === 'page' ? 'page' : 'thread'} {days} />
 	{:else}
 		<p class="aside">Nothing in your plan moves.</p>
 	{/if}
@@ -465,13 +496,69 @@
 			{#if links}
 				<div class="rows">{@render links()}</div>
 			{/if}
-			<footer class="end">{@render decide(false)}</footer>
+			<footer class="end">{@render decide('drawn')}</footer>
 		{/if}
 		{@render status()}
 	</div>
 {/snippet}
 
-{#snippet thread()}
+<!-- The conversation's card and the desk's panel: decided, one sentence and the row it leads to;
+     open, its rows and its decisions. -->
+{#snippet body()}
+	{#if decided}
+		<div class="outcome" data-testid="proposal-state">
+			<p class="said" data-quiet={outcome.quiet || undefined} tabindex="-1" bind:this={outcomeEl}>
+				{#if shown.kind === 'superseded'}
+					<!-- The words, the space and the link are siblings, so the space between them stays. -->
+					<span data-testid="proposal-superseded-reason">{outcome.words}</span>
+					{#if outcome.link}
+						<span class="action"
+							><a
+								class="text-link"
+								data-strong
+								href={outcome.link.href}
+								data-testid="proposal-review">{outcome.link.words}</a
+							></span
+						>
+					{/if}
+				{:else}
+					{outcome.words}
+				{/if}
+			</p>
+			<!-- Where it led: Train's version, which says why; else its page, which keeps its Why. -->
+			<div class="rows led">
+				{#if versionHref}
+					<ListRow title={SEE_IN_PLAN} href={versionHref} data-testid="proposal-version" />
+				{:else}
+					{#if shown.kind === 'waiting' && shown.href}
+						<ListRow title={OPEN_THE_REVIEW} href={shown.href} data-testid="proposal-review" />
+					{/if}
+					<ListRow title={SEE_WHY} href={whyHref} data-testid="proposal-see-why" />
+				{/if}
+			</div>
+		</div>
+	{:else}
+		{#if panel && shown.kind === 'proposed'}
+			<!-- Drawn under the panel's title (Paper, board 11): Accept's description while the line
+			     over Accept says nothing of its own. -->
+			<p id={footSays ? undefined : `${id}-hint`} class="lead">{NOTHING_CHANGES}</p>
+		{/if}
+		{@render origin()}
+		{@render table()}
+		{#if shown.kind === 'proposed'}
+			{#each card.warnings as warning, i (i)}<p class="warning">{warning}</p>{/each}
+			<a class="why-row" href={whyHref} data-testid="proposal-why-link"
+				><span>{WHY_ROW}</span><span class="chevron"><Icon name="chevron-right" size={14} /></span
+				></a
+			>
+		{/if}
+		<footer class="foot" data-testid="proposal-state">
+			{@render decide(panel ? 'lead' : 'hidden')}
+		</footer>
+	{/if}
+{/snippet}
+
+{#snippet article(saysStatus: boolean)}
 	<article
 		class="proposal"
 		aria-labelledby="{id}-title"
@@ -481,58 +568,40 @@
 	>
 		<!-- The coach's sentence before the card says what it is: the title names it, unseen. -->
 		<h3 id="{id}-title" class="visually-hidden">{card.title}</h3>
-		{#if decided}
-			<div class="outcome" data-testid="proposal-state">
-				<p class="said" data-quiet={outcome.quiet || undefined} tabindex="-1" bind:this={outcomeEl}>
-					{#if shown.kind === 'superseded'}
-						<!-- The words, the space and the link are siblings, so the space between them stays. -->
-						<span data-testid="proposal-superseded-reason">{outcome.words}</span>
-						{#if outcome.link}
-							<span class="action"
-								><a
-									class="text-link"
-									data-strong
-									href={outcome.link.href}
-									data-testid="proposal-review">{outcome.link.words}</a
-								></span
-							>
-						{/if}
-					{:else}
-						{outcome.words}
-					{/if}
-				</p>
-				<!-- Where it led: Train's version, which says why; else its page, which keeps its Why. -->
-				<div class="rows led">
-					{#if versionHref}
-						<ListRow title={SEE_IN_PLAN} href={versionHref} data-testid="proposal-version" />
-					{:else}
-						{#if shown.kind === 'waiting' && shown.href}
-							<ListRow title={OPEN_THE_REVIEW} href={shown.href} data-testid="proposal-review" />
-						{/if}
-						<ListRow title={SEE_WHY} href={whyHref} data-testid="proposal-see-why" />
-					{/if}
-				</div>
-			</div>
-		{:else}
-			{@render origin()}
-			{@render table()}
-			{#if shown.kind === 'proposed'}
-				{#each card.warnings as warning, i (i)}<p class="warning">{warning}</p>{/each}
-				<a class="why-row" href={whyHref} data-testid="proposal-why-link"
-					><span>{WHY_ROW}</span><span class="chevron"><Icon name="chevron-right" size={14} /></span
-					></a
-				>
-			{/if}
-			<footer class="foot" data-testid="proposal-state">{@render decide(true)}</footer>
-		{/if}
-		{@render status()}
+		{@render body()}
+		{#if saysStatus}{@render status()}{/if}
 	</article>
 {/snippet}
 
 {#if layout === 'page'}
 	{@render page()}
+{:else if panel}
+	<!-- The desk's panel names it by its title (ProposalPanel): no heading of its own. -->
+	<div class="proposal in-panel" data-status={card.status} data-testid={testId} bind:this={root}>
+		{@render body()}
+		{@render status()}
+	</div>
+{:else if onopen}
+	<!-- From 1024 px the row, below it the card: both in the page, switched in CSS (spec 9.2). The
+	     status line is beside both, so it is heard at every width. -->
+	<div class="desk">
+		<button
+			type="button"
+			class="proposal-row"
+			aria-haspopup="dialog"
+			onclick={() => onopen?.()}
+			bind:this={rowEl}
+			data-testid="proposal-row"
+		>
+			<span class="row-title">{card.title}</span>
+			<span class="row-word">{rowWord(shown.kind)}</span>
+			<span class="chevron"><Icon name="chevron-right" size={14} /></span>
+		</button>
+		{@render article(false)}
+		{@render status()}
+	</div>
 {:else}
-	{@render thread()}
+	{@render article(true)}
 {/if}
 
 <style>
@@ -809,5 +878,83 @@
 	.not-now {
 		align-self: center;
 		margin-top: var(--space-5);
+	}
+
+	/* ---- At a desk (v2/19g, spec 9.2) ---- */
+
+	/* From 1024 px a proposal in the conversation is one 60 px row, a hairline above and below,
+	   that opens it in the panel; below 1024 px the card is drawn and the row is not. Both are in
+	   the page, switched here: the layout rules keep window sizes out of JavaScript. */
+	.proposal-row {
+		display: none;
+		align-items: center;
+		width: 100%;
+		min-height: 3.75rem; /* 60, Paper: no token */
+		padding: var(--space-2) 0;
+		border: 0;
+		border-block: 1px solid var(--color-hairline);
+		background: transparent;
+		color: var(--color-text);
+		text-align: start;
+		cursor: pointer;
+	}
+
+	@media (width >= 64rem) {
+		.proposal-row {
+			display: flex;
+		}
+
+		.desk > .proposal {
+			display: none;
+		}
+	}
+
+	/* ListRow's tint, 8 px past the text, so it never moves the layout. */
+	.proposal-row:active {
+		background: var(--color-surface-2);
+		box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.proposal-row:hover {
+			background: var(--color-surface-2);
+			box-shadow: 0 0 0 var(--space-2) var(--color-surface-2);
+		}
+	}
+
+	/* The title 17/22 600 takes the room; the word after it 15/18 tertiary, 16 px before the
+	   chevron. */
+	.row-title {
+		flex: 1;
+		min-width: 0;
+		padding-right: var(--space-3);
+		font: var(--type-button);
+		overflow-wrap: anywhere;
+	}
+
+	.row-word {
+		flex: none;
+		padding-right: var(--space-4);
+		font: var(--type-secondary);
+		line-height: 1.2; /* 15/18, Paper: no token */
+		color: var(--color-text-tertiary);
+	}
+
+	/* The panel's body: 'Nothing changes until you accept.' under its title, 17/26 secondary,
+	   32 px over the rows, whose header row starts at the top here. */
+	.lead {
+		padding-bottom: var(--space-8);
+		font: var(--type-body);
+		color: var(--color-text-secondary);
+		overflow-wrap: anywhere;
+	}
+
+	.in-panel :global(.diff thead th) {
+		padding-top: 0;
+	}
+
+	/* Accept and Not now in a 260 px column at the panel's left (Paper, board 11 "Coach"). */
+	.in-panel .foot {
+		width: min(100%, 16.25rem); /* 260, Paper: no token */
 	}
 </style>

@@ -21,6 +21,7 @@
 	import BottomSheet from '../components/BottomSheet.svelte';
 	import Button from '../components/Button.svelte';
 	import TextArea from '../components/TextArea.svelte';
+	import { asksNewVersion, reasonOf } from './not-now.ts';
 
 	interface Props {
 		open: boolean;
@@ -48,9 +49,8 @@
 	}: Props = $props();
 
 	let words = $state<string | null>('');
-	const said = $derived(words?.trim() ?? '');
 	/** Ask for a new version can be pressed: there are words, and nothing is on its way. */
-	const asks = $derived(revisable && !pending && said.length > 0);
+	const asks = $derived(asksNewVersion(words, { revisable, pending }));
 
 	// Each opening starts with the words carried here, or none.
 	$effect(() => {
@@ -58,11 +58,12 @@
 	});
 
 	function keep() {
-		if (!pending) onreject(said || null);
+		if (!pending) onreject(reasonOf(words));
 	}
 
 	function revise() {
-		if (asks) onrevise?.(said);
+		const said = reasonOf(words);
+		if (asks && said) onrevise?.(said);
 	}
 </script>
 

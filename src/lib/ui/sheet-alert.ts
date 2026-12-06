@@ -4,7 +4,9 @@
  * attachment for such an alert: while it is in the page and a sheet is open over it, the same
  * words are said from inside the sheet on top, in a visually hidden alert of its own, filled once
  * it is in place so the change is announced. That copy goes when the sheet closes or the alert
- * does. Nothing is added when no sheet is open, or when the alert is inside the sheet already.
+ * does. Nothing is added when no sheet is open, or when the alert is inside the sheet already, or
+ * when the alert is not drawn at all (display: none, as the conversation's card is from 1024 px,
+ * where its row stands for it and the desk's panel says the same alert): no one would hear it.
  */
 import type { Attachment } from 'svelte/attachments';
 
@@ -17,7 +19,7 @@ function topSheet(): HTMLDialogElement | undefined {
 export function sheetAlert(words: string): Attachment<HTMLElement> {
 	return (node) => {
 		const sheet = topSheet();
-		if (!sheet || sheet.contains(node)) return;
+		if (!sheet || sheet.contains(node) || node.getClientRects().length === 0) return;
 		const copy = document.createElement('p');
 		copy.className = 'visually-hidden';
 		copy.setAttribute('role', 'alert');

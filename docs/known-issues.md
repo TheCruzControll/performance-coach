@@ -432,6 +432,32 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   plan'), and every other decided card ends with 'See why', its page, where 'What it would have
   changed' keeps the Why. Paper draws 'See why' only for a superseded one. Closes when the owner
   says whether the row stays.
+- **At a desk the open proposal is a sheet, not a column that stays open (`v2/19g`, Q5).** Paper's
+  board 11 draws the proposal in a 457 px column beside the conversation, open with nothing
+  pressed. From 1024 px a proposal is a row that opens BottomSheet's 496 px right-hand panel, a
+  modal dialog that never opens by itself, with BottomSheet's own header (Paper's `Proposal` line
+  over the title is not drawn, D23). A column that stays open is a new layout (`data-layout="split"`
+  on the conversation). Closes when the owner answers Q5.
+- **The panel stays open while the coach drafts a new version (`v2/19g`).** Ask for a new version
+  from the panel closes Not now's dialog and leaves the panel open, as the card in the
+  conversation stays in place: the answer streams beside it at 1440 px and partly under it near
+  1024 px, and the composer waits until the panel closes. When the revision lands the panel says
+  the proposal no longer applies. Closes if the owner wants the panel to close instead.
+- **A proposal whose answer was stored as failed has no e2e (`v2/19f`, `v2/19g`).** The
+  test-support faults fail every model call (`error`, `overloaded`) or time out a slow script, and
+  no script proposes and then fails, so no seed stores a proposal after an answer stored as
+  failed; `turnMs` landing between the proposal's tool call and the answer's end would be a race.
+  Thread's `render.test.ts` and `thread-order.test.ts` cover it at unit level. Closes with a mock
+  script that proposes and then fails (`src/lib/server/agent/provider/mock-scripts/test.ts`) and a
+  spec that uses it.
+- **The desk's row and panel have no specimen on /design (`v2/19g`).** `/design` → Coach shows
+  `ProposalCard` in the conversation's layout at every width; the row and `ProposalPanel` are seen
+  only in a conversation at 1024 px or more (`coach-proposals.serial.e2e.ts` takes their
+  screenshots). Closes when `CoachPanel.svelte` gains them.
+- **Where focus goes at a desk is checked on Chromium only (`v2/19g`).** Opening the panel focuses
+  it, a decision moves focus to its sentence in the panel, and closing the panel gives focus back
+  to the row. Safari on a Mac gives a clicked button no focus, so after a click there focus is not
+  given back to the row when the panel closes. The owner's desk browser is Chrome.
 - **The deload card keeps the table's thread look (`v2/19e`).** The weekly review's deload card
   takes `DiffRows`' thread layout: its 'What changes' label sits over the table's own Now and
   After, 24 px down. The deload card is `v2/17`'s.

@@ -7,7 +7,8 @@
  * - A proposal opened is its own page (v2/19e): its title as the heading, a line that says where
  *   it stands, what changes as a table, Accept and Not now; decided, its rows and what it would
  *   have changed in a <details>. Its back link is History, or the conversation that opened it
- *   (`?from=chat`).
+ *   (`?from=chat`). A decision that lands moves focus to the line under the title, unless the
+ *   owner moved it elsewhere meanwhile; after a key the line draws the focus ring.
  * - The filter lives in the URL, so a reload keeps it; an empty filter and no proposal at all have
  *   their designed empty states.
  * - Not now opens one sheet (v2/19f): Keep my plan rejects it with the owner's words as its
@@ -207,6 +208,44 @@ test('waiting proposals from two conversations come first; Accept and Reject fro
 	await expect(decided(page).nth(0)).toContainText('Declined');
 	await expect(decided(page).nth(1)).toContainText('Applied as version 2');
 	expect(errors).toEqual([]);
+});
+
+test('a decision that lands leaves focus where the owner moved it, and from the keyboard the line shows its focus ring', async ({
+	page,
+	request
+}) => {
+	const { swap, cycle } = await twoProposals(request);
+
+	// Accept on its way, and focus moved to the back link meanwhile: the answer does not take it.
+	let release!: () => void;
+	const held = new Promise<void>((done) => (release = done));
+	await page.route(`**/api/coach/proposals/${swap.id}`, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await gotoHydrated(page, `/coach/proposals/${swap.id}`);
+	await cardButton(page, 'Accept').click();
+	const back = page.getByTestId('all-proposals');
+	await back.focus();
+	release();
+	await expect(cardState(page)).toContainText('Your plan is now version 2.');
+	await expect(back).toBeFocused();
+	await page.unroute(`**/api/coach/proposals/${swap.id}`);
+
+	// From the keyboard, the line that takes focus draws the ring around its words.
+	await gotoHydrated(page, `/coach/proposals/${cycle.id}`);
+	const accept = cardButton(page, 'Accept');
+	for (let i = 0; i < 40 && !(await accept.evaluate((el) => el === document.activeElement)); i++)
+		await page.keyboard.press('Tab');
+	await expect(accept).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(cardState(page)).toContainText('It waits for your cycle review.');
+	await expect(cardState(page)).toBeFocused();
+	expect(
+		await cardState(page).evaluate((el) =>
+			el.matches(':focus-visible') ? getComputedStyle(el).outlineStyle : 'no :focus-visible'
+		)
+	).toBe('solid');
 });
 
 test('the filter lives in the URL, so a reload keeps it; an empty filter says so', async ({

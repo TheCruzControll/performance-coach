@@ -601,8 +601,8 @@ type scale is the same at every width, because a 1024–1366 px window can be a 
   window's full height, on the canvas with a hairline at its left, 48 px down and 56 px in, its
   title Hubot 32/38, sliding 24 px in from the right as it fades. The backdrop is clear, so the
   screen stays in view beside it, but it is still a modal dialog: a click beside it closes it.
-  `desktop="panel"` is for a sheet used beside the screen (Change, More); the dialog for a
-  decision or a pick-one.
+  `desktop="panel"` is for a sheet used beside the screen (Change, More, the coach's open
+  proposal); the dialog for a decision or a pick-one.
 - Stacked dialogs (Security's step-up over Remove passkey) stay usable: the top one is on top,
   holds focus, and is the only one Escape closes; focus then returns into the one below. When the
   button that opened a dialog cannot take focus back (it was disabled while it worked), focus
@@ -687,7 +687,9 @@ later-pass screen).
   statement replaces them while the coach cannot answer. The composer is screen chrome, centred
   over the column (v2/19c): a 56 px pill on an opaque canvas band, 14 px over the tab bar and 20 px
   in from each side on a phone; from 1024 px the column's 560 px of text, 40 px over the window's
-  foot, with 14 px corners.
+  foot, with 14 px corners. From 1024 px a proposal in the conversation is one 60 px row (its title,
+  'Proposal' or where it stands, a chevron) that opens it in the right-hand panel (v2/19g); below,
+  the card. Both are in the page, switched in CSS.
 - **History** (`/coach/history`): readable, the holding page until v2/20. Its title, the header's
   three actions (Proposals, What it knows, Usage), then the conversations, 'Show older' and
   Archived conversations, as they were.
@@ -1075,7 +1077,8 @@ words carry it, never colour alone. All of them are on `/design` → Coach and i
 | `CoachNotice`                     | Each state in its shape (v2/19d): a failure is its name on one red line, what to do next under it and a 'Try again' row (an alert, said inside an open sheet too); a reply is the coach's words with its rows (Today's workout, The week); a quiet line has its link (busy; a stopped answer's 'Ask again'). The page's statements and the list's empty state keep their own.                       |
 | `LoadingRows`                     | Skeleton rows the shape of conversations or messages, `aria-busy` with words for screen readers.                                                                                                                                                                                                                                                                                                    |
 | `MockBadge`                       | 'Practice coach' on every answer the mock wrote; from v2/19a the top line says it (`TopLine`); from v2/19b each answer it wrote says 'A scripted answer for testing, not from the real coach' (`MOCK_ANSWER`).                                                                                                                                                                                      |
-| `ProposalCard`                    | In the conversation (`thread`, v2/19f): its rows as one table, 'Why, and what stays the same' (its page), one Accept, amber only for the newest open proposal, and Not now; 'That didn’t save' with Try again; offline says why. Decided: one sentence ('Done. Applied as version 4.'), which takes focus, and its row. `page` (v2/19e): a proposal's own page. Loaded on demand.                   |
+| `ProposalCard`                    | In the conversation (`thread`, v2/19f): its rows as one table, 'Why, and what stays the same', one Accept, amber only for the newest open proposal, and Not now; 'That didn’t save' with Try again; offline says why. Decided: one sentence, which takes focus, and its row. From 1024 px one row that opens it in `ProposalPanel` (v2/19g). `page` (v2/19e): its own page. Lazy.                   |
+| `ProposalPanel`                   | The open proposal beside the conversation from 1024 px (v2/19g), loaded with the card: BottomSheet's 496 px right-hand panel, titled by the proposal, around `ProposalCard`'s `panel` body ('Nothing changes until you accept.', its rows, Why, Accept and Not now in a 260 px column). Not now opens over it, Escape closes the top one, and focus goes back to the row.                           |
 | `DiffRows`                        | One table (v2/19e): Now and After over their columns (13/18 tertiary), a row a change (15/18, tabular figures) with its label as the row's header; 'Not planned' and 'Removed'; a hairline under each. On a proposal's page it starts at the top, ends with no hairline and puts each row's weekday under its label when the rows span days. The deload card's too.                                 |
 | `RejectSheet`                     | Not now (v2/19f), lazy: one optional field, 'What should change?'; Keep my plan rejects with it as the reason; Ask for a new version sends it to the coach (from a proposal's page, in its conversation).                                                                                                                                                                                           |
 | `Thread`                          | `src/routes/(app)/coach/[[thread]]`, like the rest. The conversation in the order it was asked, with live turns (the step line, then each block arriving as plain text), how an answer ended said once, under it (v2/19d), only the newest question's offering Ask again or Try again, and cards after the answer that made them, finished or cut short.                                            |

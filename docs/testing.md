@@ -1780,7 +1780,9 @@ tool group, plus `general.ts`, `reviews.ts`, `summaries.ts`, the pain and ground
 - **Providers**: `provider/anthropic.test.ts` runs the real SDK on a fake fetch over hand-written
   SSE and error fixtures (`tests/fixtures/anthropic/`); `select.test.ts` covers every row of
   docs/environment.md's resolution table; `proposals/draft.test.ts` covers the drafter.
-- **Browser** (`src/lib/client/coach/*.test.ts`): the stream reader and the turn state.
+- **Browser** (`src/lib/client/coach/*.test.ts`): the stream reader and the turn state; the words
+  a proposal's page and a failed Send keep in session storage, lost and never thrown where it is
+  blocked (`proposals.test.ts`, `unsent.test.ts`).
 - **Docs**: `scripts/coach-tools-doc.test.ts` keeps docs/coach-tools.md equal to the registry;
   `scripts/client-secret-scan.test.ts` and `scripts/anthropic-sdk-imports.test.ts` prove the key
   and SDK guards on planted input.
@@ -1837,9 +1839,14 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 - `coach-proposals.serial.e2e.ts` and `coach-proposal-decisions.serial.e2e.ts`: cards inline,
   Accept → version N in Train, a double tap → one version, a tampered request ignored, an owner
   edit → superseded; reject with a reason, Ask for changes, 500 then Retry, offline, chunk
-  failures.
+  failures. At 1440 × 900 (v2/19g) a proposal is a row that opens the 496 px right-hand panel by
+  Tab and Enter, with Accept and Not now at 260 px, axe in both themes and no sideways scroll;
+  Not now's dialog over it, Escape closing the top one; a window resized across 1024 px keeping
+  both sheets, the words typed and a decision on its way, sent once. `coach-journey.serial.e2e.ts`
+  decides its desktop journeys in the panel.
 - `coach-inbox.serial.e2e.ts`: the Proposals inbox (order, decisions, filters, empty and failed
-  states, the desktop split).
+  states, the desktop split); a decision on a proposal's page leaves focus where the owner moved
+  it, and after a key its line draws the focus ring.
 - `coach-threads.serial.e2e.ts`: rename, archive with Undo, Archived conversations, read-only
   archived threads, Unarchive.
 - `coach-memory-panel.serial.e2e.ts`: 'What the coach knows'; a dislike persists into a new
@@ -2081,7 +2088,9 @@ Authentication guards it):
 7. Desktop, in Chrome on the owner's Mac against the same deployment: every tab beside the rail at
    full window width and at about 1024 px; hover and Tab focus visible on the rail, rows and
    buttons; the new-goal sheet (Profile → Goals) opens as a centred dialog and Escape closes it;
-   nothing scrolls sideways.
+   nothing scrolls sideways. In a conversation with a proposal, the proposal is a row; Tab to it
+   and Enter opens it in the panel at the window's right, Not now opens its dialog over the panel,
+   Escape closes that dialog and then the panel, and focus lands back on the row.
 8. Workout (M4), on the iPhone: log a whole session one-handed (steppers, RPE chips, Complete
    set); lock the phone during a rest and reopen: the timer reads the right time, or 'Rest over'
    with how long ago; airplane mode in the middle of a session: sets keep logging, a reload
