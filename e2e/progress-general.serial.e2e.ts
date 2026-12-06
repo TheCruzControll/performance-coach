@@ -517,6 +517,8 @@ test.describe('twelve weeks', () => {
 	test('axe is clean in both themes; the phone screen is captured, and 320 px fits', async ({
 		page
 	}, testInfo) => {
+		// Four views, each with its closers, How and numbers, in both themes: 25 s on a quiet runner.
+		test.slow();
 		for (const [id, url, name] of VIEWS) {
 			await page.setViewportSize({ width: 393, height: 659 });
 			await gotoHydrated(page, url);

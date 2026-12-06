@@ -391,21 +391,33 @@ test.describe('twelve weeks', () => {
 		expect(await page.evaluate(() => history.length)).toBe(entries);
 	});
 
-	test('a second tap on the way back does not step back past the view', async ({ page }) => {
-		await gotoHydrated(page, RUNNING);
-		await page.getByTestId('closer-efforts').click();
-		await expect(page).toHaveURL(/\/progress\/running\/efforts$/);
-		await expect(page.getByTestId('closer-page')).toBeVisible();
-		await page.waitForLoadState('networkidle');
-		// Two clicks in one task, as a double tap or a held Enter gives them while the view loads.
-		await page.getByTestId('progress-back').evaluate((link: HTMLElement) => {
-			link.click();
-			link.click();
+	test.describe('with the view’s data held', () => {
+		// page.route does not see a request a service worker answers.
+		test.use({ serviceWorkers: 'block' });
+
+		test('a second tap on the way back does not step back past the view', async ({ page }) => {
+			// An entry before the view, so a second history.back() would have somewhere to go.
+			await gotoHydrated(page, '/today');
+			await gotoHydrated(page, RUNNING);
+			await page.getByTestId('closer-efforts').click();
+			await expect(page).toHaveURL(/\/progress\/running\/efforts$/);
+			await expect(page.getByTestId('closer-page')).toBeVisible();
+			let release!: () => void;
+			const held = new Promise<void>((done) => (release = done));
+			await page.route('**/progress/__data.json*', async (route) => {
+				await held;
+				await route.continue();
+			});
+			const back = page.getByTestId('progress-back');
+			await back.click();
+			// The URL moves at once; the page stays drawn until the view's data lands.
+			await expect(page).toHaveURL(/\/progress\?view=running$/);
+			await back.click();
+			release();
+			await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
+			await page.waitForLoadState('networkidle');
+			await expect(page).toHaveURL(/\/progress\?view=running$/);
 		});
-		await expect(page).toHaveURL(/\/progress\?view=running$/);
-		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
-		await page.waitForLoadState('networkidle');
-		await expect(page).toHaveURL(/\/progress\?view=running$/);
 	});
 
 	test('the page’s way back is a link when it was not opened from the view', async ({ page }) => {
