@@ -8,6 +8,21 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **v2/16e's Fix rests on defaults the owner has not confirmed (spec Q1 to Q4).** Paper draws Fix on
+  every past session, leading to the workout's own editing and swapping sheets. The app builds one
+  correction, 'Change a set I logged wrong', on a strength session with a performed set: a run and
+  a class offer none (Q3), 'I did a different exercise' is not built because no service moves
+  logged sets to another exercise (Q2), a skipped set cannot be fixed (logging it would be a new
+  set), and nothing is deleted from History, a set or a session (Q4). The correction is a form
+  action over `editSet`, owner only and audited, so it needs a connection and does not go through
+  the offline outbox; where the set was changed elsewhere meanwhile, the last save wins. Two rows
+  of `docs/decisions.md` hold these. Closed by: the owner's answer, or new rows in
+  `FixSheet.svelte` over a service for each.
+- **A set fixed in History does not reach this device's copy of a workout it finished.** Finished's
+  completed state and the device's record of the workout (IndexedDB) keep the numbers as logged
+  until the record is purged; History and every other screen read the corrected set from the
+  server. Closed by: the finished workout's record being refreshed from the server after a fix
+  (the sync files are not touched by `v2/16e`; that is a change under `verify-workout-sync`).
 - **v2/17b's defaults the owner has not confirmed change when a review is written and what the list
   offers (spec Q1, Q2, Q11).** A review is written by the first load of Reviews that finds it due
   (Today and Progress's home still only read until `v2/17h`, so Today's 'Review ready' line and a
@@ -16,14 +31,41 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   an owner with no review at all is offered none. 'Ready' is Progress's 'One to read', so no review
   is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
   form posted without JavaScript, since the list offers no week that is not reviewable yet; the
-  e2e spec fakes its answer. Until `v2/17c` to `v2/17g` the review in the pane is M6's, in a
-  narrower column at a desk, with a temporary 'All reviews' link back on a phone. A load writes at
+  e2e spec fakes its answer. Until `v2/17f` a block's review in the pane is M6's, with a
+  temporary 'All reviews' link back on a phone; a weekly review's is v2/17c's above the counts and
+  M6's below them until `v2/17d` and `v2/17e`. A load writes at
   most one week, the one `reviewableWeek` offers (spec 3.1), so when this week is done early (a
   Sunday after the last session) the load writes this week's review and the block's, and last week,
   if it was never opened, is a 'Not reviewed' row on that load and is written by the next one (or
   by a tap), so the same row reads as a write row and then as a review. Owner question: should one load write every due, covered week (last week too)? The
   default is one. Closed by: the owner's answer, or a change to the rules in
   `review-prompt.server.ts` and `load.ts`.
+- **v2/17c's defaults the owner has not confirmed shape a weekly review's words and foot (spec Q3,
+  Q4, Q5, Q16).** While the coach writes its words the review's statement, facts and decision stay
+  and the reading says so in a sentence, where Paper's whole screen says only 'Reading your week'
+  (Q3). When the words fail, the statement (computed from the numbers, not written by the coach)
+  stays and the reading says 'I couldn’t write this one…', where Paper's statement itself becomes
+  those words (Q4). The statement is built from rules over the stored numbers ('A full week. Two
+  things should change'), not Paper's 'A strong week', since no rule judges a week strong (Q5).
+  'Talk it over with the coach' is the foot's link, and the last row while the foot holds something
+  else, where Paper draws it only on a review with nothing to decide (Q16). Until `v2/17e` the
+  decision is still the old card below the facts and has no foot, so Refresh is the strong link at
+  the end of the out-of-date line while a decision is open. The block review keeps its M6 hero and a
+  secondary 'Talk it over with the coach' button until `v2/17f`. Closed by: the owner's answers, or
+  each default confirmed when `v2/17` merges its last sub-row.
+- **v2/17c reads over two of spec 17.4's per-sub-row targets.** The reviews route's JS awaited by
+  `load` is 4.5 KB against 4.0, and its route CSS 12.6 KB against 12.5 (initial JS 59.9 KB against
+  60.0, the limits 62 and 14.5 KB hold, the precache is unchanged at 292 files and 1,084.6 KB;
+  `docs/performance.md`). The new statement, facts and foot stand on top of the counts, trends and
+  sections that `v2/17d` and `v2/17e` remove. Closed by: the route reading at most 4.0 KB awaited and
+  12.5 KB of CSS once `v2/17e` merges.
+- **A weekly review's foot has four loose ends (`v2/17c`).** A second tap on the foot's Try again
+  can land on 'Talk it over with the coach', which takes the foot's place as soon as the write-up
+  starts again. After a Refresh succeeds the control that was pressed is gone and focus falls to the
+  page (main had this too). The foot's Refresh is `busy`, not spec 6.4's `loading`, so it keeps
+  focus; a second tap posts nothing. And the offline, rate-limited and no-action notices have no
+  phone test at 393 or 320 px (the failure notice and the being-written sentence do at 320). Closed
+  by: `v2/17e`, which builds the decision foot and its focus rules.
 - **v2/13's questions are open, with the defaults built (`v2/13a`, spec Q1 to Q15).** A run's and a
   class's effort is 1 to 10, not Paper's 6 to 10 (Q1); a logged recovery stays correctable as a
   done row (Q2); the kept time comes from the stopwatch (Q3, next); time-only segments log no
@@ -601,12 +643,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   (a 56rem dialog from 1024 px for its table), so the prop and its `.wide .sheet` rule are dead
   code in every route's CSS. Closes when a sheet needs a table again, or when the prop and the
   rule are removed.
-- **What the coach knows rests on defaults the owner has not confirmed (`v2/20b`, Q1, Q3, Q4,
-  Q11).** Each row is a record in its own words, not Paper's coach-voiced sentence (Q3); the page
-  is one Profile screen, `/profile/coach`, reached from History and from Profile (Q4), titled
+- **What the coach knows rests on defaults the owner has not confirmed (`v2/20b`, `v2/20c`, Q1, Q2,
+  Q3, Q4, Q11).** Each row is a record in its own words, not Paper's coach-voiced sentence (Q3); the
+  page is one Profile screen, `/profile/coach`, reached from History and from Profile (Q4), titled
   'What the coach knows' everywhere (Q11); what Profile holds only offers 'Change it in Profile',
-  never Forget (Q1, with `v2/20c`). Closes when the owner answers each, or asks for the other
-  default.
+  and Forget this is offered only for a pain report, a decision and a turned-down proposal (Q1);
+  Forget leaves the record out of the coach's memory and keeps it where it was (Q2). Closes when the
+  owner answers each, or asks for the other default.
 - **What the coach knows is placed as Profile's other screens are, not as the spec draws it
   (`v2/20b`).** The spec puts its list at x = 288 and its title at x = 800 and 110 px down at a
   desk (Paper's 48 px of padding, a 22 px place for the hidden back link, then 40, in the readable
@@ -615,11 +658,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   40 px down. This one matches About this app's, so a move between them keeps the list and the
   title still, and its e2e checks the list's x and the title's x and y against About's. Closes when
   the owner asks for Paper's 288, 800 and 110 px, which moves every Profile screen.
-- **A row of what the coach knows with no link never shows its reason (`v2/20b`).** A decision, and
-  a trend whose source is a date, has no sheet in 20b, so its `detail` (for a decision, the coach's
-  why) is drawn nowhere; on a phone its `from` (who decided it, and the day) sits under the words,
-  where spec 4.7.1 says the sheet says it. Closed by: v2/20c giving decisions their sheet, and the
-  owner's answer for link-less trends.
+- **A trend whose source is a date has no sheet, so what it holds is shown nowhere else (`v2/20b`,
+  `v2/20c`).** A decision has a sheet since `v2/20c` (who made it, the day and why, with Forget), so
+  the closing condition's first half is met. A trend's source is a date, which has no screen, and
+  it cannot be forgotten, so its row stays a plain fact: its `detail` ('Going up') is drawn
+  nowhere, and on a phone its `from` ('Your log') sits under the words, where spec 4.7.1 says a
+  sheet says it. Closes when the owner answers whether a trend should have a sheet.
+- **A forgotten record can only be brought back from the line that appears when it is forgotten
+  (`v2/20c`).** The page draws a forgotten row as one line with Undo until it is left or reloaded;
+  after that the list does not show it, and nothing lists what was forgotten (spec 4.7.2: 'A reload
+  after Forget shows the list without the item'), so the owner cannot undo from the app, though the
+  row is one `DELETE` away (`rememberMemoryItem`). Closes when the owner asks for a place that lists
+  what the coach was told to forget.
+- **A forgotten record leaves only the coach's memory snapshot and its pain list (`v2/20c`, Q2).**
+  The coach's other tools (`get_workout`, the proposals, the plan's decisions) read history
+  directly, as the spec decides, so a forgotten record can still be found if the coach asks for
+  the workout, the plan or the proposal. Closes when the owner asks for those tools to leave a
+  forgotten record out too.
 - **`GET /api/coach/memory` has no reader in the app now (`v2/20b`).** The page reads the same view
   in its own load, so the endpoint, which answers `{ asOf, items }`, is kept only as the spec says
   (D20) and is covered by its integration test. Closes when the owner decides the endpoint goes,

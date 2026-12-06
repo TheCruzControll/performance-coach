@@ -193,6 +193,11 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		const [oracle] = await adherence(week, addDays(week, 6), s.today);
 		expect(oracle, 'the week plans sessions').toBeDefined();
 		expect(oracle!.completed, 'every session done').toBe(oracle!.planned);
+		// The review opens with what the week came to, and its Sessions row says the same counts.
+		await expect(page.getByTestId('review-statement')).toBeVisible();
+		await expect(page.getByTestId('review-adherence')).toContainText(
+			`${oracle!.completed} of ${oracle!.planned}`
+		);
 		for (const [label, value] of [
 			['planned', oracle!.planned],
 			['completed', oracle!.completed],

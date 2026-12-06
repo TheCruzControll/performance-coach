@@ -9,6 +9,12 @@
   nor logging-rules weigh on /workout's initial JavaScript. The sync sheet reuses it as the Fix
   editor for set mutations (`fix`: why the server refused the change, shown first; Discard is the
   sync sheet's, so the editor offers Delete only for a skip).
+  History's Fix reuses it for a set of a finished workout (spec v2/16 9.3): `deletable` false
+  leaves out Delete and its confirmation (there is no deleting from History), `saving` (given by a
+  host whose save takes a request) makes Save busy and leaves closing to the host, which closes the
+  sheet only when the save was accepted, and `saveError` is the line shown first when it was refused.
+  `deletable`, `saving` and `saveError` must survive a restyle: without `saving`, Save closes the
+  sheet before the answer and a refused fix vanishes with it.
 -->
 <script lang="ts">
 	import type { LoggedSet } from '#lib/domain/workout/index.ts';
@@ -44,11 +50,20 @@
 		increment: number;
 		/** Every value after the edit. */
 		onsave: (set: LoggedSet) => void;
-		/** Confirmed: the set goes. */
-		ondelete: () => void;
+		/** Confirmed: the set goes. Never called when `deletable` is false. */
+		ondelete?: () => void;
 		onclose?: () => void;
 		/** Fixing a refused change: why it was refused. */
 		fix?: string;
+		/** Whether the set can be deleted from here; false in History, where nothing is deleted. */
+		deletable?: boolean;
+		/** Why the last save was refused, drawn first as one red line. */
+		saveError?: string;
+		/**
+		 * Given by a host whose save takes a request: Save is busy while true, and Save does not
+		 * close the sheet (the host does, once the save is accepted). Left out, Save closes it.
+		 */
+		saving?: boolean;
 	}
 
 	let {
@@ -62,7 +77,10 @@
 		onsave,
 		ondelete,
 		onclose,
-		fix
+		fix,
+		deletable = true,
+		saveError,
+		saving
 	}: Props = $props();
 
 	const fields = $derived(setFields(exercise.measure, exercise.loadType));
@@ -97,17 +115,18 @@
 	}
 
 	function save() {
+		if (saving) return;
 		const error = missingInput(fields, set);
 		if (error) {
 			edits = { ...mine, error };
 			return;
 		}
 		onsave({ ...set, missedReps: amount === 'reps' ? set.missedReps : 0 });
-		open = false;
+		if (saving === undefined) open = false;
 	}
 
 	function remove() {
-		ondelete();
+		ondelete?.();
 		open = false;
 	}
 </script>
@@ -119,6 +138,9 @@
 	{onclose}
 	data-testid="set-editor"
 >
+	{#if saveError}
+		<p class="save-error" role="alert" data-testid="fix-error">{saveError}</p>
+	{/if}
 	{#if fix}
 		<p class="fix" data-testid="fix-reason">Not synced · {fix}</p>
 	{/if}
@@ -177,7 +199,7 @@
 
 	{#snippet footer()}
 		<div class="actions" bind:this={keep}>
-			{#if mine.confirming}
+			{#if deletable && mine.confirming}
 				<p class="confirm" role="alert">
 					{skipped ? `Delete the skip of set ${setIndex}?` : `Delete set ${setIndex}?`} There's no undo.
 				</p>
@@ -191,7 +213,7 @@
 				</div>
 			{:else}
 				<div class="row">
-					{#if !fix || skipped}
+					{#if deletable && (!fix || skipped)}
 						<Button
 							variant="ghost"
 							icon="trash"
@@ -202,7 +224,9 @@
 						</Button>
 					{/if}
 					{#if !skipped}
-						<Button icon="check" onclick={save} data-testid="save-set">Save</Button>
+						<Button icon="check" busy={saving === true} onclick={save} data-testid="save-set"
+							>Save</Button
+						>
 					{/if}
 				</div>
 			{/if}
@@ -213,6 +237,12 @@
 <style>
 	.note {
 		color: var(--color-text-secondary);
+	}
+
+	.save-error {
+		margin-bottom: var(--space-4);
+		font: var(--type-secondary);
+		color: var(--color-danger);
 	}
 
 	.fix {

@@ -36,6 +36,20 @@ export function untrusted(text: string, max: number): UntrustedText {
 	return { untrusted_text: chars.slice(0, Math.max(0, max)).join(''), truncated: true };
 }
 
+/**
+ * The kinds of record the owner can forget (v2/20c): what the coach picked up rather than what
+ * Profile holds. A pain report, a decision (a programming decision is source 'decision', a
+ * coach's one source 'note') and a proposal. A closed list: the table's CHECK reads it.
+ */
+export const FORGETTABLE_SOURCES = ['pain_report', 'decision', 'note', 'proposal'] as const;
+export type ForgettableSource = (typeof FORGETTABLE_SOURCES)[number];
+
+/** A record the owner can forget, by what it is and its id. */
+export interface ForgettableRef {
+	type: ForgettableSource;
+	id: string;
+}
+
 /** Every item says which record it came from. */
 type Sourced<T> = T & { source: SourceRef };
 
@@ -175,5 +189,27 @@ export interface MemorySnapshot {
 		reviews: MemoryReview[];
 		threadSummaries: MemoryNote[];
 		analyses: MemoryNote[];
+	};
+}
+
+/**
+ * The record sections with what the owner told the coach to forget left out (v2/20c): every pain
+ * report, decision and proposal whose source is one of `forgotten`. The sections are read first
+ * and filtered after, so a forgotten record frees no slot in its section's limit. Thread
+ * summaries, analyses and reviews are never forgotten here. `records` itself is not changed.
+ */
+export function withoutForgotten(
+	records: MemorySnapshot['records'],
+	forgotten: readonly { type: string; id: string }[]
+): MemorySnapshot['records'] {
+	if (forgotten.length === 0) return records;
+	const gone = new Set(forgotten.map((f) => `${f.type}:${f.id}`));
+	const keep = <T extends { source: SourceRef }>(items: T[]): T[] =>
+		items.filter((item) => !gone.has(`${item.source.type}:${item.source.id}`));
+	return {
+		...records,
+		painReports: keep(records.painReports),
+		decisions: keep(records.decisions),
+		proposals: keep(records.proposals)
 	};
 }

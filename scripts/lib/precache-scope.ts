@@ -17,8 +17,11 @@
  *   only be stored. `pnpm budgets` fails if the root layout stops inlining its styles, and this
  *   rule reads the same list, so the files come back into the precache the moment it does.
  *
+ * - What `CACHED_ON_FIRST_USE` lists is left out wherever it is only a dynamic import: it does
+ *   nothing useful offline, so one online visit that loads it is all it needs.
+ *
  * A route id here that the build does not have fails the build, so renaming a route cannot quietly
- * drop it from offline support.
+ * drop it from offline support. The same goes for a key of `CACHED_ON_FIRST_USE` the build lacks.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -41,6 +44,24 @@ export const TAB_PAGES = [
 	'/(app)/coach/[[thread]]',
 	'/(app)/profile'
 ] as const;
+
+/**
+ * Vite manifest keys (source paths) whose chunks are not precached: loaded the first time they are
+ * needed and kept by the worker's cache-first rule for `_app/immutable` (src/service-worker/index.ts),
+ * so one online visit makes them available offline too. The walk below does not follow a dynamic
+ * import of one, nor what only that chunk imports.
+ *
+ * - `src/lib/client/vitals.ts`: real-user monitoring, lazy-loaded after hydration by the signed-in
+ *   shell, the workout shell and onboarding. It reports through a network beacon to /api/vitals, so
+ *   it does nothing offline. It dynamic-imports `web-vitals` (about 8.6 KB of the chunks' ~9.9 KB),
+ *   which is reached only through it, so the package needs no entry of its own; a key naming the
+ *   package would also break on each version bump, as pnpm puts the version in the path.
+ *
+ * A key the build does not have fails the build, and so does a listed chunk that precached code
+ * imports statically (or that a server node lists): a rename or a new static import then cannot
+ * quietly change what the precache holds.
+ */
+export const CACHED_ON_FIRST_USE = ['src/lib/client/vitals.ts'] as const;
 
 /** One chunk of Vite's client manifest (`.vite/manifest.json`, keyed by source). */
 export interface ViteChunk {
@@ -85,6 +106,14 @@ export function shellFiles(graph: BuildGraph): string[] {
 		if (!route?.page) throw new Error(`precache: the build has no page ${id}`);
 		return route.page;
 	};
+	const unprecached = new Set<string>(CACHED_ON_FIRST_USE);
+	for (const key of unprecached) {
+		if (!graph.vite[key]) {
+			throw new Error(
+				`precache: the build has no chunk ${key}, listed in CACHED_ON_FIRST_USE (scripts/lib/precache-scope.ts): was it renamed or removed?`
+			);
+		}
+	}
 	const files = (indexes: (number | undefined)[]) =>
 		indexes.filter((i) => i !== undefined).flatMap((i) => graph.nodeFiles(i));
 
@@ -102,9 +131,10 @@ export function shellFiles(graph: BuildGraph): string[] {
 			queue.push(...(chunk.css ?? []), ...(chunk.assets ?? []));
 			if (!lazy) continue;
 			// SvelteKit's app entry imports every route node dynamically: those are routes, not code
-			// this page loads, so a node only comes in through a route listed above.
+			// this page loads, so a node only comes in through a route listed above. What is cached
+			// on first use is not followed either.
 			for (const key of chunk.dynamicImports ?? []) {
-				if (!graph.vite[key]!.isEntry) queue.push(graph.vite[key]!.file);
+				if (!graph.vite[key]!.isEntry && !unprecached.has(key)) queue.push(graph.vite[key]!.file);
 			}
 		}
 	};
@@ -124,6 +154,15 @@ export function shellFiles(graph: BuildGraph): string[] {
 		tabs.flatMap((page) => files([page.leaf])),
 		false
 	);
+	// A chunk left out above that the walk reached any other way (a static import, a node's own
+	// imports) is in the precache after all: that is a change to make on purpose, not by accident.
+	for (const key of unprecached) {
+		if (seen.has(graph.vite[key]!.file)) {
+			throw new Error(
+				`precache: ${key} is listed in CACHED_ON_FIRST_USE but precached code imports it statically: import it dynamically, or take it off the list`
+			);
+		}
+	}
 	// After the walk, so the fonts and other assets a stylesheet names are still reached through it.
 	for (const file of graph.inlinedEverywhere) seen.delete(file);
 	return [...seen].sort();

@@ -386,6 +386,75 @@ test.describe('week-complete', () => {
 		await auditBothThemes(page, 'Reviews list');
 	});
 
+	// Spec v2/17 6.1: the title, a statement, the coach's words and the facts as rows, top to bottom.
+	for (const [width, height] of [
+		[393, 659],
+		[320, 640]
+	] as const) {
+		test(`on a phone ${width} wide the review reads top to bottom: title, statement, reading, facts`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height });
+			const week = weekOf(seeded);
+			await gotoHydrated(page, `${LIST}/w-${week}`);
+			const [oracle] = await adherence(week, addDays(week, 6), seeded.today);
+			const stored = await storedReview(week);
+
+			const title = page.getByRole('heading', { level: 2, name: /^Week of / });
+			const [top, statement, reading, facts] = [
+				title,
+				page.getByTestId('review-statement'),
+				page.getByTestId('review-write-up'),
+				page.getByTestId('review-facts')
+			];
+			for (const part of [top, statement, reading, facts]) await expect(part).toBeVisible();
+			const boxes = await Promise.all([top, statement, reading, facts].map((part) => boxOf(part)));
+			// Each part starts below the one before it (a row of the title and the way back is first).
+			for (const [above, below] of [
+				[0, 1],
+				[1, 2],
+				[2, 3]
+			] as const)
+				expect(boxes[below]!.y, `part ${below} below part ${above}`).toBeGreaterThanOrEqual(
+					boxes[above]!.y + boxes[above]!.height - 1
+				);
+			// The back link is on the same line as the title, before it.
+			const back = await boxOf(page.getByTestId('back-to-reviews'));
+			expect(back.x).toBeLessThan(boxes[0]!.x);
+			expect(
+				Math.abs(back.y + back.height / 2 - (boxes[0]!.y + boxes[0]!.height / 2))
+			).toBeLessThan(boxes[0]!.height);
+
+			// What the week came to is a paragraph, not a heading, and the stored summary stays its
+			// description for assistive technology.
+			await expect(statement).not.toHaveText('');
+			expect(await statement.evaluate((el) => el.tagName)).toBe('P');
+			await expect(page.getByTestId('weekly-review')).toHaveAttribute(
+				'aria-describedby',
+				'review-summary'
+			);
+			await expect(page.getByTestId('review-summary')).toHaveText(stored.summary);
+
+			// The facts: Sessions says its counts and, to a screen reader, its percentage.
+			await expect(page.getByTestId('review-adherence')).toContainText(
+				`${oracle!.completed} of ${oracle!.planned}`
+			);
+			await expect(page.getByTestId('review-adherence')).toContainText('%');
+			await expect(page.getByTestId('review-records')).toContainText('Records');
+			// A hairline under every row of the list but its last.
+			const lines = await facts
+				.locator(':scope > li > *')
+				.evaluateAll((rows) => rows.map((row) => getComputedStyle(row).borderBottomColor));
+			expect(lines.length).toBeGreaterThanOrEqual(2);
+			for (const [at, colour] of lines.entries())
+				expect(colour === 'rgba(0, 0, 0, 0)', `row ${at} of ${lines.length}`).toBe(
+					at === lines.length - 1
+				);
+			await expect(page.getByTestId('review-discuss')).toBeVisible();
+			await expectNoSideScroll(page);
+		});
+	}
+
 	test.describe('in a desktop window', () => {
 		test.use({ ...DESKTOP });
 
@@ -436,6 +505,47 @@ test.describe('week-complete', () => {
 				.locator('.pane')
 				.evaluate((el) => getComputedStyle(el).borderLeftWidth);
 			expect(hairline).toBe('1px');
+		});
+
+		// Spec v2/17 12.3, the pane's half: x and y at 1440 × 900, ±2 px, relative to the column's
+		// top and left. The title is the pane's first line, at 48; the statement's text 40 below
+		// it (its box starts at the title's foot, the 40 being its padding), the reading 24 under
+		// the statement, the first fact 32 under the reading.
+		test('the review’s pane: the title, the statement, the reading and the first fact at Paper’s positions', async ({
+			page
+		}) => {
+			await gotoHydrated(page, `${LIST}/w-${weekOf(seeded)}`);
+			// Written, so the reading's height is final.
+			await expect(page.getByTestId('review-write-up')).toHaveAttribute('data-state', 'written', {
+				timeout: 30_000
+			});
+			const main = await boxOf(page.locator('main#main'));
+			const [pane, label, statement, reading, fact] = await Promise.all([
+				boxOf(page.locator('.pane')),
+				boxOf(page.getByRole('heading', { level: 2, name: /^Week of / })),
+				boxOf(page.getByTestId('review-statement')),
+				boxOf(page.getByTestId('review-write-up')),
+				boxOf(page.getByTestId('review-adherence'))
+			]);
+			const near = (actual: number, expected: number, what: string) =>
+				expect(
+					Math.abs(actual - expected),
+					`${what}: ${actual} against ${expected}`
+				).toBeLessThanOrEqual(2);
+			near(label.y - main.y, 48, 'the title');
+			near(statement.y - main.y + 40, 110, 'the statement’s text');
+			// The statement's box ends 24 under its text; the reading follows it.
+			near(reading.y - (statement.y + statement.height), 0, 'the reading under the statement');
+			near(fact.y - (reading.y + reading.height), 32, 'the first fact under the reading');
+			// One left edge, 56 px inside the hairline; the rows are the column's 520.
+			for (const box of [label, statement, reading, fact])
+				near(box.x - pane.x, 57, 'the left edge');
+			near(fact.width, 520, 'the rows');
+			expect(statement.width, 'the statement’s measure').toBeLessThanOrEqual(481);
+			expect(reading.width, 'the reading’s measure').toBeLessThanOrEqual(481);
+			// The way back is the list's own at a desk.
+			await expect(page.getByTestId('back-to-reviews')).toBeHidden();
+			await expectNoSideScroll(page);
 		});
 
 		test('nothing scrolls sideways from 1024 px to 1920 px, nor at 1023', async ({ page }) => {
