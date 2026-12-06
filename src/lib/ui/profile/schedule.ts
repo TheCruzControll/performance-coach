@@ -1,8 +1,10 @@
 /**
  * Editing state for Profile → Schedule, built from what the services return: how many days and
- * how long, which days and when, and the commitments already in the week. Also the short
- * summaries the onboarding review and Today show, and the answers Schedule's rows show. No Intl
- * on purpose: formatter construction is measurable hydration cost on phones (docs/performance.md).
+ * how long, which days and when, and the commitments already in the week. Onboarding's week asks
+ * the same draft as four questions, its days a week the days ticked (`daysFromTicks`). Also the
+ * short summaries the onboarding review and Today show, and the answers Schedule's rows show. No
+ * Intl on purpose: formatter construction is measurable hydration cost on phones
+ * (docs/performance.md).
  */
 import {
 	DISCIPLINES,
@@ -23,6 +25,12 @@ import type { Commitment, Schedule } from '#lib/domain/profile/types.ts';
  * stores them as they are shown, so keeping one is an answer the owner gave.
  */
 export const SUGGESTED = { daysPerWeek: 4, sessionMinutes: 60 } as const;
+
+/** The schema's limit on classes and commitments (src/lib/domain/profile/schemas.ts). */
+export const MAX_COMMITMENTS = 20;
+
+/** A class's own screen is the sub-screen `class:<key>` (subscreens.svelte.ts). */
+export const CLASS_SCREEN = 'class:';
 
 /** One commitment as the editor holds it. */
 export interface CommitmentDraft {
@@ -75,6 +83,24 @@ export function scheduleDraft(saved: Schedule): ScheduleDraft {
 		constraints: saved.constraints,
 		commitments: saved.commitments.map(commitmentDraft)
 	};
+}
+
+/**
+ * How many days are ticked, each weekday counted once: onboarding's days a week, which are the
+ * days ticked (the v2/05 spec §4.9, Q2).
+ */
+export function tickedDays(draft: Pick<ScheduleDraft, 'availableDays'>): number {
+	return WEEKDAYS.filter((d) => draft.availableDays.includes(d)).length;
+}
+
+/**
+ * Onboarding's days a week, set from the days ticked before the step saves (spec Q2), so the
+ * schema's "fewer days than sessions" can never refuse it. With no day ticked it stays as it is:
+ * no days ticked means any day, as Profile has it.
+ */
+export function daysFromTicks(draft: ScheduleDraft): void {
+	const ticked = tickedDays(draft);
+	if (ticked) draft.daysPerWeek = ticked;
 }
 
 /**
@@ -224,6 +250,21 @@ export function daysAndTimesValue(days: readonly Weekday[], times: readonly Time
 	const timeWords = timesValue(times);
 	if (!timeWords) return dayWords;
 	return `${timeWords}, ${dayWords.startsWith('Any day') ? `a${dayWords.slice(1)}` : dayWords}`;
+}
+
+/** A class's row and screen title: its name, or "New class" until it has one. */
+export const className = (c: Pick<CommitmentDraft, 'label'>): string =>
+	c.label.trim() || 'New class';
+
+/**
+ * A session's length in words, as onboarding's review says it after the days (the v2/05 spec
+ * §4.11): "about an hour", "about an hour and a half", "about two hours", else "45 minutes".
+ */
+export function lengthWords(minutes: number): string {
+	if (minutes === 60) return 'about an hour';
+	if (minutes === 90) return 'about an hour and a half';
+	if (minutes === 120) return 'about two hours';
+	return `${minutes} minutes`;
 }
 
 /**

@@ -301,7 +301,10 @@ Specs:
   blank or filled. Errors set `aria-invalid`, are announced (`role=alert`) and replace the hint,
   and every id in `aria-describedby` exists. StepperRow: an empty row's stepper opens at its
   suggestion, which Escape leaves untold; a typed number is said on Use and stored by it; I don't
-  know clears an answer. ChoiceGroup: the legend names the group, a single
+  know clears an answer. The xl stepper: ± move by its step, End and PageDown by its max and big
+  step; at 320 px three digits fit between its ± (the numeral under 112 px, no sideways scroll); in
+  both themes a 600 tabular numeral between 60 px ± at its edges, the unit under it in 17 px
+  secondary. ChoiceGroup: the legend names the group, a single
   choice is one tab stop that arrow keys move, Space toggles each of several, the value keeps the
   options' order whatever order they were tapped in, an optional choice's "Any" stores `null`, a
   selected pill shows its tick and a selected card its filled mark, every option is ≥ 44 px, and
@@ -577,6 +580,9 @@ The desktop specs (most also run axe and take screenshots in both themes):
   form and each of its lines' sheets are too, Escape handing the focus back to the line; axe in both
   themes. A sub-screen (an injury) opened from a body scrolled down to its row opens at its top.
   Strength's four main lifts, then its skip link, the answer "I don't know my numbers", by Enter.
+  The week by the keyboard alone: Space ticks Monday to Friday ('Five days, continue'), the
+  length's 112 px numeral stepped to 75 by the arrow keys, Evening ticked, then Classes; axe in both
+  themes on each question.
   Running's easy pace from the keyboard: its number sheet is the 480 px dialog, the arrow keys step
   the stepper and Use hands the focus back to the row. `onboarding.serial.e2e.ts` (on a phone)
   holds the welcome's and the goals' body chunks and checks that their arrival moves neither the
@@ -595,6 +601,16 @@ The desktop specs (most also run axe and take screenshots in both themes):
   skip leaving its answer as it was. Equipment: Where, then Kit with the gym's usual kit ticked, the
   home kit and a note, stored and read by Profile, a saved kit never ticked over; Kit asking for a
   tick with no gym type or No gym, and Where's skip after its Continue keeping no gym type.
+  Muay Thai's skip after Running's Continue clears the answers only that Continue carried along,
+  and Finish later clears them once taken back on Muay Thai.
+  The week (v2/05e): Days, Length, Times and Classes a question each, axe in both themes on each;
+  Days' button counting the days ticked and waiting for one, the length's 112 px numeral with as
+  much room above it as below, a class through Profile's class screen and a note, stored as Profile
+  stores them and read by Profile; Back the question before, a double tap going back one question;
+  Days unticked below the days a week stored, Back and Finish later storing the days ticked as the
+  number; a session length an earlier Continue stored, stepped back and saved by Finish later; a
+  week left as it was, or with no day ticked, keeping Profile's five of six days, and Continue on
+  Days storing six.
 - `train-desktop.serial.e2e.ts`: Train readable. The top line, the week's lines, its one line
   and More share the column's left edge, nothing right of it; a line's hover and focus ring, Tab
   from the arrows through each session to the week's line and More; the week's note and More as
@@ -602,10 +618,18 @@ The desktop specs (most also run axe and take screenshots in both themes):
   Every designed state at the column's top: a week loading (`expectNoShift`), a failed load and
   Try again, offline, no program, rest day, not started, beyond the plan, block complete, and the
   plate calculator's chunk failing with Retry under its row in More.
-- `train-detail-desktop.serial.e2e.ts`: the session detail (one readable column until v2/08c,
-  Change at its top right, nothing moving as Swap's alternatives stream in, centred edit sheets)
-  and Changes (split: the list in its column, the change in the URL beside it behind a hairline,
-  closed with ×), with every designed state.
+- `train-detail-desktop.serial.e2e.ts`: the session beside its week (v2/08c) at 1024, 1280, 1440
+  and 1920 px: the week's head and lines with the session's picked (600, text colour) and today's
+  at 400, the session's column behind its hairline (when and Change on one line, the statement
+  title, 72 and 80 px row columns, Start 260 px under the rows), nothing sideways, the week hidden
+  and Back drawn at 1023 px; hover on Change, a row and a line; Tab from the rail through the
+  week's arrow and lines to Change, the rows and Start; axe in dark and light per discipline.
+  Change as the right-hand panel and an edit as a dialog centred over it (axe on both, Escape
+  closes the dialog only); a move and a skip redraw the picked line, and a skip hands the focus to
+  the title; a tapped Train card, History week and week line held busy; a 500 and Try again,
+  offline, an older version (no week, one readable column) and 404s. Then Changes (split: the list
+  in its column, the change in the URL beside it behind a hairline, closed with ×), with every
+  designed state; the test that resizes after Back waits for Back's cross-fade to end first.
 - `today-desktop.serial.e2e.ts`: Today in every state (setup, ready, the program's session day,
   rest day, starts Monday and block complete, a failed read, offline, a panel's chunk failing) and
   Build my program's pending, generator-failure, profile, library, new-day and offline states;
@@ -1274,11 +1298,15 @@ The Train week, the whole plan, session detail and the edit sheets.
   screen's) returning to the same week and day; 404 for a random uuid, `sample`, `?v=abc` and
   `?v=9`; `?v=1` read-only after a skip, its exercise's step open read-only; a 500 from
   `__data.json` showing the shell's error view with Try again, and offline showing the designed
-  offline state; axe in dark and light per discipline, no layout shift, and the desktop column
-  centred beside the rail at the readable width. The load's words, 404s and fail-soft error are covered on real
-  Postgres in `tests/integration/training/session-load.test.ts`;
+  offline state; axe in dark and light per discipline, no layout shift, and at a desk the session
+  beside its week, centred beside the rail in its 65.5 rem measure. The load's words, 404s and
+  fail-soft error are covered on real Postgres in `tests/integration/training/session-load.test.ts`,
+  with the load's `week` (its first, next and last week, a done and a skipped line, none on an
+  older version, none and one recorded error when its read fails, its reads together on the pool);
   `src/lib/ui/program/session-words.test.ts` covers the composed words, the zones in bpm included
-  (`effortWords`, `stepsInZones`); `src/lib/domain/programming/hr-zones.test.ts` covers the plan's
+  (`effortWords`, `stepsInZones`), and `sessionWeek` (every status, the first and last week's
+  arrows, a week of another block); `src/lib/ui/program/WeekLines.test.ts` marks the `current`
+  line only; `src/lib/domain/programming/hr-zones.test.ts` covers the plan's
   `hr_zones_set` decision and pins that plans without heart rate do not change.
 - **Move** (`e2e/move-session.serial.e2e.ts`, the hybrid fixture seeded `next_week`, so every day is
   ahead):
@@ -1325,17 +1353,19 @@ The Train week, the whole plan, session detail and the edit sheets.
   stepper, shown, announced, and nothing is posted (service worker blocked); with Adjust's code
   held, its title is its question and its loading line passes axe. Save is busy and posts once; Close and
   Escape return focus to the trigger, from a tap or from an `?edit=` arrival. After a skip, focus
-  stays on Change while the reload is held, and goes to Back when the reload takes Change away.
+  stays on Change while the reload is held, and goes to Back when the reload takes Change away (to
+  the title at a desk, in `e2e/train-detail-desktop.serial.e2e.ts`).
   Adjust left open while another tab skips the session says 'Your plan changed', and Load the
   latest closes it onto the skipped state. A load the planner set at 72.5 % reads so and stays so
   when its row is only looked at, and steps by half a percent; a number typed, then another row
   tapped with the focus left in it, is kept. A distance between its steps (1609 m, another tab's),
-  only looked at, posts as stored: 'Nothing has changed' (this one needs `NumberStepper` to commit
-  only what was typed). axe in dark and light on every sheet variant (strength
+  only looked at, posts as stored: 'Nothing has changed', as `NumberStepper` commits only what was
+  typed (#758). axe in dark and light on every sheet variant (strength
   with a row made the stepper) and on the skipped state, and in a test of its own on the Change
   menu's three steps. `src/lib/ui/program/adjust-fields.test.ts` covers every field's row, unit,
-  question and Save words, that each step holds what the planner writes, and when a draft starts
-  again; `AdjustSheet.test.ts` the body each kind opens on.
+  question and Save words, that each step holds what the planner writes, a pace's 15 s jump on
+  Page Up and Page Down, and when a draft starts again; `AdjustSheet.test.ts` the body each kind
+  opens on.
   `tests/integration/training/session-adjust.test.ts`: the session load's `adjust` values (none when
   locked or on an older version), and the `adjust`, `adjustSegment`, `adjustDetails` and `skip`
   actions on real Postgres; each saves the next version with its decision; a 400 is a field error,
@@ -1389,7 +1419,9 @@ dates the route returns.
 - **The M3 journeys** (`e2e/program-journey.serial.e2e.ts`), end to end with no fixture: blank-1RM
   onboarding → Build from Today (Next Monday) → Train week 1 (strength, running, Muay Thai Tue/Thu;
   `weekViolations()` finds no 'avoid') → baseline session → move + one-off swap → History, then
-  reloads and SQL. A second journey checks measured-1RM percentage loads in kg. A desktop case
+  reloads and SQL. Onboarding's week is its four questions (`answerWeek` in `e2e/support.ts`), six
+  days ticked, and Profile → Schedule then sets five days a week, the number the week is built
+  on. A second journey checks measured-1RM percentage loads in kg. A desktop case
   checks the built screens beside the rail. `weekViolations(weekStart)` in `e2e/program-support.ts`
   runs domain `checkWeek` over the stored week through the repository and the row mapping.
 
@@ -1566,6 +1598,14 @@ Specs, each with a `*.desktop.e2e.ts` twin or a `test.use(DESKTOP)` case at 1440
 The serial ones (`*.serial.e2e.ts`) write Postgres and assert only their own workout's rows by
 client id.
 
+At a desk (v2/10e), `workout-shell.desktop.e2e.ts` holds the set in the 390 px focus column,
+centred both ways, at 1024, 1280, 1440 and 1920 px under a top line at the window's corners, and
+at 150 % text; it opens the set's sheets as 480 px dialogs centred in the window and runs axe on
+the set and the resting screen in both themes. `expectFocusColumn` (`e2e/workout-support.ts`) is
+the column's check, shared by the log, rest and prepaint desktop specs and by the persistence
+matrix's desktop crash; `workout-prepaint.desktop.e2e.ts` paints and swaps the set at every desk
+width with no layout shift.
+
 ### Performance
 
 `e2e/perf-workout.e2e.ts` runs in the `perf` project (which also runs `perf-*.e2e.ts`; the
@@ -1734,8 +1774,9 @@ by integration tests, the three e2e specs below and the season journey, a PRD jo
 - The season journey, `e2e/season-story.ts`, run by `e2e/season.serial.e2e.ts` on an iPhone and
   `e2e/season-desktop.serial.e2e.ts` in a desktop window, runs the multi-discipline chain
   (milestones.md, M7). Onboarding enters a fight, a marathon and a strength goal around a Muay
-  Thai class on Tuesday and Thursday evenings. Every week of the camp it builds is checked on Train
-  and in Postgres against that schedule: its training days, the class on its days and time,
+  Thai class on Tuesday and Thursday evenings, the week as its four questions (`answerWeek`), and
+  Profile → Schedule sets five of the six days ticked. Every week of the camp it builds is checked
+  on Train and in Postgres against that schedule: its training days, the class on its days and time,
   nothing on Sunday, strength, runs and Muay Thai each week, and no heavy lower-body session right
   before a class without a stated trade-off. Week 1 is logged in all three disciplines, and its
   weekly review's strength, running and Muay Thai figures equal the oracles. A priority change
@@ -1795,7 +1836,9 @@ tool group, plus `general.ts`, `reviews.ts`, `summaries.ts`, the pain and ground
 - **Providers**: `provider/anthropic.test.ts` runs the real SDK on a fake fetch over hand-written
   SSE and error fixtures (`tests/fixtures/anthropic/`); `select.test.ts` covers every row of
   docs/environment.md's resolution table; `proposals/draft.test.ts` covers the drafter.
-- **Browser** (`src/lib/client/coach/*.test.ts`): the stream reader and the turn state.
+- **Browser** (`src/lib/client/coach/*.test.ts`): the stream reader and the turn state; the words
+  a proposal's page and a failed Send keep in session storage, lost and never thrown where it is
+  blocked (`proposals.test.ts`, `unsent.test.ts`).
 - **Docs**: `scripts/coach-tools-doc.test.ts` keeps docs/coach-tools.md equal to the registry;
   `scripts/client-secret-scan.test.ts` and `scripts/anthropic-sdk-imports.test.ts` prove the key
   and SDK guards on planted input.
@@ -1839,7 +1882,8 @@ sets a fault or a script. The route answers 404 unless test routes are enabled. 
 Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its states in a
 1440 × 900 window and runs axe in both themes (`e2e/coach-a11y.ts`).
 
-- `design-coach.e2e.ts`, `design-coach.desktop.e2e.ts`: every answer state on /design → Coach.
+- `design-coach.e2e.ts`, `design-coach.desktop.e2e.ts`: every answer state on /design → Coach,
+  and a proposal at a desk: its rows from 1024 px, its cards below, and the panel's body.
 - `coach-screen.serial.e2e.ts`: the top line and the greeting's questions, History's list and empty
   state, each unavailable statement, the 404, opening and the load-failed statement.
 - `coach-stream.serial.e2e.ts`: the step line ('Thinking…', then the step), streamed blocks, Stop
@@ -1852,9 +1896,17 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
 - `coach-proposals.serial.e2e.ts` and `coach-proposal-decisions.serial.e2e.ts`: cards inline,
   Accept → version N in Train, a double tap → one version, a tampered request ignored, an owner
   edit → superseded; reject with a reason, Ask for changes, 500 then Retry, offline, chunk
-  failures.
+  failures. At 1440 × 900 (v2/19g) a proposal is a row that opens the 496 px right-hand panel by
+  Tab and Enter, with Accept and Not now at 260 px, axe in both themes and no sideways scroll;
+  Not now's dialog over it, Escape closing the top one; a window resized across 1024 px keeping
+  both sheets, the words typed and a decision on its way, sent once; an Accept that fails in the
+  panel or after it has closed (the row's 'Didn’t save', said once, opening the panel on Try
+  again); the panel's Accept amber for the newest open proposal only; Ask for a new version
+  closing the panel; focus back on the card when a narrowed window closes the panel.
+  `coach-journey.serial.e2e.ts` decides its desktop journeys in the panel.
 - `coach-inbox.serial.e2e.ts`: the Proposals inbox (order, decisions, filters, empty and failed
-  states, the desktop split).
+  states, the desktop split); a decision on a proposal's page leaves focus where the owner moved
+  it, and after a key its line draws the focus ring.
 - `coach-threads.serial.e2e.ts`: rename, archive with Undo, Archived conversations, read-only
   archived threads, Unarchive.
 - `coach-memory-panel.serial.e2e.ts`: 'What the coach knows'; a dislike persists into a new
@@ -2097,7 +2149,9 @@ Authentication guards it):
 7. Desktop, in Chrome on the owner's Mac against the same deployment: every tab beside the rail at
    full window width and at about 1024 px; hover and Tab focus visible on the rail, rows and
    buttons; the new-goal sheet (Profile → Goals) opens as a centred dialog and Escape closes it;
-   nothing scrolls sideways.
+   nothing scrolls sideways. In a conversation with a proposal, the proposal is a row; Tab to it
+   and Enter opens it in the panel at the window's right, Not now opens its dialog over the panel,
+   Escape closes that dialog and then the panel, and focus lands back on the row.
 8. Workout (M4, the set screen since v2/10d), on the iPhone: log a whole session one-handed
    (Done, the numbers sheet, the effort on the resting screen); lock the phone during a rest and
    reopen: the timer reads the right time, or 'Rest over' with how long ago; airplane mode in the

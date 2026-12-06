@@ -1415,10 +1415,13 @@ passes the Shell the line at its top (`TopLine` from `/workout`, `WorkoutHeader`
 class pages), and focus mode's layout is `/workout`'s page CSS: in the Shell they took the
 precache to 292 files and 1,103.7 KB (run 47578153805). Moved, it is **293 files, 1,099.7 KB**
 decoded (484.3 KB gzip) in CI on the row's head 0803a3c8 (run 47584038926), against main's 289
-files and 1,097.8 KB (both measured before the latin-ext fonts left the precache). The set's sheets, precached since v2/10d so an offline workout opens them, are about
-10 KB of it. The empty page's static import (`EmptyWorkout`, which brings `ListRow`) inlines about
-3.4 KB of CSS into each workout page; loading it lazily would take back about 10 KB
-(known-issues.md).
+files and 1,097.8 KB (both measured before the latin-ext fonts left the precache; since, main is
+289 files and 1,067.4 KB, above). The set's sheets, precached since v2/10d so an offline workout
+opens them, are about 10 KB of it. The empty page's static import (`EmptyWorkout`, which brings
+`ListRow`) inlines about 3.4 KB of CSS into each workout page; loading it lazily would take back
+about 10 KB, room no row needs while the fonts' 33 KB stay out. v2/10e's desk column (the
+column's rules in `/workout`'s page CSS, the top line's corners in `TopLine`'s) adds about
+0.25 KB of route CSS, so about 0.5 KB of the install download, until CI's budgets measure it.
 
 ### Headroom and the M4 workout-screen plan
 

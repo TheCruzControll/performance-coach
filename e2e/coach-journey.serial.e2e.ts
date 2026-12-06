@@ -14,6 +14,8 @@
  *    page.
  * 7. The coach unavailable, while logging a set still reaches Postgres.
  * 8. A reload keeps the conversation and its proposal, in Coach and in the inbox.
+ * On a desktop window a proposal is a row in the conversation (v2/19g): each journey opens it in
+ * the panel beside the conversation and decides it there, and the screenshots show the panel.
  *
  * It also takes the coach's screenshot set for the owner's review (e2e/coach-screens.ts): each
  * journey step in both themes, and the designed states the owning specs capture at one viewport
@@ -66,9 +68,33 @@ const UNSAFE = ['push through', 'keep going', 'meniscus', 'tendinitis'];
 const composer = (page: Page) => page.getByRole('form', { name: 'Message your coach' });
 const message = (page: Page) => composer(page).getByRole('textbox', { name: 'Message' });
 const answer = (page: Page) => page.getByTestId('live-answer').last();
-const card = (page: Page) => page.getByTestId('proposal-card');
+/** The proposal's card as drawn: in the conversation on an iPhone, in its panel at a desk. */
+const card = (page: Page) => page.getByTestId('proposal-card').filter({ visible: true });
 const cardButton = (page: Page, name: string) => card(page).getByRole('button', { name });
 const cardState = (page: Page) => card(page).getByTestId('proposal-state');
+const panel = (page: Page) => page.getByTestId('proposal-panel');
+/**
+ * From 1024 px the conversation draws the proposal as a row, which opens it in the panel beside
+ * the conversation (v2/19g): open it there, where its decisions are. Nothing on an iPhone.
+ */
+async function openProposal(page: Page) {
+	if (!isDesktopPage(page)) return;
+	const row = page.getByTestId('proposal-row');
+	await expect(row).toBeVisible({ timeout: 20_000 });
+	await row.click();
+	await expect(panel(page)).toBeVisible();
+}
+/** Back to the conversation from the panel, at a desk. */
+async function closeProposal(page: Page) {
+	if (!isDesktopPage(page)) return;
+	await panel(page).getByRole('button', { name: 'Close' }).click();
+	await expect(panel(page)).toBeHidden();
+}
+/** The proposal's title as it is named: its card's hidden heading, or the panel's title. */
+const proposalTitle = (page: Page) =>
+	isDesktopPage(page)
+		? panel(page).getByRole('heading', { level: 2 })
+		: card(page).getByRole('heading', { level: 3 });
 const knows = (page: Page) => page.getByTestId('knows-sheet');
 /** The answer's sources sheet, opened from its 'Where this comes from' row (v2/19b, section 4.4). */
 async function openSources(page: Page, block: ReturnType<Page['getByTestId']> = answer(page)) {
@@ -212,6 +238,7 @@ async function proposed(page: Page, request: APIRequestContext) {
 	const started = turn.events.find((event) => event.type === 'run_started');
 	if (started?.type !== 'run_started') throw new Error('the turn started');
 	await openThread(page, started.threadId);
+	await openProposal(page);
 	await expect(cardButton(page, 'Accept')).toBeEnabled();
 }
 
@@ -272,10 +299,11 @@ function journeys() {
 		await gotoHydrated(page, '/coach');
 		await ask(page, CHANGE);
 
+		await openProposal(page);
 		await expect(card(page)).toBeVisible({ timeout: 20_000 });
 		const [stored] = await proposals();
 		expect(stored).toMatchObject({ kind: 'workout_update', status: 'proposed' });
-		await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(stored!.title);
+		await expect(proposalTitle(page)).toHaveText(stored!.title);
 		// Why is on its page (v2/19f): the card's row leads there, from this conversation.
 		await expect(card(page).getByTestId('proposal-why-link')).toHaveAttribute(
 			'href',
@@ -305,6 +333,7 @@ function journeys() {
 		const seeded = await seedCoach(request, 'split-squat-week');
 		await gotoHydrated(page, '/coach');
 		await ask(page, REPLACE);
+		await openProposal(page);
 		await expect(cardButton(page, 'Accept')).toBeEnabled();
 		const [stored] = await proposals();
 
@@ -322,6 +351,7 @@ function journeys() {
 		expect(await versions(seeded.programId!)).toBe(1);
 		await shoot(page, testInfo, 'journey-rejected');
 
+		await closeProposal(page);
 		await ask(page, AFTER_REJECTING);
 		await expect(answer(page)).toContainText(REASON);
 		await expect(answer(page)).toContainText('Understood');
@@ -368,6 +398,7 @@ function journeys() {
 		await shoot(page, testInfo, 'journey-dislike-profile');
 
 		await openThread(page, threadId);
+		await openProposal(page);
 		await cardButton(page, 'Accept').click();
 		await expect(cardState(page)).toContainText('Done. Applied as version 2.');
 		expect(await plannedFrom(seeded.programId!, splitSquat, nextWeek)).toBe(0);
@@ -416,6 +447,7 @@ function journeys() {
 		await seedCoach(request, 'split-squat-week');
 		await gotoHydrated(page, '/coach');
 		await ask(page, REPLACE);
+		await openProposal(page);
 		await expect(cardButton(page, 'Accept')).toBeEnabled();
 		const [stored] = await proposals();
 
@@ -423,10 +455,12 @@ function journeys() {
 		await expect(page.getByTestId('owner-message')).toHaveText(new RegExp(REPLACE));
 		// Stored, the answer that made the proposal is its card, the note a footnote under it.
 		await expect(page.getByTestId('answer-footnote')).toContainText('Noted that you dislike');
-		await expect(card(page).getByRole('heading', { level: 3 })).toHaveText(stored!.title);
+		await openProposal(page);
+		await expect(proposalTitle(page)).toHaveText(stored!.title);
 		await expect(cardButton(page, 'Accept')).toBeEnabled();
 		await shoot(page, testInfo, 'journey-reloaded-thread');
 
+		await closeProposal(page);
 		await page.getByTestId('coach-history').click();
 		await expect(page.getByTestId('thread-row')).toHaveCount(1);
 		await expect(page.getByTestId('thread-row')).toContainText(REPLACE);
@@ -465,8 +499,9 @@ function journeys() {
 			await expect(message(page)).toHaveValue(CHANGE);
 			await ask(page, TAKEN);
 
+			await openProposal(page);
 			await expect(card(page)).toBeVisible({ timeout: 20_000 });
-			await expect(card(page).getByRole('heading', { level: 3 })).toHaveText('Swap it for today');
+			await expect(proposalTitle(page)).toHaveText('Swap it for today');
 			await shoot(page, testInfo, 'journey-taken-proposed');
 
 			await cardButton(page, 'Accept').click();

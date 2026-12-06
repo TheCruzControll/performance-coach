@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { addDays, type IsoDate } from '#lib/domain/calendar.ts';
 import { BASELINE_INSTRUCTION, describeSegments } from '#lib/domain/training/describe.ts';
 import type { OtherDetails, RunSegment, SetPrescription } from '#lib/domain/training/types.ts';
+import type { SessionStatus } from '#lib/domain/training/vocabulary.ts';
 import {
 	adjustValues,
 	BASELINE_CALLOUT,
@@ -15,14 +17,18 @@ import {
 	paceWords,
 	sessionDay,
 	sessionRows,
+	sessionWeek,
 	sessionWhen,
 	stepsInZones,
 	whenText,
 	type ExerciseSource,
 	type ExerciseWordsOptions,
 	type RowsSession,
+	type SessionWeekSource,
+	type WeekProgram,
 	type WhenContext
 } from './session-words';
+import { weekLines } from './week-lines';
 
 const set = (over: Partial<SetPrescription> = {}): SetPrescription => ({
 	role: 'working',
@@ -1060,5 +1066,140 @@ describe('changeWords', () => {
 		expect(new URL(askHref, 'https://coach.example.test').searchParams.get('ask')).toBe(
 			'Can we change today’s Hills & strides #2?'
 		);
+	});
+});
+
+describe('sessionWeek', () => {
+	/** Paper's plan: 14 weeks from Monday 2 November 2026, Base (2), Build (7) and Peak (5). */
+	const PLAN: WeekProgram = {
+		startsOn: '2026-11-02',
+		firstPlannedDay: '2026-11-02',
+		blocks: [{ endsOn: '2026-11-15' }, { endsOn: '2027-01-03' }, { endsOn: '2027-02-07' }]
+	};
+	const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+	const line = (title: string, status: SessionStatus = 'planned', estMinutes = 60) => ({
+		lineage: title.toLowerCase().replace(/ /g, '-'),
+		title,
+		status,
+		estMinutes
+	});
+	/** A planned week from `monday` in `blockName`: each day's sessions, Monday first. */
+	const weekOf = (
+		monday: IsoDate,
+		blockName: string,
+		...days: ReturnType<typeof line>[][]
+	): SessionWeekSource => ({
+		startsOn: monday,
+		blockName,
+		days: WEEKDAYS.map((weekday, i) => ({
+			date: addDays(monday, i),
+			weekday,
+			sessions: days[i] ?? []
+		}))
+	});
+	/** Paper's week 3 (11 · Desktop "Train"): six sessions, each's status by its place. */
+	const paper = (status: (n: number) => SessionStatus) =>
+		weekOf(
+			'2026-11-16',
+			'Build',
+			[line('Lower body', status(0))],
+			[line('Intervals', status(1))],
+			[line('Full body', status(2))],
+			[line('Muay Thai class', status(3), 90)],
+			[],
+			[line('Long run', status(4), 45)],
+			[line('Upper body', status(5), 50)]
+		);
+	/** The first `n` done, the rest planned. */
+	const done =
+		(n: number) =>
+		(i: number): SessionStatus =>
+			i < n ? 'completed' : 'planned';
+	const SATURDAY = '2026-11-21';
+	/** The week's title and the line under it. */
+	const said = (week: SessionWeekSource, today: IsoDate, plan = PLAN) => {
+		const { title, status } = sessionWeek(plan, week, today);
+		return [title, status];
+	};
+
+	it('says Paper’s week as Train does: its place, title, what is done, its lines and its arrows', () => {
+		const week = paper(done(4));
+		const view = sessionWeek(PLAN, week, SATURDAY);
+		expect(view).toEqual({
+			position: 'Week 3 of 14 · Build',
+			title: 'This week',
+			status: 'Four of six done',
+			lines: weekLines(week.days, SATURDAY),
+			previous: '/train?week=2',
+			next: '/train?week=4'
+		});
+		expect(view.lines.map((l) => [l.day, l.title])).toEqual([
+			['Mon', 'Lower body'],
+			['Tue', 'Intervals'],
+			['Wed', 'Full body'],
+			['Thu', 'Muay Thai class'],
+			['Fri', 'Rest'],
+			['Today', 'Long run'],
+			['Sun', 'Upper body']
+		]);
+	});
+
+	it('says what is done in every state: none, some, all, a skip, last week, one, and still to start', () => {
+		expect(said(paper(done(0)), '2026-11-16')).toEqual(['This week', 'Six sessions this week']);
+		expect(said(paper(done(4)), SATURDAY)).toEqual(['This week', 'Four of six done']);
+		expect(said(paper(done(6)), '2026-11-22')).toEqual(['This week', 'All six done']);
+		// A skipped session counts among the week's sessions, never as done.
+		const skipped = paper((i) => (i === 0 ? 'skipped' : done(3)(i)));
+		expect(said(skipped, SATURDAY)).toEqual(['This week', 'Two of six done']);
+		expect(said(paper(done(2)), '2026-11-25')).toEqual(['Last week', 'Two of six done']);
+		expect(
+			said(weekOf('2026-11-16', 'Build', [line('Lower body', 'completed')]), SATURDAY)
+		).toEqual(['This week', 'Done']);
+		expect(said(paper(done(0)), '2026-11-12')).toEqual(['Next week', 'Starts Monday 16 November']);
+		// A program that starts later in its first week starts on its first planned day.
+		const late = { ...PLAN, firstPlannedDay: '2026-11-04' };
+		const first = weekOf('2026-11-02', 'Base', [], [], [line('Easy run')]);
+		expect(said(first, '2026-10-30', late)).toEqual(['Next week', 'Starts Wednesday 4 November']);
+	});
+
+	it('has no way back from week 1, and none on from the program’s last week', () => {
+		const first = weekOf('2026-11-02', 'Base', [line('Full body')]);
+		expect(sessionWeek(PLAN, first, '2026-11-02')).toMatchObject({
+			position: 'Week 1 of 14 · Base',
+			title: 'This week',
+			previous: null,
+			next: '/train?week=2'
+		});
+		const last = weekOf('2027-02-01', 'Peak', [line('Test day')]);
+		expect(sessionWeek(PLAN, last, '2027-02-01')).toMatchObject({
+			position: 'Week 14 of 14 · Peak',
+			previous: '/train?week=13',
+			next: null
+		});
+	});
+
+	it('says a week of another block by its number and that block’s name, from today', () => {
+		const peak = weekOf('2027-01-04', 'Peak', [line('Heavy singles')]);
+		expect(sessionWeek(PLAN, peak, SATURDAY)).toMatchObject({
+			position: 'Week 10 of 14 · Peak',
+			title: 'Week 10',
+			status: 'Starts Monday 4 January',
+			previous: '/train?week=9',
+			next: '/train?week=11'
+		});
+		const base = weekOf('2026-11-09', 'Base', [line('Full body', 'completed')]);
+		expect(sessionWeek(PLAN, base, SATURDAY)).toMatchObject({
+			position: 'Week 2 of 14 · Base',
+			title: 'Last week',
+			status: 'Done'
+		});
+	});
+
+	it('counts the program to its last block’s end, whichever block that is', () => {
+		const outline = { ...PLAN, blocks: [{ endsOn: '2027-02-28' }, ...PLAN.blocks] };
+		expect(sessionWeek(outline, paper(done(4)), SATURDAY)).toMatchObject({
+			position: 'Week 3 of 17 · Build',
+			next: '/train?week=4'
+		});
 	});
 });

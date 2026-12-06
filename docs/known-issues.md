@@ -8,13 +8,29 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **The schedule asks one question, which days, above the whole schedule editor (v2/05a).**
-  Specifics (Running, Muay Thai) and equipment (Where, Kit) ask theirs since v2/05d; the schedule's
-  four (days, session length, times, classes) wait for v2/05e. The skip links of injuries,
-  exercises and body read "Skip" for the whole step until v2/05f, and the review's gap states
-  ("Pick your days", "Add a goal") wait for v2/05g. Found while building the frame:
-  `src/routes/onboarding/questions.ts` lists one question for those steps. Closed by: the v2/05
-  sub-rows.
+- **Injuries, exercises and body are still their Profile editors under the v2 frame (v2/05a).**
+  Specifics, equipment and the week ask their own questions since v2/05d and v2/05e. The skip
+  links of injuries, exercises and body read "Skip" for the whole step until v2/05f, and the
+  review is still one block per step, its gap states ("Pick your days", "Add a goal") and its
+  "Six days, about an hour" line waiting for v2/05g: until then it says "6 days a week". Found
+  while building the frame: `src/routes/onboarding/questions.ts` lists one question for those
+  steps. Closed by: the v2/05 sub-rows.
+- **v2/05e defaults the owner has not confirmed change what the week stores (spec Q2, Q6).**
+  Onboarding's days a week are the days ticked: every save of the step stores their number, so
+  ticking all seven means seven sessions. Where Profile saved fewer than the days ticked (five of
+  six), each path does this before Start coaching: Continue on Days stores the days ticked, six,
+  even with nothing changed, and Session length, Time of day and Classes are reached only through
+  it, so any pass through the week (the review's Edit) rewrites the five; Back or Finish later
+  from Days left as it was saves nothing and keeps the five; Back or Finish later after a change
+  saves, and stores the days ticked. With no day ticked Days cannot go on, and Back or Finish
+  later leave its days as stored (derived). Profile → Schedule keeps both fields; the journeys set
+  five of six there after onboarding. A class is Profile's class screen as a sub-screen (Q6), every
+  field kept; its line reads its days and time as Profile's does ("Thursday, evening"), where the
+  spec writes "Thursday evening". "Tell me something else about your week" is muted while empty,
+  with no "Add" (derived), and "It varies" reads "It changes week to week" in Time of day only.
+  On a stepper under about 21 rem (a 320 px phone) the session length's numeral is smaller than
+  112 px, so 300 fits between the ± (derived). Rows in `docs/decisions.md`. Closed by: the owner's
+  answer, or a change to the rows.
 - **v2/05d defaults the owner has not confirmed change what running, Muay Thai and equipment store
   (spec Q7, Q10).** Kit opens with the gym type's usual kit ticked while nothing is ticked, so
   Continue stores that list (`GYM_PRESETS`), where the old step stored only what the owner ticked;
@@ -29,11 +45,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Each number in Running and Muay Thai is whole (the stepper's step: 1, or 5 s for the pace), so a
   decimal typed is rounded to it, though Profile's fields keep one decimal; one Profile saved off
   the step (24.5 km, a 5:47 pace) is kept, and steps by its own last place. A question's skip puts
-  its own answers back as stored, as they loaded or as a Continue on this visit stored them (spec
-  §3.9 says as loaded, which let the step's last save write the loaded answers over stored ones):
-  it keeps what is stored and drops what changed since. Where's skip after its own Continue
-  stored a gym type puts the step back as it loaded and saves it, so the step reads done, not
-  skipped. Rows in `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
+  its own answers back as stored, as they loaded or as a Continue on it (or on a later question)
+  stored them on this visit (spec §3.9 says as loaded, which let the step's last save write the
+  loaded answers over stored ones): it keeps what is stored and drops what changed since, and
+  what a Continue on an earlier question only carried along (v2/05e). Where's skip after its own
+  Continue stored a gym type puts the step back as it loaded and saves it, so the step reads done,
+  not skipped. Rows in `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
@@ -155,6 +172,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **The run and class pages keep the 20 px gutter until v2/13.** The strength workout has the
   app's 28 px since v2/10d; `src/routes/workout/Shell.svelte` keeps 20 px, and the 40 rem
   readable column from 1024 px, for the pages without focus mode. Closes when v2/13 redesigns them.
+- **At a desk the workout's screens are centred, so Done moves between them (`v2/10e`).** Paper
+  11 "Workout" centres the 390 px column down the room under the top line (spec 3.1), so each
+  screen sits by its own height: an exercise's first set, whose name is drawn, puts Done 27 px
+  lower than its later sets do, and the resting screen's Start next set sits elsewhere again. On
+  a phone every screen is anchored at the foot, so nothing moves (spec 15.3);
+  `e2e/workout-flow.e2e.ts` checks that on the phone only. Found building v2/10e. Closes when the
+  owner confirms the centred column, or asks for the phone's foot anchor at a desk too.
 - **Eleven files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
@@ -168,14 +192,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   built: the sheet has no last week's sets and no length for a changed run, so it says 'Planned
   8 km'. Adjust's two old hints ('How hard it should feel, 10 the hardest', 'Every segment of the
   repeat group runs this many times') go with the steppers' panel. Closes on the owner's answers.
-- **Adjust steps a value cut to fit a shorter session onto its step (`v2/08b2`).** Adjust's steps
-  hold what the planner writes (`src/lib/ui/program/adjust-fields.ts`), but a session cut to fit
-  a shorter window (`src/lib/domain/programming/timefit.ts`) keeps whole metres and seconds
-  (5818 m), and a class an owner enters can last any whole minute, where Distance steps by 50 or
-  100 m, Time by 15 or 30 s and Length by 5 min. Such a value is shown and posted as stored while
-  it is only looked at, once `NumberStepper` commits only what was typed; its first step lands on
-  the step (5900 m, or 5700 m down), and a number typed between steps is rounded to one. Closes if
-  the owner wants steps counted from the value stored.
+- **Adjust steps a value stored between its steps onto its step (`v2/08b2`).** Adjust's steps
+  hold what the planner writes as a rule (`src/lib/ui/program/adjust-fields.ts`), but some stored
+  values fall between them: a session cut to fit a shorter window
+  (`src/lib/domain/programming/timefit.ts`) keeps whole metres and seconds (5818 m), a class an
+  owner enters can last any whole minute, and a share of a 1RM that results moved (a weekly review
+  or the next block, `src/lib/domain/programming/results.ts`) is the load it moved to over the
+  1RM, to four places (0.7273), where Distance steps by 50 or 100 m, Time by 15 or 30 s, Length by
+  5 min and a share by 0.5 %. Such a value is posted as stored while it is only looked at, as
+  `NumberStepper` commits only what was typed; its first step lands on the step (5900 m, or 5700 m
+  down), and a number typed between steps is rounded to one. Closes if the owner wants steps
+  counted from the value stored.
 - **Move's red line raised under 'Why' may go unannounced (`v2/08b1`).** A save Move cannot make
   from Add a reason's step (no connection, a refused day) inserts its `move-error` alert while the
   body is hidden, and a screen reader may not read an alert that is only revealed. Adjust and Swap
@@ -212,15 +239,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   'Swap it for something else' (an easy bike ride, a rowing machine, a hill walk). No service swaps a
   planned session for another kind, so Change offers Move, Make it shorter or easier and Skip
   (`v2/08a2`, spec Q2). Closes when the owner answers Q2 and a service exists for it.
-- **Change's right-hand panel ships before its desktop checks.** From 1024 px the menu
-  (`src/lib/ui/program/ChangeSheet.svelte`) opens as BottomSheet's right-hand panel from `v2/08a2`,
-  as the spec's §4 asks, and each edit as a centred dialog over it. Today
-  `e2e/train-detail-desktop.serial.e2e.ts` checks only that each edit is a centred dialog. The
-  panel's own checks (it sits at the window's right edge; axe on a dialog over the panel, dark and
-  light) arrive with `v2/08c`. Closes when `v2/08c` adds them.
-- **Train on desktop shows the week alone.** Paper's board 11 puts the picked session in a column
-  at the right of the week; `v2/07a1` leaves that column out, so a session opens on its own page.
-  Closes when v2/08 builds the session's page and its desktop column.
+- **At a desk the week sits beside the session's page, not the session beside Train (`v2/08c`;
+  spec Q5).** Paper's board 11 draws Train with today's session picked in a column at its right.
+  The app keeps the session its own route: from 1024 px its page shows its week at the left, and
+  `/train` stays one column with nothing picked. Sharing one layout between Train and the session
+  would move Train's page into a `(week)` layout group, which needs the owner's yes. Closes on the
+  owner's answer.
+- **The desk's split leaves out what Paper draws without data (`v2/08c`; spec D8, D12).** The
+  session's column has no line under its title (board 11's 'Five exercises, all at last week's
+  weights', a verdict the app has no data for), and the week beside it no note line and no More,
+  which stay on Train. Closes when the coach has a verdict to show, or the owner wants the week's
+  line beside a session.
+- **The split's text starts 180 px from the rail at 1440 px, not Paper's 200 (`v2/08c`).** The
+  session's measure is 65.5 rem, Paper's 440, 56 and 496 px inside the shell's 28 px gutters, and
+  the shell centres a measure that wide beside the rail, as it does Profile's; the spec's 62 rem
+  left no room for the gutters, so the columns would have run 56 px past `<main>` and scrolled
+  sideways at 1024 px. Closes if the owner wants the text 200 px out, with a measure that ignores
+  the gutters.
 - **A change shows who and why, not Was and Now.** Paper's change (4 · Train row 8) draws Was,
   Now, Why and a heads-up, but versions store a summary and decisions, not before-and-after values,
   so `/train/history/<n>` shows Who and each decision's Why, and the week as it was before it.
@@ -463,6 +498,33 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   plan'), and every other decided card ends with 'See why', its page, where 'What it would have
   changed' keeps the Why. Paper draws 'See why' only for a superseded one. Closes when the owner
   says whether the row stays.
+- **At a desk the open proposal is a sheet, not a column that stays open (`v2/19g`, Q5).** Paper's
+  board 11 draws the proposal in a 457 px column beside the conversation, open with nothing
+  pressed. From 1024 px a proposal is a row that opens BottomSheet's 496 px right-hand panel, a
+  modal dialog that never opens by itself, with BottomSheet's own header (Paper's `Proposal` line
+  over the title is not drawn, D23). A column that stays open is a new layout (`data-layout="split"`
+  on the conversation). Closes when the owner answers Q5.
+- **A proposal whose answer was stored as failed has no e2e (`v2/19f`, `v2/19g`).** The
+  test-support faults fail every model call (`error`, `overloaded`) or time out a slow script, and
+  no script proposes and then fails, so no seed stores a proposal after an answer stored as
+  failed; `turnMs` landing between the proposal's tool call and the answer's end would be a race.
+  Thread's `render.test.ts` and `thread-order.test.ts` cover it at unit level. Closes with a mock
+  script that proposes and then fails (`src/lib/server/agent/provider/mock-scripts/test.ts`) and a
+  spec that uses it.
+- **A decision that fails while the panel shows another proposal is not said (`v2/19g`).** Accept
+  one proposal in the panel, close the panel before the answer and open another's: if the first
+  does not go through, its row reads 'Didn’t save' once the panel closes, but nothing announces
+  it, as the conversation is inert under the panel and the panel says only its own proposal. It
+  takes two decisions on their way at once with the panel switched between them.
+- **A desk's row says nothing while a decision is on its way (`v2/19g`).** After the panel has
+  closed with an Accept or Not now still going, the row reads 'Proposal' until the answer lands;
+  the status line beside it says 'Accepting…' to a screen reader. Paper draws no busy row. Closes
+  when the owner says whether the row shows it.
+- **Where focus goes at a desk is checked on Chromium only (`v2/19g`).** Opening the panel focuses
+  it (its Try again when the row says 'Didn’t save'), a decision moves focus to its sentence in the
+  panel, and closing the panel gives focus back to the row, or to the card in a window narrowed
+  below 1024 px. Safari on a Mac gives a clicked button no focus, so after a click there focus is
+  not given back to the row when the panel closes. The owner's desk browser is Chrome.
 - **The deload card keeps the table's thread look (`v2/19e`).** The weekly review's deload card
   takes `DiffRows`' thread layout: its 'What changes' label sits over the table's own Now and
   After, 24 px down. The deload card is `v2/17`'s.
@@ -490,8 +552,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   known to give it 35rem, and no e2e asserts it. Closes when it is retuned or removed.
 - **A view transition that times out surfaces as a page error.** `src/routes/(app)/+layout.svelte`
   rethrows anything but an `AbortError` from the transition's `ready`, so a slow DOM update on a
-  loaded device throws 'Transition was aborted because of timeout'. Closes when it is treated like
-  an abort.
+  loaded device throws 'Transition was aborted because of timeout'. Both attempts of the Changes
+  test in `e2e/train-detail-desktop.serial.e2e.ts` failed so in CI run 47574580406: each time the
+  cross-fade Back had started was still running when the test resized the window five times in
+  60 ms, and Chromium held it until its 4 s timeout. That test now waits for the cross-fade to end
+  before it resizes (`v2/08c`), not reproduced locally; an owner who resizes the window mid-fade
+  may still meet it. Closes when it is treated like an abort.
 - **A section's sub-screens (an injury, a class, a tick list) have no URL of their own.** Browser
   Back leaves the section, asking first if there are changes, and the sub-screen's back link is
   the way back within it (v2/22a, `src/lib/ui/profile/subscreens.svelte.ts`). Revisit with
@@ -611,16 +677,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   day beside it. The Strength sentence reads the strength verdict over every key
   lift, without the overview's check that a strength session falls in the trend's weeks. Closes
   when the owner confirms them or asks for others.
-- **The service-worker precache has room again on v2/14f, not yet on `main` (`v2/14e`).** Main
-  measured 1,097.8 KB of the 1,100 KB install download; v2/14e's Look closer rows ride in the
-  Progress chunk every tab precaches, and its first build measured 1,100.8 KB, so the rows were
-  folded into `ProgressScreen` and its CSS shared, leaving about a kilobyte. v2/14f builds its four
-  views on the server and deletes General's client code (`GeneralView`, `GeneralTrends`,
-  `SectionLoader`, the route's `+page.ts` and `trends.ts`). CI's budgets job on its head 25a17ad5,
-  with `main` merged in (run 47593800036), measured the precache at 285 files and 1,060.1 KB
-  decoded (448.3 KB gzip), within 300 files and 1,100 KB, and `/(app)/progress` at 58.5 KB of
-  initial JS (61.4 KB before, limit 62) and 9.7 KB of route CSS (limit 14.5), both gzip. v2/14g
-  adds to the same chunk and reads its own figures from its run. Closes when v2/14f merges.
 - **Progress's Muay Thai, Training load, Consistency and Recovery defaults, not yet confirmed
   (`v2/14f`).** Built from spec 6.3 to 6.6 (docs/decisions.md, 2026-12-05). Three questions for
   the owner, each built with the default named: with no plan, Consistency says the sessions a week
@@ -754,6 +810,14 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **No test shows a phone's quick double tap on onboarding's Back counting as one (`v2/05e`).**
+  Back on a question that is not the first, a sub-screen's Back, the step's Back link and the
+  skip link ignore a click whose `detail` is above 1, so the second tap of a double tap goes back
+  no further and skips nothing more. `e2e/onboarding.serial.e2e.ts` proves it for a mouse's double
+  click in Chromium; the onboarding specs do not run in WebKit, and nothing shows that iOS Safari
+  reports a quick second tap with `detail` 2. Found in the `v2/05e` review. Closes with a WebKit
+  case that taps twice, in a spec the WebKit serial leg runs, or a check on an iPhone.
 
 - **Swap's streaming and failed lines are checked by a server render only (`v2/08b2`).** While
   the alternatives stream, Swap says 'Finding lifts that do the same job…'; if they could not be
@@ -1031,23 +1095,6 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `OWNER_EMAIL` and `RESEND_API_KEY`, which the app no longer reads. Closes when the owner approves
   a migration that drops the table and trims both lists, and removes the three variables from Vercel
   if they were ever set.
-- **The service-worker precache is 0.3 KB under its 1,100 KB cap since v2/10d.** In CI,
-  `pnpm budgets` on the set screen's head 0803a3c8 (run 47584038926) measured 293 files and
-  1,099.7 KB decoded, 484.3 KB gzip (main: 289 files, 1,097.8 KB): the set's sheets, precached so an offline workout opens them, are about
-  10 KB of it. A row that adds precached code makes room first, or asks the owner for the cap. The
-  largest room left is the empty page: `EmptyWorkout.svelte` is a static import of the workout
-  Shell, so its CSS and `ListRow`'s (about 3.4 KB) are inlined into all three prerendered workout
-  pages; a lazy import, as `Summary.svelte` has, would take back about 10 KB for one more request
-  before the empty page draws. docs/performance.md has the arithmetic. v2/14f's run with `main`
-  merged in measured 285 files and 1,060.1 KB (the entry on the precache above). Closes when the
-  precache has room again on `main`.
-- **A signed-out test in `e2e/workout-start.serial.e2e.ts` fails when it is the first its worker
-  runs.** The file's `beforeAll` seeds the program through the `request` fixture, which takes the
-  describe's `storageState`: in 'signed out, on a desktop window' (and 'signed out') that is the
-  signed-out state, so seeding gets a 401 and the test fails in 0 ms. A full run of the file passes,
-  as the signed-in tests seed first; it fails when a test before it fails (the worker restarts, as
-  in run 47578153805) or when it runs alone (`:619`, 2026-12-05). Closes when the seed uses a
-  signed-in request of its own.
 - **The unit project's 15 s test timeout is still a stopgap.** Three plan generator tests passed 5 s
   in one CI run, so `vite.config.ts` gives unit tests 15 s. The generator's schedule stage now takes
   half the time (docs/performance.md, "Plan generator"): the slowest generator test fell from 2.7 s

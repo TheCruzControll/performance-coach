@@ -8,9 +8,10 @@
   Recent races (RacesList) as a sub-screen. Muay Thai is a week's sessions and sparring, and fights
   so far. The draft, schema and payload are Profile's (bodies.ts), so the step stores what Profile →
   Running and Muay Thai stores, and Profile edits what it entered. A number Profile saved off its
-  row's step (24.5 km) steps by its own last place (stepperFor), so opening the row and leaving it
-  keeps it. No "Add running" or "Add Muay Thai" here: a discipline added on Experience brings its
-  question (spec Q19).
+  row's step (24.5 km) is kept by opening the row and leaving it (the stepper stores nothing it was
+  not given), and its − and + move it by its own last place, a number typed to that place kept as
+  typed (stepperFor). No "Add running" or "Add Muay Thai" here: a discipline added on Experience
+  brings its question (spec Q19).
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';

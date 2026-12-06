@@ -2,8 +2,9 @@
  * The words of a proposal's own page (/coach/proposals/<id>, Instrument v2, v2/19e): the line
  * under its title, the rows a decided proposal leads to, the foot an open one decides in, and each
  * row's weekday when its changes fall on more than one day. And the card in the conversation's
- * (v2/19f): its row to the page, and the one sentence a decided card says. Pure, so the card's
- * code (ProposalCard, both layouts), the route's Detail.svelte and their unit tests share them.
+ * (v2/19f): its row to the page, and the one sentence a decided card says; at a desk (v2/19g) the
+ * word after its title on the row that opens it. Pure, so the card's code (ProposalCard, every
+ * layout), the route's Detail.svelte and their unit tests share them.
  */
 import { parseIsoDate, weekdayOf } from '#lib/domain/calendar.ts';
 import {
@@ -35,6 +36,21 @@ export const WHY_ROW = 'Why, and what stays the same';
 export const SEE_WHY = 'See why';
 /** A rejection, in the conversation (Q10). */
 export const NOT_NOW_KEPT = 'Not now. Your plan stays as it is.';
+
+/** A decision that did not go through, on the row that stands for the card at a desk. */
+export const ROW_DID_NOT_SAVE = 'Didn’t save';
+
+/**
+ * What a proposal's row in the conversation says after its title at a desk (v2/19g, spec 9.2):
+ * 'Proposal' while it can be decided, or 'Didn’t save' when the last decision on it did not go
+ * through (`failed`: the card that says so is not drawn there), else where it stands, in a word.
+ */
+export function rowWord(state: CardState['kind'], failed = false): string {
+	if (state === 'proposed' || state === 'choose') return failed ? ROW_DID_NOT_SAVE : 'Proposal';
+	if (state === 'applied' || state === 'waiting') return 'Accepted';
+	if (state === 'rejected') return 'Not now';
+	return 'Superseded';
+}
 
 /** The card's page, opened from the conversation: its back link leads there (D21). */
 export const proposalPage = (id: string) => `/coach/proposals/${encodeURIComponent(id)}?from=chat`;

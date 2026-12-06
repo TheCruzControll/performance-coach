@@ -6,8 +6,9 @@
   the exercise is the screen; the workout's title stays the page's heading for assistive tech,
   visually hidden (`title`; 'Workout' while restoring). Each place is kept while its piece loads,
   the × a 44 × 44 box, so the line never moves when they arrive. It applies --safe-top and the
-  side safe areas itself, as the workout's header did. Kind-agnostic, so the run and class pages
-  can take it in v2/13. Keeps `data-testid="workout-header"`, which the safe-area checks read.
+  side safe areas itself, as the workout's header did; at a desk it sits at the window's corners,
+  40 px down and 48 px in (v2/10e). Kind-agnostic, so the run and class pages can take it in
+  v2/13. Keeps `data-testid="workout-header"`, which the safe-area checks read.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -67,5 +68,13 @@
 		justify-content: flex-end;
 		gap: var(--space-2);
 		min-height: var(--touch-target);
+	}
+
+	/* At a desk the line sits at the window's corners, 40 down and 48 in, with no bar (Paper 11
+	   "Workout" › Top, v2/10e). */
+	@media (width >= 64rem) {
+		.top {
+			padding: calc(var(--safe-top) + var(--space-10)) var(--space-12) 0;
+		}
 	}
 </style>

@@ -159,6 +159,15 @@ describe('adjustFields', () => {
 		expect(fields.find((f) => f.key === 'distanceMetres')!.words(8000)).toBe('4.97 mi');
 	});
 
+	it('steps both paces by 1 s, and Page Up and Page Down by 15 s', () => {
+		const row = segment();
+		const paces = adjustFields(run([row]), row).filter((f) => f.key.startsWith('pace'));
+		expect(paces.map((f) => [f.title, f.step, f.bigStep])).toEqual([
+			['Fastest pace', 1, 15],
+			['Slowest pace', 1, 15]
+		]);
+	});
+
 	it('lists a class as Length and Effort, or Length alone with no RPE set', () => {
 		const fields = adjustFields(other, undefined);
 		expect(rowsOf(fields, storedValues(other, undefined, fields))).toEqual([

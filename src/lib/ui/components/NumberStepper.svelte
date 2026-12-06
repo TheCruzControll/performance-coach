@@ -5,9 +5,10 @@
   an enclosing sheet), ArrowUp/ArrowDown/PageUp/PageDown/Home/End on the keyboard. Exposed to
   assistive tech as a spinbutton; an error marks it invalid and is announced in place of the hint.
   `format` and `parse` show and read the value another way (seconds as m:ss). `size="md"` is
-  Paper's 52 px stepper (the plate calculator's), and `hideLabel` keeps the label for assistive
-  tech only, where a sheet's title already says it. Leaving the field stores nothing unless the
-  owner edited its text since focus (number-stepper.ts).
+  Paper's 52 px stepper (the plate calculator's), `size="xl"` the one number a screen asks
+  (onboarding's session length: the 112 px numeral, its unit under it), and `hideLabel` keeps the
+  label for assistive tech only, where a sheet's or a screen's title already says it. Leaving the
+  field stores nothing unless the owner edited its text since focus (number-stepper.ts).
 -->
 <script lang="ts">
 	import IconButton from './IconButton.svelte';
@@ -39,9 +40,11 @@
 		/**
 		 * `lg` (default): 60 px ± and the 64 px numeral. `md`: 52 px ± and the 56 px numeral (Paper's
 		 * plate and duration steppers), stepping down to 40 px in a stepper under 19 rem wide (a
-		 * container query) so 102.5 kg fits at 320.
+		 * container query) so 102.5 kg fits at 320. `xl`: 60 px ± at the column's edges and the
+		 * 112 px numeral between them, its unit on a line of its own under it (Paper's session
+		 * length), the numeral smaller in a stepper too narrow for three digits at 112 px.
 		 */
-		size?: 'md' | 'lg';
+		size?: 'md' | 'lg' | 'xl';
 		/** Keep the label for assistive tech only: the sheet's title already says it. */
 		hideLabel?: boolean;
 		'data-testid'?: string;
@@ -343,6 +346,47 @@
 		.stepper[data-size='md'] .value {
 			font-size: var(--text-4xl);
 		}
+	}
+
+	/*
+	 * Paper's session length (2 · First run, "Session length"): the 60 px ± at the column's edges,
+	 * their glyphs at 1.75, the numeral between them 112/112 in 600 (`--type-numeral-xl` at a line
+	 * height of 1: no token for 112/112), and its unit 17/26 in secondary on a line of its own under
+	 * it. The stepper measures its own width: where three digits at 112 px would not fit between the
+	 * ± (a stepper under about 21 rem, a 320 px phone), the numeral takes the room there is.
+	 */
+	.stepper[data-size='xl'] {
+		container-type: inline-size;
+	}
+
+	.stepper[data-size='xl'] .row {
+		display: flex;
+		justify-content: space-between;
+		gap: 0;
+	}
+
+	.stepper[data-size='xl'] .row :global(.icon-btn svg) {
+		stroke-width: 1.75;
+	}
+
+	.stepper[data-size='xl'] .value-wrap {
+		flex-direction: column;
+		align-items: center;
+		gap: 0;
+	}
+
+	.stepper[data-size='xl'] .value {
+		font: var(--type-numeral-xl);
+		/* Three tabular digits and their tracking in the room the two 60 px ± leave (no token). */
+		font-size: min(var(--text-7xl), calc((100cqi - 7.5rem) / 1.9));
+		line-height: 1;
+		letter-spacing: var(--tracking-hero);
+		font-variant-numeric: lining-nums tabular-nums;
+	}
+
+	.stepper[data-size='xl'] .unit {
+		font: var(--type-body);
+		color: var(--color-text-secondary);
 	}
 
 	.hint {

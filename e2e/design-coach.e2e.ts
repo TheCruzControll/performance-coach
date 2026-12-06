@@ -548,4 +548,35 @@ test.describe('/design → Coach', () => {
 		await thinking.scrollIntoViewIfNeeded();
 		await captureScreen(page, testInfo, 'design-coach-waiting');
 	});
+
+	test('a proposal at a desk is a row, which a phone does not draw: its card shows, and the panel’s body leads with what nothing changes until', async ({
+		page
+	}) => {
+		await openCoachPanel(page);
+		const rows = page.getByTestId('proposal-rows');
+		// Below 1024 px each stands as its card, switched in CSS: no row is drawn, nor its alert.
+		await expect(rows.getByTestId('proposal-row')).toHaveCount(3);
+		for (const row of await rows.getByTestId('proposal-row').all()) await expect(row).toBeHidden();
+		await expect(rows.getByTestId('proposal-row-failure')).toBeHidden();
+		await expect(
+			page.getByTestId('proposal-row-open').getByRole('button', { name: 'Accept' })
+		).toBeVisible();
+		await expect(
+			page.getByTestId('proposal-row-applied').getByTestId('proposal-state')
+		).toContainText('Done. Applied as version 3.');
+		await expect(
+			page.getByTestId('proposal-row-failed').getByTestId('proposal-failure')
+		).toContainText('That didn’t save');
+
+		// The panel's body: 'Nothing changes until you accept.' drawn first, as Accept's
+		// description, and Accept and Not now in a column at most 260 px wide.
+		const body = page.getByTestId('proposal-panel-body');
+		await expect(body.getByText('Nothing changes until you accept.')).toBeVisible();
+		await expect(body.getByRole('button', { name: 'Accept' })).toHaveAccessibleDescription(
+			'Nothing changes until you accept.'
+		);
+		await expect(body.getByRole('button', { name: 'Not now' })).toBeVisible();
+		expect((await boxOf(body.getByTestId('proposal-state'))).width).toBeLessThanOrEqual(261);
+		await expectNoSideScroll(page);
+	});
 });

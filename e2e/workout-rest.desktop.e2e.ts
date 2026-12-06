@@ -1,14 +1,16 @@
 /**
  * The resting screen in a desktop window (1440 × 900, v2/10b): it takes the main column's width
- * under the top line (v2/10d), and every control of it and of the top line's stopwatch has
- * hover and focus-visible states, in tab order. Its controls are the time (+30 s), the effort's
- * five radios and Start next set; Pause, Resume and Reset are the × menu's rows.
+ * under the top line (v2/10d), the 390 px column centred both ways (v2/10e), and every control of
+ * it and of the top line's stopwatch has hover and focus-visible states, in tab order. Its controls
+ * are the time (+30 s), the effort's five radios and Start next set; Pause, Resume and Reset are
+ * the × menu's rows.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import {
 	enterNumbers,
+	expectFocusColumn,
 	gotoWorkout,
 	goToExercise,
 	seedWorkout,
@@ -47,6 +49,7 @@ test.describe('the resting screen on a desktop', () => {
 		expect(rest.y).toBeGreaterThanOrEqual(header.y + header.height);
 		expect(Math.abs(rest.y - main.y), 'at the top of the main column').toBeLessThanOrEqual(1);
 		expect(Math.abs(rest.width - main.width), 'as wide as the column').toBeLessThanOrEqual(1);
+		await expectFocusColumn(page, pill(page));
 		// No side list beside it since v2/10d: All exercises is the × menu's sheet.
 		await expect(page.getByTestId('workout-side')).toBeHidden();
 		await expectNoSideScroll(page);

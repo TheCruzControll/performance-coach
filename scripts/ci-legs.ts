@@ -41,17 +41,23 @@ export interface Leg {
  * table lacks (scripts/e2e-shards.ts).
  *
  * Shard counts: main 3 (its a11y files fill shard 1 by themselves, so they cannot share a shard);
- * serial 3 (each serial leg runs one worker per owner world, e2e/serial-workers.ts: 2 on
+ * serial 4 (each serial leg runs one worker per owner world, e2e/serial-workers.ts: 2 on
  * Chromium); exclusive 1, its own leg because a shard holding it would run every perf test first
  * (the exclusive project depends on the functional projects).
+ *
+ * serial·chromium gained its fourth shard when a shard of three took 13.4 of its 14 minutes (run
+ * 47593164952). Its slowest shard now plans 432 s of specs: 9.1 minutes with the most a shard took
+ * beyond its specs (114 s) in nine green full runs, 47587930030 to 47594535939, and 14 is
+ * 1.5 × 9.1 rounded up.
  */
 export const CHROMIUM_LEGS: readonly Leg[] = [
 	{ group: 'main', engine: 'chromium', shard: 1, of: 3, minutes: 17 },
 	{ group: 'main', engine: 'chromium', shard: 2, of: 3, minutes: 17 },
 	{ group: 'main', engine: 'chromium', shard: 3, of: 3, minutes: 17 },
-	{ group: 'serial', engine: 'chromium', shard: 1, of: 3, minutes: 14 },
-	{ group: 'serial', engine: 'chromium', shard: 2, of: 3, minutes: 14 },
-	{ group: 'serial', engine: 'chromium', shard: 3, of: 3, minutes: 14 },
+	{ group: 'serial', engine: 'chromium', shard: 1, of: 4, minutes: 14 },
+	{ group: 'serial', engine: 'chromium', shard: 2, of: 4, minutes: 14 },
+	{ group: 'serial', engine: 'chromium', shard: 3, of: 4, minutes: 14 },
+	{ group: 'serial', engine: 'chromium', shard: 4, of: 4, minutes: 14 },
 	{ group: 'exclusive', engine: 'chromium', shard: 1, of: 1, minutes: 5 }
 ];
 

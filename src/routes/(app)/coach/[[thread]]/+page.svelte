@@ -4,6 +4,7 @@
 	import { navigating, page } from '$app/state';
 	import type { TurnRef } from '#lib/client/coach/stream.ts';
 	import type { CoachTurn, CoachTurns } from '#lib/client/coach/turn.svelte.ts';
+	import { keepUnsent, takeUnsent } from '#lib/client/coach/unsent.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
 	import Composer from '#lib/ui/coach/Composer.svelte';
@@ -118,9 +119,9 @@
 	/**
 	 * The stream client failing to load on a Send is the chunk-failed notice, whose Retry sends
 	 * again; failing again while online reloads the page with the question kept in the composer
-	 * (sessionStorage, KEPT), as Chromium keeps a failed module fetch for the document's lifetime.
+	 * (sessionStorage, unsent.ts, which loses it rather than throw where storage is blocked), as
+	 * Chromium keeps a failed module fetch for the document's lifetime.
 	 */
-	const KEPT = 'coach.unsent';
 	let liveFailed = $state.raw<string | null>(null);
 	let liveFailures = 0;
 	let starting = $state(false);
@@ -132,7 +133,7 @@
 		starting = false;
 		if (!turns) {
 			if (++liveFailures >= 2 && navigator.onLine) {
-				sessionStorage.setItem(KEPT, text);
+				keepUnsent(text);
 				return location.reload();
 			}
 			liveFailed = text;
@@ -158,8 +159,7 @@
 
 	onMount(() => {
 		online = navigator.onLine;
-		const kept = sessionStorage.getItem(KEPT);
-		sessionStorage.removeItem(KEPT);
+		const kept = takeUnsent();
 		if (kept && !draft) draft = kept;
 		if (canAsk) (window.requestIdleCallback ?? setTimeout)(() => loadLive().catch(() => {}));
 		return () => live?.leave();
@@ -378,7 +378,9 @@
 	   .coach gap (--space-5) beats the shell's [data-layout='split'] gap (--space-8), and v2/19g
 	   settles which gap the split screen uses. The foot placement does not apply there: the
 	   min-height would stretch the grid's one row, and the greeting's margin-top: auto would drop
-	   it to that row's foot, so the columns would not start at the top. */
+	   it to that row's foot, so the columns would not start at the top. v2/19g opens the proposal
+	   in the right-hand panel instead (Q5), so no Coach screen declares split today; the shell's
+	   contract test (shell.desktop.e2e.ts, 'a screen that declares wide or split') still does. */
 	@media (width >= 64rem) {
 		.coach:global([data-layout='split']) {
 			display: grid;

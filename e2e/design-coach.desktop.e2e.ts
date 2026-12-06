@@ -132,6 +132,54 @@ test.describe('/design → Coach on a desktop', () => {
 		await expectNoSideScroll(page);
 	});
 
+	test('a proposal at a desk is one 60 px row that opens it, and the panel’s body keeps Accept and Not now in 260 px', async ({
+		page
+	}) => {
+		await openCoachPanel(page);
+		const rows = page.getByTestId('proposal-rows').getByTestId('proposal-row');
+		const titled = (word: string) =>
+			new RegExp(`^Replace Bulgarian split squats with reverse lunges\\s+${word}$`);
+		await expect(rows).toHaveCount(3);
+		await expect(rows.nth(0)).toHaveAccessibleName(titled('Proposal'));
+		await expect(rows.nth(1)).toHaveAccessibleName(titled('Accepted'));
+		await expect(rows.nth(2)).toHaveAccessibleName(titled('Didn’t save'));
+		for (const row of await rows.all()) {
+			await expect(row).toBeVisible();
+			await expect(row).toHaveAttribute('aria-haspopup', 'dialog');
+			expect((await boxOf(row)).height).toBeGreaterThanOrEqual(60);
+		}
+		// 'Didn’t save' in the red of the card's line, which the row stands for.
+		const word = (at: number) =>
+			rows
+				.nth(at)
+				.locator('.row-word')
+				.evaluate((el) => getComputedStyle(el).color);
+		expect(await word(2)).not.toBe(await word(0));
+		// The cards are not drawn where the rows are; the failed one is said once, by its row.
+		await expect(page.getByTestId('proposal-row-open')).toBeHidden();
+		await expect(page.getByTestId('proposal-row-failed')).toBeHidden();
+		const alert = page.getByTestId('proposal-rows').getByRole('alert');
+		await expect(alert).toHaveCount(1);
+		await expect(alert).toContainText(
+			'Replace Bulgarian split squats with reverse lunges: That didn’t save'
+		);
+
+		// A row is a button: Enter opens its proposal (here, says which).
+		await rows.nth(0).focus();
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('row-readout')).toHaveText('open: p-row');
+
+		// What the row opens: the panel's body, Accept and Not now 260 px wide at its left.
+		const body = page.getByTestId('proposal-panel-body');
+		await expect(body.getByText('Nothing changes until you accept.')).toBeVisible();
+		const accept = body.getByRole('button', { name: 'Accept' });
+		await expect(accept).toHaveAccessibleDescription('Nothing changes until you accept.');
+		const [column, button] = [await boxOf(body), await boxOf(accept)];
+		expect(Math.abs(button.width - 260), `${button.width}px wide`).toBeLessThanOrEqual(1);
+		expect(Math.abs(button.x - column.x)).toBeLessThanOrEqual(1);
+		await expectNoSideScroll(page);
+	});
+
 	test('sources and the method take a hover tint for the mouse', async ({ page }) => {
 		await openCoachPanel(page);
 		const colour = (target: Locator) => target.evaluate((el) => getComputedStyle(el).color);

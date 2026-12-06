@@ -57,9 +57,10 @@ const placesOf = (n: number) => String(n).split('.')[1]?.length ?? 0;
 /**
  * The stepper's step and decimal places while a row's sheet is open on `value`, its answer: the
  * row's own, or, for an answer off the row's step (one Profile saved: 24.5 km, a pace of 5:47),
- * the answer's own last place (0.1 km, 1 s). The stepper rounds what it holds to its step when its
- * number is left or stepped, so opening the row and leaving it, through its number or not, keeps
- * the answer, and − and + move it evenly from there.
+ * the answer's own last place (0.1 km, 1 s). The stepper stores nothing when its number is left
+ * untouched (number-stepper.ts), so opening the row and leaving it keeps any answer. What this
+ * still does: − and + move such an answer by its own last place (24.6, where the row's whole-km
+ * step would round 25.5 to 26), and a number typed to that place is kept as typed (24.7, not 25).
  */
 export function stepperFor(
 	row: Pick<NumberRow<unknown>, 'step' | 'decimals'>,

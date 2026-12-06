@@ -10,11 +10,15 @@
  * that cannot save leaves the step as it was. Running and Muay Thai are a question each, a line per
  * number opening the gym's stepper, whose suggestion is stored only by Use and which keeps a number
  * Profile saved off its step, each question with a skip of its own that keeps what a Continue
- * stored (a double tap skips one question); a heart rate a Continue stored is cleared on the same
- * visit, and a refused save shows its line, opening its question or closing the races over it;
- * equipment asks Where, then Kit with the gym's usual kit ticked (or asking for a tick where there
- * is none), the home kit and a note, and Where's skip after its Continue keeps no gym type; Profile
- * reads and edits what both stored. A progress bar marks only completed or skipped
+ * stored (a double tap skips one question), and Muay Thai's skip clears what only Running's
+ * Continue carried; a heart rate a Continue stored is cleared on the same visit, and a refused save
+ * shows its line, opening its question or closing the races over it; equipment asks Where, then Kit
+ * with the gym's usual kit ticked (or asking for a tick where there is none), the home kit and a
+ * note, and Where's skip after its Continue keeps no gym type; Profile reads and edits what both
+ * stored. The week asks which days (its button says how many, the days a week stored), how long
+ * (the xl stepper, centred), when, and the classes (Profile's class screen) and a note; a double
+ * tap on Back goes back one question, and Back stores the days ticked. A progress bar marks only
+ * completed or skipped
  * steps done, Skip is on optional steps only, Back and Finish later keep a changed step without
  * marking it done, and a review of every answer has Edit links that return to it (Back from there
  * saves too, then returns to the review). Start coaching needs a goal and a schedule, and says so on
@@ -30,8 +34,11 @@ import AxeBuilder from '@axe-core/playwright';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { expectNoShift } from './desktop';
 import {
+	answerWeek,
 	captureScreen,
+	describeClass,
 	gotoHydrated,
+	openSheet,
 	profileAction,
 	query,
 	resetTrainingProfile,
@@ -178,7 +185,13 @@ const blocks = (page: Page) =>
 			els.map((el) => el.getAttribute('data-testid')!.slice('summary-'.length))
 		);
 const block = (page: Page, step: string) => page.getByTestId(`summary-${step}`);
-const schedule = { daysPerWeek: 3, availableDays: [], preferredTimes: [], commitments: [] };
+/** Three days a week on Monday, Wednesday and Friday, as Profile saves a schedule. */
+const schedule = {
+	daysPerWeek: 3,
+	availableDays: ['mon', 'wed', 'fri'],
+	preferredTimes: [],
+	commitments: []
+};
 
 const strengthGoal = {
 	kind: 'general',
@@ -299,8 +312,9 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 		await moveOn(page, 'skip', to);
 	}
 
+	// The week, a question at a time: the four days ticked are the days a week (spec Q2).
 	await expect(skip(page)).toHaveCount(0);
-	await expect(scheduleDays(page)).toHaveValue('4');
+	await answerWeek(page, { days: ['Monday', 'Tuesday', 'Thursday', 'Saturday'] });
 	await captureScreen(page, testInfo, 'onboarding-schedule');
 	await moveOn(page, 'continue', 'body');
 	await captureScreen(page, testInfo, 'onboarding-body');
@@ -602,8 +616,8 @@ test('the progress bar marks only finished steps, and required steps have no Ski
 	for (const step of ['welcome', 'goals', 'experience', 'schedule', 'review']) {
 		await gotoHydrated(page, step === 'welcome' ? '/onboarding' : `/onboarding/${step}`);
 		await stepReady(page, step);
-		// Goals' Continue waits for a goal, and there is none yet.
-		if (step === 'goals') await expect(next(page), step).toBeDisabled();
+		// Goals' Continue waits for a goal, and the week's for a day ticked: there is none yet.
+		if (step === 'goals' || step === 'schedule') await expect(next(page), step).toBeDisabled();
 		else await expect(next(page), step).toBeEnabled();
 		await expect(skip(page), step).toHaveCount(0);
 	}
@@ -1326,6 +1340,75 @@ test('running: its skip, double-tapped or not, keeps what a Continue stored on t
 	expect(errors).toEqual([]);
 });
 
+test('running and Muay Thai: Muay Thai’s skip clears what only Running’s Continue carried along', async ({
+	page,
+	request
+}) => {
+	const errors = trackConsoleErrors(page);
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('running', 'Run further'));
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('muay_thai', 'Fight fit'));
+	await gotoHydrated(page, '/onboarding/specifics');
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'running');
+	await tellNumber(page, 'run-longest', 'Your longest run?', '16', 'Use 16 km');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+
+	// Fights told on Muay Thai, then Back: Running's next Continue posts them along with Running.
+	await tellNumber(page, 'mt-fights', 'How many fights so far?', '3', 'Use 3');
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'running');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+	expect(await query('select fights from muay_thai_profiles')).toEqual([{ fights: 3 }]);
+	await expect(page.getByTestId('mt-fights')).toHaveAccessibleName('Fights so far 3');
+
+	// Muay Thai was never answered: its skip takes the fights back, and Running's answer stays.
+	await moveOn(page, 'skip', 'equipment');
+	expect(await query('select fights from muay_thai_profiles')).toEqual([{ fights: null }]);
+	expect(await query('select longest_run::float8 as longest from running_profiles')).toEqual([
+		{ longest: 16 }
+	]);
+	expect(
+		await query('select onboarding_completed, onboarding_skipped from athlete_profiles')
+	).toEqual([{ onboarding_completed: ['specifics'], onboarding_skipped: [] }]);
+	expect(errors).toEqual([]);
+});
+
+test('running and Muay Thai: fights only Running’s Continue stored, then taken back, are cleared by Finish later', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('running', 'Run further'));
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('muay_thai', 'Fight fit'));
+	await gotoHydrated(page, '/onboarding/specifics');
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'running');
+	await tellNumber(page, 'run-longest', 'Your longest run?', '16', 'Use 16 km');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+
+	// Fights told on Muay Thai, then Back: Running's next Continue stores them along with Running.
+	await tellNumber(page, 'mt-fights', 'How many fights so far?', '3', 'Use 3');
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'running');
+	await next(page).click();
+	await nextQuestion(page, 'muay-thai');
+	expect(await query('select fights from muay_thai_profiles')).toEqual([{ fights: 3 }]);
+
+	// Taken back on Muay Thai, then Finish later: the server holds the 3, so the step saves.
+	await untell(page, 'mt-fights', 'How many fights so far?', 'Fights so far');
+	await page.getByTestId('finish-later').click();
+	await expect(page).toHaveURL('/today');
+	expect(await query('select fights from muay_thai_profiles')).toEqual([{ fights: null }]);
+	expect(await query('select longest_run::float8 as longest from running_profiles')).toEqual([
+		{ longest: 16 }
+	]);
+	expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
+		{ onboarding_completed: [] }
+	]);
+});
+
 test('running: a save refused on a line of the question under its races closes them, the line marked and focused', async ({
 	page,
 	request
@@ -1552,6 +1635,324 @@ test('equipment: Kit says it ticked only where it did, and Where’s skip after 
 	expect(errors).toEqual([]);
 });
 
+test('the week: which days, how long, when and what is fixed, a question each, stored as Profile stores it', async ({
+	page,
+	request
+}, testInfo) => {
+	test.setTimeout(120_000);
+	const errors = trackConsoleErrors(page);
+	await profileAction(request, '/onboarding/goals?/saveGoal', goalIn('muay_thai', 'Fight fit'));
+	await gotoHydrated(page, '/onboarding/schedule');
+	await stepReady(page, 'schedule');
+	const title = page.getByRole('heading', { level: 1 });
+
+	// Days: the week as one tick list, Monday first. Continue waits for a day, then says how many.
+	await questionShown(page, 'days');
+	await expect(title).toHaveText('Which days?');
+	await expect(skip(page)).toHaveCount(0);
+	const week = page.getByTestId('available-days');
+	await expect(week.getByRole('checkbox')).toHaveCount(7);
+	await expect(week.getByRole('checkbox').first()).toHaveAccessibleName('Monday');
+	await expect(next(page)).toHaveText('Continue');
+	await expect(next(page)).toBeDisabled();
+	await auditBothThemes(page, 'days, none ticked');
+	const day = (name: string) => week.getByRole('checkbox', { name, exact: true });
+	await day('Tuesday').check();
+	await expect(next(page)).toHaveText('One day, continue');
+	await expect(next(page)).toBeEnabled();
+	await day('Thursday').check();
+	await day('Saturday').check();
+	await expect(next(page)).toHaveText('Three days, continue');
+	await captureScreen(page, testInfo, 'onboarding-days');
+	await auditBothThemes(page, 'days');
+
+	// Stored as it stands, the step not done yet: the days a week are the days ticked.
+	await next(page).click();
+	await nextQuestion(page, 'length');
+	await expect(page).toHaveURL('/onboarding/schedule');
+	expect(await query('select days_per_week, available_days from schedules')).toEqual([
+		{ days_per_week: 3, available_days: ['tue', 'thu', 'sat'] }
+	]);
+	expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
+		{ onboarding_completed: [] }
+	]);
+
+	// Session length: one number between two rooms, the question above and Continue at the foot,
+	// at the suggested hour until changed; its − and + move it by 5 minutes.
+	await expect(title).toHaveText('How long is a session?');
+	await expect(page.getByText('Warm-up included.')).toBeVisible();
+	const minutes = page.getByRole('spinbutton', { name: 'How long is a session?', exact: true });
+	await expect(minutes).toHaveValue('60');
+	await expect(minutes).toHaveAttribute('aria-valuetext', '60 minutes');
+	expect(await minutes.evaluate((el) => getComputedStyle(el).fontSize)).toBe('112px');
+	const boxOf = async (part: Locator) => (await part.boundingBox())!;
+	const question = await boxOf(page.locator('.step > .question'));
+	const body = await boxOf(page.getByTestId('section-editor'));
+	const actions = await boxOf(page.locator('.step > .actions'));
+	const above = body.y - (question.y + question.height);
+	const below = actions.y - (body.y + body.height);
+	expect(above, 'room above the number').toBeGreaterThan(0);
+	expect(Math.abs(above - below), `rooms ${above} and ${below}`).toBeLessThanOrEqual(2);
+	await page.getByRole('button', { name: 'Increase How long is a session?', exact: true }).click();
+	await expect(minutes).toHaveValue('65');
+	await minutes.fill('75');
+	await minutes.press('Enter');
+	await expect(minutes).toHaveValue('75');
+	await captureScreen(page, testInfo, 'onboarding-length');
+	await auditBothThemes(page, 'session length');
+	await next(page).click();
+	await nextQuestion(page, 'times');
+	expect(await query('select session_minutes from schedules')).toEqual([{ session_minutes: 75 }]);
+
+	// Time of day: the same tick list, no fixed time in Paper's words.
+	await expect(title).toHaveText('When in the day?');
+	const times = page.getByTestId('preferred-times');
+	await expect(times.getByRole('checkbox')).toHaveCount(6);
+	await expect(times.getByRole('checkbox').last()).toHaveAccessibleName('It changes week to week');
+	await times.getByRole('checkbox', { name: 'Evening', exact: true }).check();
+	await captureScreen(page, testInfo, 'onboarding-times');
+	await auditBothThemes(page, 'time of day');
+	await next(page).click();
+	await nextQuestion(page, 'classes');
+
+	// Classes: the way to add one, and the note's line. A class added opens Profile's class screen.
+	await expect(title).toHaveText('Anything fixed already?');
+	await expect(
+		page.getByText('Classes, club runs, team training. I build around them.')
+	).toBeVisible();
+	const add = page.getByTestId('add-commitment');
+	await expect(add).toHaveAccessibleName('Add a class or fixed session');
+	const other = page.getByTestId('schedule-constraints');
+	await expect(other).toHaveAccessibleName('Tell me something else about your week');
+	await auditBothThemes(page, 'classes, none yet');
+	await add.click();
+	await expect(page.getByRole('heading', { level: 1, name: 'New class' })).toBeVisible();
+	await expect(page.getByTestId('sub-back')).toHaveText('Your week');
+	await expect(page.getByRole('textbox', { name: 'What is it?' })).toBeFocused();
+	await describeClass(page, {
+		label: 'Muay Thai class',
+		kind: 'Muay Thai',
+		days: ['Tuesday', 'Thursday'],
+		time: 'Evening'
+	});
+	await expect(title).toHaveText('Muay Thai class');
+	await captureScreen(page, testInfo, 'onboarding-class');
+	await auditBothThemes(page, 'a class');
+	await page.getByTestId('sub-back').click();
+	await expect(title).toHaveText('Anything fixed already?');
+	const classes = page.getByTestId('commitment');
+	await expect(classes).toHaveCount(1);
+	await expect(classes).toHaveAccessibleName(/^Muay Thai class\s*Tue, Thu, evening\s*$/);
+	// The note, in its sheet: its line then says its start.
+	const note = await openSheet(page, page, 'Tell me something else about your week');
+	await note
+		.getByRole('textbox', { name: /^Anything else about your schedule\?/ })
+		.fill('Night shifts every other week');
+	await page.keyboard.press('Escape');
+	await expect(note).toBeHidden();
+	await expect(other).toHaveAccessibleName(
+		/^Tell me something else about your week\s*Night shifts…\s*$/
+	);
+	await captureScreen(page, testInfo, 'onboarding-classes');
+	await auditBothThemes(page, 'classes');
+	await moveOn(page, 'continue', 'body');
+
+	expect(
+		await query(
+			`select days_per_week, available_days, session_minutes, preferred_times, constraints
+			   from schedules`
+		)
+	).toEqual([
+		{
+			days_per_week: 3,
+			available_days: ['tue', 'thu', 'sat'],
+			session_minutes: 75,
+			preferred_times: ['evening'],
+			constraints: 'Night shifts every other week'
+		}
+	]);
+	expect(
+		await query('select label, discipline, days, time_of_day from schedule_commitments')
+	).toEqual([
+		{
+			label: 'Muay Thai class',
+			discipline: 'muay_thai',
+			days: ['tue', 'thu'],
+			time_of_day: 'evening'
+		}
+	]);
+	expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
+		{ onboarding_completed: ['schedule'] }
+	]);
+
+	// Profile → Schedule reads the same week, its days a week the days ticked, and edits it.
+	await gotoHydrated(page, '/profile/schedule');
+	await expect(page.getByTestId('section-editor')).toHaveAttribute('aria-busy', 'false');
+	await expect(scheduleDays(page)).toHaveValue('3');
+	await expect(page.getByRole('textbox', { name: /^How long is a usual session/ })).toHaveValue(
+		'75'
+	);
+	await expect(page.getByTestId('commitments')).toHaveAccessibleName(
+		/^Classes already in your week\s*1\s*$/
+	);
+	expect(errors).toEqual([]);
+});
+
+test('the week: Back is the question before, and a double tap on it goes back one question only', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/profile/schedule?/save', schedule);
+	await gotoHydrated(page, '/onboarding/schedule');
+	await stepReady(page, 'schedule');
+	await questionShown(page, 'days');
+	await expect(next(page)).toHaveText('Three days, continue');
+	for (const id of ['length', 'times', 'classes']) {
+		await next(page).click();
+		await nextQuestion(page, id);
+	}
+
+	// Two clicks in a row on Back, from Classes: the first shows Time of day, and the second, on
+	// Time of day's Back in the same place, goes nowhere. (A mouse's double click: whether a phone
+	// reports a quick second tap as one is not proven here.)
+	await page.getByTestId('step-back').dblclick();
+	await questionShown(page, 'times');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('When in the day?');
+	await expect(page).toHaveURL('/onboarding/schedule');
+
+	// From Session length: the first shows Days, whose Back is the link to the step before; the
+	// second leaves nothing.
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'length');
+	await page.getByTestId('step-back').dblclick();
+	await questionShown(page, 'days');
+	await expect(page).toHaveURL('/onboarding/schedule');
+	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/exercises');
+});
+
+/** Five days a week on Monday to Saturday, as Profile → Schedule can store them. */
+const fiveOfSix = {
+	daysPerWeek: 5,
+	availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+	preferredTimes: [],
+	commitments: []
+};
+const weekDays = () => query('select days_per_week, available_days from schedules');
+
+test('the week: Days unticked below the days a week stored, Back and Finish later store the days ticked as its number', async ({
+	page,
+	request
+}) => {
+	const week = page.getByTestId('available-days');
+	for (const leave of ['step-back', 'finish-later'] as const) {
+		await profileAction(request, '/profile/schedule?/save', fiveOfSix);
+		await gotoHydrated(page, '/onboarding/schedule');
+		await stepReady(page, 'schedule');
+		await expect(next(page)).toHaveText('Six days, continue');
+
+		// Four ticked under the five stored: leaving saves the step as an edit, the days a week
+		// four, where the schema would refuse five sessions on four days.
+		for (const name of ['Friday', 'Saturday']) {
+			await week.getByRole('checkbox', { name, exact: true }).uncheck();
+		}
+		await expect(next(page)).toHaveText('Four days, continue');
+		await page.getByTestId(leave).click();
+		if (leave === 'step-back') {
+			await expect(page).toHaveURL('/onboarding/exercises');
+			await stepReady(page, 'exercises');
+		} else {
+			await expect(page).toHaveURL('/today');
+		}
+		expect(await weekDays(), leave).toEqual([
+			{ days_per_week: 4, available_days: ['mon', 'tue', 'wed', 'thu'] }
+		]);
+		expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
+			{ onboarding_completed: [] }
+		]);
+	}
+});
+
+test('the week: an answer an earlier Continue stored, changed back on its question, is saved by Finish later', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/profile/schedule?/save', { ...schedule, sessionMinutes: 75 });
+	const minutesStored = () => query('select session_minutes from schedules');
+	await gotoHydrated(page, '/onboarding/schedule');
+	await stepReady(page, 'schedule');
+	await expect(next(page)).toHaveText('Three days, continue');
+	await next(page).click();
+	await nextQuestion(page, 'length');
+	const minutes = page.getByRole('spinbutton', { name: 'How long is a session?', exact: true });
+	await expect(minutes).toHaveValue('75');
+
+	// 90 on Length, then Back: Days' next Continue stores the 90 along with the days.
+	await minutes.fill('90');
+	await minutes.press('Enter');
+	await expect(minutes).toHaveValue('90');
+	await page.getByTestId('step-back').click();
+	await nextQuestion(page, 'days');
+	await next(page).click();
+	await nextQuestion(page, 'length');
+	await expect(minutes).toHaveValue('90');
+	expect(await minutesStored()).toEqual([{ session_minutes: 90 }]);
+
+	// Stepped back to 75, then Finish later: the server holds the 90, so the step saves the 75.
+	const fewer = page.getByRole('button', { name: 'Decrease How long is a session?', exact: true });
+	for (const shown of ['85', '80', '75']) {
+		await fewer.click();
+		await expect(minutes).toHaveValue(shown);
+	}
+	await page.getByTestId('finish-later').click();
+	await expect(page).toHaveURL('/today');
+	expect(await minutesStored()).toEqual([{ session_minutes: 75 }]);
+	expect(await query('select onboarding_completed from athlete_profiles')).toEqual([
+		{ onboarding_completed: [] }
+	]);
+});
+
+test('the week: left as it was or with no day ticked it keeps the days stored, and Continue stores the days ticked', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/profile/schedule?/save', fiveOfSix);
+	const asProfileSaved = [
+		{ days_per_week: 5, available_days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'] }
+	];
+	const week = page.getByTestId('available-days');
+
+	// Left as it was: Back saves nothing, so Profile's five of six stay.
+	await gotoHydrated(page, '/onboarding/schedule');
+	await stepReady(page, 'schedule');
+	await expect(next(page)).toHaveText('Six days, continue');
+	await page.getByTestId('step-back').click();
+	await expect(page).toHaveURL('/onboarding/exercises');
+	await stepReady(page, 'exercises');
+	expect(await weekDays()).toEqual(asProfileSaved);
+
+	// Every day unticked, Days cannot go on: Finish later leaves it as stored, and saves nothing.
+	await gotoHydrated(page, '/onboarding/schedule');
+	await stepReady(page, 'schedule');
+	for (const name of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) {
+		await week.getByRole('checkbox', { name, exact: true }).uncheck();
+	}
+	await expect(next(page)).toHaveText('Continue');
+	await expect(next(page)).toBeDisabled();
+	await page.getByTestId('finish-later').click();
+	await expect(page).toHaveURL('/today');
+	expect(await weekDays()).toEqual(asProfileSaved);
+
+	// Continue on Days, nothing changed: the days a week are the days ticked, six (spec Q2).
+	await gotoHydrated(page, '/onboarding/schedule');
+	await stepReady(page, 'schedule');
+	await expect(next(page)).toHaveText('Six days, continue');
+	await next(page).click();
+	await nextQuestion(page, 'length');
+	expect(await weekDays()).toEqual([
+		{ days_per_week: 6, available_days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'] }
+	]);
+});
+
 test('review: lifts by name with how each was found, and Edit comes back to the review', async ({
 	page,
 	request
@@ -1578,14 +1979,24 @@ test('review: lifts by name with how each was found, and Edit comes back to the 
 	// A strength goal only: no running or Muay Thai, so no specifics block.
 	await expect(block(page, 'specifics')).toHaveCount(0);
 
-	// Edit → change → Continue: back to the review, not on to body.
+	// Edit → change → Continue: back to the review, not on to body. One more day ticked on Days,
+	// then each of the week's questions goes on to the next, and the last to the review.
 	await expect(block(page, 'schedule')).toContainText('3 days a week');
 	await block(page, 'schedule').getByRole('link', { name: 'Edit Schedule' }).click();
 	await expect(page).toHaveURL('/onboarding/schedule?then=review');
 	await stepReady(page, 'schedule');
 	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
-	await scheduleDays(page).fill('4');
-	await expect(scheduleDays(page)).toHaveValue('4');
+	await expect(next(page)).toHaveText('Three days, continue');
+	await page
+		.getByTestId('available-days')
+		.getByRole('checkbox', { name: 'Thursday', exact: true })
+		.check();
+	await expect(next(page)).toHaveText('Four days, continue');
+	for (const id of ['length', 'times', 'classes']) {
+		await next(page).click();
+		await nextQuestion(page, id);
+		await expect(page).toHaveURL('/onboarding/schedule?then=review');
+	}
 	await moveOn(page, 'continue', 'review');
 	await expect(block(page, 'schedule')).toContainText('4 days a week');
 	expect(await query('select days_per_week from schedules')).toEqual([{ days_per_week: 4 }]);
