@@ -1166,8 +1166,9 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   top line and the page scrolls; it never starts above it. Centred, a screen sits by its own
   height, so Done is 27 px lower on an exercise's first set than on its next (known-issues). The
   top line has no bar: the × sits 48 px in and 40 px down, the clock 48 px from the right edge.
-  The set this device kept is painted in the same column before the app starts. All exercises,
-  the numbers and the set's other sheets are 480 px dialogs centred in the window. The rules are
+  The set this device kept is painted in the same column before the app starts. The
+  numbers and the set's other sheets are 480 px dialogs centred in the window; All exercises
+  (v2/11d) is the 390 px column read from the top, its heading 40 under the top line. The rules are
   `/workout`'s page CSS and `TopLine`'s, not the Shell's, which is inlined into the run and class
   pages too (they move when the run, v2/13d, and the class, v2/13f, take focus mode).
 - **Run and class pages.** The header spans the page; under it the side column

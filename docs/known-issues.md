@@ -553,6 +553,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   exercise with a warm-up set can read '1 of 5 sets' on All exercises and 'set 1 of 4' on its
   set. Closes when both count the same sets (v2/11f or a later row), with a test over a kit that
   has a warm-up.
+- **A row tapped on All exercises during a rest does not show that exercise (v2/11d review).** The
+  `goTo` reducer leaves `device.rest` alone, so the resting screen stays the whole screen, with the
+  focus on the page, and Start next set then goes back to the rest's exercise
+  (`restCleared`). The spec is silent on a tap during a rest; the old sheet did the same. Closes
+  when a tap during a rest either ends it or is honoured by Start next set, on the owner's call.
 - **Paper's desktop plate words differ from the phone's** ('What goes on the bar', 'Plates at this
   gym'); the app uses the phone's ('Plates per side', 'Bar and plates'), at every width. Closes
   when Paper agrees, or with v2/25.

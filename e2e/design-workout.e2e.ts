@@ -487,6 +487,8 @@ test.describe('/design → Workout', () => {
 		await rows.filter({ hasText: 'A2 Plank' }).click();
 		await expect(exercises).toBeHidden();
 		await expect(panel.getByTestId('exercises-handed')).toHaveText('Handed back: now Plank');
+		// The row that held the focus is gone: the focus goes back to the button that showed it.
+		await expect(opener).toBeFocused();
 		await opener.click();
 		await expect(exercises.locator('[aria-current="step"]')).toContainText('A2 Plank');
 		await expectNoSideScroll(page);

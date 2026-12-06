@@ -38,6 +38,11 @@ describe('TopLine’s back link', () => {
 		expect(draw({})).toContain('class="close"');
 	});
 
+	it('leaves out its heading when a screen in its place has the page’s h1 (All exercises)', () => {
+		expect(draw({ back: back('Back squat'), heading: false })).not.toContain('<h1');
+		expect(draw({ back: back('Back squat') })).toContain('<h1');
+	});
+
 	it('keeps the workout’s title as the visually hidden heading', () => {
 		expect(draw({ back: back('Workout') })).toMatch(/<h1 class="visually-hidden">Intervals<\/h1>/);
 	});

@@ -695,10 +695,23 @@
 		void focusWhenFree(() => document.getElementById('exercises-title'));
 	}
 
+	/**
+	 * The set's screens take no touch for a double tap's interval after the screen closes: the
+	 * second click of a double tap on a row or the way back would land on the set or rest under it,
+	 * and log a set or pick an effort nobody chose. (The old sheet's modal dialog held the page
+	 * through its closing motion.) The heading's focus waits for it (focusWhenFree retries).
+	 */
+	let settling = $state(false);
+	function settle() {
+		settling = true;
+		setTimeout(() => (settling = false), 400);
+	}
+
 	/** Back to the set, from the top line's way back or Escape: the focus on the clock. */
 	function closeAside() {
 		if (aside === null) return;
 		aside = null;
+		settle();
 		void focusWhenFree(() => document.querySelector<HTMLElement>('[data-testid="workout-clock"]'));
 	}
 
@@ -706,6 +719,7 @@
 	function goToExercise(position: number) {
 		if (aside === null) return;
 		aside = null;
+		settle();
 		goTo(position);
 		void focusWhenFree(
 			() => document.querySelector<HTMLElement>(SET_HEADING) ?? document.getElementById('main')
@@ -939,7 +953,7 @@
 
 <div class="main" data-testid="workout-main">
 	<!-- The set's screens stay mounted while All exercises shows, hidden: nothing in them is lost. -->
-	<div class="screens" hidden={asideShown || undefined}>
+	<div class="screens" hidden={asideShown || undefined} inert={settling || undefined}>
 		{#key screenKey}
 			{#if resting}
 				<RestScreen
@@ -1076,7 +1090,14 @@
 		{/key}
 	</div>
 	{#if Exercises && aside === 'exercises'}
-		<Exercises {view} {items} current={slot?.position} ongo={goToExercise} onadd={openPicker} />
+		<Exercises
+			{view}
+			{items}
+			current={slot?.position}
+			ongo={goToExercise}
+			onadd={openPicker}
+			onaddintent={prefetchPicker}
+		/>
 	{/if}
 	{#if Stepper && screen}
 		{@const set = screen}

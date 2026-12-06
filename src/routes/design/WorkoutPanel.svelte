@@ -9,6 +9,7 @@
   hold's clock alone, 28 seconds into a 0:45 hold and counting on.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { HistoryRequest } from '#lib/client/workout/exercise-history.ts';
 	import {
 		addRest,
@@ -180,8 +181,12 @@
 		listing = true;
 	}
 
+	/** The button that showed All exercises' specimen: the focus returns to it. */
+	let opener: HTMLElement | null = null;
+
 	async function openExercises(event: MouseEvent) {
 		focusOn(event);
+		opener = event.currentTarget as HTMLElement;
 		if (import.meta.env.SSR) return;
 		if (going) return void (going = false);
 		Exercises ??= (await import('../workout/ExercisesScreen.svelte')).default;
@@ -377,11 +382,15 @@
 						set: item.position === current ? 'Set 2 of 2' : undefined
 					}))}
 					{current}
-					ongo={(position) => {
+					ongo={async (position) => {
 						current = position;
 						going = false;
 						exercisesSaid = `now ${EXERCISE_ITEMS.find((item) => item.position === position)?.name}`;
+						// The screen that held the focus is gone: back to the button that showed it.
+						await tick();
+						opener?.focus();
 					}}
+					onaddintent={() => {}}
 					onadd={() =>
 						(exercisesSaid = 'Add an exercise: the workout opens the picker over this screen')}
 				/>

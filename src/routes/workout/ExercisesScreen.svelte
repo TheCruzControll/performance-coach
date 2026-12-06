@@ -29,11 +29,13 @@
 		current?: number;
 		/** Makes the exercise at `position` current. */
 		ongo: (position: number) => void;
-		/** Add an exercise: the picker. */
+		/** Add an exercise: the picker, over this screen. */
 		onadd: (event: MouseEvent) => void;
+		/** Add an exercise's first touch: fetch the picker. */
+		onaddintent: () => void;
 	}
 
-	let { view, items, current, ongo, onadd }: Props = $props();
+	let { view, items, current, ongo, onadd, onaddintent }: Props = $props();
 
 	const started = $derived(Date.parse(view.workout.startedAt));
 	const stopwatch = $derived(
@@ -78,7 +80,14 @@
 				</li>
 			{/each}
 		</ol>
-		<MenuRow quiet plus onclick={onadd} data-testid="exercise-list-add">Add an exercise</MenuRow>
+		<MenuRow
+			quiet
+			plus
+			haspopup
+			onpointerdown={onaddintent}
+			onclick={onadd}
+			data-testid="exercise-list-add">Add an exercise</MenuRow
+		>
 	</div>
 </section>
 

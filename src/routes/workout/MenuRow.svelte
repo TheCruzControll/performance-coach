@@ -25,6 +25,8 @@
 		opens?: boolean;
 		/** It moves on, to a screen or another step: a chevron, and no popup. */
 		next?: boolean;
+		/** It opens a dialog, with the icon it has (Add an exercise's +): aria-haspopup alone. */
+		haspopup?: boolean;
 		/** Its first touch: fetch what it opens. */
 		onpointerdown?: () => void;
 		/** Quiet words at its end. */
@@ -59,6 +61,7 @@
 		href,
 		opens = false,
 		next = false,
+		haspopup = false,
 		onpointerdown,
 		trailing,
 		current = false,
@@ -88,7 +91,7 @@
 	disabled={href ? undefined : disabled}
 	aria-busy={busy ? 'true' : undefined}
 	aria-describedby={describedby}
-	aria-haspopup={opens ? 'dialog' : undefined}
+	aria-haspopup={opens || haspopup ? 'dialog' : undefined}
 	aria-current={current ? 'step' : undefined}
 	data-testid={testId}
 >

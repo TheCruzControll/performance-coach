@@ -24,6 +24,8 @@
 		title: string | null;
 		/** The ×: the workout menu's trigger. */
 		close?: Snippet;
+		/** The workout's title is drawn as the page's h1; false when a screen in its place has its own. */
+		heading?: boolean;
 		/** The way back, in the ×'s place: its words after the chevron, test id and tap. */
 		back?: { label: string; testid: string; onclick: () => void };
 		/** The sync status, once it has loaded. */
@@ -32,7 +34,7 @@
 		time?: Snippet;
 	}
 
-	let { title, close, back, status, time }: Props = $props();
+	let { title, heading = true, close, back, status, time }: Props = $props();
 
 	/** Between the word and the clock, as Paper's one text draws it: U+0020 U+00B7 U+0020. A value, not
 	    markup, which Svelte would trim. */
@@ -40,7 +42,7 @@
 </script>
 
 <header class="top" data-testid="workout-header">
-	<h1 class="visually-hidden">{title ?? 'Workout'}</h1>
+	{#if heading}<h1 class="visually-hidden">{title ?? 'Workout'}</h1>{/if}
 	{#if back}
 		<button type="button" class="back-link" onclick={back.onclick} data-testid={back.testid}
 			><Icon name="chevron-left" size={16} /> {back.label}</button

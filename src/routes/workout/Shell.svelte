@@ -72,8 +72,9 @@
     alone once a change has waited. Both are the view's full-height column, at a desk its centred
     one.
   - focus, a screen in the set's place (v2/11d, ActiveWorkout.aside): the strength view's All
-    exercises. The top line holds its way back ('‹ Back squat') in the ×'s place, with no sync
-    status and no clock; the set is kept under it, hidden.
+    exercises. The top line holds its way back ('‹ Back squat') in the ×'s place, with no clock
+    and no title of its own (the screen's heading is the page's one h1), and the sync word only
+    while a change needs a look or a set is not saved; the set is kept under it, hidden.
   - focus, a view's own back (v2/13, ActiveWorkout.back): a screen that is not the workout's main
     one (the run's Segments, a class's How was it?) takes the ×'s place for a back link worded as
     it asks ('‹ Interval 3'), with no clock. A class has no clock in the line at all, whatever it
@@ -213,6 +214,16 @@
 	);
 	/** Finished came from this page's Finish: its heading takes the focus. */
 	let landed = $state(false);
+
+	/**
+	 * A failed save stays in the top line under a screen in the set's place (ActiveWorkout.aside),
+	 * which hides the set's own not-saved line and its Try again: the sync word, when a change needs a
+	 * look or a set this device could not save is waiting. (Departs from Paper D1, which draws none.)
+	 */
+	const asideNeedsLook = $derived(
+		sync?.state === 'attention' ||
+			(restore.phase === 'active' && restore.snapshot.notSaved.length > 0)
+	);
 
 	/**
 	 * The top line's way back, in the ×'s place (TopLine.svelte): Done's, else a screen in the set's
@@ -392,7 +403,11 @@
 		<!-- Done, and a view's own screen (ActiveWorkout.back), have the way back in the ×'s place, and
 		     no clock; Finished, the sync status alone, once a change has waited (v2/10g). A class has
 		     no clock in the line (v2/13, F7). -->
-		<Focus title={waiting ? null : (shown?.workout.title ?? 'Workout')} back={topBack}>
+		<Focus
+			title={waiting ? null : (shown?.workout.title ?? 'Workout')}
+			heading={!active.aside}
+			back={topBack}
+		>
 			{#snippet close()}
 				{#if shown && restore.phase === 'active' && Menu && active.store}
 					<Menu
@@ -405,7 +420,7 @@
 				{/if}
 			{/snippet}
 			{#snippet status()}
-				{#if !active.aside && (restore.phase !== 'completed' || syncWaited)}{@render syncStatus()}{/if}
+				{#if (!active.aside || asideNeedsLook) && (restore.phase !== 'completed' || syncWaited)}{@render syncStatus()}{/if}
 			{/snippet}
 			{#snippet time()}
 				{#if shown && Clock && restore.phase === 'active' && !reviewing && !active.back && !active.aside && shown.workout.kind !== 'other'}<Clock
