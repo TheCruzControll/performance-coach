@@ -1329,6 +1329,7 @@ same handle), and Body weight's own load is that read and `weightScreen`.
 `scripts/explain/analytics-dataset.ts` gives the explain owner two years of weigh-ins, five a
 week, and an active goal with its milestones (`generateWeightHistory`), so `/progress weight` at
 every period and the home's loads read a real record.
+
 ## Reviews write themselves (v2/17b)
 
 Measured by CI run 47642894203 at head 6244a4dc, against `ca9272c1` (main before the row).
