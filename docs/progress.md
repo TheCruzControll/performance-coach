@@ -158,6 +158,20 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **A screen drawn under the finger ignores a double tap's second click (the live strength workout,
+  found by the `v2/11d` review).** A fast double tap on Done landed its second click on Start next
+  set or an effort chip, and one on Start next set landed on the next set's Done and logged a set
+  nobody did. `settle()`, which `v2/11d` gave All exercises, is now `createSettle` in
+  `src/routes/workout/settle.ts`, and StrengthView opens its 400 ms window whenever the screen drawn
+  in the set's place changes (the screen key, or Try again saving on the resting screen): the
+  screens are `inert` for it. A screen drawn after a key opens none, so a keyboard user's focus
+  moves as before, and a focus move after a tap waits for the window. The window is an animation on
+  the document's timeline, not a timer, so a test's paused clock does not hold it open, and it is
+  ended if the view goes. A rest ending by itself changes no screen, so it needs none. The run and
+  the class are one screen each and swap nothing. Unit: `settle.test.ts`. e2e: three tests in
+  `workout-log.e2e.ts` (a double tap on Done, one on Start next set, a tap after the window), which
+  are CI's to prove. `precacheKb` and `precacheFiles` are not changed; the one small file joins the
+  `/workout` chunk, which CI measures.
 - **Instrument v2 Body weight as a Progress view (`v2/18c`), the third of six for `v2/18`.**
   `/progress?view=weight` is a view (`params.ts`, `Body weight · Progress`) and the home's Body
   weight row links to it, in one decimal and in every home state (the weight read joins the home's
