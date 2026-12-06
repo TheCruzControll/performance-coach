@@ -1,7 +1,9 @@
 /**
- * The cycle review as the screen shows it (CycleReview.svelte), arranged on the server from the
- * stored snapshot and findings (domain/programming/review/cycle.ts) and the block's progression as
- * logged now (getCycleReviewView), so the screen computes nothing. Sections, in screen order:
+ * The cycle review as the screen shows it (CycleReview.svelte, and Parts.svelte for its pages),
+ * arranged on the server from the stored snapshot and findings (domain/programming/review/cycle.ts)
+ * and the block's progression as logged now (getCycleReviewView), so the screen computes nothing.
+ * What the review says (its statement, rows and pages) is review-words.ts's; each section is a page
+ * of its own, in this order:
  *
  * - goal progress: a card per goal and area
  * - strength progression: an estimated 1RM line per judged exercise (small multiples, at most
@@ -28,13 +30,31 @@ import type {
 	CycleReviewView,
 	ReviewListItem
 } from '#lib/server/services/reviews/index.ts';
-import { rangeTable, rowsHeight } from '#lib/ui/charts/bar-model.ts';
+import { rangeTable } from '#lib/ui/charts/bar-model.ts';
 import { lineTable, type LineChartData } from '#lib/ui/charts/line-model.ts';
 import { SERIES_TOKEN } from '#lib/ui/charts/palette.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
 import { dayMonth, slotWords } from '../../progress-words.ts';
-import type { Narration, ReviewRow } from './load.ts';
+import type { Narration } from './load.ts';
 import type { NextCycleView } from './next-cycle-data.ts';
+import { nextBlockFact, type NextBlockFact } from './next-block-facts.ts';
+import {
+	BLOCK_STALE_WORDS,
+	blockDetailLines,
+	blockParts,
+	blockSpan,
+	blockStatement,
+	blockTitle,
+	exercisesPage,
+	goalsPage,
+	leadLift,
+	sessionsValue,
+	type DetailLine,
+	type ExercisesPage,
+	type GoalsPage,
+	type PartWords,
+	type SessionCounts
+} from './review-words.ts';
 import { item, type ItemView, type LineChartView, type SectionView } from './sections.ts';
 
 /**
@@ -65,14 +85,27 @@ export interface CycleReviewData {
 	kind: 'cycle';
 	id: string;
 	key: string;
-	/** The block's name. */
+	/** The block's name ('Base'); null before M6, which stored none. */
+	name: string | null;
+	/** 'Base block' (review-words.ts blockTitle): the top line's, the list's and the document's. */
 	title: string;
-	/** 'Mon 26 Oct – Sun 22 Nov'. */
-	dates: string;
+	/** 'Four weeks, 5 October to 1 November', the detail page's subline; null with no dates. */
+	span: string | null;
 	/** How many weeks the block spans, for the reading's being-written words; null before M6. */
 	weeks: number | null;
 	summary: string;
 	legacy: boolean;
+	/**
+	 * What the block came to, one sentence (review-words.ts blockStatement): 'Base is done. Build is
+	 * ready to start'; a legacy review's is its stored summary.
+	 */
+	statement: string;
+	/** Sessions done against planned, from the snapshot; null for a legacy review. */
+	counts: SessionCounts | null;
+	/** The Sessions row's value ('23 of 24'); null for a legacy review, which has no row. */
+	sessions: string | null;
+	/** The lift with the most sessions (spec 4.4), 'Back squat' and 'Up 5 kg'; null with no progression. */
+	leadLift: { name: string; value: string } | null;
 	adherence: {
 		pct: number | null;
 		text: string | null;
@@ -81,17 +114,26 @@ export interface CycleReviewData {
 		counts: { label: string; value: number; words: string }[];
 	} | null;
 	sections: SectionView[];
-	/** Training logged in the block since it was computed; null when up to date. */
-	stale: { words: string; detail: string } | null;
-	/** Earlier cycles' reviews, newest first, as the list's rows. */
-	earlier: ReviewRow[];
-	/** The version its decision planned, in History; null until one is. */
-	history: { version: number; label: string } | null;
+	/** Training logged in the block since it was computed (no Refresh: it shows the block as it was). */
+	stale: string | null;
 	writeUp: string | null;
 	/** The write-up as the screen first shows it (load.ts loadReviews); absent before M6. */
 	narration?: Narration;
 	/** The next block's card (next-cycle-data.ts); null with none to decide or show. */
 	next: NextCycleView | null;
+	/** What the review says of the next block once decided (next-block-facts.ts). */
+	nextFact: NextBlockFact | null;
+	/** The block in detail's lines (D2), each opening its page; none for a review written before M6. */
+	detail: DetailLine[];
+	/** Goals, as the block sees them (D3); null for a legacy review. */
+	goals: GoalsPage | null;
+	/** Exercises to keep or swap (D4); null with none judged. */
+	exercises: ExercisesPage | null;
+	/**
+	 * Every page of the review, the detail first (`?part=`): what +page.ts allows (any other is the
+	 * 404 page) and what each says (review-words.ts blockParts).
+	 */
+	parts: PartWords[];
 }
 
 const WATCH: readonly FindingLevel[] = ['low', 'watch'];
@@ -192,8 +234,7 @@ function liftChart(
 		title: data.title,
 		context: ['The block', 'Estimated', 'Per session'],
 		summary: `${way}${by} from the first session to the last: ${number(a)} to ${number(b)}${NBSP}${unit}.`,
-		table: lineTable(data, 'Session'),
-		height: '9rem'
+		table: lineTable(data, 'Session')
 	};
 }
 
@@ -235,7 +276,6 @@ function distanceChart(
 		context: ['The block', 'Calculated', 'Per week'],
 		summary: `${number(total)}${NBSP}${unit} over the block: ${number(first)}${NBSP}${unit} in its first week, ${number(last)}${NBSP}${unit} in its last.`,
 		table: lineTable(data),
-		height: '9rem',
 		countedFrom
 	};
 }
@@ -393,8 +433,7 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 								'Calculated'
 							],
 							summary: `${within} of ${plural(rows.length, 'group')} within range on average.`,
-							table: rangeTable(setsData),
-							height: rowsHeight(rows.length)
+							table: rangeTable(setsData)
 						}
 					: null
 			}
@@ -438,32 +477,57 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 }
 
 /**
- * A cycle review as the screen shows it: `items` is the list page (a legacy review's dates),
- * `rows` its cycle rows (cycleRows), whose earlier reviews it links to, and `next` its next-block
- * card (nextCycleView).
+ * The next block's name, for the exercises page: the default preview's while it is to decide, the
+ * snapshot's once it is planned; null when neither names one.
+ */
+function nextBlockName(view: CycleReviewView): string | null {
+	return (
+		view.previews[0]?.block.name.trim() ||
+		(view.decision.state === 'applied' ? view.snapshot?.next?.name.trim() : null) ||
+		null
+	);
+}
+
+/**
+ * A cycle review as the screen shows it: `items` is the list page (a legacy review's dates and name),
+ * `next` its next-block card (nextCycleView) and `today` the owner's day, for the title's year.
  */
 export function cycleReviewData(
 	view: CycleReviewView,
 	items: readonly ReviewListItem[],
-	rows: readonly ReviewRow[],
-	next: NextCycleView | null = null
+	{ next = null, today }: { next?: NextCycleView | null; today?: IsoDate } = {}
 ): CycleReviewData {
 	const { snapshot, review, decision } = view;
 	const self = items.find((i) => i.id === review.id);
 	const from = snapshot?.block.from ?? self?.startsOn ?? null;
 	const to = snapshot?.block.to ?? self?.endsOn ?? null;
 	const found = snapshot?.brief.findings.find((f) => f.id === 'adherence');
-	const counts = snapshot?.adherence;
-	const changes = view.laterChanges;
+	const counts = snapshot?.adherence ?? null;
+	const sections = cycleSections(view);
+	const words = { legacy: view.legacy, summary: review.summary, snapshot, sections, next };
+	const goals = snapshot && !view.legacy ? goalsPage(snapshot) : null;
+	const exercises =
+		snapshot && !view.legacy
+			? exercisesPage(snapshot, view.previews[0]?.decisions ?? [], nextBlockName(view))
+			: null;
 	return {
 		kind: 'cycle',
 		id: review.id,
 		key: cycleKey(review.id),
-		title: snapshot?.block.name ?? 'Cycle review',
-		dates: from && to ? `${shortDate(from)} – ${shortDate(to)}` : '',
+		name: snapshot?.block.name ?? null,
+		title: blockTitle(
+			snapshot?.block.name ?? self?.name ?? null,
+			from,
+			today ?? to ?? from ?? '1970-01-01'
+		),
+		span: from && to ? blockSpan(from, to) : null,
 		weeks: snapshot?.block.weeks ?? null,
 		summary: review.summary,
 		legacy: view.legacy,
+		statement: blockStatement(words),
+		counts: counts && { completed: counts.completed, planned: counts.planned },
+		sessions: sessionsValue(counts),
+		leadLift: leadLift(sections),
 		adherence:
 			found && counts
 				? {
@@ -478,25 +542,14 @@ export function cycleReviewData(
 						}))
 					}
 				: null,
-		sections: cycleSections(view),
-		stale: view.stale
-			? {
-					words: `Computed before ${plural(changes, 'later change')}`,
-					detail: 'You’ve logged training in this block since. It shows the block as it was then.'
-				}
-			: null,
-		earlier: rows.filter(
-			(r) =>
-				r.state === 'reviewed' && r.key !== cycleKey(review.id) && from && r.weekStartsOn < from
-		),
-		history:
-			decision.state === 'applied' && decision.versionNumber !== null
-				? {
-						version: decision.versionNumber,
-						label: `See version ${decision.versionNumber} in History`
-					}
-				: null,
+		sections,
+		stale: view.stale ? BLOCK_STALE_WORDS : null,
 		writeUp: view.writeUp.state === 'written' ? view.writeUp.text : null,
-		next
+		next,
+		nextFact: nextBlockFact(next, decision.state === 'applied' ? decision.versionNumber : null),
+		detail: blockDetailLines(words),
+		goals,
+		exercises,
+		parts: blockParts(words, { goals, exercises })
 	};
 }

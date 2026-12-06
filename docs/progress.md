@@ -46,9 +46,9 @@ and updates milestones.md.
   (`tests/integration/coach/source-links.test.ts`) opens every ref and link every producer hands
   out. The pain report's source is v2/20c's.
 - Zod and the training and workout schemas are no longer precached: only the sync sheet's Fix loads
-  them, for a check the server makes anyway, so they join `CACHED_ON_FIRST_USE` (about 55 KB, an
-  estimate; the budgets job measures it). An audit of the rest of the precache found nothing else
-  that is idle offline. `precacheKb` and `precacheFiles` are unchanged.
+  them, for a check the server makes anyway, so they join `CACHED_ON_FIRST_USE` (CI run
+  47682057830 measured six files and 54.9 KB less: 286 files, 1,036.0 KB). An audit of the rest of
+  the precache found nothing else that is idle offline. `precacheKb` and `precacheFiles` are unchanged.
 - Real-user monitoring (`vitals.ts` and `web-vitals`) is no longer precached: it is cached on first
   use (`CACHED_ON_FIRST_USE`, `scripts/lib/precache-scope.ts`), which frees 9.7 KB and two files of
   the precache (CI run 47675541150: 292 files, 1,085.2 KB decoded against main's 294 and 1,094.9), and
@@ -289,6 +289,23 @@ and updates milestones.md.
   while a post is on its way, Change next week keeps the focus when it fails, a Keep refused after
   its sheet closed says so on the page, and Keep's success focuses the review's title. Nothing
   stored changes. The e2e specs, the budgets and the axe runs are CI's to prove.
+- **Instrument v2 a block review is a statement, its facts and its detail (`v2/17f`), the sixth of
+  eight for `v2/17`.** `CycleReview.svelte` opens as a week does: its top line ('Base block'), the
+  statement in 32/38 (`blockStatement`: 'Base is done. Build is ready to start'), the coach's words,
+  one out-of-date line (no Refresh: it shows the block as it was), and the facts as static rows
+  (Sessions, the lift with the most sessions, 'Up 5 kg') over a row to 'The block in detail', whose eight
+  lines (Sessions, Goals, Strength, Running, Fatigue, Hard sets, Exercises, Easier week) each open
+  a page of the same route (`?part=`, `Parts.svelte`; `next` is `v2/17g`'s and is the 404 page
+  until then). Goals says how many are on course, a row each; Exercises lists the swaps first ('Swap
+  for cable curl'), then those that stay, with no keep taps yet; every other section is its
+  statement, its items with their figures and each chart's numbers under 'See the numbers'. No
+  chart is drawn. Once the next block is decided the facts say it ('Next block' 'Planned, version
+  3', 'Not planned' or 'Out of date', then 'See it in your plan' or a line saying why), where
+  the card and 'See version 3 in History' were; while it is to decide the old card stands in the
+  What changes row's place of the facts, loaded after hydration as before, until `v2/17g`. The earlier
+  cycles' list is the reviews list's rows. `ReviewSections` and `ChartBlock` are deleted, and
+  `sections.ts` loses its chart heights. Nothing stored changes. The e2e specs, the budgets and the
+  axe runs are CI's to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's
   iPhone file (`NIGHTLY_WEBKIT` in `scripts/ci-legs.ts`, 15 minutes; the season's desktop twin

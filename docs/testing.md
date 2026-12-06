@@ -2275,17 +2275,23 @@ Authentication guards it):
     you never reviewed is a row that says 'Not reviewed': tap it, and it says 'Writing…' and opens
     the review it wrote. In airplane mode such a row says 'Offline' and does not respond, and the
     next-week decision says 'You’re offline. Decide once you’re back online.'
-17. Progress (M6, v2/17b), a cycle review on the iPhone: open Progress, then Reviews. A finished
-    block is a row in the list ('Base block'), written when you opened the list, with no 'Cycle
-    reviews' label; while a block still runs, a line under the list says when its review comes. Open
-    the row. The hero shows the block, its dates, the summary, the adherence meter, and the
-    planned, completed, skipped and missed sessions in one line. Below it come goal progress,
-    strength and endurance lines labelled estimated, accumulated fatigue, volume and intensity,
-    exercise effectiveness (Keep or Rotate), and adherence with the deload need. On the phone each
-    section shows its verdict line until you open it. If a next block is planned, its card shows its
-    title and words before its code loads: tap Not now to leave it, and Start next block only to
-    start it. In airplane mode, Start next block says 'You’re offline. Start it once you’re back
-    online.'
+17. Progress (M6, v2/17b, v2/17f), a block review on the iPhone: open Progress, then Reviews. A
+    finished block is a row in the list ('Base block'), written when you opened the list, with no
+    'Cycle reviews' label; while a block still runs, a line under the list says when its review
+    comes. Open the row: the top line has 'Reviews' to go back and the block's title; under it one
+    statement says what the block came to ('Base is done. Build is ready to start'), then the
+    coach's words, with no box and no heading. Sessions ('22 of 24') and the lift with the most
+    sessions ('Back squat', 'Up 5 kg') are rows; VoiceOver reads Sessions with its percentage. No
+    chart, meter or folding section is on the review. 'The block in detail' is a row to a page of
+    eight lines (Sessions, Goals, Strength, Running, Fatigue, Hard sets, Exercises, Easier week),
+    each opening its page; Goals says how many goals are on course with a row for each, Exercises
+    lists the swaps first, and every page has 'Review' or the block's name to go back. While a next
+    block is still to decide, its card stands in the facts, in the What changes row's place: its
+    title and words show first and the card replaces them without the rows above moving; tap Not
+    now to leave it, and Start next block only to start it. Once decided, a 'Next block' row says
+    so ('Planned, version 3', 'Not planned' or 'Out of date') with 'See it in your plan' under it.
+    'Talk it over with the coach' is the link at the foot. In airplane mode, Start next block says
+    'You’re offline. Start it once you’re back online.'
 
 18. Train (M7), the week's findings and 'Why Monday?' on the iPhone: on Train, open a week with a
     clash. The line under the position counts it ('1 heads-up this week'). Tap the line under the

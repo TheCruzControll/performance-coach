@@ -6,8 +6,8 @@
  *
  * - On time (block-end: the block's last week is fully logged and it ends this Sunday): Train is
  *   on the block's last week with nothing left to do and Today's day is the block, 'Done', with
- *   Review the block; the review
- *   shows goal progress and what changes and why; the next block starts from its preview (Next
+ *   Review the block; the review says what the block came to, its goal progress is the page the
+ *   block in detail opens, and the review shows what changes and why; the next block starts from its preview (Next
  *   Monday, the only start on offer); Train opens its week 1, whose loads read as a share of the
  *   estimated 1RM; History lists version 2 and the previous version 1, read-only; M5's inbox lists
  *   the next_cycle as applied, labelled 'Cycle review'.
@@ -125,11 +125,22 @@ async function onTime(page: Page, seeded: SeededReview, testInfo: TestInfo) {
 	const [review] = await cycleReviews(cycle.blockLineageId);
 	expect(review, 'one cycle review stored').toBeDefined();
 
-	// 2. The review: goal progress, then the next block with what changes and why.
+	// 2. The review: what the block came to, goal progress on its own page (the block in detail, then
+	// Goals), then the next block with what changes and why.
 	await expect(page.getByTestId('cycle-review')).toBeVisible();
+	await expect(page.getByTestId('review-statement')).toContainText('is done');
+	await capture(page, testInfo, '2-review');
+	await page.getByTestId('review-detail-row').click();
+	await expect(page.getByTestId('detail-line')).not.toHaveCount(0);
+	await page.locator('[data-testid="detail-line"][data-part="goals"]').getByRole('link').click();
 	const goals = page.locator('[data-testid="review-section"][data-section="goals"]');
 	await expect(goals.getByTestId('section-verdict')).not.toBeEmpty();
 	await capture(page, testInfo, '2-review-goals');
+	// The back link is one element whose href follows the part: wait for the detail page between taps.
+	await page.getByTestId('part-back').click();
+	await expect(page).toHaveURL(/\?part=detail$/);
+	await page.getByTestId('part-back').click();
+	await expect(page.getByTestId('cycle-review')).toBeVisible();
 	await expect(card(page)).toHaveAttribute('data-state', 'open');
 	const change = preview(page).getByTestId('next-cycle-changes').locator('li').first();
 	await expect(change.locator('.label')).not.toBeEmpty();

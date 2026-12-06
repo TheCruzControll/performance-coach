@@ -7,141 +7,22 @@
  */
 import { describe, expect, it } from 'vitest';
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
-import type { Finding } from '#lib/domain/programming/review/brief.ts';
 import { NBSP } from '#lib/domain/units.ts';
-import type { CycleReviewSnapshot } from '#lib/domain/programming/review/cycle-snapshot.ts';
-import type { CycleReviewView } from '#lib/server/services/reviews/index.ts';
 import { blockCountedWeeks, cycleReviewData, cycleSections, meanChip } from './cycle-data.ts';
-import type { ReviewRow } from './load.ts';
-
-const ID = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
-const SQUAT = '11111111-1111-4111-8111-111111111111';
-const CURL = '22222222-2222-4222-8222-222222222222';
-const FROM = '2026-10-26';
-const TO = '2026-11-22';
-
-const fig = (label: string, value: number | null, words: string) => ({
-	label,
-	value,
-	unit: null,
-	kind: 'calculated' as const,
-	words
-});
-
-function finding(id: string, label: string, words: string, parts: Partial<Finding> = {}): Finding {
-	return {
-		id,
-		section: id.split(':')[0] as Finding['section'],
-		label,
-		figures: [],
-		verdict: { level: 'neutral', words },
-		window: { from: FROM, to: TO, label: 'The block, 4 weeks' },
-		metricId: null,
-		sources: [],
-		...parts
-	};
-}
-
-const FINDINGS: Finding[] = [
-	finding('adherence', 'Planned against completed', '22 of 24 sessions done · On plan', {
-		figures: [fig('Adherence', 91.7, '92%')],
-		verdict: { level: 'good', words: '22 of 24 sessions done · On plan' }
-	}),
-	finding('verdicts:strength', 'Strength progression', '1 of 1 main lift progressed'),
-	finding('verdicts:mileage', 'Weekly distance', 'Within normal variation'),
-	finding('effectiveness:' + SQUAT, 'Back squat (main lift)', 'Progressed: up 7.5 kg'),
-	finding('effectiveness:' + CURL, 'Curl', 'Held: 0 kg change over 6 sessions. Stalled'),
-	finding('fatigue:load', 'Training load', 'Within normal variation'),
-	finding('fatigue:acwr', 'Acute:chronic load', 'Within the typical range'),
-	finding('recovery:sleep', 'Sleep', 'Enough'),
-	finding('fatigue', 'Accumulated fatigue', 'RPE crept up by 1', {
-		verdict: { level: 'watch', words: 'RPE crept up by 1' }
-	}),
-	finding('fatigue:deload', 'Deload need', 'A deload is worth considering'),
-	finding('volume:sets:quads', 'Quads hard sets', 'Within range in 2 of 2 weeks', {
-		figures: [fig('Achieved', 24, '24 sets'), fig('Planned', 24, '24 sets')]
-	}),
-	finding('goals:g1:strength', 'Squat 140 kg', '12.5 kg to go'),
-	finding('adherence:week:1', 'Week 1', '6 of 6 sessions done')
-];
-
-const SNAPSHOT = {
-	version: 1,
-	block: { lineage: 'l', name: 'Base', phase: 'accumulation', from: FROM, to: TO, weeks: 4 },
-	computedOn: '2026-11-23',
-	timeZone: 'America/Los_Angeles',
-	analyticsVersion: 1,
-	inputsDigest: '0123456789abcdef',
-	adherence: {
-		...{ planned: 24, completed: 22, skipped: 1, missed: 1, pct: 91.7 },
-		verdictsWithheld: false,
-		weeks: [],
-		oftenMissed: []
-	},
-	goals: [],
-	effectiveness: [
-		{
-			...{ exercise: SQUAT, main: true, verdict: 'progressed', exposures: 8 },
-			...{ firstKg: 120, lastKg: 127.5, stalled: false }
-		},
-		{
-			...{ exercise: CURL, main: false, verdict: 'held', exposures: 6 },
-			...{ firstKg: 30, lastKg: 30, stalled: true }
-		}
-	],
-	volume: [
-		{ weekStartsOn: FROM, group: 'quads', planned: 12, achieved: 10, target: [10, 20] },
-		{ weekStartsOn: '2026-11-02', group: 'quads', planned: 12, achieved: 14, target: [10, 20] }
-	],
-	fatigue: { level: 'watch', reasons: ['RPE crept up by 1'], deloadPlanned: false },
-	deloadNeed: { verdict: 'consider', reasons: ['Fatigue is watch: 1 signal'] },
-	previous: null,
-	next: null,
-	brief: {
-		kind: 'cycle',
-		from: FROM,
-		to: TO,
-		summary: 'Base: 22 of 24 sessions done.',
-		findings: FINDINGS
-	}
-} as unknown as CycleReviewSnapshot;
-
-function view(parts: Partial<CycleReviewView> = {}): CycleReviewView {
-	return {
-		review: { id: ID, summary: 'Base: 22 of 24 sessions done.' },
-		legacy: false,
-		snapshot: SNAPSHOT,
-		sections: [],
-		proposal: null,
-		decision: { state: 'none' },
-		stale: false,
-		laterChanges: 0,
-		analyticsOutdated: false,
-		writeUp: { state: 'none' },
-		previews: [],
-		firstActivity: FROM,
-		progression: {
-			lifts: [
-				{
-					exercise: SQUAT,
-					points: [
-						{ on: FROM, kg: 120 },
-						{ on: '2026-11-19', kg: 127.5 }
-					]
-				},
-				{ exercise: CURL, points: [{ on: '2026-10-28', kg: 30 }] }
-			],
-			distance: [
-				{ weekStartsOn: FROM, metres: 16093.44 },
-				{ weekStartsOn: '2026-11-02', metres: 0 },
-				{ weekStartsOn: '2026-11-09', metres: 8046.72 },
-				{ weekStartsOn: '2026-11-16', metres: 32186.88 }
-			],
-			units: { weight: 'lb', distance: 'mi' }
-		},
-		...parts
-	} as unknown as CycleReviewView;
-}
+import type { CycleReviewView } from '#lib/server/services/reviews/index.ts';
+import {
+	FINDINGS,
+	fig,
+	finding,
+	FROM,
+	ID,
+	PREVIEW,
+	SNAPSHOT,
+	SQUAT,
+	TO,
+	view
+} from './cycle-fixtures.ts';
+import { nextCycleView } from './next-cycle-data.ts';
 
 const byId = (id: string) => cycleSections(view()).find((s) => s.id === id)!;
 
@@ -420,28 +301,26 @@ describe('a figure said “a week” counts the weeks from the owner’s first a
 });
 
 describe('a cycle review as the screen shows it', () => {
-	const row = (key: string, weekStartsOn: string): ReviewRow => ({
-		...{ state: 'reviewed', key, weekStartsOn },
-		...{ title: 'Earlier block', value: '22 of 24', ready: false }
-	});
-	const rows = [row(`c-${ID}`, FROM), row('c-older', '2026-09-28'), row('b-next', '2026-11-23')];
+	const TODAY = '2026-11-23';
 
-	it('the hero, its counts, earlier cycles and the version it planned', () => {
-		const data = cycleReviewData(
-			view({
-				decision: { state: 'applied', proposalId: 'p', versionId: 'v', versionNumber: 3 }
-			}),
-			[],
-			rows
-		);
+	it('its title, what it came to, its counts, the lift with the most sessions, and the version it planned', () => {
+		const applied = view({
+			decision: { state: 'applied', proposalId: 'p', versionId: 'v', versionNumber: 3 }
+		});
+		const next = nextCycleView(applied, { today: TODAY, programStartsOn: null });
+		const data = cycleReviewData(applied, [], { next, today: TODAY });
 		expect(data).toMatchObject({
 			kind: 'cycle',
 			key: `c-${ID}`,
-			title: 'Base',
-			dates: 'Mon 26 Oct – Sun 22 Nov',
+			name: 'Base',
+			title: 'Base block',
+			span: 'Four weeks, 26 October to 22 November',
+			weeks: 4,
+			sessions: '22 of 24',
+			counts: { completed: 22, planned: 24 },
+			leadLift: { name: 'Back squat', value: expect.stringMatching(/^Up /) },
 			adherence: { pct: 91.7, text: '92%', level: 'good' },
 			stale: null,
-			history: { version: 3, label: 'See version 3 in History' },
 			writeUp: null
 		});
 		expect(data.adherence!.counts.map((c) => [c.label, c.value, c.words])).toEqual([
@@ -450,24 +329,85 @@ describe('a cycle review as the screen shows it', () => {
 			['Skipped', 1, '1 session'],
 			['Missed', 1, '1 session']
 		]);
-		expect(data.earlier.map((r) => r.key)).toEqual(['c-older']);
+		expect(data.nextFact).toEqual({
+			state: 'applied',
+			value: 'Planned, version 3',
+			rows: [
+				{
+					title: 'See it in your plan',
+					href: '/train/history/3',
+					preload: undefined,
+					testId: 'next-cycle-link'
+				}
+			]
+		});
 	});
 
-	it('out of date: how many changes since; undecided: no History link', () => {
-		const data = cycleReviewData(view({ stale: true, laterChanges: 2 }), [], rows);
-		expect(data.stale?.words).toBe('Computed before 2 later changes');
-		expect(data.history).toBeNull();
+	it('says what the block came to, naming the next one while it is to decide', () => {
+		const open = view({ previews: [PREVIEW], decision: { state: 'undecided', proposalId: 'p' } });
+		const next = nextCycleView(open, { today: TODAY, programStartsOn: null });
+		const data = cycleReviewData(open, [], { next, today: TODAY });
+		expect(data.statement).toBe('Base is done. Build is ready to start');
+		expect(data.nextFact).toEqual({ state: 'open', value: null, rows: [] });
+		expect(cycleReviewData(view(), [], { today: TODAY }).statement).toBe('Base is done');
 	});
 
-	it('written before M6: its summary and dates alone', () => {
+	it('out of date: one fixed line, never a count', () => {
+		const data = cycleReviewData(view({ stale: true, laterChanges: 2 }), [], { today: TODAY });
+		expect(data.stale).toBe(
+			'You’ve logged training in this block since. It shows the block as it was then.'
+		);
+		expect(data.nextFact).toBeNull();
+	});
+
+	it('its detail lines and pages are the block’s, the detail first, each section a page', () => {
+		const data = cycleReviewData(view(), [], { today: TODAY });
+		expect(data.detail.map((l) => l.part)).toEqual([
+			'sessions',
+			'goals',
+			'strength',
+			'endurance',
+			'fatigue',
+			'volume',
+			'effectiveness',
+			'adherence'
+		]);
+		expect(data.parts.map((p) => p.id)).toEqual(['detail', ...data.detail.map((l) => l.part)]);
+		expect(data.parts[0]).toMatchObject({ title: 'The block in detail', statement: 'Base' });
+		expect(data.parts.find((p) => p.id === 'sessions')!.statement).toBe(
+			'22 of 24 sessions done in Base'
+		);
+		// `next` is v2/17g's page: until it lands it is the 404 page.
+		expect(data.parts.map((p) => p.id)).not.toContain('next');
+	});
+
+	it('written before M6: its summary and dates alone, named by the list when it has a name', () => {
 		const item = {
 			...{ kind: 'cycle' as const, id: ID, startsOn: FROM, endsOn: TO },
-			...{ revision: 1, summary: 'Old.', legacy: true, counts: null, name: null },
+			...{ revision: 1, summary: 'Old.', legacy: true, counts: null, name: 'Old' },
 			...{ programId: null, blockLineage: null }
 		};
-		const data = cycleReviewData(view({ legacy: true, snapshot: null }), [item], rows);
-		expect(data).toMatchObject({ title: 'Cycle review', dates: 'Mon 26 Oct – Sun 22 Nov' });
+		const data = cycleReviewData(view({ legacy: true, snapshot: null }), [item], { today: TODAY });
+		expect(data).toMatchObject({
+			title: 'Old block',
+			name: null,
+			span: 'Four weeks, 26 October to 22 November',
+			statement: 'Base: 22 of 24 sessions done.',
+			sessions: null,
+			detail: [],
+			parts: [],
+			goals: null,
+			exercises: null
+		});
 		expect(data.adherence).toBeNull();
 		expect(data.sections).toEqual([]);
+		const unnamed = cycleReviewData(
+			view({ legacy: true, snapshot: null }),
+			[{ ...item, name: null }],
+			{
+				today: TODAY
+			}
+		);
+		expect(unnamed.title).toBe('Block of 26 October');
 	});
 });

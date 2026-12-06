@@ -41,9 +41,8 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   an owner with no review at all is offered none. 'Ready' is Progress's 'One to read', so no review
   is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
   form posted without JavaScript, since the list offers no week that is not reviewable yet; the
-  e2e spec fakes its answer. Until `v2/17f` a block's review in the pane is M6's, with a
-  temporary 'All reviews' link back on a phone; a weekly review's is v2/17c's, v2/17d's and
-  v2/17e's. A load writes at
+  e2e spec fakes its answer. A block's review in the pane is v2/17f's and a weekly review's is
+  v2/17c's, v2/17d's and v2/17e's. A load writes at
   most one week, the one `reviewableWeek` offers (spec 3.1), so when this week is done early (a
   Sunday after the last session) the load writes this week's review and the block's, and last week,
   if it was never opened, is a 'Not reviewed' row on that load and is written by the next one (or
@@ -57,12 +56,24 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Paper's lines lead nowhere). A baseline week's Trends line says 'Baseline established' so its note
   has a page, where spec 4.5 leaves the line out when there is no trend. Closed by: the owner's
   answers, or each default confirmed when `v2/17` merges its last sub-row.
-- **The block review still draws what the weekly review no longer does (`v2/17d`).** `CycleBody`
-  keeps `ReviewSections` and `ChartBlock`, with the disclosures and the line charts, and `sections.ts`
-  keeps the chart data and heights both read, until `v2/17f` turns the block's sections into pages;
-  nothing in the weekly review draws a chart any more. The gallery has no shot of the week in
-  detail. Closed by: `v2/17f`, which deletes the two components and the unused fields, and adds
-  the gallery's `weekly-review-detail`.
+- **v2/17f's defaults the owner has not confirmed shape a block review's pages (spec 9.3 to 9.6,
+  Q6, Q7).** No chart is drawn on a block review either: the strength and running lines and the
+  hard-sets bars are gone, and their numbers are a table under 'See the numbers' on each section's
+  page, one under each lift's own title when there are several (Q6). Each line of the block in
+  detail opens its page (Q7). Where the spec gives the shape and not every sentence the builder
+  chose the words: Sessions adds 'in Base' to the week's ('22 of 24 sessions done in Base', 'Nothing
+  planned or done in Base'); Goals says 'Your goal is on course' or 'is not on course yet' for one
+  goal and counts 'Two of your three goals are on course' for more (a goal that spans two areas,
+  strength and running, is one goal, 'on course' only when every area is, 'behind' when any is low
+  or watch, else 'too soon'); Exercises says 'Both lifts stay for Build' for two;
+  and a lift's head shows what it changed by, not where it began. Until `v2/17g` the exercises are
+  static rows (no keep taps, no 'Tap it to keep it anyway') and the next block is its old card,
+  loaded after hydration as it was (its title and words until its code arrives), in the 'What
+  changes' row's place of the facts; the card's choices (when it starts, a kept exercise, the
+  deload) are its own state, so opening the block in detail and coming back gives the defaults
+  again, until `v2/17g` carries them in the address (`?keep`, `?deload`). The foot is 'Talk it
+  over with the coach' whatever is left to decide. Closed by: the owner's answers, or each default confirmed when
+  `v2/17` merges its last sub-row; the taps and the card by `v2/17g`.
 - **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
   `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
   `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),
@@ -117,10 +128,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   `v2/17d`, so the target is still 0.5 KB out of reach and stays open. Separately, `Parts` (3.4 KB with `ChartTable`) is
   imported in `review-body.ts`, so `scripts/check-budgets.ts` leaves it out of the awaited figure,
   although a `?part=` load awaits it before hydrating; it is under the largest import the script
-  counts (`WeeklyReview`, 4.3 KB), so nothing is hidden today. Closed by: the route reading at most
-  60.0 KB in CI (`v2/17f` deletes `ReviewSections` and `ChartBlock` from the block review's chunk),
-  and `Parts` being imported in `+page.ts` (or the script following `review-body.ts`) before
-  `v2/17f` grows it past 4.3 KB.
+  counts (`WeeklyReview`, 4.3 KB), so nothing is hidden today. `v2/17f` deletes `ReviewSections`
+  and `ChartBlock` and adds the block's pages to `Parts` (its goals, exercises and charts' numbers
+  next to the weekly ones), and makes `scripts/check-budgets.ts` follow `importParts`
+  (`AWAITED_THROUGH`), so the awaited figure counts it where it is the larger import. CI's reading
+  of `Parts` is the row's to prove (`docs/performance.md`): its first head read 60.6 KB initial JS,
+  as main, so the 60.0 KB target stays open. Closed by: the route reading at most 60.0 KB in CI.
 - **A weekly review's foot had four loose ends (`v2/17c`), three closed by `v2/17e`.** A second tap
   on the foot's Try again no longer lands on 'Talk it over with the coach' (the foot holds, busy,
   while the reading asks again); after a Refresh the title takes the focus, or a failed Refresh's

@@ -2597,7 +2597,8 @@ async function keepGoing(page: Page, testInfo: TestInfo, story: Story, week: num
 
 /**
  * The block's review against the oracle and the log: its span is the whole camp, from week 1's
- * Monday, since act 4's re-plan kept the camp one block (S6).
+ * Monday, since act 4's re-plan kept the camp one block (S6). The block in detail is open, and the
+ * Sessions page it opens is what the counts are read from.
  */
 async function checkCycleReview(page: Page, story: Story) {
 	const [live] = await query<{ lineage: string }>(
@@ -2612,9 +2613,11 @@ async function checkCycleReview(page: Page, story: Story) {
 	const weeks = await adherence(from, to, today());
 	const sum = (key: 'planned' | 'completed' | 'skipped' | 'missed') =>
 		weeks.reduce((total, week) => total + week[key], 0);
+	// The counts are the Sessions page of the block in detail, which is open.
+	await page.locator('[data-testid="detail-line"][data-part="sessions"]').getByRole('link').click();
+	await expect(page.getByTestId('review-count-planned')).toBeVisible();
 	const counts = Object.fromEntries(
 		await page
-			.getByTestId('cycle-review')
 			.locator('[data-testid^="review-count-"]')
 			.evaluateAll((spans) =>
 				spans.map((span) => [
@@ -2875,15 +2878,31 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 
 	await test.step('6. the cycle review: its figures equal the oracle and the log, then the next block', async () => {
 		await expect(page.getByTestId('cycle-review')).toBeVisible();
-		const sections = page.getByTestId('review-section');
-		const ids = await sections.evaluateAll((all) =>
-			all.map((el) => el.getAttribute('data-section'))
-		);
+		// Its sections are the pages of the block in detail: each says its verdict.
+		await page.getByTestId('review-detail-row').click();
+		// The click starts a client navigation: read the lines once the Parts page has rendered them.
+		await expect(page).toHaveURL(/\?part=detail$/);
+		await expect(page.getByTestId('detail-line').first()).toBeVisible();
+		const ids = await page
+			.getByTestId('detail-line')
+			.evaluateAll((all) => all.map((el) => el.getAttribute('data-part')!));
 		console.log(`[season] cycle review sections: ${ids.join(', ')}`);
 		expect(ids).toContain('goals');
-		for (const section of await sections.all())
-			await expect(section.getByTestId('section-verdict')).not.toBeEmpty();
+		for (const id of ids.filter((id) => id !== 'sessions')) {
+			await page
+				.locator(`[data-testid="detail-line"][data-part="${id}"]`)
+				.getByRole('link')
+				.click();
+			await expect(page.getByTestId('section-verdict'), id).not.toBeEmpty();
+			await page.getByTestId('part-back').click();
+		}
 		await checkCycleReview(page, story);
+		// Back through the block in detail to the review: the second tap waits for the first's page,
+		// as the back link is one element whose href follows the part.
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(/\?part=detail$/);
+		await page.getByTestId('part-back').click();
+		await expect(page.getByTestId('cycle-review')).toBeVisible();
 		await shoot(page, testInfo, '6-cycle-review', true);
 		const card = page.getByTestId('next-cycle');
 		await expect(card).toHaveAttribute('data-state', 'open');

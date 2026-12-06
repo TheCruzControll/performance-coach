@@ -738,13 +738,14 @@ last 12 weeks'). Both are the M6 plan's defaults and still open questions for th
   the live review under the owner's advisory lock (`createReviewsRepository(tx).lock`) in the
   create's transaction; Today and Progress's home read only (`loadReviewPrompt` writes with
   `write: true`, which v2/17h passes). `review-words.ts` composes the screens' words from the stored
-  snapshot, server-side. A weekly review's sections are pages of the same route (v2/17d): `+page.ts`
+  snapshot, server-side. A review's sections are pages of the same route (v2/17d, v2/17f): `+page.ts`
   reads `?part=` (an unknown one is a 404) and loads `Parts.svelte` for it, through `review-body.ts`;
   the server load reads nothing of the query, so moving between a review and its parts does not run
-  it. Their addresses are `review-links.ts`'s.
+  it. Their addresses are `review-links.ts`'s. A block's next block, once decided, is composed by
+  `next-block-facts.ts` as a week's next week is by `next-week-facts.ts`.
 - What is not the answer in words loads after hydration in a chunk of its own: the exercise
   page's trends (General's left with `v2/14f`, Strength's and Running's with `v2/14e`) and each
-  review's body (the weekly review's next week's card; the cycle review's sections) (`trends.ts`,
+  review's body (the weekly review's next week's card; the cycle review's next block) (`trends.ts`,
   `review-body.ts`). The server sends that part as static markup, which the
   page keeps as sent (`ServedInPlace`) until its code arrives and hydrates it in place; a failed
   chunk keeps the markup readable, with a notice and Retry.

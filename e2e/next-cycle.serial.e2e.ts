@@ -1,5 +1,6 @@
 /**
- * The next block from a cycle review (src/routes/(app)/progress/reviews/[[key]], NextCycleCard):
+ * The next block from a cycle review (src/routes/(app)/progress/reviews/[[key]], NextCycleCard, which
+ * v2/17g replaces; once planned, the review says so as rows of its facts):
  * preview it with every significant change explained, choose when it starts, adjust it, and
  * start it as a new program version.
  *
@@ -147,14 +148,18 @@ test.describe('block-end', () => {
 		await gotoHydrated(page, `/train?week=${daysBetween(begun, addDays(end, 1)) / 7 + 1}`);
 		await expect(page.getByTestId('week-lines').getByTestId('session-card').first()).toBeVisible();
 
-		// History: version 1 read-only, with its outline block; the review links to version 2.
+		// History: version 1 read-only, with its outline block; the review's row links to version 2.
 		await gotoHydrated(page, '/train/history/1');
 		await expect(page.getByTestId('older-version')).toBeVisible();
 		const [, outline] = await blocksOf(seeded.programId!, 1);
 		expect(outline).toMatchObject({ outline: true });
 		await gotoHydrated(page, `${LIST}/c-${(await cycleReviews(lineageOf(seeded)))[0]!.id}`);
-		await expect(card(page)).toHaveAttribute('data-state', 'applied');
-		await expect(page.getByTestId('review-history')).toHaveText('See version 2 in History');
+		// Planned: the review's facts say so as rows (the card is gone), the link to the plan the last.
+		await expect(page.getByTestId('next-cycle')).toHaveAttribute('data-state', 'applied');
+		await expect(page.getByTestId('next-cycle')).toContainText('Planned, version 2');
+		await expect(page.getByTestId('next-cycle-link')).toHaveText('See it in your plan');
+		await expect(page.getByTestId('next-cycle-link')).toHaveAttribute('href', '/train/history/2');
+		await expect(page.getByTestId('next-cycle-start-block')).toHaveCount(0);
 	});
 
 	test('a rotated exercise kept is planned', async ({ page }) => {

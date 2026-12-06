@@ -10,9 +10,9 @@
     failed load is the same, with Try again (board 6 "Could not load"); a bad key is the 404 page;
     a client navigation here offline is the (app) error boundary's offline state. Both are one
     readable column.
-  - The review itself (the pane): a weekly review is v2/17c's statement, reading and facts; a block
-    review is still M6's until v2/17f, with a temporary 'All reviews' link back on a phone.
-  - A part of a weekly review (`?part=`, v2/17d): the same route, read in +page.ts, which loads the
+  - The review itself (the pane): a statement, the coach's words and facts as rows, a weekly review's
+    v2/17c's and a block's v2/17f's.
+  - A part of a review (`?part=`, v2/17d, v2/17f): the same route, read in +page.ts, which loads the
     parts' code (Parts) for it, so moving between a review and its parts never runs the server load.
     The page's first heading takes the focus on arriving, and the window scrolls to the top. If the
     parts' code fails to load, the page says so with the way back (which takes the focus) and Try
@@ -25,8 +25,7 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ReviewList from './ReviewList.svelte';
-	import type { ReviewRow } from './load';
-	import { backOf } from './review-links';
+	import { backOf, detailLabel } from './review-links';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -38,7 +37,7 @@
 	let retrying = $state(false);
 	/** Each screen its own title (spec v2/17 4.9): a part's is its name, then the review's. */
 	const documentTitle = $derived.by(() => {
-		if (selected?.kind === 'weekly' && data.part !== null) {
+		if (selected && data.part !== null) {
 			const name = selected.parts.find((p) => p.id === data.part)?.title;
 			if (name) return `${name} · ${selected.title} · Performance Coach`;
 		}
@@ -87,10 +86,6 @@
 		document.getElementById('review-title')?.focus();
 	});
 </script>
-
-{#snippet earlierCycles(rows: ReviewRow[])}
-	<ReviewList {rows} selected={null} label="Earlier cycles" />
-{/snippet}
 
 <svelte:head>
 	<title>{documentTitle}</title>
@@ -149,12 +144,12 @@
 		</section>
 
 		<div class="pane">
-			{#if selected?.kind === 'weekly' && data.part !== null}
+			{#if selected && data.part !== null}
 				{#if data.Parts}
 					<data.Parts review={selected} part={data.part} />
 				{:else}
 					<!-- The parts' code did not load: the way back, and one red line with Try again. -->
-					{@const back = backOf(selected.key, data.part)}
+					{@const back = backOf(selected.key, data.part, detailLabel(selected))}
 					<section class="part-failed" data-testid="review-part-error">
 						<div class="top">
 							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by backOf (review-links.ts) -->
@@ -171,20 +166,8 @@
 					</section>
 				{/if}
 			{:else if selected && data.View}
-				<!-- A weekly review has its own way back (its top line); a block's follows v2/17f. -->
-				{#if selected.kind === 'cycle'}
-					<a
-						class="back-link to-list"
-						href={resolve('/(app)/progress/reviews/[[key]]', {})}
-						data-sveltekit-preload-data="off"
-						data-testid="back-to-reviews"
-					>
-						<Icon name="chevron-left" size={16} />All reviews
-					</a>
-				{/if}
 				{#key selected.key}<data.View
 						review={selected}
-						{earlierCycles}
 						Body={data.Body}
 						body={data.body}
 						served={data.served}
@@ -255,10 +238,6 @@
 		min-width: 0;
 	}
 
-	.to-list {
-		display: none;
-	}
-
 	.part-failed .top {
 		display: flex;
 		align-items: center;
@@ -323,10 +302,6 @@
 		.selected .list,
 		.reviews:not(.selected) .pane {
 			display: none;
-		}
-
-		.selected .to-list {
-			display: inline-flex;
 		}
 	}
 
