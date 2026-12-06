@@ -5,7 +5,8 @@
  *
  * Anything unknown (missing, misspelt, another case, an inherited key such as 'toString') is
  * refused and gives the default: the overview over DEFAULT_PERIOD (12 weeks). An old id still
- * opens the view that took its place (VIEW_ALIAS): the coach links General as ?view=general.
+ * opens the view that took its place (VIEW_ALIAS): a coach answer stored before v2/14f links
+ * General as ?view=general.
  */
 import { DEFAULT_PERIOD, parsePeriod, type Period } from '#lib/domain/analytics/period-names.ts';
 
@@ -66,8 +67,9 @@ export const VIEW_LABEL: Readonly<Record<ProgressView, string>> = {
 };
 
 /**
- * Old ids and the view each now opens (v2/14f): General became four views, and the coach's
- * dashboard link (`dashboardPath('general', …)`) opens Consistency. progressQuery never writes one.
+ * Old ids and the view each now opens (v2/14f): General became four views, and a coach link
+ * stored before it (`?view=general`) opens Consistency; the coach now links each figure's own view
+ * (`dashboardPath`). progressQuery never writes one.
  */
 const VIEW_ALIAS: Readonly<Record<string, ProgressView>> = { general: 'consistency' };
 

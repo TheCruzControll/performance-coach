@@ -228,7 +228,7 @@ describe('getWeeklyTrainingSummary', () => {
 					sources: [week, strength],
 					about: metricAbout('group_sets')
 				},
-				dashboard: dashboardPath('general', '4w'),
+				dashboard: dashboardPath('consistency', '4w'),
 				// Not reviewed yet.
 				review: null
 			});
@@ -379,7 +379,7 @@ describe('getTrainingLoad', () => {
 					about: metricAbout('srpe_load')
 				},
 				caveat: ACWR_CAVEAT,
-				dashboard: dashboardPath('general', '4w')
+				dashboard: dashboardPath('load', '4w')
 			});
 		});
 	});
@@ -506,7 +506,7 @@ describe('getPerformanceTrends', () => {
 				weeks: { from: '2026-10-05', to: '2026-11-08', count: 5 },
 				window: { from: '2026-08-17', to: '2026-11-08', label: 'Trend over the last 12 weeks' },
 				classifier: TREND_METHOD,
-				dashboard: dashboardPath('general', '12w'),
+				dashboard: dashboardPath('load', '12w'),
 				trends: [
 					{
 						metric: 'sessions',
