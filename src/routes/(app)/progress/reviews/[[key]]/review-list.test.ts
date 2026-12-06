@@ -45,6 +45,12 @@ describe('the reviews list', () => {
 		);
 	});
 
+	it('is a list to a screen reader, and no row preloads: loading Reviews writes', () => {
+		const body = html({ rows, selected: null });
+		expect(body).toMatch(/<ol\b[^>]*role="list"/);
+		expect(body).toMatch(/<ol\b[^>]*data-sveltekit-preload-data="off"/);
+	});
+
 	it('a written review is a link to it: the review to read in semibold, the others muted, sessions at the end', () => {
 		const body = html({ rows, selected: null });
 		expect(body).toMatch(/<a class="[^"]*" href="\/progress\/reviews\/c-b1"[^>]*data-strong[^>]*>/);

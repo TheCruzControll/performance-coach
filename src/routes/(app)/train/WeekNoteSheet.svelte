@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { reviewLinkPreload } from '#lib/ui/analytics/review-link.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import type { AsidePanel } from './cards.server';
@@ -60,7 +61,12 @@
 		{/if}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- paths from cards.server.ts -->
 		{#each part.links as link (link.id)}
-			<ListRow title={link.label} href={link.href} data-testid={link.id} />
+			<ListRow
+				title={link.label}
+				href={link.href}
+				data-sveltekit-preload-data={reviewLinkPreload(link.href)}
+				data-testid={link.id}
+			/>
 		{/each}
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	</section>

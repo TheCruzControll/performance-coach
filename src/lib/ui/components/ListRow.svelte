@@ -69,6 +69,8 @@
 		/** The id of the sub-screen this row opens, so closing it can put the focus back here. */
 		'data-opens'?: string;
 		'data-testid'?: string;
+		/** SvelteKit's preload mode for this link ('off' for a page whose load writes). */
+		'data-sveltekit-preload-data'?: 'hover' | 'tap' | 'off';
 	}
 
 	let {

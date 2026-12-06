@@ -2054,7 +2054,10 @@ test on `main`; the numbers in docs/performance.md come from the runs it names.
   of a view alone.
 - The reviews: `reviews`, `reviews-sections`, `review-entry`, `review-next-week`,
   `review-narrative`, `review-proposal-origin`, `cycle-review`, `next-cycle` and
-  `train-review-notice`.
+  `train-review-notice`. The same cookie fails the Reviews load (`reviews`) or only the writes it
+  makes (`reviews-write`), which leaves the due week a 'Not written yet' row.
+  On a Sunday these specs read last week's row as 'Not reviewed' (this week and the block are due),
+  and tap it to write it.
 - The seeding route: `e2e/analytics-support.ts` posts to `/api/test-support/analytics`, and
   `e2e/analytics-support.selftest.serial.e2e.ts` checks that seeding. `e2e/review-support.ts` seeds
   a review scenario through that route, at dates the server works out from the owner's today.
@@ -2225,18 +2228,23 @@ Authentication guards it):
     the top reads 'Offline. Showing the last 12 weeks as loaded' and opens nothing; tap Strength:
     the switch is cancelled and the numbers on screen stay. Turn airplane mode off: the line is
     'Last 12 weeks' again, it opens the period sheet, and a period in it switches.
-16. Progress (M6), a weekly review on the iPhone: open Progress, then Reviews, then a reviewed week
-    under 'Weekly reviews' (newest first). Its hero shows the week, the one-sentence summary and the
+16. Progress (M6, v2/17b), a weekly review on the iPhone: open Progress, then Reviews. The list is
+    one list of rows, newest first, with no Create button and no section labels: a block's or week's
+    review is a row, the one to read is bold and says 'Ready', and the line under 'Reviews' names
+    it ('Last week is ready to read'). A review is written when you open the list, so the week
+    just ended is already there. Open it: its hero shows the week, the one-sentence summary and the
     adherence meter, and planned against completed reads in words. The next-week card offers its
     action for that week, 'Generate next week' or 'Keep next week as planned' (which opens a sheet
     with an optional reason). The coach's write-up, or why there is none, sits under 'Your coach’s
-    write-up', with 'Discuss with your coach'. Tap 'Create review' on a week with no review; a week
-    not yet reviewable says when it will be. On the phone 'All reviews' returns to the list. In
-    airplane mode, Create is disabled and says you are offline, and the next-week card says 'You’re
-    offline. Decide once you’re back online.'
-17. Progress (M6), a cycle review on the iPhone: open Progress, then Reviews, then a finished block
-    under 'Cycle reviews'. The hero shows the block, its dates, the summary, the adherence meter, and
-    the planned, completed, skipped and missed sessions in one line. Below it come goal progress,
+    write-up', with 'Discuss with your coach'. On the phone 'All reviews' returns to the list. A week
+    you never reviewed is a row that says 'Not reviewed': tap it, and it says 'Writing…' and opens
+    the review it wrote. In airplane mode such a row says 'Offline' and does not respond, and the
+    next-week card says 'You’re offline. Decide once you’re back online.'
+17. Progress (M6, v2/17b), a cycle review on the iPhone: open Progress, then Reviews. A finished
+    block is a row in the list ('Base block'), written when you opened the list, with no 'Cycle
+    reviews' label; while a block still runs, a line under the list says when its review comes. Open
+    the row. The hero shows the block, its dates, the summary, the adherence meter, and the
+    planned, completed, skipped and missed sessions in one line. Below it come goal progress,
     strength and endurance lines labelled estimated, accumulated fatigue, volume and intensity,
     exercise effectiveness (Keep or Rotate), and adherence with the deload need. On the phone each
     section shows its verdict line until you open it. If a next block is planned, its card shows its

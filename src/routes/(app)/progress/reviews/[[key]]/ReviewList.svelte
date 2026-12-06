@@ -18,7 +18,7 @@
 <script lang="ts">
 	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import type { ReviewRow } from './load';
@@ -56,6 +56,7 @@
 	let online = $state(true);
 	onMount(() => (online = navigator.onLine));
 
+	let list = $state<HTMLOListElement>();
 	let states = $state<Record<string, WriteState>>({});
 	const refusedHere = (row: ReviewRow) =>
 		row.cycle
@@ -84,6 +85,12 @@
 				else if (result.type === 'redirect') {
 					await applyAction(result);
 					delete states[key];
+					// The write row was the focus and is now a link: its navigation reset the focus to the
+					// page. At a desk the list stays (a phone shows the review alone, and the page moves
+					// the focus to its title), so the written review's row, now the one open, takes it back.
+					await tick();
+					if (list?.getClientRects().length)
+						list.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
 				} else states[key] = { kind: 'failed' };
 			};
 		};
@@ -92,12 +99,16 @@
 <svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
 
 <!-- A client navigation here keeps the list where it is (data-sveltekit-reset, read from the row's
-     ancestors by SvelteKit). -->
+     ancestors by SvelteKit). Loading Reviews writes, so a pointer over a row or a touch that starts a
+     scroll must not run it: no preload (data-sveltekit-preload-data), only a real navigation. -->
 <ol
+	bind:this={list}
 	class="rows"
+	role="list"
 	aria-label={label}
 	aria-labelledby={label ? undefined : 'reviews-title'}
 	data-sveltekit-reset="false"
+	data-sveltekit-preload-data="off"
 >
 	{#each rows as row (row.key)}
 		<li data-key={row.key}>
@@ -144,7 +155,7 @@
 						<span class="chevron"><Icon name="chevron-right" size={14} /></span>
 					</button>
 					{#if online && state?.kind === 'refused'}
-						<p class="line" data-testid="create-refused">
+						<p class="line" role="status" data-testid="create-refused">
 							{row.cycle ? CYCLE_NOT_REVIEWABLE_WORDS : NOT_REVIEWABLE_WORDS}{state.ready
 								? ` · ${state.ready}`
 								: ''}

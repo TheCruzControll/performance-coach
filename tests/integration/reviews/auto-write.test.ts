@@ -4,7 +4,9 @@
  * or Today's `?/createCycle` finds.
  *
  * - `week-complete`: last week is due and the plan covers it. One load writes its review (one live
- *   row; it is late, so it proposes nothing); a second load writes nothing.
+ *   row; the fixture's next week gets no proposal); a second load writes nothing.
+ * - `next-week-deload`: the same, and the review proposes a deload: one live review and its one
+ *   proposal, neither written twice by a second load.
  * - `block-end`: the block is finished, so its review is due, and so is this week's (all done).
  *   Both are written, each once; the block's review proposes the next block (one proposal), the
  *   week's has no proposal of its own (next week starts the new block).
@@ -83,7 +85,7 @@ async function stored(db: Executor, owner: string) {
 }
 
 describe('loading the reviews writes what is due', () => {
-	it('writes last week once with its proposal; a second load writes nothing', async () => {
+	it('writes last week once, with no proposal of its own; a second load writes nothing', async () => {
 		await withCommitted(async (db) => {
 			const { owner, deps } = await seed(db, 'week-complete');
 			// Due, covered by the plan, and not yet written.
@@ -95,7 +97,7 @@ describe('loading the reviews writes what is due', () => {
 
 			await expect(ensureDueReviews(owner, TODAY, deps)).resolves.toEqual({ failed: [] });
 			const written = await stored(db, owner);
-			expect(written).toMatchObject({ weekly: 1, weeklyLive: 1, cycle: 0 });
+			expect(written).toMatchObject({ weekly: 1, weeklyLive: 1, cycle: 0, proposals: 0 });
 			expect(await getLiveWeeklyReview(owner, LAST_WEEK, deps)).toMatchObject({
 				weekStartsOn: LAST_WEEK
 			});
@@ -104,6 +106,21 @@ describe('loading the reviews writes what is due', () => {
 
 			// A second load, and a third: nothing more is written.
 			await ensureDueReviews(owner, TODAY, deps);
+			await ensureDueReviews(owner, TODAY, deps);
+			expect(await stored(db, owner)).toEqual(written);
+		});
+	});
+
+	it('writes last week’s review and its proposal once when next week needs a deload', async () => {
+		await withCommitted(async (db) => {
+			const { owner, deps } = await seed(db, 'next-week-deload');
+			expect((await reviewableWeek(owner, TODAY, deps))?.weekStartsOn).toBe(LAST_WEEK);
+
+			await ensureDueReviews(owner, TODAY, deps);
+			const written = await stored(db, owner);
+			expect(written).toMatchObject({ weekly: 1, weeklyLive: 1, cycle: 0, proposals: 1 });
+
+			// A second load writes neither the review nor a second proposal.
 			await ensureDueReviews(owner, TODAY, deps);
 			expect(await stored(db, owner)).toEqual(written);
 		});

@@ -12,6 +12,7 @@
  * (src/lib/server/test-support/analytics-fixtures/) and an oracle file here.
  */
 import type { APIRequestContext } from '@playwright/test';
+import { weekdayOf } from '../src/lib/domain/calendar';
 import type { ReviewTarget } from '../src/lib/server/test-support/analytics-fixtures/reviews';
 import { seedAnalytics, type SeededAnalytics } from './analytics-support';
 import { resetCoach } from './coach-support';
@@ -50,3 +51,24 @@ export async function seedReview(
 	await resetReviews(request);
 	return (await seedAnalytics(request, scenario)) as SeededReview;
 }
+
+/**
+ * Whether the owner's today is a Sunday. On a Sunday every session of this week (Monday to
+ * Saturday) is logged, so the weeks the fixtures leave for the list to write differ: this week's
+ * review is due early (EARLY_REVIEW) and the block's last week is this one, so one load writes this
+ * week's review and the block's, and last week, the week seeded to review, stays a 'Not reviewed'
+ * row until it is tapped. On any other day the load writes last week's and nothing else.
+ */
+export const isSunday = (seeded: Pick<SeededReview, 'today'>) => weekdayOf(seeded.today) === 'sun';
+
+/**
+ * The week a reviews load writes (or, with its write failing, leaves as the due row) on the
+ * 'week-complete' and 'next-week-deload' scenarios: the week seeded to review, or, on a Sunday,
+ * this week.
+ */
+export const dueWeek = (seeded: SeededReview) =>
+	isSunday(seeded)
+		? seeded.weekStart
+		: seeded.review.kind === 'weekly'
+			? seeded.review.weekStartsOn
+			: '';

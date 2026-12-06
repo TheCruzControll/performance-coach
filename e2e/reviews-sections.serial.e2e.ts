@@ -25,6 +25,7 @@ import { hardSetsByGroup, rpeSummary, weeklyTonnage } from './oracles/strength';
 import {
 	ANALYTICS_TZ,
 	auditBothThemes,
+	isSunday,
 	query,
 	resetReviews,
 	seedReview,
@@ -65,10 +66,22 @@ async function tableRow(scope: Locator, label: string): Promise<string[]> {
 	return (await row.locator('td').allTextContents()).map((t) => t.trim());
 }
 
-/** Open the week's review from the list, which wrote it when it loaded. */
+/**
+ * Open the week's review from the list, which wrote it when it loaded. On a Sunday the load wrote
+ * this week's review and the block's instead (every session of this week is logged), so last week's
+ * is a 'Not reviewed' row that writes when tapped, and opens it.
+ */
 async function createReview(page: Page) {
 	await gotoHydrated(page, LIST);
-	await page.locator(`[data-key="w-${weekOf()}"] [data-testid="review-row"]`).click();
+	const row = page.locator(`[data-key="w-${weekOf()}"]`);
+	if (isSunday(seeded)) {
+		await expect(
+			page.locator(`[data-key="w-${seeded.weekStart}"] [data-testid="review-row"]`)
+		).toHaveCount(1);
+		await row.getByTestId('review-create').getByRole('button').click();
+	} else {
+		await row.getByTestId('review-row').click();
+	}
 	await expect(page).toHaveURL(new RegExp(`${reviewUrl()}$`));
 }
 

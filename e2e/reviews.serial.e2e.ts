@@ -10,16 +10,24 @@
  * again, the designed offline state, the desktop list column at spec 12.3's positions, axe in both
  * themes and the screens at 393 × 659 and 1440 × 900.
  *
+ * On a Sunday every session of this week is logged, so one load writes this week's review and the
+ * block's (the block's last week is this one) and last week's stays a 'Not reviewed' row that
+ * writes when tapped: the tests read that shape on a Sunday and the weekday's shape (last week's
+ * written, nothing else) on any other day, and tap last week's row on a Sunday to leave the same
+ * history behind.
+ *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { addDays, weekdayOf } from '../src/lib/domain/calendar';
+import { addDays } from '../src/lib/domain/calendar';
 import { BELOW_DESKTOP_WIDTH, DESKTOP, DESKTOP_WIDTHS, boxOf, expectNoSideScroll } from './desktop';
 import { adherence } from './oracles/general';
 import { weeklyReviews } from './oracles/reviews';
 import {
 	ANALYTICS_TZ,
 	auditBothThemes,
+	dueWeek,
+	isSunday,
 	query,
 	resetReviews,
 	seedReview,
@@ -43,6 +51,24 @@ const weekOf = (seeded: SeededReview) =>
 const createFor = (page: Page, week: string) =>
 	page.locator(`[data-testid="review-create"]:has(input[value="${week}"])`);
 const createButton = (page: Page, week: string) => createFor(page, week).getByRole('button');
+/** A written week's row. */
+const rowOf = (page: Page, week: string) =>
+	page.locator(`[data-key="w-${week}"] [data-testid="review-row"]`);
+/** The reviews on the list once last week's is written: its own, and on a Sunday this week's and the block's. */
+const writtenRows = (seeded: SeededReview) => (isSunday(seeded) ? 3 : 1);
+/**
+ * On a Sunday the load leaves last week a 'Not reviewed' row: tap it, which writes it and opens it
+ * (an older week's row writes when tapped), so what follows reads the week seeded to review.
+ * Needs the list loaded without the write failing; on any other day last week is written already.
+ */
+async function writeLastWeek(page: Page, seeded: SeededReview) {
+	if (!isSunday(seeded)) return;
+	const week = weekOf(seeded);
+	await expect(createFor(page, week)).toHaveAttribute('data-state', 'not_reviewed');
+	await createButton(page, week).click();
+	await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
+	expect(await weeklyReviews(week), 'tapped once').toHaveLength(1);
+}
 /** The write's POST, from the list (?/create). */
 const isCreate = (url: URL) => url.pathname === LIST && url.search === '?/create';
 
@@ -127,21 +153,35 @@ test.describe('week-complete', () => {
 		page
 	}) => {
 		// The week is due, so the first load writes its review and lists it as a review: no Create,
-		// no empty state. A second load writes nothing.
+		// no empty state. A second load writes nothing. On a Sunday the due week is this one, written
+		// with the block's review, and last week is a row that writes when tapped.
 		const week = weekOf(seeded);
+		const due = dueWeek(seeded);
+		const sunday = isSunday(seeded);
 		expect(await weeklyReviews(week)).toHaveLength(0);
 		await gotoHydrated(page, LIST);
-		await expect(page.getByTestId('review-row')).toHaveCount(1);
+		await expect(page.getByTestId('review-row')).toHaveCount(sunday ? 2 : 1);
 		await expect(page.getByTestId('reviews-empty')).toHaveCount(0);
-		await expect(createFor(page, week)).toHaveCount(0);
+		await expect(createFor(page, week)).toHaveCount(sunday ? 1 : 0);
 		await expect(page.getByTestId('reviews-failed')).toHaveCount(0);
-		await expect(page.getByTestId('reviews-subline')).toHaveText('Last week is ready to read');
-		const row = page.locator(`[data-key="w-${week}"] [data-testid="review-row"]`);
-		await expect(row).toContainText('Ready');
-		expect(await weeklyReviews(week)).toHaveLength(1);
+		await expect(page.getByTestId('reviews-subline')).toHaveText(
+			sunday ? 'Base is ready to read' : 'Last week is ready to read'
+		);
+		if (sunday) {
+			await expect(page.locator('[data-key^="c-"] [data-testid="review-row"]')).toContainText(
+				'Ready'
+			);
+			await expect(rowOf(page, due)).toHaveCount(1);
+		} else {
+			await expect(rowOf(page, due)).toContainText('Ready');
+		}
+		expect(await weeklyReviews(due)).toHaveLength(1);
+		expect(await weeklyReviews(week)).toHaveLength(sunday ? 0 : 1);
 		await page.reload();
-		await expect(page.getByTestId('review-row')).toHaveCount(1);
-		expect(await weeklyReviews(week)).toHaveLength(1);
+		await expect(page.getByTestId('review-row')).toHaveCount(sunday ? 2 : 1);
+		expect(await weeklyReviews(due)).toHaveLength(1);
+		expect(await weeklyReviews(week)).toHaveLength(sunday ? 0 : 1);
+		await writeLastWeek(page, seeded);
 
 		for (const key of ['w-not-a-week', `w-${addDays(weekOf(seeded), 1)}`, 'x-1']) {
 			const response = await page.goto(`${LIST}/${key}`);
@@ -161,7 +201,7 @@ test.describe('week-complete', () => {
 		}) => {
 			// A week not written yet: seeded again, and its write fails when the list loads.
 			seeded = await seedReview(request, 'week-complete');
-			const week = weekOf(seeded);
+			const week = dueWeek(seeded);
 			await failWrites(context);
 			await gotoHydrated(page, LIST);
 			await stopFailingWrites(context);
@@ -179,7 +219,8 @@ test.describe('week-complete', () => {
 				await route.continue();
 			});
 			const button = createButton(page, week);
-			await expect(button).toHaveAccessibleName(/^Week of \d+ \w+, Not written yet$/);
+			// A week from the year before names its year ('Week of 29 December 2025').
+			await expect(button).toHaveAccessibleName(/^Week of \d+ \w+( \d{4})?, Not written yet$/);
 			await button.click();
 			await expect(button).toHaveAttribute('aria-busy', 'true');
 			await expect(button).toBeDisabled();
@@ -196,7 +237,11 @@ test.describe('week-complete', () => {
 			expect(rows.filter((r) => r.live)).toHaveLength(1);
 			expect(rows).toHaveLength(1);
 			// The list now holds it, shown beside (or above) the review.
-			await expect(page.getByTestId('review-row').first()).toBeAttached();
+			await expect(rowOf(page, week)).toBeAttached();
+			// What follows reads last week's review: on a Sunday the list is loaded again (it writes the
+			// block's review now that nothing fails) and last week's row is tapped.
+			if (isSunday(seeded)) await gotoHydrated(page, LIST);
+			await writeLastWeek(page, seeded);
 		});
 	});
 
@@ -230,10 +275,24 @@ test.describe('week-complete', () => {
 		await expect(page.getByTestId('back-to-progress')).toBeVisible();
 		await auditBothThemes(page, 'Reviews, not loaded');
 
+		// Still failing: the button stays where the focus is (enabled, busy while it works), so a
+		// keyboard user presses it again from the same place.
+		const retry = failed.getByRole('button', { name: 'Try again' });
+		await retry.focus();
+		const again = page.waitForResponse((r) => r.url().includes('__data.json'));
+		await page.keyboard.press('Enter');
+		await again;
+		await expect(retry).toBeFocused();
+		await expect(retry).toBeEnabled();
+		await expect(failed).toBeVisible();
+
+		// It loads: the failed state is gone and the focus goes to the title, not the page.
 		await context.clearCookies({ name: 'pc-test-fail' });
-		await failed.getByRole('button', { name: 'Try again' }).click();
+		await retry.focus();
+		await page.keyboard.press('Enter');
 		await expect(failed).toHaveCount(0);
-		await expect(page.getByTestId('review-row')).toHaveCount(1);
+		await expect(page.getByRole('heading', { level: 1, name: 'Reviews' })).toBeFocused();
+		await expect(page.getByTestId('review-row')).toHaveCount(writtenRows(seeded));
 	});
 
 	test('offline: Create is disabled, and a client navigation here is the designed offline state', async ({
@@ -263,7 +322,9 @@ test.describe('week-complete', () => {
 
 		// A load writes it (the write no longer fails); then Progress's Reviews row opens it.
 		await gotoHydrated(page, LIST);
-		await expect(createFor(page, weekOf(seeded))).toHaveCount(0);
+		await expect(createFor(page, dueWeek(seeded))).toHaveCount(0);
+		// On a Sunday last week is still a row that writes when tapped.
+		await writeLastWeek(page, seeded);
 		await gotoHydrated(page, '/progress');
 		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
 			timeout: 15_000
@@ -272,8 +333,7 @@ test.describe('week-complete', () => {
 		// Progress's Reviews row opens the review to read (spec v2/14 4.4): the week's, or, on a
 		// Sunday, the block's, whose last week is this one and whose review the list wrote too. Either
 		// is this route, so either is a client navigation here.
-		const review =
-			weekdayOf(seeded.today) === 'sun' ? new RegExp(`^${LIST}/c-`) : `${LIST}/w-${weekOf(seeded)}`;
+		const review = isSunday(seeded) ? new RegExp(`^${LIST}/c-`) : `${LIST}/w-${weekOf(seeded)}`;
 		await expect(page.getByTestId('reviews-row')).toHaveAttribute('href', review);
 		await page.getByTestId('reviews-row').click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}/[cw]-`));
@@ -289,7 +349,7 @@ test.describe('week-complete', () => {
 		await gotoHydrated(page, `${LIST}/w-${weekOf(seeded)}`);
 		await expect(page.getByTestId('weekly-review')).toBeVisible();
 		await expect(page.getByTestId('reviews-list')).toBeHidden();
-		await expect(page.getByTestId('review-row')).toBeHidden();
+		await expect(page.getByTestId('review-row').first()).toBeHidden();
 		await expectNoSideScroll(page);
 		await auditBothThemes(page, 'Weekly review');
 		await captureScreen(page, testInfo, 'reviews-phone');
@@ -297,7 +357,8 @@ test.describe('week-complete', () => {
 		await page.getByTestId('back-to-reviews').click();
 		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 		await expect(page.getByTestId('reviews-list')).toBeVisible();
-		await expect(page.getByTestId('review-row')).toBeVisible();
+		await expect(page.getByTestId('review-row')).toHaveCount(writtenRows(seeded));
+		await expect(page.getByTestId('review-row').first()).toBeVisible();
 		await expect(page.getByRole('heading', { level: 1, name: 'Reviews' })).toBeVisible();
 		await expectNoSideScroll(page);
 		await auditBothThemes(page, 'Reviews list');
@@ -312,7 +373,7 @@ test.describe('week-complete', () => {
 			const review = await boxOf(page.getByTestId('weekly-review'));
 			expect(Math.abs(list.y - review.y), 'one row').toBeLessThan(2);
 			expect(review.x).toBeGreaterThan(list.x + list.width);
-			await expect(page.getByTestId('review-row').first()).toHaveAttribute('aria-current', 'page');
+			await expect(rowOf(page, weekOf(seeded))).toHaveAttribute('aria-current', 'page');
 			await expectNoSideScroll(page);
 			await auditBothThemes(page, 'Weekly review, desktop');
 			await captureScreen(page, testInfo, 'reviews-desktop');
@@ -379,7 +440,7 @@ test.describe('a create that fails', () => {
 	test.use({ serviceWorkers: 'block' });
 
 	test('a 500 shows Retry, and Retry resends and opens the review', async ({ page, context }) => {
-		const week = weekOf(seeded);
+		const week = dueWeek(seeded);
 		await failWrites(context);
 		await gotoHydrated(page, LIST);
 		await stopFailingWrites(context);
@@ -406,7 +467,7 @@ test.describe('a create that fails', () => {
 		page,
 		context
 	}) => {
-		const week = weekOf(seeded);
+		const week = dueWeek(seeded);
 		await failWrites(context);
 		await gotoHydrated(page, LIST);
 		await stopFailingWrites(context);
@@ -426,12 +487,33 @@ test.describe('a create that fails', () => {
 		);
 		await createButton(page, week).click();
 		await expect(createButton(page, week)).toContainText('Not ready');
-		await expect(createFor(page, week).getByTestId('create-refused')).toHaveText(
-			`${NOT_REVIEWABLE} · Ready Wed 4 Nov`
-		);
+		const refusal = createFor(page, week).getByTestId('create-refused');
+		await expect(refusal).toHaveText(`${NOT_REVIEWABLE} · Ready Wed 4 Nov`);
+		// Said aloud: it appears under a button that has just been disabled, with nothing focused.
+		await expect(refusal).toHaveAttribute('role', 'status');
 		await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 		expect(await weeklyReviews(week)).toHaveLength(0);
 		await auditBothThemes(page, 'A review that is not ready');
+	});
+
+	test.describe('at a desk', () => {
+		test.use({ ...DESKTOP });
+
+		test('a keyboard write keeps the focus in the list, on the written week’s row', async ({
+			page,
+			context
+		}) => {
+			const week = dueWeek(seeded);
+			await failWrites(context);
+			await gotoHydrated(page, LIST);
+			await stopFailingWrites(context);
+			await createButton(page, week).focus();
+			await page.keyboard.press('Enter');
+			await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
+			// The row was a button and is a link now; the navigation did not leave the focus on the page.
+			await expect(rowOf(page, week)).toBeFocused();
+			await expect(rowOf(page, week)).toHaveAttribute('aria-current', 'page');
+		});
 	});
 });
 

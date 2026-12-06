@@ -162,7 +162,12 @@ and updates milestones.md.
   from, a lift's Up or Down is decided on the figure its words show, and `reviewsPage`'s
   docstring says it reads three values from the snapshot column. `cycleTitle` and `CYCLE_IN_PROGRESS`
   are gone. `pnpm db:explain` now runs the loads with ensure's reads (a written review, so no
-  write is timed); the e2e run and the budgets are CI's to prove.
+  write is timed); the e2e run and the budgets are CI's to prove. Its fix round after the first
+  review: the e2e specs read a Sunday (this week and the block are written, last week is a row that
+  writes when tapped) as well as any other day; the links into Reviews do not preload (a hover
+  would have written a review); the list is `role="list"`, a refusal is `role="status"`, a written
+  row at a desk and Try again keep the focus; and `docs/testing.md`'s manual checks 16 and 17 and
+  `docs/performance.md` carry the new list and the measured figures.
 - **Instrument v2 the words History is drawn from (`v2/16a`), the first of five for `v2/16`.** The
   pure words of a past session and the list are in `past-words.ts` (a length as '58 min' or
   '1 h 02', the week and month a day belongs to and its day word, an exercise's sets and heaviest

@@ -20,7 +20,8 @@
  * - next-week-deload (already a planned deload: no deload proposed), no program (to the build),
  *   block-end (a new block: to the cycle review) and week-late (late): each opened from the list,
  *   which wrote it on load (reviews write themselves), or, with no program and so nothing due,
- *   written by the action the list's row posts.
+ *   written by the action the list's row posts. On a Sunday next-week-deload's last week is not
+ *   the week the load writes (this week's review and the block's are due): its row writes when tapped.
  * - axe in both themes on the card and the Keep sheet; the screen at 393 × 659 and 1440 × 900.
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -34,6 +35,7 @@ import { programVersions, proposalChain, weeklyReviews } from './oracles/reviews
 import {
 	ANALYTICS_TZ,
 	auditBothThemes,
+	isSunday,
 	query,
 	resetReviews,
 	seedReview,
@@ -467,13 +469,21 @@ test.describe('review-aged: stored on Monday, decided later in the week', () => 
 });
 
 test.describe('nothing to decide', () => {
-	/** Open the review of `week` from the list, which wrote it when it loaded: no Create to press. */
-	async function open(page: Page, week: string) {
+	/**
+	 * Open the review of `week` from the list, which wrote it when it loaded: no Create to press.
+	 * `older`: a week the load leaves a 'Not reviewed' row, which writes when tapped (on a Sunday the
+	 * load writes this week's review and the block's, so last week's is one).
+	 */
+	async function open(page: Page, week: string, older = false) {
 		await gotoHydrated(page, LIST);
-		await expect(
-			page.locator(`[data-testid="review-create"]:has(input[value="${week}"])`)
-		).toHaveCount(0);
-		await page.locator(`[data-key="w-${week}"] [data-testid="review-row"]`).click();
+		const write = page.locator(`[data-testid="review-create"]:has(input[value="${week}"])`);
+		if (older) {
+			await expect(write).toHaveCount(1);
+			await write.getByRole('button').click();
+		} else {
+			await expect(write).toHaveCount(0);
+			await page.locator(`[data-key="w-${week}"] [data-testid="review-row"]`).click();
+		}
 		await expect(page).toHaveURL(/\/progress\/reviews\/w-/);
 		await expect(card(page)).toBeVisible();
 	}
@@ -481,7 +491,7 @@ test.describe('nothing to decide', () => {
 	test('next week already light: no sets are cut, whatever the day', async ({ page, request }) => {
 		const seeded = await seedReview(request, 'next-week-deload');
 		if (seeded.review.kind !== 'weekly') throw new Error('A weekly scenario');
-		await open(page, seeded.review.weekStartsOn);
+		await open(page, seeded.review.weekStartsOn, isSunday(seeded));
 		// The week is already a planned deload, so no sets are cut (weekly.test.ts pins it). A session
 		// still ahead of today can be moved by M7's load rules, so the card is open while one is
 		// ahead and reads as planned once none is (a Sunday).

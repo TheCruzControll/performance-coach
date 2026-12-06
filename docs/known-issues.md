@@ -17,8 +17,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   is ever marked read. The refusal ('Not ready', with the date) is reachable only by a race or a
   form posted without JavaScript, since the list offers no week that is not reviewable yet; the
   e2e spec fakes its answer. Until `v2/17c` to `v2/17g` the review in the pane is M6's, in a
-  narrower column at a desk, with a temporary 'All reviews' link back on a phone. Closed by: the
-  owner's answer, or a change to the rules in `review-prompt.server.ts` and `load.ts`.
+  narrower column at a desk, with a temporary 'All reviews' link back on a phone. A load writes at
+  most one week, the one `reviewableWeek` offers (spec 3.1), so when this week is done early (a
+  Sunday after the last session) the load writes this week's review and the block's, and last week,
+  if it was never opened, is a 'Not reviewed' row on that load and is written by the next one (or
+  by a tap), so the same row reads as a write row and then as a review. Owner question: should one load write every due, covered week (last week too)? The
+  default is one. Closed by: the owner's answer, or a change to the rules in
+  `review-prompt.server.ts` and `load.ts`.
 - **v2/17a's words rest on defaults the owner has not confirmed (spec Q5, Q11).** The weekly
   statement is composed from the stored numbers by rule ('A full week. Two things should change'),
   where Paper writes 'A strong week', which no rule judges. The review the list calls ready is the one

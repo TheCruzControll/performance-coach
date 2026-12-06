@@ -13,6 +13,7 @@
   - The review itself (the pane) is still M6's until v2/17c to v2/17g replace its views.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/ui/components/Button.svelte';
@@ -29,13 +30,21 @@
 	const split = $derived(ready !== null && !ready.empty);
 	let retrying = $state(false);
 
+	/**
+	 * Try again keeps the focus: the button stays enabled while it works (busy, not loading), so a
+	 * second failure leaves it where it was; when the load works the failed state is gone, and the
+	 * title, which is always there, takes it.
+	 */
 	async function retry() {
+		if (retrying) return;
 		retrying = true;
 		try {
 			await invalidateAll();
 		} finally {
 			retrying = false;
 		}
+		await tick();
+		if (!data.failed) document.getElementById('reviews-title')?.focus();
 	}
 
 	// On a phone the list is hidden once a review opens (its column has no box): focus moves to
@@ -72,7 +81,7 @@
 			<h2 class="statement">Your reviews didn’t load</h2>
 			<p class="lead">Your training is safe. Try again in a moment.</p>
 			<div class="retry">
-				<Button variant="secondary" size="lg" block loading={retrying} onclick={retry}
+				<Button variant="secondary" size="lg" block busy={retrying} onclick={retry}
 					>Try again</Button
 				>
 			</div>
@@ -81,7 +90,7 @@
 		<a class="back-link" href={resolve('/(app)/progress')} data-testid="back-to-progress">
 			<Icon name="chevron-left" size={16} />Progress
 		</a>
-		<h1 class="visually-hidden">Reviews</h1>
+		<h1 id="reviews-title" class="visually-hidden" tabindex="-1">Reviews</h1>
 		<section class="state">
 			<p class="statement" data-testid="reviews-empty">{ready.empty.statement}</p>
 			<p class="lead">{ready.empty.lead}</p>
@@ -97,7 +106,7 @@
 				<Icon name="chevron-left" size={16} />Progress
 			</a>
 			<header class="head">
-				<h1 id="reviews-title" class="title">Reviews</h1>
+				<h1 id="reviews-title" class="title" tabindex="-1">Reviews</h1>
 				<p class="subline" data-testid="reviews-subline">{ready.subline}</p>
 			</header>
 			<ReviewList
@@ -113,6 +122,7 @@
 				<a
 					class="back-link to-list"
 					href={resolve('/(app)/progress/reviews/[[key]]', {})}
+					data-sveltekit-preload-data="off"
 					data-testid="back-to-reviews"
 				>
 					<Icon name="chevron-left" size={16} />All reviews
