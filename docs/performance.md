@@ -660,8 +660,8 @@ pages, proposals, decided-since, notes, runs, the day's cap cost), the slowest g
 (`COACH_MAX_DURATION_S`); a tool 10 s, a drafting tool 85 s, never past the turn; ≤ 8 chat calls,
 ≤ 2 drafts, ≤ 40K output and ≤ 300K input tokens a turn; tools three at a time, one at a time on a
 transaction, each result ≤ 8 KB and 20 items a page. A drafting tool makes one structured-output
-call at effort high ('Drafting the change…'). The coaching memory takes ≤ 17 queries (profile ≤ 9,
-records ≤ 8), one at a time, and is capped at 6 KB by section priority. A segment rolls at 60K
+call at effort high ('Drafting the change…'). The coaching memory takes ≤ 19 queries (profile ≤ 10,
+records ≤ 9), one at a time, and is capped at 6 KB by section priority. A segment rolls at 60K
 prompt tokens or 40 messages, costing one summary call at effort low (≤ 8K output tokens) and one
 cache miss on the next turn.
 

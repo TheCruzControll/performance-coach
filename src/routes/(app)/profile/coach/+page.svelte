@@ -12,13 +12,15 @@
   page's own state, so it needs no read. Knowing nothing yet is a statement at the foot
   with two rows to the places that fill it. Every word is composed in the load (knows.server.ts),
   from structured records only, never a conversation. The sheet's code is fetched on first intent
-  (a press or a touch), so the list costs the page none of it. From 1024 px Profile's list sits
+  (a press or a touch), so the list costs the page none of it, nor `$app/forms`, which comes with
+  it for Undo. From 1024 px Profile's list sits
   beside it with this row open (Profile's measure, layout.css) and the back link is hidden. From
   History's row the back link goes there, else to Profile.
 -->
 <script lang="ts">
 	import { onMount, tick, type Component } from 'svelte';
-	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
+	import type * as Forms from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { preferences } from '#lib/client/preferences.svelte.ts';
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -69,7 +71,12 @@
 		onforgot?: (item: KnowsItem) => void;
 		onclosed?: () => void;
 	}>;
+	/** The sheet's module: the component, and the form helpers it brings for Undo. */
+	type FormHelpers = { enhance: typeof Forms.enhance; applyAction: typeof Forms.applyAction };
+	type Loaded = { default: SheetComponent; forms: FormHelpers };
 	let Sheet = $state.raw<SheetComponent | null>(null);
+	/** Set with the sheet: a line with Undo exists only once something was forgotten through it. */
+	let forms: FormHelpers | null = null;
 	let picked = $state.raw<KnowsItem | null>(null);
 	let open = $state(false);
 	let failed = false;
@@ -81,26 +88,39 @@
 
 	/** The records forgotten on this page, by key: each is drawn as a line with Undo. */
 	let forgotten = $state<Record<string, true>>({});
-	/** The key whose Undo is on its way, and the one whose Undo was refused. */
-	let undoing = $state<string | null>(null);
-	let refused = $state<string | null>(null);
+	/** The keys whose Undo is on its way, and those whose Undo was refused. */
+	let undoing = $state<Record<string, true>>({});
+	let refused = $state<Record<string, true>>({});
 	let list = $state<HTMLElement>();
 	/** The Undo that takes focus once the sheet that forgot it has closed. */
 	let focusUndo: string | null = null;
 
-	/** The sheet's Forget went through: the row is a line, and the sheet closes. */
+	/**
+	 * The sheet's Forget went through: the row is a line. While its sheet is still up it closes, and
+	 * focus goes to Undo once it has (`sheetClosed`); if the sheet closed before the answer came,
+	 * focus goes there now (the row it returned to is gone); if another row's sheet is up, focus
+	 * stays in it.
+	 */
 	function forgot(item: KnowsItem) {
 		const key = keyOf(item);
 		forgotten[key] = true;
-		focusUndo = key;
-		open = false;
+		if (open && picked === item) {
+			focusUndo = key;
+			open = false;
+		} else if (!open) {
+			void tick().then(() => focusOnUndo(key));
+		}
 	}
 
 	/** The sheet has closed: focus goes to the Undo of what it forgot (its row is gone). */
 	function sheetClosed() {
 		const key = focusUndo;
 		focusUndo = null;
-		const undo = key ? at('undo', key) : null;
+		if (key) focusOnUndo(key);
+	}
+
+	function focusOnUndo(key: string) {
+		const undo = at('undo', key);
 		// Again on the next frames while WebKit refuses it, as the sheet's own return does.
 		if (undo)
 			returnFocus(undo, () => !document.activeElement || document.activeElement === document.body);
@@ -110,40 +130,47 @@
 	const at = (kind: 'row' | 'undo', key: string) =>
 		list?.querySelector<HTMLElement>(`[data-${kind}="${CSS.escape(key)}"]`);
 
+	/** `enhance` once the sheet's module has brought it: a line only exists after that. */
+	function enhanceUndo(node: HTMLFormElement, submit: SubmitFunction) {
+		return forms?.enhance(node, submit);
+	}
+
 	/** Undo posts `?/remember`; only the action's own success brings the row back. */
 	const undo = (item: KnowsItem): SubmitFunction => {
 		const key = keyOf(item);
 		return ({ cancel }) => {
-			// One Undo at a time: a second press while one is on its way sends nothing.
-			if (undoing) return cancel();
-			undoing = key;
-			refused = null;
+			// One Undo to a line at a time: a second press while it is on its way sends nothing.
+			if (undoing[key]) return cancel();
+			undoing[key] = true;
+			delete refused[key];
 			return async ({ result }) => {
-				undoing = null;
+				delete undoing[key];
 				if (result.type === 'success') {
 					delete forgotten[key];
 					await tick();
 					at('row', key)?.focus();
-				} else if (result.type === 'redirect') await applyAction(result);
-				else refused = key;
+				} else if (result.type === 'redirect') await forms?.applyAction(result);
+				else refused[key] = true;
 			};
 		};
 	};
 
 	// Client only, and apart from .then(): Vite moves `import(…).then(…)` whole into its preloader,
 	// whose own failures would skip the handlers (as ThreadList's sheets explain).
-	const load = (): Promise<{ default: SheetComponent }> =>
+	const load = (): Promise<Loaded> =>
 		import.meta.env.SSR
 			? Promise.reject(new Error('client only'))
 			: import('#lib/ui/coach/KnowsSheet.svelte');
 
+	/** The sheet's code has arrived: its component, and `enhance` for Undo with it. */
+	function take(module: Loaded) {
+		forms = module.forms;
+		Sheet = module.default;
+	}
+
 	/** On first touch: the code starts arriving before the press lands. Quiet if it fails. */
 	function warm() {
-		if (!Sheet)
-			load().then(
-				(module) => (Sheet = module.default),
-				() => {}
-			);
+		if (!Sheet) load().then(take, () => {});
 	}
 
 	/** A press opens the sheet; while its code is on the way the sheet waits for it. */
@@ -151,23 +178,20 @@
 		picked = item;
 		open = true;
 		if (Sheet) return;
-		load().then(
-			(module) => (Sheet = module.default),
-			() => {
-				// Nothing is open without its code: the sheet must not mount later, already open on
-				// this item, when another press (or a touch) brings the code in. Try again asks again.
-				open = false;
-				picked = null;
-				// A second failure while online is a deploy that moved the chunk: a reload gets it.
-				if (failed && navigator.onLine) return location.reload();
-				failed = true;
-				toast.show(SCREEN_FAILURE_LABEL.chunk_failed, {
-					tone: 'danger',
-					duration: 0,
-					action: { label: 'Try again', onclick: () => show(item) }
-				});
-			}
-		);
+		load().then(take, () => {
+			// Nothing is open without its code: the sheet must not mount later, already open on
+			// this item, when another press (or a touch) brings the code in. Try again asks again.
+			open = false;
+			picked = null;
+			// A second failure while online is a deploy that moved the chunk: a reload gets it.
+			if (failed && navigator.onLine) return location.reload();
+			failed = true;
+			toast.show(SCREEN_FAILURE_LABEL.chunk_failed, {
+				tone: 'danger',
+				duration: 0,
+				action: { label: 'Try again', onclick: () => show(item) }
+			});
+		});
 	}
 </script>
 
@@ -209,13 +233,14 @@
 							{#if item.forget && forgotten[keyOf(item)]}
 								<div class="line" data-testid="forgotten">
 									<span class="words">{item.title}, forgotten</span>
-									<form method="post" action="?/remember" use:enhance={undo(item)}>
+									<form method="post" action="?/remember" use:enhanceUndo={undo(item)}>
 										<input type="hidden" name="type" value={item.forget.type} />
 										<input type="hidden" name="id" value={item.forget.id} />
 										<button
 											type="submit"
 											class="text-link undo"
-											aria-busy={undoing === keyOf(item)}
+											aria-label="Undo forgetting {item.title}"
+											aria-busy={undoing[keyOf(item)] === true}
 											data-undo={keyOf(item)}
 											data-testid="forgotten-undo"
 										>
@@ -223,7 +248,7 @@
 										</button>
 									</form>
 								</div>
-								{#if refused === keyOf(item)}
+								{#if refused[keyOf(item)]}
 									<p class="error" role="alert" data-testid="remember-failed">
 										That didn’t go through. Nothing has changed.
 									</p>

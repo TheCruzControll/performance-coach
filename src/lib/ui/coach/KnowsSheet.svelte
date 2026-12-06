@@ -13,11 +13,23 @@
     retry; a redirect (an expired session) is the router's. While it goes, the row is aria-busy
     and a second press sends nothing. A tertiary line says what it does: the record leaves the
     coach's memory and stays in the history.
+  The response belongs to the item that was sent, not to the one open when it arrives: the page keeps
+  one sheet while the owner closes it and opens another row, so the item is captured at the press.
+  Busy is the sent item's alone, and a refusal is shown only while that item's sheet is still open.
   The page that lists what the coach knows fetches this on first intent, so the list costs no sheet
-  code (profile/coach/+page.svelte); the item is the page's own, nothing is read here.
+  code (profile/coach/+page.svelte); the item is the page's own, nothing is read here. The module
+  also hands the page `forms` (`enhance` and `applyAction`, for Undo), so `$app/forms` is fetched with the
+  sheet and not with the list.
 -->
+<script lang="ts" module>
+	import { applyAction, enhance } from '$app/forms';
+
+	/** What the page's Undo needs of `$app/forms`, fetched with this sheet. */
+	export const forms = { applyAction, enhance };
+</script>
+
 <script lang="ts">
-	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
 	import BottomSheet from '../components/BottomSheet.svelte';
 	import ListRow from '../components/ListRow.svelte';
 	import type { KnowsItem } from './knows.ts';
@@ -36,19 +48,28 @@
 	const description = $derived(item.from + (item.detail ? ` · ${item.detail}` : ''));
 
 	let form = $state<HTMLFormElement>();
-	let sending = $state(false);
+	/** The item whose Forget is on its way: another item's row is not busy with it. */
+	let sending = $state.raw<KnowsItem | null>(null);
+	const busy = $derived(sending === item);
 	/** The item whose Forget was refused: another item's sheet starts clean. */
 	let refused = $state.raw<KnowsItem | null>(null);
 	const failed = $derived(refused === item);
 
+	// A refusal is said once: closing the sheet drops it, so reopening the row does not announce it again.
+	$effect(() => {
+		if (!open) refused = null;
+	});
+
 	const forget: SubmitFunction = () => {
-		sending = true;
+		// The item sent, kept for the response: `item` is the one open when it arrives.
+		const target = item;
+		sending = target;
 		refused = null;
 		return async ({ result }) => {
-			sending = false;
-			if (result.type === 'success') onforgot?.(item);
+			if (sending === target) sending = null;
+			if (result.type === 'success') onforgot?.(target);
 			else if (result.type === 'redirect') await applyAction(result);
-			else refused = item;
+			else if (open && item === target) refused = target;
 		};
 	};
 </script>
@@ -64,9 +85,9 @@
 			<ListRow
 				title="Forget this"
 				trailing={plain}
-				aria-busy={sending}
+				aria-busy={busy}
 				onclick={() => {
-					if (!sending) form?.requestSubmit();
+					if (!busy) form?.requestSubmit();
 				}}
 				data-testid="forget"
 			/>

@@ -2,10 +2,10 @@
  * Form actions for What the coach knows (v2/20c, profile/coach `?/forget` and `?/remember`): the
  * owner's check, the rate limit ('coach.action'), the record as the form names it, then the
  * service's forget or remember. The form is `type` (what kind of record: FORGETTABLE_SOURCES) and
- * `id` (its uuid), read here and checked again by the service, which stays the authority.
+ * `id` (its uuid, or for a program's decision its numeric id), read here and checked again by the service, which stays the authority.
  * - done → { forgotten: { type, id } } / { remembered: { type, id } }: the page changes the row
  *   (a line with Undo, or the row back) and reads nothing again
- * - a type that is not forgettable or an id that is not a uuid → `fail(400, { error: 'invalid' })`
+ * - a type that is not forgettable or an id that does not fit its kind → `fail(400, { error: 'invalid' })`
  * - rate-limited → `fail(429, { error: 'rate_limited' })`
  * - any other failure is recorded (app_errors) and answered `fail(500, { error: 'failed' })`, so
  *   the sheet or the line can say it did not go through and send the same request again
@@ -18,7 +18,7 @@ import { enforceRateLimit } from '../auth/rate-limit';
 import { CoachInputError, type CoachDeps } from '../services/coach/shared';
 import { forgetMemoryItem, rememberMemoryItem } from '../services/coach/memory';
 import { recordServerError } from '../services/errors';
-import { isUuid } from '../services/ids';
+import { isForgettableId } from '../services/ids';
 import { ownerId } from './read';
 
 /** The route the actions belong to, as app_errors names it. */
@@ -50,7 +50,7 @@ export async function readRef(request: Request): Promise<ForgettableRef | null> 
 	const type = form.get('type');
 	const id = form.get('id');
 	const known = FORGETTABLE_SOURCES.find((source) => source === type);
-	if (known === undefined || typeof id !== 'string' || !isUuid(id)) return null;
+	if (known === undefined || !isForgettableId(known, id)) return null;
 	return { type: known, id };
 }
 

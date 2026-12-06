@@ -234,8 +234,10 @@ and updates milestones.md.
   the memory snapshot and the coach's pain list leave it out (after their limits, so it frees no
   slot), `MEMORY_PROFILE_QUERIES` is 10, and the actions `forget` and `remember` on `/profile/coach`
   are owner-only, Origin-checked and rate-limited (`coach.action`). The backup catalogue takes the
-  table with no edit. Q2 is the default in `docs/known-issues.md`. The integration tests, the e2e
-  run, the budgets and the explain timings are CI's to prove.
+  table with no edit. Q2 is the default in `docs/known-issues.md`. Review's fixes: the id is checked
+  by kind (`isForgettableId`: a program decision's is a number, the rest uuids), the sheet keeps the
+  item it sent, Undo is per line and named by its line, and `$app/forms` comes with the lazy
+  sheet. The integration tests, the e2e run, the budgets and the explain timings are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

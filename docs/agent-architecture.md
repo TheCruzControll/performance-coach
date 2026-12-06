@@ -394,7 +394,7 @@ record frees no slot in its section's limit. `get_training_preferences`'s pain l
 (`listRecentPainReports`) leaves them out the same way. Nothing is deleted: the record stays where
 it was (the workout's pain report, the plan's decisions, the proposal's page), and the tools that
 read history directly still find it. `forgetMemoryItem` and `rememberMemoryItem`
-(`services/coach/memory.ts`) accept only `FORGETTABLE_SOURCES` and a uuid.
+(`services/coach/memory.ts`) accept only `FORGETTABLE_SOURCES` and an id that fits the kind (a uuid, or a program decision's numeric id, checked by `isForgettableId`).
 
 Every item carries its `SourceRef`, and every stored string is wrapped as `untrusted_text` (at
 most `MEMORY_TEXT_MAX` characters). `domain/coach/memory-format.ts` serialises the snapshot

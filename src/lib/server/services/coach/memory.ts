@@ -52,7 +52,7 @@ import { TREND_WEEKS, trendsOf, type Trend } from '../analytics/index';
 import type { RoadView } from '../periodisation/road-view';
 import { getCurrentProgram } from '../programs';
 import { getSessionsInRange, type SessionsInRange } from '../training/history';
-import { isUuid } from '../ids';
+import { isForgettableId } from '../ids';
 import { loadMemoryRecords, MEMORY_RECORDS_QUERIES } from './memory-records';
 import { CoachInputError, resolveDeps, type CoachDeps } from './shared';
 
@@ -214,7 +214,8 @@ export async function getCoachingMemory(
 function checkedRef(ref: ForgettableRef): ForgettableRef {
 	if (!(FORGETTABLE_SOURCES as readonly string[]).includes(ref.type))
 		throw new CoachInputError('type', 'That kind of record cannot be forgotten.');
-	if (!isUuid(ref.id)) throw new CoachInputError('id', 'That is not a record id.');
+	if (!isForgettableId(ref.type, ref.id))
+		throw new CoachInputError('id', 'That is not a record id.');
 	return { type: ref.type, id: ref.id };
 }
 

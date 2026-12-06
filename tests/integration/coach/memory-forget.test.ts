@@ -2,7 +2,8 @@
  * Forgetting something the coach picked up, and Undo (v2/20c), on real Postgres:
  * - forget and remember by ref: the coaching memory leaves the record out and puts it back, the
  *   record itself stays where it was, and doing either twice is the same as once
- * - a kind that is not forgettable or an id that is not a uuid is refused and writes nothing
+ * - a kind that is not forgettable or an id that does not fit its kind (a uuid, or a number for a
+ *   program's decision) is refused and writes nothing
  * - the snapshot drops forgotten pain reports, decisions (a program's and a coach's note) and
  *   proposals, and nothing else; a forgotten record frees no slot in its section
  * - the coach's get_training_preferences pain list leaves a forgotten report out too
@@ -220,7 +221,16 @@ describe('forgetMemoryItem and rememberMemoryItem', () => {
 				{ type: 'date', id: '2026-11-11' },
 				{ type: 'pain_report', id: 'not-an-id' },
 				{ type: 'proposal', id: '' },
-				{ type: 'proposal', id: 'x'.repeat(81) }
+				{ type: 'proposal', id: 'x'.repeat(81) },
+				// Each kind has its own id shape: a program's decision is a number, the rest uuids.
+				{ type: 'decision', id: crypto.randomUUID() },
+				{ type: 'decision', id: '0' },
+				{ type: 'decision', id: '017' },
+				{ type: 'decision', id: '-3' },
+				{ type: 'decision', id: '1'.repeat(20) },
+				{ type: 'pain_report', id: '17' },
+				{ type: 'note', id: '17' },
+				{ type: 'proposal', id: '17' }
 			];
 			for (const ref of bad) {
 				const ref_ = ref as Parameters<typeof forgetMemoryItem>[1];
@@ -240,7 +250,12 @@ describe('forgetMemoryItem and rememberMemoryItem', () => {
 			const owner = await makeOwner(db);
 			expect([...FORGETTABLE_SOURCES]).toEqual(['pain_report', 'decision', 'note', 'proposal']);
 			for (const type of FORGETTABLE_SOURCES)
-				await forgetMemoryItem(owner, { type, id: crypto.randomUUID() }, deps(db));
+				await forgetMemoryItem(
+					owner,
+					// A program's decision has a number for its id, the others a uuid.
+					{ type, id: type === 'decision' ? '17' : crypto.randomUUID() },
+					deps(db)
+				);
 			expect(await forgottenRows(db, owner)).toHaveLength(FORGETTABLE_SOURCES.length);
 		});
 	});
@@ -477,6 +492,30 @@ describe('the forget and remember actions', () => {
 		});
 	});
 
+	it('forgets a program decision through the action: its id is a number, not a uuid', async () => {
+		await withRollback(async (db) => {
+			const s = await seed(db);
+			const before = await getCoachingMemory(s.owner, { today: TODAY }, { db });
+			const program = before.records.decisions.find((d) => d.source.type === 'decision')!;
+			expect(program.source.id).toMatch(/^[1-9]\d*$/);
+			const fields = { type: 'decision', id: program.source.id };
+
+			expect(await forgetAction(event(locals(s.owner), fields), deps(db))).toEqual({
+				forgotten: fields
+			});
+			expect(await forgottenRows(db, s.owner)).toEqual([`decision:${program.source.id}`]);
+			const after = await getCoachingMemory(s.owner, { today: TODAY }, { db });
+			expect(after.records.decisions.map((d) => d.source.id)).not.toContain(program.source.id);
+			expect(after.records.decisions).toHaveLength(before.records.decisions.length - 1);
+
+			expect(await rememberAction(event(locals(s.owner), fields, 'remember'), deps(db))).toEqual({
+				remembered: fields
+			});
+			const undone = await getCoachingMemory(s.owner, { today: TODAY }, { db });
+			expect(undone.records.decisions.map((d) => d.source.id)).toContain(program.source.id);
+		});
+	});
+
 	it('refuses a bad ref as a 400 failure, never a success, and writes nothing', async () => {
 		await withRollback(async (db) => {
 			const owner = await makeOwner(db);
@@ -484,6 +523,8 @@ describe('the forget and remember actions', () => {
 				{},
 				{ type: 'goal', id: crypto.randomUUID() },
 				{ type: 'pain_report', id: 'nope' },
+				{ type: 'decision', id: crypto.randomUUID() },
+				{ type: 'decision', id: 'nope' },
 				{ type: 'pain_report' },
 				{ id: crypto.randomUUID() }
 			];

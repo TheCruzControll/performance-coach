@@ -300,6 +300,8 @@ test('forgetting a pain report: the row is a line with Undo, and a reload and a 
 	await expect(rows(page, 'pain').getByRole('button')).toHaveCount(1);
 	const undo = line.getByTestId('forgotten-undo');
 	await expect(undo).toHaveText('Undo');
+	// Named by its line's words, so a list of buttons says which Undo is which.
+	await expect(undo).toHaveAccessibleName('Undo forgetting Back squat · Knee');
 	await expect(undo).toBeFocused();
 	expect((await boxOf(undo)).height, 'Undo is a 44 px target').toBeGreaterThanOrEqual(44);
 	await expectNoSideScroll(page);
@@ -316,7 +318,9 @@ test('forgetting a pain report: the row is a line with Undo, and a reload and a 
 	);
 	expect(kept!.n).toBe(1);
 	await gotoHydrated(page, `/progress/workouts/${report.workoutId}`);
+	// It still draws the report, where it was reported: the Pain row of What happened.
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	await expect(page.getByTestId('workout-happened')).toContainText(/Pain\s+Knee/);
 
 	// A new conversation does not start from it.
 	await gotoHydrated(page, '/coach');
@@ -527,6 +531,83 @@ test.describe('with the network in the test’s hands', () => {
 		await expect(undoFailed).toHaveCount(0);
 		await expect(rows(page, 'pain').getByRole('button')).toBeVisible();
 		await expect.poll(() => isForgotten(report.id)).toBe(false);
+	});
+
+	test('a Forget and an Undo in flight are busy, and pressing either again sends nothing', async ({
+		page,
+		request
+	}) => {
+		await seedCoach(request, 'knee-pain');
+		const report = await painReport();
+		/** Hold the action's request until `release`, counting what was sent. */
+		const hold = async (action: 'forget' | 'remember') => {
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			const sent = { count: 0 };
+			await page.route(new RegExp(`/profile/coach\\?/${action}`), async (route) => {
+				sent.count += 1;
+				await held;
+				await route.continue().catch(() => undefined);
+			});
+			return { release, sent };
+		};
+		await openKnows(page);
+		const forgetting = await hold('forget');
+		await openRow(page, 'pain');
+		const forget = sheet(page).getByTestId('forget');
+		await expect(forget).not.toHaveAttribute('aria-busy', 'true');
+		await forget.click();
+		await expect(forget).toHaveAttribute('aria-busy', 'true');
+		await forget.click();
+		await expect.poll(() => forgetting.sent.count).toBe(1);
+		// The sheet stays up while it is out: nothing was forgotten yet.
+		await expect(sheet(page)).toBeVisible();
+		expect(await isForgotten(report.id)).toBe(false);
+		forgetting.release();
+		await expect(sheet(page)).toBeHidden();
+		const line = rows(page, 'pain').getByTestId('forgotten');
+		await expect(line).toBeVisible();
+		expect(forgetting.sent.count).toBe(1);
+		expect(await isForgotten(report.id)).toBe(true);
+
+		const undoing = await hold('remember');
+		const undo = line.getByTestId('forgotten-undo');
+		await expect(undo).not.toHaveAttribute('aria-busy', 'true');
+		await undo.click();
+		await expect(undo).toHaveAttribute('aria-busy', 'true');
+		await undo.click();
+		await expect.poll(() => undoing.sent.count).toBe(1);
+		await expect(line).toBeVisible();
+		undoing.release();
+		await expect(page.getByTestId('forgotten')).toHaveCount(0);
+		expect(undoing.sent.count).toBe(1);
+		await expect.poll(() => isForgotten(report.id)).toBe(false);
+	});
+
+	test('a refused forget is not announced again when its row is opened again', async ({
+		page,
+		request
+	}) => {
+		await seedCoach(request, 'knee-pain');
+		let refused = false;
+		await page.route(/\/profile\/coach\?\/forget/, async (route) => {
+			if (refused) return route.continue();
+			refused = true;
+			await route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify({ type: 'error', error: { message: 'Internal Error' } })
+			});
+		});
+		await openKnows(page);
+		await openRow(page, 'pain');
+		await sheet(page).getByTestId('forget').click();
+		await expect(sheet(page).getByTestId('forget-failed')).toBeVisible();
+
+		await page.keyboard.press('Escape');
+		await expect(sheet(page)).toBeHidden();
+		await openRow(page, 'pain');
+		await expect(sheet(page).getByTestId('forget-failed')).toHaveCount(0);
 	});
 
 	test('a load that fails is the statement What the coach knows didn’t load, and Try again loads it', async ({

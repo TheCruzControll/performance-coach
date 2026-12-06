@@ -345,7 +345,7 @@ The one owner write on What the coach knows (`/profile/coach`, v2/20c) is a pair
 `forget` and `remember` (`src/lib/server/forms/coach-memory.ts`): owner-only by the guard (a
 recovery session is refused), Origin-checked by the guard and SvelteKit's form check, rate-limited
 with the coach's other actions (`coach.action`, a refusal is a `429` failure), the record read
-strictly (a type from `FORGETTABLE_SOURCES`, a uuid) and every query keyed by the owner's id, so one
+strictly (a type from `FORGETTABLE_SOURCES`, an id that fits it: a uuid, or a program decision's numeric id) and every query keyed by the owner's id, so one
 owner's forgotten list never reaches another's memory. A refusal or a failure answers a failure the
 page shows as such, never a success.
 

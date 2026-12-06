@@ -1883,7 +1883,8 @@ tool group, plus `general.ts`, `reviews.ts`, `summaries.ts`, the pain and ground
   accept by id, a second accept writes nothing, foreign owner `not_found`),
   `apply-program.test.ts`, `apply-profile.test.ts`, `apply-session.test.ts` and
   `tests/integration/programs/batch.test.ts` (one version per proposal, one decision per op).
-- **Memory and summaries**: `memory-profile.test.ts` (≤ 9 queries), `memory-records.test.ts`,
+- **Memory and summaries**: `memory-profile.test.ts` (≤ 10 queries), `memory-records.test.ts`,
+  `memory-forget.test.ts` (forget and Undo by record kind, the filter, the actions, ≤ 19 queries),
   `review-memory.test.ts`, `summaries.test.ts` (a segment rolls at its message or token limit or
   on a new prompt version, and the next request replays nothing of it).
 - **One test per tool group, through `runTurn`**: `tools-history.test.ts`,
@@ -1940,7 +1941,9 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
   archived threads, Unarchive.
 - `coach-memory-panel.serial.e2e.ts`: 'What the coach knows' (`/profile/coach`): a dislike persists
   into a new conversation through structured memory, not chat; each row's sheet, Back by where it
-  was opened from, the failed statement, Profile's split and the sheet's dialog at a desk.
+  was opened from, the failed statement, Profile's split and the sheet's dialog at a desk; Forget
+  this and Undo (the line, the failures and retries, a press in flight sending nothing, axe, desk
+  geometry).
 - `coach-usage.serial.e2e.ts`, `coach-exercise-sheet.serial.e2e.ts`, `coach-entry.serial.e2e.ts`
   (Ask the coach from a workout and a history sheet), `coach-support.serial.e2e.ts`.
 - `coach-degrade.serial.e2e.ts`: with the coach failing, unavailable and not launched, a whole
