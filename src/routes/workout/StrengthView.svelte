@@ -474,6 +474,14 @@
 			for (const { id } of snapshot.notSaved) await store.retry(id);
 		});
 
+	/** All exercises' Try again: once the set is saved its line goes, so the focus goes to the title. */
+	async function retryFromAside() {
+		await retry();
+		await tick();
+		if (snapshot.notSaved.length === 0)
+			document.getElementById('exercises-title')?.focus({ preventScroll: true });
+	}
+
 	/** Not now: the extra set is not wanted after all. */
 	async function notNow() {
 		adding = null;
@@ -708,15 +716,6 @@
 	function settle() {
 		settling = true;
 		setTimeout(() => (settling = false), 400);
-		// The top line's way back gives its place to the × as the aside closes: a double tap's second
-		// click there would open the workout menu, so it is swallowed for the same interval.
-		const swallow = (event: MouseEvent) => {
-			if (!(event.target as Element | null)?.closest('[data-testid="workout-menu-button"]')) return;
-			event.preventDefault();
-			event.stopPropagation();
-		};
-		window.addEventListener('click', swallow, { capture: true });
-		setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400);
 	}
 
 	/** Back to the set, from the top line's way back or Escape: the focus on the clock. */
@@ -1110,7 +1109,7 @@
 			onadd={openPicker}
 			onaddintent={prefetchPicker}
 			unsaved={unsaved ? notSavedLine(unsaved.reason) : null}
-			onretry={retry}
+			onretry={retryFromAside}
 		/>
 	{/if}
 	{#if Stepper && screen}
