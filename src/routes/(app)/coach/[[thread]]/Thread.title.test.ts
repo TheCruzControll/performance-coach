@@ -64,3 +64,21 @@ describe('Thread’s bound title', () => {
 		);
 	});
 });
+
+describe('Thread’s name over a proposal’s title (v2/20d)', () => {
+	it('passes the conversation’s `named` to outcomeTitle, so an owner’s rename wins', () => {
+		const start = client.indexOf('outcomeTitle(\n');
+		if (start < 0) throw new Error('Thread.svelte compiles no outcomeTitle call');
+		let depth = 0;
+		let end = start;
+		for (let i = start + 'outcomeTitle'.length; i < client.length; i++) {
+			if (client[i] === '(') depth++;
+			if (client[i] === ')' && --depth === 0) {
+				end = i;
+				break;
+			}
+		}
+		const call = client.slice(start, end + 1);
+		expect(argumentsOf(call).at(-1)).toBe('thread().named');
+	});
+});
