@@ -2,7 +2,7 @@
  * The editors the edit screen (/profile/[section]) loads on demand, by section key. Each entry
  * imports a section's editor and the helper that builds its editing state from what the route
  * loaded. Two routes import this file: Profile's edit screen (SectionScreen.svelte) and onboarding
- * (bodies.ts, whose steps fall back to these editors, and Step.svelte, for the review's summary).
+ * (bodies.ts, whose steps fall back to these editors, and Step.svelte, for the editors' types).
  * Each calls into it only in the browser (behind `import.meta.env.SSR`), so the server build drops
  * the editors, no other screen carries one, and no editor is part of a route's initial JavaScript
  * (docs/performance.md; `pnpm budgets` checks that no page links an editor's CSS).
@@ -83,9 +83,6 @@ function section<T>(
 		payload: payload as SectionEditor['payload']
 	};
 }
-
-/** Onboarding's review: the whole profile at a glance, loaded on demand like the editors. */
-export const loadSummary = () => import('./ProfileSummary.svelte');
 
 export const EDITORS: Record<SectionKey, () => Promise<SectionEditor>> = {
 	// The goals as loaded: each goal is drafted in its own sheet, and saves on its own.

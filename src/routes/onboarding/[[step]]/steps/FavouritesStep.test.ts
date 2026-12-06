@@ -5,6 +5,7 @@
  * column empty; each exercise has its remove ×. A full list's add line is not a button, and says
  * why; a refused save says why under the list it is about.
  */
+import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { FieldErrors } from '#lib/domain/profile/schemas.ts';
@@ -106,6 +107,39 @@ describe('FavouritesStep', () => {
 		expect(rows(html).find((r) => r.attrs.includes('data-testid="add-dislikes"'))!.tag).toBe(
 			'button'
 		);
+	});
+
+	it('at 30 a list, its add line opens nothing, so the pick that fills it closes the search on a ×', () => {
+		const full = Array.from({ length: LIST_MAX }, (_, i) => `Exercise ${i + 1}`);
+		const [likes, dislikes] = ['add-likes', 'add-dislikes'].map((testid) =>
+			rows(draw(draft(full, []))).find((r) => r.attrs.includes(testid))!
+		);
+		// No `data-opens`: closing the search finds no add line to focus, and falls back to the ×.
+		expect(likes!.attrs).not.toContain('data-opens');
+		expect(dislikes!.attrs).toContain('data-opens="add:dislikes"');
+		expect(draw(draft(full, []))).toContain('aria-label="Remove Exercise 30"');
+	});
+
+	it('says the cap in Profile’s type: a caption in tertiary, as Profile → Exercises does', () => {
+		const html = draw(
+			draft(
+				Array.from({ length: LIST_MAX }, (_, i) => `E${i}`),
+				[]
+			)
+		);
+		expect(html).toMatch(/<p class="note[^"]*">That’s the most a list holds\.<\/p>/);
+		const css = readFileSync(new URL('./FavouritesStep.svelte', import.meta.url), 'utf8');
+		const profile = readFileSync(
+			new URL('../../../../lib/ui/profile/ExercisesEditor.svelte', import.meta.url),
+			'utf8'
+		);
+		const note = (source: string) =>
+			/\.note \{([^}]*)\}/
+				.exec(source)![1]!
+				.split(';')
+				.map((rule) => rule.trim())
+				.filter((rule) => rule.startsWith('font:') || rule.startsWith('color:'));
+		expect(note(css)).toEqual(note(profile));
 	});
 
 	it('says why a save was refused under the list the exercise is in, and about both under the second', () => {

@@ -11,5 +11,9 @@ export const stepHref = (step: OnboardingStep) =>
 /** Where onboarding ends, and where "Finish later" goes. */
 export const todayHref = () => resolve('/(app)/today');
 
-/** A step opened from the review's Edit: Continue (or Skip) comes back to the review. */
-export const fromReviewHref = (step: OnboardingStep) => `${stepHref(step)}?then=review`;
+/**
+ * A step opened from one of the review's rows: Continue (or Skip) comes back to the review. With
+ * `question`, the step opens at that question (`?q=`), which only shows it: nothing is saved.
+ */
+export const fromReviewHref = (step: OnboardingStep, question?: string) =>
+	`${stepHref(step)}?then=review${question ? `&q=${encodeURIComponent(question)}` : ''}`;

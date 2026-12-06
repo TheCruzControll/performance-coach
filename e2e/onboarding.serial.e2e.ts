@@ -21,12 +21,14 @@
  * cannot save leaves the days a week as stored, and Finish later posts Days as stored without
  * showing it. Injuries has no skip: a line per injury on Profile's injury screen, the add line last
  * ("Add an injury", then "Add another"). The exercises are More and Less lines, each added through
- * Profile's search and taken out by its ×; Profile reads both. A progress bar marks only
- * completed or skipped
- * steps done, Skip is on optional steps only, Back and Finish later keep a changed step without
- * marking it done, and a review of every answer has Edit links that return to it (Back from there
- * saves too, then returns to the review). Start coaching needs a goal and a schedule, and says so on
- * the block that is missing one. A return visit picks up at the furthest step advanced, from
+ * Profile's search and taken out by its ×; a refused save closes the search over its reason;
+ * Profile reads both. A progress bar marks only completed or skipped steps done, Skip is on
+ * optional steps only, Back and Finish later keep a changed step without marking it done, and the
+ * review is a line per answer, each a link to its step (and by `?q=` to its question, which saves
+ * nothing) that returns to it (Back from there saves too, then returns to the review). Start
+ * coaching needs a goal and a schedule: one missing is its line's red line, and the button goes to
+ * it, described by the lede that says what is left and taking the focus when Start coaching is
+ * refused. A return visit picks up at the furthest step advanced, from
  * /onboarding and from Profile. Serial (one test at a time, after the functional suites): every
  * test starts from a blank training profile, which every browser and worker shares, and the last
  * one leaves it blank again, so later suites find onboarding open. The desktop window's layout is
@@ -182,14 +184,14 @@ async function addGoal(
 	await expect(sheet).toBeHidden();
 }
 
-/** The review's blocks, in order, by step. */
-const blocks = (page: Page) =>
+/** The review's lines, in order, by key (`review-{key}`). */
+const reviewKeys = (page: Page) =>
 	page
-		.locator('section[data-testid^="summary-"]')
-		.evaluateAll((els) =>
-			els.map((el) => el.getAttribute('data-testid')!.slice('summary-'.length))
-		);
-const block = (page: Page, step: string) => page.getByTestId(`summary-${step}`);
+		.getByTestId('section-editor')
+		.locator('[data-testid^="review-"]')
+		.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')!.slice('review-'.length)));
+/** One line of the review: a link, named by its lead word and its answer ("Week Four days…"). */
+const reviewRow = (page: Page, key: string) => page.getByTestId(`review-${key}`);
 /** Three days a week on Monday, Wednesday and Friday, as Profile saves a schedule. */
 const schedule = {
 	daysPerWeek: 3,
@@ -329,38 +331,49 @@ test('a fight and a marathon, every 1RM blank: set up step by step, stored, and 
 	await captureScreen(page, testInfo, 'onboarding-body');
 	await moveOn(page, 'skip', 'review');
 
-	// Every answer at a glance, one block per step that applies; what was skipped says so.
-	expect(await blocks(page)).toEqual([
-		'welcome',
+	// Every answer at a glance, a line each: Goals, Training and Week first (Where is not told),
+	// then the rest in step order, and Not told: the steps skipped, and injuries, which has no
+	// skip, with none stored (spec Q9).
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Is this right?');
+	await expect(page.getByText('I’ll plan week one from this.')).toBeVisible();
+	expect(await reviewKeys(page)).toEqual([
 		'goals',
 		'experience',
-		'strength',
-		'specifics',
-		'equipment',
-		'injuries',
-		'exercises',
 		'schedule',
-		'body'
+		'welcome',
+		'strength',
+		'running',
+		'muay-thai',
+		'not-told'
 	]);
-	await expect(block(page, 'welcome')).toContainText('Niko');
-	await expect(block(page, 'welcome')).toContainText('kg · km');
-	await expect(block(page, 'goals').getByRole('listitem')).toHaveText([
-		/^1\s*First Muay Thai fight\s*Muay Thai fight · 14 Mar 2027$/,
-		/^2\s*Valencia marathon\s*Marathon · 5 Dec 2027$/
-	]);
-	const levels = block(page, 'experience').getByRole('listitem');
-	await expect(levels).toHaveCount(2);
-	await expect(levels.filter({ hasText: 'Muay Thai' })).toHaveText(/^\s*Muay Thai\s*Novice$/);
-	await expect(levels.filter({ hasText: 'marathon prep' })).toHaveText(
-		/^\s*Half-marathon \/ marathon prep\s*Novice$/
-	);
-	await expect(block(page, 'strength').getByTestId('summary-week-one')).toContainText('Week one');
-	await expect(block(page, 'specifics')).toContainText('easy 5:45/km');
-	await expect(block(page, 'specifics')).toContainText('3 sessions a week');
-	for (const step of ['equipment', 'injuries', 'exercises', 'body']) {
-		await expect(block(page, step), step).toContainText('Not told yet');
+	for (const [key, name] of [
+		['goals', 'Goals First Muay Thai fight, then Valencia marathon'],
+		// In the catalogue's order, whenever each was saved: the services sort experience into it
+		// (toExperienceList), and the line keeps their order.
+		['experience', 'Training Half / marathon, Muay Thai'],
+		['schedule', 'Week Four days, about an hour'],
+		['welcome', 'Name Niko · kg, km'],
+		['strength', 'Lifts Week one finds them'],
+		['running', 'Running Easy 5:45/km'],
+		['muay-thai', 'Muay Thai 3 sessions a week'],
+		['not-told', 'Not told Where you train, injuries, favourites, body weight']
+	] as const) {
+		await expect(reviewRow(page, key), key).toHaveAccessibleName(name);
 	}
-	await expect(block(page, 'schedule')).toContainText('4 days a week');
+	// Each line opens its step, and Running's and Muay Thai's their own question, to come back.
+	await expect(reviewRow(page, 'schedule')).toHaveAttribute(
+		'href',
+		'/onboarding/schedule?then=review'
+	);
+	await expect(reviewRow(page, 'muay-thai')).toHaveAttribute(
+		'href',
+		'/onboarding/specifics?then=review&q=muay-thai'
+	);
+	await expect(reviewRow(page, 'not-told')).toHaveAttribute(
+		'href',
+		'/onboarding/equipment?then=review'
+	);
+	await expect(next(page)).toHaveText('Start coaching');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	await captureScreen(page, testInfo, 'onboarding-review');
 	expect(await audit(page)).toEqual([]);
@@ -1762,6 +1775,36 @@ test('exercises: More and Less lines, each added through the search and taken ou
 		page.getByRole('button', { name: 'Remove Turkish get-up', exact: true })
 	).toBeFocused();
 
+	// The same exercise in both lists, in another case, is refused by Continue pressed with a search
+	// open: the search closes, so the reason shows under the list it is about.
+	await addDislike.click();
+	await expect(results).toHaveAttribute('aria-busy', 'false');
+	await search.fill('turkish get-up');
+	await page.getByTestId('exercise-own').click();
+	await expect(dislikes).toHaveText([/^\s*Less\s*Back squat\s*$/, /^\s*Less\s*turkish get-up\s*$/]);
+	await addDislike.click();
+	await expect(search).toBeVisible();
+	await next(page).click();
+	await expect(search).toBeHidden();
+	await expect(page).toHaveURL('/onboarding/exercises');
+	const refused = page.getByTestId('section-editor').getByRole('alert');
+	await expect(refused).toHaveText('Each exercise once — it can’t be liked and disliked');
+	await expect(addDislike).toBeVisible();
+	const [line, reason] = [(await addDislike.boundingBox())!, (await refused.boundingBox())!];
+	expect(reason.y, 'the reason is under the list').toBeGreaterThanOrEqual(line.y + line.height - 1);
+	// Taken out again; then the only one left in Less, whose × hands the focus to its add line.
+	await page.getByRole('button', { name: 'Remove turkish get-up', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Remove Back squat', exact: true })).toBeFocused();
+	await page.getByRole('button', { name: 'Remove Back squat', exact: true }).click();
+	await expect(dislikes).toHaveCount(0);
+	await expect(addDislike).toBeFocused();
+	await addDislike.click();
+	await expect(results).toHaveAttribute('aria-busy', 'false');
+	await search.fill('back squat');
+	await results.getByRole('button', { name: 'Back squat', exact: true }).click();
+	await expect(addDislike).toBeFocused();
+	await expect(dislikes).toHaveText([/^\s*Less\s*Back squat\s*$/]);
+
 	// Continue stores both lists as Profile's Save does; Profile reads them.
 	await moveOn(page, 'continue', 'schedule');
 	expect(
@@ -2095,10 +2138,15 @@ test('the week: left as it was or with no day ticked it keeps the days stored, a
 	]);
 });
 
-test('review: lifts by name with how each was found, and Edit comes back to the review', async ({
+test('review: a line per answer, the lifts by name with an estimate marked, each line coming back to the review', async ({
 	page,
 	request
 }) => {
+	await profileAction(request, '/profile/basics?/save', {
+		name: 'Niko',
+		weightUnit: 'kg',
+		distanceUnit: 'km'
+	});
 	await profileAction(request, '/onboarding/goals?/saveGoal', strengthGoal);
 	await profileAction(request, '/profile/schedule?/save', schedule);
 	await profileAction(request, '/profile/strength?/save', {
@@ -2110,23 +2158,27 @@ test('review: lifts by name with how each was found, and Edit comes back to the 
 	});
 	await gotoHydrated(page, '/onboarding/review');
 	await stepReady(page, 'review');
-	const lifts = block(page, 'strength').getByRole('listitem');
-	await expect(lifts.filter({ hasText: 'Weighted pull-up' })).toHaveText(
-		/^Weighted pull-up\s*40\s+kg\s*Measured$/
+	// A strength goal only: no running or Muay Thai, so no specifics step and no line for it. The
+	// lifts read in the order stored (listCurrentBaselines: when recorded, then the lift's key): one
+	// save recorded both at once, so back_squat before weighted_pull_up, the estimate marked ≈.
+	expect(await reviewKeys(page)).toEqual(['goals', 'schedule', 'welcome', 'strength', 'not-told']);
+	await expect(reviewRow(page, 'goals')).toHaveAccessibleName('Goals Get stronger');
+	await expect(reviewRow(page, 'strength')).toHaveAccessibleName(
+		/^\s*Lifts Back squat ≈ \d+(\.5)?\s+kg, Weighted pull-up 40\s+kg\s*$/
 	);
-	await expect(lifts.filter({ hasText: 'Back squat' })).toHaveText(
-		/^Back squat\s*≈ \d+(\.5)?\s+kg\s*Estimated$/
+	await expect(reviewRow(page, 'not-told')).toHaveAccessibleName(
+		'Not told Where you train, injuries, favourites, body weight'
 	);
-	await expect(block(page, 'strength')).not.toContainText('Week one');
-	// A strength goal only: no running or Muay Thai, so no specifics block.
-	await expect(block(page, 'specifics')).toHaveCount(0);
+	await auditBothThemes(page, 'review');
 
-	// Edit → change → Continue: back to the review, not on to body. One more day ticked on Days,
+	// A line → change → Continue: back to the review, not on to body. One more day ticked on Days,
 	// then each of the week's questions goes on to the next, and the last to the review.
-	await expect(block(page, 'schedule')).toContainText('3 days a week');
-	await block(page, 'schedule').getByRole('link', { name: 'Edit Schedule' }).click();
+	const week = reviewRow(page, 'schedule');
+	await expect(week).toHaveAccessibleName('Week Three days');
+	await week.click();
 	await expect(page).toHaveURL('/onboarding/schedule?then=review');
 	await stepReady(page, 'schedule');
+	await questionShown(page, 'days');
 	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
 	await expect(next(page)).toHaveText('Three days, continue');
 	await page
@@ -2140,20 +2192,21 @@ test('review: lifts by name with how each was found, and Edit comes back to the 
 		await expect(page).toHaveURL('/onboarding/schedule?then=review');
 	}
 	await moveOn(page, 'continue', 'review');
-	await expect(block(page, 'schedule')).toContainText('4 days a week');
+	// Session length stored the 60 minutes it showed.
+	await expect(reviewRow(page, 'schedule')).toHaveAccessibleName('Week Four days, about an hour');
 	expect(await query('select days_per_week from schedules')).toEqual([{ days_per_week: 4 }]);
 
-	// An optional step's Skip comes back too.
-	await block(page, 'body').getByRole('link', { name: 'Edit Body & nutrition' }).click();
-	await expect(page).toHaveURL('/onboarding/body?then=review');
-	await stepReady(page, 'body');
+	// Not told opens the first step not told, and its skip comes back too.
+	await reviewRow(page, 'not-told').click();
+	await expect(page).toHaveURL('/onboarding/equipment?then=review');
+	await stepReady(page, 'equipment');
 	await moveOn(page, 'skip', 'review');
 	expect(
 		await query('select onboarding_completed, onboarding_skipped from athlete_profiles')
-	).toEqual([{ onboarding_completed: ['schedule'], onboarding_skipped: ['body'] }]);
+	).toEqual([{ onboarding_completed: ['schedule'], onboarding_skipped: ['equipment'] }]);
 
-	// The welcome's Edit is an edit, not a return visit: no card to pick up elsewhere.
-	await block(page, 'welcome').getByRole('link', { name: /^Edit/ }).click();
+	// The name's line is an edit, not a return visit: no resume line.
+	await reviewRow(page, 'welcome').click();
 	await expect(page).toHaveURL('/onboarding?then=review');
 	await stepReady(page, 'welcome');
 	await expect(page.getByTestId('resume-line')).toHaveCount(0);
@@ -2161,7 +2214,114 @@ test('review: lifts by name with how each was found, and Edit comes back to the 
 	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
 });
 
-test('review: Start coaching without a schedule says so on the schedule block and does not finish', async ({
+test('review: a line opens the question it answers by ?q=, from the server’s render, which saves nothing, and Back there returns to the review', async ({
+	page,
+	request
+}) => {
+	await profileAction(request, '/onboarding/goals?/saveGoal', {
+		...strengthGoal,
+		title: 'Fight fit',
+		disciplines: ['muay_thai', 'running']
+	});
+	const url = '/onboarding/specifics?then=review&q=muay-thai';
+	// What opening a question could write: the step's answers, and the progress. The first page
+	// load makes the profile's row (ensureProfile), with no progress in it.
+	const answers = async () => ({
+		running: await query('select count(*)::int as n from running_profiles'),
+		muayThai: await query('select sessions_per_week::float8 as n from muay_thai_profiles')
+	});
+	const progress = () =>
+		query('select onboarding_step, onboarding_completed, onboarding_skipped from athlete_profiles');
+	const none = [{ onboarding_step: null, onboarding_completed: [], onboarding_skipped: [] }];
+
+	// The server renders the question opened, so hydration swaps nothing in for the step's first.
+	const html = await (await request.get(url)).text();
+	expect(html).toContain('data-question="muay-thai"');
+	expect(html).not.toContain('How much do you run?');
+	await gotoHydrated(page, url);
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'muay-thai');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('How much Muay Thai?');
+	// Opening a question only shows it.
+	expect(await answers()).toEqual({ running: [{ n: 0 }], muayThai: [] });
+	expect(await progress()).toEqual(none);
+	// Opened there from the review, Back returns to the review (spec §7); unchanged, it saves
+	// nothing.
+	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
+	await page.getByTestId('step-back').click();
+	await expect(page).toHaveURL('/onboarding/review');
+	await stepReady(page, 'review');
+	expect(await answers()).toEqual({ running: [{ n: 0 }], muayThai: [] });
+	expect(await progress()).toEqual(none);
+
+	// Changed there, Back saves the step first, as an edit (the step not marked done): the review
+	// reads it, and its line opens the question again.
+	await gotoHydrated(page, url);
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'muay-thai');
+	const sessions = page.getByTestId('mt-sessions');
+	await sessions.click();
+	const sessionsSheet = page.getByRole('dialog', { name: 'How many sessions a week?' });
+	await sessionsSheet.getByRole('spinbutton').fill('3');
+	await sessionsSheet.getByRole('button', { name: 'Use 3', exact: true }).click();
+	await expect(sessionsSheet).toBeHidden();
+	await expect(sessions).toHaveAccessibleName(/^Sessions a week\s*3$/);
+	await page.getByTestId('step-back').click();
+	await expect(page).toHaveURL('/onboarding/review');
+	await stepReady(page, 'review');
+	const line = reviewRow(page, 'muay-thai');
+	await expect(line).toHaveAccessibleName('Muay Thai 3 sessions a week');
+	expect((await answers()).muayThai).toEqual([{ n: 3 }]);
+	expect(await progress()).toEqual(none);
+	await line.click();
+	await expect(page).toHaveURL(url);
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'muay-thai');
+	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
+
+	// A question the step does not ask is passed over: the step opens at its first.
+	await gotoHydrated(page, '/onboarding/specifics?then=review&q=days');
+	await stepReady(page, 'specifics');
+	await questionShown(page, 'running');
+});
+
+test('review: with no days a week the Week line is the one red line, and the button goes to Days', async ({
+	page,
+	request
+}, testInfo) => {
+	await profileAction(request, '/onboarding/goals?/saveGoal', strengthGoal);
+	await gotoHydrated(page, '/onboarding/review');
+	await stepReady(page, 'review');
+	const week = reviewRow(page, 'schedule');
+	await expect(week).toHaveAccessibleName('Week Pick your days');
+	await expect(week).toHaveAttribute('data-danger', '');
+	await expect(reviewRow(page, 'goals')).not.toHaveAttribute('data-danger');
+	// The red line in the danger colour, and not an alert: nothing was refused.
+	const danger = await page.evaluate(() => {
+		const probe = document.createElement('span');
+		probe.style.color = 'var(--color-danger)';
+		document.body.append(probe);
+		const colour = getComputedStyle(probe).color;
+		probe.remove();
+		return colour;
+	});
+	await expect(week.getByText('Pick your days', { exact: true })).toHaveCSS('color', danger);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(page.getByText('One thing left before I can plan.')).toBeVisible();
+	await expect(next(page)).toHaveText('Pick your days');
+	await expect(next(page)).toHaveAttribute('href', '/onboarding/schedule?then=review&q=days');
+	await captureScreen(page, testInfo, 'onboarding-review-missing');
+	await auditBothThemes(page, 'review, the week missing');
+
+	// The button goes to Days, from where the week comes back to the review.
+	await next(page).click();
+	await expect(page).toHaveURL('/onboarding/schedule?then=review&q=days');
+	await stepReady(page, 'schedule');
+	await questionShown(page, 'days');
+	await expect(page.getByTestId('step-back')).toHaveAttribute('href', '/onboarding/review');
+});
+
+test('review: Start coaching refused for a week gone since it loaded turns the Week line red and focuses the button', async ({
 	page,
 	request
 }) => {
@@ -2169,16 +2329,23 @@ test('review: Start coaching without a schedule says so on the schedule block an
 	await profileAction(request, '/profile/schedule?/save', schedule);
 	await gotoHydrated(page, '/onboarding/review');
 	await stepReady(page, 'review');
-	await expect(block(page, 'schedule')).toContainText('3 days a week');
+	const week = reviewRow(page, 'schedule');
+	await expect(week).toHaveAccessibleName('Week Three days');
+	await expect(next(page)).toHaveText('Start coaching');
 	// Gone since the review loaded (another device, say): the server still checks.
 	await query('delete from schedules');
 	await next(page).click();
-	const alert = block(page, 'schedule').getByRole('alert');
-	await expect(alert).toHaveText('Tell your coach how many days you can train');
-	await expect(page.getByRole('alert')).toHaveCount(1);
-	await expect(block(page, 'goals').getByRole('alert')).toHaveCount(0);
-	// The owner is taken to the block that needs them.
-	await expect(block(page, 'schedule').getByRole('link', { name: 'Edit Schedule' })).toBeFocused();
+	// The Week line says what is missing, in the button's words, and the button goes there.
+	await expect(week).toHaveAccessibleName('Week Pick your days');
+	await expect(week).toHaveAttribute('data-danger', '');
+	await expect(reviewRow(page, 'goals')).not.toHaveAttribute('data-danger');
+	await expect(page.getByText('One thing left before I can plan.')).toBeVisible();
+	await expect(next(page)).toHaveText('Pick your days');
+	await expect(next(page)).toBeFocused();
+	// The refusal reaches a screen reader (spec §10.1): the lede describes the focused button, so
+	// its name comes with what is left.
+	await expect(next(page)).toHaveAccessibleDescription('One thing left before I can plan.');
+	await expect(next(page)).toHaveAttribute('href', '/onboarding/schedule?then=review&q=days');
 	await expect(page).toHaveURL('/onboarding/review');
 	expect(
 		await query('select onboarding_completed_at is null as open from athlete_profiles')
@@ -2267,18 +2434,32 @@ test.describe('leaving a step: Back and Finish later', () => {
 	});
 
 	test('opened from the review, Back saves the change and returns to the review', async ({
-		page
+		page,
+		request
 	}) => {
+		// "I don't know my numbers" told: where you train is the first thing not told.
+		await profileAction(request, '/profile/strength?/save', { unknown: true, lifts: [] });
 		await gotoHydrated(page, '/onboarding/review');
 		await stepReady(page, 'review');
-		await block(page, 'equipment').getByRole('link', { name: 'Edit Equipment' }).click();
+		await expect(reviewRow(page, 'equipment')).toHaveCount(0);
+		await expect(reviewRow(page, 'not-told')).toHaveAccessibleName(
+			'Not told Where you train, injuries, favourites, body weight'
+		);
+		await reviewRow(page, 'not-told').click();
 		await expect(page).toHaveURL('/onboarding/equipment?then=review');
 		await stepReady(page, 'equipment');
 		await whereYouTrain(page, /^Commercial gym/);
 		await page.getByTestId('step-back').click();
 		await expect(page).toHaveURL('/onboarding/review');
 		await stepReady(page, 'review');
-		await expect(block(page, 'equipment')).toContainText('Commercial gym');
+		await expect(reviewRow(page, 'equipment')).toHaveAccessibleName('Where Commercial gym');
+		await expect(reviewRow(page, 'equipment')).toHaveAttribute(
+			'href',
+			'/onboarding/equipment?then=review&q=where'
+		);
+		await expect(reviewRow(page, 'not-told')).toHaveAccessibleName(
+			'Not told Injuries, favourites, body weight'
+		);
 		expect(await query('select gym_type from equipment_profiles')).toEqual([
 			{ gym_type: 'commercial' }
 		]);
