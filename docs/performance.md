@@ -1283,6 +1283,37 @@ Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms whi
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
 the merge, on a machine with room for it (docs/known-issues.md).
 
+## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
+
+The precache stood at 289 files and 1,099.6 KB against the owner's 300 files and 1,100 KB, which
+held back finished rows. An audit of production's build (its precache list, the four prerendered
+pages and the import graph) found three things the worker downloads that the app
+never uses. None changes what works offline, and `precacheKb` and `precacheFiles` are unchanged.
+
+- **The root layout's stylesheet (`framework.css`, 16,098 B).** It is shorter than SvelteKit's
+  `inlineStyleThreshold` (16,384), so every prerendered and server-rendered page carries it inline,
+  and writes a disabled `<link media="(max-width: 0)">` beside it that Vite's preload helper treats
+  as already loaded. No page requests the file. `shellFiles`
+  (`scripts/lib/precache-scope.ts`) now leaves out whatever the root layout's server node lists in
+  `inline_styles`, read by the same function `pnpm budgets` uses for its 'Layout stylesheets
+  inlined into every page' guard, so the file returns to the precache the day the root layout stops
+  inlining it. A font a dropped stylesheet names is still reached (the walk drops the file after
+  walking it), so the latin-ext rule's check still sees the fonts.
+- **`OfflineToday`'s five stylesheets, inlined into `/offline` (6,063 B).** `ErrorView.svelte`
+  imported the saved-sessions component with an unguarded `import()`, which the server build could
+  reach, so SvelteKit inlined Badge, ListRow, Section, SessionCard and OfflineToday CSS into the
+  prerendered page though the server renders only the pending branch. The import now sits behind
+  `import.meta.env.SSR`, as `/workout`'s start flow does. The five files stay precached and load
+  through the client.
+- **`static/brand/mark-*.svg` (365 B, 2 files).** Nothing in `src/`, the manifest or `app.html`
+  asks for them (the rail stopped drawing the mark in v2/03c). `precacheList` leaves them out; the
+  server still serves them. `robots.txt` stays precached: e2e helpers open it to reach the origin.
+
+Expected from the audit's byte counts: 16,098 + 6,063 + 365 = 22,526 B, 22.0 KB, so 286 files and
+about 1,077.6 KB. The measured figure is whatever the budgets job prints on this PR ("measured in
+CI on this PR"), not this estimate. Still precached, and the owner's to decide: the form validators
+(zod and the profile schemas) and web-vitals, which would change what runs offline.
+
 ## Budgets (enforced)
 
 `pnpm budgets` (`scripts/check-budgets.ts`) reads the SvelteKit build output and fails CI when a
