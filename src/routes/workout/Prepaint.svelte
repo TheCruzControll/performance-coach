@@ -11,6 +11,9 @@
     size, so the set it draws has the hydrated one's boxes: the swap moves nothing
     (workout-prepaint.e2e.ts compares them). Change them together. Only what the set screen draws:
     they count in /workout's route CSS.
+  - At a desk the page's rules (workout/+page.svelte) give it the view's 390 px column, centred
+    across the window and down the room under the top line (v2/10e), so the swap moves nothing
+    there either (workout-prepaint.desktop.e2e.ts, at 1024 to 1920 px).
   - aria-hidden: the restoring status speaks for it; it has no controls, only their look.
   - With a rest shown, nothing is painted (prepaint.ts): the skeleton waits for the resting screen.
 -->

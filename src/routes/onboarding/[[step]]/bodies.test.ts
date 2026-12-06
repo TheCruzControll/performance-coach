@@ -1,17 +1,20 @@
 /**
  * Each onboarding step's body saves what Profile saves for its section: the Name, Running and Muay
- * Thai, and equipment steps are presentations of their own on Profile's basics, specifics and
- * equipment (draft, schema, payload, afterSave), and every other step is Profile's editor for its
- * section. Running's Continue stays on its draft, which then knows what it stored.
+ * Thai, equipment and week steps are presentations of their own on Profile's basics, specifics,
+ * equipment and schedule (draft, schema, payload, afterSave), and every other step is Profile's
+ * editor for its section. Running's Continue stays on its draft, which then knows what it stored;
+ * the week's saves store the days ticked as its days a week.
  */
 import { describe, expect, it } from 'vitest';
 import { ONBOARDING_STEPS } from '#lib/domain/profile/onboarding.ts';
 import { EDITORS, type SectionContext } from '#lib/ui/profile/editors.ts';
+import type { ScheduleDraft } from '#lib/ui/profile/schedule.ts';
 import type { SectionKey } from '#lib/ui/profile/sections.ts';
 import type { SpecificsDraft, specificsPayload } from '#lib/ui/profile/specifics.ts';
 import { bodyFor } from './bodies';
 import EquipmentStep from './steps/EquipmentStep.svelte';
 import NameStep from './steps/NameStep.svelte';
+import ScheduleStep from './steps/ScheduleStep.svelte';
 import SpecificsStep from './steps/SpecificsStep.svelte';
 
 /** The section each step edits, as the route's load says (`sectionOf`). */
@@ -31,10 +34,11 @@ describe('bodyFor', () => {
 		expect(own.afterSave).toBe(profile.afterSave);
 	});
 
-	it('asks Running and Muay Thai, and equipment, with steps of their own on Profile’s sections', async () => {
+	it('asks Running and Muay Thai, equipment and the week with steps of their own on Profile’s sections', async () => {
 		for (const [step, Own] of [
 			['specifics', SpecificsStep],
-			['equipment', EquipmentStep]
+			['equipment', EquipmentStep],
+			['schedule', ScheduleStep]
 		] as const) {
 			const [own, profile] = await Promise.all([bodyFor(step, step), EDITORS[step]()]);
 			expect(own.Editor, step).toBe(Own);
@@ -67,10 +71,34 @@ describe('bodyFor', () => {
 		expect(payload.running!.heartRate).toBeNull();
 	});
 
+	it('stores the days ticked as the week’s days a week before each save, where Profile asks both', async () => {
+		const [own, profile] = await Promise.all([bodyFor('schedule', 'schedule'), EDITORS.schedule()]);
+		// Profile keeps its own number field for the days a week (spec Q2).
+		expect(profile.settle).toBeUndefined();
+		const context: SectionContext = {
+			disciplines: ['strength'],
+			units: { weight: 'kg', distance: 'km' }
+		};
+		const draft = own.draft(
+			{
+				daysPerWeek: 5,
+				availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+				preferredTimes: [],
+				sessionMinutes: 60,
+				constraints: null,
+				commitments: [],
+				updatedAt: null
+			},
+			context
+		) as ScheduleDraft;
+		own.settle!(draft);
+		expect(own.payload!(draft)).toMatchObject({ daysPerWeek: 6 });
+	});
+
 	it('gives every other step Profile’s editor for its section', async () => {
 		for (const step of ONBOARDING_STEPS) {
 			if (step === 'review' || step === 'welcome') continue;
-			if (step === 'specifics' || step === 'equipment') continue;
+			if (step === 'specifics' || step === 'equipment' || step === 'schedule') continue;
 			const key = sectionOf(step);
 			const [own, profile] = await Promise.all([bodyFor(step, key), EDITORS[key]()]);
 			expect(own.Editor, step).toBe(profile.Editor);

@@ -338,6 +338,22 @@ and updates milestones.md.
   short is still shown and decided. The daily limit or a rate limit moves focus to the coach's
   reply as it shuts the composer, once that reply is drawn, and the reply's Try again shows on the
   tick the composer opens. Its e2e run and the budgets passed in `main`'s full run 47590411521.
+- **Instrument v2 the open proposal beside the conversation (`v2/19g`).** From 1024 px a proposal
+  in the conversation is one row (its title, 'Proposal' or where it stands, a chevron) that opens
+  it in the 496 px right-hand panel (`ProposalPanel`, loaded with the card's code), never by
+  itself: 'Nothing changes until you accept.' under its title, its rows, Why, then Accept (amber
+  for the newest open proposal, as on the card) and Not now in a 260 px column; decided, its
+  sentence, which takes focus. Not now's dialog opens over the panel and Escape closes the top
+  one; Ask for a new version closes Not now and then the panel; closing the panel gives focus back
+  to the row, or to the card in a window narrowed below 1024 px. A decision that does not go
+  through after the panel has closed makes the row say 'Didn’t save', once, and the row opens the
+  panel on its Try again. Below 1024 px the card shows and the row does not, switched in CSS; the
+  card, the row and the panel read one state, so a resize across 1024 px keeps an open sheet, the
+  words typed and a decision on its way, and sends it once; only the copy the owner acted in
+  moves focus or says an alert. `/design` → Coach shows the rows and the panel's body. A proposal's page now takes focus after a decision only
+  while focus is nowhere else, and draws the ring on its title and line after a key; the unsent
+  question kept for a reload no longer throws where storage is blocked. The e2e run and the
+  budgets are CI's to prove.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
@@ -403,6 +419,18 @@ and updates milestones.md.
   refused on its row instead of being set aside, and a strength skip that cannot save leaves the
   step as it was. `StepperRow` is on `/design`. Next: `v2/05e` to `v2/05g`. Its e2e run passed in
   `main`'s full run 47590411521.
+- **Instrument v2 first run, the week (`v2/05e`).** The schedule step asks four questions. Which
+  days: a tick list, its button saying how many ('Six days, continue') and waiting for one; the
+  days a week are the days ticked (the owner's decision; Profile keeps the two apart). How long:
+  one number on the new xl stepper, in the middle of the screen. When in the day: a tick list.
+  Anything fixed: a line per class, each opening Profile's class screen (now `ClassScreen`, which
+  Profile's Schedule renders as before), and a line for anything else. Every answer is saved as
+  Profile saves it, and Profile edits it. From the review of `v2/05d`: a later question's skip
+  clears what only an earlier question's Continue carried along, and a double tap on Back goes
+  back one question. From its own review: Back and Finish later save whatever differs from what
+  is stored, an answer an earlier Continue carried along included, Days with no day ticked is
+  left as stored, and the deployed journey answers four days, so its week 1 is the one it was.
+  The xl stepper is on `/design`. Next: `v2/05f` and `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with
@@ -603,6 +631,19 @@ and updates milestones.md.
   `plain` (one series each). `ChartTable` takes a `label`. Nothing draws plain yet, so Progress,
   the exercise page and the reviews look as they did; `/design` → Charts shows the plain line and
   columns. Progress itself is `v2/14c` to `v2/14g`. The e2e run and the budgets are CI's to prove.
+- **Instrument v2 set at a desk (`v2/10e`), the fifth of eight for `v2/10`.** From 1024 px the set,
+  the resting screen and the exercise's state sit alone in a 390 px column (`--workout-focus`),
+  centred across the window and down the room under the top line, 40 px above its foot, each block
+  padding 28 px as on the phone; taller than the room (a short window, large text) the column starts
+  under the top line and the page scrolls. The top line sits at the window's corners, 40 px down and
+  48 px in, with no bar. The set this device kept is painted in the same column before the app
+  starts, so the app replaces it in place at every desk width. The rules are `/workout`'s page CSS
+  and `TopLine`'s, so the run and class pages are unchanged. Centred, Done sits 27 px lower on an
+  exercise's first set than on its next (known-issues). The precache cap notes are closed: with the
+  latin-ext fonts out it has 32.6 KB of room. Carried from v2/10d: `e2e/workout-start.serial.e2e.ts`
+  seeds with the owner's session whatever test runs first, and `e2e/workout-rest.e2e.ts` opens its
+  exercise where the device keeps the place. The e2e run, the nightly desktop specs and the budgets
+  are CI's to prove.
 - **Instrument v2 set screen (`v2/10d`), the fourth of eight for `v2/10`.** The strength workout
   is focus mode: `TopLine` (the × that opens the workout menu, the sync status, the plain clock)
   takes the header's place, the gutter is 28 px, and a set is the whole screen
@@ -626,9 +667,10 @@ and updates milestones.md.
   does not draw keep the gutter, the home indicator's inset and, at a desk, the readable column
   inside the gutter. The top line's right side spans its room, so the sync status arriving shifts
   nothing as the app starts. Each workout route passes the Shell its own top line, and focus
-  mode's layout is `/workout`'s page CSS: the precache is 293 files and 1,099.7 KB decoded in CI
-  on 0803a3c8, run 47584038926 (docs/performance.md). The e2e run, the nightly specs and the budgets are CI's to prove,
-  and the set screen's perf figures a local run's.
+  mode's layout is `/workout`'s page CSS: with the latin-ext fonts out, the precache is 289 files
+  and 1,067.4 KB decoded on main at 3565321c, run 47590228871 (docs/performance.md). The e2e run,
+  the nightly specs and the budgets are CI's to prove, and the set screen's perf figures a local
+  run's.
 - **Instrument v2 set sheets (`v2/10c`), the third of eight for `v2/10`.** Four sheets in
   `src/routes/workout`, each taking its data and callbacks as props: `StepperSheet` (N1, the set's
   numbers in a dialog named by the set with no title drawn, `BottomSheet`'s new `hideTitle`; N2, I

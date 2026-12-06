@@ -10,7 +10,7 @@
  * - 'real': the server under test
  * A held or stubbed request is a page.route: on WebKit, use it with `serviceWorkers: 'block'`.
  */
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { TAB_CHANNEL } from '../src/lib/client/workout/channel';
 import { WORKOUT_PATHS } from '../src/lib/client/workout/kinds';
 import { DB_NAME, DB_VERSION, LAYOUT, STORES } from '../src/lib/client/workout/names';
@@ -18,6 +18,7 @@ import type { SessionKind } from '../src/lib/domain/training/types';
 import type { Mutation, StartKit, SyncRequest, SyncResponse } from '../src/lib/domain/workout';
 import { createMutation } from '../src/lib/domain/workout/mutations';
 import { workoutDayKits, type WorkoutDayKits } from '../tests/fixtures/workout-day';
+import { boxOf, layoutWidth } from './desktop';
 import { query } from './support';
 
 /** The fixture's catalogue keys, every kind's. */
@@ -369,4 +370,43 @@ export async function afterDone(page: Page, { effort }: { effort?: number } = {}
 	}
 	await page.getByTestId('start-next').click();
 	await expect(resting, 'Start next set ends the rest').toHaveCount(0);
+}
+
+/**
+ * At a desk (v2/10e, spec 3.1): `screen`, a strength screen or its prepainted set, is the focus
+ * column of Paper 11 "Workout" › Centre. It is 24.375rem wide (390 px at the default text size)
+ * and centred across the window, each within 1 px. With `down` (the default) it is centred down
+ * the room under the top line too, less the 2.5rem (40 px) Paper keeps at the room's foot: the
+ * room above it and the room under it differ by 1 px at most. A screen taller than its room starts
+ * under the top line and the page scrolls: pass `down: false`, which checks only that it does not
+ * start above the top line. Read with the page unscrolled.
+ */
+export async function expectFocusColumn(
+	page: Page,
+	screen: Locator,
+	{ down = true }: { down?: boolean } = {}
+): Promise<void> {
+	const rem = await page.evaluate(() =>
+		parseFloat(getComputedStyle(document.documentElement).fontSize)
+	);
+	const column = await boxOf(screen);
+	const line = await boxOf(page.getByTestId('workout-header'));
+	const width = await layoutWidth(page);
+	const problems: string[] = [];
+	if (Math.abs(column.width - 24.375 * rem) > 1) {
+		problems.push(`the column is ${column.width}px wide, not ${24.375 * rem}px`);
+	}
+	const across = column.x - (width - column.x - column.width);
+	if (Math.abs(across) > 1) problems.push(`the column is ${across.toFixed(1)}px off centre across`);
+	const above = column.y - (line.y + line.height);
+	if (above < -1) problems.push(`the column starts ${-above}px above the top line's foot`);
+	if (down) {
+		const under = page.viewportSize()!.height - 2.5 * rem - (column.y + column.height);
+		if (Math.abs(above - under) > 1) {
+			problems.push(
+				`the column has ${above.toFixed(1)}px of room above it and ${under.toFixed(1)}px under it`
+			);
+		}
+	}
+	expect(problems, `${screen} in the focus column`).toEqual([]);
 }

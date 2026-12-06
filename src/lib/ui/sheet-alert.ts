@@ -5,6 +5,10 @@
  * words are said from inside the sheet on top, in a visually hidden alert of its own, filled once
  * it is in place so the change is announced. That copy goes when the sheet closes or the alert
  * does. Nothing is added when no sheet is open, or when the alert is inside the sheet already.
+ * Where one alert has two copies in the page (a proposal's card in the conversation and in the
+ * desk's panel, v2/19g), the caller attaches this to the copy that owns it only, whatever the
+ * window's width: the conversation's card attaches nothing while the panel is up over it, as the
+ * panel says its own.
  */
 import type { Attachment } from 'svelte/attachments';
 

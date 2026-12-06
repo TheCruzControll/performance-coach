@@ -32,6 +32,7 @@ import { DEPLOYED_JOURNEY_TAG } from '../projects';
 import {
 	addGoal,
 	addVirtualAuthenticator,
+	answerWeek,
 	deviceToday,
 	expect,
 	expectDetail,
@@ -205,21 +206,14 @@ test(
 				await moveOn(page, 'skip', to);
 			}
 
-			// The days and times are on their own screen, Days and times; its back link returns.
-			await page.getByTestId('when-row').click();
-			await expect(page.getByRole('heading', { level: 1, name: 'Days and times' })).toBeVisible();
-			const available = page.getByRole('group', { name: 'Days you can train' });
-			for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) {
-				await available.getByRole('checkbox', { name: day, exact: true }).check();
-			}
-			await page.getByRole('button', { name: /^Times that usually work/ }).click();
-			const times = page.getByRole('dialog', { name: 'Times that usually work' });
-			await times.getByRole('checkbox', { name: 'Morning', exact: true }).check();
-			await page.keyboard.press('Escape');
-			await expect(times).toBeHidden();
-			await page.getByTestId('sub-back').click();
-			await expect(page.getByTestId('sub-back')).toHaveCount(0);
-			const days = await page.getByRole('textbox', { name: /^How many days a week/ }).inputValue();
+			// The week, a question at a time: four days (the days a week are the days ticked), the
+			// suggested session length, mornings, and no class. Four days a week, as before the week
+			// asked its own questions: week 1 then plans two strength sessions and two runs, with
+			// rest days between to move one to (step 4 logs exactly two). Six would plan three.
+			await answerWeek(page, {
+				days: ['Monday', 'Tuesday', 'Thursday', 'Saturday'],
+				times: ['Morning']
+			});
 			await moveOn(page, 'continue', 'body');
 			await moveOn(page, 'skip', 'review');
 
@@ -227,7 +221,7 @@ test(
 				STRENGTH_GOAL,
 				RACE
 			]);
-			await expect(page.getByTestId('summary-schedule')).toContainText(`${days} days a week`);
+			await expect(page.getByTestId('summary-schedule')).toContainText('4 days a week');
 			await shoot(page, testInfo, '2-review');
 			await page.getByTestId('step-continue').click();
 			await expect(page).toHaveURL(/\/today$/);

@@ -37,6 +37,7 @@ import {
 } from '../scripts/gallery-index';
 import { ANALYTICS_TZ, seedAnalytics } from './analytics-support';
 import { COACH_TZ, openThread, postTurn, resetCoach, seedCoach } from './coach-support';
+import { isDesktopPage } from './desktop';
 import { PROGRAM_TZ, seedProgram } from './program-support';
 import { resetReviews, seedReview } from './review-support';
 import { gotoHydrated, query, resetTrainingProfile, signedOut } from './support';
@@ -370,7 +371,9 @@ const GROUPS: Group[] = [
 				const started = turn.events.find((event) => event.type === 'run_started');
 				if (started?.type !== 'run_started') throw new Error(`the turn answered ${turn.status}`);
 				await openThread(page, started.threadId);
-				await expect(page.getByTestId('proposal-card')).toBeVisible();
+				// From 1024 px the proposal is a row that opens it beside the conversation (v2/19g).
+				if (isDesktopPage(page)) await page.getByTestId('proposal-row').click();
+				await expect(page.getByTestId('proposal-card').filter({ visible: true })).toBeVisible();
 			});
 			await shot('coach', 'memory', async () => {
 				await visit(page, '/coach/history', 'History');

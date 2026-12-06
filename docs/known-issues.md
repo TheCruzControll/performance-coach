@@ -8,13 +8,29 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
-- **The schedule asks one question, which days, above the whole schedule editor (v2/05a).**
-  Specifics (Running, Muay Thai) and equipment (Where, Kit) ask theirs since v2/05d; the schedule's
-  four (days, session length, times, classes) wait for v2/05e. The skip links of injuries,
-  exercises and body read "Skip" for the whole step until v2/05f, and the review's gap states
-  ("Pick your days", "Add a goal") wait for v2/05g. Found while building the frame:
-  `src/routes/onboarding/questions.ts` lists one question for those steps. Closed by: the v2/05
-  sub-rows.
+- **Injuries, exercises and body are still their Profile editors under the v2 frame (v2/05a).**
+  Specifics, equipment and the week ask their own questions since v2/05d and v2/05e. The skip
+  links of injuries, exercises and body read "Skip" for the whole step until v2/05f, and the
+  review is still one block per step, its gap states ("Pick your days", "Add a goal") and its
+  "Six days, about an hour" line waiting for v2/05g: until then it says "6 days a week". Found
+  while building the frame: `src/routes/onboarding/questions.ts` lists one question for those
+  steps. Closed by: the v2/05 sub-rows.
+- **v2/05e defaults the owner has not confirmed change what the week stores (spec Q2, Q6).**
+  Onboarding's days a week are the days ticked: every save of the step stores their number, so
+  ticking all seven means seven sessions. Where Profile saved fewer than the days ticked (five of
+  six), each path does this before Start coaching: Continue on Days stores the days ticked, six,
+  even with nothing changed, and Session length, Time of day and Classes are reached only through
+  it, so any pass through the week (the review's Edit) rewrites the five; Back or Finish later
+  from Days left as it was saves nothing and keeps the five; Back or Finish later after a change
+  saves, and stores the days ticked. With no day ticked Days cannot go on, and Back or Finish
+  later leave its days as stored (derived). Profile → Schedule keeps both fields; the journeys set
+  five of six there after onboarding. A class is Profile's class screen as a sub-screen (Q6), every
+  field kept; its line reads its days and time as Profile's does ("Thursday, evening"), where the
+  spec writes "Thursday evening". "Tell me something else about your week" is muted while empty,
+  with no "Add" (derived), and "It varies" reads "It changes week to week" in Time of day only.
+  On a stepper under about 21 rem (a 320 px phone) the session length's numeral is smaller than
+  112 px, so 300 fits between the ± (derived). Rows in `docs/decisions.md`. Closed by: the owner's
+  answer, or a change to the rows.
 - **v2/05d defaults the owner has not confirmed change what running, Muay Thai and equipment store
   (spec Q7, Q10).** Kit opens with the gym type's usual kit ticked while nothing is ticked, so
   Continue stores that list (`GYM_PRESETS`), where the old step stored only what the owner ticked;
@@ -29,11 +45,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   Each number in Running and Muay Thai is whole (the stepper's step: 1, or 5 s for the pace), so a
   decimal typed is rounded to it, though Profile's fields keep one decimal; one Profile saved off
   the step (24.5 km, a 5:47 pace) is kept, and steps by its own last place. A question's skip puts
-  its own answers back as stored, as they loaded or as a Continue on this visit stored them (spec
-  §3.9 says as loaded, which let the step's last save write the loaded answers over stored ones):
-  it keeps what is stored and drops what changed since. Where's skip after its own Continue
-  stored a gym type puts the step back as it loaded and saves it, so the step reads done, not
-  skipped. Rows in `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
+  its own answers back as stored, as they loaded or as a Continue on it (or on a later question)
+  stored them on this visit (spec §3.9 says as loaded, which let the step's last save write the
+  loaded answers over stored ones): it keeps what is stored and drops what changed since, and
+  what a Continue on an earlier question only carried along (v2/05e). Where's skip after its own
+  Continue stored a gym type puts the step back as it loaded and saves it, so the step reads done,
+  not skipped. Rows in `docs/decisions.md`. Closed by: the owner's answer, or a change to the rows.
 - **Two v2/05a defaults the owner has not confirmed change what the owner can do (spec Q15, Q17).**
   The review has no Finish later (Back alone), and a return visit to `/onboarding` offers Pick up
   there under the welcome's question. Both are rows in `docs/decisions.md`. Closed by: the owner's
@@ -155,6 +172,13 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **The run and class pages keep the 20 px gutter until v2/13.** The strength workout has the
   app's 28 px since v2/10d; `src/routes/workout/Shell.svelte` keeps 20 px, and the 40 rem
   readable column from 1024 px, for the pages without focus mode. Closes when v2/13 redesigns them.
+- **At a desk the workout's screens are centred, so Done moves between them (`v2/10e`).** Paper
+  11 "Workout" centres the 390 px column down the room under the top line (spec 3.1), so each
+  screen sits by its own height: an exercise's first set, whose name is drawn, puts Done 27 px
+  lower than its later sets do, and the resting screen's Start next set sits elsewhere again. On
+  a phone every screen is anchored at the foot, so nothing moves (spec 15.3);
+  `e2e/workout-flow.e2e.ts` checks that on the phone only. Found building v2/10e. Closes when the
+  owner confirms the centred column, or asks for the phone's foot anchor at a desk too.
 - **Eleven files still style their own underlined links; screen rows move them to `.text-link`.**
   The links in running text are styled by each file: ProposalCard, RichText, Notice,
   ReplanNotice, ArchivedSheet, KnowsSheet, ThreadList, the proposal detail, and the three Train
@@ -463,6 +487,33 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   plan'), and every other decided card ends with 'See why', its page, where 'What it would have
   changed' keeps the Why. Paper draws 'See why' only for a superseded one. Closes when the owner
   says whether the row stays.
+- **At a desk the open proposal is a sheet, not a column that stays open (`v2/19g`, Q5).** Paper's
+  board 11 draws the proposal in a 457 px column beside the conversation, open with nothing
+  pressed. From 1024 px a proposal is a row that opens BottomSheet's 496 px right-hand panel, a
+  modal dialog that never opens by itself, with BottomSheet's own header (Paper's `Proposal` line
+  over the title is not drawn, D23). A column that stays open is a new layout (`data-layout="split"`
+  on the conversation). Closes when the owner answers Q5.
+- **A proposal whose answer was stored as failed has no e2e (`v2/19f`, `v2/19g`).** The
+  test-support faults fail every model call (`error`, `overloaded`) or time out a slow script, and
+  no script proposes and then fails, so no seed stores a proposal after an answer stored as
+  failed; `turnMs` landing between the proposal's tool call and the answer's end would be a race.
+  Thread's `render.test.ts` and `thread-order.test.ts` cover it at unit level. Closes with a mock
+  script that proposes and then fails (`src/lib/server/agent/provider/mock-scripts/test.ts`) and a
+  spec that uses it.
+- **A decision that fails while the panel shows another proposal is not said (`v2/19g`).** Accept
+  one proposal in the panel, close the panel before the answer and open another's: if the first
+  does not go through, its row reads 'Didn’t save' once the panel closes, but nothing announces
+  it, as the conversation is inert under the panel and the panel says only its own proposal. It
+  takes two decisions on their way at once with the panel switched between them.
+- **A desk's row says nothing while a decision is on its way (`v2/19g`).** After the panel has
+  closed with an Accept or Not now still going, the row reads 'Proposal' until the answer lands;
+  the status line beside it says 'Accepting…' to a screen reader. Paper draws no busy row. Closes
+  when the owner says whether the row shows it.
+- **Where focus goes at a desk is checked on Chromium only (`v2/19g`).** Opening the panel focuses
+  it (its Try again when the row says 'Didn’t save'), a decision moves focus to its sentence in the
+  panel, and closing the panel gives focus back to the row, or to the card in a window narrowed
+  below 1024 px. Safari on a Mac gives a clicked button no focus, so after a click there focus is
+  not given back to the row when the panel closes. The owner's desk browser is Chrome.
 - **The deload card keeps the table's thread look (`v2/19e`).** The weekly review's deload card
   takes `DiffRows`' thread layout: its 'What changes' label sits over the table's own Now and
   After, 24 px down. The deload card is `v2/17`'s.
@@ -612,13 +663,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   reads; the home's is shared). The Strength sentence reads the strength verdict over every key
   lift, without the overview's check that a strength session falls in the trend's weeks. Closes
   when the owner confirms them or asks for others.
-- **The service-worker precache is close to its cap (`v2/14e`).** Main measured 1,097.8 KB of
-  the 1,100 KB install download; v2/14e's Look closer rows ride in the Progress chunk every tab
-  precaches, and its first build measured 1,100.8 KB. The rows were folded into `ProgressScreen`
-  and its CSS shared to bring it back under the cap, leaving about a kilobyte of room (CI's
-  budgets job reports the figure). v2/14f and v2/14g add to the same chunk, so each must win back
-  what it adds, or the owner raises `precacheKb` in `scripts/check-budgets.ts`. Closes when the
-  precache has room again.
 - **Progress's Look closer rows close again after Back (`v2/14e`).** A record, the sixth key lift
   and All lifts' other lifts are links inside a closed disclosure. Following one and going Back
   remounts Progress with every disclosure closed, so the page is shorter than the scroll position
@@ -723,6 +767,14 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
 ## Verification gaps
 
 - The Add session sheet has no e2e or verify-coach coverage yet.
+
+- **No test shows a phone's quick double tap on onboarding's Back counting as one (`v2/05e`).**
+  Back on a question that is not the first, a sub-screen's Back, the step's Back link and the
+  skip link ignore a click whose `detail` is above 1, so the second tap of a double tap goes back
+  no further and skips nothing more. `e2e/onboarding.serial.e2e.ts` proves it for a mouse's double
+  click in Chromium; the onboarding specs do not run in WebKit, and nothing shows that iOS Safari
+  reports a quick second tap with `detail` 2. Found in the `v2/05e` review. Closes with a WebKit
+  case that taps twice, in a spec the WebKit serial leg runs, or a check on an iPhone.
 
 - **Swap's streaming and failed lines are checked by a server render only (`v2/08b2`).** While
   the alternatives stream, Swap says 'Finding lifts that do the same job…'; if they could not be
@@ -1005,22 +1057,6 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   `OWNER_EMAIL` and `RESEND_API_KEY`, which the app no longer reads. Closes when the owner approves
   a migration that drops the table and trims both lists, and removes the three variables from Vercel
   if they were ever set.
-- **The service-worker precache is 0.3 KB under its 1,100 KB cap since v2/10d.** In CI,
-  `pnpm budgets` on the set screen's head 0803a3c8 (run 47584038926) measured 293 files and
-  1,099.7 KB decoded, 484.3 KB gzip (main: 289 files, 1,097.8 KB): the set's sheets, precached so an offline workout opens them, are about
-  10 KB of it. A row that adds precached code makes room first, or asks the owner for the cap. The
-  largest room left is the empty page: `EmptyWorkout.svelte` is a static import of the workout
-  Shell, so its CSS and `ListRow`'s (about 3.4 KB) are inlined into all three prerendered workout
-  pages; a lazy import, as `Summary.svelte` has, would take back about 10 KB for one more request
-  before the empty page draws. docs/performance.md has the arithmetic. Closes when the precache has
-  room again.
-- **A signed-out test in `e2e/workout-start.serial.e2e.ts` fails when it is the first its worker
-  runs.** The file's `beforeAll` seeds the program through the `request` fixture, which takes the
-  describe's `storageState`: in 'signed out, on a desktop window' (and 'signed out') that is the
-  signed-out state, so seeding gets a 401 and the test fails in 0 ms. A full run of the file passes,
-  as the signed-in tests seed first; it fails when a test before it fails (the worker restarts, as
-  in run 47578153805) or when it runs alone (`:619`, 2026-12-05). Closes when the seed uses a
-  signed-in request of its own.
 - **The unit project's 15 s test timeout is still a stopgap.** Three plan generator tests passed 5 s
   in one CI run, so `vite.config.ts` gives unit tests 15 s. The generator's schedule stage now takes
   half the time (docs/performance.md, "Plan generator"): the slowest generator test fell from 2.7 s

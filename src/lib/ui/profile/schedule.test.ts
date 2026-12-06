@@ -3,16 +3,20 @@ import { SCHEMAS, validate } from '#lib/domain/profile/schemas.ts';
 import type { Commitment, Schedule } from '#lib/domain/profile/types.ts';
 import {
 	blankCommitment,
+	className,
 	classValue,
 	commitmentDisciplines,
 	commitmentErrors,
 	commitmentSummary,
 	daysAndTimesValue,
+	daysFromTicks,
 	daysText,
+	lengthWords,
 	scheduleDraft,
 	schedulePayload,
 	scheduleSummary,
 	suggestedDays,
+	tickedDays,
 	timesValue,
 	type ScheduleDraft
 } from './schedule';
@@ -320,5 +324,60 @@ describe('the answers on Schedule’s rows', () => {
 		expect(classValue({ days: ['thu', 'tue'], timeOfDay: 'varies' })).toBe('Tue, Thu');
 		expect(classValue({ days: ['sat'], timeOfDay: null })).toBe('Saturday');
 		expect(classValue({ days: [], timeOfDay: null })).toBeUndefined();
+	});
+
+	it('names a class by its name, or New class until it has one', () => {
+		expect(className({ label: 'Muay Thai class' })).toBe('Muay Thai class');
+		expect(className({ label: '  Club run ' })).toBe('Club run');
+		expect(className({ label: '' })).toBe('New class');
+		expect(className({ label: '   ' })).toBe('New class');
+	});
+});
+
+describe('the days a week onboarding stores (spec Q2)', () => {
+	it('counts the days ticked, each weekday once', () => {
+		expect(tickedDays({ availableDays: [] })).toBe(0);
+		expect(tickedDays({ availableDays: ['sat', 'mon', 'wed'] })).toBe(3);
+		expect(tickedDays({ availableDays: ['mon', 'mon', 'tue'] })).toBe(2);
+		expect(tickedDays({ availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] })).toBe(
+			7
+		);
+	});
+
+	it('sets the days a week to the days ticked, so the schema’s days check never refuses it', () => {
+		// Profile saved five of six days; onboarding's Days, with one more ticked, stores seven.
+		const draft: ScheduleDraft = {
+			...scheduleDraft(saved),
+			daysPerWeek: 5,
+			availableDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+		};
+		daysFromTicks(draft);
+		expect(draft.daysPerWeek).toBe(7);
+		// Fewer ticked than were stored: the number follows them down.
+		draft.availableDays = ['tue', 'thu'];
+		daysFromTicks(draft);
+		expect(draft.daysPerWeek).toBe(2);
+		expect(validate(SCHEMAS.schedule, schedulePayload(draft)).ok).toBe(true);
+	});
+
+	it('leaves the days a week alone with none ticked: any day, as Profile has it', () => {
+		const draft: ScheduleDraft = { ...scheduleDraft(nothingSaved), daysPerWeek: 3 };
+		daysFromTicks(draft);
+		expect(draft.daysPerWeek).toBe(3);
+		const untold = scheduleDraft(nothingSaved);
+		daysFromTicks(untold);
+		expect(untold.daysPerWeek).toBeNull();
+	});
+});
+
+describe('lengthWords', () => {
+	it('says an hour, an hour and a half and two hours in words, any other length in minutes', () => {
+		expect(lengthWords(60)).toBe('about an hour');
+		expect(lengthWords(90)).toBe('about an hour and a half');
+		expect(lengthWords(120)).toBe('about two hours');
+		expect(lengthWords(45)).toBe('45 minutes');
+		expect(lengthWords(75)).toBe('75 minutes');
+		expect(lengthWords(10)).toBe('10 minutes');
+		expect(lengthWords(300)).toBe('300 minutes');
 	});
 });

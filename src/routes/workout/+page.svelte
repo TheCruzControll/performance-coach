@@ -79,27 +79,37 @@
 		}
 	}
 
-	/* One column at every width: the readable one, centred, until v2/10e draws the desk's 390 px
-	   column. The view and its prepainted set fill it and pad themselves; every other state has it
-	   inside the body's gutters. */
+	/* One column at every width. At a desk the view, or the set prepainted for it, is Paper's 390 px
+	   column (11 "Workout" › Centre, v2/10e): centred across the window and down the room under the
+	   top line, 40 above its foot, its blocks padding themselves as on the phone. Taller than the
+	   room (a short window, large text), it starts under the top line and the page scrolls. Every
+	   other state keeps the readable column inside the body's gutters. */
 	@media (width >= 64rem) {
 		:global {
+			main.workout[data-focus] {
+				--workout-focus: 24.375rem; /* 390, Paper */
+			}
+
 			main.workout[data-focus] > .body {
 				max-width: calc(var(--content-readable) + 2 * var(--gutter));
 			}
 
 			main.workout[data-focus] > .body[data-view],
 			main.workout[data-focus] > .body:has(> .restoring > .prepaint:not([hidden])) {
-				max-width: var(--content-readable);
+				max-width: var(--workout-focus);
+				padding-bottom: var(--space-10);
 			}
 
 			main.workout[data-focus] > .body > .columns {
 				display: flex;
 			}
 
+			/* Its own height, centred by the room it leaves above and under it. */
+			main.workout[data-focus] > .body[data-view] > .columns,
 			main.workout[data-focus] > .body > .restoring:has(> .prepaint:not([hidden])) {
+				flex: none;
 				max-width: none;
-				margin: 0;
+				margin: auto 0;
 			}
 		}
 	}
