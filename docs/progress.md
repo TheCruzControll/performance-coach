@@ -140,6 +140,15 @@ and updates milestones.md.
   set, Done and Finished, PR 787). `v2/10h` (before you start) comes after it. `v2/05`, `v2/08`,
   `v2/14` and `v2/19` are complete. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
   specs written from Paper (`plan/queue.md`).
+- **Instrument v2 the words History is drawn from (`v2/16a`), the first of five for `v2/16`.** The
+  pure words of a past session and the list are in `past-words.ts` (a length as '58 min' or
+  '1 h 02', the week and month a day belongs to and its day word, an exercise's sets and heaviest
+  load, the when-line and the sentences of a session and a run, What happened, a class's rows),
+  and `history.server.ts` has two builders over them, `pastRow` and `pastDetail`, unit-tested over
+  real rows. The page does not use either yet, so History looks and reads as before; `v2/16b`
+  draws the list from them. `listWorkouts`' planned exercises gain `working`, the planned sets
+  that are not a warm-up or a ramp. Nothing is added to a route's script, styles or the precache.
+  The integration test and the unit tests are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
