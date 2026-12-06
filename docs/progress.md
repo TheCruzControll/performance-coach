@@ -556,6 +556,17 @@ and updates milestones.md.
   over it (CSS +1.3, HTML +0.3, JS +0.3); `v2/12c`'s sheet rewrite is where it is taken back.
   Known issue: the three open questions (`docs/known-issues.md`). The unit run, the e2e run and
   the budgets are CI's to prove.
+- **Instrument v2 the sync sheet's words (`v2/12b`), the second of four for `v2/12`.** Nothing
+  draws them yet: `v2/12c` wires them into the one sheet. `changeRow` and `problemSentence`
+  (`src/lib/domain/workout/describe.ts`) say one waiting or refused change as a label and its
+  values (`Back squat, set 3` and `100 kg × 5`; an edit that only moved the effort says
+  `Effort 9`) and its reason as a sentence with a full stop. The new
+  `src/lib/ui/workout/sync-sheet-words.ts` has the sheet's kind (`sheetKind`), its titles and
+  sentences for a change that did not save, the discard question, the calm list, signing out and
+  the passkey, and `beforeOf`, which finds a set's earlier values in the outbox. `describeMutation`
+  stays until `v2/12c` removes its last caller. Sync itself is untouched (no file under
+  `src/lib/client/workout` or the server changed). The unit tests are the proof; the app's
+  precache does not move, as nothing imports the new words.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
