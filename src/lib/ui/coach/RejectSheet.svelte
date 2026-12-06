@@ -13,7 +13,7 @@
     can go only while `revisable` (the coach can answer and no answer runs). Left out where it is
     not offered: on the page, a review's proposal or a coach that cannot answer.
   The field opens with `words` (carried from the proposal's page), else empty. The screen closes
-  the sheet.
+  the sheet, and hears when it has closed (`onclosed`).
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -36,6 +36,8 @@
 		/** Ask for a new version can go now: the coach can answer and no answer runs. */
 		revisable?: boolean;
 		onclose?: () => void;
+		/** It has closed, by any means, and focus is back on what opened it. */
+		onclosed?: () => void;
 	}
 
 	let {
@@ -45,7 +47,8 @@
 		onreject,
 		onrevise,
 		revisable = true,
-		onclose
+		onclose,
+		onclosed
 	}: Props = $props();
 
 	let words = $state<string | null>('');
@@ -67,7 +70,7 @@
 	}
 </script>
 
-<BottomSheet bind:open title="Not now" {onclose} data-testid="decision-sheet">
+<BottomSheet bind:open title="Not now" {onclose} {onclosed} data-testid="decision-sheet">
 	<div class="form" aria-busy={pending ? 'true' : undefined} data-testid="decision-form">
 		<p class="lead">
 			Your plan stays as it is. Tell me what would work better and I’ll draft a new version.

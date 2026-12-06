@@ -9,11 +9,13 @@
   leads to. It never opens by itself.
   The conversation (Thread.svelte) holds every decision's state and passes it in, so the card in
   the conversation, this panel and a window resized across 1024 px read the same one: nothing is
-  lost and nothing is sent twice. Not now opens its dialog over this one; Escape closes the one on
-  top only. Like every sheet it is a modal dialog: focus starts on it, named by its title, and goes
-  back to the row when it closes. Below 1024 px (a window narrowed with it open) it is a bottom
-  sheet. What the conversation says under the card while the panel covers it goes in `children`
-  (Not now's code failing to load, with Try again).
+  lost and nothing is sent twice. Its Accept is amber for the conversation's newest open proposal
+  only (`primary`), as the card's is. Not now opens its dialog over this one; Escape closes the one
+  on top only. Like every sheet it is a modal dialog: focus starts on it, named by its title (on
+  its Try again when it opens on a decision that did not go through), and goes back to the row
+  when it closes; `onclosed` tells the conversation it is no longer covered. Below 1024 px (a
+  window narrowed with it open) it is a bottom sheet. What the conversation says under the card
+  while the panel covers it goes in `children` (Not now's code failing to load, with Try again).
   Loaded with the card's code, on demand, so neither it nor its styles are in the route's initial
   JavaScript or CSS.
 -->
@@ -39,16 +41,27 @@
 		onretry?: () => void;
 		/** No connection: nothing can be decided until it is back. */
 		offline?: boolean;
+		/** Its Accept is amber: the conversation's newest open proposal (spec 7.2). */
+		primary?: boolean;
 		/** The owner closed it (Escape, ×, a click beside it); `open` is already false. */
 		onclose?: () => void;
+		/** It has closed, by any means, and focus is back on the row. */
+		onclosed?: () => void;
 		/** Said under the card, inside the panel. */
 		children?: Snippet;
 	}
 
-	let { open = $bindable(), card, onclose, children, ...decisions }: Props = $props();
+	let { open = $bindable(), card, onclose, onclosed, children, ...decisions }: Props = $props();
 </script>
 
-<BottomSheet bind:open title={card.title} desktop="panel" {onclose} data-testid="proposal-panel">
+<BottomSheet
+	bind:open
+	title={card.title}
+	desktop="panel"
+	{onclose}
+	{onclosed}
+	data-testid="proposal-panel"
+>
 	<ProposalCard layout="panel" {card} {...decisions} />
 	{@render children?.()}
 </BottomSheet>

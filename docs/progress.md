@@ -332,12 +332,16 @@ and updates milestones.md.
 - **Instrument v2 the open proposal beside the conversation (`v2/19g`).** From 1024 px a proposal
   in the conversation is one row (its title, 'Proposal' or where it stands, a chevron) that opens
   it in the 496 px right-hand panel (`ProposalPanel`, loaded with the card's code), never by
-  itself: 'Nothing changes until you accept.' under its title, its rows, Why, then an amber Accept
-  and Not now in a 260 px column; decided, its sentence, which takes focus. Not now's dialog opens
-  over the panel and Escape closes the top one; closing the panel gives focus back to the row.
-  Below 1024 px the card shows and the row does not, switched in CSS; the card, the row and the
-  panel read one state, so a resize across 1024 px keeps an open sheet, the words typed and a
-  decision on its way, and sends it once. A proposal's page now takes focus after a decision only
+  itself: 'Nothing changes until you accept.' under its title, its rows, Why, then Accept (amber
+  for the newest open proposal, as on the card) and Not now in a 260 px column; decided, its
+  sentence, which takes focus. Not now's dialog opens over the panel and Escape closes the top
+  one; Ask for a new version closes Not now and then the panel; closing the panel gives focus back
+  to the row, or to the card in a window narrowed below 1024 px. A decision that does not go
+  through after the panel has closed makes the row say 'Didn’t save', once, and the row opens the
+  panel on its Try again. Below 1024 px the card shows and the row does not, switched in CSS; the
+  card, the row and the panel read one state, so a resize across 1024 px keeps an open sheet, the
+  words typed and a decision on its way, and sends it once; only the copy the owner acted in
+  moves focus or says an alert. `/design` → Coach shows the rows and the panel's body. A proposal's page now takes focus after a decision only
   while focus is nowhere else, and draws the ring on its title and line after a key; the unsent
   question kept for a reload no longer throws where storage is blocked. The e2e run and the
   budgets are CI's to prove.

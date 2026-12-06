@@ -37,12 +37,16 @@ export const SEE_WHY = 'See why';
 /** A rejection, in the conversation (Q10). */
 export const NOT_NOW_KEPT = 'Not now. Your plan stays as it is.';
 
+/** A decision that did not go through, on the row that stands for the card at a desk. */
+export const ROW_DID_NOT_SAVE = 'Didn’t save';
+
 /**
  * What a proposal's row in the conversation says after its title at a desk (v2/19g, spec 9.2):
- * 'Proposal' while it can be decided, else where it stands, in a word.
+ * 'Proposal' while it can be decided, or 'Didn’t save' when the last decision on it did not go
+ * through (`failed`: the card that says so is not drawn there), else where it stands, in a word.
  */
-export function rowWord(state: CardState['kind']): string {
-	if (state === 'proposed' || state === 'choose') return 'Proposal';
+export function rowWord(state: CardState['kind'], failed = false): string {
+	if (state === 'proposed' || state === 'choose') return failed ? ROW_DID_NOT_SAVE : 'Proposal';
 	if (state === 'applied' || state === 'waiting') return 'Accepted';
 	if (state === 'rejected') return 'Not now';
 	return 'Superseded';

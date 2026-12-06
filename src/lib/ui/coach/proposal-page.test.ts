@@ -12,6 +12,7 @@ import {
 	OPEN_THE_REVIEW,
 	pageLine,
 	proposalPage,
+	ROW_DID_NOT_SAVE,
 	rowDays,
 	rowWord,
 	threadLine
@@ -200,5 +201,17 @@ describe('the word a proposal’s row says at a desk (v2/19g)', () => {
 		expect(word({ status: 'rejected' })).toBe('Not now');
 		expect(word({ status: 'superseded', supersededReason: 'revised' })).toBe('Superseded');
 		expect(word({ status: 'superseded', supersededReason: 'program_changed' })).toBe('Superseded');
+	});
+
+	it('says Didn’t save while the last decision on an open one did not go through', () => {
+		const failed = (over: Partial<ProposalCardView>) => rowWord(cardState(card(over)).kind, true);
+		expect(failed({})).toBe(ROW_DID_NOT_SAVE);
+		expect(ROW_DID_NOT_SAVE).toBe('Didn’t save');
+		expect(failed({ chooseStart: true, reviewHref: '/progress/reviews/c-1' })).toBe(
+			ROW_DID_NOT_SAVE
+		);
+		// Decided since (the same decision, sent again, went through): where it stands.
+		expect(failed({ status: 'applied', appliedVersion: 4 })).toBe('Accepted');
+		expect(failed({ status: 'rejected' })).toBe('Not now');
 	});
 });

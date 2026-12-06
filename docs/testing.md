@@ -1841,7 +1841,8 @@ sets a fault or a script. The route answers 404 unless test routes are enabled. 
 Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its states in a
 1440 × 900 window and runs axe in both themes (`e2e/coach-a11y.ts`).
 
-- `design-coach.e2e.ts`, `design-coach.desktop.e2e.ts`: every answer state on /design → Coach.
+- `design-coach.e2e.ts`, `design-coach.desktop.e2e.ts`: every answer state on /design → Coach,
+  and a proposal at a desk: its rows from 1024 px, its cards below, and the panel's body.
 - `coach-screen.serial.e2e.ts`: the top line and the greeting's questions, History's list and empty
   state, each unavailable statement, the 404, opening and the load-failed statement.
 - `coach-stream.serial.e2e.ts`: the step line ('Thinking…', then the step), streamed blocks, Stop
@@ -1857,8 +1858,11 @@ Chromium and Linux WebKit at the iPhone viewport; each screen's spec repeats its
   failures. At 1440 × 900 (v2/19g) a proposal is a row that opens the 496 px right-hand panel by
   Tab and Enter, with Accept and Not now at 260 px, axe in both themes and no sideways scroll;
   Not now's dialog over it, Escape closing the top one; a window resized across 1024 px keeping
-  both sheets, the words typed and a decision on its way, sent once. `coach-journey.serial.e2e.ts`
-  decides its desktop journeys in the panel.
+  both sheets, the words typed and a decision on its way, sent once; an Accept that fails in the
+  panel or after it has closed (the row's 'Didn’t save', said once, opening the panel on Try
+  again); the panel's Accept amber for the newest open proposal only; Ask for a new version
+  closing the panel; focus back on the card when a narrowed window closes the panel.
+  `coach-journey.serial.e2e.ts` decides its desktop journeys in the panel.
 - `coach-inbox.serial.e2e.ts`: the Proposals inbox (order, decisions, filters, empty and failed
   states, the desktop split); a decision on a proposal's page leaves focus where the owner moved
   it, and after a key its line draws the focus ring.

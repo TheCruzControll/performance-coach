@@ -7,7 +7,9 @@
   proposal card as the conversation shows it (v2/19f: its rows, Why as a row, one amber Accept and
   Not now), whose Accept applies it here and whose Not now declines it, an older open one with its
   quiet Accept, each decided state in its one sentence (applied, waiting for its review, declined,
-  revised, superseded), an Accept that did not save with Try again, and offline. Then what every
+  revised, superseded), an Accept that did not save with Try again, and offline; at a desk
+  (v2/19g) the row that stands for a proposal (open, accepted, and a decision that did not save),
+  its card below 1024 px, and the panel's body the row opens. Then what every
   coach screen reuses around an answer: the composer's pill and its round control (nothing typed,
   running with Stop, something to send near its limit, and disabled while the coach is getting
   ready), the step line's 'Thinking…', loading rows, every notice in its shape (v2/19d: a
@@ -253,6 +255,8 @@
 
 	let opened = $state<string | null>(null);
 	const openExercise = (id: string) => (opened = id);
+	/** The proposal a desk's row was pressed for (the app opens it in the panel). */
+	let openedRow = $state<string | null>(null);
 
 	// Streaming: one more block each press, the next one arriving, then the end of the answer.
 	let streamed = $state(0);
@@ -385,6 +389,44 @@
 			onreject={() => {}}
 			offline
 			data-testid="proposal-offline-card"
+		/>
+	</Section>
+
+	<Section title="Proposal at a desk" gap="md">
+		<!-- From 1024 px a proposal in the conversation is one row that opens it in the right-hand
+		     panel (v2/19g); below, its card, switched in CSS. Here a row opens nothing: it says which
+		     proposal it would open. -->
+		<div data-testid="proposal-rows">
+			<ProposalCard
+				card={{ ...PROPOSED, id: 'p-row' }}
+				onopen={() => (openedRow = 'p-row')}
+				onaccept={() => {}}
+				onreject={() => {}}
+				data-testid="proposal-row-open"
+			/>
+			<ProposalCard
+				card={{ ...PROPOSED, id: 'p-row-applied', status: 'applied', appliedVersion: 3 }}
+				onopen={() => (openedRow = 'p-row-applied')}
+				data-testid="proposal-row-applied"
+			/>
+			<ProposalCard
+				card={{ ...PROPOSED, id: 'p-row-failed' }}
+				onopen={() => (openedRow = 'p-row-failed')}
+				onaccept={() => {}}
+				onreject={() => {}}
+				failed
+				onretry={() => {}}
+				data-testid="proposal-row-failed"
+			/>
+		</div>
+		<p class="readout" data-testid="row-readout">open: {openedRow ?? 'none'}</p>
+		<!-- What the row opens: the panel's body, under BottomSheet's title and × in the app. -->
+		<ProposalCard
+			layout="panel"
+			card={{ ...PROPOSED, id: 'p-panel' }}
+			onaccept={() => {}}
+			onreject={() => {}}
+			data-testid="proposal-panel-body"
 		/>
 	</Section>
 

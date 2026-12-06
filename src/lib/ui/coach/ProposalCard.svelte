@@ -27,12 +27,21 @@
   'Proposal' (or where it stands: Accepted, Not now, Superseded) and a chevron, which opens it in
   the desk's panel. From 1024 px the row is drawn and the card is not; below, the card and not the
   row: both are in the page, switched in CSS. Its status line sits beside both, so it is heard at
-  every width, and a decision moves focus to whichever of the sentence and the row is drawn.
+  every width, and a decision moves focus to whichever of the sentence and the row is drawn. A
+  decision that did not go through while the panel was closed says so on the row ('Didn’t save',
+  and one alert, drawn only where the row is), which opens the panel on its Try again. While the
+  panel is up (`panelShows`) the conversation's copy is inert under it: it moves no focus and says
+  no alert into a sheet, as the panel does both; once the panel that showed it has closed, focus
+  goes back to whichever of the row and the card is drawn.
 
   `layout="panel"` is the body of that panel (ProposalPanel.svelte, whose title names it): 'Nothing
   changes until you accept.' drawn under the title, as Accept's description, then what the
   conversation's card shows, with Accept and Not now in a 260 px column; decided, its outcome. The
-  panel is a sheet of its own: focus the owner has put in it is never taken.
+  panel is a sheet of its own: focus the owner has put in it is never taken. Opened on a decision
+  that did not go through, focus starts on its Try again, which the red line describes: the line
+  is an alert again only for a decision that fails while the panel is open.
+  Only the copy whose control the owner pressed (Accept, Try again, Not now) moves focus once the
+  decision lands.
 
   `layout="page"` is the body of a proposal's own page (v2/19e; Detail.svelte gives it its heading
   and the line under it), with the same decisions and rules:
@@ -51,7 +60,7 @@
   (its rows after the card's).
 -->
 <script lang="ts">
-	import { tick, untrack, type Snippet } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { cardState, type ProposalCardView } from '#lib/domain/coach/cards.ts';
 	import {
 		COULDNT_PREPARE,
@@ -98,6 +107,12 @@
 		 */
 		onopen?: () => void;
 		/**
+		 * `onopen`'s copy: while the desk's panel is up over the conversation (from its opening until
+		 * it has closed), what it shows, this proposal or another. The conversation is inert under
+		 * it, so this copy moves no focus and says no alert into a sheet: the panel does both.
+		 */
+		panelShows?: 'this' | 'another';
+		/**
 		 * Its Accept is the screen's one amber button: the conversation's newest open proposal
 		 * (spec 7.2). The others' is quiet, and can still accept.
 		 */
@@ -134,6 +149,7 @@
 		card,
 		layout = 'thread',
 		onopen,
+		panelShows,
 		primary = true,
 		reason,
 		links,
@@ -183,6 +199,17 @@
 	const accent = $derived(primary ? 'primary' : 'secondary');
 	/** An Accept did not save and nothing is on its way: the same button reads Try again. */
 	const acceptFailed = $derived(failed && failedAccept && !busy);
+	/** The last decision did not go through and nothing is on its way: its red line is drawn. */
+	const didNotSave = $derived(failed && !busy);
+	/**
+	 * The panel opened on a decision that did not go through (its row said so): focus starts on its
+	 * Try again, which the red line describes, so the line is not said again as an alert. A decision
+	 * sent from here that fails again is.
+	 */
+	let reopened = $state(untrack(() => layout === 'panel' && failed && !accepting && !rejecting));
+	$effect(() => {
+		if (busy) reopened = false;
+	});
 	/** The card's page, from the conversation, where Why and the impact are. */
 	const whyHref = $derived(proposalPage(card.id));
 	/** What a decided card in the conversation says. */
@@ -212,6 +239,12 @@
 	let outcomeEl = $state<HTMLElement>();
 	/** The row that stands for the conversation's card from 1024 px (`onopen`). */
 	let rowEl = $state<HTMLElement>();
+	/**
+	 * This copy's own control sent the decision, or opened Not now's sheet that sends it: the card
+	 * in the conversation and the desk's panel share one decision, and only the copy the owner
+	 * pressed moves focus once it lands.
+	 */
+	let acted = false;
 	/** A decision from this card is on its way. */
 	let deciding = false;
 	/** Focus was on this card, or in the sheet closing over it, as it was decided elsewhere. */
@@ -243,20 +276,22 @@
 	// that did not save leaves its button in place, reading Try again: focus stays on it, or goes
 	// back to it where the busy button lost it. Focus the owner has put anywhere else stays there.
 	// From 1024 px the conversation draws the row instead of the card (v2/19g): focus goes to the
-	// row, unless the desk's panel holds it (the row is inert under it until the panel closes).
+	// row. Only the copy the owner pressed moves it, and never the conversation's while the desk's
+	// panel is up over it: the panel's own copy moves it there, and the row is inert under it.
 	$effect(() => {
 		const sending = busy;
 		const landed = decided;
 		const refused = failed && failedAccept;
 		untrack(() => {
-			if (sending) return void (deciding = true);
+			if (sending) return void (deciding = acted);
 			const mine = deciding;
 			const was = focusWas;
 			deciding = false;
 			focusWas = false;
-			if (!mine && !(landed && was)) return;
+			acted = false;
+			if (panelShows || (!mine && !(landed && was))) return;
 			void tick().then(() => {
-				if (!nowhere()) return;
+				if (panelShows || !nowhere()) return;
 				if (landed) {
 					const target = layout === 'page' ? undefined : [outcomeEl, rowEl].find(drawn);
 					if (target) returnFocus(target, nowhere);
@@ -264,6 +299,53 @@
 					root?.querySelector<HTMLElement>('[data-testid="proposal-retry"]')?.focus();
 				}
 			});
+		});
+	});
+
+	/** In the card, where focus goes when it stands in for its row (`cardFocus`), first found first. */
+	const STAND_IN = [
+		'[data-testid="proposal-retry"]',
+		'[data-testid="proposal-accept"]',
+		'[data-testid="proposal-choose-start"]',
+		'[data-testid="proposal-reject"]',
+		'a[href]'
+	].map((selector) => `${selector}:not(:disabled)`);
+
+	/**
+	 * Where focus goes in the conversation's card: its sentence once decided, else what decides it
+	 * (Try again, Accept, Choose a start or Not now, the first that can be pressed), else its first
+	 * link.
+	 */
+	function cardFocus(): HTMLElement | undefined {
+		if (decided && outcomeEl) return outcomeEl;
+		for (const selector of STAND_IN) {
+			const found = root?.querySelector<HTMLElement>(selector);
+			if (found) return found;
+		}
+		return undefined;
+	}
+
+	// The panel gives focus back to the row that opened it once it has closed. In a window narrowed
+	// below 1024 px with the panel open the card is drawn instead, and the row, with no boxes, cannot
+	// take it: focus goes to the card, unless the owner has put it somewhere since.
+	let shownHere = false;
+	$effect(() => {
+		const here = panelShows === 'this';
+		untrack(() => {
+			const closed = shownHere && !here;
+			shownHere = here;
+			if (!closed || !rowEl || drawn(rowEl) || !focusNowhere()) return;
+			const target = cardFocus();
+			if (target) returnFocus(target, () => focusNowhere());
+		});
+	});
+
+	// Opened on a decision that did not go through, the panel starts on its Try again: the way back
+	// to it from the row that says so. BottomSheet has put focus on the sheet by now.
+	onMount(() => {
+		if (!reopened) return;
+		void tick().then(() => {
+			if (reopened) root?.querySelector<HTMLElement>('[data-testid="proposal-retry"]')?.focus();
 		});
 	});
 </script>
@@ -291,15 +373,16 @@
   until you accept.'), or said by the panel's lead line under its title instead.
 -->
 {#snippet footLine(idle: string, retry: boolean, say: 'drawn' | 'hidden' | 'lead')}
-	{#if failed && !busy}
+	{#if didNotSave}
 		<!-- A Not now that did not save lands while its sheet is still open over the page: the
-		     sheet says it too (sheet-alert.ts). -->
+		     sheet says it too (sheet-alert.ts), from the copy that owns it, the panel's while the
+		     panel is up over the conversation. -->
 		<p
 			id="{id}-hint"
 			class="hint danger"
-			role="alert"
+			role={reopened ? undefined : 'alert'}
 			data-testid="proposal-failure"
-			{@attach sheetAlert(DID_NOT_SAVE)}
+			{@attach !reopened && !panelShows && sheetAlert(DID_NOT_SAVE)}
 		>
 			<span>{DID_NOT_SAVE}</span>
 			{#if retry}
@@ -309,7 +392,11 @@
 						class="text-link"
 						data-strong
 						disabled={offline}
-						onclick={() => !offline && onretry?.()}
+						onclick={() => {
+							if (offline) return;
+							acted = true;
+							onretry?.();
+						}}
 						data-testid="proposal-retry">Try again</button
 					></span
 				>
@@ -348,7 +435,12 @@
 			variant={accent}
 			loading={accepting}
 			disabled={acceptFailed ? offline : !onaccept || (!accepting && !open)}
-			onclick={() => (acceptFailed ? !offline && onretry?.() : open && onaccept?.())}
+			onclick={() => {
+				const send = acceptFailed ? (offline ? undefined : onretry) : open ? onaccept : undefined;
+				if (!send) return;
+				acted = true;
+				send();
+			}}
 			aria-describedby="{id}-hint"
 			data-testid={acceptFailed ? 'proposal-retry' : 'proposal-accept'}
 			>{acceptFailed ? 'Try again' : 'Accept'}</Button
@@ -361,7 +453,11 @@
 			aria-haspopup="dialog"
 			aria-busy={rejecting || undefined}
 			disabled={!onreject || !open}
-			onclick={() => open && onreject?.()}
+			onclick={() => {
+				if (!open || !onreject) return;
+				acted = true;
+				onreject();
+			}}
 			data-testid="proposal-reject">Not now</button
 		></span
 	>
@@ -594,9 +690,19 @@
 			data-testid="proposal-row"
 		>
 			<span class="row-title">{card.title}</span>
-			<span class="row-word">{rowWord(shown.kind)}</span>
+			<span class="row-word" data-failed={didNotSave || undefined}
+				>{rowWord(shown.kind, didNotSave)}</span
+			>
 			<span class="chevron"><Icon name="chevron-right" size={14} /></span>
 		</button>
+		{#if didNotSave}
+			<!-- The card's red line is not drawn where the row is: the row says it, as one alert drawn
+			     only from 1024 px, so each width says it once. Pressed, the row opens the panel on
+			     its Try again. -->
+			<p class="visually-hidden row-alert" role="alert" data-testid="proposal-row-failure">
+				{card.title}: {DID_NOT_SAVE}
+			</p>
+		{/if}
 		{@render article(false)}
 		{@render status()}
 	</div>
@@ -899,9 +1005,18 @@
 		cursor: pointer;
 	}
 
+	/* The row's alert for a decision that did not go through: in the page only where the row is. */
+	.row-alert {
+		display: none;
+	}
+
 	@media (width >= 64rem) {
 		.proposal-row {
 			display: flex;
+		}
+
+		.row-alert {
+			display: block;
 		}
 
 		.desk > .proposal {
@@ -938,6 +1053,11 @@
 		font: var(--type-secondary);
 		line-height: 1.2; /* 15/18, Paper: no token */
 		color: var(--color-text-tertiary);
+	}
+
+	/* 'Didn’t save': the red of the card's line, which the row stands for. */
+	.row-word[data-failed] {
+		color: var(--color-danger);
 	}
 
 	/* The panel's body: 'Nothing changes until you accept.' under its title, 17/26 secondary,

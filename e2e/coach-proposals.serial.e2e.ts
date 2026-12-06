@@ -18,7 +18,12 @@
  * 'Nothing changes until you accept.' drawn and Accept and Not now in a 260 px column; the decision
  * lands in the panel, the row says it, and Escape gives focus back to the row. Below 1024 px the
  * card shows and the row does not; a window resized across 1024 px with Accept on its way keeps
- * the panel and sends Accept once.
+ * the panel and sends Accept once. An Accept that fails in the panel is said once there, narrowed
+ * or not, and its Try again keeps focus; one that fails after the panel has closed makes the row
+ * say 'Didn’t save', once, and the row opens the panel on its Try again. A superseded proposal's
+ * row says so; the panel opened again on a decided proposal keeps focus on itself, and closed in
+ * a narrowed window gives focus to the card. The panel's Accept is amber for the newest open
+ * proposal only.
  *
  * Not here: a proposal whose answer was stored as failed is still shown, in its place after that
  * answer's ending and counted for the amber Accept, which Thread's render.test.ts and
@@ -58,6 +63,7 @@ const CARD_SOURCE = 'src/lib/ui/coach/ProposalCard.svelte';
 const PANEL_SOURCE = 'src/lib/ui/coach/ProposalPanel.svelte';
 const ACCEPT_API = '**/api/coach/proposals/*';
 const REPLACE = 'I hate Bulgarian split squats, so replace them';
+const DID_NOT_SAVE = 'That didn’t save, so nothing has changed.';
 
 test.use({ timezoneId: COACH_TZ });
 // page.route never sees a request from a page the service worker controls on WebKit.
@@ -445,6 +451,29 @@ test.describe('on a desktop window', () => {
 		return boxOf(sheet);
 	}
 
+	/** The row focused, then Enter: the panel opens, and gives focus back to that row. */
+	async function openFromRow(page: Page, which = row(page)) {
+		await which.focus();
+		await page.keyboard.press('Enter');
+		return panelBox(page);
+	}
+
+	/**
+	 * How many alerts with these words a screen reader can reach: drawn, and inside the sheet on
+	 * top while one is open (the page behind a modal sheet is inert). sheet-alert.ts's copies count.
+	 */
+	const heard = (page: Page, words: string) =>
+		page.evaluate((said) => {
+			const open = document.querySelectorAll('dialog[open]');
+			const top = open[open.length - 1];
+			return [...document.querySelectorAll('[role="alert"]')].filter(
+				(el) =>
+					(el.textContent ?? '').includes(said) &&
+					el.getClientRects().length > 0 &&
+					(!top || top.contains(el))
+			).length;
+		}, words);
+
 	test('the card keeps the readable column, and Accept works from the keyboard', async ({
 		page,
 		request
@@ -578,5 +607,187 @@ test.describe('on a desktop window', () => {
 		expect(posted, 'one Accept, by id').toEqual([{ action: 'accept' }]);
 		expect(await versions()).toBe(2);
 		await page.unroute(ACCEPT_API);
+	});
+
+	test('an Accept that fails in the panel says so once, at a desk and narrowed below 1024 px; Try again keeps focus and applies it once', async ({
+		page,
+		request
+	}) => {
+		await proposed(page, request);
+		const [stored] = await proposals();
+		await openFromRow(page);
+		const posted: string[] = [];
+		await page.route(ACCEPT_API, async (route) => {
+			posted.push(route.request().url());
+			if (posted.length <= 2) await route.fulfill({ status: 500, json: { error: 'internal' } });
+			else await route.continue();
+		});
+
+		// At a desk: one red line in the panel, and the button pressed reads Try again, keeping focus.
+		await panelCard(page).getByRole('button', { name: 'Accept' }).click();
+		const failure = panelCard(page).getByTestId('proposal-failure');
+		const retry = panelCard(page).getByTestId('proposal-retry');
+		await expect(failure).toContainText(DID_NOT_SAVE);
+		await expect(failure).toHaveAttribute('role', 'alert');
+		await expect(retry).toHaveText('Try again');
+		await expect(retry).toBeFocused();
+		await expect(retry).toHaveAttribute('data-variant', 'primary');
+		await expect.poll(() => heard(page, DID_NOT_SAVE)).toBe(1);
+		await expect(page.getByTestId('sheet-alert')).toHaveCount(0);
+		// The row under the panel says it too, for when the panel has closed.
+		await expect(row(page)).toHaveAccessibleName(rowName(stored!.title, 'Didn’t save'));
+
+		// Narrowed below 1024 px with the panel open, the card is drawn behind it: a decision that
+		// fails again there is still said once, by the panel.
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: DESKTOP.viewport.height });
+		await expect(card(page).first()).toBeVisible();
+		await page.keyboard.press('Enter');
+		await expect.poll(() => posted.length).toBe(2);
+		await expect(failure).toContainText(DID_NOT_SAVE);
+		await expect(retry).toBeFocused();
+		await expect.poll(() => heard(page, DID_NOT_SAVE)).toBe(1);
+		await expect(page.getByTestId('sheet-alert')).toHaveCount(0);
+
+		// Wide again, Try again applies it, once.
+		await page.setViewportSize(DESKTOP.viewport);
+		await page.keyboard.press('Enter');
+		await expect(panelCard(page).getByTestId('proposal-state')).toContainText(
+			'Done. Applied as version 2.'
+		);
+		await expect(panelCard(page).getByTestId('proposal-failure')).toHaveCount(0);
+		await expect(row(page)).toHaveAccessibleName(rowName(stored!.title, 'Accepted'));
+		expect(posted).toEqual(
+			Array.from({ length: 3 }, () => expect.stringContaining(`/api/coach/proposals/${stored!.id}`))
+		);
+		expect(await versions()).toBe(2);
+		await page.unroute(ACCEPT_API);
+	});
+
+	test('an Accept that fails after the panel has closed: its row says so, once, and opens the panel on Try again', async ({
+		page,
+		request
+	}) => {
+		await proposed(page, request);
+		const [stored] = await proposals();
+		await openFromRow(page);
+		let release!: () => void;
+		const held = new Promise<void>((done) => (release = done));
+		const posted: string[] = [];
+		await page.route(ACCEPT_API, async (route) => {
+			posted.push(route.request().url());
+			if (posted.length > 1) return route.continue();
+			await held;
+			await route.fulfill({ status: 500, json: { error: 'internal' } });
+		});
+		await panelCard(page).getByRole('button', { name: 'Accept' }).click();
+		await expect(panelCard(page).getByTestId('proposal-accept')).toHaveAttribute(
+			'aria-busy',
+			'true'
+		);
+		// The panel closed with the Accept on its way: focus is back on the row.
+		await page.keyboard.press('Escape');
+		await expect(panel(page)).toBeHidden();
+		await expect(row(page)).toBeFocused();
+		release();
+
+		// The card that would say it is not drawn at a desk: the row says it, and one alert names it.
+		await expect(row(page)).toHaveAccessibleName(rowName(stored!.title, 'Didn’t save'));
+		await expect.poll(() => heard(page, `${stored!.title}: ${DID_NOT_SAVE}`)).toBe(1);
+		await expect.poll(() => heard(page, DID_NOT_SAVE)).toBe(1);
+		await expect(row(page)).toBeFocused();
+		expect(await versions()).toBe(1);
+
+		// The row opens the panel on its Try again, which the red line describes; it applies it once.
+		await page.keyboard.press('Enter');
+		await panelBox(page);
+		const retry = panelCard(page).getByTestId('proposal-retry');
+		await expect(retry).toBeFocused();
+		await expect(retry).toHaveAccessibleDescription(/^That didn’t save, so nothing has changed\./);
+		await expect.poll(() => heard(page, DID_NOT_SAVE)).toBe(0);
+		await page.keyboard.press('Enter');
+		const state = panelCard(page).getByTestId('proposal-state');
+		await expect(state).toContainText('Done. Applied as version 2.');
+		await expect(state.locator('p.said')).toBeFocused();
+		await expect(row(page)).toHaveAccessibleName(rowName(stored!.title, 'Accepted'));
+		expect(posted).toHaveLength(2);
+		expect(await versions()).toBe(2);
+		await page.unroute(ACCEPT_API);
+	});
+
+	test('an owner edit since: from the panel it no longer applies and its row says Superseded; opened again the panel keeps focus; narrowed, closing it gives focus to the card', async ({
+		page,
+		request
+	}) => {
+		await proposed(page, request);
+		const [stored] = await proposals();
+		await ownerMove(request);
+		expect(await versions()).toBe(2);
+		await openFromRow(page);
+		await panelCard(page).getByRole('button', { name: 'Accept' }).click();
+		const said = panelCard(page).getByTestId('proposal-state').locator('p.said');
+		await expect(said).toContainText(
+			'This no longer applies. The program changed since it was proposed.'
+		);
+		await expect(said).toBeFocused();
+		await expect(row(page)).toHaveAccessibleName(rowName(stored!.title, 'Superseded'));
+		expect(await versions()).toBe(2);
+
+		// Closed, then opened again on a decided proposal: focus starts on the panel and stays there.
+		await page.keyboard.press('Escape');
+		await expect(panel(page)).toBeHidden();
+		await expect(row(page)).toBeFocused();
+		await page.keyboard.press('Enter');
+		await panelBox(page);
+		const sheet = panel(page).locator('.sheet');
+		await expect(sheet).toBeFocused();
+		await page.waitForTimeout(250);
+		await expect(sheet).toBeFocused();
+
+		// Narrowed below 1024 px with it open, the row is not drawn: closing the panel gives focus
+		// to the card, its sentence, not to the page.
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: DESKTOP.viewport.height });
+		await page.keyboard.press('Escape');
+		await expect(panel(page)).toBeHidden();
+		await expect(card(page).first().getByTestId('proposal-state').locator('p.said')).toBeFocused();
+	});
+
+	test('with two open proposals at a desk, the panel’s Accept is amber only for the newest, narrowed or not', async ({
+		page,
+		request
+	}) => {
+		const threadId = await proposed(page, request);
+		const next = await postTurn(request, 'Plan my next cycle', threadId);
+		expect(next.status).toBe(200);
+		await openThread(page, threadId);
+		await expect(row(page)).toHaveCount(2, { timeout: 20_000 });
+		const amber = page
+			.locator('[data-testid="proposal-accept"][data-variant="primary"]')
+			.filter({ visible: true });
+
+		// The older one's panel: its Accept is quiet, as its card's is.
+		await openFromRow(page, row(page).first());
+		await expect(panelCard(page).getByTestId('proposal-accept')).toHaveAttribute(
+			'data-variant',
+			'secondary'
+		);
+		await expect(amber).toHaveCount(0);
+		// Narrowed with it open, the cards are drawn behind it: one amber Accept, the newest's.
+		await page.setViewportSize({ width: BELOW_DESKTOP_WIDTH, height: DESKTOP.viewport.height });
+		await expect(amber).toHaveCount(1);
+		await expect(card(page).nth(1).getByTestId('proposal-accept')).toHaveAttribute(
+			'data-variant',
+			'primary'
+		);
+		await page.setViewportSize(DESKTOP.viewport);
+		await page.keyboard.press('Escape');
+		await expect(panel(page)).toBeHidden();
+
+		// The newest one's panel: amber.
+		await openFromRow(page, row(page).last());
+		await expect(panelCard(page).getByTestId('proposal-accept')).toHaveAttribute(
+			'data-variant',
+			'primary'
+		);
+		expect(await versions()).toBe(1);
 	});
 });
