@@ -6,9 +6,9 @@
 import type { FullRun } from './types.ts';
 
 export const FULL_RUN: FullRun = {
-	run: 47571352768,
-	head: '4c26f6ca',
-	date: '2026-12-05',
+	run: 47590411521,
+	head: '3565321c',
+	date: '2026-12-06',
 	failed: [],
 	e2e: {
 		'e2e/a11y-suite.ts': {
@@ -174,14 +174,14 @@ export const FULL_RUN: FullRun = {
 			'a fight and a marathon, every 1RM blank: set up step by step, stored, and Today after':
 				'passed'
 		},
-		'e2e/perf-workout.e2e.ts': { 'with swipes, sheets and rest controls': 'absent' },
+		'e2e/perf-workout.e2e.ts': { 'with sheets and rest controls': 'absent' },
 		'e2e/perf.e2e.ts': { 'main-thread budget (4× CPU) › blocks the main thread ≤': 'absent' },
 		'e2e/persistence-matrix.serial.e2e.ts': {
 			'a page closed while its sync request is held: reopened, the sets replay, one row per set':
 				'passed',
 			'a reload of /workout offline restores the workout from IndexedDB, and reconnecting syncs it once':
 				'passed',
-			'killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the side list marks the exercise with its planned sets done, the rest timer docks atop the main column, and it syncs exactly 6 rows':
+			'killed with SIGKILL mid-workout in a 1440 × 900 window and relaunched: the resting screen heads the main column, All exercises marks the exercise with its planned sets done, and it syncs exactly 6 rows':
 				'passed',
 			'the browser is killed with SIGKILL after 3 sets online and 3 offline: relaunched on its profile, the workout resumes with its exercise, 6 sets and rest timer, and syncs exactly 6 rows':
 				'passed',
@@ -380,32 +380,29 @@ export const FULL_RUN: FullRun = {
 				'passed'
 		},
 		'e2e/workout-finish.serial.e2e.ts': { 'a replayed finish completes once': 'passed' },
+		'e2e/workout-flow.e2e.ts': {
+			'All exercises goes to an exercise, and it survives a reload': 'passed',
+			'Done keeps its place from an exercise’s last set, through the rest, to the next exercise’s first set, and nothing shifts':
+				'passed',
+			'the leg press done: its rest names the Romanian deadlift, which is announced and ready once the rest ends':
+				'passed'
+		},
 		'e2e/workout-log.desktop.e2e.ts': {
-			'the logger sits in the main column under the set rows, not fixed': 'passed'
+			'the set screen sits in the main column, not fixed': 'passed'
 		},
 		'e2e/workout-log.e2e.ts': {
 			'a failed write reads "Not saved on this device", and Retry writes it once': 'passed',
+			'Done is 72 px tall, and the numbers sheet’s − and + are 60 px': 'passed',
 			'logging never waits for the network: with every /api request aborted, rows complete in the same frame':
 				'passed',
 			'steppers and chips are at least 44 px; nothing scrolls sideways at 393 px or 150 % text':
 				'passed',
 			'the first Complete set once the store can write is done in the frame after the tap, however slow the store loads':
 				'passed',
-			'the logger keeps 56 px controls on a phone: Complete set and each Increase': 'passed',
 			'the logger never moves between sets, and nothing shifts': 'passed',
 			'three leg-press sets: weight, reps and RPE, each done in the frame after the tap': 'passed',
 			'two sets logged offline are still there after an offline reload, in the outbox': 'passed',
 			'with a 34 px home indicator, the logger clears it': 'passed'
-		},
-		'e2e/workout-navigation.e2e.ts': {
-			'a finger swipe changes the exercise, and a vertical one scrolls the page instead': 'passed',
-			'Next and Previous move in workout order, each disabled at its end': 'passed',
-			'the card follows the mouse 1:1, resists past the first exercise, and springs back when let go short':
-				'passed',
-			'the current exercise survives a reload': 'passed',
-			'the leg press done: Romanian deadlift is announced, the between-exercises state offers it, and Start readies its first set':
-				'passed',
-			'with reduced motion the card still follows the mouse, then lands at once': 'passed'
 		},
 		'e2e/workout-other.serial.e2e.ts': {
 			'a reload restores what was changed and not saved, and nothing was sent': 'passed',
@@ -461,7 +458,7 @@ export const FULL_RUN: FullRun = {
 				'passed'
 		},
 		'e2e/workout-sets.e2e.ts': {
-			'3 of 5 reps: Missed reps opens prefilled from the target, and the set.log records 2':
+			'3 of 5 reps: I got fewer reps asks how many, from one under the target, and the set.log records 2 missed':
 				'passed',
 			'an extra set: is_extra in its set.log; deleted after the confirmation, its row goes':
 				'passed',
@@ -476,7 +473,8 @@ export const FULL_RUN: FullRun = {
 				'passed'
 		},
 		'e2e/workout-shell.desktop.e2e.ts': {
-			'the side and main columns sit side by side, centred, with no sideways scroll': 'passed'
+			'the main column has the set alone, under a top line that spans the page, with no sideways scroll':
+				'passed'
 		},
 		'e2e/workout-shell.e2e.ts': {
 			'a browser that cannot keep a workout says so, and what to do': 'passed',
@@ -491,15 +489,16 @@ export const FULL_RUN: FullRun = {
 		'e2e/workout-strength.e2e.ts': {
 			'a reload restores the same exercise, and nothing is read from /api/workouts but the reconcile':
 				'passed',
-			'the back squat asks to work up to a set of 5 @ RPE 7, with no weight, and shows last time':
+			'the back squat asks for effort 7 and starts from last week’s set, never an invented weight; Sets so far lists the plan':
 				'passed',
-			'the leg press shows 3 × 10 @ RPE 7 and its rest, and says it has no previous sets': 'passed'
+			'the leg press, with no weight yet, asks for one that feels like 7 of 10; its 3 sets of 10 in Sets so far':
+				'passed'
 		},
 		'e2e/workout-substitute.serial.e2e.ts': {
 			'an assisted alternative asks for assistance and stores it, with no weight or e1RM': 'passed',
 			'asks first: Cancel changes nothing': 'passed',
 			'confirmed: a lasting dislike, the plan swaps from today, and Profile lists it': 'passed',
-			'offline, says there are no previous sets here, and the swap syncs once back online':
+			'offline, the substitute’s load comes from its last top set, and the swap syncs once back online':
 				'passed',
 			'shows the substitute’s own last session inline, attached so a reload keeps it': 'passed',
 			'Skip exercise skips the remaining sets and moves on': 'passed',

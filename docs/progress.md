@@ -3,7 +3,7 @@
 What is built, what is in flight, and what is next. Acceptance criteria and evidence stay in
 [milestones.md](milestones.md). Update this file in the change that moves a line.
 
-Last updated: 2026-12-04, from `main` at the merge of #663.
+Last updated: 2026-12-05, from `main` at the merge of #767.
 
 ## Milestones
 
@@ -38,10 +38,12 @@ and updates milestones.md.
 
 ## Recently merged
 
-- The service worker no longer downloads the latin-ext font files at install (33.3 KB): the
-  precache is expected at 287 files and 1,064.5 KB, under the owner's 300 files and 1,100 KB, until
-  CI measures it. Online such a font is fetched when a character needs it; offline that character
-  draws in the fallback. `pnpm budgets` now lists the 25 largest precached files with their source
+- The service worker no longer downloads the latin-ext font files at install (33.3 KB): CI
+  measured the precache at 287 files and 1,064.5 KB (run 47583796659 on d5ab3c27), under the
+  owner's 300 files and 1,100 KB, and `main` with v2/10d and v2/14e in at 289 files and 1,067.4 KB
+  (run 47590411521 on 3565321c). Online such a font is fetched when a character needs it; offline
+  that character draws in the fallback, or in the family's latin face for the four code points
+  both files cover. `pnpm budgets` now lists the 25 largest precached files with their source
   modules and the totals by kind (docs/performance.md, "Budgets (enforced)").
 - A re-plan for new priorities keeps the block the owner is in whole (S6): when the season goes on
   in that block's phase, the block keeps its lineage, name and first Monday, its weeks before the
@@ -134,6 +136,13 @@ and updates milestones.md.
 
 ## In flight
 
+- **Instrument v2 rows open or being built.** Three are open pull requests in review: `v2/19g` (at
+  a desk the open proposal sits beside the conversation), `v2/05e` (the week as four questions)
+  and `v2/08c` (at a desk the session sits beside its week). `v2/10e` (at a desk the set sits alone
+  in a centred column) and `v2/14f` (Muay Thai, Training load, Consistency and Recovery as views of
+  their own) are being built. After them come `v2/05f`, `v2/05g`, `v2/10f` to `v2/10h` and
+  `v2/14g`, each after the one before. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20` wait on
+  specs written from Paper (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
@@ -328,7 +337,7 @@ and updates milestones.md.
   waits while an answer runs and while a limit shuts the composer. A proposal whose answer was cut
   short is still shown and decided. The daily limit or a rate limit moves focus to the coach's
   reply as it shuts the composer, once that reply is drawn, and the reply's Try again shows on the
-  tick the composer opens. The e2e run and the budgets are CI's to prove.
+  tick the composer opens. Its e2e run and the budgets passed in `main`'s full run 47590411521.
 - **Instrument v2 Profile section frame (`v2/22a`).** A section is a 40/44 title and an optional
   lede over its fields and rows; a pick-one answer is a row that opens a sheet (`PickRow`), a short
   entry a sheet of fields (`SheetRow`), and a section can open sub-screens of its own. Name and
@@ -392,8 +401,8 @@ and updates milestones.md.
   saves it, and Profile edits it.
   From the review of `v2/05c`: a saved lift whose number is cleared stays in the step and is
   refused on its row instead of being set aside, and a strength skip that cannot save leaves the
-  step as it was. `StepperRow` is on `/design`. Next: `v2/05e` to `v2/05g`. The e2e run is CI's to
-  prove.
+  step as it was. `StepperRow` is on `/design`. Next: `v2/05e` to `v2/05g`. Its e2e run passed in
+  `main`'s full run 47590411521.
 - **Instrument v2 first run, the week (`v2/05e`).** The schedule step asks four questions. Which
   days: a tick list, its button saying how many ('Six days, continue') and waiting for one; the
   days a week are the days ticked (the owner's decision; Profile keeps the two apart). How long:
@@ -458,7 +467,8 @@ and updates milestones.md.
   Offline the line says what is still shown; without JavaScript the five links sit under it. The
   chip row (`PeriodPicker`) left Progress and stays on the exercise page. `ChartTable` keys its
   rows by position, so a repeated month label no longer stops a page mounting. Body weight is
-  still owed (`docs/known-issues.md`). The e2e run and the budgets are CI's to prove.
+  still owed (`docs/known-issues.md`). Its e2e run and the budgets passed in the full run
+  47590411521 on `main`.
 - **Instrument v2 Progress Strength and Running, in the home's shape (`v2/14e`).** `?view=strength`
   and `?view=running` are `ProgressScreen`s built on the server (`screens/strength.ts`,
   `screens/running.ts`, words in `progress-words.ts`): one sentence (Strength from the strength
@@ -470,7 +480,7 @@ and updates milestones.md.
   with nothing in the period says so of the period after any earlier workout, and that it has
   none only before one. `StrengthView`, `StrengthTrends`, `RunningView` and `RunningTrends` are
   deleted; General keeps its markup until `v2/14f`, and both views are one readable column until
-  `v2/14g`. The e2e run and the budgets are CI's to prove.
+  `v2/14g`. Its e2e run and the budgets passed in `main`'s full run 47590411521.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
@@ -566,9 +576,9 @@ and updates milestones.md.
   steps, and a red line raised under 'Why' is drawn once the body shows; Swap's conflict clears
   its switch too, Try again hands the focus to the first alternative, and a name keeps a word in
   capitals ('Swap RDL for'). A value only looked at is posted as stored once `NumberStepper`
-  commits only what was typed (`fix/stepper-untouched-value`, on main first). Every field Adjust
-  and Swap post keeps its name and action; no service, route or toast changes. The e2e run is CI's
-  to prove.
+  commits only what was typed (#758, which merged first). Every field Adjust and Swap post keeps
+  its name and action; no service, route or toast changes. Its e2e run passed in `main`'s full
+  run 47590411521.
 - **Instrument v2 legacy components (`v2/02d`), which completes `v2/02`.** Cards, chips, badges,
   segmented controls, stat tiles, tabs and section headings lose their pills, fills, tint and amber
   and keep their padding and sizes, so no screen moves. A card keeps a hairline outline until its

@@ -32,9 +32,10 @@ import {
 } from './client-secret-scan.ts';
 import { BODY_REGISTRIES, registryBodies } from './lib/body-registries.ts';
 import { precacheBreakdown, type PrecachedFile } from './lib/precache-breakdown.ts';
+import { latinExtFontProblem } from './lib/precache-scope.ts';
 import { PRELOADED_FONT_PATTERN } from '../src/lib/ui/fonts.ts';
 import { icons } from '../src/lib/ui/icons/icons.ts';
-import { LATIN_EXT_FONT, precacheList } from '../src/lib/client/sw-precache.ts';
+import { precacheList } from '../src/lib/client/sw-precache.ts';
 
 export const BUDGETS = {
 	/** Initial JS per route (gzip), including the shared shell. */
@@ -302,12 +303,9 @@ const PRECACHE_SCOPE = 'https://precache.invalid/';
 const listed = [...shellList, ...staticFiles, ...served.prerendered_routes];
 const precached = precacheList(PRECACHE_SCOPE, listed);
 // precacheList leaves the latin-ext fonts out by name: a rename its rule no longer matched would
-// put them back into the download unseen, so a build in which it matches no file fails.
-if (!listed.some((p) => LATIN_EXT_FONT.test(new URL(p, PRECACHE_SCOPE).pathname))) {
-	precacheProblems.push(
-		'LATIN_EXT_FONT (src/lib/client/sw-precache.ts) matches no file of the build: were the latin-ext fonts renamed or removed? Update the rule'
-	);
-}
+// put them back into the download unseen, so a list in which it matches no file fails.
+const latinExtProblem = latinExtFontProblem(PRECACHE_SCOPE, listed);
+if (latinExtProblem) precacheProblems.push(latinExtProblem);
 const precacheFile = (pathname: string) =>
 	served.prerendered_routes.has(pathname)
 		? `${OUT}/prerendered/pages${pathname}.html`
