@@ -611,27 +611,44 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   day beside it. The Strength sentence reads the strength verdict over every key
   lift, without the overview's check that a strength session falls in the trend's weeks. Closes
   when the owner confirms them or asks for others.
-- **The service-worker precache is close to its cap (`v2/14e`).** Main measured 1,097.8 KB of
-  the 1,100 KB install download; v2/14e's Look closer rows ride in the Progress chunk every tab
-  precaches, and its first build measured 1,100.8 KB. The rows were folded into `ProgressScreen`
-  and its CSS shared to bring it back under the cap, leaving about a kilobyte of room (CI's
-  budgets job reports the figure). v2/14f builds its four views on the server and deletes
-  General's client code (`GeneralView`, `GeneralTrends`, `SectionLoader`, the route's `+page.ts`
-  and `trends.ts`), so it should give room back; that is not measured here (no build on this
-  machine). v2/14g adds to the same chunk, so it must win back what it adds, or the owner raises
-  `precacheKb` in `scripts/check-budgets.ts`. Closes when the precache has room again.
+- **The service-worker precache has room again on v2/14f, not yet on `main` (`v2/14e`).** Main
+  measured 1,097.8 KB of the 1,100 KB install download; v2/14e's Look closer rows ride in the
+  Progress chunk every tab precaches, and its first build measured 1,100.8 KB, so the rows were
+  folded into `ProgressScreen` and its CSS shared, leaving about a kilobyte. v2/14f builds its four
+  views on the server and deletes General's client code (`GeneralView`, `GeneralTrends`,
+  `SectionLoader`, the route's `+page.ts` and `trends.ts`). CI's budgets job on its head 25a17ad5,
+  with `main` merged in (run 47593800036), measured the precache at 285 files and 1,060.1 KB
+  decoded (448.3 KB gzip), within 300 files and 1,100 KB, and `/(app)/progress` at 58.5 KB of
+  initial JS (61.4 KB before, limit 62) and 9.7 KB of route CSS (limit 14.5), both gzip. v2/14g
+  adds to the same chunk and reads its own figures from its run. Closes when v2/14f merges.
 - **Progress's Muay Thai, Training load, Consistency and Recovery defaults, not yet confirmed
-  (`v2/14f`).** Built from spec 6.3 to 6.6 with these choices (docs/decisions.md, 2026-12-05):
-  Muay Thai's minutes are the combat group's share of the time by discipline, and with less than
-  one class a week its sentence says the count ("One class in these weeks"); Consistency with no
-  plan says the mean sessions a week where 6.5 says the sessions tile's value, a period total;
-  Recovery's second sentence names only measures that moved, and none when all hold; Training
-  load's and Consistency's How add "Up, level, down" (and Training load the time trained's
-  method) to the items 6.4 and 6.5 list; the rows of a list with no change column take the value
-  at the row's end, up to 60 % of it; a first week's rows are each view's own (classes, sessions,
-  time, notes so far, or done of due). The Look closer keying is proven by a switch from Strength
-  to Running, as no period of the twelve-weeks history changes a view's Look closer rows. Closes
-  when the owner confirms them or asks for others.
+  (`v2/14f`).** Built from spec 6.3 to 6.6 (docs/decisions.md, 2026-12-05). Three questions for
+  the owner, each built with the default named: with no plan, Consistency says the sessions a week
+  ("You train 5 sessions a week, with no plan to count against") where spec 6.5 says the period
+  total (the sessions tile's value); Recovery's second sentence comes only when a measure moved
+  (none when all hold); and under one class a week Muay Thai's sentence says the count ("One class
+  in these weeks"). Other choices: a figure said "a week" counts the weeks since the owner's first
+  workout, a week off among them a 0, so a weekly chart can start "0 km a week in August" for a
+  lifter who began running later; a plan that starts this week reads "…, and your plan is counted
+  after Sunday"; Your notes counts check-ins ("12 check-ins"), with the latest written notes under
+  it; an owner back this week after a break longer than the period is told the period was empty,
+  with this week's rows (spec 7 has no words for a return); Muay Thai's minutes are those of the
+  sessions typed Muay Thai, which its rows count, not 6.3's combat share of training time by
+  discipline; Recovery's Everything starts at its first note when that is before the first
+  workout, its trends still from the first workout; Training load's and Consistency's How add
+  "Up, level, down" (and Training load the time trained's method) to the items 6.4 and 6.5 list;
+  the rows of a list with no change column, unless wide, take the value at the row's end, up to
+  60 % of it; a first week's rows are each view's own (classes, sessions, time, check-ins so far,
+  or done of due). The Look closer and How keying is proven by a switch from Strength to Running,
+  as no period of the twelve-weeks history changes a view's Look closer rows. Closes when the
+  owner confirms them or asks for others.
+- **Running's trends read the weeks before the owner's first workout as weeks without a run.**
+  The running service zero-fills its trend weeks (`trendOf` over `weeklyRunning`), where the
+  general service leaves the weeks before the first workout out of every trend (`sinceFirst`). An
+  owner who began five weeks ago can read "You run 20 km a week now, more than before", the
+  "before" being seven weeks before they began. Found in the v2/14f review round, putting the one
+  rule for "a week" into the running service's means, which now count from the first workout.
+  Closes when the running trends start at the first workout too.
 - **Progress's Look closer rows close again after Back (`v2/14e`).** A record, the sixth key lift
   and All lifts' other lifts are links inside a closed disclosure. Following one and going Back
   remounts Progress with every disclosure closed, so the page is shorter than the scroll position
@@ -1021,8 +1038,9 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   largest room left is the empty page: `EmptyWorkout.svelte` is a static import of the workout
   Shell, so its CSS and `ListRow`'s (about 3.4 KB) are inlined into all three prerendered workout
   pages; a lazy import, as `Summary.svelte` has, would take back about 10 KB for one more request
-  before the empty page draws. docs/performance.md has the arithmetic. Closes when the precache has
-  room again.
+  before the empty page draws. docs/performance.md has the arithmetic. v2/14f's run with `main`
+  merged in measured 285 files and 1,060.1 KB (the entry on the precache above). Closes when the
+  precache has room again on `main`.
 - **A signed-out test in `e2e/workout-start.serial.e2e.ts` fails when it is the first its worker
   runs.** The file's `beforeAll` seeds the program through the `request` fixture, which takes the
   describe's `storageState`: in 'signed out, on a desktop window' (and 'signed out') that is the
