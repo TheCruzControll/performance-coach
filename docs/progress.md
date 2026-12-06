@@ -38,6 +38,12 @@ and updates milestones.md.
 
 ## Recently merged
 
+- Real-user monitoring (`vitals.ts` and `web-vitals`) is no longer precached: it is cached on first
+  use (`CACHED_ON_FIRST_USE`, `scripts/lib/precache-scope.ts`), which frees 9.7 KB and two files of
+  the precache (CI run 47675541150: 292 files, 1,085.2 KB decoded against main's 294 and 1,094.9), and
+  `precacheKb` and `precacheFiles` are unchanged. A failed load of it offline is quiet and a later
+  start retries. A phone that has never loaded the app online sends no vitals for an offline
+  launch (docs/decisions.md).
 - The service worker no longer downloads the latin-ext font files at install (33.3 KB): CI
   measured the precache at 287 files and 1,064.5 KB (run 47583796659 on d5ab3c27), under the
   owner's 300 files and 1,100 KB, and `main` with v2/10d and v2/14e in at 289 files and 1,067.4 KB
