@@ -71,7 +71,10 @@ export const COACH_A11Y: readonly CoachA11yCase[] = [
 			await expect(card.getByTestId('proposal-state')).toContainText(
 				'Not now. Your plan stays as it is.'
 			);
-			await expect(page.getByTestId('proposal-failure')).toContainText('That didn’t save');
+			// The card's red line, and not the desk row's card that says the same (v2/19g).
+			await expect(
+				page.getByTestId('proposal-failed-save').getByTestId('proposal-failure')
+			).toContainText('That didn’t save');
 			await expect(page.getByTestId('proposal-offline')).toBeVisible();
 			await expect(page.getByTestId('proposal-revised')).toContainText('revised');
 		}

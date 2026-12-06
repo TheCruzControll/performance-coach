@@ -2,7 +2,7 @@
  * The words of a proposal's own page (proposal-page.ts, v2/19e): the line under its title in every
  * state of spec 8.2, the summary of a decided proposal's changes, and each row's weekday when the
  * rows fall on more than one day. And the conversation's card (v2/19f): the one sentence a decided
- * card says (spec 7.3), and its link to the page.
+ * card says (spec 7.3), and its link to the page. At a desk (v2/19g), the word its row says.
  */
 import { describe, expect, it } from 'vitest';
 import { cardState, NEXT_CYCLE_WAITS, type ProposalCardView } from '#lib/domain/coach/cards.ts';
@@ -12,7 +12,9 @@ import {
 	OPEN_THE_REVIEW,
 	pageLine,
 	proposalPage,
+	ROW_DID_NOT_SAVE,
 	rowDays,
+	rowWord,
 	threadLine
 } from './proposal-page.ts';
 
@@ -178,5 +180,38 @@ describe('the card’s page, from the conversation', () => {
 		expect(proposalPage('5d1c3a8e-2b4f-4c6d-8e9f-0a1b2c3d4e5f')).toBe(
 			'/coach/proposals/5d1c3a8e-2b4f-4c6d-8e9f-0a1b2c3d4e5f?from=chat'
 		);
+	});
+});
+
+describe('the word a proposal’s row says at a desk (v2/19g)', () => {
+	const word = (over: Partial<ProposalCardView>) => rowWord(cardState(card(over)).kind);
+
+	it('says Proposal while it can be decided, a review’s next cycle included', () => {
+		expect(word({})).toBe('Proposal');
+		expect(word({ chooseStart: true, reviewHref: '/progress/reviews/c-1' })).toBe('Proposal');
+	});
+
+	it('says Accepted once applied or waiting for its review', () => {
+		expect(word({ status: 'applied', appliedVersion: 4 })).toBe('Accepted');
+		expect(word({ status: 'applied' })).toBe('Accepted');
+		expect(word({ kind: 'next_cycle', status: 'accepted' })).toBe('Accepted');
+	});
+
+	it('says Not now for a rejection, and Superseded for one that no longer applies', () => {
+		expect(word({ status: 'rejected' })).toBe('Not now');
+		expect(word({ status: 'superseded', supersededReason: 'revised' })).toBe('Superseded');
+		expect(word({ status: 'superseded', supersededReason: 'program_changed' })).toBe('Superseded');
+	});
+
+	it('says Didn’t save while the last decision on an open one did not go through', () => {
+		const failed = (over: Partial<ProposalCardView>) => rowWord(cardState(card(over)).kind, true);
+		expect(failed({})).toBe(ROW_DID_NOT_SAVE);
+		expect(ROW_DID_NOT_SAVE).toBe('Didn’t save');
+		expect(failed({ chooseStart: true, reviewHref: '/progress/reviews/c-1' })).toBe(
+			ROW_DID_NOT_SAVE
+		);
+		// Decided since (the same decision, sent again, went through): where it stands.
+		expect(failed({ status: 'applied', appliedVersion: 4 })).toBe('Accepted');
+		expect(failed({ status: 'rejected' })).toBe('Not now');
 	});
 });

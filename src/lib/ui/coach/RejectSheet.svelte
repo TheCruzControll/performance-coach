@@ -13,7 +13,7 @@
     can go only while `revisable` (the coach can answer and no answer runs). Left out where it is
     not offered: on the page, a review's proposal or a coach that cannot answer.
   The field opens with `words` (carried from the proposal's page), else empty. The screen closes
-  the sheet.
+  the sheet, and hears when it has closed (`onclosed`).
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -21,6 +21,7 @@
 	import BottomSheet from '../components/BottomSheet.svelte';
 	import Button from '../components/Button.svelte';
 	import TextArea from '../components/TextArea.svelte';
+	import { asksNewVersion, reasonOf } from './not-now.ts';
 
 	interface Props {
 		open: boolean;
@@ -35,6 +36,8 @@
 		/** Ask for a new version can go now: the coach can answer and no answer runs. */
 		revisable?: boolean;
 		onclose?: () => void;
+		/** It has closed, by any means, and focus is back on what opened it. */
+		onclosed?: () => void;
 	}
 
 	let {
@@ -44,13 +47,13 @@
 		onreject,
 		onrevise,
 		revisable = true,
-		onclose
+		onclose,
+		onclosed
 	}: Props = $props();
 
 	let words = $state<string | null>('');
-	const said = $derived(words?.trim() ?? '');
 	/** Ask for a new version can be pressed: there are words, and nothing is on its way. */
-	const asks = $derived(revisable && !pending && said.length > 0);
+	const asks = $derived(asksNewVersion(words, { revisable, pending }));
 
 	// Each opening starts with the words carried here, or none.
 	$effect(() => {
@@ -58,15 +61,16 @@
 	});
 
 	function keep() {
-		if (!pending) onreject(said || null);
+		if (!pending) onreject(reasonOf(words));
 	}
 
 	function revise() {
-		if (asks) onrevise?.(said);
+		const said = reasonOf(words);
+		if (asks && said) onrevise?.(said);
 	}
 </script>
 
-<BottomSheet bind:open title="Not now" {onclose} data-testid="decision-sheet">
+<BottomSheet bind:open title="Not now" {onclose} {onclosed} data-testid="decision-sheet">
 	<div class="form" aria-busy={pending ? 'true' : undefined} data-testid="decision-form">
 		<p class="lead">
 			Your plan stays as it is. Tell me what would work better and I’ll draft a new version.

@@ -53,11 +53,21 @@
   `?revise=<id>` with the words it was opening with carried again). Arriving with `?reject=<id>`
   or `?revise=<id>` (a proposal's page, with the words typed there) opens Not now for that
   proposal; the words wait with a sheet whose code failed, for that proposal only.
+  At a desk (v2/19g, spec 9.2) each proposal is one row in the conversation (the card's own, CSS
+  switched from 1024 px), which opens it in the panel beside it (ProposalPanel, loaded with the
+  card's code), never by itself. The panel reads the same decisions as the card, from here, so a
+  window resized across 1024 px with it open, or with a decision on its way, keeps them and sends
+  nothing twice; its Accept is amber by the same rule as the card's. While the panel is up (until
+  it has closed) the conversation is inert under it, and its copy of the proposal knows it
+  (`panelShows`): the panel says what happens and moves focus. Not now opens over it; its sheet's
+  code failing is said in the panel while the panel is up showing that proposal, else under the
+  proposal in the conversation, once, where it was raised. Ask for a new version closes the panel
+  with Not now, so the coach drafts in the conversation with nothing over it.
   A rate limit's Try again shows when the page's clock (`now`) passes its wait, the same tick the
   composer opens. The newest question's reply tells the page when it is in place (`onreply`).
 -->
 <script lang="ts">
-	import { onMount, type Component } from 'svelte';
+	import { onMount, type Component, type Snippet } from 'svelte';
 	import { pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -192,9 +202,9 @@
 
 	// ---- Proposal cards ------------------------------------------------------------------------
 
-	type CardComponent = Component<{
+	/** What a decision on a proposal holds, for its card and its panel alike. */
+	interface Decisions {
 		card: ProposalCardView;
-		primary?: boolean;
 		onaccept?: () => void;
 		onreject?: () => void;
 		accepting?: boolean;
@@ -203,7 +213,13 @@
 		failedAccept?: boolean;
 		onretry?: () => void;
 		offline?: boolean;
-	}>;
+	}
+	type CardComponent = Component<
+		Decisions & { primary?: boolean; onopen?: () => void; panelShows?: 'this' | 'another' }
+	>;
+	type PanelComponent = Component<
+		Decisions & { open: boolean; primary?: boolean; onclosed?: () => void; children?: Snippet }
+	>;
 
 	/** Each stored card by proposal id, and what a decision here answered since. */
 	const stored = $derived(
@@ -267,6 +283,7 @@
 		onreject: (words: string | null) => void;
 		onrevise?: (words: string) => void;
 		revisable?: boolean;
+		onclosed?: () => void;
 	}>;
 
 	let DecisionSheetCode = $state.raw<DecisionSheet | null>(null);
@@ -275,9 +292,11 @@
 	let sheetOpen = $state(false);
 	/**
 	 * The card whose sheet failed to load, offered again by Try again, with the words it was to
-	 * open with: words carried from the proposal's page wait here until the sheet has them.
+	 * open with: words carried from the proposal's page wait here until the sheet has them. `live`
+	 * until its notice moves between the conversation and the desk's panel: said where it was
+	 * raised, and not again where it moves to.
 	 */
-	let sheetFailed = $state.raw<{ id: string; words: string } | null>(null);
+	let sheetFailed = $state.raw<{ id: string; words: string; live: boolean } | null>(null);
 	let sheetFailures = 0;
 	let sheetLoading = false;
 	const loadDecisionSheet = (): Promise<{ default: DecisionSheet }> =>
@@ -312,7 +331,7 @@
 				// Chromium keeps a failed module fetch for the document's lifetime: start again.
 				if (++sheetFailures >= 2 && navigator.onLine)
 					return location.replace(reopenSheet(id, words));
-				sheetFailed = { id, words };
+				sheetFailed = { id, words, live: true };
 			}
 		);
 	}
@@ -325,15 +344,33 @@
 		sheetOpen = false;
 	}
 
-	/** Ask for a new version: the coach drafts a revision of the proposal from the owner's words. */
+	/** Ask for a new version was sent from the desk's panel: it closes once Not now's dialog has. */
+	let closePanel = false;
+
+	/**
+	 * Ask for a new version: the coach drafts a revision of the proposal from the owner's words, in
+	 * the conversation. Sent from the desk's panel, the panel closes after Not now's dialog, so
+	 * nothing covers the answer, the composer or the revision's row, and focus goes back through
+	 * the panel's Not now to the proposal's row, as below 1024 px it goes back to the card's Not now.
+	 */
 	function askNewVersion(words: string) {
 		const card = sheetFor && cardFor(sheetFor.id);
 		if (!card || !onask || live?.running) return;
+		closePanel = panelOpen && panelFor === card.id;
 		sheetOpen = false;
 		onask(words, ASK_FOR_CHANGES, { type: 'proposal', id: card.id, label: card.title });
 	}
 
+	/** Not now's dialog has closed, focus back on what opened it: the panel follows it if asked. */
+	function sheetClosed() {
+		if (!closePanel) return;
+		closePanel = false;
+		panelOpen = false;
+	}
+
 	let Card = $state.raw<CardComponent | null>(null);
+	/** The desk's panel (v2/19g): its code comes with the card's, so a row opens it at once. */
+	let Panel = $state.raw<PanelComponent | null>(null);
 	let cardFailed = $state(false);
 	let cardLoading = false;
 	let cardFailures = 0;
@@ -341,15 +378,20 @@
 		import.meta.env.SSR
 			? Promise.reject(new Error('client only'))
 			: import('#lib/ui/coach/ProposalCard.svelte');
+	const loadPanel = (): Promise<{ default: PanelComponent }> =>
+		import.meta.env.SSR
+			? Promise.reject(new Error('client only'))
+			: import('#lib/ui/coach/ProposalPanel.svelte');
 
 	function fetchCard() {
 		if (Card || cardLoading) return;
 		cardLoading = true;
 		cardFailed = false;
-		loadCard().then(
-			(module) => {
+		Promise.all([loadCard(), loadPanel()]).then(
+			([card, panel]) => {
 				cardLoading = false;
-				Card = module.default;
+				Panel = panel.default;
+				Card = card.default;
 			},
 			() => {
 				cardLoading = false;
@@ -366,6 +408,63 @@
 	$effect(() => {
 		if (wantsCards) fetchCard();
 	});
+
+	/**
+	 * What proposal `id`'s card and its panel both show and send: one source for both, so the
+	 * width the window has, or a change of it, decides nothing.
+	 */
+	const decisionsOf = (id: string, card: ProposalCardView) => ({
+		card,
+		accepting: pending[id] === 'accept',
+		rejecting: pending[id] === 'reject',
+		failed: id in failures,
+		failedAccept: failures[id]?.action === 'accept',
+		offline: !online,
+		onaccept: () => decide(id, { action: 'accept' }),
+		onreject: () => openSheet(id),
+		onretry: () => failures[id] && decide(id, failures[id])
+	});
+
+	// ---- At a desk: the open proposal beside the conversation (v2/19g, spec 9.2) -------------
+
+	/** The proposal the panel shows, kept once it closes so it leaves with its content. */
+	let panelFor = $state.raw<string | null>(null);
+	let panelOpen = $state(false);
+	/**
+	 * The panel is up over the conversation, from its opening until it has closed (BottomSheet's
+	 * `onclosed`, after it slides out): the conversation is inert under it all that time.
+	 */
+	let panelUp = $state(false);
+
+	/** Not now's failed code moves with its proposal: said where it was raised, not again. */
+	const quieten = (id: string | null) => {
+		if (sheetFailed && sheetFailed.id === id) sheetFailed = { ...sheetFailed, live: false };
+	};
+
+	/** A proposal's row (from 1024 px) opens it in the panel, which takes focus (BottomSheet). */
+	function openPanel(id: string) {
+		quieten(id);
+		panelFor = id;
+		panelOpen = true;
+		panelUp = true;
+	}
+
+	/** The panel has closed, and focus is back on the row that opened it. */
+	function panelClosed() {
+		quieten(panelFor);
+		panelUp = false;
+	}
+
+	/** What the panel shows while it is up, as proposal `id`'s card in the conversation reads it. */
+	const panelShows = (id: string) =>
+		panelUp ? (panelFor === id ? ('this' as const) : ('another' as const)) : undefined;
+
+	/**
+	 * Not now's code failing is said where the owner is: in the panel while it is up showing `id`
+	 * (closing too, so the two are never drawn at once), else under the proposal in the
+	 * conversation.
+	 */
+	const failedHere = (id: string) => sheetFailed?.id === id && panelShows(id) !== 'this';
 
 	type HistorySheet = Component<{ request: HistoryRequest | null; onclose?: () => void }>;
 
@@ -466,20 +565,15 @@
 	{@const card = cardFor(id)}
 	{#if Card && card}
 		<Card
-			{card}
+			{...decisionsOf(id, card)}
 			primary={id === amber}
-			accepting={pending[id] === 'accept'}
-			rejecting={pending[id] === 'reject'}
-			failed={id in failures}
-			failedAccept={failures[id]?.action === 'accept'}
-			offline={!online}
-			onaccept={() => decide(id, { action: 'accept' })}
-			onreject={() => openSheet(id)}
-			onretry={() => failures[id] && decide(id, failures[id])}
+			onopen={() => openPanel(id)}
+			panelShows={panelShows(id)}
 		/>
-		{#if sheetFailed?.id === id}
+		{#if failedHere(id)}
 			<CoachNotice
 				kind="chunk_failed"
+				live={sheetFailed?.live}
 				onretry={() => openSheet(id)}
 				data-testid="decision-sheet-failed"
 			/>
@@ -690,6 +784,30 @@
 	<Sheet request={page.state.coachExercise ?? null} onclose={() => history.back()} />
 {/if}
 
+<!-- Before Not now's sheet, which opens over it: the last open dialog is the one on top
+     (sheet-alert.ts). -->
+{#if Panel && panelFor}
+	{@const card = cardFor(panelFor)}
+	{#if card}
+		{@const id = panelFor}
+		<Panel
+			bind:open={panelOpen}
+			{...decisionsOf(id, card)}
+			primary={id === amber}
+			onclosed={panelClosed}
+		>
+			{#if sheetFailed?.id === id}
+				<CoachNotice
+					kind="chunk_failed"
+					live={sheetFailed?.live}
+					onretry={() => openSheet(id)}
+					data-testid="decision-sheet-failed"
+				/>
+			{/if}
+		</Panel>
+	{/if}
+{/if}
+
 {#if DecisionSheetCode && sheetFor}
 	<DecisionSheetCode
 		bind:open={sheetOpen}
@@ -698,6 +816,7 @@
 		onreject={keepPlan}
 		onrevise={askNewVersion}
 		revisable={Boolean(onask) && !live?.running}
+		onclosed={sheetClosed}
 	/>
 {/if}
 

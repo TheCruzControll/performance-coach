@@ -487,6 +487,33 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   plan'), and every other decided card ends with 'See why', its page, where 'What it would have
   changed' keeps the Why. Paper draws 'See why' only for a superseded one. Closes when the owner
   says whether the row stays.
+- **At a desk the open proposal is a sheet, not a column that stays open (`v2/19g`, Q5).** Paper's
+  board 11 draws the proposal in a 457 px column beside the conversation, open with nothing
+  pressed. From 1024 px a proposal is a row that opens BottomSheet's 496 px right-hand panel, a
+  modal dialog that never opens by itself, with BottomSheet's own header (Paper's `Proposal` line
+  over the title is not drawn, D23). A column that stays open is a new layout (`data-layout="split"`
+  on the conversation). Closes when the owner answers Q5.
+- **A proposal whose answer was stored as failed has no e2e (`v2/19f`, `v2/19g`).** The
+  test-support faults fail every model call (`error`, `overloaded`) or time out a slow script, and
+  no script proposes and then fails, so no seed stores a proposal after an answer stored as
+  failed; `turnMs` landing between the proposal's tool call and the answer's end would be a race.
+  Thread's `render.test.ts` and `thread-order.test.ts` cover it at unit level. Closes with a mock
+  script that proposes and then fails (`src/lib/server/agent/provider/mock-scripts/test.ts`) and a
+  spec that uses it.
+- **A decision that fails while the panel shows another proposal is not said (`v2/19g`).** Accept
+  one proposal in the panel, close the panel before the answer and open another's: if the first
+  does not go through, its row reads 'Didn’t save' once the panel closes, but nothing announces
+  it, as the conversation is inert under the panel and the panel says only its own proposal. It
+  takes two decisions on their way at once with the panel switched between them.
+- **A desk's row says nothing while a decision is on its way (`v2/19g`).** After the panel has
+  closed with an Accept or Not now still going, the row reads 'Proposal' until the answer lands;
+  the status line beside it says 'Accepting…' to a screen reader. Paper draws no busy row. Closes
+  when the owner says whether the row shows it.
+- **Where focus goes at a desk is checked on Chromium only (`v2/19g`).** Opening the panel focuses
+  it (its Try again when the row says 'Didn’t save'), a decision moves focus to its sentence in the
+  panel, and closing the panel gives focus back to the row, or to the card in a window narrowed
+  below 1024 px. Safari on a Mac gives a clicked button no focus, so after a click there focus is
+  not given back to the row when the panel closes. The owner's desk browser is Chrome.
 - **The deload card keeps the table's thread look (`v2/19e`).** The weekly review's deload card
   takes `DiffRows`' thread layout: its 'What changes' label sits over the table's own Now and
   After, 24 px down. The deload card is `v2/17`'s.
