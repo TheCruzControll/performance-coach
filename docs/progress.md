@@ -136,9 +136,8 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** `v2/14f` (Muay Thai, Training load, Consistency and
-  Recovery as views of their own) is being built. After it come `v2/05f`, `v2/05g`, `v2/10g`,
-  `v2/10h` and `v2/14g`, each after the one before. `v2/11` to `v2/13`, `v2/15` to `v2/18` and
+- **Instrument v2 rows open or being built.** `v2/05g` (the review) and `v2/14g` (Progress at a
+  desk) are being built. After them come `v2/10g` and `v2/10h`, one after the other. `v2/11` to `v2/13`, `v2/15` to `v2/18` and
   `v2/20` wait on specs written from Paper (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
