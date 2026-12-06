@@ -369,7 +369,11 @@ export function cycleSections(view: CycleReviewView): SectionView[] {
 							body: 'range',
 							data: setsData,
 							title: setsData.title,
-							context: ['Weekly mean over the weeks counted', 'Against your target ranges', 'Calculated'],
+							context: [
+								'Weekly mean over the weeks counted',
+								'Against your target ranges',
+								'Calculated'
+							],
 							summary: `${within} of ${plural(rows.length, 'group')} within range on average.`,
 							table: rangeTable(setsData),
 							height: rowsHeight(rows.length)
