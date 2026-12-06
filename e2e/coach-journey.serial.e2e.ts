@@ -628,12 +628,6 @@ async function failOnce(page: Page, url: string | ((url: URL) => boolean), held?
 }
 
 const THREAD_ACTION = (url: URL) => url.pathname.startsWith('/api/coach/threads/');
-const THREAD_LIST = (url: URL) => url.pathname === '/api/coach/threads';
-const NEWEST_ARCHIVED = 'Can I run the day after heavy squats?';
-/** A sheet's loading and failed screens, by its test ids' prefix. */
-const SHEET_STATES = {
-	archived: ['archived-loading', 'archived-failed']
-} as const satisfies Record<string, readonly [CoachScreenId, CoachScreenId]>;
 
 test.describe('on an iPhone', () => {
 	journeys();
@@ -666,7 +660,7 @@ test.describe('on a desktop window', () => {
 
 			await gotoHydrated(page, '/coach/history');
 			await page.getByTestId('archived-link').click();
-			await expect(page.getByTestId('archived-empty')).toContainText('No archived conversations');
+			await expect(page.getByTestId('archived-empty')).toContainText('Nothing archived yet');
 			await shoot(page, testInfo, 'archived-empty', { light: false });
 
 			await gotoHydrated(page, '/coach/proposals');
@@ -742,29 +736,33 @@ test.describe('on a desktop window', () => {
 			});
 		});
 
-		for (const [what, url, open, prefix] of [
-			[
-				'Archived conversations',
-				THREAD_LIST,
-				(page: Page) => page.getByTestId('archived-link').click(),
-				'archived'
-			]
-		] as const) {
-			const [loading, failed] = SHEET_STATES[prefix];
-			test(`${what}: loading, then failed with Retry`, async ({ page, request }, testInfo) => {
-				await seedCoach(request, 'archived-threads');
-				let release!: () => void;
-				await failOnce(page, url, new Promise<void>((resolve) => (release = resolve)));
-				await gotoHydrated(page, '/coach/history');
-				await open(page);
-				await expect(page.getByTestId(`${prefix}-loading`)).toHaveAttribute('aria-busy', 'true');
-				await shoot(page, testInfo, loading, { light: false });
-				release();
-				const notice = page.getByTestId(`${prefix}-failed`);
-				await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible();
-				await shoot(page, testInfo, failed, { light: false });
-			});
-		}
+		// The load's own soft failure, on the Archived page: a 200 whose page data is
+		// { failed: true } (devalue's flattened form).
+		test('Archived conversations whose load failed, with Try again', async ({
+			page,
+			request
+		}, testInfo) => {
+			await seedCoach(request, 'archived-threads');
+			await gotoHydrated(page, '/coach/history');
+			await page.route(
+				'**/coach/history/archived/__data.json*',
+				async (route) => {
+					const response = await route.fetch();
+					const body = (await response.json()) as { nodes: { data: unknown }[] };
+					body.nodes.at(-1)!.data = [{ failed: 1 }, true];
+					await route.fulfill({ response, json: body });
+				},
+				{ times: 1 }
+			);
+			await page.getByTestId('archived-link').click();
+			await expect(page.getByTestId('archived-failed')).toContainText(
+				'Your archived conversations didn’t load'
+			);
+			await expect(
+				page.getByTestId('archived-failed').getByRole('button', { name: 'Try again' })
+			).toBeVisible();
+			await shoot(page, testInfo, 'archived-failed', { light: false });
+		});
 
 		test('rename: saving, then failed with Save to send it again', async ({
 			page,
@@ -789,14 +787,16 @@ test.describe('on a desktop window', () => {
 			await shoot(page, testInfo, 'rename-failed', { light: false });
 		});
 
-		test('an unarchive that failed, with Retry on its row', async ({ page, request }, testInfo) => {
-			await seedCoach(request, 'archived-threads');
+		test('an unarchive that failed, with Try again on the foot', async ({
+			page,
+			request
+		}, testInfo) => {
+			const seeded = await seedCoach(request, 'archived-threads');
 			await failOnce(page, THREAD_ACTION);
-			await gotoHydrated(page, '/coach/history');
-			await page.getByTestId('archived-link').click();
-			const row = page.getByTestId('archived-row').first();
-			await row.getByRole('button', { name: `Unarchive ${NEWEST_ARCHIVED}` }).click();
-			await expect(row.getByTestId('unarchive-failed')).toContainText('That didn’t go through');
+			await openThread(page, seeded.threads.archived1!);
+			await page.getByTestId('unarchive').click();
+			await expect(page.getByTestId('unarchive-failed')).toContainText('That didn’t go through');
+			await expect(page.getByTestId('unarchive')).toHaveText('Try again');
 			await shoot(page, testInfo, 'unarchive-failed', { light: false });
 		});
 
