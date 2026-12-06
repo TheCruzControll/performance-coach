@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LoggedSet } from '#lib/domain/workout/index.ts';
 import { setFields } from '#lib/domain/workout/logging.ts';
-import { missingInput, parseTime } from './set-input.ts';
+import { missingInput, missingToLog, parseTime } from './set-input.ts';
 
 const set = (change: Partial<LoggedSet>): LoggedSet => ({
 	reps: 5,
@@ -47,5 +47,26 @@ describe('missingInput', () => {
 		expect(missingInput(time, set({ reps: null, weight: null, seconds: 1 }))).toBeNull();
 		const distance = setFields('distance', 'none');
 		expect(missingInput(distance, set({ reps: null, weight: null, metres: null }))).toBe('amount');
+	});
+});
+
+describe('missingToLog (the set screen’s Done, N1’s Use and Log)', () => {
+	it('asks for reps not given yet, which a stepper draws as 0, after the weight', () => {
+		const fields = setFields('reps', 'external');
+		// No weight and no reps: the weight first, as Done's N1 opens on it.
+		expect(missingToLog(fields, set({ weight: null, reps: null }))).toBe('load');
+		// The weight given in N1, its reps never: Use asks for them instead of keeping 0.
+		expect(missingToLog(fields, set({ weight: 60, reps: null }))).toBe('amount');
+		// 0 reps the owner set is a set (a failed attempt), as missingInput takes it.
+		expect(missingToLog(fields, set({ weight: 60, reps: 0 }))).toBeNull();
+		expect(missingToLog(setFields('reps', 'bodyweight'), set({ weight: null, reps: null }))).toBe(
+			'amount'
+		);
+	});
+
+	it('asks a time or a distance as missingInput does', () => {
+		const time = setFields('time', 'none');
+		expect(missingToLog(time, set({ reps: null, weight: null, seconds: null }))).toBe('amount');
+		expect(missingToLog(time, set({ reps: null, weight: null, seconds: 40 }))).toBeNull();
 	});
 });

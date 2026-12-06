@@ -7,12 +7,15 @@ import {
 	EFFORT_LEGEND,
 	EFFORT_SCALE,
 	fewerLabel,
+	findWeightHint,
 	historyWords,
 	lastSetWords,
 	lastTimeWord,
+	notSavedLine,
 	numberWord,
 	numeralsOf,
 	ofPlanned,
+	previousDetail,
 	restButton,
 	restHint,
 	restNext,
@@ -24,6 +27,7 @@ import {
 	useLabel,
 	weightText,
 	type NumeralInput,
+	type PreviousSet,
 	type TargetInput
 } from './set-screen-words.ts';
 
@@ -73,6 +77,22 @@ describe('setLabel (4.4)', () => {
 				first: { exercise: 2, exercises: 5 }
 			})
 		).toBe('Exercise 2 of 5 · set 1 of 3');
+	});
+
+	it('counts no plan for an exercise added to the session: set 3, never set 3 of 0', () => {
+		expect(setLabel({ name: 'Dip', label: null, kind: 'working', set: 3, of: null })).toBe(
+			'Dip · set 3'
+		);
+		expect(
+			setLabel({
+				name: 'Dip',
+				label: null,
+				kind: 'working',
+				set: 1,
+				of: null,
+				first: { exercise: 6, exercises: 6 }
+			})
+		).toBe('Exercise 6 of 6 · set 1');
 	});
 });
 
@@ -373,6 +393,67 @@ describe('setHint (13)', () => {
 
 	it('is empty with no part to say', () => {
 		expect(setHint({ warmUp: false, estimated: false, target: none, history: null })).toBe('');
+	});
+});
+
+describe('findWeightHint (12, W5)', () => {
+	it('asks for a weight that feels like the target, and says where to set it', () => {
+		expect(findWeightHint(7)).toBe('Find a weight that feels like 7 of 10. Tap it to set it.');
+	});
+});
+
+describe('previousDetail (13)', () => {
+	const set = (
+		weight: number | null,
+		count: number | null,
+		extra: Partial<PreviousSet> = {}
+	): PreviousSet => ({
+		reps: count,
+		seconds: null,
+		metres: null,
+		weight,
+		assistance: null,
+		unit: 'kg',
+		isWarmup: false,
+		...extra
+	});
+	const weighted = { amount: 'reps', load: 'weight', increment: 2.5 } as const;
+
+	it('says the working set at the same place, as the Next row says a target', () => {
+		const sets = [set(60, 5, { isWarmup: true }), set(100, 5), set(85, 5), set(85, 4)];
+		expect(previousDetail(sets, 1, weighted)).toBe('100 kg × 5');
+		expect(previousDetail(sets, 3, weighted)).toBe('85 kg × 4');
+	});
+
+	it('says the last working set past the end of what was done', () => {
+		expect(previousDetail([set(100, 5), set(102.5, 3)], 4, weighted)).toBe('102.5 kg × 3');
+	});
+
+	it('lists every working set of an exercise done with no load', () => {
+		const bodyweight = { amount: 'reps', load: 'added', increment: 2.5 } as const;
+		expect(previousDetail([set(null, 6), set(0, 6), set(null, 5)], 2, bodyweight)).toBe('6, 6, 5');
+		const hold = { amount: 'seconds', load: null, increment: 2.5 } as const;
+		const held = (s: number) => set(null, null, { seconds: s });
+		expect(previousDetail([held(45), held(45), held(38)], 1, hold)).toBe('0:45, 0:45, 0:38');
+	});
+
+	it('says an added weight and an assistance with their signs', () => {
+		const added = { amount: 'reps', load: 'added', increment: 2.5 } as const;
+		expect(previousDetail([set(10, 5)], 1, added)).toBe('+10 kg × 5');
+		const assisted = { amount: 'reps', load: 'assistance', increment: 2.5 } as const;
+		expect(previousDetail([set(null, 8, { assistance: 20 })], 1, assisted)).toBe('−20 kg × 8');
+	});
+
+	it('is null with no working set', () => {
+		expect(previousDetail([], 1, weighted)).toBeNull();
+		expect(previousDetail([set(60, 5, { isWarmup: true })], 1, weighted)).toBeNull();
+	});
+});
+
+describe('notSavedLine (12, W8)', () => {
+	it('says the device is out of space, or that it could not save the set', () => {
+		expect(notSavedLine('quota')).toBe('This device is out of space, so that set wasn’t saved.');
+		expect(notSavedLine('other')).toBe('This device couldn’t save that set.');
 	});
 });
 

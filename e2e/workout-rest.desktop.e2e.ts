@@ -1,40 +1,37 @@
 /**
  * The resting screen in a desktop window (1440 × 900, v2/10b): it takes the main column's width
- * under the header, covers nothing, and every control of it and of the header's stopwatch has
+ * under the top line (v2/10d), and every control of it and of the top line's stopwatch has
  * hover and focus-visible states, in tab order. Its controls are the time (+30 s), the effort's
  * five radios and Start next set; Pause, Resume and Reset are the × menu's rows.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
-import { gotoWorkout, seedWorkout, workoutDay } from './workout-support';
+import {
+	enterNumbers,
+	gotoWorkout,
+	goToExercise,
+	seedWorkout,
+	workoutDay
+} from './workout-support';
 
 const pill = (page: Page) => page.getByTestId('rest-timer');
 const logger = (page: Page) => page.getByTestId('set-logger');
-const heading = (page: Page) =>
-	page.getByTestId('workout-main').getByTestId('exercise').getByRole('heading', { level: 2 });
 
-/** Opens the leg press and completes its first set, which starts its 2:00. */
+/** Opens the leg press (All exercises) and completes its first set at 120 kg: its 2:00. */
 async function resting(page: Page) {
 	const { strength } = await workoutDay();
 	await seedWorkout(page, strength);
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
-	await page.getByTestId('workout-side').getByRole('button').nth(1).click();
-	await expect(heading(page)).toHaveText('Leg press');
-	const load = logger(page).getByTestId('logger-load').getByRole('spinbutton');
-	await load.click();
-	await load.fill('120');
-	await load.press('Enter');
+	await goToExercise(page, 'Leg press');
+	await enterNumbers(page, { load: '120' });
 	await logger(page).getByTestId('complete-set').click();
 	await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 }
 
 const style = (target: Locator, property: string) =>
 	target.evaluate((el, property) => getComputedStyle(el).getPropertyValue(property), property);
-
-const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
-	a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 test.describe('the resting screen on a desktop', () => {
 	// gotoWorkout holds /api/workouts/* with page.route, which WebKit applies only without a worker.
@@ -50,10 +47,8 @@ test.describe('the resting screen on a desktop', () => {
 		expect(rest.y).toBeGreaterThanOrEqual(header.y + header.height);
 		expect(Math.abs(rest.y - main.y), 'at the top of the main column').toBeLessThanOrEqual(1);
 		expect(Math.abs(rest.width - main.width), 'as wide as the column').toBeLessThanOrEqual(1);
-		expect(
-			overlaps(rest, await boxOf(page.getByTestId('workout-side'))),
-			'the timer covers the list'
-		).toBe(false);
+		// No side list beside it since v2/10d: All exercises is the × menu's sheet.
+		await expect(page.getByTestId('workout-side')).toBeHidden();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'workout-rest');
 	});

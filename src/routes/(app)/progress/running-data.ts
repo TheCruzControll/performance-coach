@@ -1,5 +1,5 @@
 /**
- * What Progress → Running renders (RunningView.svelte), arranged on the server from the running
+ * What Progress → Running is drawn from (screens/running.ts), arranged on the server from the running
  * service's figures (getRunningDashboard), which come in the profile's units. Nothing is computed
  * again here: distances, paces, verdicts, jumps and efforts are the service's; this module only
  * converts them for the charts and shapes them into tiles, chart data with table twins and words.

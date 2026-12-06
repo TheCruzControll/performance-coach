@@ -1,0 +1,186 @@
+/**
+ * What the views' screens share (screens/strength.ts, screens/running.ts): a figure row's
+ * defaults, a tile as How's figure row, a lift's plain line, the weeks a weekly chart reads, the
+ * context line, the trends' caption and How's method items. Server-only, pure: it formats what the
+ * shapers (strength-data.ts, running-data.ts) and the services return, and computes no metric.
+ */
+import { METRICS, type MetricId } from '#lib/domain/analytics/metrics.ts';
+import type { PeriodWindow, TrendWindow } from '#lib/domain/analytics/periods.ts';
+import type { SeriesPoint } from '#lib/domain/analytics/types.ts';
+import type { IsoDate } from '#lib/domain/calendar.ts';
+import { cleanFloat } from '#lib/domain/units.ts';
+import { overWindow, type VerdictWindow } from '#lib/ui/analytics/verdict-words.ts';
+import {
+	deltaWords,
+	NO_COMPARISON,
+	soFarWords,
+	verdictWords,
+	withinWords,
+	type Tile
+} from '#lib/ui/analytics/words.ts';
+import type { LineChartData } from '#lib/ui/charts/line-model.ts';
+import { PERIOD_WORDS } from '../params.ts';
+import type { FigureNote, FigureRow } from '../screen.ts';
+
+/** A figure row with nothing but its key and name set: no value, no change, no link. */
+export const row = (r: Pick<FigureRow, 'key' | 'name'> & Partial<FigureRow>): FigureRow => ({
+	value: null,
+	change: null,
+	label: r.name,
+	href: null,
+	dataValue: null,
+	...r
+});
+
+/** A number with at most `decimals` decimals, grouped: '1,200.5'. */
+export const num = (value: number, decimals: number) =>
+	(cleanFloat(value, decimals) + 0).toLocaleString('en-US', { maximumFractionDigits: decimals });
+
+/** The weeks a verdict reads, as the verdict words take them. */
+export const verdictWindowOf = (trend: TrendWindow): VerdictWindow => ({
+	sameAsPeriod: trend.sameAsPeriod,
+	weeks: trend.weeks?.count ?? null
+});
+
+/**
+ * Whether a period with nothing of a view's in it comes after earlier training (S3, "No lifting
+ * in the last 4 weeks"), not before any (S1, "No lifting yet"): the owner's first workout of any
+ * kind is before the period. Whether that training was the view's own the services do not say,
+ * so a view then says the empty period's words, which are true either way; it says it has none
+ * only when nothing at all was logged before the period, or over everything.
+ */
+export const trainedBefore = (window: PeriodWindow, firstActivity: IsoDate | null) =>
+	window.period !== 'all' &&
+	firstActivity !== null &&
+	firstActivity < (window.weeks?.from ?? window.inProgress.weekStart);
+
+/** Whether the chart's ends name a year: the period's weeks start in another year than today's. */
+export const spansYears = (window: PeriodWindow) =>
+	window.weeks !== null && window.weeks.from.slice(0, 4) !== window.inProgress.through.slice(0, 4);
+
+/**
+ * A tile as How's figure row (3.5): its value and signed change, then under its name the change in
+ * words, its verdict (test id 'verdict') and its so-far line (test id 'so-far'), with the tile's
+ * kept test id and its canonical number as data-value.
+ */
+export function tileRow(tile: Tile, key: string, testid: string): FigureRow {
+	const notes: FigureNote[] = [
+		{
+			text: tile.delta
+				? deltaWords(tile.delta)
+				: (withinWords(tile.verdict, tile.window) ?? NO_COMPARISON)
+		}
+	];
+	if (tile.verdict)
+		notes.push({ text: verdictWords(tile.verdict, tile.window), testid: 'verdict' });
+	if (tile.soFar) notes.push({ text: soFarWords(tile.soFar), testid: 'so-far' });
+	return row({
+		key,
+		testid,
+		name: tile.label,
+		value: tile.value,
+		change: tile.delta && tile.delta.value !== 0 ? tile.delta.text : null,
+		label: `${tile.label}, ${tile.value ?? 'no data yet'}`,
+		dataValue: tile.canonical,
+		notes
+	});
+}
+
+/**
+ * A lift's weekly estimates as a plain line (D6): its complete weeks only, from its first estimate,
+ * a missed week after it kept as a gap. The week in progress and the weeks before the first are
+ * its table twin's rows alone.
+ */
+export function plainLine(all: LineChartData): LineChartData {
+	const points = all.series[0]?.points ?? [];
+	const start = all.slots.findIndex((slot, i) => !slot.inProgress && Boolean(points[i]));
+	const kept = all.slots.flatMap((slot, i) =>
+		slot.inProgress || start < 0 || i < start ? [] : [i]
+	);
+	return {
+		...all,
+		plain: true,
+		slots: kept.map((i) => all.slots[i]!),
+		series: all.series.map((s) => ({ ...s, points: kept.map((i) => s.points[i] ?? null) }))
+	};
+}
+
+/** A point with a value in a complete week. */
+export interface Done {
+	at: IsoDate;
+	value: number;
+}
+
+/**
+ * The weeks a weekly chart reads (as the home's, decisions 2026-12-05): from the first complete
+ * week with something in it to the last complete week, then the week in progress. Empty weeks
+ * before the first are before the owner started and are left out; an empty week after it stays,
+ * so the chart's "to" end can say "0 km last week".
+ */
+export function weeksSince(points: readonly SeriesPoint[]) {
+	const first = points.findIndex((p) => !p.inProgress && (p.value ?? 0) > 0);
+	const shown = first < 0 ? [] : points.slice(first);
+	const complete = shown.filter((p) => !p.inProgress);
+	const values = complete.flatMap((p) => (p.value === null ? [] : [p.value]));
+	return {
+		/** Whether an empty week was left out at the start: only then does the mean differ from the service's. */
+		trimmed: first > 0,
+		points: shown,
+		/** The complete weeks, a gap read as nothing: the chart's ends. */
+		complete: complete.map((p): Done => ({ at: p.at, value: p.value ?? 0 })),
+		mean: values.length === 0 ? null : values.reduce((sum, v) => sum + v, 0) / values.length
+	};
+}
+
+/**
+ * The context line in How (10.20): 'Last 12 weeks · Compared with the 12 weeks before · Trend over
+ * the last 12 weeks', the comparison only when a figure has one, the trend only when its weeks are
+ * not the period's.
+ */
+export function contextLine(window: PeriodWindow, trend: TrendWindow, compared: boolean): string {
+	return [
+		PERIOD_WORDS[window.period].line,
+		window.previous && compared ? `Compared with the ${window.previous.count} weeks before` : null,
+		trend.sameAsPeriod ? null : trend.label
+	]
+		.filter((part) => part)
+		.join(' · ');
+}
+
+/**
+ * The trends' weeks said once under the sentence when they are not the period's ('Trends over the
+ * last 12 weeks'), as on the home: not in a state, and not when the sentence names them already.
+ */
+export function trendsCaption(
+	window: VerdictWindow,
+	statement: string,
+	inState: boolean
+): string | null {
+	const over = overWindow(window).trim();
+	return inState || !over || statement.includes(over) ? null : `Trends ${over}`;
+}
+
+/** Paper's method items (Row 3 "How it's worked out"), as the home says them. */
+export const UP_LEVEL_DOWN = {
+	term: 'Up, level or down',
+	text: 'I compare your recent weeks with the ones before. A change only counts when it is bigger than your usual week to week wobble.'
+};
+export const ESTIMATED_MAX = {
+	term: 'Estimated max',
+	text: 'Worked out from your best set each week, so a heavy five and a lighter eight can be compared.'
+};
+
+/** A metric's How item in the catalogue's words: its method, what counts as good, its caveat. */
+export function methodItem(
+	id: MetricId,
+	term: string = METRICS[id].label,
+	method: string = METRICS[id].method,
+	testid?: string
+): { term: string; text: string; testid?: string } {
+	const { good, caveat } = METRICS[id];
+	const text = [method, good.words, caveat]
+		.filter((part): part is string => Boolean(part))
+		.map((part) => (part.endsWith('.') ? part : `${part}.`))
+		.join(' ');
+	return testid ? { term, text, testid } : { term, text };
+}

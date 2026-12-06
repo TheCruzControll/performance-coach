@@ -24,7 +24,9 @@ import { DESKTOP, expectNoSideScroll } from './desktop';
 import { PROGRAM_TZ, seedProgram } from './program-support';
 import { captureScreen, query, resetTrainingProfile } from './support';
 import {
+	exerciseName,
 	gotoWorkout,
+	goToExercise,
 	injectMutation,
 	readOutbox,
 	readWorkout,
@@ -44,8 +46,9 @@ const PUSH_THROUGH =
 const DIAGNOSIS = /diagnos|tendin|tear|sprain|strain|fracture|impinge/i;
 
 const main = (page: Page) => page.getByTestId('workout-main');
-const card = (page: Page) => main(page).getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
+/** The set screen (v2/10d), named by its exercise. */
+const setScreen = (page: Page) => main(page).getByTestId('set-logger');
+const heading = exerciseName;
 const pain = (page: Page) => page.getByTestId('pain-sheet');
 const options = (page: Page) => pain(page).getByTestId('alternative');
 const area = (page: Page, label: string) =>
@@ -55,17 +58,11 @@ const severity = (page: Page, label: string) =>
 		.getByTestId('pain-severity')
 		.getByRole('radio', { name: new RegExp(`^${label}`) });
 
-/** Next until the card shows `name`. */
-async function goTo(page: Page, name: string) {
-	for (let i = 0; i < 6 && (await heading(page).textContent())?.trim() !== name; i++) {
-		await main(page).getByTestId('exercise-next').click();
-	}
-	await expect(heading(page)).toHaveText(name);
-}
+const goTo = goToExercise;
 
-/** Opens the card's quick actions, then This hurts. */
+/** Opens the exercise's quick actions from the set's label line, then This hurts. */
 async function hurts(page: Page) {
-	await card(page).getByTestId('exercise-actions').click();
+	await setScreen(page).getByTestId('exercise-line').click();
 	await page.getByTestId('exercise-actions-sheet').getByTestId('action-pain').click();
 	await expect(pain(page)).toBeVisible();
 	await expect(pain(page).getByTestId('pain-stop')).toBeVisible();
@@ -239,7 +236,9 @@ test.describe('the gentler options', () => {
 		await options(page).first().click();
 		await expect(pain(page)).toBeHidden();
 		await expect(heading(page)).toHaveText(gentler[0]!.exercise.name);
-		await expect(card(page).getByTestId('slot-state')).toContainText('Swapped for this session');
+		await expect(setScreen(page).getByTestId('slot-state')).toContainText(
+			'Swapped for this session'
+		);
 		await synced(page);
 
 		const subs = await query<{ id: string; reason: string; to_key: string }>(
@@ -314,9 +313,10 @@ test.describe('stopping', () => {
 		await pain(page).getByTestId('pain-stop').click();
 		await expect(pain(page)).toBeHidden();
 		await expect(heading(page)).not.toHaveText('Romanian deadlift');
-		await main(page).getByTestId('exercise-prev').click();
-		await expect(heading(page)).toHaveText('Romanian deadlift');
-		await expect(card(page).getByTestId('slot-state')).toHaveText('Stopped');
+		await goTo(page, 'Romanian deadlift');
+		await expect(main(page).getByTestId('exercise-state').getByTestId('exercise-done')).toHaveText(
+			'Stopped'
+		);
 		await synced(page);
 
 		expect(await reports(workoutId)).toEqual([
@@ -423,7 +423,7 @@ test.describe('the words and the way out', () => {
 		});
 		await page.goBack();
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
-		await expect(card(page)).toBeVisible();
+		await expect(setScreen(page)).toBeVisible();
 	});
 
 	test('a refused report: Fix reopens the sheet with why, and the corrected one lands once', async ({

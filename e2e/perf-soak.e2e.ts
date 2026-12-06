@@ -4,11 +4,12 @@
  * kit fixture (every exercise at eight, the superset in turn) with real taps under DevTools 4× CPU
  * throttling, over about 75 minutes of Playwright's clock: each set synced to the real endpoint,
  * then the clock jumped to the next (the rest timer runs out on its own, or is worked: +30 s,
- * Pause, Resume, Skip, every fifth set). The options sheet opens and closes every other set, 20
- * times in all. Gates:
+ * Pause, Resume, Start next set, every fifth set). Each set is logged on the set screen (v2/10d):
+ * its numbers (N1) opened from the XL numeral, stepped and taken, then Done; the flow moves on by
+ * itself. What happened? opens and closes every other set, 20 times in all. Gates:
  * - heap: the JS heap after a full garbage collection (CDP HeapProfiler.collectGarbage, then
- *   Performance.getMetrics) grows ≤ 10% from the warm page (after WARM_SETS sets, once the sheet's,
- *   Up next's and the rest timer's code has loaded) to the end, every sample annotated with the
+ *   Performance.getMetrics) grows ≤ 10% from the warm page (after WARM_SETS sets, once the sheets'
+ *   and the rest timer's code has loaded) to the end, every sample annotated with the
  *   DOM's node and listener counts, so a leak shows its curve;
  * - INP late in the workout (the last 10 sets, an hour in) within perf-workout.e2e.ts's gate, 200
  *   ms (Web Vitals' "good"), from Event Timing, and the slowest tap then within it too.
@@ -42,7 +43,7 @@ const WARM_SETS = 10;
 const SAMPLE_EVERY = 5;
 /** Late in the workout: the interactions from this many sets logged on (an hour in). */
 const LATE_FROM = SETS - 10;
-/** The options sheet every other set; the rest timer's controls every fifth. */
+/** What happened? every other set; the rest timer's controls every fifth. */
 const SHEET_EVERY = 2;
 const REST_EVERY = 5;
 
@@ -63,13 +64,15 @@ test.use({ trace: { mode: 'retain-on-failure', snapshots: false } });
 test.beforeEach(() => resetPrograms());
 test.afterAll(() => resetPrograms());
 
+/** The set screen (v2/10d), its numbers (N1) and What happened? (M1). */
 const logger = (page: Page) => page.getByTestId('set-logger');
-const card = (page: Page) => page.getByTestId('workout-main').getByTestId('exercise');
-const heading = (page: Page) => card(page).getByRole('heading', { level: 2 });
-const doneRows = (page: Page) =>
-	page.getByTestId('workout-main').locator('[data-testid="set"][data-state="done"]');
+const numbers = (page: Page) => page.getByTestId('stepper-sheet');
 const pill = (page: Page) => page.getByTestId('rest-timer');
-const sheet = (page: Page) => page.getByTestId('exercise-actions-sheet');
+const sheet = (page: Page) => page.getByTestId('what-happened');
+const increase = (page: Page, field: 'edit-xl' | 'edit-m') =>
+	numbers(page)
+		.getByTestId(field)
+		.getByRole('button', { name: /^Increase / });
 
 /**
  * Records every Event Timing interaction with how many sets were logged when it was reported
@@ -90,9 +93,8 @@ function observe() {
 	}).observe({ type: 'event', durationThreshold: 16, buffered: true } as PerformanceObserverInit);
 }
 
-/** A set to log, in workout order: the exercise to start first (from Up next), if any. */
+/** A set to log, in workout order: whether its weight is typed in first. */
 interface PlannedSet {
-	start: string | null;
 	weigh: boolean;
 }
 
@@ -105,8 +107,7 @@ function setsInOrder(kit: StrengthKit): PlannedSet[] {
 		const rounds = slot.superset === null ? 1 : 2;
 		for (let set = 0; set < SETS_EACH * rounds; set += 1) {
 			order.push({
-				start: position > 0 && set === 0 ? slot.exercise.name : null,
-				// A weighted exercise with no history starts at 0: its first set taps a weight in.
+				// A weighted exercise with no history starts at a dash: its first set taps a weight in.
 				weigh: set === 0 && slot.exercise.loadType === 'external' && slot.previous === null
 			});
 		}
@@ -114,43 +115,37 @@ function setsInOrder(kit: StrengthKit): PlannedSet[] {
 	return order;
 }
 
-/** How many sets this page has confirmed on screen (Logger's pc:set-confirmed). */
+/** How many sets this page has confirmed on screen (set-actions.ts's pc:set-confirmed). */
 const confirmations = (page: Page) =>
 	page.evaluate(() => performance.getEntriesByName('pc:set-confirmed').length);
 
 /**
- * One set with real taps: the amount up once, Complete set, then the effort on the resting screen
- * when the set starts a rest (v2/10b; the loop below works the rest, or clears it); `weigh` first
- * taps the load up from 0. Done once the screen shows it (pc:set-confirmed marks that frame): the
- * resting screen, or with no rest a row more done, or the superset's partner up. Returns the taps.
+ * One set with real taps (v2/10d): its numbers (N1) opened from the XL numeral, the amount up once
+ * (`weigh` first taps the load up from the dash) and Use, then Done; a timed set's numbers log it
+ * (N1's Log 0:50). Then the effort on the resting screen when the set starts a rest (v2/10b; the
+ * loop below works the rest, or clears it). Done once the screen shows it (pc:set-confirmed marks
+ * that frame: the resting screen, the next set, or the superset's partner). Returns the taps.
  */
 async function logOne(page: Page, { weigh }: PlannedSet): Promise<number> {
-	const name = (await heading(page).textContent())!.trim();
-	const done = await doneRows(page).count();
 	const confirmed = await confirmations(page);
-	if (weigh)
-		await logger(page)
-			.getByTestId('logger-load')
-			.getByRole('button', { name: /^Increase / })
-			.click();
-	await logger(page)
-		.getByTestId('logger-amount')
-		.getByRole('button', { name: /^Increase / })
-		.click();
-	await logger(page).getByTestId('complete-set').click();
+	await logger(page).getByTestId('set-xl').click();
+	await expect(numbers(page)).toBeVisible();
+	if (weigh) await increase(page, 'edit-xl').click();
+	await increase(page, 'edit-m').click();
+	const use = numbers(page).getByTestId('use-numbers');
+	const logs = /^Log\b/.test(((await use.textContent()) ?? '').trim());
+	await use.click();
+	let taps = weigh ? 4 : 3;
+	if (!logs) {
+		await expect(numbers(page)).toBeHidden();
+		await logger(page).getByTestId('complete-set').click();
+		taps += 1;
+	}
 	await expect.poll(() => confirmations(page)).toBeGreaterThan(confirmed);
-	const taps = weigh ? 3 : 2;
 	if (await pill(page).isVisible()) {
 		await pill(page).getByRole('radio', { name: '9', exact: true }).check();
 		return taps + 1;
 	}
-	await expect
-		.poll(
-			async () =>
-				(await heading(page).textContent())!.trim() !== name ||
-				(await doneRows(page).count()) > done
-		)
-		.toBe(true);
 	return taps;
 }
 
@@ -197,16 +192,8 @@ test.describe('a long workout at 4× CPU', () => {
 		let restWorked = 0;
 		for (const [i, set] of order.entries()) {
 			let taps = 0;
-			if (set.start) {
-				await page
-					.getByTestId('up-next')
-					.getByRole('button', { name: `Start ${set.start}` })
-					.click();
-				await expect(heading(page)).toHaveText(set.start);
-				taps += 1;
-			}
 			if (i % SHEET_EVERY === 0) {
-				await card(page).getByTestId('exercise-actions').click();
+				await logger(page).getByTestId('set-more').click();
 				await expect(sheet(page)).toBeVisible();
 				await sheet(page).getByRole('button', { name: 'Close' }).click();
 				await expect(sheet(page)).toBeHidden();
@@ -224,7 +211,7 @@ test.describe('a long workout at 4× CPU', () => {
 				}
 				await page.getByTestId('start-next').click();
 				await expect(pill(page)).toHaveCount(0);
-				taps += 4;
+				taps += 6;
 				restWorked += 1;
 			} else {
 				await afterDone(page);
