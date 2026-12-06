@@ -353,7 +353,7 @@ describe('runningData', () => {
 			}
 		}).body;
 		expect(efforts).toContain('data-testid="running-efforts"');
-		expect(efforts).toContain('10K · Reported');
+		expect(efforts).toContain('10K race');
 	});
 });
 

@@ -379,6 +379,22 @@ test.describe('the rest timer (IndexedDB only)', () => {
 		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
 	});
 
+	test('a key is never held by the window a tap opens: Start next set, pressed at once, clears the rest', async ({
+		page
+	}) => {
+		await open(page, LEG_PRESS, AT_120);
+		await logLegPress(page);
+		await expect(pill(page)).toBeVisible();
+		// The tap's window is open: the pointer reaches nothing, and a key still does.
+		await expect(page.getByTestId('workout-main').locator('.screens')).toHaveCSS(
+			'pointer-events',
+			'none'
+		);
+		await startNext(page).press('Enter');
+		await expect(pill(page)).toHaveCount(0);
+		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
+	});
+
 	test('the rest is the exercise’s own: its Next row names the exercise’s next set, and Start next set goes on to it', async ({
 		page
 	}) => {

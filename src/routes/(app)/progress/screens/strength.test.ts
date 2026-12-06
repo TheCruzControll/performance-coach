@@ -611,6 +611,19 @@ describe('strengthScreen, the states', () => {
 		expect(closer(screen, 'volume').twins).toEqual([]);
 	});
 
+	it('words Weekly volume’s page from the week so far in a first week, and as none with none', () => {
+		// The mean is null before a complete week, so the sentence is this week's own hard sets.
+		expect(closer(strengthScreen(quiet(400)), 'volume').statement).toBe(
+			'You’ve done 3 hard sets so far this week'
+		);
+		const d = quiet(400);
+		const noHard = strengthScreen({
+			...d,
+			hardSets: { ...d.hardSets, soFar: { ...d.hardSets.soFar, value: null } }
+		});
+		expect(closer(noHard, 'volume').statement).toBe('No hard sets in these weeks');
+	});
+
 	it('counts a first week’s sets that are none of them hard as 0 hard sets, not as no data', () => {
 		// Sets logged this week, none of them hard: the service has no hard set to add (null), and
 		// the week's true figure is 0.

@@ -123,6 +123,7 @@
 	import { restCleared, restFeedback, restingOf } from './resting.ts';
 	import type * as SetActions from './set-actions.ts';
 	import type SetEditor from './SetEditor.svelte';
+	import { createSettle, followsTap, type SettleMode } from './settle.ts';
 	import SetScreen from './SetScreen.svelte';
 	import {
 		doneValues,
@@ -699,22 +700,49 @@
 	}
 
 	/**
-	 * The set's screens take no touch for a double tap's interval after the screen closes: the
-	 * second click of a double tap on a row or the way back would land on the set or rest under it,
-	 * and log a set or pick an effort nobody chose. (The old sheet's modal dialog held the page
-	 * through its closing motion.) The heading's focus waits for it (focusWhenFree retries).
+	 * The set's screens take no touch for a double tap's interval after one is drawn in another's
+	 * place (settle.ts): the second click of a double tap on a row, the way back, Done, Start next
+	 * set or an effort would land on what the new screen drew under the finger, and log a set or
+	 * pick an effort nobody chose. (The old sheet's modal dialog held the page through its closing
+	 * motion.) A fresh tap's window blocks the pointer alone: focus and keys never wait for it. The
+	 * aside's close holds the screens `inert`, as v2/11d drew it, and focusWhenFree retries.
 	 */
-	let settling = $state(false);
-	function settle() {
-		settling = true;
-		setTimeout(() => (settling = false), 400);
-	}
+	let settling = $state<SettleMode | null>(null);
+	const settle = createSettle((mode) => (settling = mode));
+	onMount(() => () => settle.stop());
+
+	/**
+	 * When the last pointerdown came (performance.now()): only a screen swapped in just after a tap
+	 * opens a window. A swap no tap caused (another device's change, a refusal turning Done into Try
+	 * again, a sync) has no finger under it. Not state: nothing is drawn from it.
+	 */
+	let lastPointerDown: number | null = null;
+
+	/**
+	 * What is drawn in the screens' place, by the screen's kind and set, not the rest's clock: a
+	 * rest's +30 s once it is over moves its start, and is no new screen. A new value is a new
+	 * screen under the finger.
+	 */
+	const drawn = $derived(
+		resting ? `rest:${resting.set.id}${unsaved ? ':unsaved' : ''}` : screenKey
+	);
+	let drawnBefore: string | null = null;
+	// Before the screen is drawn, so the window opens with it: Done, Start next set and Add a set
+	// (each a new screen, a rest or another set's), and Try again saving (the same button, then
+	// another action), when a tap just came. Not the first screen, drawn before any tap.
+	$effect.pre(() => {
+		const now = drawn;
+		const before = drawnBefore;
+		drawnBefore = now;
+		if (before !== null && before !== now && followsTap(lastPointerDown, performance.now()))
+			settle.start();
+	});
 
 	/** Back to the set, from the top line's way back or Escape: the focus on the clock. */
 	function closeAside() {
 		if (aside === null) return;
 		aside = null;
-		settle();
+		settle.start('inert');
 		void focusWhenFree(() => document.querySelector<HTMLElement>('[data-testid="workout-clock"]'));
 	}
 
@@ -722,7 +750,7 @@
 	function goToExercise(position: number) {
 		if (aside === null) return;
 		aside = null;
-		settle();
+		settle.start('inert');
 		goTo(position);
 		void focusWhenFree(
 			() => document.querySelector<HTMLElement>(SET_HEADING) ?? document.getElementById('main')
@@ -952,11 +980,16 @@
 	);
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onpointerdown={() => (lastPointerDown = performance.now())} />
 
 <div class="main" data-testid="workout-main">
 	<!-- The set's screens stay mounted while All exercises shows, hidden: nothing in them is lost. -->
-	<div class="screens" hidden={asideShown || undefined} inert={settling || undefined}>
+	<div
+		class="screens"
+		class:settling={settling === 'pointer'}
+		hidden={asideShown || undefined}
+		inert={settling === 'inert' || undefined}
+	>
 		{#key screenKey}
 			{#if resting}
 				<RestScreen
@@ -1194,6 +1227,12 @@
 
 	.screens[hidden] {
 		display: none;
+	}
+
+	/* A fresh tap's window (settle.ts): no pointer reaches the screens, and a key or a focus move
+	   still does. */
+	.screens.settling {
+		pointer-events: none;
 	}
 
 	/* That was the last set (L1) and an exercise's state (12): anchored at the foot, as the set

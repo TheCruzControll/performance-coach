@@ -1144,10 +1144,31 @@ describe('recoveryScreen (6.6)', () => {
 		expect(screen.more?.closers.map((c) => [c.key, c.title, c.answer, c.testid])).toEqual([
 			['notes', 'Your notes', '12 check-ins', 'recovery-notes']
 		]);
+		expect(screen.more!.closers[0]!.statement).toBe('12 check-ins in the last 12 weeks');
+		// Each note as its owner wrote it, its day apart: the page draws the day under the words.
 		expect(screen.more!.closers[0]!.lines).toEqual([
-			{ text: `Mon 26 Oct · ${MARKUP}`, testid: 'recovery-note' },
-			{ text: 'Mon 19 Oct · Slept well', testid: 'recovery-note' }
+			{ text: MARKUP, day: 'Mon 26 Oct', testid: 'recovery-note' },
+			{ text: 'Slept well', day: 'Mon 19 Oct', testid: 'recovery-note' }
 		]);
+	});
+
+	it('says the check-ins of the period over its words, one in the singular, and everything at All', () => {
+		const statement = (d: ReturnType<typeof dashboard>) =>
+			recoveryScreen(d).more!.closers[0]!.statement;
+		const base = dashboard();
+		// Twelve in the period's twelve weeks and one this week: thirteen check-ins.
+		expect(statement(dashboard({}, '4w'))).toMatch(/^\w+ check-ins in the last 4 weeks$/);
+		const only = (total: number, now: number) => ({
+			...base,
+			recovery: {
+				...base.recovery,
+				total: { ...base.recovery.total, notes: total },
+				inProgress: { ...base.recovery.inProgress, notes: now }
+			}
+		});
+		expect(statement(only(0, 1))).toBe('One check-in in the last 12 weeks');
+		expect(statement(only(11, 1))).toBe('12 check-ins in the last 12 weeks');
+		expect(statement(dashboard({}, 'all'))).toMatch(/ in everything you’ve logged$/);
 	});
 
 	it('draws the notes row as a link to its page, and prints a note with markup as text, never as markup, on the server', () => {

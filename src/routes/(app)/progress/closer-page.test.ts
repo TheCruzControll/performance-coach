@@ -142,6 +142,45 @@ describe('CloserPage as the server renders it', () => {
 		expect(body).toContain('data-testid="detail-statement"');
 	});
 
+	it('draws a note under rows quieter than a line that says what the rows are', () => {
+		const body = page({
+			closer: closer({
+				lines: [
+					{ text: 'Week of 26 Oct · From the profile' },
+					{ text: 'No race in these weeks. Log one as a run and it shows here.', tone: 'note' }
+				]
+			})
+		});
+		expect(body.match(/<p class="line[^"]*"/g)).toHaveLength(2);
+		expect(body.match(/<p class="line [^"]*quiet/g)).toHaveLength(1);
+		expect(body).toMatch(/quiet[^>]*>\s*No race in these weeks/);
+	});
+
+	it('draws a written note as text in body size with its day under it, never as markup', () => {
+		const body = page({
+			detail: 'notes',
+			closer: closer({
+				key: 'notes',
+				title: 'Your notes',
+				testid: 'recovery-notes',
+				statement: '12 check-ins in the last 12 weeks',
+				heading: null,
+				rows: [],
+				lines: [
+					{ text: '<b>Legs</b> heavy', day: 'Mon 26 Oct', testid: 'recovery-note' },
+					{ text: 'Slept well', day: 'Mon 19 Oct', testid: 'recovery-note' }
+				],
+				twins: []
+			})
+		});
+		expect(body.match(/data-testid="recovery-note"/g)).toHaveLength(2);
+		expect(body).toMatch(
+			/data-testid="recovery-note"><p class="note[^"]*">Slept well<\/p> <p class="day[^"]*">Mon 19 Oct<\/p>/
+		);
+		expect(body).toContain('&lt;b>Legs&lt;/b> heavy');
+		expect(body).not.toContain('<b>');
+	});
+
 	it('draws the rows that go to a page as link rows, under the page’s own kept id', () => {
 		const body = page({
 			detail: 'lifts',
@@ -195,12 +234,19 @@ describe('CloserPage as the server renders it', () => {
 			closer: null,
 			state: {
 				statement: 'Your first week of lifting is under way',
-				lead: 'Here is the week so far.'
+				lead: 'Here is the week so far.',
+				rows: [row({ key: 'sessions-so-far', name: 'Sessions so far', value: '2' })]
 			}
 		});
 		expect(body).toContain('<h1 class="visually-hidden">Muscle groups</h1>');
 		expect(body).toMatch(/<h2[^>]*>Your first week of lifting is under way<\/h2>/);
 		expect(body).toContain('Here is the week so far.');
+		// The lead points at the week's rows, so they are under it.
+		expect(body).toContain('Sessions so far');
+		expect(inOrder(body, ['row-sessions-so-far', 'detail-empty'])).toBe(true);
+		expect(body.indexOf('Here is the week so far.')).toBeLessThan(
+			body.indexOf('row-sessions-so-far')
+		);
 		expect(body).toMatch(
 			/<a[^>]*href="\/progress\?view=strength&amp;period=4w"[^>]*data-testid="detail-empty"/
 		);

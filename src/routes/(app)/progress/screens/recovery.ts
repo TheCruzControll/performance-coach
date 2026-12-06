@@ -157,10 +157,13 @@ export function recoveryScreen(d: GeneralDashboard): ProgressScreen {
 						title: 'Your notes',
 						answer: words.checkInsAnswer(notes),
 						testid: 'recovery-notes',
+						statement: words.notesStatement(notes, win.period, win.weeks?.count ?? null),
+						// The note as the owner wrote it (untrusted: drawn as text), its day under it.
 						lines:
 							g.recovery.notes.length > 0
 								? g.recovery.notes.map((note) => ({
-										text: `${note.on} · ${note.text}`,
+										text: note.text,
+										day: note.on,
 										testid: 'recovery-note'
 									}))
 								: [{ text: 'None of these check-ins has a written note.' }]
