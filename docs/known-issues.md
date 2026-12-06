@@ -941,7 +941,9 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   week of the period, so a long period of a lift begun last month has many 'No back squat this
   week' rows. A lift not measured in reps (a carry, a plank, a hold) has no estimate, says 'it’s
   measured in distance, not reps' (or time), has no Best set row, and its week or session says
-  its load or only 'Done': Paper does not draw one and the words are a default. A record from
+  its load or only 'Done', its numbers lead is 'Your plank each week', How explains no best
+  set, and a lift that can hold no record says 'The plank keeps no records.': Paper does not
+  draw one and the words are a default. A record from
   another year says the year ('2 Nov 2025'), a derived choice. 'Best set so far' for an empty
   period is the heaviest set of the lift's latest five sessions, which can be below its best.
 - **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside

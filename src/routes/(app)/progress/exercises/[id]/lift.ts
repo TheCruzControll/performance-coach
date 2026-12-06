@@ -539,9 +539,13 @@ function recordsOf(a: ExerciseAnalytics, today: IsoDate): LiftRecords {
 	const lead = recordsLead(a.exercise);
 	const repMaxes = recordRows(a, today);
 	const broken = brokenRows(a);
-	return repMaxes.length + broken.length === 0
-		? { kind: 'none', lead, line: 'No record set yet. Each one shows here with its date.' }
-		: { kind: 'some', lead, repMaxes, broken };
+	if (repMaxes.length + broken.length > 0) return { kind: 'some', lead, repMaxes, broken };
+	// A lift whose load type and measure hold no record kind never gets one: say so, not 'yet'.
+	const line =
+		prKinds(a.exercise).length === 0
+			? `The ${inSentence(a.exercise.name)} keeps no records.`
+			: 'No record set yet. Each one shows here with its date.';
+	return { kind: 'none', lead, line };
 }
 
 // ---- Sessions (10.4) -------------------------------------------------------------------------
@@ -612,7 +616,8 @@ function howOf(a: ExerciseAnalytics, gives: boolean): ProgressScreen['how'] {
 	const rpe = tileOf(a, a.rpeDeviation, 'RPE against target');
 	const method = [
 		...(gives ? [ESTIMATED_MAX, UP_LEVEL_DOWN] : []),
-		{ term: 'Best set', text: METRICS.top_set.method },
+		// A lift not measured in reps shows no best set (9.1), so How does not explain one.
+		...(exercise.measure === 'reps' ? [{ term: 'Best set', text: METRICS.top_set.method }] : []),
 		{ term: METRICS.rpe_deviation.label, text: METRICS.rpe_deviation.method }
 	];
 	const figures: FigureRow[] = [
@@ -677,7 +682,8 @@ const NO_ESTIMATE_WHY: Readonly<Record<Measure, string>> = {
  * What a `new` lift's trend has and requires, in weekly points: the counts of the sentence's 'Four
  * more weeks' and of the wait line's 'So far you have two', so the two always add up to what a
  * verdict needs (at 4 weeks the trend reads 12, and by month it counts weeks, where the period's
- * estimates would be counted in months). A judged trend has what it requires.
+ * estimates would be counted in months). Only a `new` lift calls it, whose trend always has too
+ * little data; the judged branch only keeps the function total.
  */
 function waitOf(trend: TrendResult): { have: number; required: number } {
 	return trend.verdict === 'insufficient_data'
@@ -685,10 +691,27 @@ function waitOf(trend: TrendResult): { have: number; required: number } {
 		: { have: trend.n, required: TREND_MIN_POINTS };
 }
 
+/**
+ * A `new` lift's trend as the screen counts it. The exercise service feeds the e1RM trend no points
+ * until two sessions fall in its weeks (`METRICS.e1rm.minData`), so a lift's first complete week
+ * arrives as a trend of none (n 0, six more needed). Then every estimate the lift has is in the
+ * period, so the period's complete estimates are what it has, and the sentence's 'N more weeks'
+ * is counted from the same number as the wait line's 'So far you have M'.
+ */
+function countedOf(trend: TrendResult, done: readonly Estimate[]): TrendResult {
+	if (trend.verdict !== 'insufficient_data' || trend.n > 0 || done.length === 0) return trend;
+	const have = done.length;
+	return {
+		...trend,
+		n: have,
+		needs: { ...trend.needs, points: Math.max(0, trend.required.points - have) }
+	};
+}
+
 /** The main screen by state (9.2). */
 function mainOf(a: ExerciseAnalytics, state: LiftState, done: readonly Estimate[]): LiftMain {
 	const { name } = a.exercise;
-	const trend = a.e1rm.trend.result;
+	const trend = state === 'new' ? countedOf(a.e1rm.trend.result, done) : a.e1rm.trend.result;
 	const rows = mainRows(a, state);
 	if (state === 'no_estimate')
 		return {
@@ -741,7 +764,10 @@ export function liftScreen(a: ExerciseAnalytics, today: IsoDate): LiftScreen {
 	const { bucket } = a.window;
 	const numbers: LiftNumbers = {
 		title: bucket === 'month' ? 'Month by month' : 'Week by week',
-		lead: `Your best ${inSentence(a.exercise.name)} set each ${bucket}`,
+		lead:
+			a.exercise.measure === 'reps'
+				? `Your best ${inSentence(a.exercise.name)} set each ${bucket}`
+				: `Your ${inSentence(a.exercise.name)} each ${bucket}`,
 		rows: weekTopSets(a),
 		twin: twinOf(a)
 	};

@@ -399,6 +399,17 @@ describe('a lift with no estimated max says why (D12)', () => {
 		expect(screenOf(carry).rows.map((r) => r.name)).toEqual(['Last lifted']);
 	});
 
+	it('explains no best set, words its numbers by the lift, and promises no record it cannot hold', () => {
+		const plank = screenOf({ ...carry, exercise: PLANK });
+		expect(plank.how.method.map((m) => m.term)).not.toContain('Best set');
+		expect(plank.numbers.lead).toBe('Your plank each week');
+		expect(plank.records).toEqual({
+			kind: 'none',
+			lead: 'Your plank records',
+			line: 'The plank keeps no records.'
+		});
+	});
+
 	it('says a week’s load, or only that it was done, and a session’s sets without a best of none', () => {
 		const week = (exercise: Record<string, unknown>, tops: Partial<ShownTopSet>[]) =>
 			weekTopSets(analytics({ exercise, tops })).find((r) => r.data?.week === '2026-10-26')!.value;
@@ -517,7 +528,7 @@ describe('the line under the sentence (9.2)', () => {
 		expect(liftLeadLine({ ...rest, state: 'no_estimate' })).toBeNull();
 	});
 
-	it('takes the weeks a verdict needs from the trend, and the count from the period’s estimates', () => {
+	it('counts the wait from the trend’s points, so the two lines add up', () => {
 		const screen = screenOf({ series: weekly([100]), trend: waiting(5) });
 		expect(screen.lead).toBe(
 			'I wait for six weeks of a lift before I say which way it is going. So far you have one.'
@@ -530,6 +541,17 @@ describe('the line under the sentence (9.2)', () => {
 			recent: [session('2026-11-02', [set(100, 5)])]
 		});
 		expect(started.lead).toContain('So far you have none.');
+	});
+
+	it('counts a lift’s first week, which the service gives the trend no points for, from its estimate', () => {
+		// One session in the trend's weeks is under e1RM's two-session minimum, so the service feeds
+		// the trend nothing (n 0, six more needed); the lift still has that week's estimate.
+		const screen = screenOf({ series: weekly([100]), trend: waiting(6) });
+		expect(screen.state).toBe('new');
+		expect(screen.statement).toBe('Five more weeks and your back squat has a trend');
+		expect(screen.lead).toBe(
+			'I wait for six weeks of a lift before I say which way it is going. So far you have one.'
+		);
 	});
 });
 
