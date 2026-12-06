@@ -4,8 +4,9 @@
  * the page can read the same values the server loaded.
  *
  * Anything unknown (missing, misspelt, another case, an inherited key such as 'toString') is
- * refused and gives the default: the overview over DEFAULT_PERIOD (12 weeks). Each later view
- * (Strength, Running, General) adds one id here.
+ * refused and gives the default: the overview over DEFAULT_PERIOD (12 weeks). An old id still
+ * opens the view that took its place (VIEW_ALIAS): a coach answer stored before v2/14f links
+ * General as ?view=general.
  */
 import { DEFAULT_PERIOD, parsePeriod, type Period } from '#lib/domain/analytics/period-names.ts';
 
@@ -41,7 +42,15 @@ export function offlineLine(period: Period): string {
 	return `Offline. Showing ${shown} as loaded`;
 }
 
-export const PROGRESS_VIEWS = ['overview', 'strength', 'running', 'general'] as const;
+export const PROGRESS_VIEWS = [
+	'overview',
+	'strength',
+	'running',
+	'muay-thai',
+	'load',
+	'consistency',
+	'recovery'
+] as const;
 export type ProgressView = (typeof PROGRESS_VIEWS)[number];
 
 /** The view /progress opens on, and the one an unknown ?view falls back to. */
@@ -51,17 +60,29 @@ export const VIEW_LABEL: Readonly<Record<ProgressView, string>> = {
 	overview: 'Overview',
 	strength: 'Strength',
 	running: 'Running',
-	general: 'General'
+	'muay-thai': 'Muay Thai',
+	load: 'Training load',
+	consistency: 'Consistency',
+	recovery: 'Recovery'
 };
+
+/**
+ * Old ids and the view each now opens (v2/14f): General became four views, and a coach link
+ * stored before it (`?view=general`) opens Consistency; the coach now links each figure's own view
+ * (`dashboardPath`). progressQuery never writes one.
+ */
+const VIEW_ALIAS: Readonly<Record<string, ProgressView>> = { general: 'consistency' };
 
 export interface ProgressParams {
 	view: ProgressView;
 	period: Period;
 }
 
-/** The view a ?view value names; anything else is DEFAULT_VIEW. */
+/** The view a ?view value names, or the one an old id now opens; anything else is DEFAULT_VIEW. */
 export function parseView(value: string | null | undefined): ProgressView {
-	return PROGRESS_VIEWS.find((view) => view === value) ?? DEFAULT_VIEW;
+	const view = PROGRESS_VIEWS.find((id) => id === value);
+	if (view) return view;
+	return value && Object.hasOwn(VIEW_ALIAS, value) ? VIEW_ALIAS[value]! : DEFAULT_VIEW;
 }
 
 /** The view and period `search` asks for, the first of a repeated parameter winning. */

@@ -2,9 +2,10 @@
  * What /progress renders on the server (+page.server.ts), kept apart so a test, and
  * analytics-explain's timing, run the real load. The home (the overview) is composed by
  * screens/home.ts from the overview service (getProgressOverview), the review prompt and, from
- * v2/18, the weight read. Strength and Running are screens of their own (screens/strength.ts,
- * screens/running.ts) over their services' dashboards; General, still on its old markup, is
- * shaped by general-data.ts until v2/14f.
+ * v2/18, the weight read. Every view is a screen of its own (screens/*.ts) over one service's
+ * dashboard: Strength's and Running's, and the general one for Muay Thai, Training load,
+ * Consistency and Recovery. A view asks its service for the day of its own first (a strength
+ * workout, a run, a Muay Thai class, a recovery note), so "nothing yet" is said only before it.
  *
  * - Units (m6-plan open question): every figure is formatted in the profile's units
  *   (services/analytics/format.ts UNITS_FROM), as workout logging uses them, no longer in the
@@ -20,12 +21,16 @@ import { getRunningDashboard } from '#lib/server/services/analytics/running.ts';
 import { getStrengthDashboard } from '#lib/server/services/analytics/strength.ts';
 import { recordServerError, type ServerErrorInput } from '#lib/server/services/errors.ts';
 import { resolveDeps, type TrainingDeps } from '#lib/server/services/training/shared.ts';
+import type { FirstOf } from '#lib/server/services/analytics/facts.ts';
 import type { ChartTableData } from '#lib/ui/charts/table.ts';
-import { generalData, type GeneralData } from './general-data.ts';
+import { consistencyScreen } from './screens/consistency.ts';
 import { homeData } from './screens/home.ts';
+import { loadScreen } from './screens/load.ts';
+import { muayThaiScreen } from './screens/muay-thai.ts';
+import { recoveryScreen } from './screens/recovery.ts';
 import { runningScreen } from './screens/running.ts';
 import { strengthScreen } from './screens/strength.ts';
-import type { ProgressParams } from './params.ts';
+import type { ProgressParams, ProgressView } from './params.ts';
 import { loadReviewPrompt } from './review-prompt.server.ts';
 import { RANGE_WEEKS } from './strength-data.ts';
 import type { HomeData, ProgressScreen } from './screen.ts';
@@ -43,11 +48,30 @@ export interface OverviewChart<D> {
 export type ProgressData =
 	| ({ failed: true } & ProgressParams)
 	| ({ failed: false; view: 'overview'; home: HomeData } & Omit<ProgressParams, 'view'>)
-	| ({ failed: false; view: 'strength' | 'running'; screen: ProgressScreen } & Omit<
-			ProgressParams,
-			'view'
-	  >)
-	| ({ failed: false; view: 'general'; general: GeneralData } & Omit<ProgressParams, 'view'>);
+	| ({
+			failed: false;
+			view: Exclude<ProgressView, 'overview'>;
+			screen: ProgressScreen;
+	  } & Omit<ProgressParams, 'view'>);
+
+/** The views drawn from the general dashboard, each by its screen. */
+type GeneralView = 'muay-thai' | 'load' | 'consistency' | 'recovery';
+const GENERAL_SCREENS = {
+	'muay-thai': muayThaiScreen,
+	load: loadScreen,
+	consistency: consistencyScreen,
+	recovery: recoveryScreen
+} as const satisfies Record<GeneralView, unknown>;
+const isGeneral = (view: ProgressView): view is GeneralView => Object.hasOwn(GENERAL_SCREENS, view);
+
+/**
+ * The first a general view reads besides the owner's first workout of any kind (which Training
+ * load and Consistency count by): Muay Thai's first class, Recovery's first note.
+ */
+const GENERAL_FIRST: Partial<Record<GeneralView, FirstOf>> = {
+	'muay-thai': 'muay_thai',
+	recovery: 'recovery'
+};
 
 export interface ProgressRequest extends ProgressParams {
 	/** What a recorded failure carries: the request's id, method, path, route and app version. */
@@ -63,7 +87,10 @@ export interface ProgressDeps extends Pick<TrainingDeps, 'db'> {
 	strength?: typeof getStrengthDashboard;
 	/** The Running view's read; getRunningDashboard unless given. */
 	running?: typeof getRunningDashboard;
-	/** The General view's read; getGeneralDashboard unless given. */
+	/**
+	 * Muay Thai's, Training load's, Consistency's and Recovery's read; getGeneralDashboard unless
+	 * given.
+	 */
 	general?: typeof getGeneralDashboard;
 	/** Where a failure goes; recordServerError unless given. */
 	record?: typeof recordServerError;
@@ -94,16 +121,22 @@ export async function loadProgress(
 		const today = await dayOf(ownerId, now, { db });
 		const executor = resolveDeps({ db }).db;
 		if (view === 'strength') {
-			const d = await strength(executor, ownerId, { period, today, lastGroupWeeks: RANGE_WEEKS });
+			const query = { period, today, lastGroupWeeks: RANGE_WEEKS, firstOf: 'strength' as const };
+			const d = await strength(executor, ownerId, query);
 			return { failed: false, view, period, screen: strengthScreen(d) };
 		}
 		if (view === 'running') {
-			const d = await running(executor, ownerId, { period, today });
+			const d = await running(executor, ownerId, { period, today, firstOf: 'run' });
 			return { failed: false, view, period, screen: runningScreen(d) };
 		}
-		if (view === 'general') {
-			const d = await general(executor, ownerId, { period, today });
-			return { failed: false, view, period, general: generalData(d) };
+		if (isGeneral(view)) {
+			const first = GENERAL_FIRST[view];
+			const d = await general(executor, ownerId, {
+				period,
+				today,
+				...(first && { firstOf: first })
+			});
+			return { failed: false, view, period, screen: GENERAL_SCREENS[view](d) };
 		}
 		const o = await overview(executor, ownerId, { period, today });
 		// After the overview, on the same handle; a failed read is recorded and the home shows its

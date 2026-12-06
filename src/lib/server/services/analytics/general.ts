@@ -65,7 +65,7 @@ import {
 import { addDays, daysBetween, mondayOf, type IsoDate } from '../../../domain/calendar';
 import type { Executor } from '../../db/types';
 import { getAthleteProfile } from '../profile/index';
-import { factsSource, type DashboardDeps, type DatedSession } from './facts';
+import { factsSource, type DashboardDeps, type DatedSession, type FirstOf } from './facts';
 import { displayUnits, formatIn, type DisplayUnits } from './format';
 
 /**
@@ -95,6 +95,12 @@ export interface GeneralQuery {
 	period: Period;
 	/** The owner's calendar day (ownerToday). */
 	today: IsoDate;
+	/**
+	 * Also the day of the owner's first of these (Progress → Muay Thai asks for 'muay_thai',
+	 * Recovery for 'recovery'): one more read, so only a view that says "nothing yet" asks for it.
+	 * The first note also starts 'all' when it comes before the first workout.
+	 */
+	firstOf?: FirstOf;
 }
 
 /** A headline figure over the period's complete weeks, with everything a tile and the coach show. */
@@ -119,6 +125,13 @@ export interface GeneralFigure {
 export interface GeneralDashboard {
 	period: Period;
 	window: PeriodWindow;
+	/**
+	 * The day of the owner's first counted workout of any kind (the one the window reads, but for
+	 * Recovery's when its first note is earlier); null before any.
+	 */
+	firstActivity: IsoDate | null;
+	/** The day of the owner's first `query.firstOf`, when asked; null before any. */
+	firstOf?: IsoDate | null;
 	trendWindow: TrendWindow;
 	/** As many complete weeks before the period; null for 'all'. */
 	previous: WeekRange | null;
@@ -174,7 +187,7 @@ const earliest = (...days: IsoDate[]) => days.reduce((a, b) => (b < a ? b : a));
 export async function getGeneralDashboard(
 	db: Executor,
 	ownerId: string,
-	{ period, today }: GeneralQuery,
+	{ period, today, firstOf }: GeneralQuery,
 	deps: DashboardDeps = {}
 ): Promise<GeneralDashboard> {
 	const profile = await getAthleteProfile(ownerId, { db });
@@ -185,7 +198,12 @@ export async function getGeneralDashboard(
 
 	// The first activity sets 'all''s weeks, so it is read before the range is known.
 	const first = await source(today, today).firstActivity();
-	const window = periodWindow(today, period, first);
+	// Asked for by a Progress view alone: its "nothing yet" against an empty period.
+	const own = firstOf ? await source(today, today).firstOf(firstOf) : undefined;
+	// Recovery's 'all' starts at the earlier of the first workout and the first note: a note can
+	// come before any workout, or without one (v2/14f). Every other figure is 0 before the first.
+	const start = firstOf === 'recovery' && own && (first === null || own < first) ? own : first;
+	const window = periodWindow(today, period, start);
 	const trend = trendWindow(window);
 	const { inProgress } = window;
 	// The complete weeks any figure reads, previous and trend weeks included, to last Sunday.
@@ -337,6 +355,8 @@ export async function getGeneralDashboard(
 	return {
 		period,
 		window,
+		firstActivity: first,
+		...(own !== undefined && { firstOf: own }),
 		trendWindow: trend,
 		previous: window.previous,
 		units,

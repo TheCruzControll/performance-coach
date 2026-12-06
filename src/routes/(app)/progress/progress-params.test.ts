@@ -7,7 +7,8 @@ import {
 	periodName,
 	progressParams,
 	progressQuery,
-	PROGRESS_VIEWS
+	PROGRESS_VIEWS,
+	VIEW_LABEL
 } from './params.ts';
 
 const params = (query: string) => progressParams(new URLSearchParams(query));
@@ -40,6 +41,42 @@ describe('progressParams', () => {
 		expect(params('period=4w&period=52w')).toEqual({ view: 'overview', period: '4w' });
 	});
 
+	it('names the four views General became, each by its own id (v2/14f)', () => {
+		expect(PROGRESS_VIEWS).toEqual([
+			'overview',
+			'strength',
+			'running',
+			'muay-thai',
+			'load',
+			'consistency',
+			'recovery'
+		]);
+		expect(VIEW_LABEL).toEqual({
+			overview: 'Overview',
+			strength: 'Strength',
+			running: 'Running',
+			'muay-thai': 'Muay Thai',
+			load: 'Training load',
+			consistency: 'Consistency',
+			recovery: 'Recovery'
+		});
+	});
+
+	it('opens Consistency for the old General id, as the coach links it, and keeps its period', () => {
+		expect(params('view=general')).toEqual({ view: 'consistency', period: '12w' });
+		expect(params('view=general&period=26w')).toEqual({ view: 'consistency', period: '26w' });
+		expect(parseView('general')).toBe('consistency');
+	});
+
+	it.each([
+		['another case of the old id', 'view=General'],
+		['a view not built yet (the coach’s weight link, v2/18)', 'view=weight'],
+		['an inherited key of the alias table', 'view=hasOwnProperty'],
+		['an alias that is no id', 'view=muay_thai']
+	])('refuses %s and gives the overview', (_name, query) => {
+		expect(params(query)).toEqual({ view: 'overview', period: '12w' });
+	});
+
 	it('refuses anything but a string', () => {
 		expect(parseView(null)).toBe('overview');
 		expect(parseView(undefined)).toBe('overview');
@@ -57,6 +94,22 @@ describe('progressQuery', () => {
 			expect(params(query.slice(1))).toEqual({ view: 'overview', period });
 		}
 		expect(progressQuery({ view: 'overview', period: 'all' })).toBe('?period=all');
+	});
+
+	it.each(PROGRESS_VIEWS.filter((view) => view !== 'overview'))(
+		'writes ?view=%s by its own id, never General’s, and reads back the same',
+		(view) => {
+			expect(progressQuery({ view, period: '12w' })).toBe(`?view=${view}`);
+			expect(progressQuery({ view, period: '4w' })).toBe(`?view=${view}&period=4w`);
+			expect(params(progressQuery({ view, period: '4w' }).slice(1))).toEqual({
+				view,
+				period: '4w'
+			});
+		}
+	);
+
+	it('writes the old General id as Consistency’s', () => {
+		expect(progressQuery(params('view=general&period=4w'))).toBe('?view=consistency&period=4w');
 	});
 });
 

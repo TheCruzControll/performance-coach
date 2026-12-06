@@ -13,7 +13,9 @@
   section's figures as plain rows (FigureRows), its lines, the rows that go to a page (ListRow)
   and its table twins, with no chart, under the test id of the section it replaces
   (strength-groups, running-hr …); v2/15 keeps its closer-{key}. The rows are keyed by that key,
-  so an open one stays with its own section when the period changes the list.
+  so an open one stays with its own section when the data changes the list (another period, or
+  another view drawn by this same screen). How it's worked out and the chart are keyed by the view,
+  so neither carries one view's state (open, a crosshair) to the next.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -45,6 +47,7 @@
 {#snippet twins(items: Twin[])}
 	{#each items as twin, i (i)}
 		<div class="twin" data-testid={twin.testid}>
+			{#if twin.note}<p class="line">{twin.note}</p>{/if}
 			<ChartTable title={twin.title} label={twin.label} {...twin.table} />
 		</div>
 	{/each}
@@ -59,8 +62,9 @@
 
 	{#if screen.chart}
 		<!-- A frame loads its body once: another body (a period whose lead is a line, not bars) is
-		     another frame. -->
-		{#key screen.chart.body}
+		     another frame, and so is another view's chart, so nothing of one view's (a crosshair, a
+		     tooltip) is left on the next's. -->
+		{#key `${screen.view}:${screen.chart.body}`}
 			<div class="chart">
 				<ChartFrame
 					title={screen.chart.title}
@@ -95,7 +99,7 @@
 	{/if}
 
 	{#if screen.rows.length > 0}
-		<div class="rows">
+		<div class="rows" data-testid={screen.rowsTestid}>
 			<FigureRows rows={screen.rows} wide={screen.wide} data-testid="progress-rows" />
 		</div>
 	{/if}
@@ -131,24 +135,28 @@
 
 	{@render list?.()}
 
-	<details class="how" data-testid="how-worked-out">
-		<summary class="how-row">How it’s worked out</summary>
-		<div class="how-body">
-			<dl class="method">
-				{#each screen.how.method as item, i (i)}
-					<div class="item" data-testid={item.testid}>
-						<dt>{item.term}</dt>
-						<dd>{item.text}</dd>
-					</div>
-				{/each}
-			</dl>
-			{@render lines(screen.how.lines)}
-			{#if screen.how.figures.length > 0}
-				<FigureRows rows={screen.how.figures} data-testid="how-figures" />
-			{/if}
-			{@render twins(screen.how.twins)}
-		</div>
-	</details>
+	<!-- Keyed by view, as the Look closer rows are by their key: How left open on one view is
+	     closed on the next. Another period of the same view keeps it as it was. -->
+	{#key screen.view}
+		<details class="how" data-testid="how-worked-out">
+			<summary class="how-row">How it’s worked out</summary>
+			<div class="how-body">
+				<dl class="method">
+					{#each screen.how.method as item, i (i)}
+						<div class="item" data-testid={item.testid}>
+							<dt>{item.term}</dt>
+							<dd>{item.text}</dd>
+						</div>
+					{/each}
+				</dl>
+				{@render lines(screen.how.lines)}
+				{#if screen.how.figures.length > 0}
+					<FigureRows rows={screen.how.figures} data-testid="how-figures" />
+				{/if}
+				{@render twins(screen.how.twins)}
+			</div>
+		</details>
+	{/key}
 </div>
 
 <style>
@@ -268,6 +276,8 @@
 	}
 
 	.twin {
+		display: grid;
+		gap: var(--space-2);
 		min-width: 0;
 	}
 

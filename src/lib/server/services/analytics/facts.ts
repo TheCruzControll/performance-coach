@@ -43,6 +43,22 @@ export interface FactsRange {
 /** A counted workout, on the owner's calendar day it started. */
 export type DatedSession = SessionFact & { date: IsoDate };
 
+/**
+ * What a Progress view counts as its own, whose first day tells its "nothing yet" from a period
+ * with none of it: a strength workout, a run, a Muay Thai class (the session type the load groups
+ * count as Muay Thai), a recovery note.
+ */
+export type FirstOf = 'strength' | 'run' | 'muay_thai' | 'recovery';
+
+/** Each kind's first day, by the one aggregate that reads it. */
+const FIRST_WORKOUT: Readonly<
+	Record<Exclude<FirstOf, 'recovery'>, Parameters<AnalyticsRepository['firstWorkoutOf']>[1]>
+> = {
+	strength: { kind: 'strength' },
+	run: { kind: 'run' },
+	muay_thai: { sessionType: 'muay_thai' }
+};
+
 interface Window {
 	from: IsoDate;
 	to: IsoDate;
@@ -195,6 +211,17 @@ export function createFactsLoader(
 				return at && dayOf(at);
 			}),
 
+		/**
+		 * The day of the owner's first `of`, ever: their first strength workout, run or Muay Thai
+		 * class (counted, on their calendar day), or their first recovery note; null before any.
+		 */
+		firstOf: (of: FirstOf): Promise<IsoDate | null> =>
+			once(`firstOf:${of}`, async () => {
+				if (of === 'recovery') return serial(() => repository.firstRecoveryNote(ownerId));
+				const at = await serial(() => repository.firstWorkoutOf(ownerId, FIRST_WORKOUT[of]));
+				return at && dayOf(at);
+			}),
+
 		/** Every strength baseline the profile has held, superseded ones included (M2). */
 		baselines: (): Promise<StrengthBaseline[]> =>
 			once('baselines', () => serial(() => baselineHistory(ownerId, { db }))),
@@ -234,7 +261,10 @@ export function factsSource(
 }
 
 export interface SharedFactsDeps extends FactsDeps {
-	/** Answers firstActivity, baselines and races, which no range changes; one on `range` unless given. */
+	/**
+	 * Answers firstActivity, firstOf, baselines and races, which no range changes; one on `range`
+	 * unless given.
+	 */
 	everyDay?: FactsLoader;
 }
 
@@ -336,6 +366,7 @@ function factsView(
 				(note) => on(note.notedOn)
 			),
 		firstActivity: () => global.firstActivity(),
+		firstOf: (of) => global.firstOf(of),
 		baselines: () => global.baselines(),
 		races: () => global.races()
 	};

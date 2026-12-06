@@ -428,6 +428,16 @@ and updates milestones.md.
   is stored, an answer an earlier Continue carried along included, Days with no day ticked is
   left as stored, and the deployed journey answers four days, so its week 1 is the one it was.
   The xl stepper is on `/design`. Next: `v2/05f` and `v2/05g`. The e2e run is CI's to prove.
+- **Instrument v2 first run, injuries, exercises and body (`v2/05f`).** Injuries is a line per
+  injury, each opening Profile's injury screen, then 'Add an injury' ('Add another' once there is
+  one); it has no skip link, so with none told Continue stores none. The exercises are one list:
+  each liked a line led by 'More', each to swap out one led by 'Less', each with its ×, and the
+  two add lines open Profile's exercise search ('Which do you like?', 'Which would you swap
+  out?'). Body is Profile's editor as it is. Their skip links say what happens instead ('Skip, no
+  strong feelings', 'Skip, plan without it'). Every answer is saved as Profile saves it, and
+  Profile edits it. From the review of `v2/05e`: a Continue on Days that cannot save leaves the
+  days a week as stored, so a later Back changes nothing, and Back or Finish later no longer show
+  the stored days again while they save. Next: `v2/05g`. The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with
@@ -494,6 +504,20 @@ and updates milestones.md.
   none only before one. `StrengthView`, `StrengthTrends`, `RunningView` and `RunningTrends` are
   deleted; General keeps its markup until `v2/14f`, and both views are one readable column until
   `v2/14g`. Its e2e run and the budgets passed in `main`'s full run 47590411521.
+- **Instrument v2 Progress Muay Thai, Training load, Consistency and Recovery (`v2/14f`).** The
+  General tab is four views in the same shape (`screens/muay-thai.ts`, `load.ts`,
+  `consistency.ts`, `recovery.ts`), each read from the general service: classes a week and their
+  effort with the minutes a week; the time trained and where the week sits against the owner's
+  usual, with last week by discipline; the sessions done of those due with adherence a week and
+  the five counts (moved too); the recovery verdict with the first measure's line, the four
+  measures and Look closer → Your notes. The home's rows open them; the coach links each figure
+  to its own view, and `?view=general` opens Consistency for links already sent. Each view tells
+  "nothing yet" from an empty period by its own first day (a strength workout, a run, a class, a
+  note), read once a view, and tells an owner back after a longer break of the empty period. A
+  figure said "a week" counts the weeks since the owner's first workout, on the home, on every
+  view and in the running service's means. `GeneralView`, `GeneralTrends`, `view-layout.ts`, the
+  route's `+page.ts` and its lazy sections are deleted. The desktop list is `v2/14g`. The e2e run
+  is CI's to prove; CI run 47593800036 measured the precache at 285 files and 1,060.1 KB.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with

@@ -5,10 +5,10 @@
  * with the page's own code and never waits for it in the browser: the server renders the section
  * as static markup (`servedTrends`), which the page keeps as sent until the code arrives
  * (TrendsLoader). The verdict that answers 'is this lift going up?' (and, before trends, when they
- * appear) stays in the page's own chunk, as Overview's verdicts do (../../trends.ts).
+ * appear) stays in the page's own chunk.
  *
  * Not in +page.ts: scripts/check-budgets.ts counts an import written in a universal load's own
- * source as initial JS, and the load only starts this one.
+ * source as initial JS, and the load only starts this one (as the reviews' review-body.ts does).
  */
 import type { Component } from 'svelte';
 import type { ExerciseDetail } from './load';

@@ -72,7 +72,7 @@ import { isWorking, volumeOf } from '../../../domain/workout/logging';
 import type { Executor } from '../../db/types';
 import type { ExerciseDef } from '../exercises/index';
 import { getAthleteProfile } from '../profile/index';
-import { factsSource, type DashboardDeps } from './facts';
+import { factsSource, type DashboardDeps, type FirstOf } from './facts';
 import { createStrengthWeeks, type StrengthWeeksSource } from './strength-weeks';
 import { displayUnits, estimate, formatIn, weight, type DisplayUnits, type Shown } from './format';
 import { getMuscleTargets, type WeekTarget } from './targets';
@@ -99,6 +99,11 @@ export interface StrengthDashboardOptions {
 	 * every week of the period unless given.
 	 */
 	lastGroupWeeks?: number;
+	/**
+	 * Also the day of the owner's first `firstOf` ever (Progress → Strength asks for 'strength'):
+	 * one more read, so only the view that says "No lifting yet" asks for it.
+	 */
+	firstOf?: FirstOf;
 }
 
 export interface StrengthDashboardDeps extends DashboardDeps {
@@ -169,9 +174,15 @@ export interface StrengthDashboard {
 	window: PeriodWindow;
 	/**
 	 * The day of the owner's first counted workout of any kind (the one the window reads); null
-	 * before any. A period with no lifting is the owner's first when nothing was logged before it.
+	 * before any.
 	 */
 	firstActivity: IsoDate | null;
+	/**
+	 * The day of the owner's first `options.firstOf` (their first strength workout, for Progress),
+	 * when asked; null before any. A period with no lifting is the owner's first when none came
+	 * before it.
+	 */
+	firstOf?: IsoDate | null;
 	trendWindow: TrendWindow;
 	units: DisplayUnits;
 	keyLifts: KeyLiftFigure[];
@@ -268,7 +279,7 @@ export async function getStrengthDashboard(
 export async function getStrengthDashboard(
 	db: Executor,
 	ownerId: string,
-	{ period, today, headline = false, lastGroupWeeks }: StrengthDashboardOptions,
+	{ period, today, headline = false, lastGroupWeeks, firstOf }: StrengthDashboardOptions,
 	deps: StrengthDashboardDeps = {}
 ): Promise<StrengthHeadline | StrengthDashboard> {
 	const profile = await getAthleteProfile(ownerId, { db });
@@ -534,9 +545,13 @@ export async function getStrengthDashboard(
 		previousText: shownPr(pr, pr.previous.value)
 	}));
 
+	// Asked for by Progress's view alone: its "No lifting yet" against an empty period.
+	const firstOwn = firstOf ? { firstOf: await loader(today, today).firstOf(firstOf) } : {};
+
 	return {
 		window,
 		firstActivity: first,
+		...firstOwn,
 		trendWindow: trend,
 		units,
 		keyLifts: lifts,

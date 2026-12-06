@@ -508,14 +508,15 @@ async function onboard(page: Page, testInfo: TestInfo, story: Story) {
 	// Running and Muay Thai are a question each: Running's skip goes on to Muay Thai's, whose skip,
 	// with nothing told, skips the step (below), as its one Skip did.
 	await skipQuestion(page, 'muay-thai');
-	for (const [step, to] of [
-		['specifics', 'equipment'],
-		['equipment', 'injuries'],
-		['injuries', 'exercises'],
-		['exercises', 'schedule']
+	// Injuries has no skip link: with none told, its Continue stores none.
+	for (const [step, to, button] of [
+		['specifics', 'equipment', 'skip'],
+		['equipment', 'injuries', 'skip'],
+		['injuries', 'exercises', 'continue'],
+		['exercises', 'schedule', 'skip']
 	] as const) {
 		await expect(page.locator(`.step[data-step="${step}"]`)).toBeVisible();
-		await moveOn(page, 'skip', to);
+		await moveOn(page, button, to);
 	}
 
 	// Monday to Saturday (onboarding's days a week are the days ticked: six), mornings or evenings,

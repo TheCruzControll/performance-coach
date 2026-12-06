@@ -1,13 +1,13 @@
 /**
- * Progress → General's shaping (general-data.ts) on a hand-built general dashboard, and the load
- * reading the general service for ?view=general: sessions and minutes stacked by discipline in
- * STACK_ORDER, adherence with its counts, rate per week and this week so far, load with the
- * sessions it leaves out named, the acute:chronic ratio with its caveat and band (and the owner's
- * placement), Muay Thai's rounds, recovery multiples with notes printed as text, the monthly
- * bucket, and the new, first-week and no-plan states.
+ * The general dashboard's shaping (general-data.ts) on a hand-built dashboard, which Muay Thai,
+ * Training load, Consistency and Recovery are built from (screens/*.ts, whose own tests render
+ * them): sessions and minutes stacked by discipline in STACK_ORDER, adherence with its counts,
+ * rate per week and this week so far, load with the sessions it leaves out named, the
+ * acute:chronic ratio with its caveat and band (and the owner's placement), Muay Thai's rounds,
+ * recovery multiples with the notes' text as given, the monthly bucket, and the new, first-week
+ * and no-plan states.
  */
-import { render } from 'svelte/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Discipline } from '#lib/domain/profile/catalog.ts';
 import type { MetricId } from '#lib/domain/analytics/metrics.ts';
 import { periodWindow, trendWindow, type Period } from '#lib/domain/analytics/periods.ts';
@@ -27,17 +27,7 @@ import type {
 	GeneralMetric
 } from '#lib/server/services/analytics/general.ts';
 import { GENERAL_METRICS } from '#lib/server/services/analytics/general.ts';
-import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
-import { generalData, NO_PLAN_HINT, ZONE_WORDS, type GeneralData } from './general-data.ts';
-import GeneralTrends from './GeneralTrends.svelte';
-import GeneralView from './GeneralView.svelte';
-import { loadProgress, type ProgressRequest } from './load.ts';
-
-/** The view as the server sends it: its trends rendered apart and served in place (+page.ts). */
-const sent = (general: GeneralData) =>
-	render(GeneralView, {
-		props: { general, served: render(GeneralTrends, { props: { general } }).body }
-	}).body;
+import { generalData, NO_PLAN_HINT, ZONE_WORDS } from './general-data.ts';
 
 /** A Wednesday: Monday to Wednesday are the week in progress. */
 const TODAY = '2026-11-04';
@@ -151,6 +141,7 @@ function dashboard(
 	const board: GeneralDashboard = {
 		period,
 		window,
+		firstActivity: first,
 		trendWindow: trendWindow(window),
 		previous: window.previous,
 		units: { weight: 'kg', distance: 'km' },
@@ -359,17 +350,13 @@ describe('generalData', () => {
 		expect(acwr!.chart.data.target).toEqual([0.8, 1.3]);
 		expect(acwr!.chart.data.series[0]!.points.at(-1)).toEqual({ value: 1.12, text: '1.12' });
 		expect(acwr!.chart.summary).toBe('1.12 today, against a typical 0.8–1.3.');
-		const html = sent(generalData(dashboard()));
-		expect(html).toContain(ACWR_CAVEAT.text);
 	});
 
 	it('follows the owner’s placement: behind More, or dropped', () => {
 		const more = generalData(dashboard({}, { placement: 'more' }));
 		expect(more.acwr!.more).toBe(true);
-		expect(sent(more)).toMatch(/<details><summary[^>]*>Acute:chronic load<\/summary>/);
 		const dropped = generalData(dashboard({}, { placement: 'dropped' }));
 		expect(dropped.acwr).toBeNull();
-		expect(sent(dropped)).not.toContain('data-testid="acwr-caveat"');
 	});
 
 	it('says when there are too few days for a ratio', () => {
@@ -394,7 +381,7 @@ describe('generalData', () => {
 		expect(quiet.muayThai.counts.map((c) => c.key)).toEqual(['sessions', 'minutes', 'hard']);
 	});
 
-	it('draws recovery as small multiples and prints notes as text, never as markup', () => {
+	it('draws recovery as small multiples and gives the notes’ text as written', () => {
 		const g = generalData(dashboard());
 		expect(g.recovery.multiples.map((m) => m.id)).toEqual([
 			'sleep',
@@ -407,10 +394,6 @@ describe('generalData', () => {
 			{ id: 'n-2', on: 'Mon 26 Oct', text: MARKUP },
 			{ id: 'n-1', on: 'Mon 19 Oct', text: 'Slept well' }
 		]);
-		const html = sent(g);
-		expect(html).not.toContain('<b>Legs</b>');
-		expect(html).not.toContain('<img');
-		expect(html).toContain('&lt;b>Legs&lt;/b> heavy &lt;img src=x onerror=alert(1)>');
 	});
 
 	it('charts each month’s average week over a long period', () => {
@@ -445,10 +428,6 @@ describe('generalData', () => {
 		const g = generalData(dashboard({ figures: zero(0), sessions: now(0), adherence: unplanned }));
 		expect(g.stage).toBe('new');
 		expect(g.noPlan).toBe(NO_PLAN_HINT);
-		const html = sent(g);
-		expect(html).toContain('Your training trends start with your first session');
-		expect(html).toContain(NO_PLAN_HINT);
-		expect(html).not.toContain('data-testid="chart-plot"');
 	});
 });
 
@@ -458,47 +437,3 @@ function mtNone(): MuayThaiFigure {
 		...{ rounds: { total: null, byKind: {} }, ignoredKeys: [], malformed: [] }
 	};
 }
-
-describe('loadProgress, the General view', () => {
-	const request: ProgressRequest = {
-		view: 'general',
-		period: '12w',
-		origin: { requestId: 'req-1', method: 'GET', path: '/progress', routeId: '/(app)/progress' }
-	};
-	const db = {} as NonNullable<TrainingDeps['db']>;
-	const NOW = new Date('2026-11-04T12:00:00Z');
-	const today = vi.fn(async () => TODAY);
-
-	it('reads the general dashboard, not another view’s, for the asked period', async () => {
-		const general = vi.fn(async () => dashboard());
-		const [overview, strength, running] = [vi.fn(), vi.fn(), vi.fn()];
-		const data = await loadProgress('owner-1', request, NOW, {
-			...{ db, general, overview, strength, running, today }
-		});
-		expect(general).toHaveBeenCalledWith(db, 'owner-1', { period: '12w', today: TODAY });
-		for (const other of [overview, strength, running]) expect(other).not.toHaveBeenCalled();
-		expect(data).toMatchObject({ failed: false, view: 'general', period: '12w' });
-		expect(data.failed === false && data.view === 'general' && data.general.stage).toBe('history');
-	});
-
-	it('records a failed read with its view and fails soft', async () => {
-		const record = vi.fn(async () => null);
-		const failure = new Error('connection reset');
-		const data = await loadProgress('owner-1', request, NOW, {
-			db,
-			general: async () => {
-				throw failure;
-			},
-			record,
-			today
-		});
-		expect(data).toEqual({ failed: true, view: 'general', period: '12w' });
-		expect(record).toHaveBeenCalledWith(
-			expect.objectContaining({
-				error: failure,
-				context: { load: 'progress', view: 'general', period: '12w' }
-			}),
-			{ db: undefined }
-		);
-	});
-});

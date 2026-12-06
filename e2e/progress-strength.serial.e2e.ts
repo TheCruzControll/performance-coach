@@ -5,9 +5,11 @@
  * estimated 1RM, the weekly tonnage, the shown week's hard sets per muscle group, the RPE deviation
  * and the PRs equal the SQL oracles (e2e/oracles/), with and without JavaScript: each is read
  * through its kept hook, in its row or in the Look closer disclosure that holds it, opened first;
- * the deload week's range is its scaled one; a Look closer row opens and closes from the keyboard;
- * the period sheet's links (and without JavaScript the
- * links under the period line) keep the view, and lifts open their page; a first week is told
+ * the deload week's range is its scaled one; a Look closer row opens and closes from the keyboard,
+ * and one left open is not open on the next view (the rows are keyed by their own key, How it's
+ * worked out by the view); the period
+ * sheet's links (and without JavaScript the links under the period line) keep the view, and lifts
+ * open their page; a first week is told
  * that it is under way, with the week so far; axe is clean in both themes on a phone, every
  * disclosure open, and in a desktop window.
  *
@@ -234,6 +236,39 @@ test.describe('twelve weeks', () => {
 		await expect(volume).not.toHaveAttribute('open', '');
 	});
 
+	test('a Look closer row left open is not open on the next view: each row is its own closer', async ({
+		page
+	}) => {
+		await gotoHydrated(page, STRENGTH);
+		const closers = page.locator('[data-testid^="closer-"]');
+		const first = closers.first();
+		const key = await first.getAttribute('data-testid');
+		await open(first);
+		// How it's worked out is keyed by the view too: left open here, it is closed on Running.
+		const how = page.getByTestId('how-worked-out');
+		await open(how);
+		// A link inside the app goes to Running without leaving the page, as the list beside a view
+		// will (v2/14g): the same screen takes Running's data. A row kept by its place, not its key,
+		// would keep the first row's `open` for Running's own first row.
+		await page.evaluate(() => {
+			const link = document.createElement('a');
+			link.href = '/progress?view=running';
+			link.textContent = 'Running';
+			link.dataset.testid = 'to-running';
+			document.querySelector('[data-testid="progress-screen"]')!.append(link);
+		});
+		await page.getByTestId('to-running').click();
+		await expect(page).toHaveURL(/\/progress\?view=running$/);
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
+		// The page was not loaded again: the link is still where it was put.
+		await expect(page.getByTestId('to-running')).toHaveCount(1);
+		await expect(page.getByTestId(key!)).toHaveCount(0);
+		await expect(closers.first()).toBeVisible();
+		await expect(page.locator('[data-testid^="closer-"][open]')).toHaveCount(0);
+		await expect(how).toHaveCount(1);
+		await expect(how).not.toHaveAttribute('open', '');
+	});
+
 	test('a period link keeps the view, and a lift opens its page', async ({ page }) => {
 		await gotoHydrated(page, STRENGTH);
 		await (await periodLink(page, 'Last 4 weeks')).click();
@@ -324,6 +359,11 @@ test.describe('a new lifter', () => {
 			page.getByRole('heading', { name: 'Your first week of lifting is under way' })
 		).toBeVisible();
 		await expect(page.getByTestId('strength-intro')).toContainText('Here is the week so far.');
+		// A week with sets has a count of hard sets, 0 or more, never "no data" (v2/14e review).
+		await expect(page.getByTestId('row-hard-sets-so-far')).toHaveAttribute(
+			'data-value',
+			/^\d+(\.\d+)?$/
+		);
 		// The week so far is said under the volume figures, in Look closer → Weekly volume.
 		await openCloser(page, 'volume');
 		await expect(page.getByTestId('tile-tonnage').getByTestId('so-far')).toContainText(

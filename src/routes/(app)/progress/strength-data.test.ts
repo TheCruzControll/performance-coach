@@ -396,10 +396,12 @@ describe('loadProgress, the Strength view', () => {
 		const strength = vi.fn(async () => dashboard());
 		const overview = vi.fn();
 		const data = await loadProgress('owner-1', request, NOW, { db, strength, overview, today });
+		// With its own first day (v2/14f), which tells "No lifting yet" from an empty period.
 		expect(strength).toHaveBeenCalledWith(db, 'owner-1', {
 			period: '12w',
 			today: TODAY,
-			lastGroupWeeks: RANGE_WEEKS
+			lastGroupWeeks: RANGE_WEEKS,
+			firstOf: 'strength'
 		});
 		expect(overview).not.toHaveBeenCalled();
 		expect(data).toMatchObject({ failed: false, view: 'strength', period: '12w' });

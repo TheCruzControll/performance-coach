@@ -1,7 +1,8 @@
 /**
  * loadProgress (load.ts): the home's read and what it hands on, the views' reads and the failed
- * state. The home's words and rows are tested in screens/home.test.ts; here the home is replaced
- * by a fixed object, so these tests are about what the load asks for and what it returns.
+ * state. The home's and the views' words and rows are tested in screens/*.test.ts; here each is
+ * replaced by a fixed object, so these tests are about what the load asks for and what it returns:
+ * which service each view reads, with the day of which first, and which screen builds it.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { periodWindow, type Period } from '#lib/domain/analytics/periods.ts';
@@ -9,7 +10,8 @@ import type { ProgressOverview } from '#lib/server/services/analytics/overview.t
 import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
 import type { ReviewPromptView } from '#lib/ui/analytics/review-prompt.ts';
 import { loadProgress, type ProgressRequest } from './load.ts';
-import type { HomeData } from './screen.ts';
+import { RANGE_WEEKS } from './strength-data.ts';
+import type { HomeData, ProgressScreen } from './screen.ts';
 
 /** A Wednesday: Monday to Wednesday are the week in progress. */
 const TODAY = '2026-11-04';
@@ -40,6 +42,25 @@ const HOME = {
 
 const { homeData } = vi.hoisted(() => ({ homeData: vi.fn(() => HOME) }));
 vi.mock('./screens/home.ts', () => ({ homeData }));
+
+/** Each view's screen, replaced: it says which builder made it, from which dashboard. */
+const built = vi.hoisted(
+	() => (view: string) => vi.fn((d: unknown) => ({ view, from: d }) as unknown as ProgressScreen)
+);
+const screens = vi.hoisted(() => ({
+	strengthScreen: built('strength'),
+	runningScreen: built('running'),
+	muayThaiScreen: built('muay-thai'),
+	loadScreen: built('load'),
+	consistencyScreen: built('consistency'),
+	recoveryScreen: built('recovery')
+}));
+vi.mock('./screens/strength.ts', () => ({ strengthScreen: screens.strengthScreen }));
+vi.mock('./screens/running.ts', () => ({ runningScreen: screens.runningScreen }));
+vi.mock('./screens/muay-thai.ts', () => ({ muayThaiScreen: screens.muayThaiScreen }));
+vi.mock('./screens/load.ts', () => ({ loadScreen: screens.loadScreen }));
+vi.mock('./screens/consistency.ts', () => ({ consistencyScreen: screens.consistencyScreen }));
+vi.mock('./screens/recovery.ts', () => ({ recoveryScreen: screens.recoveryScreen }));
 
 /** The overview a read returns: the period's window, and nothing the mocked home reads. */
 function overview(period: Period): ProgressOverview {
@@ -136,5 +157,99 @@ describe('loadProgress', () => {
 		expect(data).toEqual({ failed: true, view: 'overview', period: '4w' });
 		expect(read).not.toHaveBeenCalled();
 		expect(record).toHaveBeenCalledOnce();
+	});
+});
+
+describe('loadProgress, a view', () => {
+	const origin = {
+		requestId: 'req-1',
+		method: 'GET',
+		path: '/progress',
+		routeId: '/(app)/progress'
+	};
+	const db = {} as NonNullable<TrainingDeps['db']>;
+	const NOW = new Date('2026-11-04T12:00:00Z');
+	const today = vi.fn(async () => TODAY);
+	const BOARD = { a: 'dashboard' };
+	/** Every service, each giving BOARD and counted. */
+	const services = () => ({
+		overview: vi.fn(),
+		strength: vi.fn(async () => BOARD),
+		running: vi.fn(async () => BOARD),
+		general: vi.fn(async () => BOARD)
+	});
+	const request = (view: ProgressRequest['view']): ProgressRequest => ({
+		view,
+		period: '12w',
+		origin
+	});
+
+	it.each([
+		['strength', 'strength', { lastGroupWeeks: RANGE_WEEKS, firstOf: 'strength' }],
+		['running', 'running', { firstOf: 'run' }],
+		['muay-thai', 'general', { firstOf: 'muay_thai' }],
+		['load', 'general', {}],
+		['consistency', 'general', {}],
+		['recovery', 'general', { firstOf: 'recovery' }]
+	] as const)(
+		'reads %s from the %s service, with the day of its own first, and builds its screen',
+		async (view, service, asks) => {
+			const deps = services();
+			const data = await loadProgress('owner-1', request(view), NOW, {
+				...deps,
+				db,
+				today
+			} as unknown as Parameters<typeof loadProgress>[3]);
+			expect(deps[service]).toHaveBeenCalledExactlyOnceWith(db, 'owner-1', {
+				period: '12w',
+				today: TODAY,
+				...asks
+			});
+			for (const other of ['overview', 'strength', 'running', 'general'] as const)
+				if (other !== service) expect(deps[other]).not.toHaveBeenCalled();
+			expect(data).toEqual({
+				failed: false,
+				view,
+				period: '12w',
+				screen: { view, from: BOARD }
+			});
+		}
+	);
+
+	it('opens Consistency for the old General id, as the page reads it (params.ts)', async () => {
+		const { progressParams } = await import('./params.ts');
+		const deps = services();
+		const params = progressParams(new URLSearchParams('view=general&period=4w'));
+		const data = await loadProgress('owner-1', { ...params, origin }, NOW, {
+			...deps,
+			db,
+			today
+		} as unknown as Parameters<typeof loadProgress>[3]);
+		expect(deps.general).toHaveBeenCalledExactlyOnceWith(db, 'owner-1', {
+			period: '4w',
+			today: TODAY
+		});
+		expect(data).toMatchObject({ failed: false, view: 'consistency', period: '4w' });
+	});
+
+	it('records a failed read with its view and fails soft', async () => {
+		const record = vi.fn(async () => null);
+		const failure = new Error('connection reset');
+		const data = await loadProgress('owner-1', request('recovery'), NOW, {
+			db,
+			general: async () => {
+				throw failure;
+			},
+			record,
+			today
+		});
+		expect(data).toEqual({ failed: true, view: 'recovery', period: '12w' });
+		expect(record).toHaveBeenCalledWith(
+			expect.objectContaining({
+				error: failure,
+				context: { load: 'progress', view: 'recovery', period: '12w' }
+			}),
+			{ db: undefined }
+		);
 	});
 });
