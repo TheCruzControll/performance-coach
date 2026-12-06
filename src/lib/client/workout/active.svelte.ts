@@ -49,8 +49,8 @@ export type StoreWrite = (run: (store: WorkoutStore) => unknown, key?: string) =
 const NOTHING_TO_TAKE_BACK = () => {};
 
 /**
- * The strength view's rows in the × menu (v2/10d, 7.3): All exercises (when there is one) and Add
- * an exercise, which open the view's sheets.
+ * The strength view's rows in the clock's sheet (v2/10d, 7.3; moved from the × menu by v2/11a): All
+ * exercises (when there is one) and Add an exercise, which open the view's sheets.
  */
 export interface StrengthMenu {
 	exercises: boolean;
@@ -73,10 +73,10 @@ export class ActiveWorkout {
 	finishing = $state.raw(false);
 	/**
 	 * The rest that is running in the strength view (StrengthView.svelte), on its resting screen,
-	 * null for none: the menu's rest rows follow it, never a stale rest the device still holds.
+	 * null for none: the clock sheet's rest rows follow it, never a stale rest the device still holds.
 	 */
 	resting = $state.raw<RestState | null>(null);
-	/** The strength view's rows in the × menu, while it shows (v2/10d); null otherwise. */
+	/** The strength view's rows in the clock's sheet, while it shows (v2/10d); null otherwise. */
 	strength = $state.raw<StrengthMenu | null>(null);
 	readonly #loadTable: () => Promise<AnyTable>;
 	/** The route's reducer table, once restore() has loaded it. */

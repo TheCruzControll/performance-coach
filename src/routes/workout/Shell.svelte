@@ -53,7 +53,9 @@
     so no workout page carries the other's code or styles: the Shell's stylesheet is inlined into
     all three prerendered pages and precached once more (docs/performance.md).
   - focus (the strength route, v2/10d, spec 3.1): the top line (TopLine.svelte: the menu's ghost ×,
-    the sync status, the plain clock; no title drawn, no Minimise, no visible Finish) in the
+    the sync status, the plain clock, which opens the clock's sheet, ClockSheet.svelte, loaded with
+    the menu and rendered here while the strength view is on screen; no title drawn, no Minimise,
+    no visible Finish) in the
     header's place, the 28 px gutter, and, while the view (or its prepainted set) is on screen, a
     body that is one full-height column with no padding of its own, so the view's screens pad
     themselves and anchor at the foot; every other state keeps the body's gutter and the foot's
@@ -93,6 +95,7 @@
 	import Notice from '#lib/ui/components/Notice.svelte';
 	import Skeleton from '#lib/ui/components/Skeleton.svelte';
 	import EmptyWorkout from './EmptyWorkout.svelte';
+	import type ClockSheetComponent from './ClockSheet.svelte';
 	import type FinishScreenComponent from './FinishScreen.svelte';
 	import type FinishSheet from './FinishSheet.svelte';
 	import type HeaderFinishComponent from './HeaderFinish.svelte';
@@ -146,6 +149,12 @@
 	);
 	let ui = $state.raw<typeof SyncUi | null>(null);
 	let Menu = $state.raw<typeof WorkoutMenu | null>(null);
+	/**
+	 * The clock's sheet (v2/11a), which loads with the menu; opened by the top line's clock, and
+	 * drawn while the strength view is on screen (it alone sets `active.strength`).
+	 */
+	let ClockSheet = $state.raw<typeof ClockSheetComponent | null>(null);
+	let clockOpen = $state(false);
 	/** The header's visible Finish, which loads with the menu. */
 	let HeaderFinish = $state.raw<typeof HeaderFinishComponent | null>(null);
 	let Finish = $state.raw<typeof FinishSheet | null>(null);
@@ -242,6 +251,7 @@
 			ui = await load(() => import('./sync-ui.ts'));
 			const menu = await load(() => import('./WorkoutMenu.svelte'));
 			Menu = menu?.default ?? null;
+			ClockSheet = menu?.ClockSheet ?? null;
 			HeaderFinish = menu?.HeaderFinish ?? null;
 		});
 	});
@@ -317,10 +327,8 @@
 					<Menu
 						view={shown}
 						store={active.store}
-						rest={active.resting}
 						onfinish={() => (active.finishing = true)}
 						trigger="close"
-						strength={active.strength}
 					/>
 				{/if}
 			{/snippet}
@@ -333,6 +341,7 @@
 						write={active.write}
 						{load}
 						variant="plain"
+						onopen={() => (clockOpen = true)}
 					/>{/if}
 			{/snippet}
 		</Focus>
@@ -350,12 +359,7 @@
 				{#if shown && restore.phase === 'active'}
 					<span class="menu">
 						{#if Menu && active.store}
-							<Menu
-								view={shown}
-								store={active.store}
-								rest={active.resting}
-								onfinish={() => (active.finishing = true)}
-							/>
+							<Menu view={shown} store={active.store} onfinish={() => (active.finishing = true)} />
 						{/if}
 					</span>
 				{/if}
@@ -447,6 +451,16 @@
 	</div>
 
 	<div class="foot" data-testid="workout-foot"></div>
+	{#if ClockSheet && shown && active.strength}
+		<ClockSheet
+			bind:open={clockOpen}
+			view={shown}
+			write={active.write}
+			status={sync}
+			rest={active.resting}
+			strength={active.strength}
+		/>
+	{/if}
 	{#if Finish && shown && !focus}
 		<Finish bind:open={active.finishing} view={shown} store={active.store} />
 	{/if}

@@ -566,10 +566,10 @@ test.describe('workout screen at 4× CPU', () => {
 						windows,
 						'rest',
 						async () => {
-							// +30 s on the time; Pause and Resume in the × menu; Start next set.
+							// +30 s on the time; Pause and Resume in the clock’s sheet; Start next set.
 							await pill(current).getByTestId('rest-time').click();
 							for (const row of ['menu-rest-pause', 'menu-rest-pause']) {
-								await current.getByTestId('workout-menu-button').click();
+								await current.getByTestId('workout-clock').click();
 								await current.getByTestId(row).click();
 							}
 							await current.getByTestId('start-next').click();

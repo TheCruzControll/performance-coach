@@ -11,6 +11,7 @@ import {
 	closeSheet,
 	forceSafeArea,
 	gotoWorkout,
+	openClock,
 	openSets,
 	seedWorkout,
 	setRows,
@@ -356,8 +357,10 @@ test.describe('the workout screen (IndexedDB only)', () => {
 		const title = page.getByRole('heading', { level: 1 });
 		const boxes = async () => [await header.boundingBox(), await title.boundingBox()];
 		const running = await boxes();
-		await page.getByRole('button', { name: 'Pause workout time' }).click();
-		await expect(page.getByRole('button', { name: /Workout time paused/ })).toBeVisible();
+		const sheet = await openClock(page);
+		await sheet.getByTestId('clock-pause').click();
+		await expect(sheet).toBeHidden();
+		await expect(page.getByTestId('workout-clock')).toHaveAccessibleName('Workout clock, paused');
 		expect(await boxes()).toEqual(running);
 		await expectNoSideScroll(page);
 		await expectTargets(page);

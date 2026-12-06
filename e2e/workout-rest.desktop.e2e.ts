@@ -50,7 +50,7 @@ test.describe('the resting screen on a desktop', () => {
 		expect(Math.abs(rest.y - main.y), 'at the top of the main column').toBeLessThanOrEqual(1);
 		expect(Math.abs(rest.width - main.width), 'as wide as the column').toBeLessThanOrEqual(1);
 		await expectFocusColumn(page, pill(page));
-		// No side list beside it since v2/10d: All exercises is the × menu's sheet.
+		// No side list beside it since v2/10d: All exercises is the clock sheet's row.
 		await expect(page.getByTestId('workout-side')).toBeHidden();
 		await expectNoSideScroll(page);
 		await captureScreen(page, testInfo, 'workout-rest');
@@ -62,7 +62,7 @@ test.describe('the resting screen on a desktop', () => {
 		await resting(page);
 		const time = pill(page).getByTestId('rest-time');
 		const next = page.getByTestId('start-next');
-		const controls = [time, next, page.getByRole('button', { name: 'Pause workout time' })];
+		const controls = [time, next, page.getByTestId('workout-clock')];
 		await page.mouse.move(0, 0);
 		// A fill, or a ghost's text: the paint is both together.
 		const paint = (target: Locator) =>
@@ -99,14 +99,28 @@ test.describe('the resting screen on a desktop', () => {
 		await expect(pill(page)).toHaveCount(0);
 		await expect(logger(page).getByTestId('complete-set')).toBeFocused();
 
-		const stopwatch = page.getByRole('button', { name: 'Pause workout time' });
-		await stopwatch.focus();
+		// The clock opens its sheet, running or paused (v2/11a): Pause is a row of it, and the clock
+		// is named paused after.
+		const clock = page.getByTestId('workout-clock');
+		await clock.focus();
 		await page.keyboard.press('Enter');
-		const paused = page.getByRole('button', { name: 'Workout time paused: resume or reset' });
-		await expect(paused).toBeFocused();
+		const sheet = page.getByTestId('clock-sheet');
+		await expect(sheet).toBeVisible();
+		await sheet.getByTestId('clock-pause').focus();
 		await page.keyboard.press('Enter');
-		const sheet = page.getByTestId('stopwatch-sheet');
-		for (const name of ['Close', 'Resume workout time', 'Reset workout time']) {
+		await expect(sheet).toBeHidden();
+		await expect(clock).toBeFocused();
+		await expect(clock).toHaveAccessibleName('Workout clock, paused');
+		await page.keyboard.press('Enter');
+		await expect(sheet).toBeVisible();
+		for (const name of [
+			'Close',
+			'All exercises',
+			'Add an exercise',
+			'Resume the clock',
+			'Reset the clock to 0:00',
+			'Rest and sounds'
+		]) {
 			await page.keyboard.press('Tab');
 			const target = sheet.getByRole('button', { name });
 			await expect(target).toBeFocused();
@@ -114,6 +128,6 @@ test.describe('the resting screen on a desktop', () => {
 		}
 		await page.keyboard.press('Escape');
 		await expect(sheet).toBeHidden();
-		await expect(paused).toBeFocused();
+		await expect(clock).toBeFocused();
 	});
 });

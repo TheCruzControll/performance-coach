@@ -341,12 +341,12 @@ async function closeSheet(page: Page, testId: string): Promise<void> {
 	await expect(page.getByTestId(testId)).toBeHidden();
 }
 
-/** Shows the exercise `name`: the × menu's All exercises, then its row (v2/10d). */
+/** Shows the exercise `name`: the clock sheet's All exercises, then its row (v2/10d, v2/11a). */
 export async function showExercise(page: Page, name: string): Promise<void> {
 	const shown = (await exerciseHeading(page).allTextContents()).join().trim();
 	if (shown.endsWith(name)) return;
-	await page.getByTestId('workout-menu-button').click();
-	await page.getByTestId('workout-menu').getByTestId('menu-exercises').click();
+	await page.getByTestId('workout-clock').click();
+	await page.getByTestId('clock-sheet').getByTestId('menu-exercises').click();
 	const list = page.getByTestId('workout-side');
 	await expect(list).toBeVisible();
 	const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

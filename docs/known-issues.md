@@ -311,9 +311,15 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   app on a phone has no hover and precaches these parts. Two e2e specs fetch them ahead to avoid
   it.
 - **Start rest is not in the workout (Q5, the default built by v2/10b).** Pause, Resume and Start
-  the rest again are the × menu's rows while a rest runs, on the resting screen, a set not saved
-  included; with auto-start off, a set starts no rest and the workout offers none (Train's More
-  keeps its rest timer). Closes on the owner's answer to Q5.
+  the rest again are the clock's sheet's rows (v2/11a; the × menu's until then) while a rest runs,
+  on the resting screen, a set not saved included; with auto-start off, a set starts no rest and
+  the workout offers none (Train's More keeps its rest timer). Closes on the owner's answer to Q5.
+- **`/design` → Workout does not show the clock's sheet (v2/11a).** Its spec (§20) asks for a
+  specimen of `ClockSheet` beside the set's sheets, running and paused with a rest held; the build
+  left `WorkoutPanel.svelte` alone while `v2/13a` edits it. Until then the sheet is audited and
+  screenshotted through the workout's own e2e (`workout-rest.e2e.ts`) only. Closed by: a specimen
+  in `WorkoutPanel.svelte` with its `design-workout` and `a11y-suite` rows, built after `v2/13a`
+  merges (the opener, `design-workout.ts`'s `SET_SHEETS` and the panel's test).
 - **A set that goes straight on asks no effort (Q6, the default built by v2/10b).** A superset
   member before the round's end, a set with no rest and the last set show no resting screen, so
   their effort stays empty until the owner sets it in the editor. Closes on the owner's answer to Q6.
