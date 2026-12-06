@@ -41,6 +41,13 @@ test.use({ timezoneId: ANALYTICS_TZ });
 test.describe.configure({ mode: 'serial' });
 
 const SHOWS = ['how', 'numbers', 'records', 'sessions'] as const;
+/** What each sub-screen draws, once its code has arrived: the server draws a busy line until then. */
+const SCREEN_OF = {
+	how: 'how-page',
+	numbers: 'numbers-page',
+	records: 'records-page',
+	sessions: 'sessions-page'
+} as const;
 const pathOf = (seeded: SeededAnalytics, key: string, query = '') =>
 	`/progress/exercises/${seeded.exercises[key]}${query}`;
 const periodLine = (page: Page) => page.getByTestId('progress-period');
@@ -198,7 +205,8 @@ test.describe('twelve weeks', () => {
 		const best = await bestE1rmBetween('back_squat', lastWeek.from, lastWeek.to);
 		const value = await tip.locator('.tip-value').first().textContent();
 		expect(parseFloat(value!.replace(/,/g, ''))).toBeCloseTo(best!, 0);
-		await expect(chart.getByTestId('line-live')).toContainText('estimated');
+		// The live line says the week and the series: 'Week of 23 Nov: Estimated 1RM 157 kg.'
+		await expect(chart.getByTestId('line-live')).toContainText('Estimated 1RM');
 	});
 
 	test('a sub-screen is a link, and the way back leads out of it', async ({ page }) => {
@@ -256,6 +264,30 @@ test.describe('twelve weeks', () => {
 			await page.unrouteAll({ behavior: 'ignoreErrors' });
 		});
 
+		test('opening each sub-screen and coming back sends no data request', async ({ page }) => {
+			await gotoHydrated(page, pathOf(seeded, 'back_squat'));
+			// Their code is fetched once the page is up; after that a sub-screen is the page at another
+			// ?show=, which the server load is not run for (the load reads the period alone).
+			await expect(page.getByTestId('exercise-detail')).toHaveAttribute('data-warm', '');
+			const data: string[] = [];
+			page.on('request', (request) => {
+				if (request.url().includes('__data.json')) data.push(request.url());
+			});
+			await page.getByTestId('all-records').click();
+			await expect(page.getByTestId('records-page')).toBeVisible();
+			await page.getByTestId('lift-sessions').click();
+			await expect(page.getByTestId('sessions-page')).toBeVisible();
+			await page.getByTestId('progress-back').click();
+			await expect(page.getByTestId('records-page')).toBeVisible();
+			await page.getByTestId('progress-back').click();
+			await expect(page.getByTestId('exercise-detail')).toHaveAttribute('data-show', 'main');
+			await page.getByTestId('how-worked-out').click();
+			await expect(page.getByTestId('how-page')).toBeVisible();
+			await page.getByTestId('see-numbers').click();
+			await expect(page.getByTestId('numbers-page')).toBeVisible();
+			expect(data, 'a sub-screen asks the server for nothing').toEqual([]);
+		});
+
 		test('a period switch keeps the frame, dimmed and busy, then shows the period', async ({
 			page
 		}) => {
@@ -307,9 +339,18 @@ test.describe('twelve weeks', () => {
 		await expect(page.getByTestId('error-view')).toHaveCount(0);
 		await auditBothThemes(page, 'Exercise detail, failed');
 
+		// Try again while it still fails: the screen is as it was, and Try again keeps the focus.
+		const retry = failed.getByRole('button', { name: 'Try again' });
+		await retry.click();
+		await expect(retry).not.toHaveAttribute('aria-busy', 'true');
+		await expect(failed).toContainText('This lift didn’t load');
+		await expect(retry).toBeFocused();
+
+		// Once it loads the box is gone, and the lift's own heading takes the focus.
 		await context.clearCookies({ name: 'pc-test-fail' });
-		await failed.getByRole('button', { name: 'Try again' }).click();
+		await retry.click();
 		await expect(failed).toHaveCount(0);
+		await expect(page.getByRole('heading', { level: 1, name: 'Back squat' })).toBeFocused();
 		await expectBestE1rm(page, seeded, 'back_squat', 12);
 	});
 
@@ -351,6 +392,9 @@ test.describe('twelve weeks', () => {
 	}) => {
 		test.skip(browserName !== 'chromium', 'offline emulation is Chromium-only');
 		await gotoHydrated(page, pathOf(seeded, 'back_squat'));
+		// The sub-screens' code is not in the precache: it is fetched once the page is up, which is
+		// what lets each open with no connection.
+		await expect(page.getByTestId('exercise-detail')).toHaveAttribute('data-warm', '');
 		await context.setOffline(true);
 		await page.getByTestId('all-records').click();
 		await expect(page).toHaveURL(/\?show=records$/);
@@ -387,6 +431,7 @@ test.describe('twelve weeks', () => {
 		for (const show of SHOWS) {
 			await gotoHydrated(page, pathOf(seeded, 'bench_press', `?show=${show}`));
 			await expect(page.getByTestId('exercise-detail')).toHaveAttribute('data-show', show);
+			await expect(page.getByTestId(SCREEN_OF[show])).toBeVisible();
 			await auditBothThemes(page, `Exercise detail, ${show}`);
 			await expectNoSideScroll(page);
 			await page.setViewportSize({ width: 320, height: 640 });
@@ -477,6 +522,7 @@ test.describe('twelve weeks', () => {
 		}) => {
 			for (const show of SHOWS) {
 				await gotoHydrated(page, pathOf(seeded, 'back_squat', `?show=${show}`));
+				await expect(page.getByTestId(SCREEN_OF[show])).toBeVisible();
 				await expectMainCentred(page, await tokenPx(page, '--content-readable'));
 				await expect(page.getByTestId('progress-back')).toBeVisible();
 				await expect(page.locator('.top').first()).toHaveCSS('margin-top', '48px');

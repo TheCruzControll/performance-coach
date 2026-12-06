@@ -4,7 +4,9 @@
   Row 3 "Lift too new"): the lift's name (the page's h1, visually hidden; a desk draws it as a line
   over the sentence), the sentence, what it says under it (a new lift's wait, an empty period's
   way back), the chart for a lift with a trend to draw, the lift's rows, "All records" for a lift
-  that has one, and "How it’s worked out". It is in one of five states (lift-screen.ts): `ready`
+  that has one (a lift with none and some sessions has the row to its sessions in its place, as
+  Records is the way to them), and "How it’s worked out". It is in one of five states
+  (lift-screen.ts): `ready`
   draws the chart, `new` the wait line, `thin` the verdict's sentence alone, `empty` the way back
   to a longer period, `no_estimate` says why the lift has no estimate. The words and numbers are
   the server's (LiftScreen): this formats nothing. The frame around it (the top line, the period
@@ -21,16 +23,21 @@
 		lift: LiftScreen;
 		/** The records page's address; null when the lift has no record to open. */
 		recordsHref: string | null;
+		/**
+		 * The sessions page's address, for a lift with no record to open (Records is how a lift
+		 * with one reaches its sessions); null otherwise.
+		 */
+		sessionsHref: string | null;
 		/** The way to a longer period (an empty period's); null for the other states. */
 		longerHref: string | null;
 		howHref: string;
 	}
 
-	let { lift, recordsHref, longerHref, howHref }: Props = $props();
+	let { lift, recordsHref, sessionsHref, longerHref, howHref }: Props = $props();
 </script>
 
 <div class="lift" data-state={lift.state} data-testid="lift-main">
-	<h1 class="visually-hidden">{lift.name}</h1>
+	<h1 class="visually-hidden" tabindex="-1">{lift.name}</h1>
 	<span class="label" aria-hidden="true">{lift.name}</span>
 	<h2 class="statement" data-testid="progress-statement">{lift.statement}</h2>
 
@@ -68,10 +75,14 @@
 		</div>
 	{/if}
 
-	{#if recordsHref}
+	{#if recordsHref || sessionsHref}
 		<div class="records">
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- built by lift-page.ts (liftHref) -->
-			<ListRow title="All records" href={recordsHref} data-testid="all-records" />
+			{#if recordsHref}
+				<ListRow title="All records" href={recordsHref} data-testid="all-records" />
+			{:else if sessionsHref}
+				<ListRow title="Sessions with this lift" href={sessionsHref} data-testid="lift-sessions" />
+			{/if}
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</div>
 	{/if}

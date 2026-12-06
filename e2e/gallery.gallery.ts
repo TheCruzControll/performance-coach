@@ -248,7 +248,7 @@ const GROUPS: Group[] = [
 			await shot('progress', 'exercise-records', async () => {
 				const squat = seeded.exercises.back_squat;
 				if (!squat) throw new Error('twelve-weeks logged no back squat');
-				await visit(page, `/progress/exercises/${squat}?show=records`);
+				await visit(page, `/progress/exercises/${squat}?show=records`, 'Records');
 			});
 			await shot('progress', 'workout-history', () => visit(page, '/progress/workouts'));
 			await shot('progress', 'workout-detail', async () => {

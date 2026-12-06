@@ -1497,6 +1497,22 @@ route CSS (main 12.3 KB), `/workout` at 57.5 KB and 8.7 KB and the coach thread 
 KB, all unchanged. The precache is **287 files and 1,079.0 KB** decoded (456.3 KB gzip) against
 main's 287 files and 1,079.6 KB: 0.6 KB less, with the limits 300 files and 1,100 KB.
 
+## One lift (v2/15g)
+
+The row replaces the lift page's trends with `LiftMain` and four sub-screens at `?show=`. CI's
+`pnpm budgets` on its first head (run 47687404996) measured **`/(app)/progress/exercises/[id]` at
+61.9 KB** of initial JS against its 62 KB limit (main 55.7 KB, so 6.2 KB more), with `v2/15h` still
+to add to it. The fix round code-splits what the main screen does not draw: `RecordsPage`,
+`SessionsPage`, `HowPage` and `NumbersPage` (and the `ChartTable` only it imports) are dynamic
+imports of the page (`lazy-screen.svelte.ts`), left out of the server build as the period sheet is,
+and `LiftMain` and the failed state stay in the page. **Estimate, not measured:** the four pages
+compile to 3.1 KB gzip alone and `ChartTable` to 1.0 KB, against about 1.2 KB the split adds (the
+loader, the busy and failed lines, and the page's effects), so the route should read about 2.5 KB
+lower, near 59.4 KB; CI's `pnpm budgets` on the fixed head is the number. Their code is not in the
+precache, so every one is fetched once the page is up (after hydration, with a connection), which
+is what lets a sub-screen open offline. `precacheKb` and `precacheFiles` are unchanged.
+`pnpm db:explain` and the precache are not measured here.
+
 ## Precache: bytes held twice, or that no page fetches — measured in CI on this PR
 
 The precache stood at 289 files and 1,099.6 KB against the owner's 300 files and 1,100 KB, which
