@@ -1283,6 +1283,24 @@ Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms whi
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
 the merge, on a machine with room for it (docs/known-issues.md).
 
+## History as rows (v2/16b, v2/16c)
+
+v2/16b measured the list on CI: `/(app)/progress/workouts/[[id]]` went from 58.0 KB of initial
+JavaScript to **59.0 KB** (limit 62 KB), the cost of importing `calendar.ts` (the week's one rule)
+into the route for `past-days.ts`; the precache was **288 files and 1,094.2 KB** against main's
+1,094.4 KB.
+
+v2/16c draws the detail as rows. The route's page loses `Section`, `Stat` and `Surface`, the two
+detail components (`RunDetail`, `OtherDetail`) and the old detail's dot, pills and stat grid, and
+gains the disclosure's and the rows' rules (`PastRows` was in v2/16b): expected a little under
+59.0 KB of JavaScript and no more than 10 KB of CSS (9.8 KB before). This row's own figures are
+CI's `pnpm budgets` on its head, not measured here (no build on the builder's machine). The
+precache is expected to move by nothing: History's route is neither in `OFFLINE_PAGES` nor
+`TAB_PAGES` (`scripts/lib/precache-scope.ts`), and the row changes no module a precached page
+imports (`ExerciseHistorySheet` and `probe.ts` are v2/16d's and v2/16b's). The one way it can move
+is the bundler's chunking: `Section`, `Stat` and `Surface` stay in `src/lib/ui` for other pages,
+so a shared chunk can only stay or merge, which would shrink the precache, never grow it.
+
 ## Budgets (enforced)
 
 `pnpm budgets` (`scripts/check-budgets.ts`) reads the SvelteKit build output and fails CI when a

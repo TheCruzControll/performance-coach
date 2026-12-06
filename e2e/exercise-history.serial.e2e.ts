@@ -183,7 +183,7 @@ test.describe('with two synced workouts of back squat', () => {
 		const detail = `${HISTORY}/${latest.workoutId}`;
 		await gotoHydrated(page, detail);
 		const open = page.getByTestId('workout-detail').getByTestId('exercise-history-open');
-		await expect(open).toHaveText(latest.name);
+		await expect(open).toContainText(latest.name);
 		await open.click();
 		await expectBothSessions(page);
 		await expect(page).toHaveURL(detail);

@@ -1,8 +1,10 @@
 /**
  * Workout History (src/routes/(app)/progress/workouts/[[id]]): every completed workout newest
- * first, 20 at a time, each opening its detail: every set with its RPE and its skipped, extra and
- * missed marks, the best e1RM labelled estimated, substitutions, pain notes, a run's segments and
- * a session's metrics. The list is one line a session, grouped by week (then month); finished
+ * first, 20 at a time, each opening its detail as rows: what was done and how it went, one
+ * sentence, what happened and the note; and under Every set and number, closed, every set with its
+ * RPE and its skipped, extra and missed marks, the best e1RM labelled estimated, substitutions,
+ * pain notes, a run's segments and a session's metrics. The list is one line a session, grouped
+ * by week (then month); finished
  * workouts this device has not synced yet sit on top as 'Waiting to send'. Empty, not-found,
  * failed-load and offline states are designed. At 1440 × 900 the list sits beside the selected
  * workout's detail on the same route.
@@ -207,6 +209,12 @@ const rows = (page: Page) => page.getByTestId('workout-row');
 const detail = (page: Page) => page.getByTestId('workout-detail');
 const rowFor = (page: Page, workoutId: string) =>
 	page.locator(`[data-testid="workout-row"][href="${HISTORY}/${workoutId}"]`);
+/** Every set and number: the disclosure at the foot of a past session, closed until opened. */
+const numbers = (page: Page) => detail(page).getByTestId('workout-numbers');
+async function openNumbers(page: Page) {
+	await numbers(page).locator('summary').click();
+	await expect(numbers(page)).toHaveAttribute('open', '');
+}
 
 /** Count layout shifts that no input explains (CLS), where the browser reports them. */
 async function watchShifts(page: Page) {
@@ -301,7 +309,7 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		await auditThemes(page, HISTORY);
 	});
 
-	test('a strength workout shows every set with its RPE and marks, the estimated e1RM, the swap and the pain note', async ({
+	test('a strength workout shows its rows, what happened and every set under Every set and number', async ({
 		page
 	}, testInfo) => {
 		await watchShifts(page);
@@ -311,7 +319,35 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		const shown = detail(page);
 		await expect(shown.getByRole('heading', { name: kits.strength.title })).toBeFocused();
 
-		const squat = shown.getByTestId('workout-exercise').filter({ hasText: strength.names.squat });
+		// What was done, as rows: the sets said as a count (or a range), the heaviest load, one
+		// row per exercise done (the leg press had no sets: the squat's two working sets, 5 and 8
+		// reps, and the Romanian deadlift in its place).
+		await expect(shown.getByTestId('workout-when')).toHaveText(/^\w+day \d{1,2} \w+ · 50 min$/);
+		await expect(
+			shown.getByTestId('workout-exercises').getByTestId('exercise-history-open')
+		).toHaveText([/^Back squat\s*2 × 5–8\s*100 kg/, /^Romanian deadlift\s*1 × 8\s*80 kg/]);
+		await expect(shown.getByTestId('workout-sentence')).toHaveText(
+			'Three working sets, off the plan. You said it felt like 8 of 10.'
+		);
+		// How it went: one row each, a note of the owner's own.
+		await expect(shown.getByTestId('happened-swap')).toHaveText(
+			/^Swapped\s*Romanian deadlift for leg press$/
+		);
+		await expect(shown.getByTestId('happened-pain')).toHaveText(/^Pain\s*Knee, mild$/);
+		await expect(shown.getByTestId('happened-record')).toHaveCount(0);
+		await expect(shown.getByTestId('happened-plan')).toHaveCount(0);
+		await expect(shown.getByTestId('workout-notes')).toContainText('Your note');
+		await expect(shown.getByTestId('workout-notes')).toContainText('Felt strong');
+		// Fix is the next sub-row's: nothing offers it yet.
+		await expect(shown.getByTestId('fix-open')).toHaveCount(0);
+
+		// Every number, one tap away: closed, then open.
+		await expect(numbers(page)).not.toHaveAttribute('open', '');
+		await expect(shown.getByTestId('workout-stats')).toBeHidden();
+		await openNumbers(page);
+		const squat = shown.getByTestId('workout-exercise').filter({
+			has: page.locator('h3.exercise-name', { hasText: strength.names.squat })
+		});
 		await expect(squat.getByTestId('workout-set')).toHaveText([
 			/Warm-up\s*60 kg × 5/,
 			/Set 2\s*100 kg × 5\s*RPE 8\s*1 missed/,
@@ -319,6 +355,12 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 			/Set 4\s*90 kg × 8\s*RPE 9\s*Extra set/
 		]);
 		await expect(squat.getByTestId('best-e1rm')).toHaveText(/^Estimated 1RM · [\d.]+ kg$/);
+		// The estimate is said to the half kilo.
+		const best = Number(
+			/([\d.]+) kg$/.exec((await squat.getByTestId('best-e1rm').textContent())!)![1]
+		);
+		expect((best * 2) % 1, 'a multiple of 0.5').toBe(0);
+		await expect(shown.getByTestId('workout-stats')).toContainText(/Working sets\s*3/);
 		await expect(shown.getByTestId('workout-substitutions')).toContainText(
 			`${strength.names.press} → ${strength.names.rdl} · Equipment busy or missing`
 		);
@@ -326,7 +368,6 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 			`${strength.names.squat} · Knee · Mild · Stopped the exercise`
 		);
 		await expect(shown.getByTestId('workout-pain')).toContainText('Twinge at the bottom');
-		await expect(shown.getByTestId('workout-notes')).toContainText('Felt strong');
 		await captureScreen(page, testInfo, 'history-detail');
 		expect(await shifts(page), 'layout shifts no input explains').toEqual([]);
 
@@ -335,23 +376,72 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 		await page.getByTestId('back-to-list').click();
 		await expect(rows(page)).toHaveCount(3);
 		await expect(detail(page)).toHaveCount(0);
+		// axe with Every set and number closed, then open, in both themes.
 		await auditThemes(page, `${HISTORY}/${strength.workoutId}`);
+		await auditThemes(page, `${HISTORY}/${strength.workoutId}`, () => openNumbers(page));
 	});
 
-	test('a run shows its segments with pace, and a Muay Thai class its metrics', async ({
-		page
-	}) => {
+	test('a run shows its segments with pace, and a Muay Thai class its rows', async ({ page }) => {
 		await gotoHydrated(page, `${HISTORY}/${run.workoutId}`);
+		await expect(detail(page).getByTestId('workout-when')).toContainText('1.4 km in 8 min');
 		await expect(detail(page).getByTestId('workout-segment')).toHaveText([
-			/1\. Warm-up\s*1 km · 6:00 · 6:00 \/km/,
-			/2\. Interval\s*0\.4 km · 1:36 · 4:00 \/km/
+			/^Warm-up\s*1 km\s*6:00 per km\s*$/,
+			/^Interval\s*0\.4 km\s*4:00 per km\s*$/
 		]);
+		await expect(detail(page).getByTestId('workout-sentence')).toHaveText(
+			'Heart rate averaged 150 and you said it felt like 8 of 10.'
+		);
+		await expect(detail(page).getByTestId('fix-open')).toHaveCount(0);
+		await openNumbers(page);
 		await expect(detail(page).getByTestId('workout-stats')).toContainText('150 bpm');
+		await expect(detail(page).getByTestId('segment-detail').first()).toContainText(
+			'1. Warm-up · 1 km · 6:00 · 6:00 /km'
+		);
 
 		await gotoHydrated(page, `${HISTORY}/${thai.workoutId}`);
-		await expect(detail(page)).toContainText('Class ·');
+		await expect(detail(page).getByTestId('workout-when')).toContainText('1 h class');
 		await expect(detail(page).getByTestId('workout-metrics')).toContainText(/Rounds\s*6/);
 		await expect(detail(page).getByTestId('workout-exercise')).toHaveCount(0);
+		await expect(detail(page).getByTestId('workout-sentence')).toHaveCount(0);
+	});
+
+	test('Every set and number opens from the keyboard, on a run and a class too', async ({
+		page
+	}) => {
+		for (const [workoutId, summary] of [
+			[strength.workoutId, 'Every set and number'],
+			[run.workoutId, 'Every number'],
+			[thai.workoutId, 'Every number']
+		] as const) {
+			await gotoHydrated(page, `${HISTORY}/${workoutId}`);
+			const toggle = numbers(page).locator('summary');
+			await expect(toggle).toHaveText(summary);
+			await expect(numbers(page)).not.toHaveAttribute('open', '');
+			for (
+				let i = 0;
+				i < 60 && !(await toggle.evaluate((el) => el === document.activeElement));
+				i++
+			) {
+				await page.keyboard.press('Tab');
+			}
+			await expect(toggle).toBeFocused();
+			expect(await toggle.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+			expect(await toggle.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+			await page.keyboard.press('Enter');
+			await expect(numbers(page)).toHaveAttribute('open', '');
+			await expect(detail(page).getByTestId('workout-stats')).toBeVisible();
+			await page.keyboard.press('Enter');
+			await expect(numbers(page)).not.toHaveAttribute('open', '');
+		}
+	});
+
+	test('a class and a run pass axe, with Every number closed and open, in both themes', async ({
+		page
+	}) => {
+		for (const workoutId of [run.workoutId, thai.workoutId]) {
+			await auditThemes(page, `${HISTORY}/${workoutId}`);
+			await auditThemes(page, `${HISTORY}/${workoutId}`, () => openNumbers(page));
+		}
 	});
 
 	test.describe('on a desktop window', () => {
@@ -411,7 +501,28 @@ test.describe('with a strength workout, a run and a Muay Thai class synced', () 
 				list.x + list.width + 56,
 				'the detail starts 56 px or more from the list'
 			).toBeLessThanOrEqual(shown.x + 1);
-			expect(Math.abs(list.y - shown.y), 'side by side').toBeLessThan(80);
+			// Side by side, and the same first lines (spec 10.2): the way back and the when-line share
+			// a top, so do the two titles, and the first row comes below the sentence.
+			const topOf = async (selector: string) => (await page.locator(selector).boundingBox())!.y;
+			expect(
+				Math.abs(
+					(await topOf('[data-testid="back-to-progress"]')) -
+						(await topOf('[data-testid="workout-when"]'))
+				),
+				'the first lines share their top'
+			).toBeLessThanOrEqual(2);
+			expect(
+				Math.abs((await topOf('#history-title')) - (await topOf('#workout-title'))),
+				'the titles share their top'
+			).toBeLessThanOrEqual(2);
+			const sentence = (await page.getByTestId('workout-sentence').boundingBox())!;
+			const firstRow = (await detail(page)
+				.getByTestId('exercise-history-open')
+				.first()
+				.boundingBox())!;
+			expect(firstRow.y, 'the first row is below the sentence').toBeGreaterThanOrEqual(
+				sentence.y + sentence.height - 1
+			);
 			await expectNoSideScroll(page);
 			await captureScreen(page, testInfo, 'desktop-history-detail');
 

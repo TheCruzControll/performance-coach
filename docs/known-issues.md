@@ -23,6 +23,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   saved on this device' where Paper's words say 'phone' (the app says 'device', as v2/10 does).
   Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change to
   `past-list.ts` (the figure) and `WorkoutList.svelte` (the label).
+- **v2/16c's past session rests on defaults the owner has not confirmed (spec Q5, Q7).** Paper draws
+  a past session with no stat cells, so every figure the page showed (duration, working sets,
+  volume, pace, heart rate, session RPE, load in AU, each set's RPE and marks, the estimated 1RM,
+  every record with what it beat, swap reasons, pain actions and notes, the plan line by line) is
+  under 'Every set and number' / 'Every number', closed (Q5). A run's repeats are one row per
+  segment as logged, where Paper groups six 800 m repeats into one row and leaves the recoveries
+  out (Q7). Two rows of `docs/decisions.md` hold both. Closed by: the owner's answer, or a change
+  to `pastDetail` (`history.server.ts`) and `WorkoutDetail.svelte`.
 - **v2/05g defaults the owner has not confirmed change what the review says (spec Q14, §4.11).**
   The review is a line per answer: Paper's four (Goals, Training, Week, Where), then a derived
   line for each other step answered (Name, Lifts, Running, Muay Thai, Injuries, Exercises, Body),
@@ -135,14 +143,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   format is 24 characters, which is not true of it. The default is Q9 in docs/decisions.md.
   Closes when the owner picks the alternative (naming the older set too) or replaces the set.
 - **A body save from a second source fails briefly during the weight-tracking deploy.** For the few minutes before the new code is live, or after a rollback past it, the old body save meets the one-per-day index (`body_weight_entries_owner_day_uq`): a Profile save on a day that already has an onboarding weigh-in answers 500 and saves nothing. It closes once the new code serves, which replaces the day's entry.
-- **A workout's History page shows an estimated 1RM to 0.01 kg; the finish, the rest of Progress
-  and the coach round it to 0.5 kg or 1 lb.** A set of 100 kg × 5 at RPE 8 reads 'Estimated 1RM ·
-  123.3 kg' on the workout's History page (`detailView` in
-  `src/routes/(app)/progress/workouts/[[id]]/history.server.ts`), which formats it as a logged
-  weight, while the finish (`src/routes/workout/finish.ts`, since v2/10g), the exercise detail,
-  the strength dashboard, the exercise-history sheet and the coach's history tools say 123.5 kg
-  (`roundEstimate` in `src/lib/domain/units.ts`). Found fixing S5, the coach quoting an unrounded
-  e1RM. Closes when the History page rounds an estimate with `roundEstimate`.
 - **Sessions logged after they were done, and finished before S4's fix, keep the stopwatch's
   seconds as their duration.** Finish used to start the duration from the stopwatch alone, so a
   Muay Thai class logged as 90 minutes and finished a minute after Start stored 60 seconds

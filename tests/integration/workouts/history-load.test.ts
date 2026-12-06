@@ -1,8 +1,9 @@
 /**
  * Workout History's load (src/routes/(app)/progress/workouts/[[id]]/history.server.ts) on real
  * Postgres: the completed workouts newest first, 20 at a time, each row in words; with an id, that
- * workout's detail in words (every set with its RPE, skipped, extra and missed; the best e1RM
- * labelled as an estimate; substitutions, pain, run segments and session metrics; notes). A
+ * workout's detail in words: its rows, one sentence and what happened, and under Every set and
+ * number every set with its RPE, skipped, extra and missed, the best e1RM labelled as an estimate,
+ * substitutions, pain, run segments and session metrics; notes. A
  * malformed or unknown id is the 404 page; a read that fails is the designed error, recorded.
  * Rows are written straight into their tables through M3's history fixtures.
  */
@@ -215,33 +216,55 @@ describe('workout History', () => {
 			expect(rows.map((r) => r.id)).toEqual([id]); // the list comes with the detail
 			expect(detail).toMatchObject({
 				id,
-				tone: 'strength',
+				kind: 'strength',
 				title: 'Lower B',
-				eyebrow: 'Strength · Thursday 5 November · 18:00',
+				when: 'Thursday 5 November · 1 h',
 				notes: ['Felt strong'],
-				substitutions: ['Romanian deadlift → Hip thrust · Equipment busy or missing'],
-				pain: [
-					{
-						title: 'Back squat · Knee · Mild · Stopped the exercise',
-						note: 'Twinge at the bottom'
-					}
-				],
 				segments: [],
-				metrics: [],
-				planned: null
+				facts: [],
+				numbers: {
+					summary: 'Every set and number',
+					substitutions: ['Romanian deadlift → Hip thrust · Equipment busy or missing'],
+					pain: [
+						{
+							title: 'Back squat · Knee · Mild · Stopped the exercise',
+							note: 'Twinge at the bottom'
+						}
+					],
+					segments: [],
+					planned: null
+				}
 			});
-			expect(detail!.stats).toEqual(
+			// What the owner reads first: one row per exercise, a sentence, one row of what happened.
+			expect(
+				detail!.exercises.map(({ name, cols, exerciseId }) => [name, cols, exerciseId])
+			).toEqual([
+				['Back squat', ['2 × 5–8', '100 kg'], ids.back_squat],
+				['Hip thrust', ['1 × 10', '120 kg'], ids.hip_thrust]
+			]);
+			expect(detail!.sentence).toBe(
+				'Three working sets, off the plan. You said it felt like 7 of 10.'
+			);
+			expect(detail!.happened.map((r) => [r.key, r.name, ...r.cols])).toEqual(
 				expect.arrayContaining([
-					{ label: 'Duration', value: '1 h 00 min' },
+					['swap', 'Swapped', 'Hip thrust for romanian deadlift'],
+					['pain', 'Pain', 'Knee, mild']
+				])
+			);
+			expect(detail!.numbers.stats).toEqual(
+				expect.arrayContaining([
+					{ label: 'Started', value: '18:00' },
+					{ label: 'Duration', value: '1 h' },
 					{ label: 'Working sets', value: '3' },
 					{ label: 'Session RPE', value: '7' }
 				])
 			);
-			const [squat, thrust] = detail!.exercises;
+			const [squat, thrust] = detail!.numbers.exercises;
 			expect(squat!.name).toBe('Back squat');
 			// What the exercise-history sheet asks for.
 			expect([squat!.exerciseId, thrust!.exerciseId]).toEqual([ids.back_squat, ids.hip_thrust]);
-			expect(squat!.best).toMatch(/^Estimated 1RM · \d+(\.\d+)? kg$/);
+			// An estimate, in the half kilo.
+			expect(squat!.best).toMatch(/^Estimated 1RM · \d+(\.5)? kg$/);
 			expect(squat!.sets.map(({ label, value, rpe, mark }) => [label, value, rpe, mark])).toEqual([
 				['Warm-up', '60 kg × 5', null, null],
 				['Set 2', '100 kg × 5', 'RPE 8', '1 missed'],
@@ -294,11 +317,19 @@ describe('workout History', () => {
 				.where(eq(otherSessionRecords.workoutId, classId));
 
 			const ran = (await ready(load(db, me, await clientIdOf(db, runId)))).detail!;
-			expect(ran.segments.map(({ label, value }) => [label, value])).toEqual([
+			expect(ran.kind).toBe('run');
+			expect(ran.when).toBe('Friday 6 November · 5 km in 25 min');
+			// The rows: each segment's distance and pace; every number under Every number.
+			expect(ran.segments.map(({ name, cols }) => [name, ...cols])).toEqual([
+				['Warm-up', '1 km', '6:00 per km'],
+				['Interval', '0.4 km', '4:00 per km']
+			]);
+			expect(ran.numbers.summary).toBe('Every number');
+			expect(ran.numbers.segments.map(({ label, value }) => [label, value])).toEqual([
 				['1. Warm-up', '1 km · 6:00 · 6:00 /km'],
 				['2. Interval', '0.4 km · 1:36 · 4:00 /km']
 			]);
-			expect(ran.stats).toEqual(
+			expect(ran.numbers.stats).toEqual(
 				expect.arrayContaining([
 					{ label: 'Distance', value: '5 km' },
 					{ label: 'Pace', value: '5:00 /km' },
@@ -307,12 +338,16 @@ describe('workout History', () => {
 			);
 
 			const thai = (await ready(load(db, me, await clientIdOf(db, classId)))).detail!;
-			expect(thai.eyebrow).toBe('Class · Friday 6 November · 19:00');
-			expect(thai.metrics.map(({ label, value }) => [label, value])).toEqual([
-				['Rounds', '6'],
-				['Sparred', 'Yes']
-			]);
+			expect(thai.kind).toBe('other');
+			expect(thai.when).toBe('Friday 6 November · 1 h class');
+			expect(thai.facts.map(({ name, cols }) => [name, ...cols])).toEqual(
+				expect.arrayContaining([
+					['Rounds', '6'],
+					['Sparred', 'Yes']
+				])
+			);
 			expect(thai.exercises).toEqual([]);
+			expect(thai.numbers.exercises).toEqual([]);
 		});
 	});
 
@@ -332,7 +367,9 @@ describe('workout History', () => {
 
 			const ran = (await ready(load(db, me, await clientIdOf(db, runId)))).detail!;
 			// Warm-up, 6 × (interval + recovery), cool-down.
-			expect(ran.planned!.lines).toEqual([{ key: 'run', label: 'Run', value: '14 segments' }]);
+			expect(ran.numbers.planned!.lines).toEqual([
+				{ key: 'run', label: 'Run', value: '14 segments' }
+			]);
 		});
 	});
 
@@ -349,7 +386,7 @@ describe('workout History', () => {
 				planned: cls
 			});
 			const asTechnical = (await ready(load(db, me, await clientIdOf(db, technical)))).detail!;
-			expect(asTechnical.planned!.lines).toEqual([
+			expect(asTechnical.numbers.planned!.lines).toEqual([
 				{ key: 'other', label: 'Class', value: `${plannedLine} · Done as Technical` }
 			]);
 
@@ -360,7 +397,9 @@ describe('workout History', () => {
 				planned: cls
 			});
 			const same = (await ready(load(db, me, await clientIdOf(db, asPlanned)))).detail!;
-			expect(same.planned!.lines).toEqual([{ key: 'other', label: 'Class', value: plannedLine }]);
+			expect(same.numbers.planned!.lines).toEqual([
+				{ key: 'other', label: 'Class', value: plannedLine }
+			]);
 		});
 	});
 
@@ -379,7 +418,7 @@ describe('workout History', () => {
 			});
 			const bike = (await ready(load(db, me, await clientIdOf(db, bikeId)))).detail!;
 			// The planned interval run's fourteen segments, read as the plan's line.
-			expect(bike.planned!.lines).toEqual([
+			expect(bike.numbers.planned!.lines).toEqual([
 				{ key: 'run', label: 'Run', value: '14 segments · Done as Zone 2 bike' }
 			]);
 		});
