@@ -79,7 +79,33 @@ async function open(details: Locator) {
 }
 /** A Look closer row: efforts, heart-rate, paces. */
 const openCloser = (page: Page, key: string) => open(page.getByTestId(`closer-${key}`));
-const openHow = (page: Page) => open(page.getByTestId('how-worked-out'));
+
+/**
+ * Follows the Running view's "How it’s worked out" link to its page (v2/15a), over the period the
+ * view shows, and waits for it to hydrate. `leaveHow` goes back to the view.
+ */
+async function gotoHow(page: Page) {
+	const period = new URL(page.url()).searchParams.get('period');
+	const link = page.getByTestId('how-worked-out');
+	// The link leaves the default 12 weeks out of its address.
+	const href = `/progress/running/how${period && period !== '12w' ? `?period=${period}` : ''}`;
+	await expect(link, 'the link keeps the period shown').toHaveAttribute('href', href);
+	await link.click();
+	await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+	await expect(page.getByTestId('how-title')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+}
+async function leaveHow(page: Page) {
+	await page.goBack();
+	await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
+	await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
+}
+/** Reads `read` on the view's How page, then goes back to the view. */
+async function onHow(page: Page, read: () => Promise<void>) {
+	await gotoHow(page);
+	await read();
+	await leaveHow(page);
+}
 
 /** The period's complete weeks: `weeks` weeks ending the Sunday before this week. */
 const periodOf = (seeded: SeededAnalytics, weeks: number) => ({
@@ -88,8 +114,9 @@ const periodOf = (seeded: SeededAnalytics, weeks: number) => ({
 });
 
 /**
- * The mileage table twin, in How it's worked out (opened first, unless the page has no JavaScript:
- * the twin is in the markup): the period's complete weeks, then this week so far, in `unit`.
+ * The mileage table twin, on the view's How page (gone to first and left after, unless the page has
+ * no JavaScript and is on it already: the twin is in the markup): the period's complete weeks,
+ * then this week so far, in `unit`.
  */
 async function expectMileage(
 	page: Page,
@@ -98,20 +125,23 @@ async function expectMileage(
 	unit: Unit,
 	reveal = true
 ) {
-	if (reveal) await openHow(page);
-	const oracle = (await weeklyRunning(seeded.today)).slice(-(weeks + 1));
-	const frame = page.getByTestId('chart-mileage');
-	await expect(frame.getByTestId('chart-table').locator('thead')).toContainText(`(${unit})`);
-	const rows = tableRows(frame);
-	await expect(rows).toHaveCount(weeks + 1);
-	await expect(rows.last()).toHaveAttribute('data-in-progress', 'true');
-	for (const [i, week] of oracle.entries()) {
-		const shown = await numberIn(rows.nth(i).locator('td').first());
-		const expected = week.metres / per(unit);
-		expect(Math.abs(shown - expected), `mileage, week of ${week.weekStart}`).toBeLessThanOrEqual(
-			0.05 + 1e-9
-		);
-	}
+	const read = async () => {
+		const oracle = (await weeklyRunning(seeded.today)).slice(-(weeks + 1));
+		const frame = page.getByTestId('chart-mileage');
+		await expect(frame.getByTestId('chart-table').locator('thead')).toContainText(`(${unit})`);
+		const rows = tableRows(frame);
+		await expect(rows).toHaveCount(weeks + 1);
+		await expect(rows.last()).toHaveAttribute('data-in-progress', 'true');
+		for (const [i, week] of oracle.entries()) {
+			const shown = await numberIn(rows.nth(i).locator('td').first());
+			const expected = week.metres / per(unit);
+			expect(Math.abs(shown - expected), `mileage, week of ${week.weekStart}`).toBeLessThanOrEqual(
+				0.05 + 1e-9
+			);
+		}
+	};
+	if (reveal) await onHow(page, read);
+	else await read();
 }
 
 /**
@@ -142,10 +172,13 @@ async function expectPaces(
 			0.5 + 1e-6
 		);
 	}
-	// How pace is worked out, in How it's worked out.
-	if (reveal) await openHow(page);
-	await expect(page.getByTestId('running-pace')).toContainText(`min/${unit} (lower is faster)`);
+	// How pace is worked out is on the How page: gone to here, or by the caller without JavaScript.
+	if (reveal) await onHow(page, () => expectPaceMethod(page, unit));
 }
+
+/** How pace is worked out, on the How page. */
+const expectPaceMethod = (page: Page, unit: Unit) =>
+	expect(page.getByTestId('running-pace')).toContainText(`min/${unit} (lower is faster)`);
 
 /** The longest run of the period's complete weeks, in metres behind it and `unit` on it. */
 async function expectLongest(page: Page, seeded: SeededAnalytics, weeks: number, unit: Unit) {
@@ -158,9 +191,8 @@ async function expectLongest(page: Page, seeded: SeededAnalytics, weeks: number,
 	);
 }
 
-/** How it's worked out and every Look closer row, open: what an audit reads with them shown. */
+/** Every Look closer row, open: what an audit reads with them shown (How is a page of its own). */
 async function openEverything(page: Page) {
-	await openHow(page);
 	for (const closer of await page.locator('[data-testid^="closer-"]').all()) await open(closer);
 }
 
@@ -184,9 +216,11 @@ test.describe('twelve weeks', () => {
 		await expectPaces(page, seeded, 12, 'km');
 		await expectLongest(page, seeded, 12, 'km');
 		// The plan stays beside each week's distance in its twin, and heart rate is given by run type.
-		await expect(
-			page.getByTestId('chart-mileage').getByTestId('chart-table').locator('thead')
-		).toContainText('Planned');
+		await onHow(page, () =>
+			expect(
+				page.getByTestId('chart-mileage').getByTestId('chart-table').locator('thead')
+			).toContainText('Planned')
+		);
 		await openCloser(page, 'heart-rate');
 		await expect(page.getByTestId('running-hr')).toContainText('Long run');
 	});
@@ -198,7 +232,7 @@ test.describe('twelve weeks', () => {
 			await expectMileage(page, seeded, 12, 'mi');
 			await expectPaces(page, seeded, 12, 'mi');
 			await expectLongest(page, seeded, 12, 'mi');
-			await expect(page.getByTestId('tile-mileage')).toContainText(' mi');
+			await onHow(page, () => expect(page.getByTestId('tile-mileage')).toContainText(' mi'));
 		} finally {
 			await query(`update athlete_profiles set distance_unit = 'km'`);
 		}
@@ -250,6 +284,14 @@ test.describe('twelve weeks', () => {
 		await expectNoSideScroll(page);
 		await page.setViewportSize({ width: 320, height: 640 });
 		await expectNoSideScroll(page);
+
+		// Its How it’s worked out page, in both themes, and at 320 px.
+		await page.setViewportSize({ width: 393, height: 659 });
+		await gotoHow(page);
+		await auditBothThemes(page, 'Progress running, how it’s worked out');
+		await expectNoSideScroll(page);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expectNoSideScroll(page);
 	});
 
 	test.describe('in a desktop window', () => {
@@ -293,14 +335,19 @@ test.describe('twelve weeks', () => {
 			page
 		}) => {
 			await page.goto(RUNNING);
-			// The disclosures are closed, and their figures and twins are in the markup.
-			await expectMileage(page, seeded, 12, 'km', false);
+			// The disclosures are closed, and the view's figures are in the markup.
 			await expectPaces(page, seeded, 12, 'km', false);
 			await expect(page.getByTestId('progress-chart').getByTestId('chart-no-js')).toHaveText(
 				'Chart needs JavaScript'
 			);
+			// How it’s worked out is a link: followed without JavaScript, its twins are in the markup.
+			await page.getByTestId('how-worked-out').click();
+			await expect(page).toHaveURL(/\/progress\/running\/how$/);
+			await expectPaceMethod(page, 'km');
+			await expectMileage(page, seeded, 12, 'km', false);
+			// The period links on the page keep its path.
 			await tapPeriod(page, 'Last 4 weeks');
-			await expect(page).toHaveURL(/\/progress\?view=running&period=4w$/);
+			await expect(page).toHaveURL(/\/progress\/running\/how\?period=4w$/);
 			await expectMileage(page, seeded, 4, 'km', false);
 		});
 	});
@@ -332,11 +379,12 @@ test.describe('a new runner', () => {
 		await expect(
 			page.getByRole('heading', { name: 'Your first week of running is under way' })
 		).toBeVisible();
-		// The week so far is said under the distance figure, in How it's worked out.
-		await openHow(page);
+		await auditBothThemes(page, 'Progress running, first week');
+		// The week so far is said under the distance figure, on the How page.
+		await gotoHow(page);
 		await expect(page.getByTestId('tile-mileage').getByTestId('so-far')).toContainText(
 			'This week so far:'
 		);
-		await auditBothThemes(page, 'Progress running, first week');
+		await auditBothThemes(page, 'Progress running, first week, how it’s worked out');
 	});
 });

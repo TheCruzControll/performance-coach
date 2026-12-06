@@ -10,6 +10,7 @@ import {
 	setPhaseAction
 } from '#lib/server/forms/weight.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { summaryOf } from './detail';
 import { loadProgress, readsFor } from './load';
 import { DEFAULT_VIEW, progressParams } from './params';
 
@@ -19,7 +20,8 @@ import { DEFAULT_VIEW, progressParams } from './params';
  * tells the page when the list beside it was read on another (home-read.ts). The home has no read
  * of its own here: it is the layout's (+layout.server.ts), which keeps it beside every view at a
  * desk, so a view switch reruns this load alone. A failed view is `failed`, with no screen; the
- * test cookie makes the read throw (load.ts).
+ * test cookie makes the read throw (load.ts). It sends the screen's summary (detail.ts): How has
+ * its own page (/progress/{view}/how), so its method, figures and twins are not in this page's data.
  */
 export const load: PageServerLoad = async ({ cookies, locals, request, route, url }) => {
 	const params = progressParams(url.searchParams);
@@ -46,7 +48,7 @@ export const load: PageServerLoad = async ({ cookies, locals, request, route, ur
 		view: data.view,
 		period: data.period,
 		failed: false as const,
-		screen: data.screen,
+		screen: summaryOf(data.screen),
 		viewDay: data.today
 	};
 };

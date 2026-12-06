@@ -27,7 +27,7 @@ import {
 	enterNumbers,
 	exerciseName,
 	goToExercise,
-	openMenu,
+	openClock,
 	openSets,
 	readOutbox,
 	setRows
@@ -67,11 +67,11 @@ async function startAdHocStrength(page: Page): Promise<string> {
 	return row!.client_id;
 }
 
-/** Opens the picker from the empty session's button or the × menu's Add an exercise (v2/10d). */
+/** Opens the picker from the empty session's button or the clock sheet's Add an exercise (v2/10d, v2/11a). */
 async function openPicker(page: Page) {
 	const first = main(page).getByTestId('add-first-exercise');
 	if (await first.isVisible()) await first.click();
-	else await (await openMenu(page)).getByTestId('menu-add-exercise').click();
+	else await (await openClock(page)).getByTestId('menu-add-exercise').click();
 	await expect(picker(page)).toBeVisible();
 	await expect(search(page)).toBeVisible();
 }

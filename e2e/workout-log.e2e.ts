@@ -20,7 +20,7 @@ import {
 	forceSafeArea,
 	gotoWorkout,
 	goToExercise,
-	openMenu,
+	openClock,
 	openSets,
 	readOutbox,
 	seedWorkout,
@@ -336,7 +336,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 			states: ['now', 'todo', 'todo'],
 			exercise: 'A2 Plank'
 		});
-		await (await openMenu(page)).getByTestId('menu-exercises').click();
+		await (await openClock(page)).getByTestId('menu-exercises').click();
 		await expect(page.getByTestId('workout-side').locator('[aria-current]')).toHaveText(/Plank/);
 		await closeSheet(page, 'workout-side');
 		// The plank logs a time, in m:ss, held (W6): its Done is Start, and held, Stop logs the
@@ -484,13 +484,12 @@ test.describe('logging a set (IndexedDB only)', () => {
 		expect(await setLogs(page)).toEqual([]);
 		await captureScreen(page, testInfo, 'workout-not-saved');
 		expect(await audit(page)).toEqual([]);
-		// The rest still runs (v2/10b), so the menu can still pause it.
-		await page.getByTestId('workout-menu-button').click();
-		const menu = page.getByTestId('workout-menu');
-		await expect(menu.getByTestId('menu-rest-pause')).toBeVisible();
-		await expect(menu.getByTestId('menu-rest-pause')).toHaveText('Pause the rest');
+		// The rest still runs (v2/10b), so the clock's sheet can still pause it.
+		const clock = await openClock(page);
+		await expect(clock.getByTestId('menu-rest-pause')).toBeVisible();
+		await expect(clock.getByTestId('menu-rest-pause')).toHaveText('Pause the rest');
 		await page.keyboard.press('Escape');
-		await expect(menu).toBeHidden();
+		await expect(clock).toBeHidden();
 
 		await liftPut(page);
 		await retry.click();
@@ -589,7 +588,7 @@ test.describe('logging a set (IndexedDB only)', () => {
 		// numerals, Done and the link. The hint is no button here (no earlier sets).
 		await expectTargets([
 			['×', page.getByTestId('workout-menu-button')],
-			['clock', page.getByRole('button', { name: 'Pause workout time' })],
+			['clock', page.getByTestId('workout-clock')],
 			['label line', line(page)],
 			['dashes', logger(page).getByTestId('set-dashes')],
 			['XL', logger(page).getByTestId('set-xl')],

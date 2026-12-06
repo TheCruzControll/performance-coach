@@ -49,7 +49,7 @@ import {
 	gotoWorkout,
 	goToExercise,
 	injectMutation,
-	openMenu,
+	openClock,
 	openSets,
 	readOutbox,
 	readWorkout,
@@ -145,7 +145,7 @@ async function fetchHoverChunks(page: Page) {
 		.getByRole('button', { name: /^Edit set/ })
 		.hover();
 	await closeSheet(page, 'sets-sheet');
-	await (await openMenu(page)).getByTestId('menu-exercises').click();
+	await (await openClock(page)).getByTestId('menu-exercises').click();
 	// Open before Escape: the sheet's chunk is fetched now, and an Escape that comes first is lost.
 	await expect(page.getByTestId('workout-side')).toBeVisible();
 	await closeSheet(page, 'workout-side');
@@ -342,9 +342,9 @@ test.describe('a browser crash and reopen', () => {
 					).toBeLessThanOrEqual(1);
 					// The desk's 390 px column, centred both ways (v2/10e).
 					await expectFocusColumn(page, page.getByTestId('rest-timer'));
-					// All exercises (the × menu's, the side list's home since v2/10d) marks the resumed
+					// All exercises (the clock sheet's, the side list's home since v2/10d) marks the resumed
 					// exercise current, with its planned sets done (extra sets never count).
-					await (await openMenu(page)).getByTestId('menu-exercises').click();
+					await (await openClock(page)).getByTestId('menu-exercises').click();
 					const current = page.getByTestId('workout-side').locator('[aria-current="step"]');
 					await expect(current).toContainText(exercise);
 					await expect(current).toContainText(`${planned} of ${planned} sets`);

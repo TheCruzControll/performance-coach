@@ -1283,6 +1283,36 @@ Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms whi
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
 the merge, on a machine with room for it (docs/known-issues.md).
 
+## How it's worked out as a page (v2/15a) — measured 2026-12-06
+
+CI's `pnpm budgets` on the row's first head 806684f0 (run 47636057849), against main at cd2b8fa4
+(run 47633155101):
+
+| Route                             | Initial JS (gzip), main to head | Route CSS (gzip), main to head |
+| --------------------------------- | ------------------------------: | -----------------------------: |
+| `/(app)/progress`                 |                 59.6 to 60.8 KB |                10.3 to 10.9 KB |
+| `/(app)/progress/reviews/[[key]]` |                 58.9 to 59.0 KB |                11.8 to 11.8 KB |
+| `/(app)/progress/exercises/[id]`  |                 55.4 to 55.6 KB |                12.8 to 13.0 KB |
+| `/(app)/progress/[view]/[detail]` |                    new, 56.4 KB |                    new, 8.6 KB |
+
+Limits: initial JS ≤ 62 KB, route CSS ≤ 14.5 KB, so `/progress` has 1.2 KB of JS left. The
+precache went from 288 files and 1,094.4 KB decoded (458.9 KB gzip) to **292 files and
+1,096.0 KB** (460.7 KB gzip): two JS files (194 to 196, 684.2 to 685.5 KB) and two CSS files (82
+to 84, 157.2 to 157.5 KB). That leaves 8 files and 4.0 KB of the precache's 300 files and 1,100 KB
+for `v2/15b` to `v2/15h`, not the 5.6 KB the spec counted on. The row did not net lower: the
+precached Progress leaf (`nodes/22`) shrank from 15.5 to 11.2 KB decoded, but `FigureRows`,
+`PeriodLine` and `detail.ts` are now imported by two leaves, so they moved into chunks both share
+(and the new route's own JS and stylesheet are precached too), which is the likely source of the extra files and
+the 1.2 KB of `/progress`'s initial JS come from. The root layout's inlined CSS is unchanged at
+16,098 of 16,384 characters. The next sub-row of `v2/15` that touches the Progress leaf reads
+`pnpm budgets`'s precache breakdown first.
+
+`pnpm db:explain` on the same head: `/progress/overview/how` at 'all' (the home's read, sending
+its How alone) 225.6 ms median, p95 241.3 ms, page data 5.7 KB gzip (22.6 KB), within the 300 ms
+and 32 KB gates; `/progress` overview at 'all' 225.1 ms median, 7.1 KB gzip (27.0 KB). That case
+still read the review prompt, which How never draws; the fix round leaves that read out of the
+detail load, so its time is the overview's alone and CI measures it on the next head.
+
 ## History as rows (v2/16b, v2/16c)
 
 v2/16b measured the list on CI: `/(app)/progress/workouts/[[id]]` went from 58.0 KB of initial

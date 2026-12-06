@@ -1,7 +1,7 @@
 /**
  * The workout screen in a desktop window (1440 × 900), the strength route's focus mode (v2/10d):
  * the top line spans the page at the window's corners, over the set alone in the 390 px column
- * centred both ways (v2/10e, spec 3.1; no side list: All exercises is the × menu's), from 1024 to
+ * centred both ways (v2/10e, spec 3.1; no side list: All exercises is the clock sheet's), from 1024 to
  * 1920 px and at 150 % text, with nothing scrolling sideways. The set's sheets open as 480 px
  * dialogs centred in the window; the × and the clock have hover and focus states; Tab follows the
  * strength screens' focus order (3.3); the set and the resting screen pass axe in both themes.
@@ -21,7 +21,7 @@ import {
 	enterNumbers,
 	expectFocusColumn,
 	gotoWorkout,
-	openMenu,
+	openClock,
 	seedWorkout,
 	workoutDay
 } from './workout-support';
@@ -121,7 +121,7 @@ test.describe('the workout screen on a desktop', () => {
 		const header = await boxOf(page.getByTestId('workout-header'));
 		expect(header.width).toBeGreaterThanOrEqual((await layoutWidth(page)) - 1);
 		const closeBox = await boxOf(close(page));
-		const clock = await boxOf(page.getByRole('button', { name: 'Pause workout time' }));
+		const clock = await boxOf(page.getByTestId('workout-clock'));
 		expect(closeBox.x).toBeLessThan(clock.x);
 		await captureScreen(page, testInfo, 'workout-active');
 
@@ -174,7 +174,7 @@ test.describe('the workout screen on a desktop', () => {
 		await page.evaluate(() => (document.documentElement.style.fontSize = ''));
 	});
 
-	test('the numbers, What happened?, Sets so far and All exercises open as 480 px dialogs centred in the window', async ({
+	test('the numbers, What happened?, Sets so far, the clock’s sheet and All exercises open as 480 px dialogs centred in the window', async ({
 		page
 	}) => {
 		await openWorkout(page);
@@ -192,7 +192,20 @@ test.describe('the workout screen on a desktop', () => {
 			await closeSheet(page, sheet);
 			await expect(control, `the focus back on ${opener}`).toBeFocused();
 		}
-		await (await openMenu(page)).getByTestId('menu-exercises').click();
+		// The clock's sheet (v2/11a): 480 wide, centred across and down the window, the focus back on
+		// the clock.
+		const clock = page.getByTestId('workout-clock');
+		const clockSheet = await openClock(page);
+		await expectCentredDialog(page, clockSheet);
+		const panel = await boxOf(clockSheet.locator('.sheet'));
+		expect(
+			Math.abs(panel.y + panel.height / 2 - page.viewportSize()!.height / 2),
+			'centred down the window'
+		).toBeLessThanOrEqual(2);
+		await expectNoSideScroll(page);
+		await closeSheet(page, 'clock-sheet');
+		await expect(clock, 'the focus back on the clock').toBeFocused();
+		await (await openClock(page)).getByTestId('menu-exercises').click();
 		await expect(page.getByTestId('workout-side')).toBeVisible();
 		await expectCentredDialog(page, page.getByTestId('workout-side'));
 		await closeSheet(page, 'workout-side');
@@ -223,7 +236,7 @@ test.describe('the workout screen on a desktop', () => {
 		await openWorkout(page);
 		await expect(close(page)).toBeVisible();
 		await page.mouse.move(0, 0);
-		const targets = [close(page), page.getByRole('button', { name: 'Pause workout time' })];
+		const targets = [close(page), page.getByTestId('workout-clock')];
 		for (const target of targets) {
 			const rest = await paint(target);
 			await target.hover();
@@ -265,7 +278,7 @@ test.describe('the workout screen on a desktop', () => {
 		const rest = order.slice(1).filter((stop) => stop !== 'sync-pill');
 		expect(rest.slice(0, 9)).toEqual([
 			'workout-menu-button',
-			'Pause workout time',
+			'workout-clock',
 			'exercise-line',
 			'set-dashes',
 			'set-xl',

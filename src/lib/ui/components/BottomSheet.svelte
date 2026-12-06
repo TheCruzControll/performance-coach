@@ -12,7 +12,7 @@
   under the handle.
 -->
 <script lang="ts">
-	import { onDestroy, type Snippet } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { watchContentSize } from '../content-size.ts';
 	import { returnFocus } from '../focus-return.ts';
 	import { lockScroll } from '../scroll-lock.ts';
@@ -114,7 +114,10 @@
 		// Start focus on the sheet itself (announced via aria-labelledby), not the close button.
 		sheet?.focus({ preventScroll: true });
 		releaseScroll ??= lockScroll();
-		requestAnimationFrame(() => (visible = true));
+		requestAnimationFrame(() => {
+			// A sheet closed before its first frame (hide() has closed it at once) stays down.
+			if (open) visible = true;
+		});
 	}
 
 	async function hide() {
@@ -122,11 +125,15 @@
 		// down before its transition ends, which nulls `dialog`; onDestroy has closed it by then.
 		const closing = dialog;
 		if (!closing) return;
+		// A sheet that never drew its first frame (closed at once, or the page's clock is held)
+		// has no transition to end: waiting would leave it modal for the 420 ms fallback.
+		// Read untracked: hide() runs inside the effect above, which must not re-run as `visible` moves.
+		const shown = untrack(() => visible);
 		visible = false;
 		// Already closed by the browser itself (a second Escape with no user activation between,
 		// which Chromium lets no one prevent): no transition to wait for, but the same cleanup.
 		if (closing.open) {
-			await transitionDone();
+			if (shown) await transitionDone();
 			if (closing.open) closing.close();
 		}
 		settle();

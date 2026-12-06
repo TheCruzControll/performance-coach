@@ -4,16 +4,19 @@
  * it, e2e/season.serial.e2e.ts on an iPhone and e2e/season-desktop.serial.e2e.ts in a 1440 × 900
  * window, so a serial leg's two workers run them side by side, each in an owner world of its own.
  *
- * Nightly only, until it has passed on all seven weekdays. CI's pull-request leg runs the files
- * named e2e/journey-* (scripts/ci-legs.ts); these are not, so only the scheduled run (10:17 UTC,
- * every day) takes them, and a week of nights walks every weekday. The story lives on the real
- * weekday: travel() moves the stored world by whole weeks and never the clock, so each weekday
- * walks a different path (the table below). And a run that crosses midnight in Europe/London has
- * its today move under it: every act checks today is still the day the story started on. travel()
- * moves a timestamp by exactly 7 × 24 hours, so in a week that crosses a daylight-saving change
- * (the last Sunday of March or October) a time moves an hour in London: a local run between 22:00
- * and 02:00 London time near a change can find a workout on the neighbouring local day. Start it
- * outside those hours then; CI's scheduled run, at 10:17 UTC, never is.
+ * Every scheduled or manual CI run takes it: both files on Chromium, and the phone file on WebKit
+ * too (scripts/ci-legs.ts NIGHTLY_WEBKIT). Pull requests do not: their leg runs only the files
+ * named e2e/journey-*. Each run logs and annotates the day it ran on (`[season] today:` and the
+ * `season-day` annotation), so the runs together prove every weekday's path. The story lives on
+ * the real weekday: travel() moves the stored world by whole weeks and never the clock, so each
+ * weekday walks a different path (the table below). And a run that crosses midnight in
+ * Europe/London has its today move under it: every act checks today is still the day the story
+ * started on. The scheduled run starts hours after its cron (10:17 UTC; 07:59 to 23:23 UTC
+ * observed), so a run can cross midnight in London; `sameDay` then fails it with its message,
+ * which is a date flake rather than a defect. travel() moves a timestamp by exactly 7 × 24 hours,
+ * so in a week that crosses a daylight-saving change (the last Sunday of March or October) a time
+ * moves an hour in London: a local run between 22:00 and 02:00 London time near a change can find
+ * a workout on the neighbouring local day. Start it outside those hours then.
  *
  * 1. Today → Continue onboarding: three goals (a Muay Thai fight six weeks out, a marathon and a
  *    strength goal), a body-weight target by fight night, every 1RM blank and a real schedule
@@ -2862,9 +2865,13 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 		);
 		const monday = mondayOf(today());
 		const o = await figuresBetween(addDays(monday, -84), addDays(monday, -1), today());
-		// The figures are under How it’s worked out: opened before they are read, by its own summary
-		// (each table twin inside it has one too).
-		await page.getByTestId('how-worked-out').locator(':scope > summary').click();
+		await page.waitForLoadState('networkidle');
+		await shoot(page, testInfo, '6-progress');
+		// The figures are on the page behind How it’s worked out (v2/15a): its link is followed
+		// before they are read.
+		await page.getByTestId('how-worked-out').click();
+		await expect(page).toHaveURL(/\/progress\/overview\/how$/);
+		await expect(page.getByTestId('how-title')).toBeVisible();
 		const tile = (id: string) => page.getByTestId(`kpi-${id}`);
 		const value = async (id: string) => Number(await tile(id).getAttribute('data-value'));
 		await expect(tile('sessions')).toBeVisible();
@@ -2899,7 +2906,6 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 			0
 		);
 		expect(load, 'session-RPE load from what was logged').toBeCloseTo(fromLog, 0);
-		await shoot(page, testInfo, '6-progress');
 	});
 }
 
@@ -3038,6 +3044,14 @@ export async function season(page: Page, testInfo: TestInfo) {
 		workouts: [],
 		weights: []
 	};
+	// The weekday this run proves, on the record: in the log and in the report's annotations.
+	console.log(
+		`[season] today: ${WEEKDAY_INFO[weekdayOf(day)].label} ${day} (${PROGRAM_TZ}); week 1 from ${week1}; ${week1Ahead(week1, day) ? 'act 2 travels a week' : 'no travel in act 2'}`
+	);
+	testInfo.annotations.push({
+		type: 'season-day',
+		description: `${WEEKDAY_INFO[weekdayOf(day)].label} ${day}`
+	});
 	await act1(page, testInfo, story);
 	await act2(page, testInfo, story);
 	await act3(page, testInfo, story);

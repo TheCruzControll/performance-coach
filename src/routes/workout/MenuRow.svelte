@@ -4,8 +4,10 @@
   exercises' rows. ListRow's look (60 px, 17/22 text, a hairline under each but the last, the
   surface-2 hover tint, the amber ring) as a plain button, not ListRow itself: ListRow draws a
   chevron on every action row, and Paper draws one only on a row that opens another sheet
-  (`opens`, which also says so with aria-haspopup). `trailing` is quiet words at its end ('1 of 2
-  sets'); `current` marks the one current row aria-current="step", its words in 600.
+  (`opens`, which also says so with aria-haspopup) or moves on (`next`, v2/11a: the row goes on to
+  a screen or another step, so the chevron without a popup). `trailing` is quiet words at its end
+  ('1 of 2 sets'); `current` marks the one current row aria-current="step", its words in 600.
+  `onpointerdown` is a row's first touch, for fetching what it opens (Add an exercise's picker).
 -->
 <script lang="ts">
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -15,6 +17,10 @@
 		onclick: (event: MouseEvent) => void;
 		/** It opens another sheet over this one: a chevron at its end. */
 		opens?: boolean;
+		/** It moves on, to a screen or another step: a chevron, and no popup. */
+		next?: boolean;
+		/** Its first touch: fetch what it opens. */
+		onpointerdown?: () => void;
 		/** Quiet words at its end. */
 		trailing?: string;
 		/** The current one of its rows (All exercises' current exercise). */
@@ -26,6 +32,8 @@
 	let {
 		onclick,
 		opens = false,
+		next = false,
+		onpointerdown,
 		trailing,
 		current = false,
 		'data-testid': testId,
@@ -37,13 +45,14 @@
 	type="button"
 	class="row"
 	{onclick}
+	{onpointerdown}
 	aria-haspopup={opens ? 'dialog' : undefined}
 	aria-current={current ? 'step' : undefined}
 	data-testid={testId}
 >
 	<span class="words">{@render children()}</span>
 	{#if trailing}<span class="trailing">{trailing}</span>{/if}
-	{#if opens}<span class="chevron"><Icon name="chevron-right" size={14} /></span>{/if}
+	{#if opens || next}<span class="chevron"><Icon name="chevron-right" size={14} /></span>{/if}
 </button>
 
 <style>

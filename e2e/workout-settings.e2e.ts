@@ -1,6 +1,6 @@
 /**
  * The workout settings (PRD §8) and Train's standalone rest timer. The settings sheet opens from
- * the workout menu, over it: the rest per exercise type when a prescription names none, whether
+ * the clock's sheet (v2/11a), over it: the rest per exercise type when a prescription names none, whether
  * a completed set starts the rest, the tone, the vibration and keep-awake, each hidden where the
  * browser lacks it. Every change is kept on this device (localStorage pc:workout:v1) and the
  * workout reads it at its next set. Train → More → Start a rest timer runs the same timer on
@@ -22,6 +22,7 @@ import {
 	enterNumbers,
 	gotoWorkout,
 	goToExercise,
+	openClock,
 	seedWorkout,
 	workoutDay
 } from './workout-support';
@@ -36,7 +37,7 @@ const THEMES = ['dark', 'light'] as const;
 const logger = (page: Page) => page.getByTestId('set-logger');
 const pill = (page: Page) => page.getByTestId('rest-timer');
 const time = (page: Page) => pill(page).getByTestId('rest-time');
-const menu = (page: Page) => page.getByTestId('workout-menu');
+const menu = (page: Page) => page.getByTestId('clock-sheet');
 const settings = (page: Page) => page.getByTestId('workout-settings');
 const restSetting = (page: Page, restClass: string) =>
 	settings(page).getByTestId(`rest-${restClass}`).getByRole('spinbutton');
@@ -87,15 +88,14 @@ async function goTo(page: Page, name: string, kg: string) {
 /** Completes the set at hand with Done. */
 const logSet = (page: Page) => logger(page).getByTestId('complete-set').click();
 
-/** The workout menu, then Settings over it. */
+/** The clock's sheet, then Rest and sounds over it. */
 async function openSettings(page: Page) {
-	await page.getByTestId('workout-menu-button').click();
-	await expect(menu(page)).toBeVisible();
+	await openClock(page);
 	await menu(page).getByTestId('menu-settings').click();
 	await expect(settings(page)).toBeVisible();
 }
 
-/** Closes the settings, back to the menu, then the menu. */
+/** Closes the settings, back to the clock's sheet, then the sheet. */
 async function closeSettings(page: Page) {
 	await settings(page).getByRole('button', { name: 'Close' }).click();
 	await expect(settings(page)).toBeHidden();
