@@ -307,6 +307,43 @@ export async function openSets(page: Page) {
 	return sheet;
 }
 
+/**
+ * Before you start (v2/10h): a planned strength session opened by its link (`/workout?start=`) is
+ * read there, once, and starts nothing; Start writes the workout. A run, a class and the session
+ * of a workout already in progress never show it.
+ */
+export const beforeStart = (page: Page) => page.getByTestId('before-start');
+
+/**
+ * Taps Before you start's Start and waits for the workout page it opens (`/workout`, its query
+ * gone). Every helper and journey that starts a planned strength session goes through it.
+ */
+export async function startFromOverview(page: Page, { timeout = 15_000 } = {}) {
+	const overview = beforeStart(page);
+	await expect(overview).toBeVisible({ timeout });
+	await overview.getByTestId('start-workout').click();
+	await expect(page).toHaveURL(/\/workout$/, { timeout });
+}
+
+/**
+ * Opens the workout page of a planned session of any kind from its link: a strength session is
+ * read in Before you start and its Start is tapped; a run or a class starts at once, on its own
+ * route. Waits for whichever comes and returns the page's path (`/workout`, `/workout/run` or
+ * `/workout/session`). Never use it for a link whose session is already in progress.
+ */
+export async function arriveAtWorkout(page: Page): Promise<string> {
+	await expect
+		.poll(
+			async () =>
+				(await beforeStart(page).isVisible()) ||
+				/^\/workout\/(run|session)$/.test(new URL(page.url()).pathname),
+			{ message: 'Before you start, or the run or class page' }
+		)
+		.toBe(true);
+	if (await beforeStart(page).isVisible()) await startFromOverview(page);
+	return new URL(page.url()).pathname;
+}
+
 /** The exercise's set rows, in Sets so far. */
 export const setRows = (page: Page) => page.getByTestId('sets-sheet').getByTestId('set');
 

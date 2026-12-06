@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { workoutDayKits } from '../../../../tests/fixtures/workout-day';
+import type { KitExercise, KitSet } from '#lib/domain/workout/types.ts';
 import {
 	blankLoadHint,
 	dashesName,
@@ -24,6 +26,7 @@ import {
 	numeralsOf,
 	ofPlanned,
 	openSetsLine,
+	overviewWords,
 	previousDetail,
 	restButton,
 	restHint,
@@ -852,5 +855,126 @@ describe('Done and Finished (9.2, 9.3)', () => {
 			notSaved: 'This device couldn’t save the finish.',
 			changeNotSaved: 'This device couldn’t save a change.'
 		});
+	});
+});
+
+describe('overviewWords (10, Before you start)', () => {
+	const { strength } = workoutDayKits({ date: '2026-11-06' });
+	const set = (over: Partial<KitSet>): KitSet => ({
+		...strength.exercises[1]!.sets[0]!,
+		repsMin: 5,
+		repsMax: 5,
+		targetRpe: null,
+		line: '3 × 5',
+		...over
+	});
+	const exercise = (position: number, sets: KitSet[], over: Partial<KitExercise> = {}) => ({
+		...strength.exercises[1]!,
+		position,
+		sets,
+		...over
+	});
+
+	it('says the fixture’s session: a baseline top set to find, a pair, a hold', () => {
+		expect(overviewWords({ ...strength, estMinutes: 60 })).toEqual({
+			subline: 'Five exercises · about 60 min',
+			rows: [
+				{ label: null, name: 'Back squat', sets: '1 × 5', load: 'find it', quiet: true },
+				{ label: null, name: 'Leg press', sets: '3 × 10', load: '', quiet: false },
+				{ label: null, name: 'Romanian deadlift', sets: '3 × 8', load: '', quiet: false },
+				{ label: 'A1', name: 'Pull-up', sets: '3 × 6–10', load: '', quiet: false },
+				{ label: 'A2', name: 'Plank', sets: '3 × 0:45', load: '', quiet: false }
+			]
+		});
+	});
+
+	it('leaves the minutes out when the kit carries none, as a kit saved before it had them', () => {
+		expect(overviewWords(strength).subline).toBe('Five exercises');
+		expect(overviewWords({ ...strength, estMinutes: 0 }).subline).toBe('Five exercises');
+	});
+
+	it('counts in words to twenty, in digits above, and one exercise is singular', () => {
+		const lines = (n: number) =>
+			overviewWords({
+				estMinutes: 45,
+				exercises: Array.from({ length: n }, (_, i) => exercise(i + 1, [set({})]))
+			}).subline;
+		expect(lines(1)).toBe('One exercise · about 45 min');
+		expect(lines(12)).toBe('Twelve exercises · about 45 min');
+		expect(lines(21)).toBe('21 exercises · about 45 min');
+	});
+
+	it('says the prescribed weight in the kit’s unit, and the sets like the first working one', () => {
+		const heavy = set({
+			role: 'working',
+			line: '3 × 5',
+			prescribedWeight: { value: 72.5, unit: 'kg', basis: 'absolute' }
+		});
+		const lighter = set({
+			...heavy,
+			line: '2 × 5',
+			prescribedWeight: { value: 60, unit: 'kg', basis: 'absolute' }
+		});
+		const lb = set({
+			...heavy,
+			prescribedWeight: { value: 1234.5, unit: 'lb', basis: 'absolute' }
+		});
+		const rows = overviewWords({
+			exercises: [exercise(1, [heavy, heavy, heavy, lighter, lighter]), exercise(2, [lb, lb, lb])]
+		}).rows;
+		expect(rows.map((r) => [r.sets, r.load, r.quiet])).toEqual([
+			['3 × 5', '72.5 kg', false],
+			['3 × 5', '1,234.5 lb', false]
+		]);
+	});
+
+	it('takes the first working or top set over a warm-up, else the first', () => {
+		const warm = set({ role: 'warm_up', line: '2 × 8', repsMin: 8, repsMax: 8 });
+		const work = set({ role: 'working', line: '4 × 5', repsMin: 5, repsMax: 5 });
+		const rows = overviewWords({
+			exercises: [exercise(1, [warm, warm, work, work, work, work]), exercise(2, [warm, warm])]
+		}).rows;
+		expect(rows.map((r) => r.sets)).toEqual(['4 × 5', '2 × 8']);
+	});
+
+	it('says a distance, a range, and a baseline set by its instruction, quiet', () => {
+		const rows = overviewWords({
+			exercises: [
+				exercise(1, [
+					set({ repsMin: null, repsMax: null, metres: 400, line: '2 × 400 m' }),
+					set({ repsMin: null, repsMax: null, metres: 400, line: '2 × 400 m' })
+				]),
+				exercise(2, [set({ repsMin: 8, repsMax: 12 })]),
+				exercise(3, [set({ role: 'top', instruction: 'Record it' })]),
+				exercise(4, [
+					set({ role: 'top', seconds: 30, repsMin: null, repsMax: null, instruction: 'Record it' })
+				])
+			]
+		}).rows;
+		expect(rows.map((r) => [r.sets, r.load, r.quiet])).toEqual([
+			['2 × 400 m', '', false],
+			['1 × 8–12', '', false],
+			['1 × 5', 'find it', true],
+			['1 × 0:30', '', false]
+		]);
+	});
+
+	it('keeps an exercise with no sets as a bare row, so the overview never fails a start', () => {
+		expect(overviewWords({ exercises: [exercise(1, [])] }).rows).toEqual([
+			{ label: null, name: 'Leg press', sets: '', load: '', quiet: false }
+		]);
+	});
+
+	it('labels each member of a superset in order, A1 A2 then B1 B2', () => {
+		const rows = overviewWords({
+			exercises: [
+				exercise(1, [set({})], { superset: 1 }),
+				exercise(2, [set({})], { superset: 1 }),
+				exercise(3, [set({})], { superset: null }),
+				exercise(4, [set({})], { superset: 2 }),
+				exercise(5, [set({})], { superset: 2 })
+			]
+		}).rows;
+		expect(rows.map((r) => r.label)).toEqual(['A1', 'A2', null, 'B1', 'B2']);
 	});
 });
