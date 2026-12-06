@@ -898,8 +898,13 @@ later-pass screen).
   1024 px the list beside the picked workout's detail on the same route (`aria-current`); with
   none picked, 'Pick a session and it shows here.' Below 1024 px the list and the detail are
   separate screens, and opening one moves focus to the detail's title. Nothing finished, or a
-  failed read, is one readable column: a statement at the foot with one button. An exercise's name
-  opens its history as a centred dialog.
+  failed read, is one readable column: a statement at the foot with one button. A past workout is
+  its rows, not cards: the title and when-line (a day and its length), one row per exercise (sets
+  and heaviest load; it opens its last times as a centred dialog), a run's row per segment, a
+  class's rows, one sentence, What happened (a row each for a record, a swap, pain and the plan)
+  and the owner's note; every other number is under 'Every set and number' (a run's and class's
+  'Every number'), a closed disclosure at the foot. A phone's top line is 'History' back to the
+  list; with the list beside it the when-line leads the row and there is no back link.
 
 ### Verification
 
@@ -1194,7 +1199,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `SessionFields`                  | The Fix editor's fields (`OtherFixSheet`): type, duration, RPE chips, each metric's control (`MetricField`) and notes; unchanged until v2/12.                                                                                                                                                               |
 | `WorkoutList`                    | `src/routes/(app)/progress/workouts`. History's groups: the workouts waiting to send (not links), then each week or month under its label, one `PastRows` each; Show older is the page's.                                                                                                                   |
 | `PastRows`                       | `src/routes/(app)/progress/workouts`. Route-local. A 60 px row with a hairline: its day, name and up to two values; a link, a button or a div. A list's figure is read out only; `aria-current` sets the name in 600.                                                                                       |
-| `WorkoutDetail`                  | One workout in words: its numbers, PRs, sets with RPE and states, a run's segments (`RunDetail`) or a session's metrics (`OtherDetail`); a name opens its history sheet.                                                                                                                                    |
+| `WorkoutDetail`                  | `src/routes/(app)/progress/workouts`. A past workout as rows (`PastRows`): title, when-line, exercises, segments or a class's facts, a sentence, What happened, the note, and Every set and number, a closed `details` with every figure; an exercise row opens its history sheet.                          |
 | `ResumeBar`                      | `src/routes/(app)`. One plain line on the tab bar: Resume {title} with the time, the sync pill and a chevron, N changes waiting to sync, or Continue here on Today; it raises `--resume-inset`, so it covers nothing.                                                                                       |
 | `HeldScreen`                     | `src/routes/(app)`. While another screen loads: its last copy dimmed to 40 %, else the tab's title and four short bars (aria-busy, 'Loading Train'); inert, fixed over the column under the nav.                                                                                                            |
 

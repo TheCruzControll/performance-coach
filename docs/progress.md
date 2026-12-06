@@ -224,6 +224,29 @@ and updates milestones.md.
   output is pinned by snapshots until `v2/16c` deletes it, and `docs/decisions.md` has the three
   defaults `v2/16a` built. `workout-history.serial` and `workout-resume.serial` (its words)
   changed; the e2e run, the budgets and the integration test are CI's to prove.
+- **Instrument v2 History's past session, run and class as rows (`v2/16c`), the third of five for
+  `v2/16`.** A past session is its title and when-line (`Wednesday 18 November · 58 min`), then
+  one row per exercise (`2 × 5–8`, `100 kg`; a tap opens its last times), one sentence against the
+  plan, What happened (a record, a swap, pain and the plan, a row each) and the owner's note; a
+  run is a row per segment (distance and pace) and its sentence; a class is its rows (how it felt,
+  each metric, the plan). Every number the old page showed is under 'Every set and number' (a run's
+  and a class's 'Every number'), closed: the stats, each set with its RPE and marks, the estimated
+  1RM, records, swaps, pain, a run's segment lines and the plan line by line.
+  `WorkoutDetail.svelte` is rewritten from `pastDetail`; `detailView`, `RunDetail` and
+  `OtherDetail` are deleted, and `past-view.test.ts` finds each field of the v1 snapshots in the new
+  view (the estimate to the half kilo, the plan's working sets, `1 h 30`, Started: the changes are
+  named there). The way back to History moved into the detail and is gone beside the list. Closes
+  the History half of the 0.01 kg estimate issue. Carried from `v2/16b`'s review: the Show older
+  row in `docs/decisions.md` says never disabled, a comment in `past-words.ts`, and the measured
+  cost of `calendar.ts` in `docs/performance.md`. Fix (`v2/16e`) and the last-times sheet
+  (`v2/16d`) are not in it. `workout-history.serial`, `journey-strength`, `journey-run-muay-thai`,
+  `progress.serial` (its stats fit), `exercise-history.serial` (the opener's text) and the deployed
+  `expectDetail` changed; the e2e run and the integration test are CI's to prove. CI measured the
+  route at 57.2 KB of JavaScript and 12.3 KB of CSS (2.2 KB of headroom for `v2/16e`) and the
+  precache unchanged at 289 files and 1,099.2 KB (`docs/performance.md`). Review's fixes: a value
+  at a row's end (What happened, a class's facts) wraps instead of running past the row, the two
+  values of a row are separated in its text, the e2e patterns allow a row's own spaces, and the
+  detail is checked at 320 and 393 px and, with axe, at a desk.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

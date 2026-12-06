@@ -29,7 +29,7 @@ import type {
 	WorkoutDetail,
 	WorkoutListItem
 } from '#lib/server/services/workouts/history.ts';
-import { detailView, pastDetail, pastRow, type Context } from './history.server.ts';
+import { pastDetail, pastRow, type Context } from './history.server.ts';
 
 const KG_KM: KitUnits = { weight: 'kg', distance: 'km' };
 const LB_MI: KitUnits = { weight: 'lb', distance: 'mi' };
@@ -1006,341 +1006,250 @@ describe('pastRow', () => {
 	});
 });
 
-// ---- The old detail, pinned until v2/16c deletes it ---------------------------------------------
+// ---- Parity with the v1 detail, which v2/16c deleted -----------------------------------------
 
 /**
- * `detailView` draws the detail the page shows until v2/16c replaces it with `pastDetail`. These
- * pin its output exactly, for a planned strength session, a planned run and a planned class, so
- * 16c can prove what it keeps and what it changes against them.
+ * 16a pinned `detailView`, the v1 page's detail, in inline snapshots, so that 16c could prove what
+ * the new rows keep. 16c deleted it; its output is written out below, field by field, for the same
+ * three fixtures (a planned strength session, a planned run, a planned class), and each field is
+ * found in the view the page draws now (`pastDetail`). Every number is kept. Five words change, on
+ * purpose, each named in the test that finds it: the estimated 1RM is rounded to the half kilo; the
+ * plan counts its working sets; a length reads `1 h 30` for `1 h 30 min`; the time of day is a stat
+ * (Started); and the kind word, the tone dot and the eyebrow go, as the when-line replaces them.
  */
-describe('detailView, as the page draws it until v2/16c', () => {
-	// The snapshots hold the fixtures' row ids: counted from 1 in each test, whatever ran before.
+describe('the new detail keeps every number the v1 detail showed', () => {
+	// The v1 fixtures' row ids: counted from 1 in each test, whatever ran before.
 	beforeEach(() => {
 		serial = 0;
 	});
 
-	it('says a planned strength session as it always has', () => {
-		expect(detailView(plannedStrength(), LONDON)).toMatchInlineSnapshot(`
+	const labelled = (rows: { label: string; value: string }[]) =>
+		rows.map(({ label, value }) => [label, value]);
+
+	/** The number in a words like 'Estimated 1RM · 123.3 kg'. */
+	const kilos = (words: string) => Number(/([\d.]+) kg$/.exec(words)![1]);
+
+	it('strength: id, title, notes, swaps, pain and every set as before', () => {
+		const view = pastDetail(plannedStrength(), LONDON);
+
+		// v1 `id` and `title`.
+		expect(view.id).toBe('row-13');
+		expect(view.title).toBe('Full body');
+		// v1 `notes`.
+		expect(view.notes).toEqual(['Felt strong']);
+		// v1 `substitutions`: the same line under Every set and number.
+		expect(view.numbers.substitutions).toEqual([
+			'Lat pulldown → Pull-up · Equipment busy or missing'
+		]);
+		// v1 `pain`: the same title and note, the same row id.
+		expect(view.numbers.pain).toEqual([
 			{
-			  "exercises": [
-			    {
-			      "best": "Estimated 1RM · 123.3 kg",
-			      "exerciseId": "ex-back-squat",
-			      "key": "1:ex-back-squat",
-			      "name": "Back squat",
-			      "sets": [
-			        {
-			          "key": "row-1",
-			          "label": "Warm-up",
-			          "mark": null,
-			          "rpe": null,
-			          "value": "60 kg × 5",
-			        },
-			        {
-			          "key": "row-2",
-			          "label": "Set 2",
-			          "mark": null,
-			          "rpe": "RPE 8",
-			          "value": "100 kg × 5",
-			        },
-			        {
-			          "key": "row-3",
-			          "label": "Set 3",
-			          "mark": null,
-			          "rpe": "RPE 8",
-			          "value": "100 kg × 5",
-			        },
-			        {
-			          "key": "row-4",
-			          "label": "Set 4",
-			          "mark": null,
-			          "rpe": "RPE 8",
-			          "value": "100 kg × 5",
-			        },
-			      ],
-			    },
-			    {
-			      "best": "Estimated 1RM · 99.01 kg",
-			      "exerciseId": "ex-bench-press",
-			      "key": "2:ex-bench-press",
-			      "name": "Bench press",
-			      "sets": [
-			        {
-			          "key": "row-5",
-			          "label": "Set 1",
-			          "mark": null,
-			          "rpe": "RPE 7",
-			          "value": "70 kg × 8",
-			        },
-			        {
-			          "key": "row-6",
-			          "label": "Set 2",
-			          "mark": null,
-			          "rpe": "RPE 7",
-			          "value": "70 kg × 8",
-			        },
-			        {
-			          "key": "row-7",
-			          "label": "Set 3",
-			          "mark": null,
-			          "rpe": "RPE 7",
-			          "value": "70 kg × 8",
-			        },
-			      ],
-			    },
-			    {
-			      "best": null,
-			      "exerciseId": "ex-plank",
-			      "key": "3:ex-plank",
-			      "name": "Plank",
-			      "sets": [
-			        {
-			          "key": "row-8",
-			          "label": "Set 1",
-			          "mark": null,
-			          "rpe": null,
-			          "value": "0:45",
-			        },
-			        {
-			          "key": "row-9",
-			          "label": "Set 2",
-			          "mark": null,
-			          "rpe": null,
-			          "value": "0:45",
-			        },
-			      ],
-			    },
-			    {
-			      "best": null,
-			      "exerciseId": "ex-pull-up",
-			      "key": "4:ex-pull-up",
-			      "name": "Pull-up",
-			      "sets": [
-			        {
-			          "key": "row-10",
-			          "label": "Set 1",
-			          "mark": null,
-			          "rpe": null,
-			          "value": "6 reps",
-			        },
-			        {
-			          "key": "row-11",
-			          "label": "Set 2",
-			          "mark": null,
-			          "rpe": null,
-			          "value": "6 reps",
-			        },
-			        {
-			          "key": "row-12",
-			          "label": "Set 3",
-			          "mark": null,
-			          "rpe": null,
-			          "value": "6 reps",
-			        },
-			      ],
-			    },
-			  ],
-			  "eyebrow": "Powerlifting · Wednesday 18 November · 18:00",
-			  "id": "row-13",
-			  "metrics": [],
-			  "notes": [
-			    "Felt strong",
-			  ],
-			  "pain": [
-			    {
-			      "key": "row-15",
-			      "note": "A twinge at the bottom",
-			      "title": "Back squat · Knee · Mild · Switched to a gentler option",
-			    },
-			  ],
-			  "planned": {
-			    "lines": [
-			      {
-			        "key": "p1",
-			        "label": "Back squat",
-			        "value": "3 of 4 sets",
-			      },
-			      {
-			        "key": "p2",
-			        "label": "Bench press",
-			        "value": "3 of 3 sets",
-			      },
-			      {
-			        "key": "p3",
-			        "label": "Plank",
-			        "value": "2 of 3 sets",
-			      },
-			      {
-			        "key": "p4",
-			        "label": "Lat pulldown",
-			        "value": "Done as Pull-up · 3 sets",
-			      },
-			    ],
-			    "title": "Full body",
-			  },
-			  "prs": [
-			    "Back squat · Estimated 1RM 123.3 kg, was 100 kg",
-			    "Back squat · Rep max (5 reps) 100 kg, was 95 kg",
-			  ],
-			  "segments": [],
-			  "stats": [
-			    {
-			      "label": "Duration",
-			      "value": "58 min",
-			    },
-			    {
-			      "label": "Working sets",
-			      "value": "11",
-			    },
-			    {
-			      "label": "Volume",
-			      "value": "3,180 kg",
-			    },
-			    {
-			      "label": "Session RPE",
-			      "value": "7",
-			    },
-			    {
-			      "label": "Load",
-			      "value": "406 AU",
-			    },
-			  ],
-			  "substitutions": [
-			    "Lat pulldown → Pull-up · Equipment busy or missing",
-			  ],
-			  "title": "Full body",
-			  "tone": "strength",
+				key: 'row-15',
+				title: 'Back squat · Knee · Mild · Switched to a gentler option',
+				note: 'A twinge at the bottom'
 			}
-		`);
+		]);
+		// v1 `segments` and `metrics`: none, and none now.
+		expect(view.numbers.segments).toEqual([]);
+		expect(view.segments).toEqual([]);
+		expect(view.facts).toEqual([]);
+
+		// v1 `exercises`: each exercise's key, id, name and every set (key, label, value, RPE, mark),
+		// exactly, under Every set and number, in the same order.
+		const sets = (n: number, from: number, value: string, rpe: string | null) =>
+			Array.from({ length: n }, (_, i) => ({
+				key: `row-${from + i}`,
+				label: `Set ${i + 1}`,
+				value,
+				rpe,
+				mark: null
+			}));
+		expect(view.numbers.exercises.map(({ best: _best, ...rest }) => rest)).toEqual([
+			{
+				key: '1:ex-back-squat',
+				exerciseId: SQUAT,
+				name: 'Back squat',
+				sets: [
+					{ key: 'row-1', label: 'Warm-up', value: '60 kg × 5', rpe: null, mark: null },
+					{ key: 'row-2', label: 'Set 2', value: '100 kg × 5', rpe: 'RPE 8', mark: null },
+					{ key: 'row-3', label: 'Set 3', value: '100 kg × 5', rpe: 'RPE 8', mark: null },
+					{ key: 'row-4', label: 'Set 4', value: '100 kg × 5', rpe: 'RPE 8', mark: null }
+				]
+			},
+			{
+				key: '2:ex-bench-press',
+				exerciseId: BENCH,
+				name: 'Bench press',
+				sets: sets(3, 5, '70 kg × 8', 'RPE 7')
+			},
+			{
+				key: '3:ex-plank',
+				exerciseId: PLANK,
+				name: 'Plank',
+				sets: sets(2, 8, '0:45', null)
+			},
+			{
+				key: '4:ex-pull-up',
+				exerciseId: PULL_UP,
+				name: 'Pull-up',
+				sets: sets(3, 10, '6 reps', null)
+			}
+		]);
+		// ...and each exercise is a row of its own, which opens its last times, by the same id.
+		expect(view.exercises.map((e) => [e.key, e.exerciseId, e.name])).toEqual([
+			['1:ex-back-squat', SQUAT, 'Back squat'],
+			['2:ex-bench-press', BENCH, 'Bench press'],
+			['3:ex-plank', PLANK, 'Plank'],
+			['4:ex-pull-up', PULL_UP, 'Pull-up']
+		]);
 	});
 
-	it('says a planned run as it always has', () => {
+	it('strength: the estimates are rounded to the half kilo, on the best of an exercise and in a record', () => {
+		const view = pastDetail(plannedStrength(), LONDON);
+		// v1 `exercises[].best`: 'Estimated 1RM · 123.3 kg' and '· 99.01 kg'; null for plank and pull-up.
+		const v1Best = ['Estimated 1RM · 123.3 kg', 'Estimated 1RM · 99.01 kg', null, null];
+		const best = view.numbers.exercises.map((e) => e.best);
+		expect(best).toEqual(['Estimated 1RM · 123.5 kg', 'Estimated 1RM · 99 kg', null, null]);
+		v1Best.forEach((old, i) => {
+			if (old === null) return expect(best[i]).toBeNull();
+			// Within a quarter kilo of the figure it was, and a multiple of 0.5.
+			expect(Math.abs(kilos(best[i]!) - kilos(old))).toBeLessThanOrEqual(0.25);
+			expect((kilos(best[i]!) * 2) % 1).toBe(0);
+		});
+		// v1 `prs`: the same two records and the same previous bests; the estimate rounded (123.3 → 123.5).
+		expect(view.numbers.prs).toEqual([
+			'Back squat · Estimated 1RM 123.5 kg, was 100 kg',
+			'Back squat · Rep max (5 reps) 100 kg, was 95 kg'
+		]);
+	});
+
+	it('strength: the technical stats are the same, with the time of day first', () => {
+		const view = pastDetail(plannedStrength(), LONDON);
+		// v1 `eyebrow` 'Powerlifting · Wednesday 18 November · 18:00': the date leads the when-line,
+		// the time is a stat, and the kind word and `tone` (the dot) are not drawn.
+		expect(view.when).toBe('Wednesday 18 November · 58 min');
+		expect(view).not.toHaveProperty('tone');
+		expect(view).not.toHaveProperty('eyebrow');
+		expect(JSON.stringify(view)).not.toContain('Powerlifting');
+		// v1 `stats`, value for value (the duration '58 min' reads as it did).
+		expect(labelled(view.numbers.stats)).toEqual([
+			['Started', '18:00'],
+			['Duration', '58 min'],
+			['Working sets', '11'],
+			['Volume', '3,180 kg'],
+			['Session RPE', '7'],
+			['Load', '406 AU']
+		]);
+	});
+
+	it('strength: the plan against what was done counts the working sets of the plan', () => {
+		const view = pastDetail(plannedStrength(), LONDON);
+		// v1 `planned`: the title and each line; only Back squat changes, '3 of 4 sets' to '3 of 3 sets',
+		// the plan's warm-up (one of its four sets) not being a working set.
+		expect(view.numbers.planned?.title).toBe('Full body');
+		expect(labelled(view.numbers.planned!.lines)).toEqual([
+			['Back squat', '3 of 3 sets'],
+			['Bench press', '3 of 3 sets'],
+			['Plank', '2 of 3 sets'],
+			['Lat pulldown', 'Done as Pull-up · 3 sets']
+		]);
+		expect(view.numbers.planned?.lines.map((l) => l.key)).toEqual(['p1', 'p2', 'p3', 'p4']);
+	});
+
+	it('a run: every segment, stat and the plan as before; its rows say the distance and the pace', () => {
 		const planned = [planSegment('warm_up'), planSegment('interval'), planSegment('cool_down')];
 		const logged = [
 			segment(1, 'warm_up', { distanceMetres: 1500, durationSeconds: 540, paceSecondsPerKm: 360 }),
 			segment(2, 'interval', { distanceMetres: 400, durationSeconds: 96, paceSecondsPerKm: 240 })
 		];
-		expect(detailView(runDetail({ planned, segments: logged }), LONDON)).toMatchInlineSnapshot(`
-			{
-			  "exercises": [],
-			  "eyebrow": "Running · Tuesday 17 November · 07:00",
-			  "id": "row-3",
-			  "metrics": [],
-			  "notes": [],
-			  "pain": [],
-			  "planned": {
-			    "lines": [
-			      {
-			        "key": "run",
-			        "label": "Run",
-			        "value": "3 segments",
-			      },
-			    ],
-			    "title": "Intervals",
-			  },
-			  "prs": [],
-			  "segments": [
-			    {
-			      "key": "row-1",
-			      "label": "1. Warm-up",
-			      "value": "1.5 km · 9:00 · 6:00 /km",
-			    },
-			    {
-			      "key": "row-2",
-			      "label": "2. Interval",
-			      "value": "0.4 km · 1:36 · 4:00 /km",
-			    },
-			  ],
-			  "stats": [
-			    {
-			      "label": "Duration",
-			      "value": "38 min",
-			    },
-			    {
-			      "label": "Distance",
-			      "value": "7.3 km",
-			    },
-			    {
-			      "label": "Pace",
-			      "value": "5:12 /km",
-			    },
-			    {
-			      "label": "Avg HR",
-			      "value": "168 bpm",
-			    },
-			    {
-			      "label": "Session RPE",
-			      "value": "8",
-			    },
-			    {
-			      "label": "Load",
-			      "value": "304 AU",
-			    },
-			  ],
-			  "substitutions": [],
-			  "title": "Intervals",
-			  "tone": "running",
-			}
-		`);
+		const view = pastDetail(runDetail({ planned, segments: logged }), LONDON);
+
+		expect(view.id).toBe('row-3');
+		expect(view.title).toBe('Intervals');
+		expect(view.notes).toEqual([]);
+		// v1 `segments`: the position and kind, then distance, time and pace, each segment's own line.
+		expect(view.numbers.segments).toEqual([
+			{ key: 'row-1', label: '1. Warm-up', value: '1.5 km · 9:00 · 6:00 /km' },
+			{ key: 'row-2', label: '2. Interval', value: '0.4 km · 1:36 · 4:00 /km' }
+		]);
+		// The visible rows say the distance and the pace ('/km' as 'per km'); the time is in the line above.
+		expect(view.segments.map((r) => [r.name, ...r.cols])).toEqual([
+			['Warm-up', '1.5 km', '6:00 per km'],
+			['Interval', '0.4 km', '4:00 per km']
+		]);
+		// v1 `eyebrow` 'Running · Tuesday 17 November · 07:00', `stats` (the distance and the time now
+		// head the when-line as well) and `planned`.
+		expect(view.when).toBe('Tuesday 17 November · 7.3 km in 38 min');
+		expect(labelled(view.numbers.stats)).toEqual([
+			['Started', '07:00'],
+			['Duration', '38 min'],
+			['Distance', '7.3 km'],
+			['Pace', '5:12 /km'],
+			['Avg HR', '168 bpm'],
+			['Session RPE', '8'],
+			['Load', '304 AU']
+		]);
+		expect(view.numbers.planned).toEqual({
+			title: 'Intervals',
+			lines: [{ key: 'run', label: 'Run', value: '3 segments' }]
+		});
+		// v1 `exercises`, `prs`, `substitutions`, `pain`, `metrics`: none, and none now.
+		expect(view.exercises).toEqual([]);
+		expect(view.numbers).toMatchObject({
+			exercises: [],
+			prs: [],
+			substitutions: [],
+			pain: []
+		});
+		expect(view.facts).toEqual([]);
 	});
 
-	it('says a planned class as it always has', () => {
-		expect(detailView(classDetail(), LONDON)).toMatchInlineSnapshot(`
-			{
-			  "exercises": [],
-			  "eyebrow": "Class · Thursday 12 November · 18:00",
-			  "id": "row-1",
-			  "metrics": [
-			    {
-			      "key": "rounds",
-			      "label": "Rounds",
-			      "value": "6",
-			    },
-			    {
-			      "key": "sparred",
-			      "label": "Sparred",
-			      "value": "Yes",
-			    },
-			    {
-			      "key": "round-length",
-			      "label": "Round length",
-			      "value": "3 min",
-			    },
-			  ],
-			  "notes": [
-			    "Pad rounds, then clinch",
-			  ],
-			  "pain": [],
-			  "planned": {
-			    "lines": [
-			      {
-			        "key": "other",
-			        "label": "Class",
-			        "value": "90 min · RPE 7",
-			      },
-			    ],
-			    "title": "Muay Thai",
-			  },
-			  "prs": [],
-			  "segments": [],
-			  "stats": [
-			    {
-			      "label": "Duration",
-			      "value": "1 h 30 min",
-			    },
-			    {
-			      "label": "Session RPE",
-			      "value": "7",
-			    },
-			    {
-			      "label": "Load",
-			      "value": "630 AU",
-			    },
-			  ],
-			  "substitutions": [],
-			  "title": "Muay Thai",
-			  "tone": "combat",
-			}
-		`);
+	it('a class: every metric, the note, the plan and the stats as before; the length loses its unit', () => {
+		const view = pastDetail(classDetail(), LONDON);
+
+		expect(view.id).toBe('row-1');
+		expect(view.title).toBe('Muay Thai');
+		// v1 `metrics`: each label and value, as a row of its own.
+		expect(
+			view.facts.filter((r) => r.key.startsWith('metric:')).map((r) => [r.name, ...r.cols])
+		).toEqual([
+			['Rounds', '6'],
+			['Sparred', 'Yes'],
+			['Round length', '3 min']
+		]);
+		// v1 `notes`.
+		expect(view.notes).toEqual(['Pad rounds, then clinch']);
+		// v1 `planned`.
+		expect(view.numbers.planned).toEqual({
+			title: 'Muay Thai',
+			lines: [{ key: 'other', label: 'Class', value: '90 min · RPE 7' }]
+		});
+		// v1 `eyebrow` 'Class · Thursday 12 November · 18:00' and `stats`: the length reads '1 h 30'
+		// for '1 h 30 min' (History's own words, 13.2); the rest as it was.
+		expect(view.when).toBe('Thursday 12 November · 1 h 30 class');
+		expect(labelled(view.numbers.stats)).toEqual([
+			['Started', '18:00'],
+			['Duration', '1 h 30'],
+			['Session RPE', '7'],
+			['Load', '630 AU']
+		]);
+		// v1 `exercises`, `segments`, `prs`, `substitutions`, `pain`: none, and none now.
+		expect(view.exercises).toEqual([]);
+		expect(view.segments).toEqual([]);
+		expect(view.numbers).toMatchObject({
+			exercises: [],
+			segments: [],
+			prs: [],
+			substitutions: [],
+			pain: []
+		});
+	});
+
+	it('keeps a row’s key unique when a custom session records two metrics under one key', () => {
+		const detail = classDetail();
+		const { metrics } = detail.summary.other!;
+		detail.summary.other!.metrics = [...metrics, { ...metrics[0]! }];
+		const keys = pastDetail(detail, LONDON).facts.map((r) => r.key);
+		expect(new Set(keys).size).toBe(keys.length);
 	});
 });

@@ -7,7 +7,8 @@
   else a div (a row for reading). Each row is 60 px with a hairline under it but the last, kept
   inside this component's own list: a rule across two components sharing a container would not
   hold (v2/14).
-  - `columns`: 'auto' puts one value at the row's end, as wide as it needs; 'exercise' (64 and 80
+  - `columns`: 'auto' puts one value at the row's end, as wide as it needs and wrapping past 60% of
+    the row (a sentence in What happened; a duration never reaches that); 'exercise' (64 and 80
     px, 72 and 88 from 1024 px) and 'segment' (84 and 104 px) give each value its own column.
   - A row's `figure` and `hidden` words are for assistive technology only, drawn after a visually
     hidden comma in one element, so a name reads "Wed Full body 58 min , 3 sets" and starts with
@@ -63,7 +64,8 @@
 				{#if row.lead !== undefined}<span class="lead">{row.lead}</span>{/if}
 				<span class="title">{row.name}</span>
 				{#each row.cols as col, j (j)}
-					<span class={j === 0 ? 'value' : 'value-2'}>{col}</span>
+					<!-- eslint-disable-next-line svelte/no-useless-mustaches -- a block trims its edge's whitespace; this space keeps two values apart in the row's text and name -->
+					{' '}<span class={j === 0 ? 'value' : 'value-2'}>{col}</span>
 				{/each}
 				{#if row.figure !== undefined}
 					<span class="visually-hidden">, <span class="figure">{row.figure}</span></span>
@@ -140,10 +142,15 @@
 		white-space: nowrap;
 	}
 
-	/* One value at the row's end, as wide as it needs. */
+	/*
+	 * One value at the row's end, as wide as it needs, up to 60%. It wraps past that: a list's
+	 * duration is short and stays on one line, but What happened and a class's facts are sentences.
+	 */
 	.auto .value {
 		max-width: 60%;
 		padding-left: var(--space-3);
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 
 	.exercise .value {

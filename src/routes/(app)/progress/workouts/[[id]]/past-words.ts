@@ -56,7 +56,8 @@ const more = (n: number) => (n > 1 ? `, and ${n - 1} more` : '');
 
 // ---- Durations, groups and days of the list (4.2, 4.3) -----------------------------------------
 
-// Said in the browser too (the waiting rows), so they live in past-days.ts, which imports nothing.
+// Said in the browser too (the waiting rows), so they live in past-days.ts, which imports only the
+// domain's calendar and weekdays (src/lib/domain), never a server module.
 export { dayLead, durationWords, groupOf, type WorkoutGroup } from './past-days.ts';
 
 // ---- An exercise's row (5.2) --------------------------------------------------------------------
