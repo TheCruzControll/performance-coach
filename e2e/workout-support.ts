@@ -389,15 +389,26 @@ export async function openMenu(page: Page) {
 }
 
 /**
- * Goes to exercise `name` (v2/10d): the × menu's All exercises, then its row. Its set screen (or
- * its state, when it has no set at hand) is then the screen.
+ * The clock's sheet (v2/11a, A9), opened: the top line's clock opens it, running or paused, with
+ * All exercises, Add an exercise, the clock's and the rest's rows, and Rest and sounds.
+ */
+export async function openClock(page: Page) {
+	await page.getByTestId('workout-clock').click();
+	const sheet = page.getByTestId('clock-sheet');
+	await expect(sheet).toBeVisible();
+	return sheet;
+}
+
+/**
+ * Goes to exercise `name` (v2/10d): the clock sheet's All exercises, then its row. Its set screen
+ * (or its state, when it has no set at hand) is then the screen.
  */
 export async function goToExercise(page: Page, name: string) {
 	const current = exerciseName(page);
 	const shown = (await current.count()) > 0 ? (await current.textContent())?.trim() : null;
 	if (shown?.endsWith(name)) return;
-	const menu = await openMenu(page);
-	await menu.getByTestId('menu-exercises').click();
+	const sheet = await openClock(page);
+	await sheet.getByTestId('menu-exercises').click();
 	const list = page.getByTestId('workout-side');
 	await expect(list).toBeVisible();
 	await list

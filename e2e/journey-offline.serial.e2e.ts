@@ -36,7 +36,7 @@ import {
 	gotoWorkout,
 	goToExercise,
 	injectMutation,
-	openMenu,
+	openClock,
 	openSets,
 	readOutbox,
 	seedWorkout,
@@ -207,9 +207,9 @@ const ON_A_PHONE: WholeWorkoutWindow = {
 
 const IN_A_DESKTOP_WINDOW: WholeWorkoutWindow = {
 	async logged(page, i, _name, sets) {
-		// All exercises (the × menu's sheet, where the side list's rows went in v2/10d) counts the
+		// All exercises (the clock sheet's row, where the side list's rows went in v2/10d) counts the
 		// sets logged offline, as the device holds them.
-		await (await openMenu(page)).getByTestId('menu-exercises').click();
+		await (await openClock(page)).getByTestId('menu-exercises').click();
 		const list = page.getByTestId('workout-side');
 		await expect(list.getByRole('listitem').nth(i)).toContainText(`${sets} of ${sets} sets`);
 		await closeSheet(page, 'workout-side');

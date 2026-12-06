@@ -1,9 +1,10 @@
 /**
  * The workout store opens right after the first paint on every engine (WebKit has no idle
  * callback, so it used to wait a fixed 500 ms), and a tap that comes before it is kept: the
- * resting screen's and the stopwatch's controls with the time of the tap, Done once per set. The
- * × menu (and its rest rows, v2/10b) loads with the store, so before it opens there is no × to
- * tap. Done is in the set screen's first render (v2/10d); its handlers (set-actions.ts) load after
+ * resting screen's controls with the time of the tap, Done once per set. The clock opens its
+ * sheet (v2/11a), which loads with the store: a tap on it before then opens the sheet as it
+ * arrives, and its rows (Pause the clock, the rest's) are written as they are tapped. The × menu
+ * loads with the store too, so before it opens there is no × to tap. Done is in the set screen's first render (v2/10d); its handlers (set-actions.ts) load after
  * that paint, and a Done tapped before them waits, busy, and logs once as they arrive.
  * performance marks pc:store-open and pc:logger-ready time both; each test reports them.
  *
@@ -18,6 +19,7 @@ import {
 	enterNumbers,
 	gotoWorkout,
 	goToExercise,
+	openClock,
 	readOutbox,
 	seedWorkout,
 	workoutDay
@@ -154,7 +156,7 @@ test.describe('with the clock paused', () => {
 		await expect(opened(page)).toBeAttached();
 	});
 
-	test('rest and stopwatch taps before the store opens are kept, at the time of the tap', async ({
+	test('a rest tap before the store opens is kept at the time of the tap, and the clock’s opens its sheet as it arrives', async ({
 		page
 	}) => {
 		await open(page, 'Leg press', '120');
@@ -165,49 +167,54 @@ test.describe('with the clock paused', () => {
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(time(page)).toHaveText('1:30');
 
-		// What the owner gets before the store opens (v2/10b): the resting screen's own controls and
-		// the clock take taps, and keep them. Pause and Start the rest again are the × menu's rows,
-		// and the × loads with the store: until then its place is kept empty, so there is no × to
-		// tap and no menu tap to lose.
+		// What the owner gets before the store opens (v2/10b): the resting screen's own controls take
+		// taps, and keep them. The clock opens its sheet (v2/11a), whose rows are Pause the clock and
+		// the rest's, and it loads with the store, as the × does: a tap on the clock before then is
+		// kept as an open sheet, and the × has no place to tap yet, so no menu tap to lose.
 		await expect(page.getByTestId('workout-menu-button')).toHaveCount(0);
 		const tappedAt = await page.evaluate(() => new Date().toISOString());
 		await time(page).click();
 		await pill(page).getByRole('radio', { name: '8', exact: true }).check();
-		await page.getByRole('button', { name: 'Pause workout time' }).click();
-		const paused = (await stopwatch(page).textContent())!.trim();
+		await page.getByTestId('workout-clock').click();
+		await expect(page.getByTestId('clock-sheet')).toHaveCount(0);
 		await expect(opened(page)).toHaveCount(0);
 		// Held, not written: the time has not moved.
 		await expect(time(page)).toHaveText('1:30');
 		expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log']);
 
 		// Two seconds pass before the store opens. Each tap is written as it opens, at its time: the
-		// 30 seconds go on a rest that ran on meanwhile (1:30 + 0:30 − 0:02), the stopwatch stopped
-		// when it was tapped, and the effort is an edit of the set, made when it was picked.
+		// 30 seconds go on a rest that ran on meanwhile (1:30 + 0:30 − 0:02), and the effort is an edit
+		// of the set, made when it was picked. The clock's tap opens its sheet as it arrives, and
+		// opening it stops nothing.
 		await page.clock.runFor(2_000);
 		await expect(opened(page)).toBeAttached();
 		await expect(pill(page)).toHaveAttribute('data-phase', 'running');
 		await expect(time(page)).toHaveText('1:58');
 		await expect(pill(page).getByRole('radio', { name: '8', exact: true })).toBeChecked();
-		await expect(stopwatch(page)).toHaveAttribute('data-paused', '');
-		await expect(stopwatch(page)).toHaveText(paused);
+		const clock = page.getByTestId('clock-sheet');
+		await expect(clock).toBeVisible();
+		await expect(stopwatch(page)).not.toHaveAttribute('data-paused');
 		await expect.poll(() => outboxTypes(page)).toEqual(['workout.start', 'set.log', 'set.edit']);
 		const [log, edit] = (await readOutbox(page))
 			.map((entry) => entry.envelope)
 			.filter((m) => m.type === 'set.log' || m.type === 'set.edit');
 		expect(edit).toMatchObject({ type: 'set.edit', entityId: log!.entityId, at: tappedAt });
 		expect(edit!.payload).toMatchObject({ rpe: 8, weight: 120 });
-		// The × comes with the store, and its row pauses the rest at the time of the tap.
-		await page.getByTestId('workout-menu-button').click();
-		await page.getByTestId('menu-rest-pause').click();
+		// Its rows write as they are tapped: Pause the rest at the time of the tap, then the clock.
+		await clock.getByTestId('menu-rest-pause').click();
 		await expect(pill(page)).toHaveAttribute('data-phase', 'paused');
 		await page.clock.runFor(2_000);
 		await expect(time(page)).toHaveText('1:58');
+		await (await openClock(page)).getByTestId('clock-pause').click();
+		await expect(stopwatch(page)).toHaveAttribute('data-paused', '');
+		const paused = (await stopwatch(page).textContent())!.trim();
 
 		await page.reload();
 		await expect(pill(page)).toHaveAttribute('data-phase', 'paused');
 		await expect(time(page)).toHaveText('1:58');
 		await expect(pill(page).getByRole('radio', { name: '8', exact: true })).toBeChecked();
 		await expect(stopwatch(page)).toHaveAttribute('data-paused', '');
+		await expect(stopwatch(page)).toHaveText(paused);
 		// The rest and the stopwatch are device state: only the effort is sent.
 		expect(await outboxTypes(page)).toEqual(['workout.start', 'set.log', 'set.edit']);
 	});
