@@ -485,7 +485,7 @@
 	let opening = $state(false);
 	let failed = false;
 
-	// Left out of the server build, which never renders it (UsageButton.svelte), and kept apart
+	// Left out of the server build, which never renders it (ThreadList.svelte), and kept apart
 	// from .then(): Vite moves `import(…).then(…)` whole into its preloader.
 	const loadSheet = (): Promise<{ default: HistorySheet }> =>
 		import.meta.env.SSR

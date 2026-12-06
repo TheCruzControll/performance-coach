@@ -3,12 +3,12 @@
 	import { resolve } from '$app/paths';
 	import { navigating } from '$app/state';
 	import Icon from '#lib/ui/components/Icon.svelte';
+	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import CoachNotice from '#lib/ui/coach/CoachNotice.svelte';
 	import LoadingRows from '#lib/ui/coach/LoadingRows.svelte';
 	import { openingWords } from '#lib/ui/coach/coach-notices.ts';
 	import KnowsButton from '../[[thread]]/KnowsButton.svelte';
 	import ProposalsLink from '../[[thread]]/ProposalsLink.svelte';
-	import UsageButton from '../[[thread]]/UsageButton.svelte';
 	import type { ThreadRowView } from '../[[thread]]/words';
 	import type { PageData, PageProps } from './$types';
 
@@ -21,12 +21,17 @@
 	const HOME = resolve('/(app)/coach/[[thread]]', {});
 	const HISTORY = resolve('/(app)/coach/history');
 
+	const USAGE = resolve('/(app)/coach/usage');
+
 	const ready = $derived(data.failed ? null : data);
 
 	/** A conversation opening from this list: the screen is busy until its page renders. */
 	const opening = $derived(
 		navigating.to?.route.id === '/(app)/coach/[[thread]]' && Boolean(navigating.to.params?.thread)
 	);
+
+	/** Usage opening from the About your coach row: the row is busy until its page renders. */
+	const openingUsage = $derived(navigating.to?.route.id === '/(app)/coach/usage');
 
 	let retrying = $state(false);
 	async function retry() {
@@ -101,7 +106,7 @@
 	class="history"
 	data-layout="readable"
 	data-testid="history-screen"
-	aria-busy={opening ? 'true' : undefined}
+	aria-busy={opening || openingUsage ? 'true' : undefined}
 >
 	<header class="top">
 		<a class="back-link" href={HOME} data-testid="coach-back">
@@ -113,7 +118,6 @@
 	<div class="actions">
 		<ProposalsLink />
 		<KnowsButton />
-		<UsageButton />
 	</div>
 	{#if ready}
 		{#await listCode}
@@ -135,11 +139,26 @@
 			{#if rows.length === 0}{@render empty()}{/if}
 			<CoachNotice kind="chunk_failed" onretry={() => listAttempt++} data-testid="list-failed" />
 		{/await}
+		<section class="about" aria-labelledby="about-heading" data-testid="history-about">
+			<h2 id="about-heading" class="label">About your coach</h2>
+			<ListRow
+				title="Usage"
+				href={USAGE}
+				value={openingUsage ? 'Opening…' : undefined}
+				valueTone="muted"
+				aria-busy={openingUsage || undefined}
+				data-testid="usage-link"
+			/>
+		</section>
 	{:else}
 		{@render failed()}
 	{/if}
 	{#if opening}
 		<p class="opening" role="status" data-testid="coach-loading">{openingWords()}</p>
+	{:else if openingUsage}
+		<p class="visually-hidden" role="status" data-testid="coach-loading">
+			{openingWords('Usage')}
+		</p>
 	{/if}
 </div>
 
@@ -198,6 +217,16 @@
 	.recent {
 		display: grid;
 		gap: var(--space-2);
+	}
+
+	/* 28 px under the list: the grid's 20 and this. */
+	.about {
+		padding-top: var(--space-2);
+	}
+
+	.label {
+		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
 	}
 
 	.opening {

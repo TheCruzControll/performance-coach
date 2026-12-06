@@ -109,6 +109,21 @@ export const COACH_A11Y: readonly CoachA11yCase[] = [
 		}
 	},
 	{
+		name: '/coach/usage, today against the daily limit',
+		open: async (page) => {
+			await gotoHydrated(page, '/coach/usage');
+			await expect(page.getByTestId('usage-today')).toBeVisible();
+			await expect(page.getByTestId('usage-limit')).toBeVisible();
+		}
+	},
+	{
+		name: '/coach/usage/answers, every answer',
+		open: async (page) => {
+			await gotoHydrated(page, '/coach/usage/answers');
+			await expect(page.getByRole('heading', { level: 1, name: 'Every answer' })).toBeVisible();
+		}
+	},
+	{
 		name: '/coach/history, Archived conversations open and loaded',
 		open: async (page) => {
 			await gotoHydrated(page, '/coach/history');
