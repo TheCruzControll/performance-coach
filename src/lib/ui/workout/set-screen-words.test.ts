@@ -7,8 +7,10 @@ import {
 	EFFORT_ENDS,
 	EFFORT_LEGEND,
 	EFFORT_SCALE,
+	exerciseStateWords,
 	fewerLabel,
 	findWeightHint,
+	FINISHED_WORDS,
 	historyWords,
 	HOLD_NAME,
 	HOLD_REACHED,
@@ -16,15 +18,18 @@ import {
 	holdReading,
 	lastSetWords,
 	lastTimeWord,
+	minutesLabel,
 	notSavedLine,
 	numberWord,
 	numeralsOf,
 	ofPlanned,
+	openSetsLine,
 	previousDetail,
 	restButton,
 	restHint,
 	restNext,
 	restTimeName,
+	SAVED_HERE,
 	setHint,
 	setLabel,
 	slotStateLine,
@@ -802,5 +807,50 @@ describe('the last set’s count (9.1)', () => {
 		expect(numberWord(20)).toBe('twenty');
 		expect(numberWord(21)).toBe('21');
 		expect(lastSetWords({ planned: 21, done: 21, skipped: 0, extra: 0 })).toBe('21 of 21 sets.');
+	});
+});
+
+describe('an exercise with no set at hand (12)', () => {
+	it('says it ended, and how many of its sets were done', () => {
+		expect(exerciseStateWords({ state: 'skipped', done: 0, planned: 3 })).toEqual({
+			title: 'Skipped',
+			count: '0 of 3 sets done.'
+		});
+		expect(exerciseStateWords({ state: 'stopped', done: 2, planned: 4 })).toEqual({
+			title: 'Stopped',
+			count: '2 of 4 sets done.'
+		});
+	});
+
+	it('says every set is done, in one line', () => {
+		expect(exerciseStateWords({ state: 'planned', done: 4, planned: 4 })).toEqual({
+			title: 'All 4 sets done',
+			count: null
+		});
+		expect(exerciseStateWords({ state: 'swapped', done: 1, planned: 1 }).title).toBe(
+			'All 1 set done'
+		);
+	});
+});
+
+describe('Done and Finished (9.2, 9.3)', () => {
+	it('says how many planned sets Finish leaves open, keeping today’s words', () => {
+		expect(openSetsLine(3)).toBe('3 planned sets are still open. Finishing leaves them not done.');
+		expect(openSetsLine(1)).toBe('1 planned set is still open. Finishing leaves it not done.');
+	});
+
+	it('offers the minutes as a button’s words', () => {
+		expect(minutesLabel(55)).toBe('Use 55 min');
+	});
+
+	it('says where a finished workout is, as E10 draws it, with "device"', () => {
+		expect(SAVED_HERE).toBe('saved on this device');
+		expect(FINISHED_WORDS).toEqual({
+			syncing: 'It’s on its way to your history.',
+			offline: 'It’ll reach your history when you’re back online.',
+			attention: 'A change needs a look before it syncs.',
+			notSaved: 'This device couldn’t save the finish.',
+			changeNotSaved: 'This device couldn’t save a change.'
+		});
 	});
 });

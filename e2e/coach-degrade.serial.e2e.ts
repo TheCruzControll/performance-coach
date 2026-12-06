@@ -152,10 +152,10 @@ async function logWorkout(page: Page, testInfo: TestInfo, fault: CoachFault): Pr
 
 	await page.getByTestId('workout-menu-button').click();
 	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
+	// Done (v2/10g): it says what Finish leaves open, and its Finish is the confirmation.
 	await expect(finishSheet(page)).toBeVisible();
-	await finishSheet(page).getByTestId('finish-anyway').click();
+	await expect(finishSheet(page)).toContainText('planned sets are still open');
 	await expect(page.getByTestId('workout-summary')).toBeVisible();
-	await finishSheet(page).getByRole('radio', { name: '8', exact: true }).check();
 	await finishSheet(page).getByTestId('finish-done').click();
 	await expect(page).toHaveURL(`/progress/workouts/${active!.id}`);
 	await expect(page.getByTestId('workout-detail')).toBeVisible();
@@ -168,7 +168,8 @@ async function expectStored(workoutId: string) {
 		'select status, session_rpe::float8 as session_rpe from workouts where client_id = $1',
 		[workoutId]
 	);
-	expect(workout).toEqual({ status: 'completed', session_rpe: 8 });
+	// The sets' average effort, 8, 7 and 7, half up (v2/10g, Q2).
+	expect(workout).toEqual({ status: 'completed', session_rpe: 7 });
 	const sets = await query<{ key: string; weight: number; reps: number }>(
 		`select x.key, r.weight::float8 as weight, r.reps
 		   from set_records r

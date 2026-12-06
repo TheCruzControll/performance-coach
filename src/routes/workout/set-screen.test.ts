@@ -6,7 +6,7 @@ import { applyLocal, applyMutation, replay, viewOf } from '#lib/domain/workout/p
 import type { WorkoutState } from '#lib/domain/workout/project.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
 import { effortEdit, logSet } from './log.ts';
-import { doneValues, setScreenOf, slotOnScreen, unsavedOf } from './set-screen.ts';
+import { doneValues, exerciseStateOf, setScreenOf, slotOnScreen, unsavedOf } from './set-screen.ts';
 
 const KIT = workoutDayKits({ date: '2026-11-06' }).strength;
 const W = '00000000-0000-4000-8000-0000000000f2';
@@ -268,6 +268,27 @@ describe('a warm-up set (4.3)', () => {
 		expect(s.line).toBe('Back squat · warm-up');
 		expect(s.hint).toBe('Warm-ups don’t count toward records');
 		expect(s.history).toBe(false);
+	});
+});
+
+describe('exerciseStateOf (12)', () => {
+	it('draws an exercise with no set at hand: its sets done or skipped, an open one to do', () => {
+		let state = started();
+		for (const index of [1, 2, 3]) state = log(state, 2, index, set({ reps: 10, weight: 100 }));
+		const done = viewOfState(state).slots.find((s) => s.position === 2)!;
+		expect(exerciseStateOf(done)).toEqual({
+			dashes: ['done', 'done', 'done'],
+			dashesName: 'Sets so far: 3 done',
+			done: 3,
+			planned: 3
+		});
+		const stopped = { ...done, state: 'stopped' as const, sets: done.sets.slice(0, 1) };
+		expect(exerciseStateOf(stopped)).toEqual({
+			dashes: ['done', 'todo', 'todo'],
+			dashesName: 'Sets so far: 1 done, 2 to do',
+			done: 1,
+			planned: 3
+		});
 	});
 });
 

@@ -1062,9 +1062,21 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   rest, and a polite status says where it went, the new screen's set ('Next: Romanian deadlift, 8
   reps at RPE 7'); inside a superset a set of A1 announces A2. After an extra set, which never
   moves on by itself, Start next set goes to the exercise its rest names. An exercise reached
-  again once its sets are done says so ('All sets logged', 'Skipped', 'Stopped') and offers the
-  next one, Finish workout or Add a set, and its options while it has not ended, until `v2/10g`
-  draws L1.
+  again with no set at hand keeps the set screen's shape (v2/10g): its name line (its options
+  while it has not ended), its dashes, 'All 4 sets done', or 'Skipped' or 'Stopped' over '2 of 4
+  sets done.', then Start next (Finish when nothing is left) and Add a set.
+- **The last set and the finish** (`FinishScreen`, v2/10g). After the workout's last planned set
+  the screen says 'That was the last set' over its count, with Finish in Done's place and 'Add an
+  exercise'. Finish opens Done in the same column: 'Done' at the display size, the title and the
+  minutes (a button to the Duration sheet, 'Use 55 min'), a sentence (the planned working sets
+  Finish leaves open, as the Sets fact counts them, or a new best's), three facts as rows (Sets,
+  the new best or Heaviest, Average effort), Finish and 'Add a note'. The top line's × becomes
+  '‹ Workout', which goes back, as Escape does. Finished keeps the heading, the facts and the
+  filled button's place and says where the workout is: synced, with 'See it in history'; saved on
+  this device and why it waits; or one red line ('…couldn’t save the finish.', or '…a change.'
+  for another change refused) and Try again. Until this device's write answers the line says
+  nothing. The line keeps the room of its tallest words, so nothing moves as the sync confirms,
+  and the heading takes the focus on each, and again once Try again lands.
 - **The menus.** The × menu: Come back to it later (Today, where the resume bar waits), All
   exercises (`ExercisesSheet`), Add an exercise, the rest's Pause, Resume and Start again, Finish
   workout, Settings and Discard. The label line's menu is the exercise's options
@@ -1082,18 +1094,18 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 
 ### Desktop layout
 
-- **Focus mode at a desk** (v2/10e, Paper 11 "Workout"). From 1024 px the set, the resting screen
-  and the exercise's state sit alone in one 390 px column (`--workout-focus`, set on
-  `main.workout[data-focus]`, never in the global stylesheets), with no side list and no docked
-  timer. The column is centred across the window and down the room under the top line, 40 px
-  above its foot; each block in it pads 28 px at the sides, so the set reads as the phone's.
-  Taller than the room (a short window, large text), it starts under the top line and the page
-  scrolls; it never starts above it. Centred, a screen sits by its own height, so Done is 27 px
-  lower on an exercise's first set than on its next (known-issues). The top line has no bar: the ×
-  sits 48 px in and 40 px down, the clock 48 px from the right edge. The set this device kept is
-  painted in the same column before the app starts. All exercises, the numbers and the set's other
-  sheets are 480 px dialogs centred in the window. The rules are `/workout`'s page CSS and
-  `TopLine`'s, so the run and class pages never carry them.
+- **Focus mode at a desk** (v2/10e, Paper 11 "Workout"). From 1024 px the set, the resting
+  screen, the exercise's state, the last set, Done and Finished (v2/10g) sit alone in one 390 px
+  column (`--workout-focus`, set on `main.workout[data-focus]`, never in the global stylesheets),
+  with no side list and no docked timer. The column is centred across the window and down the
+  room under the top line, 40 px above its foot; each block in it pads 28 px at the sides, so the
+  set reads as the phone's. Taller than the room (a short window, large text), it starts under the
+  top line and the page scrolls; it never starts above it. Centred, a screen sits by its own
+  height, so Done is 27 px lower on an exercise's first set than on its next (known-issues). The
+  top line has no bar: the × sits 48 px in and 40 px down, the clock 48 px from the right edge.
+  The set this device kept is painted in the same column before the app starts. All exercises,
+  the numbers and the set's other sheets are 480 px dialogs centred in the window. The rules are
+  `/workout`'s page CSS and `TopLine`'s, so the run and class pages never carry them.
 - **Run and class pages.** The header spans the page; under it the side column
   (`--content-list`) holds a run's segments beside the main column at the readable width
   (Responsive layout → Screens), which stays 40 rem there (the shell's is 38.5 rem) until `v2/13`.
@@ -1115,7 +1127,7 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `SyncPill`                       | Saved, Saving…, Offline · N pending, Retrying in n s, N need attention, Sign in to sync, Finish adding your passkey: icon and words, a fixed box, a 44 px button to the sync sheet.                                                                                                                         |
 | `ExerciseHistorySheet`           | An exercise's best e1RM (estimated), rep PRs and last performances a page at a time; offline the session this device holds; failed: Retry. Code-split, a centred dialog from 1024 px.                                                                                                                       |
 | `SetScreen`                      | `src/routes/workout`, like the rest. The set as the whole screen (v2/10d): the label line (its options), the dashes (Sets so far), the XL and M numerals (each opens N1), the hint (last time opens the history), Done and one link. A set not saved keeps its values, a red line and Try again.            |
-| `TopLine`                        | Focus mode's top line (v2/10d): the × (the workout menu's trigger), then the sync status and the plain clock at the right, each place kept while its piece loads; the workout's title for assistive tech only; applies `--safe-top` and the side insets; at a desk, 40 px down and 48 px in (v2/10e).       |
+| `TopLine`                        | Focus mode's top line (v2/10d): the × (the workout menu's trigger), or '‹ Workout' on Done (v2/10g), then the sync status and the plain clock, each place kept while its piece loads; the title for assistive tech only; applies `--safe-top` and the side insets; at a desk, 40 px down and 48 px in.      |
 | `RestScreen`                     | The resting screen (v2/10b, `src/routes/workout`): the time left in 112 px numerals over a 3 px bar, exact after a reload; Paused and Rest over; the effort's five radios; the Next row; Start next set (Start set n once over). Tapping the time adds 30 s. Pause, Resume and Reset are the × menu's rows. |
 | `StepperSheet`                   | Changing a number (v2/10c): N1, the set's load and amount as 60 px steppers in a dialog named by the set with no title drawn, and Use 102.5 × 5 (a hold's Log 0:40); N2, How many did you get?, the reps alone and Log 100 × 3.                                                                             |
 | `WhatHappenedSheet`              | What happened? (v2/10c): I got fewer reps (N2 over it), Skip this set, Skip this exercise and Something hurts (the pain sheet over it), each only where it applies; 60 px rows, a chevron on a row that opens a sheet.                                                                                      |
@@ -1132,7 +1144,8 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 | `PlateSheet`                     | The plate calculator from a set row, titled 'Plates per side' with the set named under it, at that set's weight and unit, with this device's bar and plates; focus returns to the row's plate button.                                                                                                       |
 | `SetEditSheet`                   | A logged set's fields, missed reps, RPE and warm-up; Save sends every value, Delete asks first; reused as the Fix editor for set changes.                                                                                                                                                                   |
 | `WorkoutMenu`                    | More, or the top line's × in focus mode (v2/10d), which adds Come back to it later, All exercises and Add an exercise: Finish workout, the rest's rows, Settings (`SettingsSheet`: rest per type, rest on completion, tone, vibration, screen awake) and Discard, which says what it does first.            |
-| `FinishSheet`                    | Open planned sets asked about first; then the `Summary` with the duration, session RPE and notes; Done finishes, and the page shows the completed state, offline too.                                                                                                                                       |
+| `FinishSheet`                    | The run and class pages' finish, and Fix's (v2/10g): open planned sets asked about first; then the `Summary` with the duration, session RPE and notes; Done finishes, and the page shows the completed state, offline too.                                                                                  |
+| `FinishScreen`                   | The strength workout's finish (v2/10g), in the column: Done ('Done', the title and its minutes, a sentence, three facts, Finish and Add a note), then Finished (where the workout is: synced, saved on this device, or not saved with Try again) and Back to Today. Offline too.                            |
 | `StartConflictSheet`             | Another workout in progress: Resume it, or Discard it (what that does said first) and start the new one.                                                                                                                                                                                                    |
 | `SyncIssuesSheet`                | Every change still on the device, in words: Needs attention with why, Fix (the registry's editors and Fix sheets), Try again and Discard (counted first); then Waiting to sync.                                                                                                                             |
 | `RunFixSheet`                    | `src/routes/workout/fix`, like the next two. A refused segment or run log: why first, then its values as `SegmentFields` asks for them (and its RPE and notes); Save re-queues it under the same id.                                                                                                        |

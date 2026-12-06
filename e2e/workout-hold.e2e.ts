@@ -6,11 +6,13 @@
  * Start is the second tap of a double tap, never a Stop. At the target a pulse where the browser
  * can vibrate and a polite 'Time', and the count goes on; from an hour on it steps down a size. The
  * hold is page state: Start writes nothing, a reload of the tab resumes it, and logging, skipping
- * or leaving the set, or the workout, drops it. Its numbers' Log still logs a time typed in, never
- * held. From the shared kit fixture seeded in IndexedDB, the plank its A2. With nothing logged on
- * A1 Pull-up the plank's set 1 is the round's first, so the flow goes on to the pull-up with no
- * rest; with the pull-up's set 1 logged first (`round`), the plank ends the round and its rest
- * follows. Sync is held, so nothing here writes Postgres.
+ * or leaving the set, or the workout, drops it; leaving the workout drops it as the navigation
+ * starts, so offline, and when SvelteKit turns Minimise into a full page load, it goes too. Its
+ * numbers' Log still logs a time typed in, never held. From the shared kit fixture seeded in
+ * IndexedDB, the plank its A2. With nothing logged on A1 Pull-up the plank's set 1 is the round's
+ * first, so the flow goes on to the pull-up with no rest; with the pull-up's set 1 logged first
+ * (`round`), the plank ends the round and its rest follows. Sync is held (offline, nothing is
+ * sent), so nothing here writes Postgres.
  *
  * Time is Playwright's clock, as in workout-rest.e2e.ts: once the store is open it is paused and
  * each step moves it on by hand, so every reading is exact; a paused clock stays paused across a
@@ -443,6 +445,38 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 		expect(await types(page)).toEqual(['workout.start']);
 	});
 
+	test('a Minimise SvelteKit turns into a full load, as a new version lands, ends the hold too', async ({
+		page
+	}) => {
+		await open(page, { pause: false });
+		await start(page);
+		await page.clock.fastForward(5_000);
+		// A new version deployed meanwhile: Today's data does not load, and SvelteKit, finding the new
+		// version, loads /today afresh rather than drawing the error. The workout page unloads
+		// without tearing its view down, so the hold goes as the navigation starts or not at all.
+		const data = (url: URL) => url.pathname === '/today/__data.json';
+		const version = (url: URL) => url.pathname === '/_app/version.json';
+		await page.route(data, (route) =>
+			route.fulfill({ status: 503, json: { message: 'Not now', offline: false } })
+		);
+		await page.route(version, (route) => route.fulfill({ json: { version: 'a-new-version' } }));
+		await page.evaluate(() => Object.assign(window, { __before: true }));
+		await (await openMenu(page)).getByTestId('menu-minimise').click();
+		await expect
+			.poll(() => page.evaluate(() => '__before' in window), { message: 'a full page load' })
+			.toBe(false);
+		await expect(page).toHaveURL(/\/today$/);
+		expect(await keptHold(page)).toBeNull();
+		await page.unroute(data);
+		await page.unroute(version);
+		await gotoWorkout(page);
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await expect(exerciseName(page)).toHaveText('A2 Plank');
+		await expect(done(page)).toHaveText('Start');
+		await expect(hold(page)).toHaveCount(0);
+		expect(await types(page)).toEqual(['workout.start']);
+	});
+
 	test('Start by a click leaves the focus on Stop, in its place, and Stop goes on to the partner', async ({
 		page
 	}) => {
@@ -489,4 +523,40 @@ test.describe('holding a timed set (IndexedDB only)', () => {
 			expect(await audit(page), 'past the target').toEqual([]);
 		});
 	}
+});
+
+test.describe('leaving a hold offline (Chromium: the worker in control)', () => {
+	// Playwright emulates offline for service-worker traffic only in Chromium.
+	test.skip(({ browserName }) => browserName !== 'chromium', 'offline emulation is Chromium-only');
+
+	test('offline, Minimise ends the hold: Today’s data is the worker’s offline answer, and back on the plank it is to Start again', async ({
+		page,
+		context
+	}) => {
+		// The app once online, so its worker installs and precaches the workout page; then the
+		// network goes, before the workout exists, so nothing of it reaches the server.
+		await page.goto('/workout');
+		await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
+			timeout: 15_000
+		});
+		await context.setOffline(true);
+		await page.waitForFunction(() => !navigator.onLine);
+		await seedWorkout(page, kit, { position: PLANK });
+		await page.goto('/workout');
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await expect(exerciseName(page)).toHaveText('A2 Plank');
+		await start(page);
+		await expect(held(page)).not.toHaveText('0:00');
+		await (await openMenu(page)).getByTestId('menu-minimise').click();
+		await expect(page).toHaveURL(/\/today$/);
+		await expect.poll(() => keptHold(page)).toBeNull();
+		// Back from the precache, still offline: the plank's Start, not a hold that counted the
+		// time away.
+		await page.goto('/workout');
+		await expect(page.locator('main#main[data-store]')).toBeAttached();
+		await expect(exerciseName(page)).toHaveText('A2 Plank');
+		await expect(done(page)).toHaveText('Start');
+		await expect(hold(page)).toHaveCount(0);
+		expect(await types(page)).toEqual(['workout.start']);
+	});
 });

@@ -39,8 +39,14 @@ export type Restore =
 /** Loads a code-split chunk, or answers null when it is gone (the page's loader says so). */
 export type ChunkLoad = <T>(load: () => Promise<T>) => Promise<T | null>;
 
-/** A write through the store, now or once it opens (ActiveWorkout.write). */
-export type StoreWrite = (run: (store: WorkoutStore) => unknown, key?: string) => void;
+/**
+ * A write through the store, now or once it opens (ActiveWorkout.write). What it returns takes the
+ * write back while it still waits for the store (the screen that asked for it is gone), and does
+ * nothing once it has run.
+ */
+export type StoreWrite = (run: (store: WorkoutStore) => unknown, key?: string) => () => void;
+
+const NOTHING_TO_TAKE_BACK = () => {};
 
 /**
  * The strength view's rows in the × menu (v2/10d, 7.3): All exercises (when there is one) and Add
@@ -149,12 +155,22 @@ export class ActiveWorkout {
 	/**
 	 * Runs `run` with the store: at once when it is open, else as connect() opens it, so a tap that
 	 * comes first is never lost. A write with the `key` of one still waiting is the same tap again
-	 * (nothing on screen has changed since) and waits no second time.
+	 * (nothing on screen has changed since) and waits no second time. The function it returns takes
+	 * a waiting write back, so it never runs (Done left before the store opened, v2/10g).
 	 */
 	write: StoreWrite = (run, key) => {
-		if (this.store) return void run(this.store);
-		if (key !== undefined && this.#early.some((early) => early.key === key)) return;
-		this.#early.push({ run, key });
+		if (this.store) {
+			run(this.store);
+			return NOTHING_TO_TAKE_BACK;
+		}
+		if (key !== undefined && this.#early.some((early) => early.key === key)) {
+			return NOTHING_TO_TAKE_BACK;
+		}
+		const early = { run, key };
+		this.#early.push(early);
+		return () => {
+			this.#early = this.#early.filter((other) => other !== early);
+		};
 	};
 
 	/** A chunk of this build is gone: only a reload continues. */

@@ -312,7 +312,7 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 		await expect(setScreen(page).getByTestId('set-name')).toBeVisible();
 		await expect(heading(page)).toHaveText('Leg press');
 		await goToExercise(page, 'Back squat');
-		await expect(page.getByTestId('exercise-done')).toHaveText('All sets logged');
+		await expect(page.getByTestId('exercise-done')).toHaveText('All 4 sets done');
 		await openSets(page);
 		await expect(setRows(page)).toHaveText([
 			/100 kg × 5 reps · RPE 8/,
@@ -471,11 +471,17 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 	await test.step('7. Finish: the summary, then Done stores the workout', async () => {
 		await page.getByTestId('workout-menu-button').click();
 		await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
+		// Done (v2/10g, F1) is the screen: it says the planned sets Finish leaves open, and its
+		// Finish is the confirmation. No session question: the effort is the sets' average (Q2).
 		await expect(finishSheet(page)).toBeVisible();
 		await expect(finishSheet(page)).toContainText('planned sets are still open');
-		await finishSheet(page).getByTestId('finish-anyway').click();
 		await expect(page.getByTestId('workout-summary')).toBeVisible();
-		await finishSheet(page).getByRole('radio', { name: '8', exact: true }).check();
+		await expect(finishSheet(page).getByRole('radio')).toHaveCount(0);
+		const effort = finishSheet(page)
+			.getByTestId('finish-fact')
+			.filter({ hasText: 'Average effort' });
+		await expect(effort).toHaveText(/^\s*Average effort\s*\d+ of 10\s*$/);
+		const shown = Number(/(\d+) of 10/.exec((await effort.textContent()) ?? '')![1]);
 		await shoot(page, testInfo, 'summary');
 		await finishSheet(page).getByTestId('finish-done').click();
 		await historyAfterDone(page);
@@ -486,7 +492,20 @@ async function strengthJourney(page: Page, request: APIRequestContext, testInfo:
 			'select status, session_rpe::float8 as session_rpe from workouts where client_id = $1',
 			[workoutId]
 		);
-		expect(row).toEqual({ status: 'completed', session_rpe: 8 });
+		// The session RPE stored is the average effort Done showed: the rated working sets' mean,
+		// rounded half up.
+		const rated = await query<{ rpe: number }>(
+			`select r.rpe::float8 as rpe
+			   from set_records r join workouts w on w.id = r.workout_id
+			  where w.client_id = $1 and r.deleted_at is null and not r.is_skipped
+			    and not r.is_warmup and r.rpe is not null`,
+			[workoutId]
+		);
+		expect(rated.length).toBeGreaterThan(0);
+		const mean = rated.reduce((sum, set) => sum + set.rpe, 0) / rated.length;
+		const average = Math.floor(Number(mean.toFixed(6)) + 0.5);
+		expect(shown).toBe(average);
+		expect(row).toEqual({ status: 'completed', session_rpe: average });
 		const sets = await query<{ key: string; weight: number | null; reps: number | null }>(
 			`select x.key, r.weight::float8 as weight, r.reps
 			   from set_records r

@@ -228,6 +228,24 @@ describe('the active workout', () => {
 				page.close();
 			});
 
+			it('runs none taken back while it waits (Done left), and takes its key again afterwards', async () => {
+				const page = await restored();
+				const left = vi.fn();
+				const again = vi.fn();
+				const takeBack = page.write(left, 'finish');
+				takeBack();
+				page.write(again, 'finish');
+
+				const store = (await page.connect(load))!;
+				expect(left).not.toHaveBeenCalled();
+				expect(again).toHaveBeenCalledExactlyOnceWith(store);
+				// Once it has run, taking it back does nothing.
+				const ran = vi.fn();
+				page.write(ran, 'finish')();
+				expect(ran).toHaveBeenCalledOnce();
+				page.close();
+			});
+
 			it('runs none into a workout no longer in progress, nor after the page closed', async () => {
 				const before = await createStore({ table: strengthTable, channel: null });
 				const finish = createMutation(

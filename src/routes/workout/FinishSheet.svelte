@@ -1,7 +1,8 @@
 <!--
   @component
   Finish (loaded on demand: from the menu, or after the last exercise), in a BottomSheet: a
-  centred dialog from 1024 px, Escape closes it and focus returns.
+  centred dialog from 1024 px, Escape closes it and focus returns. The run and class pages' finish,
+  and Fix's for any workout; the strength workout's is FinishScreen.svelte since v2/10g.
   - With planned sets still open it asks first ('2 planned sets are still open'): Keep going, or
     Finish anyway.
   - Then the summary (Summary.svelte) with its fields: the duration (the stopwatch's, or the time

@@ -52,10 +52,10 @@
 	   Shell it would be inlined into the run and class pages too. Qualified by data-focus, as a
 	   stylesheet stays in the document after the app navigates to another workout page. */
 	:global {
-		/* While the view (or the set prepainted for it) is on screen: one full-height column with no
-		   padding of its own. Each screen's blocks pad themselves by the gutter and keep the home
-		   indicator's inset, anchored at the foot. Every other state (the start flow, the empty
-		   page, the completed summary, signed out, App updated, no storage, the skeleton) keeps the
+		/* While the view (or the set prepainted for it), or Finished (v2/10g), is on screen: one
+		   full-height column with no padding of its own. Each screen's blocks pad themselves by the
+		   gutter and keep the home indicator's inset, anchored at the foot. Every other state (the
+		   start flow, the empty page, signed out, App updated, no storage, the skeleton) keeps the
 		   body's gutter and the foot's inset, as without focus. */
 		main.workout[data-focus] > .body[data-view],
 		main.workout[data-focus] > .body:has(> .restoring > .prepaint:not([hidden])) {
@@ -76,6 +76,11 @@
 			display: flex;
 			flex: 1;
 			flex-direction: column;
+		}
+
+		/* The view kept under Done (v2/10g): hidden, at every width. */
+		main.workout[data-focus] > .body > .columns[hidden] {
+			display: none;
 		}
 	}
 

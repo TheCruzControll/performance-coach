@@ -7,10 +7,13 @@
   visually hidden (`title`; 'Workout' while restoring). Each place is kept while its piece loads,
   the × a 44 × 44 box, so the line never moves when they arrive. It applies --safe-top and the
   side safe areas itself, as the workout's header did; at a desk it sits at the window's corners,
-  40 px down and 48 px in (v2/10e). Kind-agnostic, so the run and class pages can take it in
-  v2/13. Keeps `data-testid="workout-header"`, which the safe-area checks read.
+  40 px down and 48 px in (v2/10e). With `back` (Done, before Finish, v2/10g, D12) the ×'s place
+  holds the app's back link instead, '‹ Workout', its way back to the workout. Kind-agnostic, so
+  the run and class pages can take it in v2/13. Keeps `data-testid="workout-header"`, which the
+  safe-area checks read.
 -->
 <script lang="ts">
+	import Icon from '#lib/ui/components/Icon.svelte';
 	import type { Snippet } from 'svelte';
 
 	interface Props {
@@ -18,19 +21,27 @@
 		title: string | null;
 		/** The ×: the workout menu's trigger. */
 		close?: Snippet;
+		/** Back to the workout, in the ×'s place: Done's way back (`keep-going`). */
+		back?: () => void;
 		/** The sync status, once it has loaded. */
 		status?: Snippet;
 		/** The clock, when there is a workout to time and it has loaded. */
 		time?: Snippet;
 	}
 
-	let { title, close, status, time }: Props = $props();
+	let { title, close, back, status, time }: Props = $props();
 </script>
 
 <header class="top" data-testid="workout-header">
 	<h1 class="visually-hidden">{title ?? 'Workout'}</h1>
-	<!-- The ×'s place, kept while the menu loads. -->
-	<div class="close">{@render close?.()}</div>
+	{#if back}
+		<button type="button" class="back-link" onclick={back} data-testid="keep-going"
+			><Icon name="chevron-left" size={16} /> Workout</button
+		>
+	{:else}
+		<!-- The ×'s place, kept while the menu loads. -->
+		<div class="close">{@render close?.()}</div>
+	{/if}
 	<div class="right">
 		{@render status?.()}
 		{@render time?.()}
@@ -57,6 +68,15 @@
 		width: var(--touch-target);
 		height: var(--touch-target);
 		margin-left: calc((var(--touch-target) - 1rem) / -2);
+	}
+
+	/* The app's back link (layout.css), as a button, on the line: no space of its own above it. */
+	.back-link {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
 	}
 
 	/* The rest of the line, the status and the clock at its end: the status arriving beside the

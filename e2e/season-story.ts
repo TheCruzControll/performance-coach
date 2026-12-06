@@ -208,7 +208,10 @@ interface Logged {
 	kind: 'strength' | 'run' | 'other';
 	/** Its planned session's discipline. */
 	discipline: string;
-	/** The session RPE given on the finish sheet. */
+	/**
+	 * The session RPE stored: the finish sheet's for a run or a class, the average effort of its
+	 * rated sets for strength (v2/10g, Q2).
+	 */
 	rpe: number;
 	/** The minutes logged for a run or a class; null for strength, which the stopwatch times. */
 	minutes: number | null;
@@ -1269,7 +1272,8 @@ const nameOnScreen = async (page: Page) =>
  * the loop follows the screen, logging the set at hand by its exercise's name, and never goes to one.
  */
 async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
-	const done = page.getByTestId('exercise-done');
+	// The end: That was the last set (v2/10g, L1), which follows the last Done.
+	const done = page.getByTestId('last-set');
 	const atHand = setScreen(page).or(done).first();
 	await expect(atHand).toBeVisible();
 	if ((await nameOnScreen(page)) !== names[0]) await goToExercise(page, names[0]!);
@@ -1302,17 +1306,17 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 		await afterDone(page, { effort: effortOf(first ? log.rpe : log.rpe - 1) });
 		logged.set(name, logged.get(name)! + 1);
 		// Logged: the screen moved on, to the next set, the superset's partner, or the next
-		// exercise, or the last exercise's state.
+		// exercise, or That was the last set.
 		await expect
 			.poll(async () => (await line.allTextContents()).map((t) => t.trim()).join() !== before, {
 				message: `a ${name} set logged`
 			})
 			.toBe(true);
 	}
-	// Only the workout's last exercise ends on its state: every other one moved on by itself.
+	// Only the workout's last set ends on That was the last set: every other one moved on by itself.
 	await expect(
-		page.getByTestId('up-next-finish'),
-		'the exercise done is the last: nothing is left'
+		done.getByTestId('up-next-finish'),
+		'the set done is the last: nothing is left'
 	).toBeVisible();
 	for (const name of names) expect(logged.get(name), `${name}: its sets logged`).toBeGreaterThan(0);
 }
@@ -1320,27 +1324,42 @@ async function logStrengthSets(page: Page, names: string[], log: LogPlan) {
 /**
  * Finishes the workout from the header's menu, answering the summary, and lands on its History.
  * Every planned set was logged, so Finish asks nothing first ('Finish anyway' is for sets left
- * open): the summary opens at once. `minutes` is what was logged for a run or a class: the
- * Duration the summary offers, from the time logged rather than the stopwatch's minute (#670).
- * Returns the workout's id and how many recovery controls the summary offered (S2).
+ * open): the summary opens at once. A strength workout's finish is Done (v2/10g, F1), whose Finish
+ * asks no session RPE (the sets' average effort is its own, Q2) and says no set is still open; a
+ * run's or a class's is the finish sheet, answered with `sessionRpe`. `minutes` is what was logged
+ * for a run or a class: the Duration the summary offers, from the time logged rather than the
+ * stopwatch's minute (#670). Returns the workout's id and how many recovery controls the summary
+ * offered (S2).
  */
 async function finishWorkout(
 	page: Page,
 	testInfo: TestInfo,
 	shot: string,
-	{ sessionRpe, minutes }: { sessionRpe: number; minutes: number | null }
+	{
+		sessionRpe,
+		minutes,
+		strength
+	}: { sessionRpe: number; minutes: number | null; strength: boolean }
 ) {
 	await page.getByTestId('workout-menu-button').click();
 	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
 	const sheet = page.getByTestId('finish-sheet');
 	await expect(sheet).toBeVisible();
-	const anyway = sheet.getByTestId('finish-anyway');
-	await expect(sheet.getByTestId('workout-summary').or(anyway)).toBeVisible();
-	await expect(anyway, 'Finish asks about no open set: every planned set is logged').toBeHidden();
-	await expect(sheet.getByTestId('workout-summary')).toBeVisible();
-	const radio = sheet.getByRole('radio', { name: String(sessionRpe), exact: true });
-	await expect(radio, `the summary offers session RPE ${sessionRpe}`).toHaveCount(1);
-	await radio.check();
+	if (strength) {
+		await expect(sheet.getByTestId('workout-summary')).toBeVisible();
+		await expect(sheet, 'Finish leaves no set open: every planned set is logged').not.toContainText(
+			'still open'
+		);
+		await expect(sheet.getByRole('radio'), 'Done asks no session RPE').toHaveCount(0);
+	} else {
+		const anyway = sheet.getByTestId('finish-anyway');
+		await expect(sheet.getByTestId('workout-summary').or(anyway)).toBeVisible();
+		await expect(anyway, 'Finish asks about no open set: every planned set is logged').toBeHidden();
+		await expect(sheet.getByTestId('workout-summary')).toBeVisible();
+		const radio = sheet.getByRole('radio', { name: String(sessionRpe), exact: true });
+		await expect(radio, `the summary offers session RPE ${sessionRpe}`).toHaveCount(1);
+		await radio.check();
+	}
 	if (minutes !== null) {
 		// Logged in seconds of stopwatch: the field starts from the time logged, and says so.
 		const duration = stepperIn(sheet, 'summary-duration');
@@ -1466,6 +1485,30 @@ async function logOtherSession(page: Page, minutes: number, rpe: number) {
 }
 
 /**
+ * A strength workout's session RPE as its finish stored it (v2/10g, Q2): the mean of its rated
+ * working sets' effort, rounded half up. Each strength session here rates its sets on their rests,
+ * so it has one; the story's loads then read it.
+ */
+async function averageEffortStored(id: string): Promise<number> {
+	const [workout] = await query<{ rpe: number | null }>(
+		'select session_rpe::float8 as rpe from workouts where client_id::text = $1',
+		[id]
+	);
+	const rated = await query<{ rpe: number }>(
+		`select r.rpe::float8 as rpe
+		   from set_records r join workouts w on w.id = r.workout_id
+		  where w.client_id::text = $1 and r.deleted_at is null and not r.is_skipped
+		    and not r.is_warmup and r.rpe is not null`,
+		[id]
+	);
+	expect(rated.length, 'a strength session’s sets rated on their rests').toBeGreaterThan(0);
+	const mean = rated.reduce((sum, set) => sum + set.rpe, 0) / rated.length;
+	const average = Math.floor(Number(mean.toFixed(6)) + 0.5);
+	expect(workout?.rpe, 'its session RPE is its sets’ average effort').toBe(average);
+	return average;
+}
+
+/**
  * Logs `session` start to finish through its screens. Returns its workout's client id, its kind
  * and the recovery controls its summary offered.
  */
@@ -1498,7 +1541,8 @@ async function logSession(
 	await shoot(page, testInfo, `${shots}-logged`);
 	const { id, recovery } = await finishWorkout(page, testInfo, `${shots}-summary`, {
 		sessionRpe: plan.sessionRpe,
-		minutes
+		minutes,
+		strength: kind === 'strength'
 	});
 	if (kind === 'strength') {
 		// Every set the session planned is stored, live, against its planned exercise, and no other.
@@ -1525,7 +1569,7 @@ async function logSession(
 		week: weekOf(session.date, story.week1),
 		kind,
 		discipline: session.discipline,
-		rpe: plan.sessionRpe,
+		rpe: kind === 'strength' ? await averageEffortStored(id) : plan.sessionRpe,
 		minutes,
 		seconds,
 		segments

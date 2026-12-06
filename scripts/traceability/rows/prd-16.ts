@@ -470,7 +470,7 @@ export const ROWS: readonly Requirement[] = [
 			}
 		],
 		gap: signoff(
-			"Cohesion across the app (the workout's finish is still v1 until v2/10g, its run and class pages until v2/13; Progress's This week is still the legacy Section and Stat until v2/14)"
+			"Cohesion across the app (the workout's run and class pages, their finish included, are still v1 until v2/13; Progress's This week is still the legacy Section and Stat until v2/14)"
 		)
 	}
 ];
