@@ -9,13 +9,19 @@
   Save is the one way to save. It posts `{ setId, values }` to the page's `fixSet` action and
   waits: accepted, the editor closes, the detail is read again (its rows, sentence and numbers
   change), and a toast says what changed; refused or offline, the editor stays open with one red
-  line (the server's first field error, or the words for no network). Focus goes back to the Fix
-  button when the sheet that opened from it closes. This device's own copy of a workout it
-  finished keeps the numbers as logged (docs/known-issues.md).
+  line (the server's first field error, or the words for no network); a refusal that arrives after
+  the owner closed the editor meanwhile is a danger toast instead, so it is never silent. Only a
+  `success` is saved: the guard's redirect (the session ended) is handed to `applyAction`, with no
+  toast. A save that changed nothing closes without one. Focus goes back to the Fix button when
+  the sheet that opened from it closes; a step change moves it to the sheet, so the new title is
+  read. This device's own copy of a workout it finished keeps the numbers as logged
+  (docs/known-issues.md).
 -->
 <script lang="ts">
+	import { applyAction, type ActionResult } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { post, toOutcome } from '#lib/client/profile-form.ts';
+	import { tick } from 'svelte';
+	import { post } from '#lib/client/profile-form.ts';
 	import { DEFAULT_LOAD_INCREMENT } from '#lib/domain/units.ts';
 	import type { LoggedSet } from '#lib/domain/workout/index.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
@@ -23,6 +29,7 @@
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import type SetEditSheet from '../../../../workout/SetEditSheet.svelte';
 	import type { FixSetView, WorkoutDetailView } from './history.server';
+	import { fixOutcome, NO_SAVE, type FixOutcome } from './fix-outcome.ts';
 	import { inSentence } from './past-words.ts';
 
 	interface Props {
@@ -34,8 +41,6 @@
 	}
 
 	let { open = $bindable(), fix, returnTo }: Props = $props();
-
-	const NO_SAVE = 'Couldn’t save that change. Check your connection, then try again.';
 
 	let step = $state<'menu' | 'sets'>('menu');
 	/** The set asked for, with its exercise: what the editor opens on. */
@@ -80,22 +85,50 @@
 	const changed = (set: FixSetView, name: string) =>
 		`${set.label === 'Warm-up' ? 'The warm-up' : set.label} of ${inSentence(name)} changed`;
 
+	/** A step change keeps the sheet: focus moves to it, so the new title is read. */
+	function showSets(event: MouseEvent) {
+		const sheet = (event.currentTarget as HTMLElement).closest<HTMLElement>('.sheet');
+		step = 'sets';
+		void tick().then(() => sheet?.focus());
+	}
+
+	/** The one red line in the editor; with the editor already closed, a toast, so it is seen. */
+	function refuse(message: string) {
+		saveError = message;
+		if (!editing) toast.show(message, { tone: 'danger' });
+	}
+
 	async function save(values: LoggedSet) {
 		if (!picked || saving) return;
 		const { set, exercise } = picked;
 		saving = true;
 		saveError = undefined;
 		try {
-			const outcome = toOutcome(await post('?/fixSet', { setId: set.id, values }));
-			if (!outcome.ok) {
-				saveError = Object.values(outcome.errors)[0] ?? outcome.failed ?? NO_SAVE;
+			let result: ActionResult | undefined;
+			let outcome: FixOutcome;
+			try {
+				result = await post('?/fixSet', { setId: set.id, values });
+				outcome = fixOutcome(result);
+			} catch {
+				outcome = { kind: 'refused', message: NO_SAVE };
+			}
+			if (outcome.kind === 'redirect') {
+				// The session ended: nothing was written. Sign in again; no toast, the editor stays.
+				if (result) await applyAction(result);
+				return;
+			}
+			if (outcome.kind === 'refused') {
+				refuse(outcome.message);
 				return;
 			}
 			editing = false;
-			await invalidateAll();
-			toast.show(changed(set, exercise.name));
-		} catch {
-			saveError = NO_SAVE;
+			try {
+				await invalidateAll();
+			} catch {
+				// Saved all the same: the detail is read again on the next visit.
+			}
+			// The values held: nothing was written, so there is nothing to say changed.
+			if (outcome.changed) toast.show(changed(set, exercise.name));
 		} finally {
 			saving = false;
 		}
@@ -117,7 +150,7 @@
 					data-testid="fix-change-set"
 					onpointerenter={() => void loadEditor().catch(() => {})}
 					onfocus={() => void loadEditor().catch(() => {})}
-					onclick={() => (step = 'sets')}
+					onclick={showSets}
 				>
 					Change a set I logged wrong
 				</button>
@@ -138,10 +171,12 @@
 								onclick={() => pick(set, group.exercise)}
 							>
 								<span class="set">
-									{set.label}<span class="visually-hidden"> of {group.exercise.name}</span>
+									{set.label}<span class="visually-hidden"> of {group.exercise.name},</span>
 								</span>
 								<span class="what">{set.what}</span>
-								<span class="rpe">{set.rpe ?? ''}</span>
+								<span class="rpe"
+									>{#if set.rpe}<span class="visually-hidden">, </span>{set.rpe}{/if}</span
+								>
 								<Icon name="chevron-right" size={14} />
 							</button>
 						</li>

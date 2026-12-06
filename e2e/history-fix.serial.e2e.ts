@@ -238,14 +238,19 @@ test.describe('Fix on a strength session', () => {
 		// Which set?: Set 1 and Set 2 by their exercise; the skipped set is absent.
 		await page.getByTestId('fix-change-set').click();
 		await expect(fixSheet(page).getByRole('heading', { name: 'Which set?' })).toBeVisible();
+		// The step change removed the focused button: focus is on the sheet, so its title is read.
+		await expect(fixSheet(page).locator('.sheet')).toBeFocused();
 		await expect(fixSheet(page).getByTestId('fix-sets')).toHaveCount(1);
 		await expect(fixSheet(page).getByTestId('fix-sets')).toContainText(squat.name);
 		const sets = fixSheet(page).getByTestId('fix-set');
 		await expect(sets).toHaveCount(2);
-		await expect(sets.nth(0)).toHaveText(/^\s*Set 1\s*of Back squat\s*60 kg × 5\s*$/);
-		await expect(sets.nth(1)).toHaveText(/^\s*Set 2\s*of Back squat\s*100 kg × 5\s*RPE 8\s*$/);
+		await expect(sets.nth(0)).toHaveText(/^\s*Set 1\s*of Back squat,\s*60 kg × 5\s*$/);
+		await expect(sets.nth(1)).toHaveText(/^\s*Set 2\s*of Back squat,\s*100 kg × 5\s*,\s*RPE 8\s*$/);
+		// The name is the drawn words with the commas a screen reader pauses at (hidden words are
+		// absolutely placed, so the name may hold a space before the one that follows a value).
+		await expect(sets.nth(0)).toHaveAccessibleName(/^Set 1 of Back squat,\s*60 kg × 5$/);
 		await expect(sets.nth(1)).toHaveAccessibleName(
-			/^Set 2 of Back squat\s*,?\s*100 kg × 5\s*,?\s*RPE 8$/
+			/^Set 2 of Back squat,\s*100 kg × 5\s*,\s*RPE 8$/
 		);
 		await expect(fixSheet(page)).not.toContainText('Skipped');
 
@@ -316,6 +321,38 @@ test.describe('Fix on a strength session', () => {
 		await expect(editor(page)).toBeHidden();
 		await expect(toastWith(page, 'Set 2 of back squat changed')).toBeVisible();
 		expect((await stored(squat.second))[0]!.reps).toBe(6);
+	});
+
+	test('a save the session refuses is not told as saved: sign-in, no toast, nothing written', async ({
+		page
+	}) => {
+		await gotoHydrated(page, path);
+		await openEditor(page);
+		await enter(page, 'edit-amount', '6');
+		// The session ends while the page is open: the guard answers the POST with a redirect.
+		await page.context().clearCookies();
+		await editor(page).getByTestId('save-set').click();
+		await expect(page).toHaveURL(/\/\?next=/);
+		await expect(toastWith(page, 'changed')).toHaveCount(0);
+		expect((await stored(squat.second))[0]!.reps).toBe(5);
+	});
+
+	test('a save of the same values closes the editor and says nothing changed', async ({ page }) => {
+		await gotoHydrated(page, path);
+		await openEditor(page);
+		await editor(page).getByTestId('save-set').click();
+		await expect(editor(page)).toBeHidden();
+		await expect(fixOpen(page)).toBeFocused();
+		await page.waitForTimeout(700); // the detail is read again, where the toast would follow
+		await expect(toastWith(page, 'changed')).toHaveCount(0);
+		expect((await stored(squat.second))[0]!.reps).toBe(5);
+		const audit = await query(
+			`select actor from training_audit where table_name = 'set_records'
+				and row_id = (select id::text from set_records where client_mutation_id = $1)
+				and action = 'update'`,
+			[squat.second]
+		);
+		expect(audit).toEqual([]);
 	});
 
 	test('Escape on any step closes the sheet and gives the focus back to Fix', async ({ page }) => {

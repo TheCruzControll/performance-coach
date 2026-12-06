@@ -366,9 +366,18 @@ and updates milestones.md.
   no network or a refusal the editor stays with one red line. `SetEditSheet` gains `deletable`,
   `saveError` and `saving` (optional; the workout and the sync sheet pass none and are unchanged).
   The offline outbox and the sync files are not touched. This device's copy of a workout it
-  finished keeps the old numbers (`docs/known-issues.md`). The integration test
-  (`fix-set.test.ts`) and the unit tests passed locally; `history-fix.serial`, the axe and the
-  budgets are CI's to prove.
+  finished keeps the old numbers (`docs/known-issues.md`). Fix round 1 (the review of PR 822): only
+  a `success` is saved (`fix-outcome.ts`; the guard's redirect, when the session has ended, goes to
+  sign-in with no toast and the editor stays), a save of the same values closes without a toast,
+  focus moves to the sheet when 'Which set?' replaces the first step, a refusal that arrives after
+  the editor was closed is a danger toast, and a set's name reads 'Set 2 of Back squat, 100 kg × 5,
+  RPE 8'. CI measured the first head (run 47666231452) at the precache of 292 files and 1,085.0 KB
+  decoded (459.5 KB gzip), against main's 292 files and 1,084.6 KB (run 47664521070): +0.4 KB, where
+  spec 16.4 allowed `SetEditSheet` 0.1 KB. The third prop, `saving`, and its red line cost the rest.
+  `v2/11`'s C3 restyle of `SetEditSheet` must keep `deletable`, `saveError` and `saving`: without
+  `saving` Save closes the editor before the answer and a refused fix vanishes with it. The
+  integration test (`fix-set.test.ts`) and the unit tests passed locally; `history-fix.serial` and
+  the axe are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done

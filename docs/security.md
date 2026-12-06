@@ -414,15 +414,20 @@ docs/architecture.md "Training model (M3)"):
 - **Deleting the owner is refused**: its cascade reaches guarded tables. `pnpm auth:reset-owner`
   keeps the owner row and all training data, so a reset never needs a delete. Erasing training
   history is a deliberate maintenance step outside the app.
-- **A finished workout's set can be corrected by the owner, and nowhere else** (v2/16e, History's
-  Fix). The form action `?/fixSet` of `/progress/workouts/[[id]]` is owner only (the deny-by-default
-  guard, SvelteKit's origin check and `ownerId`: a recovery session or none is a 401), reads its
-  JSON `payload` `{ setId, values }`, and `fixCompletedSet` (`services/workouts/fix.ts`) locks the
-  workout and the set and refuses, as not found and with nothing written, another owner's rows, a
-  set of another workout, a skipped or a deleted set, and a workout that is not completed or is
-  deleted. The values go through `editSet`'s own rules (a field the rules refuse is a 400 with its
-  path), and the change is a `training_audit` row with actor `owner`. No delete is offered, and no
-  outbox mutation is involved.
+- **A finished workout's set can be corrected by the owner from History** (v2/16e, History's
+  Fix). The form action `?/fixSet` of `/progress/workouts/[[id]]` is owner only. Through the app,
+  the deny-by-default guard stops a request with no session (a redirect to sign-in) or a recovery
+  session (a redirect to its new-passkey page) before the action runs, as an action-result
+  redirect for a JSON POST, which the client treats as nothing saved; `ownerId` is the second
+  lock and answers 401 when the action is reached without an owner session (the integration test
+  calls it directly), after SvelteKit's origin check. The action reads its JSON `payload`
+  `{ setId, values }`, and `fixCompletedSet` (`services/workouts/fix.ts`) locks the workout and
+  the set and refuses, as not found and with nothing written, another owner's rows, a set of
+  another workout, a skipped or a deleted set, and a workout that is not completed or is deleted.
+  The values go through `editSet`'s own rules (a field the rules refuse is a 400 with its path),
+  and the change is a `training_audit` row with actor `owner`. History is the only screen that
+  offers the correction and it offers no delete; the sync engine's `set.edit` can still change a
+  finished workout's set from a device, and the last write wins. No outbox mutation is involved.
 - **Pain reports** (`pain_reports`, M4) are health data: where it hurt, severity, what the owner
   chose and a free-text note (1 to 500 characters). Owner-scoped, audited in `training_audit`,
   never hard-deleted, and never stored as an exercise preference.

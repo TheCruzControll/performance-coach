@@ -13,6 +13,8 @@
   leaves out Delete and its confirmation (there is no deleting from History), `saving` (given by a
   host whose save takes a request) makes Save busy and leaves closing to the host, which closes the
   sheet only when the save was accepted, and `saveError` is the line shown first when it was refused.
+  `deletable`, `saving` and `saveError` must survive a restyle: without `saving`, Save closes the
+  sheet before the answer and a refused fix vanishes with it.
 -->
 <script lang="ts">
 	import type { LoggedSet } from '#lib/domain/workout/index.ts';
