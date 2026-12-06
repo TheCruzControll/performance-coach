@@ -399,8 +399,14 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **The precache has little room left after v2/10h (v2/10h).** The first head measured 289
   files and 1,101.3 KB against 1,100 KB, 1.3 KB over, because the stylesheet was inlined into
   `/workout`'s page as well as precached; keeping the import out of the server build brought it to
-  289 files and 1,099.6 KB (run 47637889323), 0.4 KB under. Closes with a decision on what
-  leaves the precache before any later row grows it.
+  289 files and 1,099.6 KB (run 47637889323), 0.4 KB under. The precache rows
+  below it were held back. Returned since, with nothing offline changed: the root layout's
+  stylesheet, which every page inlines and none requests, `/offline`'s inlined copy of
+  `OfflineToday`'s CSS, and the unused brand strokes, about 22 KB and 3 files
+  (docs/performance.md; the measured figure is the budgets job's on that pull request). What is
+  left to choose from is the owner's: the form validators (zod and the profile schemas) and
+  web-vitals are precached for offline use. Closes with that decision, or when a later row needs
+  more than the room the budgets job then shows.
 - **Another tab can start the overview's session while it shows (v2/10h).** Start in tab A,
   then Start in tab B: tab B's write is refused and it offers 'Discard and start' for the very
   workout the owner is logging in tab A, where a fresh link would resume it. The overview can
