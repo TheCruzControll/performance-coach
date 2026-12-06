@@ -108,16 +108,6 @@ export type DashboardView = 'consistency' | 'load' | 'running' | 'strength';
 export const dashboardPath = (view: DashboardView, period: Period) =>
 	`/progress?view=${view}&period=${period}`;
 
-/**
- * Where an answer of trends links: Running when running distance is its only trend, which Running
- * draws; otherwise Training load, which draws the minutes and the load.
- */
-export const trendsDashboard = (trends: readonly Pick<Trend, 'metric'>[], period: Period) =>
-	dashboardPath(
-		trends.length > 0 && trends.every((t) => t.metric === 'running_distance') ? 'running' : 'load',
-		period
-	);
-
 /** A figure's context in the metric catalogue (metrics.ts), as Progress's tiles show it. */
 export interface About {
 	metric: MetricId;
@@ -539,8 +529,7 @@ export async function getTrainingLoad(
  * (TREND_WEEKS by default), from the first week with anything logged, as the general and running
  * dashboards give them for the shortest period that holds those weeks (TREND_PERIODS), each with
  * that dashboard's verdict over its trend window, linked to Training load, which shows the minutes
- * and the load, or to Running when distance is the only trend (trendsDashboard). Insufficient data
- * when nothing was logged in them.
+ * and the load. Insufficient data when nothing was logged in them.
  */
 export async function getPerformanceTrends(
 	ownerId: string,
@@ -602,34 +591,33 @@ export async function getPerformanceTrends(
 		];
 	};
 	const { figures } = general;
-	const trends = [
-		...trend('sessions', 'sessions', 1, logged, figures.sessions),
-		...trend('minutes', 'min', 0.1, logged, figures.training_time, (s) => s / 60),
-		...trend(
-			'session_load',
-			'AU',
-			0.1,
-			logged.filter((s) => known.has(s.id)),
-			figures.srpe_load
-		),
-		...(running
-			? trend(
-					'running_distance',
-					distanceUnit,
-					0.01,
-					runs,
-					{ series: running.mileage.points, trend: running.mileage.trend },
-					(metres) => fromMetres(metres, distanceUnit)
-				)
-			: [])
-	];
 	return {
 		status: 'ok',
 		weeks: { from, to, count },
 		window: weeksOf(general.trendWindow),
 		classifier: TREND_METHOD,
-		trends,
-		dashboard: trendsDashboard(trends, period)
+		trends: [
+			...trend('sessions', 'sessions', 1, logged, figures.sessions),
+			...trend('minutes', 'min', 0.1, logged, figures.training_time, (s) => s / 60),
+			...trend(
+				'session_load',
+				'AU',
+				0.1,
+				logged.filter((s) => known.has(s.id)),
+				figures.srpe_load
+			),
+			...(running
+				? trend(
+						'running_distance',
+						distanceUnit,
+						0.01,
+						runs,
+						{ series: running.mileage.points, trend: running.mileage.trend },
+						(metres) => fromMetres(metres, distanceUnit)
+					)
+				: [])
+		],
+		dashboard: dashboardPath('load', period)
 	};
 }
 
