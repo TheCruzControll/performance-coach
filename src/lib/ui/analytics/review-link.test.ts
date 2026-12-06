@@ -40,7 +40,6 @@ describe('the links into Reviews', () => {
 			'the next block’s card',
 			'../../../routes/(app)/progress/reviews/[[key]]/NextCycleCard.svelte'
 		],
-		['the next week’s card', '../../../routes/(app)/progress/reviews/[[key]]/NextWeekCard.svelte'],
 		['a proposal’s card in the coach', '../coach/ProposalCard.svelte'],
 		['a proposal’s own page', '../../../routes/(app)/coach/proposals/[[id]]/Detail.svelte'],
 		['a coach answer’s source rows', '../coach/SourcesSheet.svelte'],
@@ -48,5 +47,10 @@ describe('the links into Reviews', () => {
 		['the review prompt', './ReviewPrompt.svelte']
 	])('%s say data-sveltekit-preload-data off', (_, path) => {
 		expect(source(path)).toMatch(/data-sveltekit-preload-data=(\{reviewLinkPreload\(|"off")/);
+	});
+	it('the next week’s rows into Reviews (a cycle review) are composed with it, on the server', () => {
+		expect(source('../../../routes/(app)/progress/reviews/[[key]]/next-week-facts.ts')).toMatch(
+			/preload: reviewLinkPreload\(href\)/
+		);
 	});
 });

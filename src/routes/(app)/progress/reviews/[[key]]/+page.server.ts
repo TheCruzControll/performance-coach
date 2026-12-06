@@ -105,7 +105,7 @@ export const actions = {
 		if (!result.ok) return fail(result.status, result.data);
 		redirect(303, resolve('/(app)/progress/reviews/[[key]]', { key: event.params.key }));
 	},
-	/** Generate next week from the ticked changes (forms/reviews.ts). */
+	/** Change next week to the changes taken (forms/reviews.ts choicesOf). */
 	decide: (event) => decide(event, 'decide'),
 	/** Keep next week as planned, with an optional reason. */
 	keep: (event) => decide(event, 'keep'),
@@ -139,7 +139,7 @@ async function decide(
 	if (key?.kind !== 'weekly') return fail(404, { reason: 'not_found' as const });
 	const form = await request.formData();
 	const result = await decideReview(owner, { form, mode, weekStartsOn: key.weekStartsOn });
-	// Posted without JavaScript (or before the card's script loaded): Train, as the toast would.
+	// Posted without JavaScript (or before the decision's script loaded): Train, as the toast would.
 	const href = 'href' in result && result.href;
 	if (href && !request.headers.has('x-sveltekit-action')) redirect(303, href);
 	return result;

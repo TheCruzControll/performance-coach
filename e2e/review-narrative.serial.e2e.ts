@@ -333,6 +333,27 @@ test.describe('a weekly review', () => {
 			await expectNoSideScroll(page);
 		});
 
+		// The other notices (spec 6.3), those with no action and the rate limit's: one paragraph in the
+		// column, the rows below it intact.
+		for (const [fault, words] of [
+			['disabled', 'The coach is off for now'],
+			['not_launched', 'Your coach is getting ready'],
+			['budget', 'Today’s coach budget is used up'],
+			['rate_limited', 'too many questions in a short time']
+		] as const) {
+			test(`${fault}: its notice fits the column`, async ({ page, request }) => {
+				await setCoachFault(request, fault);
+				await gotoHydrated(page, url);
+				const notice = writeUp(page).getByTestId('write-up-notice');
+				await expect(notice).toContainText(words, { timeout: 15_000 });
+				const box = await boxOf(notice);
+				expect(box.x, 'the notice inside the column').toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width, 'the notice inside the column').toBeLessThanOrEqual(320);
+				await expect(page.getByTestId('review-adherence')).toBeVisible();
+				await expectNoSideScroll(page);
+			});
+		}
+
 		test('a failure and its Try again fit', async ({ page, request }) => {
 			await setCoachFault(request, 'error');
 			await gotoHydrated(page, url);

@@ -57,8 +57,9 @@ describe("next week's card", () => {
 			{
 				id: 'load:a:2',
 				label: 'Bench press, working',
-				before: '3 × 5 @ RPE 8, 85 kg',
-				after: '3 × 5 @ RPE 8, 87.5 kg',
+				// What changes, cut from the row's whole set (next-week-rows.test.ts, on the diff's own words).
+				before: '85 kg',
+				after: '87.5 kg',
 				why: 'Why load:a:2',
 				half: '86.25 kg',
 				passed: null
@@ -139,6 +140,7 @@ describe("next week's card", () => {
 			state: 'applied',
 			title: 'Next week updated · version 4',
 			link: { href: '/train/history/4', label: 'See version 4 in History' },
+			version: 4,
 			items: []
 		});
 	});
@@ -149,10 +151,13 @@ describe("next week's card", () => {
 		expect(nextWeekView(view({ decision: rejected, proposal: note }), [], TODAY)).toMatchObject({
 			state: 'rejected',
 			title: 'Kept as planned',
-			words: 'A race on Saturday'
+			words: 'A race on Saturday',
+			note: 'A race on Saturday'
 		});
+		// No reason given: the card's words are the default, and there is no note to quote.
 		expect(nextWeekView(view({ decision: rejected }), [], TODAY)).toMatchObject({
-			words: 'Next week stays as planned.'
+			words: 'Next week stays as planned.',
+			note: null
 		});
 		const superseded = { state: 'superseded', proposalId: HEAD, reason: 'program_changed' };
 		expect(nextWeekView(view({ decision: superseded }), [], TODAY)).toMatchObject({

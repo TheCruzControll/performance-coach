@@ -47,7 +47,7 @@ export const ROWS: readonly Requirement[] = [
 		surface: 'screen',
 		meets: [
 			'src/routes/(app)/progress/reviews/[[key]]/WeeklyReview.svelte',
-			'src/routes/(app)/progress/reviews/[[key]]/NextWeekCard.svelte'
+			'src/routes/(app)/progress/reviews/[[key]]/NextWeek.svelte'
 		],
 		proof: [
 			{

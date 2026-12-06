@@ -7,8 +7,8 @@
  *    ready'), to Progress → Reviews, whose list has already written it: its row opens it. Adherence
  *    equals the SQL oracle, and the coach's write-up (the MockProvider) says the same; planned
  *    against completed are the Sessions page of the week in detail.
- * 3. One bench change at its half step, the other bench change left out, the rest kept;
- *    Generate next week.
+ * 3. One bench change at its half step, the other bench change left out, the rest kept, each
+ *    through its own sheet; Change next week.
  * 4. Train's next week: the notice with every applied why; the halved session at 86.25 kg, the
  *    left-out one still at 85 kg.
  * 5. History: version 2 with every why (the review's own decision included), current; version 1
@@ -16,8 +16,8 @@
  *    and it leads back to the review, which reads applied.
  * 6. M5's inbox: the applied revision labelled 'Weekly review', 'Applied as version 2'.
  * The reviews oracle (e2e/oracles/reviews.ts) counts the versions and reads the proposal chain.
- * Then review-aged (decided late in the week): the passed changes are struck through, Generate
- * applies the rest, and Train's notice lists only those. Every step is captured.
+ * Then review-aged (decided late in the week): the passed changes are rows that open nothing,
+ * Change next week applies the rest, and Train's notice lists only those. Every step is captured.
  *
  * Serial: the history is the one owner's, which every browser and worker shares. No request is
  * held or faked, so the service worker stays on.
@@ -26,6 +26,7 @@ import { expect, test, type APIRequestContext, type Page, type TestInfo } from '
 import { addDays, mondayOf } from '../src/lib/domain/calendar';
 import { seedAnalytics } from './analytics-support';
 import { DESKTOP, expectNoSideScroll, isDesktopPage } from './desktop';
+import { changeRows, pickInSheet, rowsOffering } from './next-week-support';
 import { adherence } from './oracles/general';
 import { programVersions, proposalChain, weeklyReviews } from './oracles/reviews';
 import { ANALYTICS_TZ, query, resetReviews, type ReviewTarget } from './review-support';
@@ -38,7 +39,7 @@ test.describe.configure({ mode: 'serial', timeout: 240_000 });
 
 const LIST = '/progress/reviews';
 const INBOX = '/coach/proposals';
-const HALF = 'Half step · 86.25 kg';
+const HALF = 'Half step, 86.25 kg';
 
 interface Seeded {
 	programId: string;
@@ -67,8 +68,9 @@ const todayDay = (page: Page) => page.getByTestId('today-day');
 /** Today's one line for a week to review, to Progress → Reviews. */
 const reviewLine = (page: Page) => page.locator('[data-testid="today-line"][data-kind="review"]');
 const card = (page: Page) => page.getByTestId('review-next-week');
-const items = (page: Page) => page.getByTestId('review-next-item');
-const passedItems = (page: Page) => items(page).filter({ has: page.locator('input:disabled') });
+const items = changeRows;
+/** A change whose session has passed is a static row: it has no button to open a sheet. */
+const passedItems = (page: Page) => items(page).filter({ hasNot: page.getByRole('button') });
 const notice = (page: Page) => page.getByTestId('review-notice');
 /** Train's week note, the sheet the week's one line opens, holding the review's notice. */
 async function openNotice(page: Page) {
@@ -235,13 +237,21 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		await expect(page).toHaveURL(new RegExp(`${LIST}/w-${week}$`));
 	});
 
-	await test.step('3. one bench change at its half step, the other left out; Generate next week', async () => {
+	await test.step('3. one bench change at its half step, the other left out, each in its sheet; Change next week', async () => {
 		await expect(card(page)).toHaveAttribute('data-state', 'open');
 		total = await items(page).count();
-		const bench = items(page).filter({ hasText: HALF });
-		await expect(bench).toHaveCount(2);
-		await bench.nth(0).getByLabel(HALF).check();
-		await bench.nth(1).locator('input[name="item"]').uncheck();
+		// The two bench changes are the rows whose sheet offers a half step.
+		const bench = await rowsOffering(page, HALF);
+		expect(bench, 'two bench changes offer a half step').toHaveLength(2);
+		const [halved, left] = bench;
+		// Picking closes the sheet and the row says the choice; nothing is saved yet.
+		await pickInSheet(page, halved!, HALF);
+		await expect(halved!).toContainText(HALF);
+		// The row and the sheet say the load that changes, not the whole set ('3 × 5 @ RPE 8, 85 kg, rest 2:30').
+		await expect(left!).toContainText('85 kg to 87.5 kg');
+		await pickInSheet(page, left!, 'Leave it at 85 kg');
+		await expect(left!).toContainText('Left as it is');
+		expect(await programVersions(s.programId)).toHaveLength(1);
 		await card(page).scrollIntoViewIfNeeded();
 		await shoot(page, testInfo, 'review-choices');
 		await page.getByTestId('review-next-generate').click();
@@ -318,7 +328,10 @@ async function weeklyJourney(page: Page, request: APIRequestContext, testInfo: T
 		await notice(page).getByTestId('review-notice-review').click();
 		await expect(page).toHaveURL(new RegExp(`${pageOf(s)}$`));
 		await expect(card(page)).toHaveAttribute('data-state', 'applied');
-		await expect(page.getByTestId('review-next-link')).toHaveAttribute('href', '/train/history/2');
+		await expect(card(page)).toContainText('Changed, version 2');
+		const link = page.getByTestId('review-next-link');
+		await expect(link).toHaveText('See it in your plan');
+		await expect(link).toHaveAttribute('href', '/train/history/2');
 	});
 
 	await test.step('6. M5’s inbox: the applied revision, labelled Weekly review', async () => {
@@ -365,23 +378,23 @@ test.describe('review-aged: decided late in the week', () => {
 	}, testInfo) => {
 		const s = await seed(request, 'review-aged');
 		await gotoHydrated(page, pageOf(s));
+		if ((await card(page).getAttribute('data-state')) === 'all_past') {
+			// From Friday every change has passed: the review says so, and there is no rest to apply.
+			await expect(card(page)).toContainText('Too late to change');
+			await expect(page.getByTestId('review-next-generate')).toHaveCount(0);
+			test.skip(true, 'From Friday: every change has passed, so there is no rest to apply');
+		}
+		await expect(card(page)).toHaveAttribute('data-state', 'partly_past');
 		const total = await items(page).count();
 		const passed = await passedItems(page).count();
 		expect(passed).toBeGreaterThan(0);
 		for (const item of await passedItems(page).all()) {
+			// A passed change is a static row: it says why, and opens no sheet.
 			await expect(item).toContainText(/has passed|has started/);
-			const line = await item
-				.locator('.what')
-				.evaluate((el) => getComputedStyle(el).textDecorationLine);
-			expect(line, 'a passed change is struck through').toContain('line-through');
+			await expect(item.locator('[aria-haspopup]')).toHaveCount(0);
 		}
 		await card(page).scrollIntoViewIfNeeded();
 		await shoot(page, testInfo, 'aged-review');
-		if (passed === total) {
-			await expect(card(page)).toHaveAttribute('data-state', 'all_past');
-			test.skip(true, 'From Friday: every change has passed, so there is no rest to apply');
-		}
-		await expect(card(page)).toHaveAttribute('data-state', 'partly_past');
 		await page.getByTestId('review-next-generate').click();
 		await expect(page).toHaveURL(/\/train/);
 
