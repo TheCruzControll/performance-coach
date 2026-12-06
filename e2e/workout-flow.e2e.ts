@@ -10,7 +10,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type { StrengthKit } from '../src/lib/domain/workout';
-import { DB_NAME, STORES } from '../src/lib/client/workout/names';
 import { boxOf, expectNoSideScroll } from './desktop';
 import { captureScreen } from './support';
 import {
@@ -32,31 +31,9 @@ test.beforeAll(async () => {
 
 const [BACK_SQUAT, LEG_PRESS, , PULL_UP] = [1, 2, 3, 4];
 
-async function setPosition(page: Page, workoutId: string, position: number) {
-	await page.evaluate(
-		async ({ name, store, workoutId, position }) => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open(name);
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
-			const objects = db.transaction(store, 'readwrite').objectStore(store);
-			const read = objects.get(workoutId);
-			await new Promise((resolve) => (read.onsuccess = resolve));
-			const record = read.result as { device: { position: number } };
-			record.device.position = position;
-			objects.put(record);
-			await new Promise((resolve) => (objects.transaction.oncomplete = resolve));
-			db.close();
-		},
-		{ name: DB_NAME, store: STORES.workouts, workoutId, position }
-	);
-}
-
 /** Seeds the workout at `position`, opens /workout and waits until it can log. */
 async function open(page: Page, position = BACK_SQUAT): Promise<string> {
-	const workoutId = await seedWorkout(page, kit);
-	if (position !== BACK_SQUAT) await setPosition(page, workoutId, position);
+	const workoutId = await seedWorkout(page, kit, { position });
 	await gotoWorkout(page);
 	await expect(page.locator('main#main[data-store]')).toBeAttached();
 	await expect(setScreen(page)).toBeVisible();

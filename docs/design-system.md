@@ -980,8 +980,9 @@ program components on a fixture week, their pending and status states included, 
 `WeekLines` on Paper's week. Its Workout section
 shows every `src/lib/ui/workout` component in each state (loaded when it opens), with the set
 screen in every kind of set (barbell, first set, bodyweight, added, assisted, timed, distance,
-warm-up, no weight, an extra set, not saved), the resting screen running, paused and over, and
-buttons that open the set's sheets (v2/10d).
+warm-up, no weight, an extra set, not saved), a timed set's Start holding it and the hold's clock
+alone (v2/10f), the resting screen running, paused and over, and buttons that open the set's
+sheets (v2/10d).
 
 Every screen outside the shell uses `src/routes/AuthScreen.svelte`, Instrument v2's frame (v2/04a
 to v2/04c): one question per screen, an empty room above it, the title and its lede, then one 60 px
@@ -1034,6 +1035,13 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   reps not given yet (drawn as a dash) are asked for in N1, never logged as 0. Tapped before its
   handlers load, it is kept and busy, and the set logs once as they arrive; the iPhone's haptic is
   in the tap either way.
+- **A timed set is held** (`HoldClock`, v2/10f). Its Done reads Start; held, the set's block is
+  the hold (the label line, the time counting up from 0:00 over a bar filling to the set's time,
+  'of 0:45'), the filled button reads Stop and logs the whole seconds held, and the link stays.
+  At the time, a pulse and the tone as the settings allow and a polite 'Time'; the count goes on,
+  and from an hour (h:mm:ss) the time is the numeral L's 64 px, smaller in a narrower block, in
+  the XL's line. Start moves the focus to Stop in its place; a Stop within half a second of Start
+  is a double tap's second tap and is ignored. The tab keeps the hold, so a reload resumes it.
 - **Resting** (`RestScreen`, v2/10b) is the whole screen: the time, the effort after the set, the
   Next row and Start next set, in Done's band at the foot. The effort is asked after the set,
   never before it.
@@ -1056,7 +1064,8 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
   tall); sheets are dialogs that take focus, close on Escape and return it (the numbers sheet from
   the value it opens in too, unless something is being typed there); the effort is one
   radio group. Screen changes are instant, with no slide; on the set screen the only motion is
-  Done's press, none with reduced motion.
+  Done's press and a hold's bar, which steps once a second with reduced motion, where Done does
+  not move.
 
 ### Desktop layout
 
@@ -1085,9 +1094,10 @@ pages (`/workout/run`, `/workout/session`) keep their header, columns and 20 px 
 
 | Component                        | Highlights                                                                                                                                                                                                                                                                                                  |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SetRow`                         | `src/lib/ui/workout`, like the next five. One set, a row of Sets so far (v2/10d): number, target or what was done, its state in words (to do, now, done, missed, skipped, extra, not saved); a logged one is a button to its editor.                                                                        |
+| `SetRow`                         | `src/lib/ui/workout`, like the next six. One set, a row of Sets so far (v2/10d): number, target or what was done, its state in words (to do, now, done, missed, skipped, extra, not saved); a logged one is a button to its editor.                                                                         |
 | `RpeChips`                       | RPE 6–10 in halves and 'No RPE', two rows of native radios in a fieldset: one Tab stop, arrows move the choice, a tick beside the ring. Since v2/10d the set editor, a run's and a class's `Summary` and Fix only.                                                                                          |
 | `EffortRow`                      | The effort after a set (v2/10a): 6 to 10 in five 52 px native radios, each named by its numeral in a fieldset; Easy and All out under the ends. Picked, the inverse fill.                                                                                                                                   |
+| `HoldClock`                      | A timed set held (v2/10f): the label line, the time held counting up from 0:00 in 112 px numerals (a timer named Held), a 3 px bar filling to the target as one CSS animation, 'of 0:45'; 'Time' said politely as it is reached. The set screen's block while held.                                         |
 | `Stopwatch`                      | The workout's running time (a `timer`, not announced each second); the time is the Pause button; paused, it dims and opens Resume and Reset. `variant="plain"` (v2/10d) is the top line's clock: the time alone in its 44 × 44 button.                                                                      |
 | `SyncPill`                       | Saved, Saving…, Offline · N pending, Retrying in n s, N need attention, Sign in to sync, Finish adding your passkey: icon and words, a fixed box, a 44 px button to the sync sheet.                                                                                                                         |
 | `ExerciseHistorySheet`           | An exercise's best e1RM (estimated), rep PRs and last performances a page at a time; offline the session this device holds; failed: Retry. Code-split, a centred dialog from 1024 px.                                                                                                                       |

@@ -3,12 +3,17 @@ import {
 	blankLoadHint,
 	dashesName,
 	dashesOf,
+	doneWord,
 	EFFORT_ENDS,
 	EFFORT_LEGEND,
 	EFFORT_SCALE,
 	fewerLabel,
 	findWeightHint,
 	historyWords,
+	HOLD_NAME,
+	HOLD_REACHED,
+	holdHint,
+	holdReading,
 	lastSetWords,
 	lastTimeWord,
 	notSavedLine,
@@ -580,6 +585,56 @@ describe('targetWords (6.3)', () => {
 				values: reps(10, null, { seconds: 45 })
 			})
 		).toBe('+10 kg × 0:45');
+	});
+});
+
+describe('the filled button (4.2) and the hold (8)', () => {
+	it('is Done for a set, Try again for one not saved, and Start, then Stop, for a timed set', () => {
+		const plain = { unsaved: false, timed: false, holding: false };
+		expect(doneWord(plain)).toBe('Done');
+		expect(doneWord({ ...plain, unsaved: true })).toBe('Try again');
+		expect(doneWord({ ...plain, timed: true })).toBe('Start');
+		expect(doneWord({ ...plain, timed: true, holding: true })).toBe('Stop');
+		// A timed set this device could not save is written by Try again alone (W8).
+		expect(doneWord({ unsaved: true, timed: true, holding: false })).toBe('Try again');
+	});
+
+	it('names the hold’s time Held, says Time at the target, and says what it is held against', () => {
+		expect(HOLD_NAME).toBe('Held');
+		expect(HOLD_REACHED).toBe('Time');
+		expect(holdHint(45)).toBe('of 0:45');
+		expect(holdHint(90)).toBe('of 1:30');
+	});
+
+	it('counts the hold up from 0:00 in whole seconds, the bar filling to the target', () => {
+		const start = 1_000_000;
+		expect(holdReading(start, 45, start)).toEqual({ time: '0:00', progress: 0, reached: false });
+		// 28.9 seconds in: 0:28, never rounded up to a second not yet held.
+		expect(holdReading(start, 45, start + 28_900)).toEqual({
+			time: '0:28',
+			progress: 28 / 45,
+			reached: false
+		});
+		expect(holdReading(start, 45, start + 45_000)).toEqual({
+			time: '0:45',
+			progress: 1,
+			reached: true
+		});
+	});
+
+	it('keeps counting past the target with the bar full, and never reads below 0:00', () => {
+		const start = 1_000_000;
+		expect(holdReading(start, 45, start + 72_400)).toEqual({
+			time: '1:12',
+			progress: 1,
+			reached: true
+		});
+		// A start this device's clock puts ahead of now (it was set back meanwhile).
+		expect(holdReading(start, 45, start - 3_000)).toEqual({
+			time: '0:00',
+			progress: 0,
+			reached: false
+		});
 	});
 });
 

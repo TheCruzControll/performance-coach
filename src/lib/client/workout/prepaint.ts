@@ -17,9 +17,11 @@
  * - a workout page that shows anything but a workout in progress drops it (Shell.svelte)
  * - never while signed out: a 401's purge blocks it (a marker the view cannot overwrite) until the
  *   server answers as the owner again; sign-out deletes it (signout.ts, by this key)
- * - only what the set screen shows: the exercise's name, its set's words and numerals
+ * - only what the set screen shows: the exercise's name, its set's words and numerals, and its
+ *   filled button's word (a timed set's, its M row reading Hold, is Start: v2/10f)
  * - with a rest shown (`rest`), nothing is painted: the resting screen's clock is the app's, and
- *   the skeleton waits for it (the script stays under its size, 15.4)
+ *   the skeleton waits for it (the script stays under its size, 15.4); the strength view says the
+ *   same while a timed set is held, its clock the app's too
  * Storage that is missing, blocked or full is never an error.
  *
  * The same script starts the workout's reconcile GET (reconcile.ts) as the parser reaches it, so a
@@ -238,7 +240,7 @@ export const PREPAINT_SCRIPT = `(function () {
 		});
 		el(hints, c.history ? 'span' : 'p', 'hint', c.hint);
 		var action = el(set, 'div', 'action');
-		el(action, 'span', 'done', 'Done');
+		el(action, 'span', 'done', c.m && c.m.word == 'hold' ? 'Start' : 'Done');
 		el(action, 'span', 'link', c.link);
 		if (!s.rest) {
 			root.appendChild(set);

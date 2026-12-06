@@ -118,6 +118,7 @@ const screenOf = (
 			planned: true,
 			plannedReps: all.reps,
 			unsaved: false,
+			hold: null,
 			...more
 		}
 	};
@@ -192,7 +193,9 @@ export const SET_SCREENS = {
 			line: 'A2 Plank · set 2 of 3',
 			dashes: ['done', 'now', 'todo'],
 			hint: 'Effort 7 · last week 0:45, 0:45, 0:38',
-			plannedReps: null
+			plannedReps: null,
+			// Its Done is Start, which holds it against its 0:45 (v2/10f).
+			hold: { line: 'A2 Plank · set 2 of 3', target: 45 }
 		}
 	),
 	distance: screenOf(
