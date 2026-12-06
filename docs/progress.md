@@ -290,6 +290,21 @@ and updates milestones.md.
   the workout's client id, the one `/progress/workouts/<id>` and every other ref take; a late forget
   answer no longer takes focus the owner moved. The integration tests, the e2e run, the budgets and
   the explain timings are CI's to prove.
+- **Instrument v2 tap a conversation's name to rename or archive it (`v2/20d`), the fourth of seven
+  for `v2/20`.** On a stored, open conversation the name in the top line is a button inside the one
+  heading, with a quiet chevron and a hidden line saying what it does; it is plain text on `/coach`,
+  on an archived conversation, while another opens and on a failed load. It opens Manage, titled by
+  the name: Rename, Archive ('Kept, read only') and Start a new chat. Rename closes Manage and opens
+  its own sheet (one at a time) with the name as shown, a field and one filled Save, the only way to
+  save: a refusal adds one red line and Save sends it again; done, the page loads again and focus
+  goes back to the name. Archive is busy ('Archiving…'), a failure adds the red line and the row is
+  the retry; done, the owner lands on History (the page state `justArchived` is set for `v2/20f`) and
+  today's toast offers Undo. A name the owner gave now shows over a proposal's title (`named` in the
+  conversation's load, `outcomeTitle(…, named)`). History's per-row options open the same Manage, and
+  its link carries `?from=<id>` for `v2/20f`. The sheet is lazy (fetched on first touch or press),
+  every action ignores a closed sheet, and a late answer lands on the conversation it was sent for. No
+  Q1 to Q11 touches this sub-row. The integration test, the e2e run, axe, the budgets and the precache
+  figure (estimated +2.7 KB decoded in the Coach tab) are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB

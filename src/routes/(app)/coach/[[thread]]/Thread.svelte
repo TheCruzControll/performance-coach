@@ -118,8 +118,9 @@
 		 */
 		onask?: (text: string, from: string, ref: TurnRef) => void;
 		/**
-		 * The conversation's name, as its top line shows it: the title it is given, or the newest
-		 * proposal's that was not declined. Written here; the page reads it.
+		 * The conversation's name, as its top line shows it: the owner's own name (`thread.named`),
+		 * else the newest proposal's that was not declined, else the title it was given. Written
+		 * here; the page reads it.
 		 */
 		title?: string;
 		/** A test build's provider is the mock: each answer it wrote says so (v2/19b, section 3.7). */
@@ -140,7 +141,13 @@
 		onreply?: (turn: CoachTurn, reply: HTMLElement) => void;
 	}
 
-	const NEW: ThreadView = { id: '', title: 'New conversation', archived: false, messages: [] };
+	const NEW: ThreadView = {
+		id: '',
+		title: 'New conversation',
+		archived: false,
+		named: false,
+		messages: []
+	};
 	// No fallback: the page binds it, and a bound prop with a fallback that starts undefined throws
 	// props_invalid_value. Thread only writes it ($effect.pre below), so the page's fallback shows.
 	let {
@@ -235,18 +242,22 @@
 	/** The stored answers that made proposals, as shown, and the footnotes under their cards. */
 	const runs = $derived(proposalRuns(thread.messages));
 	const outcome = $derived(
-		outcomeTitle(thread.title, [
-			...thread.messages.flatMap((m) =>
-				m.from === 'proposal' && !hidden.has(m.id) ? [cardFor(m.id) ?? m.card] : []
-			),
-			...turns.flatMap((turn) =>
-				modeOf(turn) === 'whole'
-					? turn.proposals.map(
-							(p) => cardFor(p.id) ?? { title: p.title, status: 'proposed' as const }
-						)
-					: []
-			)
-		])
+		outcomeTitle(
+			thread.title,
+			[
+				...thread.messages.flatMap((m) =>
+					m.from === 'proposal' && !hidden.has(m.id) ? [cardFor(m.id) ?? m.card] : []
+				),
+				...turns.flatMap((turn) =>
+					modeOf(turn) === 'whole'
+						? turn.proposals.map(
+								(p) => cardFor(p.id) ?? { title: p.title, status: 'proposed' as const }
+							)
+						: []
+				)
+			],
+			thread.named
+		)
 	);
 	$effect.pre(() => {
 		title = outcome;

@@ -124,6 +124,8 @@ test('with no conversation, the suggestions sit under the header over the empty 
 	const errors = trackConsoleErrors(page);
 	await gotoHydrated(page, '/coach');
 	await expect(page.getByRole('heading', { level: 1, name: 'Coach' })).toBeVisible();
+	// On the greeting the name is plain text, not a control (v2/20d).
+	await expect(page.getByTestId('thread-name')).toHaveCount(0);
 	await expect(
 		page.getByRole('heading', { level: 2, name: 'Ask me about your training' })
 	).toBeVisible();
@@ -252,6 +254,10 @@ test('a stored conversation opens from Recent conversations and survives a reloa
 	const thread = page.getByTestId('thread');
 	// The conversation's name is the top line's heading; the thread has no heading of its own.
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(BENCH_QUESTION);
+	// The name is a button inside that heading (v2/20d); its words are still the name.
+	const name = page.getByRole('heading', { level: 1 }).getByTestId('thread-name');
+	await expect(name).toHaveText(BENCH_QUESTION);
+	await expect(name).toHaveAccessibleDescription('Rename or archive this conversation');
 	await expect(thread.locator('h2')).toHaveCount(0);
 	await expect(page.getByTestId('owner-message')).toHaveText(new RegExp(BENCH_QUESTION));
 	await expect(page.getByTestId('coach-message')).toHaveCount(1);
@@ -436,6 +442,8 @@ test.describe('with the network in the test’s hands', () => {
 		await threadRows(page).first().click();
 		const failed = page.getByTestId('load-failed');
 		await expect(failed).toContainText('This conversation didn’t load');
+		// A conversation that did not load has no name to manage.
+		await expect(page.getByTestId('thread-name')).toHaveCount(0);
 		await expect(page.getByTestId('coach-history')).toBeVisible();
 		await expect(coachTab(page)).toHaveAttribute('aria-current', 'page');
 		await expectNoSideScroll(page);

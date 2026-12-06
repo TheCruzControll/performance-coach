@@ -22,6 +22,11 @@ declare global {
 			coachExercise?: { exerciseId: string };
 			/** /workout's empty page on its "What kind" step (pushState), so Back returns to it. */
 			logKind?: true;
+			/**
+			 * A conversation archived from its own page: History (goto) draws it as one line with
+			 * Undo while it is not back in its rows (v2/20, section 3.6). Cleared by Undo.
+			 */
+			justArchived?: { id: string; title: string };
 		}
 		// interface Platform {}
 	}

@@ -220,7 +220,8 @@
 		ready?.thread
 			? outcomeTitle(
 					ready.thread.title,
-					ready.thread.messages.flatMap((m) => (m.from === 'proposal' ? [m.card] : []))
+					ready.thread.messages.flatMap((m) => (m.from === 'proposal' ? [m.card] : [])),
+					ready.thread.named
 				)
 			: undefined
 	);
@@ -230,6 +231,13 @@
 		if (page.params.thread) return threadName ?? storedName ?? 'Coach';
 		return live?.asking ? (threadName ?? 'New conversation') : 'Coach';
 	});
+
+	/**
+	 * The stored conversation the top line belongs to: History's link leads back to it, and its name
+	 * opens Manage while it is open (an archived one is read-only), not while another opens.
+	 */
+	const threadId = $derived(page.params.thread && !switching ? ready?.thread?.id : undefined);
+	const manageable = $derived(Boolean(threadId) && !ready?.thread?.archived);
 
 	/**
 	 * The daily limit or a rate limit shuts the composer as the coach's reply arrives: the field or
@@ -304,7 +312,7 @@
 {/snippet}
 
 <div class="coach" aria-busy={switching ? 'true' : undefined} data-testid="coach-screen">
-	<TopLine {name} practice={data.coach.mockBadge} />
+	<TopLine {name} practice={data.coach.mockBadge} {threadId} manage={manageable} />
 	{#if switching}
 		{#if opening}
 			<p class="opening" role="status" data-testid="coach-loading">{openingWords()}</p>

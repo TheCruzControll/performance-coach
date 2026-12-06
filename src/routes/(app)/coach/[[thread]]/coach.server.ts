@@ -42,6 +42,8 @@ export interface ThreadView {
 	title: string;
 	/** Archived: read-only, until Unarchive returns it to Recent. */
 	archived: boolean;
+	/** The owner gave it its name (renamed it): the top line shows it over a proposal's title. */
+	named: boolean;
 	messages: ShownMessage[];
 }
 
@@ -109,6 +111,7 @@ export async function loadCoachScreen(
 				id: view.thread.id,
 				title: view.thread.title,
 				archived: view.thread.archived,
+				named: view.thread.titleSource === 'owner',
 				messages: shownMessages(view.messages, cards, weighIns)
 			}
 		};
