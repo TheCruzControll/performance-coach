@@ -740,6 +740,11 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   than the period hides the row, and a weigh-in in the period more than 7 days old shows its day.
   The owner sees no weight on Progress, as before v2/14c; v2/14d (the period sheet) does not add
   the read either. Closes when the home reads it, by `v2/18` at the latest.
+- **Progress's Body weight screen is built and not shown (`v2/18b`).** `weightScreen` and its words
+  exist and are tested, but `/progress?view=weight` is not a view yet (`params.ts` lists it from
+  `v2/18c`), so until then `ProgressScreen.view` also allows `'weight'` and the guide's type is
+  `GuidedLineData` in `screen.ts`. Closes when `v2/18c` lists the view (drop the `| 'weight'`) and
+  `v2/18a` is merged (use `LineChartData` for the guide).
 - **`getWeekSoFar` has no screen (`v2/14c`).** Progress's This week left the page; the service stays
   for Today to use later. Closes when a screen reads it, or the service is removed.
 - **Progress's v2/14 questions and contradictions (`v2/14c`).** Q1 to Q14 and C1 to C4 of the v2/14
