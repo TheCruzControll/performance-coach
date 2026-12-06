@@ -94,14 +94,16 @@
 
 	// All lifts' "Look back over …" rows follow a link to this same page over another period, which
 	// replaces the page (it is keyed by its period) and takes the focus with it: it lands on the new
-	// page's title, which says what it is, not on the body. A period picked in the sheet is a goto and
-	// has its own focus (sheetClosed).
+	// page's title, which says what it is, not on the body. A period picked in the sheet is a link
+	// too, but the sheet hands the focus back to the period line, so only a focus left nowhere moves.
 	afterNavigate(({ type, from, to }) => {
 		if (type !== 'link' || from?.url.pathname !== to?.url.pathname) return;
 		if (data.part?.detail !== 'lifts') return;
-		void tick().then(() =>
-			document.querySelector<HTMLElement>('[data-testid="closer-page"] h1')?.focus()
-		);
+		void tick().then(() => {
+			const at = document.activeElement;
+			if (at && at !== document.body) return;
+			document.querySelector<HTMLElement>('[data-testid="closer-page"] h1')?.focus();
+		});
 	});
 
 	async function retry() {

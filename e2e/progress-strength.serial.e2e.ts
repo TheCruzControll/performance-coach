@@ -551,6 +551,8 @@ test.describe('twelve weeks', () => {
 		await field.fill('squ');
 		await (await periodLink(page, 'Last 4 weeks')).click();
 		await expect(page).toHaveURL(/\/progress\/strength\/lifts\?period=4w$/);
+		// The sheet stays a modal while it slides away, and the page behind it is inert till then.
+		await expect(page.getByTestId('period-sheet')).toBeHidden();
 		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 		await expect(field).toHaveValue('');
 		// Each lift opens its page over this period, and Back returns to the list, not to the search.
@@ -565,6 +567,8 @@ test.describe('twelve weeks', () => {
 		// Over everything, a search that finds nothing has no wider period to offer.
 		await (await periodLink(page, 'Everything')).click();
 		await expect(page).toHaveURL(/\/progress\/strength\/lifts\?period=all$/);
+		await expect(page.getByTestId('period-sheet')).toBeHidden();
+		await expect(page.getByTestId('period-content')).toHaveAttribute('aria-busy', 'false');
 		await page.getByTestId('lift-search').fill('zzz');
 		await expect(page.getByTestId('lifts-none')).toHaveText(
 			'No lift called “zzz” in everything you’ve logged'
