@@ -8,6 +8,21 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 
 ## Product limits
 
+- **v2/16e's Fix rests on defaults the owner has not confirmed (spec Q1 to Q4).** Paper draws Fix on
+  every past session, leading to the workout's own editing and swapping sheets. The app builds one
+  correction, 'Change a set I logged wrong', on a strength session with a performed set: a run and
+  a class offer none (Q3), 'I did a different exercise' is not built because no service moves
+  logged sets to another exercise (Q2), a skipped set cannot be fixed (logging it would be a new
+  set), and nothing is deleted from History, a set or a session (Q4). The correction is a form
+  action over `editSet`, owner only and audited, so it needs a connection and does not go through
+  the offline outbox; where the set was changed elsewhere meanwhile, the last save wins. Two rows
+  of `docs/decisions.md` hold these. Closed by: the owner's answer, or new rows in
+  `FixSheet.svelte` over a service for each.
+- **A set fixed in History does not reach this device's copy of a workout it finished.** Finished's
+  completed state and the device's record of the workout (IndexedDB) keep the numbers as logged
+  until the record is purged; History and every other screen read the corrected set from the
+  server. Closed by: the finished workout's record being refreshed from the server after a fix
+  (the sync files are not touched by `v2/16e`; that is a change under `verify-workout-sync`).
 - **v2/17b's defaults the owner has not confirmed change when a review is written and what the list
   offers (spec Q1, Q2, Q11).** A review is written by the first load of Reviews that finds it due
   (Today and Progress's home still only read until `v2/17h`, so Today's 'Review ready' line and a

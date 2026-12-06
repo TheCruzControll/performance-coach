@@ -36,10 +36,12 @@ import type {
 	CanonicalSet,
 	CanonicalWorkout,
 	KitUnits,
+	LoggedSet,
 	PainAction
 } from '#lib/domain/workout/index.ts';
 import { setFields } from '#lib/domain/workout/logging.ts';
 import { expandSegments } from '#lib/domain/workout/run.ts';
+import { valuesOf } from '#lib/domain/workout/set-values.ts';
 import type { WorkoutSummary } from '#lib/domain/workout/summary.ts';
 import { recordServerError, type ServerErrorInput } from '#lib/server/services/errors.ts';
 import { isUuid } from '#lib/server/services/ids.ts';
@@ -163,6 +165,27 @@ export interface WorkoutDetailView {
 		segments: (Labelled & { key: string })[];
 		planned: { title: string; lines: (Labelled & { key: string })[] } | null;
 	};
+	/** The sets Fix can correct, by exercise; null where Fix is not offered (spec v2/16 9). */
+	fix: {
+		groups: {
+			exercise: { name: string; measure: Measure; loadType: LoadType };
+			sets: FixSetView[];
+		}[];
+	} | null;
+}
+
+/** One set Fix can correct (spec v2/16 9.2), with its values as logged for the editor. */
+export interface FixSetView {
+	/** The set's client id: what the fix action names. */
+	id: string;
+	setIndex: number;
+	/** 'Set 2' or 'Warm-up'. */
+	label: string;
+	/** '100 kg × 5'. */
+	what: string;
+	/** 'RPE 8'. */
+	rpe: string | null;
+	values: LoggedSet;
 }
 
 export type WorkoutHistoryData =
@@ -286,6 +309,38 @@ function exerciseViews(
 			}))
 		};
 	});
+}
+
+/**
+ * The sets Fix offers (spec v2/16 9.2): a strength session's performed sets (not skipped, not
+ * deleted), by exercise in slot then set order. Null when it has none, or for a run or a class.
+ */
+function fixView(canonical: CanonicalWorkout): WorkoutDetailView['fix'] {
+	if (canonical.workout.kind !== 'strength') return null;
+	const groups = setGroups(canonical).flatMap(([, group]) => {
+		const performed = group.filter((set) => !set.isSkipped);
+		if (performed.length === 0) return [];
+		const id = group[0]!.exerciseId;
+		const known = canonical.exercises[id];
+		return [
+			{
+				exercise: {
+					name: known?.name ?? 'Exercise',
+					measure: known?.measure ?? ('reps' as const),
+					loadType: known?.loadType ?? ('none' as const)
+				},
+				sets: performed.map((set): FixSetView => ({
+					id: set.id,
+					setIndex: set.setIndex,
+					label: set.isWarmup ? 'Warm-up' : `Set ${set.setIndex}`,
+					what: setValues(set),
+					rpe: set.rpe === null ? null : `RPE ${set.rpe}`,
+					values: valuesOf(set)
+				}))
+			}
+		];
+	});
+	return groups.length === 0 ? null : { groups };
 }
 
 /** 'Back squat → Leg press · Equipment busy or missing'. */
@@ -655,7 +710,8 @@ export function pastDetail(detail: WorkoutDetail, { timeZone }: Context): Workou
 			pain: painViews(canonical),
 			segments: segmentLines(canonical, units),
 			planned: plannedView(detail)
-		}
+		},
+		fix: fixView(canonical)
 	};
 }
 

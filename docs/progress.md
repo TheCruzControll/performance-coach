@@ -352,6 +352,23 @@ and updates milestones.md.
   session reads '+10 kg' as the online row does. CI's `pnpm budgets` on the final head (run 47660362497) measured
   the precache at 287 files and 1,079.0 KB decoded (456.3 KB gzip), 0.6 KB under main's 1,079.6 KB,
   and the history route at 57.3 KB of JavaScript and 11.3 KB of CSS.
+- **Instrument v2 fixing a set logged wrong in a past session (`v2/16e`), the last of five for
+  `v2/16`.** A strength session with a performed set ends its top line with Fix, drawn after the
+  page has hydrated, which opens 'Fix this session' (`FixSheet.svelte`, a lazy chunk loaded when
+  Fix is pointed at, focused or pressed): one row, 'Change a set I logged wrong', then 'Which set?'
+  (the performed sets by exercise; a skipped set is not listed), then today's `SetEditSheet`
+  without Delete. Save posts the set's values to the page's `fixSet` action (`forms/fix.ts`), which
+  calls `fixCompletedSet` (`services/workouts/fix.ts`): in one transaction, the workout must be the
+  owner's, completed and not deleted, and the set its own, performed and not deleted, then
+  `editSet` writes absolute values, stores the e1RM again and audits the change as `owner`; the
+  week's Strength rollup goes stale by its trigger and stored reviews keep their snapshots. Saved,
+  the editor closes, the detail is read again and a toast says 'Set 2 of back squat changed'; with
+  no network or a refusal the editor stays with one red line. `SetEditSheet` gains `deletable`,
+  `saveError` and `saving` (optional; the workout and the sync sheet pass none and are unchanged).
+  The offline outbox and the sync files are not touched. This device's copy of a workout it
+  finished keeps the old numbers (`docs/known-issues.md`). The integration test
+  (`fix-set.test.ts`) and the unit tests passed locally; `history-fix.serial`, the axe and the
+  budgets are CI's to prove.
 - **Instrument v2 last set, Done and Finished (`v2/10g`), the seventh of eight for `v2/10`.** The
   last Done starts no rest: That was the last set says the count ('Fourteen of sixteen sets, two
   skipped.') over Finish and Add an exercise. Finish, there or in the × menu, opens Done
