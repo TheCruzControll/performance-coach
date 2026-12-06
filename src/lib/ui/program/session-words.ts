@@ -2,11 +2,12 @@
  * What the session screen says (Train → a session): when it is, what kind of session it is, its
  * facts, each exercise's prescriptions in describe.ts's words, and the baseline callout; and for
  * Instrument v2 (v2/08) the line under the title, each exercise's row, a run's or a class's rows,
- * and the Change sheet's titles. Like words.ts, these are composed where the session is read (the
+ * the Change sheet's titles, and the session's week beside it at a desk (v2/08c, in Train's words
+ * from week-lines.ts). Like words.ts, these are composed where the session is read (the
  * session route's load, on the server), so the screen's JavaScript carries none of the vocabulary
  * and no describe.ts (docs/performance.md); the components only lay the words out.
  */
-import { mondayOf, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
+import { daysBetween, mondayOf, weekdayOf, type IsoDate } from '#lib/domain/calendar.ts';
 import { TIME_OF_DAY_LABEL, WEEKDAY_INFO, type TimeOfDay } from '#lib/domain/profile/catalog.ts';
 import type { ProfileDistanceUnit } from '#lib/domain/profile/types.ts';
 import {
@@ -39,7 +40,15 @@ import {
 	type SessionType
 } from '#lib/domain/training/vocabulary.ts';
 import { cleanFloat, convertPace, formatDuration, formatWeight } from '#lib/domain/units.ts';
-import { inWords } from './week-lines.ts';
+import {
+	inWords,
+	weekLines,
+	weekPosition,
+	weekStatus,
+	weekTitle,
+	type LineDay,
+	type WeekLine
+} from './week-lines.ts';
 import { lengthWords, longDate, minutesWords, shortDate, statusWords } from './words.ts';
 
 /** Heart-rate zones 1 to 5 in bpm, [low, high], as heartRateZones (programming/paces.ts) gives them. */
@@ -771,5 +780,61 @@ export function changeWords(session: ChangeSession, today: IsoDate): ChangeWords
 		skipTitle: `Skip ${possessive} ${noun}`,
 		noDayLeft: `The other days have passed or are full. ${cant}, skip it instead.`,
 		askHref: `/coach?ask=${encodeURIComponent(ask)}`
+	};
+}
+
+// ---- The session's week, beside it at a desk (v2/08c) ----
+
+/** The session's week as its column says it from 1024 px: Train's head, reduced, and its lines. */
+export interface SessionWeekView {
+	/** The top line: 'Week 3 of 14 · Build'. */
+	position: string;
+	/** 'This week', 'Last week', 'Next week' or 'Week 9'. */
+	title: string;
+	/** What is done ('Two of six done', 'Five sessions this week'), or 'Starts Monday 23 November'. */
+	status: string;
+	/** One line per session, a day off one line of its own, Monday first (weekLines). */
+	lines: WeekLine[];
+	/** The arrows: Train's week either side ('/train?week=2'), or null at either end. */
+	previous: string | null;
+	next: string | null;
+}
+
+/** What sessionWeek reads of the program: a CurrentProgram fits. */
+export interface WeekProgram {
+	/** Week 1's Monday. */
+	startsOn: IsoDate;
+	firstPlannedDay: IsoDate;
+	blocks: readonly { endsOn: IsoDate }[];
+}
+
+/** What it reads of the session's week: a planned TrainingWeek fits. */
+export interface SessionWeekSource {
+	startsOn: IsoDate;
+	blockName: string;
+	days: readonly LineDay[];
+}
+
+/**
+ * The session's week in Train's words (week-lines.ts), as Train says a planned week
+ * (week.server.ts): its number counts the weeks from the program's first Monday, the program runs
+ * to its last block's end, and the arrows lead to Train's week either side of it.
+ */
+export function sessionWeek(
+	program: WeekProgram,
+	week: SessionWeekSource,
+	today: IsoDate
+): SessionWeekView {
+	const number = daysBetween(program.startsOn, week.startsOn) / 7 + 1;
+	const lastDay = program.blocks.reduce((end, b) => (b.endsOn > end ? b.endsOn : end), '');
+	const totalWeeks = (daysBetween(program.startsOn, lastDay) + 1) / 7;
+	const trainWeek = (n: number) => `/train?week=${n}`;
+	return {
+		position: weekPosition(number, totalWeeks, week.blockName),
+		title: weekTitle(week.startsOn, today, number),
+		status: weekStatus(week.days, today, program.firstPlannedDay),
+		lines: weekLines(week.days, today),
+		previous: number > 1 ? trainWeek(Math.min(number - 1, totalWeeks)) : null,
+		next: number < totalWeeks ? trainWeek(number + 1) : null
 	};
 }

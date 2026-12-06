@@ -16,7 +16,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { DESKTOP, expectNoSideScroll } from './desktop';
-import { PROGRAM_TZ, seedProgram, type SeededProgram, type SeededSession } from './program-support';
+import {
+	expectDialogOverPanel,
+	expectRightPanel,
+	PROGRAM_TZ,
+	seedProgram,
+	type SeededProgram,
+	type SeededSession
+} from './program-support';
 import {
 	captureScreen,
 	gotoHydrated,
@@ -398,10 +405,13 @@ test.describe('a program that starts next week', () => {
 			expect(await swap.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
 			expect(await swap.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 
+			// Change opens on the exercise as the right-hand panel (v2/08c); Swap a centred dialog
+			// over it.
 			await page.keyboard.press('Enter');
-			await expect(menu(page)).toBeVisible();
+			await expectRightPanel(menu(page));
 			await swapRow(page).click();
 			await expect(alternatives(page).first()).toBeVisible();
+			await expectDialogOverPanel(page, sheet(page), menu(page));
 			await expectNoSideScroll(page);
 			await captureScreen(page, testInfo, 'session-swap-desktop');
 		});

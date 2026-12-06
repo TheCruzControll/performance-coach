@@ -192,14 +192,17 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   built: the sheet has no last week's sets and no length for a changed run, so it says 'Planned
   8 km'. Adjust's two old hints ('How hard it should feel, 10 the hardest', 'Every segment of the
   repeat group runs this many times') go with the steppers' panel. Closes on the owner's answers.
-- **Adjust steps a value cut to fit a shorter session onto its step (`v2/08b2`).** Adjust's steps
-  hold what the planner writes (`src/lib/ui/program/adjust-fields.ts`), but a session cut to fit
-  a shorter window (`src/lib/domain/programming/timefit.ts`) keeps whole metres and seconds
-  (5818 m), and a class an owner enters can last any whole minute, where Distance steps by 50 or
-  100 m, Time by 15 or 30 s and Length by 5 min. Such a value is shown and posted as stored while
-  it is only looked at, once `NumberStepper` commits only what was typed; its first step lands on
-  the step (5900 m, or 5700 m down), and a number typed between steps is rounded to one. Closes if
-  the owner wants steps counted from the value stored.
+- **Adjust steps a value stored between its steps onto its step (`v2/08b2`).** Adjust's steps
+  hold what the planner writes as a rule (`src/lib/ui/program/adjust-fields.ts`), but some stored
+  values fall between them: a session cut to fit a shorter window
+  (`src/lib/domain/programming/timefit.ts`) keeps whole metres and seconds (5818 m), a class an
+  owner enters can last any whole minute, and a share of a 1RM that results moved (a weekly review
+  or the next block, `src/lib/domain/programming/results.ts`) is the load it moved to over the
+  1RM, to four places (0.7273), where Distance steps by 50 or 100 m, Time by 15 or 30 s, Length by
+  5 min and a share by 0.5 %. Such a value is posted as stored while it is only looked at, as
+  `NumberStepper` commits only what was typed; its first step lands on the step (5900 m, or 5700 m
+  down), and a number typed between steps is rounded to one. Closes if the owner wants steps
+  counted from the value stored.
 - **Move's red line raised under 'Why' may go unannounced (`v2/08b1`).** A save Move cannot make
   from Add a reason's step (no connection, a refused day) inserts its `move-error` alert while the
   body is hidden, and a screen reader may not read an alert that is only revealed. Adjust and Swap
@@ -236,15 +239,23 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   'Swap it for something else' (an easy bike ride, a rowing machine, a hill walk). No service swaps a
   planned session for another kind, so Change offers Move, Make it shorter or easier and Skip
   (`v2/08a2`, spec Q2). Closes when the owner answers Q2 and a service exists for it.
-- **Change's right-hand panel ships before its desktop checks.** From 1024 px the menu
-  (`src/lib/ui/program/ChangeSheet.svelte`) opens as BottomSheet's right-hand panel from `v2/08a2`,
-  as the spec's §4 asks, and each edit as a centred dialog over it. Today
-  `e2e/train-detail-desktop.serial.e2e.ts` checks only that each edit is a centred dialog. The
-  panel's own checks (it sits at the window's right edge; axe on a dialog over the panel, dark and
-  light) arrive with `v2/08c`. Closes when `v2/08c` adds them.
-- **Train on desktop shows the week alone.** Paper's board 11 puts the picked session in a column
-  at the right of the week; `v2/07a1` leaves that column out, so a session opens on its own page.
-  Closes when v2/08 builds the session's page and its desktop column.
+- **At a desk the week sits beside the session's page, not the session beside Train (`v2/08c`;
+  spec Q5).** Paper's board 11 draws Train with today's session picked in a column at its right.
+  The app keeps the session its own route: from 1024 px its page shows its week at the left, and
+  `/train` stays one column with nothing picked. Sharing one layout between Train and the session
+  would move Train's page into a `(week)` layout group, which needs the owner's yes. Closes on the
+  owner's answer.
+- **The desk's split leaves out what Paper draws without data (`v2/08c`; spec D8, D12).** The
+  session's column has no line under its title (board 11's 'Five exercises, all at last week's
+  weights', a verdict the app has no data for), and the week beside it no note line and no More,
+  which stay on Train. Closes when the coach has a verdict to show, or the owner wants the week's
+  line beside a session.
+- **The split's text starts 180 px from the rail at 1440 px, not Paper's 200 (`v2/08c`).** The
+  session's measure is 65.5 rem, Paper's 440, 56 and 496 px inside the shell's 28 px gutters, and
+  the shell centres a measure that wide beside the rail, as it does Profile's; the spec's 62 rem
+  left no room for the gutters, so the columns would have run 56 px past `<main>` and scrolled
+  sideways at 1024 px. Closes if the owner wants the text 200 px out, with a measure that ignores
+  the gutters.
 - **A change shows who and why, not Was and Now.** Paper's change (4 · Train row 8) draws Was,
   Now, Why and a heads-up, but versions store a summary and decisions, not before-and-after values,
   so `/train/history/<n>` shows Who and each decision's Why, and the week as it was before it.
@@ -541,8 +552,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   known to give it 35rem, and no e2e asserts it. Closes when it is retuned or removed.
 - **A view transition that times out surfaces as a page error.** `src/routes/(app)/+layout.svelte`
   rethrows anything but an `AbortError` from the transition's `ready`, so a slow DOM update on a
-  loaded device throws 'Transition was aborted because of timeout'. Closes when it is treated like
-  an abort.
+  loaded device throws 'Transition was aborted because of timeout'. Both attempts of the Changes
+  test in `e2e/train-detail-desktop.serial.e2e.ts` failed so in CI run 47574580406: each time the
+  cross-fade Back had started was still running when the test resized the window five times in
+  60 ms, and Chromium held it until its 4 s timeout. That test now waits for the cross-fade to end
+  before it resizes (`v2/08c`), not reproduced locally; an owner who resizes the window mid-fade
+  may still meet it. Closes when it is treated like an abort.
 - **A section's sub-screens (an injury, a class, a tick list) have no URL of their own.** Browser
   Back leaves the section, asking first if there are changes, and the sub-screen's back link is
   the way back within it (v2/22a, `src/lib/ui/profile/subscreens.svelte.ts`). Revisit with

@@ -26,6 +26,14 @@
  *   under the title (`when`, `whenParts`), with how long a done session's workout took
  *   (completedWorkouts); each exercise's row, summary and detail; a run's or a class's rows; and,
  *   while the session can change, Change's titles and its question for the coach.
+ * - The current version's session carries its week (`week`, v2/08c), which a desk shows beside it:
+ *   Train's top line, title, what is done and lines, from the current program and the week that
+ *   holds the session's day (getCurrentProgram, getTrainingWeek). An older version has none. It
+ *   fails soft on its own: a read that fails is recorded (load 'session-week') and the week is
+ *   null, so the screen is one column.
+ * - Once the session and today are read, what depends only on them (the zones, the edits, the
+ *   done workout and the week) is read together on the pool, each on a connection of its own. On
+ *   a transaction or one client (readsTogether) they are read one at a time, in that order.
  */
 import { error } from '@sveltejs/kit';
 import type { IsoDate } from '#lib/domain/calendar.ts';
@@ -41,12 +49,18 @@ import { getAthleteProfile, getHeartRate } from '#lib/server/services/profile/in
 import { completedWorkouts } from '#lib/server/services/workouts/history.ts';
 import {
 	alternativesForExercises,
+	getCurrentProgram,
 	getMoveTargets,
 	getPlannedSession,
+	getTrainingWeek,
 	type PlannedSession,
 	type SessionExercise
 } from '#lib/server/services/programs/index.ts';
-import { TrainingNotFoundError, type TrainingDeps } from '#lib/server/services/training/shared.ts';
+import {
+	readsTogether,
+	TrainingNotFoundError,
+	type TrainingDeps
+} from '#lib/server/services/training/shared.ts';
 import {
 	adjustValues,
 	BASELINE_CALLOUT,
@@ -58,6 +72,7 @@ import {
 	exerciseWords,
 	moveOption,
 	sessionRows,
+	sessionWeek,
 	sessionWhen,
 	stepsInZones,
 	SWAPPED_ONCE,
@@ -69,6 +84,7 @@ import {
 	type SessionEdits,
 	type SessionExerciseView,
 	type SessionRow,
+	type SessionWeekView,
 	type SwapOptions,
 	type WhenPart,
 	type ZoneBands
@@ -131,6 +147,11 @@ export interface SessionScreen {
 	 * place of the promise when nothing can be swapped: not a strength session, or no edits.
 	 */
 	swaps: Promise<SwapOptions | null> | null;
+	/**
+	 * The session's week, which a desk shows beside it (v2/08c): null on an older version, and
+	 * when its read failed.
+	 */
+	week: SessionWeekView | null;
 }
 
 export type SessionDetailData =
@@ -150,6 +171,8 @@ export interface SessionRequest {
 export interface SessionLoadDeps extends Pick<TrainingDeps, 'db'> {
 	/** Where a failure is recorded (app_errors): the app's database unless given. */
 	errorsDb?: TrainingDeps['db'];
+	/** The session's week read (weekOf), from `db` unless given its own (a test's fault). */
+	week?: Pick<TrainingDeps, 'db'>;
 }
 
 /** What the session's words read beyond the session: today, and a done workout's length. */
@@ -165,7 +188,7 @@ function screenOf(
 	session: PlannedSession,
 	{ weightUnit, distanceUnit }: Pick<AthleteProfile, 'weightUnit' | 'distanceUnit'>,
 	{ today, zones, seconds }: ScreenContext
-): Omit<SessionScreen, 'edits' | 'adjust' | 'swaps' | 'start' | 'change'> {
+): Omit<SessionScreen, 'edits' | 'adjust' | 'swaps' | 'start' | 'change' | 'week'> {
 	const { version, week } = session;
 	const baseline = week.kind === 'baseline';
 	const whenParts = sessionWhen(session, { today, baseline, seconds });
@@ -257,6 +280,34 @@ async function doneOf(
 }
 
 /**
+ * The session's week in Train's words (sessionWeek): the current program and the week that holds
+ * the session's day, read together on a pool. Null when either is gone (an archive meanwhile);
+ * null too, with the failure recorded, when a read fails, so the screen loads without it.
+ */
+async function weekOf(
+	ownerId: string,
+	session: PlannedSession,
+	today: IsoDate,
+	origin: SessionRequest['origin'],
+	{ db, errorsDb }: SessionLoadDeps
+): Promise<SessionWeekView | null> {
+	try {
+		const program = () => getCurrentProgram(ownerId, today, { db });
+		const week = () => getTrainingWeek(ownerId, { date: session.date }, {}, { db });
+		const [current, shown] = readsTogether(db)
+			? await Promise.all([program(), week()])
+			: [await program(), await week()];
+		return current && shown?.planned ? sessionWeek(current, shown, today) : null;
+	} catch (err) {
+		await recordServerError(
+			{ error: err, kind: 'load', status: 500, ...origin, context: { load: 'session-week' } },
+			{ db: errorsDb }
+		);
+		return null;
+	}
+}
+
+/**
  * What Swap offers for each of `exercises`, as the sheet needs it (no catalogue row), or null,
  * with the failure recorded, when it cannot be read.
  */
@@ -288,7 +339,7 @@ async function swapOptions(
 export async function loadSessionDetail(
 	ownerId: string,
 	{ key, version, now, origin }: SessionRequest,
-	{ db, errorsDb }: SessionLoadDeps = {}
+	{ db, errorsDb, week: weekDeps }: SessionLoadDeps = {}
 ): Promise<SessionDetailData> {
 	if (version !== null && !VERSION_PARAM.test(version)) error(404, 'Not found');
 	try {
@@ -297,9 +348,19 @@ export async function loadSessionDetail(
 		const profile = await getAthleteProfile(ownerId, { db });
 		// The owner's today, as ownerToday reads it, from the profile already read.
 		const today = localDay(now, profile.timeZone);
-		const zones = session.kind === 'run' ? await zonesOf(ownerId, db) : null;
-		const edits = session.version.current ? await editsOf(ownerId, session, today, db) : null;
-		const done = await doneOf(ownerId, session, db);
+		const current = session.version.current;
+		const zonesRead = async () => (session.kind === 'run' ? zonesOf(ownerId, db) : null);
+		const editsRead = async () => (current ? editsOf(ownerId, session, today, db) : null);
+		const doneRead = () => doneOf(ownerId, session, db);
+		const weekDb = weekDeps?.db ?? db;
+		const weekRead = async () =>
+			current ? weekOf(ownerId, session, today, origin, { db: weekDb, errorsDb }) : null;
+		// Together only when every executor they read is a pool: a transaction or one client runs
+		// one statement at a time, so there they are read in turn, in this order.
+		const together = [db, errorsDb, weekDeps?.db].every((on) => !on || readsTogether(on));
+		const [zones, edits, done, week] = together
+			? await Promise.all([zonesRead(), editsRead(), doneRead(), weekRead()])
+			: [await zonesRead(), await editsRead(), await doneRead(), await weekRead()];
 		// Start workout, or Done · View to the workout a completed one opens (start-link.ts).
 		const start = edits ? startLink(session, done?.id) : null;
 		// Started last, once the load's own reads are done: it runs while the screen streams.
@@ -310,7 +371,7 @@ export async function loadSessionDetail(
 		const adjust = edits && !edits.locked ? adjustValues(session, profile) : null;
 		const change = edits && !edits.locked ? changeWords(session, today) : null;
 		const words = screenOf(session, profile, { today, zones, seconds: done?.seconds ?? null });
-		return { state: 'session', ...words, start, edits, adjust, change, swaps };
+		return { state: 'session', ...words, start, edits, adjust, change, swaps, week };
 	} catch (err) {
 		if (err instanceof TrainingNotFoundError) error(404, 'Not found');
 		await recordServerError(

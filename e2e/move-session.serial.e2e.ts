@@ -23,6 +23,8 @@ import { WEEKDAY_INFO } from '../src/lib/domain/profile/catalog';
 import { longDate } from '../src/lib/ui/program/words';
 import { DESKTOP, expectNoSideScroll } from './desktop';
 import {
+	expectDialogOverPanel,
+	expectRightPanel,
 	lineDay,
 	lineName,
 	PROGRAM_TZ,
@@ -219,8 +221,10 @@ test.describe('a program that starts next week', () => {
 			}
 		]);
 
-		// Train shows it on Saturday, moved, and a reload keeps it there.
+		// Train shows it on Saturday, moved, and a reload keeps it there: Train's own week, not the
+		// one the session's page keeps for a desk (v2/08c), whose lines are the same.
 		await page.getByTestId('back-to-train').click();
+		await expect(page.getByTestId('train-week')).toBeVisible();
 		const line = sessionLine(page, 'Full body', saturday);
 		await expect(line).toHaveAttribute('data-status', 'moved');
 		await expect(line).toHaveAttribute(
@@ -536,10 +540,11 @@ test.describe('a program that starts next week', () => {
 			await expect.poll(colour).not.toBe(resting);
 			await page.mouse.move(720, 880);
 
-			// From the keyboard: Tab reaches it after the rail and Back, with a focus ring.
+			// From the keyboard: Tab reaches it after the rail and the week beside the session
+			// (v2/08c), with a focus ring.
 			for (
 				let i = 0;
-				i < 12 && !(await change.evaluate((el) => el === document.activeElement));
+				i < 24 && !(await change.evaluate((el) => el === document.activeElement));
 				i++
 			) {
 				await page.keyboard.press('Tab');
@@ -548,10 +553,12 @@ test.describe('a program that starts next week', () => {
 			expect(await change.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
 			expect(await change.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
 
+			// Change is the right-hand panel; Move a centred dialog over it.
 			await page.keyboard.press('Enter');
-			await expect(menu(page)).toBeVisible();
+			await expectRightPanel(menu(page));
 			await moveButton(page).click();
 			await expect(sheet(page).getByRole('radio').first()).toBeVisible();
+			await expectDialogOverPanel(page, sheet(page), menu(page));
 			await expectNoSideScroll(page);
 			await captureScreen(page, testInfo, 'session-move-desktop');
 		});

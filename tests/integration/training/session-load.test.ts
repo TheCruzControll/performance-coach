@@ -5,7 +5,9 @@
  * class, effort and metrics. ?v=n reads an older version, read-only. A malformed or unknown key
  * or version is the 404 page; a read that fails is the designed error, recorded. Instrument v2's
  * words (v2/08a1) are read on the owner's today: the line under the title, each exercise's row,
- * a run's or a class's rows, a done or skipped session's line, and Change's titles.
+ * a run's or a class's rows, a done or skipped session's line, and Change's titles. The current
+ * version's session carries its week, as Train says it (v2/08c), read together with the rest on
+ * the pool; an older version has none, and a week that cannot be read is none, recorded.
  */
 import { isHttpError } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
@@ -30,7 +32,7 @@ import {
 	loadSessionDetail,
 	type SessionDetailData
 } from '../../../src/routes/(app)/train/session/[key]/detail.server';
-import { unreachableDb, withRollback } from '../helpers';
+import { unreachableDb, watchPool, withCommitted, withRollback } from '../helpers';
 import { makeOwner } from '../profile/fixtures';
 import { logStrength } from './fixtures/history';
 
@@ -503,5 +505,123 @@ describe('the session screen’s load', () => {
 		} finally {
 			await broken.close();
 		}
+	});
+
+	it('carries its week as Train says it: this week, a later block’s week and the last one', async () => {
+		await withRollback(async (db) => {
+			const { owner, stored } = await withProgram(db);
+			const full = lineageOf(stored, 0, 'Full body');
+			const first = shown(await load(db, owner, full)).week;
+			expect(first).toMatchObject({
+				position: 'Week 1 of 5 · Baseline week',
+				title: 'This week',
+				status: 'Five sessions this week',
+				previous: null,
+				next: '/train?week=2'
+			});
+			expect(first!.lines.map((l) => [l.day, l.title])).toEqual([
+				['Today', 'Full body'],
+				['Tue', 'Muay Thai class'],
+				['Wed', 'Intervals'],
+				['Thu', 'Easy run'],
+				['', 'Muay Thai class'],
+				['Fri', 'Rest'],
+				['Sat', 'Rest'],
+				['Sun', 'Rest']
+			]);
+			expect(first!.lines[0]).toMatchObject({
+				date: MONDAY,
+				when: 'today',
+				session: { lineage: full, status: 'planned' },
+				end: { text: '60 min' }
+			});
+			// Week 2, the next block's first: next week, still to start.
+			expect(shown(await load(db, owner, lineageOf(stored, 1, 'Intervals'))).week).toMatchObject({
+				position: 'Week 2 of 5 · Accumulation',
+				title: 'Next week',
+				status: 'Starts Monday 16 November',
+				previous: '/train?week=1',
+				next: '/train?week=3'
+			});
+			// The program's last week: no way on from it.
+			expect(shown(await load(db, owner, lineageOf(stored, 4, 'Easy run'))).week).toMatchObject({
+				position: 'Week 5 of 5 · Accumulation',
+				title: 'Week 5',
+				status: 'Starts Monday 7 December',
+				previous: '/train?week=4',
+				next: null
+			});
+		});
+	});
+
+	it('marks what is done and skipped in its week and counts what is done; an older version has none', async () => {
+		await withRollback(async (db) => {
+			const { owner, stored } = await withProgram(db);
+			const full = stored.blocks[0]!.weeks[0]!.sessions.find((s) => s.title === 'Full body')!;
+			const planned = { sessionId: full.id, lineageId: full.lineage, programId: stored.programId };
+			await logStrength(db, owner, { startedAt: NOW, planned }, []);
+			const thai = lineageOf(stored, 0, 'Muay Thai class');
+			await skipSession(owner, { sessionLineage: thai }, { version: 1, today: MONDAY }, { db });
+
+			const intervals = lineageOf(stored, 0, 'Intervals');
+			const week = shown(await load(db, owner, intervals)).week!;
+			expect(week.status).toBe('One of five done');
+			expect(week.lines.slice(0, 3).map((l) => [l.title, l.session?.status, l.end])).toEqual([
+				['Full body', 'completed', { done: true }],
+				['Muay Thai class', 'skipped', { text: 'Skipped' }],
+				['Intervals', 'planned', { text: '45 min' }]
+			]);
+			// Version 1, read-only since the skip made version 2, has no week beside it.
+			expect(shown(await load(db, owner, intervals, '1')).week).toBeNull();
+		});
+	});
+
+	it('loads without its week when the week cannot be read, and records why', async () => {
+		const broken = unreachableDb();
+		try {
+			await withRollback(async (db) => {
+				const { owner, stored } = await withProgram(db);
+				const request = origin();
+				const data = shown(
+					await loadSessionDetail(
+						owner,
+						{ key: lineageOf(stored, 0, 'Intervals'), version: null, now: NOW, origin: request },
+						{ db, errorsDb: db, week: { db: broken.db } }
+					)
+				);
+				expect(data.week).toBeNull();
+				expect(data).toMatchObject({
+					title: 'Intervals',
+					when: 'Wednesday · Morning · about 45 min',
+					change: { title: 'Change Wednesday’s run' }
+				});
+				const recorded = await findErrorsByRequestId(request.requestId, { db });
+				expect(recorded).toHaveLength(1);
+				expect(recorded[0]).toMatchObject({
+					kind: 'load',
+					status: 500,
+					routeId: '/(app)/train/session/[key]',
+					context: expect.objectContaining({ load: 'session-week' })
+				});
+			});
+		} finally {
+			await broken.close();
+		}
+	});
+
+	it('reads its zones, edits, done workout and week together on the pool', async () => {
+		await withCommitted(async (db) => {
+			const { owner, stored } = await withProgram(db);
+			const key = lineageOf(stored, 0, 'Intervals');
+			const pool = watchPool();
+			const data = await loadSessionDetail(owner, {
+				key,
+				version: null,
+				now: NOW,
+				origin: origin()
+			}).finally(pool.stop);
+			expect(shown(data).week).toMatchObject({ title: 'This week' });
+			expect(pool.peak()).toBeGreaterThan(1);
+		});
 	});
 });
