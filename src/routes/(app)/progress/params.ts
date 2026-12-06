@@ -49,7 +49,8 @@ export const PROGRESS_VIEWS = [
 	'muay-thai',
 	'load',
 	'consistency',
-	'recovery'
+	'recovery',
+	'weight'
 ] as const;
 export type ProgressView = (typeof PROGRESS_VIEWS)[number];
 
@@ -63,7 +64,8 @@ export const VIEW_LABEL: Readonly<Record<ProgressView, string>> = {
 	'muay-thai': 'Muay Thai',
 	load: 'Training load',
 	consistency: 'Consistency',
-	recovery: 'Recovery'
+	recovery: 'Recovery',
+	weight: 'Body weight'
 };
 
 /**

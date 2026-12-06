@@ -106,14 +106,19 @@ const TRAINING_PROFILE_TABLES = Object.values(profileSchema)
 
 /**
  * Start from a blank training profile: delete the owner's rows from every training-profile
- * table, in one transaction, and every program (resetPrograms). For serial specs
- * (`*.serial.e2e.ts`), which run one at a time.
+ * table, in one transaction, the owner's weight goals (schema/weight.ts, outside the profile
+ * tables it walks; their milestones go with them) and every program (resetPrograms). For serial
+ * specs (`*.serial.e2e.ts`), which run one at a time.
  */
 export async function resetTrainingProfile(): Promise<void> {
 	await query(
-		TRAINING_PROFILE_TABLES.map(
-			(table) => `delete from ${table} where owner_id in (select id from owners)`
-		).join(';\n')
+		[
+			...TRAINING_PROFILE_TABLES,
+			// A weight goal outlives the weigh-ins a profile reset removes: it would judge the next test's.
+			'weight_goals'
+		]
+			.map((table) => `delete from ${table} where owner_id in (select id from owners)`)
+			.join(';\n')
 	);
 	await resetPrograms();
 }

@@ -6,8 +6,15 @@
   opened from gone, the line's current one takes the focus (`focusLine`); without JavaScript the
   five periods are links under it. A sheet whose code fails to load says so under the line, with
   Try again. Route-local to Progress.
+
+  Body weight (v2/18) draws no period on a phone: `periodAt="desk"` shows the control only in the
+  desk's list column (from 1024 px with the list beside the view), where it is the list's line, and
+  `end` is what a view puts at the line's end (the weight view's Goal), left out of that column,
+  which has its own. The noscript links stay: without JavaScript they are the only way to change
+  the period.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { PERIODS, type Period } from '#lib/domain/analytics/period-names.ts';
 	import Icon from '#lib/ui/components/Icon.svelte';
@@ -32,9 +39,16 @@
 		/** No connection: the line says what is still shown, and opens nothing. */
 		offline: boolean;
 		sheet: Sheet;
+		/**
+		 * Where the period control is drawn: always, or (the weight view) only in the desk's list
+		 * column, from 1024 px with the list beside the view.
+		 */
+		periodAt?: 'always' | 'desk';
+		/** What the line ends with: the view's own control, left out where the desk's column has it. */
+		end?: Snippet;
 	}
 
-	let { view, period, offline, sheet }: Props = $props();
+	let { view, period, offline, sheet, periodAt = 'always', end }: Props = $props();
 
 	const keep = $derived(view === DEFAULT_VIEW ? '' : `view=${view}&`);
 
@@ -72,7 +86,7 @@
 	const reveal = (node: HTMLElement) => node.scrollIntoView({ block: 'nearest' });
 </script>
 
-<div class="top">
+<div class="top" class:at-desk={periodAt === 'desk'}>
 	{#if view !== DEFAULT_VIEW}
 		<a
 			class="back-link"
@@ -97,6 +111,7 @@
 			data-testid="progress-period">{PERIOD_WORDS[period].line}</button
 		>
 	{/if}
+	{#if end}<div class="end">{@render end()}</div>{/if}
 </div>
 <!-- Without JavaScript the line opens nothing: the five periods as links, as before (D20). -->
 <noscript>
@@ -153,6 +168,27 @@
 	/* After the way back, at the line's end: words that wrap (offline) keep to that end. */
 	.back-link + .period {
 		text-align: end;
+	}
+
+	/* The weight view's phone has no period (3.2); the desk's list column shows it as every view's. */
+	.at-desk .period {
+		display: none;
+	}
+
+	.end {
+		display: flex;
+		align-items: center;
+		flex: none;
+	}
+
+	@media (width >= 64rem) {
+		:global([data-layout='split']) .at-desk .period {
+			display: block;
+		}
+
+		:global([data-layout='split']) .end {
+			display: none;
+		}
 	}
 
 	button.period {

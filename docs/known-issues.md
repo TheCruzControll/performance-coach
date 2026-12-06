@@ -739,18 +739,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   and the 'so far' outline follow it). Past bars take `--chart-muted`, 3.7:1 dark and 3.1:1 light
   on the canvas, not Paper's `#55555C` at 2.7:1 (Q13). Closes when the owner confirms both, or
   asks for others (docs/decisions.md, 2026-12-05).
-- **Progress's Body weight row is not on the home (`v2/14c`, item G).** Spec 10.3 asks the home to
-  read `getWeightView` beside the overview and show Body weight as a row. v2/14c leaves the read
-  out, to add no read to the home in this row, so the row is still owed. The read is windowed to
-  the period (`weightStats` takes the period's weigh-ins only), so when it is wired a weigh-in older
-  than the period hides the row, and a weigh-in in the period more than 7 days old shows its day.
-  The owner sees no weight on Progress, as before v2/14c; v2/14d (the period sheet) does not add
-  the read either. Closes when the home reads it, by `v2/18` at the latest.
-- **Progress's Body weight screen is built and not shown (`v2/18b`).** `weightScreen` and its words
-  exist and are tested, but `/progress?view=weight` is not a view yet (`params.ts` lists it from
-  `v2/18c`), so until then `ProgressScreen.view` also allows `'weight'` and the guide's type is
-  `GuidedLineData` in `screen.ts`. Closes when `v2/18c` lists the view (drop the `| 'weight'`) and
-  `v2/18a` is merged (use `LineChartData` for the guide).
 - **`getWeekSoFar` has no screen (`v2/14c`).** Progress's This week left the page; the service stays
   for Today to use later. Closes when a screen reads it, or the service is removed.
 - **Progress's v2/14 questions and contradictions (`v2/14c`).** Q1 to Q14 and C1 to C4 of the v2/14
@@ -866,9 +854,9 @@ Found by the season journey (`e2e/season-story.ts`, run by `e2e/season.serial.e2
 `e2e/season-desktop.serial.e2e.ts`). The story marks each open one where it meets it with
 `knownDefect` (`e2e/known-defect.ts`): the marker asserts the right behaviour, passes while that
 fails, and fails the story with "defect S… looks fixed: remove this marker" once it holds. Delete
-the entry and its marker in the change that fixes it. Closed: S4 by #670, S5 by #668, S7 by #669,
-S8 by the change that has the results stage restate the starting load of each lift it moves
-(`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
+the entry and its marker in the change that fixes it. Closed: S1 by v2/18c (Progress's Body weight
+view), S4 by #670, S5 by #668, S7 by #669, S8 by the change that has the results stage restate the
+starting load of each lift it moves (`src/lib/domain/programming/stages/results.ts`), so the next block's preview states the share
 the block starts at, and S3 by the change that has the weekly review's running rule judge each run
 in the unit it is planned in (`src/lib/domain/programming/review/next-week.ts`), so a week run
 short of its runs planned by time shortens next week's runs, in whole minutes, and S10 by the change
@@ -882,16 +870,6 @@ across its start on as one block (`kept` in `src/lib/domain/programming/periodis
 stored under the block's lineage from its first Monday (`src/lib/server/services/programs/replan.ts`),
 so the plan lists the block once, Today counts all its weeks and its cycle review reads it whole.
 
-- **S1. No screen shows the body-weight trend.** Weigh-ins are recorded on Profile → Body and
-  nutrition → Body weight, one a day (`body_weight_entries`), and the coach reads the trend, but
-  Progress's views are Strength, Running, Muay Thai, Training load, Consistency and Recovery,
-  under its home (v2/14f): no Weight view, and no trend, rate or target line anywhere on a
-  screen. PRD §3 (physical goals: body weight, weight targets) and §10 (easy to see whether the
-  owner is improving). The Weight view's actions exist on `/progress`
-  (`src/routes/(app)/progress/+page.server.ts`) and no screen posts to them; docs/progress.md
-  ("Weight tracking, started") says the screens come after it. Reproduce: weigh in on Profile on
-  two days, open Progress, look for the weight. Marked in act 6 (a Weight view on Progress).
-  Closes when Progress shows the trend against its target.
 - **S2. No screen records recovery notes (sleep, soreness, energy).** `recordRecoveryNote`
   (`src/lib/server/services/training/log.ts`) is called only by test fixtures
   (`src/lib/server/test-support/analytics-fixtures/dashboards.ts`); no route or component writes
@@ -1020,6 +998,13 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   build machine has 8 GB, and CI runs no performance project. Closes when that spec is run once
   after the merge (`E2E_PERF_ALONE=1 pnpm test:e2e --project=perf`) and its median is recorded in
   docs/performance.md.
+- **Body weight's server time and size are unmeasured (`v2/18c`).** `scripts/explain/analytics-dataset.ts`
+  now gives the explain owner two years of weigh-ins (five a week) and an active goal, so the
+  gated loads `/progress weight` (every period) and the home's, which now reads the weight, are
+  explained on a record. Their medians, the page data's size and the route's initial JS and CSS
+  come from CI's `pnpm db:explain` and `pnpm budgets`, which this machine does not run
+  (`docs/performance.md`, "Body weight as a Progress view"). Closes when those figures are recorded
+  there from the first CI run, the home at 'all' growing by the weight read alone.
 - **No test checks that a period switch on a view at a desk moves nothing (`v2/14g` review).**
   `progress.serial` checks the home's period switch and a view picked from the list for layout
   shift, but not a period switch made on a view beside the list. Closes when that test measures it.

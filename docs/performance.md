@@ -1283,6 +1283,25 @@ Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms whi
 spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
 the merge, on a machine with room for it (docs/known-issues.md).
 
+## Body weight as a Progress view (v2/18c) — estimated 2026-12-06
+
+Not measured yet: CI's `pnpm budgets` and `pnpm db:explain` on the row's first head record the real
+figures here (docs/known-issues.md, "Body weight's server time and size are unmeasured").
+
+What the row adds to what ships: `WeightRows`, `ProgressScreen`'s `body` and `foot`, `PeriodLine`'s
+`periodAt` and `end`, and the page's weight branch, all in the `/progress` page's own chunk (the
+tab's code is precached, its lazy imports are not). Each file compiled and minified as the
+build does gives about +4.8 KB of JS and +2.5 KB of CSS, **about 7.3 KB decoded**, in no new file:
+`WeightRows` is imported by this route alone until `/progress/weight` (v2/18e) imports it too.
+The spec budgets about 6 KB for this row; `main` holds 286 files and 1,077 KB of the 300 files and
+1,100 KB the precache may hold, so the row leaves about 16 KB. The CSS is route-local, so nothing
+is added to the root layout's inlined CSS. The weight read joins the home's load (after the review
+prompt, on the same handle), and Body weight's own load is that read and `weightScreen`.
+
+`scripts/explain/analytics-dataset.ts` gives the explain owner two years of weigh-ins, five a
+week, and an active goal with its milestones (`generateWeightHistory`), so `/progress weight` at
+every period and the home's loads read a real record.
+
 ## Budgets (enforced)
 
 `pnpm budgets` (`scripts/check-budgets.ts`) reads the SvelteKit build output and fails CI when a

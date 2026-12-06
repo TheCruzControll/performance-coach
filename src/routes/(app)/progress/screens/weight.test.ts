@@ -19,8 +19,8 @@ import { addDays, type IsoDate } from '#lib/domain/calendar.ts';
 import type { NutritionPhase } from '#lib/domain/profile/catalog.ts';
 import type { WeightUnit } from '#lib/domain/units.ts';
 import type { WeightView } from '#lib/server/services/weight/read.ts';
+import type { LineChartData } from '#lib/ui/charts/line-model.ts';
 import type { ChartTableRow } from '#lib/ui/charts/table.ts';
-import type { GuidedLineData } from '../screen.ts';
 import { weightHref, weightScreen, weightSlots, slotPoints } from './weight.ts';
 
 const NBSP = ' ';
@@ -104,7 +104,7 @@ const F = { startOn: day(-21), startWeight: 79, targetOn: day(70), targetWeight:
 const G = { startOn: day(-40), startWeight: 82, targetOn: day(20), targetWeight: 80 };
 
 const chartOf = (view: WeightView) => weightScreen(view).chart;
-const lineOf = (view: WeightView) => chartOf(view)!.data as GuidedLineData;
+const lineOf = (view: WeightView) => chartOf(view)!.data as LineChartData;
 const trendPoints = (view: WeightView) =>
 	lineOf(view).series[0]!.points.map((p) => (p ? p.value : null));
 
@@ -600,6 +600,37 @@ describe('a stale weight (D)', () => {
 	});
 });
 
+describe('a stale weight and the milestones whose days fell in the gap', () => {
+	// D's last weigh-in is day(-10): the trend is read for a week after it (to day(-3)), and held after.
+	const goal = {
+		startOn: day(-40),
+		startWeight: 82,
+		targetOn: day(70),
+		targetWeight: 78,
+		milestones: [
+			{ day: day(-20), weight: 81 },
+			{ day: day(-5), weight: 80 },
+			{ day: day(-3), weight: 80 },
+			{ day: day(-2), weight: 80 },
+			{ day: day(10), weight: 79 }
+		]
+	};
+	const notes = weightScreen(viewOf({ weighIns: D, goal })).how.figures.filter(
+		(f) => f.testid === 'weight-milestone'
+	);
+
+	it('judges a milestone whose day the trend was read for, and none that fell more than a week after the last weigh-in', () => {
+		expect(notes.map((f) => [f.name, f.notes![0]!.text])).toEqual([
+			[expect.stringContaining('Milestone,'), expect.stringMatching(/^(Hit|Missed)$/)],
+			[expect.stringContaining('Milestone,'), expect.stringMatching(/^(Hit|Missed)$/)],
+			// The 7th day after the last weigh-in is still read; the 8th is held.
+			[expect.stringContaining('Milestone,'), expect.stringMatching(/^(Hit|Missed)$/)],
+			[expect.stringContaining('Milestone,'), 'Not judged yet'],
+			[expect.stringContaining('Milestone,'), 'Not judged yet']
+		]);
+	});
+});
+
 describe('a goal behind the plan (F)', () => {
 	const view = viewOf({ weighIns: A, goal: F });
 	const screen = weightScreen(view);
@@ -786,6 +817,9 @@ describe('the chart with too little to draw', () => {
 		expect(screen.stage).toBe('history');
 		expect(screen.chart).toBeNull();
 		expect(screen.statement).toBe('You haven’t weighed in since 10 November');
+		// The table twin is the chart's numbers: with no chart there is no table (one point is one row
+		// of "See the numbers" beside a screen that draws nothing).
+		expect(screen.how.twins).toEqual([]);
 	});
 
 	it('says the weight itself with one point and no goal', () => {

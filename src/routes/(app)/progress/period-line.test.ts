@@ -5,6 +5,7 @@
  * without JavaScript the five periods are links under it, keeping the view; a sheet whose code
  * failed to load says so under the line, with Try again.
  */
+import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Period } from '#lib/domain/analytics/period-names.ts';
@@ -12,9 +13,17 @@ import PeriodLine from './PeriodLine.svelte';
 import type { ProgressView } from './params.ts';
 
 /** The line of `view` over `period`, its sheet loaded or `failed`. */
-function head(view: ProgressView, period: Period, { offline = false, failed = false } = {}) {
+function head(
+	view: ProgressView,
+	period: Period,
+	{
+		offline = false,
+		failed = false,
+		...more
+	}: Record<string, unknown> & { offline?: boolean; failed?: boolean } = {}
+) {
 	const sheet = { failed, show: () => {}, prefetch: () => {} };
-	const html = render(PeriodLine, { props: { view, period, offline, sheet } }).body;
+	const html = render(PeriodLine, { props: { view, period, offline, sheet, ...more } }).body;
 	// Without Svelte's hydration comments.
 	return html.replace(/<!--[\s\S]*?-->/g, '');
 }
@@ -87,5 +96,62 @@ describe('PeriodLine', () => {
 		const notice = /<div\b[^>]*role="alert"[^>]*>([\s\S]*?)<\/div><\/div>/.exec(html)!;
 		expect(text(notice[1]!)).toBe('Couldn’t open the periods Try again');
 		expect(html.indexOf('role="alert"')).toBeGreaterThan(html.indexOf('</noscript>'));
+	});
+
+	describe('Body weight’s line (v2/18c): the period at a desk only, and a view’s own end', () => {
+		const end = createRawSnippet(() => ({
+			render: () => '<button type="button" data-testid="weight-goal-link">Goal</button>'
+		}));
+
+		it('draws the period control on every view as it was, until it is asked to wait for a desk', () => {
+			expect(head('strength', '12w')).not.toMatch(/class="top[^"]*at-desk/);
+			expect(head('strength', '12w', { periodAt: 'always' })).not.toMatch(/class="top[^"]*at-desk/);
+		});
+
+		it('marks the line as the period at a desk, which CSS shows only beside the list', () => {
+			const html = head('weight', '12w', { periodAt: 'desk' });
+			expect(html).toMatch(/<div class="top[^"]*\bat-desk\b/);
+			// Still there for a screen reader at a desk, and for the sheet's focus: the control is drawn,
+			// and CSS decides where it shows.
+			expect(html).toContain('data-testid="progress-period"');
+			expect(html).toContain('aria-label="Last 12 weeks, change"');
+			// Offline it is the words, hidden the same way.
+			const offline = head('weight', '12w', { periodAt: 'desk', offline: true });
+			expect(offline).toContain('data-testid="progress-offline"');
+			expect(offline).toMatch(/\bat-desk\b/);
+		});
+
+		it('keeps the way back first, and puts `end` last, after the period', () => {
+			const html = head('weight', '12w', { periodAt: 'desk', end });
+			const at = (id: string) => html.indexOf(id);
+			expect(at('progress-back')).toBeLessThan(at('progress-period'));
+			expect(at('progress-period')).toBeLessThan(at('weight-goal-link'));
+			expect(html).toMatch(
+				/<div class="end[^"]*"[^>]*>\s*<button[^>]*data-testid="weight-goal-link"/
+			);
+		});
+
+		it('draws no end without one', () => {
+			expect(head('weight', '12w', { periodAt: 'desk' })).not.toContain('class="end');
+		});
+
+		it('keeps the five periods as links without JavaScript, the only way to change one', () => {
+			const links = noscriptLinks(head('weight', '4w', { periodAt: 'desk' }));
+			expect(links.map((link) => link.href)).toEqual([
+				'?view=weight&period=4w',
+				'?view=weight&period=12w',
+				'?view=weight&period=26w',
+				'?view=weight&period=52w',
+				'?view=weight&period=all'
+			]);
+			expect(links[0]!.current).toBe(true);
+		});
+
+		it('goes back to the home over the same period', () => {
+			const back = /<a\b[^>]*data-testid="progress-back"[^>]*>/.exec(
+				head('weight', '4w', { periodAt: 'desk' })
+			)![0];
+			expect(back).toContain('href="/progress?period=4w"');
+		});
 	});
 });

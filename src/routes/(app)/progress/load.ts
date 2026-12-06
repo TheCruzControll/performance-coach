@@ -2,11 +2,12 @@
  * What /progress renders on the server, kept apart so a test, and analytics-explain's timing, run
  * the real load. The home (the overview) is read by the route's layout (+layout.server.ts, v2/14g),
  * so its list stays beside every view at a desk, and composed by screens/home.ts from the overview
- * service (getProgressOverview), the review prompt and, from v2/18, the weight read. Every view is
- * read by the page (+page.server.ts) as a screen of its own (screens/*.ts) over one service's
- * dashboard: Strength's and Running's, and the general one for Muay Thai, Training load,
- * Consistency and Recovery. A view asks its service for the day of its own first (a strength
- * workout, a run, a Muay Thai class, a recovery note), so "nothing yet" is said only before it.
+ * service (getProgressOverview), the review prompt and, from v2/18, the weight read (the Body
+ * weight row; a failed read leaves the row out). Every view is read by the page (+page.server.ts)
+ * as a screen of its own (screens/*.ts) over one service's dashboard: Strength's, Running's and
+ * Body weight's own, and the general one for Muay Thai, Training load, Consistency and Recovery. A
+ * view asks its service for the day of its own first (a strength workout, a run, a Muay Thai
+ * class, a recovery note), so "nothing yet" is said only before it.
  *
  * - Units (m6-plan open question): every figure is formatted in the profile's units
  *   (services/analytics/format.ts UNITS_FROM), as workout logging uses them, no longer in the
@@ -23,6 +24,7 @@ import { getProgressOverview } from '#lib/server/services/analytics/overview.ts'
 import { getGeneralDashboard } from '#lib/server/services/analytics/general.ts';
 import { getRunningDashboard } from '#lib/server/services/analytics/running.ts';
 import { getStrengthDashboard } from '#lib/server/services/analytics/strength.ts';
+import { getWeightView } from '#lib/server/services/weight/index.ts';
 import { recordServerError, type ServerErrorInput } from '#lib/server/services/errors.ts';
 import { resolveDeps, type TrainingDeps } from '#lib/server/services/training/shared.ts';
 import type { FirstOf } from '#lib/server/services/analytics/facts.ts';
@@ -34,6 +36,7 @@ import { muayThaiScreen } from './screens/muay-thai.ts';
 import { recoveryScreen } from './screens/recovery.ts';
 import { runningScreen } from './screens/running.ts';
 import { strengthScreen } from './screens/strength.ts';
+import { weightScreen } from './screens/weight.ts';
 import type { ProgressParams, ProgressView } from './params.ts';
 import { loadReviewPrompt } from './review-prompt.server.ts';
 import { RANGE_WEEKS } from './strength-data.ts';
@@ -115,7 +118,13 @@ export function readsFor(cookies: Pick<Cookies, 'get'>, read: 'home' | 'view'): 
 	if (!testRoutesEnabled()) return {};
 	const asked = cookies.get(FAIL_COOKIE);
 	if (asked !== 'progress' && asked !== `progress-${read}`) return {};
-	return { overview: failing, strength: failing, running: failing, general: failing };
+	return {
+		overview: failing,
+		strength: failing,
+		running: failing,
+		general: failing,
+		weight: failing
+	};
 }
 
 export interface ProgressDeps extends Pick<TrainingDeps, 'db'> {
@@ -132,6 +141,8 @@ export interface ProgressDeps extends Pick<TrainingDeps, 'db'> {
 	 * given.
 	 */
 	general?: typeof getGeneralDashboard;
+	/** The weight read: Body weight's view and the home's Body weight row; getWeightView unless given. */
+	weight?: typeof getWeightView;
 	/** Where a failure goes; recordServerError unless given. */
 	record?: typeof recordServerError;
 	/** The owner's day at `now`; ownerToday unless given. */
@@ -152,6 +163,7 @@ export async function loadProgress(
 		strength = getStrengthDashboard,
 		running = getRunningDashboard,
 		general = getGeneralDashboard,
+		weight = getWeightView,
 		record = recordServerError,
 		today: dayOf = ownerToday,
 		prompt = loadReviewPrompt
@@ -168,6 +180,10 @@ export async function loadProgress(
 		if (view === 'running') {
 			const d = await running(executor, ownerId, { period, today, firstOf: 'run' });
 			return { failed: false, view, period, screen: runningScreen(d), today };
+		}
+		if (view === 'weight') {
+			const w = await weight(ownerId, period, today, { db: executor });
+			return { failed: false, view, period, screen: weightScreen(w), today };
 		}
 		if (isGeneral(view)) {
 			const first = GENERAL_FIRST[view];
@@ -186,13 +202,21 @@ export async function loadProgress(
 			await record({ error, kind: 'load', status: 500, ...origin, context }, { db: errorsDb });
 			return null;
 		});
-		// The Body weight row is not read here: the weight read (getWeightView) is not added to the
-		// home's queries (known issues, v2/14: the Body weight row), so the row is left out.
+		// The Body weight row's read, after the prompt and on the same handle; a failed one is
+		// recorded and the home loads without the row (the page's own Body weight view fails as
+		// every view's does).
+		const weighed = await weight(ownerId, period, today, { db: executor }).catch(
+			async (error: unknown) => {
+				const context = { load: 'progressWeight' };
+				await record({ error, kind: 'load', status: 500, ...origin, context }, { db: errorsDb });
+				return null;
+			}
+		);
 		return {
 			failed: false,
 			view,
 			period,
-			home: homeData({ overview: o, weight: null, review }),
+			home: homeData({ overview: o, weight: weighed?.stats ?? null, review }),
 			today
 		};
 	} catch (error) {

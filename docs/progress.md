@@ -141,6 +141,21 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **Instrument v2 Body weight as a Progress view (`v2/18c`), the third of six for `v2/18`.**
+  `/progress?view=weight` is a view (`params.ts`, `Body weight · Progress`) and the home's Body
+  weight row links to it, in one decimal and in every home state (the weight read joins the home's
+  load after the review prompt; a failed one is recorded as `progressWeight` and the row is left
+  out). The screen is `weightScreen`'s: the sentence, one plain line with the goal's line under it,
+  the two newest weigh-ins (`WeightRows`, plain rows until `v2/18d` gives them a sheet) and How. A
+  phone has no period on it (`PeriodLine`'s `periodAt` and `end`); `ProgressScreen` gains `body`
+  and `foot` and leaves How out when it has nothing to say; the screen fills the phone's window so
+  nothing yet stands at the foot. One vocabulary for a goal moved into the domain
+  (`weight-goal.ts`): reached is a distance that rounds to 0.0 (`isReached`), and a stale trend
+  gives no weekly change to the target and judges no milestone ahead or in the gap; the screen, the
+  coach's `get_body_weight` (description and `docs/coach-tools.md`) and the weekly review read it
+  from there. Closes S1 and the home's Body weight row. Not here: Log today's weight, changing an
+  entry, Weigh-ins and the goal (`v2/18d` to `v2/18f`). The e2e run (`e2e/progress-weight.serial.e2e.ts`),
+  the budgets and `pnpm db:explain` are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
@@ -150,8 +165,8 @@ and updates milestones.md.
   as its guide, the two newest weigh-ins as rows, and How with the figures, the milestones and the
   table. A weight is one decimal everywhere (`bodyWeightText`). `getWeightView` gains `recent` (the
   newest 60 weigh-ins with their ids), `firstOn`, `trend` and `phase`; nothing else in the read
-  changes. The guide's type is `GuidedLineData` in `screen.ts` until `v2/18a` puts `guide` on
-  `LineChartData`. The integration run, the unit run and the budgets are CI's to prove.
+  changes. The guide's type was `GuidedLineData` in `screen.ts` until `v2/18c`, which uses
+  `LineChartData` (`v2/18a` put `guide` on it). The integration run, the unit run and the budgets are CI's to prove.
 - **Instrument v2 a plain line's guide (`v2/18a`), the first of six for `v2/18`.** A plain line
   chart can carry a quiet guide under it (`guide` on `LineChartData`, drawn by `LineChart`): a 2 px
   line in `--chart-muted`, one value a slot, with no mark, no hit band, and no place in the tooltip,

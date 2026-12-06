@@ -22,6 +22,12 @@
   so an open one stays with its own section when the data changes the list (another period, or
   another view drawn by this same screen). How it's worked out and the chart are keyed by the view,
   so neither carries one view's state (open, a crosshair) to the next.
+
+  Body weight (v2/18) draws its own rows and its one button: `body` stands in for a view's rows
+  and Look closer, and `foot` is drawn after How, at the foot of the screen (a phone's window
+  holds the screen's height, so the button stands at its foot). The weight screen is always
+  footed: nothing yet stands at the foot as Paper draws it, button or not. How is drawn only when it has
+  something to say (a method item, a line, a figure or a table twin): nothing yet explains nothing.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -37,9 +43,21 @@
 		screen: ProgressScreen;
 		/** The list beside the finding: the views and Look back (ProgressList). */
 		list?: Snippet;
+		/** A view's own rows, drawn in place of its rows and Look closer (Body weight). */
+		body?: Snippet;
+		/** What stands at the screen's foot, after How (Body weight's one button). */
+		foot?: Snippet;
 	}
 
-	let { screen, list }: Props = $props();
+	let { screen, list, body, foot }: Props = $props();
+
+	/** How it's worked out has something to say. */
+	const hasHow = $derived(
+		screen.how.method.length > 0 ||
+			screen.how.lines.length > 0 ||
+			screen.how.figures.length > 0 ||
+			screen.how.twins.length > 0
+	);
 </script>
 
 <!-- Keyed by position: the lists are the server's and never reorder, and a repeated word in them
@@ -110,24 +128,26 @@
      on the next. Another period of the same view keeps it as it was. -->
 {#snippet how()}
 	{#key screen.view}
-		<details class="how" class:home={screen.view === 'overview'} data-testid="how-worked-out">
-			<summary class="how-row">How it’s worked out</summary>
-			<div class="how-body">
-				<dl class="method">
-					{#each screen.how.method as item, i (i)}
-						<div class="item" data-testid={item.testid}>
-							<dt>{item.term}</dt>
-							<dd>{item.text}</dd>
-						</div>
-					{/each}
-				</dl>
-				{@render lines(screen.how.lines)}
-				{#if screen.how.figures.length > 0}
-					<FigureRows rows={screen.how.figures} data-testid="how-figures" />
-				{/if}
-				{@render twins(screen.how.twins)}
-			</div>
-		</details>
+		{#if hasHow}
+			<details class="how" class:home={screen.view === 'overview'} data-testid="how-worked-out">
+				<summary class="how-row">How it’s worked out</summary>
+				<div class="how-body">
+					<dl class="method">
+						{#each screen.how.method as item, i (i)}
+							<div class="item" data-testid={item.testid}>
+								<dt>{item.term}</dt>
+								<dd>{item.text}</dd>
+							</div>
+						{/each}
+					</dl>
+					{@render lines(screen.how.lines)}
+					{#if screen.how.figures.length > 0}
+						<FigureRows rows={screen.how.figures} data-testid="how-figures" />
+					{/if}
+					{@render twins(screen.how.twins)}
+				</div>
+			</details>
+		{/if}
 	{/key}
 {/snippet}
 
@@ -145,54 +165,71 @@
 	{@render list?.()}
 	{@render how()}
 {:else}
-	<div class="screen" data-state={screen.state?.kind} data-testid="progress-view">
+	<div
+		class="screen"
+		class:footed={!!foot || !!screen.weight}
+		data-state={screen.state?.kind}
+		data-testid="progress-view"
+	>
 		{@render finding()}
 		{#if screen.state}{@render state(screen.state)}{/if}
 
-		{#if screen.rows.length > 0}
-			<div
-				class="rows"
-				class:charted={!!screen.chart && !screen.state}
-				data-testid={screen.rowsTestid}
-			>
-				<FigureRows rows={screen.rows} wide={screen.wide} data-testid="progress-rows" />
+		{#if body}
+			<div class="body" class:charted={!!screen.chart && !screen.state}>
+				{@render body()}
 			</div>
-		{/if}
+		{:else}
+			{#if screen.rows.length > 0}
+				<div
+					class="rows"
+					class:charted={!!screen.chart && !screen.state}
+					data-testid={screen.rowsTestid}
+				>
+					<FigureRows rows={screen.rows} wide={screen.wide} data-testid="progress-rows" />
+				</div>
+			{/if}
 
-		{#if screen.more}
-			<section
-				class="look-closer"
-				aria-labelledby="progress-look-closer-heading"
-				data-testid="progress-look-closer"
-			>
-				<p class="look-closer-heading" id="progress-look-closer-heading">Look closer</p>
-				{#each screen.more.closers as closer (closer.key)}
-					<details class="closer" data-testid="closer-{closer.key}">
-						<summary class="closer-row">
-							<span class="title">{closer.title}</span>
-							{#if closer.answer}<span class="answer">{closer.answer}</span>{/if}
-							<Icon name="chevron-right" size={14} class="chevron" />
-						</summary>
-						<div class="closer-body" data-testid={closer.testid}>
-							{#if closer.rows.length > 0}
-								<FigureRows rows={closer.rows} wide={closer.wide} />
-							{/if}
-							{@render lines(closer.lines)}
-							{#if closer.links.length > 0}
-								<div>
-									{#each closer.links as link, i (i)}
-										<ListRow title={link.title} href={link.href} data-testid={link.testid} />
-									{/each}
-								</div>
-							{/if}
-							{@render twins(closer.twins)}
-						</div>
-					</details>
-				{/each}
-			</section>
+			{#if screen.more}
+				<section
+					class="look-closer"
+					aria-labelledby="progress-look-closer-heading"
+					data-testid="progress-look-closer"
+				>
+					<p class="look-closer-heading" id="progress-look-closer-heading">Look closer</p>
+					{#each screen.more.closers as closer (closer.key)}
+						<details class="closer" data-testid="closer-{closer.key}">
+							<summary class="closer-row">
+								<span class="title">{closer.title}</span>
+								{#if closer.answer}<span class="answer">{closer.answer}</span>{/if}
+								<Icon name="chevron-right" size={14} class="chevron" />
+							</summary>
+							<div class="closer-body" data-testid={closer.testid}>
+								{#if closer.rows.length > 0}
+									<FigureRows rows={closer.rows} wide={closer.wide} />
+								{/if}
+								{@render lines(closer.lines)}
+								{#if closer.links.length > 0}
+									<div>
+										{#each closer.links as link, i (i)}
+											<ListRow title={link.title} href={link.href} data-testid={link.testid} />
+										{/each}
+									</div>
+								{/if}
+								{@render twins(closer.twins)}
+							</div>
+						</details>
+					{/each}
+				</section>
+			{/if}
 		{/if}
 
 		{@render how()}
+
+		<!-- The weight screen keeps its foot's room (40 above and below) until its one button is there
+		     (v2/18d), so nothing yet stands where Paper draws it. -->
+		{#if foot || screen.weight}
+			<div class="foot" data-testid="progress-foot">{@render foot?.()}</div>
+		{/if}
 	</div>
 {/if}
 
@@ -248,6 +285,45 @@
 
 	.rows {
 		padding-top: var(--space-8);
+	}
+
+	/* A view's own rows (Body weight): 28 under the chart's ends, Paper's list, not the views' 32. */
+	.body {
+		padding-top: var(--space-7);
+		min-width: 0;
+	}
+
+	/*
+	 * A screen with a foot fills the window above the tab bar (the page sets its height), so the
+	 * foot stands at the bottom of it; nothing is fixed or sticky. Nothing yet stands at the foot
+	 * as Paper draws it: the sentence, its lead 12 under it, and the button 40 under that.
+	 */
+	.screen.footed {
+		display: flex;
+		flex-direction: column;
+		flex: 1 0 auto;
+	}
+
+	.footed .how {
+		padding-bottom: 0;
+	}
+
+	.foot {
+		margin-top: auto;
+		padding-top: var(--space-10);
+		padding-bottom: var(--space-10);
+	}
+
+	.footed[data-state='new'] .statement {
+		margin-top: auto;
+	}
+
+	.footed[data-state='new'] .state {
+		padding-top: var(--space-3);
+	}
+
+	.footed[data-state='new'] .foot {
+		margin-top: 0;
 	}
 
 	.look-closer {
@@ -432,8 +508,15 @@
 			margin-bottom: var(--space-7);
 		}
 
-		:global([data-layout='split']) .rows.charted {
+		:global([data-layout='split']) .rows.charted,
+		:global([data-layout='split']) .body.charted {
 			padding-top: 0;
+		}
+
+		/* 40 under How's summary (Paper 13); the button's own width comes with the button (v2/18d). */
+		:global([data-layout='split']) .foot {
+			margin-top: 0;
+			padding-bottom: var(--space-11);
 		}
 
 		:global(.progress:not([data-layout='split'])) [data-state='new'] .statement {

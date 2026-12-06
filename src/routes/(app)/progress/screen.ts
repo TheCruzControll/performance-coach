@@ -100,14 +100,6 @@ export interface ScreenState {
 	testid: string;
 }
 
-/**
- * A plain line that can carry the goal's line under it (spec v2/18, section 8): one value per slot,
- * null where there is none. This is `LineChartData.guide` of v2/18a, declared here so the screen
- * builds against its shape before that field exists; once v2/18a is merged `LineChartData` has the
- * field and this is the same type.
- */
-export type GuidedLineData = LineChartData & { guide?: readonly (number | null)[] };
-
 /** A weigh-in as the weight sheets take it, in the owner's unit (spec v2/18, 9.2). */
 export interface WeighIn {
 	id: number;
@@ -143,8 +135,7 @@ export interface WeightParts {
 }
 
 export interface ProgressScreen {
-	/** 'weight' is a view from v2/18c (params.ts); the weight screen is built before it is listed there. */
-	view: ProgressView | 'weight';
+	view: ProgressView;
 	stage: 'new' | 'first_week' | 'history';
 	/** "Strength"; on the home the lead's subject. */
 	label: string;
