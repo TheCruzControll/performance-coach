@@ -11,7 +11,8 @@ import { captureScreen } from './support';
 import { gotoWorkout, seedWorkout, workoutDay } from './workout-support';
 
 const settings = (page: Page) => page.getByTestId('workout-settings');
-const panel = (dialog: Locator) => dialog.locator('.sheet');
+/** A dialog's own panel, the first: each rest row's sheet (StepperRow) nests inside its body. */
+const panel = (dialog: Locator) => dialog.locator('.sheet').first();
 
 const style = (target: Locator, property: string) =>
 	target.evaluate((el, property) => getComputedStyle(el).getPropertyValue(property), property);
