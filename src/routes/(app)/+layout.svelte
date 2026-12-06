@@ -7,6 +7,7 @@
 	import AppShell from './AppShell.svelte';
 	import type * as Held from './HeldScreen.svelte';
 	import { isAppPath, isTabRoot } from './nav';
+	import { skippedTransition } from './view-transition.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -105,10 +106,13 @@
 	// screen: WebKit can take a second or more, while the new URL is already in place. A later
 	// navigation (Back, another tab) can finish in the meantime, and SvelteKit would still render
 	// the earlier one over it, so a navigation overtaken like that is left unrendered.
-	// A navigation that starts while the last cross-fade is still under way (Back, then Forward)
-	// skips that one: the browser rejects its `ready` with an AbortError, and SvelteKit rejects
-	// the overtaken navigation's `complete`. Both are expected, so neither is reported as an
-	// unhandled rejection (lib/client/errors.ts); any other failure of `ready` still is.
+	// The browser skips a cross-fade, rejecting its `ready`, when a navigation starts while the
+	// last one is still under way (Back, then Forward), when the screen's update outlasts its time
+	// limit on a loaded device, or when the window changes size mid-way (view-transition.ts); the
+	// screen still changes, without the animation. SvelteKit rejects the overtaken navigation's
+	// `complete`. All are expected, so none is reported as an unhandled rejection
+	// (lib/client/errors.ts); any other failure of `ready` still is. `updateCallbackDone` is left
+	// unhandled, so a failure of the update itself still surfaces; `finished` only rejects with it.
 	let latest = 0;
 	onNavigate((navigation) => {
 		const id = ++latest;
@@ -131,7 +135,7 @@
 				await navigation.complete.catch(() => {}); // overtaken: the newer one takes over
 			});
 			transition.ready.catch((error: unknown) => {
-				if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
+				if (!skippedTransition(error)) throw error;
 			});
 		});
 	});

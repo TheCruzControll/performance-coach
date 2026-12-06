@@ -488,10 +488,6 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   rule does not apply. Closes when both use one name shape.
 - **`BaselineCallout`'s two-column form may be unreachable at the 28 px gutter.** No screen is
   known to give it 35rem, and no e2e asserts it. Closes when it is retuned or removed.
-- **A view transition that times out surfaces as a page error.** `src/routes/(app)/+layout.svelte`
-  rethrows anything but an `AbortError` from the transition's `ready`, so a slow DOM update on a
-  loaded device throws 'Transition was aborted because of timeout'. Closes when it is treated like
-  an abort.
 - **A section's sub-screens (an injury, a class, a tick list) have no URL of their own.** Browser
   Back leaves the section, asking first if there are changes, and the sub-screen's back link is
   the way back within it (v2/22a, `src/lib/ui/profile/subscreens.svelte.ts`). Revisit with
