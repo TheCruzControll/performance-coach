@@ -410,9 +410,10 @@ test.describe('twelve weeks', () => {
 			});
 			const back = page.getByTestId('progress-back');
 			await back.click();
-			// The URL moves at once; the page stays drawn until the view's data lands.
+			// The URL moves at once; the page stays drawn until the view's data lands. A tap now
+			// lands on the held screen's cover, but a held Enter still clicks the focused link.
 			await expect(page).toHaveURL(/\/progress\?view=running$/);
-			await back.click();
+			await back.dispatchEvent('click');
 			release();
 			await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'running');
 			await page.waitForLoadState('networkidle');
