@@ -7,13 +7,14 @@
  * - On time (block-end: the block's last week is fully logged and it ends this Sunday): Train is
  *   on the block's last week with nothing left to do and Today's day is the block, 'Done', with
  *   Review the block; the review says what the block came to, its goal progress is the page the
- *   block in detail opens, and the review shows what changes and why; the next block starts from its preview (Next
- *   Monday, the only start on offer); Train opens its week 1, whose loads read as a share of the
+ *   block in detail opens, and What changes in the next block is a page of its own, each change
+ *   with its why; the next block starts from Start (Next Monday, the only start on offer); Train
+ *   opens its week 1, whose loads read as a share of the
  *   estimated 1RM; History lists version 2 and the previous version 1, read-only; M5's inbox lists
  *   the next_cycle as applied, labelled 'Cycle review'.
  * - Late (block-end-late: the block ended weeks ago, nothing planned since): Train says the
- *   block is done and leads to the review; the preview names the unplanned weeks; starting this
- *   week creates them and the block from this Monday; Train's previous week reads 'Free week',
+ *   block is done and leads to the review; What changes names the unplanned weeks; Start opens the
+ *   sheet whose row starts this week, which creates them and the block from this Monday; Train's previous week reads 'Free week',
  *   between blocks; the plan timeline labels the bridge with its length.
  *
  * Steps that depend on the weekday read the dates seedReview returns, never the clock. Nothing
@@ -63,7 +64,11 @@ async function seedOnboarded(request: APIRequestContext, scenario: ReviewScenari
 }
 
 const card = (page: Page) => page.getByTestId('next-cycle');
-const preview = (page: Page) => page.locator('[data-testid="next-cycle-preview"]:visible');
+/** The What changes page. */
+const preview = (page: Page) => page.getByTestId('next-cycle-preview');
+/** The Start form, live once Start's code has taken the server's place. */
+const live = (page: Page) =>
+	expect(page.getByTestId('next-cycle-form')).toHaveAttribute('data-live', '');
 const position = (page: Page) => page.getByTestId('program-position');
 /** The whole plan's phase lines (/train/plan). */
 const phases = (page: Page) => page.getByTestId('plan-phases').getByRole('listitem');
@@ -84,6 +89,7 @@ async function createFromList(page: Page) {
 	await page.locator('[data-key^="c-"] [data-testid="review-row"]').first().click();
 	await expect(page.getByTestId('cycle-review')).toBeVisible();
 	await expect(card(page)).toHaveAttribute('data-state', 'open');
+	await live(page);
 }
 
 /** Version `number`'s first strength session in the week starting `monday`, read in SQL. */
@@ -142,11 +148,19 @@ async function onTime(page: Page, seeded: SeededReview, testInfo: TestInfo) {
 	await page.getByTestId('part-back').click();
 	await expect(page.getByTestId('cycle-review')).toBeVisible();
 	await expect(card(page)).toHaveAttribute('data-state', 'open');
-	const change = preview(page).getByTestId('next-cycle-changes').locator('li').first();
-	await expect(change.locator('.label')).not.toBeEmpty();
-	await expect(change.locator('.muted')).not.toBeEmpty();
-	await card(page).scrollIntoViewIfNeeded();
 	await capture(page, testInfo, '2-review-next-block');
+	// What changes and why is one row away, each change with its why one tap further.
+	await page.getByTestId('next-cycle-preview-row').click();
+	await expect(page).toHaveURL(/\?part=next$/);
+	await expect(preview(page)).toBeVisible();
+	const change = preview(page).getByTestId('next-cycle-change').first();
+	await expect(change.locator('summary')).not.toBeEmpty();
+	await change.locator('summary').click();
+	await expect(change.locator('.why')).not.toBeEmpty();
+	await capture(page, testInfo, '2-review-what-changes');
+	await page.getByTestId('part-back').click();
+	await expect(page.getByTestId('cycle-review')).toBeVisible();
+	await live(page);
 
 	// 3. Start it: the block ends this Sunday, so it starts Monday, the only start on offer.
 	await expect(page.getByTestId('next-cycle-start')).toHaveCount(0);
@@ -234,18 +248,20 @@ async function late(page: Page, seeded: SeededReview, testInfo: TestInfo) {
 	await page.getByTestId('train-next').click();
 	await createFromList(page);
 
-	// The preview, starting this week: the weeks lived through stay unplanned.
-	await expect(
-		page.getByTestId('next-cycle-start').getByRole('radio', { name: /This week/ })
-	).toBeChecked();
+	// What changes, starting this week: the weeks lived through stay unplanned.
+	await page.getByTestId('next-cycle-preview-row').click();
 	await expect(preview(page).getByTestId('next-cycle-bridge')).toHaveText(
 		k === 1 ? `Week ${from} stays unplanned` : `Weeks ${from}–${from + k - 1} stay unplanned`
 	);
-	await card(page).scrollIntoViewIfNeeded();
 	await capture(page, testInfo, 'late-2-preview-bridge');
+	await page.getByTestId('part-back').click();
+	await live(page);
 
-	// Starting this week creates the bridge, then the block from this Monday.
+	// Two starts on offer: Start opens the sheet, and its first row, this week, creates the bridge,
+	// then the block from this Monday.
 	await page.getByTestId('next-cycle-start-block').click();
+	await expect(page.getByTestId('start-sheet')).toBeVisible();
+	await page.locator('[data-testid="next-cycle-start"][data-start="this_week"]').click();
 	await expect(page).toHaveURL(/\/train\/plan$/);
 	// The whole plan names the bridge with its length and its weeks, lived through.
 	const bridge = phases(page).filter({ hasText: 'Between blocks' });

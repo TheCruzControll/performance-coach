@@ -89,7 +89,7 @@ export function blockSpan(from: IsoDate, to: IsoDate): string {
  * 'This Friday, 6 November', 'Next Monday, 9 November') and `starting` for a subline ('starting
  * today', 'starting Friday', 'starting Monday 9 November'). Within the next six days it is 'This
  * {day}' and the day alone; further it is 'Next {day}' with its date, and so is the Monday of the
- * coming week whatever day today is (Paper B2 and START_LABEL's 'Next Monday'). A first day that is
+ * coming week whatever day today is (Paper B2's 'Next Monday'). A first day that is
  * not after today starts today: a block does not start in the past.
  */
 export function startWords(
@@ -102,6 +102,23 @@ export function startWords(
 	if (first !== addDays(mondayOf(today), 7) && daysBetween(today, first) <= 6)
 		return { row: `This ${day}, ${date}`, starting: `starting ${day}` };
 	return { row: `Next ${day}, ${date}`, starting: `starting ${day} ${date}` };
+}
+
+/**
+ * The Start button's words (8.2): 'Start Build on Monday', 'Start Build today' when the first planned
+ * day is not after today, 'Start your next block on Monday' with no name.
+ */
+export function startLabel(name: string, first: IsoDate, today: IsoDate): string {
+	return `Start ${name.trim() || 'your next block'} ${first <= today ? 'today' : `on ${dayName(first)}`}`;
+}
+
+/** What changes next block's subline (9.7): 'Four weeks, starting Monday 9 November'. */
+export function nextSubline(
+	weeks: number,
+	preview: { week: { first: IsoDate } },
+	today: IsoDate
+): string {
+	return `${weeksWords(weeks, true)}, ${startWords(preview, today).starting}`;
 }
 
 // ---- Shared pieces ------------------------------------------------------------------------------
@@ -191,7 +208,7 @@ export interface BlockWords {
 	snapshot: CycleReviewSnapshot | null;
 	/** The cycle review's sections (cycle-data.ts). */
 	sections: readonly SectionView[];
-	next: Pick<NextCycleView, 'state' | 'previews'> | null;
+	next: (Pick<NextCycleView, 'state' | 'previews'> & { plan?: NextCycleView['plan'] }) | null;
 }
 
 /**
@@ -758,6 +775,10 @@ export function goalsPage(snapshot: Pick<CycleReviewSnapshot, 'brief'>): GoalsPa
 	return { statement, rows, lead: words ?? null };
 }
 
+/** What the Exercises page adds once the next block can still be changed: a swap is kept by a tap. */
+export const KEEP_TAP = 'Tap it to keep it anyway';
+export const KEEP_TAPS = 'Tap one to keep it anyway';
+
 /** One exercise the block judged, and what happens to it next block (9.6). */
 export interface ExerciseRow {
 	id: string;
@@ -779,12 +800,14 @@ export interface ExercisesPage {
  * Exercises to keep or swap (9.6), over every exercise the block judged with `directivesFrom`'s keep
  * and rotate. A swap names what takes the exercise's place when the next block's preview says
  * (`decisions`: the default preview's `exercise_rotated`, whose evidence names both), else 'Swap it'.
- * `nextName` is the next block's name, 'your next block' with none.
+ * `nextName` is the next block's name, 'your next block' with none. `taps` says the swaps can be kept
+ * by a tap (the next block is still to decide), which the lead adds.
  */
 export function exercisesPage(
 	snapshot: CycleReviewSnapshot,
 	decisions: readonly Pick<DecisionPlan, 'kind' | 'evidence'>[],
-	nextName: string | null
+	nextName: string | null,
+	taps = false
 ): ExercisesPage | null {
 	const judged = snapshot.brief.findings.filter((f) => f.id.startsWith('effectiveness:'));
 	if (judged.length === 0) return null;
@@ -826,9 +849,12 @@ export function exercisesPage(
 	else
 		statement = `${countWords(kept, true)} ${kept === 1 ? 'lift stays' : 'lifts stay'} for ${to}. ${countWords(swapped.length, true)} should change`;
 	const lead = swapped.length
-		? swapped
-				.map((r) => `${r.name}: ${inSentence(reasons.get(r.id)!).replaceAll(': ', ', ')}`)
-				.join('. ')
+		? [
+				...swapped.map(
+					(r) => `${r.name}: ${inSentence(reasons.get(r.id)!).replaceAll(': ', ', ')}`
+				),
+				...(taps ? [swapped.length === 1 ? KEEP_TAP : KEEP_TAPS] : [])
+			].join('. ')
 		: null;
 	return { statement, rows, lead };
 }
@@ -867,7 +893,26 @@ export function blockParts(
 					lead: pages.exercises.lead
 				};
 			return sectionWords(review.sections, line, title);
-		})
+		}),
+		...nextPart(review.next)
+	];
+}
+
+/**
+ * What changes next block (9.7), a page while the next block is still to decide: its h2 is the
+ * block's name ('Build', 'Your next block' with none) and its subline how long it is and when it
+ * starts. Not a line of the detail: the review's own row opens it.
+ */
+function nextPart(next: BlockWords['next']): PartWords[] {
+	if (next?.state !== 'open' || !next.plan) return [];
+	const { name, subline } = next.plan;
+	return [
+		{
+			id: 'next',
+			title: partName('cycle', 'next', name)!,
+			statement: name || 'Your next block',
+			lead: subline
+		}
 	];
 }
 

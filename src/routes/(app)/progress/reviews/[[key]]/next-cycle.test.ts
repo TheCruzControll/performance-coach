@@ -1,21 +1,23 @@
 /**
- * The next block's card (next-cycle-data.ts nextCycleView, NextCycleCard.svelte as the server
- * renders it, and the form forms/reviews.ts cycleChoicesOf reads), on hand-built views:
- * - open: each start's label and when it starts ('Starts today, Wednesday'), its block, a late
- *   start's bridge in the program's weeks and the weeks lost before a race, week 1 as seven days
- *   with its sessions, and its decisions grouped (what changes and why once each, the exercises,
- *   the starting loads labelled estimated, the targets and deload); the rotated exercises to keep
- *   and the deload's choices
- * - folded, applied, decided elsewhere, superseded; legacy and nothing to decide show no card
- * - the card's form: every start's fingerprint, the chosen start's preview, keep and deload as
- *   named fields, and the chosen start's fingerprint is the one posted
+ * The next block as a block review says it (next-cycle-data.ts nextCycleView, the Start form
+ * NextBlock.svelte as the server renders it, and the form forms/reviews.ts cycleChoicesOf reads), on
+ * hand-built views:
+ * - open: each start's button and its row in the start sheet, its block, a late start's bridge in the
+ *   program's weeks and the weeks lost before a race; and the default start's page of what changes:
+ *   how long and when, each significant change once with its why, the head's targets, the starting
+ *   loads labelled estimated, week 1 as the week's lines and the easier week's three places; the
+ *   rotated exercises the owner may keep
+ * - folded, applied, decided elsewhere, superseded; legacy and nothing to decide say nothing
+ * - the form: every start's fingerprint, the default start, the owner's picks as named fields, and the
+ *   chosen start's fingerprint is the one posted
  */
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { cycleChoicesOf } from '#lib/server/forms/reviews.ts';
 import type { CycleReviewView, NextBlockPreview } from '#lib/server/services/reviews/index.ts';
-import NextCycleCard from './NextCycleCard.svelte';
+import NextBlock from './NextBlock.svelte';
 import { nextCycleView, type NextCycleView } from './next-cycle-data.ts';
+import { NO_CHOICES, type Choices } from './review-links.ts';
 
 /** A Wednesday. */
 const TODAY = '2026-11-18';
@@ -166,117 +168,134 @@ function view(parts: Record<string, unknown> = {}): CycleReviewView {
 const open = (parts: Record<string, unknown> = {}, programStartsOn: string | null = '2026-10-05') =>
 	nextCycleView(view(parts), { today: TODAY, programStartsOn })!;
 
-describe("the next block's card", () => {
-	it('open: each start names its block, for the words that say it (review-words.ts)', () => {
+describe('the next block, as the review says it', () => {
+	it('open: each start names its block', () => {
 		expect(open().previews.map((p) => p.name)).toEqual(['Build', 'Build']);
 	});
 
-	it('open: each start says when it starts, its block, and what a late start costs', () => {
-		const card = open();
-		expect(card).toMatchObject({ state: 'open', title: 'Your next block', folded: false });
-		expect(
-			card.previews.map((p) => [p.start, p.label, p.hint, p.fingerprint, p.title, p.dates])
-		).toEqual([
-			[
-				'this_week',
-				'This week',
-				'Starts today, Wednesday',
-				'fp-this-week',
-				'Build · Intensification',
-				'Mon 16 Nov – Sun 13 Dec · 4 weeks'
-			],
-			[
-				'next_monday',
-				'Next Monday',
-				'Starts Mon 23 Nov',
-				'fp-next-monday',
-				'Build · Intensification',
-				'Mon 23 Nov – Sun 20 Dec · 4 weeks'
-			]
+	it('open: each start’s button and row say when it starts, and what a late start costs', () => {
+		const next = open();
+		expect(next).toMatchObject({ state: 'open', title: 'Your next block', folded: false });
+		expect(next.previews.map((p) => [p.start, p.fingerprint, p.button, p.row])).toEqual([
+			['this_week', 'fp-this-week', 'Start Build today', 'Today, 18 November'],
+			['next_monday', 'fp-next-monday', 'Start Build on Monday', 'Next Monday, 23 November']
 		]);
 		// The program started 5 Oct: the bridge from 2 Nov is its weeks 5 on.
-		expect(card.previews[0]!.notes).toEqual([
+		expect(next.previews[0]!.notes).toEqual([
 			{ id: 'bridge', words: 'Weeks 5–6 stay unplanned' },
 			{ id: 'lost', words: 'Your build is 1 week shorter before the race' }
 		]);
-		expect(card.previews[1]!.notes).toEqual([{ id: 'bridge', words: 'Weeks 5–7 stay unplanned' }]);
+		expect(next.previews[1]!.notes).toEqual([{ id: 'bridge', words: 'Weeks 5–7 stay unplanned' }]);
 		// With the program's start unknown, the bridge is counted in weeks alone.
 		expect(open({}, null).previews[1]!.notes[0]!.words).toBe(
 			'3 weeks between blocks stay unplanned'
 		);
+		// A block with no name still has a button.
+		const unnamed = { ...NEXT_MONDAY, block: { ...NEXT_MONDAY.block, name: '' } };
+		expect(open({ previews: [unnamed] }).previews[0]!.button).toBe(
+			'Start your next block on Monday'
+		);
 	});
 
-	it('week 1: seven days from Monday with their sessions, open on the first planned day', () => {
-		const { week } = open().previews[0]!;
-		expect(week.days.map((d) => d.short)).toEqual([
-			'Mon',
-			'Tue',
-			'Wed',
-			'Thu',
-			'Fri',
-			'Sat',
-			'Sun'
-		]);
-		expect(week.days[2]!.name).toBe('Wednesday 18 November, today, 2 sessions');
-		expect(week.days[0]!.name).toBe('Monday 16 November, no sessions');
-		expect(week.days[2]!.dots).toHaveLength(2);
-		expect(week).toMatchObject({ today: TODAY, first: TODAY });
-		expect(week.sessions.map((s) => [s.date, s.title])).toEqual([
-			[TODAY, 'Strength A'],
-			[TODAY, 'Easy run'],
-			['2026-11-20', 'Strength B']
-		]);
-		expect(week.sessions[0]!.line).toMatch(/^Strength · 60 min/);
-		// Next Monday's week 1 is not this week: no today in it.
-		expect(open().previews[1]!.week.today).toBeNull();
+	it('the page of what changes is the default start’s: its length, when it starts and what a late start costs', () => {
+		const { plan } = open();
+		expect(plan).toMatchObject({
+			name: 'Build',
+			subline: 'Four weeks, starting today',
+			notes: open().previews[0]!.notes
+		});
+		// Next Monday's page, were it the default, starts on a Monday.
+		expect(open({ previews: [NEXT_MONDAY] }).plan!.subline).toBe(
+			'Four weeks, starting Monday 23 November'
+		);
 	});
 
-	it('its decisions grouped: each significant change once, exercises, loads labelled, targets', () => {
-		const groups = open().previews[0]!.groups;
-		const of = (id: string) => groups.find((g) => g.id === id)!.items;
-		expect(groups.map((g) => g.title)).toEqual([
-			'What changes and why',
-			'Exercises',
-			'Starting loads',
-			'Targets and deload'
+	it('week 1 is the week’s lines from its Monday: each session a line, a rest day one', () => {
+		const lines = open().plan!.week;
+		expect(lines.map((l) => [l.date, l.day, l.title])).toEqual([
+			['2026-11-16', 'Mon', 'Rest'],
+			['2026-11-17', 'Tue', 'Rest'],
+			[TODAY, 'Today', 'Strength A'],
+			[TODAY, '', 'Easy run'],
+			['2026-11-19', 'Thu', 'Rest'],
+			['2026-11-20', 'Fri', 'Strength B'],
+			['2026-11-21', 'Sat', 'Rest'],
+			['2026-11-22', 'Sun', 'Rest']
 		]);
-		expect(of('changes').map((i) => [i.label, i.words])).toEqual([
-			['Floor press instead of Bench press', 'Bench press stalled.'],
-			['Deload in week 4', 'Week 4 is a deload.']
+		expect(lines[2]).toMatchObject({ when: 'today', end: { text: '60 min' } });
+		// Next Monday's week 1 is not this week: nothing in it is today.
+		expect(open({ previews: [NEXT_MONDAY] }).plan!.week.every((l) => l.when === 'ahead')).toBe(
+			true
+		);
+	});
+
+	it('each significant change once, its title and figure split at the first colon, with its why', () => {
+		const { changes, quiet } = open().plan!;
+		expect(changes).toEqual([
+			{
+				title: 'Floor press instead of Bench press',
+				value: null,
+				why: 'Bench press stalled.'
+			},
+			{ title: 'Deload in week 4', value: null, why: 'Week 4 is a deload.' }
 		]);
-		expect(of('exercises').map((i) => i.label)).toEqual([
-			'Kept Back squat for the squat',
-			'Floor press instead of Bench press'
-		]);
-		expect(of('loads').map((i) => [i.label, i.badge])).toEqual([
-			['Back squat: your estimated 1RM of 140 kg', 'Estimated'],
-			['Deadlift: your measured 1RM of 180 kg', null]
-		]);
-		expect(of('targets').map((i) => [i.label, i.words])).toEqual([
-			['Targets', 'RPE cap 8, volume ×1'],
-			['Running', '20 km a week'],
-			['Deload in week 4', 'Week 4 is a deload.']
+		expect(quiet).toBeNull();
+		// A summary with a colon is a title and a figure.
+		const stepped = {
+			...THIS_WEEK,
+			decisions: [...THIS_WEEK.decisions, decision('progression', 'Back squat: +2.5 kg', 'Up.')],
+			significantChanges: [{ kind: 'progression', subject: 'Back squat', decision: 6 }]
+		} as unknown as NextBlockPreview;
+		expect(open({ previews: [stepped] }).plan!.changes).toEqual([
+			{ title: 'Back squat', value: '+2.5 kg', why: 'Up.' }
 		]);
 		// Nothing significant still says so.
-		expect(open().previews[1]!.groups[0]!.items[0]!.label).toBe('Nothing changes much');
+		const none = open({ previews: [NEXT_MONDAY] }).plan!;
+		expect(none.changes).toEqual([]);
+		expect(none.quiet?.title).toBe('Nothing changes much');
 	});
 
-	it('the overrides: each rotated exercise to keep, and the deload moved or skipped', () => {
-		const card = open();
-		expect(card.rotated).toEqual([
-			{ value: BENCH, label: 'Keep Bench press', hint: expect.stringMatching(/^Stalled/) }
+	it('the head’s targets, and the starting loads with the estimated ones labelled', () => {
+		const { targets, loads } = open().plan!;
+		expect(targets).toEqual([
+			{ label: 'Targets', value: 'RPE cap 8, volume ×1' },
+			{ label: 'Running', value: '20 km a week' }
 		]);
-		expect(card.deload).toEqual([
-			{ value: 'planned', label: 'As planned · week 4' },
-			{ value: 'first', label: 'Move it to the first week' },
-			{ value: 'none', label: 'Skip the deload' }
+		expect(loads.map((l) => [l.title, l.estimated])).toEqual([
+			['Back squat: your estimated 1RM of 140 kg', true],
+			['Deadlift: your measured 1RM of 180 kg', false]
 		]);
-		// A block with no deload has nothing to move.
+		expect(loads[0]!.why).toBe('Back squat is loaded from your estimated 1RM.');
+	});
+
+	it('the easier week has three places, the rules’ first; a block with no deload has none', () => {
+		expect(open().plan!.deload).toEqual([
+			{ value: 'planned', row: 'Week 4', label: 'Week 4, as planned' },
+			{ value: 'first', row: 'Week 1', label: 'Move it to week 1' },
+			{ value: 'none', row: 'Skipped', label: 'Skip it' }
+		]);
+		// Deloaded in its first week, it can move to the last.
+		const first = {
+			...THIS_WEEK,
+			block: {
+				...THIS_WEEK.block,
+				weeks: THIS_WEEK.block.weeks.map((w, i) => ({ ...w, kind: i === 0 ? 'deload' : 'build' }))
+			}
+		};
+		expect(open({ previews: [first] }).plan!.deload!.map((d) => [d.value, d.row])).toEqual([
+			['planned', 'Week 1'],
+			['last', 'Week 4'],
+			['none', 'Skipped']
+		]);
 		const flat = {
 			...THIS_WEEK,
 			block: { ...THIS_WEEK.block, weeks: THIS_WEEK.block.weeks.slice(0, 3) }
 		};
-		expect(open({ previews: [flat] }).deload).toBeNull();
+		expect(open({ previews: [flat] }).plan!.deload).toBeNull();
+	});
+
+	it('the exercises the rules rotate may each be kept, by id', () => {
+		expect(open().rotated).toEqual([BENCH]);
 	});
 
 	it('folded: the head is a revision of the review’s own proposal', () => {
@@ -284,7 +303,7 @@ describe("the next block's card", () => {
 		expect(card.folded).toBe(true);
 	});
 
-	it('decided: applied with the plan, decided elsewhere, superseded; else no card', () => {
+	it('decided: applied with the plan, decided elsewhere, superseded; else nothing', () => {
 		const decided = (decision: unknown, proposal?: unknown) =>
 			nextCycleView(view({ decision, previews: [], ...(proposal ? { proposal } : {}) }), {
 				today: TODAY,
@@ -294,7 +313,9 @@ describe("the next block's card", () => {
 			state: 'applied',
 			title: 'Next block planned · version 3',
 			link: { href: '/train/plan', label: 'Open your plan' },
-			previews: []
+			previews: [],
+			plan: null,
+			rotated: []
 		});
 		expect(decided({ state: 'rejected' })).toMatchObject({
 			state: 'decided_elsewhere',
@@ -316,46 +337,69 @@ describe("the next block's card", () => {
 	});
 });
 
-describe("the card's form", () => {
-	const html = (next: NextCycleView) =>
-		render(NextCycleCard, { props: { next, reviewId: 'review-1' } }).body;
+describe('the Start form', () => {
+	const html = (next: NextCycleView, choices: Choices = NO_CHOICES) =>
+		render(NextBlock, { props: { next, reviewId: 'review-1', choices } }).body;
+	const inputs = (body: string) =>
+		[...body.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/g)].map((m) => [
+			m[1],
+			m[2]
+		]);
 
-	it('every start’s fingerprint, the chosen preview; keep and deload post as named fields', () => {
+	it('posts to ?/startCycle as it does without JavaScript, the default start and every fingerprint', () => {
 		const body = html(open());
-		expect(body).toMatch(/<form method="POST" action="\?\/startCycle"/);
-		expect(body).toContain('name="reviewId" value="review-1"');
-		expect(body).toMatch(/type="radio" name="start" value="this_week"[^>]*checked/);
-		expect(body).toMatch(/type="radio" name="start" value="next_monday"/);
-		expect(body).toContain('name="fingerprint:this_week" value="fp-this-week"');
-		expect(body).toContain('name="fingerprint:next_monday" value="fp-next-monday"');
-		// The chosen start's preview alone: this week's, with its bridge.
-		expect(body.match(/data-testid="next-cycle-preview"/g)).toHaveLength(1);
-		expect(body).not.toContain('Weeks 5–7 stay unplanned');
-		expect(body).toMatch(new RegExp(`type="checkbox" name="keep" value="${BENCH}"`));
-		expect(body).toMatch(/type="radio" name="deload" value="planned"[^>]*checked/);
-		expect(body).toContain('Weeks 5–6 stay unplanned');
-		expect(body).toMatch(/class="badge[^>]*>(<!--[^>]*-->|\s)*Estimated/);
-		expect(body).toContain('data-testid="next-cycle-start-block"');
-		expect(body).toContain('href="/progress/reviews"');
-	});
-
-	it('one start: posted as it is, saying when it starts', () => {
-		const body = html(open({ previews: [NEXT_MONDAY] }));
-		expect(body).toContain('type="hidden" name="start" value="next_monday"');
-		expect(body).not.toContain('type="radio" name="start"');
-		expect(body).toContain('Starts Mon 23 Nov · Mon 23 Nov – Sun 20 Dec · 4 weeks');
-	});
-
-	it('decided: no form, the words and the link', () => {
-		const body = html(
-			nextCycleView(view({ decision: { state: 'applied', versionNumber: 3 }, previews: [] }), {
-				today: TODAY,
-				programStartsOn: null
-			})!
+		expect(body).toMatch(
+			/<form id="next-cycle-form" class="[^"]*" method="POST" action="\?\/startCycle"/
 		);
-		expect(body).not.toContain('<form');
-		expect(body).toContain('Next block planned · version 3');
-		expect(body).toContain('href="/train/plan"');
+		expect(inputs(body)).toEqual([
+			['reviewId', 'review-1'],
+			['start', 'this_week'],
+			['fingerprint:this_week', 'fp-this-week'],
+			['fingerprint:next_monday', 'fp-next-monday']
+		]);
+		// The sheet's code is not the form's: it loads on the first tap.
+		expect(body).not.toContain('start-sheet');
+		expect(body).not.toMatch(/type="radio"/);
+	});
+
+	it('one amber, in the button’s words, and Not now under it back to the list', () => {
+		const next = open();
+		const body = html(next);
+		const amber = /<button[^>]*data-testid="next-cycle-start-block"[\s\S]*?<\/button>/.exec(
+			body
+		)![0];
+		expect(amber).toContain('type="submit"');
+		expect(amber).not.toContain('disabled');
+		expect(
+			amber
+				.replace(/<[^>]+>/g, '')
+				.replace(/<!--[\s\S]*?-->/g, '')
+				.trim()
+		).toBe(next.previews[0]!.button);
+		expect(body.match(/data-variant="primary"/g)).toHaveLength(1);
+		const notNow = /<a[^>]*data-testid="next-cycle-not-now"[^>]*>/.exec(body)![0];
+		expect(notNow).toContain('href="/progress/reviews"');
+		expect(notNow).toContain('data-sveltekit-preload-data="off"');
+		expect(body).not.toContain('aria-busy');
+		// Nothing says it failed or that the device is offline until it is.
+		expect(body).not.toContain('next-cycle-failure');
+		expect(body).not.toContain('next-cycle-offline');
+	});
+
+	it('the owner’s picks are posted as named fields: each exercise kept, and the easier week when moved', () => {
+		const body = html(open(), { keep: [BENCH, 'other'], deload: 'none' });
+		expect(inputs(body).filter(([name]) => ['keep', 'deload'].includes(name!))).toEqual([
+			['keep', BENCH],
+			['keep', 'other'],
+			['deload', 'none']
+		]);
+		expect(inputs(html(open())).map(([name]) => name)).not.toContain('deload');
+	});
+
+	it('with one start on offer, it is the one posted', () => {
+		const body = html(open({ previews: [NEXT_MONDAY] }));
+		expect(inputs(body)).toContainEqual(['start', 'next_monday']);
+		expect(body.match(/name="fingerprint:/g)).toHaveLength(1);
 	});
 
 	it('the chosen start’s fingerprint is the one posted, with the overrides only when given', () => {
@@ -364,7 +408,6 @@ describe("the card's form", () => {
 		form.set('start', 'next_monday');
 		form.set('fingerprint:this_week', 'fp-this-week');
 		form.set('fingerprint:next_monday', 'fp-next-monday');
-		form.set('deload', 'planned');
 		expect(cycleChoicesOf(form)).toEqual({
 			reviewId: 'review-1',
 			input: { start: 'next_monday', fingerprint: 'fp-next-monday' }
@@ -376,6 +419,20 @@ describe("the card's form", () => {
 			start: 'next_monday',
 			fingerprint: 'fp-next-monday',
 			overrides: { keep: [BENCH], deload: 'none' }
+		});
+	});
+
+	it('what the form posts for the picks the URL read is what cycleChoicesOf takes', () => {
+		const body = html(open(), { keep: [BENCH], deload: 'first' });
+		const form = new FormData();
+		for (const [name, value] of inputs(body)) form.append(name!, value!);
+		expect(cycleChoicesOf(form)).toEqual({
+			reviewId: 'review-1',
+			input: {
+				start: 'this_week',
+				fingerprint: 'fp-this-week',
+				overrides: { keep: [BENCH], deload: 'first' }
+			}
 		});
 	});
 });

@@ -1,27 +1,29 @@
 /**
- * The next block from a cycle review (src/routes/(app)/progress/reviews/[[key]], NextCycleCard, which
- * v2/17g replaces; once planned, the review says so as rows of its facts):
- * preview it with every significant change explained, choose when it starts, adjust it, and
- * start it as a new program version.
+ * The next block from a block review (src/routes/(app)/progress/reviews/[[key]]: NextBlock and its
+ * sheets, Parts' What changes page; once planned, the review says so as rows of its facts):
+ * what changes and why on a page of its own, the picks that travel in the URL, and one Start that
+ * plans it as a new program version.
  *
- * - block-end (the block ends this Sunday, so only 'Next Monday' is on offer): the preview's
- *   starting loads read as estimated; Start lands on the plan overview with the toast, the plan
- *   lists the new block's weeks as planned and Train opens on its week 1; the old version and its
- *   outline stay in History; a rotated exercise kept is planned; a second tap while the first is
- *   on its way posts nothing (one version); a profile changed since the preview refreshes it, and
- *   Try again starts the fresh one (on the phone, and in a desktop window beside the reviews
- *   list)
- * - block-end-late (ended weeks ago): 'This week' says it starts today, the lived-through weeks
- *   read as an unplanned bridge and the next block's dates follow it; starting this week plans
- *   the bridge and the block from this Monday
+ * - block-end (the block ends this Sunday, so only 'Next Monday' is on offer): the review has one
+ *   amber, Start, with Not now under it, and a row to What changes; that page says how long the block
+ *   is and when it starts, each significant change with its why one tap away, the starting loads
+ *   read as estimated and week 1; Start lands on the plan overview with the toast, the plan lists the
+ *   new block's weeks as planned and Train opens on its week 1; the old version and its outline stay
+ *   in History; a rotated exercise kept (a tap on its row of the Exercises page, in the URL) is
+ *   planned; a second tap while the first is on its way posts nothing (one version); a profile
+ *   changed since the preview refreshes it, and Try again starts the fresh one (on the phone, in a
+ *   desktop window beside the reviews list, and after the review was loaded whole)
+ * - block-end-late (ended weeks ago): two starts on offer, so Start opens a sheet; 'This week' says it
+ *   starts today, the lived-through weeks read as an unplanned bridge and the next block's dates
+ *   follow it; its row starts this week, which plans the bridge and the block from this Monday
+ * - without JavaScript Start posts the start the rules chose
  * - axe in both themes, and the screens at 393 × 659 and 1440 × 900
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { addDays, daysBetween, mondayOf, weekdayOf } from '../src/lib/domain/calendar';
-import { WEEKDAY_INFO } from '../src/lib/domain/weekdays';
-import { shortDate } from '../src/lib/ui/program/words';
+import { addDays, daysBetween, mondayOf } from '../src/lib/domain/calendar';
+import { longDate } from '../src/lib/ui/program/words';
 import { boxOf, DESKTOP, expectNoSideScroll } from './desktop';
 import { cycleReviews, programVersions } from './oracles/reviews';
 import {
@@ -40,22 +42,38 @@ test.describe.configure({ mode: 'serial' });
 const LIST = '/progress/reviews';
 const PLAN = '/train/plan';
 
+/** The review's row to what changes, while the next block is to decide. */
 const card = (page: Page) => page.getByTestId('next-cycle');
 const start = (page: Page) => page.getByTestId('next-cycle-start-block');
-/** The preview on screen: the chosen start's. */
-const preview = (page: Page) => page.locator('[data-testid="next-cycle-preview"]:visible');
+/** The What changes page. */
+const preview = (page: Page) => page.getByTestId('next-cycle-preview');
+/** The Start form: the server's, until Start's code takes its place (`data-live`). */
+const form = (page: Page) => page.getByTestId('next-cycle-form');
 const isStart = (url: URL) => url.pathname.startsWith(LIST) && url.search === '?/startCycle';
 
-/** Open the seeded block's review from the list, which wrote it when it loaded (the newest block's first). */
+/** The review's first row of the list, a block's: the list wrote it when it loaded. */
+const blockRow = (page: Page) =>
+	page.locator('[data-key^="c-"] [data-testid="review-row"]').first();
+
+/**
+ * Open the seeded block's review from the list, which wrote it when it loaded (the newest block's
+ * first), and wait for Start's code: until it arrives the server's own form is there, which posts
+ * as it is.
+ */
 async function createReview(page: Page) {
 	await gotoHydrated(page, LIST);
-	await page.locator('[data-key^="c-"] [data-testid="review-row"]').first().click();
+	await blockRow(page).click();
 	await expect(page.getByTestId('cycle-review')).toBeVisible();
 	await expect(card(page)).toHaveAttribute('data-state', 'open');
+	await expect(form(page)).toHaveAttribute('data-live', '');
 }
 
 const lineageOf = (seeded: SeededReview) =>
 	seeded.review.kind === 'cycle' ? seeded.review.blockLineageId : '';
+
+/** The seeded block's review, as the list wrote it. */
+const reviewUrl = async (seeded: SeededReview) =>
+	`${LIST}/c-${(await cycleReviews(lineageOf(seeded)))[0]!.id}`;
 
 /** The current version's blocks, in order, read in SQL. */
 async function blocksOf(programId: string, number: number) {
@@ -71,16 +89,15 @@ async function blocksOf(programId: string, number: number) {
 }
 
 /**
- * The cycle review open, the schedule changed under its preview, then Start: the preview is
- * refreshed and says so, nothing is applied, and Try again starts the fresh one (version 2).
- * `refused` checks the page while the refreshed notice shows, before Try again.
+ * The review open, the schedule changed under its preview, then Start: the preview is refreshed
+ * and says so, nothing is applied, and Try again starts the fresh one (version 2). `refused`
+ * checks the page while the refreshed notice shows, before Try again.
  */
 async function startOnAChangedProfile(
 	page: Page,
 	seeded: SeededReview,
 	refused: () => Promise<void> = async () => {}
 ) {
-	await createReview(page);
 	const fingerprint = page.locator('input[name^="fingerprint:"]');
 	const before = await fingerprint.inputValue();
 	await query(
@@ -117,18 +134,42 @@ test.describe('block-end', () => {
 		page
 	}) => {
 		await createReview(page);
-		await expect(card(page).getByRole('heading', { level: 3 })).toHaveText('Your next block');
-		// One start on offer: no choice, and it says when.
-		await expect(page.getByTestId('next-cycle-start')).toHaveCount(0);
-		await expect(preview(page)).toHaveCount(1);
 		const end = seeded.review.kind === 'cycle' ? seeded.review.blockEndsOn : '';
-		await expect(preview(page)).toContainText(`Starts ${shortDate(addDays(end, 1))}`);
-		// Loads from the block's e1RMs read as estimated, and every group explains itself.
-		await expect(preview(page).getByTestId('next-cycle-loads')).toContainText('Estimated');
-		await expect(
-			preview(page).getByTestId('next-cycle-changes').locator('li').first()
-		).not.toBeEmpty();
+		// The review has one amber, in the foot, and Not now under it; one start on offer, so no sheet.
+		await expect(start(page)).toHaveText(/^Start .+ on Monday$/);
+		await expect(page.getByTestId('next-cycle-not-now')).toHaveAttribute('href', LIST);
+		await expect(page.getByTestId('next-cycle-start')).toHaveCount(0);
+		await expect(page.getByTestId('start-sheet')).toHaveCount(0);
 
+		// What changes is a page of its own, one row away, saying how long and when.
+		await page.getByTestId('next-cycle-preview-row').click();
+		await expect(page).toHaveURL(/\?part=next$/);
+		await expect(preview(page)).toBeVisible();
+		await expect(preview(page).locator('.subline')).toContainText(
+			`starting ${longDate(addDays(end, 1))}`
+		);
+		// Loads from the block's e1RMs read as estimated, and every change explains itself.
+		await expect(preview(page).getByTestId('next-cycle-loads')).toContainText('Estimated');
+		const changes = preview(page).getByTestId('next-cycle-change');
+		expect(await changes.count(), 'the rotated bench press is a change').toBeGreaterThan(0);
+		const first = changes.first();
+		await expect(first.locator('.why')).toBeHidden();
+		await first.locator('summary').click();
+		await expect(first.locator('.why')).toBeVisible();
+		await expect(first.locator('.why')).not.toBeEmpty();
+		// Week 1, as the week's lines, under its own disclosure.
+		await preview(page).getByTestId('next-cycle-week').locator('summary').click();
+		await expect(
+			preview(page).getByTestId('next-cycle-week').getByTestId('session-card').first()
+		).toBeVisible();
+		// The block has no deload: nothing to move.
+		await expect(preview(page).getByTestId('next-cycle-deload')).toHaveText(/No easier week/);
+		await expectNoSideScroll(page);
+
+		// Back to the review, and Start.
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(new RegExp(`${LIST}/c-[0-9a-f-]{36}$`));
+		await expect(form(page)).toHaveAttribute('data-live', '');
 		await start(page).click();
 		await expect(page).toHaveURL(new RegExp(`${PLAN}$`));
 		await expect(toastWith(page, 'Next block planned · version 2')).toBeVisible();
@@ -153,21 +194,39 @@ test.describe('block-end', () => {
 		await expect(page.getByTestId('older-version')).toBeVisible();
 		const [, outline] = await blocksOf(seeded.programId!, 1);
 		expect(outline).toMatchObject({ outline: true });
-		await gotoHydrated(page, `${LIST}/c-${(await cycleReviews(lineageOf(seeded)))[0]!.id}`);
-		// Planned: the review's facts say so as rows (the card is gone), the link to the plan the last.
-		await expect(page.getByTestId('next-cycle')).toHaveAttribute('data-state', 'applied');
-		await expect(page.getByTestId('next-cycle')).toContainText('Planned, version 2');
+		await gotoHydrated(page, await reviewUrl(seeded));
+		// Planned: the review's facts say so as rows, the link to the plan the last.
+		await expect(card(page)).toHaveAttribute('data-state', 'applied');
+		await expect(card(page)).toContainText('Planned, version 2');
 		await expect(page.getByTestId('next-cycle-link')).toHaveText('See it in your plan');
 		await expect(page.getByTestId('next-cycle-link')).toHaveAttribute('href', '/train/history/2');
-		await expect(page.getByTestId('next-cycle-start-block')).toHaveCount(0);
+		await expect(start(page)).toHaveCount(0);
+		await expect(page.getByTestId('next-cycle-preview-row')).toHaveCount(0);
 	});
 
 	test('a rotated exercise kept is planned', async ({ page }) => {
 		await createReview(page);
-		const keep = page
-			.getByTestId('next-cycle-keep')
-			.getByRole('checkbox', { name: /Keep Bench press/ });
-		await keep.check();
+		// Exercises: the swap is a row that keeps it anyway, and the pick is in the URL.
+		await page.getByTestId('review-detail-row').click();
+		await page.locator('[data-testid="detail-line"][data-part="effectiveness"] a').click();
+		await expect(page).toHaveURL(/\?part=effectiveness$/);
+		const bench = page.getByTestId('next-cycle-keep').filter({ hasText: 'Bench press' });
+		await expect(bench).toContainText('Swap for');
+		await expect(page.getByTestId('section-words')).toContainText('Tap it to keep it anyway');
+		await bench.getByRole('link').click();
+		await expect(bench).toContainText('Stays, your pick');
+		await expect(bench).toHaveAttribute('data-kept', '');
+		await expect(page).toHaveURL(/\?part=effectiveness&keep=[0-9a-f-]{36}$/);
+		// The tap stayed on the page: the row keeps the focus, the heading did not take it.
+		await expect(bench.getByRole('link')).toBeFocused();
+		// The pick goes with every link back, to the review's Start.
+		await page.getByTestId('part-back').click();
+		await expect(page).toHaveURL(/\?part=detail&keep=[0-9a-f-]{36}$/);
+		await page.getByTestId('part-back').click();
+		await expect(page.getByTestId('cycle-review')).toBeVisible();
+		await expect(page).toHaveURL(new RegExp(`${LIST}/c-[0-9a-f-]{36}\\?keep=[0-9a-f-]{36}$`));
+		await expect(form(page)).toHaveAttribute('data-live', '');
+		await expect(page.locator('input[name="keep"]')).toHaveCount(1);
 		await start(page).click();
 		await expect(page).toHaveURL(/\/train\/plan$/);
 		const [row] = await query<{ dislikes: string[]; createdBy: string }>(
@@ -179,10 +238,57 @@ test.describe('block-end', () => {
 		expect(row!.dislikes).not.toContain('bench_press');
 	});
 
+	test('a second tap on a kept exercise lets it rotate again', async ({ page }) => {
+		await createReview(page);
+		await page.getByTestId('review-detail-row').click();
+		await page.locator('[data-testid="detail-line"][data-part="effectiveness"] a').click();
+		const bench = page.getByTestId('next-cycle-keep').filter({ hasText: 'Bench press' });
+		await bench.getByRole('link').click();
+		await expect(bench).toContainText('Stays, your pick');
+		await bench.getByRole('link').click();
+		await expect(bench).toContainText('Swap for');
+		await expect(bench).not.toHaveAttribute('data-kept', '');
+		await expect(page).toHaveURL(/\?part=effectiveness$/);
+	});
+
 	test('a profile changed since the preview refreshes it, and Try again starts the fresh one', async ({
 		page
 	}) => {
+		await createReview(page);
 		await startOnAChangedProfile(page, seeded);
+	});
+
+	test('a start refused after the review was loaded whole says so, and Try again starts the fresh one', async ({
+		page
+	}) => {
+		// A document opened on the review, not a client navigation to it: Start's code is fetched by
+		// the view after hydration, and the refusal reloads the data where that code already stands.
+		await gotoHydrated(page, LIST);
+		await gotoHydrated(page, await reviewUrl(seeded));
+		await expect(page.getByTestId('cycle-review')).toBeVisible();
+		await expect(form(page)).toHaveAttribute('data-live', '');
+		await startOnAChangedProfile(page, seeded);
+	});
+
+	test.describe('without JavaScript', () => {
+		test.use({ javaScriptEnabled: false });
+
+		test('Start posts the start the rules chose, from the server’s own form', async ({ page }) => {
+			await page.goto(LIST);
+			await blockRow(page).click();
+			await expect(page).toHaveURL(new RegExp(`${LIST}/c-[0-9a-f-]{36}$`));
+			// The server's form: the same amber, and Not now under it.
+			await expect(start(page)).toHaveText(/^Start .+ on Monday$/);
+			await expect(page.getByTestId('next-cycle-not-now')).toBeVisible();
+			await expect(form(page)).not.toHaveAttribute('data-live', '');
+			// What changes is a link, and so is each pick.
+			await page.getByTestId('next-cycle-preview-row').click();
+			await expect(preview(page)).toBeVisible();
+			await page.getByTestId('part-back').click();
+			await start(page).click();
+			await expect(page).toHaveURL(new RegExp(`${PLAN}$`));
+			expect(await programVersions(seeded.programId!)).toHaveLength(2);
+		});
 	});
 
 	test.describe('with requests held', () => {
@@ -201,11 +307,11 @@ test.describe('block-end', () => {
 			});
 			await start(page).click();
 			await expect(start(page)).toHaveAttribute('aria-busy', 'true');
-			await expect(card(page).locator('form[aria-busy="true"]')).toHaveCount(1);
+			// Busy, not disabled: the button keeps the focus.
+			await expect(start(page)).toBeEnabled();
+			await expect(page.locator('form#next-cycle-form[aria-busy="true"]')).toHaveCount(1);
 			await start(page).dispatchEvent('click');
-			await card(page)
-				.locator('form[action="?/startCycle"]')
-				.evaluate((form: HTMLFormElement) => form.requestSubmit());
+			await form(page).evaluate((el: HTMLFormElement) => el.requestSubmit());
 			release();
 			await expect(page).toHaveURL(/\/train\/plan$/);
 			expect(posts).toBe(1);
@@ -213,32 +319,50 @@ test.describe('block-end', () => {
 		});
 	});
 
-	test('on a phone: axe is clean on the card, and the screen is captured', async ({
+	test('on a phone: axe is clean on the review and on the page of what changes, and the screens are captured', async ({
 		page
 	}, testInfo) => {
 		await page.setViewportSize({ width: 393, height: 659 });
 		await createReview(page);
-		await card(page).scrollIntoViewIfNeeded();
 		await expectNoSideScroll(page);
-		await auditBothThemes(page, 'Next block card');
+		await start(page).scrollIntoViewIfNeeded();
+		await auditBothThemes(page, 'Block review, Start');
 		await captureScreen(page, testInfo, 'next-cycle-phone');
+		await page.getByTestId('next-cycle-preview-row').click();
+		await expect(preview(page)).toBeVisible();
+		await preview(page).getByTestId('next-cycle-change').first().locator('summary').click();
+		await expectNoSideScroll(page);
+		await auditBothThemes(page, 'What changes next block');
+		await captureScreen(page, testInfo, 'next-cycle-what-changes-phone');
 	});
 
 	test.describe('in a desktop window', () => {
 		test.use({ ...DESKTOP });
 
-		test('the card in the review column, nothing scrolls sideways', async ({ page }, testInfo) => {
+		test('the foot in the review column, nothing scrolls sideways', async ({ page }, testInfo) => {
 			await createReview(page);
-			await expect(card(page)).toBeVisible();
+			await expect(start(page)).toBeVisible();
 			await expectNoSideScroll(page);
+			// Paper 13: Start is 260 wide, 40 under the last row, Not now centred under it.
+			const [button, review, facts, notNow] = [
+				await boxOf(start(page)),
+				await boxOf(page.getByTestId('cycle-review')),
+				await boxOf(page.getByTestId('review-facts')),
+				await boxOf(page.getByTestId('next-cycle-not-now'))
+			];
+			expect(button.width).toBeCloseTo(260, 0);
+			expect(button.x).toBeGreaterThanOrEqual(review.x - 1);
+			expect(Math.abs(button.y - (facts.y + facts.height) - 40)).toBeLessThan(5);
+			expect(Math.abs(notNow.x + notNow.width / 2 - (button.x + button.width / 2))).toBeLessThan(2);
 			await start(page).hover();
-			await auditBothThemes(page, 'Next block card, desktop');
+			await auditBothThemes(page, 'Block review, Start, desktop');
 			await captureScreen(page, testInfo, 'next-cycle-desktop');
 		});
 
 		test('a profile changed since the preview, beside the reviews list: the refreshed notice sits in the review’s column, and Try again starts the fresh one', async ({
 			page
 		}, testInfo) => {
+			await createReview(page);
 			await startOnAChangedProfile(page, seeded, async () => {
 				// From 1024 px the list stays beside the review, this one current, and the notice
 				// that says the preview was refreshed sits in the review's column, by its Try again
@@ -261,7 +385,7 @@ test.describe('block-end', () => {
 });
 
 test.describe('block-end-late', () => {
-	test('this week: starts today after an unplanned bridge, and starting creates both', async ({
+	test('this week: starts today after an unplanned bridge, and a row of the sheet starts it, creating both', async ({
 		page,
 		request
 	}, testInfo) => {
@@ -272,36 +396,77 @@ test.describe('block-end-late', () => {
 		const next = addDays(blockEndsOn, 1);
 		const k = daysBetween(next, thisMonday) / 7;
 		const from = daysBetween(blockStartsOn, next) / 7 + 1;
+		const bridge = (weeks: number) =>
+			weeks === 1
+				? `Week ${from} stays unplanned`
+				: `Weeks ${from}–${from + weeks - 1} stay unplanned`;
 
 		await createReview(page);
-		const choice = page.getByTestId('next-cycle-start');
-		await expect(choice.getByRole('radio', { name: /This week/ })).toBeChecked();
-		await expect(choice).toContainText(
-			`Starts today, ${WEEKDAY_INFO[weekdayOf(seeded.today)].label}`
-		);
-		await expect(preview(page)).toHaveCount(1);
-		await expect(preview(page).getByTestId('next-cycle-bridge')).toHaveText(
-			k === 1 ? `Week ${from} stays unplanned` : `Weeks ${from}–${from + k - 1} stay unplanned`
-		);
-		await expect(preview(page)).toContainText(`${shortDate(thisMonday)} – `);
+		// Two starts on offer: the amber says the rules' own, today, and opens the sheet.
+		await expect(start(page)).toHaveText(/^Start .+ today$/);
+		await expect(page.getByTestId('start-sheet')).toHaveCount(0);
+		// The page of what changes is the default start's: this week, with its bridge.
+		await page.getByTestId('next-cycle-preview-row').click();
+		await expect(preview(page).locator('.subline')).toContainText('starting today');
+		await expect(preview(page).getByTestId('next-cycle-bridge')).toHaveText(bridge(k));
+		await page.getByTestId('part-back').click();
+		await expect(form(page)).toHaveAttribute('data-live', '');
 
-		// Next Monday's preview: one more unplanned week, and the block a week later.
-		await choice.getByRole('radio', { name: /Next Monday/ }).check();
-		await expect(preview(page)).toHaveCount(1);
-		await expect(preview(page).getByTestId('next-cycle-bridge')).toHaveText(
-			`Weeks ${from}–${from + k} stay unplanned`
+		await start(page).click();
+		const sheet = page.getByTestId('start-sheet');
+		await expect(sheet).toBeVisible();
+		await expect(sheet.getByRole('heading', { level: 2 })).toHaveText(/^When should .+ start\?$/);
+		const rows = sheet.getByTestId('next-cycle-start');
+		await expect(rows).toHaveCount(2);
+		const thisWeek = sheet.locator('[data-testid="next-cycle-start"][data-start="this_week"]');
+		const nextMonday = sheet.locator('[data-testid="next-cycle-start"][data-start="next_monday"]');
+		// The rules' own first, saying today; what a late start costs under each row.
+		await expect(rows.first()).toHaveAttribute('data-start', 'this_week');
+		await expect(thisWeek).toContainText('Today, ');
+		await expect(thisWeek).toContainText(bridge(k));
+		// Next Monday's: one more unplanned week, and the block a week later.
+		await expect(nextMonday).toContainText('Next Monday, ');
+		await expect(nextMonday).toContainText(bridge(k + 1));
+		await expect(sheet.getByTestId('start-note')).toHaveText(
+			'Your plan gets a new version. Earlier versions stay in History.'
 		);
-		await expect(preview(page)).toContainText(`${shortDate(addDays(thisMonday, 7))} – `);
-		await auditBothThemes(page, 'Next block card, a late start');
+		await auditBothThemes(page, 'Next block, the start sheet');
 		await captureScreen(page, testInfo, 'next-cycle-late');
 
-		await choice.getByRole('radio', { name: /This week/ }).check();
+		// Escape closes it and plans nothing; the focus is back on Start.
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		await expect(start(page)).toBeFocused();
+		expect(await programVersions(seeded.programId!)).toHaveLength(1);
+
+		// A row starts that block, from this Monday.
 		await start(page).click();
+		await expect(sheet).toBeVisible();
+		await thisWeek.click();
 		await expect(page).toHaveURL(/\/train\/plan$/);
 		const blocks = await blocksOf(seeded.programId!, 2);
 		expect(blocks.slice(1, 3)).toMatchObject([
 			{ phase: 'transition', startsOn: next, endsOn: addDays(thisMonday, -1) },
 			{ outline: false, startsOn: thisMonday }
+		]);
+	});
+
+	test('next Monday: its row starts the block a week later, with one more unplanned week', async ({
+		page,
+		request
+	}) => {
+		const seeded = await seedReview(request, 'block-end-late');
+		if (seeded.review.kind !== 'cycle') throw new Error('a cycle review');
+		const thisMonday = mondayOf(seeded.today);
+		const next = addDays(seeded.review.blockEndsOn, 1);
+		await createReview(page);
+		await start(page).click();
+		await page.locator('[data-testid="next-cycle-start"][data-start="next_monday"]').click();
+		await expect(page).toHaveURL(/\/train\/plan$/);
+		const blocks = await blocksOf(seeded.programId!, 2);
+		expect(blocks.slice(1, 3)).toMatchObject([
+			{ phase: 'transition', startsOn: next, endsOn: addDays(thisMonday, 6) },
+			{ outline: false, startsOn: addDays(thisMonday, 7) }
 		]);
 	});
 });

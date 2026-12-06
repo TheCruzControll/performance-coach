@@ -10,11 +10,12 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { METRICS } from '#lib/domain/analytics/metrics.ts';
 import { cycleReviewData, type CycleReviewData } from './cycle-data.ts';
-import { FINDINGS, PREVIEW, SNAPSHOT, view } from './cycle-fixtures.ts';
+import { CURL, FINDINGS, PLANNED, PREVIEW, SNAPSHOT, view } from './cycle-fixtures.ts';
 import type { WeeklyReviewData } from './load.ts';
 import { nextCycleView } from './next-cycle-data.ts';
 import Parts from './Parts.svelte';
-import { backOf, detailLabel } from './review-links.ts';
+import WhatChanges from './WhatChanges.svelte';
+import { backOf, detailLabel, NO_CHOICES, type Choices } from './review-links.ts';
 import type { SectionView } from './sections.ts';
 
 const RPE: SectionView = {
@@ -137,8 +138,11 @@ const review = (parts: Partial<WeeklyReviewData> = {}): WeeklyReviewData => ({
 	...parts
 });
 
-const html = (part: string, data: WeeklyReviewData | CycleReviewData = review()) =>
-	render(Parts, { props: { review: data, part } }).body;
+const html = (
+	part: string,
+	data: WeeklyReviewData | CycleReviewData = review(),
+	choices?: Choices
+) => render(part === 'next' ? WhatChanges : Parts, { props: { review: data, part, choices } }).body;
 const text = (fragment: string) =>
 	fragment
 		.replace(/<!--[\s\S]*?-->/g, '')
@@ -344,6 +348,22 @@ describe('the way back from a page', () => {
 			label: 'The week'
 		});
 		expect(backOf('c-1', 'goals', 'Base').label).toBe('Base');
+		// What changes leads back to the review, as the detail does.
+		expect(backOf('c-1', 'next', 'Base')).toEqual({
+			href: '/progress/reviews/c-1',
+			label: 'Review'
+		});
+		// The owner's picks go with the way back, so leaving a page does not lose them.
+		const picks: Choices = { keep: ['curl'], deload: 'none' };
+		expect(backOf('c-1', 'next', 'Base', picks).href).toBe(
+			'/progress/reviews/c-1?keep=curl&deload=none'
+		);
+		expect(backOf('c-1', 'goals', 'Base', picks).href).toBe(
+			'/progress/reviews/c-1?part=detail&keep=curl&deload=none'
+		);
+		expect(backOf('c-1', 'goals', 'Base', NO_CHOICES).href).toBe(
+			'/progress/reviews/c-1?part=detail'
+		);
 		expect(detailLabel(review())).toBe('The week');
 		expect(detailLabel(block())).toBe('Base');
 		expect(detailLabel({ kind: 'cycle', name: null, title: 'Block of 5 October' })).toBe(
@@ -400,6 +420,19 @@ describe('the block in detail', () => {
 		const list = /<ul[^>]*data-testid="detail-lines"[\s\S]*?<\/ul>/.exec(body)![0];
 		expect(list.match(/<ul\b/g)).toHaveLength(1);
 		expect(list).not.toMatch(/<\/li>\s*<(div|section)\b/);
+	});
+});
+
+describe('the block in detail, with the owner’s picks', () => {
+	it('every line and the way back carry them, so a page does not lose what was kept', () => {
+		const body = html('detail', block(), { keep: [CURL], deload: 'none' });
+		const hrefs = [...body.matchAll(/<li[^>]*data-testid="detail-line"[\s\S]*?<\/li>/g)].map(
+			(m) => /href="([^"]*)"/.exec(m[0])![1]
+		);
+		expect(hrefs).not.toHaveLength(0);
+		for (const href of hrefs)
+			expect(href).toMatch(new RegExp(`\\?part=[a-z-]+&amp;keep=${CURL}&amp;deload=none$`));
+		expect(tagOf(body, 'part-back')).toContain(`href="${KEY}?keep=${CURL}&amp;deload=none"`);
 	});
 });
 
@@ -482,21 +515,56 @@ describe('Goals, as the block review sees them', () => {
 describe('Exercises to keep or swap', () => {
 	const data = block();
 	const body = html('effectiveness', data);
+	const rowsOf = (page: string) =>
+		[...page.matchAll(/<li[^>]*data-exercise="[^"]*"[\s\S]*?<\/li>/g)].map((m) => m[0]);
+	const taps = (page: string) => page.match(/Tap (it|one) to keep it anyway/);
 
-	it('its statement, the swaps first and then the rest, each a static row (no taps until v2/17g)', () => {
+	it('its statement, then the swaps first and the rest: a swap is a tap while the next block is to decide', () => {
 		expect(body).toMatch(
 			new RegExp(`data-testid="section-verdict"[^>]*>\\s*${data.exercises!.statement}\\s*</h2>`)
 		);
-		const rows = [...body.matchAll(/<li[^>]*data-exercise="[^"]*"[\s\S]*?<\/li>/g)].map(
-			(m) => m[0]
-		);
+		const rows = rowsOf(body);
 		expect(rows.map(text)).toEqual(data.exercises!.rows.map((r) => `${r.name} ${r.value}`));
+		// The swap keeps no exercise yet: a link to this page with the exercise kept, replacing the
+		// entry in history and without scrolling.
 		expect(rows[0]).toContain('data-testid="next-cycle-keep"');
+		expect(rows[0]).toContain(`data-exercise="${CURL}"`);
+		expect(rows[0]).toContain('data-sveltekit-replacestate');
+		expect(rows[0]).toContain('data-sveltekit-noscroll');
+		expect(rows[0]).toContain(`href="${KEY}?part=effectiveness&amp;keep=${CURL}"`);
+		expect(rows[0]).toContain('data-strong');
+		// The lift that stays is a fact.
 		expect(rows[1]).toContain('data-testid="review-item"');
-		for (const row of rows) expect(row).not.toMatch(/<a |<button/);
+		expect(rows[1]).not.toMatch(/<a |<button/);
 		expect(text(/<p[^>]*data-testid="section-words"[\s\S]*?<\/p>/.exec(body)![0])).toBe(
 			data.exercises!.lead
 		);
+		expect(data.exercises!.lead).toMatch(/Tap it to keep it anyway$/);
+	});
+
+	it('an exercise kept says so, in 400, and a tap lets it rotate again; the others’ picks stay', () => {
+		const kept = rowsOf(html('effectiveness', data, { keep: [CURL], deload: 'first' }))[0]!;
+		expect(text(kept)).toBe('Curl Stays, your pick');
+		expect(kept).not.toContain('data-strong');
+		expect(kept).toContain('data-kept');
+		// Tapped again, it is no longer kept: the deload pick is still in the URL.
+		expect(kept).toContain(`href="${KEY}?part=effectiveness&amp;deload=first"`);
+	});
+
+	it('once the next block is decided, or with none, a swap is a fact and nothing says to tap', () => {
+		for (const decided of [
+			block(
+				view({ decision: { state: 'applied', proposalId: 'p', versionId: 'v', versionNumber: 2 } })
+			),
+			block(view())
+		]) {
+			const page = html('effectiveness', decided);
+			const rows = rowsOf(page);
+			expect(rows.map(text)).toEqual(decided.exercises!.rows.map((r) => `${r.name} ${r.value}`));
+			for (const row of rows) expect(row).not.toMatch(/<a |<button/);
+			expect(page).not.toContain('next-cycle-keep');
+			expect(taps(page)).toBeNull();
+		}
 	});
 
 	it('the effectiveness table is under “See the numbers”, in words: how it did, then the next block', () => {
@@ -505,6 +573,149 @@ describe('Exercises to keep or swap', () => {
 		expect(numbers).toMatch(/How it did[\s\S]*?Next block/);
 		expect(numbers).toMatch(/Curl[\s\S]*?Held[\s\S]*?Rotate/);
 		expect(numbers).not.toMatch(/\bopen\b/);
+	});
+});
+
+describe('What changes next block', () => {
+	const proposal = {
+		id: 'head',
+		revisionOf: null,
+		decisionNote: null,
+		rows: [
+			{ label: 'Next block', after: 'Intensification, 4 weeks' },
+			{ label: 'Targets', after: 'RPE cap 8, volume ×1' },
+			{ label: 'Running', after: '20 km a week' }
+		]
+	};
+	const undecided = { decision: { state: 'undecided', proposalId: 'p' } } as const;
+	const data = block(view({ ...undecided, previews: [PLANNED], proposal } as never));
+	const plan = data.next!.plan!;
+	const body = html('next', data);
+	const rows = (page: string, id: string) =>
+		[...page.matchAll(new RegExp(`<li[^>]*data-testid="${id}"[\\s\\S]*?</li>`, 'g'))].map(
+			(m) => m[0]
+		);
+
+	it('is the block’s name and how long it is and when it starts, and goes back to the review', () => {
+		expect(body).toMatch(/<h2 id="part-title" class="[^"]*" tabindex="-1">Build<\/h2>/);
+		expect(text(/<p class="subline[^>]*>[\s\S]*?<\/p>/.exec(body)![0])).toBe(plan.subline);
+		expect(tagOf(body, 'next-cycle-preview')).toContain('data-part="next"');
+		expect(tagOf(body, 'next-cycle-preview')).toContain('aria-labelledby="part-title"');
+		const back = tagOf(body, 'part-back');
+		expect(back).toContain(`href="${KEY}"`);
+		expect(text(/<a[^>]*data-testid="part-back"[\s\S]*?<\/a>/.exec(body)![0])).toBe('Review');
+	});
+
+	it('each significant change is a row that opens its why, closed; its figure is what follows the colon', () => {
+		const changes = rows(body, 'next-cycle-change');
+		expect(plan.changes.map((c) => [c.title, c.value])).toEqual([
+			['Cable curl instead of Curl', null],
+			['Back squat', '+2.5 kg'],
+			['Deload in week 4', null]
+		]);
+		expect(changes).toHaveLength(plan.changes.length);
+		changes.forEach((li, i) => {
+			const change = plan.changes[i]!;
+			const summary = /<summary[\s\S]*?<\/summary>/.exec(li)![0];
+			expect(text(summary)).toBe([change.title, change.value].filter(Boolean).join(' '));
+			expect(li).not.toMatch(/<details[^>]*\bopen\b/);
+			expect(text(/<p class="why[^>]*>[\s\S]*?<\/p>/.exec(li)![0])).toBe(change.why);
+		});
+	});
+
+	it('the head’s targets are rows, the next block and its focus left to the title', () => {
+		expect(plan.targets).toEqual([
+			{ label: 'Targets', value: 'RPE cap 8, volume ×1' },
+			{ label: 'Running', value: '20 km a week' }
+		]);
+		expect(rows(body, 'next-cycle-target').map(text)).toEqual(
+			plan.targets.map((t) => `${t.label} ${t.value}`)
+		);
+	});
+
+	it('the easier week is a row that opens its sheet, saying where it is, and three links without JavaScript', () => {
+		const row = /<button[^>]*data-testid="next-cycle-deload"[\s\S]*?<\/button>/.exec(body)![0];
+		expect(row).toContain('aria-haspopup="dialog"');
+		expect(text(row)).toBe(`Easier week ${plan.deload![0]!.row}`);
+		const links = [...body.matchAll(/<noscript>[\s\S]*?<\/noscript>/g)].map((m) => m[0]);
+		expect(links).toHaveLength(1);
+		expect(
+			[...links[0]!.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((m) => [m[1], m[2]])
+		).toEqual([
+			[`${KEY}?part=next`, plan.deload![0]!.label],
+			[`${KEY}?part=next&amp;deload=${plan.deload![1]!.value}`, plan.deload![1]!.label],
+			[`${KEY}?part=next&amp;deload=none`, plan.deload![2]!.label]
+		]);
+		expect(links[0]).toContain('data-sveltekit-replacestate');
+	});
+
+	it('the picks move the easier week and travel with every link', () => {
+		const moved = html('next', data, { keep: [CURL], deload: 'first' });
+		const row = /<button[^>]*data-testid="next-cycle-deload"[\s\S]*?<\/button>/.exec(moved)![0];
+		expect(text(row)).toBe(`Easier week ${plan.deload![1]!.row}`);
+		expect(text(html('next', data, { keep: [], deload: 'none' }))).toContain('Easier week Skipped');
+		// Back, and the places, keep the exercises kept; as planned is no pick.
+		expect(tagOf(moved, 'part-back')).toContain(`href="${KEY}?keep=${CURL}&amp;deload=first"`);
+		expect(moved).toContain(`href="${KEY}?part=next&amp;keep=${CURL}"`);
+	});
+
+	it('the starting loads, one estimated, and week 1 as the week’s lines, are disclosures, closed', () => {
+		const loads = /<details[^>]*data-testid="next-cycle-loads"[\s\S]*?<\/details>/.exec(body)![0];
+		expect(loads).not.toMatch(/<details[^>]*\bopen\b/);
+		expect(text(/<summary[\s\S]*?<\/summary>/.exec(loads)![0])).toBe('Starting loads');
+		const items = [...loads.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => text(m[0]));
+		expect(items).toEqual(
+			plan.loads.map((l) => `${l.title} ${l.why}${l.estimated ? ' Estimated' : ''}`)
+		);
+		expect(plan.loads.map((l) => l.estimated)).toEqual([true, false]);
+		const week = /<details[^>]*data-testid="next-cycle-week"[\s\S]*?<\/details>/.exec(body)![0];
+		expect(week).not.toMatch(/<details[^>]*\bopen\b/);
+		expect(text(/<summary[\s\S]*?<\/summary>/.exec(week)![0])).toBe('Week 1');
+		const lines = [...week.matchAll(/<div class="row[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]);
+		expect(lines).toEqual(plan.week.map((l) => l.name));
+		expect(plan.week).toHaveLength(7);
+		expect(week).not.toMatch(/<a /);
+		expect(week).toContain('40 min');
+	});
+
+	it('says that everything else stays, and the coach can say why', () => {
+		expect(text(/<p class="note[^>]*>[\s\S]*?<\/p>/.exec(body)![0])).toBe(
+			'Everything else stays as it was. Ask the coach why for any line'
+		);
+	});
+
+	it('with nothing significant says so, and with no deload says there is no easier week', () => {
+		const flat = block(view({ ...undecided, previews: [PREVIEW], proposal } as never));
+		const page = html('next', flat);
+		expect(flat.next!.plan!.quiet).toEqual({ title: expect.any(String), why: expect.any(String) });
+		expect(page).toContain(flat.next!.plan!.quiet!.title);
+		expect(page).toContain(flat.next!.plan!.quiet!.why);
+		expect(page).not.toContain('data-testid="next-cycle-change"');
+		expect(text(/<div[^>]*data-testid="next-cycle-deload"[\s\S]*?<\/div>/.exec(page)![0])).toBe(
+			'No easier week'
+		);
+		expect(page).not.toContain('aria-haspopup');
+		expect(page).not.toContain('<noscript');
+	});
+
+	it('what a late start costs says so under the title', () => {
+		const late = {
+			...PLANNED,
+			dates: {
+				...PLANNED.dates,
+				bridge: { startsOn: '2026-11-09', endsOn: '2026-11-22', weeks: 2 },
+				lostWeeks: 1
+			}
+		};
+		const shown = block(view({ ...undecided, previews: [late], proposal } as never));
+		const page = html('next', shown);
+		expect(all(page, 'next-cycle-bridge')).toHaveLength(1);
+		expect(text(/<p[^>]*data-testid="next-cycle-bridge"[\s\S]*?<\/p>/.exec(page)![0])).toBe(
+			shown.next!.plan!.notes[0]!.words
+		);
+		expect(text(/<p[^>]*data-testid="next-cycle-lost"[\s\S]*?<\/p>/.exec(page)![0])).toBe(
+			shown.next!.plan!.notes[1]!.words
+		);
 	});
 });
 

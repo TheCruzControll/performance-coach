@@ -14,9 +14,9 @@
  * - an earlier cycle's row on the list opens that review, read-only
  * - without JavaScript, every page of /progress/reviews/c-<id> renders on the server: goal
  *   progress, the figures and each chart's table twin with the oracle values
- * - the next block's card loads after hydration (CycleReview): until its code arrives the review
- *   says its title and words in its place, in the What changes row's place, and nothing above it
- *   moves as the card takes the slot
+ * - Start loads after hydration (CycleReview): until its code arrives the server's own form is
+ *   the foot, and nothing above it or in it moves, nor the focus it had, as the live one takes its
+ *   place
  * - axe in both themes, and the screens at 393 × 659 and 1440 × 900
  *
  * Serial: the history is the one owner's, which every browser and worker shares.
@@ -49,8 +49,8 @@ const section = (page: Page, id: string) =>
 	page.locator(`[data-testid="review-section"][data-section="${id}"]`);
 const item = (page: Page, id: string) =>
 	page.locator(`[data-testid="review-item"][data-id="${id}"]`);
-/** The next block's card, loaded by the review after hydration: its code is this chunk's. */
-const CARD_CHUNK = /next-cycle-start-block/;
+/** Start, loaded by the review after hydration: its failure line is in this chunk and no other. */
+const START_CHUNK = /next-cycle-failure/;
 
 /** A figure's canonical value (data-value), read whether or not its section is open. */
 async function figure(scope: Locator, label: string): Promise<number> {
@@ -313,48 +313,49 @@ test.describe('block-end', () => {
 		// page.route sees requests from a page the service worker controls only when it is blocked.
 		test.use({ serviceWorkers: 'block' });
 
-		test('the slot says the next block’s title and words, and the card that arrives says the same where nothing above it moves', async ({
+		test('the server’s Start stands until its code arrives, and the live one takes its place where nothing moves', async ({
 			page
 		}) => {
 			await page.setViewportSize({ width: 393, height: 659 });
-			const { card: held } = await holdChunks(page, { card: CARD_CHUNK });
+			const { start: held } = await holdChunks(page, { start: START_CHUNK });
 			// Not gotoHydrated: the held chunk keeps the network busy.
 			await page.goto(await reviewUrl(), { waitUntil: 'commit' });
-			await expect.poll(held.seen, 'the page asks for the card').toBe(true);
-			// Until its code arrives: the slot, busy, with the card's head, in the facts' list, and no Start.
-			const slot = page.getByTestId('next-cycle-slot');
-			await expect(slot).toHaveAttribute('aria-busy', 'true');
-			await expect(page.getByTestId('review-facts').getByTestId('next-cycle-slot')).toHaveCount(1);
-			await expect(page.getByTestId('next-cycle-start-block')).toHaveCount(0);
-			await expect(page.getByTestId('review-detail-row')).toBeVisible();
-			const title = (await slot.getByRole('heading').textContent())!.trim();
-			expect(title, 'the slot has a title').not.toBe('');
-			const words = await slot.locator('p').allTextContents();
+			await expect.poll(held.seen, 'the page asks for Start').toBe(true);
+			// Until its code arrives: the server's own form, Start and Not now, posting as it is.
+			const form = page.getByTestId('next-cycle-form');
+			const amber = page.getByTestId('next-cycle-start-block');
+			await expect(form).toBeVisible();
+			await expect(form).not.toHaveAttribute('data-live', '');
+			await expect(amber).toBeEnabled();
+			await expect(page.getByTestId('next-cycle-not-now')).toBeVisible();
+			const words = (await amber.textContent())!.trim();
+			expect(words, 'Start says when').toMatch(/^Start .+ (on \w+|today)$/);
 			// The reading is written, so its height is final, and the fonts are in.
 			await expect(page.getByTestId('review-write-up')).toHaveAttribute('data-state', 'written', {
 				timeout: 30_000
 			});
 			await page.waitForFunction(() => document.fonts.status === 'loaded');
-			const head = slot.getByRole('heading');
-			const [statement, sessions, slotHead] = [
+			// A keyboard user has already reached it: the focus must survive the swap.
+			await amber.focus();
+			const [statement, sessions, start, notNow] = [
 				await boxOf(page.getByTestId('review-statement')),
 				await boxOf(page.getByTestId('review-adherence')),
-				await boxOf(head)
+				await boxOf(amber),
+				await boxOf(page.getByTestId('next-cycle-not-now'))
 			];
 			held.release();
 
-			// The card takes the slot: the same title and words, Start posting, the slot gone.
-			const next = page.getByTestId('next-cycle');
-			await expect(next).toHaveAttribute('data-state', 'open');
-			await expect(next.getByRole('heading', { level: 3 })).toHaveText(title);
-			expect(await next.getByTestId('next-cycle-words').allTextContents()).toEqual(words);
-			await expect(page.getByTestId('next-cycle-start-block')).toBeEnabled();
-			await expect(slot).toHaveCount(0);
-			// Nothing above the card, nor the card's own head, moved as it replaced the slot.
+			// The live form takes its place: the same words, and the focus where it was.
+			await expect(form).toHaveAttribute('data-live', '');
+			await expect(amber).toHaveText(words);
+			await expect(amber).toBeEnabled();
+			await expect(amber).toBeFocused();
+			// Nothing above Start, nor Start and Not now themselves, moved as it replaced the server's.
 			const settled = [
 				['the statement', statement, await boxOf(page.getByTestId('review-statement'))],
 				['the Sessions row', sessions, await boxOf(page.getByTestId('review-adherence'))],
-				['the card’s head', slotHead, await boxOf(next.getByRole('heading', { level: 3 }))]
+				['Start', start, await boxOf(amber)],
+				['Not now', notNow, await boxOf(page.getByTestId('next-cycle-not-now'))]
 			] as const;
 			for (const [name, before, after] of settled)
 				expect(after.y, `${name} moved`).toBeCloseTo(before.y, 0);

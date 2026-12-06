@@ -73,14 +73,31 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   goal and counts 'Two of your three goals are on course' for more (a goal that spans two areas,
   strength and running, is one goal, 'on course' only when every area is, 'behind' when any is low
   or watch, else 'too soon'); Exercises says 'Both lifts stay for Build' for two;
-  and a lift's head shows what it changed by, not where it began. Until `v2/17g` the exercises are
-  static rows (no keep taps, no 'Tap it to keep it anyway') and the next block is its old card,
-  loaded after hydration as it was (its title and words until its code arrives), in the 'What
-  changes' row's place of the facts; the card's choices (when it starts, a kept exercise, the
-  deload) are its own state, so opening the block in detail and coming back gives the defaults
-  again, until `v2/17g` carries them in the address (`?keep`, `?deload`). The foot is 'Talk it
-  over with the coach' whatever is left to decide. Closed by: the owner's answers, or each default confirmed when
-  `v2/17` merges its last sub-row; the taps and the card by `v2/17g`.
+  and a lift's head shows what it changed by, not where it began. Closed by: the owner's answers, or
+  each default confirmed when `v2/17` merges its last sub-row.
+- **v2/17g's defaults the owner has not confirmed shape the next block's Start and its page (spec Q8,
+  Q9, Q10).** With one start on offer the amber starts it, and with two it opens a sheet whose row
+  starts that block (Q8; Paper draws a sheet with no button). The start and the easier week stay
+  two choices, the start in its sheet and the easier week on What changes with its own (Q9; Paper
+  merges them as 'This Monday / After an easier week', which would drop skipping the easier week
+  and next Monday's start). What changes is the significant changes as rows that open their why,
+  the head's targets as rows, and the starting loads (each with its reason under it) and week 1
+  behind two disclosures (Q10). Where the spec gives the shape and not every sentence the builder
+  chose the words: a swap kept anyway says 'Stays, your pick', the lead under the exercises ends
+  'Tap it to keep it anyway' ('Tap one to…' for several), the easier week's sheet reads 'Week 4, as
+  planned', 'Move it to week 1' and 'Skip it', and the start sheet's note 'Your plan gets a new
+  version. Earlier versions stay in History.' The start sheet's rows read 'Today, 18 November' and
+  'Next Monday, 23 November' (`startWords`). Closed by: the owner's
+  answers, or each default confirmed when `v2/17` merges its last sub-row.
+- **The easier week's sheet and a kept exercise's tap have no e2e over a block whose next block has a
+  deload.** `block-end` and `block-end-late` plan the next block with no deload (the rules place one
+  when the review says it needs or is worth one, or, with no season, for a block of five weeks or
+  more), so `next-cycle.serial` reads the
+  'No easier week' row and the unit tests (`parts.test.ts`, `next-cycle.test.ts`, `review-links.test.ts`)
+  cover the sheet's links and the three places, and `tests/integration/reviews/next-cycle-card.test.ts`
+  plans a deload placed first or last. Closed by: a review fixture whose block needs a deload, and a
+  case in `next-cycle.serial.e2e.ts` that moves it and skips it, which also closes the 11.20 gap in
+  `docs/traceability.md`.
 - **v2/12's sync-word questions are open, with the defaults built (`v2/12a`, spec Q1, Q5, Q6).**
   `Saved` is always shown beside the clock once the engine has read the outbox (Q1; Paper draws
   `Saved · 12:40` in E1, S8, B8 and R3 but the clock alone in S2 to S5, E9 and the desk frames),

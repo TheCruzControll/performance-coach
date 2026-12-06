@@ -1,7 +1,7 @@
 /**
  * What next week's decision (NextWeek) does with its form once JavaScript runs, fetched on the
  * first tap so the review the page awaits stays small. A cycle review's next-block card
- * (NextCycleCard) posts ?/startCycle through send the same way:
+ * (NextBlock) posts ?/startCycle through send the same way:
  * - a post goes in place (the form action's JSON answer), aria-busy while it is on its way, and
  *   a second one meanwhile, or one made offline, posts nothing
  * - applied (only a `success` that carries an `href`): the toast ('Next week updated · version 4 ·
@@ -35,22 +35,7 @@ import { choiceOptions, type Choice } from './next-week-words.ts';
 
 type Mode = 'decide' | 'keep' | 'startCycle' | 'proposeAgain';
 
-/** The card's state, which these change. */
-
-/**
- * Focuses the review's title once nothing holds the focus. A closing sheet is still a modal for its
- * slide-out, and the page behind it is inert until then, so this waits for it to close: it hands
- * the focus back to an opener only if that is still on the page, and the decision removed it.
- */
-async function titleWhenFree() {
-	await tick();
-	const open = document.querySelector<HTMLDialogElement>('dialog[open]');
-	if (open) await new Promise((done) => open.addEventListener('close', done, { once: true }));
-	await tick();
-	const at = document.activeElement;
-	if (at && at !== document.body) return;
-	document.getElementById('review-title')?.focus();
-}
+/** The decision's state, which these change. */
 export interface NextWeekUi {
 	pending: Mode | null;
 	/** What went wrong; null when nothing did. */
@@ -59,6 +44,11 @@ export interface NextWeekUi {
 	failed: Mode | null;
 	/** Keep's failure came after its sheet closed: the card says it, as it says a decide's. */
 	onPage?: boolean;
+	/**
+	 * The failure is a refusal that says why, not a post that failed: a next block's preview gone
+	 * stale (the review has reloaded with the fresh one). It reads as a line, not an alert.
+	 */
+	refused?: boolean;
 	/** Propose again's answer when it made no proposal: the engine's sentence, or the reason. */
 	note?: string | null;
 }
@@ -86,6 +76,21 @@ export interface SheetsProps {
 export interface KeepWords {
 	title: string;
 	lead: string;
+}
+
+/**
+ * Focuses the review's title once nothing holds the focus. A closing sheet is still a modal for its
+ * slide-out, and the page behind it is inert until then, so this waits for it to close: it hands
+ * the focus back to an opener only if that is still on the page, and the decision removed it.
+ */
+async function titleWhenFree() {
+	await tick();
+	const open = document.querySelector<HTMLDialogElement>('dialog[open]');
+	if (open) await new Promise((done) => open.addEventListener('close', done, { once: true }));
+	await tick();
+	const at = document.activeElement;
+	if (at && at !== document.body) return;
+	document.getElementById('review-title')?.focus();
 }
 
 const FAILED = 'Couldn’t save it. Your plan hasn’t changed. Try again.';
@@ -192,12 +197,15 @@ export async function send(
 	form: HTMLFormElement,
 	ui: NextWeekUi,
 	mode: Mode,
-	keep?: HTMLFormElement
+	keep?: HTMLFormElement,
+	fields?: Record<string, string>
 ): Promise<void> {
 	if (ui.pending || !navigator.onLine) return;
 	ui.pending = mode;
 	ui.failure = ui.failed = null;
+	ui.refused = false;
 	const body = new FormData(form);
+	for (const [name, value] of Object.entries(fields ?? {})) body.set(name, value);
 	if (keep) body.set('note', sheets.note ?? '');
 	const from = location.pathname;
 	const here = () => location.pathname === from;
@@ -235,7 +243,11 @@ export async function send(
 				// the review's title is where it reads on.
 				if (!message) void titleWhenFree();
 			}
-			if (message) fail(String(message));
+			if (message) {
+				fail(String(message));
+				// Refused with a reason after the review reloaded (409): a next block's stale preview.
+				ui.refused = mode === 'startCycle' && result.type === 'failure' && result.status === 409;
+			}
 		} else fail(FAILED);
 	} catch {
 		fail(FAILED);

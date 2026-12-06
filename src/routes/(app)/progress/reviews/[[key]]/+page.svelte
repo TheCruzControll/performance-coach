@@ -72,6 +72,9 @@
 	afterNavigate(({ type, from }) => {
 		if (type === 'enter' || !selected) return;
 		const fromPart = from?.url.searchParams.has('part') && from.url.pathname === location.pathname;
+		// A tap that keeps an exercise or moves the easier week stays on its page (replaceState, no
+		// scroll): the row that was tapped keeps the focus, where it is.
+		if (data.part !== null && fromPart && from?.url.searchParams.get('part') === data.part) return;
 		if (data.part !== null || fromPart) {
 			window.scrollTo(0, 0);
 			// A part whose code did not load has no heading: its way back is the first target.
@@ -146,10 +149,10 @@
 		<div class="pane">
 			{#if selected && data.part !== null}
 				{#if data.Parts}
-					<data.Parts review={selected} part={data.part} />
+					<data.Parts review={selected} part={data.part} choices={data.choices} />
 				{:else}
 					<!-- The parts' code did not load: the way back, and one red line with Try again. -->
-					{@const back = backOf(selected.key, data.part, detailLabel(selected))}
+					{@const back = backOf(selected.key, data.part, detailLabel(selected), data.choices)}
 					<section class="part-failed" data-testid="review-part-error">
 						<div class="top">
 							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by backOf (review-links.ts) -->
@@ -171,6 +174,7 @@
 						Body={data.Body}
 						body={data.body}
 						served={data.served}
+						choices={data.choices}
 					/>{/key}
 			{/if}
 		</div>

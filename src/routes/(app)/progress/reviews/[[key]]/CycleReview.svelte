@@ -11,19 +11,21 @@
   - out of date (training logged in the block since): one line. There is no Refresh: the block shows
     as it was then.
   - the facts as rows: Sessions, the lift with the most sessions, then the next block: while it is
-    still to decide, its card in the What changes row's place (NextCycleCard, until v2/17g replaces
-    it with one Start and its sheet); once decided, 'Next block' and the row after it (the link to
+    still to decide, the row 'What changes in Build' (a link to its page, with the owner's picks in
+    the URL) and the way to talk it over; once decided, 'Next block' and the row after it (the link to
     the plan, or a line saying why not); then the block in detail (a row to its page; from there
     each section is a page: Parts)
-  - the foot holds one thing: Try again for the reading when asking again can help, else the link to
-    talk it over with the coach
+  - the foot holds one thing: while the next block is to decide, the amber Start with 'Not now'
+    under it (NextBlock); else Try again for the reading when asking again can help, else the link
+    to talk it over with the coach
 
-  The card is loaded after hydration, as a chart's frame is, so its code and styles (with
-  ChoiceGroup's, SessionCard's and WeekStrip's) are neither initial JS nor render-blocking CSS: until
-  then, and without JavaScript, its title and words. The view loads it itself, so any later reload of
-  the page's data (a refused Start) leaves it, and what it says, where it is. If its code fails to
-  load, one red line with Try again, which reloads: Chromium keeps a failed module fetch for the
-  document's lifetime.
+  Start is loaded after hydration, as a chart's frame is, so its code and styles (and the start
+  sheet's) are neither initial JS nor render-blocking CSS. Until then, and without JavaScript, the
+  server's own form stands in its place and posts the start the rules chose, natively; NextBlock
+  replaces it, keeping the focus a tap or a Tab had put there. The view loads it itself, so any later
+  reload of the page's data (a refused Start) leaves it, and what it says, where it is. If its code
+  fails to load, the form stays and one red line with Try again says so, which reloads: Chromium
+  keeps a failed module fetch for the document's lifetime.
 
   A review written before M6 says its summary alone, and that the numbers were not kept.
 -->
@@ -34,20 +36,27 @@
 	import ListRow from '#lib/ui/components/ListRow.svelte';
 	import type { CycleReviewData } from './cycle-data';
 	import Reading from './Reading.svelte';
-	import { DETAIL, partHref } from './review-links';
+	import { DETAIL, NO_CHOICES, partHref, withChoices, type Choices } from './review-links';
 	import type { ReadingState } from './write-up';
 
 	interface Props {
 		review: CycleReviewData;
+		/** What the owner picked for the next block, from the URL (review-links.ts). */
+		choices?: Choices;
 	}
 
-	let { review }: Props = $props();
+	let { review, choices = NO_CHOICES }: Props = $props();
 
-	// The card's styles move into the lazily loaded part that uses them (the m6-plan budget lever):
-	// not imported where the server can reach it, or its CSS, with ChoiceGroup's, SessionCard's and
-	// WeekStrip's, would be render-blocking on every review page.
+	// Start's code and styles move into the lazily loaded part that uses them (the m6-plan budget
+	// lever): not imported where the server can reach it, or its CSS, and the start sheet's, would be
+	// render-blocking on every review page.
 	const never = () => new Promise<never>(() => {});
-	const card = import.meta.env.SSR ? never() : import('./NextCycleCard.svelte');
+	const start = import.meta.env.SSR ? never() : import('./NextBlock.svelte');
+	/** The next block, while it is still to decide: its row and the foot's Start. */
+	const next = $derived(review.next?.state === 'open' ? review.next : null);
+	const nextTitle = $derived(review.parts.find((p) => p.id === 'next')?.title ?? 'What changes');
+	/** The server's Start had the focus when the live one arrived: the live one takes it. */
+	let startFocused = $state(false);
 	/** Between the line's sentence and its control: a space the template would trim as a literal. */
 	const SPACE = ' ';
 	const adherence = $derived(review.adherence);
@@ -72,17 +81,66 @@
 		else if (reading?.view.state === 'writing') writing = true;
 		else if (writing) asked = null;
 	});
-	/** The foot holds one thing, the first that applies (6.2): Try again for the reading, else Talk it over. */
+	/** The foot holds one thing, the first that applies (6.2): Start, Try again for the reading, else Talk it over. */
 	const foot = $derived(
 		review.legacy
 			? null
-			: asked !== null || (retry && retryWords)
-				? 'retry'
-				: narration
-					? 'discuss'
-					: null
+			: next
+				? 'start'
+				: asked !== null || (retry && retryWords)
+					? 'retry'
+					: narration
+						? 'discuss'
+						: null
 	);
 </script>
+
+{#snippet server(failed: boolean)}
+	{#if next}
+		<!-- The server's Start: it posts the start the rules chose as it is, until NextBlock takes its place. -->
+		<form
+			id="next-cycle-form"
+			class="decision"
+			method="POST"
+			action="?/startCycle"
+			onfocusin={() => (startFocused = true)}
+			onfocusout={(event) => {
+				if (event.relatedTarget) startFocused = false;
+			}}
+			data-testid="next-cycle-form"
+		>
+			<input type="hidden" name="reviewId" value={review.id} />
+			<input type="hidden" name="start" value={next.previews[0]?.start} />
+			{#each next.previews as p (p.start)}
+				<input type="hidden" name="fingerprint:{p.start}" value={p.fingerprint} />
+			{/each}
+			{#each choices.keep as id (id)}<input type="hidden" name="keep" value={id} />{/each}
+			{#if choices.deload}<input type="hidden" name="deload" value={choices.deload} />{/if}
+			<div class="foot" data-foot="button" data-start>
+				{#if failed}
+					<p class="line failure" role="alert" data-testid="next-cycle-error">
+						Couldn’t load your next block.{SPACE}<span class="inline"
+							><button type="button" class="text-link" data-strong onclick={() => location.reload()}
+								>Try again</button
+							></span
+						>
+					</p>
+				{/if}
+				<Button type="submit" size="lg" block data-testid="next-cycle-start-block"
+					>{next.previews[0]?.button}</Button
+				>
+				<div class="under">
+					<Button
+						variant="link"
+						href={resolve('/(app)/progress/reviews/[[key]]', {})}
+						data-sveltekit-preload-data="off"
+						data-testid="next-cycle-not-now">Not now</Button
+					>
+				</div>
+			</div>
+		</form>
+	{/if}
+{/snippet}
 
 <article
 	class="review"
@@ -140,30 +198,15 @@
 					<ListRow static title={review.leadLift.name} value={review.leadLift.value} />
 				</li>
 			{/if}
-			{#if review.next?.state === 'open'}
-				<!-- The card, in the What changes row's place (8.1) until v2/17g; the one row that is not a ListRow. -->
-				<li>
-					<div class="card">
-						{#await card}
-							<section class="next" aria-busy="true" data-testid="next-cycle-slot">
-								<h3>{review.next.title}</h3>
-								{#if review.next.words}<p>{review.next.words}</p>{/if}
-							</section>
-						{:then { default: NextCycleCard }}
-							<NextCycleCard next={review.next} reviewId={review.id} />
-						{:catch}
-							<p class="failed" role="alert" data-testid="next-cycle-error">
-								Couldn’t load your next block.{SPACE}<span class="inline"
-									><button
-										type="button"
-										class="text-link"
-										data-strong
-										onclick={() => location.reload()}>Try again</button
-									></span
-								>
-							</p>
-						{/await}
-					</div>
+			{#if next}
+				<!-- What changes is a page of its own (Parts); Start is the foot's. -->
+				<li data-testid="next-cycle" data-state="open">
+					<ListRow
+						title={nextTitle}
+						subtitle={next.folded ? 'Includes your coach’s suggestion' : undefined}
+						href={withChoices(partHref(review.key, 'next'), choices)}
+						data-testid="next-cycle-preview-row"
+					/>
 				</li>
 			{:else if review.nextFact && review.nextFact.value !== null}
 				<!-- What the next block came to, as rows of this list (spec 6.1: one row to a li, nothing between). -->
@@ -189,15 +232,32 @@
 				<li>
 					<ListRow
 						title="The block in detail"
-						href={partHref(review.key, DETAIL)}
+						href={withChoices(partHref(review.key, DETAIL), choices)}
 						data-testid="review-detail-row"
+					/>
+				</li>
+			{/if}
+			{#if foot === 'start' && narration}
+				<li>
+					<ListRow
+						title="Talk it over with the coach"
+						href={narration.discuss}
+						data-testid="review-discuss"
 					/>
 				</li>
 			{/if}
 		</ul>
 	{/if}
 
-	{#if foot === 'retry'}
+	{#if foot === 'start' && next}
+		{#await start}
+			{@render server(false)}
+		{:then { default: NextBlock }}
+			<NextBlock {next} reviewId={review.id} {choices} refocus={startFocused} />
+		{:catch}
+			{@render server(true)}
+		{/await}
+	{:else if foot === 'retry'}
 		<div class="foot" data-foot="button">
 			<Button
 				variant="secondary"
@@ -345,44 +405,32 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* The card, in the What changes row's place until v2/17g: its own head, as the card has it, while its
-	   code loads (title and words), so what arrives replaces what was there. */
-	.card {
-		padding-block: var(--space-7);
-		border-bottom: 1px solid var(--color-hairline);
+	/* The server's Start, until NextBlock replaces it: its form is not a box of the layout, its foot
+	   is the review's own. Its lines and the way under the amber are NextBlock's, the same. */
+	.decision {
+		display: contents;
 	}
 
-	li:last-child > .card {
-		border-bottom: 0;
-	}
-
-	.next {
-		display: grid;
-		gap: var(--space-3);
-		min-width: 0;
-	}
-
-	.next h3 {
+	.line {
 		margin: 0;
-		font-size: var(--text-lg);
-		font-weight: var(--weight-semibold);
-	}
-
-	.next p {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--color-text-secondary);
-	}
-
-	/* The card's code could not load: one red line and a way out. */
-	.failed {
-		margin: 0;
+		padding-bottom: var(--space-3);
 		font: var(--type-secondary);
+		color: var(--color-text-tertiary);
+	}
+
+	.failure {
 		color: var(--color-danger);
 	}
 
-	/* The foot: one thing, at the bottom of the screen. */
-	.foot {
+	/* Centred, 20 px under the amber (Paper, 'Block review'). */
+	.under {
+		align-self: center;
+		padding-top: var(--space-5);
+	}
+
+	/* The foot: one thing, at the bottom of the screen. NextBlock's is the same one, so its rules are
+	   not scoped to this component. */
+	.review :global(.foot) {
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
@@ -390,11 +438,11 @@
 		padding-top: var(--space-9);
 	}
 
-	.foot[data-foot='button'] {
+	.review :global(.foot[data-foot='button']) {
 		padding-bottom: var(--space-10);
 	}
 
-	.foot[data-foot='link'] {
+	.review :global(.foot[data-foot='link']) {
 		align-items: center;
 		padding-bottom: var(--space-11);
 	}
@@ -438,18 +486,23 @@
 			padding-top: 0;
 		}
 
-		.foot {
+		.review :global(.foot) {
 			margin-top: 0;
 			padding-top: var(--space-7);
 			align-items: start;
 		}
 
-		.foot[data-foot='button'] {
+		.review :global(.foot[data-foot='button']) {
 			width: 16.25rem; /* 260, Paper: no token */
 			padding-bottom: 0;
 		}
 
-		.foot[data-foot='link'] {
+		/* Start stands 40 px under the last row (Paper 13, 'Reviews block'). */
+		.review :global(.foot[data-start]) {
+			padding-top: var(--space-10);
+		}
+
+		.review :global(.foot[data-foot='link']) {
 			padding-bottom: 0;
 		}
 	}

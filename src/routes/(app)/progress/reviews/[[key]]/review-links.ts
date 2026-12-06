@@ -11,6 +11,62 @@ export const reviewHref = (key: string) => resolve('/(app)/progress/reviews/[[ke
 /** One part of a review, `/progress/reviews/w-2026-11-09?part=sessions`. */
 export const partHref = (key: string, part: string) => `${reviewHref(key)}?part=${part}`;
 
+/**
+ * What the owner picked for the next block, which travels in the URL (spec v2/17, 9.8): the
+ * exercises to keep instead of rotating them (`?keep=<id>`, repeatable) and where the easier week
+ * goes (`?deload=first|last|none`; none given is as planned). The Start form posts them as hidden
+ * inputs, so a pick works without JavaScript, survives Back and leaves with the review.
+ */
+export interface Choices {
+	keep: string[];
+	deload: 'first' | 'last' | 'none' | null;
+}
+
+export const NO_CHOICES: Choices = { keep: [], deload: null };
+
+/** What a block review offers to override: the exercises it would rotate and the deload's moves. */
+export interface Offered {
+	keep: readonly string[];
+	deload: readonly string[];
+}
+
+/** The picks in a URL's query, an id or a value the review does not offer dropped. */
+export function choicesIn(query: URLSearchParams, offered: Offered): Choices {
+	const keep = [...new Set(query.getAll('keep'))].filter((id) => offered.keep.includes(id));
+	const deload = query.get('deload');
+	return {
+		keep,
+		deload:
+			deload === 'first' || deload === 'last' || deload === 'none'
+				? offered.deload.includes(deload)
+					? deload
+					: null
+				: null
+	};
+}
+
+/** `href` carrying the picks (`keep` each, then `deload`); as it is with none. */
+export function withChoices(href: string, { keep, deload }: Choices): string {
+	if (keep.length === 0 && deload === null) return href;
+	const [path = '', query = ''] = href.split('?');
+	const params = new URLSearchParams(query);
+	for (const id of keep) params.append('keep', id);
+	if (deload) params.set('deload', deload);
+	return `${path}?${params}`;
+}
+
+/** The picks with the exercise `id` kept, or, when it was, left to rotate again. */
+export const toggledKeep = (choices: Choices, id: string): Choices => ({
+	...choices,
+	keep: choices.keep.includes(id) ? choices.keep.filter((k) => k !== id) : [...choices.keep, id]
+});
+
+/** The picks with the easier week moved or skipped (`null`: as planned). */
+export const withDeload = (choices: Choices, deload: Choices['deload']): Choices => ({
+	...choices,
+	deload
+});
+
 /** The part that lists a review's sections: every other part of the review leads back to it. */
 export const DETAIL = 'detail';
 
@@ -29,11 +85,12 @@ export const detailLabel = (
 export function backOf(
 	key: string,
 	part: string,
-	detail = 'The week'
+	detail = 'The week',
+	choices: Choices = NO_CHOICES
 ): { href: string; label: string } {
-	return part === DETAIL
-		? { href: reviewHref(key), label: 'Review' }
-		: { href: partHref(key, DETAIL), label: detail };
+	return part === DETAIL || part === 'next'
+		? { href: withChoices(reviewHref(key), choices), label: 'Review' }
+		: { href: withChoices(partHref(key, DETAIL), choices), label: detail };
 }
 
 /** The section a part opens: the part 'muay-thai' is the section 'muay_thai'. */
