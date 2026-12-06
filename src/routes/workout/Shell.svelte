@@ -395,11 +395,11 @@
 				</div>
 			{/if}
 		{:else if restore.phase === 'completed' && focus && Finished && !hidden && !starting}
-			{@const { view: done, notSaved } = restore.snapshot}
+			{@const { view: done, notSaved, pending } = restore.snapshot}
 			<div class="columns">
 				<Finished
 					view={done}
-					completed={{ status: sync, notSaved, store: active.store }}
+					completed={{ status: sync, notSaved, pending, store: active.store }}
 					{landed}
 				/>
 			</div>

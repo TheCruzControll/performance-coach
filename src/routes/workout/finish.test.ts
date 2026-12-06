@@ -20,11 +20,13 @@ import { initialDevice } from '#lib/domain/workout/reducers/device.ts';
 import { otherTable } from '#lib/domain/workout/reducers/other.ts';
 import { runTable } from '#lib/domain/workout/reducers/run.ts';
 import { strengthTable } from '#lib/domain/workout/reducers/tables.ts';
+import { FINISHED_WORDS } from '#lib/ui/workout/set-screen-words.ts';
 import {
 	averageEffort,
 	durationHint,
 	estimateWords,
 	fieldMinutes,
+	finishedLine,
 	finishFacts,
 	FINISH_SYNC_WAIT_MS,
 	finishMutation,
@@ -33,12 +35,14 @@ import {
 	finishWorkout,
 	hintFor,
 	openSets,
+	openWorkingSets,
 	recordLine,
 	recordOf,
 	recordSentence,
 	summaryOf,
 	summaryWords,
-	valuesOf
+	valuesOf,
+	type FinishedFrom
 } from './finish';
 
 const KIT = workoutDayKits({ date: '2026-11-06' }).strength;
@@ -559,7 +563,54 @@ describe('the strength finish’s facts and its sentence (v2/10g)', () => {
 			value: '1 of 16 · 2 skipped'
 		});
 		expect(openSets(view)).toBe(13);
+		expect(openWorkingSets(view)).toBe(13);
 		expect(recordLine(summaryOf(view, NOW))).toBeNull();
+	});
+
+	it('an early finish with ramps: the sentence counts open the working sets the Sets fact counts, so the two add up', () => {
+		const ramp = { ...KIT.exercises[1]!.sets[0]!, role: 'ramp' as const };
+		const warmUp = { ...KIT.exercises[2]!.sets[0]!, role: 'warm_up' as const };
+		const kit = {
+			...KIT,
+			exercises: KIT.exercises.map((e, i) =>
+				i === 1
+					? { ...e, sets: [ramp, ramp, ...e.sets] }
+					: i === 2
+						? { ...e, sets: [warmUp, ...e.sets] }
+						: e
+			)
+		};
+		const view = project(strengthTable, {
+			workoutId: W,
+			kit,
+			canonical: null,
+			pending: [start, log(1, 1, { reps: 5, weight: 100, rpe: 8 }), skip(1, 2)]
+		})!;
+		expect(finishFacts(view, summaryOf(view, NOW))[0]).toEqual({
+			label: 'Sets',
+			value: '1 of 16 · 1 skipped'
+		});
+		// 1 done, 1 skipped and 14 open make the plan's 16; the ramps and the warm-up are not in it.
+		expect(openWorkingSets(view)).toBe(14);
+		expect(openSets(view)).toBe(17);
+	});
+
+	it('says a best for one rep in the singular', () => {
+		const view = viewOf([]);
+		const best = (reps: number) => ({
+			kind: 'rep_max' as const,
+			label: 'Rep max',
+			exerciseId: KIT.exercises[0]!.exercise.id,
+			name: 'Back squat',
+			reps,
+			value: 140,
+			previous: 135,
+			estimated: false
+		});
+		const factFor = (reps: number) =>
+			finishFacts(view, { ...summaryOf(view, NOW), prs: [best(reps)] })[1];
+		expect(factFor(1)).toEqual({ label: 'New best for 1 rep', value: 'Back squat 140 kg' });
+		expect(factFor(5)).toEqual({ label: 'New best for 5 reps', value: 'Back squat 140 kg' });
 	});
 
 	it('with no weight lifted, no Heaviest row', () => {
@@ -613,6 +664,77 @@ describe('the strength finish’s facts and its sentence (v2/10g)', () => {
 		expect(recordSentence({ ...pr('e1rm'), name: 'RDL', value: 140.3 }, null, units)).toBe(
 			'Your best RDL yet, about 140.5 kg estimated.'
 		);
+		// A proper first word keeps its capital; the generic ones do not.
+		expect(
+			recordSentence({ ...pr('e1rm'), name: 'Romanian deadlift', value: 140.3 }, null, units)
+		).toBe('Your best Romanian deadlift yet, about 140.5 kg estimated.');
+		expect(
+			recordSentence({ ...pr('rep_max'), name: 'Bulgarian split squat', value: 60 }, null, units)
+		).toBe('60 kg for five is your heaviest Bulgarian split squat for five yet.');
+		expect(recordSentence({ ...pr('most_reps'), name: 'Pallof press' }, null, units)).toBe(
+			'Twelve reps of Pallof press in one set, your most yet.'
+		);
+		expect(recordSentence({ ...pr('most_reps'), name: 'Sumo deadlift' }, null, units)).toBe(
+			'Twelve reps of sumo deadlift in one set, your most yet.'
+		);
+	});
+});
+
+describe('Finished’s line (9.3)', () => {
+	const finishEntry = {
+		id: 'finish',
+		entities: [`workout:${W}` as const],
+		reason: 'quota' as const
+	};
+	const setEntry = { id: 'set', entities: ['set:s1' as const], reason: 'quota' as const };
+	const from = (over: Partial<FinishedFrom>): FinishedFrom => ({
+		status: { state: 'saving', pending: 1 },
+		notSaved: [],
+		pending: 0,
+		...over
+	});
+
+	it('says nothing while this device is still writing, neither saved nor refused', () => {
+		expect(finishedLine(W, from({ pending: 1 }), true)).toEqual({ state: 'writing' });
+		// A set refused before Finish and the finish on its way: no red line until the write answers.
+		expect(finishedLine(W, from({ notSaved: [setEntry], pending: 2 }), true)).toEqual({
+			state: 'writing'
+		});
+	});
+
+	it('speaks of the finish only when the finish is among the changes refused', () => {
+		expect(finishedLine(W, from({ notSaved: [setEntry, finishEntry], pending: 2 }), true)).toEqual({
+			state: 'not-saved',
+			id: 'finish',
+			words: 'This device couldn’t save the finish.'
+		});
+		expect(finishedLine(W, from({ notSaved: [setEntry], pending: 1 }), true)).toEqual({
+			state: 'not-saved',
+			id: 'set',
+			words: 'This device couldn’t save a change.'
+		});
+	});
+
+	it('then says where the workout is: synced, or saved here and why it waits', () => {
+		const words = (over: Partial<FinishedFrom>, online = true) =>
+			finishedLine(W, from(over), online);
+		expect(words({ status: { state: 'synced' } })).toEqual({ state: 'synced' });
+		expect(words({ status: { state: 'offline', pending: 0 } }, false)).toEqual({
+			state: 'synced'
+		});
+		expect(words({})).toEqual({ state: 'saved-here', words: FINISHED_WORDS.syncing });
+		expect(words({ status: { state: 'offline', pending: 1 } }, false)).toEqual({
+			state: 'saved-here',
+			words: FINISHED_WORDS.offline
+		});
+		expect(words({ status: { state: 'attention', count: 1 } })).toEqual({
+			state: 'saved-here',
+			words: FINISHED_WORDS.attention
+		});
+		expect(words({ status: undefined }, false)).toEqual({
+			state: 'saved-here',
+			words: FINISHED_WORDS.offline
+		});
 	});
 });
 
@@ -719,6 +841,41 @@ describe('Done', () => {
 		expect(await done).toBe('stay');
 		expect(performance.now() - started).toBeLessThan(FINISH_SYNC_WAIT_MS);
 		expect(store.snapshot(W)!.view!.device.stopwatch.runningSince).toBeNull();
+	});
+
+	/** Finished's line as the page shows it from the store's snapshot, offline. */
+	const lineNow = () => {
+		const { notSaved, pending } = store.snapshot(W)!;
+		return finishedLine(W, { status: { state: 'offline', pending: 1 }, notSaved, pending }, false);
+	};
+
+	it('Finished says nothing the moment Finish is tapped, then that it is saved here once written', async () => {
+		const done = finishWorkout(store, finish(), { online: () => false });
+		// The finish is in the view already (Finished shows), not in IndexedDB yet.
+		expect(store.snapshot(W)!.view!.workout.status).toBe('completed');
+		expect(lineNow()).toEqual({ state: 'writing' });
+		expect(await done).toBe('stay');
+		expect(lineNow()).toEqual({ state: 'saved-here', words: FINISHED_WORDS.offline });
+	});
+
+	it('a finish this device refuses is the finish’s red line, never the saved words, and Try again writes it once', async () => {
+		const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+			throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+		});
+		const done = finishWorkout(store, finish(), { online: () => false });
+		expect(lineNow()).toEqual({ state: 'writing' });
+		expect(await done).toBe('not-saved');
+		const refused = lineNow();
+		expect(refused).toEqual({
+			state: 'not-saved',
+			id: expect.any(String),
+			words: FINISHED_WORDS.notSaved
+		});
+		put.mockRestore();
+		expect(await store.retry((refused as { id: string }).id)).toBe('saved');
+		expect(lineNow()).toEqual({ state: 'saved-here', words: FINISHED_WORDS.offline });
+		const finishes = (await store.outbox()).filter((e) => e.envelope.type === 'workout.finish');
+		expect(finishes).toHaveLength(1);
 	});
 });
 

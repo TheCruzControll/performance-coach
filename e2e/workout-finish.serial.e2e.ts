@@ -13,8 +13,8 @@
  * - (Chromium) offline, Finished says it reaches History once back online, an offline reload keeps
  *   it, the outbox holds the one workout.finish with its payload; back online it syncs once, as
  *   the server row says, with See it in history.
- * - A finish this device refuses to save is one red line with Try again, which writes that finish,
- *   once.
+ * - A finish this device refuses to save is one red line with Try again (the saved words never
+ *   shown first), which writes that finish, once, the focus then on the heading.
  * - A replayed finish completes once; a refused finish is fixed from the sync sheet (FinishSheet)
  *   and lands once.
  * - Discard abandons a workout, synced or not: an unsynced one reaches Postgres abandoned.
@@ -252,9 +252,6 @@ async function audit(page: Page, what: string) {
 	await page.evaluate(() => delete document.documentElement.dataset.theme);
 }
 
-/** The kit's planned sets, every exercise's. */
-const plannedSets = (kit: StrengthKit) => kit.exercises.reduce((n, e) => n + e.sets.length, 0);
-
 /** An ad-hoc copy of the fixture's strength kit: its planned session is not in this database. */
 async function adHocKit(): Promise<StrengthKit> {
 	const { strength } = await workoutDay();
@@ -391,8 +388,9 @@ test.describe('finishing a workout', () => {
 		await synced(page);
 
 		await openFinish(page);
-		// Finishing early (Q9): the line says how many planned sets Finish leaves open.
-		const open = plannedSets(kit) - logged.length;
+		// Finishing early (Q9): the line says how many planned working sets Finish leaves open, as
+		// the Sets fact counts them.
+		const open = workingSets(kit) - logged.length;
 		await expect(sheet(page).getByTestId('finish-sentence')).toHaveText(
 			`${open} planned sets are still open. Finishing leaves them not done.`
 		);
@@ -540,6 +538,10 @@ test.describe('finishing a workout', () => {
 		await injectMutation(page, refused);
 		await expect(summary(page)).toBeVisible();
 		await expect(pill(page)).toContainText(/attention/);
+		// Finished says the finish waits for a look (9.3), saved on this device.
+		const kept = summary(page).getByTestId('summary-saved-here');
+		await expect(kept).toContainText(`${kit.title} · saved on this device`);
+		await expect(kept).toContainText('A change needs a look before it syncs.');
 		await pill(page).click();
 		await page.getByTestId('sync-sheet').getByTestId('fix-change').click();
 
@@ -736,12 +738,25 @@ test.describe('a finish this device cannot save', () => {
 		await expect(page.locator('main#main[data-store]')).toBeAttached();
 		await openFinish(page);
 		await failPuts(page);
+		// The saved words never show for a finish this device refuses, not for a moment before the
+		// refusal: Finished says nothing until IndexedDB answers.
+		await page.evaluate(() => {
+			const seen = { saved: false };
+			Object.assign(window, { __seen: seen });
+			new MutationObserver(() => {
+				seen.saved ||= document.querySelector('[data-testid="summary-saved-here"]') !== null;
+			}).observe(document.body, { childList: true, subtree: true });
+		});
 		await sheet(page).getByTestId('finish-done').click();
 
 		const line = summary(page).getByTestId('summary-not-saved');
 		await expect(line).toHaveText('This device couldn’t save the finish.');
 		await expect(line).toHaveAttribute('role', 'alert');
 		await expect(summary(page).getByTestId('summary-saved-here')).toHaveCount(0);
+		expect(
+			await page.evaluate(() => (window as unknown as { __seen: { saved: boolean } }).__seen.saved),
+			'the saved words showed before the refusal'
+		).toBe(false);
 		const retry = summary(page).getByTestId('summary-retry');
 		await expect(retry).toHaveText('Try again');
 		await expect(summary(page).getByTestId('back-to-today')).toBeVisible();
@@ -750,10 +765,12 @@ test.describe('a finish this device cannot save', () => {
 		await audit(page, 'a finish not saved');
 
 		await liftPut(page);
-		await retry.click();
+		// By keyboard: once the finish is written the button goes, and the focus goes to the heading.
+		await retry.press('Enter');
 		await expect(line).toHaveCount(0);
 		await expect(summary(page).getByTestId('summary-saved-here')).toBeVisible();
 		await expect(retry).toHaveCount(0);
+		await expect(summary(page).getByRole('heading', { level: 2 })).toBeFocused();
 		// Written once, under the id it had: never a second finish.
 		await expect.poll(async () => (await queuedFinishes(page)).length).toBe(1);
 		await page.waitForTimeout(500);
@@ -887,7 +904,7 @@ test.describe('on a desktop window', () => {
 	test('Done at a desk: its minutes and its note by keyboard in centred dialogs, with hover and focus states', async ({
 		page
 	}, testInfo) => {
-		await seedWorkout(page, await adHocKit());
+		const workoutId = await seedWorkout(page, await adHocKit());
 		await gotoWorkout(page, 'strength', { sync: 'real' });
 		await synced(page);
 
@@ -955,5 +972,7 @@ test.describe('on a desktop window', () => {
 		await done.press('Enter');
 		await historyAfterDone(page);
 		await expect(page.getByTestId('workout-notes')).toContainText('Typed at the desk');
+		// The minutes Use took are what Finish stored, not the stopwatch's 12.
+		expect((await workoutRow(workoutId))?.duration_s).toBe(55 * 60);
 	});
 });

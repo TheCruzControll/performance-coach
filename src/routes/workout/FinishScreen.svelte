@@ -6,21 +6,25 @@
   set screen: 'Done', a line, three facts and one filled button with one link.
   - Done (F1, no `completed`), before Finish: the line is the title and the duration (the
     stopwatch's, or the time logged when that is more; its minutes a button that changes it, D13),
-    then a sentence: how many planned sets Finish leaves open, else a new best's (F2), else none.
+    then a sentence: how many planned working sets Finish leaves open (counted as the Sets fact
+    counts them), else a new best's (F2), else none.
     The facts (finish.ts finishFacts): the sets against the plan, the heaviest weight or the new
     best, the average effort. Finish sends the workout.finish through the store, as the finish
     sheet's Done did, with the duration, the note and the average effort as the session RPE (Q2);
     online, once the server has it within about 300 ms, the History detail opens; otherwise the
-    page shows Finished. A tap before the store opens waits for it; a second tap sends nothing.
+    page shows Finished. A tap before the store opens waits for it, and is taken back if Done is
+    left first; a second tap sends nothing.
     'Add a note' opens a sheet that keeps the note for Finish. The way back to the workout is the
     top line's (TopLine's `back`, D12), and Escape.
-  - Finished (F3, `completed`): the same heading and facts, the line saying where the workout is:
-    synced (the title and duration, a new best's sentence, and 'See it in history'), saved on this
+  - Finished (F3, `completed`): the same heading and facts, the line saying where the workout is
+    (finish.ts finishedLine): nothing while this device is still writing the finish; then synced
+    (the title and duration, a new best's sentence, and 'See it in history'), saved on this
     device (on its way, waiting for a connection, or a change needing a look), or, when this
-    device refused the finish, one red line with Try again, which writes that same finish again
-    and never a second one. The line keeps the room of its tallest words, so 'Done' never moves
-    as the sync confirms. Back to Today is the filled button. It renders from IndexedDB and the
-    precache alone, so it works offline and after an offline reload.
+    device refused the finish (or another change), one red line with Try again, which writes that
+    same finish again and never a second one, the focus then on the heading. The line keeps the
+    room of its tallest words, so 'Done' never moves as the sync confirms. Back to Today is the
+    filled button. It renders from IndexedDB and the precache alone, so it works offline and after
+    an offline reload.
   Its section is the region named 'Done'; the heading takes the focus as Done opens, and as
   Finished follows Finish.
 -->
@@ -28,8 +32,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { StoreWrite } from '#lib/client/workout/active.svelte.ts';
-	import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
-	import type { NotSaved, WorkoutStore } from '#lib/client/workout/store.ts';
+	import type { WorkoutStore } from '#lib/client/workout/store.ts';
 	import type { WorkoutView } from '#lib/domain/workout/index.ts';
 	import BottomSheet from '#lib/ui/components/BottomSheet.svelte';
 	import Button from '#lib/ui/components/Button.svelte';
@@ -41,22 +44,24 @@
 		openSetsLine,
 		SAVED_HERE
 	} from '#lib/ui/workout/set-screen-words.ts';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import {
 		averageEffort,
 		DURATION_MINUTES,
 		durationHint,
 		durationWords,
 		fieldMinutes,
+		finishedLine,
 		finishFacts,
 		finishMutation,
 		finishValues,
 		finishWorkout,
 		noteOf,
 		NOTES_MAX,
-		openSets,
+		openWorkingSets,
 		recordLine,
-		summaryOf
+		summaryOf,
+		type FinishedFrom
 	} from './finish.ts';
 
 	interface Props {
@@ -67,12 +72,11 @@
 		onfinish?: () => void;
 		/** Done: back to the workout (Escape; the top line's back link is the Shell's). */
 		onback?: () => void;
-		/** Finished: the sync status, and what this device could not save (Try again). */
-		completed?: {
-			status: OutboxStatus | null | undefined;
-			notSaved: readonly NotSaved[];
-			store: WorkoutStore | null;
-		};
+		/**
+		 * Finished: the sync status, what this device could not save (Try again) and what it is still
+		 * writing.
+		 */
+		completed?: FinishedFrom & { store: WorkoutStore | null };
 		/** Finished right after Finish on this page: the heading takes the focus. */
 		landed?: boolean;
 	}
@@ -90,15 +94,17 @@
 
 	let durationSeconds = $state(start.durationSeconds);
 	let note = $state(start.notes);
-	const left = $derived(completed ? 0 : openSets(view));
+	const left = $derived(completed ? 0 : openWorkingSets(view));
 	const sentence = $derived(left > 0 ? openSetsLine(left) : recordLine(summary));
 
 	let sending = false;
+	/** Finish's write while it waits for the store: taken back as Done goes (Escape, the back link). */
+	let takeBack = () => {};
 	function finish() {
 		if (!write || sending) return;
 		sending = true;
 		const { id } = view.workout;
-		write((store) => {
+		takeBack = write((store) => {
 			const fields = { durationSeconds, sessionRpe: averageEffort(view), notes: noteOf(note) };
 			// The finish is in the store as this returns: the page shows Finished in the same frame.
 			const outcome = finishWorkout(store, finishMutation(id, fields, Date.now()));
@@ -151,22 +157,20 @@
 
 	// ---- Finished (F3) ------------------------------------------------------------------------
 
-	const status = $derived(completed?.status);
-	/** Nothing waits to sync: the server has the workout, so History does. */
-	const synced = $derived(
-		status?.state === 'synced' || (status?.state === 'offline' && status.pending === 0)
+	/** Where the workout is (finish.ts finishedLine): no words until this device's write answers. */
+	const line = $derived(
+		completed ? finishedLine(view.workout.id, completed, navigator.onLine) : null
 	);
-	const offline = $derived(status ? status.state === 'offline' : !navigator.onLine);
-	const unsaved = $derived(completed?.notSaved[0]);
-	/** Try again writes the refused finish itself, under its own id: never a second finish. */
-	const retry = () => unsaved && void completed?.store?.retry(unsaved.id);
-	const kept = $derived(
-		status?.state === 'attention'
-			? FINISHED_WORDS.attention
-			: offline
-				? FINISHED_WORDS.offline
-				: FINISHED_WORDS.syncing
-	);
+	/**
+	 * Try again writes the refused change under its own id, the finish with it: never a second
+	 * finish. Once it lands the button goes, and the focus, left on nothing, goes to the heading.
+	 */
+	async function retry(id: string) {
+		if ((await completed?.store?.retry(id)) !== 'saved') return;
+		await tick();
+		const focused = document.activeElement;
+		if (!focused || focused === document.body) heading.focus({ preventScroll: true });
+	}
 	const doneLine = $derived(
 		summary.durationSeconds !== null
 			? `${title} · ${durationWords(summary.durationSeconds)}`
@@ -186,6 +190,7 @@
 	let heading: HTMLElement;
 	onMount(() => {
 		if (!completed || landed) heading.focus({ preventScroll: true });
+		return () => takeBack();
 	});
 </script>
 
@@ -209,20 +214,20 @@
 							>{/if}
 					</p>
 				{/each}
-				{#if unsaved}
+				{#if line?.state === 'not-saved'}
 					<p class="line error" role="alert" data-testid="summary-not-saved">
-						{FINISHED_WORDS.notSaved}
+						{line.words}
 					</p>
-				{:else if synced}
+				{:else if line?.state === 'synced'}
 					<p class="line" data-testid="summary-synced">
 						<span class="secondary">{doneLine}</span>{#if lines[0]?.then}<br /><span class="text"
 								>{lines[0].then}</span
 							>{/if}
 					</p>
-				{:else}
+				{:else if line?.state === 'saved-here'}
 					<p class="line" data-testid="summary-saved-here">
 						<span class="secondary">{title} · {SAVED_HERE}</span><br /><span class="text"
-							>{kept}</span
+							>{line.words}</span
 						>
 					</p>
 				{/if}
@@ -253,16 +258,23 @@
 			</li>
 		{/each}
 	</ul>
-	<div class="action" data-link={completed ? (synced || unsaved ? '' : undefined) : ''}>
+	<div
+		class="action"
+		data-link={!line || line.state === 'synced' || line.state === 'not-saved' ? '' : undefined}
+	>
 		{#if completed}
 			<Button size="lg" block href={resolve('/(app)/today')} data-testid="back-to-today"
 				>Back to Today</Button
 			>
-			{#if unsaved}
-				<button type="button" class="link" onclick={retry} data-testid="summary-retry"
-					>Try again</button
+			{#if line?.state === 'not-saved'}
+				{@const { id } = line}
+				<button
+					type="button"
+					class="link"
+					onclick={() => void retry(id)}
+					data-testid="summary-retry">Try again</button
 				>
-			{:else if synced}
+			{:else if line?.state === 'synced'}
 				<a
 					class="link"
 					href={resolve('/(app)/progress/workouts/[[id]]', { id: view.workout.id })}
@@ -317,10 +329,14 @@
 {/if}
 
 <style>
+	/* The column's whole width whatever sits beside it: Done's sheets are its siblings, so the Shell's
+	   desk rule for an only child never sizes it, and the desk column's `align-items: start` would
+	   shrink it to its words. */
 	.finish {
 		display: flex;
 		flex: 1;
 		flex-direction: column;
+		align-self: stretch;
 		min-width: 0;
 	}
 

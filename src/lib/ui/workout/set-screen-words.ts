@@ -664,5 +664,7 @@ export const FINISHED_WORDS = {
 	offline: 'It’ll reach your history when you’re back online.',
 	attention: 'A change needs a look before it syncs.',
 	/** The one red line, when this device refused the finish. */
-	notSaved: 'This device couldn’t save the finish.'
+	notSaved: 'This device couldn’t save the finish.',
+	/** The one red line, when this device refused another change of the workout (derived). */
+	changeNotSaved: 'This device couldn’t save a change.'
 } as const;

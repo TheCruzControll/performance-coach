@@ -14,10 +14,11 @@
  *   (units.ts roundEstimate), as Progress and the coach show one; nothing here says 'record'.
  * - the strength finish's three facts and its sentence (v2/10g, FinishScreen.svelte): the sets
  *   against the plan, the heaviest set or the new best, the average effort (which the finish
- *   carries as the session RPE, spec Q2), and a new best in one sentence.
+ *   carries as the session RPE, spec Q2), and a new best in one sentence; Finished's line.
  * Plain .ts with no runes: the store and the clock are given.
  */
-import type { WorkoutStore } from '#lib/client/workout/store.ts';
+import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
+import type { NotSaved, WorkoutStore } from '#lib/client/workout/store.ts';
 import { OTHER_SESSION_KIND_LABEL } from '#lib/domain/training/vocabulary.ts';
 import {
 	cleanFloat,
@@ -36,7 +37,7 @@ import { setTally } from '#lib/domain/workout/selectors.ts';
 import { unfinishedSets } from '#lib/domain/workout/substitution.ts';
 import { kitBests, summarizeWorkout, workoutDuration } from '#lib/domain/workout/summary.ts';
 import type { BestSet, ExerciseResult, Pr, WorkoutSummary } from '#lib/domain/workout/summary.ts';
-import { numberWord } from '#lib/ui/workout/set-screen-words.ts';
+import { FINISHED_WORDS, numberWord } from '#lib/ui/workout/set-screen-words.ts';
 
 /** The session RPE chips: 1 to 10. */
 export const FINISH_RPE_CHIPS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -81,6 +82,15 @@ export function summaryOf(view: WorkoutView, now: number): WorkoutSummary {
 /** The planned sets with no row yet, logged or skipped, across every exercise. */
 export const openSets = (view: WorkoutView): number =>
 	view.slots.reduce((n, slot) => n + unfinishedSets(slot).length, 0);
+
+/**
+ * Done's open sets (v2/10g): the planned working sets neither done nor skipped, by setTally's rule
+ * (warm-ups and ramps aside), so Done's sentence and its Sets fact add up to the plan.
+ */
+export function openWorkingSets(view: WorkoutView): number {
+	const { planned, done, skipped, extra } = setTally(view);
+	return Math.max(0, planned - (done - extra) - skipped);
+}
 
 /**
  * What the summary's fields start from: what the workout carries, else the RPE a run or a session
@@ -444,14 +454,36 @@ function recordFact(pr: Pr, others: number, unit: WeightUnit): Labelled {
 		pr.kind === 'e1rm'
 			? ['New best, estimated', estimateWords(pr.value, unit)]
 			: pr.kind === 'rep_max'
-				? [`New best for ${pr.reps} reps`, formatWeight(pr.value, unit)]
+				? [`New best for ${count(pr.reps ?? 0, 'rep')}`, formatWeight(pr.value, unit)]
 				: ['Most reps yet', String(pr.value)];
 	return { label, value: `${pr.name} ${amount}${more}` };
 }
 
-/** A name inside a sentence: 'back squat', where an initialism keeps its capitals ('RDL'). */
+/**
+ * The catalogue's first words that keep their capital inside a sentence: proper adjectives, names
+ * and a brand ('Romanian deadlift', 'Pallof press', 'SkiErg'), as
+ * `src/lib/domain/exercises/catalogue` names them.
+ */
+const PROPER_FIRST_WORDS: ReadonlySet<string> = new Set([
+	'Bulgarian',
+	'Copenhagen',
+	'Cossack',
+	'Nordic',
+	'Pallof',
+	'Romanian',
+	'Russian',
+	'SkiErg',
+	'Smith'
+]);
+
+/**
+ * A name inside a sentence: 'back squat', where an initialism keeps its capitals ('RDL') and a
+ * proper first word its capital ('Romanian deadlift').
+ */
 const inSentence = (name: string) =>
-	/^[A-Z][a-z]/.test(name) ? `${name[0]!.toLowerCase()}${name.slice(1)}` : name;
+	/^[A-Z][a-z]/.test(name) && !PROPER_FIRST_WORDS.has(name.split(' ')[0]!)
+		? `${name[0]!.toLowerCase()}${name.slice(1)}`
+		: name;
 
 const upperFirst = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
@@ -482,4 +514,57 @@ export function recordLine(summary: WorkoutSummary): string | null {
 	if (!record) return null;
 	const exercise = summary.exercises.find((e) => e.exerciseId === record.exerciseId);
 	return recordSentence(record, exercise?.best ?? null, summary.units);
+}
+
+/** What Finished (9.3) reads from the page: the sync status and this device's writes. */
+export interface FinishedFrom {
+	status: OutboxStatus | null | undefined;
+	/** What this device could not save (store.ts), each with the rows it touches. */
+	notSaved: readonly NotSaved[];
+	/** Changes shown and not written here yet, the not-saved ones included. */
+	pending: number;
+}
+
+/** Finished's line (9.3): which words it says, and Try again's change when one is not saved. */
+export type FinishedLine =
+	/** A change is still being written here (the finish just tapped): no words yet, the room kept. */
+	| { state: 'writing' }
+	/** One red line: the finish itself, or another change this device could not save. */
+	| { state: 'not-saved'; id: string; words: string }
+	/** The server has the workout. */
+	| { state: 'synced' }
+	/** Saved on this device and waiting: on its way, for a connection, or for a look. */
+	| { state: 'saved-here'; words: string };
+
+/**
+ * Finished's line for workout `workoutId`. Nothing while a write is in flight, so neither the
+ * saved words nor the red line show before IndexedDB answers. A refusal speaks of the finish only
+ * when the finish (the change to the workout's own row) is among the changes refused; Try again
+ * writes every change still waiting, in order, so it never sends a second finish. Synced once
+ * nothing of the workout waits to sync; otherwise saved here, saying why it waits.
+ */
+export function finishedLine(
+	workoutId: string,
+	{ status, notSaved, pending }: FinishedFrom,
+	online: boolean
+): FinishedLine {
+	if (pending > notSaved.length) return { state: 'writing' };
+	const finish = notSaved.find((entry) => entry.entities.includes(`workout:${workoutId}`));
+	const refused = finish ?? notSaved[0];
+	if (refused) {
+		const words = finish ? FINISHED_WORDS.notSaved : FINISHED_WORDS.changeNotSaved;
+		return { state: 'not-saved', id: refused.id, words };
+	}
+	if (status?.state === 'synced' || (status?.state === 'offline' && status.pending === 0))
+		return { state: 'synced' };
+	const offline = status ? status.state === 'offline' : !online;
+	return {
+		state: 'saved-here',
+		words:
+			status?.state === 'attention'
+				? FINISHED_WORDS.attention
+				: offline
+					? FINISHED_WORDS.offline
+					: FINISHED_WORDS.syncing
+	};
 }

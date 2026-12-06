@@ -849,7 +849,8 @@ describe('Done and Finished (9.2, 9.3)', () => {
 			syncing: 'It’s on its way to your history.',
 			offline: 'It’ll reach your history when you’re back online.',
 			attention: 'A change needs a look before it syncs.',
-			notSaved: 'This device couldn’t save the finish.'
+			notSaved: 'This device couldn’t save the finish.',
+			changeNotSaved: 'This device couldn’t save a change.'
 		});
 	});
 });

@@ -424,17 +424,22 @@ async function openSets(page: Page): Promise<void> {
  * Logs every planned set of the exercise on screen: set i at `kg(i)` × `reps(i)`, typed into its
  * numbers' sheet, each taking `effort` (a whole number from 6 to 10, v2/10b) on its rest. Returns
  * the sets as logged; once the last is done the flow moves on (v2/10d), and the exercise, shown
- * again, says every set is done.
+ * again, says every working set is done: its dashes and its count leave warm-ups and ramps out
+ * (set-screen.ts), where Sets so far lists every planned set.
  */
 export async function logEverySet(
 	page: Page,
 	{ kg, reps, effort }: { kg: (i: number) => number; reps: (i: number) => number; effort: number }
 ): Promise<LoggedSet[]> {
 	const name = (await exerciseHeading(page).textContent())!.trim();
+	const dashes = workoutMain(page).getByTestId('set-dashes');
+	await expect(dashes).toBeVisible();
+	const working = await dashes.locator('.dash').count();
 	await openSets(page);
 	const planned = await setRows(page).count();
 	await closeSheet(page, 'sets-sheet');
 	expect(planned, `${name}: its planned sets`).toBeGreaterThan(0);
+	expect(working, `${name}: its working sets`).toBeGreaterThan(0);
 	const logged: LoggedSet[] = [];
 	for (let i = 0; i < planned; i++) {
 		await expect(exerciseHeading(page)).toHaveText(name);
@@ -449,7 +454,9 @@ export async function logEverySet(
 		logged.push({ kg: kg(i), reps: reps(i), rpe: effort });
 	}
 	await showExercise(page, name);
-	await expect(page.getByTestId('exercise-done')).toHaveText(`All ${planned} sets done`);
+	await expect(page.getByTestId('exercise-done')).toHaveText(
+		`All ${working} ${working === 1 ? 'set' : 'sets'} done`
+	);
 	await openSets(page);
 	await expect(
 		setRows(page).and(page.locator(':is([data-state="done"], [data-state="missed"])')),
