@@ -373,6 +373,21 @@
 		padding-bottom: calc(var(--space-14) + var(--space-3-5) + var(--space-7));
 	}
 
+	/* A split screen (its open proposal beside the conversation, v2/19g) takes the shell's grid:
+	   this rule makes it a grid with no minimum height. It does not keep the shell's gap: the base
+	   .coach gap (--space-5) beats the shell's [data-layout='split'] gap (--space-8), and v2/19g
+	   settles which gap the split screen uses. The foot placement does not apply there: the
+	   min-height would stretch the grid's one row, and the greeting's margin-top: auto would drop
+	   it to that row's foot, so the columns would not start at the top. v2/19g opens the proposal
+	   in the right-hand panel instead (Q5), so no Coach screen declares split today; the shell's
+	   contract test (shell.desktop.e2e.ts, 'a screen that declares wide or split') still does. */
+	@media (width >= 64rem) {
+		.coach:global([data-layout='split']) {
+			display: grid;
+			min-height: 0;
+		}
+	}
+
 	/* The served conversation lays out as the live one does, in its place in the column. */
 	.served {
 		display: contents;
