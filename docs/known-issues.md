@@ -139,6 +139,12 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
   run's before-you-start screen follows v2/10's Q1 (Q15). 13a builds only the words, the kept
   time and the ten scale; no screen of the row shows yet. Closed by: the owner's answers, or
   each default confirmed when the row's last sub-row merges.
+- **The run's new screens exist and nothing shows them (v2/13c).** `SegmentScreen`,
+  `RecoveryScreen`, `SegmentsScreen`, `RunEntrySheet` and `AddSegmentSheet` are tested with the
+  server render alone: no click, no keyboard, no focus, no axe audit and no desk geometry has run
+  against them, and `/design` has no specimen of them (spec 16.2, which keeps them out of the
+  precache). Done's and Start's 500 ms guard has a unit test of its rule, not of the buttons.
+  Closed by: `v2/13d`, whose e2e walk the screens and audit them in both themes.
 - **A run's header pill can still reset its stopwatch until the run page takes focus mode
   (v2/13b).** The kept time is the stopwatch less what is logged, so a reset would read 0 until
   the run passed what was logged. The clock's sheet leaves Reset out for a run, but the run page's
