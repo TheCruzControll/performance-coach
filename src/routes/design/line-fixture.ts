@@ -158,8 +158,30 @@ export const PLAIN_LINE = {
 	height: '7.5rem'
 };
 
+/**
+ * The plain line with a guide (Body weight against its goal): the trend in ink and the goal's line
+ * under it, quiet, from the week the goal starts. The guide is not in the table twin: the caller's
+ * own twin carries it (here, the summary).
+ */
+export const PLAIN_LINE_GUIDE = {
+	id: 'line-plain-guide',
+	data: {
+		...chart('Body weight trend', 'kg', weeks(8), [
+			line('conditioning', 'Trend', [80, 79.8, 79.5, 79.3, 79, 78.8, 78.6, 78.4], undefined, 1)
+		]),
+		plain: true,
+		guide: [null, 79.8, 79.4, 79, 78.7, 78.4, 78.1, 77.8]
+	} satisfies LineChartData,
+	summary: 'Your weight fell from 80.0 kg to 78.4 kg over eight weeks, against your goal’s line.',
+	from: 'The plan says 77.8 kg by now',
+	to: '78.4 kg now',
+	height: '7.5rem'
+};
+
 /** A plain frame's props: no context line, the table twin kept, its ends in words. */
-export const plainLineFrame = (fixture: typeof PLAIN_LINE) => ({
+export const plainLineFrame = (
+	fixture: Pick<typeof PLAIN_LINE, 'summary' | 'from' | 'to'> & { data: LineChartData }
+) => ({
 	title: fixture.data.title,
 	context: [],
 	summary: fixture.summary,

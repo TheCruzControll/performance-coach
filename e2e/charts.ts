@@ -126,7 +126,8 @@ export const lineTip = (page: Page, id: string) => lineBody(page, id).getByTestI
 
 /** Every line fixture's body has loaded, the plain line's included. */
 export async function expectLineCharts(page: Page): Promise<void> {
-	await expect(chartsSection(page).getByTestId('line-chart')).toHaveCount(LINE_FIXTURES.length + 1);
+	// The boxed fixtures, then the plain line and the plain line with a guide.
+	await expect(chartsSection(page).getByTestId('line-chart')).toHaveCount(LINE_FIXTURES.length + 2);
 }
 
 /** Where slot `index` of a fixture sits in the window: its x, at mid-height of the plot. */
