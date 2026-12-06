@@ -1255,6 +1255,34 @@ stays unticked once the card hydrates. Propose again would make a fresh proposal
 review neither opens nor mentions, so it is disabled until the card's code runs, and without
 JavaScript. A section opened before the sections' code arrives stays open.
 
+## Progress at a desk (v2/14g) — measured 2026-12-05
+
+CI's `pnpm budgets` on the row's first head ce2abad2 (run 47605935189):
+
+| Route                             | Initial JS (gzip) | Route CSS (gzip) |
+| --------------------------------- | ----------------: | ---------------: |
+| `/(app)/progress`                 |           59.2 KB |          10.3 KB |
+| `/(app)/progress/reviews/[[key]]` |           58.9 KB |          11.8 KB |
+| `/(app)/progress/workouts/[[id]]` |           58.0 KB |           9.8 KB |
+| `/(app)/progress/exercises/[id]`  |           55.4 KB |          12.8 KB |
+| `/(app)/today`                    |           53.0 KB |           9.4 KB |
+
+Limits: initial JS ≤ 62 KB, route CSS ≤ 14.5 KB. Progress's page is one chunk (`PeriodLine`,
+`FigureRows`, `ProgressList`, `ProgressScreen` and the page); no dynamic import was added. The
+precache is **286 files and 1,067.7 KB** decoded (450.0 KB gzip), within 300 files and 1,100 KB,
+and the root layout's inlined CSS 16,098 of 16,384 characters. The fix round after its review adds
+`home-read.ts` (the rule for reading the home again) and one CSS declaration; its own CI run
+measures them.
+
+`pnpm db:explain` on the same head (artifact explain-47605935189): the home at 'all' 224.3 ms
+median (target 150, gate 300), Strength at 'all' 82.8 ms, every view under 104 ms. A view's deep
+link runs both reads in one response; its case (Strength at 'all') gates the page data of the two
+together and records their time, measured from the fix round's run on.
+
+Not measured: `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms while loading", which
+spec 15.4 asks to run once after v2/14g, locally (CI runs no performance project). It runs after
+the merge, on a machine with room for it (docs/known-issues.md).
+
 ## Budgets (enforced)
 
 `pnpm budgets` (`scripts/check-budgets.ts`) reads the SvelteKit build output and fails CI when a

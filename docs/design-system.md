@@ -680,10 +680,18 @@ later-pass screen).
 - **Baseline callout**: `BaselineCallout` (the steps beside the why), on Today's Build preview
   only, adapts from 35 rem with a container query, above the phone column, so the iPhone is
   unchanged. The session's page says the same in its own disclosure (v2/08a4).
-- **Progress** (`/progress`): the home and every view (Strength and Running, v2/14e; Muay Thai,
-  Training load, Consistency and Recovery, v2/14f) are the readable column until v2/14g puts the
-  list beside the picked view. The period is the line at the top at every width, and its sheet
-  the centred 480 px dialog from 1024 px (v2/14d).
+- **Progress** (`/progress`): split, at Profile's measure (v2/14g). From 1024 px, with history,
+  the list (the period line, the title, a subline that says what has slipped, the views and Look
+  back, and on the home How under them) is the left column, and the home's lead (its subject,
+  the sentence, the chart 180 px tall and its last four weeks) or the picked view is the column
+  beside it, 56 px in behind a hairline, its row in the list `aria-current`. That column is as tall
+  as the list, its parts packed at its top with 8.2's spacing (`align-content: start`), however
+  tall the list is with How open. The layout reads the list, so picking a view swaps the column
+  alone, and the page's title names the view ("Strength · Progress"). One DOM at every width: below 1024 px a view's
+  list, the subline and the recent weeks are not drawn and the title is for a screen reader. The
+  home in a state (nothing yet with its sentence 272 px down, the first week, an empty period),
+  a failed home and a view without its list are the readable column. The period's sheet is the
+  centred 480 px dialog from 1024 px (v2/14d).
 - **Reviews** (`/progress/reviews/[[key]]`): split. From 1024 px the reviews list (the block to
   review, the cycle reviews, then every week, a Create button on each one not yet reviewed)
   beside the review shown (`aria-current`), or beside 'Pick a review'; every section of a review

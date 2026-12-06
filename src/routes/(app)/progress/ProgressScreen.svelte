@@ -1,12 +1,18 @@
 <!--
   @component
-  A Progress screen (Instrument v2, spec v2/14 3 and 7): the finding in one sentence, one chart of
-  one series on the canvas with its two ends in words, then the state's block, the view's rows (at
-  most five) and its "Look closer" rows, or on the home the list (the `list` snippet), then "How
-  it’s worked out": the method, the technical figures and the chart's table twins. On a view the
-  sentence is named for it ("Strength: …", the name visually hidden). The screen formats nothing:
-  the words and numbers come from the server's object (ProgressScreen, screen.ts). Route-local to
-  Progress.
+  A Progress screen (Instrument v2, spec v2/14 3, 7 and 8): the finding in one sentence, one chart
+  of one series on the canvas with its two ends in words, then the state's block, the view's rows
+  (at most five) and its "Look closer" rows, or on the home the list (the `list` snippet), then
+  "How it’s worked out": the method, the technical figures and the chart's table twins. On a view
+  the sentence is named for it ("Strength: …", the name visually hidden). The screen formats
+  nothing: the words and numbers come from the server's object (ProgressScreen, screen.ts).
+  Route-local to Progress.
+
+  One DOM at every width (8.1): on the home the lead (the sentence, its chart, at a desk its
+  subject and recent weeks), the list and How are three boxes, so a desk's grid puts the lead in
+  the column beside the list, How under the list; a view is one box, the column beside the list.
+  The subject's line drawn over the sentence at a desk repeats the words a screen reader already
+  hears (the view's name inside the sentence, the chart's title), so it is hidden from it.
 
   A Look closer row (3.3) is, until v2/15 gives it a page, a disclosure laid out as a ListRow: its
   title, its answer in secondary and the chevron, which turns as it opens. Its body holds the
@@ -53,7 +59,12 @@
 	{/each}
 {/snippet}
 
-<div class="screen">
+<!-- What the screen finds: on a view its name (a desk's line over the sentence), the sentence,
+     the weeks the trends read when they are not the period's, and the chart. -->
+{#snippet finding()}
+	{#if screen.view !== 'overview' || (screen.label && !screen.state)}
+		<span class="label" aria-hidden="true">{screen.label}</span>
+	{/if}
 	<h2 class="statement" data-testid="progress-statement">
 		{#if screen.view !== 'overview'}<span class="visually-hidden">{`${screen.label}: `}</span
 			>{/if}{screen.statement}
@@ -81,64 +92,25 @@
 			</div>
 		{/key}
 	{/if}
+{/snippet}
 
-	{#if screen.state}
-		<section class="state" data-testid={screen.state.testid}>
-			<p class="lead">{screen.state.lead}</p>
-			{#if screen.state.rows.length > 0}
-				<FigureRows rows={screen.state.rows} />
-			{/if}
-			{#if screen.state.longer}
-				<ListRow
-					title={screen.state.longer.label}
-					href={screen.state.longer.href}
-					data-testid="look-back-longer"
-				/>
-			{/if}
-		</section>
-	{/if}
+{#snippet state(block: NonNullable<ProgressScreen['state']>)}
+	<section class="state" data-testid={block.testid}>
+		<p class="state-lead">{block.lead}</p>
+		{#if block.rows.length > 0}
+			<FigureRows rows={block.rows} />
+		{/if}
+		{#if block.longer}
+			<ListRow title={block.longer.label} href={block.longer.href} data-testid="look-back-longer" />
+		{/if}
+	</section>
+{/snippet}
 
-	{#if screen.rows.length > 0}
-		<div class="rows" data-testid={screen.rowsTestid}>
-			<FigureRows rows={screen.rows} wide={screen.wide} data-testid="progress-rows" />
-		</div>
-	{/if}
-
-	{#if screen.more}
-		<section class="more" aria-labelledby="progress-more-heading" data-testid="progress-more">
-			<p class="more-heading" id="progress-more-heading">Look closer</p>
-			{#each screen.more.closers as closer (closer.key)}
-				<details class="closer" data-testid="closer-{closer.key}">
-					<summary class="closer-row">
-						<span class="title">{closer.title}</span>
-						{#if closer.answer}<span class="answer">{closer.answer}</span>{/if}
-						<Icon name="chevron-right" size={14} class="chevron" />
-					</summary>
-					<div class="closer-body" data-testid={closer.testid}>
-						{#if closer.rows.length > 0}
-							<FigureRows rows={closer.rows} wide={closer.wide} />
-						{/if}
-						{@render lines(closer.lines)}
-						{#if closer.links.length > 0}
-							<div>
-								{#each closer.links as link, i (i)}
-									<ListRow title={link.title} href={link.href} data-testid={link.testid} />
-								{/each}
-							</div>
-						{/if}
-						{@render twins(closer.twins)}
-					</div>
-				</details>
-			{/each}
-		</section>
-	{/if}
-
-	{@render list?.()}
-
-	<!-- Keyed by view, as the Look closer rows are by their key: How left open on one view is
-	     closed on the next. Another period of the same view keeps it as it was. -->
+<!-- Keyed by view, as the Look closer rows are by their key: How left open on one view is closed
+     on the next. Another period of the same view keeps it as it was. -->
+{#snippet how()}
 	{#key screen.view}
-		<details class="how" data-testid="how-worked-out">
+		<details class="how" class:home={screen.view === 'overview'} data-testid="how-worked-out">
 			<summary class="how-row">How it’s worked out</summary>
 			<div class="how-body">
 				<dl class="method">
@@ -157,14 +129,86 @@
 			</div>
 		</details>
 	{/key}
-</div>
+{/snippet}
+
+{#if screen.view === 'overview'}
+	<section class="lead" data-state={screen.state?.kind} data-testid="progress-lead">
+		{@render finding()}
+		<!-- The chart's last weeks, newest first: a desk's alone (8.3). -->
+		{#if screen.recent.length > 0}
+			<div class="recent">
+				<FigureRows rows={screen.recent} quiet data-testid="progress-recent" />
+			</div>
+		{/if}
+		{#if screen.state}{@render state(screen.state)}{/if}
+	</section>
+	{@render list?.()}
+	{@render how()}
+{:else}
+	<div class="screen" data-state={screen.state?.kind} data-testid="progress-view">
+		{@render finding()}
+		{#if screen.state}{@render state(screen.state)}{/if}
+
+		{#if screen.rows.length > 0}
+			<div
+				class="rows"
+				class:charted={!!screen.chart && !screen.state}
+				data-testid={screen.rowsTestid}
+			>
+				<FigureRows rows={screen.rows} wide={screen.wide} data-testid="progress-rows" />
+			</div>
+		{/if}
+
+		{#if screen.more}
+			<section
+				class="look-closer"
+				aria-labelledby="progress-look-closer-heading"
+				data-testid="progress-look-closer"
+			>
+				<p class="look-closer-heading" id="progress-look-closer-heading">Look closer</p>
+				{#each screen.more.closers as closer (closer.key)}
+					<details class="closer" data-testid="closer-{closer.key}">
+						<summary class="closer-row">
+							<span class="title">{closer.title}</span>
+							{#if closer.answer}<span class="answer">{closer.answer}</span>{/if}
+							<Icon name="chevron-right" size={14} class="chevron" />
+						</summary>
+						<div class="closer-body" data-testid={closer.testid}>
+							{#if closer.rows.length > 0}
+								<FigureRows rows={closer.rows} wide={closer.wide} />
+							{/if}
+							{@render lines(closer.lines)}
+							{#if closer.links.length > 0}
+								<div>
+									{#each closer.links as link, i (i)}
+										<ListRow title={link.title} href={link.href} data-testid={link.testid} />
+									{/each}
+								</div>
+							{/if}
+							{@render twins(closer.twins)}
+						</div>
+					</details>
+				{/each}
+			</section>
+		{/if}
+
+		{@render how()}
+	</div>
+{/if}
 
 <style>
+	.lead,
 	.screen {
 		--progress-plot: 7.5rem;
 		display: grid;
 		gap: 0;
 		min-width: 0;
+	}
+
+	/* The subject over the sentence, and the chart's recent weeks: a desk's alone (8.2). */
+	.label,
+	.recent {
+		display: none;
 	}
 
 	.statement {
@@ -176,10 +220,11 @@
 		overflow-wrap: anywhere;
 	}
 
+	.label,
 	.window,
 	.line,
-	.lead,
-	.more-heading,
+	.state-lead,
+	.look-closer-heading,
 	.answer {
 		margin: 0;
 		font: var(--type-secondary);
@@ -205,15 +250,15 @@
 		padding-top: var(--space-8);
 	}
 
-	.more {
+	.look-closer {
 		padding-top: var(--space-11);
 	}
 
-	.more-heading {
+	.look-closer-heading {
 		padding-bottom: var(--space-2);
 	}
 
-	.lead {
+	.state-lead {
 		font: var(--type-body);
 	}
 
@@ -331,5 +376,77 @@
 		margin: 0;
 		font: var(--type-body);
 		color: var(--color-text-secondary);
+	}
+
+	/*
+	 * At a desk (8.2): the plot is 180 px tall at every desk width. Beside the list, the lead (the
+	 * home) or the view is the column right of it, 56 px in behind a hairline, drawn here because
+	 * the root's last child is the period's contents box, on which layout.css's hairline does not
+	 * draw; the home's How goes under the list (D16). The column is as tall as the list beside it,
+	 * and its parts keep to its top: a grid shares a taller box's height among its rows unless told
+	 * otherwise, which would open 8.2's 40 px gaps to a hundred. In one column, nothing yet stands
+	 * well down the column (W2, Paper 13 "Progress empty").
+	 */
+	@media (width >= 64rem) {
+		.lead,
+		.screen {
+			--progress-plot: 11.25rem; /* 180, Paper: no token */
+		}
+
+		.lead {
+			grid-area: lead;
+		}
+
+		.screen {
+			grid-area: screen;
+		}
+
+		.how.home {
+			grid-area: how;
+		}
+
+		:global([data-layout='split']) .lead,
+		:global([data-layout='split']) .screen {
+			align-self: stretch;
+			align-content: start;
+			padding-top: var(--space-12);
+			padding-left: var(--space-14);
+			border-left: 1px solid var(--color-hairline);
+		}
+
+		:global([data-layout='split']) .label,
+		:global([data-layout='split']) .recent {
+			display: block;
+		}
+
+		:global([data-layout='split']) .statement {
+			max-width: 30rem; /* 480, Paper: no token */
+		}
+
+		:global([data-layout='split']) .chart {
+			padding-top: var(--space-10);
+		}
+
+		:global([data-layout='split']) .chart :global(.ends) {
+			margin-top: var(--space-3);
+			margin-bottom: var(--space-7);
+		}
+
+		:global([data-layout='split']) .rows.charted {
+			padding-top: 0;
+		}
+
+		:global(.progress:not([data-layout='split'])) [data-state='new'] .statement {
+			padding: 17rem 0 var(--space-3); /* 272 down, Paper: no token */
+			max-width: 30rem;
+		}
+
+		:global(.progress:not([data-layout='split'])) [data-state='new'] .state {
+			padding-top: 0;
+		}
+
+		:global(.progress:not([data-layout='split'])) [data-state='new'] .state-lead {
+			max-width: 26.25rem; /* 420, Paper: no token */
+		}
 	}
 </style>

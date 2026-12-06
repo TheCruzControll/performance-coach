@@ -690,12 +690,45 @@ Last reviewed: 2026-12-04, against `main` at the merge of #663.
 - **Progress's v2/14 questions and contradictions (`v2/14c`).** Q1 to Q14 and C1 to C4 of the v2/14
   spec are open owner questions, each with the default built (docs/decisions.md, 2026-12-05). Q14's
   two cited titles keep their names until the first full run after v2/14g; their bodies say what
-  they check now.
-- **Progress is built in steps (`v2/14c` to `v2/14f`).** The home is one sentence, one chart and
-  the list of views, and the period is one line and a sheet on every screen; Strength and Running
-  (v2/14e), and Muay Thai, Training load, Consistency and Recovery (v2/14f), are in the same shape;
-  the home and every view are one column on desktop, a view with no list beside it (v2/14g).
-  Closes with that row.
+  they check now. `main-screens.desktop`'s "is wide: …" sees the home of an owner with this week
+  at most, one readable column, so the split it is cited for (prd-07 7.7, prd-16) is proven by
+  `progress.serial`'s "the list sits left of the lead …"; the renames move the citation there.
+- **Progress at a desk, defaults not yet confirmed (`v2/14g`).** Built from spec 8
+  (docs/decisions.md, 2026-12-05). A view at a desk has no back link, as Paper draws none: the
+  list is beside it, and the rail's Progress is the way home, which opens the home over 12 weeks,
+  not the period shown. The list names the views at every width, not Paper's lifts (Q10), and the
+  home's recent rows are weekly points, not sessions' top sets (D14). The home in a state (nothing
+  yet, the first week, an empty period), a home that failed to load, and a view whose home failed
+  or is in a state are one readable column with no list; nothing yet stands 272 px down that
+  column, under the period line Paper does not draw (`v2/14d`, below). The view's or the
+  lead's subject is a line over the sentence at a desk only, and the column starts 48 px down at
+  every desk width, as Today's. A view whose list failed, a view in the first week and a failed
+  view beside its list are each pinned by a desktop test in `progress.serial`. Closes when the owner
+  confirms them or asks for others.
+- **A Progress view opened by its link reads the home too (`v2/14g`, spec 8.1).** The list beside
+  a view is the layout's read of the home, which runs on every load of `/progress` and on a period
+  switch, on a phone too, where the list is not drawn. The overview service reads the strength,
+  running and general dashboards inside it, so a view's own dashboard is read twice in that
+  request, once for the list and once for the view. A view picked from the list reads the view
+  alone; going back to the home reads it again after it shows (home-read.ts), a second request as
+  v2/14f's page made one. `pnpm db:explain` gates the deep link's page data (the home and Strength
+  at 'all' together) but only records its time, as its harness runs the two reads in turn on one
+  connection. Closes if the two reads share one facts loader per request, or the owner prefers a
+  phone that reads only what it draws.
+- **A view the home does not list has no row marked as the page (`v2/14g`).** At a desk the list
+  beside a view shows the home's rows, and the home lists Running only with distance in the period
+  and Recovery only with a judged note in it (`screens/home.ts`), where spec 4.3's table shows
+  Running for a run ever. A view opened by its URL or a coach link with nothing in the period (no
+  runs in the last 4 weeks) sits beside a list with no `aria-current` row. Found in the v2/14g
+  review. Closes when the home lists a view by 4.3's rule, the list keeps the shown view's row
+  (which 4.3 does not draw), or the owner accepts it.
+- **Progress's failed screen is not an alert, and Try again leaves no focus (`v2/14g` review).**
+  "Your progress didn’t load" replaces a view without `role="alert"`, so a screen reader is not
+  told when a view picked from the list at a desk fails; after Try again succeeds the button is
+  gone and the focus falls to the page, so the next Tab starts at the skip link. Today's "Couldn’t
+  load today" and Profile's sections behave the same, so Progress was left to match them. Closes
+  when the app's failed screens take one rule (an alert when it appears after a navigation, the
+  focus on the new heading after Try again) and Progress follows it.
 - **Progress's Strength and Running defaults, not yet confirmed (`v2/14e`).** Built from spec 6.1
   and 6.2 with these choices (docs/decisions.md, 2026-12-05): a lift short of a trend says "Two
   more weeks", not 6.1's "sessions", as its trend counts weekly estimates; the answer under Best
@@ -894,10 +927,15 @@ so the plan lists the block once, Today counts all its weeks and its cycle revie
   to hang. Closes when a desktop spec shows Profile's list answers updating after a save with the
   worker in control, or a trace shows the page's copy finishing.
 
-- **Progress's budgets after `v2/06a` are unmeasured.** This week moved its tiles, line and
-  disclosure (and their CSS) from Today to Progress, whose route CSS was 13.5 KB of 14.5 KB; the
-  `/(app)/today` and `/(app)/progress` rows in docs/performance.md wait for CI's `pnpm budgets`.
-  Closes when CI's numbers are recorded.
+- **Progress's main thread after `v2/14g` is unmeasured.** Spec 15.4 asks for one local run of
+  `e2e/perf.e2e.ts` "/progress blocks the main thread ≤ 250 ms while loading" after v2/14g, which
+  adds the layout's read and draws the list and the recent weeks on the home. It was not run: the
+  build machine has 8 GB, and CI runs no performance project. Closes when that spec is run once
+  after the merge (`E2E_PERF_ALONE=1 pnpm test:e2e --project=perf`) and its median is recorded in
+  docs/performance.md.
+- **No test checks that a period switch on a view at a desk moves nothing (`v2/14g` review).**
+  `progress.serial` checks the home's period switch and a view picked from the list for layout
+  shift, but not a period switch made on a view beside the list. Closes when that test measures it.
 
 - **The coach's weigh-in Undo card has no e2e test.** The mock provider has no script that logs a
   weigh-in, so no e2e turn can reach the card. Integration tests cover the event, the Undo answers

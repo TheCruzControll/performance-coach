@@ -136,10 +136,10 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** One is an open pull request: `v2/14g` (Progress at
-  a desk, PR 783, in its first fix round). `v2/10g` is being built, and `v2/10h` comes after it.
-  `v2/05`, `v2/08` and `v2/19` are complete. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20`
-  wait on specs written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** Two are open pull requests: `v2/14g` (Progress at
+  a desk, PR 783) and `v2/10g` (the last set, Done and Finished, PR 787, in its first fix round).
+  `v2/10h` comes after it. `v2/05`, `v2/08` and `v2/19` are complete. `v2/11` to `v2/13`,
+  `v2/15` to `v2/18` and `v2/20` wait on specs written from Paper (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
@@ -533,6 +533,25 @@ and updates milestones.md.
   route's `+page.ts` and its lazy sections are deleted. The desktop list is `v2/14g`. CI run
   47593800036 measured the precache at 285 files and 1,060.1 KB. Its e2e run and the budgets
   passed in `main`'s full run 47607216918.
+- **Instrument v2 Progress at a desk, the list beside the picked view (`v2/14g`).** From 1024 px
+  Progress is Profile's split: the list (the period line, the title "Progress", a subline such as
+  "Nothing has slipped", the views and Look back) at the left, and beside it, behind a hairline,
+  the home's lead (its subject, the sentence, the chart and its last four weeks) or the view
+  picked, whose row in the list is the page. The home's How sits under the list. The route's new
+  `+layout.server.ts` reads the home for the period alone, so picking a view reruns the page's
+  load only, and the pages under Progress read nothing there. One DOM at every width: below
+  1024 px a view's list, the subline and the recent weeks are not drawn. The home in a state and a
+  view without its list are one column, nothing yet with its sentence well down it. The list's
+  and a view's rows and Look back and Look closer have one naming scheme (`progress-views`,
+  `progress-look-back`, `progress-rows`, `progress-look-closer`). After its review: the lead and a
+  view shorter than the list keep spec 8.2's spacing at the top of their column, where the grid
+  had shared the list's height among their rows; the page reads the home again on the way back
+  from a view, after a failed read, or when a view is read on another day (`home-read.ts`); each
+  view has its own title; the test cookie can fail the layout's read or the page's alone
+  (`progress-home`, `progress-view`); and the coach's distance-only link, which no answer could
+  reach, is gone. CI run 47605935189 on the first head measured `/(app)/progress` at 59.2 KB of
+  initial JS and 10.3 KB of route CSS, and the precache at 286 files and 1,067.7 KB
+  (docs/performance.md). The fix round's e2e run is CI's to prove.
 - **Instrument v2 Schedule and goals (`v2/22e`):** fields, Days and times, Classes; a goal's actions as sentences in a sheet; e2e is CI's.
 - **Instrument v2 at a desk (`v2/03c`), which completes the Instrument v2 shell (`v2/03`).** The
   rail is the canvas with a hairline, the four tabs 28 px apart and the avatar at its foot, with
