@@ -11,15 +11,15 @@
   Try again. Route-local to Progress.
 
   Body weight (v2/18) draws no period button on a phone: `periodAt="desk"` shows the button only in
-  the desk's list column (from 1024 px with the list beside the view), where it is the list's line,
-  and `end` is what a view puts at the line's end (the weight view's Goal), left out of that column,
-  which has its own. Offline the line's words are drawn at every width, the one sign of it on a
-  phone. The noscript links stay: without JavaScript they are the only way to change the period.
+  the desk's list column (from 1024 px with the list beside the view), where it is the list's line.
+  The weight view's Goal at the line's end (an `end` snippet, left out of that column, which has its
+  own) comes with v2/18d to v2/18f, within the page's 62 KB. Offline the line's words are drawn at
+  every width, the one sign of it on a phone. The noscript links stay: without JavaScript they are
+  the only way to change the period.
   The focus only goes to what is drawn: where the button is not (a phone's weight view), to the way
   back, else it stays where it is.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
 	import { PERIODS, type Period } from '#lib/domain/analytics/period-names.ts';
 	import Icon from '#lib/ui/components/Icon.svelte';
 	import Notice from '#lib/ui/components/Notice.svelte';
@@ -45,11 +45,9 @@
 		 * column, from 1024 px with the list beside the view.
 		 */
 		periodAt?: 'always' | 'desk';
-		/** What the line ends with: the view's own control, left out where the desk's column has it. */
-		end?: Snippet;
 	}
 
-	let { back, period, keep, offline, sheet, periodAt = 'always', end }: Props = $props();
+	let { back, period, keep, offline, sheet, periodAt = 'always' }: Props = $props();
 
 	let button: HTMLButtonElement | undefined = $state();
 	let words: HTMLParagraphElement | undefined = $state();
@@ -122,7 +120,6 @@
 			data-testid="progress-period">{PERIOD_WORDS[period].line}</button
 		>
 	{/if}
-	{#if end}<div class="end">{@render end()}</div>{/if}
 </div>
 <!-- Without JavaScript the line opens nothing: the five periods as links, as before (D20). -->
 {#if period !== null}
@@ -189,19 +186,9 @@
 		display: none;
 	}
 
-	.end {
-		display: flex;
-		align-items: center;
-		flex: none;
-	}
-
 	@media (width >= 64rem) {
 		:global([data-layout='split']) .at-desk button.period {
 			display: block;
-		}
-
-		:global([data-layout='split']) .end {
-			display: none;
 		}
 	}
 

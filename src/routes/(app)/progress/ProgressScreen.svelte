@@ -24,10 +24,10 @@
   view's state (a crosshair) to the next. The screen is the summary /progress is sent (ScreenSummary,
   detail.ts): everything but How, which the link opens on its page.
 
-  Body weight (v2/18) draws its own rows and its one button: `body` stands in for a view's rows
-  and Look closer, and `foot` is drawn after How, at the foot of the screen (a phone's window
-  holds the screen's height, so the button stands at its foot). The weight screen is always
-  footed: nothing yet stands at the foot as Paper draws it, button or not. Body weight has no How
+  Body weight (v2/18) draws its own rows: `body` stands in for a view's rows and Look closer. The
+  weight screen is always footed (a phone's window holds the screen's height, so what stands at
+  the foot is at its foot): its foot is empty, the room Paper draws, until the one button comes
+  with v2/18d (a `foot` snippet drawn after How, within the page's 62 KB). Body weight has no How
   page (detail.ts DETAILS gives it none, so /progress/weight/how is a 404): its How stays on the
   screen as a disclosure, in the summary it is sent, and is drawn only when it has something to
   say (a method item, a line, a figure or a table twin): nothing yet explains nothing.
@@ -52,11 +52,9 @@
 		list?: Snippet;
 		/** A view's own rows, drawn in place of its rows and Look closer (Body weight). */
 		body?: Snippet;
-		/** What stands at the screen's foot, after How (Body weight's one button). */
-		foot?: Snippet;
 	}
 
-	let { screen, period, list, body, foot }: Props = $props();
+	let { screen, period, list, body }: Props = $props();
 
 	/** The view's How is a page of its own (detail.ts); Body weight's is not, and stays here. */
 	const hasPage = $derived(detailId(screen.view, 'how') !== null);
@@ -189,7 +187,7 @@
 {:else}
 	<div
 		class="screen"
-		class:footed={!!foot || !!screen.weight}
+		class:footed={!!screen.weight}
 		data-state={screen.state?.kind}
 		data-testid="progress-view"
 	>
@@ -249,8 +247,8 @@
 
 		<!-- The weight screen keeps its foot's room (40 above and below) until its one button is there
 		     (v2/18d), so nothing yet stands where Paper draws it. -->
-		{#if foot || screen.weight}
-			<div class="foot" data-testid="progress-foot">{@render foot?.()}</div>
+		{#if screen.weight}
+			<div class="foot" data-testid="progress-foot"></div>
 		{/if}
 	</div>
 {/if}

@@ -6,7 +6,6 @@
  * without JavaScript the five periods are links under it, keeping what the page says to keep; a
  * sheet whose code failed to load says so under the line, with Try again.
  */
-import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Period } from '#lib/domain/analytics/period-names.ts';
@@ -20,7 +19,7 @@ const toHome = (period: Period) => ({
 
 /**
  * The line over `period` with its way back and what its noscript links keep; its sheet loaded or
- * `failed`, and any other prop of the line (`periodAt`, `end`) in `more`.
+ * `failed`, and any other prop of the line (`periodAt`) in `more`.
  */
 function head(
 	{
@@ -153,11 +152,7 @@ describe('PeriodLine', () => {
 		expect(html.indexOf('role="alert"')).toBeGreaterThan(html.indexOf('</noscript>'));
 	});
 
-	describe('Body weight’s line (v2/18c): the period at a desk only, and a view’s own end', () => {
-		const end = createRawSnippet(() => ({
-			render: () => '<button type="button" data-testid="weight-goal-link">Goal</button>'
-		}));
-
+	describe('Body weight’s line (v2/18c): the period at a desk only', () => {
 		it('draws the period control on every view as it was, until it is asked to wait for a desk', () => {
 			expect(head(view('strength', '12w'))).not.toMatch(/class="top[^"]*at-desk/);
 			expect(head(view('strength', '12w'), { periodAt: 'always' })).not.toMatch(
@@ -178,18 +173,9 @@ describe('PeriodLine', () => {
 			expect(offline).toMatch(/\bat-desk\b/);
 		});
 
-		it('keeps the way back first, and puts `end` last, after the period', () => {
-			const html = head(view('weight', '12w'), { periodAt: 'desk', end });
-			const at = (id: string) => html.indexOf(id);
-			expect(at('progress-back')).toBeLessThan(at('progress-period'));
-			expect(at('progress-period')).toBeLessThan(at('weight-goal-link'));
-			expect(html).toMatch(
-				/<div class="end[^"]*"[^>]*>\s*<button[^>]*data-testid="weight-goal-link"/
-			);
-		});
-
-		it('draws no end without one', () => {
-			expect(head(view('weight', '12w'), { periodAt: 'desk' })).not.toContain('class="end');
+		it('keeps the way back first, before the period', () => {
+			const html = head(view('weight', '12w'), { periodAt: 'desk' });
+			expect(html.indexOf('progress-back')).toBeLessThan(html.indexOf('progress-period'));
 		});
 
 		it('keeps the five periods as links without JavaScript, the only way to change one', () => {

@@ -147,8 +147,8 @@ and updates milestones.md.
   load after the review prompt; a failed one is recorded as `progressWeight` and the row is left
   out). The screen is `weightScreen`'s: the sentence, one plain line with the goal's line under it,
   the two newest weigh-ins (`WeightRows`, plain rows until `v2/18d` gives them a sheet) and How. A
-  phone has no period on it (`PeriodLine`'s `periodAt` and `end`); `ProgressScreen` gains `body`
-  and `foot` and leaves How out when it has nothing to say; the screen fills the phone's window so
+  phone has no period on it (`PeriodLine`'s `periodAt`); `ProgressScreen` gains `body` and a
+  `weight` foot, empty for now, and leaves How out when it has nothing to say; the screen fills the phone's window so
   nothing yet stands at the foot (on a phone: at a desk its sentence stays at the column's top).
   One vocabulary for a goal moved into the domain (`weight-goal.ts`): reached is a distance that
   rounds to 0.0 (`isReached`); a stale trend has the status `stale`, with no verdict, gap or weekly
@@ -156,11 +156,14 @@ and updates milestones.md.
   rounded up (`roundUp`). The screen, the coach's `get_body_weight` (description and
   `docs/coach-tools.md`) and its mock, and the weekly review read it from there. Offline the
   top line's words stay drawn on a phone, where the view has no period button. Merged onto `v2/15a`, Body weight has no How page (`DETAILS` gives `weight` none, so `/progress/weight/how` is a 404) and its How stays on the screen as a disclosure, which `summaryOf` keeps in its page data. Closes S1 and the
-  home's Body weight row. `WeightRows` already ships the branches `v2/18d` to `v2/18f` use
-  (`onentry`, `ongoal`, the link rows for Earlier entries and Show older), as do `PeriodLine`'s
-  `end` and `ProgressScreen`'s `foot`: no caller passes them yet, and they are in the measured
-  +6.0 KB of the precache (docs/performance.md). Not here: Log today's weight, changing an entry,
-  Weigh-ins and the goal (`v2/18d` to `v2/18f`). The e2e run (`e2e/progress-weight.serial.e2e.ts`)
+  home's Body weight row. The merged head's budgets job (run 47661473421) failed on the page alone:
+  `/(app)/progress` 62.2 KB JS against the 62 KB limit (main 60.9 KB), the one job red; its
+  precache passed at 291 files and 1,092.1 KB decoded (460.9 KB gzip). The fix deletes what had no
+  caller: `WeightRows`' `onentry`, `ongoal` and link rows, `PeriodLine`'s `end` and
+  `ProgressScreen`'s `foot` snippet (the foot's room stays). They come back with `v2/18d` to
+  `v2/18f`, each within the 62 KB: `/progress` has almost no headroom, so each of those rows needs
+  its own cut or a lazy split (docs/performance.md). Not here: Log today's weight, changing an
+  entry, Weigh-ins and the goal (`v2/18d` to `v2/18f`). The e2e run (`e2e/progress-weight.serial.e2e.ts`)
   is CI's to prove.
 - **M7's season on WebKit, and its weekday on the record (`m7/57b`), the second of three for
   `m7/57`.** A scheduled or manual run's one WebKit leg now takes the PRD journeys and the season's

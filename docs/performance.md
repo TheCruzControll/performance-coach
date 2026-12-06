@@ -1289,20 +1289,31 @@ Measured by CI on the row's first head (run 47651897850, `63cfe8d4` as its base)
 failed on the precache alone: the head sat on a base that did not yet hold the precache dedupe
 below, so its 1,105.3 KB was over by the base's own 1,099.3 KB plus the row.
 
+The merged head (`6d5e0125`, run 47661473421) failed one job, Build & budgets, on the page:
+`/(app)/progress` **62.2 KB JS, over the 62 KB limit** (main `e854a879`: 60.9 KB), **11.3 KB CSS**
+(main 10.9 KB), and the precache **291 files and 1,092.1 KB decoded (460.9 KB gzip)** (main
+1,084.6 KB), which passes. The page's own chunk (15.3 KB: `home-read.ts`, `ProgressList`,
+`ProgressScreen`, `WeightRows`, `+page.svelte`) carries it. The fix deletes the branches no caller
+passed (see the second bullet); its estimate is -0.43 KB gzip of JS (Svelte compile, esbuild
+minify and gzip of the three components: 4,570 B to 4,127 B) and -0.09 KB of CSS, and the next
+run gives the figure. `/progress` has almost no headroom after it: `v2/18d` to `v2/18f` must add
+those branches back within the 62 KB, so each needs its own cut or a lazy split.
+
 - **Precache: +6.0 KB, no new file.** 289 files and 1,105.3 KB decoded on the head against 289
   files and 1,099.3 KB on its base (main's run 47648804117), where the spec budgets about 6 KB.
   The build-time estimate of about 7.3 KB was 1.3 KB high. Merged onto the dedupe (main at
-  286 files and 1,076.8 KB, run 47651115992) it comes to about 1,082.8 KB, an addition and not a
-  measurement. The row's merged head (13b7899d, its review's fixes, on that base) measured **286
-  files and 1,082.9 KB decoded (456.7 KB gzip)** in run 47654691792. That is the head before it
-  merged main again for v2/15a and the rows after it, so it is not this head's figure: the
-  budgets job of the pull request's last run gives that one.
+  286 files and 1,076.8 KB, run 47651115992) it came to about 1,082.8 KB. The row's head
+  (13b7899d, its review's fixes, on that base) measured **286 files and 1,082.9 KB decoded
+  (456.7 KB gzip)** in run 47654691792, +6.1 KB on its base `0028f6a8`. That was before it merged
+  main again for v2/15a and the rows after it: the merged head's figure is the one above.
 - **`/(app)/progress` initial JS 60.6 KB** (main 59.7, limit 62) and **route CSS 10.6 KB** (main
-  10.3, limit 14.5). The row adds `WeightRows`, `ProgressScreen`'s `body` and `foot`,
-  `PeriodLine`'s `periodAt` and `end`, and the page's weight branch, all in the page's own
-  chunk, so nothing is added to the root layout's inlined CSS. `WeightRows` already ships the
-  branches `v2/18d` to `v2/18f` use (`onentry`, `ongoal` and the link rows for Earlier entries and
-  Show older), about 0.75 KB with the `end` and `foot` snippets, which no caller passes yet.
+  10.3, limit 14.5). The row adds `WeightRows`, `ProgressScreen`'s `body` and the weight screen's
+  foot, `PeriodLine`'s `periodAt`, and the page's weight branch, all in the page's own chunk, so
+  nothing is added to the root layout's inlined CSS. The branches `v2/18d` to `v2/18f` use
+  (`WeightRows`' `onentry`, `ongoal` and link rows for Earlier entries and Show older,
+  `PeriodLine`'s `end`, `ProgressScreen`'s `foot`) were shipped here with no caller, about 0.75 KB
+  with the `end` and `foot` snippets, and the merged head went over the limit with them. They are
+  deleted and come with their rows, each within the 62 KB.
 - **`pnpm db:explain`, `/progress` Body weight:** at 'all' 5.5 ms median and 3.7 KB gzip, at 12
   weeks 6.9 ms and 3.3 KB, far under the 300 ms and 32 KB gates.
 - **The home at 'all': 216.5 ms median** with the weight read in it (gate 300; 12 weeks 117.7 ms).

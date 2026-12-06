@@ -369,7 +369,7 @@ describe('one DOM at every width (8.1)', () => {
 	});
 });
 
-describe('a view with its own rows and a foot (v2/18c)', () => {
+describe('a view with its own rows and its foot’s room (v2/18c)', () => {
 	const mark = (id: string) =>
 		createRawSnippet(() => ({ render: () => `<div data-testid="${id}"></div>` }));
 	const rendered = (over: Partial<ScreenData>, props: Record<string, unknown> = {}) =>
@@ -397,13 +397,6 @@ describe('a view with its own rows and a foot (v2/18c)', () => {
 		expect(body).toMatch(/<div class="body[^"]*">\s*(<!---->)?\s*<div data-testid="weight-rows">/);
 		expect(at(body, 'progress-chart')).toBeLessThan(at(body, 'weight-rows'));
 		expect(at(body, 'weight-rows')).toBeLessThan(at(body, 'how-worked-out'));
-	});
-
-	it('draws `foot` after How, in the screen’s own foot, and sets the screen footed', () => {
-		const body = rendered({}, { body: mark('weight-rows'), foot: mark('weight-log') });
-		expect(body).toMatch(/<div class="screen[^"]*\bfooted\b[^"]*"[^>]*data-testid="progress-view"/);
-		expect(at(body, 'how-worked-out')).toBeLessThan(at(body, 'weight-log'));
-		expect(body).toMatch(/<div class="foot[^"]*" data-testid="progress-foot">/);
 	});
 
 	it('keeps a weight screen footed with its foot’s room, button or not, so nothing yet stands at the foot', () => {
