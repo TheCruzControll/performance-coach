@@ -17,6 +17,7 @@ import {
 	runsInRange,
 	sessionsInRange,
 	setsInRange,
+	workoutClientIds,
 	workoutsInRange,
 	type ExerciseIds,
 	type InstantRange
@@ -70,6 +71,13 @@ export function createHistoryRepository(db: Executor) {
 
 		async runsInRange(ownerId: string, range: InstantRange) {
 			return runsInRange(db, ownerId, range);
+		},
+
+		/** The client id of each of these workouts of the owner's, by row id; unknown ids are absent. */
+		async workoutClientIds(ownerId: string, ids: readonly string[]): Promise<Map<string, string>> {
+			if (!ids.length) return new Map();
+			const rows = await workoutClientIds(db, ownerId, ids);
+			return new Map(rows.map((row) => [row.id, row.clientId]));
 		},
 
 		/** The owner's workouts in progress, newest first, at most `limit`. */

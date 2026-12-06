@@ -8,6 +8,7 @@ import { createMutation } from '../../../src/lib/domain/workout/index';
 import { createAppErrorsRepository, workouts, type Executor } from '../../../src/lib/server/db';
 import { MockProvider } from '../../../src/lib/server/agent/provider/mock';
 import { runTurn } from '../../../src/lib/server/agent/turn';
+import { forgetMemoryItem } from '../../../src/lib/server/services/coach/memory';
 import { recordCoachDecision } from '../../../src/lib/server/services/coach/notes';
 import {
 	saveBaselines,
@@ -295,6 +296,9 @@ export async function seedEveryTable(db: Executor, ctx: EveryTableContext): Prom
 		},
 		{ db, now: turnNow }
 	);
+
+	// One record the owner told the coach to forget (the proposal above): its coach_memory_forgotten row.
+	await forgetMemoryItem(ownerId, { type: 'proposal', id: proposalId }, { db, now: turnNow });
 
 	// The reviews, once the program's first week and block have ended.
 	const reviewNow = () => new Date('2026-11-16T09:00:00Z');

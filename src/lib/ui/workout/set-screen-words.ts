@@ -16,7 +16,7 @@ import type { LoadField } from '#lib/domain/workout/logging.ts';
 import type { KitExercise, KitSet, SlotState, StrengthKit } from '#lib/domain/workout/types.ts';
 import type { RestPhase, RestReading } from './rest-words.ts';
 
-const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** The superset label in front of a name, as `A1 ` (empty for a straight exercise). */
@@ -597,6 +597,33 @@ const NUMBER_WORDS = [
 export function numberWord(n: number): string {
 	return Number.isInteger(n) && n >= 0 && n < NUMBER_WORDS.length ? NUMBER_WORDS[n]! : String(n);
 }
+
+/**
+ * The catalogue's first words that keep their capital inside a sentence: proper adjectives, names
+ * and a brand ('Romanian deadlift', 'Pallof press', 'SkiErg'), as
+ * `src/lib/domain/exercises/catalogue` names them.
+ */
+const PROPER_FIRST_WORDS: ReadonlySet<string> = new Set([
+	'Bulgarian',
+	'Copenhagen',
+	'Cossack',
+	'Nordic',
+	'Pallof',
+	'Romanian',
+	'Russian',
+	'SkiErg',
+	'Smith'
+]);
+
+/**
+ * A name inside a sentence: 'back squat', where an initialism keeps its capitals ('RDL') and a
+ * proper first word its capital ('Romanian deadlift'). Moved here from finish.ts (v2/11b) with
+ * the sheets' sentences ('Leave lower body & pull?').
+ */
+export const inSentence = (name: string) =>
+	/^[A-Z][a-z]/.test(name) && !PROPER_FIRST_WORDS.has(name.split(' ')[0]!)
+		? `${name[0]!.toLowerCase()}${name.slice(1)}`
+		: name;
 
 export interface LastSetCounts {
 	/** The working sets in the plan. */

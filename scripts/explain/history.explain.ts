@@ -18,7 +18,7 @@
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -97,7 +97,7 @@ const four = lastWeeks(4);
  * Read from the loaded database: a catalogue row's id, a set id deep in its history, and six
  * exercises with history (a start kit's batch).
  */
-const loaded = { squat: '', cursor: 0, six: [] as string[], workout: '' };
+const loaded = { squat: '', cursor: 0, six: [] as string[], workout: '', workouts: [] as string[] };
 /** A start kit's 'before': the kit is built now, after every set in the dataset. */
 const KIT_BUILT = new Date(`${addDays(TODAY, 1)}T00:00:00Z`);
 
@@ -333,6 +333,9 @@ const COACH_CASES: Case[] = [
 				decided: MEMORY_RECORD_LIMITS.decidedProposals
 			})
 	],
+	// The owner's own short list (a handful of rows, none on this dataset): its plan is recorded with
+	// the primary key it declares, never gated.
+	['memory forgotten', memory('forgotten'), () => cm.forgotten(db, owner), 'recorded'],
 	...Object.values(MEMORY_NOTE_KINDS).map((kind): Case => [
 		`memory recentNotes, ${kind}`,
 		memory('recentNotes'),
@@ -408,6 +411,11 @@ const CASES: Case[] = (() => {
 			'completedWorkoutsPage, page 6 (History)',
 			Object.values(H.completedWorkoutsPage),
 			() => h.completedWorkoutsPage(db, owner, { before: loaded.workout, limit: 21 })
+		],
+		[
+			"workoutClientIds, the PRs one page shows (the coach's session-volume PRs)",
+			[H.workoutClientIds],
+			() => h.workoutClientIds(db, owner, loaded.workouts)
 		],
 		[
 			'activeWorkouts (continue on another device)',
@@ -555,6 +563,14 @@ beforeAll(async () => {
 	loaded.cursor = pages.at(-1)!.id;
 	const workouts = await h.completedWorkoutsPage(db, owner, { limit: 100 });
 	loaded.workout = workouts.at(-1)!.id;
+	// The row ids of the newest workouts: a page of the coach's personal records shows up to 25 PRs.
+	const rows = await db
+		.select({ id: schema.workouts.id })
+		.from(schema.workouts)
+		.where(eq(schema.workouts.ownerId, owner))
+		.orderBy(desc(schema.workouts.startedAt))
+		.limit(25);
+	loaded.workouts = rows.map((row) => row.id);
 	const used = await db
 		.selectDistinct({ id: schema.setRecords.exerciseId })
 		.from(schema.setRecords)

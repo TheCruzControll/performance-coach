@@ -26,6 +26,7 @@ import {
 	closeSheet,
 	enterNumbers,
 	exerciseName,
+	finishFromLeaving,
 	goToExercise,
 	openSets,
 	readOutbox,
@@ -151,8 +152,7 @@ async function logWorkout(page: Page, testInfo: TestInfo, fault: CoachFault): Pr
 	);
 	expect(active, 'the workout in progress reached Postgres').toBeDefined();
 
-	await page.getByTestId('workout-menu-button').click();
-	await page.getByTestId('workout-menu').getByTestId('menu-finish').click();
+	await finishFromLeaving(page);
 	// Done (v2/10g): it says what Finish leaves open, and its Finish is the confirmation.
 	await expect(finishSheet(page)).toBeVisible();
 	await expect(finishSheet(page)).toContainText('planned sets are still open');

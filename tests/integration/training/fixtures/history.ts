@@ -72,23 +72,33 @@ const DEFAULTS: Record<WorkoutKind, { discipline: Discipline; sessionType: Sessi
 	other: { discipline: 'muay_thai', sessionType: 'muay_thai' }
 };
 
+/**
+ * A workout has two ids: `workoutId`, the row id the tables join on, and `clientId`, the device's
+ * id, which every route, link and source ref names it by. They are never equal.
+ */
+export interface WorkoutIds {
+	workoutId: string;
+	clientId: string;
+}
+
 async function insertWorkout(
 	db: Executor,
 	ownerId: string,
 	kind: WorkoutKind,
 	spec: WorkoutSpec
-): Promise<string> {
+): Promise<WorkoutIds> {
 	const status = spec.status ?? 'completed';
 	const durationSeconds = spec.durationSeconds === undefined ? 3600 : spec.durationSeconds;
 	const finishedAt =
 		status === 'in_progress'
 			? null
 			: new Date(spec.startedAt.getTime() + (durationSeconds ?? 3600) * 1000);
+	const clientId = crypto.randomUUID();
 	const [row] = await db
 		.insert(workouts)
 		.values({
 			ownerId,
-			clientId: crypto.randomUUID(),
+			clientId,
 			kind,
 			discipline: spec.discipline ?? DEFAULTS[kind].discipline,
 			sessionType: spec.sessionType ?? DEFAULTS[kind].sessionType,
@@ -104,7 +114,7 @@ async function insertWorkout(
 			deletedAt: spec.deleted ? new Date(spec.startedAt.getTime() + 2 * 3600 * 1000) : null
 		})
 		.returning({ id: workouts.id });
-	return row!.id;
+	return { workoutId: row!.id, clientId };
 }
 
 /**
@@ -116,8 +126,8 @@ export async function logStrength(
 	ownerId: string,
 	workout: WorkoutSpec,
 	sets: SetSpec[]
-): Promise<{ workoutId: string; setIds: number[] }> {
-	const workoutId = await insertWorkout(db, ownerId, 'strength', workout);
+): Promise<WorkoutIds & { setIds: number[] }> {
+	const { workoutId, clientId } = await insertWorkout(db, ownerId, 'strength', workout);
 	const positions = new Map<string, { position: number; sets: number }>();
 	const setIds: number[] = [];
 	for (const [n, spec] of sets.entries()) {
@@ -154,7 +164,23 @@ export async function logStrength(
 			.returning({ id: setRecords.id });
 		setIds.push(row!.id);
 	}
-	return { workoutId, setIds };
+	return { workoutId, clientId, setIds };
+}
+
+/** A run and its totals, with both its ids; `metres` null for a distance not recorded yet. */
+export async function logRunIds(
+	db: Executor,
+	ownerId: string,
+	workout: WorkoutSpec & { metres: number | null }
+): Promise<WorkoutIds> {
+	const ids = await insertWorkout(db, ownerId, 'run', workout);
+	await db.insert(runRecords).values({
+		ownerId,
+		workoutId: ids.workoutId,
+		distanceMetres: workout.metres,
+		durationSeconds: workout.durationSeconds ?? null
+	});
+	return ids;
 }
 
 /** A run and its totals; `metres` null for a run whose distance is not recorded yet. */
@@ -163,14 +189,24 @@ export async function logRun(
 	ownerId: string,
 	workout: WorkoutSpec & { metres: number | null }
 ): Promise<string> {
-	const workoutId = await insertWorkout(db, ownerId, 'run', workout);
-	await db.insert(runRecords).values({
+	return (await logRunIds(db, ownerId, workout)).workoutId;
+}
+
+/** A Muay Thai class, mobility or other session with its details, with both its ids. */
+export async function logOtherIds(
+	db: Executor,
+	ownerId: string,
+	workout: WorkoutSpec & { kind?: OtherSessionKind; minutes?: number }
+): Promise<WorkoutIds> {
+	const ids = await insertWorkout(db, ownerId, 'other', workout);
+	await db.insert(otherSessionRecords).values({
 		ownerId,
-		workoutId,
-		distanceMetres: workout.metres,
-		durationSeconds: workout.durationSeconds ?? null
+		workoutId: ids.workoutId,
+		kind: workout.kind ?? 'class',
+		durationMinutes: workout.minutes ?? 60,
+		rpe: 7
 	});
-	return workoutId;
+	return ids;
 }
 
 /** A Muay Thai class, mobility or other session with its details. */
@@ -179,13 +215,5 @@ export async function logOther(
 	ownerId: string,
 	workout: WorkoutSpec & { kind?: OtherSessionKind; minutes?: number }
 ): Promise<string> {
-	const workoutId = await insertWorkout(db, ownerId, 'other', workout);
-	await db.insert(otherSessionRecords).values({
-		ownerId,
-		workoutId,
-		kind: workout.kind ?? 'class',
-		durationMinutes: workout.minutes ?? 60,
-		rpe: 7
-	});
-	return workoutId;
+	return (await logOtherIds(db, ownerId, workout)).workoutId;
 }

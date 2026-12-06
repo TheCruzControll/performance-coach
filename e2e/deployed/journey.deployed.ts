@@ -319,7 +319,7 @@ test(
 				reps: () => 10,
 				effort: sessionRpe.offline
 			});
-			await expect(syncPill(page)).toHaveText(`Offline · ${offlineSets.length * 2} pending`);
+			await expect(syncPill(page)).toHaveText(`Offline, ${offlineSets.length * 2} waiting`);
 			await shoot(page, testInfo, '4-offline-logged');
 			await finishWorkout(page);
 			const summary = page.getByTestId('workout-summary');

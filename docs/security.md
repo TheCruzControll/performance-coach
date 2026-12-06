@@ -341,6 +341,14 @@ cost-capped at $5 a day (`DAILY_COST_CAP_USD`), and the cap ends a turn with a `
 in the stream and records the run as `budget_exhausted` (`daily_cap`), rather than answering `429`;
 a rate-limit refusal answers `429` with `Retry-After`.
 
+The one owner write on What the coach knows (`/profile/coach`, v2/20c) is a pair of form actions,
+`forget` and `remember` (`src/lib/server/forms/coach-memory.ts`): owner-only by the guard (a
+recovery session is refused), Origin-checked by the guard and SvelteKit's form check, rate-limited
+with the coach's other actions (`coach.action`, a refusal is a `429` failure), the record read
+strictly (a type from `FORGETTABLE_SOURCES`, an id that fits it: a uuid, or a program decision's numeric id) and every query keyed by the owner's id, so one
+owner's forgotten list never reaches another's memory. A refusal or a failure answers a failure the
+page shows as such, never a success.
+
 Stale counters are pruned on writes: the first hit of each window also deletes up to 100 counters
 whose window started over two days ago (longer than any window; `RATE_LIMIT_PRUNE` in `policy.ts`),
 skipping rows another request holds. One-off clients cannot grow `auth_rate_limits` without bound,

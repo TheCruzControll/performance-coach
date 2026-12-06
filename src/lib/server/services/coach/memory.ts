@@ -15,6 +15,11 @@
  *   movements they say to avoid
  * The record half (pain reports, recovery notes, decisions, proposals, reviews and notes) is
  * memory-records.ts's loadMemoryRecords, in at most MEMORY_RECORDS_QUERIES more queries.
+ * - what the owner told the coach to forget (v2/20c, forgetMemoryItem): one read of the owner's
+ *   list, after the profile sections; the record half is read whole and those pain reports,
+ *   decisions and proposals are left out of it, so a forgotten record frees no slot. The records
+ *   themselves are never deleted: the workout still shows its pain report, the plan its
+ *   decisions, the proposal its page. rememberMemoryItem (Undo) puts one back.
  *
  * Equipment and injuries have no source type of their own: they cite a 'preference' ref with an
  * `equipment.` or `injury.` id (the owner's training preferences, as get_training_preferences
@@ -23,7 +28,14 @@
  * Queries run one at a time (docs/architecture.md), so the turn may hand this a transaction.
  */
 import { addDays, mondayOf, type IsoDate } from '../../../domain/calendar';
-import type { MemoryDay, MemorySnapshot, MemoryTrend } from '../../../domain/coach/memory';
+import {
+	FORGETTABLE_SOURCES,
+	withoutForgotten,
+	type ForgettableRef,
+	type MemoryDay,
+	type MemorySnapshot,
+	type MemoryTrend
+} from '../../../domain/coach/memory';
 import type { SourceRef } from '../../../domain/coach/sources';
 import { roundEstimate } from '../../../domain/units';
 import {
@@ -40,11 +52,12 @@ import { TREND_WEEKS, trendsOf, type Trend } from '../analytics/index';
 import type { RoadView } from '../periodisation/road-view';
 import { getCurrentProgram } from '../programs';
 import { getSessionsInRange, type SessionsInRange } from '../training/history';
+import { isForgettableId } from '../ids';
 import { loadMemoryRecords, MEMORY_RECORDS_QUERIES } from './memory-records';
-import { resolveDeps, type CoachDeps } from './shared';
+import { CoachInputError, resolveDeps, type CoachDeps } from './shared';
 
-/** The most queries the profile half sends; the record half adds its own. */
-export const MEMORY_PROFILE_QUERIES = 9;
+/** The most queries the profile half sends (the forgotten list is one); the record half adds its own. */
+export const MEMORY_PROFILE_QUERIES = 10;
 /** The most queries getCoachingMemory sends, both halves. */
 export const MEMORY_QUERIES = MEMORY_PROFILE_QUERIES + MEMORY_RECORDS_QUERIES;
 /** The days, today included, the snapshot sets planned against done. An owner's choice. */
@@ -89,7 +102,7 @@ function recentDays({ planned, logged }: SessionsInRange, from: IsoDate): Memory
 		if (w.date >= from && w.status === 'completed')
 			day(w.date).done.push({
 				title: w.title,
-				source: { type: 'workout', id: w.id, date: w.date }
+				source: { type: 'workout', id: w.clientId, date: w.date }
 			});
 	return [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 }
@@ -116,7 +129,9 @@ export async function getCoachingMemory(
 	deps: CoachDeps = {}
 ): Promise<MemorySnapshot> {
 	const { db } = resolveDeps(deps);
-	const profile = await createCoachMemoryRepository(db).profileSections(ownerId);
+	const repo = createCoachMemoryRepository(db);
+	const profile = await repo.profileSections(ownerId);
+	const forgotten = await repo.forgotten(ownerId);
 	const program = await getCurrentProgram(ownerId, today, { db });
 	const block = road?.current ? road.blocks[road.current.block] : undefined;
 	// One read for both: the trend weeks reach further back than the recent days.
@@ -191,6 +206,44 @@ export async function getCoachingMemory(
 				}))
 			)
 		},
-		records: await loadMemoryRecords(ownerId, today, db)
+		records: withoutForgotten(await loadMemoryRecords(ownerId, today, db), forgotten)
 	};
+}
+
+/** A ref the owner may forget: a closed kind and a well-formed id (CoachInputError otherwise). */
+function checkedRef(ref: ForgettableRef): ForgettableRef {
+	if (!(FORGETTABLE_SOURCES as readonly string[]).includes(ref.type))
+		throw new CoachInputError('type', 'That kind of record cannot be forgotten.');
+	if (!isForgettableId(ref.type, ref.id))
+		throw new CoachInputError('id', 'That is not a record id.');
+	return { type: ref.type, id: ref.id };
+}
+
+/**
+ * Forget a record (v2/20c): the coaching memory leaves it out of every snapshot from now on, so
+ * a new conversation does not start from it. The record itself is kept. Forgetting what is
+ * already forgotten changes nothing. The record is the owner's by the table's key (a row of this
+ * owner's own list); an id that is nobody's is forgotten harmlessly, as no snapshot lists it.
+ */
+export async function forgetMemoryItem(
+	ownerId: string,
+	ref: ForgettableRef,
+	deps: CoachDeps = {}
+): Promise<ForgettableRef> {
+	const { db, now } = resolveDeps(deps);
+	const checked = checkedRef(ref);
+	await createCoachMemoryRepository(db).forget(ownerId, checked, now());
+	return checked;
+}
+
+/** Undo a forget: the record is in the coaching memory again. Remembering what was never forgotten changes nothing. */
+export async function rememberMemoryItem(
+	ownerId: string,
+	ref: ForgettableRef,
+	deps: CoachDeps = {}
+): Promise<ForgettableRef> {
+	const { db } = resolveDeps(deps);
+	const checked = checkedRef(ref);
+	await createCoachMemoryRepository(db).remember(ownerId, checked);
+	return checked;
 }

@@ -69,6 +69,21 @@ const screen = (over: Partial<ScreenData> = {}): ScreenData => ({
 	wide: false,
 	recent: [],
 	more: null,
+	numbers: {
+		title: 'Week by week',
+		lead: 'Your estimated back squat max each week',
+		rows: [
+			row({
+				key: 'numbers-2026-11-09',
+				testid: 'numbers-row',
+				name: 'This week',
+				value: '102.5 kg',
+				label: 'This week, 102.5 kg',
+				dataValue: 102.5,
+				strong: true
+			})
+		]
+	},
 	how: {
 		method: [{ term: 'Estimated max', text: 'Your best set each week, put through one formula.' }],
 		figures: [
@@ -108,7 +123,7 @@ const screen = (over: Partial<ScreenData> = {}): ScreenData => ({
 			{
 				testid: 'chart-lift',
 				title: 'Back squat, estimated max',
-				label: 'See the numbers',
+				label: 'Back squat, estimated max, as numbers',
 				table: lineTable(chartData, 'Week')
 			}
 		]
@@ -146,12 +161,20 @@ describe('ProgressScreen as the server renders it', () => {
 			'href="/progress/muay-thai/how?period=all"'
 		);
 		expect(link({ view: 'load', period: '12w' })![1]).toBe('How it’s worked out');
-		// Its method, figures, lines and twins are the page's: the screen is the summary.
+		// Its method, figures, lines, twins and numbers are the pages': the screen is the summary.
 		const { body } = render(ProgressScreen, { props: { period: '12w', screen: screen() } });
 		expect(body).not.toContain('<details');
-		for (const id of ['how-figures', 'kpi-tonnage', 'verdict', 'chart-lift', 'overview-context'])
+		for (const id of [
+			'how-figures',
+			'kpi-tonnage',
+			'verdict',
+			'chart-lift',
+			'overview-context',
+			'numbers-row'
+		])
 			expect(body, id).not.toContain(`data-testid="${id}"`);
 		expect(body).not.toContain('put through one formula');
+		expect(body).not.toContain('max each week');
 	});
 
 	it('draws no chart when there is none, and the state block when there is one', () => {

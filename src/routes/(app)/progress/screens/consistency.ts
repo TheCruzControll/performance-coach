@@ -13,11 +13,12 @@ import { FURNITURE } from '#lib/ui/charts/palette.ts';
 import { generalData } from '../general-data.ts';
 import { VIEW_LABEL } from '../params.ts';
 import * as words from '../progress-words.ts';
-import type { FigureRow, ProgressScreen, ScreenChart, Twin } from '../screen.ts';
+import type { FigureRow, ProgressScreen, ScreenChart, ScreenNumbers, Twin } from '../screen.ts';
 import {
 	contextLine,
 	methodItem,
 	num,
+	numbersOf,
 	row,
 	spansYears,
 	tileRow,
@@ -102,6 +103,7 @@ export function consistencyScreen(d: GeneralDashboard): ProgressScreen {
 	const shown = start < 0 ? [] : series.slice(start);
 	const judged = shown.filter((p) => !p.inProgress && p.value !== null);
 	let chart: ScreenChart | null = null;
+	let numbers: ScreenNumbers | null = null;
 	if (history && planned && judged.length >= 2) {
 		const title = bucket === 'week' ? 'Adherence a week' : 'Adherence by month';
 		const data: BarChartData = {
@@ -144,6 +146,31 @@ export function consistencyScreen(d: GeneralDashboard): ProgressScreen {
 			),
 			data
 		};
+		// Every slot of the twin (the whole period's series, as its table lists them), each with its
+		// own counts, 'done of due'. The week in progress counts only itself, a complete week its own
+		// counts and a complete month its complete weeks (those whose Thursday is in it, byMonth's
+		// grouping), as the chart's value counts them; a slot with nothing due is a gap.
+		const withYear = spansYears(win);
+		numbers = numbersOf({
+			subject: 'adherence',
+			bucket,
+			withYear,
+			slots: series.map((p) => {
+				const counts = p.inProgress
+					? [a.inProgress]
+					: a.weeks.filter((w) =>
+							bucket === 'week' ? w.weekStart === p.at : monthOfWeek(w.weekStart) === p.at
+						);
+				const done = counts.reduce((n, w) => n + w.completed, 0);
+				const due = counts.reduce((n, w) => n + w.completed + w.skipped + w.missed, 0);
+				return {
+					at: p.at,
+					inProgress: p.inProgress,
+					value: p.value,
+					text: p.value === null || due === 0 ? null : `${done} of ${due}`
+				};
+			})
+		});
 	}
 
 	// ---- The rows (6.5), two columns: the period's counts; with no plan, the sessions off it alone.
@@ -182,9 +209,7 @@ export function consistencyScreen(d: GeneralDashboard): ProgressScreen {
 	];
 	const twins: Twin[] = history
 		? [
-				...(planned
-					? [twin('chart-adherence', g.adherence.chart, chart ? 'See the numbers' : undefined)]
-					: []),
+				...(planned ? [twin('chart-adherence', g.adherence.chart)] : []),
 				twin('chart-sessions', g.sessions.chart)
 			]
 		: [];
@@ -202,6 +227,7 @@ export function consistencyScreen(d: GeneralDashboard): ProgressScreen {
 		wide: false,
 		recent: [],
 		more: null,
+		numbers,
 		how: { method, figures, lines, twins },
 		state
 	};

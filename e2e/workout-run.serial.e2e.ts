@@ -318,7 +318,7 @@ test.describe('a run logged offline', () => {
 		await context.setOffline(true);
 		await page.waitForFunction(() => !navigator.onLine);
 		await logSegment(page, { distance: '1.8' });
-		await expect(pill(page)).toHaveText('Offline · 2 pending');
+		await expect(pill(page)).toHaveText('Offline, 2 waiting');
 
 		await page.goto('/workout/run');
 		await expect(page.locator('main#main[data-ready]')).toBeAttached();

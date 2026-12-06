@@ -528,10 +528,11 @@
 	{/if}
 </main>
 
-<!-- The sync status: in the header, or in the empty page's top line while a change waits. -->
+<!-- The sync status: in the header, or in the empty page's top line while a change waits. The strength route's
+     focus mode draws it as a word, the run and class pages as the pill (v2/12a, spec 3.4). -->
 {#snippet syncStatus()}
 	{#if ui && active.store}
-		<ui.SyncStatus store={active.store} view={shown} {load} />
+		<ui.SyncStatus store={active.store} view={shown} {load} variant={focus ? 'word' : 'pill'} />
 	{/if}
 {/snippet}
 

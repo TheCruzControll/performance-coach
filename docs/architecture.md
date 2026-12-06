@@ -617,7 +617,10 @@ docs/agent-architecture.md, ADR 0013 and ADR 0014; the tools catalogue is docs/c
 
 The agent never imports `server/db`, types included (ESLint): it reads only `serialTools` from
 `ToolContext`. Migrations `0023` to `0027` add the conversations, the proposals' columns, their
-guards and the coach indexes.
+guards and the coach indexes; `0039` adds `coach_memory_forgotten`, the records the owner told the
+coach to forget (a pain report, a decision or a proposal, named by type and id; owner-keyed, removed
+with the owner, no guards, and the backups take it with no edit): the memory snapshot leaves them
+out and the records themselves stay.
 
 ## Analytics (M6)
 
@@ -636,7 +639,7 @@ function.
 | `src/lib/server/services/analytics/`          | The facts loader, the dashboards, the overview, one exercise, records, targets, the week so far and the coach's analytics                                                                                                                                                                                                                    |
 | `src/lib/ui/analytics/`, `src/lib/ui/charts/` | Tiles, verdicts, context and the period picker; the chart kit, its frame and table twin, and the lazy chart bodies                                                                                                                                                                                                                           |
 | `src/routes/(app)/progress/`                  | The home, read by `+layout.server.ts` once per period and again when `home-read.ts` asks, and its seven views, Strength to Body weight, read by `+page.server.ts` (`load.ts`, `screens/*.ts`, `ProgressScreen`, `ProgressList`, `FigureRows`, `WeightRows`), the period (`PeriodLine`, `PeriodSheet`), an exercise's own detail, the reviews |
-| `src/routes/(app)/progress/[view]/[detail]/`  | A view's own pages (`detail.ts`: which details each view has, their addresses and titles, the summary `/progress` is sent of a screen): v2/15a has How it's worked out (`HowPage`), read by the view's own read; an unknown view or detail is a 404                                                                                          |
+| `src/routes/(app)/progress/[view]/[detail]/`  | A view's own pages (`detail.ts`: which details each view has, their addresses, the summary `/progress` is sent of a screen; `detail-page.ts`: their titles and way back, kept out of the precached leaf): v2/15a has How it's worked out (`HowPage`), v2/15b a chart as numbers (`NumbersPage`); an unknown view or detail is a 404          |
 
 Like the rest of the domain, `domain/analytics` is pure (today is always an argument), imported
 by path (there is no index file), with no zod and no runtime import of `domain/programming` or
@@ -905,7 +908,8 @@ flowchart TD
   state as live. Workout data lives in IndexedDB instead ("Offline workouts (M4)"). Prerendered
   pages, the three workout pages among them, are served from the precache whatever their query
   string, so `/workout?start=…` reloads offline. It leaves out what no page requests: the root
-  layout's stylesheets that SvelteKit inlines into every page, the brand strokes.
+  layout's stylesheets that SvelteKit inlines into every page, the brand strokes, and
+  real-user monitoring (`CACHED_ON_FIRST_USE`: it only beacons, so it is cached on first use).
 - Offline UX: the `/offline` screen renders inside the app shell (tabs keep working), and
   `src/hooks.client.ts` marks network failures during client-side navigation (`__data.json`
   fetch errors) as `offline`, so `src/routes/ErrorView.svelte` shows the designed offline state

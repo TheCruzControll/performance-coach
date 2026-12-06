@@ -38,6 +38,19 @@ and updates milestones.md.
 
 ## Recently merged
 
+- Every workout the coach cites or a screen links opens, by its client id. The weekly summary,
+  training load and performance trends, the coaching memory's recent days, the coach's session
+  volume PRs, Progress's recent sessions on an exercise and the weekly review's briefs named a
+  workout by its row id, so a link opened "Nothing here" and the coach's own lookups found nothing.
+  Each now carries `workouts.client_id`, in a field called `clientId`, and one integration test
+  (`tests/integration/coach/source-links.test.ts`) opens every ref and link every producer hands
+  out. The pain report's source is v2/20c's.
+- Real-user monitoring (`vitals.ts` and `web-vitals`) is no longer precached: it is cached on first
+  use (`CACHED_ON_FIRST_USE`, `scripts/lib/precache-scope.ts`), which frees 9.7 KB and two files of
+  the precache (CI run 47675541150: 292 files, 1,085.2 KB decoded against main's 294 and 1,094.9), and
+  `precacheKb` and `precacheFiles` are unchanged. A failed load of it offline is quiet and a later
+  start retries. A phone that has never loaded the app online sends no vitals for an offline
+  launch (docs/decisions.md).
 - The service worker no longer downloads the latin-ext font files at install (33.3 KB): CI
   measured the precache at 287 files and 1,064.5 KB (run 47583796659 on d5ab3c27), under the
   owner's 300 files and 1,100 KB, and `main` with v2/10d and v2/14e in at 289 files and 1,067.4 KB
@@ -265,6 +278,25 @@ and updates milestones.md.
   answer's last page moves focus only if the owner has not moved it, the Show older test no longer
   asks for 90 s, a failed Try again's re-inserted statement is tested, and the 320 px test seeds a
   run a day back. The e2e run, the budgets and the explain timings are CI's to prove.
+- **Instrument v2 forget something the coach picked up, with Undo (`v2/20c`), the third of seven for
+  `v2/20`.** A pain report, a decision or a proposal turned down opens a sheet with Forget this
+  (never what Profile holds), which says what it does: new conversations won’t start from it, and
+  the history keeps it. The sheet closes and the row becomes one line, 'forgotten', with Undo, which
+  brings the row back with focus on it; a refused forget or undo says so and goes again, and only an
+  action's own success counts (a redirect is the router's). A decision gets a sheet of its own (who,
+  the day, why, Forget), which closes `v2/20b`'s link-less decision follow-up. The record is never
+  deleted: the table `coach_memory_forgotten` (migration `0039`, additive, owner-keyed) names it,
+  the memory snapshot and the coach's pain list leave it out (after their limits, so it frees no
+  slot), `MEMORY_PROFILE_QUERIES` is 10, and the actions `forget` and `remember` on `/profile/coach`
+  are owner-only, Origin-checked and rate-limited (`coach.action`). The backup catalogue takes the
+  table with no edit. Q2 is the default in `docs/known-issues.md`. Review's fixes: the id is checked
+  by kind (`isForgettableId`: a program decision's is a number, the rest uuids), the sheet keeps the
+  item it sent, Undo is per line and named by its line, and `$app/forms` comes with the lazy
+  sheet. A pain report's source named its workout by the row id, so 'See the workout' (v2/20b) opened
+  'Nothing here': `painReportsSince` now joins `workouts` on its primary key and the source carries
+  the workout's client id, the one `/progress/workouts/<id>` and every other ref take; a late forget
+  answer no longer takes focus the owner moved. The integration tests, the e2e run, the budgets and
+  the explain timings are CI's to prove.
 - **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
   stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
   `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
@@ -301,6 +333,33 @@ and updates milestones.md.
   transition that never began (`BottomSheet` now closes it at once), and a second tap on a
   closing sheet's row undid the first (`ClockSheet` ignores it). The e2e run and the unit run
   are CI's to prove.
+- **Instrument v2 the × asks to leave (`v2/11b`), the second of eleven for `v2/11`.** The strength
+  workout's top-line × is named 'Leave the workout' and opens three rows, no filled button, titled
+  'Leave lower body & pull?' (`WorkoutMenu.svelte`, `trigger="close"`): Come back to it later (a
+  link to Today), Finish here and Discard it, with 'Coming back keeps the clock and every set.
+  Today holds the way in.' under them. Finish here with planned sets open goes on to 'Finish
+  here?', a sentence of what it keeps and leaves as not done (`finishEarlyWords`, `openPlanned`,
+  both in `sheet-words.ts`) and Finish workout, which opens Done (Q8's default), with Keep going
+  under it; with none open it opens Done at once. Discard it goes on to 'Discard lower body &
+  pull?': what discarding does, then a red Discard it and Keep going as rows, Keep going focused.
+  Every opening is the first step. `MenuRow` gains `href` (a link), `danger`, `disabled` (dimmed)
+  and `busy` (`aria-busy`); `inSentence` and `upperFirst` moved from `finish.ts` into
+  `set-screen-words.ts`.
+  The More menu on the run and class pages is unchanged, and a class's Swap and Ask the coach rows
+  lead the three when its live screen is up (v2/13b). New: `workout-leave.e2e.ts` and its desktop
+  twin; `finishFromLeaving` in `workout-support.ts` replaces the `menu-finish` walks, and
+  `workout-settings.e2e.ts` gains the More menu's Settings test that v2/11a's review asked for.
+  Measured precache (CI run 47670682906, on the first head): 294 files and 1,092.6 KB decoded
+  against main's 1,089.5 KB, so **+3.1 KB, over the row's +1.5 KB per sub-row** (the menu's chunk
+  9.6 to 12.0 KB, `finish.ts`'s 11.9 to 11.7 KB; `/workout`'s 58.1 KB of JS and 8.7 KB of route
+  CSS unchanged). The fixed head measured 1,098.2 KB (run 47673059356, +3.8 KB), which leaves
+  about 1.3 KB under 1,100 KB on `ff82393b`'s 1,094.9 KB, and `v2/11d`, `v2/11f`, `v2/11h` and
+  `v2/11i` take back with their deletions. Its review found that Discard it still worked while the
+  sheet faded: every action now ignores a closed sheet, the steps go back to the first on closing
+  as well as opening, Discard it takes no touch for 300 ms after it draws (a double tap on
+  Leaving's), the step's sentence is the safe control's description, a failed discard puts the
+  focus back on Discard it, and S9 and Done count open sets with one function. The e2e and unit
+  runs are CI's to prove.
 - **Instrument v2 the run's and the class's frame (`v2/13b`), the second of seven for `v2/13`.**
   Neither page is in focus mode yet (`v2/13d`, `v2/13f`), so what the owner sees changes in two
   places: the run's and the class's Options button opens the restyled sheet, now 'What happened?'
@@ -326,6 +385,26 @@ and updates milestones.md.
   page takes back 2.7 KB: 289 files and 1,087.2 KB decoded (459.7 KB gzip), measured on the fix
   round's head (run 47660548288). The unit run, the e2e run (the strength focus specs
   prove the CSS stays; workout-finish.serial the title) and the budgets are CI's to prove.
+- **Instrument v2 saved and offline are one quiet word beside the clock (`v2/12a`), the first of
+  four for `v2/12`.** The strength workout's top line says the sync status as one word of
+  tertiary text, no icon and no pill, then a dot and the clock: `Saved · 12:40`,
+  `Offline, 4 waiting · 12:40`. It is red only when the owner is needed (`1 needs attention`,
+  `Sign in to sync`, `Add a passkey to sync`). `SyncPill` gains `variant="word"` (the pill stays
+  the default, for the run and class pages' header and the resume line); `SyncStatus` passes it,
+  `Shell`'s one status snippet chooses it from `focus`, and `TopLine` draws the dot, only between
+  a word and a clock. `syncWords` takes Paper E1's words for both looks: `Saving`,
+  `Offline, N waiting` (`Offline` with none), `Can’t connect, N waiting`, `Sign in to sync` (no
+  count), `Add a passkey to sync`. The visible words are a new node on each change, inside the
+  same reserved box, so a change of words shifts nothing. Sync itself is untouched (no file under
+  `src/lib/client/workout` or the server changed). `/design` → Workout shows the word list
+  (`sync-words`) above the pill list (`sync-pills`). The signed-out word is still text until
+  `v2/12c`. The clock sheet's line (`clockLine`) keeps its own short words and reads the same
+  states. Precache, measured by the budgets job: this head 294 files and 1,091.4 KB decoded
+  (462.3 KB gzip, run 47669904078) against main 80c43cd2's 294 files and 1,089.5 KB (run
+  47666949116): +1.9 KB and no new file, against the spec's 1 KB share, so this row is 0.9 KB
+  over it (CSS +1.3, HTML +0.3, JS +0.3); `v2/12c`'s sheet rewrite is where it is taken back.
+  Known issue: the three open questions (`docs/known-issues.md`). The unit run, the e2e run and
+  the budgets are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one
@@ -517,6 +596,33 @@ and updates milestones.md.
   its most reps; a record or a PR from another year names it; and the profile's maxes are dated
   in their month by the month of their week's Thursday. `v2/15g` also deletes `load.ts`'s
   copies of the tile and the chart data, which `lift.ts` repeats.
+  and 1,096.0 KB (288 and 1,094.4 on main), and `/progress/overview/how` at 132.7 ms median in the
+  explain gate (225.6 ms on the first head, which still read the review prompt: the fix round
+  leaves that read out of the detail load).
+- **Instrument v2 a chart is its numbers on a page of its own (`v2/15b`), the second of eight for
+  `v2/15`.** How it's worked out ends with one row, 'See the numbers', to `/progress/{view}/numbers`
+  (the home's `/progress/overview/numbers`), keeping the period. The page (`NumbersPage.svelte`, the
+  same `[view]/[detail]` route) is titled by its rows, 'Week by week' or 'Month by month', says the
+  lead chart in words under it ('Your estimated back squat max each week', 'How far you ran each
+  week'), then lists one row for each slot of that chart, newest first: this week first and in 600
+  ('Nothing yet' when it has nothing, 'No time recorded' for sessions with no duration), each
+  complete week by its Monday ('9 November', with the year when the period spans two) and a week
+  with nothing in it in words ('No run this week'); by month the week in progress is still 'This
+  week'. Under it,
+  'Every chart’s numbers' holds each table twin, closed, in its kept test id; a screen with no chart
+  has the twins alone, and with none either, one line. The twins left How, so neither How nor
+  `/progress` carries them in its page data (`detailOf`, `summaryOf`); each twin's label is now
+  '{title}, as numbers' (the lead's 'See the numbers' goes, the page is the numbers). Its back link
+  goes to How. Each screen builder makes its rows beside its chart (`numbersOf`, `numbers` in
+  `screen.ts`); Body weight, with no How page, has none. The explain gate reads
+  `/progress/overview/numbers` at 'all' as it reads How's. The e2e readers of a twin go How, then
+  'See the numbers' (`gotoNumbers`), and axe runs on the numbers page of each view in both themes.
+  No schema change, no metric changes. CI's budgets: `/progress` 61.9 of 62 KB (0.1 KB under its
+  limit), the detail route 58.2 KB, the precache 292 files and 1,085.0 KB (run 47679130858, after
+  #830); the explain gate reads `/progress/overview/numbers` at 119.6 ms and 4.2 KB gzip
+  (docs/performance.md). The review's fix
+  round counts Consistency's months by their complete weeks and the week in progress alone, and
+  gives Muay Thai's and Consistency's rows their twin's every slot.
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the

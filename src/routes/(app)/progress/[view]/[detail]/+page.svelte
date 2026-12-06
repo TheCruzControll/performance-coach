@@ -1,6 +1,7 @@
 <!--
   A page behind a Progress view (Instrument v2, spec v2/15 4.3): the frame every one shares, and the
-  page it draws. v2/15a has How it's worked out (HowPage), for every view and the home. The frame
+  page it draws. v2/15a has How it's worked out (HowPage) and v2/15b a chart as numbers
+  (NumbersPage), for every view and the home. The frame
   is the top line (PeriodLine: the way back, then the period as one quiet line that opens the period
   sheet), the page, and the period sheet (PeriodSheet, fetched on intent, as /progress). While
   another period loads the page holds, dimmed and busy; offline the line says what is still shown
@@ -17,8 +18,10 @@
 	import Button from '#lib/ui/components/Button.svelte';
 	import { LazySheet } from '../../../train/lazy-sheet.svelte.ts';
 	import type { PageProps } from './$types';
-	import { detailBack, detailName, detailTitle, periodQuery } from '../../detail';
+	import { detailHref, periodQuery } from '../../detail';
+	import { detailBack, detailName, detailTitle } from '../../detail-page';
 	import HowPage from '../../HowPage.svelte';
+	import NumbersPage from '../../NumbersPage.svelte';
 	import type PeriodSheetType from '../../PeriodSheet.svelte';
 	import PeriodLine from '../../PeriodLine.svelte';
 
@@ -30,6 +33,8 @@
 	let line: ReturnType<typeof PeriodLine> | undefined;
 
 	const back = $derived(detailBack(data.view, data.detail, data.period));
+	/** The numbers page is named by its rows ('Week by week'); a failed read has no part to name it. */
+	const named = $derived(data.part?.detail === 'numbers' ? data.part.numbers?.title : undefined);
 	/** This page's own address: the view, the detail and the period shown, nothing else. */
 	const here = $derived(
 		`${resolve('/(app)/progress/[view]/[detail]', { view: data.view, detail: data.detail })}${periodQuery(data.period)}`
@@ -95,7 +100,7 @@
 </script>
 
 <svelte:head>
-	<title>{detailTitle(data.view, data.detail)} · Performance Coach</title>
+	<title>{detailTitle(data.view, data.detail, named, data.failed)} · Performance Coach</title>
 </svelte:head>
 
 <svelte:window ononline={() => (offline = false)} onoffline={() => (offline = true)} />
@@ -134,7 +139,9 @@
 				</Button>
 			</section>
 		{:else if data.part.detail === 'how'}
-			<HowPage how={data.part.how} />
+			<HowPage how={data.part.how} numbersHref={detailHref(data.view, 'numbers', data.period)} />
+		{:else}
+			<NumbersPage numbers={data.part.numbers} twins={data.part.twins} />
 		{/if}
 	</div>
 </div>

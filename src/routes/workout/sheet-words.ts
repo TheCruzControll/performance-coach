@@ -4,6 +4,7 @@
  * the domain's copy.ts, which its test scans.
  */
 import type { OutboxStatus } from '#lib/client/workout/outbox-rules.ts';
+import { numberWord, upperFirst } from '#lib/ui/workout/set-screen-words.ts';
 
 /** What the clock's sheet says of the sync, in few words (§6.2). */
 function savedWords(status: OutboxStatus): string {
@@ -54,4 +55,20 @@ export function sessionMenuRows(session: { onswap: (() => void) | null; askHref:
 		...(session.onswap ? [{ id: 'menu-swap', label: 'Swap to a lighter session' }] : []),
 		{ id: 'menu-ask-coach', label: 'Ask the coach', href: session.askHref }
 	] as { id: string; label: string; href?: string }[];
+}
+
+/** S9 and Done count the open sets with one function (selectors.ts). */
+export { openPlanned } from '#lib/domain/workout/selectors.ts';
+
+/**
+ * S9's sentence (§5.4): the sets still open and what finishing here does with them. "Sixteen
+ * sets are still open. I’ll keep the one you logged and leave the rest as not done.", "One set is
+ * still open. I’ll keep the five you logged and leave it as not done.", and with nothing logged,
+ * "Three sets are still open. Nothing is logged yet, so it finishes with nothing done."
+ */
+export function finishEarlyWords({ open, logged }: { open: number; logged: number }): string {
+	const still = `${upperFirst(numberWord(open))} ${open === 1 ? 'set is' : 'sets are'} still open.`;
+	return logged === 0
+		? `${still} Nothing is logged yet, so it finishes with nothing done.`
+		: `${still} I’ll keep the ${numberWord(logged)} you logged and leave ${open === 1 ? 'it' : 'the rest'} as not done.`;
 }

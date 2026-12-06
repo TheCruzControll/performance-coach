@@ -173,6 +173,7 @@ export const RESET_ROOTS = [
 	'agent_model_calls',
 	'agent_tool_calls',
 	'coach_notes',
+	'coach_memory_forgotten',
 	'strength_week_rollups'
 ] as const;
 
