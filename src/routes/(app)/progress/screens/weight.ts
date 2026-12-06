@@ -12,17 +12,18 @@
  */
 import { MONTHLY_AFTER_WEEKS } from '#lib/domain/analytics/periods.ts';
 import { STALE_DAYS, TOLERANCE } from '#lib/domain/analytics/weight.ts';
-import { goalLine, type MilestoneState } from '#lib/domain/analytics/weight-goal.ts';
+import { goalLine, isJudged } from '#lib/domain/analytics/weight-goal.ts';
 import { addDays, daysBetween, mondayOf, type IsoDate } from '#lib/domain/calendar.ts';
-import { DEFAULT_PERIOD, type Period } from '#lib/domain/analytics/period-names.ts';
+import type { Period } from '#lib/domain/analytics/period-names.ts';
 import { BODY_WEIGHT_RANGE } from '#lib/domain/profile/catalog.ts';
 import { cleanFloat } from '#lib/domain/units.ts';
+import type { LineChartData } from '#lib/ui/charts/line-model.ts';
 import { FURNITURE } from '#lib/ui/charts/palette.ts';
 import type { RecentWeighIn, WeightView } from '#lib/server/services/weight/read.ts';
+import { progressQuery } from '../params.ts';
 import { lookBackLabel, longerPeriod, slotWords } from '../progress-words.ts';
 import type {
 	FigureRow,
-	GuidedLineData,
 	ProgressScreen,
 	ScreenChart,
 	ScreenState,
@@ -54,16 +55,11 @@ import { row } from './parts.ts';
 export const ENTRY_ROWS = 2;
 
 const TITLE = 'Body weight trend';
-/** The milestone states that are a verdict on the trend as it is now, which a stale trend cannot give. */
-const STILL_JUDGED: ReadonlySet<MilestoneState> = new Set(['ahead', 'on_track', 'behind']);
 const GOAL_LINE_SUMMARY = ', against your goal’s line';
 
-/**
- * The weight view's own link, as params.ts's progressQuery writes one for the other views: the
- * default period is left out. (params.ts lists the view from v2/18c; its helper takes that list.)
- */
+/** The weight view's own link, as every view's: the default period is left out. */
 export const weightHref = (period: Period): string =>
-	`/progress?view=weight${period === DEFAULT_PERIOD ? '' : `&period=${period}`}`;
+	`/progress${progressQuery({ view: 'weight', period })}`;
 
 /** A slot of the chart: where it starts and the last day it may read (the week's Sunday, the month's end). */
 interface Slot {
@@ -118,10 +114,10 @@ export function slotPoints(
 	});
 }
 
-/** The goal as the sentence reads it; null with none, or when its verdict is `no_data`. */
+/** The goal as the sentence reads it; null with none, or when it is not judged (`no_data` or `stale`). */
 function goalFacts(view: WeightView): GoalFacts | null {
 	const goal = view.goal;
-	if (!goal || goal.status.verdict === 'no_data') return null;
+	if (!goal || !isJudged(goal.status)) return null;
 	return {
 		direction: goal.direction,
 		targetWeight: goal.targetWeight,
@@ -223,7 +219,7 @@ export function weightScreen(view: WeightView): ProgressScreen {
 			stale,
 			plan
 		});
-		const data: GuidedLineData = {
+		const data: LineChartData = {
 			title: TITLE,
 			unit,
 			plain: true,
@@ -347,13 +343,14 @@ export function weightScreen(view: WeightView): ProgressScreen {
 				`By ${longDay(goal.targetOn, today)}, from ${bodyWeightText(goal.startWeight, unit)} on ${longDay(goal.startOn, today)}`
 			)
 		);
-		// A stale weight says when and no verdict (D9): no pace is asked of it, and no milestone still
-		// ahead is judged on the trend it holds. A milestone already hit or missed was judged on its day.
-		const needed = goal.status.verdict === 'no_data' || stale ? null : goal.status.requiredRate;
+		// A stale weight says when and no verdict (D9). That is the domain's rule (weight-goal.ts, 5):
+		// a stale trend has the status `stale`, with no verdict and no required rate, and judges no
+		// milestone on the number it holds, one still ahead or one whose day fell in the gap, so the
+		// figures here say what the coach and the weekly review say.
+		const needed = isJudged(goal.status) ? goal.status.requiredRate : null;
 		if (needed !== null)
 			figures.push(figure('needed', 'Needed a week', needed, signedWeightText(needed, unit)));
 		for (const milestone of goal.milestones) {
-			const judged = stale && STILL_JUDGED.has(milestone.status) ? 'no_data' : milestone.status;
 			const text = bodyWeightText(milestone.weight, unit);
 			figures.push(
 				row({
@@ -363,7 +360,7 @@ export function weightScreen(view: WeightView): ProgressScreen {
 					value: text,
 					label: `Milestone, ${longDay(milestone.day, today)}, ${text}`,
 					dataValue: cleanFloat(milestone.weight, 2),
-					notes: [{ text: MILESTONE_WORDS[judged] }]
+					notes: [{ text: MILESTONE_WORDS[milestone.status] }]
 				})
 			);
 		}
@@ -373,7 +370,8 @@ export function weightScreen(view: WeightView): ProgressScreen {
 			? []
 			: [METHOD_TREND, ...(aboutGoal ? [methodOnCourse(unit), METHOD_MILESTONES] : [])];
 	const twins: Twin[] = [];
-	if (history && drawn.length > 0) {
+	// The twin is the chart's numbers, so it stands where the chart does: a line needs two points.
+	if (chart !== null) {
 		twins.push({
 			testid: 'chart-weight',
 			title: TITLE,

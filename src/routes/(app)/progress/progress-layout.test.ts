@@ -229,7 +229,13 @@ describe('the test cookie', () => {
 		expect(reads).toEqual({});
 		env.testRoutes = true;
 		const failing = readsFor({ get: () => 'progress' }, 'view');
-		expect(Object.keys(failing).sort()).toEqual(['general', 'overview', 'running', 'strength']);
+		expect(Object.keys(failing).sort()).toEqual([
+			'general',
+			'overview',
+			'running',
+			'strength',
+			'weight'
+		]);
 		expect(() => (failing.overview as () => never)()).toThrow('Forced failure (test routes)');
 		// Another page's failure cookie leaves Progress alone.
 		expect(readsFor({ get: () => 'progress-exercise' }, 'home')).toEqual({});
@@ -243,7 +249,8 @@ describe('the test cookie', () => {
 				'general',
 				'overview',
 				'running',
-				'strength'
+				'strength',
+				'weight'
 			]);
 	});
 
@@ -262,6 +269,6 @@ describe('the test cookie', () => {
 		await pageLoad(asPage(eventAt('/progress?view=load', PROGRESS, 'progress-view').event));
 		const [layoutDeps, pageDeps] = loadProgress.mock.calls.map(([, , , deps]) => deps as object);
 		expect(layoutDeps, 'the layout’s read').toEqual({});
-		expect(Object.keys(pageDeps!), 'the page’s read').toHaveLength(4);
+		expect(Object.keys(pageDeps!), 'the page’s read').toHaveLength(5);
 	});
 });

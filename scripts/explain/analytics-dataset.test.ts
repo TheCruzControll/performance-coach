@@ -11,8 +11,11 @@ import {
 	ANALYTICS_SEED,
 	generateAnalyticsDataset,
 	generateReviewHistory,
+	generateWeightHistory,
 	REVISIONS_MAX,
 	SUPERSEDED_SHARE,
+	WEIGH_INS_A_WEEK,
+	WEIGHED_THROUGH,
 	type ReviewTemplates
 } from './analytics-dataset';
 
@@ -114,6 +117,43 @@ describe('the analytics explain dataset', { timeout: 30_000 }, () => {
 		const set = data.setRecords.find((s) => s.clientMutationId === edit.clientMutationId)!;
 		expect(set.weight).toBe(edit.weight);
 		expect(set.e1rmKg).toBe(edit.e1rmKg);
+	});
+});
+
+describe('the analytics owner’s weight history (v2/18c)', () => {
+	const history = generateWeightHistory(OWNER);
+
+	it('is two years of weigh-ins, five a week, one a day, oldest first, ending on the run’s today', () => {
+		expect(history.ownerId).toBe(OWNER);
+		const days = history.entries.map((e) => e.measuredOn);
+		expect(new Set(days).size).toBe(days.length);
+		expect([...days].sort()).toEqual(days);
+		expect(days[0]).toBe(FIRST_MONDAY);
+		expect(days.at(-1)).toBe(WEIGHED_THROUGH);
+		// Five a week for every week but the last, which holds Monday to Wednesday.
+		expect(history.entries.length).toBe((WEEKS - 1) * WEIGH_INS_A_WEEK + 3);
+		expect(history.entries.length).toBeGreaterThan(520);
+		for (const { value } of history.entries) {
+			expect(value).toBeGreaterThan(70);
+			expect(value).toBeLessThan(95);
+		}
+	});
+
+	it('is the same every time: no random numbers', () => {
+		expect(generateWeightHistory(OWNER)).toEqual(history);
+	});
+
+	it('holds an active loss goal around the last weigh-in, with milestones strictly between its ends', () => {
+		const { goal, milestones } = history;
+		expect(goal.startOn).toBe(addDays(WEIGHED_THROUGH, -84));
+		expect(goal.targetOn).toBe(addDays(WEIGHED_THROUGH, 70));
+		expect(goal.targetWeight).toBeLessThan(goal.startWeight);
+		expect(milestones.length).toBeGreaterThan(0);
+		for (const m of milestones) {
+			expect(m.onDate > goal.startOn && m.onDate < goal.targetOn).toBe(true);
+			expect(m.weight < goal.startWeight && m.weight > goal.targetWeight).toBe(true);
+		}
+		expect(new Set(milestones.map((m) => m.onDate)).size).toBe(milestones.length);
 	});
 });
 

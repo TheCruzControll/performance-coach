@@ -95,8 +95,9 @@
  *
  * Known defects (docs/known-issues.md, "Season journey defects") are marked with knownDefect where
  * the story meets them: each asserts the right behaviour, passes while that fails, and fails the
- * story once it is fixed. Open: S1 and S2, and S9, which is an open product question for the
- * owner rather than a settled defect. Fixed and asserted plainly: S4 (#670),
+ * story once it is fixed. Open: S2, and S9, which is an open product question for the
+ * owner rather than a settled defect. Fixed and asserted plainly: S1 (v2/18c), in act 6, the
+ * Body weight row opens its view; S4 (#670),
  * each run's and class's finish sheet and Progress's load; S5 (#668) and S7 (#669), in act 7; S8,
  * in act 6, each main lift's stored share the one the next block's preview states; S3, in act 3,
  * week 1's review shortening week 2's runs planned by time, in whole minutes; S10, in acts 1 and
@@ -190,6 +191,25 @@ export const STORY =
 
 /** The owner's today, as the server reads it (PROGRAM_TZ). */
 const today = () => localDay(new Date(), PROGRAM_TZ);
+
+const MONTH_NAMES = [
+	'January',
+	'February',
+	'March',
+	'April',
+	'May',
+	'June',
+	'July',
+	'August',
+	'September',
+	'October',
+	'November',
+	'December'
+];
+
+/** A weigh-in's day as Body weight says it, apart from the app's words: 'Monday 16 November'. */
+const longWeighInDay = (day: IsoDate) =>
+	`${WEEKDAY_INFO[weekdayOf(day)].label} ${Number(day.slice(8))} ${MONTH_NAMES[Number(day.slice(5, 7)) - 1]}`;
 
 /**
  * A screen of the story: nothing scrolls sideways, and its shot is kept when it is its act's
@@ -2859,13 +2879,21 @@ async function act6(page: Page, testInfo: TestInfo, story: Story) {
 
 	await test.step('6. Progress shows the whole story: every complete week, equal to the oracle', async () => {
 		await openTab(page, 'Progress');
-		// The home's sentence is there; the weight trend the owner logged for six weeks is not a
-		// link on it yet (S1: the Body weight row has no link until v2/18).
+		// The home's sentence is there, and the weight the owner logged for six weeks is a row on it
+		// (S1, closed by v2/18c): its link opens Body weight, whose newest weigh-in is the story's last.
 		await expect(page.getByTestId('progress-statement')).toBeVisible();
-		const weight = await page.getByRole('link', { name: /^body weight/i }).count();
-		await knownDefect('S1', 'Progress shows the body-weight trend, in a Weight view', () =>
-			expect(weight, 'a Weight view on Progress').toBe(1)
-		);
+		const weight = page.getByRole('link', { name: /^Body weight, \d+\.\d\skg/ });
+		await expect(weight).toHaveAttribute('href', '/progress?view=weight');
+		await weight.click();
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-view', 'weight');
+		await expect(page).toHaveTitle('Body weight · Progress · Performance Coach');
+		await expect(page.getByTestId('progress-statement')).toBeVisible();
+		const newest = story.weights.at(-1)!;
+		const first = page.getByTestId('weigh-in').first();
+		await expect(first).toContainText(longWeighInDay(newest.day));
+		await expect(first).toContainText(`${newest.kg.toFixed(1)} kg`);
+		await page.goBack();
+		await expect(page.getByTestId('progress-screen')).toHaveAttribute('data-page', 'home');
 		const monday = mondayOf(today());
 		const o = await figuresBetween(addDays(monday, -84), addDays(monday, -1), today());
 		await page.waitForLoadState('networkidle');

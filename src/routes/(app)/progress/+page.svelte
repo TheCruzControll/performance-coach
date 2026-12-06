@@ -22,6 +22,11 @@
   home from a view, after its read failed, or when the view is read on another day than the list.
   The old home shows meanwhile; a failed one waits for the new read instead of saying it failed.
   Each view has its own title ('Strength · Progress'), which SvelteKit announces on a switch.
+
+  Body weight (v2/18c) is a view like the others, with its own rows (WeightRows, the `body`
+  snippet) and no period on a phone (PeriodLine `periodAt="desk"`: the period is the list's line at
+  a desk, and changes on the home). Its screen fills the window above the tab bar, so what stands
+  at its foot (the one button, from v2/18d; nothing yet, v2/18c) is at the foot of a phone.
 -->
 <script lang="ts">
 	import { onMount, type ComponentProps } from 'svelte';
@@ -44,6 +49,7 @@
 	import PeriodLine from './PeriodLine.svelte';
 	import ProgressList from './ProgressList.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
+	import WeightRows from './WeightRows.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -178,6 +184,13 @@
 	}
 </script>
 
+<!-- Body weight's own rows: the newest weigh-ins, drawn in place of a view's rows. -->
+{#snippet weightRows()}
+	{#if data.screen?.weight}
+		<WeightRows rows={data.screen.weight.rows} data-testid="weight-rows" />
+	{/if}
+{/snippet}
+
 <svelte:head>
 	<title>{progressTitle(data.view)} · Performance Coach</title>
 </svelte:head>
@@ -205,7 +218,15 @@
 	/>
 
 	<header class="head">
-		<PeriodLine bind:this={line} {back} period={data.period} {keep} {offline} {sheet} />
+		<PeriodLine
+			bind:this={line}
+			{back}
+			period={data.period}
+			{keep}
+			{offline}
+			{sheet}
+			periodAt={data.view === 'weight' ? 'desk' : 'always'}
+		/>
 		<h1 class="title">Progress</h1>
 		{#if split && home}<p class="subline" data-testid="progress-subline">
 				{home.list.subline}
@@ -240,6 +261,13 @@
 					<ProgressList list={home.list} views={!home.screen.state} />
 				{/snippet}
 			</ProgressScreen>
+		{:else if data.screen?.weight}
+			<!-- No rows (nothing logged yet) draws no list and none of its room. -->
+			<ProgressScreen
+				screen={data.screen}
+				period={data.period}
+				body={data.screen.weight.rows.length > 0 ? weightRows : undefined}
+			/>
 		{:else if data.screen}
 			<ProgressScreen screen={data.screen} period={data.period} />
 		{/if}
@@ -251,6 +279,14 @@
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
+	}
+
+	/* Body weight fills the window above the tab bar, so what stands at its foot is at the foot of a
+	   phone (Today's rule); a desk's column is as tall as its content. */
+	@media (width < 64rem) {
+		.progress[data-view='weight'] {
+			min-height: calc(100svh - var(--nav-inset-bottom) - var(--safe-top) - var(--space-12));
+		}
 	}
 
 	/* The page's title: for a screen reader below 1024 px and in one column, as Today's. */

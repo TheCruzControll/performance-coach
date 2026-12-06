@@ -357,3 +357,57 @@ export async function expectAuthColumn(
 	expect(titleSize, `the title is ${titlePx}px at a desk`).toBe(`${titlePx}px`);
 	await expectNoSideScroll(page);
 }
+
+/** A part of a column, by a CSS selector inside it, measured by its lines of words or its box. */
+export interface Part {
+	at: string;
+	by: 'words' | 'box';
+}
+
+/**
+ * The space down `column` from the foot of `above` to the top of `below`, in px. Words are
+ * measured by their lines, not by their box: a grid that stretches its rows to a taller column
+ * beside it opens the space between the words while the boxes still touch. A block's lines start
+ * at the top of its content box, each its line-height tall; visually hidden words are not drawn.
+ */
+export function gapBetween(column: Locator, above: Part, below: Part): Promise<number> {
+	return column.evaluate(
+		(root, [upper, lower]) => {
+			const edges = ({ at, by }: { at: string; by: string }) => {
+				const el = root.querySelector(at);
+				if (!el) throw new Error(`${at} is not in the column`);
+				const box = el.getBoundingClientRect();
+				if (by === 'box') return { top: box.top, bottom: box.bottom };
+				const style = getComputedStyle(el);
+				const top = box.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+				const line = style.lineHeight.endsWith('px')
+					? parseFloat(style.lineHeight)
+					: parseFloat(style.lineHeight) * parseFloat(style.fontSize);
+				const lines = new Set<number>();
+				const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+				for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+					if (node.parentElement?.closest('.visually-hidden')) continue;
+					const range = document.createRange();
+					range.selectNodeContents(node);
+					for (const rect of range.getClientRects())
+						if (rect.width > 0) lines.add(Math.floor((rect.top + rect.height / 2 - top) / line));
+				}
+				if (lines.size === 0) throw new Error(`${at} draws no words`);
+				return { top, bottom: top + lines.size * line };
+			};
+			return edges(lower).top - edges(upper).bottom;
+		},
+		[above, below] as const
+	);
+}
+
+/** Each named gap down `column` is its px within 1 px (spec 8.2); every one that is not, at once. */
+export async function expectGaps(column: Locator, gaps: [string, Part, Part, number][]) {
+	await column.page().evaluate(() => document.fonts.ready);
+	const off: string[] = [];
+	for (const [name, above, below, px] of gaps) {
+		const gap = await gapBetween(column, above, below);
+		if (Math.abs(gap - px) > 1) off.push(`${name}: ${gap.toFixed(1)} px, not ${px}`);
+	}
+	expect(off).toEqual([]);
+}
