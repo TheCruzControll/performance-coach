@@ -13,9 +13,12 @@
  * how many days are ticked, and waits for one.
  * v2/05f: injuries has no skip link (Q9: Continue with none stores none); exercises' and body's
  * skip links say what happens instead (§3.10).
+ * v2/05g: the review says what Start coaching needs and is missing (`reviewGaps`, §4.11): its
+ * lede counts the gaps, and its button says the first one's words and goes to it.
  */
 import { RUNNING_DISCIPLINES, type Discipline } from '#lib/domain/profile/catalog.ts';
 import type { OnboardingStep } from '#lib/domain/profile/onboarding.ts';
+import type { TrainingProfile } from '#lib/domain/profile/types.ts';
 import { inWords } from '#lib/ui/count-words.ts';
 
 export type QuestionId =
@@ -396,14 +399,19 @@ function daysTicked(section: unknown): number {
 	return Array.isArray(days) ? new Set(days).size : 0;
 }
 
+/** A count in words with its first letter capitalised: "Six", "One". */
+function countWords(n: number): string {
+	const words = inWords(n);
+	return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
 /**
  * Days' button (§3.10): the days ticked in words, "Six days, continue", "One day, continue"; null
  * with none ticked, when it reads "Continue" and is disabled (Paper, "Goals empty"'s rule).
  */
 export function daysButton(ticked: number): string | null {
 	if (ticked === 0) return null;
-	const n = inWords(ticked);
-	return `${n.charAt(0).toUpperCase()}${n.slice(1)} ${ticked === 1 ? 'day' : 'days'}, continue`;
+	return `${countWords(ticked)} ${ticked === 1 ? 'day' : 'days'}, continue`;
 }
 
 const DAYS: Question = {
@@ -448,7 +456,7 @@ const BODY: Question = {
 	lede: 'Only for fuelling and weight targets. It never overrides your training.',
 	layout: 'top',
 	skip: { label: 'Skip, plan without it', does: 'step' },
-	fields: ['birthYear', 'nutritionPhase', 'targetWeight', 'targetDate']
+	fields: ['bodyWeight', 'birthYear', 'nutritionPhase', 'targetWeight', 'targetDate']
 };
 
 const REVIEW: Question = {
@@ -460,6 +468,45 @@ const REVIEW: Question = {
 	button: 'Start coaching',
 	fields: ['goals', 'schedule']
 };
+
+/**
+ * Something Start coaching needs that the review is missing (§4.11; Paper, "Review", "Something
+ * missing"): its row's one red line, and while it is the first, the button's words and where the
+ * button goes (the step, and its question), returning to the review.
+ */
+export interface Gap {
+	step: 'goals' | 'schedule';
+	/** What to do, in the owner's terms: the red line, and the button's words. */
+	words: string;
+	/** The question of the step the button opens (`?q=`), when it says which. */
+	question?: QuestionId;
+}
+
+/** Every gap the review can show, in the order the button goes to them. */
+const GAPS: readonly Gap[] = [
+	{ step: 'goals', words: 'Add a goal' },
+	{ step: 'schedule', words: 'Pick your days', question: 'days' }
+];
+
+/**
+ * What Start coaching needs and the review is missing, first one first: no open goal, or no days
+ * a week, in the profile as it loaded; or either named by Start coaching's refusal (`errors`, the
+ * services' check, which still runs), for a change made elsewhere since the review loaded.
+ */
+export function reviewGaps(
+	profile: Pick<TrainingProfile, 'goals' | 'schedule'>,
+	errors: Readonly<Record<string, string>> = {}
+): Gap[] {
+	const missing: Record<Gap['step'], boolean> = {
+		goals: !profile.goals.some((goal) => goal.priority !== null),
+		schedule: !profile.schedule.daysPerWeek
+	};
+	return GAPS.filter((gap) => missing[gap.step] || errors[gap.step] !== undefined);
+}
+
+/** The review's lede while something is missing (§3.10): "One thing left before I can plan." */
+export const gapsLede = (gaps: number): string =>
+	`${countWords(gaps)} ${gaps === 1 ? 'thing' : 'things'} left before I can plan.`;
 
 /**
  * The questions a step asks, in order. The specifics step asks Running and Muay Thai, each only

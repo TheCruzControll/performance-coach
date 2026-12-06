@@ -26,43 +26,53 @@
   gives the step's own answer "I don't know my numbers" and saves it, offered only with no lift,
   the draft as it was again if that save fails. The second tap of a double tap is not a skip of
   the question it showed. The body is told it is asked as a step (`setup`) and which question is
-  shown (`question`), and lays itself out as Paper's first run draws it.
+  shown (`question`), and lays itself out as Paper's first run draws it. `?q=` opens a question
+  of the step (the review's rows open Days, Where, Running or Muay Thai by it), from the server's
+  render on; it only shows it.
   Back and Finish later save a step that differs from what the server holds first, without marking
   it done (Days with no day ticked as stored), and leave even when it cannot save yet; whether they
   save is decided before the days a week are set, so a week left as it was keeps them; what they
   save is posted as a copy, the screen left as it was until the page goes. Opened from
-  the review's Edit, Back, Continue and Skip return to the review. A return visit's resume line and
-  its "Pick up there" link sit under the welcome's question. An editor may open sub-screens of its
-  own (subscreens.svelte.ts): while one is open, Back reads the sub-screen's back words and closes
-  it, and its title and lede take the question's place; another question closes them.
+  one of the review's rows, Back, Continue and Skip return to the review; opened at a later
+  question (`?q=muay-thai`), Back on that question returns to the review too. The review's body is
+  a line per answer (steps/ReviewList.svelte), and what Start coaching needs and is missing (no
+  open goal, no days a week, or either named by its refusal) is its row's red line: the lede says
+  how many things are left and describes the button, which says the first one's words ("Pick your
+  days") and goes to it, taking the focus when Start coaching was refused. A return visit's resume
+  line and its "Pick up there" link sit under the welcome's question. An editor may open
+  sub-screens of its own (subscreens.svelte.ts): while one is open, Back reads the sub-screen's
+  back words and closes it, and its title and lede take the question's place; another question
+  closes them.
 
   From 64 rem the step is a 480 px column centred across the window and anchored at its top, below
   the header band, with Back and Finish later at the window's corners, the segments 2 px tall and
   the button 260 px wide, and no sticky actions. The column is the window's height (the bounded
-  desk frame of the v2/05a amendment, an interim until 05g): the body takes the room that is left
-  and scrolls inside the column, and the actions sit under it, in the window. The page does not
+  desk frame of the v2/05a amendment, kept by 05g: Kit's whole list, many classes or favourites are
+  taller than a window): the body takes the room that is left and scrolls inside the column, and
+  the actions sit under it, in the window. The page does not
   scroll at a desk, unless the window is too short for the rest of the step and the body's floor
   (7.5 rem): then the page scrolls, rather than the body shrinking to nothing (docs/known-issues.md).
 -->
 <script lang="ts">
-	import { onMount, tick, type Component, type ComponentProps } from 'svelte';
+	import { onMount, tick, untrack, type Component, type ComponentProps } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { SectionForm } from '#lib/client/section-form.svelte.ts';
 	import { previousStep, STEP_INFO, type OnboardingStep } from '#lib/domain/profile/onboarding.ts';
 	import type { Goal, TrainingProfile } from '#lib/domain/profile/types.ts';
 	import Button from '#lib/ui/components/Button.svelte';
 	import Icon from '#lib/ui/components/Icon.svelte';
-	import { loadSummary, type SectionContext, type SectionEditor } from '#lib/ui/profile/editors.ts';
-	import type ProfileSummary from '#lib/ui/profile/ProfileSummary.svelte';
+	import type { SectionContext, SectionEditor } from '#lib/ui/profile/editors.ts';
 	import type { SectionKey } from '#lib/ui/profile/sections.ts';
 	import { provideSubScreens } from '#lib/ui/profile/subscreens.svelte.ts';
 	import { fromReviewHref, stepHref, todayHref } from '../paths';
 	import {
+		gapsLede,
 		inPlayFor,
 		questionOf,
 		questionsFor,
 		restoreFields,
 		resumeLine,
+		reviewGaps,
 		savedOnLeaving,
 		settleDraft,
 		storeAfter,
@@ -71,8 +81,9 @@
 		type InPlay,
 		type StepStore
 	} from '../questions';
-	import { bodyFor } from './bodies';
+	import { bodyFor, loadReview } from './bodies';
 	import { StepQuestions } from './questions.svelte.ts';
+	import type ReviewList from './steps/ReviewList.svelte';
 
 	interface Props {
 		step: OnboardingStep;
@@ -86,7 +97,7 @@
 		context: SectionContext | null;
 		/** On review: the whole training profile. */
 		profile: TrainingProfile | null;
-		/** Opened from the review's Edit: Back, Continue and Skip return to the review. */
+		/** Opened from one of the review's rows: Back, Continue and Skip return to the review. */
 		fromReview: boolean;
 		/** On a return visit to the welcome: the furthest step advanced, to pick up at. */
 		resume: OnboardingStep | null;
@@ -107,6 +118,7 @@
 		resume,
 		question
 	}: Props = $props();
+	const id = $props.id();
 
 	const index = $derived(steps.indexOf(step));
 	const previous = $derived(fromReview ? 'review' : previousStep(steps, step));
@@ -122,18 +134,27 @@
 	const inPlay: InPlay = $derived(
 		inPlayFor(context?.disciplines ?? [], key === 'specifics' ? saved : null)
 	);
-	const questions = new StepQuestions(() => questionsFor(step, inPlay));
-	// `?q=` opens its question, when the step asks it (again when the URL's question changes).
+	// `?q=` opens its question, when the step asks it: from the start, so the server renders it too,
+	// and again when the URL's question changes.
+	const questions = new StepQuestions(
+		() => questionsFor(step, inPlay),
+		untrack(() => question)
+	);
 	$effect.pre(() => questions.show(question));
 	const shown = $derived(questions.current);
-	/** Back goes to the question before on a step with several; to the step before otherwise. */
-	const hasBack = $derived(Boolean(subs.top) || !questions.first || previous !== null);
+	/**
+	 * Back shows the question before on a step with several, but not on its first, nor on the one
+	 * the review opened (`?q=`, spec §7): there it leaves the step, to the review.
+	 */
+	const backInStep = $derived(!questions.first && !(fromReview && shown.id === question));
+	const hasBack = $derived(Boolean(subs.top) || backInStep || previous !== null);
 
 	let Editor = $state<SectionEditor['Editor'] | null>(null);
-	let Summary = $state<Component<ComponentProps<typeof ProfileSummary>> | null>(null);
+	let Review = $state<Component<ComponentProps<typeof ReviewList>> | null>(null);
 	let form = $state<SectionForm<unknown> | null>(null);
 	let failed = $state(false);
 	let alert = $state<HTMLElement>();
+	let actions = $state<HTMLElement>();
 	let heading = $state<HTMLElement>();
 	let body = $state<HTMLElement>();
 	let afterSave: SectionEditor['afterSave'];
@@ -184,18 +205,29 @@
 	);
 	const answered = $derived(answer !== null && section != null && answer.given(section));
 
+	/**
+	 * On review: what Start coaching needs and is missing, from the profile as it loaded and from
+	 * its refusal (§4.11). The lede counts them, and the button is the first one's way there,
+	 * described by the lede: a refused Start coaching focuses it, and a screen reader then hears
+	 * what is left, not only the link's name (spec §10.1, 05g).
+	 */
+	const gaps = $derived(key === null && profile ? reviewGaps(profile, form?.errors) : []);
+	const gap = $derived(gaps[0] ?? null);
+
 	const lede = $derived(
 		resume
 			? resumeLine(resume)
-			: shown.ledeWithGoal && hasOpenGoal
-				? shown.ledeWithGoal
-				: shown.ledeAnswered && answered
-					? shown.ledeAnswered
-					: shown.ledeUnticked && !ticksUsualKit(section)
-						? shown.ledeUnticked
-						: shown.lede
+			: gaps.length
+				? gapsLede(gaps.length)
+				: shown.ledeWithGoal && hasOpenGoal
+					? shown.ledeWithGoal
+					: shown.ledeAnswered && answered
+						? shown.ledeAnswered
+						: shown.ledeUnticked && !ticksUsualKit(section)
+							? shown.ledeUnticked
+							: shown.lede
 	);
-	const label = $derived(fitted ?? shown.button ?? 'Continue');
+	const label = $derived(gap?.words ?? fitted ?? shown.button ?? 'Continue');
 
 	// A new question or sub-screen opens at its top. At a desk the body is what scrolls (the page
 	// does not, so `window.scrollTo` cannot reach it), and it would keep the last one's scroll.
@@ -206,11 +238,11 @@
 
 	onMount(async () => {
 		try {
-			const [editor, summary, { SectionForm }, { warmValidation }] = await Promise.all([
+			const [editor, review, { SectionForm }, { warmValidation }] = await Promise.all([
 				// Left out of the server build, which renders an empty body (as on Profile): while the
 				// server can reach a body, SvelteKit links its CSS into the page.
 				import.meta.env.SSR || key === null ? null : bodyFor(step, key),
-				import.meta.env.SSR || key !== null ? null : loadSummary(),
+				import.meta.env.SSR || key !== null ? null : loadReview(),
 				import('#lib/client/section-form.svelte.ts'),
 				import('#lib/client/profile-form.ts')
 			]);
@@ -220,7 +252,7 @@
 			store = storeOf(form.value);
 			loaded = store.asStored;
 			Editor = editor?.Editor ?? null;
-			Summary = summary?.default ?? null;
+			Review = review?.default ?? null;
 			afterSave = editor?.afterSave;
 			afterStore = editor?.stored;
 			settle = editor?.settle;
@@ -232,7 +264,7 @@
 
 	/**
 	 * Messages about the step as a whole (no goal yet), else the form's own. On review, what
-	 * Start coaching needs is shown on the block it belongs to instead.
+	 * Start coaching needs is the red line of the row it belongs to instead (`gaps`).
 	 */
 	const messages = $derived.by(() => {
 		if (!form) return [];
@@ -300,6 +332,12 @@
 			questions.show(holder.id);
 		}
 		await tick();
+		// Start coaching refused for something missing (a change made elsewhere since the review
+		// loaded): the button now says what and goes there, and takes the focus (§4.11).
+		if (!outcome.ok && gap) {
+			actions?.querySelector<HTMLElement>('[data-testid="step-continue"]')?.focus();
+			return false;
+		}
 		// A field of the question shown, under one of its sub-screens (a heart rate under Recent
 		// races): the sub-screen closes, so the field's red line is there when the focus reaches it.
 		if (holder && subs.top && !invalidShown()) {
@@ -424,7 +462,7 @@
 			>
 				<Icon name="chevron-left" size={16} />{subs.top.back}
 			</button>
-		{:else if !questions.first}
+		{:else if backInStep}
 			<button
 				type="button"
 				class="back-link"
@@ -493,7 +531,9 @@
 			{#if subs.top?.lede}
 				<p class="lede">{subs.top.lede}</p>
 			{:else if lede}
-				<p class="lede" data-testid={resume ? 'resume-line' : undefined}>{lede}</p>
+				<p class="lede" id="{id}-lede" data-testid={resume ? 'resume-line' : undefined}>
+					{lede}
+				</p>
 			{/if}
 		{/if}
 	</div>
@@ -526,8 +566,8 @@
 					question={shown.id}
 					setup
 				/>
-			{:else if Summary && form && profile}
-				<Summary {profile} {steps} errors={form.errors} href={fromReviewHref} />
+			{:else if Review && form && profile}
+				<Review {profile} {steps} {gaps} />
 			{:else}
 				<span class="visually-hidden">Loading {shown.title}…</span>
 			{/if}
@@ -536,18 +576,22 @@
 		<!-- The foot layout has its room above the question alone (one room, §3.2). -->
 		{#if shown.layout !== 'foot'}<div class="room"></div>{/if}
 
-		<div class="actions" class:foot={shown.layout !== 'top'}>
+		<div class="actions" class:foot={shown.layout !== 'top'} bind:this={actions}>
 			{#if messages.length}
 				<p class="error" role="alert" tabindex="-1" bind:this={alert} data-testid="step-error">
 					{messages.join(' ')}
 				</p>
 			{/if}
+			<!-- On review with something missing, a link to the first gap: it needs no body loaded,
+			     and the lede, which says how many things are left, describes it. -->
 			<Button
 				size="lg"
 				block
 				loading={form?.busy}
-				disabled={blocked}
-				onclick={() => go(key === null ? '?/complete' : '?/save')}
+				disabled={gap ? false : blocked}
+				href={gap ? fromReviewHref(gap.step, gap.question) : undefined}
+				aria-describedby={gap ? `${id}-lede` : undefined}
+				onclick={gap ? undefined : () => go(key === null ? '?/complete' : '?/save')}
 				data-testid="step-continue">{label}</Button
 			>
 			{#if shown.skip && skipShown}
@@ -666,7 +710,7 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* A container, so the review's summary lays out by the room it has. */
+	/* A container, so a body lays out by the room it has. */
 	.body {
 		container-type: inline-size;
 		padding-top: var(--space-4);
@@ -755,7 +799,7 @@
 	 * From 64 rem the step is a 480 px column centred across the window, the window its canvas:
 	 * Back and Finish later at its corners, the segments short and thin, the actions in the flow
 	 * (no sticky foot), and the button 260 px wide under the form. The bounded desk frame (the v2/05a
-	 * amendment, an interim until 05g): the column is the window's height and anchored at its top,
+	 * amendment, kept by 05g): the column is the window's height and anchored at its top,
 	 * below the header band (the header's top, 40 px, its 44 px height, then 32 px), so the segments
 	 * and the title stay put while a body loads in. The body takes the room that is left and
 	 * scrolls inside the column; the actions sit under it, in the window. Every rule here is at a

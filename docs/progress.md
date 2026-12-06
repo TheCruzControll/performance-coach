@@ -136,10 +136,10 @@ and updates milestones.md.
 
 ## In flight
 
-- **Instrument v2 rows open or being built.** Two are open pull requests: `v2/05g` (the review,
-  PR 782, in its first fix round) and `v2/14g` (Progress at a desk, PR 783, in review). `v2/10g` is
-  being built, and `v2/10h` comes after it. `v2/08` and `v2/19` are complete. `v2/11` to `v2/13`,
-  `v2/15` to `v2/18` and `v2/20` wait on specs written from Paper (`plan/queue.md`).
+- **Instrument v2 rows open or being built.** One is an open pull request: `v2/14g` (Progress at
+  a desk, PR 783, in its first fix round). `v2/10g` is being built, and `v2/10h` comes after it.
+  `v2/05`, `v2/08` and `v2/19` are complete. `v2/11` to `v2/13`, `v2/15` to `v2/18` and `v2/20`
+  wait on specs written from Paper (`plan/queue.md`).
 - **Trend tiles say the total they need.** A Progress tile without enough data reads 'have of need'
   with the total a verdict requires ('Not enough data yet · 4 of 6 weeks'), where it read the points
   still missing ('4 of 2 weeks'). `classifyTrend` now returns `required` beside `needs` (the
@@ -439,6 +439,19 @@ and updates milestones.md.
   days a week as stored, so a later Back changes nothing, and Back or Finish later no longer show
   the stored days again while they save. Next: `v2/05g`. Its e2e run passed in `main`'s full
   run 47607216918.
+- **Instrument v2 first run, the review (`v2/05g`).** The last step is one line per answer, each
+  a link to the step that asks it and back: Goals, Training, Week ('Six days, about an hour') and
+  Where first, as drawn, then the name, lifts, running, Muay Thai, injuries, exercises and body
+  where answered, then Not told, the optional steps with nothing stored (of running and Muay
+  Thai, only the parts in play). With no goal or no days a week, that line is the one red line
+  ('Add a goal', 'Pick your days'), the lede says how many things are left, and the button says
+  the first and goes to it (Days through `?q=days`, which only opens a question, from the
+  server's render on; Back there returns to the review). A Start coaching refused for a change
+  made elsewhere turns its line red and moves the focus to the button, which the lede describes
+  for a screen reader. The old block per step is gone. From the review of `v2/05f`:
+  a pick that fills a list of favourites to 30 leaves the focus on the list's last × (in Profile
+  too), and the cap's note reads as Profile's. The desk frame stays bounded (Kit's whole list is
+  taller than a window). The e2e run is CI's to prove.
 - **Instrument v2 Security, Recovery codes and new codes (`v2/23b`).** Recovery codes is a screen
   of its own: the count is the answer, from the server, with a red line at three or fewer; 'Make
   new codes' asks for a passkey first, and the new set replaces the count in place, once, with
