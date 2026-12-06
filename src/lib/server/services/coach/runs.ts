@@ -370,6 +370,12 @@ export async function usageSummary(ownerId: string, deps: CoachDeps = {}): Promi
 	};
 }
 
+/** Whether `id` is one of the owner's runs: false for another owner's, an unknown id or no uuid. */
+export async function hasRun(ownerId: string, id: string, deps: CoachDeps = {}): Promise<boolean> {
+	const { db } = resolveDeps(deps);
+	return isUuid(id) && (await createAgentRunsRepository(db).run(ownerId, id)) !== null;
+}
+
 /** A page of the owner's runs, newest first; `nextBefore` continues it, null at its end. */
 export async function listRuns(
 	ownerId: string,

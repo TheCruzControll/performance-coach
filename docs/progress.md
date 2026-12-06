@@ -141,6 +141,30 @@ and updates milestones.md.
   `v2/18a` (a plain line's guide, PR 798) and `v2/18b` (Body weight's words, PR 799). Being
   built: `v2/16b` and `v2/17b`. `v2/05`, `v2/08`, `v2/14` and `v2/19` are complete, and `v2/10`
   is with `v2/10h`. `v2/11` to `v2/13` wait on room in the precache (`plan/queue.md`).
+- **Instrument v2 usage as today against the daily limit, and every answer as rows (`v2/20a`), the
+  first of seven for `v2/20`.** Usage is a page, `/coach/usage`, opened from a new About your coach
+  group at the end of History (`UsageButton` and `UsageSheet` are gone): one figure, what the daily
+  cap counts today, over 'today, of a $5.00 daily limit', then All time, Answers, Usual wait and
+  Every answer and the details, and one caption saying the figures are estimates (and what an
+  unpriced model counted). `/coach/usage/answers` lists each run (when, model and why it stopped,
+  how it went, what it cost), 20 at a time with Show older, then All time's rows and a closed
+  Every number. Both read stored runs in their own loads (`usage.server.ts`), so a row costs no
+  JavaScript; a load that fails is the statement 'Your usage didn’t load' with Try again, and
+  History's row says 'Opening…' while the page loads. The daily-limit reply gains a third row,
+  Usage · Limit reached. `GET /api/coach/runs` is unchanged. Q6 and Q7 are the defaults in
+  `docs/known-issues.md`. The e2e run, the budgets and the explain timings are CI's to prove.
+  Review fixes: a lookup's row says 'No model call' alone; a `before` that is no run of the
+  owner's opens the first page; Show older says what it loaded and, on the last page, hands focus
+  to the first new row; Try again, once it loads, focuses the page's heading, and says its
+  statement afresh when it fails again; a run's time breaks inside its column at 320 px; the
+  design page's budget notice expects its third row.
+- **The precache stops holding bytes no page fetches (`perf/precache-dupes`).** The root layout's
+  stylesheet (16.1 KB), which every page inlines, is left out of `shellFiles`; `ErrorView`'s
+  `OfflineToday` import is kept out of the server build, so `/offline` no longer inlines its 5.9 KB
+  of CSS; the brand strokes are left out of `precacheList`. About 22 KB and 3
+  files come back (estimated 286 files, 1,077.6 KB; the budgets job's figure on the pull request is
+  the measured one). The form validators and web-vitals stay precached, the owner's to decide
+  (known-issues). The budgets job and the offline e2e specs are CI's to prove.
 - **Instrument v2 Body weight, its words and screen (`v2/18b`), the second of six for `v2/18`.**
   Nothing draws it yet: the view, its page and its route are `v2/18c`. `weightScreen`
   (`src/routes/(app)/progress/screens/weight.ts`) turns the weight read into a `ProgressScreen`: one

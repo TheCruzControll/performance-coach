@@ -8,8 +8,9 @@ import type { CompletedBlock } from '#lib/domain/coach/index.ts';
 import { weighInKey } from '#lib/domain/coach/recorded.ts';
 import { parseRef, type SourceRef } from '#lib/domain/coach/sources.ts';
 import { MESSAGE_STATUS_LABEL, type MessageStatus } from '#lib/domain/coach/vocabulary.ts';
-import { addDays } from '#lib/domain/calendar.ts';
+import { addDays, daysBetween, weekdayOf } from '#lib/domain/calendar.ts';
 import { localDay } from '#lib/domain/dates.ts';
+import { WEEKDAY_INFO } from '#lib/domain/weekdays.ts';
 import { COMPOSER_MAX_CHARS } from '#lib/ui/coach/composer-keys.ts';
 import { shortDate } from '#lib/ui/program/words.ts';
 
@@ -152,6 +153,55 @@ export function whenWords(at: Date, now: Date, timeZone: string): string {
 /** When a conversation was archived, in the owner's zone: 'Archived today · 09:14', 'Archived Mon 2 Nov'. */
 export function archivedWords(at: Date, now: Date, timeZone: string): string {
 	return `Archived ${whenWords(at, now, timeZone).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}`;
+}
+
+const MONTH_SHORT = [
+	'Jan',
+	'Feb',
+	'Mar',
+	'Apr',
+	'May',
+	'Jun',
+	'Jul',
+	'Aug',
+	'Sep',
+	'Oct',
+	'Nov',
+	'Dec'
+];
+
+/** A calendar day as '2 Nov', or '21 Oct 2025' with its year. */
+function dayMonth(day: string, withYear: boolean): string {
+	const [year, month, date] = day.split('-').map(Number) as [number, number, number];
+	return `${date} ${MONTH_SHORT[month - 1]}${withYear ? ` ${year}` : ''}`;
+}
+
+/**
+ * A list row's day (v2/20, section 3.2), in the owner's zone: 'Today', 'Yesterday', the weekday's
+ * name for the five days before ('Sunday'), then '2 Nov' for the rest of this year and '21 Oct
+ * 2025' for an earlier one.
+ */
+export function listDay(at: Date, now: Date, timeZone: string): string {
+	const day = localDay(at, timeZone);
+	const today = localDay(now, timeZone);
+	const ago = daysBetween(day, today);
+	if (ago === 0) return 'Today';
+	if (ago === 1) return 'Yesterday';
+	if (ago >= 2 && ago <= 6) return WEEKDAY_INFO[weekdayOf(day)].label;
+	return dayMonth(day, day.slice(0, 4) !== today.slice(0, 4));
+}
+
+/**
+ * When a coach run started (v2/20, section 3.2), in the owner's zone: 'Today, 09:14', 'Yesterday,
+ * 18:30', else 'Mon 2 Nov, 18:30'.
+ */
+export function runWhen(at: Date, now: Date, timeZone: string): string {
+	const day = localDay(at, timeZone);
+	const today = localDay(now, timeZone);
+	const time = timeOf(at, timeZone);
+	if (day === today) return `Today, ${time}`;
+	if (day === addDays(today, -1)) return `Yesterday, ${time}`;
+	return `${shortDate(day)}, ${time}`;
 }
 
 const isBlocks = (value: unknown): value is CompletedBlock[] =>

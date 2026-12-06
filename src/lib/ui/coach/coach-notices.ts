@@ -77,6 +77,13 @@ export const ELSEWHERE: readonly Elsewhere[] = [
 	{ label: 'The week', href: '/train' }
 ];
 
+/**
+ * The daily limit's reply adds a third row, Usage, whose value says why it is shown (v2/20, S3,
+ * Q6): the figure itself is on the Usage page, since the stream's ending carries no spend and one
+ * answer can pass the cap.
+ */
+const USAGE_ELSEWHERE: Elsewhere = { label: 'Usage', href: '/coach/usage', value: 'Limit reached' };
+
 type Copy = Omit<NoticeCopy, 'title' | 'reply'> & { reply?: string };
 
 /** A failure: the red line is its title; Try again where it can work. */
@@ -113,7 +120,7 @@ const BODY: Record<CoachNoticeKind, Copy> = {
 	budget: reply('The coach can answer again tomorrow. Your training works as usual.', false, {
 		reply:
 			'I’ve reached today’s limit, so I can answer again tomorrow. Your training works as usual.',
-		elsewhere: ELSEWHERE
+		elsewhere: [...ELSEWHERE, USAGE_ELSEWHERE]
 	}),
 	refused: reply('Try asking about your own training in a different way.', false),
 	busy: {
