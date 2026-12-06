@@ -2,11 +2,13 @@
  * loadProgress (load.ts): the home's read and what it hands on, the views' reads and the failed
  * state. The home's and the views' words and rows are tested in screens/*.test.ts; here each is
  * replaced by a fixed object, so these tests are about what the load asks for and what it returns:
- * which service each view reads, with the day of which first, and which screen builds it.
+ * which service each view reads, with the day of which first, and which screen builds it. The home
+ * also reads the weight (its Body weight row), after its review prompt and on the same handle.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { periodWindow, type Period } from '#lib/domain/analytics/periods.ts';
 import type { ProgressOverview } from '#lib/server/services/analytics/overview.ts';
+import type { WeightView } from '#lib/server/services/weight/index.ts';
 import type { TrainingDeps } from '#lib/server/services/training/shared.ts';
 import type { ReviewPromptView } from '#lib/ui/analytics/review-prompt.ts';
 import { loadProgress, type ProgressRequest } from './load.ts';
@@ -53,7 +55,8 @@ const screens = vi.hoisted(() => ({
 	muayThaiScreen: built('muay-thai'),
 	loadScreen: built('load'),
 	consistencyScreen: built('consistency'),
-	recoveryScreen: built('recovery')
+	recoveryScreen: built('recovery'),
+	weightScreen: built('weight')
 }));
 vi.mock('./screens/strength.ts', () => ({ strengthScreen: screens.strengthScreen }));
 vi.mock('./screens/running.ts', () => ({ runningScreen: screens.runningScreen }));
@@ -61,11 +64,16 @@ vi.mock('./screens/muay-thai.ts', () => ({ muayThaiScreen: screens.muayThaiScree
 vi.mock('./screens/load.ts', () => ({ loadScreen: screens.loadScreen }));
 vi.mock('./screens/consistency.ts', () => ({ consistencyScreen: screens.consistencyScreen }));
 vi.mock('./screens/recovery.ts', () => ({ recoveryScreen: screens.recoveryScreen }));
+vi.mock('./screens/weight.ts', () => ({ weightScreen: screens.weightScreen }));
 
 /** The overview a read returns: the period's window, and nothing the mocked home reads. */
 function overview(period: Period): ProgressOverview {
 	return { period, window: periodWindow(TODAY, period, FIRST) } as unknown as ProgressOverview;
 }
+
+/** The weight read: its stats are all the home takes of it. */
+const STATS = { latest: { day: '2026-11-03', weight: 80 }, trend: 80 };
+const weightView = () => ({ stats: STATS, unit: 'kg' }) as unknown as WeightView;
 
 describe('loadProgress', () => {
 	const request: ProgressRequest = {
@@ -82,15 +90,30 @@ describe('loadProgress', () => {
 		...{ href: '/progress/reviews/w-2026-10-26', create: null, notReady: 'Ready after Sunday' }
 	};
 
-	it('reads the overview for the asked period on the owner today, then its review prompt, and composes the home', async () => {
+	it('reads the overview for the asked period on the owner today, then its review prompt and the weight, and composes the home', async () => {
 		homeData.mockClear();
-		const read = vi.fn(async () => overview('4w'));
-		const prompt = vi.fn(async () => review);
-		const data = await loadProgress('owner-1', request, NOW, { db, overview: read, today, prompt });
+		const order: string[] = [];
+		const read = vi.fn(async () => (order.push('overview'), overview('4w')));
+		const prompt = vi.fn(async () => (order.push('prompt'), review));
+		const weight = vi.fn(async () => (order.push('weight'), weightView()));
+		const data = await loadProgress('owner-1', request, NOW, {
+			db,
+			overview: read,
+			today,
+			prompt,
+			weight
+		});
 		expect(today).toHaveBeenCalledWith('owner-1', NOW, { db });
 		expect(read).toHaveBeenCalledWith(db, 'owner-1', { period: '4w', today: TODAY });
 		expect(prompt).toHaveBeenCalledWith('owner-1', TODAY, { db });
-		expect(homeData).toHaveBeenCalledWith({ overview: overview('4w'), weight: null, review });
+		// The Body weight row's read: the period's, on the owner's day and the same handle, after the prompt.
+		expect(weight).toHaveBeenCalledExactlyOnceWith('owner-1', '4w', TODAY, { db });
+		expect(order).toEqual(['overview', 'prompt', 'weight']);
+		expect(homeData).toHaveBeenCalledWith({
+			overview: overview('4w'),
+			weight: STATS,
+			review
+		});
 		// With the day it read for (v2/14g: the page reads the home again on another day).
 		expect(data).toEqual({
 			failed: false,
@@ -101,17 +124,49 @@ describe('loadProgress', () => {
 		});
 	});
 
-	it('does not read the review prompt for the home’s How page, which draws no Reviews row (v2/15a)', async () => {
+	it('records a failed weight read as progressWeight, and the home loads without the row', async () => {
+		homeData.mockClear();
+		const error = new Error('lock timeout');
+		const record = vi.fn(async () => null);
+		const data = await loadProgress('owner-1', request, NOW, {
+			db,
+			overview: async () => overview('4w'),
+			prompt: async () => review,
+			weight: async () => {
+				throw error;
+			},
+			record,
+			today
+		});
+		expect(homeData).toHaveBeenCalledWith({ overview: overview('4w'), weight: null, review });
+		expect(data).toMatchObject({ failed: false, view: 'overview', home: HOME });
+		expect(record).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				error,
+				kind: 'load',
+				status: 500,
+				requestId: 'req-1',
+				context: { load: 'progressWeight' }
+			}),
+			{ db: undefined }
+		);
+	});
+
+	it('does not read the review prompt or the weight for the home’s How page, which draws neither row (v2/15a)', async () => {
 		homeData.mockClear();
 		const prompt = vi.fn(async () => review);
+		const weight = vi.fn(async () => {
+			throw new Error('not for the How page');
+		});
 		const record = vi.fn(async () => null);
 		const data = await loadProgress(
 			'owner-1',
 			{ ...request, load: 'progressDetail', detail: 'how' },
 			NOW,
-			{ db, overview: async () => overview('4w'), today, prompt, record }
+			{ db, overview: async () => overview('4w'), today, prompt, weight, record }
 		);
 		expect(prompt).not.toHaveBeenCalled();
+		expect(weight).not.toHaveBeenCalled();
 		expect(homeData).toHaveBeenCalledWith({ overview: overview('4w'), weight: null, review: null });
 		expect(data).toMatchObject({ failed: false, view: 'overview', home: HOME });
 		expect(record).not.toHaveBeenCalled();
@@ -127,6 +182,7 @@ describe('loadProgress', () => {
 			prompt: async () => {
 				throw error;
 			},
+			weight: async () => weightView(),
 			record,
 			today
 		});
@@ -263,6 +319,41 @@ describe('loadProgress, a view', () => {
 			});
 		}
 	);
+
+	it('reads Body weight from the weight read, on the owner’s day and the same handle, and builds its screen', async () => {
+		const weight = vi.fn(async () => weightView());
+		const data = await loadProgress('owner-1', request('weight'), NOW, { db, weight, today });
+		expect(weight).toHaveBeenCalledExactlyOnceWith('owner-1', '12w', TODAY, { db });
+		expect(screens.weightScreen).toHaveBeenCalledWith(weightView());
+		expect(data).toEqual({
+			failed: false,
+			view: 'weight',
+			period: '12w',
+			screen: { view: 'weight', from: weightView() },
+			today: TODAY
+		});
+	});
+
+	it('records a failed Body weight read with its view and fails soft', async () => {
+		const record = vi.fn(async () => null);
+		const failure = new Error('connection reset');
+		const data = await loadProgress('owner-1', request('weight'), NOW, {
+			db,
+			weight: async () => {
+				throw failure;
+			},
+			record,
+			today
+		});
+		expect(data).toEqual({ failed: true, view: 'weight', period: '12w' });
+		expect(record).toHaveBeenCalledWith(
+			expect.objectContaining({
+				error: failure,
+				context: { load: 'progress', view: 'weight', period: '12w' }
+			}),
+			{ db: undefined }
+		);
+	});
 
 	it('opens Consistency for the old General id, as the page reads it (params.ts)', async () => {
 		const { progressParams } = await import('./params.ts');
