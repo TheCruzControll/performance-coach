@@ -1,8 +1,8 @@
 <!--
   @component
   Recent conversations, newest first: each a row that opens it, with its title and when it was
-  last active, and an options button that opens its sheet (ManageSheet: rename, archive with
-  Undo). 'Show older' under them is busy while the next page loads, and its failure says so
+  last active, and an options button that opens its sheet (ManageSheet: Rename, Archive with
+  Undo, Start a new chat). 'Show older' under them is busy while the next page loads, and its failure says so
   inline with Retry. With none, the coach's empty state: the page renders the same one on the
   server until this code arrives, so it paints with the page. 'Archived conversations' opens the
   Archived list (ArchivedSheet), so nothing archived is out of reach, with none in Recent too.
@@ -35,13 +35,20 @@
 	let { rows, more, loadingOlder, olderFailed, onolder, onchanged }: Props = $props();
 
 	type Changes = { onchanged: () => void };
-	type Sheet = Component<{ open: boolean; thread: ThreadRowView } & Changes>;
+	type Sheet = Component<
+		{
+			open: boolean;
+			thread: ThreadRowView;
+			opener?: () => HTMLElement | null | undefined;
+		} & Changes
+	>;
 	type Sheets = { manage: Sheet; archived: Component<{ open: boolean } & Changes> };
 
 	let Manage = $state.raw<Sheets['manage'] | null>(null);
 	let Archived = $state.raw<Sheets['archived'] | null>(null);
-	/** The conversation whose sheet is open, and whether the Archived list is. */
+	/** The conversation whose sheet is open, the options button that opened it, and whether the Archived list is. */
 	let managing = $state.raw<ThreadRowView | null>(null);
+	let trigger: HTMLElement | null = null;
 	let manageOpen = $state(false);
 	/** Each press opens a fresh sheet, with the title as it now stands. */
 	let opened = $state(0);
@@ -75,8 +82,9 @@
 		);
 	}
 
-	function manage(row: ThreadRowView) {
+	function manage(row: ThreadRowView, from: HTMLElement) {
 		managing = row;
+		trigger = from;
 		opened += 1;
 		manageOpen = true;
 		if (!Manage) fetchSheet('manage', (sheet) => (Manage = sheet));
@@ -109,7 +117,7 @@
 						<IconButton
 							icon="more"
 							label={`Manage ${row.title}`}
-							onclick={() => manage(row)}
+							onclick={(event) => manage(row, event.currentTarget as HTMLElement)}
 							data-testid="manage-thread"
 						/>
 					</span>
@@ -136,7 +144,12 @@
 </section>
 
 {#if Manage && managing}
-	{#key opened}<Manage bind:open={manageOpen} thread={managing} {onchanged} />{/key}
+	{#key opened}<Manage
+			bind:open={manageOpen}
+			thread={managing}
+			{onchanged}
+			opener={() => trigger}
+		/>{/key}
 {/if}
 {#if Archived}<Archived bind:open={archivedOpen} {onchanged} />{/if}
 
